@@ -2,6 +2,7 @@
 import hashlib
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -42,6 +43,21 @@ DISPLAY_CHOICES = {
     'ultrawide_hud': {'keep': 'Réglage du jeu', 'centered': 'Centré', 'full': 'Pleine largeur'},
 }
 ZOOM_STEPS = tuple(range(9))
+TEXT_SCALES = tuple(range(75, 136, 5))
+TEXT_LAYOUTS = (
+    '_profilehd.json', '_profilelv.json',
+    'controller/_profilehd.json', 'controller/_profilelv.json',
+    'mainmenupanelhd.json', 'mainmenubuttonribbonhd.json', 'characterselectpanelhd.json',
+    'gameplayoptionspanelhd.json', 'pauselayouthd.json', 'chatpanelhd.json', 'hudpanelhd.json',
+    'questlogspeechpanelhd.json', 'tooltipspanelhd.json',
+    'controller/mainmenupanelhd.json', 'controller/mainmenubuttonribbonhd.json',
+    'controller/characterselectpanelhd.json', 'controller/pauselayouthd.json',
+    'controller/controlleroverlayhd.json', 'controller/tooltipspanelhd.json',
+    'controller/questlogspeechpanelhd.json', 'controller/hudmonsterhealthhd.json',
+    'controller/pc/hudmonsterhealthhd.json',
+)
+FONT_SIZE = re.compile(r'(?:^pointSize$|fontSize$|^StyleNPCDialogueSize$|'
+                       r'^ChatFontSize(?:Small|Medium|Large|ExtraLarge)$)', re.IGNORECASE)
 DISPLAY_VALUES = {
     'legacy_resolution': ('Game Resolution', {'640x480': 0, '800x600': 1}),
     'large_font': ('Low Vision Mode', {'off': 0, 'on': 1}),
@@ -58,6 +74,7 @@ def matches(rom):
 
 def defaults():
     return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
+            'load_d2rmm': False, 'text_scale': 100,
             **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
 
 
@@ -67,8 +84,9 @@ def validate(options):
     if not isinstance(options, dict):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
     values = {key: options.get(key, default) for key, default in defaults().items()}
-    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide'))
+    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'load_d2rmm'))
             or type(values['fine_zoom']) is not int or values['fine_zoom'] not in ZOOM_STEPS
+            or type(values['text_scale']) is not int or values['text_scale'] not in TEXT_SCALES
             or any(not isinstance(values[key], str) or values[key] not in choices
                    for key, choices in DISPLAY_CHOICES.items())):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
@@ -211,7 +229,99 @@ def configure_display(prefix, player, options, allowed):
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
 
 
-def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawide=None, display=None, lan=True):
+def scale_fonts(node, scale):
+    changed = False
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if FONT_SIZE.search(key) and type(value) in (int, float) and math.isfinite(value) and value > 0:
+                size = max(1, math.floor(value * scale / 100 + .5))
+                node[key] = size
+                changed |= size != value
+            else:
+                changed |= scale_fonts(value, scale)
+    elif isinstance(node, list):
+        for value in node:
+            changed |= scale_fonts(value, scale)
+    return changed
+
+
+def mount_text_layouts(package, path, scale):
+    layouts = path(path(path(path(package, 'data'), 'global'), 'ui'), 'layouts')
+    prepared = []
+    for relative in TEXT_LAYOUTS:
+        source = layouts
+        for part in relative.split('/'):
+            source = path(source, part)
+        if source.is_file():
+            updated = json.loads(source.read_bytes())
+            if scale_fonts(updated, scale):
+                prepared.append((relative, source, json.dumps(updated, ensure_ascii=False, indent=2) + '\n'))
+    if not prepared:
+        raise ValueError(tr('Aucun fichier de police D2RMM modifiable trouvé.'))
+
+    # Mount only inside this player's namespace, including for a .wsquashfs.
+    view = Path(mkdtemp(prefix='partydeck-d2r-text-', dir='/tmp'))
+    mounted = []
+    try:
+        for relative, source, data in prepared:
+            target = view / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(data, encoding='utf-8')
+            subprocess.run(['mount', '--bind', str(target), str(source)], check=True)
+            mounted.append(source)
+    except (OSError, subprocess.SubprocessError):
+        for source in reversed(mounted):
+            subprocess.run(['umount', '-l', str(source)], check=True)
+        shutil.rmtree(view)
+        raise
+    return len(prepared)
+
+
+def configure_d2rmm(path, player, display, game_files, settings, command):
+    original = command
+    try:
+        args = shlex.split(command)
+        explicit_mod = next((args[index + 1] for index, arg in enumerate(args[:-1])
+                             if arg.casefold() == '-mod'), None)
+        use_loader = 'd2rloader.exe' in command.casefold()
+        scale = display['text_scale']
+        loader = game_files[0]
+        mods = path(loader.parent, 'mods')
+        mod = path(mods, 'D2RMM')
+        package = path(mod, f'{mod.name}.mpq')
+        if display['load_d2rmm']:
+            if explicit_mod is None:
+                if not all(file.is_file() for file in game_files) or not (package.is_dir() or package.is_file()):
+                    raise ValueError(tr('D2RLoader ou le mod compilé D2RMM est introuvable.'))
+                if not use_loader:
+                    # Preserve the game's arguments when switching from a direct D2R launch.
+                    args = args[1:] if args and re.search(r'(?:^|[\\/])d2r\.exe$', args[0], re.IGNORECASE) else []
+                    command = shlex.join([loader.name, *args])
+                command += f' -mod {shlex.quote(mod.name)}'
+                explicit_mod = mod.name
+                print(tr('Diablo II {p0} : lancement avec le mod D2RMM.', p0=player.name.upper()),
+                      file=sys.stderr, flush=True)
+            elif explicit_mod.casefold() != 'd2rmm':
+                raise ValueError(tr('Le mod « {p0} » est déjà sélectionné dans autorun.cmd.', p0=explicit_mod))
+        if scale != 100:
+            active_mod = explicit_mod
+            if active_mod is None and use_loader and settings.is_file():
+                active_mod = tomllib.loads(settings.read_text(encoding='utf-8-sig')).get('d2rloader', {}).get('default_mod')
+            if not isinstance(active_mod, str) or active_mod.casefold() != 'd2rmm':
+                raise ValueError(tr('Sélectionnez D2RMM dans D2RLoader ou activez-le dans PartyDeck.'))
+            if not package.is_dir():
+                raise ValueError(tr('Le mod D2RMM doit être installé sous forme de dossier .mpq pour régler les textes.'))
+            count = mount_text_layouts(package, path, scale)
+            print(tr('Diablo II {p0} : textes D2RMM à {p1} % ({p2} fichiers).',
+                     p0=player.name.upper(), p1=scale, p2=count), file=sys.stderr, flush=True)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(tr('Diablo II {p0} : réglages D2RMM non appliqués ({p1}).',
+                 p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
+    return command if command != original else None
+
+
+def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawide=None, display=None,
+            lan=True, wine_command=''):
     mounted_content = (rom,) if rom.suffix.casefold() == '.pc' else ()
     allowed = tuple(root.resolve() for root in (prefix, player, *mounted_content, *private_windows_paths(player)))
     directory = safe_path(directory, allowed)
@@ -226,17 +336,25 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         except (OSError, ValueError) as error:
             print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
-    if not lan:
+    use_d2rmm = display['load_d2rmm'] or display['text_scale'] != 100
+    if not lan and not use_d2rmm:
         return None
 
     loader = path(directory, 'D2RLoader.exe')
     core = path(directory, 'D2RCore.dll')
     executable = path(directory, 'D2R.exe')
-    if not all(file.is_file() for file in (loader, core, executable)):
+    game_files = (loader, core, executable)
+    if lan and not all(file.is_file() for file in game_files):
         raise ValueError(tr('D2RLoader absent du dossier du jeu indiqué par DIR dans autorun.cmd.'))
 
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
+    command = loader.name if lan and 'd2rloader.exe' not in wine_command.casefold() else wine_command
+    if use_d2rmm:
+        command = configure_d2rmm(path, player, display, game_files, settings, command) or command
+    if not lan:
+        return command if command != wine_command else None
+
     plugins = path(loader_dir, 'plugins')
     plugin = path(plugins, PLUGIN)
     supported_core = False
@@ -300,21 +418,18 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
             else:
                 print(tr('Diablo II {p0} : plugin Ultrawide prêt pour D2RLoader.', p0=player.name.upper()),
                       file=sys.stderr, flush=True)
-    return loader.name
+    return command if command != wine_command else None
 
 
-def instrument_native(source, hook, *, lan=True):
+def instrument_native(source, hook):
     from partydeck_anchor import instrument_native as before_wine
 
     rewritten = before_wine(source, hook, prefix_argument=True)
-    if not lan:
-        return rewritten
-    # The hook prints the verified executable filename. Keep any arguments
-    # already supplied to D2RLoader through autorun.cmd.
+    # The hook prints a replacement only when the command needs to change.
     command = shlex.join(hook)
     prefix = command + ' "$PWD" "${WINEPOINT:-${GAMENAME}}" && '
-    launcher = ('partydeck_d2r=$(' + prefix.removesuffix(' && ') + ') && '
-                'if [[ ${WINE_CMD,,} != *d2rloader.exe* ]]; then WINE_CMD="$partydeck_d2r"; fi && ')
+    launcher = ('partydeck_d2r=$(' + prefix.removesuffix(' && ') + ' "$WINE_CMD") && '
+                'if [[ -n "$partydeck_d2r" ]]; then WINE_CMD="$partydeck_d2r"; fi && ')
     return ''.join(line.replace(prefix, launcher).rstrip('\n') + ' || return $?\n'
                    if prefix in line else line for line in rewritten.splitlines(keepends=True))
 
@@ -328,7 +443,11 @@ def install_hook(base, original, player):
         if not profile_path(base, original).exists():
             return
         profile = read_profile(base, original)
-        if profile['adapter'] != ADAPTER or all(profile[ADAPTER][key] == 'keep' for key in DISPLAY_VALUES):
+        if profile['adapter'] != ADAPTER:
+            return
+        display = profile[ADAPTER]
+        if (all(display[key] == 'keep' for key in DISPLAY_VALUES)
+                and not display['load_d2rmm'] and display['text_scale'] == 100):
             return
         mode = 'display'
     binary = shutil.which('batocera-wine')
@@ -338,7 +457,7 @@ def install_hook(base, original, player):
     plugin = base / 'plugins' / PLUGIN
     replacement = player / 'batocera-wine-d2rloader'
     hook = [sys.executable, str(base / 'partydeck_d2rloader.py'), str(player), str(plugin), mode, str(original)]
-    atomic_write(replacement, instrument_native(binary.read_text(), hook, lan=lan), 0o755)
+    atomic_write(replacement, instrument_native(binary.read_text(), hook), 0o755)
     subprocess.run(['bash', '-n', str(replacement)], check=True)
     subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)
 
@@ -347,7 +466,7 @@ if __name__ == '__main__':
     from partydeck_profiles import read_profile
 
     try:
-        player, plugin, mode, rom, directory, prefix = sys.argv[1:]
+        player, plugin, mode, rom, directory, prefix, wine_command = sys.argv[1:]
         if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != player:
             raise ValueError(tr('D2RLoader : espace privé du joueur requis.'))
         base = Path(__file__).resolve().parent
@@ -355,7 +474,8 @@ if __name__ == '__main__':
         ultrawide = (ultrawide_archive(base)
                      if os.environ.get('PARTYDECK_D2R_ULTRAWIDE') == '1' else None)
         executable = prepare(Path(directory), Path(prefix), Path(player), Path(plugin), mode == 'automatic',
-                             Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display')
+                             Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display',
+                             wine_command=wine_command)
         if executable:
             print(executable)
     except (OSError, ValueError, KeyError) as error:

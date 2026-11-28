@@ -21,7 +21,7 @@ rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs'
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
-                    'fine_zoom': 0, 'zoom_key': 'F', 'automap': 'keep'}
+                    'fine_zoom': 0, 'zoom_key': 'F', 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 100}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
 assert private_lan_enabled(profile, 2) and private_lan_enabled(profile, 4)
@@ -81,7 +81,7 @@ with TemporaryDirectory() as tmp:
     for entry, original, game in (
         ('play_wine', rom.with_suffix('.wine'), prefix / 'drive_c' / 'game'),
         ('play_pc', pc, pc),
-        ('play_squashfs', rom, prefix / 'drive_c' / 'game'),
+        ('play_squashfs', rom, prefix / 'drive_c' / 'squashfs-game'),
     ):
         game.mkdir(parents=True, exist_ok=True)
         (game / 'D2R.exe').write_bytes(retail)
@@ -102,6 +102,55 @@ with TemporaryDirectory() as tmp:
         cfg = tomllib.loads(config.read_text())['d2rloader']
         assert cfg == {'default_mod': 'Reimagined', 'show_tcpip_button': True, 'check_for_updates': False,
                        'advanced': {'game_port': 4000, 'automatic_port_mapping': False, 'hosting_check': False}}
+        config_before = config.read_bytes()
+        vanilla = 'D2R.exe -w'
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False, wine_command=vanilla,
+                           display={'load_d2rmm': True}) is None
+        package = game / 'mods/D2RMM/D2RMM.mpq'
+        layouts = package / 'data/global/ui/layouts'
+        (layouts / 'controller').mkdir(parents=True, exist_ok=True)
+        layout = layouts / '_profilelv.json'
+        controller = layouts / 'controller/_profilelv.json'
+        interface = {'TooltipFontSize': 54, 'items': [{'pointSize': 31, 'width': 300},
+                                                     {'pointSize': '$TooltipFontSize', 'ChatFontSizeLarge': 39}]}
+        for path in (layout, controller):
+            path.write_text(json.dumps(interface))
+        with patch.object(d2r.subprocess, 'run') as mount:
+            for scale, size in ((115, 62), (85, 46)):
+                view = base / f'text-{entry}-{scale}'
+                view.mkdir()
+                with patch.object(d2r, 'mkdtemp', return_value=str(view)):
+                    assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                                       wine_command=vanilla, display={'load_d2rmm': True, 'text_scale': scale}
+                                       ) == 'D2RLoader.exe -w -mod D2RMM'
+                for path in (layout, controller):
+                    mounted = view / path.relative_to(layouts)
+                    adjusted = json.loads(mounted.read_text())
+                    assert adjusted['TooltipFontSize'] == size
+                    assert adjusted['items'][0] == {'pointSize': 36 if scale == 115 else 26, 'width': 300}
+                    assert adjusted['items'][1]['pointSize'] == '$TooltipFontSize'
+                    assert json.loads(path.read_text()) == interface
+                assert [call.args[0] for call in mount.call_args_list] == [
+                    ['mount', '--bind', str(view / path.relative_to(layouts)), str(path)]
+                    for path in (layout, controller)
+                ]
+                mount.reset_mock()
+            assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                               wine_command='D2RLoader.exe -mod Reimagined',
+                               display={'load_d2rmm': True, 'text_scale': 120}) is None
+            assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                               wine_command='D2RLoader.exe -w', display={'load_d2rmm': True}
+                               ) == 'D2RLoader.exe -w -mod D2RMM'
+            mount.assert_not_called()
+            assert config.read_bytes() == config_before
+            config.write_text('[d2rloader]\ndefault_mod = "D2RMM"\n')
+            view = base / f'text-manual-{entry}'
+            view.mkdir()
+            with patch.object(d2r, 'mkdtemp', return_value=str(view)):
+                assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                                   wine_command='D2RLoader.exe', display={'text_scale': 120}) is None
+            assert json.loads((view / layout.name).read_text())['TooltipFontSize'] == 65
+            config.write_bytes(config_before)
         data = json.loads(state.read_text())
         assert data['tutorialSeen']
         assert data['multiplayer'] == {'maxPlayers': 4, 'difficulty': 'nightmare', 'lanOnly': True,
@@ -166,13 +215,14 @@ with TemporaryDirectory() as tmp:
             shell += f'        (cd "${{{mount}}}/${{WINE_DIR}}" && printf "%s\\n" ${{WINE_CMD}})\n    else\n'
             shell += f'        (cd "${{{mount}}}/${{WINE_DIR}}" && printf "%s\\n" ${{WINE_CMD}})\n    fi\n}}\n'
         launcher.write_text(d2r.instrument_native(shell, ['prepare'])
-                            + 'prepare() { printf "%s\\n" D2RLoader.exe; }\n"$1"\n')
-        env = dict(os.environ, WINEPOINT=str(prefix), GAMENAME=str(pc), WINE_DIR='' if entry == 'play_pc' else 'drive_c/game')
+                            + 'prepare() { case "$3" in D2R.exe) printf "%s\\n" D2RLoader.exe;; esac; }\n"$1"\n')
+        env = dict(os.environ, WINEPOINT=str(prefix), GAMENAME=str(pc),
+                   WINE_DIR='' if entry == 'play_pc' else str(game.relative_to(prefix)))
         assert subprocess.check_output(['bash', str(launcher), entry], env=env | {'WINE_CMD': 'D2R.exe'}, text=True).splitlines() == ['D2RLoader.exe']
         assert subprocess.check_output(['bash', str(launcher), entry], env=env | {
             'WINE_CMD': 'D2RLoader.exe -mod Reimagined', 'USE_LANGUAGE': '1',
         }, text=True).splitlines() == ['D2RLoader.exe', '-mod', 'Reimagined']
-        launcher.write_text(d2r.instrument_native(shell, ['prepare'], lan=False)
+        launcher.write_text(d2r.instrument_native(shell, ['prepare'])
                             + 'prepare() { [[ "$2" == "$WINEPOINT" ]]; }\n"$1"\n')
         assert subprocess.check_output(['bash', str(launcher), entry], env=env | {'WINE_CMD': 'D2R.exe -direct'},
                                        text=True).splitlines() == ['D2R.exe', '-direct']

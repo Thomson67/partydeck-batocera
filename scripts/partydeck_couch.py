@@ -22,7 +22,8 @@ from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFIL
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
                            T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults, matches_bo1, matches as matches_bo2)
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
-                                ZOOM_STEPS as D2R_ZOOM_STEPS, defaults as d2r_defaults, matches as matches_d2r)
+                                TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
+                                defaults as d2r_defaults, matches as matches_d2r)
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
                                  LABEL as STORY_LABEL, SHARING_CHOICES as STORY_SHARING_CHOICES,
                                  TIME_MODES as STORY_TIME_MODES,
@@ -128,6 +129,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{D2R}.fine_zoom', tr('Zoom fin au début de la partie (test)'), list(D2R_ZOOM_STEPS)),
                 (f'{D2R}.zoom_key', tr('Touche Zoom du jeu'), list(D2R_DISPLAY['zoom_key'])),
                 (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
+                (f'{D2R}.load_d2rmm', tr('Activer D2RMM au lancement'), [False, True]),
+                (f'{D2R}.text_scale', tr('Taille des textes D2RMM'), list(D2R_TEXT_SCALES)),
                 (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
                 (f'{D2R}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
                 (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud']))] if tab == 2 else []
@@ -328,6 +331,8 @@ def label_value(key, value):
         return tr(D2R_DISPLAY[setting][value])
     if key == f'{D2R}.fine_zoom':
         return tr('Réglage du jeu') if not value else tr('{p0} cran(s) de molette', p0=value)
+    if key == f'{D2R}.text_scale':
+        return tr('{p0} % du mod', p0=value)
     if key=='gpu':
         return {'auto':tr('Automatique'),'system':tr('Configuration système'),'nvidia':'NVIDIA'}[value]
     if key in ('players','input') and value == 'auto':

@@ -18,10 +18,12 @@ from partydeck_catalog import COMMON
 for language, titles in (
         ('fr', ('Ultrawide en partage horizontal à deux (test)', 'Zoom de la caméra · Résolution classique',
                 'Zoom fin au début de la partie (test)', 'Touche Zoom du jeu',
-                'Grandes polices', 'Taille de la police du chat', 'Placement de la carte', 'Disposition du HUD Ultrawide')),
+                'Grandes polices', 'Activer D2RMM au lancement', 'Taille des textes D2RMM',
+                'Taille de la police du chat', 'Placement de la carte', 'Disposition du HUD Ultrawide')),
         ('en', ('Ultrawide for two players in horizontal split (experimental)', 'Camera zoom · Legacy resolution',
                 'Fine zoom at the start of a game (experimental)', 'In-game Zoom key',
-                'Large Font Mode', 'Chat font size', 'Map placement', 'Ultrawide HUD layout'))):
+                'Large Font Mode', 'Enable D2RMM at launch', 'D2RMM text size',
+                'Chat font size', 'Map placement', 'Ultrawide HUD layout'))):
     lang.set_language(language)
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
     assert App.available_tabs(d2r_app) == (0, 1, 2)
@@ -30,6 +32,7 @@ for language, titles in (
     assert label_value('d2rloader.fine_zoom', 4) == ('4 cran(s) de molette' if language == 'fr' else '4 mouse wheel step(s)')
     assert label_value('d2rloader.zoom_key', 'Z') == 'Z'
     assert label_value('d2rloader.large_font', 'keep') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+    assert label_value('d2rloader.text_scale', 115) == ('115 % du mod' if language == 'fr' else '115% of mod size')
     assert label_value('d2rloader.chat_font', 'extra_large') == ('Très grande' if language == 'fr' else 'Extra large')
     assert label_value('d2rloader.automap', 'keep') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
     assert label_value('d2rloader.automap', 'left') == ('Minicarte en haut à gauche' if language == 'fr' else 'Minimap in the top left')
