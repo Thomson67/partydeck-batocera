@@ -371,7 +371,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     # These options belong to this LAN session. Preserve the mod, language,
     # extensions, backup preferences and the rest of the player's TOML.
     text = patch_ini(text, {
-        'd2rloader': {'show_tcpip_button': 'true', 'check_for_updates': 'false'},
+        'd2rloader': {'skip_title_screen': 'true', 'show_tcpip_button': 'true', 'check_for_updates': 'false'},
         'd2rloader.advanced': {'game_port': str(PORT), 'automatic_port_mapping': 'false',
                                'hosting_check': 'false'},
     })

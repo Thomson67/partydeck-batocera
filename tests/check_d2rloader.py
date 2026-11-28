@@ -93,7 +93,8 @@ with TemporaryDirectory() as tmp:
         state = loader / 'data' / 'state.json'
         config.parent.mkdir(parents=True, exist_ok=True)
         state.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text('[d2rloader]\ndefault_mod = "Reimagined"\n[d2rloader.advanced]\ngame_port = 4555\n')
+        config.write_text('[d2rloader]\ndefault_mod = "Reimagined"\nskip_title_screen = false\n'
+                          '[d2rloader.advanced]\ngame_port = 4555\n')
         state.write_text(json.dumps({'version': 1, 'tutorialSeen': True,
                                      'multiplayer': {'maxPlayers': 2, 'difficulty': 'nightmare'}}))
         with patch.object(d2r, 'CORE_131', hashlib.sha256(dll).hexdigest()), patch.dict(
@@ -101,7 +102,8 @@ with TemporaryDirectory() as tmp:
         ):
             assert d2r.prepare(game, prefix, player, plugin, True, original) == 'D2RLoader.exe'
         cfg = tomllib.loads(config.read_text())['d2rloader']
-        assert cfg == {'default_mod': 'Reimagined', 'show_tcpip_button': True, 'check_for_updates': False,
+        assert cfg == {'default_mod': 'Reimagined', 'skip_title_screen': True,
+                       'show_tcpip_button': True, 'check_for_updates': False,
                        'advanced': {'game_port': 4000, 'automatic_port_mapping': False, 'hosting_check': False}}
         config_before = config.read_bytes()
         vanilla = 'D2R.exe -w'
@@ -157,6 +159,10 @@ with TemporaryDirectory() as tmp:
         assert data['multiplayer'] == {'maxPlayers': 4, 'difficulty': 'nightmare', 'lanOnly': True,
                                        'unlisted': False, 'password': '', 'directJoinAddress': '192.168.247.11'}
         assert (loader / 'plugins' / d2r.PLUGIN).read_bytes() == b'bridge'
+        config.write_text('[d2rloader]\ndefault_mod = "Reimagined"\n')
+        assert d2r.prepare(game, prefix, player, plugin, False, original) == 'D2RLoader.exe'
+        assert tomllib.loads(config.read_text())['d2rloader'] == cfg
+        config.write_bytes(config_before)
         before = state.read_bytes()
         assert d2r.prepare(game, prefix, player, plugin, True, original) == 'D2RLoader.exe'
         assert not (loader / 'plugins' / d2r.PLUGIN).exists()
