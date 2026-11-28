@@ -12,7 +12,7 @@ constexpr PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "partydeck-lan",
     .name = "PartyDeck LAN",
-    .version = "0.2.1",
+    .version = "0.2.2",
     .author = "PartyDeck",
     .description = "Automate private LAN joining and apply the native camera zoom.",
     .flags = PluginFlags::Client,
@@ -39,9 +39,10 @@ int wheel_remaining;
 DWORD process_id;
 bool zoom_queued;
 bool zoom_key_held;
+bool zoom_after_click;
 uint64_t zoom_generation = UINT64_MAX;
 ULONGLONG zoom_next, zoom_deadline;
-enum class ZoomStep { Idle, Focus, Hold, Reset, Scroll, Release };
+enum class ZoomStep { Idle, Focus, Hold, Reset, Scroll, Release, WaitClick, WaitRelease };
 ZoomStep zoom_step = ZoomStep::Idle;
 
 enum class Step { Idle, Opened, HostOptions, JoinOptions };
@@ -169,6 +170,14 @@ void stop_zoom() noexcept {
     zoom_step = ZoomStep::Idle;
 }
 
+void wait_for_zoom_click(const PluginContext* ctx, ULONGLONG now) noexcept {
+    stop_zoom();
+    zoom_step = ZoomStep::WaitClick;
+    zoom_next = now;
+    zoom_deadline = now + 60000;
+    ctx->LogInfo("PartyDeck zoom: will retry on the player's first left click in the game.");
+}
+
 void zoom_tick(const PluginContext* ctx, void*) noexcept {
     zoom_queued = false;
     if (zoom_step == ZoomStep::Idle)
@@ -177,13 +186,39 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
     if (now >= zoom_next) {
         DWORD foreground{};
         GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+        const bool own_window = foreground == process_id;
+        const bool left_down = own_window && (GetAsyncKeyState(VK_LBUTTON) & 0x8000);
         bool ok = true;
         zoom_next = now + 100;
-        if (foreground != process_id) {
-            if (zoom_step != ZoomStep::Focus || now >= zoom_deadline) {
+        if (left_down && !zoom_after_click && zoom_step != ZoomStep::WaitClick && zoom_step != ZoomStep::WaitRelease)
+            wait_for_zoom_click(ctx, now);
+        if (zoom_step == ZoomStep::WaitClick || zoom_step == ZoomStep::WaitRelease) {
+            if (now >= zoom_deadline) {
                 stop_zoom();
-                ctx->LogWarn("PartyDeck zoom: game window lost focus or never became active.");
                 return;
+            }
+            if (!own_window) {
+                zoom_step = ZoomStep::WaitClick;
+            } else if (left_down) {
+                zoom_step = ZoomStep::WaitRelease;
+            } else if (zoom_step == ZoomStep::WaitRelease) {
+                zoom_after_click = true;
+                zoom_step = ZoomStep::Hold;
+                // Give the input-mode change and the HUD time to settle.
+                zoom_next = now + 300;
+                ctx->LogInfo("PartyDeck zoom: left click released; retrying after the HUD switches.");
+            }
+            // Capture ordinary clicks even when the press lasts less than 100 ms.
+            if (zoom_step == ZoomStep::WaitClick || zoom_step == ZoomStep::WaitRelease)
+                zoom_next = now;
+        } else if (!own_window) {
+            if (zoom_step != ZoomStep::Focus || now >= zoom_deadline) {
+                if (zoom_after_click) {
+                    stop_zoom();
+                    ctx->LogWarn("PartyDeck zoom: game window lost focus before the zoom retry.");
+                    return;
+                }
+                wait_for_zoom_click(ctx, now);
             }
         } else {
             switch (zoom_step) {
@@ -228,12 +263,18 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
             case ZoomStep::Release:
                 if (zoom_input(true, KEYEVENTF_KEYUP)) {
                     zoom_key_held = false;
-                    zoom_step = ZoomStep::Idle;
                     ctx->LogInfo("PartyDeck zoom: key released; wheel steps sent to Windows.");
-                    return;
+                    if (zoom_after_click) {
+                        stop_zoom();
+                        return;
+                    }
+                    wait_for_zoom_click(ctx, now);
+                    break;
                 }
                 ok = false;
                 break;
+            case ZoomStep::WaitClick:
+            case ZoomStep::WaitRelease:
             case ZoomStep::Idle:
                 return;
             }
@@ -257,6 +298,7 @@ void gameplay(const PluginContext* ctx, const Lifecycle::GameplayEvent* event, v
             return;
         zoom_generation = event->sessionGeneration;
         stop_zoom();
+        zoom_after_click = false;
         zoom_next = GetTickCount64() + 900;
         zoom_deadline = zoom_next + 8000;
         zoom_step = ZoomStep::Focus;

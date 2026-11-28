@@ -8,7 +8,9 @@ for PartyDeck to observe the host's TCP listener.
 When fine zoom is selected, the module waits for `LocalPlayerReady` and the
 game window to gain focus, then uses the game's keyboard and mouse-wheel
 zoom controls once per game. This also works with manual LAN joining. Set the
-same F or Z key in PartyDeck and in the game's controls.
+same F or Z key in PartyDeck and in the game's controls. The plugin also
+retries once after the first left click in that instance during the first
+minute, to give the game time to switch to its keyboard/mouse HUD.
 
 Build from the repository root with Zig 0.15.2 and the
 [D2RLoader Plugin SDK](https://github.com/D2RLoader/PluginSDK) at
