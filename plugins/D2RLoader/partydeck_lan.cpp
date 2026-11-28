@@ -12,7 +12,7 @@ constexpr PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "partydeck-lan",
     .name = "PartyDeck LAN",
-    .version = "0.2.0",
+    .version = "0.2.1",
     .author = "PartyDeck",
     .description = "Automate private LAN joining and apply the native camera zoom.",
     .flags = PluginFlags::Client,
@@ -33,10 +33,12 @@ ULONGLONG deadline;
 ULONGLONG next_tick;
 
 WORD zoom_key;
+WORD zoom_scan_code;
 int zoom_steps;
 int wheel_remaining;
 DWORD process_id;
 bool zoom_queued;
+bool zoom_key_held;
 uint64_t zoom_generation = UINT64_MAX;
 ULONGLONG zoom_next, zoom_deadline;
 enum class ZoomStep { Idle, Focus, Hold, Reset, Scroll, Release };
@@ -148,20 +150,22 @@ bool zoom_input(bool keyboard, DWORD flags, int data = 0) noexcept {
     INPUT input{};
     if (keyboard) {
         input.type = INPUT_KEYBOARD;
-        input.ki.wVk = zoom_key;
-        input.ki.dwFlags = flags;
+        input.ki.wScan = zoom_scan_code;
+        input.ki.dwFlags = flags | KEYEVENTF_SCANCODE;
     } else {
         input.type = INPUT_MOUSE;
         input.mi.dwFlags = flags;
         input.mi.mouseData = static_cast<DWORD>(data);
-        input.mi.dx = flags == MOUSEEVENTF_MOVE ? 1 : 0;
+        input.mi.dx = flags == MOUSEEVENTF_MOVE ? 12 : 0;
     }
     return SendInput(1, &input, sizeof(input)) == 1;
 }
 
 void stop_zoom() noexcept {
-    if (zoom_step == ZoomStep::Reset || zoom_step == ZoomStep::Scroll || zoom_step == ZoomStep::Release)
+    if (zoom_key_held) {
         zoom_input(true, KEYEVENTF_KEYUP);
+        zoom_key_held = false;
+    }
     zoom_step = ZoomStep::Idle;
 }
 
@@ -174,7 +178,7 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
         DWORD foreground{};
         GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
         bool ok = true;
-        zoom_next = now + 60;
+        zoom_next = now + 100;
         if (foreground != process_id) {
             if (zoom_step != ZoomStep::Focus || now >= zoom_deadline) {
                 stop_zoom();
@@ -187,19 +191,29 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
                 // A mouse movement lets the game select mouse/keyboard input before Zoom.
                 ok = zoom_input(false, MOUSEEVENTF_MOVE);
                 zoom_step = ZoomStep::Hold;
-                zoom_next = now + 120;
+                zoom_next = now + 200;
                 break;
             case ZoomStep::Hold:
                 if (GetAsyncKeyState(zoom_key) & 0x8000) {
                     stop_zoom();
                     return;
                 }
-                ok = zoom_input(true, 0);
+                zoom_scan_code = static_cast<WORD>(MapVirtualKeyW(zoom_key, MAPVK_VK_TO_VSC));
+                zoom_key_held = zoom_scan_code && zoom_input(true, 0);
+                ok = zoom_key_held;
                 zoom_step = ZoomStep::Reset;
-                zoom_next = now + 160;
+                zoom_next = now + 200;
                 wheel_remaining = 16;
                 break;
             case ZoomStep::Reset:
+                if (wheel_remaining == 16) {
+                    if (!(GetAsyncKeyState(zoom_key) & 0x8000)) {
+                        stop_zoom();
+                        ctx->LogWarn("PartyDeck zoom: scan code sent but Zoom key is not held in Windows.");
+                        return;
+                    }
+                    ctx->LogInfo("PartyDeck zoom: Zoom key held in Windows; sending wheel steps.");
+                }
                 ok = zoom_input(false, MOUSEEVENTF_WHEEL, -WHEEL_DELTA);
                 if (--wheel_remaining == 0) {
                     wheel_remaining = zoom_steps;
@@ -213,8 +227,9 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
                 break;
             case ZoomStep::Release:
                 if (zoom_input(true, KEYEVENTF_KEYUP)) {
+                    zoom_key_held = false;
                     zoom_step = ZoomStep::Idle;
-                    ctx->LogInfo("PartyDeck zoom: native input sequence sent.");
+                    ctx->LogInfo("PartyDeck zoom: key released; wheel steps sent to Windows.");
                     return;
                 }
                 ok = false;
