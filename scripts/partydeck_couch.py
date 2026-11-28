@@ -22,7 +22,7 @@ from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFIL
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
                            T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults, matches_bo1, matches as matches_bo2)
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
-                                defaults as d2r_defaults, matches as matches_d2r)
+                                ZOOM_STEPS as D2R_ZOOM_STEPS, defaults as d2r_defaults, matches as matches_d2r)
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
                                  LABEL as STORY_LABEL, SHARING_CHOICES as STORY_SHARING_CHOICES,
                                  TIME_MODES as STORY_TIME_MODES,
@@ -125,6 +125,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False])]
         return [(f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux (test)'), [False, True]),
                 (f'{D2R}.legacy_resolution', tr('Zoom de la caméra · Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
+                (f'{D2R}.fine_zoom', tr('Zoom fin au début de la partie (test)'), list(D2R_ZOOM_STEPS)),
+                (f'{D2R}.zoom_key', tr('Touche Zoom du jeu'), list(D2R_DISPLAY['zoom_key'])),
                 (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
                 (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
                 (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud']))] if tab == 2 else []
@@ -323,6 +325,8 @@ def label_value(key, value):
     section, _, setting = key.partition('.')
     if section == D2R and setting in D2R_DISPLAY:
         return tr(D2R_DISPLAY[setting][value])
+    if key == f'{D2R}.fine_zoom':
+        return tr('Réglage du jeu') if not value else tr('{p0} cran(s) de molette', p0=value)
     if key=='gpu':
         return {'auto':tr('Automatique'),'system':tr('Configuration système'),'nvidia':'NVIDIA'}[value]
     if key in ('players','input') and value == 'auto':
@@ -1015,6 +1019,9 @@ class App:
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins)
+        if self.tab == 2 and self.model.data and self.model.data.get('adapter') == D2R:
+            if not self.model.data[D2R]['fine_zoom']:
+                rows = [row for row in rows if row[0] != f'{D2R}.zoom_key']
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             story = self.model.data[STORY_COOP]
             if not story['sync']:

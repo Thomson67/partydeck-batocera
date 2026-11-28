@@ -359,10 +359,11 @@ with patch.object(coop.subprocess, 'Popen') as popen:
     assert '-w' not in popen.call_args.args[0]
 
 # Small D2R tiles keep a 720p desktop and fit it to their actual dimensions.
+d2r_profile = {'adapter': 'd2rloader'}
 with (patch.object(coop.subprocess, 'Popen') as popen,
       patch.object(coop, 'sandbox_arguments', return_value=[]),
       patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
-      patch('partydeck_profiles.read_profile', return_value={'adapter': 'd2rloader'})):
+      patch('partydeck_profiles.read_profile', return_value=d2r_profile)):
     for players, monitor in ((3, (1920, 1080)), (4, (1920, 1080)), (4, (2560, 1080))):
         for box in coop.layout((0, 0, *monitor), players, 'horizontal'):
             coop.start_player(base, base/'j2', game, game, [], box, 'd2r-j2',
@@ -378,13 +379,16 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     network = Mock()
     network.child_prefix.return_value = []
     network.address.return_value = '192.168.247.11'
+    d2r_profile['d2rloader'] = {'fine_zoom': 4, 'zoom_key': 'Z'}
     for player, box in zip(('j1', 'j2'), coop.layout((0, 0, 1920, 1080), 2, 'horizontal')):
         coop.start_player(base, base/player, game, game, [], box, f'd2r-{player}',
                           saves=base/'saves', player_count=2, network=network, d2r=True, d2r_ultrawide=True)
         args = popen.call_args.args[0]
         for option, value in (('-w', '2560'), ('-h', '720'), ('-S', 'fit'), ('-W', '1920'), ('-H', '540')):
             assert args[args.index(option) + 1] == value
-        assert popen.call_args.kwargs['env']['PARTYDECK_D2R_ULTRAWIDE'] == '1'
+        env = popen.call_args.kwargs['env']
+        assert env['PARTYDECK_D2R_ULTRAWIDE'] == '1'
+        assert (env['PARTYDECK_D2R_ZOOM'], env['PARTYDECK_D2R_ZOOM_KEY']) == ('4', 'Z')
 
 # T6 requires a larger desktop mode even when rendering at the native slot size.
 settings = dict(mode='plutonium-mp', horizontal_render='native', automatic_join=True, open_custom_lobby=False)

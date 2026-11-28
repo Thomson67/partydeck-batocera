@@ -922,7 +922,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     from partydeck_bo2 import (BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
-    from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode
+    from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options
+    d2r_display = d2r_options(None)
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
     wide_mode = ultrawide_mode(width, height) if d2r_ultrawide else None
@@ -960,9 +961,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 print(tr('Black Ops II {p0} : rendu demandé {p1}, écran virtuel {p2}, fenêtre {p3}.',
                          p0=player.name.upper(), p1=bo2_resolution, p2=bo2_desktop,
                          p3=f'{width}x{height}').replace('Black Ops II', BLACK_OPS_TITLES[adapter]), flush=True)
-            elif adapter == D2R and player_count > 2 and (width < 1280 or height < 720):
-                # Keep the HUD on a 720p virtual display and fit the complete frame into the tile.
-                args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
+            elif adapter == D2R:
+                d2r_display = d2r_options(profile.get(D2R))
+                if player_count > 2 and (width < 1280 or height < 720):
+                    # Keep the HUD on a 720p virtual display and fit the complete frame into the tile.
+                    args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
             elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan','hollowknight-hkmp','hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
     if dst or story_coop:
@@ -1026,10 +1029,14 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_DST', None)
     if dst:
         environment['PARTYDECK_DST'] = '1'
-    for key in ('PARTYDECK_D2R', 'PARTYDECK_D2R_HOST', 'PARTYDECK_D2R_READY', 'PARTYDECK_D2R_ULTRAWIDE'):
+    for key in ('PARTYDECK_D2R', 'PARTYDECK_D2R_HOST', 'PARTYDECK_D2R_READY', 'PARTYDECK_D2R_ULTRAWIDE',
+                'PARTYDECK_D2R_ZOOM', 'PARTYDECK_D2R_ZOOM_KEY'):
         environment.pop(key, None)
     if d2r:
         environment.update(PARTYDECK_D2R='manual', PARTYDECK_D2R_HOST=network.address(0))
+        if d2r_display['fine_zoom']:
+            environment.update(PARTYDECK_D2R_ZOOM=str(d2r_display['fine_zoom']),
+                               PARTYDECK_D2R_ZOOM_KEY=d2r_display['zoom_key'])
         if wide_mode:
             environment['PARTYDECK_D2R_ULTRAWIDE'] = '1'
         if d2r_ready is not None:

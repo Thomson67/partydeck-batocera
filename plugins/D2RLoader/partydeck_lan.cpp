@@ -12,9 +12,9 @@ constexpr PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "partydeck-lan",
     .name = "PartyDeck LAN",
-    .version = "0.1.0",
+    .version = "0.2.0",
     .author = "PartyDeck",
-    .description = "Host or join a private LAN game from the Multiplayer menu.",
+    .description = "Automate private LAN joining and apply the native camera zoom.",
     .flags = PluginFlags::Client,
     .reserved = {},
 };
@@ -31,6 +31,16 @@ char address[16];
 wchar_t ready_path[1024];
 ULONGLONG deadline;
 ULONGLONG next_tick;
+
+WORD zoom_key;
+int zoom_steps;
+int wheel_remaining;
+DWORD process_id;
+bool zoom_queued;
+uint64_t zoom_generation = UINT64_MAX;
+ULONGLONG zoom_next, zoom_deadline;
+enum class ZoomStep { Idle, Focus, Hold, Reset, Scroll, Release };
+ZoomStep zoom_step = ZoomStep::Idle;
 
 enum class Step { Idle, Opened, HostOptions, JoinOptions };
 Step step = Step::Idle;
@@ -134,9 +144,115 @@ SharedEvents::UiMessageAction on_message(const PluginContext* ctx, const SharedE
     return SharedEvents::UiMessageAction::Continue;
 }
 
-void gameplay(const PluginContext*, const Lifecycle::GameplayEvent* event, void*) noexcept {
-    in_game = event->kind == Lifecycle::GameplayEventKind::GameJoined;
-    step = Step::Idle;
+bool zoom_input(bool keyboard, DWORD flags, int data = 0) noexcept {
+    INPUT input{};
+    if (keyboard) {
+        input.type = INPUT_KEYBOARD;
+        input.ki.wVk = zoom_key;
+        input.ki.dwFlags = flags;
+    } else {
+        input.type = INPUT_MOUSE;
+        input.mi.dwFlags = flags;
+        input.mi.mouseData = static_cast<DWORD>(data);
+        input.mi.dx = flags == MOUSEEVENTF_MOVE ? 1 : 0;
+    }
+    return SendInput(1, &input, sizeof(input)) == 1;
+}
+
+void stop_zoom() noexcept {
+    if (zoom_step == ZoomStep::Reset || zoom_step == ZoomStep::Scroll || zoom_step == ZoomStep::Release)
+        zoom_input(true, KEYEVENTF_KEYUP);
+    zoom_step = ZoomStep::Idle;
+}
+
+void zoom_tick(const PluginContext* ctx, void*) noexcept {
+    zoom_queued = false;
+    if (zoom_step == ZoomStep::Idle)
+        return;
+    const auto now = GetTickCount64();
+    if (now >= zoom_next) {
+        DWORD foreground{};
+        GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
+        bool ok = true;
+        zoom_next = now + 60;
+        if (foreground != process_id) {
+            if (zoom_step != ZoomStep::Focus || now >= zoom_deadline) {
+                stop_zoom();
+                ctx->LogWarn("PartyDeck zoom: game window lost focus or never became active.");
+                return;
+            }
+        } else {
+            switch (zoom_step) {
+            case ZoomStep::Focus:
+                // A mouse movement lets the game select mouse/keyboard input before Zoom.
+                ok = zoom_input(false, MOUSEEVENTF_MOVE);
+                zoom_step = ZoomStep::Hold;
+                zoom_next = now + 120;
+                break;
+            case ZoomStep::Hold:
+                if (GetAsyncKeyState(zoom_key) & 0x8000) {
+                    stop_zoom();
+                    return;
+                }
+                ok = zoom_input(true, 0);
+                zoom_step = ZoomStep::Reset;
+                zoom_next = now + 160;
+                wheel_remaining = 16;
+                break;
+            case ZoomStep::Reset:
+                ok = zoom_input(false, MOUSEEVENTF_WHEEL, -WHEEL_DELTA);
+                if (--wheel_remaining == 0) {
+                    wheel_remaining = zoom_steps;
+                    zoom_step = ZoomStep::Scroll;
+                }
+                break;
+            case ZoomStep::Scroll:
+                ok = zoom_input(false, MOUSEEVENTF_WHEEL, WHEEL_DELTA);
+                if (--wheel_remaining == 0)
+                    zoom_step = ZoomStep::Release;
+                break;
+            case ZoomStep::Release:
+                if (zoom_input(true, KEYEVENTF_KEYUP)) {
+                    zoom_step = ZoomStep::Idle;
+                    ctx->LogInfo("PartyDeck zoom: native input sequence sent.");
+                    return;
+                }
+                ok = false;
+                break;
+            case ZoomStep::Idle:
+                return;
+            }
+        }
+        if (!ok) {
+            stop_zoom();
+            ctx->LogWarn("PartyDeck zoom: native input was rejected.");
+            return;
+        }
+    }
+    zoom_queued = threads->runOnUiThread(ctx, zoom_tick, nullptr) == Threads::Result::Success;
+    if (!zoom_queued) {
+        stop_zoom();
+        ctx->LogWarn("PartyDeck zoom: could not queue the remaining inputs.");
+    }
+}
+
+void gameplay(const PluginContext* ctx, const Lifecycle::GameplayEvent* event, void*) noexcept {
+    if (event->kind == Lifecycle::GameplayEventKind::LocalPlayerReady) {
+        if (!zoom_steps || zoom_generation == event->sessionGeneration)
+            return;
+        zoom_generation = event->sessionGeneration;
+        stop_zoom();
+        zoom_next = GetTickCount64() + 900;
+        zoom_deadline = zoom_next + 8000;
+        zoom_step = ZoomStep::Focus;
+        if (!zoom_queued)
+            zoom_tick(ctx, nullptr);
+    } else {
+        in_game = event->kind == Lifecycle::GameplayEventKind::GameJoined;
+        step = Step::Idle;
+        if (!in_game)
+            stop_zoom();
+    }
 }
 } // namespace
 
@@ -145,34 +261,55 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderGetPluginInfo() noexcept -> const D2RL::PluginI
 }
 
 D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noexcept {
-    char local[16]{};
-    DWORD length = GetEnvironmentVariableA("PARTYDECK_D2R_HOST", address, sizeof(address));
-    if (!length || length >= sizeof(address))
+    char mode[16]{};
+    const DWORD mode_length = GetEnvironmentVariableA("PARTYDECK_D2R", mode, sizeof(mode));
+    if (!mode_length || mode_length >= sizeof(mode))
         return false;
-    length = GetEnvironmentVariableA("PARTYDECK_PRIVATE_LAN_IP", local, sizeof(local));
-    if (!length || length >= sizeof(local))
-        return false;
-    host = same(local, address);
-    if (!host) {
-        length = GetEnvironmentVariableW(L"PARTYDECK_D2R_READY", ready_path, 1024);
-        if (!length || length >= 1024)
+    const bool automatic = same(mode, "automatic");
+    if (automatic) {
+        char local[16]{};
+        DWORD length = GetEnvironmentVariableA("PARTYDECK_D2R_HOST", address, sizeof(address));
+        if (!length || length >= sizeof(address))
             return false;
+        length = GetEnvironmentVariableA("PARTYDECK_PRIVATE_LAN_IP", local, sizeof(local));
+        if (!length || length >= sizeof(local))
+            return false;
+        host = same(local, address);
+        if (!host) {
+            length = GetEnvironmentVariableW(L"PARTYDECK_D2R_READY", ready_path, 1024);
+            if (!length || length >= 1024)
+                return false;
+        }
     }
+    char zoom[2]{}, key[2]{};
+    if ((automatic || same(mode, "manual"))
+        && GetEnvironmentVariableA("PARTYDECK_D2R_ZOOM", zoom, sizeof(zoom)) == 1 && zoom[0] >= '1' && zoom[0] <= '8'
+        && GetEnvironmentVariableA("PARTYDECK_D2R_ZOOM_KEY", key, sizeof(key)) == 1
+        && (key[0] == 'F' || key[0] == 'Z')) {
+        zoom_steps = zoom[0] - '0';
+        zoom_key = static_cast<WORD>(key[0]);
+        process_id = GetCurrentProcessId();
+    }
+    if (!automatic && !zoom_steps)
+        return false;
 
     const LifecycleService* lifecycle{};
     const SharedEventService* events{};
     if (ctx->QueryService(&threads) != ServiceQueryResult::Success
-        || ctx->QueryService(&widgets) != ServiceQueryResult::Success
         || ctx->QueryService(&lifecycle) != ServiceQueryResult::Success
-        || ctx->QueryService(&events) != ServiceQueryResult::Success
         || !HasThreadServiceField(threads, ThreadServiceRequiredSize)
-        || !HasWidgetServiceField(widgets, WidgetServiceRequiredSize)
         || !HasLifecycleServiceField(lifecycle, LifecycleServiceRequiredSize)
-        || !HasSharedEventServiceField(events, SharedEventServiceRequiredSize)) {
+        || (automatic && (ctx->QueryService(&widgets) != ServiceQueryResult::Success
+                          || ctx->QueryService(&events) != ServiceQueryResult::Success
+                          || !HasWidgetServiceField(widgets, WidgetServiceRequiredSize)
+                          || !HasSharedEventServiceField(events, SharedEventServiceRequiredSize)))) {
         ctx->LogWarn("PartyDeck LAN: required SDK services are unavailable.");
         return false;
     }
-    for (const auto kind : {Lifecycle::GameplayEventKind::GameJoined, Lifecycle::GameplayEventKind::GameLeft}) {
+    using Kind = Lifecycle::GameplayEventKind;
+    for (const auto kind : {Kind::GameJoined, Kind::GameLeft, Kind::LocalPlayerReady}) {
+        if ((kind == Kind::LocalPlayerReady && !zoom_steps) || (kind == Kind::GameJoined && !automatic))
+            continue;
         Lifecycle::GameplayEventListener listener{};
         listener.structSize = sizeof(listener);
         listener.kind = kind;
@@ -181,6 +318,8 @@ D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
         if (lifecycle->registerGameplayEventListener(ctx, &listener, &handle) != Lifecycle::Result::Success)
             return false;
     }
+    if (!automatic)
+        return true;
     SharedEvents::UiMessageListener listener{};
     listener.structSize = sizeof(listener);
     listener.callback = on_message;
@@ -188,4 +327,4 @@ D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
     return events->registerUiMessageListener(ctx, &listener, &handle) == SharedEvents::Result::Success;
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {}
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { stop_zoom(); }

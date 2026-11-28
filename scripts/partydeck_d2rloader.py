@@ -33,11 +33,13 @@ ULTRAWIDE_SIZE = 2273420
 ULTRAWIDE_SHA256 = '7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b'
 DISPLAY_CHOICES = {
     'legacy_resolution': {'keep': 'Réglage du jeu', '640x480': '640×480', '800x600': '800×600'},
+    'zoom_key': {'F': 'F', 'Z': 'Z'},
     'large_font': {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'},
     'chat_font': {'keep': 'Réglage du jeu', 'small': 'Petite', 'medium': 'Moyenne',
                   'large': 'Grande', 'extra_large': 'Très grande'},
     'ultrawide_hud': {'keep': 'Réglage du jeu', 'centered': 'Centré', 'full': 'Pleine largeur'},
 }
+ZOOM_STEPS = tuple(range(9))
 DISPLAY_VALUES = {
     'legacy_resolution': ('Game Resolution', {'640x480': 0, '800x600': 1}),
     'large_font': ('Low Vision Mode', {'off': 0, 'on': 1}),
@@ -52,7 +54,8 @@ def matches(rom):
 
 
 def defaults():
-    return {'automatic': True, 'horizontal_ultrawide': False, **dict.fromkeys(DISPLAY_CHOICES, 'keep')}
+    return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
+            **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
 
 
 def validate(options):
@@ -62,6 +65,7 @@ def validate(options):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
     values = {key: options.get(key, default) for key, default in defaults().items()}
     if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide'))
+            or type(values['fine_zoom']) is not int or values['fine_zoom'] not in ZOOM_STEPS
             or any(not isinstance(values[key], str) or values[key] not in choices
                    for key, choices in DISPLAY_CHOICES.items())):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
@@ -233,12 +237,15 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     plugins = path(loader_dir, 'plugins')
     plugin = path(plugins, PLUGIN)
     supported_core = False
-    if automatic or ultrawide is not None:
+    fine_zoom = display['fine_zoom']
+    if automatic or fine_zoom or ultrawide is not None:
         with core.open('rb') as source:
             supported_core = hashlib.file_digest(source, 'sha256').hexdigest() == CORE_131
     if automatic and not supported_core:
         print(tr('D2RLoader : automatisation disponible avec la version 1.3.1-beta. Utilisez le menu LAN.'),
               file=sys.stderr, flush=True)
+    if fine_zoom and not supported_core:
+        print(tr('Diablo II : le zoom fin requiert D2RLoader 1.3.1-beta.'), file=sys.stderr, flush=True)
 
     text = settings.read_text(encoding='utf-8-sig') if settings.is_file() else ''
     # These options belong to this LAN session. Preserve the mod, language,
@@ -262,9 +269,9 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         if type(capacity) is not int or not count <= capacity <= 8:
             capacity = max(4, count)
         multiplayer.update(lanOnly=True, unlisted=False, password='', directJoinAddress=address, maxPlayers=capacity)
-        dll = plugin_source.read_bytes()
         write_bytes(state_path, (json.dumps(state, ensure_ascii=False, indent=2) + '\n').encode())
-        write_bytes(plugin, dll)
+    if (automatic or fine_zoom) and supported_core:
+        write_bytes(plugin, plugin_source.read_bytes())
     else:
         plugin.unlink(missing_ok=True)
     write_bytes(settings, text.encode('utf-8'))

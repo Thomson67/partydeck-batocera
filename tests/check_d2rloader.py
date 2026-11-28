@@ -20,7 +20,8 @@ from partydeck_i18n import set_language
 rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs')
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
-display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep'}
+display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
+                    'fine_zoom': 0, 'zoom_key': 'F'}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
 assert private_lan_enabled(profile, 2) and private_lan_enabled(profile, 4)
@@ -103,6 +104,12 @@ with TemporaryDirectory() as tmp:
         assert d2r.prepare(game, prefix, player, plugin, True, original) == 'D2RLoader.exe'
         assert not (loader / 'plugins' / d2r.PLUGIN).exists()
         assert state.read_bytes() == before
+        with patch.object(d2r, 'CORE_131', hashlib.sha256(dll).hexdigest()):
+            d2r.prepare(game, prefix, player, plugin, False, original, display={'fine_zoom': 4, 'zoom_key': 'Z'})
+            assert (loader / 'plugins' / d2r.PLUGIN).read_bytes() == b'bridge'
+            assert state.read_bytes() == before  # Zoom alone does not request LAN automation.
+            d2r.prepare(game, prefix, player, plugin, False, original)
+            assert not (loader / 'plugins' / d2r.PLUGIN).exists()
 
         wide_dll = loader / 'plugins' / d2r.ULTRAWIDE_PLUGIN
         assert d2r.prepare(game, prefix, player, plugin, False, original, ultrawide=archive) == 'D2RLoader.exe'
