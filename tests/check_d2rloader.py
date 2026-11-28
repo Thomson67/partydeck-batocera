@@ -21,7 +21,7 @@ rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs'
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
-                    'fine_zoom': 0, 'zoom_key': 'F'}
+                    'fine_zoom': 0, 'zoom_key': 'F', 'automap': 'keep'}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
 assert private_lan_enabled(profile, 2) and private_lan_enabled(profile, 4)
@@ -68,6 +68,13 @@ with TemporaryDirectory() as tmp:
             assert json.loads(target.read_text()) == {
                 'Resolution Scale': 75, 'Game Resolution': 0, 'Low Vision Mode': 1, 'Chat Font Size': 3,
             }
+        for mode, value in (('left', 1), ('right', 2), ('full', 0)):
+            d2r.prepare(prefix, prefix, player, plugin, False, rom, display={'automap': mode}, lan=False)
+            for target in (native_settings, mod_settings):
+                assert json.loads(target.read_text()) == {
+                    'Resolution Scale': 75, 'Game Resolution': 0, 'Low Vision Mode': 1,
+                    'Chat Font Size': 3, 'AutoMapMode': value,
+                }
         before = native_settings.read_bytes()
         d2r.prepare(prefix, prefix, player, plugin, False, rom, lan=False)
         assert native_settings.read_bytes() == before

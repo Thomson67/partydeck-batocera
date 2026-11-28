@@ -129,6 +129,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{D2R}.zoom_key', tr('Touche Zoom du jeu'), list(D2R_DISPLAY['zoom_key'])),
                 (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
                 (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
+                (f'{D2R}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
                 (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud']))] if tab == 2 else []
     if adapter == DST:
         if tab == 1:

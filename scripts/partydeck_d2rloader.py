@@ -37,6 +37,8 @@ DISPLAY_CHOICES = {
     'large_font': {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'},
     'chat_font': {'keep': 'Réglage du jeu', 'small': 'Petite', 'medium': 'Moyenne',
                   'large': 'Grande', 'extra_large': 'Très grande'},
+    'automap': {'keep': 'Réglage du jeu', 'left': 'Minicarte en haut à gauche',
+                'right': 'Minicarte en haut à droite', 'full': 'Carte en plein écran'},
     'ultrawide_hud': {'keep': 'Réglage du jeu', 'centered': 'Centré', 'full': 'Pleine largeur'},
 }
 ZOOM_STEPS = tuple(range(9))
@@ -44,6 +46,7 @@ DISPLAY_VALUES = {
     'legacy_resolution': ('Game Resolution', {'640x480': 0, '800x600': 1}),
     'large_font': ('Low Vision Mode', {'off': 0, 'on': 1}),
     'chat_font': ('Chat Font Size', {'small': 0, 'medium': 1, 'large': 2, 'extra_large': 3}),
+    'automap': ('AutoMapMode', {'full': 0, 'left': 1, 'right': 2}),
 }
 WINDOWS_SAVES = Path('/userdata/saves/windows')
 
