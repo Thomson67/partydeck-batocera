@@ -126,8 +126,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False])]
         return [(f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux (test)'), [False, True]),
                 (f'{D2R}.legacy_resolution', tr('Zoom de la caméra · Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
-                (f'{D2R}.fine_zoom', tr('Zoom fin au début de la partie (test)'), list(D2R_ZOOM_STEPS)),
-                (f'{D2R}.zoom_key', tr('Touche Zoom du jeu'), list(D2R_DISPLAY['zoom_key'])),
+                (f'{D2R}.fine_zoom', tr('Zoom fin · L3 + R3 pour réappliquer (test)'), list(D2R_ZOOM_STEPS)),
                 (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
                 (f'{D2R}.load_d2rmm', tr('Activer D2RMM au lancement'), [False, True]),
                 (f'{D2R}.text_scale', tr('Taille des textes D2RMM'), list(D2R_TEXT_SCALES)),
@@ -1025,9 +1024,6 @@ class App:
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins)
-        if self.tab == 2 and self.model.data and self.model.data.get('adapter') == D2R:
-            if not self.model.data[D2R]['fine_zoom']:
-                rows = [row for row in rows if row[0] != f'{D2R}.zoom_key']
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             story = self.model.data[STORY_COOP]
             if not story['sync']:

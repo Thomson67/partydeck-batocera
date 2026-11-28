@@ -34,7 +34,6 @@ ULTRAWIDE_SIZE = 2273420
 ULTRAWIDE_SHA256 = '7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b'
 DISPLAY_CHOICES = {
     'legacy_resolution': {'keep': 'Réglage du jeu', '640x480': '640×480', '800x600': '800×600'},
-    'zoom_key': {'F': 'F', 'Z': 'Z'},
     'large_font': {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'},
     'chat_font': {'keep': 'Réglage du jeu', 'small': 'Petite', 'medium': 'Moyenne',
                   'large': 'Grande', 'extra_large': 'Très grande'},

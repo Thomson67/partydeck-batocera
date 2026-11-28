@@ -1,6 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
+#include <xinput.h>
 #include <D2RLPlugin/api.h>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstring>
 #include <initializer_list>
 
@@ -12,10 +17,10 @@ constexpr PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "partydeck-lan",
     .name = "PartyDeck LAN",
-    .version = "0.2.2",
+    .version = "0.3.0",
     .author = "PartyDeck",
     .description = "Automate private LAN joining and apply the native camera zoom.",
-    .flags = PluginFlags::Client,
+    .flags = PluginFlags::Client | PluginFlags::NativeHooks,
     .reserved = {},
 };
 constexpr auto Panel = "D2RLoaderMultiplayerPanel";
@@ -32,18 +37,19 @@ wchar_t ready_path[1024];
 ULONGLONG deadline;
 ULONGLONG next_tick;
 
-WORD zoom_key;
-WORD zoom_scan_code;
 int zoom_steps;
-int wheel_remaining;
-DWORD process_id;
-bool zoom_queued;
-bool zoom_key_held;
-bool zoom_after_click;
+using CameraFunction = void (*)(void*, float) noexcept;
+CameraFunction camera_update;
+CameraFunction camera_wheel;
+const PluginContext* camera_context;
+float zoom_duration, wheel_gain, wheel_unit;
+std::atomic<ULONGLONG> zoom_apply_at{};
+ULONGLONG zoom_expires, next_pad_poll, chord_since;
+bool zoom_queued, zoom_in_game, chord_used;
+HMODULE xinput;
+decltype(&XInputGetState) get_pad_state;
+DWORD pad_index = XUSER_MAX_COUNT;
 uint64_t zoom_generation = UINT64_MAX;
-ULONGLONG zoom_next, zoom_deadline;
-enum class ZoomStep { Idle, Focus, Hold, Reset, Scroll, Release, WaitClick, WaitRelease };
-ZoomStep zoom_step = ZoomStep::Idle;
 
 enum class Step { Idle, Opened, HostOptions, JoinOptions };
 Step step = Step::Idle;
@@ -147,148 +153,187 @@ SharedEvents::UiMessageAction on_message(const PluginContext* ctx, const SharedE
     return SharedEvents::UiMessageAction::Continue;
 }
 
-bool zoom_input(bool keyboard, DWORD flags, int data = 0) noexcept {
-    INPUT input{};
-    if (keyboard) {
-        input.type = INPUT_KEYBOARD;
-        input.ki.wScan = zoom_scan_code;
-        input.ki.dwFlags = flags | KEYEVENTF_SCANCODE;
-    } else {
-        input.type = INPUT_MOUSE;
-        input.mi.dwFlags = flags;
-        input.mi.mouseData = static_cast<DWORD>(data);
-        input.mi.dx = flags == MOUSEEVENTF_MOVE ? 12 : 0;
+// Locate the two small camera functions in the mapped game image. Compare
+// instruction sequences on both sides of the RIP-relative constants, then
+// require both functions to reference the same duration before hooking.
+struct CameraCode {
+    const uint8_t* update{};
+    const uint8_t* wheel{};
+};
+
+bool find_camera_functions(const uint8_t* code, size_t size, CameraCode& result) noexcept {
+    static constexpr uint8_t update_start[] = {
+        0xf3, 0x0f, 0x10, 0x59, 0x0c, 0x0f, 0x57, 0xd2, 0xf3, 0x0f, 0x10, 0x41, 0x10, 0xf3, 0x0f, 0x5c, 0xc3,
+    };
+    static constexpr uint8_t update_end[] = {
+        0xf3, 0x0f, 0x5c, 0xd1, 0xf3, 0x0f, 0x59, 0x49, 0x08, 0xf3, 0x0f, 0x59, 0x11, 0xf3, 0x0f, 0x58, 0xd1,
+        0xf3, 0x0f, 0x11, 0x51, 0x04, 0xc3,
+    };
+    static constexpr uint8_t wheel_body[] = {
+        0x0f, 0x57, 0xc0, 0xc6, 0x41, 0x18, 0x01, 0xf3, 0x0f, 0x58, 0x49, 0x0c, 0x0f, 0x2f, 0xc1,
+        0xf3, 0x0f, 0x11, 0x4c, 0x24, 0x10, 0x77, 0x1b, 0x0f, 0x2f, 0x0d,
+    };
+    static constexpr uint8_t wheel_end[] = {
+        0x48, 0x8d, 0x44, 0x24, 0x10, 0x48, 0x0f, 0x47, 0xc2, 0xf3, 0x0f, 0x10, 0x00,
+        0xf3, 0x0f, 0x11, 0x41, 0x14, 0xf3, 0x0f, 0x11, 0x41, 0x10, 0xc3,
+    };
+    for (size_t i = 0; i + 0x45 <= size; ++i) {
+        const auto* p = code + i;
+        if (p[0] != 0xf3 || p[1] != 0x0f)
+            continue;
+        if (i + 0xc5 <= size && std::memcmp(p, update_start, sizeof(update_start)) == 0
+            && std::memcmp(p + 0x6d, "\xf3\x0f\x5e\x0d", 4) == 0
+            && std::memcmp(p + 0xae, update_end, sizeof(update_end)) == 0) {
+            if (result.update)
+                return false;
+            result.update = p;
+        } else if (std::memcmp(p + 2, "\x59\x0d", 2) == 0
+                   && std::memcmp(p + 8, wheel_body, sizeof(wheel_body)) == 0
+                   && std::memcmp(p + 0x26, "\x48\x8d\x15", 3) == 0
+                   && std::memcmp(p + 0x2d, wheel_end, sizeof(wheel_end)) == 0) {
+            if (result.wheel)
+                return false;
+            result.wheel = p;
+        }
     }
-    return SendInput(1, &input, sizeof(input)) == 1;
+    return true;
 }
 
-void stop_zoom() noexcept {
-    if (zoom_key_held) {
-        zoom_input(true, KEYEVENTF_KEYUP);
-        zoom_key_held = false;
-    }
-    zoom_step = ZoomStep::Idle;
+uintptr_t rip_target(const uint8_t* displacement) noexcept {
+    int32_t offset{};
+    std::memcpy(&offset, displacement, sizeof(offset));
+    return reinterpret_cast<uintptr_t>(displacement + sizeof(offset)) + offset;
 }
 
-void wait_for_zoom_click(const PluginContext* ctx, ULONGLONG now) noexcept {
-    stop_zoom();
-    zoom_step = ZoomStep::WaitClick;
-    zoom_next = now;
-    zoom_deadline = now + 60000;
-    ctx->LogInfo("PartyDeck zoom: will retry on the player's first left click in the game.");
+template <typename T>
+bool read_image(uintptr_t address, T& value) noexcept {
+    SIZE_T count{};
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(address), &value, sizeof(T), &count)
+        && count == sizeof(T);
+}
+
+void update_zoom(void* camera, float elapsed) noexcept {
+    camera_update(camera, elapsed);
+    auto request = zoom_apply_at.load();
+    if (!camera || !request || GetTickCount64() < request)
+        return;
+
+    // The native wheel function adds a delta to the current zoom transition
+    // time and clamps the result. Resolve an absolute level from that state.
+    float current{};
+    std::memcpy(&current, static_cast<const uint8_t*>(camera) + 0x0c, sizeof(current));
+    if (!(current >= 0.0f && current <= zoom_duration + 0.001f)
+        || !zoom_apply_at.compare_exchange_strong(request, 0))
+        return;
+    const float target = std::min(zoom_duration, zoom_steps * wheel_unit * wheel_gain);
+    camera_wheel(camera, (target - current) / wheel_gain);
+    camera_context->LogInfo("PartyDeck zoom: native camera level applied without mouse input.");
+}
+
+bool install_camera_zoom(const PluginContext* ctx) noexcept {
+    const uintptr_t base = ctx->exeBase;
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 nt{};
+    IMAGE_SECTION_HEADER text{};
+    if (!base || !read_image(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0
+        || dos.e_lfanew > 4096 || !read_image(base + dos.e_lfanew, nt) || nt.Signature != IMAGE_NT_SIGNATURE
+        || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC
+        || !nt.FileHeader.NumberOfSections || nt.FileHeader.SizeOfOptionalHeader != sizeof(IMAGE_OPTIONAL_HEADER64)
+        || !read_image(base + dos.e_lfanew + sizeof(nt), text) || std::memcmp(text.Name, ".text", 6) != 0)
+        return false;
+    const auto image_size = nt.OptionalHeader.SizeOfImage;
+    if (text.VirtualAddress >= image_size || text.Misc.VirtualSize > image_size - text.VirtualAddress)
+        return false;
+
+    CameraCode found;
+    const auto begin = base + text.VirtualAddress;
+    const auto end = begin + text.Misc.VirtualSize;
+    for (auto cursor = begin; cursor < end;) {
+        MEMORY_BASIC_INFORMATION region{};
+        if (!VirtualQuery(reinterpret_cast<const void*>(cursor), &region, sizeof(region)))
+            return false;
+        const auto next = std::min(end, reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize);
+        if (next <= cursor)
+            return false;
+        if (region.State == MEM_COMMIT
+            && (region.Protect == PAGE_EXECUTE_READ || region.Protect == PAGE_EXECUTE_READWRITE
+                || region.Protect == PAGE_EXECUTE_WRITECOPY)) {
+            if (!find_camera_functions(reinterpret_cast<const uint8_t*>(cursor), next - cursor, found))
+                return false;
+        }
+        cursor = next;
+    }
+    if (!found.update || !found.wheel || image_size < sizeof(float))
+        return false;
+    const auto duration = rip_target(found.update + 0x71);
+    const auto gain = rip_target(found.wheel + 4);
+    if (duration != rip_target(found.wheel + 0x22) || duration != rip_target(found.wheel + 0x29)
+        || duration < base || duration - base > image_size - sizeof(float)
+        || gain < base || gain - base > image_size - sizeof(float)
+        || !read_image(duration, zoom_duration) || !read_image(gain, wheel_gain)
+        || !std::isfinite(zoom_duration) || !std::isfinite(wheel_gain)
+        || zoom_duration <= 0.0f || wheel_gain <= 0.0f)
+        return false;
+
+    // Builds can pass wheel notches or Win32 wheel units to the camera.
+    const float range = zoom_duration / wheel_gain;
+    if (range >= 3.0f && range <= 24.0f)
+        wheel_unit = 1.0f;
+    else if (range >= 3.0f * WHEEL_DELTA && range <= 24.0f * WHEEL_DELTA)
+        wheel_unit = WHEEL_DELTA;
+    else
+        return false;
+
+    camera_context = ctx;
+    camera_wheel = reinterpret_cast<CameraFunction>(reinterpret_cast<uintptr_t>(found.wheel));
+    uint8_t expected[32];
+    std::memcpy(expected, found.update, sizeof(expected));
+    return ctx->InstallInlineHook(reinterpret_cast<uintptr_t>(found.update) - base, expected,
+                                  sizeof(expected), update_zoom, &camera_update);
+}
+
+bool read_zoom_chord() noexcept {
+    constexpr WORD chord = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    XINPUT_STATE pad{};
+    if (pad_index < XUSER_MAX_COUNT && get_pad_state(pad_index, &pad) == ERROR_SUCCESS)
+        return (pad.Gamepad.wButtons & chord) == chord;
+    for (pad_index = 0; pad_index < XUSER_MAX_COUNT; ++pad_index) {
+        if (get_pad_state(pad_index, &pad) == ERROR_SUCCESS)
+            return (pad.Gamepad.wButtons & chord) == chord;
+    }
+    return false;
+}
+
+void request_zoom(ULONGLONG now, ULONGLONG delay = 0) noexcept {
+    zoom_expires = now + delay + 8000;
+    zoom_apply_at.store(now + delay);
 }
 
 void zoom_tick(const PluginContext* ctx, void*) noexcept {
     zoom_queued = false;
-    if (zoom_step == ZoomStep::Idle)
+    if (!zoom_in_game)
         return;
     const auto now = GetTickCount64();
-    if (now >= zoom_next) {
-        DWORD foreground{};
-        GetWindowThreadProcessId(GetForegroundWindow(), &foreground);
-        const bool own_window = foreground == process_id;
-        const bool left_down = own_window && (GetAsyncKeyState(VK_LBUTTON) & 0x8000);
-        bool ok = true;
-        zoom_next = now + 100;
-        if (left_down && !zoom_after_click && zoom_step != ZoomStep::WaitClick && zoom_step != ZoomStep::WaitRelease)
-            wait_for_zoom_click(ctx, now);
-        if (zoom_step == ZoomStep::WaitClick || zoom_step == ZoomStep::WaitRelease) {
-            if (now >= zoom_deadline) {
-                stop_zoom();
-                return;
-            }
-            if (!own_window) {
-                zoom_step = ZoomStep::WaitClick;
-            } else if (left_down) {
-                zoom_step = ZoomStep::WaitRelease;
-            } else if (zoom_step == ZoomStep::WaitRelease) {
-                zoom_after_click = true;
-                zoom_step = ZoomStep::Hold;
-                // Give the input-mode change and the HUD time to settle.
-                zoom_next = now + 300;
-                ctx->LogInfo("PartyDeck zoom: left click released; retrying after the HUD switches.");
-            }
-            // Capture ordinary clicks even when the press lasts less than 100 ms.
-            if (zoom_step == ZoomStep::WaitClick || zoom_step == ZoomStep::WaitRelease)
-                zoom_next = now;
-        } else if (!own_window) {
-            if (zoom_step != ZoomStep::Focus || now >= zoom_deadline) {
-                if (zoom_after_click) {
-                    stop_zoom();
-                    ctx->LogWarn("PartyDeck zoom: game window lost focus before the zoom retry.");
-                    return;
-                }
-                wait_for_zoom_click(ctx, now);
-            }
-        } else {
-            switch (zoom_step) {
-            case ZoomStep::Focus:
-                // A mouse movement lets the game select mouse/keyboard input before Zoom.
-                ok = zoom_input(false, MOUSEEVENTF_MOVE);
-                zoom_step = ZoomStep::Hold;
-                zoom_next = now + 200;
-                break;
-            case ZoomStep::Hold:
-                if (GetAsyncKeyState(zoom_key) & 0x8000) {
-                    stop_zoom();
-                    return;
-                }
-                zoom_scan_code = static_cast<WORD>(MapVirtualKeyW(zoom_key, MAPVK_VK_TO_VSC));
-                zoom_key_held = zoom_scan_code && zoom_input(true, 0);
-                ok = zoom_key_held;
-                zoom_step = ZoomStep::Reset;
-                zoom_next = now + 200;
-                wheel_remaining = 16;
-                break;
-            case ZoomStep::Reset:
-                if (wheel_remaining == 16) {
-                    if (!(GetAsyncKeyState(zoom_key) & 0x8000)) {
-                        stop_zoom();
-                        ctx->LogWarn("PartyDeck zoom: scan code sent but Zoom key is not held in Windows.");
-                        return;
-                    }
-                    ctx->LogInfo("PartyDeck zoom: Zoom key held in Windows; sending wheel steps.");
-                }
-                ok = zoom_input(false, MOUSEEVENTF_WHEEL, -WHEEL_DELTA);
-                if (--wheel_remaining == 0) {
-                    wheel_remaining = zoom_steps;
-                    zoom_step = ZoomStep::Scroll;
-                }
-                break;
-            case ZoomStep::Scroll:
-                ok = zoom_input(false, MOUSEEVENTF_WHEEL, WHEEL_DELTA);
-                if (--wheel_remaining == 0)
-                    zoom_step = ZoomStep::Release;
-                break;
-            case ZoomStep::Release:
-                if (zoom_input(true, KEYEVENTF_KEYUP)) {
-                    zoom_key_held = false;
-                    ctx->LogInfo("PartyDeck zoom: key released; wheel steps sent to Windows.");
-                    if (zoom_after_click) {
-                        stop_zoom();
-                        return;
-                    }
-                    wait_for_zoom_click(ctx, now);
-                    break;
-                }
-                ok = false;
-                break;
-            case ZoomStep::WaitClick:
-            case ZoomStep::WaitRelease:
-            case ZoomStep::Idle:
-                return;
-            }
-        }
-        if (!ok) {
-            stop_zoom();
-            ctx->LogWarn("PartyDeck zoom: native input was rejected.");
-            return;
+    if (now >= zoom_expires && zoom_apply_at.exchange(0))
+        ctx->LogWarn("PartyDeck zoom: camera did not accept the requested zoom.");
+    if (get_pad_state && now >= next_pad_poll) {
+        const bool held = read_zoom_chord();
+        next_pad_poll = now + (pad_index < XUSER_MAX_COUNT ? 50 : 1000);
+        if (!held) {
+            chord_since = 0;
+            chord_used = false;
+        } else if (!chord_since) {
+            chord_since = now;
+        } else if (!chord_used && now - chord_since >= 500) {
+            chord_used = true;
+            request_zoom(now);
+            ctx->LogInfo("PartyDeck zoom: L3 + R3 requested the configured camera level.");
         }
     }
-    zoom_queued = threads->runOnUiThread(ctx, zoom_tick, nullptr) == Threads::Result::Success;
-    if (!zoom_queued) {
-        stop_zoom();
-        ctx->LogWarn("PartyDeck zoom: could not queue the remaining inputs.");
+    if (get_pad_state || zoom_apply_at.load()) {
+        zoom_queued = threads->runOnUiThread(ctx, zoom_tick, nullptr) == Threads::Result::Success;
+        if (!zoom_queued)
+            ctx->LogWarn("PartyDeck zoom: controller polling could not be queued.");
     }
 }
 
@@ -297,18 +342,20 @@ void gameplay(const PluginContext* ctx, const Lifecycle::GameplayEvent* event, v
         if (!zoom_steps || zoom_generation == event->sessionGeneration)
             return;
         zoom_generation = event->sessionGeneration;
-        stop_zoom();
-        zoom_after_click = false;
-        zoom_next = GetTickCount64() + 900;
-        zoom_deadline = zoom_next + 8000;
-        zoom_step = ZoomStep::Focus;
+        zoom_in_game = true;
+        chord_since = 0;
+        chord_used = false;
+        next_pad_poll = 0;
+        request_zoom(GetTickCount64(), 900);
         if (!zoom_queued)
             zoom_tick(ctx, nullptr);
     } else {
         in_game = event->kind == Lifecycle::GameplayEventKind::GameJoined;
         step = Step::Idle;
-        if (!in_game)
-            stop_zoom();
+        if (!in_game) {
+            zoom_in_game = false;
+            zoom_apply_at.store(0);
+        }
     }
 }
 } // namespace
@@ -338,14 +385,10 @@ D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
                 return false;
         }
     }
-    char zoom[2]{}, key[2]{};
+    char zoom[2]{};
     if ((automatic || same(mode, "manual"))
-        && GetEnvironmentVariableA("PARTYDECK_D2R_ZOOM", zoom, sizeof(zoom)) == 1 && zoom[0] >= '1' && zoom[0] <= '8'
-        && GetEnvironmentVariableA("PARTYDECK_D2R_ZOOM_KEY", key, sizeof(key)) == 1
-        && (key[0] == 'F' || key[0] == 'Z')) {
+        && GetEnvironmentVariableA("PARTYDECK_D2R_ZOOM", zoom, sizeof(zoom)) == 1 && zoom[0] >= '1' && zoom[0] <= '8') {
         zoom_steps = zoom[0] - '0';
-        zoom_key = static_cast<WORD>(key[0]);
-        process_id = GetCurrentProcessId();
     }
     if (!automatic && !zoom_steps)
         return false;
@@ -375,13 +418,33 @@ D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
         if (lifecycle->registerGameplayEventListener(ctx, &listener, &handle) != Lifecycle::Result::Success)
             return false;
     }
-    if (!automatic)
-        return true;
-    SharedEvents::UiMessageListener listener{};
-    listener.structSize = sizeof(listener);
-    listener.callback = on_message;
-    SharedEvents::ListenerHandle handle{};
-    return events->registerUiMessageListener(ctx, &listener, &handle) == SharedEvents::Result::Success;
+    if (automatic) {
+        SharedEvents::UiMessageListener listener{};
+        listener.structSize = sizeof(listener);
+        listener.callback = on_message;
+        SharedEvents::ListenerHandle handle{};
+        if (events->registerUiMessageListener(ctx, &listener, &handle) != SharedEvents::Result::Success)
+            return false;
+    }
+    if (zoom_steps && !install_camera_zoom(ctx)) {
+        ctx->LogWarn("PartyDeck zoom: this game build's camera functions could not be verified.");
+        zoom_steps = 0;
+    }
+    if (zoom_steps) {
+        xinput = LoadLibraryExW(L"xinput9_1_0.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (xinput)
+            get_pad_state = reinterpret_cast<decltype(get_pad_state)>(
+                reinterpret_cast<uintptr_t>(GetProcAddress(xinput, "XInputGetState")));
+        ctx->LogInfo(get_pad_state
+            ? "PartyDeck zoom: native camera available; applies at game start and with L3 + R3."
+            : "PartyDeck zoom: native camera available; XInput shortcut unavailable.");
+    }
+    return automatic || zoom_steps;
 }
 
-D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { stop_zoom(); }
+D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {
+    zoom_in_game = false;
+    zoom_apply_at.store(0);
+    if (xinput)
+        FreeLibrary(xinput);
+}

@@ -379,7 +379,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     network = Mock()
     network.child_prefix.return_value = []
     network.address.return_value = '192.168.247.11'
-    d2r_profile['d2rloader'] = {'fine_zoom': 4, 'zoom_key': 'Z'}
+    d2r_profile['d2rloader'] = {'fine_zoom': 4}
     for player, box in zip(('j1', 'j2'), coop.layout((0, 0, 1920, 1080), 2, 'horizontal')):
         coop.start_player(base, base/player, game, game, [], box, f'd2r-{player}',
                           saves=base/'saves', player_count=2, network=network, d2r=True, d2r_ultrawide=True)
@@ -388,7 +388,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
             assert args[args.index(option) + 1] == value
         env = popen.call_args.kwargs['env']
         assert env['PARTYDECK_D2R_ULTRAWIDE'] == '1'
-        assert (env['PARTYDECK_D2R_ZOOM'], env['PARTYDECK_D2R_ZOOM_KEY']) == ('4', 'Z')
+        assert env['PARTYDECK_D2R_ZOOM'] == '4'
 
 # T6 requires a larger desktop mode even when rendering at the native slot size.
 settings = dict(mode='plutonium-mp', horizontal_render='native', automatic_join=True, open_custom_lobby=False)

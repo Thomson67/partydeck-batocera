@@ -21,9 +21,10 @@ rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs'
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
-                    'fine_zoom': 0, 'zoom_key': 'F', 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 100}
+                    'fine_zoom': 0, 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 100}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
+assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {'fine_zoom': 4}
 assert private_lan_enabled(profile, 2) and private_lan_enabled(profile, 4)
 assert not private_lan_enabled(profile, 1)
 assert not d2r.matches(Path('Diablo II.wine'))
@@ -161,7 +162,7 @@ with TemporaryDirectory() as tmp:
         assert not (loader / 'plugins' / d2r.PLUGIN).exists()
         assert state.read_bytes() == before
         with patch.object(d2r, 'CORE_131', hashlib.sha256(dll).hexdigest()):
-            d2r.prepare(game, prefix, player, plugin, False, original, display={'fine_zoom': 4, 'zoom_key': 'Z'})
+            d2r.prepare(game, prefix, player, plugin, False, original, display={'fine_zoom': 4})
             assert (loader / 'plugins' / d2r.PLUGIN).read_bytes() == b'bridge'
             assert state.read_bytes() == before  # Zoom alone does not request LAN automation.
             d2r.prepare(game, prefix, player, plugin, False, original)
