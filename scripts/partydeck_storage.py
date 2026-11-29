@@ -280,6 +280,25 @@ def clean(base, purge=False):
         return _clean(base, settings(base), purge)
 
 
+def reclaim_d2r_archives(base, game_id):
+    from partydeck_bottles import location, prune_d2r_archives
+    from partydeck_d2rloader import ADAPTER
+    from partydeck_profiles import read_profile
+
+    if not re.fullmatch('[0-9a-f]{16}', game_id or ''):
+        raise ValueError(tr('Identifiant de bottle Windows Party invalide.'))
+    base = Path(base).absolute()
+    with maintenance_lock(base):
+        ensure_idle(base)
+        data = json.loads((base/'profiles'/f'{game_id}.json').read_text())
+        rom = Path(data['rom'])
+        if identity(rom)[0] != game_id or rom.suffix.casefold() != '.wine' or read_profile(base, rom)['adapter'] != ADAPTER:
+            raise ValueError(tr('Chemin de jeu Windows Party invalide.'))
+        target = rom.resolve(strict=True)
+        return {f'j{i}': human(prune_d2r_archives(location(base/'runtime'/game_id/f'j{i}'), target))
+                for i in range(1, 5)}
+
+
 def clean_umu_work(game, *, discard_recovery=False):
     """Under the session lock, collect closed materialized prefixes for this game."""
     if game.resolve() != game or not re.fullmatch('[0-9a-f]{16}', game.name):
@@ -537,7 +556,7 @@ def snapshot(base, saves=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('bilan', 'nettoyer', 'purger-caches', 'reglages',
+    parser.add_argument('action', choices=('bilan', 'nettoyer', 'purger-caches', 'reglages', 'archives-diablo',
                                            'purger-travail-umu', '_maintenance'))
     parser.add_argument('base', type=Path)
     parser.add_argument('--jeu', help='Identifiant du jeu / Game ID')
@@ -546,6 +565,8 @@ def main():
         result = snapshot(args.base)
     elif args.action == 'reglages':
         result = settings(args.base)
+    elif args.action == 'archives-diablo':
+        result = reclaim_d2r_archives(args.base, args.jeu)
     elif args.action == 'purger-travail-umu':
         if not args.jeu or not re.fullmatch('[0-9a-f]{16}', args.jeu):
             parser.error('--jeu requires a 16-character game ID')

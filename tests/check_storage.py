@@ -5,6 +5,7 @@ import hashlib
 import json
 import importlib.util
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -295,5 +296,31 @@ with tempfile.TemporaryDirectory() as directory:
     assert not config.exists() and not legacy.exists()
     assert next(config.parent.glob('config.cfg.partydeck-*/config.cfg')).read_bytes()==b'name2 "unnamed"\r\n'
     assert all(path.exists() for path in protected)
+
+with tempfile.TemporaryDirectory() as directory:
+    from partydeck_profiles import defaults, save_profile
+
+    root = Path(directory)
+    rom = root/'Diablo II Resurrected.wine'
+    relative = Path('drive_c/Diablo II Resurrected/data/data/data.012')
+    original = file(rom/relative)
+    digest, _ = storage.identity(rom)
+    save_profile(root, rom, defaults(rom))
+    with patch.object(bottles, 'ROOT', root/'bottles'):
+        area = bottles.location(root/'runtime'/digest/'j1')
+        duplicate = file(area/'content/upper'/relative)
+        shutil.copy2(original, duplicate)
+        with storage.storage_lock(root):
+            try:
+                storage.reclaim_d2r_archives(root, digest)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError('D2R archive cleanup bypassed the storage lock')
+            assert duplicate.exists()
+        result = storage.reclaim_d2r_archives(root, digest)
+        assert result['j1'] != storage.human(0)
+        assert result['j2'] == storage.human(0)
+        assert not duplicate.exists() and original.is_file()
 
 print('Stockage : budgets, préservation, verrous et nettoyage ciblé des bottles et sauvegardes vérifiés.')

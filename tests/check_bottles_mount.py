@@ -4,6 +4,7 @@ Real Linux OverlayFS: isolated writes/deletions, native-style cp -a, stable
 symlinks across materialization/return, compaction and remount persistence.
 """
 import json
+import errno
 import os
 from pathlib import Path
 import subprocess
@@ -212,6 +213,65 @@ with tempfile.TemporaryDirectory(dir=test_disk) as folder:
     for target in (original, area/'content/view'):
         subprocess.run(['umount', str(target)], check=True)
 print('Inherited .NET and installer cache copies reclaimed; changed and opaque files survive.')
+
+with tempfile.TemporaryDirectory(dir=test_disk) as folder:
+    root = Path(folder)
+    original = root/'Diablo II Resurrected.wine'
+    relative = Path('drive_c/Diablo II Resurrected/data/data')
+    game = original/relative
+    game.mkdir(parents=True)
+    area = root/'bottle'
+    upper = area/'content/upper'/relative
+    for name in ('data.001', 'data.002', 'archive.idx'):
+        (game/name).write_bytes(b'stock')
+    modified_info = (game/'data.002').stat()
+
+    def writable_archives():
+        coop.mount_overlay(original, area/'content')
+        for name in ('data.001', 'data.002', 'archive.idx'):
+            with (game/name).open('r+b') as handle:
+                if name == 'data.002':
+                    handle.write(b'local')
+        os.utime(game/'data.002', ns=(modified_info.st_atime_ns, modified_info.st_mtime_ns))
+        for mount in (original, area/'content/view'):
+            subprocess.run(['umount', str(mount)], check=True)
+
+    writable_archives()
+    assert (upper/'data.001').read_bytes() == b'stock'
+    assert (upper/'data.002').read_bytes() == b'local'
+    assert b.prune_d2r_archives(area, original) > 0
+    assert not (upper/'data.001').exists()
+    assert (upper/'data.002').read_bytes() == b'local'
+    assert (upper/'archive.idx').exists()
+    assert (game/'data.002').read_bytes() == b'stock'
+
+    writable_archives()
+    with (upper/'data.001').open('r+b') as handle:
+        handle.write(b'local')
+    original_info = (game/'data.001').stat()
+    os.utime(upper/'data.001', ns=(original_info.st_atime_ns, original_info.st_mtime_ns))
+    assert b.prune_d2r_archives(area, original) == 0
+    assert (upper/'data.001').read_bytes() == b'local'
+
+    # The opt-in test restricts only the per-player mounted archive directory.
+    import partydeck_d2rloader as d2r
+    (game/'data.003').write_bytes(b'stock')
+    coop.mount_overlay(original, area/'content')
+    with patch.dict(os.environ, PARTYDECK_D2R_TEST_READ_ONLY='1'):
+        d2r.prepare(game.parent.parent, original, root/'j1', root/'plugin.dll', False, original, lan=False)
+    assert (game/'data.003').read_bytes() == b'stock'
+    try:
+        (game/'data.003').open('r+b')
+    except OSError as error:
+        assert error.errno == errno.EROFS
+    else:
+        raise AssertionError('the archive mount accepted write access')
+    assert not (upper/'data.003').exists()
+    for mount in (game, original, area/'content/view'):
+        subprocess.run(['umount', str(mount)], check=True)
+    with (game/'data.003').open('r+b') as handle:
+        assert handle.read() == b'stock'
+print('D2R writable archive opens produce copy-ups; only unchanged archives are reclaimed.')
 
 with tempfile.TemporaryDirectory(dir=test_disk) as folder:
     root = Path(folder)

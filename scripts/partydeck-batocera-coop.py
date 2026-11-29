@@ -1387,7 +1387,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     dst = party and len(players) > 1 and (profile or {}).get('adapter') == DST
     from partydeck_d2rloader import (ADAPTER as D2R, prepare_ultrawide, ultrawide_mode,
                                      readiness_dir as d2r_readiness_dir, sync_readiness)
-    d2r = party and len(players) > 1 and (profile or {}).get('adapter') == D2R
+    d2r_profile = party and (profile or {}).get('adapter') == D2R
+    d2r = d2r_profile and len(players) > 1
     bl2_lan=None
     l4d2_launch=None
     if party and len(players)>1:
@@ -1718,8 +1719,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             # A failed optimization never masks the game exit or removes saves.
             if bottle_players:
                 try:
-                    from partydeck_storage import ensure_idle
-                    from partydeck_bottles import prepare,collect_objects,prune_inherited_dependencies
+                    from partydeck_storage import ensure_idle, human
+                    from partydeck_bottles import prepare,collect_objects,prune_d2r_archives,prune_inherited_dependencies
                     from partydeck_umu import compact_steam_runtime
                     ensure_idle(base)
                     for player,saves in bottle_players:
@@ -1727,6 +1728,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         freed = prune_inherited_dependencies(area,target)
                         if freed:
                             print(f"UMU {player.name.upper()}: inherited dependency bytes removed={freed}", flush=True)
+                        if d2r_profile:
+                            freed = prune_d2r_archives(area, target)
+                            if freed:
+                                print(tr('Diablo II {p0} : espace récupéré sur les copies d’archives identiques ({p1}).',
+                                         p0=player.name.upper(), p1=human(freed)), flush=True)
                         if not shared_runtimes:
                             compact_steam_runtime(player)
                     if keep_latest_runner and len(states) == len(players):

@@ -479,6 +479,22 @@ def retire_runner_bottles(player, original, report):
 
 def prune_inherited_dependencies(area, target):
     """Drop legacy copy-up files when the original .wine already supplies them."""
+    return prune_inherited_files(area, target, tuple(Path('drive_c') / directory for directory in (
+        'Program Files/dotnet', 'Program Files (x86)/dotnet', 'ProgramData/Package Cache',
+    )))
+
+
+def prune_d2r_archives(area, target):
+    """Recover private CASC copies after Diablo II closes its writable handles."""
+    def archive(relative):
+        return (len(relative.parts) >= 5
+                and tuple(part.casefold() for part in relative.parts[-3:-1]) == ('data', 'data')
+                and re.fullmatch(r'data\.\d{3}', relative.name, re.IGNORECASE) is not None)
+
+    return prune_inherited_files(area, target, (Path('drive_c'),), eligible=archive, copy_up_origin=True)
+
+
+def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=False):
     from partydeck_storage import files, mounted_paths
 
     if target.suffix.lower() != '.wine' or not target.is_dir():
@@ -496,13 +512,18 @@ def prune_inherited_dependencies(area, target):
     def identity(info):
         return info.st_dev, info.st_ino, info.st_ctime_ns
 
+    # An open for writing can create a new copy with the same size and mtime.
+    # Don't reuse comparisons cached during a previous cleanup.
+    filecmp.clear_cache()
     freed = 0
-    for relative in ('Program Files/dotnet', 'Program Files (x86)/dotnet', 'ProgramData/Package Cache'):
-        directory = upper/'drive_c'/relative
-        if not (target/'drive_c'/relative).is_dir():
+    for relative in roots:
+        if not (target/relative).is_dir():
             continue
-        for path, info in files(directory, mounts):
-            original = target/path.relative_to(upper)
+        for path, info in files(upper/relative, mounts):
+            lower_path = path.relative_to(upper)
+            if eligible is not None and not eligible(lower_path):
+                continue
+            original = target/lower_path
             if info.st_nlink != 1 or original.resolve() != original or not inherits(path.parent):
                 continue
             try:
@@ -511,7 +532,7 @@ def prune_inherited_dependencies(area, target):
                 continue
             if not stat.S_ISREG(original_info.st_mode) or metadata(info) != metadata(original_info):
                 continue
-            attrs = _attributes(path)
+            attrs = _attributes(path, ignore_origin=copy_up_origin)
             if attrs is None or attrs != _attributes(original) or not filecmp.cmp(path, original, shallow=False):
                 continue
             if identity(path.lstat()) == identity(info) and identity(original.lstat()) == identity(original_info):
