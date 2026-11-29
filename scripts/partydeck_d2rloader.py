@@ -43,6 +43,18 @@ DISPLAY_CHOICES = {
 }
 ZOOM_STEPS = tuple(range(9))
 TEXT_SCALES = tuple(range(75, 136, 5))
+HUD_VALUES = {
+    'hudScale': (100, 110, 120, 130), 'potionScale': (100, 105, 110, 115),
+    'promptScale': (100, 115, 125, 135), 'hudBottomGap': (0, 6, 10, 14),
+    'panelScale': (100, 105, 108, 110), 'menuTextFit': ('original', 'adjusted', 'compact'),
+    'menuLayout': ('original', 'wide'),
+}
+HUD_HORIZONTAL = dict(zip(HUD_VALUES, (120, 110, 125, 6, 108, 'adjusted', 'wide')))
+HUD_MODES = ('auto', 'custom', 'original')
+HUD_MANIFEST = 'partydeck-hud-options.json'
+D2RMM_BACKUP = '.partydeck-default-mod.json'
+MUSIC_VOLUME = 'Music Volume'
+MUSIC_BACKUP = '.partydeck-d2r-music.json'
 TEXT_LAYOUTS = (
     '_profilehd.json', '_profilelv.json',
     'controller/_profilehd.json', 'controller/_profilelv.json',
@@ -73,7 +85,8 @@ def matches(rom):
 
 def defaults():
     return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
-            'load_d2rmm': False, 'text_scale': 100,
+            'load_d2rmm': False, 'text_scale': 0, 'hud_mode': 'auto',
+            'music_j1_only': True, **HUD_HORIZONTAL,
             **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
 
 
@@ -83,13 +96,26 @@ def validate(options):
     if not isinstance(options, dict):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
     values = {key: options.get(key, default) for key, default in defaults().items()}
-    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'load_d2rmm'))
+    if 'hud_mode' not in options and values['text_scale'] == 100:
+        values['text_scale'] = 0  # Previous profiles saved the old default explicitly.
+    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'load_d2rmm', 'music_j1_only'))
             or type(values['fine_zoom']) is not int or values['fine_zoom'] not in ZOOM_STEPS
-            or type(values['text_scale']) is not int or values['text_scale'] not in TEXT_SCALES
+            or type(values['text_scale']) is not int or values['text_scale'] not in (0, *TEXT_SCALES)
+            or values['hud_mode'] not in HUD_MODES
+            or any(type(values[key]) is not type(choices[0]) or values[key] not in choices
+                   for key, choices in HUD_VALUES.items())
             or any(not isinstance(values[key], str) or values[key] not in choices
                    for key, choices in DISPLAY_CHOICES.items())):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
     return values
+
+
+def hud_enabled(options, horizontal):
+    return options['hud_mode'] == 'custom' or (options['hud_mode'] == 'auto' and horizontal)
+
+
+def text_scale(options, horizontal):
+    return options['text_scale'] or (125 if horizontal and options['hud_mode'] != 'original' else 100)
 
 
 def ultrawide_mode(width, height):
@@ -190,10 +216,10 @@ def sync_readiness(marker, namespace_pid, proc=Path('/proc')):
     marker.unlink(missing_ok=True)
 
 
-def configure_display(prefix, player, options, allowed):
+def configure_display(prefix, player, options, allowed, *, mute_music=None):
     overrides = {setting: lookup[options[key]] for key, (setting, lookup) in DISPLAY_VALUES.items()
                  if options[key] in lookup}
-    if not overrides:
+    if not overrides and mute_music is None:
         return
     # Batocera's SAVEDIR may point into this player's private /userdata/saves/windows mount.
     settings_roots = (*allowed, WINDOWS_SAVES.resolve())
@@ -221,8 +247,23 @@ def configure_display(prefix, player, options, allowed):
                 current = json.loads(target.read_text(encoding='utf-8-sig')) if target.is_file() else {}
                 if not isinstance(current, dict):
                     raise ValueError(tr('Settings.json invalide.'))
-                if current | overrides != current:
-                    write_bytes(target, (json.dumps(current | overrides, indent=4, ensure_ascii=False) + '\n').encode())
+                updated = current | overrides
+                backup = None
+                if mute_music is not None:
+                    backup = safe_path(target.with_name(MUSIC_BACKUP), settings_roots)
+                    if mute_music and current.get(MUSIC_VOLUME) != 0:
+                        write_bytes(backup, json.dumps({k: current[k] for k in (MUSIC_VOLUME,) if k in current}).encode())
+                        updated[MUSIC_VOLUME] = 0
+                    elif not mute_music and backup.is_file() and current.get(MUSIC_VOLUME) == 0:
+                        original = json.loads(backup.read_text(encoding='utf-8'))
+                        if not isinstance(original, dict) or original.keys() - {MUSIC_VOLUME}:
+                            raise ValueError(tr('Settings.json invalide.'))
+                        updated.pop(MUSIC_VOLUME, None)
+                        updated.update(original)
+                if updated != current:
+                    write_bytes(target, (json.dumps(updated, indent=4, ensure_ascii=False) + '\n').encode())
+                if backup is not None and not mute_music:
+                    backup.unlink(missing_ok=True)
         except (OSError, ValueError) as error:
             print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
@@ -276,22 +317,103 @@ def mount_text_layouts(package, path, scale):
     return len(prepared)
 
 
-def configure_d2rmm(path, player, display, game_files, settings, command):
+def hud_layouts(manifest, display):
+    try:
+        if manifest['version'] != 1:
+            raise ValueError
+        groups = manifest['sections']
+        indexes = dict(manifest['original'])
+        for group, keys in (('hud', tuple(HUD_VALUES)[:4]), ('menus', tuple(HUD_VALUES)[4:])):
+            selection = ','.join(str(display[key]) for key in keys)
+            indexes.update(groups[group][selection])
+        payloads = manifest['payloads']
+        files = {}
+        for name, index in indexes.items():
+            if not re.fullmatch(r'(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.json', name):
+                raise ValueError
+            if index is None:
+                files[name] = None
+            elif type(index) is int and 0 <= index < len(payloads) and isinstance(payloads[index], dict):
+                files[name] = payloads[index]
+            else:
+                raise ValueError
+        return files
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(tr('Données HUD D2RMM invalides. Réinstallez le mod PartyDeckLargerUI.')) from error
+
+
+def mount_hud_layouts(ui, path, manifest, display):
+    if manifest.stat().st_size > 64 * 1024 * 1024:
+        raise ValueError(tr('Données HUD D2RMM invalides. Réinstallez le mod PartyDeckLargerUI.'))
+    files = hud_layouts(json.loads(manifest.read_bytes()), display)
+    if not files:
+        return
+    layouts = path(ui, 'layouts')
+    view = Path(mkdtemp(prefix='partydeck-d2r-hud-', dir='/tmp'))
+    try:
+        if layouts.is_dir():
+            shutil.copytree(layouts, view, symlinks=True, dirs_exist_ok=True)
+        else:
+            raise ValueError(tr('Données HUD D2RMM invalides. Réinstallez le mod PartyDeckLargerUI.'))
+        for relative, layout in files.items():
+            target = view
+            for part in relative.split('/'):
+                target = safe_path(child(target, part), (view,))
+            if layout is None:
+                target.unlink(missing_ok=True)
+            else:
+                write_bytes(target, (json.dumps(layout, ensure_ascii=False) + '\n').encode())
+        subprocess.run(['mount', '--bind', str(view), str(layouts)], check=True)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        shutil.rmtree(view)
+        raise
+
+
+def configure_d2rmm(path, player, display, game_files, settings, command, *, horizontal=False):
     original = command
     try:
         args = shlex.split(command)
         explicit_mod = next((args[index + 1] for index, arg in enumerate(args[:-1])
                              if arg.casefold() == '-mod'), None)
         use_loader = 'd2rloader.exe' in command.casefold()
-        scale = display['text_scale']
+        scale = text_scale(display, horizontal)
+        apply_hud = hud_enabled(display, horizontal)
         loader = game_files[0]
         mods = path(loader.parent, 'mods')
         mod = path(mods, 'D2RMM')
         package = path(mod, f'{mod.name}.mpq')
-        if display['load_d2rmm']:
+        ui = path(path(path(package, 'data'), 'global'), 'ui')
+        manifest = path(ui, HUD_MANIFEST)
+        backup = path(settings.parent, D2RMM_BACKUP)
+        source = settings.read_text(encoding='utf-8-sig') if settings.is_file() else ''
+        current = tomllib.loads(source).get('d2rloader', {}).get('default_mod', '')
+        if not isinstance(current, str):
+            raise ValueError(tr('Réglages D2RLoader invalides.'))
+        configured = current
+        if current.casefold() == 'd2rmm' and backup.is_file():
+            configured = json.loads(backup.read_bytes())
+            if not isinstance(configured, str):
+                raise ValueError(tr('Réglages D2RLoader invalides.'))
+        auto_load = apply_hud and manifest.is_file() and (
+            not configured or configured.casefold() == 'd2rmm')
+        requested = display['load_d2rmm'] or (auto_load and explicit_mod is None)
+        available = all(file.is_file() for file in game_files) and (package.is_dir() or package.is_file())
+        select = requested and available and (explicit_mod is None or explicit_mod.casefold() == 'd2rmm')
+        selected = mod.name if select else configured
+        if selected != current:
+            if select:
+                write_bytes(backup, json.dumps(configured, ensure_ascii=False).encode('utf-8'))
+            patched = patch_ini(source, {'d2rloader': {'default_mod': json.dumps(selected, ensure_ascii=False)}})
+            write_bytes(settings, patched.encode('utf-8'))
+        if not select:
+            backup.unlink(missing_ok=True)
+
+        if requested:
+            if explicit_mod is not None and explicit_mod.casefold() != 'd2rmm':
+                raise ValueError(tr('Le mod « {p0} » est déjà sélectionné dans autorun.cmd.', p0=explicit_mod))
+            if not available:
+                raise ValueError(tr('D2RLoader ou le mod compilé D2RMM est introuvable.'))
             if explicit_mod is None:
-                if not all(file.is_file() for file in game_files) or not (package.is_dir() or package.is_file()):
-                    raise ValueError(tr('D2RLoader ou le mod compilé D2RMM est introuvable.'))
                 if not use_loader:
                     # Preserve the game's arguments when switching from a direct D2R launch.
                     args = args[1:] if args and re.search(r'(?:^|[\\/])d2r\.exe$', args[0], re.IGNORECASE) else []
@@ -300,13 +422,20 @@ def configure_d2rmm(path, player, display, game_files, settings, command):
                 explicit_mod = mod.name
                 print(tr('Diablo II {p0} : lancement avec le mod D2RMM.', p0=player.name.upper()),
                       file=sys.stderr, flush=True)
-            elif explicit_mod.casefold() != 'd2rmm':
-                raise ValueError(tr('Le mod « {p0} » est déjà sélectionné dans autorun.cmd.', p0=explicit_mod))
-        if scale != 100:
-            active_mod = explicit_mod
-            if active_mod is None and use_loader and settings.is_file():
-                active_mod = tomllib.loads(settings.read_text(encoding='utf-8-sig')).get('d2rloader', {}).get('default_mod')
-            if not isinstance(active_mod, str) or active_mod.casefold() != 'd2rmm':
+        active_mod = explicit_mod or (selected if use_loader else '')
+        d2rmm_active = active_mod.casefold() == 'd2rmm'
+        if apply_hud:
+            if not d2rmm_active or not manifest.is_file():
+                print(tr('Diablo II : le HUD réglable nécessite PartyDeckLargerUI 0.5 dans D2RMM.'),
+                      file=sys.stderr, flush=True)
+            else:
+                try:
+                    mount_hud_layouts(ui, path, manifest, display)
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    print(tr('Diablo II {p0} : réglages D2RMM non appliqués ({p1}).',
+                             p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
+        if scale != 100 and (d2rmm_active or display['text_scale'] != 0):
+            if not d2rmm_active:
                 raise ValueError(tr('Sélectionnez D2RMM dans D2RLoader ou activez-le dans PartyDeck.'))
             if not package.is_dir():
                 raise ValueError(tr('Le mod D2RMM doit être installé sous forme de dossier .mpq pour régler les textes.'))
@@ -320,7 +449,7 @@ def configure_d2rmm(path, player, display, game_files, settings, command):
 
 
 def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawide=None, display=None,
-            lan=True, wine_command=''):
+            lan=True, wine_command='', horizontal=False):
     mounted_content = (rom,) if rom.suffix.casefold() == '.pc' else ()
     allowed = tuple(root.resolve() for root in (prefix, player, *mounted_content, *private_windows_paths(player)))
     directory = safe_path(directory, allowed)
@@ -329,14 +458,18 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         return safe_path(child(parent, name), allowed)
 
     display = validate(display)
-    if any(display[key] != 'keep' for key in DISPLAY_VALUES):
+    mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None
+    if mute_music is not None or any(display[key] != 'keep' for key in DISPLAY_VALUES):
         try:
-            configure_display(prefix, player, display, allowed)
+            configure_display(prefix, player, display, allowed, mute_music=mute_music)
         except (OSError, ValueError) as error:
             print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
-    use_d2rmm = display['load_d2rmm'] or display['text_scale'] != 100
-    if not lan and not use_d2rmm:
+    use_d2rmm = display['load_d2rmm'] or text_scale(display, horizontal) != 100 or hud_enabled(display, horizontal)
+    loader_dir = path(directory, 'd2rloader')
+    settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
+    restore_d2rmm = path(settings.parent, D2RMM_BACKUP).is_file()
+    if not (lan or use_d2rmm or restore_d2rmm):
         return None
 
     loader = path(directory, 'D2RLoader.exe')
@@ -346,11 +479,10 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     if lan and not all(file.is_file() for file in game_files):
         raise ValueError(tr('D2RLoader absent du dossier du jeu indiqué par DIR dans autorun.cmd.'))
 
-    loader_dir = path(directory, 'd2rloader')
-    settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
     command = loader.name if lan and 'd2rloader.exe' not in wine_command.casefold() else wine_command
-    if use_d2rmm:
-        command = configure_d2rmm(path, player, display, game_files, settings, command) or command
+    if use_d2rmm or restore_d2rmm:
+        command = configure_d2rmm(path, player, display, game_files, settings, command,
+                                  horizontal=horizontal) or command
     if not lan:
         return command if command != wine_command else None
 
@@ -368,8 +500,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         print(tr('Diablo II : le zoom fin requiert D2RLoader 1.3.1-beta.'), file=sys.stderr, flush=True)
 
     text = settings.read_text(encoding='utf-8-sig') if settings.is_file() else ''
-    # These options belong to this LAN session. Preserve the mod, language,
-    # extensions, backup preferences and the rest of the player's TOML.
+    # Keep the selected mod, language, extensions and the rest of the player's TOML.
     text = patch_ini(text, {
         'd2rloader': {'skip_title_screen': 'true', 'show_tcpip_button': 'true', 'check_for_updates': 'false'},
         'd2rloader.advanced': {'game_port': str(PORT), 'automatic_port_mapping': 'false',
@@ -444,10 +575,6 @@ def install_hook(base, original, player):
         profile = read_profile(base, original)
         if profile['adapter'] != ADAPTER:
             return
-        display = profile[ADAPTER]
-        if (all(display[key] == 'keep' for key in DISPLAY_VALUES)
-                and not display['load_d2rmm'] and display['text_scale'] == 100):
-            return
         mode = 'display'
     binary = shutil.which('batocera-wine')
     if not binary:
@@ -474,7 +601,8 @@ if __name__ == '__main__':
                      if os.environ.get('PARTYDECK_D2R_ULTRAWIDE') == '1' else None)
         executable = prepare(Path(directory), Path(prefix), Path(player), Path(plugin), mode == 'automatic',
                              Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display',
-                             wine_command=wine_command)
+                             wine_command=wine_command,
+                             horizontal=os.environ.get('PARTYDECK_D2R_HORIZONTAL') == '1')
         if executable:
             print(executable)
     except (OSError, ValueError, KeyError) as error:

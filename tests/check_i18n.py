@@ -18,15 +18,15 @@ from partydeck_catalog import COMMON
 for language, titles in (
         ('fr', ('Ultrawide en partage horizontal à deux (test)', 'Zoom de la caméra · Résolution classique',
                 'Zoom fin · L3 + R3 pour réappliquer (test)',
-                'Grandes polices', 'Activer D2RMM au lancement', 'Taille des textes D2RMM',
+                'Grandes polices', 'Activer D2RMM au lancement',
                 'Taille de la police du chat', 'Placement de la carte', 'Disposition du HUD Ultrawide')),
         ('en', ('Ultrawide for two players in horizontal split (experimental)', 'Camera zoom · Legacy resolution',
                 'Fine zoom · L3 + R3 to reapply (experimental)',
-                'Large Font Mode', 'Enable D2RMM at launch', 'D2RMM text size',
+                'Large Font Mode', 'Enable D2RMM at launch',
                 'Chat font size', 'Map placement', 'Ultrawide HUD layout'))):
     lang.set_language(language)
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
-    assert App.available_tabs(d2r_app) == (0, 1, 2)
+    assert App.available_tabs(d2r_app) == (0, 1, 2, 3)
     assert tuple(label for _, label, _ in fields(2, 'd2rloader')) == titles
     assert label_value('d2rloader.legacy_resolution', '640x480') == '640×480'
     assert label_value('d2rloader.fine_zoom', 4) == ('4 cran(s) de molette' if language == 'fr' else '4 mouse wheel step(s)')
@@ -148,6 +148,19 @@ for language, multiplayer, original, catalog, horizontal, automatic in (
     assert lang.tr(BO2_MODES['plutonium-mp']) == f'{multiplayer} · Plutonium LAN'
     assert lang.tr(BO2_MODES['plutonium-zm']) == 'Zombies · Plutonium LAN'
     assert next(game for game in COMMON if game.id == 'bo2').stem == f'Black Ops II · {catalog}'
+lang.set_language('fr')
+
+# Diablo II HUD fields and preset values use the active UI language.
+for language, expected in (
+        ('fr', ('Barre du bas', 'Panneaux manette', 'Ajustés', 'Large')),
+        ('en', ('Bottom HUD', 'Controller panels', 'Fitted', 'Wide'))):
+    lang.set_language(language)
+    labels = {key: label for key, label, _ in fields(3, 'd2rloader')}
+    assert (labels['d2rloader.hudScale'], labels['d2rloader.panelScale'],
+            label_value('d2rloader.menuTextFit', 'adjusted'),
+            label_value('d2rloader.menuLayout', 'wide')) == expected
+    assert label_value('d2rloader.hudBottomGap', 6) == '6 px'
+    assert label_value('d2rloader.hudScale', 120) == '120 %'
 lang.set_language('fr')
 
 for language, automatic, skin, default_skin in (

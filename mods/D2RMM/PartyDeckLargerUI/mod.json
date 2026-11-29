@@ -1,0 +1,96 @@
+{
+  "name": "PartyDeck · Interface manette agrandie / Larger Controller UI",
+  "description": "Agrandit la barre d’origine et les panneaux manette de Diablo II: Resurrected. Scales the original controller HUD and panels.",
+  "author": "PartyDeck",
+  "version": "0.5.1",
+  "config": [
+    {
+      "id": "hudScale",
+      "type": "select",
+      "name": "Barre du bas / Bottom HUD",
+      "description": "Orbes, compétences et ceinture. Réservez 130 % aux vues très larges. Health, mana, skills and belt. Use 130% for very wide views.",
+      "defaultValue": "120",
+      "options": [
+        { "value": "100", "label": "100 %" },
+        { "value": "110", "label": "110 %" },
+        { "value": "120", "label": "120 %" },
+        { "value": "130", "label": "130 %" }
+      ]
+    },
+    {
+      "id": "potionScale",
+      "type": "select",
+      "name": "Potions de la ceinture / Belt potions",
+      "description": "Agrandissement dans les cases existantes, limité par l'espace disponible. Scales potions within the existing slots.",
+      "defaultValue": "110",
+      "options": [
+        { "value": "100", "label": "100 %" },
+        { "value": "105", "label": "105 %" },
+        { "value": "110", "label": "110 %" },
+        { "value": "115", "label": "115 %" }
+      ]
+    },
+    {
+      "id": "promptScale",
+      "type": "select",
+      "name": "Touches d’action / Controller button prompts",
+      "description": "Pictogrammes de la barre du bas. Controller glyphs on the bottom HUD.",
+      "defaultValue": "125",
+      "options": [
+        { "value": "100", "label": "100 %" },
+        { "value": "115", "label": "115 %" },
+        { "value": "125", "label": "125 %" },
+        { "value": "135", "label": "135 %" }
+      ]
+    },
+    {
+      "id": "hudBottomGap",
+      "type": "select",
+      "name": "Remonter la barre du bas / Raise bottom HUD",
+      "description": "Marge supplémentaire pour afficher les quatre directions de la croix. Mesurée par joueur à 540 px de haut. Extra space for the D-pad glyphs, measured at 540 px per player.",
+      "defaultValue": "10",
+      "options": [
+        { "value": "0", "label": "0 px" },
+        { "value": "6", "label": "6 px" },
+        { "value": "10", "label": "10 px" },
+        { "value": "14", "label": "14 px" }
+      ]
+    },
+    {
+      "id": "panelScale",
+      "type": "select",
+      "name": "Panneaux manette / Controller panels",
+      "description": "Inventaire, coffre, marchands et échange. Inventory, stash, vendors and trade.",
+      "defaultValue": "105",
+      "options": [
+        { "value": "100", "label": "100 %" },
+        { "value": "105", "label": "105 %" },
+        { "value": "108", "label": "108 %" },
+        { "value": "110", "label": "110 %" }
+      ]
+    },
+    {
+      "id": "menuTextFit",
+      "type": "select",
+      "name": "Libellés des menus / Menu labels",
+      "description": "Ajuste le texte des boutons d’accueil et des libellés de compétences, de personnage, de groupe, de coffre et de marchand. Fits front-end buttons and skill, character, party, stash and vendor labels.",
+      "defaultValue": "adjusted",
+      "options": [
+        { "value": "original", "label": "D’origine / Original" },
+        { "value": "adjusted", "label": "Ajustés / Fitted" },
+        { "value": "compact", "label": "Compacts / Compact" }
+      ]
+    },
+    {
+      "id": "menuLayout",
+      "type": "select",
+      "name": "Options et compétences / Options and skills",
+      "description": "Utilise les côtés du cadre pour les sous-onglets des compétences et les intitulés des options. Uses the sides of the frame for skill tabs and options labels.",
+      "defaultValue": "wide",
+      "options": [
+        { "value": "wide", "label": "Large / Wide" },
+        { "value": "original", "label": "D’origine / Original" }
+      ]
+    }
+  ]
+}

@@ -21,16 +21,26 @@ rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs'
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
-                    'fine_zoom': 0, 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 100}
+                    'fine_zoom': 0, 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 0,
+                    'hud_mode': 'auto', 'music_j1_only': True, 'hudScale': 120, 'potionScale': 110,
+                    'promptScale': 125, 'hudBottomGap': 6, 'panelScale': 108,
+                    'menuTextFit': 'adjusted', 'menuLayout': 'wide'}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {'fine_zoom': 4}
 assert private_lan_enabled(profile, 2) and private_lan_enabled(profile, 4)
 assert not private_lan_enabled(profile, 1)
 assert not d2r.matches(Path('Diablo II.wine'))
-for lang, label in (('fr', 'Hébergement et jonction LAN automatiques'), ('en', 'Automatic LAN hosting and joining')):
+for lang, label, music in (('fr', 'Hébergement et jonction LAN automatiques', 'Musique uniquement pour J1'),
+                           ('en', 'Automatic LAN hosting and joining', 'Music on player 1 only')):
     set_language(lang)
-    assert fields(1, d2r.ADAPTER) == [('d2rloader.automatic', label, [True, False])]
+    assert fields(1, d2r.ADAPTER) == [('d2rloader.automatic', label, [True, False]),
+                                     ('d2rloader.music_j1_only', music, [True, False])]
+assert d2r.text_scale(d2r.defaults(), True) == 125 and d2r.text_scale(d2r.defaults(), False) == 100
+assert d2r.validate({'text_scale': 100})['text_scale'] == 0
+assert d2r.validate({'hud_mode': 'auto', 'text_scale': 100})['text_scale'] == 100
+assert not d2r.hud_enabled(d2r.validate({'hud_mode': 'original'}), True)
+assert d2r.hud_enabled(d2r.validate({'hud_mode': 'custom'}), False)
 assert d2r.ultrawide_mode(1920, 540) == (2560, 720)
 assert d2r.ultrawide_mode(2560, 720) == (2560, 720)
 assert d2r.ultrawide_mode(3440, 720) == (2560, 720)
@@ -79,6 +89,18 @@ with TemporaryDirectory() as tmp:
         before = native_settings.read_bytes()
         d2r.prepare(prefix, prefix, player, plugin, False, rom, lan=False)
         assert native_settings.read_bytes() == before
+        originals = {native_settings: json.loads(before) | {d2r.MUSIC_VOLUME: 36, 'Sound Volume': 72},
+                     mod_settings: json.loads(mod_settings.read_bytes())}
+        for target, settings_data in originals.items():
+            target.write_text(json.dumps(settings_data))
+        for _ in range(2):
+            d2r.configure_display(prefix, player, d2r.defaults(), (prefix, player), mute_music=True)
+            for target, settings_data in originals.items():
+                assert json.loads(target.read_bytes()) == settings_data | {d2r.MUSIC_VOLUME: 0}
+        d2r.configure_display(prefix, player, d2r.defaults(), (prefix, player), mute_music=False)
+        for target, settings_data in originals.items():
+            assert json.loads(target.read_bytes()) == settings_data
+            assert not target.with_name(d2r.MUSIC_BACKUP).exists()
     for entry, original, game in (
         ('play_wine', rom.with_suffix('.wine'), prefix / 'drive_c' / 'game'),
         ('play_pc', pc, pc),
@@ -145,7 +167,11 @@ with TemporaryDirectory() as tmp:
                                wine_command='D2RLoader.exe -w', display={'load_d2rmm': True}
                                ) == 'D2RLoader.exe -w -mod D2RMM'
             mount.assert_not_called()
-            assert config.read_bytes() == config_before
+            assert tomllib.loads(config.read_text())['d2rloader'] == cfg | {'default_mod': 'D2RMM'}
+            assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                               wine_command='D2RLoader.exe -w') is None
+            assert tomllib.loads(config.read_text())['d2rloader'] == cfg
+            assert not (config.parent / d2r.D2RMM_BACKUP).exists()
             config.write_text('[d2rloader]\ndefault_mod = "D2RMM"\n')
             view = base / f'text-manual-{entry}'
             view.mkdir()
@@ -159,6 +185,15 @@ with TemporaryDirectory() as tmp:
         assert data['multiplayer'] == {'maxPlayers': 4, 'difficulty': 'nightmare', 'lanOnly': True,
                                        'unlisted': False, 'password': '', 'directJoinAddress': '192.168.247.11'}
         assert (loader / 'plugins' / d2r.PLUGIN).read_bytes() == b'bridge'
+        config.unlink()
+        for _ in range(2):
+            assert d2r.prepare(game, prefix, player, plugin, False, original,
+                               wine_command=vanilla, display={'load_d2rmm': True}) == 'D2RLoader.exe -mod D2RMM'
+            assert tomllib.loads(config.read_text())['d2rloader'] == cfg | {'default_mod': 'D2RMM'}
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                           wine_command=vanilla) is None
+        assert tomllib.loads(config.read_text())['d2rloader'] == cfg | {'default_mod': ''}
+        assert not (config.parent / d2r.D2RMM_BACKUP).exists()
         config.write_text('[d2rloader]\ndefault_mod = "Reimagined"\n')
         assert d2r.prepare(game, prefix, player, plugin, False, original) == 'D2RLoader.exe'
         assert tomllib.loads(config.read_text())['d2rloader'] == cfg
@@ -250,5 +285,55 @@ with TemporaryDirectory() as tmp:
     (tables / 'tcp6').write_text(listening)
     d2r.sync_readiness(marker, 508, proc)
     assert marker.is_file()
+
+with TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    game = base / 'game'
+    ui = game / 'mods/D2RMM/D2RMM.mpq/data/global/ui'
+    layouts = ui / 'layouts'
+    (layouts / 'controller').mkdir(parents=True)
+    game_files = tuple(game / name for name in ('D2RLoader.exe', 'D2RCore.dll', 'D2R.exe'))
+    for file in game_files:
+        file.touch()
+    menu = 'controller/skillstreepanelhd.json'
+    extra = 'controller/settingspanelhd.json'
+    (layouts / menu).write_text('{"before":true}')
+    (layouts / '_profilehd.json').write_text('{"pointSize":24}')
+    manifest = {'version': 1, 'original': {menu: 0, extra: None},
+                'payloads': [{'base': True}, {'selected': True}, {'new': True}],
+                'sections': {'hud': {'120,110,125,6': {}},
+                             'menus': {'108,adjusted,wide': {menu: 1, extra: 2},
+                                       '108,original,original': {}}}}
+    path = ui / d2r.HUD_MANIFEST
+    path.write_text(json.dumps(manifest))
+    view = base / 'layout-view'
+    view.mkdir()
+    settings = game / 'd2rloader.toml'
+    with (patch.object(d2r, 'mkdtemp', return_value=str(view)),
+          patch.object(d2r.subprocess, 'run') as mount,
+          patch.object(d2r, 'mount_text_layouts', return_value=1) as fonts):
+        options = d2r.defaults()
+        result = d2r.configure_d2rmm(d2r.child, base / 'j1', options, game_files, settings,
+                                     'D2RLoader.exe', horizontal=True)
+        assert result == 'D2RLoader.exe -mod D2RMM'
+        assert tomllib.loads(settings.read_text())['d2rloader']['default_mod'] == 'D2RMM'
+        mount.assert_called_once_with(['mount', '--bind', str(view), str(layouts)], check=True)
+        assert json.loads((view / menu).read_bytes()) == {'selected': True}
+        assert json.loads((view / extra).read_bytes()) == {'new': True}
+        assert json.loads((view / '_profilehd.json').read_bytes()) == {'pointSize': 24}
+        assert json.loads((layouts / menu).read_bytes()) == {'before': True}
+        assert not (layouts / extra).exists()
+        assert fonts.call_args.args[-1] == 125
+        assert d2r.hud_layouts(manifest, options | {'menuTextFit': 'original', 'menuLayout': 'original'}) == {
+            menu: {'base': True}, extra: None,
+        }
+
+        mount.reset_mock()
+        fonts.reset_mock()
+        settings.write_text('[d2rloader]\ndefault_mod = "Reimagined"\n')
+        assert d2r.configure_d2rmm(d2r.child, base / 'j1', options, game_files, settings,
+                                   'D2RLoader.exe', horizontal=True) is None
+        mount.assert_not_called()
+        fonts.assert_not_called()
 
 print('D2RLoader: profile, private launcher configuration, and passive readiness verified.')
