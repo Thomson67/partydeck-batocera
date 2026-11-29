@@ -186,6 +186,23 @@ with TemporaryDirectory() as tmp:
                                        'unlisted': False, 'password': '', 'directJoinAddress': '192.168.247.11'}
         assert (loader / 'plugins' / d2r.PLUGIN).read_bytes() == b'bridge'
         config.unlink()
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                           wine_command=vanilla) is None
+        assert not config.exists()
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                           wine_command='D2RLoader.exe -w') is None
+        assert tomllib.loads(config.read_text()) == {'d2rloader': {'skip_title_screen': True}}
+        config.unlink()
+        for _ in range(2):
+            assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                               wine_command=vanilla, display={'load_d2rmm': True}) == 'D2RLoader.exe -w -mod D2RMM'
+            assert tomllib.loads(config.read_text()) == {
+                'd2rloader': {'default_mod': 'D2RMM', 'skip_title_screen': True},
+            }
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
+                           wine_command=vanilla) is None
+        assert not (config.parent / d2r.D2RMM_BACKUP).exists()
+        config.unlink()
         for _ in range(2):
             assert d2r.prepare(game, prefix, player, plugin, False, original,
                                wine_command=vanilla, display={'load_d2rmm': True}) == 'D2RLoader.exe -mod D2RMM'

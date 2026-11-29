@@ -469,7 +469,8 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
     restore_d2rmm = path(settings.parent, D2RMM_BACKUP).is_file()
-    if not (lan or use_d2rmm or restore_d2rmm):
+    launches_loader = 'd2rloader.exe' in wine_command.casefold()
+    if not (lan or launches_loader or use_d2rmm or restore_d2rmm):
         return None
 
     loader = path(directory, 'D2RLoader.exe')
@@ -479,11 +480,25 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     if lan and not all(file.is_file() for file in game_files):
         raise ValueError(tr('D2RLoader absent du dossier du jeu indiqué par DIR dans autorun.cmd.'))
 
-    command = loader.name if lan and 'd2rloader.exe' not in wine_command.casefold() else wine_command
+    command = loader.name if lan and not launches_loader else wine_command
     if use_d2rmm or restore_d2rmm:
         command = configure_d2rmm(path, player, display, game_files, settings, command,
                                   horizontal=horizontal) or command
+    if not lan and 'd2rloader.exe' not in command.casefold():
+        return None
+
+    # The character-selection shortcut belongs to every launch of D2RLoader.
+    # Only the TCP/IP and network defaults are specific to PartyDeck LAN.
+    overrides = {'d2rloader': {'skip_title_screen': 'true'}}
+    if lan:
+        overrides['d2rloader'].update(show_tcpip_button='true', check_for_updates='false')
+        overrides['d2rloader.advanced'] = {'game_port': str(PORT), 'automatic_port_mapping': 'false',
+                                           'hosting_check': 'false'}
+    text = settings.read_text(encoding='utf-8-sig') if settings.is_file() else ''
+    updated = patch_ini(text, overrides)
     if not lan:
+        if updated != text:
+            write_bytes(settings, updated.encode('utf-8'))
         return command if command != wine_command else None
 
     plugins = path(loader_dir, 'plugins')
@@ -499,13 +514,6 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     if fine_zoom and not supported_core:
         print(tr('Diablo II : le zoom fin requiert D2RLoader 1.3.1-beta.'), file=sys.stderr, flush=True)
 
-    text = settings.read_text(encoding='utf-8-sig') if settings.is_file() else ''
-    # Keep the selected mod, language, extensions and the rest of the player's TOML.
-    text = patch_ini(text, {
-        'd2rloader': {'skip_title_screen': 'true', 'show_tcpip_button': 'true', 'check_for_updates': 'false'},
-        'd2rloader.advanced': {'game_port': str(PORT), 'automatic_port_mapping': 'false',
-                               'hosting_check': 'false'},
-    })
     if automatic and supported_core:
         address = str(ipaddress.IPv4Address(os.environ['PARTYDECK_D2R_HOST']))
         count = int(os.environ['PARTYDECK_SESSION_PLAYERS'])
@@ -525,7 +533,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         write_bytes(plugin, plugin_source.read_bytes())
     else:
         plugin.unlink(missing_ok=True)
-    write_bytes(settings, text.encode('utf-8'))
+    write_bytes(settings, updated.encode('utf-8'))
     if path(plugins, ULTRAWIDE_PLUGIN).is_file():
         try:
             configure_ultrawide(loader_dir, path, display['ultrawide_hud'])
