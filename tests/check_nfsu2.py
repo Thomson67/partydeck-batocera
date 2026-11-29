@@ -84,10 +84,12 @@ with TemporaryDirectory() as temp:
         assert done.returncode == 0, done.stderr
         patch_file = player / 'nfsu2-server.cfg'
         written = patch_file.read_bytes()
-        assert written.startswith(f'ADDR={host}\r\nPORT=9900\r\n'.encode())
+        assert written.startswith(b'PORT=9900\r\n')
+        assert not any(line.strip().lower().startswith((b'addr', b'trust_match'))
+                       for line in written.splitlines())
         assert b'192.0.2.2' not in written and b'PORT=9000' not in written
         assert b'LAN_THROTTLE=30\r\nMASTER=1\r\n #ADDR=unchanged comment\r\n' in written
-        assert u2.server_settings(written.decode(), host).encode() == written
+        assert u2.server_settings(written.decode()).encode() == written
         assert cfg.read_bytes() == original
         assert nfs.finish_launch(result, 0) == 0
 

@@ -1,5 +1,4 @@
 """Underground 2's stock LAN server configuration in a private Wine view."""
-import ipaddress
 from pathlib import Path
 import re
 import subprocess
@@ -30,17 +29,14 @@ def validate(settings):
     return {'private_lan': settings.get('private_lan', True)}
 
 
-def server_settings(text, host):
-    address = ipaddress.IPv4Address(host)
-    if address.is_unspecified or address.is_loopback or address.is_multicast or int(address) == 0xffffffff:
-        raise ValueError(tr('Adresse LAN Underground 2 invalide.'))
-    # This server uses flat directives. Remove active overrides wherever they
-    # occur so the private address and port cannot be shadowed by old values.
-    # Let the server use its default trust policy on the isolated subnet.
+def server_settings(text):
+    # Underground 2's LAN server can choose its own address inside the
+    # private network, including when its host joins from the same instance.
+    # Remove active address overrides, while retaining the common LAN port.
     newline = '\r\n' if '\r\n' in text else '\n'
     overrides = re.compile(r'^[ \t]*(?:ADDR|PORT|TRUST_MATCH)[ \t]*=', re.IGNORECASE)
     original = ''.join(line for line in text.splitlines(keepends=True) if not overrides.match(line))
-    return f'ADDR={address}{newline}PORT={PORT}{newline}{original}'
+    return f'PORT={PORT}{newline}{original}'
 
 
 def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
@@ -56,9 +52,9 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
 
     text, codec = decode(cfg.read_bytes())
     private_cfg = safe_path(player / 'nfsu2-server.cfg', (player,))
-    write_bytes(private_cfg, server_settings(text, payload['host']).encode(codec))
+    write_bytes(private_cfg, server_settings(text).encode(codec))
     # The bind lives only in the player's mount namespace. On exit the
     # original configuration is visible again, including in that prefix.
     subprocess.run(['mount', '--bind', str(private_cfg), str(cfg)], check=True)
-    print(tr('Underground 2 {p0} : serveur LAN {p1}:{p2}.',
+    print(tr('Underground 2 {p0} : IP privée {p1}, serveur LAN en détection automatique sur le port {p2}.',
              p0=player.name.upper(), p1=payload['host'], p2=PORT), flush=True)
