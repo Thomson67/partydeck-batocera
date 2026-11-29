@@ -13,6 +13,7 @@ import sys
 from tempfile import mkdtemp
 import tomllib
 from urllib.request import urlopen
+from uuid import uuid4
 from zipfile import ZipFile
 
 from partydeck_borderlands2 import child, patch_ini, write_bytes
@@ -50,9 +51,10 @@ HUD_VALUES = {
     'menuLayout': ('original', 'wide'),
 }
 HUD_HORIZONTAL = dict(zip(HUD_VALUES, (120, 110, 125, 6, 108, 'adjusted', 'wide')))
-HUD_MODES = ('auto', 'custom', 'original')
+HUD_MODES = ('auto', 'custom', 'original', 'stock')
 HUD_MANIFEST = 'partydeck-hud-options.json'
 D2RMM_BACKUP = '.partydeck-default-mod.json'
+DISPLAY_RESET_STAMP = '.partydeck-d2r-display-reset'
 MUSIC_VOLUME = 'Music Volume'
 MUSIC_BACKUP = '.partydeck-d2r-music.json'
 TEXT_LAYOUTS = (
@@ -85,9 +87,17 @@ def matches(rom):
 
 def defaults():
     return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
-            'load_d2rmm': False, 'text_scale': 0, 'hud_mode': 'auto',
+            'load_d2rmm': False, 'text_scale': 0, 'hud_mode': 'auto', 'display_reset': '',
             'music_j1_only': True, **HUD_HORIZONTAL,
             **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
+
+
+def restore_display_defaults(options):
+    return options | dict.fromkeys(DISPLAY_CHOICES, 'keep') | {
+        'horizontal_ultrawide': False, 'fine_zoom': 0, 'text_scale': 100, 'hud_mode': 'stock',
+        **dict(zip(HUD_VALUES, (100, 100, 100, 0, 100, 'original', 'original'))),
+        'display_reset': uuid4().hex,
+    }
 
 
 def validate(options):
@@ -102,6 +112,8 @@ def validate(options):
             or type(values['fine_zoom']) is not int or values['fine_zoom'] not in ZOOM_STEPS
             or type(values['text_scale']) is not int or values['text_scale'] not in (0, *TEXT_SCALES)
             or values['hud_mode'] not in HUD_MODES
+            or not isinstance(values['display_reset'], str)
+            or (values['display_reset'] and not re.fullmatch(r'[0-9a-f]{32}', values['display_reset']))
             or any(type(values[key]) is not type(choices[0]) or values[key] not in choices
                    for key, choices in HUD_VALUES.items())
             or any(not isinstance(values[key], str) or values[key] not in choices
@@ -115,7 +127,7 @@ def hud_enabled(options, horizontal):
 
 
 def text_scale(options, horizontal):
-    return options['text_scale'] or (125 if horizontal and options['hud_mode'] != 'original' else 100)
+    return options['text_scale'] or (125 if horizontal and options['hud_mode'] in ('auto', 'custom') else 100)
 
 
 def ultrawide_mode(width, height):
@@ -219,7 +231,8 @@ def sync_readiness(marker, namespace_pid, proc=Path('/proc')):
 def configure_display(prefix, player, options, allowed, *, mute_music=None):
     overrides = {setting: lookup[options[key]] for key, (setting, lookup) in DISPLAY_VALUES.items()
                  if options[key] in lookup}
-    if not overrides and mute_music is None:
+    reset_token = options['display_reset'].encode('ascii')
+    if not overrides and mute_music is None and not reset_token:
         return
     # Batocera's SAVEDIR may point into this player's private /userdata/saves/windows mount.
     settings_roots = (*allowed, WINDOWS_SAVES.resolve())
@@ -241,13 +254,22 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None):
                 folders.extend(p for p in mods.iterdir() if p.is_dir())
             for folder in folders:
                 target = safe_path(child(folder, 'Settings.json'), settings_roots)
-                if target in checked or (folder != game and not target.is_file()):
+                if target in checked or (folder != game and not target.is_file() and not reset_token):
                     continue
                 checked.add(target)
                 current = json.loads(target.read_text(encoding='utf-8-sig')) if target.is_file() else {}
                 if not isinstance(current, dict):
                     raise ValueError(tr('Settings.json invalide.'))
-                updated = current | overrides
+                stamp = None
+                if reset_token:
+                    marker = safe_path(target.with_name(DISPLAY_RESET_STAMP), settings_roots)
+                    if not marker.is_file() or marker.read_bytes() != reset_token:
+                        stamp = marker
+                updated = current.copy()
+                if stamp is not None:
+                    for setting, _ in DISPLAY_VALUES.values():
+                        updated.pop(setting, None)
+                updated.update(overrides)
                 backup = None
                 if mute_music is not None:
                     backup = safe_path(target.with_name(MUSIC_BACKUP), settings_roots)
@@ -262,6 +284,8 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None):
                         updated.update(original)
                 if updated != current:
                     write_bytes(target, (json.dumps(updated, indent=4, ensure_ascii=False) + '\n').encode())
+                if stamp is not None:
+                    write_bytes(stamp, reset_token)
                 if backup is not None and not mute_music:
                     backup.unlink(missing_ok=True)
         except (OSError, ValueError) as error:
@@ -321,11 +345,12 @@ def hud_layouts(manifest, display):
     try:
         if manifest['version'] != 1:
             raise ValueError
-        groups = manifest['sections']
         indexes = dict(manifest['original'])
-        for group, keys in (('hud', tuple(HUD_VALUES)[:4]), ('menus', tuple(HUD_VALUES)[4:])):
-            selection = ','.join(str(display[key]) for key in keys)
-            indexes.update(groups[group][selection])
+        if display['hud_mode'] != 'stock':
+            groups = manifest['sections']
+            for group, keys in (('hud', tuple(HUD_VALUES)[:4]), ('menus', tuple(HUD_VALUES)[4:])):
+                selection = ','.join(str(display[key]) for key in keys)
+                indexes.update(groups[group][selection])
         payloads = manifest['payloads']
         files = {}
         for name, index in indexes.items():
@@ -424,7 +449,7 @@ def configure_d2rmm(path, player, display, game_files, settings, command, *, hor
                       file=sys.stderr, flush=True)
         active_mod = explicit_mod or (selected if use_loader else '')
         d2rmm_active = active_mod.casefold() == 'd2rmm'
-        if apply_hud:
+        if apply_hud or (d2rmm_active and display['hud_mode'] == 'stock'):
             if not d2rmm_active or not manifest.is_file():
                 print(tr('Diablo II : le HUD réglable nécessite PartyDeckLargerUI 0.5 dans D2RMM.'),
                       file=sys.stderr, flush=True)
@@ -459,13 +484,14 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
 
     display = validate(display)
     mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None
-    if mute_music is not None or any(display[key] != 'keep' for key in DISPLAY_VALUES):
+    if mute_music is not None or display['display_reset'] or any(display[key] != 'keep' for key in DISPLAY_VALUES):
         try:
             configure_display(prefix, player, display, allowed, mute_music=mute_music)
         except (OSError, ValueError) as error:
             print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
-    use_d2rmm = display['load_d2rmm'] or text_scale(display, horizontal) != 100 or hud_enabled(display, horizontal)
+    use_d2rmm = (display['load_d2rmm'] or text_scale(display, horizontal) != 100
+                 or hud_enabled(display, horizontal) or display['hud_mode'] == 'stock')
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
     restore_d2rmm = path(settings.parent, D2RMM_BACKUP).is_file()

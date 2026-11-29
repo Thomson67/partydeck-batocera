@@ -10,7 +10,7 @@ import sys
 import tempfile
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from partydeck_couch import App, KEYS, Pads, get, put, fields, configure
+from partydeck_couch import App, D2R_RESTORE_DISPLAY, KEYS, Pads, get, put, fields, configure
 from partydeck_profiles import defaults, save_profile, read_profile
 
 with tempfile.TemporaryDirectory() as directory:
@@ -140,4 +140,33 @@ with tempfile.TemporaryDirectory() as directory:
         configure(base)
         assert execute.call_args.args[1][1:3] == ['party', str(app.model.rom)]
         assert 'profil' not in execute.call_args.args[1]
+with tempfile.TemporaryDirectory() as directory:
+    base = Path(directory)
+    rom = base / 'Diablo II Resurrected.wsquashfs'
+    rom.touch()
+    profile = defaults(rom)
+    profile.update(players='2', split='vertical')
+    profile['d2rloader'].update(automatic=False, music_j1_only=False, load_d2rmm=True,
+                               horizontal_ultrawide=True, text_scale=130, panelScale=110)
+    save_profile(base, rom, profile)
+    app = App(base, rom, windowed=True)
+    app.tab, app.pane = 2, 'settings'
+    app.row = next(index for index, (key, _, _) in enumerate(app.current_fields())
+                   if key == D2R_RESTORE_DISPLAY)
+    app.draw()
+    app.action('left')
+    assert not app.model.dirty()
+    app.action('ok')
+    assert app.model.dirty()
+    assert read_profile(base, rom) == profile
+    with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
+        app.action('save')
+    saved = read_profile(base, rom)
+    assert saved['players'] == '2' and saved['split'] == 'vertical'
+    reset = saved['d2rloader']
+    assert reset['hud_mode'] == 'stock' and reset['text_scale'] == 100 and reset['panelScale'] == 100
+    assert not reset['horizontal_ultrawide'] and not reset['automatic'] and not reset['music_j1_only']
+    assert reset['load_d2rmm'] and len(reset['display_reset']) == 32
+    app.pg.quit()
+
 print('Interface : navigation, clavier virtuel, volumes, annulation, sauvegarde, navigateur et mappings vérifiés.')

@@ -19,11 +19,12 @@ for language, titles in (
         ('fr', ('Ultrawide en partage horizontal à deux (test)', 'Zoom de la caméra · Résolution classique',
                 'Zoom fin · L3 + R3 pour réappliquer (test)',
                 'Grandes polices', 'Activer D2RMM au lancement',
-                'Taille de la police du chat', 'Placement de la carte', 'Disposition du HUD Ultrawide')),
+                'Taille de la police du chat', 'Placement de la carte', 'Disposition du HUD Ultrawide',
+                'Rétablir l’affichage d’origine')),
         ('en', ('Ultrawide for two players in horizontal split (experimental)', 'Camera zoom · Legacy resolution',
                 'Fine zoom · L3 + R3 to reapply (experimental)',
                 'Large Font Mode', 'Enable D2RMM at launch',
-                'Chat font size', 'Map placement', 'Ultrawide HUD layout'))):
+                'Chat font size', 'Map placement', 'Ultrawide HUD layout', 'Restore original display'))):
     lang.set_language(language)
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
     assert App.available_tabs(d2r_app) == (0, 1, 2, 3)
@@ -38,6 +39,7 @@ for language, titles in (
     assert label_value('d2rloader.automap', 'right') == ('Minicarte en haut à droite' if language == 'fr' else 'Minimap in the top right')
     assert label_value('d2rloader.automap', 'full') == ('Carte en plein écran' if language == 'fr' else 'Fullscreen map')
     assert label_value('d2rloader.ultrawide_hud', 'full') == ('Pleine largeur' if language == 'fr' else 'Full width')
+    assert label_value('d2rloader.hud_mode', 'stock') == ('Interface d’origine' if language == 'fr' else 'Original interface')
 
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),
                                 ('en', 'Music on player 1 only', 'French')):

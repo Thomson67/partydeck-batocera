@@ -24,7 +24,7 @@ from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFIL
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
                                 HUD_MODES as D2R_HUD_MODES, HUD_VALUES as D2R_HUD,
                                 TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
-                                defaults as d2r_defaults, matches as matches_d2r)
+                                defaults as d2r_defaults, matches as matches_d2r, restore_display_defaults)
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
                                  LABEL as STORY_LABEL, SHARING_CHOICES as STORY_SHARING_CHOICES,
                                  TIME_MODES as STORY_TIME_MODES,
@@ -56,6 +56,7 @@ from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES
 
 TABS = ['Session', 'Réseau', 'Joueurs', 'Image & son', 'Gameplay']
 BO1_TABS = ('Session', 'Options', 'Affichage', 'Bots')
+D2R_RESTORE_DISPLAY = 'restore_d2r_display'
 KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'save':'F2', 'search':'F3', 'add':'Inser', 'launch':'F5', 'tabs':'PgUp/PgDn'}
 STORAGE_OPTIONS = (
     ('auto_clean', 'Entretien automatique'),
@@ -141,7 +142,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{D2R}.load_d2rmm', tr('Activer D2RMM au lancement'), [False, True]),
                 (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
                 (f'{D2R}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
-                (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud']))] if tab == 2 else []
+                (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud'])),
+                (D2R_RESTORE_DISPLAY, tr('Rétablir l’affichage d’origine'), None)] if tab == 2 else []
     if adapter == DST:
         if tab == 1:
             return [('dst.resume_last_world', tr('Relancer automatiquement le dernier monde'), [False, True])]
@@ -343,7 +345,7 @@ def label_value(key, value):
         return tr('Auto · 125 % en partage horizontal') if not value else tr('{p0} % du mod', p0=value)
     if key == f'{D2R}.hud_mode':
         return tr({'auto': 'Auto · partage horizontal à deux', 'custom': 'Tous les partages',
-                   'original': 'Réglages du mod'}[value])
+                   'original': 'Réglages du mod', 'stock': 'Interface d’origine'}[value])
     if section == D2R and setting in D2R_HUD:
         if setting == 'hudBottomGap':
             return f'{value} px'
@@ -1954,6 +1956,11 @@ class App:
                         self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%3
                     return
                 key, title, choices = rows[self.row]
+                if key == D2R_RESTORE_DISPLAY:
+                    if action == 'ok':
+                        self.model.data[D2R] = restore_display_defaults(self.model.data[D2R])
+                        self.toast(tr('Enregistrez pour rétablir l’affichage au prochain lancement.'))
+                    return
                 value = get(self.model.data, key)
                 if key == 'input' and not self.model.data.get('keyboard_player', True):
                     self.toast(tr('Clavier/souris réservé aux menus ; joueurs attribués aux manettes.'))
@@ -2117,7 +2124,8 @@ class App:
                 if '.volumes.' in key:
                     self.slider(key, 958, y, i == self.row and self.pane == 'settings')
                 else:
-                    value = label_value(key, get(self.model.data, key))
+                    value = (tr('Rétablir') if key == D2R_RESTORE_DISPLAY
+                             else label_value(key, get(self.model.data, key)))
                     if key == 'input' and not self.model.data.get('keyboard_player', True):
                         value = tr('Manettes uniquement')
                     if choices:

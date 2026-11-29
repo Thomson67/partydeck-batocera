@@ -22,7 +22,7 @@ profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
                     'fine_zoom': 0, 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 0,
-                    'hud_mode': 'auto', 'music_j1_only': True, 'hudScale': 120, 'potionScale': 110,
+                    'hud_mode': 'auto', 'display_reset': '', 'music_j1_only': True, 'hudScale': 120, 'potionScale': 110,
                     'promptScale': 125, 'hudBottomGap': 6, 'panelScale': 108,
                     'menuTextFit': 'adjusted', 'menuLayout': 'wide'}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
@@ -101,6 +101,23 @@ with TemporaryDirectory() as tmp:
         for target, settings_data in originals.items():
             assert json.loads(target.read_bytes()) == settings_data
             assert not target.with_name(d2r.MUSIC_BACKUP).exists()
+        reset = d2r.restore_display_defaults(d2r.validate(display))
+        for key in d2r.DISPLAY_CHOICES:
+            assert reset[key] == 'keep'
+        assert d2r.text_scale(reset, True) == 100 and not d2r.hud_enabled(reset, True)
+        d2r.prepare(prefix, prefix, player, plugin, False, rom, display=reset, lan=False)
+        for target, settings_data in originals.items():
+            unchanged = {key: value for key, value in settings_data.items()
+                         if key not in {setting for setting, _ in d2r.DISPLAY_VALUES.values()}}
+            assert json.loads(target.read_bytes()) == unchanged
+            target.write_text(json.dumps(unchanged | {'Game Resolution': 1}))
+        d2r.prepare(prefix, prefix, player, plugin, False, rom, display=reset, lan=False)
+        for target in originals:
+            assert json.loads(target.read_bytes())['Game Resolution'] == 1
+        d2r.prepare(prefix, prefix, player, plugin, False, rom,
+                    display=d2r.restore_display_defaults(reset), lan=False)
+        for target in originals:
+            assert 'Game Resolution' not in json.loads(target.read_bytes())
     for entry, original, game in (
         ('play_wine', rom.with_suffix('.wine'), prefix / 'drive_c' / 'game'),
         ('play_pc', pc, pc),
@@ -351,6 +368,15 @@ with TemporaryDirectory() as tmp:
         assert d2r.configure_d2rmm(d2r.child, base / 'j1', options, game_files, settings,
                                    'D2RLoader.exe', horizontal=True) is None
         mount.assert_not_called()
+        fonts.assert_not_called()
+
+        reset = d2r.restore_display_defaults(options | {'load_d2rmm': True})
+        assert d2r.configure_d2rmm(d2r.child, base / 'j1', reset, game_files, settings,
+                                   'D2RLoader.exe', horizontal=True) == 'D2RLoader.exe -mod D2RMM'
+        assert json.loads((view / menu).read_bytes()) == {'base': True}
+        assert not (view / extra).exists()
+        assert json.loads((layouts / menu).read_bytes()) == {'before': True}
+        mount.assert_called_once()
         fonts.assert_not_called()
 
 print('D2RLoader: profile, private launcher configuration, and passive readiness verified.')
