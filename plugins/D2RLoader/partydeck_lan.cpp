@@ -17,7 +17,7 @@ constexpr PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "partydeck-lan",
     .name = "PartyDeck LAN",
-    .version = "0.3.0",
+    .version = "0.3.1",
     .author = "PartyDeck",
     .description = "Automate private LAN joining and apply the native camera zoom.",
     .flags = PluginFlags::Client | PluginFlags::NativeHooks,
@@ -43,7 +43,13 @@ CameraFunction camera_update;
 CameraFunction camera_wheel;
 const PluginContext* camera_context;
 float zoom_duration, wheel_gain, wheel_unit;
-std::atomic<ULONGLONG> zoom_apply_at{};
+struct ZoomRequest {
+    ULONGLONG apply_at : 63;
+    ULONGLONG restore_original : 1;
+};
+std::atomic<ZoomRequest> pending_zoom{};
+std::atomic<float> original_zoom{-1.0f};
+std::atomic<bool> configured_zoom_active{false};
 ULONGLONG zoom_expires, next_pad_poll, chord_since;
 bool zoom_queued, zoom_in_game, chord_used;
 HMODULE xinput;
@@ -214,8 +220,8 @@ bool read_image(uintptr_t address, T& value) noexcept {
 
 void update_zoom(void* camera, float elapsed) noexcept {
     camera_update(camera, elapsed);
-    auto request = zoom_apply_at.load();
-    if (!camera || !request || GetTickCount64() < request)
+    auto request = pending_zoom.load();
+    if (!camera || !request.apply_at || GetTickCount64() < request.apply_at)
         return;
 
     // The native wheel function adds a delta to the current zoom transition
@@ -223,11 +229,20 @@ void update_zoom(void* camera, float elapsed) noexcept {
     float current{};
     std::memcpy(&current, static_cast<const uint8_t*>(camera) + 0x0c, sizeof(current));
     if (!(current >= 0.0f && current <= zoom_duration + 0.001f)
-        || !zoom_apply_at.compare_exchange_strong(request, 0))
+        || !pending_zoom.compare_exchange_strong(request, {}))
         return;
-    const float target = std::min(zoom_duration, zoom_steps * wheel_unit * wheel_gain);
+    float initial = original_zoom.load();
+    if (initial < 0.0f) {
+        original_zoom.store(current);
+        initial = current;
+    }
+    const float target = request.restore_original ? initial
+        : std::min(zoom_duration, zoom_steps * wheel_unit * wheel_gain);
     camera_wheel(camera, (target - current) / wheel_gain);
-    camera_context->LogInfo("PartyDeck zoom: native camera level applied without mouse input.");
+    configured_zoom_active.store(!request.restore_original);
+    camera_context->LogInfo(request.restore_original
+        ? "PartyDeck zoom: original camera level restored."
+        : "PartyDeck zoom: configured camera level applied.");
 }
 
 bool install_camera_zoom(const PluginContext* ctx) noexcept {
@@ -304,9 +319,9 @@ bool read_zoom_chord() noexcept {
     return false;
 }
 
-void request_zoom(ULONGLONG now, ULONGLONG delay = 0) noexcept {
+void request_zoom(ULONGLONG now, bool restore_original, ULONGLONG delay = 0) noexcept {
     zoom_expires = now + delay + 8000;
-    zoom_apply_at.store(now + delay);
+    pending_zoom.store({now + delay, restore_original});
 }
 
 void zoom_tick(const PluginContext* ctx, void*) noexcept {
@@ -314,7 +329,7 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
     if (!zoom_in_game)
         return;
     const auto now = GetTickCount64();
-    if (now >= zoom_expires && zoom_apply_at.exchange(0))
+    if (now >= zoom_expires && pending_zoom.exchange({}).apply_at)
         ctx->LogWarn("PartyDeck zoom: camera did not accept the requested zoom.");
     if (get_pad_state && now >= next_pad_poll) {
         const bool held = read_zoom_chord();
@@ -326,11 +341,10 @@ void zoom_tick(const PluginContext* ctx, void*) noexcept {
             chord_since = now;
         } else if (!chord_used && now - chord_since >= 500) {
             chord_used = true;
-            request_zoom(now);
-            ctx->LogInfo("PartyDeck zoom: L3 + R3 requested the configured camera level.");
+            request_zoom(now, configured_zoom_active.load());
         }
     }
-    if (get_pad_state || zoom_apply_at.load()) {
+    if (get_pad_state || pending_zoom.load().apply_at) {
         zoom_queued = threads->runOnUiThread(ctx, zoom_tick, nullptr) == Threads::Result::Success;
         if (!zoom_queued)
             ctx->LogWarn("PartyDeck zoom: controller polling could not be queued.");
@@ -346,7 +360,9 @@ void gameplay(const PluginContext* ctx, const Lifecycle::GameplayEvent* event, v
         chord_since = 0;
         chord_used = false;
         next_pad_poll = 0;
-        request_zoom(GetTickCount64(), 900);
+        original_zoom.store(-1.0f);
+        configured_zoom_active.store(false);
+        request_zoom(GetTickCount64(), false, 900);
         if (!zoom_queued)
             zoom_tick(ctx, nullptr);
     } else {
@@ -354,7 +370,7 @@ void gameplay(const PluginContext* ctx, const Lifecycle::GameplayEvent* event, v
         step = Step::Idle;
         if (!in_game) {
             zoom_in_game = false;
-            zoom_apply_at.store(0);
+            pending_zoom.store({});
         }
     }
 }
@@ -436,7 +452,7 @@ D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
             get_pad_state = reinterpret_cast<decltype(get_pad_state)>(
                 reinterpret_cast<uintptr_t>(GetProcAddress(xinput, "XInputGetState")));
         ctx->LogInfo(get_pad_state
-            ? "PartyDeck zoom: native camera available; applies at game start and with L3 + R3."
+            ? "PartyDeck zoom: native camera available; hold L3 + R3 to toggle."
             : "PartyDeck zoom: native camera available; XInput shortcut unavailable.");
     }
     return automatic || zoom_steps;
@@ -444,7 +460,7 @@ D2RL_PLUGIN_EXPORT bool D2RLoaderLoadPlugin(const D2RL::PluginContext* ctx) noex
 
 D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept {
     zoom_in_game = false;
-    zoom_apply_at.store(0);
+    pending_zoom.store({});
     if (xinput)
         FreeLibrary(xinput);
 }

@@ -16,11 +16,11 @@ from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
 
 for language, titles in (
-        ('fr', ('Résolution classique', 'Zoom fin · L3 + R3 pour réappliquer (test)',
-                'Placement de la carte', 'Ultrawide en partage horizontal à deux (test)',
+        ('fr', ('Résolution classique', 'Zoom fin · maintenir L3 + R3 pour basculer',
+                'Placement de la carte', 'Ultrawide en partage horizontal à deux',
                 'Rétablir l’affichage d’origine')),
-        ('en', ('Legacy resolution', 'Fine zoom · L3 + R3 to reapply (experimental)',
-                'Map placement', 'Ultrawide for two players in horizontal split (experimental)',
+        ('en', ('Legacy resolution', 'Fine zoom · hold L3 + R3 to toggle',
+                'Map placement', 'Ultrawide for two players in horizontal split',
                 'Restore original display'))):
     lang.set_language(language)
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))

@@ -6,8 +6,9 @@ the Direct Join address in the player's private D2RLoader state. Guests wait
 for PartyDeck to observe the host's TCP listener.
 
 Fine zoom sets the game's camera level after `LocalPlayerReady`, including
-with manual LAN joining. Hold L3 and R3 for half a second on the player's
-controller to reapply the level in that instance. Camera changes depend on
+with manual LAN joining. Hold L3 and R3 for half a second to toggle between
+the configured zoom and the original camera level captured on entering
+the game. Release the sticks before toggling again. Camera changes depend on
 matching both native camera routines and their shared timing constant.
 The original camera controls remain available during play.
 

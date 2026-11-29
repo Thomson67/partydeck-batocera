@@ -139,9 +139,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     *[(f'{D2R}.{key}', tr(label), list(values))
                       for (key, values), label in zip(D2R_HUD.items(), labels)]]
         return [(f'{D2R}.legacy_resolution', tr('Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
-                (f'{D2R}.fine_zoom', tr('Zoom fin · L3 + R3 pour réappliquer (test)'), list(D2R_ZOOM_STEPS)),
+                (f'{D2R}.fine_zoom', tr('Zoom fin · maintenir L3 + R3 pour basculer'), list(D2R_ZOOM_STEPS)),
                 (f'{D2R}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
-                (f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux (test)'), [False, True]),
+                (f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux'), [False, True]),
                 (D2R_RESTORE_DISPLAY, tr('Rétablir l’affichage d’origine'), None)] if tab == 2 else []
     if adapter == DST:
         if tab == 1:
