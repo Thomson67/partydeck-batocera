@@ -172,6 +172,8 @@ for language, expected in (
                'anti_aliasing': 'Anti-aliasing', 'dynamic_resolution': 'Dynamic resolution', 'vsync': 'VSync'},
     }[language]
     assert label_value('d2rloader.resolution_scale', '75') == '75 %'
+    assert label_value('d2rloader.anti_aliasing', 'smaa') == 'SMAA'
+    assert label_value('d2rloader.anti_aliasing', 'taa') == 'TAA'
     assert label_value('d2rloader.audio_locale', 'frFR') == ('Français' if language == 'fr' else 'French')
     assert label_value('d2rloader.graphics_preset', 'very_high') == ('Très élevé' if language == 'fr' else 'Very high')
 lang.set_language('fr')

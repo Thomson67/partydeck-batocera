@@ -54,7 +54,7 @@ DISPLAY_CHOICES = {
     'ultrawide_hud': {'keep': 'Réglage du jeu', 'centered': 'Centré', 'full': 'Pleine largeur'},
     'resolution_scale': {'keep': 'Réglage du jeu', **{key: f'{scale} %' for key, scale in RESOLUTION_SCALES.items()}},
     'anti_aliasing': {'keep': 'Réglage du jeu', 'off': 'Désactivé', 'fxaa': 'FXAA',
-                      'smaa': 'SMAA 1x', 'smaa_t2x': 'SMAA T2x'},
+                      'smaa': 'SMAA', 'taa': 'TAA'},
     'graphics_preset': {'keep': 'Réglage du jeu', 'low': 'Bas', 'medium': 'Moyen',
                         'high': 'Élevé', 'very_high': 'Très élevé'},
     'dynamic_resolution': TOGGLE_CHOICES,
@@ -102,7 +102,7 @@ DISPLAY_VALUES = {
     'chat_font': ('Chat Font Size', {'small': 0, 'medium': 1, 'large': 2, 'extra_large': 3}),
     'automap': ('AutoMapMode', {'full': 0, 'left': 1, 'right': 2}),
     'resolution_scale': ('Resolution Scale', RESOLUTION_SCALES),
-    'anti_aliasing': ('Anti Aliasing', {'off': 0, 'fxaa': 1, 'smaa': 2, 'smaa_t2x': 3}),
+    'anti_aliasing': ('Anti Aliasing', {'off': 0, 'fxaa': 1, 'smaa': 2, 'taa': 3}),
     'graphics_preset': ('Graphic Presets', {'low': 0, 'medium': 1, 'high': 2, 'very_high': 3}),
     'dynamic_resolution': ('Dynamic Resolution Scaling', TOGGLE_VALUES),
     'vsync': ('VSync', TOGGLE_VALUES),
@@ -145,6 +145,8 @@ def validate(options):
     if not isinstance(options, dict):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
     values = {key: options.get(key, default) for key, default in defaults().items()}
+    if values['anti_aliasing'] == 'smaa_t2x':
+        values['anti_aliasing'] = 'taa'
     if 'hud_mode' not in options and values['text_scale'] == 100:
         values['text_scale'] = 0  # Previous profiles saved the old default explicitly.
     if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'music_j1_only'))

@@ -30,6 +30,7 @@ display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_fon
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {'fine_zoom': 4}
+assert d2r.validate({'anti_aliasing': 'smaa_t2x'})['anti_aliasing'] == 'taa'
 for key, value in (('resolution_scale', '0'), ('anti_aliasing', 'unknown'), ('vsync', True), ('audio_locale', 'unknown')):
     try:
         d2r.validate({key: value})
@@ -163,6 +164,8 @@ with TemporaryDirectory() as tmp:
         assert updated['Graphic Presets'] == 3 and updated['Texture Quality'] == 4 and updated['Shadow Quality'] == 4
         assert updated['Anti Aliasing'] == 2 and updated['VSync'] == 1 and updated['Dynamic Resolution Scaling'] == 0
         assert updated['Resolution Scale'] == 75
+        d2r.prepare(prefix, prefix, player, plugin, False, rom, display={'anti_aliasing': 'taa'}, lan=False)
+        assert json.loads(native_settings.read_bytes())['Anti Aliasing'] == 3
         d2r.prepare(prefix, prefix, player, plugin, False, rom,
                     display=d2r.restore_display_defaults(d2r.validate(graphics)), lan=False)
         assert json.loads(native_settings.read_bytes()) == {'Framerate Target': 60}
