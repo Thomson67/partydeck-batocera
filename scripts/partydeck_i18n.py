@@ -572,6 +572,9 @@ EN = {
     'Most Wanted : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.':'Most Wanted: LB + RB / L1 + R1 replaces the field with {p0}, then confirms.',
     'Underground 2 : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.':
         'Underground 2: LB + RB / L1 + R1 replaces the field with {p0}, then confirms.',
+    'Underground 2 {p0} : nom et Entrée envoyés.': 'Underground 2 {p0}: name and Enter sent.',
+    'Underground 2 {p0} : envoi du nom ou d’Entrée impossible.':
+        'Underground 2 {p0}: unable to send name or Enter.',
     'Runner propre à Windows Party. Auto : utiliser le runner du jeu Windows d’origine.':'Windows Party runner. Auto: use the original Windows game’s runner.',
     'Configuration ES Windows Party personnalisée ; fichier conservé : {p0}':'Custom Windows Party ES configuration; file retained: {p0}',
     'Runner Windows Party invalide.':'Invalid Windows Party runner.',

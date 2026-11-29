@@ -27,8 +27,16 @@ with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=0,stdout='456\
  search,clear,name,enter=[call.args[0] for call in run.call_args_list]
  assert search[-1]==c.WINDOW_TITLES['nfsu2'] and 'Underground' in search[-1]
  assert clear.count('BackSpace')==16 and clear.count('Delete')==16
- assert all(command[command.index('--window')+1]=='456' for command in (clear,name,enter))
+ assert all(command[:4]==['xdotool','windowfocus','--sync','456'] and '--window' not in command
+            for command in (clear,name,enter))
  assert name[-1]=='J2' and enter[-1]=='Return'
+with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=1,stdout='',stderr=''),
+                                                  Mock(returncode=0,stdout='456\n'),
+                                                  *[Mock(returncode=0)]*3]) as run,patch.object(c.time,'sleep'):
+ assert c.send_enter('j2','nfsu2')
+ assert run.call_args_list[1].args[0][-2:]==['--class',c.NFSU2_WINDOW_CLASS]
+with patch.object(c.subprocess,'run',return_value=Mock(returncode=0,stdout='12\n13\n')) as run:
+ assert not c.send_enter('j2','nfsu2') and run.call_count==1
 # Never confirm when clearing or typing fails.
 for code in (1,2):
  with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=0,stdout='123\n')]+[Mock(returncode=0)]*(code-1)+[Mock(returncode=1)]) as run,patch.object(c.time,'sleep'):

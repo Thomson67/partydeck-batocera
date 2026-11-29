@@ -1,7 +1,7 @@
 """Need for Speed confirmation chord, restricted to one player's input/display.
 
-Read key state without grabbing or remapping the controller. Send X11 events
-directly to that player's game window, including on hosts without XTEST.
+Read key state without grabbing or remapping the controller. Each game
+receives keys on its own Gamescope X11 display.
 """
 from pathlib import Path
 import fcntl,os,subprocess,threading,time
@@ -13,8 +13,9 @@ KEY_BYTES=96
 EVIOCGKEY=0x80000000 | (KEY_BYTES<<16) | (ord('E')<<8) | 0x18
 WINDOW_TITLES = {
     'nfsmw': '^Need for Speed.*Most Wanted.*$',
-    'nfsu2': '^Need for Speed.*Underground[[:space:]]*2([[:space:][:punct:]].*)?$',
+    'nfsu2': '^(Need for Speed|NFS).*Underground[[:space:]]*2([^0-9].*)?$',
 }
+NFSU2_WINDOW_CLASS = r'^speed2(\.exe)?$'
 
 
 def held(fd):
@@ -29,17 +30,28 @@ def send_enter(player, game='nfsmw'):
                            WINDOW_TITLES[game]],
                           capture_output=True,text=True,timeout=2)
     ids=result.stdout.split()
+    if game == 'nfsu2' and result.returncode == 1 and not ids and not result.stderr.strip():
+        result = subprocess.run(['xdotool', 'search', '--onlyvisible', '--class', NFSU2_WINDOW_CLASS],
+                                capture_output=True, text=True, timeout=2)
+        ids = result.stdout.split()
     if result.returncode or len(ids)!=1 or not ids[0].isdigit():return False
-    # --window uses XSendEvent, not global XTEST/uinput. DISPLAY is the inner
-    # Gamescope X server inherited by this Wine child, never the ES display.
-    # The game's custom field need not implement Ctrl+A. Clear on both sides
-    # of the caret instead. Keep the short Most Wanted placeholder sequence.
-    # In Underground 2 a name previously typed or loaded may be longer.
-    clear_count, clear_delay = (16, '12') if game == 'nfsu2' else (4, '0')
-    commands=[(['xdotool','key','--window',ids[0],'--delay',clear_delay,
-                'End',*(['BackSpace']*clear_count),*(['Delete']*clear_count)],3),
-              (['xdotool','type','--window',ids[0],'--delay','0','--',player.upper()],2),
-              (['xdotool','key','--window',ids[0],'--delay','40','Return'],2)]
+    window = ids[0]
+    if game == 'nfsu2':
+        # Use the same XTEST path as the Black Ops console so Wine receives
+        # ordinary keyboard events. Focus is local to the player's display.
+        focus = ['xdotool', 'windowfocus', '--sync', window]
+        commands = [
+            ([*focus, 'sleep', '0.2', 'key', '--clearmodifiers', '--delay', '12',
+              'End', *(['BackSpace'] * 16), *(['Delete'] * 16)], 3),
+            ([*focus, 'type', '--clearmodifiers', '--delay', '20', player.upper()], 2),
+            ([*focus, 'key', '--clearmodifiers', '--delay', '40', 'Return'], 2),
+        ]
+    else:
+        # Preserve Most Wanted's working XSendEvent sequence and timings.
+        commands=[(['xdotool','key','--window',window,'--delay','0',
+                    'End',*(['BackSpace']*4),*(['Delete']*4)],3),
+                  (['xdotool','type','--window',window,'--delay','0','--',player.upper()],2),
+                  (['xdotool','key','--window',window,'--delay','40','Return'],2)]
     # Give the game time to consume clearing and typing before the next step.
     for index,(command,timeout) in enumerate(commands):
         if index:time.sleep(1.0)
@@ -87,8 +99,12 @@ class Confirmation:
                         current=held(fd)
                         # One Enter per chord, rearmed only after release.
                         if current and not previous:
-                            try:send_enter(self.player,self.game)
-                            except (OSError,subprocess.SubprocessError):pass
+                            try:sent=send_enter(self.player,self.game)
+                            except (OSError,subprocess.SubprocessError):sent=False
+                            if self.game == 'nfsu2':
+                                message = ('Underground 2 {p0} : nom et Entrée envoyés.'
+                                           if sent else 'Underground 2 {p0} : envoi du nom ou d’Entrée impossible.')
+                                print(tr(message,p0=self.player.upper()),flush=True)
                         devices[path]=(fd,current)
                     except OSError:
                         os.close(fd);del devices[path]
