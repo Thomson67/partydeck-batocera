@@ -146,10 +146,19 @@ with tempfile.TemporaryDirectory() as directory:
     rom.touch()
     profile = defaults(rom)
     profile.update(players='2', split='vertical')
-    profile['d2rloader'].update(automatic=False, music_j1_only=False, load_d2rmm=True,
+    profile['d2rloader'].update(automatic=False, music_j1_only=False,
                                horizontal_ultrawide=True, text_scale=130, panelScale=110)
     save_profile(base, rom, profile)
     app = App(base, rom, windowed=True)
+    app.tab, app.pane = 3, 'settings'
+    assert [key for key, _, _ in app.current_fields()] == [
+        'd2rloader.hud_mode', 'd2rloader.large_font', 'd2rloader.chat_font',
+    ]
+    app.model.data['split'] = 'horizontal'
+    assert 'd2rloader.ultrawide_hud' in {key for key, _, _ in app.current_fields()}
+    app.model.data['d2rloader']['hud_mode'] = 'custom'
+    assert 'd2rloader.text_scale' in {key for key, _, _ in app.current_fields()}
+    app.model.data = copy.deepcopy(app.model.saved)
     app.tab, app.pane = 2, 'settings'
     app.row = next(index for index, (key, _, _) in enumerate(app.current_fields())
                    if key == D2R_RESTORE_DISPLAY)
@@ -166,7 +175,7 @@ with tempfile.TemporaryDirectory() as directory:
     reset = saved['d2rloader']
     assert reset['hud_mode'] == 'stock' and reset['text_scale'] == 100 and reset['panelScale'] == 100
     assert not reset['horizontal_ultrawide'] and not reset['automatic'] and not reset['music_j1_only']
-    assert reset['load_d2rmm'] and len(reset['display_reset']) == 32
+    assert len(reset['display_reset']) == 32
     app.pg.quit()
 
 print('Interface : navigation, clavier virtuel, volumes, annulation, sauvegarde, navigateur et mappings vérifiés.')

@@ -16,7 +16,7 @@ Le réglage **Options et compétences** utilise les côtés du cadre existant. L
 
 Le réglage **Libellés des menus** adapte la typographie des boutons d’accueil, des sous-onglets de compétences, de la fiche de personnage, du groupe, du coffre et du marchand. Le niveau **Ajustés** agrandit les libellés des boutons d’accueil par rapport à la version précédente et conserve l’espacement serré sur une seule ligne. Le niveau **Compacts** donne davantage de place aux textes les plus longs.
 
-Dans PartyDeck, ouvre **Diablo II → HUD**. Le mode automatique applique tes réglages à deux en partage horizontal. Avec un profil neuf, le texte est à 125 %, la barre à 120 %, les potions à 110 %, les touches à 125 %, la remontée à 6 px et les panneaux à 108 %. Les libellés sont ajustés et les menus Options et Compétences sont larges. **Tous les partages** applique les réglages d’interface quel que soit le placement. Place ce mod après les autres mods qui modifient l’interface dans D2RMM.
+Dans PartyDeck, ouvre **Diablo II → HUD**. **Automatique** applique **Grand** à deux en horizontal et à trois ou quatre joueurs. À deux en vertical ou en solo, il utilise l’interface d’origine. Le préréglage **Grand** met le texte à 125 %, la barre à 120 %, les potions à 110 %, les touches à 125 % et les panneaux à 108 %, avec une remontée de 6 px. Les libellés sont ajustés et les menus Options et Compétences sont larges. **Personnalisé** affiche les réglages détaillés. Place ce mod après les autres mods qui modifient l’interface dans D2RMM.
 
 Dans l’onglet **Réseau**, **Musique uniquement pour J1** coupe par défaut la musique des autres joueurs. Désactive l’option et relance la session pour retrouver leurs volumes précédents.
 
@@ -25,7 +25,7 @@ Dans l’onglet **Réseau**, **Musique uniquement pour J1** coupe par défaut la
 1. Remplacer `PartyDeckLargerUI` dans le dossier **mods de D2RMM**. Le placer après **PartyDeck · Textes agrandis** si ce mod est installé.
 2. Choisir les réglages puis cliquer sur **Install Mods**.
 3. Si D2RMM est sur un autre PC, renommer l’ancien dossier `mods/D2RMM` sur Batocera, puis copier le nouveau dossier généré. Une copie par-dessus peut conserver les anciens fichiers de cadre de la v0.2.
-4. Relancer Diablo II depuis PartyDeck avec **Activer D2RMM au lancement**.
+4. Relancer Diablo II depuis PartyDeck, qui sélectionne automatiquement D2RMM s’il est installé.
 
 Avec une vue de 540 px par joueur, essayer **10 px** de remontée et les libellés **Ajustés**. Choisir **14 px** si un pictogramme touche encore le bord.
 

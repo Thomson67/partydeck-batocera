@@ -51,7 +51,14 @@ HUD_VALUES = {
     'menuLayout': ('original', 'wide'),
 }
 HUD_HORIZONTAL = dict(zip(HUD_VALUES, (120, 110, 125, 6, 108, 'adjusted', 'wide')))
-HUD_MODES = ('auto', 'custom', 'original', 'stock')
+HUD_STOCK = dict(zip(HUD_VALUES, (100, 100, 100, 0, 100, 'original', 'original')))
+HUD_PRESETS = {
+    'small': {'text_scale': 110, **dict(zip(HUD_VALUES, (100, 100, 100, 6, 100, 'adjusted', 'wide')))},
+    'medium': {'text_scale': 115, **dict(zip(HUD_VALUES, (110, 105, 115, 6, 105, 'adjusted', 'wide')))},
+    'large': {'text_scale': 125, **HUD_HORIZONTAL},
+    'extra_large': {'text_scale': 135, **dict(zip(HUD_VALUES, (130, 115, 135, 10, 110, 'adjusted', 'wide')))},
+}
+HUD_PROFILES = ('auto', 'stock', *HUD_PRESETS, 'custom')
 HUD_MANIFEST = 'partydeck-hud-options.json'
 D2RMM_BACKUP = '.partydeck-default-mod.json'
 DISPLAY_RESET_STAMP = '.partydeck-d2r-display-reset'
@@ -87,7 +94,7 @@ def matches(rom):
 
 def defaults():
     return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
-            'load_d2rmm': False, 'text_scale': 0, 'hud_mode': 'auto', 'display_reset': '',
+            'text_scale': 0, 'hud_mode': 'auto', 'display_reset': '',
             'music_j1_only': True, **HUD_HORIZONTAL,
             **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
 
@@ -95,7 +102,7 @@ def defaults():
 def restore_display_defaults(options):
     return options | dict.fromkeys(DISPLAY_CHOICES, 'keep') | {
         'horizontal_ultrawide': False, 'fine_zoom': 0, 'text_scale': 100, 'hud_mode': 'stock',
-        **dict(zip(HUD_VALUES, (100, 100, 100, 0, 100, 'original', 'original'))),
+        **HUD_STOCK,
         'display_reset': uuid4().hex,
     }
 
@@ -108,10 +115,10 @@ def validate(options):
     values = {key: options.get(key, default) for key, default in defaults().items()}
     if 'hud_mode' not in options and values['text_scale'] == 100:
         values['text_scale'] = 0  # Previous profiles saved the old default explicitly.
-    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'load_d2rmm', 'music_j1_only'))
+    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'music_j1_only'))
             or type(values['fine_zoom']) is not int or values['fine_zoom'] not in ZOOM_STEPS
             or type(values['text_scale']) is not int or values['text_scale'] not in (0, *TEXT_SCALES)
-            or values['hud_mode'] not in HUD_MODES
+            or values['hud_mode'] not in (*HUD_PROFILES, 'original')
             or not isinstance(values['display_reset'], str)
             or (values['display_reset'] and not re.fullmatch(r'[0-9a-f]{32}', values['display_reset']))
             or any(type(values[key]) is not type(choices[0]) or values[key] not in choices
@@ -122,12 +129,16 @@ def validate(options):
     return values
 
 
-def hud_enabled(options, horizontal):
-    return options['hud_mode'] == 'custom' or (options['hud_mode'] == 'auto' and horizontal)
-
-
-def text_scale(options, horizontal):
-    return options['text_scale'] or (125 if horizontal and options['hud_mode'] in ('auto', 'custom') else 100)
+def resolve_hud(options, players, horizontal):
+    compact = players >= 3 or (players == 2 and horizontal)
+    mode = options['hud_mode']
+    if mode == 'auto':
+        mode = 'large' if compact else 'stock'
+    if mode in HUD_PRESETS:
+        return options | HUD_PRESETS[mode] | {'hud_mode': 'custom'}
+    if mode == 'stock':
+        return options | HUD_STOCK | {'hud_mode': 'stock', 'text_scale': 100}
+    return options | {'text_scale': options['text_scale'] or (125 if compact and mode == 'custom' else 100)}
 
 
 def ultrawide_mode(width, height):
@@ -164,16 +175,18 @@ def configure_ultrawide(loader_dir, path, hud, *, install=False):
         source = settings.read_text(encoding='utf-8-sig')
     else:
         source = '[ultrawide]\nenable_monster_pop_in_fix = false\nenable_monster_ai_range = false\n'
-    if hud != 'keep':
-        existing = tomllib.loads(source).get('ultrawide', {})
-        values = {'hud_mode': json.dumps(hud)} if 'hud_mode' in existing else {}
-        if 'enable_full_length_hud' in existing or not values:
-            values['enable_full_length_hud'] = 'true' if hud == 'full' else 'false'
-        updated = patch_ini(source, {'ultrawide': values})
-        if settings.exists() and updated == source:
-            return
-        source = updated
-    write_bytes(settings, source.encode('utf-8'))
+        write_bytes(settings, source.encode('utf-8'))
+    if hud == 'keep':
+        return
+    existing = tomllib.loads(source).get('ultrawide', {})
+    values = {'hud_mode': json.dumps(hud)} if 'hud_mode' in existing else {}
+    if 'enable_full_length_hud' in existing or not values:
+        values['enable_full_length_hud'] = 'true' if hud == 'full' else 'false'
+    updated = patch_ini(source, {'ultrawide': values})
+    if updated != source:
+        view = Path(mkdtemp(prefix='partydeck-ultrawide-hud-', dir='/tmp')) / settings.name
+        write_bytes(view, updated.encode('utf-8'))
+        subprocess.run(['mount', '--bind', str(view), str(settings)], check=True)
 
 
 def install_ultrawide(loader_dir, path, plugins, archive, hud='keep'):
@@ -394,15 +407,15 @@ def mount_hud_layouts(ui, path, manifest, display):
         raise
 
 
-def configure_d2rmm(path, player, display, game_files, settings, command, *, horizontal=False):
+def configure_d2rmm(path, player, display, game_files, settings, command):
     original = command
     try:
         args = shlex.split(command)
-        explicit_mod = next((args[index + 1] for index, arg in enumerate(args[:-1])
-                             if arg.casefold() == '-mod'), None)
+        mod_index = next((index + 1 for index, arg in enumerate(args[:-1])
+                          if arg.casefold() == '-mod'), None)
         use_loader = 'd2rloader.exe' in command.casefold()
-        scale = text_scale(display, horizontal)
-        apply_hud = hud_enabled(display, horizontal)
+        scale = display['text_scale']
+        apply_hud = display['hud_mode'] == 'custom'
         loader = game_files[0]
         mods = path(loader.parent, 'mods')
         mod = path(mods, 'D2RMM')
@@ -419,38 +432,35 @@ def configure_d2rmm(path, player, display, game_files, settings, command, *, hor
             configured = json.loads(backup.read_bytes())
             if not isinstance(configured, str):
                 raise ValueError(tr('Réglages D2RLoader invalides.'))
-        auto_load = apply_hud and manifest.is_file() and (
-            not configured or configured.casefold() == 'd2rmm')
-        requested = display['load_d2rmm'] or (auto_load and explicit_mod is None)
         available = all(file.is_file() for file in game_files) and (package.is_dir() or package.is_file())
-        select = requested and available and (explicit_mod is None or explicit_mod.casefold() == 'd2rmm')
-        selected = mod.name if select else configured
+        selected = mod.name if available else configured
         if selected != current:
-            if select:
+            if available:
                 write_bytes(backup, json.dumps(configured, ensure_ascii=False).encode('utf-8'))
             patched = patch_ini(source, {'d2rloader': {'default_mod': json.dumps(selected, ensure_ascii=False)}})
             write_bytes(settings, patched.encode('utf-8'))
-        if not select:
+        if not available:
             backup.unlink(missing_ok=True)
-
-        if requested:
-            if explicit_mod is not None and explicit_mod.casefold() != 'd2rmm':
-                raise ValueError(tr('Le mod « {p0} » est déjà sélectionné dans autorun.cmd.', p0=explicit_mod))
-            if not available:
+            if apply_hud or scale != 100:
                 raise ValueError(tr('D2RLoader ou le mod compilé D2RMM est introuvable.'))
-            if explicit_mod is None:
-                if not use_loader:
-                    # Preserve the game's arguments when switching from a direct D2R launch.
-                    args = args[1:] if args and re.search(r'(?:^|[\\/])d2r\.exe$', args[0], re.IGNORECASE) else []
-                    command = shlex.join([loader.name, *args])
-                command += f' -mod {shlex.quote(mod.name)}'
-                explicit_mod = mod.name
-                print(tr('Diablo II {p0} : lancement avec le mod D2RMM.', p0=player.name.upper()),
-                      file=sys.stderr, flush=True)
-        active_mod = explicit_mod or (selected if use_loader else '')
-        d2rmm_active = active_mod.casefold() == 'd2rmm'
-        if apply_hud or (d2rmm_active and display['hud_mode'] == 'stock'):
-            if not d2rmm_active or not manifest.is_file():
+            return None
+
+        if not use_loader:
+            if args and re.search(r'(?:^|[\\/])d2r\.exe$', args[0], re.IGNORECASE):
+                args[0] = loader.name
+            else:
+                args, mod_index = [loader.name], None
+            command = shlex.join(args)
+        if mod_index is None:
+            command += f' -mod {shlex.quote(mod.name)}'
+        elif args[mod_index].casefold() != 'd2rmm':
+            args[mod_index] = mod.name
+            command = shlex.join(args)
+        if command != original:
+            print(tr('Diablo II {p0} : lancement avec le mod D2RMM.', p0=player.name.upper()),
+                  file=sys.stderr, flush=True)
+        if apply_hud or (display['hud_mode'] == 'stock' and manifest.is_file()):
+            if not manifest.is_file():
                 print(tr('Diablo II : le HUD réglable nécessite PartyDeckLargerUI 0.5 dans D2RMM.'),
                       file=sys.stderr, flush=True)
             else:
@@ -459,9 +469,7 @@ def configure_d2rmm(path, player, display, game_files, settings, command, *, hor
                 except (OSError, ValueError, subprocess.SubprocessError) as error:
                     print(tr('Diablo II {p0} : réglages D2RMM non appliqués ({p1}).',
                              p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
-        if scale != 100 and (d2rmm_active or display['text_scale'] != 0):
-            if not d2rmm_active:
-                raise ValueError(tr('Sélectionnez D2RMM dans D2RLoader ou activez-le dans PartyDeck.'))
+        if scale != 100:
             if not package.is_dir():
                 raise ValueError(tr('Le mod D2RMM doit être installé sous forme de dossier .mpq pour régler les textes.'))
             count = mount_text_layouts(package, path, scale)
@@ -474,7 +482,7 @@ def configure_d2rmm(path, player, display, game_files, settings, command, *, hor
 
 
 def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawide=None, display=None,
-            lan=True, wine_command='', horizontal=False):
+            lan=True, wine_command='', players=1, horizontal=False):
     mounted_content = (rom,) if rom.suffix.casefold() == '.pc' else ()
     allowed = tuple(root.resolve() for root in (prefix, player, *mounted_content, *private_windows_paths(player)))
     directory = safe_path(directory, allowed)
@@ -482,7 +490,8 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     def path(parent, name):
         return safe_path(child(parent, name), allowed)
 
-    display = validate(display)
+    display = resolve_hud(validate(display), players, horizontal)
+    ultrawide_hud = display['ultrawide_hud'] if players == 2 and horizontal else 'keep'
     mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None
     if mute_music is not None or display['display_reset'] or any(display[key] != 'keep' for key in DISPLAY_VALUES):
         try:
@@ -490,14 +499,9 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         except (OSError, ValueError) as error:
             print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
-    use_d2rmm = (display['load_d2rmm'] or text_scale(display, horizontal) != 100
-                 or hud_enabled(display, horizontal) or display['hud_mode'] == 'stock')
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
-    restore_d2rmm = path(settings.parent, D2RMM_BACKUP).is_file()
     launches_loader = 'd2rloader.exe' in wine_command.casefold()
-    if not (lan or launches_loader or use_d2rmm or restore_d2rmm):
-        return None
 
     loader = path(directory, 'D2RLoader.exe')
     core = path(directory, 'D2RCore.dll')
@@ -507,9 +511,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         raise ValueError(tr('D2RLoader absent du dossier du jeu indiqué par DIR dans autorun.cmd.'))
 
     command = loader.name if lan and not launches_loader else wine_command
-    if use_d2rmm or restore_d2rmm:
-        command = configure_d2rmm(path, player, display, game_files, settings, command,
-                                  horizontal=horizontal) or command
+    command = configure_d2rmm(path, player, display, game_files, settings, command) or command
     if not lan and 'd2rloader.exe' not in command.casefold():
         return None
 
@@ -562,8 +564,8 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     write_bytes(settings, updated.encode('utf-8'))
     if path(plugins, ULTRAWIDE_PLUGIN).is_file():
         try:
-            configure_ultrawide(loader_dir, path, display['ultrawide_hud'])
-        except (OSError, ValueError) as error:
+            configure_ultrawide(loader_dir, path, ultrawide_hud)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
                      p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
     elif ultrawide is not None:
@@ -575,7 +577,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
                   file=sys.stderr, flush=True)
         else:
             try:
-                install_ultrawide(loader_dir, path, plugins, ultrawide, display['ultrawide_hud'])
+                install_ultrawide(loader_dir, path, plugins, ultrawide, ultrawide_hud)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 print(tr('Diablo II : plugin Ultrawide indisponible ({p0}). Affichage standard.',
                          p0=error), file=sys.stderr, flush=True)
@@ -636,6 +638,7 @@ if __name__ == '__main__':
         executable = prepare(Path(directory), Path(prefix), Path(player), Path(plugin), mode == 'automatic',
                              Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display',
                              wine_command=wine_command,
+                             players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
                              horizontal=os.environ.get('PARTYDECK_D2R_HORIZONTAL') == '1')
         if executable:
             print(executable)

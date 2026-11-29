@@ -923,7 +923,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options
-    d2r_display = d2r_options(None)
+    d2r_display = None
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
     wide_mode = ultrawide_mode(width, height) if d2r_ultrawide else None
@@ -1032,11 +1032,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     for key in ('PARTYDECK_D2R', 'PARTYDECK_D2R_HOST', 'PARTYDECK_D2R_READY', 'PARTYDECK_D2R_ULTRAWIDE',
                 'PARTYDECK_D2R_ZOOM', 'PARTYDECK_D2R_HORIZONTAL'):
         environment.pop(key, None)
+    if d2r_display is not None and player_count == 2 and split == 'horizontal':
+        environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
     if d2r:
         environment.update(PARTYDECK_D2R='manual', PARTYDECK_D2R_HOST=network.address(0))
-        if player_count == 2 and split == 'horizontal':
-            environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
-        if d2r_display['fine_zoom']:
+        if d2r_display and d2r_display['fine_zoom']:
             environment['PARTYDECK_D2R_ZOOM'] = str(d2r_display['fine_zoom'])
         if wide_mode:
             environment['PARTYDECK_D2R_ULTRAWIDE'] = '1'

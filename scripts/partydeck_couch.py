@@ -22,7 +22,7 @@ from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFIL
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
                            T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults, matches_bo1, matches as matches_bo2)
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
-                                HUD_MODES as D2R_HUD_MODES, HUD_VALUES as D2R_HUD,
+                                HUD_PROFILES as D2R_HUD_PROFILES, HUD_PRESETS as D2R_HUD_PRESETS, HUD_VALUES as D2R_HUD,
                                 TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
                                 defaults as d2r_defaults, matches as matches_d2r, restore_display_defaults)
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
@@ -131,18 +131,17 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
             labels = ('Barre du bas', 'Potions de la ceinture', 'Touches d’action',
                       'Remonter la barre du bas', 'Panneaux manette', 'Libellés des menus',
                       'Options et compétences')
-            return [(f'{D2R}.hud_mode', tr('Réglages du HUD'), list(D2R_HUD_MODES)),
+            return [(f'{D2R}.hud_mode', tr('Préréglage du HUD'), list(D2R_HUD_PROFILES)),
+                    (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
+                    (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
+                    (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud'])),
                     (f'{D2R}.text_scale', tr('Taille des textes D2RMM'), [0, *D2R_TEXT_SCALES]),
                     *[(f'{D2R}.{key}', tr(label), list(values))
                       for (key, values), label in zip(D2R_HUD.items(), labels)]]
-        return [(f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux (test)'), [False, True]),
-                (f'{D2R}.legacy_resolution', tr('Zoom de la caméra · Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
+        return [(f'{D2R}.legacy_resolution', tr('Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
                 (f'{D2R}.fine_zoom', tr('Zoom fin · L3 + R3 pour réappliquer (test)'), list(D2R_ZOOM_STEPS)),
-                (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
-                (f'{D2R}.load_d2rmm', tr('Activer D2RMM au lancement'), [False, True]),
-                (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
                 (f'{D2R}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
-                (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud'])),
+                (f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux (test)'), [False, True]),
                 (D2R_RESTORE_DISPLAY, tr('Rétablir l’affichage d’origine'), None)] if tab == 2 else []
     if adapter == DST:
         if tab == 1:
@@ -342,10 +341,11 @@ def label_value(key, value):
     if key == f'{D2R}.fine_zoom':
         return tr('Réglage du jeu') if not value else tr('{p0} cran(s) de molette', p0=value)
     if key == f'{D2R}.text_scale':
-        return tr('Auto · 125 % en partage horizontal') if not value else tr('{p0} % du mod', p0=value)
+        return tr('Auto · selon le partage') if not value else tr('{p0} % du mod', p0=value)
     if key == f'{D2R}.hud_mode':
-        return tr({'auto': 'Auto · partage horizontal à deux', 'custom': 'Tous les partages',
-                   'original': 'Réglages du mod', 'stock': 'Interface d’origine'}[value])
+        return tr({'auto': 'Automatique', 'custom': 'Personnalisé', 'original': 'Réglages du mod',
+                   'stock': 'Interface d’origine', 'small': 'Petit', 'medium': 'Moyen',
+                   'large': 'Grand', 'extra_large': 'Très grand'}[value])
     if section == D2R and setting in D2R_HUD:
         if setting == 'hudBottomGap':
             return f'{value} px'
@@ -1053,6 +1053,17 @@ class App:
         if self.tab == 3 and self.model.data and self.model.data.get('adapter') == BO1:
             if self.model.data['bo1']['team_total_bots']:
                 rows = [row for row in rows if row[0] not in ('bo1.allies_bots', 'bo1.axis_bots')]
+        if self.tab == 3 and self.model.data and self.model.data.get('adapter') == D2R:
+            profile = self.model.data
+            mode = profile[D2R]['hud_mode']
+            visible = {'hud_mode', 'large_font', 'chat_font'}
+            if profile['split'] == 'horizontal' and profile['players'] in ('auto', '2'):
+                visible.add('ultrawide_hud')
+            if mode in ('custom', 'original'):
+                visible.add('text_scale')
+            if mode == 'custom':
+                visible.update(D2R_HUD)
+            rows = [row for row in rows if row[0].partition('.')[2] in visible]
         if self.model.data and self.model.data.get('adapter')=='nfsmw-lan' and self.model.data.get('nfsmw',{}).get('private_lan',True):
             rows=[row for row in rows if row[0]!='nfsmw.host']
         return rows
@@ -2064,7 +2075,7 @@ class App:
                 elif self.model.data.get('adapter') == 'hollowknight-hkmp':
                     title=tr(('Session','Réseau','Coop')[i])
                 elif self.model.data.get('adapter') == D2R:
-                    title=tr(('Session','Réseau','Affichage','HUD')[i])
+                    title=tr(('Session','Réseau et son','Affichage','HUD')[i])
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Réseau')[i])
                 elif self.model.data.get('adapter') == BO1:
@@ -2103,7 +2114,15 @@ class App:
                 if self.model.data['adapter'] == DST:
                     subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == D2R:
-                    subtitle = tr('HUD réglable avec le mod D2RMM PartyDeckLargerUI 0.5') if self.tab == 3 else ''
+                    mode = self.model.data[D2R]['hud_mode']
+                    subtitle = ''
+                    if self.tab == 3:
+                        if mode == 'auto':
+                            subtitle = tr('Grand en horizontal à deux ou à 3–4 joueurs · interface d’origine autrement')
+                        elif mode in D2R_HUD_PRESETS:
+                            preset = D2R_HUD_PRESETS[mode]
+                            subtitle = tr('Textes {p0} % · barre {p1} % · panneaux {p2} %',
+                                          p0=preset['text_scale'], p1=preset['hudScale'], p2=preset['panelScale'])
                 if self.model.data['adapter']=='hollowknight-hkmultiplayer':
                     subtitle=tr('HKMultiplayer · J1 ouvre le monde · connexion et code automatiques')
                 if self.model.data['adapter']=='hollowknight-hkmp':

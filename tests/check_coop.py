@@ -376,6 +376,12 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
         coop.start_player(base, base/'j2', game, game, [], box, 'd2r-j2',
                           saves=base/'saves', player_count=players)
         assert all(option not in popen.call_args.args[0] for option in ('-w', '-h', '-S'))
+    for players, split in ((1, 'horizontal'), (2, 'horizontal'), (2, 'vertical'), (4, 'horizontal')):
+        coop.start_player(base, base/'j1', game, game, [], (0, 0, 960, 540), 'd2r-j1',
+                          saves=base/'saves', player_count=players, split=split)
+        env = popen.call_args.kwargs['env']
+        assert env['PARTYDECK_SESSION_PLAYERS'] == str(players)
+        assert ('PARTYDECK_D2R_HORIZONTAL' in env) == (players == 2 and split == 'horizontal')
     network = Mock()
     network.child_prefix.return_value = []
     network.address.return_value = '192.168.247.11'

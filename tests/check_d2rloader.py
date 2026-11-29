@@ -21,7 +21,7 @@ rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs'
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
-                    'fine_zoom': 0, 'automap': 'keep', 'load_d2rmm': False, 'text_scale': 0,
+                    'fine_zoom': 0, 'automap': 'keep', 'text_scale': 0,
                     'hud_mode': 'auto', 'display_reset': '', 'music_j1_only': True, 'hudScale': 120, 'potionScale': 110,
                     'promptScale': 125, 'hudBottomGap': 6, 'panelScale': 108,
                     'menuTextFit': 'adjusted', 'menuLayout': 'wide'}
@@ -36,11 +36,21 @@ for lang, label, music in (('fr', 'Hébergement et jonction LAN automatiques', '
     set_language(lang)
     assert fields(1, d2r.ADAPTER) == [('d2rloader.automatic', label, [True, False]),
                                      ('d2rloader.music_j1_only', music, [True, False])]
-assert d2r.text_scale(d2r.defaults(), True) == 125 and d2r.text_scale(d2r.defaults(), False) == 100
+for players, horizontal, size, mode in ((1, True, 100, 'stock'), (2, False, 100, 'stock'),
+                                        (2, True, 125, 'custom'), (3, False, 125, 'custom'),
+                                        (4, True, 125, 'custom')):
+    resolved = d2r.resolve_hud(d2r.defaults() | {'text_scale': 85, 'panelScale': 110}, players, horizontal)
+    assert resolved['text_scale'] == size and resolved['hud_mode'] == mode
+    assert resolved['panelScale'] == (108 if mode == 'custom' else 100)
+for preset, size, bar in (('small', 110, 100), ('medium', 115, 110),
+                           ('large', 125, 120), ('extra_large', 135, 130)):
+    resolved = d2r.resolve_hud(d2r.validate({'hud_mode': preset}), 2, False)
+    assert (resolved['text_scale'], resolved['hudScale'], resolved['hud_mode']) == (size, bar, 'custom')
+    assert all(resolved[key] in choices for key, choices in d2r.HUD_VALUES.items())
 assert d2r.validate({'text_scale': 100})['text_scale'] == 0
 assert d2r.validate({'hud_mode': 'auto', 'text_scale': 100})['text_scale'] == 100
-assert not d2r.hud_enabled(d2r.validate({'hud_mode': 'original'}), True)
-assert d2r.hud_enabled(d2r.validate({'hud_mode': 'custom'}), False)
+assert d2r.resolve_hud(d2r.validate({'hud_mode': 'original', 'text_scale': 90}), 4, True)['text_scale'] == 90
+assert d2r.resolve_hud(d2r.validate({'hud_mode': 'custom'}), 2, False)['hud_mode'] == 'custom'
 assert d2r.ultrawide_mode(1920, 540) == (2560, 720)
 assert d2r.ultrawide_mode(2560, 720) == (2560, 720)
 assert d2r.ultrawide_mode(3440, 720) == (2560, 720)
@@ -104,7 +114,7 @@ with TemporaryDirectory() as tmp:
         reset = d2r.restore_display_defaults(d2r.validate(display))
         for key in d2r.DISPLAY_CHOICES:
             assert reset[key] == 'keep'
-        assert d2r.text_scale(reset, True) == 100 and not d2r.hud_enabled(reset, True)
+        assert d2r.resolve_hud(reset, 4, True)['text_scale'] == 100 and reset['hud_mode'] == 'stock'
         d2r.prepare(prefix, prefix, player, plugin, False, rom, display=reset, lan=False)
         for target, settings_data in originals.items():
             unchanged = {key: value for key, value in settings_data.items()
@@ -146,8 +156,7 @@ with TemporaryDirectory() as tmp:
                        'advanced': {'game_port': 4000, 'automatic_port_mapping': False, 'hosting_check': False}}
         config_before = config.read_bytes()
         vanilla = 'D2R.exe -w'
-        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False, wine_command=vanilla,
-                           display={'load_d2rmm': True}) is None
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False, wine_command=vanilla) is None
         package = game / 'mods/D2RMM/D2RMM.mpq'
         layouts = package / 'data/global/ui/layouts'
         (layouts / 'controller').mkdir(parents=True, exist_ok=True)
@@ -163,7 +172,7 @@ with TemporaryDirectory() as tmp:
                 view.mkdir()
                 with patch.object(d2r, 'mkdtemp', return_value=str(view)):
                     assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
-                                       wine_command=vanilla, display={'load_d2rmm': True, 'text_scale': scale}
+                                       wine_command=vanilla, display={'hud_mode': 'custom', 'text_scale': scale}
                                        ) == 'D2RLoader.exe -w -mod D2RMM'
                 for path in (layout, controller):
                     mounted = view / path.relative_to(layouts)
@@ -178,24 +187,16 @@ with TemporaryDirectory() as tmp:
                 ]
                 mount.reset_mock()
             assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
-                               wine_command='D2RLoader.exe -mod Reimagined',
-                               display={'load_d2rmm': True, 'text_scale': 120}) is None
-            assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
-                               wine_command='D2RLoader.exe -w', display={'load_d2rmm': True}
-                               ) == 'D2RLoader.exe -w -mod D2RMM'
+                               wine_command='D2RLoader.exe -mod Reimagined -w',
+                               display={'hud_mode': 'stock'}) == 'D2RLoader.exe -mod D2RMM -w'
             mount.assert_not_called()
             assert tomllib.loads(config.read_text())['d2rloader'] == cfg | {'default_mod': 'D2RMM'}
+            parked = package.with_suffix('.disabled')
+            package.rename(parked)
             assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
                                wine_command='D2RLoader.exe -w') is None
             assert tomllib.loads(config.read_text())['d2rloader'] == cfg
             assert not (config.parent / d2r.D2RMM_BACKUP).exists()
-            config.write_text('[d2rloader]\ndefault_mod = "D2RMM"\n')
-            view = base / f'text-manual-{entry}'
-            view.mkdir()
-            with patch.object(d2r, 'mkdtemp', return_value=str(view)):
-                assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
-                                   wine_command='D2RLoader.exe', display={'text_scale': 120}) is None
-            assert json.loads((view / layout.name).read_text())['TooltipFontSize'] == 65
             config.write_bytes(config_before)
         data = json.loads(state.read_text())
         assert data['tutorialSeen']
@@ -210,20 +211,19 @@ with TemporaryDirectory() as tmp:
                            wine_command='D2RLoader.exe -w') is None
         assert tomllib.loads(config.read_text()) == {'d2rloader': {'skip_title_screen': True}}
         config.unlink()
+        parked.rename(package)
         for _ in range(2):
             assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
-                               wine_command=vanilla, display={'load_d2rmm': True}) == 'D2RLoader.exe -w -mod D2RMM'
+                               wine_command=vanilla) == 'D2RLoader.exe -w -mod D2RMM'
             assert tomllib.loads(config.read_text()) == {
                 'd2rloader': {'default_mod': 'D2RMM', 'skip_title_screen': True},
             }
-        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
-                           wine_command=vanilla) is None
-        assert not (config.parent / d2r.D2RMM_BACKUP).exists()
         config.unlink()
         for _ in range(2):
             assert d2r.prepare(game, prefix, player, plugin, False, original,
-                               wine_command=vanilla, display={'load_d2rmm': True}) == 'D2RLoader.exe -mod D2RMM'
+                               wine_command=vanilla) == 'D2RLoader.exe -mod D2RMM'
             assert tomllib.loads(config.read_text())['d2rloader'] == cfg | {'default_mod': 'D2RMM'}
+        package.rename(parked)
         assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
                            wine_command=vanilla) is None
         assert tomllib.loads(config.read_text())['d2rloader'] == cfg | {'default_mod': ''}
@@ -270,13 +270,18 @@ with TemporaryDirectory() as tmp:
             mount.reset_mock()
             wide_config = loader / 'config/ultrawide.toml'
             wide_config.write_text('[ultrawide]\nhud_mode = "centered"\nenable_corner_minimap = false\n')
-            d2r.prepare(game, prefix, player, plugin, False, original, ultrawide=archive,
-                        display={'ultrawide_hud': 'full'})
+            wide_values = {'hud_mode': 'stock', 'ultrawide_hud': 'full'}
+            d2r.prepare(game, prefix, player, plugin, False, original, players=2, horizontal=False,
+                        display=wide_values)
+            mount.assert_not_called()
+            d2r.prepare(game, prefix, player, plugin, False, original, players=2, horizontal=True,
+                        display=wide_values)
             assert wide_dll.read_bytes() == b'user ultrawide'
             assert tomllib.loads(wide_config.read_text())['ultrawide'] == {
-                'hud_mode': 'full', 'enable_corner_minimap': False,
+                'hud_mode': 'centered', 'enable_corner_minimap': False,
             }
-            mount.assert_not_called()
+            assert tomllib.loads((view / wide_config.name).read_text())['ultrawide']['hud_mode'] == 'full'
+            mount.assert_called_once_with(['mount', '--bind', str(view / wide_config.name), str(wide_config)], check=True)
         d2r.prepare(game, prefix, player, plugin, False, original)
         assert wide_dll.read_bytes() == b'user ultrawide' and other_plugin.read_bytes() == b'user plugin'
         wide_dll.unlink()
@@ -346,9 +351,9 @@ with TemporaryDirectory() as tmp:
     with (patch.object(d2r, 'mkdtemp', return_value=str(view)),
           patch.object(d2r.subprocess, 'run') as mount,
           patch.object(d2r, 'mount_text_layouts', return_value=1) as fonts):
-        options = d2r.defaults()
+        options = d2r.resolve_hud(d2r.defaults(), 4, False)
         result = d2r.configure_d2rmm(d2r.child, base / 'j1', options, game_files, settings,
-                                     'D2RLoader.exe', horizontal=True)
+                                     'D2RLoader.exe')
         assert result == 'D2RLoader.exe -mod D2RMM'
         assert tomllib.loads(settings.read_text())['d2rloader']['default_mod'] == 'D2RMM'
         mount.assert_called_once_with(['mount', '--bind', str(view), str(layouts)], check=True)
@@ -366,13 +371,16 @@ with TemporaryDirectory() as tmp:
         fonts.reset_mock()
         settings.write_text('[d2rloader]\ndefault_mod = "Reimagined"\n')
         assert d2r.configure_d2rmm(d2r.child, base / 'j1', options, game_files, settings,
-                                   'D2RLoader.exe', horizontal=True) is None
-        mount.assert_not_called()
-        fonts.assert_not_called()
+                                   'D2RLoader.exe') == 'D2RLoader.exe -mod D2RMM'
+        assert json.loads((view / menu).read_bytes()) == {'selected': True}
+        mount.assert_called_once()
+        fonts.assert_called_once()
+        mount.reset_mock()
+        fonts.reset_mock()
 
-        reset = d2r.restore_display_defaults(options | {'load_d2rmm': True})
+        reset = d2r.restore_display_defaults(options)
         assert d2r.configure_d2rmm(d2r.child, base / 'j1', reset, game_files, settings,
-                                   'D2RLoader.exe', horizontal=True) == 'D2RLoader.exe -mod D2RMM'
+                                   'D2RLoader.exe') == 'D2RLoader.exe -mod D2RMM'
         assert json.loads((view / menu).read_bytes()) == {'base': True}
         assert not (view / extra).exists()
         assert json.loads((layouts / menu).read_bytes()) == {'before': True}
