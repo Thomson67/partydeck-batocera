@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
@@ -190,3 +191,59 @@ def isolate(prefix, windows, path):
     except RuntimeError:pass
     assert helper.read_text()==source
 print('Private UMU adapter: exact view authorization, other-player rejection and original integrity verification pass.')
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    rom = root/'Diablo II Resurrected.wine'
+    relative = Path('drive_c/Diablo II Resurrected/data/data')
+    archives = rom/relative
+    archives.mkdir(parents=True)
+    (rom/'autorun.cmd').write_text('DIR=drive_c/Diablo II Resurrected\nCMD=D2RLoader.exe\n')
+    backing = root/'physical'
+    backing.mkdir()
+    for name in ('data.000', 'data.001', 'data.002', 'data.003', 'archive.idx'):
+        (archives/name).write_bytes(b'original')
+        shutil.copy2(archives/name, backing/name)
+
+    getxattr = os.getxattr
+
+    def find_backing(path, key, **options):
+        if key == 'user.mergerfs.fullpath':
+            return os.fsencode(backing/path.name)
+        if key == 'user.mergerfs.allpaths':
+            physical = os.fsencode(backing/path.name)
+            return physical if path.name != 'data.003' else physical + b'\0/another/branch/data.003'
+        return getxattr(path, key, **options)
+
+    commands = []
+
+    def clone(command, **options):
+        assert command[:4] == ['cp', '--reflink=always', '--preserve=all', '--']
+        source = Path(command[-2])
+        assert source.parent == backing
+        commands.append(source.name)
+        if source.name == 'data.002':
+            return subprocess.CompletedProcess(command, 1)
+        shutil.copy2(source, command[-1])
+        return subprocess.CompletedProcess(command, 0)
+
+    area = root/'bottle'
+    with patch.object(os, 'getxattr', side_effect=find_backing), patch.object(b.subprocess, 'run', side_effect=clone):
+        prepared = b.stage_d2r_archives(area, rom)
+    assert commands == ['data.000', 'data.001', 'data.002']
+    assert set(prepared) == {relative/'data.000', relative/'data.001'}
+    upper = area/'content/upper'/relative
+    assert not (upper/'archive.idx').exists()
+    assert not (upper/'data.002').exists() and not (upper/'data.003').exists()
+    modified = upper/'data.001'
+    modified.write_bytes(b'modified')
+    source_stat = (archives/'data.001').stat()
+    os.utime(modified, ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns))
+    compare = b.filecmp.cmp
+    with patch.object(b.filecmp, 'cmp', wraps=compare) as checked:
+        assert b.prune_d2r_archives(area, rom, prepared=prepared) == 0
+        checked.assert_called_once_with(modified, archives/'data.001', shallow=False)
+    assert not (upper/'data.000').exists()
+    assert modified.read_bytes() == b'modified'
+    assert (archives/'data.001').read_bytes() == b'original'
+print('Diablo II: reflink-only staging, mergerfs branch selection and safe archive cleanup verified.')

@@ -484,17 +484,110 @@ def prune_inherited_dependencies(area, target):
     )))
 
 
-def prune_d2r_archives(area, target):
+def d2r_archive(relative):
+    return (len(relative.parts) >= 5
+            and tuple(part.casefold() for part in relative.parts[-3:-1]) == ('data', 'data')
+            and re.fullmatch(r'data\.\d{3}', relative.name, re.IGNORECASE) is not None)
+
+
+def copy_metadata(info):
+    return info.st_mode, info.st_uid, info.st_gid, info.st_size, info.st_mtime_ns
+
+
+def file_identity(info):
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def physical_archive(source):
+    try:
+        path = Path(os.fsdecode(os.getxattr(source, 'user.mergerfs.fullpath')).rstrip('\0'))
+    except OSError:
+        return source
+    paths = {Path(os.fsdecode(entry)) for entry in os.getxattr(source, 'user.mergerfs.allpaths').split(b'\0')
+             if entry}
+    # getattr and open can pick different mergerfs branches for duplicate names.
+    return path if paths == {path} and path.is_absolute() and path.resolve() == path else None
+
+
+def stage_d2r_archives(area, target):
+    """Create writable CASC files with shared blocks, never with a full copy."""
+    from partydeck_borderlands2 import child
+    from partydeck_storage import mounted_paths
+
+    if target.suffix.casefold() != '.wine':
+        return {}
+    autorun = target/'autorun.cmd'
+    if not autorun.is_file() or autorun.is_symlink():
+        return {}
+    entry = re.search(r'^DIR=([^\r\n]+)', autorun.read_text(encoding='utf-8-sig', errors='surrogateescape'), re.M)
+    if not entry:
+        return {}
+    game = target/entry[1].strip().replace('\\', '/')
+    if not game.is_relative_to(target/'drive_c') or game.resolve() != game:
+        return {}
+    archives = child(child(game, 'data'), 'data')
+    if not archives.is_dir() or archives.resolve() != archives:
+        return {}
+    upper = regular_directory(area/'content/upper')
+    if any(mount == upper or upper in mount.parents for mount in mounted_paths()):
+        return {}
+    directory = upper/archives.relative_to(target)
+    ancestor = next(parent for parent in (directory, *directory.parents) if parent.exists())
+    if directory.resolve() != directory or not ancestor.is_dir() or not inherits_lower(upper)(ancestor):
+        return {}
+    for parent in reversed((directory, *directory.parents)):
+        if parent.is_relative_to(ancestor) and parent != ancestor:
+            lower = target/parent.relative_to(upper)
+            info = lower.stat()
+            parent.mkdir()
+            os.chown(parent, info.st_uid, info.st_gid)
+            shutil.copystat(lower, parent)
+    prepared = {}
+    with tempfile.TemporaryDirectory(prefix='.d2r-reflink-', dir=upper.parent) as staging:
+        clone = Path(staging)/'archive'
+        for source in sorted(archives.iterdir()):
+            relative = source.relative_to(target)
+            destination = upper/relative
+            if not d2r_archive(relative) or os.path.lexists(destination) or source.is_symlink():
+                continue
+            try:
+                info = source.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                backing = physical_archive(source)
+                if backing is None:
+                    continue
+                backing_info = backing.lstat()
+                if copy_metadata(info) != copy_metadata(backing_info):
+                    continue
+                result = subprocess.run(['cp', '--reflink=always', '--preserve=all', '--', str(backing), str(clone)],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if result.returncode:
+                    continue
+                attrs = _attributes(source)
+                if (file_identity(source.lstat()) != file_identity(info)
+                        or file_identity(backing.lstat()) != file_identity(backing_info)
+                        or copy_metadata(clone.lstat()) != copy_metadata(info)
+                        or attrs is None or _attributes(clone) != attrs):
+                    continue
+                os.link(clone, destination)
+                clone.unlink()
+                prepared[relative] = (file_identity(info), file_identity(destination.lstat()))
+            except OSError:
+                # Retain the normal OverlayFS route for archives that cannot be cloned.
+                continue
+            finally:
+                clone.unlink(missing_ok=True)
+    return prepared
+
+
+def prune_d2r_archives(area, target, *, prepared=None):
     """Recover private CASC copies after Diablo II closes its writable handles."""
-    def archive(relative):
-        return (len(relative.parts) >= 5
-                and tuple(part.casefold() for part in relative.parts[-3:-1]) == ('data', 'data')
-                and re.fullmatch(r'data\.\d{3}', relative.name, re.IGNORECASE) is not None)
-
-    return prune_inherited_files(area, target, (Path('drive_c'),), eligible=archive, copy_up_origin=True)
+    return prune_inherited_files(area, target, (Path('drive_c'),), eligible=d2r_archive,
+                                 copy_up_origin=True, prepared=prepared)
 
 
-def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=False):
+def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=False, prepared=None):
     from partydeck_storage import files, mounted_paths
 
     if target.suffix.lower() != '.wine' or not target.is_dir():
@@ -505,12 +598,7 @@ def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=
         return 0
 
     inherits = inherits_lower(upper)
-
-    def metadata(info):
-        return info.st_mode, info.st_uid, info.st_gid, info.st_size, info.st_mtime_ns
-
-    def identity(info):
-        return info.st_dev, info.st_ino, info.st_ctime_ns
+    prepared = prepared or {}
 
     # An open for writing can create a new copy with the same size and mtime.
     # Don't reuse comparisons cached during a previous cleanup.
@@ -530,14 +618,19 @@ def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=
                 original_info = original.lstat()
             except FileNotFoundError:
                 continue
-            if not stat.S_ISREG(original_info.st_mode) or metadata(info) != metadata(original_info):
+            if not stat.S_ISREG(original_info.st_mode) or copy_metadata(info) != copy_metadata(original_info):
                 continue
             attrs = _attributes(path, ignore_origin=copy_up_origin)
-            if attrs is None or attrs != _attributes(original) or not filecmp.cmp(path, original, shallow=False):
+            if attrs is None or attrs != _attributes(original):
                 continue
-            if identity(path.lstat()) == identity(info) and identity(original.lstat()) == identity(original_info):
+            snapshot = prepared.get(lower_path)
+            unchanged_clone = snapshot == (file_identity(original_info), file_identity(info))
+            if not unchanged_clone and not filecmp.cmp(path, original, shallow=False):
+                continue
+            if file_identity(path.lstat()) == file_identity(info) and file_identity(original.lstat()) == file_identity(original_info):
                 path.unlink()
-                freed += info.st_blocks*512
+                if snapshot is None or snapshot[1][:2] != file_identity(info)[:2]:
+                    freed += info.st_blocks*512
     return freed
 
 

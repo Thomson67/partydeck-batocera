@@ -1443,6 +1443,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             pass
     processes, states, launchers = [], [], []
     bottle_players=[]
+    d2r_clones = {}
     from partydeck_umu import clean_shared_steam_runtimes, prepare_shared_steam_runtimes
     shared_runtimes = ()
     virtual_watcher=None
@@ -1533,8 +1534,20 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if saves is not None:
                 from partydeck_bottles import prepare
                 saves.mkdir(parents=True, exist_ok=True)
-                prepare(player,saves,original,target)
+                area = prepare(player,saves,original,target)
                 bottle_players.append((player,saves))
+                if d2r_profile:
+                    from partydeck_bottles import stage_d2r_archives
+                    try:
+                        cloned = stage_d2r_archives(area, target)
+                    except (OSError, RuntimeError, ValueError) as error:
+                        print(tr('Diablo II {p0} : reflink indisponible ({p1}).',
+                                 p0=player.name.upper(), p1=error), flush=True)
+                    else:
+                        if cloned:
+                            d2r_clones[player] = cloned
+                            print(tr('Diablo II {p0} : {p1} archives préparées en reflink.',
+                                     p0=player.name.upper(), p1=len(cloned)), flush=True)
             print(f"J{index} : {', '.join(str(d.node) for d in devices)} → {rectangle}", flush=True)
             if bo2_mode and processes:
                 previous = states[-1].parent
@@ -1729,7 +1742,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         if freed:
                             print(f"UMU {player.name.upper()}: inherited dependency bytes removed={freed}", flush=True)
                         if d2r_profile:
-                            freed = prune_d2r_archives(area, target)
+                            freed = prune_d2r_archives(area, target, prepared=d2r_clones.get(player))
                             if freed:
                                 print(tr('Diablo II {p0} : espace récupéré sur les copies d’archives identiques ({p1}).',
                                          p0=player.name.upper(), p1=human(freed)), flush=True)

@@ -213,6 +213,8 @@ EN = {
     'D2RLoader : automatisation disponible avec la version 1.3.1-beta. Utilisez le menu LAN.': 'D2RLoader: automatic play requires version 1.3.1-beta. Use the LAN menu.',
     'D2RLoader : espace privé du joueur requis.': 'D2RLoader: private player view required.',
     'Diablo II {p0} : espace récupéré sur les copies d’archives identiques ({p1}).': 'Diablo II {p0}: recovered space from identical archive copies ({p1}).',
+    'Diablo II {p0} : reflink indisponible ({p1}).': 'Diablo II {p0}: reflink unavailable ({p1}).',
+    'Diablo II {p0} : {p1} archives préparées en reflink.': 'Diablo II {p0}: {p1} archives prepared with reflink.',
     'Dossier des archives de Diablo II introuvable.': 'Diablo II archive directory not found.',
     'Diablo II {p0} : archives montées en lecture seule.': 'Diablo II {p0}: archives mounted read-only.',
     'D2RLoader : lancez Multijoueur après avoir choisi votre personnage hors ligne. Adresse LAN de J1 : {p0}.': 'D2RLoader: open Multiplayer after choosing your offline character. P1 LAN address: {p0}.',
