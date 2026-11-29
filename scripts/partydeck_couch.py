@@ -36,6 +36,7 @@ from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
 from partydeck_nfsmw import defaults as mw_defaults, matches as matches_mw
+import partydeck_nfsu2 as nfsu2
 from partydeck_hkmp import defaults as hkmp_defaults, matches as matches_hkmp
 from partydeck_hkmultiplayer import defaults as multi_defaults, matches as matches_multi, HOST_CHOICES
 from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
@@ -123,7 +124,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', 'soh-anchor', 'borderlands2', 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', 'hollowknight-hkmp', 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
+                ('adapter', tr('Profil du jeu'), ['standard', 'soh-anchor', 'borderlands2', 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmp', 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -252,6 +253,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('hkmp.skins',tr('Autoriser les skins HKMP'),[True,False]),
                 ('hkmp.enemy_health',tr('PV partagés des ennemis · ESoulLink'),['keep','on','off']),
                 ('hkmp.enemy_ghosts',tr('Fantômes des ennemis · GhostHunter'),['keep','on','off'])]
+    if adapter == nfsu2.ADAPTER and tab == 1:
+        return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])]
     if adapter == 'nfsmw-lan':
         return [('nfsmw.private_lan',tr('LAN privé local (sans Internet)'),[True,False]),
                 ('nfsmw.host',tr('IP LAN du PC (auto : détection)'),None),
@@ -385,6 +388,8 @@ def label_value(key, value):
             return D2R_LABEL
         if value == STORY_COOP:
             return tr(STORY_LABEL)
+        if value == nfsu2.ADAPTER:
+            return tr(nfsu2.LABEL)
         if value in BLACK_OPS_TITLES:
             return BLACK_OPS_TITLES[value]
         if value == 'dont-starve-together':
@@ -491,7 +496,8 @@ class Model:
                          'sm64coopdx':discover(windows,matches_sm64),'l4d2':discover(windows,matches_l4d2),'nfsmw':discover(windows,matches_mw),'hkmp':discover(windows,lambda rom:matches_hkmp(rom) and not matches_multi(rom)),'hkmultiplayer':discover(windows,matches_multi),
                          'celestenet':discover(windows,matches_celeste), 'dst':discover(windows,matches_dst),
                          'bo1':discover(windows,matches_bo1), 'bo2':discover(windows,matches_bo2),
-                         STORY_COOP:discover(windows,matches_story_coop), D2R:discover(windows,matches_d2r)}
+                         STORY_COOP:discover(windows,matches_story_coop), D2R:discover(windows,matches_d2r),
+                         nfsu2.PROFILE:discover(windows,nfsu2.matches)}
         return [CommonGame(recipe.id,recipe.name,recipe.adapter,self.detected[recipe.id])
                 for recipe in COMMON]
 
@@ -521,6 +527,7 @@ class Model:
         self.data.setdefault('sm64coopdx', sm64_defaults())
         self.data.setdefault('l4d2',l4d2_defaults())
         self.data.setdefault('nfsmw',mw_defaults())
+        self.data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
         self.data.setdefault('hkmp',hkmp_defaults())
         self.data.setdefault('hkmultiplayer',multi_defaults())
         self.data.setdefault('celestenet',celeste_defaults())
@@ -557,6 +564,7 @@ class Model:
         if stored.get('adapter') != 'l4d2-goldberg':
             stored.pop('l4d2',None)
         if stored.get('adapter') != 'nfsmw-lan':stored.pop('nfsmw',None)
+        if stored.get('adapter') != nfsu2.ADAPTER:stored.pop(nfsu2.PROFILE, None)
         if stored.get('adapter') != 'hollowknight-hkmp':stored.pop('hkmp',None)
         if stored.get('adapter') != 'hollowknight-hkmultiplayer':stored.pop('hkmultiplayer',None)
         if stored.get('adapter') != 'celestenet':stored.pop('celestenet', None)
@@ -1040,7 +1048,7 @@ class App:
         if self.model.data and self.model.data.get('adapter') == BO1:
             return tuple(range(len(BO1_TABS)))
         if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
-        if self.model.data and self.model.data.get('adapter') in ('nfsmw-lan', BO2):return (0,1)
+        if self.model.data and self.model.data.get('adapter') in ('nfsmw-lan', nfsu2.ADAPTER, BO2):return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'sm64coopdx':
@@ -2086,7 +2094,7 @@ class App:
                     title=tr(('Session','Réseau','Coop')[i])
                 elif self.model.data.get('adapter') == D2R:
                     title=tr(('Session','Réseau et langue','Affichage','HUD','Graphismes')[i])
-                elif self.model.data.get('adapter') == 'nfsmw-lan':
+                elif self.model.data.get('adapter') in ('nfsmw-lan', nfsu2.ADAPTER):
                     title=tr(('Session','Réseau')[i])
                 elif self.model.data.get('adapter') == BO1:
                     title = tr(BO1_TABS[i])
@@ -2141,6 +2149,10 @@ class App:
                     subtitle=(tr('LAN privé : J1 crée le serveur et le salon, J2 le rejoint · sans Internet')
                               if self.model.data.get('nfsmw',{}).get('private_lan',True) else
                               tr('Réseau partagé : connexion au LAN du PC'))
+                if self.model.data['adapter'] == nfsu2.ADAPTER:
+                    subtitle = (tr('Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.')
+                                if self.model.data[nfsu2.PROFILE]['private_lan'] else
+                                tr('Réseau partagé : connexion au LAN du PC'))
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             rows = self.current_fields()
             offset = max(0, min(self.row, len(rows)-1) - 6)

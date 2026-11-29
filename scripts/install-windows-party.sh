@@ -240,6 +240,7 @@ if [[ ${1:-verifier} == installer ]]; then
     [[ -f $source_dir/partydeck_hkmultiplayer.py && -f $source_dir/../plugins/WindowsParty.HKMultiplayer.dll && -f $source_dir/../plugins/WindowsParty.NativeWide.dll ]] || die 'Module HKMultiplayer absent / HKMultiplayer module missing.'
     [[ -f $source_dir/partydeck_hkmp.py && -f $source_dir/../plugins/WindowsParty.HKMP.dll ]] || die 'Module Hollow Knight absent du paquet.'
     [[ -f $source_dir/partydeck_nfsmw.py ]] || die 'Module Most Wanted absent du paquet.'
+    [[ -f $source_dir/partydeck_nfsu2.py ]] || die 'Module Underground 2 absent / Underground 2 module missing.'
     [[ -f $source_dir/partydeck_bo2.py && -f $source_dir/partydeck_plutonium.py ]] || die 'Module Black Ops II absent / Black Ops II module missing.'
     [[ -f $source_dir/partydeck_l4d2.py ]] || die 'Module Left 4 Dead 2 absent du paquet.'
     [[ -f $source_dir/partydeck_celestenet.py ]] || die 'Module CelesteNet absent / CelesteNet module missing.'
@@ -322,6 +323,8 @@ if [[ ${1:-verifier} == installer ]]; then
     mv -fT -- "$staging/partydeck_hkmp.py" "$base/partydeck_hkmp.py"
     cp -- "$source_dir/partydeck_nfsmw.py" "$staging/partydeck_nfsmw.py"
     mv -fT -- "$staging/partydeck_nfsmw.py" "$base/partydeck_nfsmw.py"
+    cp -- "$source_dir/partydeck_nfsu2.py" "$staging/partydeck_nfsu2.py"
+    mv -fT -- "$staging/partydeck_nfsu2.py" "$base/partydeck_nfsu2.py"
     cp -- "$source_dir/partydeck_l4d2.py" "$staging/partydeck_l4d2.py"
     mv -fT -- "$staging/partydeck_l4d2.py" "$base/partydeck_l4d2.py"
     cp -- "$source_dir/partydeck_celestenet.py" "$staging/partydeck_celestenet.py"

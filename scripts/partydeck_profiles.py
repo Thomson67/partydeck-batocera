@@ -24,6 +24,7 @@ from partydeck_dst import ADAPTER as DST, defaults as dst_defaults, matches as m
 from partydeck_story_coop import (ADAPTER as STORY_COOP, defaults as story_defaults,
                                  matches as matches_story_coop, validate as validate_story)
 from partydeck_migrate import MEDIA_FIELDS, PARTY_ROMS
+import partydeck_nfsu2 as nfsu2
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
 MARKER = "# Entrée gérée par PartyDeck Wine"
@@ -31,7 +32,7 @@ MARKER = "# Entrée gérée par PartyDeck Wine"
 
 # Capability opt-in belongs to game profiles, never to the generic namespace
 # implementation. Additional adapters can reuse PrivateLAN after validation.
-PRIVATE_LAN_PROFILES = {'nfsmw-lan': 'nfsmw', BO2: 'bo2', BO1: 'bo1', D2R: D2R}
+PRIVATE_LAN_PROFILES = {'nfsmw-lan': 'nfsmw', nfsu2.ADAPTER: nfsu2.PROFILE, BO2: 'bo2', BO1: 'bo1', D2R: D2R}
 
 
 def private_lan_enabled(profile,count):
@@ -61,6 +62,8 @@ def defaults(rom):
     from partydeck_nfsmw import matches as matches_mw, defaults as mw_defaults
     if matches_mw(rom):
         data.update(adapter='nfsmw-lan',nfsmw=mw_defaults())
+    if nfsu2.matches(rom):
+        data.update(adapter=nfsu2.ADAPTER, **{nfsu2.PROFILE: nfsu2.defaults()})
     from partydeck_hkmp import matches as matches_hkmp, defaults as hkmp_defaults
     if matches_hkmp(rom):
         data.update(adapter="hollowknight-hkmp",hkmp=hkmp_defaults())
@@ -97,7 +100,7 @@ def validate(data, rom):
     data.pop('keep_latest_runner', None)
     if data.get('gpu','auto') not in ('auto','system','nvidia'):
         raise ValueError(tr('Choix du GPU invalide.'))
-    if data.get("adapter", "standard") not in ("standard", "soh-anchor", "borderlands2", "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", "hollowknight-hkmp", "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
+    if data.get("adapter", "standard") not in ("standard", "soh-anchor", "borderlands2", "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmp", "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
     if data.get("adapter") == "soh-anchor":
         from partydeck_anchor import validate as validate_anchor
@@ -114,6 +117,8 @@ def validate(data, rom):
     if data.get('adapter') == 'nfsmw-lan':
         from partydeck_nfsmw import validate as validate_mw
         data['nfsmw']=validate_mw(data.get('nfsmw'))
+    if data.get('adapter') == nfsu2.ADAPTER:
+        data[nfsu2.PROFILE] = nfsu2.validate(data.get(nfsu2.PROFILE, nfsu2.defaults()))
     if data.get('adapter') == 'hollowknight-hkmp':
         from partydeck_hkmp import validate as validate_hkmp
         data['hkmp']=validate_hkmp(data.get('hkmp'))

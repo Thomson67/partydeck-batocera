@@ -536,6 +536,16 @@ EN = {
     'Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.':'Most Wanted P{p0}: {p1}:{p2}, TRUST_MATCH without port, LAN_THROTTLE={p3}.',
     'Most Wanted J{p0} : attente de {p1} s pour préparer le salon J1.':'Most Wanted P{p0}: waiting {p1} s to prepare the P1 room.',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
+    'Underground 2 · LAN privé': 'Underground 2 · private LAN',
+    'Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.':
+        'Underground 2 · P1 creates the LAN server and race, then the other players join.',
+    'Réglages LAN Underground 2 invalides.': 'Invalid Underground 2 LAN settings.',
+    'Adresse LAN Underground 2 invalide.': 'Invalid Underground 2 LAN address.',
+    'Underground 2 : speed2.exe absent du dossier du jeu.': 'Underground 2: speed2.exe is missing from the game folder.',
+    'Underground 2 : server.cfg ou server.dll absent du dossier du jeu.':
+        'Underground 2: server.cfg or server.dll is missing from the game folder.',
+    'Underground 2 {p0} : serveur LAN {p1}:{p2}.': 'Underground 2 {p0}: LAN server {p1}:{p2}.',
+    'Contexte privé Underground 2 invalide.': 'Invalid private Underground 2 context.',
 
     'RUNNER WINE':'WINE RUNNER',
     'ACTIVER HIDRAW':'ENABLE HIDRAW',

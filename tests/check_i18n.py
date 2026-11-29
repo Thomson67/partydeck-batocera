@@ -272,6 +272,14 @@ for language,label in (('fr','IP LAN du PC (auto : détection)'),('en','PC LAN I
     assert next(title for key,title,_ in fields(1,'nfsmw-lan') if key=='nfsmw.host')==label
     assert fields(1,'nfsmw-lan')[0][1]==('LAN privé local (sans Internet)' if language=='fr' else 'Local private LAN (no Internet)')
 
+for language, name, label in (
+    ('fr', 'Underground 2 · LAN privé', 'LAN privé local (sans Internet)'),
+    ('en', 'Underground 2 · private LAN', 'Local private LAN (no Internet)'),
+):
+    lang.set_language(language)
+    assert label_value('adapter', 'nfsu2-lan') == name
+    assert fields(1, 'nfsu2-lan') == [('nfsu2.private_lan', label, [True, False])]
+
 for language,title,choice in (('fr','GPU de rendu','Configuration système'),('en','Rendering GPU','System configuration')):
     lang.set_language(language)
     assert next(label for key,label,_ in fields(0) if key=='gpu')==title

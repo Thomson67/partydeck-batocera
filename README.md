@@ -206,6 +206,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - **Left 4 Dead 2 / Goldberg** : identités distinctes et persistantes, contrôles,
   langue et affichage. Les fichiers de langue doivent être présents dans le jeu.
 - **Most Wanted 2005** : configuration LAN et adaptation des mods déjà présents.
+- **Need for Speed Underground 2** : profil LAN privé pour 2 à 4 joueurs.
 - **Standard** : lancement multiple et placement, sans options propres à un
   autre jeu. La compatibilité multi-instance dépend du jeu.
 
@@ -232,12 +233,20 @@ leur réseau habituel. En solo, le réseau reste partagé.
 
 Le mécanisme `partydeck_private_lan.PrivateLAN` est commun et réutilisable.
 L’activation est explicitement autorisée par profil dans `PRIVATE_LAN_PROFILES`.
-Seul Most Wanted l’active actuellement : aucun autre jeu n’est modifié.
 L’autovérification réseau peut être lancée indépendamment d’un jeu :
 
 ```bash
 python3 /userdata/system/windows-party/partydeck_private_lan.py verifier 2
 ```
+
+### Need for Speed Underground 2
+
+Sélectionnez **Underground 2 · LAN privé** dans le catalogue, puis associez
+votre jeu Windows (`.wine`, `.pc` ou `.wsquashfs`). Le jeu doit avoir
+`speed2.exe`, `server.cfg` et `server.dll` dans le dossier de l’exécutable.
+À partir de deux joueurs, PartyDeck prépare une adresse privée par instance
+et un port commun. Dans le menu **LAN** du jeu, J1 crée le serveur puis la
+course. Les autres joueurs choisissent le serveur de J1 et rejoignent la course.
 
 ## Dossiers et migration
 
@@ -344,9 +353,15 @@ and lobby; P2 joins. A user confirmed a two-player race starting on Batocera v44
 Wayland/NVIDIA T550. Other hardware and three/four-player races remain unvalidated.
 Private LAN has no Internet/external LAN access; disabling **Local private LAN
 (no Internet)** restores the shared PC network with separate ports (`9900` to
-`9903`). Single-player and all other
-profiles keep the shared network. The namespace mechanism is reusable, with
+`9903`). The namespace mechanism is reusable, with
 explicit per-profile opt-in rather than a global setting for all games.
+
+For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
+or `.wsquashfs`) to **Underground 2 · private LAN** in the catalogue. Keep
+`server.cfg` and `server.dll` next to `speed2.exe`. PartyDeck assigns a private
+address to each instance and uses a common port. In the game's **LAN** menu,
+P1 creates a server and then a race. The other players select P1's server and
+join the race.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility

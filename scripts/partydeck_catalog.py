@@ -3,6 +3,7 @@ from partydeck_bo2 import ADAPTER as BO2, BO1, matches_bo1, matches as matches_b
 from partydeck_d2rloader import ADAPTER as D2R, LABEL as D2R_LABEL, matches as matches_d2r
 from partydeck_i18n import tr
 from partydeck_story_coop import ADAPTER as STORY_COOP, LABEL as STORY_LABEL, matches as matches_story_coop
+import partydeck_nfsu2 as nfsu2
 from dataclasses import dataclass
 import json
 import os
@@ -34,7 +35,8 @@ COMMON = (CommonGame('soh', 'Ship of Harkinian · profil commun', 'soh-anchor'),
           CommonGame('bo1', 'Black Ops · Plutonium LAN', BO1),
           CommonGame('bo2', 'Black Ops II · LAN expérimental', BO2),
           CommonGame('ocarina-story-coop', STORY_LABEL, STORY_COOP),
-          CommonGame(D2R, D2R_LABEL, D2R))
+          CommonGame(D2R, D2R_LABEL, D2R),
+          CommonGame(nfsu2.PROFILE, nfsu2.LABEL, nfsu2.ADAPTER))
 
 
 def is_rom(path):
@@ -66,6 +68,8 @@ def recipe_for(rom, adapter=None):
         adapter = BO2
     if adapter is None and matches_d2r(rom):
         adapter = D2R
+    if adapter is None and nfsu2.matches(rom):
+        adapter = nfsu2.ADAPTER
     if adapter is None and matches_dst(rom):
         adapter = DST
     if adapter is None and matches_multi(rom):return COMMON[6]

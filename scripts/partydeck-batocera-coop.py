@@ -26,6 +26,7 @@ from urllib.parse import unquote_to_bytes
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
+from partydeck_nfsu2 import ADAPTER as NFSU2
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -676,7 +677,7 @@ def run_wine(original, target, player, saves=None):
 
 def _run_wine(original, target, player, saves=None):
     goldberg_result=None
-    nfsmw_result=None
+    nfs_result=None
     windows_views=[]
     if saves is not None:
         from partydeck_bottles import location, mount_windows
@@ -712,8 +713,8 @@ def _run_wine(original, target, player, saves=None):
         install_sm64(Path(__file__).resolve().parent, original, player)
         from partydeck_l4d2 import install_hook as install_l4d2, finish_launch as finish_l4d2
         goldberg_result=install_l4d2(Path(__file__).resolve().parent, original, player)
-        from partydeck_nfsmw import install_hook as install_mw, finish_launch as finish_mw
-        nfsmw_result=install_mw(Path(__file__).resolve().parent,original,player)
+        from partydeck_nfsmw import install_hook as install_nfs, finish_launch as finish_nfs
+        nfs_result=install_nfs(Path(__file__).resolve().parent,original,player)
         from partydeck_hkmp import install_hook as install_hkmp, finish_launch as finish_hkmp
         hkmp_result=install_hkmp(Path(__file__).resolve().parent,original,player)
         from partydeck_hkmultiplayer import install_hook as install_multi, finish_launch as finish_multi
@@ -762,8 +763,8 @@ def _run_wine(original, target, player, saves=None):
                                      os.environ.get('PARTYDECK_TRACK_RUNNER') == '1')
             if goldberg_result is not None:
                 status=finish_l4d2(goldberg_result,status)
-            if nfsmw_result is not None:
-                status=finish_mw(nfsmw_result,status)
+            if nfs_result is not None:
+                status=finish_nfs(nfs_result,status)
             if hkmp_result is not None:
                 status=finish_hkmp(hkmp_result,status)
             if hkmultiplayer_result is not None:
@@ -771,8 +772,8 @@ def _run_wine(original, target, player, saves=None):
     finally:
         if goldberg_result is not None:
             goldberg_result.unlink(missing_ok=True)
-        if nfsmw_result is not None:
-            nfsmw_result.unlink(missing_ok=True)
+        if nfs_result is not None:
+            nfs_result.unlink(missing_ok=True)
         if hkmp_result is not None:
             hkmp_result.unlink(missing_ok=True)
         if hkmultiplayer_result is not None:
@@ -968,7 +969,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan','hollowknight-hkmp','hollowknight-hkmultiplayer'):
+            elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmp','hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
     if dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
@@ -1496,6 +1497,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             from partydeck_private_lan import PrivateLAN
             network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
+            if profile and profile.get('adapter') == NFSU2:
+                print(tr('Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.'), flush=True)
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
             bo2_custom_lobby = custom_lobby_enabled(bo2_settings, network is not None)

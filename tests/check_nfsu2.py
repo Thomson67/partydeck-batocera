@@ -1,0 +1,98 @@
+"""Underground 2 discovery, native launcher hook and private server settings."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import partydeck_nfsmw as nfs
+import partydeck_nfsu2 as u2
+from partydeck_catalog import discover, recipe_for
+from partydeck_profiles import defaults, private_lan_enabled, read_profile, save_profile
+
+
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    games = root / 'windows'
+    games.mkdir()
+    names = ['Need for Speed - Underground 2.wine', 'NFSU2.pc', 'NFS Underground 2.wsquashfs']
+    for name in names:
+        rom = games / name
+        if rom.suffix == '.wsquashfs':
+            rom.touch()
+        else:
+            rom.mkdir()
+        assert recipe_for(rom).adapter == u2.ADAPTER
+        assert defaults(rom)['adapter'] == u2.ADAPTER
+    assert {rom.name for rom in discover(games, u2.matches)} == set(names)
+    assert not u2.matches(Path('Need for Speed Underground.wine'))
+    assert not u2.matches(Path('Need for Speed Most Wanted 2005.wine'))
+    assert not u2.matches(Path('NFSU2something.wine'))
+
+    base = root / 'system'
+    rom = games / names[0]
+    profile = defaults(rom)
+    assert not private_lan_enabled(profile, 1)
+    assert all(private_lan_enabled(profile, count) for count in (2, 3, 4))
+    profile[u2.PROFILE]['private_lan'] = False
+    save_profile(base, rom, profile)
+    assert not private_lan_enabled(read_profile(base, rom), 2)
+    profile[u2.PROFILE]['private_lan'] = True
+    save_profile(base, rom, profile)
+
+    native = base / 'batocera-wine'
+    native.write_text('#!/bin/bash\n' + ''.join(
+        f'{function}() {{\n'
+        + '    (cd "${WINEPOINT}/${WINE_DIR}" && true)\n' * 2 + '}\n'
+        for function in ('play_wine', 'play_pc', 'play_squashfs')
+    ))
+    # Mixed-case filenames and Windows newlines are common in existing copies.
+    original = (b'# server settings\r\nLAN_THROTTLE=30\r\nMASTER=1\r\n'
+                b' #ADDR=unchanged comment\r\n addr = 192.0.2.2\r\n'
+                b'[SERVER]\r\nPORT=9000\r\nTRUST_MATCH=192.0.2.2\r\n')
+    for index in range(4):
+        host = f'192.168.247.{11 + index}'
+        player = base / f'j{index + 1}'
+        prefix = player / 'prefix'
+        game = prefix / 'drive_c' / 'Underground 2'
+        game.mkdir(parents=True)
+        (game / 'SPEED2.EXE').touch()
+        (game / 'Server.DLL').touch()
+        cfg = game / 'Server.cfg'
+        cfg.write_bytes(original)
+        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=''):
+            assert nfs.install_hook(base, rom, player) is None
+        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=host), \
+                patch.object(nfs.shutil, 'which', return_value=str(native)), \
+                patch.object(nfs.subprocess, 'run') as run:
+            result = nfs.install_hook(base, rom, player)
+        wrapper = player / 'batocera-wine-nfsu2'
+        subprocess.run(['bash', '-n', str(wrapper)], check=True)
+        assert wrapper.read_text().count(str(player / 'nfsu2-launch.json')) == 6
+        run.assert_called_with(['mount', '--bind', str(wrapper), str(native)], check=True)
+
+        # Exercise the CLI with a harmless stand-in for mount.
+        mount = base / 'mount'
+        mount.write_text('#!/bin/sh\n[ "$1" = --bind ] && test -f "$2" && test -f "$3"\n')
+        mount.chmod(0o755)
+        env = dict(os.environ, PATH=f'{base}:{os.environ["PATH"]}',
+                   PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_PRIVATE_LAN_IP=host)
+        command = [sys.executable, nfs.__file__, str(player / 'nfsu2-launch.json'), str(game), str(prefix)]
+        done = subprocess.run(command, env=env, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        patch_file = player / 'nfsu2-server.cfg'
+        written = patch_file.read_bytes()
+        assert written.startswith(f'ADDR={host}\r\nPORT=9900\r\n'.encode())
+        assert b'192.0.2.2' not in written and b'PORT=9000' not in written
+        assert b'LAN_THROTTLE=30\r\nMASTER=1\r\n #ADDR=unchanged comment\r\n' in written
+        assert u2.server_settings(written.decode(), host).encode() == written
+        assert cfg.read_bytes() == original
+        assert nfs.finish_launch(result, 0) == 0
+
+        env.pop('PARTYDECK_PRIVATE_LAN_IP')
+        done = subprocess.run(command, env=env, capture_output=True, text=True)
+        assert done.returncode == 1 and not result.exists()
+        assert cfg.read_bytes() == original
+print('Underground 2: discovery, private LAN settings, native hook and configuration isolation verified.')

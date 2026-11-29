@@ -7,6 +7,7 @@ from pathlib import Path
 import ipaddress,json,os,re,shutil,subprocess,sys,time,uuid,hashlib
 from partydeck_borderlands2 import child,decode,patch_ini,write_bytes,PRIVATE_BINDS
 from partydeck_l4d2 import safe_path
+import partydeck_nfsu2 as nfsu2
 
 
 def matches(rom):
@@ -101,22 +102,30 @@ def install_hook(base,rom,player):
     from partydeck_anchor import instrument_native
     if not profile_path(base,rom).exists():return
     profile=read_profile(base,rom)
-    if profile.get('adapter')!='nfsmw-lan':return
-    settings=validate(profile['nfsmw']);index=int(player.name.removeprefix('j'))-1
-    if index not in range(4):raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
     private_ip=os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
-    host=host_ip(private_ip or settings['host'])
-    if index and settings['start_delay']:
-        print(tr('Most Wanted J{p0} : attente de {p1} s pour préparer le salon J1.',p0=index+1,p1=index*settings['start_delay']),flush=True)
-        time.sleep(index*settings['start_delay'])
-    result=player/f'nfsmw-result-{uuid.uuid4().hex}.json'
-    payload=player/'nfsmw-launch.json'
-    atomic_write(payload,json.dumps(dict(player=str(player),settings=settings,index=index,
-        host=host,private_lan=bool(private_ip),
-        width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0')),height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0')),result=str(result))))
+    adapter=profile.get('adapter')
+    if adapter == nfsu2.ADAPTER and private_ip:
+        game=nfsu2.PROFILE
+        config=dict(host=private_ip)
+    elif adapter == 'nfsmw-lan':
+        game='nfsmw'
+        settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
+        if index not in range(4):raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
+        host=host_ip(private_ip or settings['host'])
+        if index and settings['start_delay']:
+            print(tr('Most Wanted J{p0} : attente de {p1} s pour préparer le salon J1.',p0=index+1,p1=index*settings['start_delay']),flush=True)
+            time.sleep(index*settings['start_delay'])
+        config=dict(settings=settings,index=index,host=host,private_lan=bool(private_ip),
+                    width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0')),
+                    height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0')))
+    else:
+        return
+    result=player/f'{game}-result-{uuid.uuid4().hex}.json'
+    payload=player/f'{game}-launch.json'
+    atomic_write(payload,json.dumps(dict(game=game,player=str(player),result=str(result),**config)))
     binary=shutil.which('batocera-wine')
     if not binary:raise RuntimeError(tr('batocera-wine introuvable.'))
-    binary=Path(binary).resolve();replacement=player/'batocera-wine-nfsmw'
+    binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
     atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
@@ -137,13 +146,19 @@ def finish_launch(path,status):
 
 
 if __name__=='__main__':
+    title='Most Wanted'
     try:
         data=json.loads(Path(sys.argv[1]).read_text());player=Path(data['player']).resolve();result=Path(data['result'])
+        underground=data.get('game')==nfsu2.PROFILE
+        game=nfsu2.PROFILE if underground else 'nfsmw'
+        title='Underground 2' if underground else title
         if (os.environ.get('PARTYDECK_PRIVATE_PLAYER')!=str(player) or result.parent.resolve()!=player
-                or not re.fullmatch(r'nfsmw-result-[0-9a-f]{32}\.json',result.name)):
-            raise ValueError(tr('Contexte privé Most Wanted invalide.'))
+                or not re.fullmatch(rf'{game}-result-[0-9a-f]{{32}}\.json',result.name)
+                or (underground and os.environ.get('PARTYDECK_PRIVATE_LAN_IP')!=data['host'])):
+            raise ValueError(tr('Contexte privé Underground 2 invalide.' if underground else 'Contexte privé Most Wanted invalide.'))
         write_bytes(result,b'{"version":1,"code":1}\n')
-        apply_config(Path(sys.argv[2]),Path(sys.argv[3]),data)
+        configure=nfsu2.apply_config if underground else apply_config
+        configure(Path(sys.argv[2]),Path(sys.argv[3]),data)
         write_bytes(result,b'{"version":1,"code":0}\n')
-    except (OSError,ValueError,KeyError,TypeError) as error:
-        print(f'Windows Party / Most Wanted : {error}',file=sys.stderr);raise SystemExit(1)
+    except (OSError,ValueError,KeyError,TypeError,subprocess.CalledProcessError) as error:
+        print(f'Windows Party / {title} : {error}',file=sys.stderr);raise SystemExit(1)
