@@ -254,7 +254,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('hkmp.enemy_health',tr('PV partagés des ennemis · ESoulLink'),['keep','on','off']),
                 ('hkmp.enemy_ghosts',tr('Fantômes des ennemis · GhostHunter'),['keep','on','off'])]
     if adapter == nfsu2.ADAPTER and tab == 1:
-        return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])]
+        return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
+                (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False])]
+    if adapter == nfsu2.ADAPTER and tab == 2:
+        return [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
+                (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
     if adapter == 'nfsmw-lan':
         return [('nfsmw.private_lan',tr('LAN privé local (sans Internet)'),[True,False]),
                 ('nfsmw.host',tr('IP LAN du PC (auto : détection)'),None),
@@ -1048,7 +1052,8 @@ class App:
         if self.model.data and self.model.data.get('adapter') == BO1:
             return tuple(range(len(BO1_TABS)))
         if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
-        if self.model.data and self.model.data.get('adapter') in ('nfsmw-lan', nfsu2.ADAPTER, BO2):return (0,1)
+        if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:return (0,1,2)
+        if self.model.data and self.model.data.get('adapter') in ('nfsmw-lan', BO2):return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'sm64coopdx':
@@ -2094,7 +2099,9 @@ class App:
                     title=tr(('Session','Réseau','Coop')[i])
                 elif self.model.data.get('adapter') == D2R:
                     title=tr(('Session','Réseau et langue','Affichage','HUD','Graphismes')[i])
-                elif self.model.data.get('adapter') in ('nfsmw-lan', nfsu2.ADAPTER):
+                elif self.model.data.get('adapter') == nfsu2.ADAPTER:
+                    title=tr(('Session','Réseau','Options')[i])
+                elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Réseau')[i])
                 elif self.model.data.get('adapter') == BO1:
                     title = tr(BO1_TABS[i])
@@ -2150,9 +2157,12 @@ class App:
                               if self.model.data.get('nfsmw',{}).get('private_lan',True) else
                               tr('Réseau partagé : connexion au LAN du PC'))
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
-                    subtitle = (tr('Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.')
-                                if self.model.data[nfsu2.PROFILE]['private_lan'] else
-                                tr('Réseau partagé : connexion au LAN du PC'))
+                    if self.tab == 2:
+                        subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')
+                    else:
+                        subtitle = (tr('Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.')
+                                    if self.model.data[nfsu2.PROFILE]['private_lan'] else
+                                    tr('Réseau partagé : connexion au LAN du PC'))
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             rows = self.current_fields()
             offset = max(0, min(self.row, len(rows)-1) - 6)

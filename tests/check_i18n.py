@@ -272,13 +272,20 @@ for language,label in (('fr','IP LAN du PC (auto : détection)'),('en','PC LAN I
     assert next(title for key,title,_ in fields(1,'nfsmw-lan') if key=='nfsmw.host')==label
     assert fields(1,'nfsmw-lan')[0][1]==('LAN privé local (sans Internet)' if language=='fr' else 'Local private LAN (no Internet)')
 
-for language, name, label in (
-    ('fr', 'Underground 2 · LAN privé', 'LAN privé local (sans Internet)'),
-    ('en', 'Underground 2 · private LAN', 'Local private LAN (no Internet)'),
+for language, name, label, chord, unlock, music in (
+    ('fr', 'Underground 2 · LAN privé', 'LAN privé local (sans Internet)',
+     'LB + RB / L1 + R1 : nom J1–J4 et validation',
+     'Débloquer tous les contenus', 'Musique uniquement pour J1'),
+    ('en', 'Underground 2 · private LAN', 'Local private LAN (no Internet)',
+     'LB + RB / L1 + R1: name J1–J4 and confirm',
+     'Unlock all content', 'Music on player 1 only'),
 ):
     lang.set_language(language)
     assert label_value('adapter', 'nfsu2-lan') == name
-    assert fields(1, 'nfsu2-lan') == [('nfsu2.private_lan', label, [True, False])]
+    assert fields(1, 'nfsu2-lan') == [('nfsu2.private_lan', label, [True, False]),
+                                      ('nfsu2.controller_enter', chord, [True, False])]
+    assert fields(2, 'nfsu2-lan') == [('nfsu2.unlock_content', unlock, [True, False]),
+                                      ('nfsu2.music_j1_only', music, [True, False])]
 
 for language,title,choice in (('fr','GPU de rendu','Configuration système'),('en','Rendering GPU','System configuration')):
     lang.set_language(language)

@@ -1,9 +1,9 @@
-"""Underground 2's stock LAN server configuration in a private Wine view."""
+"""Underground 2's LAN and Extra Options configuration in a private Wine view."""
 from pathlib import Path
 import re
 import subprocess
 
-from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, write_bytes
+from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, patch_ini, write_bytes
 from partydeck_i18n import tr
 from partydeck_l4d2 import safe_path
 
@@ -12,6 +12,7 @@ ADAPTER = 'nfsu2-lan'
 PROFILE = 'nfsu2'
 LABEL = 'Underground 2 · LAN privé'
 PORT = 9900
+EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 
 
 def matches(rom):
@@ -20,13 +21,25 @@ def matches(rom):
 
 
 def defaults():
-    return {'private_lan': True}
+    return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True, 'controller_enter': True}
 
 
 def validate(settings):
-    if not isinstance(settings, dict) or type(settings.get('private_lan', True)) is not bool:
-        raise ValueError(tr('Réglages LAN Underground 2 invalides.'))
-    return {'private_lan': settings.get('private_lan', True)}
+    if not isinstance(settings, dict):
+        raise ValueError(tr('Réglages Underground 2 invalides.'))
+    options = {key: settings.get(key, default) for key, default in defaults().items()}
+    if any(type(value) is not bool for value in options.values()):
+        raise ValueError(tr('Réglages Underground 2 invalides.'))
+    return options
+
+
+def extra_options(settings, player):
+    changes = {}
+    if settings['unlock_content']:
+        changes['Gameplay'] = {'UnlockAllThings': 1}
+    if settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
+        changes['Misc'] = {'EnableMusic': 0}
+    return changes
 
 
 def server_settings(text):
@@ -45,6 +58,22 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     directory = safe_path(directory, allowed)
     if not safe_path(child(directory, 'speed2.exe'), allowed).is_file():
         raise ValueError(tr('Underground 2 : speed2.exe absent du dossier du jeu.'))
+
+    changes = payload.get('extra_options')
+    if changes:
+        scripts = safe_path(child(directory, 'scripts'), allowed)
+        ini = safe_path(child(scripts, EXTRA_OPTIONS_INI), allowed)
+        if ini.is_file():
+            text, codec = decode(ini.read_bytes())
+            private_ini = safe_path(player / EXTRA_OPTIONS_INI, (player,))
+            write_bytes(private_ini, patch_ini(text, changes).encode(codec))
+            subprocess.run(['mount', '--bind', str(private_ini), str(ini)], check=True)
+        else:
+            print(tr('Underground 2 {p0} : Extra Options introuvable ({p1}).',
+                     p0=player.name.upper(), p1=EXTRA_OPTIONS_INI), flush=True)
+
+    if not payload.get('host'):
+        return
     cfg = safe_path(child(directory, 'server.cfg'), allowed)
     dll = safe_path(child(directory, 'server.dll'), allowed)
     if not cfg.is_file() or not dll.is_file():

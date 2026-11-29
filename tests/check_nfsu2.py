@@ -1,4 +1,5 @@
 """Underground 2 discovery, native launcher hook and private server settings."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -34,6 +35,9 @@ with TemporaryDirectory() as temp:
     base = root / 'system'
     rom = games / names[0]
     profile = defaults(rom)
+    assert u2.validate({'private_lan': True}) == profile[u2.PROFILE]
+    assert u2.extra_options(profile[u2.PROFILE], 'j1') == {}
+    assert u2.extra_options(profile[u2.PROFILE], 'j2') == {'Misc': {'EnableMusic': 0}}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, count) for count in (2, 3, 4))
     profile[u2.PROFILE]['private_lan'] = False
@@ -62,8 +66,9 @@ with TemporaryDirectory() as temp:
         (game / 'Server.DLL').touch()
         cfg = game / 'Server.cfg'
         cfg.write_bytes(original)
-        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=''):
-            assert nfs.install_hook(base, rom, player) is None
+        if index == 0:
+            with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=''):
+                assert nfs.install_hook(base, rom, player) is None
         with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=host), \
                 patch.object(nfs.shutil, 'which', return_value=str(native)), \
                 patch.object(nfs.subprocess, 'run') as run:
@@ -97,4 +102,36 @@ with TemporaryDirectory() as temp:
         done = subprocess.run(command, env=env, capture_output=True, text=True)
         assert done.returncode == 1 and not result.exists()
         assert cfg.read_bytes() == original
+
+        # Extra Options also works without a private LAN or LAN server files.
+        profile[u2.PROFILE]['unlock_content'] = True
+        save_profile(base, rom, profile)
+        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=''), \
+                patch.object(nfs.shutil, 'which', return_value=str(native)), \
+                patch.object(nfs.subprocess, 'run'):
+            result = nfs.install_hook(base, rom, player)
+        launch = json.loads((player / 'nfsu2-launch.json').read_text())
+        assert launch['host'] is None
+        assert ('Misc' in launch['extra_options']) == (index > 0)
+        scripts = game / 'Scripts'
+        scripts.mkdir()
+        ini = scripts / u2.EXTRA_OPTIONS_INI
+        settings = (b'[Hotkeys]\r\nUnlockAllThings = 116\r\n'
+                    b'[Gameplay]\r\nUnlockAllThings = 0 // current status\r\n'
+                    b'[Misc]\r\nEnableMusic = 1 // music\r\nEnableSound = 1\r\n')
+        ini.write_bytes(settings)
+        cfg.unlink()
+        done = subprocess.run(command, env=env, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        edited = (player / u2.EXTRA_OPTIONS_INI).read_text()
+        assert '[Gameplay]\nUnlockAllThings = 1\n' in edited
+        assert '[Hotkeys]\nUnlockAllThings = 116\n' in edited
+        assert 'EnableSound = 1\n' in edited
+        assert f'EnableMusic = {int(index == 0)}' in edited
+        assert ini.read_bytes() == settings
+        assert nfs.finish_launch(result, 0) == 0
+        profile[u2.PROFILE]['unlock_content'] = False
+        save_profile(base, rom, profile)
+
+    assert u2.extra_options(dict(unlock_content=False, music_j1_only=False), 'j2') == {}
 print('Underground 2: discovery, private LAN settings, native hook and configuration isolation verified.')

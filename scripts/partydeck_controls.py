@@ -1,4 +1,4 @@
-"""Most Wanted confirmation chord, restricted to one player's input/display.
+"""Need for Speed confirmation chord, restricted to one player's input/display.
 
 Read key state without grabbing or remapping the controller. Send X11 events
 directly to that player's game window, including on hosts without XTEST.
@@ -11,6 +11,10 @@ BTN_TL=310
 BTN_TR=311
 KEY_BYTES=96
 EVIOCGKEY=0x80000000 | (KEY_BYTES<<16) | (ord('E')<<8) | 0x18
+WINDOW_TITLES = {
+    'nfsmw': '^Need for Speed.*Most Wanted.*$',
+    'nfsu2': '^Need for Speed.*Underground[[:space:]]*2([[:space:][:punct:]].*)?$',
+}
 
 
 def held(fd):
@@ -19,21 +23,21 @@ def held(fd):
     return all(keys[code//8] & (1<<(code%8)) for code in (BTN_TL,BTN_TR))
 
 
-def send_enter(player):
-    if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid player for Most Wanted naming')
+def send_enter(player, game='nfsmw'):
+    if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid player for Need for Speed naming')
     result=subprocess.run(['xdotool','search','--onlyvisible','--name',
-                           '^Need for Speed.*Most Wanted.*$'],
+                           WINDOW_TITLES[game]],
                           capture_output=True,text=True,timeout=2)
     ids=result.stdout.split()
     if result.returncode or len(ids)!=1 or not ids[0].isdigit():return False
     # --window uses XSendEvent, not global XTEST/uinput. DISPLAY is the inner
     # Gamescope X server inherited by this Wine child, never the ES display.
     # The game's custom field need not implement Ctrl+A. Clear on both sides
-    # of the caret instead. The supplied placeholders are NOM / NAME (four
-    # characters); replacement IDs J1-J4 are shorter. Avoid a long queue of
-    # delete events after the field is already empty.
-    commands=[(['xdotool','key','--window',ids[0],'--delay','0',
-                'End',*(['BackSpace']*4),*(['Delete']*4)],3),
+    # of the caret instead. Keep the short Most Wanted placeholder sequence.
+    # In Underground 2 a name previously typed or loaded may be longer.
+    clear_count, clear_delay = (16, '12') if game == 'nfsu2' else (4, '0')
+    commands=[(['xdotool','key','--window',ids[0],'--delay',clear_delay,
+                'End',*(['BackSpace']*clear_count),*(['Delete']*clear_count)],3),
               (['xdotool','type','--window',ids[0],'--delay','0','--',player.upper()],2),
               (['xdotool','key','--window',ids[0],'--delay','40','Return'],2)]
     # Give the game time to consume clearing and typing before the next step.
@@ -45,8 +49,9 @@ def send_enter(player):
 
 
 class Confirmation:
-    def __init__(self,enabled,inputs=Path('/dev/input'),player='j1'):
-        if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid Most Wanted player')
+    def __init__(self,enabled,inputs=Path('/dev/input'),player='j1',game='nfsmw'):
+        if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid Need for Speed player')
+        self.game=game
         self.player=player
         self.enabled=enabled;self.inputs=inputs;self.stop=threading.Event();self.thread=None
 
@@ -54,7 +59,10 @@ class Confirmation:
         if self.enabled:
             self.thread=threading.Thread(target=self.run,daemon=True)
             self.thread.start()
-            print(tr('Most Wanted : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.',p0=self.player.upper()),flush=True)
+            message = ('Underground 2 : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.'
+                       if self.game == 'nfsu2' else
+                       'Most Wanted : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.')
+            print(tr(message,p0=self.player.upper()),flush=True)
         return self
 
     def __exit__(self,*args):
@@ -79,7 +87,7 @@ class Confirmation:
                         current=held(fd)
                         # One Enter per chord, rearmed only after release.
                         if current and not previous:
-                            try:send_enter(self.player)
+                            try:send_enter(self.player,self.game)
                             except (OSError,subprocess.SubprocessError):pass
                         devices[path]=(fd,current)
                     except OSError:

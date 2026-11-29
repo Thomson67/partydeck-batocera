@@ -539,7 +539,12 @@ EN = {
     'Underground 2 · LAN privé': 'Underground 2 · private LAN',
     'Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.':
         'Underground 2 · P1 creates the LAN server and race, then the other players join.',
-    'Réglages LAN Underground 2 invalides.': 'Invalid Underground 2 LAN settings.',
+    'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
+    'Débloquer tous les contenus': 'Unlock all content',
+    'Extra Options doit être installé dans le dossier scripts du jeu.':
+        'Extra Options must be installed in the game’s scripts folder.',
+    'Underground 2 {p0} : Extra Options introuvable ({p1}).':
+        'Underground 2 {p0}: Extra Options configuration not found ({p1}).',
     'Underground 2 : speed2.exe absent du dossier du jeu.': 'Underground 2: speed2.exe is missing from the game folder.',
     'Underground 2 : server.cfg ou server.dll absent du dossier du jeu.':
         'Underground 2: server.cfg or server.dll is missing from the game folder.',
@@ -565,6 +570,8 @@ EN = {
     'Most Wanted : LB + RB / L1 + R1 envoie Entrée au joueur concerné.':'Most Wanted: LB + RB / L1 + R1 sends Enter to the corresponding player.',
     'LB + RB / L1 + R1 : nom J1–J4 et validation':'LB + RB / L1 + R1: name J1–J4 and confirm',
     'Most Wanted : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.':'Most Wanted: LB + RB / L1 + R1 replaces the field with {p0}, then confirms.',
+    'Underground 2 : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.':
+        'Underground 2: LB + RB / L1 + R1 replaces the field with {p0}, then confirms.',
     'Runner propre à Windows Party. Auto : utiliser le runner du jeu Windows d’origine.':'Windows Party runner. Auto: use the original Windows game’s runner.',
     'Configuration ES Windows Party personnalisée ; fichier conservé : {p0}':'Custom Windows Party ES configuration; file retained: {p0}',
     'Runner Windows Party invalide.':'Invalid Windows Party runner.',

@@ -1,4 +1,4 @@
-"""Most Wanted confirmation: no global focus, one Enter per chord, lifecycle."""
+"""Need for Speed confirmation: no global focus, one Enter per chord, lifecycle."""
 import sys,tempfile,os
 from pathlib import Path
 from unittest.mock import Mock,patch
@@ -22,6 +22,13 @@ for player in ('j1','j2','j3','j4'):
   assert commands[0].count('BackSpace')==4 and commands[0].count('Delete')==4
   assert commands[1]==['xdotool','type','--window','123','--delay','0','--',player.upper()]
   assert commands[2]==['xdotool','key','--window','123','--delay','40','Return']
+with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=0,stdout='456\n'),*[Mock(returncode=0)]*3]) as run,patch.object(c.time,'sleep'):
+ assert c.send_enter('j2','nfsu2')
+ search,clear,name,enter=[call.args[0] for call in run.call_args_list]
+ assert search[-1]==c.WINDOW_TITLES['nfsu2'] and 'Underground' in search[-1]
+ assert clear.count('BackSpace')==16 and clear.count('Delete')==16
+ assert all(command[command.index('--window')+1]=='456' for command in (clear,name,enter))
+ assert name[-1]=='J2' and enter[-1]=='Return'
 # Never confirm when clearing or typing fails.
 for code in (1,2):
  with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=0,stdout='123\n')]+[Mock(returncode=0)]*(code-1)+[Mock(returncode=1)]) as run,patch.object(c.time,'sleep'):
@@ -34,7 +41,7 @@ for result in (Mock(returncode=1,stdout=''),Mock(returncode=0,stdout='12\n13\n')
  with patch.object(c.subprocess,'run',return_value=result) as run:
   assert not c.send_enter('j1') and run.call_count==1
 with tempfile.TemporaryDirectory() as temp:
- root=Path(temp);(root/'event19').touch();confirmation=c.Confirmation(True,root)
+ root=Path(temp);(root/'event19').touch();confirmation=c.Confirmation(True,root,game='nfsu2')
  states=iter([False,False,True,True,True,False,True])
  def held(fd):
   try:return next(states)
@@ -42,7 +49,7 @@ with tempfile.TemporaryDirectory() as temp:
  with patch.object(c,'held',side_effect=held),patch.object(c,'send_enter',return_value=True) as send:
   confirmation.run()
   assert send.call_count==2
-  assert all(call.args==('j1',) for call in send.call_args_list)
+  assert all(call.args==('j1','nfsu2') for call in send.call_args_list)
  with patch.object(c.threading,'Thread') as thread:
   with c.Confirmation(False,root):pass
   thread.assert_not_called()

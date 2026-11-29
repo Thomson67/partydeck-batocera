@@ -737,14 +737,19 @@ def _run_wine(original, target, player, saves=None):
     from partydeck_umu import runner_views,pressure_vessel_environment
     from partydeck_controls import Confirmation
     confirm=False
+    naming_game='nfsmw'
     if saves is not None:
         from partydeck_profiles import profile_path,read_profile
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
-            confirm=profile.get('adapter')=='nfsmw-lan' and profile['nfsmw']['controller_enter']
+            if profile.get('adapter') == NFSU2:
+                naming_game='nfsu2'
+                confirm=profile[naming_game]['controller_enter']
+            elif profile.get('adapter') == 'nfsmw-lan':
+                confirm=profile[naming_game]['controller_enter']
     try:
-        with runner_views(player, shared_runtimes=shared_runtimes) as views,Confirmation(confirm,player=player.name):
+        with runner_views(player, shared_runtimes=shared_runtimes) as views,Confirmation(confirm,player=player.name,game=naming_game):
             if windows_views:
                 from partydeck_bottles import adapt_prefix_isolation
                 adapt_prefix_isolation(views,windows_views)

@@ -102,11 +102,13 @@ def install_hook(base,rom,player):
     from partydeck_anchor import instrument_native
     if not profile_path(base,rom).exists():return
     profile=read_profile(base,rom)
-    private_ip=os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
+    private_ip=os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None
     adapter=profile.get('adapter')
-    if adapter == nfsu2.ADAPTER and private_ip:
+    if adapter == nfsu2.ADAPTER:
+        changes=nfsu2.extra_options(profile[nfsu2.PROFILE], player.name)
+        if not private_ip and not changes:return
         game=nfsu2.PROFILE
-        config=dict(host=private_ip)
+        config=dict(host=private_ip, extra_options=changes)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
@@ -154,7 +156,7 @@ if __name__=='__main__':
         title='Underground 2' if underground else title
         if (os.environ.get('PARTYDECK_PRIVATE_PLAYER')!=str(player) or result.parent.resolve()!=player
                 or not re.fullmatch(rf'{game}-result-[0-9a-f]{{32}}\.json',result.name)
-                or (underground and os.environ.get('PARTYDECK_PRIVATE_LAN_IP')!=data['host'])):
+                or (underground and (os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None)!=data['host'])):
             raise ValueError(tr('Contexte privé Underground 2 invalide.' if underground else 'Contexte privé Most Wanted invalide.'))
         write_bytes(result,b'{"version":1,"code":1}\n')
         configure=nfsu2.apply_config if underground else apply_config
