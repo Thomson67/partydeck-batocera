@@ -358,23 +358,34 @@ with patch.object(coop.subprocess, 'Popen') as popen:
                       celeste_options={'language': 'french'})
     assert '-w' not in popen.call_args.args[0]
 
-# Small D2R tiles keep a 720p desktop and fit it to their actual dimensions.
+# Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}
 with (patch.object(coop.subprocess, 'Popen') as popen,
       patch.object(coop, 'sandbox_arguments', return_value=[]),
       patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
       patch('partydeck_profiles.read_profile', return_value=d2r_profile)):
-    for players, monitor in ((3, (1920, 1080)), (4, (1920, 1080)), (4, (2560, 1080))):
-        for box in coop.layout((0, 0, *monitor), players, 'horizontal'):
-            coop.start_player(base, base/'j2', game, game, [], box, 'd2r-j2',
-                              saves=base/'saves', player_count=players)
+    fit_cases = (
+        (2, 'vertical', (1920, 1080)), (2, 'vertical', (2560, 1440)),
+        (3, 'horizontal', (1920, 1080)), (4, 'horizontal', (1920, 1080)),
+        (4, 'horizontal', (2560, 1080)),
+    )
+    for players, split, monitor in fit_cases:
+        for index, box in enumerate(coop.layout((0, 0, *monitor), players, split), 1):
+            player = f'j{index}'
+            coop.start_player(base, base/player, game, game, [], box, f'd2r-{player}',
+                              saves=base/'saves', player_count=players, split=split)
             args = popen.call_args.args[0]
             for option, value in (('-w', '1280'), ('-h', '720'), ('-S', 'fit'),
                                   ('-W', str(box[2])), ('-H', str(box[3]))):
+                assert args.count(option) == 1
                 assert args[args.index(option) + 1] == value
-    for players, box in ((2, (0, 540, 1920, 540)), (4, (0, 0, 1280, 720))):
+    native_cases = (
+        (1, 'horizontal', (0, 0, 1920, 1080)), (2, 'horizontal', (0, 540, 1920, 540)),
+        (2, 'vertical', (0, 0, 1920, 1080)), (4, 'horizontal', (0, 0, 1280, 720)),
+    )
+    for players, split, box in native_cases:
         coop.start_player(base, base/'j2', game, game, [], box, 'd2r-j2',
-                          saves=base/'saves', player_count=players)
+                          saves=base/'saves', player_count=players, split=split)
         assert all(option not in popen.call_args.args[0] for option in ('-w', '-h', '-S'))
     for players, split in ((1, 'horizontal'), (2, 'horizontal'), (2, 'vertical'), (4, 'horizontal')):
         coop.start_player(base, base/'j1', game, game, [], (0, 0, 960, 540), 'd2r-j1',

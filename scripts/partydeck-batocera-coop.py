@@ -963,8 +963,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                          p3=f'{width}x{height}').replace('Black Ops II', BLACK_OPS_TITLES[adapter]), flush=True)
             elif adapter == D2R:
                 d2r_display = d2r_options(profile.get(D2R))
-                if player_count > 2 and (width < 1280 or height < 720):
-                    # Keep the HUD on a 720p virtual display and fit the complete frame into the tile.
+                narrow_vertical_tile = player_count == 2 and split == 'vertical' and width * 9 < height * 16
+                small_grid_tile = player_count > 2 and (width < 1280 or height < 720)
+                if narrow_vertical_tile or small_grid_tile:
+                    # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
             elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan','hollowknight-hkmp','hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
