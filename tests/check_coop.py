@@ -123,6 +123,7 @@ with tempfile.TemporaryDirectory() as temp, \
     game = base / "Game.wsquashfs"
     coop.start_player(base, base / "j2", game, game, [], (960, 0, 960, 1080), "test-j2")
     assert popen.call_args.kwargs["env"]["SDL_VIDEO_X11_WMCLASS"] == "test-j2"
+    assert popen.call_args.kwargs['env'].get('gamescope_cursor_composite') == os.environ.get('gamescope_cursor_composite')
     assert 'PARTYDECK_PRIVATE_LAN_IP' not in popen.call_args.kwargs['env']
     assert 'PARTYDECK_PRIVATE_LAN_IP' not in popen.call_args.args[0]
     assert popen.call_args.kwargs['stdin']==coop.subprocess.DEVNULL
@@ -363,7 +364,9 @@ d2r_profile = {'adapter': 'd2rloader'}
 with (patch.object(coop.subprocess, 'Popen') as popen,
       patch.object(coop, 'sandbox_arguments', return_value=[]),
       patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
-      patch('partydeck_profiles.read_profile', return_value=d2r_profile)):
+      patch('partydeck_profiles.read_profile', return_value=d2r_profile),
+      patch.dict(os.environ)):
+    os.environ.pop('gamescope_cursor_composite', None)
     fit_cases = (
         (2, 'vertical', (1920, 1080)), (2, 'vertical', (2560, 1440)),
         (3, 'horizontal', (1920, 1080)), (4, 'horizontal', (1920, 1080)),
@@ -375,6 +378,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
             coop.start_player(base, base/player, game, game, [], box, f'd2r-{player}',
                               saves=base/'saves', player_count=players, split=split)
             args = popen.call_args.args[0]
+            assert popen.call_args.kwargs['env']['gamescope_cursor_composite'] == '2'
             for option, value in (('-w', '1280'), ('-h', '720'), ('-S', 'fit'),
                                   ('-W', str(box[2])), ('-H', str(box[3]))):
                 assert args.count(option) == 1
@@ -392,6 +396,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
                           saves=base/'saves', player_count=players, split=split)
         env = popen.call_args.kwargs['env']
         assert env['PARTYDECK_SESSION_PLAYERS'] == str(players)
+        assert env['gamescope_cursor_composite'] == '2'
         assert ('PARTYDECK_D2R_HORIZONTAL' in env) == (players == 2 and split == 'horizontal')
     network = Mock()
     network.child_prefix.return_value = []
@@ -404,8 +409,10 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
         for option, value in (('-w', '2560'), ('-h', '720'), ('-S', 'fit'), ('-W', '1920'), ('-H', '540')):
             assert args[args.index(option) + 1] == value
         env = popen.call_args.kwargs['env']
+        assert env['gamescope_cursor_composite'] == '2'
         assert env['PARTYDECK_D2R_ULTRAWIDE'] == '1'
         assert env['PARTYDECK_D2R_ZOOM'] == '4'
+    assert 'gamescope_cursor_composite' not in os.environ
 
 # T6 requires a larger desktop mode even when rendering at the native slot size.
 settings = dict(mode='plutonium-mp', horizontal_render='native', automatic_join=True, open_custom_lobby=False)

@@ -1034,8 +1034,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     for key in ('PARTYDECK_D2R', 'PARTYDECK_D2R_HOST', 'PARTYDECK_D2R_READY', 'PARTYDECK_D2R_ULTRAWIDE',
                 'PARTYDECK_D2R_ZOOM', 'PARTYDECK_D2R_HORIZONTAL'):
         environment.pop(key, None)
-    if d2r_display is not None and player_count == 2 and split == 'horizontal':
-        environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
+    if d2r_display is not None:
+        # Diablo II moves its controller cursor inside the nested display.
+        environment.setdefault('gamescope_cursor_composite', '2')
+        if player_count == 2 and split == 'horizontal':
+            environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
     if d2r:
         environment.update(PARTYDECK_D2R='manual', PARTYDECK_D2R_HOST=network.address(0))
         if d2r_display and d2r_display['fine_zoom']:
