@@ -33,14 +33,32 @@ ULTRAWIDE_RELEASE = ('https://github.com/Pyre-Flies/D2R-Mods/releases/download/'
                      'ultrawide-1.3.5%2Brev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip')
 ULTRAWIDE_SIZE = 2273420
 ULTRAWIDE_SHA256 = '7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b'
+RESOLUTION_SCALES = {str(scale): scale for scale in range(50, 201, 5)}
+TOGGLE_CHOICES = {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'}
+TOGGLE_VALUES = {'off': 0, 'on': 1}
+LANGUAGES = {
+    'keep': 'Réglage du jeu', 'default': 'Langue par défaut du lanceur',
+    'frFR': 'Français', 'enUS': 'Anglais', 'deDE': 'Allemand', 'itIT': 'Italien',
+    'esES': 'Espagnol', 'esMX': 'Espagnol (Amérique latine)', 'ptBR': 'Portugais brésilien',
+    'plPL': 'Polonais', 'ruRU': 'Russe', 'jaJP': 'Japonais', 'koKR': 'Coréen',
+    'zhCN': 'Chinois simplifié', 'zhTW': 'Chinois traditionnel',
+}
+LANGUAGE_FIELDS = ('text_locale', 'audio_locale')
 DISPLAY_CHOICES = {
     'legacy_resolution': {'keep': 'Réglage du jeu', '640x480': '640×480', '800x600': '800×600'},
-    'large_font': {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'},
+    'large_font': TOGGLE_CHOICES,
     'chat_font': {'keep': 'Réglage du jeu', 'small': 'Petite', 'medium': 'Moyenne',
                   'large': 'Grande', 'extra_large': 'Très grande'},
     'automap': {'keep': 'Réglage du jeu', 'left': 'Minicarte en haut à gauche',
                 'right': 'Minicarte en haut à droite', 'full': 'Carte en plein écran'},
     'ultrawide_hud': {'keep': 'Réglage du jeu', 'centered': 'Centré', 'full': 'Pleine largeur'},
+    'resolution_scale': {'keep': 'Réglage du jeu', **{key: f'{scale} %' for key, scale in RESOLUTION_SCALES.items()}},
+    'anti_aliasing': {'keep': 'Réglage du jeu', 'off': 'Désactivé', 'fxaa': 'FXAA',
+                      'smaa': 'SMAA 1x', 'smaa_t2x': 'SMAA T2x'},
+    'graphics_preset': {'keep': 'Réglage du jeu', 'low': 'Bas', 'medium': 'Moyen',
+                        'high': 'Élevé', 'very_high': 'Très élevé'},
+    'dynamic_resolution': TOGGLE_CHOICES,
+    'vsync': TOGGLE_CHOICES,
 }
 ZOOM_STEPS = tuple(range(9))
 TEXT_SCALES = tuple(range(75, 136, 5))
@@ -83,7 +101,21 @@ DISPLAY_VALUES = {
     'large_font': ('Low Vision Mode', {'off': 0, 'on': 1}),
     'chat_font': ('Chat Font Size', {'small': 0, 'medium': 1, 'large': 2, 'extra_large': 3}),
     'automap': ('AutoMapMode', {'full': 0, 'left': 1, 'right': 2}),
+    'resolution_scale': ('Resolution Scale', RESOLUTION_SCALES),
+    'anti_aliasing': ('Anti Aliasing', {'off': 0, 'fxaa': 1, 'smaa': 2, 'smaa_t2x': 3}),
+    'graphics_preset': ('Graphic Presets', {'low': 0, 'medium': 1, 'high': 2, 'very_high': 3}),
+    'dynamic_resolution': ('Dynamic Resolution Scaling', TOGGLE_VALUES),
+    'vsync': ('VSync', TOGGLE_VALUES),
 }
+# The preset selector and its individual quality values are stored separately.
+GRAPHICS_QUALITY = {
+    'Texture Quality': (2, 3, 4, 4), 'Texture Anisotropy': (0, 1, 2, 4),
+    'Ambient Occlusion Quality': (1, 2, 3, 4), 'Character Detail': (2, 3, 4, 5),
+    'Environment Detail': (2, 3, 4, 5), 'Atmospherics Quality': (2, 3, 4, 4),
+    'Transparency Quality': (3, 3, 3, 4), 'Shadow Quality': (1, 2, 3, 4),
+    'Vfx Quality': (0, 1, 2, 4), 'Vfx Lighting Quality': (0, 1, 2, 2),
+}
+DISPLAY_RESET_KEYS = GRAPHICS_QUALITY.keys() | {key for key, _ in DISPLAY_VALUES.values()}
 WINDOWS_SAVES = Path('/userdata/saves/windows')
 
 
@@ -95,7 +127,7 @@ def matches(rom):
 def defaults():
     return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
             'text_scale': 0, 'hud_mode': 'auto', 'display_reset': '',
-            'music_j1_only': True, **HUD_HORIZONTAL,
+            'music_j1_only': True, **HUD_HORIZONTAL, **dict.fromkeys(LANGUAGE_FIELDS, 'keep'),
             **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
 
 
@@ -124,7 +156,8 @@ def validate(options):
             or any(type(values[key]) is not type(choices[0]) or values[key] not in choices
                    for key, choices in HUD_VALUES.items())
             or any(not isinstance(values[key], str) or values[key] not in choices
-                   for key, choices in DISPLAY_CHOICES.items())):
+                   for key, choices in DISPLAY_CHOICES.items())
+            or any(not isinstance(values[key], str) or values[key] not in LANGUAGES for key in LANGUAGE_FIELDS)):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
     return values
 
@@ -241,9 +274,12 @@ def sync_readiness(marker, namespace_pid, proc=Path('/proc')):
     marker.unlink(missing_ok=True)
 
 
-def configure_display(prefix, player, options, allowed, *, mute_music=None):
+def configure_display(prefix, player, options, allowed, *, mute_music=None, active_mod=''):
     overrides = {setting: lookup[options[key]] for key, (setting, lookup) in DISPLAY_VALUES.items()
                  if options[key] in lookup}
+    preset = overrides.get('Graphic Presets')
+    if preset is not None:
+        overrides.update({key: values[preset] for key, values in GRAPHICS_QUALITY.items()})
     reset_token = options['display_reset'].encode('ascii')
     if not overrides and mute_music is None and not reset_token:
         return
@@ -265,9 +301,12 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None):
             mods = safe_path(child(game, 'mods'), settings_roots)
             if mods.is_dir():
                 folders.extend(p for p in mods.iterdir() if p.is_dir())
+            active = safe_path(child(mods, active_mod), settings_roots) if active_mod else None
+            if active is not None and active not in folders:
+                folders.append(active)
             for folder in folders:
                 target = safe_path(child(folder, 'Settings.json'), settings_roots)
-                if target in checked or (folder != game and not target.is_file() and not reset_token):
+                if target in checked or (folder not in (game, active) and not target.is_file() and not reset_token):
                     continue
                 checked.add(target)
                 current = json.loads(target.read_text(encoding='utf-8-sig')) if target.is_file() else {}
@@ -280,7 +319,7 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None):
                         stamp = marker
                 updated = current.copy()
                 if stamp is not None:
-                    for setting, _ in DISPLAY_VALUES.values():
+                    for setting in DISPLAY_RESET_KEYS:
                         updated.pop(setting, None)
                 updated.update(overrides)
                 backup = None
@@ -502,12 +541,6 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     display = resolve_hud(validate(display), players, horizontal)
     ultrawide_hud = display['ultrawide_hud'] if players == 2 and horizontal else 'keep'
     mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None
-    if mute_music is not None or display['display_reset'] or any(display[key] != 'keep' for key in DISPLAY_VALUES):
-        try:
-            configure_display(prefix, player, display, allowed, mute_music=mute_music)
-        except (OSError, ValueError) as error:
-            print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
-                     p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
     launches_loader = 'd2rloader.exe' in wine_command.casefold()
@@ -521,12 +554,34 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
 
     command = loader.name if lan and not launches_loader else wine_command
     command = configure_d2rmm(path, player, display, game_files, settings, command) or command
-    if not lan and 'd2rloader.exe' not in command.casefold():
+    locales = {key: json.dumps('' if display[key] == 'default' else display[key])
+               for key in LANGUAGE_FIELDS if display[key] != 'keep'}
+    if locales and not lan and 'd2rloader.exe' not in command.casefold() and all(file.is_file() for file in game_files):
+        args = shlex.split(command)
+        if args and re.search(r'(?:^|[\\/])d2r\.exe$', args[0], re.IGNORECASE):
+            command = shlex.join([loader.name, *args[1:]])
+    launches_loader = lan or 'd2rloader.exe' in command.casefold()
+    if mute_music is not None or display['display_reset'] or any(display[key] != 'keep' for key in DISPLAY_VALUES):
+        try:
+            args = shlex.split(command)
+            active_mod = next((value for flag, value in zip(args, args[1:]) if flag.lower() == '-mod'), '')
+            if not active_mod and launches_loader and settings.is_file():
+                active_mod = tomllib.loads(settings.read_text(encoding='utf-8-sig')).get('d2rloader', {}).get('default_mod', '')
+            if not isinstance(active_mod, str) or active_mod in ('.', '..') or re.search(r'[\\/:\x00-\x1f]', active_mod):
+                active_mod = ''
+            configure_display(prefix, player, display, allowed, mute_music=mute_music, active_mod=active_mod)
+        except (OSError, ValueError) as error:
+            print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
+                     p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
+    if not launches_loader:
+        if locales:
+            print(tr('Diablo II {p0} : les réglages de langue nécessitent D2RLoader.', p0=player.name.upper()),
+                  file=sys.stderr, flush=True)
         return None
 
     # The character-selection shortcut belongs to every launch of D2RLoader.
     # Only the TCP/IP and network defaults are specific to PartyDeck LAN.
-    overrides = {'d2rloader': {'skip_title_screen': 'true'}}
+    overrides = {'d2rloader': {'skip_title_screen': 'true', **locales}}
     if lan:
         overrides['d2rloader'].update(show_tcpip_button='true', check_for_updates='false')
         overrides['d2rloader.advanced'] = {'game_port': str(PORT), 'automatic_port_mapping': 'false',

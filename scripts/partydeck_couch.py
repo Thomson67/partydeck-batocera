@@ -23,6 +23,7 @@ from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFIL
                            T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults, matches_bo1, matches as matches_bo2)
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
                                 HUD_PROFILES as D2R_HUD_PROFILES, HUD_PRESETS as D2R_HUD_PRESETS, HUD_VALUES as D2R_HUD,
+                                LANGUAGES as D2R_LANGUAGES, LANGUAGE_FIELDS as D2R_LANGUAGE_FIELDS,
                                 TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
                                 defaults as d2r_defaults, matches as matches_d2r, restore_display_defaults)
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
@@ -126,7 +127,14 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
-                    (f'{D2R}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
+                    (f'{D2R}.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
+                    (f'{D2R}.text_locale', tr('Langue des textes'), list(D2R_LANGUAGES)),
+                    (f'{D2R}.audio_locale', tr('Langue des voix'), list(D2R_LANGUAGES))]
+        if tab == 4:
+            return [(f'{D2R}.{key}', tr(label), list(D2R_DISPLAY[key])) for key, label in (
+                ('graphics_preset', 'Préréglage graphique'), ('resolution_scale', 'Échelle de résolution'),
+                ('anti_aliasing', 'Anticrénelage'), ('dynamic_resolution', 'Résolution dynamique'), ('vsync', 'VSync'),
+            )]
         if tab == 3:
             labels = ('Barre du bas', 'Potions de la ceinture', 'Touches d’action',
                       'Remonter la barre du bas', 'Panneaux manette', 'Libellés des menus',
@@ -338,6 +346,8 @@ def label_value(key, value):
     section, _, setting = key.partition('.')
     if section == D2R and setting in D2R_DISPLAY:
         return tr(D2R_DISPLAY[setting][value])
+    if section == D2R and setting in D2R_LANGUAGE_FIELDS:
+        return tr(D2R_LANGUAGES[value])
     if key == f'{D2R}.fine_zoom':
         return tr('Réglage du jeu') if not value else tr('{p0} cran(s) de molette', p0=value)
     if key == f'{D2R}.text_scale':
@@ -1029,7 +1039,7 @@ class App:
         if self.model.data and self.model.data.get("adapter") == "hollowknight-hkmp":return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == BO1:
             return tuple(range(len(BO1_TABS)))
-        if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,3)
+        if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
         if self.model.data and self.model.data.get('adapter') in ('nfsmw-lan', BO2):return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
@@ -2075,7 +2085,7 @@ class App:
                 elif self.model.data.get('adapter') == 'hollowknight-hkmp':
                     title=tr(('Session','Réseau','Coop')[i])
                 elif self.model.data.get('adapter') == D2R:
-                    title=tr(('Session','Réseau et son','Affichage','HUD')[i])
+                    title=tr(('Session','Réseau et langue','Affichage','HUD','Graphismes')[i])
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Réseau')[i])
                 elif self.model.data.get('adapter') == BO1:

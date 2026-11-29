@@ -24,7 +24,7 @@ for language, titles in (
                 'Restore original display'))):
     lang.set_language(language)
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
-    assert App.available_tabs(d2r_app) == (0, 1, 2, 3)
+    assert App.available_tabs(d2r_app) == (0, 1, 2, 4, 3)
     assert tuple(label for _, label, _ in fields(2, 'd2rloader')) == titles
     assert label_value('d2rloader.legacy_resolution', '640x480') == '640×480'
     assert label_value('d2rloader.fine_zoom', 4) == ('4 cran(s) de molette' if language == 'fr' else '4 mouse wheel step(s)')
@@ -164,6 +164,16 @@ for language, expected in (
             label_value('d2rloader.menuLayout', 'wide')) == expected
     assert label_value('d2rloader.hudBottomGap', 6) == '6 px'
     assert label_value('d2rloader.hudScale', 120) == '120 %'
+    graphics = {key.split('.')[1]: label for key, label, _ in fields(4, 'd2rloader')}
+    assert graphics == {
+        'fr': {'graphics_preset': 'Préréglage graphique', 'resolution_scale': 'Échelle de résolution',
+               'anti_aliasing': 'Anticrénelage', 'dynamic_resolution': 'Résolution dynamique', 'vsync': 'VSync'},
+        'en': {'graphics_preset': 'Graphics preset', 'resolution_scale': 'Resolution scale',
+               'anti_aliasing': 'Anti-aliasing', 'dynamic_resolution': 'Dynamic resolution', 'vsync': 'VSync'},
+    }[language]
+    assert label_value('d2rloader.resolution_scale', '75') == '75 %'
+    assert label_value('d2rloader.audio_locale', 'frFR') == ('Français' if language == 'fr' else 'French')
+    assert label_value('d2rloader.graphics_preset', 'very_high') == ('Très élevé' if language == 'fr' else 'Very high')
 lang.set_language('fr')
 
 for language, automatic, skin, default_skin in (

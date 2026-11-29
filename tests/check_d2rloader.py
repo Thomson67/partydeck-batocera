@@ -24,18 +24,30 @@ display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_fon
                     'fine_zoom': 0, 'automap': 'keep', 'text_scale': 0,
                     'hud_mode': 'auto', 'display_reset': '', 'music_j1_only': True, 'hudScale': 120, 'potionScale': 110,
                     'promptScale': 125, 'hudBottomGap': 6, 'panelScale': 108,
-                    'menuTextFit': 'adjusted', 'menuLayout': 'wide'}
+                    'menuTextFit': 'adjusted', 'menuLayout': 'wide', 'resolution_scale': 'keep', 'anti_aliasing': 'keep',
+                    'graphics_preset': 'keep', 'dynamic_resolution': 'keep', 'vsync': 'keep',
+                    'text_locale': 'keep', 'audio_locale': 'keep'}
 assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
 assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {'fine_zoom': 4}
+for key, value in (('resolution_scale', '0'), ('anti_aliasing', 'unknown'), ('vsync', True), ('audio_locale', 'unknown')):
+    try:
+        d2r.validate({key: value})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f'invalid {key} accepted')
 assert private_lan_enabled(profile, 2) and private_lan_enabled(profile, 4)
 assert not private_lan_enabled(profile, 1)
 assert not d2r.matches(Path('Diablo II.wine'))
-for lang, label, music in (('fr', 'Hébergement et jonction LAN automatiques', 'Musique uniquement pour J1'),
-                           ('en', 'Automatic LAN hosting and joining', 'Music on player 1 only')):
+for lang, label, music, text, voice in (
+        ('fr', 'Hébergement et jonction LAN automatiques', 'Musique uniquement pour J1', 'Langue des textes', 'Langue des voix'),
+        ('en', 'Automatic LAN hosting and joining', 'Music on player 1 only', 'Text language', 'Voice language')):
     set_language(lang)
     assert fields(1, d2r.ADAPTER) == [('d2rloader.automatic', label, [True, False]),
-                                     ('d2rloader.music_j1_only', music, [True, False])]
+                                     ('d2rloader.music_j1_only', music, [True, False]),
+                                     ('d2rloader.text_locale', text, list(d2r.LANGUAGES)),
+                                     ('d2rloader.audio_locale', voice, list(d2r.LANGUAGES))]
 for players, horizontal, size, mode in ((1, True, 100, 'stock'), (2, False, 100, 'stock'),
                                         (2, True, 125, 'custom'), (3, False, 125, 'custom'),
                                         (4, True, 125, 'custom')):
@@ -128,6 +140,32 @@ with TemporaryDirectory() as tmp:
                     display=d2r.restore_display_defaults(reset), lan=False)
         for target in originals:
             assert 'Game Resolution' not in json.loads(target.read_bytes())
+        fresh_mod = player_saves / 'mods' / 'New Mod' / 'Settings.json'
+        graphics = {'graphics_preset': 'low', 'resolution_scale': '75', 'anti_aliasing': 'smaa',
+                    'dynamic_resolution': 'on', 'vsync': 'off'}
+        for target in originals:
+            target.write_text(json.dumps({'Framerate Target': 60, 'Game Resolution': 1}))
+        d2r.prepare(prefix, prefix, player, plugin, False, rom, display=graphics, lan=False,
+                    wine_command='D2R.exe -mod "New Mod" -w')
+        for target in (*originals, fresh_mod):
+            settings = json.loads(target.read_bytes())
+            assert {key: settings[key] for key in (
+                'Graphic Presets', 'Resolution Scale', 'Anti Aliasing', 'Dynamic Resolution Scaling', 'VSync',
+                'Texture Quality', 'Shadow Quality', 'Ambient Occlusion Quality',
+            )} == {'Graphic Presets': 0, 'Resolution Scale': 75, 'Anti Aliasing': 2,
+                   'Dynamic Resolution Scaling': 1, 'VSync': 0,
+                   'Texture Quality': 2, 'Shadow Quality': 1, 'Ambient Occlusion Quality': 1}
+            if target != fresh_mod:
+                assert settings['Framerate Target'] == 60 and settings['Game Resolution'] == 1
+        d2r.prepare(prefix, prefix, player, plugin, False, rom,
+                    display={'graphics_preset': 'very_high', 'dynamic_resolution': 'off', 'vsync': 'on'}, lan=False)
+        updated = json.loads(native_settings.read_bytes())
+        assert updated['Graphic Presets'] == 3 and updated['Texture Quality'] == 4 and updated['Shadow Quality'] == 4
+        assert updated['Anti Aliasing'] == 2 and updated['VSync'] == 1 and updated['Dynamic Resolution Scaling'] == 0
+        assert updated['Resolution Scale'] == 75
+        d2r.prepare(prefix, prefix, player, plugin, False, rom,
+                    display=d2r.restore_display_defaults(d2r.validate(graphics)), lan=False)
+        assert json.loads(native_settings.read_bytes()) == {'Framerate Target': 60}
     for entry, original, game in (
         ('play_wine', rom.with_suffix('.wine'), prefix / 'drive_c' / 'game'),
         ('play_pc', pc, pc),
@@ -210,6 +248,17 @@ with TemporaryDirectory() as tmp:
         assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
                            wine_command='D2RLoader.exe -w') is None
         assert tomllib.loads(config.read_text()) == {'d2rloader': {'skip_title_screen': True}}
+        config.write_text('[d2rloader]\naudio_locale = "deDE" # existing audio\n[d2rloader.advanced]\ngame_port = 4050\n')
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False, wine_command=vanilla,
+                           display={'text_locale': 'frFR'}) == 'D2RLoader.exe -w'
+        locale_cfg = tomllib.loads(config.read_text())['d2rloader']
+        assert locale_cfg['text_locale'] == 'frFR' and locale_cfg['audio_locale'] == 'deDE'
+        assert locale_cfg['advanced']['game_port'] == 4050
+        assert '# existing audio' in config.read_text()
+        assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False, wine_command='D2RLoader.exe',
+                           display={'text_locale': 'default', 'audio_locale': 'enUS'}) is None
+        locale_cfg = tomllib.loads(config.read_text())['d2rloader']
+        assert locale_cfg['text_locale'] == '' and locale_cfg['audio_locale'] == 'enUS'
         config.unlink()
         parked.rename(package)
         for _ in range(2):
