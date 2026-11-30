@@ -1,9 +1,15 @@
 """Need for Speed confirmation: no global focus, one Enter per chord, lifecycle."""
 import sys,tempfile,os
+import re
 from pathlib import Path
 from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_controls as c
+u2_title = c.WINDOW_TITLES['nfsu2'].replace('[[:space:]]', r'\s')
+for title in ('Need for Speed Underground 2', 'NFSU2 Co-op - Player 1', 'NFSU2 Co-op - Player 2'):
+    assert re.fullmatch(u2_title, title)
+for title in ('Undercoop - Mod Manager', 'NFSU2 Co-op - Player 3', 'Need for Speed Underground 20'):
+    assert not re.fullmatch(u2_title, title)
 # Both shoulder buttons, not a single shoulder or unrelated button.
 for buttons,expected in (([],False),([310],False),([311],False),([310,311],True),([304,305],False)):
  def ioctl(fd,request,data,mutate):

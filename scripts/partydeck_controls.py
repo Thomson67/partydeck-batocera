@@ -14,7 +14,8 @@ KEY_BYTES=96
 EVIOCGKEY=0x80000000 | (KEY_BYTES<<16) | (ord('E')<<8) | 0x18
 WINDOW_TITLES = {
     'nfsmw': '^Need for Speed.*Most Wanted.*$',
-    'nfsu2': '^(Need for Speed|NFS).*Underground[[:space:]]*2([^0-9].*)?$',
+    'nfsu2': ('^((Need for Speed|NFS).*Underground[[:space:]]*2([^0-9].*)?'
+             '|NFSU2 Co-op - Player [12])$'),
 }
 NFSU2_WINDOW_CLASS = r'^speed2(\.exe)?$'
 UNDERCOOP_TITLE = '^Undercoop - Mod Manager$'
