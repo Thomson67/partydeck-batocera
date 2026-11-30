@@ -1,5 +1,6 @@
 """Broaden Underground 2's game searches within a PartyDeck session."""
 import asyncio
+from contextlib import AsyncExitStack
 import re
 import select
 import socket
@@ -117,7 +118,7 @@ async def relay(client, downstream, destination, mark, on_rewrite=None):
                     writer.close()
 
 
-async def serve(address, host):
+async def serve(address, *hosts):
     # Check the ability to mark upstream connections before announcing ready.
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_MARK', 36), UPSTREAM_MARK)
@@ -126,50 +127,62 @@ async def serve(address, host):
     def on_rewrite():
         nonlocal logged
         if not logged:
-            print(tr('Underground 2 {p0} : demande de liste élargie transmise à J1.', p0=address),
+            print(tr('Underground 2 {p0} : demande de liste élargie transmise au serveur.', p0=address),
                   file=sys.stderr, flush=True)
             logged = True
 
-    server = await asyncio.start_server(
-        lambda client, writer: relay(client, writer, (host, PORT), UPSTREAM_MARK, on_rewrite), address, 0)
-    async with server:
-        print(server.sockets[0].getsockname()[1], flush=True)
-        await server.serve_forever()
+    async with AsyncExitStack() as stack:
+        servers = []
+        for host in hosts:
+            server = await asyncio.start_server(
+                lambda client, writer, host=host: relay(client, writer, (host, PORT), UPSTREAM_MARK, on_rewrite),
+                address, 0)
+            servers.append(await stack.enter_async_context(server))
+        print(*(server.sockets[0].getsockname()[1] for server in servers), flush=True)
+        await asyncio.gather(*(server.serve_forever() for server in servers))
 
 
 class LobbySearchRelay:
-    """Own the listener and the TCP redirection in each guest namespace."""
+    """Own the listeners and TCP redirections in each player namespace."""
 
     def __init__(self, network):
         self.network = network
-        self.guests = {}
+        self.players = {}
 
     def start(self):
-        for index in range(1, self.network.count):
+        # A player can join any private peer or use the server in their own
+        # namespace. A separate local listener keeps each original destination.
+        addresses = [self.network.address(index) for index in range(self.network.count)]
+        hosts = [*addresses, '127.0.0.1']
+        for index, address in enumerate(addresses):
             process = None
             try:
-                host, guest = self.network.address(0), self.network.address(index)
-                command = [sys.executable, __file__, guest, host]
+                command = [sys.executable, __file__, address, *hosts]
                 process = subprocess.Popen(self.network.child_prefix(index) + command,
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                            text=True)
                 if not select.select([process.stdout], [], [], 3)[0]:
                     raise RuntimeError('relay startup timed out')
-                port = int(process.stdout.readline())
-                if not 1 <= port <= 65535:
-                    raise ValueError('invalid relay port')
-                rule = ['OUTPUT', '-p', 'tcp', '-d', host, '--dport', str(PORT),
-                        '-m', 'mark', '!', '--mark', hex(UPSTREAM_MARK),
-                        '-j', 'DNAT', '--to-destination', f'{guest}:{port}']
-                self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', '-I', *rule])
-                self.guests[index] = process, rule
+                ports = [int(port) for port in process.stdout.readline().split()]
+                if len(ports) != len(hosts) or len(set(ports)) != len(ports) or not all(1 <= port <= 65535 for port in ports):
+                    raise ValueError('invalid relay ports')
+                rules = []
+                self.players[index] = process, rules
+                for host, port in zip(hosts, ports):
+                    rule = ['OUTPUT', '-p', 'tcp', '-d', host, '--dport', str(PORT),
+                            '-m', 'mark', '!', '--mark', hex(UPSTREAM_MARK),
+                            '-j', 'DNAT', '--to-destination', f'{address}:{port}']
+                    self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', '-I', *rule])
+                    rules.append(rule)
             except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-                if process is not None:
+                if index in self.players:
+                    self.remove(index)
+                elif process is not None:
                     self.stop_process(process)
                 print(tr('Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).',
                          p0=index + 1, p1=error), flush=True)
             else:
-                print(tr('Underground 2 J{p0} : recherche sur tous les types activée pour J1.',
+                print(tr('Underground 2 J{p0} : recherche sur tous les types activée.',
                          p0=index + 1), flush=True)
 
     @staticmethod
@@ -185,22 +198,24 @@ class LobbySearchRelay:
                 process.wait()
 
     def remove(self, index):
-        process, rule = self.guests.pop(index)
+        process, rules = self.players.pop(index)
         try:
-            self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', '-D', *rule])
-        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-            print(tr('Underground 2 J{p0} : retrait de la recherche élargie impossible ({p1}).',
-                     p0=index + 1, p1=error), flush=True)
+            for rule in reversed(rules):
+                try:
+                    self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', '-D', *rule])
+                except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                    print(tr('Underground 2 J{p0} : retrait de la recherche élargie impossible ({p1}).',
+                             p0=index + 1, p1=error), flush=True)
         finally:
             self.stop_process(process)
 
     def poll(self):
-        for index, (process, _) in list(self.guests.items()):
+        for index, (process, _) in list(self.players.items()):
             if process.poll() is not None:
                 self.remove(index)
 
     def close(self):
-        for index in list(self.guests):
+        for index in list(self.players):
             self.remove(index)
 
 

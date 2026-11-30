@@ -26,7 +26,7 @@ from urllib.parse import unquote_to_bytes
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
-from partydeck_nfsu2 import ADAPTER as NFSU2, UNDERCOOP_PEER
+from partydeck_nfsu2 import ADAPTER as NFSU2, LOBBY_PEERS as NFSU2_LOBBY_PEERS, UNDERCOOP_PEER, undercoop_enabled
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -747,7 +747,7 @@ def _run_wine(original, target, player, saves=None):
             if profile.get('adapter') == NFSU2:
                 naming_game='nfsu2'
                 confirm=profile[naming_game]['controller_enter']
-                autoplay=profile[naming_game]['campaign_coop'] and profile[naming_game]['undercoop_autoplay']
+                autoplay=undercoop_enabled(profile[naming_game]) and profile[naming_game]['undercoop_autoplay']
             elif profile.get('adapter') == 'nfsmw-lan':
                 confirm=profile[naming_game]['controller_enter']
     try:
@@ -1004,10 +1004,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
         if adapter == NFSU2:
-            if profile['nfsu2']['campaign_coop']:
+            if undercoop_enabled(profile['nfsu2']):
                 sandbox.extend(['--setenv', UNDERCOOP_PEER, network.address(1 - network_index)])
             else:
-                sandbox.extend(['--setenv', 'PARTYDECK_NFSU2_LOBBY_HOST', network.address(0)])
+                peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
+                sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
     outer_display = os.environ.get("DISPLAY", "")
     wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                     sys.executable, helper, "_sandbox", outer_display,
@@ -1022,7 +1023,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
-    environment.pop('PARTYDECK_NFSU2_LOBBY_HOST',None)
+    environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(UNDERCOOP_PEER, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
@@ -1349,7 +1350,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             profile=read_profile(base, original)
             keyboard_player = profile.get("keyboard_player", True)
             if profile.get('gpu','auto')!='auto':gpu=profile['gpu']
-    undercoop = (profile or {}).get('adapter') == NFSU2 and profile['nfsu2']['campaign_coop']
+    undercoop = (profile or {}).get('adapter') == NFSU2 and undercoop_enabled(profile['nfsu2'])
     if undercoop:
         count = '2'
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':

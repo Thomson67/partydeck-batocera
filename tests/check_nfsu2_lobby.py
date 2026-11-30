@@ -68,26 +68,39 @@ async def tcp_test():
 
 
 asyncio.run(tcp_test())
-network = MagicMock(count=3)
+network = MagicMock(count=4)
 network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
 network.child_prefix.side_effect = lambda index: ['namespace', str(index)]
-good, bad = MagicMock(), MagicMock()
-good.stdout.readline.return_value = '43210\n'
-bad.stdout.readline.return_value = '43211\n'
-good.poll.return_value = bad.poll.return_value = None
-network.command.side_effect = [None, subprocess.CalledProcessError(1, 'iptables'), None]
+processes = [MagicMock() for _ in range(network.count)]
+for process in processes:
+    process.stdout.readline.return_value = '43210 43211 43212 43213 43214\n'
+    process.poll.return_value = None
+
+def iptables(index, args):
+    if index == 1 and args[5] == '-I' and args[10] == '192.168.247.12':
+        raise subprocess.CalledProcessError(1, 'iptables')
+
+network.command.side_effect = iptables
 controller = lobby.LobbySearchRelay(network)
-with patch.object(lobby.subprocess, 'Popen', side_effect=[good, bad]) as spawn, \
+with patch.object(lobby.subprocess, 'Popen', side_effect=processes) as spawn, \
         patch.object(lobby.select, 'select', return_value=([True], [], [])):
     controller.start()
-assert [call.args[0][:2] for call in spawn.call_args_list] == [['namespace', '1'], ['namespace', '2']]
-rule = network.command.call_args_list[0].args[1]
-assert rule[5:] == ['-I', 'OUTPUT', '-p', 'tcp', '-d', '192.168.247.11', '--dport', '9900',
-                    '-m', 'mark', '!', '--mark', hex(lobby.UPSTREAM_MARK),
-                    '-j', 'DNAT', '--to-destination', '192.168.247.12:43210']
-assert list(controller.guests) == [1] and bad.terminate.called
-good.poll.return_value = 1
+hosts = [network.address(index) for index in range(network.count)] + ['127.0.0.1']
+assert [call.args[0][:2] for call in spawn.call_args_list] == [['namespace', str(i)] for i in range(4)]
+assert all(call.args[0][-5:] == hosts for call in spawn.call_args_list)
+assert list(controller.players) == [0, 2, 3] and processes[1].terminate.called
+for index, (_, rules) in controller.players.items():
+    assert [rule[4] for rule in rules] == hosts
+    assert [rule[-1] for rule in rules] == [f'{network.address(index)}:{43210+i}' for i in range(5)]
+    assert all(rule[7:12] == ['-m', 'mark', '!', '--mark', hex(lobby.UPSTREAM_MARK)] for rule in rules)
+rollback = [args for index, args in (call.args for call in network.command.call_args_list) if index == 1]
+assert [args[5] for args in rollback] == ['-I', '-I', '-D']
+assert rollback[-1][6:] == rollback[0][6:]
+_, rules = controller.players[0]
+processes[0].poll.return_value = 1
 controller.poll()
-assert not controller.guests
-assert network.command.call_args.args == (1, rule[:5] + ['-D'] + rule[6:])
-print('Underground 2: search masks, TCP relay, guest-only routing and cleanup verified.')
+assert list(controller.players) == [2, 3]
+assert network.command.call_args.args == (0, ['iptables', '-w', '2', '-t', 'nat', '-D', *rules[0]])
+controller.close()
+assert not controller.players
+print('Underground 2: search masks, TCP relay in all player namespaces, rollback and cleanup verified.')

@@ -285,28 +285,27 @@ for language, name, label, chord, unlock, music in (
     assert fields(1, 'nfsu2-lan') == [('nfsu2.private_lan', label, [True, False]),
                                       ('nfsu2.controller_enter', chord, [True, False]),
                                       ('nfsu2.all_race_types',
-                                       'Afficher tous les types de courses de J1 (test)' if language == 'fr'
-                                       else 'Show all race types hosted by P1 (test)', [False, True]),
+                                       'Afficher tous les types de courses' if language == 'fr'
+                                       else 'Show all race types', [False, True]),
                                       ('nfsu2.lobby_refresh',
-                                       'Rafraîchir automatiquement la liste des salons de J1' if language == 'fr'
-                                       else 'Automatically refresh P1’s race lobby list', [False, True]),
+                                       'Rafraîchir automatiquement la liste des salons' if language == 'fr'
+                                       else 'Automatically refresh the race lobby list', [False, True]),
                                       ('nfsu2.auto_join_server',
-                                       'J2 · rejoindre automatiquement le serveur de J1' if language == 'fr'
-                                       else 'P2 · automatically join P1’s LAN server', [False, True]),
+                                       'Rejoindre automatiquement le serveur LAN' if language == 'fr'
+                                       else 'Automatically join the LAN server', [False, True]),
                                       ('nfsu2.auto_join_race',
-                                       'J2 · rejoindre le salon de J1 après le choix de la voiture' if language == 'fr'
-                                       else 'P2 · join P1’s race lobby after choosing a car', [False, True])]
-    campaign = ('Campagne coop · Undercoop (2 joueurs)' if language == 'fr'
-                else 'Co-op career · Undercoop (2 players)')
-    assert fields(2, 'nfsu2-lan') == [('nfsu2.campaign_coop', campaign, [False, True]),
-                                      ('nfsu2.undercoop_autoplay',
-                                       'Undercoop · Cliquer automatiquement sur Jouer' if language == 'fr'
-                                       else 'Undercoop · Click Play automatically', [False, True]),
-                                      ('nfsu2.undercoop_mute_j2',
-                                       'Undercoop · Couper tout le son de J2' if language == 'fr'
-                                       else 'Undercoop · Mute all P2 audio', [True, False]),
-                                      ('nfsu2.unlock_content', unlock, [True, False]),
-                                      ('nfsu2.music_j1_only', music, [True, False])]
+                                       'Rejoindre le salon avec la voiture choisie' if language == 'fr'
+                                       else 'Join the race lobby with the selected car', [False, True])]
+    nfsu2_options = [('nfsu2.unlock_content', unlock, [True, False]),
+                     ('nfsu2.music_j1_only', music, [True, False])]
+    assert fields(2, 'nfsu2-lan') == nfsu2_options
+    stale_profile = {'adapter': 'nfsu2-lan', 'nfsu2': {'campaign_coop': True}}
+    app = SimpleNamespace(model=SimpleNamespace(data=stale_profile, celeste_skins=(), story_skins=()), tab=0)
+    assert App.current_fields(app) == fields(0, 'nfsu2-lan')
+    app.tab = 1
+    assert App.current_fields(app) == fields(1, 'nfsu2-lan')
+    app.tab = 2
+    assert App.current_fields(app) == nfsu2_options
 
 for language,title,choice in (('fr','GPU de rendu','Configuration système'),('en','Rendering GPU','System configuration')):
     lang.set_language(language)

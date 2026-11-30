@@ -564,20 +564,20 @@ EN = {
         'Undercoop {p0}: Wine file notification compatibility applied.',
     'Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.':
         'Undercoop {p0}: port {p1}, teammate {p2}:{p3}.',
-    'Underground 2 {p0} : demande de liste élargie transmise à J1.':
-        'Underground 2 {p0}: expanded race search sent to P1.',
-    'Afficher tous les types de courses de J1 (test)': 'Show all race types hosted by P1 (test)',
-    'Rafraîchir automatiquement la liste des salons de J1': 'Automatically refresh P1’s race lobby list',
-    'J2 · rejoindre automatiquement le serveur de J1': 'P2 · automatically join P1’s LAN server',
-    'J2 · rejoindre le salon de J1 après le choix de la voiture': 'P2 · join P1’s race lobby after choosing a car',
+    'Underground 2 {p0} : demande de liste élargie transmise au serveur.':
+        'Underground 2 {p0}: expanded race search sent to the server.',
+    'Afficher tous les types de courses': 'Show all race types',
+    'Rafraîchir automatiquement la liste des salons': 'Automatically refresh the race lobby list',
+    'Rejoindre automatiquement le serveur LAN': 'Automatically join the LAN server',
+    'Rejoindre le salon avec la voiture choisie': 'Join the race lobby with the selected car',
     'Chargeur ASI ou dossier scripts introuvable.': 'ASI loader or scripts folder not found.',
     'Un module PartyDeck de salons est déjà présent dans scripts.': 'A PartyDeck lobby plugin already exists in scripts.',
     'Underground 2 {p0} : assistance LAN indisponible ({p1}).':
         'Underground 2 {p0}: LAN assistance unavailable ({p1}).',
     'Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).':
         'Underground 2 P{p0}: all race types search unavailable ({p1}).',
-    'Underground 2 J{p0} : recherche sur tous les types activée pour J1.':
-        'Underground 2 P{p0}: all race types search enabled for P1.',
+    'Underground 2 J{p0} : recherche sur tous les types activée.':
+        'Underground 2 P{p0}: search across all race types enabled.',
     'Underground 2 J{p0} : retrait de la recherche élargie impossible ({p1}).':
         'Underground 2 P{p0}: could not remove expanded race search ({p1}).',
     'Débloquer tous les contenus': 'Unlock all content',

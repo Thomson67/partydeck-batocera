@@ -249,33 +249,16 @@ et un port commun. Dans le menu **LAN** du jeu, un joueur crée le serveur.
 Les autres rejoignent ce serveur, puis l’un des joueurs crée le salon de course.
 Sur Batocera, PartyDeck utilise `iptables` dans le LAN privé pour corriger
 l’adresse de course des invités quand l’hôte du serveur crée aussi le salon.
-Avec le LAN privé actif, l’option **Afficher tous les types de courses de J1
-(test)** dans l’onglet **Réseau** élargit la liste des invités connectés au
-serveur de J1. Les courses privées ou déjà lancées restent hors de la liste.
-Dans le même onglet, **Rafraîchir automatiquement la liste des salons de J1**
-actualise la liste toutes les trois secondes pendant que les invités la
-consultent sur le serveur LAN de J1. L’option utilise le chargeur ASI du jeu
-et l’exécutable PC 1.2 compatible.
-**J2 · rejoindre automatiquement le serveur de J1** sélectionne le serveur
-de J1 dès qu’il apparaît dans le menu LAN de J2 et valide le nom `J2`.
-**J2 · rejoindre le salon de J1 après le choix de la voiture** rejoint le
-salon avec la voiture active quand J2 ouvre la liste des salons. J2 peut
-choisir une voiture avant d’ouvrir la liste ou utiliser celle déjà sélectionnée.
-J1 utilise le nom LAN `J1` (saisi par **LB + RB / L1 + R1**).
-
-Pour jouer la campagne à deux, installez `NFSU2Coop.asi` et `NFSU2Coop.ini`
-dans `scripts` et Ultimate ASI Loader x86 (`dinput8.dll`) à côté de
-`SPEED2.EXE` dans le jeu, y compris dans une archive `.wsquashfs`.
-Activez **Campagne coop · Undercoop (2 joueurs)** dans **Options**, puis
-lancez le jeu. PartyDeck prépare deux instances, leurs rôles et leur connexion
-sur son LAN privé. Dans le menu **CO-OP** du jeu, J1 crée le
-salon, J2 le rejoint et J1 démarre ou reprend la carrière.
-**Undercoop · Cliquer automatiquement sur Jouer** valide une fois le bouton
-de chaque lanceur après sa vérification de démarrage. Les confirmations du
-mod se traitent dans le lanceur. **LB + RB / L1 + R1** reste disponible dans
-le jeu. En campagne, **Undercoop · Couper tout le son de J2** est activé par
-défaut et s’applique aussi aux menus. La coupure de la musique seule concerne
-les courses LAN.
+En LAN privé, les réglages de l’onglet **Réseau** s’appliquent à tous les joueurs.
+**Afficher tous les types de courses** élargit la liste aux courses publiques
+qui n’ont pas encore commencé. **Rafraîchir automatiquement la liste des salons**
+actualise la liste toutes les trois secondes pendant sa consultation.
+**Rejoindre automatiquement le serveur LAN** se déclenche quand un seul serveur
+de la session apparaît et saisit le nom du joueur (`J1` à `J4`).
+**Rejoindre le salon avec la voiture choisie** utilise la voiture active quand
+un seul salon est visible. Avec plusieurs serveurs ou salons, le joueur choisit.
+Ces automatismes utilisent le chargeur ASI et l’exécutable PC 1.2 compatible.
+**LB + RB / L1 + R1** saisit le nom du joueur et le valide.
 
 ## Dossiers et migration
 
@@ -392,30 +375,15 @@ address to each instance and uses a common port. In the game's **LAN** menu,
 one player creates the server and the others join it. Any player can then
 create the race lobby. On Batocera, PartyDeck uses `iptables` inside the
 private LAN to correct the guest race endpoint when the server host also
-creates the lobby. With private LAN enabled, **Show all race types hosted by P1
-(test)** in the **Network** tab broadens guests' searches on P1's server.
-Private and in-progress races stay hidden.
-In the same tab, **Automatically refresh P1’s race lobby list** updates the
-list every three seconds while guests browse it on P1’s LAN server. The
-option uses the game's ASI loader and compatible 1.2 PC executable.
-**P2 · automatically join P1’s LAN server** joins when P1’s server appears in
-P2’s LAN menu and enters the name `J2`. **P2 · join P1’s race lobby after
-choosing a car** joins with the active car when P2 opens the race list. P2
-can select a car before opening the list or use the existing selection.
-P1 uses the LAN name `J1` (entered by **LB + RB / L1 + R1**).
-
-For two-player career co-op, install `NFSU2Coop.asi` and `NFSU2Coop.ini`
-in `scripts` and Ultimate ASI Loader x86 (`dinput8.dll`) beside `SPEED2.EXE`
-in the game directory, including in a `.wsquashfs` archive. Enable
-**Co-op career · Undercoop (2 players)** in **Options** and launch the game.
-PartyDeck prepares two instances and sets their roles and connection on
-its private LAN. In the game's **CO-OP** menu, P1 hosts the lobby, P2 joins,
-and P1 starts or resumes the career.
-**Undercoop · Click Play automatically** presses each launcher's Play button
-once after its startup check. Handle any mod confirmations in the launcher.
-**LB + RB / L1 + R1** remains available in the game. **Undercoop · Mute all
-P2 audio** is on by default in the campaign and includes menu audio. Music-only
-muting applies to LAN races.
+creates the lobby. With private LAN enabled, the **Network** settings apply
+to all players. **Show all race types** lists public races that haven't started.
+**Automatically refresh the race lobby list** updates it every three seconds
+while a player browses it. **Automatically join the LAN server** enters the
+player's name (`J1` to `J4`) when a single server from the session appears.
+**Join the race lobby with the selected car** uses the active car when only one
+lobby is visible. Players choose manually when several servers or lobbies are
+listed. These automatic actions use the game's ASI loader and compatible 1.2 PC
+executable. **LB + RB / L1 + R1** enters and confirms the player's name.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility

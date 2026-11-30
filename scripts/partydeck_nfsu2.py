@@ -21,6 +21,9 @@ LABEL = 'Underground 2 · LAN privé'
 PORT = 9900
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
+LOBBY_PEERS = 'PARTYDECK_NFSU2_LOBBY_PEERS'
+# Keep the campaign integration dormant until it can be tested again.
+UNDERCOOP_AVAILABLE = False
 UNDERCOOP_PEER = 'PARTYDECK_NFSU2_COOP_PEER'
 UNDERCOOP_INI = 'NFSU2Coop.ini'
 UNDERCOOP_61330_SHA256 = '7f74e058c500bd341418eea3c38c6b8d652919854ef5fb433841cd0864660c4b'
@@ -49,23 +52,25 @@ def validate(settings):
     return options
 
 
+def undercoop_enabled(settings):
+    return UNDERCOOP_AVAILABLE and settings.get('campaign_coop', False)
+
+
 def lobby_flags(settings, player):
-    """Match the flags understood by the guest's ASI module."""
-    if player == 'j1':
+    """Match the flags understood by the LAN menu ASI module."""
+    if player not in ('j1', 'j2', 'j3', 'j4'):
         return 0
-    flags = int(settings['lobby_refresh'])
-    if player == 'j2':
-        flags |= int(settings['auto_join_server']) << 1
-        flags |= int(settings['auto_join_race']) << 2
-    return flags
+    return (int(settings['lobby_refresh']) | int(settings['auto_join_server']) << 1
+            | int(settings['auto_join_race']) << 2)
 
 
 def extra_options(settings, player):
     changes = {}
-    if settings['unlock_content'] or settings.get('campaign_coop'):
+    campaign = undercoop_enabled(settings)
+    if settings['unlock_content'] or campaign:
         changes['Gameplay'] = {'UnlockAllThings': int(settings['unlock_content'])}
     # Undercoop checks that both players use identical mod files.
-    if not settings.get('campaign_coop') and settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
+    if not campaign and settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
         changes['Misc'] = {'EnableMusic': 0}
     return changes
 
@@ -160,7 +165,8 @@ class RaceRouting:
                          p0=f'J{index + 1}', p1=error), flush=True)
 
 
-def configure_lobby(directory, allowed, flags, host):
+def configure_lobby(directory, allowed, flags, player, peers):
+    settings = [str(flags), player.upper(), *(str(IPv4Address(peer)) for peer in peers)]
     scripts = safe_path(child(directory, 'scripts'), allowed)
     plugin = Path(__file__).resolve().parent / 'plugins' / LOBBY_PLUGIN
     config = Path(LOBBY_PLUGIN).with_suffix('.cfg').name
@@ -184,7 +190,7 @@ def configure_lobby(directory, allowed, flags, host):
             dest.touch()
             subprocess.run(['mount', '--bind', str(source), str(dest)], check=True)
     write_bytes(view / LOBBY_PLUGIN, binary)
-    write_bytes(view / config, f'{flags}\n{host}\n'.encode('ascii'))
+    write_bytes(view / config, ('\n'.join(settings) + '\n').encode('ascii'))
     subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
 
 
@@ -253,7 +259,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         raise ValueError(tr('Underground 2 : speed2.exe absent du dossier du jeu.'))
 
     changes = payload.get('extra_options')
-    if payload.get('undercoop_peer'):
+    if UNDERCOOP_AVAILABLE and payload.get('undercoop_peer'):
         configure_undercoop(directory, player, payload['undercoop_peer'], changes)
         return
     if changes:
@@ -284,9 +290,9 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     print(tr('Underground 2 {p0} : IP privée {p1}, serveur LAN en détection automatique sur le port {p2}.',
              p0=player.name.upper(), p1=payload['host'], p2=PORT), flush=True)
 
-    if payload.get('lobby_flags') and payload.get('lobby_host'):
+    if payload.get('lobby_flags') and payload.get('lobby_peers'):
         try:
-            configure_lobby(directory, allowed, payload['lobby_flags'], payload['lobby_host'])
+            configure_lobby(directory, allowed, payload['lobby_flags'], player.name, payload['lobby_peers'])
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(tr('Underground 2 {p0} : assistance LAN indisponible ({p1}).',
                      p0=player.name.upper(), p1=error), flush=True)

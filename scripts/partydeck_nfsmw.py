@@ -108,8 +108,9 @@ def install_hook(base,rom,player):
     if adapter == nfsu2.ADAPTER:
         settings=profile[nfsu2.PROFILE]
         changes=nfsu2.extra_options(settings, player.name)
-        peer=os.environ.get(nfsu2.UNDERCOOP_PEER) if settings['campaign_coop'] else None
-        if settings['campaign_coop'] and (not private_ip or not peer):
+        campaign=nfsu2.undercoop_enabled(settings)
+        peer=os.environ.get(nfsu2.UNDERCOOP_PEER) if campaign else None
+        if campaign and (not private_ip or not peer):
             raise ValueError(tr('Undercoop exige le réseau privé de PartyDeck.'))
         if peer:
             dll_overrides.append('dinput8=n,b')
@@ -120,8 +121,8 @@ def install_hook(base,rom,player):
         if not private_ip and not changes:return
         game=nfsu2.PROFILE
         lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip and not peer else 0
-        lobby_host=os.environ.get('PARTYDECK_NFSU2_LOBBY_HOST') if lobby_flags else None
-        config=dict(host=private_ip, extra_options=changes, lobby_host=lobby_host,
+        lobby_peers=os.environ.get(nfsu2.LOBBY_PEERS) if lobby_flags else None
+        config=dict(host=private_ip, extra_options=changes, lobby_peers=lobby_peers.split(',') if lobby_peers else [],
                     lobby_flags=lobby_flags, undercoop_peer=peer)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'

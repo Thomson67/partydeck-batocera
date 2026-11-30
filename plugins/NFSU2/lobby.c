@@ -41,6 +41,7 @@
 #define ACCEPT_NAME     0x0054c7f0u
 
 enum { REFRESH_LIST = 1, JOIN_SERVER = 2, JOIN_RACE = 4 };
+enum { MAX_PEERS = 3 };
 
 #define U32(address) (*(volatile uint32_t *)(uintptr_t)(address))
 #define U16(address) (*(volatile uint16_t *)(uintptr_t)(address))
@@ -48,8 +49,13 @@ enum { REFRESH_LIST = 1, JOIN_SERVER = 2, JOIN_RACE = 4 };
 
 static int initialized;
 static unsigned flags;
-static char host_address[16];
-static uint32_t host_ip;
+static char player_name[3];
+static struct {
+    char address[16];
+    uint32_t ip;
+} peers[MAX_PEERS];
+static unsigned peer_count;
+static const char *selected_address;
 static DWORD last_tick, refreshed_at, name_requested_at;
 static BOOL selected_server, waiting_for_name;
 static uint32_t visited_room = UINT32_MAX, requested_room = UINT32_MAX;
@@ -85,18 +91,25 @@ static uint32_t find_screen(uint32_t vtable)
     return 0;
 }
 
-static BOOL server_is_listed(uint32_t screen)
+static const char *listed_server(uint32_t screen)
 {
     if (pointer_at(screen + 0x904)) /* Discovery still in progress. */
-        return FALSE;
+        return NULL;
+    const char *address = NULL;
     uint32_t head = screen + 0x908;
     uint32_t node = pointer_at(head);
     for (unsigned index = 0; node && node != head && index < 128; index++) {
-        if (pointer_at(node + 0x18) == host_ip)
-            return TRUE;
+        uint32_t ip = pointer_at(node + 0x18);
+        for (unsigned peer = 0; peer < peer_count; peer++) {
+            if (peers[peer].ip != ip)
+                continue;
+            if (address && address != peers[peer].address)
+                return NULL; /* Let the player pick between several servers. */
+            address = peers[peer].address;
+        }
         node = pointer_at(node);
     }
-    return FALSE;
+    return node && node != head ? NULL : address;
 }
 
 static void join_server(DWORD now)
@@ -105,11 +118,11 @@ static void join_server(DWORD now)
         if (now - name_requested_at > 12000) {
             waiting_for_name = FALSE;
         } else if (!U32(DIALOG) && U8(NAME_ACTIVE) == 1 && find_screen(NAME_VTABLE) &&
-                   !lstrcmpA((const char *)LAN_ADDRESS, host_address)) {
+                   !lstrcmpA((const char *)LAN_ADDRESS, selected_address)) {
             uint32_t record = U32(NAME_RECORD);
             if (!pointer_at(record))
                 return;
-            lstrcpyA((char *)NAME_BUFFER, "J2");
+            lstrcpyA((char *)NAME_BUFFER, player_name);
             U32(NAME_LENGTH) = 2;
             waiting_for_name = FALSE;
             ((void (__thiscall *)(uint32_t))ACCEPT_NAME)(record);
@@ -123,14 +136,14 @@ static void join_server(DWORD now)
     uint32_t screen = find_screen(SERVER_VTABLE);
     if (!screen) {
         selected_server = FALSE;
-    } else if (!selected_server && !U32(DIALOG) && server_is_listed(screen)) {
+    } else if (!selected_server && !U32(DIALOG) && (selected_address = listed_server(screen))) {
         selected_server = waiting_for_name = TRUE;
         name_requested_at = now;
         U8(LAN_HOST) = 0;
         U16(LAN_PORT) = 9900;
-        lstrcpyA((char *)LAN_ADDRESS, host_address);
+        lstrcpyA((char *)LAN_ADDRESS, selected_address);
         ((void (__cdecl *)(uint32_t, uint32_t, uint32_t))SWITCH_PACKAGE)(SERVER_PACKAGE, NAME_PACKAGE, 0);
-        report("PartyDeck NFSU2: selecting J1's LAN server.\n");
+        report("PartyDeck NFSU2: selecting the LAN server.\n");
     }
 }
 
@@ -162,14 +175,13 @@ static BOOL join_race(uint32_t screen)
         !(entries = pointer_at(list + 0x40)))
         return FALSE;
 
-    /* Use only a single visible room with J1 as its owner. */
+    /* Join a single visible room. Leave the choice to the player when there
+     * are several rooms on the same server. */
     uint32_t room = UINT32_MAX;
     for (uint32_t index = 0; index < count; index++) {
         uint32_t entry = pointer_at(entries + 4 * index);
         uint32_t record = entry ? pointer_at(entry) : 0;
-        char owner[3];
-        if (!record || !read_game(record + 0x38, owner, sizeof(owner)) || owner[2] ||
-            (owner[0] != 'J' && owner[0] != 'j') || owner[1] != '1')
+        if (!record)
             continue;
         if (room != UINT32_MAX || !read_game(record, &room, sizeof(room)) || room == UINT32_MAX ||
             !read_game(record + 4, requested_name, sizeof(requested_name)) || !requested_name[0])
@@ -192,14 +204,24 @@ static BOOL join_race(uint32_t screen)
     }
     requested_room = room;
     ((void (__thiscall *)(uint32_t, uint32_t))SET_LAN_STATE)(LAN_SETTINGS, 0x12);
-    report("PartyDeck NFSU2: joining J1's race with the selected car.\n");
+    report("PartyDeck NFSU2: joining the race with the selected car.\n");
     return TRUE;
+}
+
+static BOOL session_server(void)
+{
+    if (U8(LAN_HOST))
+        return TRUE;
+    for (unsigned peer = 0; peer < peer_count; peer++) {
+        if (!lstrcmpA((const char *)LAN_ADDRESS, peers[peer].address))
+            return TRUE;
+    }
+    return FALSE;
 }
 
 static void browse(DWORD now)
 {
-    if (U8(LAN_HOST) || U16(LAN_PORT) != 9900 ||
-        lstrcmpA((const char *)LAN_ADDRESS, host_address) || U32(LAN_STATE) == 2) {
+    if (U16(LAN_PORT) != 9900 || U32(LAN_STATE) == 2 || !session_server()) {
         visited_room = requested_room = UINT32_MAX;
         return;
     }
@@ -289,6 +311,22 @@ static BOOL compatible(void)
            U8(EMPTY_FUNCTION) == 0xc3;
 }
 
+static uint32_t parse_address(const char *read)
+{
+    uint32_t ip = 0;
+    for (unsigned part = 0; part < 4; part++) {
+        unsigned value = 0, digits = 0;
+        while (*read >= '0' && *read <= '9' && digits < 3) {
+            value = value * 10 + (*read++ - '0');
+            digits++;
+        }
+        if (!digits || value > 255 || *read++ != (part == 3 ? '\0' : '.'))
+            return 0;
+        ip = (ip << 8) | value;
+    }
+    return ip;
+}
+
 static BOOL load_settings(HMODULE self)
 {
     char path[MAX_PATH];
@@ -299,28 +337,32 @@ static BOOL load_settings(HMODULE self)
     HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE)
         return FALSE;
-    char line[19]; /* mode, newline, up to 15 IPv4 characters, newline */
+    char line[2 + 3 + MAX_PEERS * 16 + 1]; /* flags, player name, peer addresses */
     DWORD size = 0;
     BOOL ok = ReadFile(file, line, sizeof(line), &size, NULL);
     CloseHandle(file);
-    if (!ok || size < 4 || size >= sizeof(line) || line[0] < '1' || line[0] > '7' ||
-        line[1] != '\n' || line[size - 1] != '\n')
+    if (!ok || size <= 5 || size >= sizeof(line) || line[0] < '1' || line[0] > '7' ||
+        line[1] != '\n' || line[2] != 'J' || line[3] < '1' || line[3] > '4' ||
+        line[4] != '\n' || line[size - 1] != '\n')
         return FALSE;
-    line[size - 1] = '\0';
-    lstrcpyA(host_address, line + 2);
+    player_name[0] = line[2];
+    player_name[1] = line[3];
     flags = line[0] - '0';
-    const char *read = host_address;
-    for (unsigned part = 0; part < 4; part++) {
-        unsigned value = 0, digits = 0;
-        while (*read >= '0' && *read <= '9' && digits < 3) {
-            value = value * 10 + (*read++ - '0');
-            digits++;
-        }
-        if (!digits || value > 255 || *read++ != (part == 3 ? '\0' : '.'))
+    for (char *address = line + 5; address < line + size;) {
+        char *end = address;
+        while (*end != '\n')
+            end++;
+        if (peer_count == MAX_PEERS || (size_t)(end - address) >= sizeof(peers[0].address))
             return FALSE;
-        host_ip = (host_ip << 8) | value;
+        *end = '\0';
+        uint32_t ip = parse_address(address);
+        if (!ip)
+            return FALSE;
+        lstrcpyA(peers[peer_count].address, address);
+        peers[peer_count++].ip = ip;
+        address = end + 1;
     }
-    return host_ip != 0;
+    return TRUE;
 }
 
 static void init(HMODULE self)

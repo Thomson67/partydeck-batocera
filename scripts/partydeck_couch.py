@@ -256,16 +256,19 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if adapter == nfsu2.ADAPTER and tab == 1:
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
                 (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False]),
-                (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses de J1 (test)'), [False, True]),
-                (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons de J1'), [False, True]),
-                (f'{nfsu2.PROFILE}.auto_join_server', tr('J2 · rejoindre automatiquement le serveur de J1'), [False, True]),
-                (f'{nfsu2.PROFILE}.auto_join_race', tr('J2 · rejoindre le salon de J1 après le choix de la voiture'), [False, True])]
+                (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses'), [False, True]),
+                (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons'), [False, True]),
+                (f'{nfsu2.PROFILE}.auto_join_server', tr('Rejoindre automatiquement le serveur LAN'), [False, True]),
+                (f'{nfsu2.PROFILE}.auto_join_race', tr('Rejoindre le salon avec la voiture choisie'), [False, True])]
     if adapter == nfsu2.ADAPTER and tab == 2:
+        rows = [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
+                (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
+        if not nfsu2.UNDERCOOP_AVAILABLE:
+            return rows
         return [(f'{nfsu2.PROFILE}.campaign_coop', tr('Campagne coop · Undercoop (2 joueurs)'), [False, True]),
                 (f'{nfsu2.PROFILE}.undercoop_autoplay', tr('Undercoop · Cliquer automatiquement sur Jouer'), [False, True]),
                 (f'{nfsu2.PROFILE}.undercoop_mute_j2', tr('Undercoop · Couper tout le son de J2'), [True, False]),
-                (f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
-                (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
+                *rows]
     if adapter == 'nfsmw-lan':
         return [('nfsmw.private_lan',tr('LAN privé local (sans Internet)'),[True,False]),
                 ('nfsmw.host',tr('IP LAN du PC (auto : détection)'),None),
@@ -1075,8 +1078,8 @@ class App:
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins)
-        if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
-            if self.model.data[nfsu2.PROFILE]['campaign_coop']:
+        if nfsu2.UNDERCOOP_AVAILABLE and self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
+            if nfsu2.undercoop_enabled(self.model.data[nfsu2.PROFILE]):
                 if self.tab == 1:
                     rows = [row for row in rows if row[0] == 'nfsu2.controller_enter']
                 else:
@@ -2174,7 +2177,7 @@ class App:
                               if self.model.data.get('nfsmw',{}).get('private_lan',True) else
                               tr('Réseau partagé : connexion au LAN du PC'))
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
-                    if self.model.data[nfsu2.PROFILE]['campaign_coop']:
+                    if nfsu2.undercoop_enabled(self.model.data[nfsu2.PROFILE]):
                         subtitle = tr('Undercoop · Ouvrez CO-OP dans le jeu. J1 crée le salon et J2 le rejoint.')
                     elif self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')

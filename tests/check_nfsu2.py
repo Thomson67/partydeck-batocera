@@ -1,4 +1,5 @@
 """Underground 2 discovery, native launcher hook and private server settings."""
+from contextlib import ExitStack
 from hashlib import sha256
 import json
 import os
@@ -18,7 +19,7 @@ from partydeck_catalog import discover, recipe_for
 from partydeck_profiles import defaults, private_lan_enabled, read_profile, save_profile
 
 
-with TemporaryDirectory() as temp:
+with TemporaryDirectory() as temp, ExitStack() as stack:
     root = Path(temp)
     games = root / 'windows'
     games.mkdir()
@@ -149,14 +150,16 @@ with TemporaryDirectory() as temp:
     profile[u2.PROFILE].update(lobby_refresh=True, auto_join_server=True, auto_join_race=True)
     save_profile(base, rom, profile)
 
-    for slot, ip, flags in [('j1', '192.168.247.11', 0), ('j2', '192.168.247.12', 7),
-                            ('j2', '', 0), ('j3', '192.168.247.13', 1)]:
-        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=ip, PARTYDECK_NFSU2_LOBBY_HOST='192.168.247.11'), \
+    addresses = [f'192.168.247.{index}' for index in range(11, 15)]
+    slots = [(f'j{index}', ip) for index, ip in enumerate(addresses, 1)]
+    for slot, ip in [*slots, ('j2', '')]:
+        peers = [address for address in addresses if address != ip] if ip else []
+        with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': ip, u2.LOBBY_PEERS: ','.join(peers)}), \
                 patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
             result = nfs.install_hook(base, rom, base / slot)
         launch = json.loads((base / slot / 'nfsu2-launch.json').read_text())
-        assert launch['lobby_flags'] == flags
-        assert launch['lobby_host'] == ('192.168.247.11' if flags else None)
+        assert launch['lobby_flags'] == (7 if ip else 0)
+        assert launch['lobby_peers'] == peers
         assert nfs.finish_launch(result, 1) == 1
 
     # The plugin is present only in the new private scripts view. Existing
@@ -172,9 +175,9 @@ with TemporaryDirectory() as temp:
     view.mkdir()
     with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
             patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
-        u2.configure_lobby(game, (prefix,), 7, '192.168.247.11')
+        u2.configure_lobby(game, (prefix,), 7, 'j4', addresses[:3])
     assert (view / u2.LOBBY_PLUGIN).read_bytes() == compiled.read_bytes()
-    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'7\n192.168.247.11\n'
+    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'7\nJ4\n192.168.247.11\n192.168.247.12\n192.168.247.13\n'
     assert not (scripts / u2.LOBBY_PLUGIN).exists()
     assert {tuple(call.args[0]) for call in run.call_args_list} == {
         ('mount', '--rbind', str(assets), str(view / assets.name)),
@@ -182,15 +185,30 @@ with TemporaryDirectory() as temp:
         ('mount', '--rbind', str(view), str(scripts)),
     }
 
-    # A packaged campaign needs no race-server files or lobby plug-in.
     rom = games / names[2]
     profile = defaults(rom)
     assert not profile[u2.PROFILE]['campaign_coop']
     assert profile[u2.PROFILE]['undercoop_mute_j2']
-    profile[u2.PROFILE].update(campaign_coop=True, private_lan=False,
+    profile[u2.PROFILE].update(campaign_coop=True, undercoop_autoplay=True,
                                unlock_content=True, auto_join_race=True)
     save_profile(base, rom, profile)
     assert read_profile(base, rom)[u2.PROFILE]['campaign_coop']
+    local, peer = '192.168.247.12', '192.168.247.11'
+    player = base / 'j2'
+    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.UNDERCOOP_PEER: peer,
+                                 u2.LOBBY_PEERS: peer}), \
+            patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
+        result = nfs.install_hook(base, rom, player)
+    payload = json.loads((player / 'nfsu2-launch.json').read_text())
+    assert payload['host'] == local and payload['undercoop_peer'] is None
+    assert payload['lobby_flags'] == 4 and payload['lobby_peers'] == [peer]
+    assert payload['extra_options'] == {'Gameplay': {'UnlockAllThings': 1}, 'Misc': {'EnableMusic': 0}}
+    wrapper = (player / 'batocera-wine-nfsu2').read_text()
+    assert 'dinput8=n,b' not in wrapper and 'winepulse.drv' not in wrapper
+    assert nfs.finish_launch(result, 0) == 1
+
+    # Keep exercising the dormant integration in isolation.
+    stack.enter_context(patch.object(u2, 'UNDERCOOP_AVAILABLE', True))
     with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': '', u2.UNDERCOOP_PEER: ''}):
         try:
             nfs.install_hook(base, rom, base / 'j1')
@@ -224,7 +242,7 @@ with TemporaryDirectory() as temp:
             expected += ';winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv='
         assert overrides == [expected, expected]
         assert payload['undercoop_peer'] == peer and payload['host'] == local
-        assert not payload['lobby_flags'] and payload['lobby_host'] is None
+        assert not payload['lobby_flags'] and payload['lobby_peers'] == []
         assert payload['extra_options'] == {'Gameplay': {'UnlockAllThings': 1}}
         prefix = player / 'campaign'
         game = prefix / 'game'
