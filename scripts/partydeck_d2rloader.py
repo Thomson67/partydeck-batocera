@@ -701,11 +701,14 @@ if __name__ == '__main__':
         display = read_profile(base, Path(rom))[ADAPTER]
         ultrawide = (ultrawide_archive(base)
                      if os.environ.get('PARTYDECK_D2R_ULTRAWIDE') == '1' else None)
-        executable = prepare(Path(directory), Path(prefix), Path(player), Path(plugin), mode == 'automatic',
-                             Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display',
-                             wine_command=wine_command,
-                             players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
-                             horizontal=os.environ.get('PARTYDECK_D2R_HORIZONTAL') == '1')
+        from partydeck_umu import remember_game_mounts
+        directory = Path(directory)
+        with remember_game_mounts(directory, Path(player), child(directory, 'D2R.exe').name):
+            executable = prepare(directory, Path(prefix), Path(player), Path(plugin), mode == 'automatic',
+                                 Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display',
+                                 wine_command=wine_command,
+                                 players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
+                                 horizontal=os.environ.get('PARTYDECK_D2R_HORIZONTAL') == '1')
         if executable:
             print(executable)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:

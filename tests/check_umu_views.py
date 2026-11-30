@@ -80,3 +80,44 @@ with tempfile.TemporaryDirectory(prefix='umu relay ') as temp:
   assert unmounts[0]==['umount','--',str(original)]
   assert unmounts[1]==['umount','--',calls[3][-1]]
 print('UMU relay: real zipapp execution, native selection, arguments and mount lifetime verified.')
+
+# The UMU wrapper's ordinary bind of the game directory drops nested mounts.
+# Model the final view as hard links to the original files, matching its inodes
+# while exposing the unmodified files under a different path.
+with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
+ root=Path(temp);player=root/'j2';player.mkdir()
+ original=root/'native game';game=root/'C drive game';original.mkdir();game.mkdir()
+ receipt=root/'mounts.json'
+ for exe in ('speed2.exe', 'D2R.exe'):
+  (original/exe).touch()
+  os.link(original/exe,game/exe)
+ for directory in (original,game):
+  (directory/'scripts').mkdir()
+  (directory/'scripts'/'NFSU2ExtraOptionsSettings.ini').touch()
+  (directory/'d2rloader'/'plugins').mkdir(parents=True)
+  (directory/'d2rloader'/'plugins'/'another.dll').touch()
+ files=(original/'scripts'/'NFSU2ExtraOptionsSettings.ini',
+        original/'d2rloader'/'plugins', original/'d2rloader'/'plugins'/'another.dll')
+ savedir=original/'saves'
+ mounted=set(files)|{savedir}
+ with patch.object(u,'GAME_MOUNTS',receipt),patch.object(Path,'cwd',return_value=game), \
+      patch.dict(os.environ,PARTYDECK_PRIVATE_PLAYER=str(player),PRESSURE_VESSEL_FILESYSTEMS_RO='/other'):
+  for exe, changes in (('speed2.exe',files[:1]),('D2R.exe',files[1:])):
+   with patch('partydeck_storage.mounted_paths',side_effect=[{savedir},set(changes)|{savedir}]):
+    with u.remember_game_mounts(original,player,exe):
+     pass
+   assert json.loads(receipt.read_text())['paths']==sorted(str(path.relative_to(original)) for path in changes)
+   with patch('partydeck_storage.mounted_paths',return_value=mounted),patch.object(u.subprocess,'run') as run:
+    applied=u.prepare_game_mounts(player)
+   expected=game/changes[0].relative_to(original)
+   assert applied==(expected,)
+   assert run.call_args.args[0]==['mount','--bind' if exe=='speed2.exe' else '--rbind',
+                                  str(changes[0]),str(expected)]
+   exports=os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
+   assert all(str(game/path.relative_to(original)) in exports for path in changes)
+   assert str(game/'saves') not in exports
+  with patch('partydeck_storage.mounted_paths',return_value=mounted),patch.object(u.subprocess,'run') as run:
+   with patch.object(Path,'cwd',return_value=original):
+    assert u.prepare_game_mounts(player)==()
+   run.assert_not_called()
+print('UMU game mounts: Extra Options, recursive D2R plugins, exact exports and private save preservation verified.')

@@ -490,6 +490,8 @@ EN = {
     'Migration refusée : destination inattendue ({p0}).':'Migration refused: unexpected destination ({p0}).',
     'Migration refusée : deux installations existent.':'Migration refused: two installations exist.',
     'Migration Windows Party terminée ; anciennes données conservées dans archive.':'Windows Party migration complete; previous data retained in archive.',
+    'Montages de jeu UMU invalides.': 'Invalid UMU game mounts.',
+    'UMU {p0} : montages du profil transmis au jeu ({p1}).': 'UMU {p0}: profile mounts passed to the game ({p1}).',
     'Contexte privé UMU absent.':'Missing private UMU context.',
     'Chemin incompatible avec la vue privée UMU.':'Path incompatible with the private UMU view.',
     'UMU : vues privées temporaires des runners préparées ({p0}).':'UMU: temporary private runner views prepared ({p0}).',

@@ -159,8 +159,13 @@ if __name__=='__main__':
                 or (underground and (os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None)!=data['host'])):
             raise ValueError(tr('Contexte privé Underground 2 invalide.' if underground else 'Contexte privé Most Wanted invalide.'))
         write_bytes(result,b'{"version":1,"code":1}\n')
-        configure=nfsu2.apply_config if underground else apply_config
-        configure(Path(sys.argv[2]),Path(sys.argv[3]),data)
+        directory, prefix = map(Path, sys.argv[2:4])
+        if underground:
+            from partydeck_umu import remember_game_mounts
+            with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name):
+                nfsu2.apply_config(directory, prefix, data)
+        else:
+            apply_config(directory, prefix, data)
         write_bytes(result,b'{"version":1,"code":0}\n')
     except (OSError,ValueError,KeyError,TypeError,subprocess.CalledProcessError) as error:
         print(f'Windows Party / {title} : {error}',file=sys.stderr);raise SystemExit(1)

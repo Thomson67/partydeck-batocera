@@ -5,6 +5,7 @@ UMU receives a separate writable alias before it builds Steam Runtime mounts.
 No shared runner files are made writable or copied in full.
 """
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import shutil
@@ -210,6 +211,79 @@ def pressure_vessel_environment(paths, environ=None, *, writable=True):
     return env
 
 
+# /tmp is a separate tmpfs in each player's Wine mount namespace.
+GAME_MOUNTS = Path('/tmp/partydeck-umu-game-mounts.json')
+
+
+@contextmanager
+def remember_game_mounts(directory, player, executable):
+    """Record only the mounts the native game adapter adds under its game directory."""
+    from partydeck_profiles import atomic_write
+    from partydeck_storage import mounted_paths
+
+    directory = directory.resolve()
+    GAME_MOUNTS.unlink(missing_ok=True)
+    before = mounted_paths()
+    yield
+    added = [path for path in mounted_paths() - before if directory in path.parents]
+    if added:
+        atomic_write(GAME_MOUNTS, json.dumps({
+            'player': str(player), 'directory': str(directory), 'executable': executable,
+            'paths': sorted(str(path.relative_to(directory)) for path in added),
+        }))
+
+
+def prepare_game_mounts(player):
+    """Restore adapter mounts in the working directory Proton will actually use."""
+    from partydeck_celestenet import unmount_variant
+    from partydeck_l4d2 import safe_path
+    from partydeck_storage import mounted_paths
+
+    if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player) or
+            not GAME_MOUNTS.is_file() or GAME_MOUNTS.is_symlink()):
+        return ()
+    record = json.loads(GAME_MOUNTS.read_text())
+    if record['player'] != str(player):
+        return ()
+    original = Path(record['directory'])
+    directory = Path.cwd()
+    executable = Path(record['executable'])
+    if executable.name.casefold() not in ('speed2.exe', 'd2r.exe') or executable.parent != Path('.'):
+        raise ValueError(tr('Montages de jeu UMU invalides.'))
+    if not (directory / executable).is_file():
+        # Wine utilities may invoke UMU before the actual game.
+        return ()
+    if not (original / executable).samefile(directory / executable):
+        raise ValueError(tr('Montages de jeu UMU invalides.'))
+
+    visible = mounted_paths()
+    mounts = []
+    targets = []
+    try:
+        for relative in sorted(map(Path, record['paths']), key=lambda path: (len(path.parts), path)):
+            source = safe_path(original / relative, (original,))
+            target = safe_path(directory / relative, (directory,))
+            if (source not in visible or source == original or target == directory or
+                    any(character in str(target) for character in ':\n\r')):
+                raise ValueError(tr('Montages de jeu UMU invalides.'))
+            bindings = [path for path in visible if source == path or source in path.parents]
+            if source != target and not any(parent in target.parents for parent in mounts):
+                option = '--rbind' if source.is_dir() else '--bind'
+                subprocess.run(['mount', option, str(source), str(target)], check=True)
+                mounts.append(target)
+            targets.extend(target / path.relative_to(source) for path in sorted(bindings))
+        if any(character in str(target) for target in targets for character in ':\n\r'):
+            raise ValueError(tr('Montages de jeu UMU invalides.'))
+        environment = pressure_vessel_environment(targets, writable=False)
+        os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'] = environment['PRESSURE_VESSEL_FILESYSTEMS_RO']
+    except (OSError, ValueError, subprocess.SubprocessError):
+        unmount_variant(mounts)
+        raise
+    print(tr('UMU {p0} : montages du profil transmis au jeu ({p1}).',
+             p0=player.name.upper(), p1=len(set(targets))), flush=True)
+    return tuple(mounts)
+
+
 def launcher_relay(original, aliases, player=None, shared_runtimes=()):
     """Prepare the selected private runner, then run the original UMU launcher.
 
@@ -229,18 +303,25 @@ def launcher_relay(original, aliases, player=None, shared_runtimes=()):
                 "    sys.path.pop(0)\n"
             )
         hook += (
+            f"    if os.path.isfile({str(GAME_MOUNTS)!r}):\n"
+            f"        sys.path.insert(0,{str(base)!r})\n"
+            "        from pathlib import Path\n"
+            "        from partydeck_umu import prepare_game_mounts\n"
+            "        from partydeck_celestenet import unmount_variant\n"
+            f"        mounted=prepare_game_mounts(Path({str(player)!r}))\n"
+            "        sys.path.pop(0)\n"
             "    if os.environ.get('PARTYDECK_CELESTENET') == '1':\n"
             "        from pathlib import Path\n"
             f"        sys.path.insert(0,{str(base)!r})\n"
             "        from partydeck_celestenet import prepare_umu_viewport,unmount_variant\n"
-            f"        mounted=prepare_umu_viewport(Path({str(player)!r}))\n"
+            f"        mounted=(*mounted, *(prepare_umu_viewport(Path({str(player)!r})) or ()))\n"
             "        sys.path.pop(0)\n"
             "    if os.environ.get('PARTYDECK_DST') == '1':\n"
             "        from pathlib import Path\n"
             f"        sys.path.insert(0,{str(base)!r})\n"
             "        from partydeck_celestenet import unmount_variant\n"
             "        from partydeck_dst import prepare_umu\n"
-            f"        mounted=prepare_umu(Path({str(player)!r}))\n"
+            f"        mounted=(*mounted, *prepare_umu(Path({str(player)!r})))\n"
             "        sys.path.pop(0)\n"
         )
     return ("import os,runpy,sys\n"
