@@ -553,6 +553,8 @@ EN = {
     'Undercoop exige le réseau privé de PartyDeck.': 'Undercoop requires PartyDeck’s private network.',
     'Undercoop exige NFSU2Coop.asi et NFSU2Coop.ini dans scripts, et dinput8.dll à côté de SPEED2.EXE.':
         'Undercoop requires NFSU2Coop.asi and NFSU2Coop.ini in scripts, and dinput8.dll beside SPEED2.EXE.',
+    'Undercoop exige un fichier global.ini ordinaire dans le dossier du jeu.':
+        'Undercoop requires a regular global.ini file in the game directory.',
     'Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.':
         'Undercoop {p0}: port {p1}, teammate {p2}:{p3}.',
     'Underground 2 {p0} : demande de liste élargie transmise à J1.':

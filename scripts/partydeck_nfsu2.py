@@ -218,6 +218,14 @@ def configure_undercoop(directory, player, peer, changes):
     # scripts, leaving the archive and its other assets in the game layer.
     mods = safe_path(child(directory, 'mods'), (directory,))
     mods.mkdir(exist_ok=True)
+    # On a fresh install Undercoop renames a file from its mods workspace
+    # into the game directory. The private mods bind makes that rename fail
+    # with EXDEV, so initialize the default in the player's game layer.
+    loader_ini = child(directory, 'global.ini')
+    if loader_ini.is_symlink() or (loader_ini.exists() and not loader_ini.is_file()):
+        raise ValueError(tr('Undercoop exige un fichier global.ini ordinaire dans le dossier du jeu.'))
+    if not loader_ini.exists():
+        write_bytes(loader_ini, b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\n')
     subprocess.run(['mount', '--bind', str(mods), str(mods)], check=True)
     subprocess.run(['mount', '--bind', str(scripts), str(lower)], check=True)
     subprocess.run(['mount', '-t', 'overlay', '-o',

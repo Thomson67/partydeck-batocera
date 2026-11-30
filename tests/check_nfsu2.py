@@ -223,10 +223,17 @@ with TemporaryDirectory() as temp:
         ini.write_bytes(coop_template)
         extra = scripts / u2.EXTRA_OPTIONS_INI
         extra.write_bytes(settings)
+        loader_ini = game / ('GLOBAL.INI' if role == 2 else 'global.ini')
+        custom_loader_settings = b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\nLoadPlugins=1\r\n'
+        if role == 2:
+            loader_ini.write_bytes(custom_loader_settings)
         view = root / f'undercoop-j{role}'
         view.mkdir()
         with patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
             u2.apply_config(game, prefix, payload)
+        assert loader_ini.read_bytes() == (custom_loader_settings if role == 2 else
+                                            b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\n')
+        assert [p for p in game.iterdir() if p.name.casefold() == 'global.ini'] == [loader_ini]
         after = (view / 'upper' / ini.name).read_bytes()
         assert f'Instance = {role}\r\nPeerAddress = {peer}\r\nPort = {port}\r\nPeerPort = {peer_port}\r\n'.encode() in after
         assert after.startswith(b'; keep this comment\r\n') and after.endswith(b'[Career]\r\nAutoBackup = 1\r\n')
