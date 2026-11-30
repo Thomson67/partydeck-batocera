@@ -547,6 +547,8 @@ EN = {
         'Underground 2 {p0}: race UDP redirection unavailable ({p1}).',
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
     'Campagne coop · Undercoop (2 joueurs)': 'Co-op career · Undercoop (2 players)',
+    'Undercoop · Cliquer automatiquement sur Jouer': 'Undercoop · Click Play automatically',
+    'Musique uniquement pour J1 (courses LAN)': 'Music on player 1 only (LAN races)',
     'Undercoop · Ouvrez CO-OP dans le jeu. J1 crée le salon et J2 le rejoint.':
         'Undercoop · Open CO-OP in the game. P1 hosts the lobby and P2 joins.',
     'Undercoop exige exactement deux joueurs.': 'Undercoop requires exactly two players.',

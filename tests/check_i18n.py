@@ -299,6 +299,9 @@ for language, name, label, chord, unlock, music in (
     campaign = ('Campagne coop · Undercoop (2 joueurs)' if language == 'fr'
                 else 'Co-op career · Undercoop (2 players)')
     assert fields(2, 'nfsu2-lan') == [('nfsu2.campaign_coop', campaign, [False, True]),
+                                      ('nfsu2.undercoop_autoplay',
+                                       'Undercoop · Cliquer automatiquement sur Jouer' if language == 'fr'
+                                       else 'Undercoop · Click Play automatically', [False, True]),
                                       ('nfsu2.unlock_content', unlock, [True, False]),
                                       ('nfsu2.music_j1_only', music, [True, False])]
 

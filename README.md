@@ -270,6 +270,10 @@ Activez **Campagne coop · Undercoop (2 joueurs)** dans **Options**, puis
 lancez le jeu. PartyDeck prépare deux instances, leurs rôles et leur connexion
 sur son LAN privé. Dans le menu **CO-OP** du jeu, J1 crée le
 salon, J2 le rejoint et J1 démarre ou reprend la carrière.
+**Undercoop · Cliquer automatiquement sur Jouer** valide une fois le bouton
+de chaque lanceur après sa vérification de démarrage. Les confirmations du
+mod se traitent dans le lanceur. **LB + RB / L1 + R1** reste disponible dans
+le jeu. La coupure automatique de la musique concerne les courses LAN.
 
 ## Dossiers et migration
 
@@ -405,6 +409,10 @@ in the game directory, including in a `.wsquashfs` archive. Enable
 PartyDeck prepares two instances and sets their roles and connection on
 its private LAN. In the game's **CO-OP** menu, P1 hosts the lobby, P2 joins,
 and P1 starts or resumes the career.
+**Undercoop · Click Play automatically** presses each launcher's Play button
+once after its startup check. Handle any mod confirmations in the launcher.
+**LB + RB / L1 + R1** remains available in the game. Automatic music muting
+applies to LAN races.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility

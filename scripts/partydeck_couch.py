@@ -262,6 +262,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{nfsu2.PROFILE}.auto_join_race', tr('J2 · rejoindre le salon de J1 après le choix de la voiture'), [False, True])]
     if adapter == nfsu2.ADAPTER and tab == 2:
         return [(f'{nfsu2.PROFILE}.campaign_coop', tr('Campagne coop · Undercoop (2 joueurs)'), [False, True]),
+                (f'{nfsu2.PROFILE}.undercoop_autoplay', tr('Undercoop · Cliquer automatiquement sur Jouer'), [False, True]),
                 (f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
     if adapter == 'nfsmw-lan':
@@ -1058,7 +1059,7 @@ class App:
             return tuple(range(len(BO1_TABS)))
         if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
         if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
-            return (0,2) if self.model.data[nfsu2.PROFILE]['campaign_coop'] else (0,1,2)
+            return (0,1,2)
         if self.model.data and self.model.data.get('adapter') in ('nfsmw-lan', BO2):return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
@@ -1073,9 +1074,15 @@ class App:
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins)
-        if (self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER
-                and self.model.data[nfsu2.PROFILE]['campaign_coop']):
-            rows = [row for row in rows if row[0] not in ('players', f'{nfsu2.PROFILE}.music_j1_only')]
+        if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
+            if self.model.data[nfsu2.PROFILE]['campaign_coop']:
+                if self.tab == 1:
+                    rows = [row for row in rows if row[0] == 'nfsu2.controller_enter']
+                else:
+                    rows = [(key, tr('Musique uniquement pour J1 (courses LAN)') if key == 'nfsu2.music_j1_only'
+                             else label, choices) for key, label, choices in rows if key != 'players']
+            else:
+                rows = [row for row in rows if row[0] != 'nfsu2.undercoop_autoplay']
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             story = self.model.data[STORY_COOP]
             if not story['sync']:

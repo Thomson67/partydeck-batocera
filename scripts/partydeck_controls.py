@@ -1,8 +1,9 @@
-"""Need for Speed confirmation chord, restricted to one player's input/display.
+"""Need for Speed controls restricted to one player's input/display.
 
 Read key state without grabbing or remapping the controller. Each game
 receives keys on its own Gamescope X11 display.
 """
+from contextlib import contextmanager
 from pathlib import Path
 import fcntl,os,subprocess,threading,time
 from partydeck_i18n import tr
@@ -16,6 +17,63 @@ WINDOW_TITLES = {
     'nfsu2': '^(Need for Speed|NFS).*Underground[[:space:]]*2([^0-9].*)?$',
 }
 NFSU2_WINDOW_CLASS = r'^speed2(\.exe)?$'
+UNDERCOOP_TITLE = '^Undercoop - Mod Manager$'
+
+
+def undercoop_window():
+    result = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', UNDERCOOP_TITLE],
+                            capture_output=True, text=True, timeout=2)
+    ids = result.stdout.split()
+    return ids[0] if result.returncode == 0 and len(ids) == 1 and ids[0].isdigit() else None
+
+
+def click_undercoop_play(window):
+    output = subprocess.check_output(['xdotool', 'getwindowgeometry', '--shell', window],
+                                     text=True, timeout=2)
+    geometry = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
+    x, y, width, height = (int(geometry[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT'))
+    screen_width, screen_height = map(int, subprocess.check_output(
+        ['xdotool', 'getdisplaygeometry'], text=True, timeout=2).split())
+    # This point is inside the launcher's Play button at 100–200% DPI.
+    # Check the clipping in split-screen before sending a single local click.
+    play_x, play_y = width - 72, height - 43
+    if not (play_x > 0 and play_y > 0 and 0 <= x + play_x < screen_width
+            and 0 <= y + play_y < screen_height):
+        return
+    subprocess.run(['xdotool', 'windowfocus', '--sync', window,
+                    'mousemove', '--window', window, str(play_x), str(play_y), 'click', '1'],
+                   check=True, capture_output=True, timeout=2)
+
+
+def wait_for_undercoop_play(stop):
+    deadline = time.monotonic() + 120
+    try:
+        while not stop.is_set() and time.monotonic() < deadline:
+            window = undercoop_window()
+            if window:
+                # The launcher gives its first status check up to four seconds.
+                if not stop.wait(4.5) and undercoop_window() == window:
+                    click_undercoop_play(window)
+                return
+            stop.wait(0.25)
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        # Leave the launcher usable by hand if its window can't be targeted.
+        return
+
+
+@contextmanager
+def undercoop_autoplay(enabled):
+    if not enabled:
+        yield
+        return
+    stop = threading.Event()
+    worker = threading.Thread(target=wait_for_undercoop_play, args=(stop,), daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=3)
 
 
 def held(fd):

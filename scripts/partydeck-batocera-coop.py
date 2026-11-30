@@ -735,8 +735,9 @@ def _run_wine(original, target, player, saves=None):
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
-    from partydeck_controls import Confirmation
+    from partydeck_controls import Confirmation, undercoop_autoplay
     confirm=False
+    autoplay=False
     naming_game='nfsmw'
     if saves is not None:
         from partydeck_profiles import profile_path,read_profile
@@ -745,11 +746,14 @@ def _run_wine(original, target, player, saves=None):
             profile=read_profile(base,original)
             if profile.get('adapter') == NFSU2:
                 naming_game='nfsu2'
-                confirm=profile[naming_game]['controller_enter'] and not profile[naming_game]['campaign_coop']
+                confirm=profile[naming_game]['controller_enter']
+                autoplay=profile[naming_game]['campaign_coop'] and profile[naming_game]['undercoop_autoplay']
             elif profile.get('adapter') == 'nfsmw-lan':
                 confirm=profile[naming_game]['controller_enter']
     try:
-        with runner_views(player, shared_runtimes=shared_runtimes) as views,Confirmation(confirm,player=player.name,game=naming_game):
+        with (runner_views(player, shared_runtimes=shared_runtimes) as views,
+              Confirmation(confirm, player=player.name, game=naming_game),
+              undercoop_autoplay(autoplay)):
             if windows_views:
                 from partydeck_bottles import adapt_prefix_isolation
                 adapt_prefix_isolation(views,windows_views)
