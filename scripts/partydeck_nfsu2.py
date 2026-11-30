@@ -1,4 +1,5 @@
 """Underground 2's LAN, Undercoop and Extra Options configuration."""
+from hashlib import sha256
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
 UNDERCOOP_PEER = 'PARTYDECK_NFSU2_COOP_PEER'
 UNDERCOOP_INI = 'NFSU2Coop.ini'
+UNDERCOOP_61330_SHA256 = '7f74e058c500bd341418eea3c38c6b8d652919854ef5fb433841cd0864660c4b'
 
 
 def matches(rom):
@@ -186,6 +188,18 @@ def configure_lobby(directory, allowed, flags, host):
     subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
 
 
+def fix_undercoop_notifications(plugin):
+    original = plugin.read_bytes()
+    if sha256(original).hexdigest() != UNDERCOOP_61330_SHA256:
+        return False
+    # Undercoop 6.13.30, CoopModScanWin.h, Changed(): accept the packed UTF-16
+    # records produced by Wine as well as DWORD-padded Windows records.
+    # test cl, 3 -> test cl, 1. Length, bounds, paths and hashes are still checked.
+    mask = 0x79BA9
+    write_bytes(plugin, original[:mask] + b'\x01' + original[mask + 1:])
+    return True
+
+
 def configure_undercoop(directory, player, peer, changes):
     if player.name not in ('j1', 'j2'):
         raise ValueError(tr('Undercoop exige exactement deux joueurs.'))
@@ -194,7 +208,8 @@ def configure_undercoop(directory, player, peer, changes):
     if scripts.is_symlink():
         raise ValueError(tr('Undercoop exige un dossier scripts ordinaire dans le dossier du jeu.'))
     ini = safe_path(child(scripts, UNDERCOOP_INI), (scripts,))
-    if not (ini.is_file() and safe_path(child(scripts, 'NFSU2Coop.asi'), (scripts,)).is_file()
+    plugin = safe_path(child(scripts, 'NFSU2Coop.asi'), (scripts,))
+    if not (ini.is_file() and plugin.is_file()
             and safe_path(child(directory, 'dinput8.dll'), (directory,)).is_file()):
         raise ValueError(tr('Undercoop exige NFSU2Coop.asi et NFSU2Coop.ini dans scripts, et dinput8.dll à côté de SPEED2.EXE.'))
 
@@ -223,6 +238,9 @@ def configure_undercoop(directory, player, peer, changes):
         edited = patch_ini(text, updates).encode(codec)
         if edited != original:
             write_bytes(path, edited)
+    if fix_undercoop_notifications(plugin):
+        print(tr('Undercoop {p0} : compatibilité des notifications de fichiers Wine appliquée.',
+                 p0=player.name.upper()), flush=True)
     print(tr('Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.',
              p0=player.name.upper(), p1=port, p2=peer, p3=peer_port), flush=True)
 

@@ -1,4 +1,5 @@
 """Underground 2 discovery, native launcher hook and private server settings."""
+from hashlib import sha256
 import json
 import os
 import socket
@@ -199,6 +200,8 @@ with TemporaryDirectory() as temp:
     coop_template = (b'; keep this comment\r\n[Network]\r\nInstance = 0\r\n'
                      b'PeerAddress = 127.0.0.1\r\nPort = 48930\r\nPeerPort = 48931\r\n'
                      b'[Experimental]\r\nRaceAI = 1\r\n[Career]\r\nAutoBackup = 1\r\n')
+    original_plugin = b'\0' * 0x79BA7 + b'\xf6\xc1\x03' + b'other instructions'
+    patched_plugin = b'\0' * 0x79BA7 + b'\xf6\xc1\x01' + b'other instructions'
     for role, local, peer, port, peer_port in (
             (1, '192.168.247.11', '192.168.247.12', 48930, 48931),
             (2, '192.168.247.12', '192.168.247.11', 48931, 48930)):
@@ -217,8 +220,10 @@ with TemporaryDirectory() as temp:
         game = prefix / 'game'
         scripts = game / 'Scripts'
         scripts.mkdir(parents=True)
-        for path in (game / 'SPEED2.EXE', game / 'DINPUT8.DLL', scripts / 'NFSU2Coop.asi'):
+        for path in (game / 'SPEED2.EXE', game / 'DINPUT8.DLL'):
             path.touch()
+        plugin = scripts / 'NFSU2Coop.asi'
+        plugin.write_bytes(original_plugin)
         ini = scripts / 'nfsu2coop.INI'
         ini.write_bytes(coop_template)
         extra = scripts / u2.EXTRA_OPTIONS_INI
@@ -227,8 +232,12 @@ with TemporaryDirectory() as temp:
         custom_loader_settings = b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\nLoadPlugins=1\r\n'
         if role == 2:
             loader_ini.write_bytes(custom_loader_settings)
-        with patch.object(u2.subprocess, 'run') as run:
+        with patch.object(u2.subprocess, 'run') as run, \
+                patch.object(u2, 'UNDERCOOP_61330_SHA256', sha256(original_plugin).hexdigest()):
             u2.apply_config(game, prefix, payload)
+            assert plugin.read_bytes() == patched_plugin
+            assert not u2.fix_undercoop_notifications(plugin)
+        assert plugin.read_bytes() == patched_plugin
         assert loader_ini.read_bytes() == (custom_loader_settings if role == 2 else
                                             b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\n')
         assert [p for p in game.iterdir() if p.name.casefold() == 'global.ini'] == [loader_ini]
@@ -242,6 +251,10 @@ with TemporaryDirectory() as temp:
         u2.apply_config(game, prefix, payload | {'extra_options': disabled})
         assert b'[Gameplay]\r\nUnlockAllThings = 0\r\n' in extra.read_bytes()
         assert nfs.finish_launch(result, 0) == 1  # The test called the configuration directly.
+
+    plugin.write_bytes(original_plugin + b'different build')
+    assert not u2.fix_undercoop_notifications(plugin)
+    assert plugin.read_bytes() == original_plugin + b'different build'
 
 def tcp_table(*connections):
     lines = ['sl local_address rem_address st']
