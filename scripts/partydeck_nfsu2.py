@@ -24,7 +24,8 @@ def matches(rom):
 
 
 def defaults():
-    return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True, 'controller_enter': True}
+    return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
+            'controller_enter': True, 'all_race_types': False}
 
 
 def validate(settings):

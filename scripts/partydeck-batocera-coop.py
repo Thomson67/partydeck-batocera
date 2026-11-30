@@ -1458,6 +1458,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     virtual_watcher=None
     network=None
     nfsu2_race_routing = None
+    nfsu2_lobby_search = None
     celeste_processes=[]
     story_server=None
     story_settings = None
@@ -1506,6 +1507,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if profile and profile.get('adapter') == NFSU2:
                 from partydeck_nfsu2 import RaceRouting
                 nfsu2_race_routing = RaceRouting(network)
+                if profile['nfsu2']['all_race_types']:
+                    from partydeck_nfsu2_lobby import LobbySearchRelay
+                    nfsu2_lobby_search = LobbySearchRelay(network)
+                    nfsu2_lobby_search.start()
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
             bo2_custom_lobby = custom_lobby_enabled(bo2_settings, network is not None)
@@ -1610,6 +1615,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if bl2_host is not None:bl2_host.poll()
             if nfsu2_race_routing is not None:
                 nfsu2_race_routing.poll()
+            if nfsu2_lobby_search is not None:
+                nfsu2_lobby_search.poll()
             if d2r_ready is not None:
                 sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
             result = session_result(processes,states,wayland)
@@ -1654,6 +1661,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if bl2_host is not None:bl2_host.poll()
             if nfsu2_race_routing is not None:
                 nfsu2_race_routing.poll()
+            if nfsu2_lobby_search is not None:
+                nfsu2_lobby_search.poll()
             result = session_result(processes,states,wayland)
             if result is not None:
                 return result
@@ -1732,7 +1741,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                             for process in reversed(celeste_processes):
                                 stop(process)
                     finally:
-                        if network is not None:network.close()
+                        try:
+                            if nfsu2_lobby_search is not None:
+                                nfsu2_lobby_search.close()
+                        finally:
+                            if network is not None:network.close()
         finally:
             hotkey.close()
             if bl2_host is not None:bl2_host.close()

@@ -283,7 +283,10 @@ for language, name, label, chord, unlock, music in (
     lang.set_language(language)
     assert label_value('adapter', 'nfsu2-lan') == name
     assert fields(1, 'nfsu2-lan') == [('nfsu2.private_lan', label, [True, False]),
-                                      ('nfsu2.controller_enter', chord, [True, False])]
+                                      ('nfsu2.controller_enter', chord, [True, False]),
+                                      ('nfsu2.all_race_types',
+                                       'Afficher tous les types de courses de J1 (test)' if language == 'fr'
+                                       else 'Show all race types hosted by P1 (test)', [False, True])]
     assert fields(2, 'nfsu2-lan') == [('nfsu2.unlock_content', unlock, [True, False]),
                                       ('nfsu2.music_j1_only', music, [True, False])]
 

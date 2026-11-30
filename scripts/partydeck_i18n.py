@@ -546,6 +546,15 @@ EN = {
     'Underground 2 {p0} : redirection UDP de course indisponible ({p1}).':
         'Underground 2 {p0}: race UDP redirection unavailable ({p1}).',
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
+    'Underground 2 {p0} : demande de liste élargie transmise à J1.':
+        'Underground 2 {p0}: expanded race search sent to P1.',
+    'Afficher tous les types de courses de J1 (test)': 'Show all race types hosted by P1 (test)',
+    'Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).':
+        'Underground 2 P{p0}: all race types search unavailable ({p1}).',
+    'Underground 2 J{p0} : recherche sur tous les types activée pour J1.':
+        'Underground 2 P{p0}: all race types search enabled for P1.',
+    'Underground 2 J{p0} : retrait de la recherche élargie impossible ({p1}).':
+        'Underground 2 P{p0}: could not remove expanded race search ({p1}).',
     'Débloquer tous les contenus': 'Unlock all content',
     'Extra Options doit être installé dans le dossier scripts du jeu.':
         'Extra Options must be installed in the game’s scripts folder.',

@@ -1,0 +1,93 @@
+"""Verify Underground 2 search framing and the bidirectional TCP relay."""
+import asyncio
+import struct
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import partydeck_nfsu2_lobby as lobby
+from partydeck_nfsu2_lobby import SearchStream, broaden_search, relay
+
+
+def frame(tag, body, code=b'\0' * 4):
+    return tag + code + struct.pack('!I', 12 + len(body)) + body
+
+
+request = frame(b'gsea', b'START=0\nCOUNT=20\nCUSTFLAGS=67109107\nCUSTMASK=67109363\nSYSFLAGS=0\nSYSMASK=786432\x00')
+wide = frame(b'gsea', b'START=0\nCOUNT=20\nCUSTFLAGS=0\nCUSTMASK=256\nSYSFLAGS=0\nSYSMASK=524288\x00')
+join = frame(b'gjoi', b'IDENT=321\n\x00')
+reply = frame(b'+gam', b'IDENT=321\nCUSTFLAGS=8388848\n\x00')
+assert broaden_search(request) == wide
+assert broaden_search(join) == join
+bad_length_field = frame(b'gsea', b'CUSTFLAGS=0\nCUSTMASK=0\nSYSFLAGS=0\x00')
+assert broaden_search(bad_length_field) == bad_length_field
+duplicate = frame(b'gsea', request[12:-1] + b'\nCUSTMASK=7\x00')
+assert broaden_search(duplicate) == duplicate
+explicit = frame(b'gsea', request[12:], b'filt')
+assert broaden_search(explicit) == explicit
+for split in range(len(request + join) + 1):
+    stream = SearchStream()
+    original = request + join
+    assert stream.feed(original[:split]) + stream.feed(original[split:]) == wide + join
+unknown = b'\xffunknown wire format\x00'
+stream = SearchStream()
+assert stream.feed(unknown) == unknown and stream.feed(request) == request
+stream = SearchStream()
+assert stream.feed(b'gse') == b'' and stream.finish() == b'gse'
+
+
+async def tcp_test():
+    async def host(reader, writer):
+        try:
+            assert await reader.readexactly(len(wide + join)) == wide + join
+            writer.write(reply)
+            await writer.drain()
+        finally:
+            writer.close()
+
+    events = []
+    server = await asyncio.start_server(host, '127.0.0.1', 0)
+    async with server:
+        address = server.sockets[0].getsockname()
+        proxy = await asyncio.start_server(
+            lambda r, w: relay(r, w, address, 0, lambda: events.append('rewritten')), '127.0.0.1', 0)
+        async with proxy:
+            reader, writer = await asyncio.open_connection(*proxy.sockets[0].getsockname())
+            try:
+                for chunk in (request[:7], request[7:] + join[:2], join[2:]):
+                    writer.write(chunk)
+                    await writer.drain()
+                    await asyncio.sleep(0)
+                assert await asyncio.wait_for(reader.readexactly(len(reply)), 2) == reply
+                assert events == ['rewritten']
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+
+asyncio.run(tcp_test())
+network = MagicMock(count=3)
+network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
+network.child_prefix.side_effect = lambda index: ['namespace', str(index)]
+good, bad = MagicMock(), MagicMock()
+good.stdout.readline.return_value = '43210\n'
+bad.stdout.readline.return_value = '43211\n'
+good.poll.return_value = bad.poll.return_value = None
+network.command.side_effect = [None, subprocess.CalledProcessError(1, 'iptables'), None]
+controller = lobby.LobbySearchRelay(network)
+with patch.object(lobby.subprocess, 'Popen', side_effect=[good, bad]) as spawn, \
+        patch.object(lobby.select, 'select', return_value=([True], [], [])):
+    controller.start()
+assert [call.args[0][:2] for call in spawn.call_args_list] == [['namespace', '1'], ['namespace', '2']]
+rule = network.command.call_args_list[0].args[1]
+assert rule[5:] == ['-I', 'OUTPUT', '-p', 'tcp', '-d', '192.168.247.11', '--dport', '9900',
+                    '-m', 'mark', '!', '--mark', hex(lobby.UPSTREAM_MARK),
+                    '-j', 'DNAT', '--to-destination', '192.168.247.12:43210']
+assert list(controller.guests) == [1] and bad.terminate.called
+good.poll.return_value = 1
+controller.poll()
+assert not controller.guests
+assert network.command.call_args.args == (1, rule[:5] + ['-D'] + rule[6:])
+print('Underground 2: search masks, TCP relay, guest-only routing and cleanup verified.')

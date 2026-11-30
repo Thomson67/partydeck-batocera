@@ -255,7 +255,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('hkmp.enemy_ghosts',tr('Fantômes des ennemis · GhostHunter'),['keep','on','off'])]
     if adapter == nfsu2.ADAPTER and tab == 1:
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
-                (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False])]
+                (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False]),
+                (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses de J1 (test)'), [False, True])]
     if adapter == nfsu2.ADAPTER and tab == 2:
         return [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]

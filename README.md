@@ -249,6 +249,9 @@ et un port commun. Dans le menu **LAN** du jeu, un joueur crée le serveur.
 Les autres rejoignent ce serveur, puis l’un des joueurs crée le salon de course.
 Sur Batocera, PartyDeck utilise `iptables` dans le LAN privé pour corriger
 l’adresse de course des invités quand l’hôte du serveur crée aussi le salon.
+Avec le LAN privé actif, l’option **Afficher tous les types de courses de J1
+(test)** dans l’onglet **Réseau** élargit la liste des invités connectés au
+serveur de J1. Les courses privées ou déjà lancées restent hors de la liste.
 
 ## Dossiers et migration
 
@@ -365,7 +368,9 @@ address to each instance and uses a common port. In the game's **LAN** menu,
 one player creates the server and the others join it. Any player can then
 create the race lobby. On Batocera, PartyDeck uses `iptables` inside the
 private LAN to correct the guest race endpoint when the server host also
-creates the lobby.
+creates the lobby. With private LAN enabled, **Show all race types hosted by P1
+(test)** in the **Network** tab broadens guests' searches on P1's server.
+Private and in-progress races stay hidden.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility
