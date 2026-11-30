@@ -286,7 +286,14 @@ for language, name, label, chord, unlock, music in (
                                       ('nfsu2.controller_enter', chord, [True, False]),
                                       ('nfsu2.all_race_types',
                                        'Afficher tous les types de courses de J1 (test)' if language == 'fr'
-                                       else 'Show all race types hosted by P1 (test)', [False, True])]
+                                       else 'Show all race types hosted by P1 (test)', [False, True]),
+                                      ('nfsu2.lobby_assist', 'Liste des salons de J1' if language == 'fr'
+                                       else 'P1 race lobby list', ['manual', 'refresh', 'join']),
+                                      ('nfsu2.host_create', 'J1 · ouvrir la création après la saisie du nom' if language == 'fr'
+                                       else 'P1 · open race setup after entering the name', [False, True])]
+    assert [label_value('nfsu2.lobby_assist', value) for value in ('manual', 'refresh', 'join')] == (
+        ['Manuellement', 'Rafraîchir automatiquement', 'Rafraîchir et faire rejoindre J2'] if language == 'fr'
+        else ['Manually', 'Refresh automatically', 'Refresh and auto-join as P2'])
     assert fields(2, 'nfsu2-lan') == [('nfsu2.unlock_content', unlock, [True, False]),
                                       ('nfsu2.music_j1_only', music, [True, False])]
 

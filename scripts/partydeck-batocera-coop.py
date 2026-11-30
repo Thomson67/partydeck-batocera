@@ -924,6 +924,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     bo2_resolution = None
     bo2_desktop = None
     bo2_publish_display = False
+    adapter = None
     bo1_fov = 0
     from partydeck_bo2 import (BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
@@ -998,6 +999,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
+        if adapter == NFSU2:
+            sandbox.extend(['--setenv', 'PARTYDECK_NFSU2_LOBBY_HOST', network.address(0)])
     outer_display = os.environ.get("DISPLAY", "")
     wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                     sys.executable, helper, "_sandbox", outer_display,
@@ -1012,6 +1015,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop('PARTYDECK_NFSU2_LOBBY_HOST',None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
     environment.pop(T5_FOV_OVERRIDE, None)

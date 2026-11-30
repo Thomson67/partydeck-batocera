@@ -137,6 +137,43 @@ with TemporaryDirectory() as temp:
         save_profile(base, rom, profile)
 
     assert u2.extra_options(dict(unlock_content=False, music_j1_only=False), 'j2') == {}
+    profile[u2.PROFILE].update(lobby_assist='join', host_create=True)
+    save_profile(base, rom, profile)
+    settings = read_profile(base, rom)[u2.PROFILE]
+    assert [u2.lobby_mode(settings, p, None) for p in ('j1', 'j2', 'j3')] == [0, 0, 0]
+    assert [u2.lobby_mode(settings, p, host) for p in ('j1', 'j2', 'j3')] == [3, 2, 1]
+    assert u2.lobby_mode(settings | {'lobby_assist': 'refresh'}, 'j2', host) == 1
+    assert u2.lobby_mode(settings | {'lobby_assist': 'manual'}, 'j2', host) == 0
+
+    with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=host, PARTYDECK_NFSU2_LOBBY_HOST='192.168.247.11'), \
+            patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
+        result = nfs.install_hook(base, rom, player)
+    launch = json.loads((player / 'nfsu2-launch.json').read_text())
+    assert (launch['lobby_mode'], launch['lobby_host']) == (1, '192.168.247.11')
+    assert nfs.finish_launch(result, 1) == 1
+
+    # The plugin is present only in the new private scripts view. Existing
+    # assets and the Extra Options mount are still visible through it.
+    (game / 'DINPUT8.DLL').touch()
+    assets = scripts / 'assets'
+    assets.mkdir()
+    compiled = Path(__file__).resolve().parents[1] / 'plugins' / u2.LOBBY_PLUGIN
+    installed = base / 'plugins' / u2.LOBBY_PLUGIN
+    installed.parent.mkdir()
+    installed.write_bytes(compiled.read_bytes())
+    view = root / 'appended-scripts'
+    view.mkdir()
+    with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
+            patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
+        u2.configure_lobby(game, (prefix,), 2, '192.168.247.11')
+    assert (view / u2.LOBBY_PLUGIN).read_bytes() == compiled.read_bytes()
+    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'2\n192.168.247.11\n'
+    assert not (scripts / u2.LOBBY_PLUGIN).exists()
+    assert {tuple(call.args[0]) for call in run.call_args_list} == {
+        ('mount', '--rbind', str(assets), str(view / assets.name)),
+        ('mount', '--bind', str(ini), str(view / ini.name)),
+        ('mount', '--rbind', str(view), str(scripts)),
+    }
 
 def tcp_table(*connections):
     lines = ['sl local_address rem_address st']

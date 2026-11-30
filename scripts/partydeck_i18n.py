@@ -549,6 +549,14 @@ EN = {
     'Underground 2 {p0} : demande de liste élargie transmise à J1.':
         'Underground 2 {p0}: expanded race search sent to P1.',
     'Afficher tous les types de courses de J1 (test)': 'Show all race types hosted by P1 (test)',
+    'Liste des salons de J1': 'P1 race lobby list',
+    'Rafraîchir automatiquement': 'Refresh automatically',
+    'Rafraîchir et faire rejoindre J2': 'Refresh and auto-join as P2',
+    'J1 · ouvrir la création après la saisie du nom': 'P1 · open race setup after entering the name',
+    'Chargeur ASI ou dossier scripts introuvable.': 'ASI loader or scripts folder not found.',
+    'Un module PartyDeck de salons est déjà présent dans scripts.': 'A PartyDeck lobby plugin already exists in scripts.',
+    'Underground 2 {p0} : automatisation des salons indisponible ({p1}).':
+        'Underground 2 {p0}: lobby automation unavailable ({p1}).',
     'Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).':
         'Underground 2 P{p0}: all race types search unavailable ({p1}).',
     'Underground 2 J{p0} : recherche sur tous les types activée pour J1.':

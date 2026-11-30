@@ -1,9 +1,11 @@
 """Underground 2's LAN and Extra Options configuration in a private Wine view."""
+import os
 from pathlib import Path
 import re
 import socket
 import struct
 import subprocess
+from tempfile import mkdtemp
 import time
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, patch_ini, write_bytes
@@ -16,6 +18,9 @@ PROFILE = 'nfsu2'
 LABEL = 'Underground 2 · LAN privé'
 PORT = 9900
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
+LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
+LOBBY_ASSIST = {'manual': 'Manuellement', 'refresh': 'Rafraîchir automatiquement',
+                'join': 'Rafraîchir et faire rejoindre J2'}
 
 
 def matches(rom):
@@ -25,16 +30,28 @@ def matches(rom):
 
 def defaults():
     return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
-            'controller_enter': True, 'all_race_types': False}
+            'controller_enter': True, 'all_race_types': False,
+            'lobby_assist': 'manual', 'host_create': False}
 
 
 def validate(settings):
     if not isinstance(settings, dict):
         raise ValueError(tr('Réglages Underground 2 invalides.'))
     options = {key: settings.get(key, default) for key, default in defaults().items()}
-    if any(type(value) is not bool for value in options.values()):
+    if options['lobby_assist'] not in tuple(LOBBY_ASSIST) or any(
+            type(value) is not bool for key, value in options.items() if key != 'lobby_assist'):
         raise ValueError(tr('Réglages Underground 2 invalides.'))
     return options
+
+
+def lobby_mode(settings, player, private_ip):
+    if not private_ip:
+        return 0
+    if player == 'j1':
+        return 3 if settings['host_create'] else 0
+    if settings['lobby_assist'] == 'join' and player == 'j2':
+        return 2
+    return int(settings['lobby_assist'] != 'manual')
 
 
 def extra_options(settings, player):
@@ -136,6 +153,34 @@ class RaceRouting:
                          p0=f'J{index + 1}', p1=error), flush=True)
 
 
+def configure_lobby(directory, allowed, mode, host):
+    scripts = safe_path(child(directory, 'scripts'), allowed)
+    plugin = Path(__file__).resolve().parent / 'plugins' / LOBBY_PLUGIN
+    config = Path(LOBBY_PLUGIN).with_suffix('.cfg').name
+    # Reuse the game's loader. This also covers installations using a proxy
+    # other than dinput8.dll without changing any Wine DLL overrides.
+    loaders = ('dinput8.dll', 'dinput.dll', 'dsound.dll', 'd3d9.dll', 'winmm.dll', 'version.dll')
+    if not scripts.is_dir() or not any(safe_path(child(directory, name), allowed).is_file() for name in loaders):
+        raise ValueError(tr('Chargeur ASI ou dossier scripts introuvable.'))
+    if any(os.path.lexists(child(scripts, name)) for name in (LOBBY_PLUGIN, config)):
+        raise ValueError(tr('Un module PartyDeck de salons est déjà présent dans scripts.'))
+    binary = plugin.read_bytes()
+    view = Path(mkdtemp(prefix='partydeck-nfsu2-scripts-', dir='/tmp'))
+    for source in scripts.iterdir():
+        dest = view / source.name
+        if source.is_symlink():
+            dest.symlink_to(os.readlink(source))
+        elif source.is_dir():
+            dest.mkdir()
+            subprocess.run(['mount', '--rbind', str(source), str(dest)], check=True)
+        elif source.is_file():
+            dest.touch()
+            subprocess.run(['mount', '--bind', str(source), str(dest)], check=True)
+    write_bytes(view / LOBBY_PLUGIN, binary)
+    write_bytes(view / config, f'{mode}\n{host}\n'.encode('ascii'))
+    subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
+
+
 def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     player = Path(payload['player']).resolve()
     allowed = tuple(path.resolve() for path in (prefix, player, *private_binds))
@@ -171,3 +216,10 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     subprocess.run(['mount', '--bind', str(private_cfg), str(cfg)], check=True)
     print(tr('Underground 2 {p0} : IP privée {p1}, serveur LAN en détection automatique sur le port {p2}.',
              p0=player.name.upper(), p1=payload['host'], p2=PORT), flush=True)
+
+    if payload.get('lobby_mode'):
+        try:
+            configure_lobby(directory, allowed, payload['lobby_mode'], payload['lobby_host'])
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(tr('Underground 2 {p0} : automatisation des salons indisponible ({p1}).',
+                     p0=player.name.upper(), p1=error), flush=True)

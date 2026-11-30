@@ -240,7 +240,7 @@ if [[ ${1:-verifier} == installer ]]; then
     [[ -f $source_dir/partydeck_hkmultiplayer.py && -f $source_dir/../plugins/WindowsParty.HKMultiplayer.dll && -f $source_dir/../plugins/WindowsParty.NativeWide.dll ]] || die 'Module HKMultiplayer absent / HKMultiplayer module missing.'
     [[ -f $source_dir/partydeck_hkmp.py && -f $source_dir/../plugins/WindowsParty.HKMP.dll ]] || die 'Module Hollow Knight absent du paquet.'
     [[ -f $source_dir/partydeck_nfsmw.py ]] || die 'Module Most Wanted absent du paquet.'
-    [[ -f $source_dir/partydeck_nfsu2.py && -f $source_dir/partydeck_nfsu2_lobby.py ]] || die 'Module Underground 2 absent / Underground 2 module missing.'
+    [[ -f $source_dir/partydeck_nfsu2.py && -f $source_dir/partydeck_nfsu2_lobby.py && -f $source_dir/../plugins/partydeck-nfsu2-lobby.asi ]] || die 'Module Underground 2 absent / Underground 2 module missing.'
     [[ -f $source_dir/partydeck_bo2.py && -f $source_dir/partydeck_plutonium.py ]] || die 'Module Black Ops II absent / Black Ops II module missing.'
     [[ -f $source_dir/partydeck_l4d2.py ]] || die 'Module Left 4 Dead 2 absent du paquet.'
     [[ -f $source_dir/partydeck_celestenet.py ]] || die 'Module CelesteNet absent / CelesteNet module missing.'
@@ -313,7 +313,7 @@ if [[ ${1:-verifier} == installer ]]; then
     mkdir -p -- "$base/plugins"
     cp -- "$source_dir/../plugins/WindowsParty.HKMP.dll" "$staging/WindowsParty.HKMP.dll"
     mv -fT -- "$staging/WindowsParty.HKMP.dll" "$base/plugins/WindowsParty.HKMP.dll"
-    for module in WindowsParty.HKMultiplayer.dll WindowsParty.NativeWide.dll d2rl-partydeck-lan.dll; do
+    for module in WindowsParty.HKMultiplayer.dll WindowsParty.NativeWide.dll d2rl-partydeck-lan.dll partydeck-nfsu2-lobby.asi; do
         cp -- "$source_dir/../plugins/$module" "$staging/$module"
         mv -fT -- "$staging/$module" "$base/plugins/$module"
     done
