@@ -227,22 +227,20 @@ with TemporaryDirectory() as temp:
         custom_loader_settings = b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\nLoadPlugins=1\r\n'
         if role == 2:
             loader_ini.write_bytes(custom_loader_settings)
-        view = root / f'undercoop-j{role}'
-        view.mkdir()
-        with patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
+        with patch.object(u2.subprocess, 'run') as run:
             u2.apply_config(game, prefix, payload)
         assert loader_ini.read_bytes() == (custom_loader_settings if role == 2 else
                                             b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\n')
         assert [p for p in game.iterdir() if p.name.casefold() == 'global.ini'] == [loader_ini]
-        after = (view / 'upper' / ini.name).read_bytes()
+        after = ini.read_bytes()
         assert f'Instance = {role}\r\nPeerAddress = {peer}\r\nPort = {port}\r\nPeerPort = {peer_port}\r\n'.encode() in after
         assert after.startswith(b'; keep this comment\r\n') and after.endswith(b'[Career]\r\nAutoBackup = 1\r\n')
-        assert ini.read_bytes() == coop_template
-        assert b'EnableMusic = 1' in (view / 'upper' / extra.name).read_bytes()
-        assert extra.read_bytes() == settings
-        assert run.call_args_list[0].args[0] == ['mount', '--bind', str(game / 'mods'), str(game / 'mods')]
-        assert run.call_args_list[1].args[0] == ['mount', '--bind', str(scripts), str(view / 'lower')]
-        assert run.call_args_list[2].args[0][-2:] == ['overlay', str(scripts)]
+        assert b'EnableMusic = 1' in extra.read_bytes()
+        assert b'[Gameplay]\r\nUnlockAllThings = 1\r\n' in extra.read_bytes()
+        run.assert_not_called()  # A separate mount is reported as a junction by Wine.
+        disabled = u2.extra_options(profile[u2.PROFILE] | {'unlock_content': False}, player.name)
+        u2.apply_config(game, prefix, payload | {'extra_options': disabled})
+        assert b'[Gameplay]\r\nUnlockAllThings = 0\r\n' in extra.read_bytes()
         assert nfs.finish_launch(result, 0) == 1  # The test called the configuration directly.
 
 def tcp_table(*connections):

@@ -60,8 +60,8 @@ def lobby_flags(settings, player):
 
 def extra_options(settings, player):
     changes = {}
-    if settings['unlock_content']:
-        changes['Gameplay'] = {'UnlockAllThings': 1}
+    if settings['unlock_content'] or settings.get('campaign_coop'):
+        changes['Gameplay'] = {'UnlockAllThings': int(settings['unlock_content'])}
     # Undercoop checks that both players use identical mod files.
     if not settings.get('campaign_coop') and settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
         changes['Misc'] = {'EnableMusic': 0}
@@ -190,7 +190,9 @@ def configure_undercoop(directory, player, peer, changes):
     if player.name not in ('j1', 'j2'):
         raise ValueError(tr('Undercoop exige exactement deux joueurs.'))
     peer = str(IPv4Address(peer))
-    scripts = safe_path(child(directory, 'scripts'), (directory,))
+    scripts = child(directory, 'scripts')
+    if scripts.is_symlink():
+        raise ValueError(tr('Undercoop exige un dossier scripts ordinaire dans le dossier du jeu.'))
     ini = safe_path(child(scripts, UNDERCOOP_INI), (scripts,))
     if not (ini.is_file() and safe_path(child(scripts, 'NFSU2Coop.asi'), (scripts,)).is_file()
             and safe_path(child(directory, 'dinput8.dll'), (directory,)).is_file()):
@@ -199,38 +201,28 @@ def configure_undercoop(directory, player, peer, changes):
     role = int(player.name[1])
     port, peer_port = (48930, 48931) if role == 1 else (48931, 48930)
     settings = {'Network': dict(Instance=role, PeerAddress=peer, Port=port, PeerPort=peer_port)}
-    view = Path(mkdtemp(prefix='partydeck-undercoop-', dir='/tmp'))
-    lower, upper, work = (view / name for name in ('lower', 'upper', 'work'))
-    for path in (lower, upper, work):
-        path.mkdir()
-    text, codec = decode(ini.read_bytes())
-    write_bytes(upper / ini.name, patch_ini(text, settings).encode(codec))
+    # Wine exposes a nested OverlayFS mount as a reparse point. Undercoop's
+    # inventory rejects those, so use the existing per-player game layer.
+    edits = [(ini, settings)]
     if changes:
         extra = safe_path(child(scripts, EXTRA_OPTIONS_INI), (scripts,))
         if extra.is_file():
-            text, codec = decode(extra.read_bytes())
-            write_bytes(upper / extra.name, patch_ini(text, changes).encode(codec))
+            edits.append((extra, changes))
         else:
             print(tr('Underground 2 {p0} : Extra Options introuvable ({p1}).',
                      p0=player.name.upper(), p1=EXTRA_OPTIONS_INI), flush=True)
 
-    # The mod can atomically replace its INI and write logs. Overlay only
-    # scripts, leaving the archive and its other assets in the game layer.
-    mods = safe_path(child(directory, 'mods'), (directory,))
-    mods.mkdir(exist_ok=True)
-    # On a fresh install Undercoop renames a file from its mods workspace
-    # into the game directory. The private mods bind makes that rename fail
-    # with EXDEV, so initialize the default in the player's game layer.
     loader_ini = child(directory, 'global.ini')
     if loader_ini.is_symlink() or (loader_ini.exists() and not loader_ini.is_file()):
         raise ValueError(tr('Undercoop exige un fichier global.ini ordinaire dans le dossier du jeu.'))
     if not loader_ini.exists():
         write_bytes(loader_ini, b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\n')
-    subprocess.run(['mount', '--bind', str(mods), str(mods)], check=True)
-    subprocess.run(['mount', '--bind', str(scripts), str(lower)], check=True)
-    subprocess.run(['mount', '-t', 'overlay', '-o',
-                    f'lowerdir={lower},upperdir={upper},workdir={work}',
-                    'overlay', str(scripts)], check=True)
+    for path, updates in edits:
+        original = path.read_bytes()
+        text, codec = decode(original)
+        edited = patch_ini(text, updates).encode(codec)
+        if edited != original:
+            write_bytes(path, edited)
     print(tr('Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.',
              p0=player.name.upper(), p1=port, p2=peer, p3=peer_port), flush=True)
 

@@ -557,6 +557,8 @@ EN = {
         'Undercoop requires NFSU2Coop.asi and NFSU2Coop.ini in scripts, and dinput8.dll beside SPEED2.EXE.',
     'Undercoop exige un fichier global.ini ordinaire dans le dossier du jeu.':
         'Undercoop requires a regular global.ini file in the game directory.',
+    'Undercoop exige un dossier scripts ordinaire dans le dossier du jeu.':
+        'Undercoop requires a regular scripts directory in the game directory.',
     'Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.':
         'Undercoop {p0}: port {p1}, teammate {p2}:{p3}.',
     'Underground 2 {p0} : demande de liste élargie transmise à J1.':

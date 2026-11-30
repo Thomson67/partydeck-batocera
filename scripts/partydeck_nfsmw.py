@@ -172,8 +172,7 @@ if __name__=='__main__':
         directory, prefix = map(Path, sys.argv[2:4])
         if underground:
             from partydeck_umu import remember_game_mounts
-            with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name,
-                                      writable=bool(data.get('undercoop_peer'))):
+            with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name):
                 nfsu2.apply_config(directory, prefix, data)
         else:
             apply_config(directory, prefix, data)

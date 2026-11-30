@@ -120,15 +120,10 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
    with patch.object(Path,'cwd',return_value=original):
     assert u.prepare_game_mounts(player)==()
    run.assert_not_called()
-  # Undercoop can rewrite its INI in scripts and maintain its own workspace.
-  for directory in (original,game):
-   (directory/'mods').mkdir()
-  undercoop={original/'scripts', original/'mods'}
-  with patch('partydeck_storage.mounted_paths',side_effect=[{savedir},undercoop|{savedir}]):
-   with u.remember_game_mounts(original,player,'speed2.exe',writable=True):
+  # With Undercoop there is no submount to restore. The normal game view
+  # carries the files already changed in the player's native overlay.
+  with patch('partydeck_storage.mounted_paths',return_value={savedir}):
+   with u.remember_game_mounts(original,player,'speed2.exe'):
     pass
-  with patch('partydeck_storage.mounted_paths',return_value=undercoop|{savedir}),patch.object(u.subprocess,'run') as run:
-   assert u.prepare_game_mounts(player)==(game/'mods',game/'scripts')
-  assert set(os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) >= {str(game/'mods'),str(game/'scripts')}
-  assert all(call.args[0][:2]==['mount','--rbind'] for call in run.call_args_list)
+  assert not receipt.exists()
 print('UMU game mounts: Extra Options, recursive D2R plugins, exact exports and private save preservation verified.')

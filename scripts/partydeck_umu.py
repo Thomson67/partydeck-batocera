@@ -216,7 +216,7 @@ GAME_MOUNTS = Path('/tmp/partydeck-umu-game-mounts.json')
 
 
 @contextmanager
-def remember_game_mounts(directory, player, executable, *, writable=False):
+def remember_game_mounts(directory, player, executable):
     """Record only the mounts the native game adapter adds under its game directory."""
     from partydeck_profiles import atomic_write
     from partydeck_storage import mounted_paths
@@ -229,7 +229,7 @@ def remember_game_mounts(directory, player, executable, *, writable=False):
     if added:
         atomic_write(GAME_MOUNTS, json.dumps({
             'player': str(player), 'directory': str(directory), 'executable': executable,
-            'paths': sorted(str(path.relative_to(directory)) for path in added), 'writable': writable,
+            'paths': sorted(str(path.relative_to(directory)) for path in added),
         }))
 
 
@@ -274,10 +274,9 @@ def prepare_game_mounts(player):
             targets.extend(target / path.relative_to(source) for path in sorted(bindings))
         if any(character in str(target) for target in targets for character in ':\n\r'):
             raise ValueError(tr('Montages de jeu UMU invalides.'))
-        writable = record.get('writable') is True
-        key = 'PRESSURE_VESSEL_FILESYSTEMS_RW' if writable else 'PRESSURE_VESSEL_FILESYSTEMS_RO'
         if targets:
-            os.environ[key] = pressure_vessel_environment(targets, writable=writable)[key]
+            key = 'PRESSURE_VESSEL_FILESYSTEMS_RO'
+            os.environ[key] = pressure_vessel_environment(targets, writable=False)[key]
     except (OSError, ValueError, subprocess.SubprocessError):
         unmount_variant(mounts)
         raise
