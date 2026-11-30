@@ -157,8 +157,10 @@ def instrument_native(source, hook, prefix_argument=False, *, dll_override=None)
     arguments = ' "$PWD"' + (' "${WINEPOINT:-${GAMENAME}}"' if prefix_argument else '')
     setup = shlex.join(hook) + arguments + ' && '
     if dll_override:
-        setup += ('export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}"'
-                  + shlex.quote(dll_override) + ' && ')
+        # WINE_ENV is evaluated by the native launcher for the game command.
+        # Append there so an ENV assignment from autorun.cmd is kept too.
+        override = ' WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}"' + shlex.quote(dll_override)
+        setup += 'WINE_ENV+=' + shlex.quote(override) + ' && '
     rewritten, count = pattern.subn(lambda m: m[0] + setup, source)
     if count < 6:
         raise RuntimeError(tr("Lanceur batocera-wine non reconnu : profil non appliqué. Aucune modification système effectuée."))

@@ -273,7 +273,9 @@ salon, J2 le rejoint et J1 démarre ou reprend la carrière.
 **Undercoop · Cliquer automatiquement sur Jouer** valide une fois le bouton
 de chaque lanceur après sa vérification de démarrage. Les confirmations du
 mod se traitent dans le lanceur. **LB + RB / L1 + R1** reste disponible dans
-le jeu. La coupure automatique de la musique concerne les courses LAN.
+le jeu. En campagne, **Undercoop · Couper tout le son de J2** est activé par
+défaut et s’applique aussi aux menus. La coupure de la musique seule concerne
+les courses LAN.
 
 ## Dossiers et migration
 
@@ -411,8 +413,9 @@ its private LAN. In the game's **CO-OP** menu, P1 hosts the lobby, P2 joins,
 and P1 starts or resumes the career.
 **Undercoop · Click Play automatically** presses each launcher's Play button
 once after its startup check. Handle any mod confirmations in the launcher.
-**LB + RB / L1 + R1** remains available in the game. Automatic music muting
-applies to LAN races.
+**LB + RB / L1 + R1** remains available in the game. **Undercoop · Mute all
+P2 audio** is on by default in the campaign and includes menu audio. Music-only
+muting applies to LAN races.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility

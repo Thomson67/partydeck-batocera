@@ -35,7 +35,7 @@ def defaults():
     return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
             'controller_enter': True, 'all_race_types': False,
             'lobby_refresh': False, 'auto_join_server': False, 'auto_join_race': False,
-            'campaign_coop': False, 'undercoop_autoplay': False}
+            'campaign_coop': False, 'undercoop_autoplay': False, 'undercoop_mute_j2': True}
 
 
 def validate(settings):

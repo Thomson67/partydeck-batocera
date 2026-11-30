@@ -302,6 +302,9 @@ for language, name, label, chord, unlock, music in (
                                       ('nfsu2.undercoop_autoplay',
                                        'Undercoop · Cliquer automatiquement sur Jouer' if language == 'fr'
                                        else 'Undercoop · Click Play automatically', [False, True]),
+                                      ('nfsu2.undercoop_mute_j2',
+                                       'Undercoop · Couper tout le son de J2' if language == 'fr'
+                                       else 'Undercoop · Mute all P2 audio', [True, False]),
                                       ('nfsu2.unlock_content', unlock, [True, False]),
                                       ('nfsu2.music_j1_only', music, [True, False])]
 

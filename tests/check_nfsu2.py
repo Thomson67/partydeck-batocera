@@ -53,9 +53,10 @@ with TemporaryDirectory() as temp:
     native = base / 'batocera-wine'
     native.write_text('#!/bin/bash\n' + ''.join(
         f'{function}() {{\n'
-        + '    (cd "${WINEPOINT}/${WINE_DIR}" && true)\n' * 2 + '}\n'
+        + '    (cd "${WINEPOINT}/${WINE_DIR}" && eval "${WINE_ENV}" printenv WINEDLLOVERRIDES)\n' * 2 + '}\n'
         for function in ('play_wine', 'play_pc', 'play_squashfs')
     ))
+    (base / 'partydeck_nfsmw.py').touch()  # Stand-in for the launcher preflight.
     # Mixed-case filenames and Windows newlines are common in existing copies.
     original = (b'# server settings\r\nLAN_THROTTLE=30\r\nMASTER=1\r\n'
                 b' #ADDR=unchanged comment\r\n addr = 192.0.2.2\r\n'
@@ -185,6 +186,7 @@ with TemporaryDirectory() as temp:
     rom = games / names[2]
     profile = defaults(rom)
     assert not profile[u2.PROFILE]['campaign_coop']
+    assert profile[u2.PROFILE]['undercoop_mute_j2']
     profile[u2.PROFILE].update(campaign_coop=True, private_lan=False,
                                unlock_content=True, auto_join_race=True)
     save_profile(base, rom, profile)
@@ -213,6 +215,14 @@ with TemporaryDirectory() as temp:
         wrapper = player / 'batocera-wine-nfsu2'
         subprocess.run(['bash', '-n', str(wrapper)], check=True)
         assert wrapper.read_text().count('dinput8=n,b') == 6
+        launch_env = dict(os.environ, WINEPOINT=str(base), WINE_DIR='',
+                          WINE_ENV='WINEDLLOVERRIDES="dsound=n,b;winepulse.drv=b"')
+        command = ['bash', '-c', 'source "$1" && play_squashfs', 'test', str(wrapper)]
+        overrides = subprocess.check_output(command, env=launch_env, text=True).splitlines()
+        expected = 'dsound=n,b;winepulse.drv=b;dinput8=n,b'
+        if role == 2:
+            expected += ';winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv='
+        assert overrides == [expected, expected]
         assert payload['undercoop_peer'] == peer and payload['host'] == local
         assert not payload['lobby_flags'] and payload['lobby_host'] is None
         assert payload['extra_options'] == {'Gameplay': {'UnlockAllThings': 1}}
@@ -251,6 +261,15 @@ with TemporaryDirectory() as temp:
         u2.apply_config(game, prefix, payload | {'extra_options': disabled})
         assert b'[Gameplay]\r\nUnlockAllThings = 0\r\n' in extra.read_bytes()
         assert nfs.finish_launch(result, 0) == 1  # The test called the configuration directly.
+
+    profile[u2.PROFILE]['undercoop_mute_j2'] = False
+    save_profile(base, rom, profile)
+    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.UNDERCOOP_PEER: peer}), \
+            patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
+        result = nfs.install_hook(base, rom, player)
+    assert subprocess.check_output(command, env=launch_env, text=True).splitlines() == [
+        'dsound=n,b;winepulse.drv=b;dinput8=n,b'] * 2
+    assert nfs.finish_launch(result, 0) == 1
 
     plugin.write_bytes(original_plugin + b'different build')
     assert not u2.fix_undercoop_notifications(plugin)

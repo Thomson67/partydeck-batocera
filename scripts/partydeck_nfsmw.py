@@ -104,13 +104,19 @@ def install_hook(base,rom,player):
     profile=read_profile(base,rom)
     private_ip=os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None
     adapter=profile.get('adapter')
-    peer=None
+    dll_overrides=[]
     if adapter == nfsu2.ADAPTER:
         settings=profile[nfsu2.PROFILE]
         changes=nfsu2.extra_options(settings, player.name)
         peer=os.environ.get(nfsu2.UNDERCOOP_PEER) if settings['campaign_coop'] else None
         if settings['campaign_coop'] and (not private_ip or not peer):
             raise ValueError(tr('Undercoop exige le réseau privé de PartyDeck.'))
+        if peer:
+            dll_overrides.append('dinput8=n,b')
+            if player.name == 'j2' and settings['undercoop_mute_j2']:
+                # Disable Wine's audio backends only in this game process.
+                # A different Extra Options INI would fail Undercoop's inventory.
+                dll_overrides.append('winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=')
         if not private_ip and not changes:return
         game=nfsu2.PROFILE
         lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip and not peer else 0
@@ -138,7 +144,7 @@ def install_hook(base,rom,player):
     binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
     atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True,
-                                               dll_override='dinput8=n,b' if peer else None),0o755)
+                                               dll_override=';'.join(dll_overrides)),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     atomic_write(result,'{"version":1,"code":1}\n')
     try:subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)

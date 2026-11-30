@@ -263,6 +263,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if adapter == nfsu2.ADAPTER and tab == 2:
         return [(f'{nfsu2.PROFILE}.campaign_coop', tr('Campagne coop · Undercoop (2 joueurs)'), [False, True]),
                 (f'{nfsu2.PROFILE}.undercoop_autoplay', tr('Undercoop · Cliquer automatiquement sur Jouer'), [False, True]),
+                (f'{nfsu2.PROFILE}.undercoop_mute_j2', tr('Undercoop · Couper tout le son de J2'), [True, False]),
                 (f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
     if adapter == 'nfsmw-lan':
@@ -1082,7 +1083,7 @@ class App:
                     rows = [(key, tr('Musique uniquement pour J1 (courses LAN)') if key == 'nfsu2.music_j1_only'
                              else label, choices) for key, label, choices in rows if key != 'players']
             else:
-                rows = [row for row in rows if row[0] != 'nfsu2.undercoop_autoplay']
+                rows = [row for row in rows if row[0] not in ('nfsu2.undercoop_autoplay', 'nfsu2.undercoop_mute_j2')]
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             story = self.model.data[STORY_COOP]
             if not story['sync']:

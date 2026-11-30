@@ -548,6 +548,7 @@ EN = {
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
     'Campagne coop · Undercoop (2 joueurs)': 'Co-op career · Undercoop (2 players)',
     'Undercoop · Cliquer automatiquement sur Jouer': 'Undercoop · Click Play automatically',
+    'Undercoop · Couper tout le son de J2': 'Undercoop · Mute all P2 audio',
     'Musique uniquement pour J1 (courses LAN)': 'Music on player 1 only (LAN races)',
     'Undercoop · Ouvrez CO-OP dans le jeu. J1 crée le salon et J2 le rejoint.':
         'Undercoop · Open CO-OP in the game. P1 hosts the lobby and P2 joins.',
