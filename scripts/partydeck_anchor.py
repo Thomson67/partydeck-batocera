@@ -144,7 +144,7 @@ def apply_config(directory, payload):
     print(tr('Anchor J{p0} : configuration appliquée (connexion={p1}).', p0=index + 1, p1=settings['enabled']), flush=True)
 
 
-def instrument_native(source, hook, prefix_argument=False):
+def instrument_native(source, hook, prefix_argument=False, *, dll_override=None):
     # The native launcher selects/mounts the ROM and its saves before these cd
     # statements. Run the adapter synchronously there, before Wine/UMU starts.
     # Fail closed if a future Batocera changes this contract.
@@ -155,7 +155,11 @@ def instrument_native(source, hook, prefix_argument=False):
         if len(bodies) != 1 or len(pattern.findall(bodies[0])) != 2:
             raise RuntimeError(tr('Lanceur batocera-wine non reconnu ({p0}) : adaptateur de jeu refusé.', p0=name))
     arguments = ' "$PWD"' + (' "${WINEPOINT:-${GAMENAME}}"' if prefix_argument else '')
-    rewritten, count = pattern.subn(lambda m: m[0] + shlex.join(hook) + arguments + ' && ', source)
+    setup = shlex.join(hook) + arguments + ' && '
+    if dll_override:
+        setup += ('export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}"'
+                  + shlex.quote(dll_override) + ' && ')
+    rewritten, count = pattern.subn(lambda m: m[0] + setup, source)
     if count < 6:
         raise RuntimeError(tr("Lanceur batocera-wine non reconnu : profil non appliqué. Aucune modification système effectuée."))
     return rewritten

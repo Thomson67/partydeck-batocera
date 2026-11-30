@@ -1,4 +1,5 @@
-"""Underground 2's LAN and Extra Options configuration in a private Wine view."""
+"""Underground 2's LAN, Undercoop and Extra Options configuration."""
+from ipaddress import IPv4Address
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,8 @@ LABEL = 'Underground 2 · LAN privé'
 PORT = 9900
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
+UNDERCOOP_PEER = 'PARTYDECK_NFSU2_COOP_PEER'
+UNDERCOOP_INI = 'NFSU2Coop.ini'
 
 
 def matches(rom):
@@ -29,7 +32,8 @@ def matches(rom):
 def defaults():
     return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
             'controller_enter': True, 'all_race_types': False,
-            'lobby_refresh': False, 'auto_join_server': False, 'auto_join_race': False}
+            'lobby_refresh': False, 'auto_join_server': False, 'auto_join_race': False,
+            'campaign_coop': False}
 
 
 def validate(settings):
@@ -58,7 +62,8 @@ def extra_options(settings, player):
     changes = {}
     if settings['unlock_content']:
         changes['Gameplay'] = {'UnlockAllThings': 1}
-    if settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
+    # Undercoop checks that both players use identical mod files.
+    if not settings.get('campaign_coop') and settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
         changes['Misc'] = {'EnableMusic': 0}
     return changes
 
@@ -181,6 +186,47 @@ def configure_lobby(directory, allowed, flags, host):
     subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
 
 
+def configure_undercoop(directory, player, peer, changes):
+    if player.name not in ('j1', 'j2'):
+        raise ValueError(tr('Undercoop exige exactement deux joueurs.'))
+    peer = str(IPv4Address(peer))
+    scripts = safe_path(child(directory, 'scripts'), (directory,))
+    ini = safe_path(child(scripts, UNDERCOOP_INI), (scripts,))
+    if not (ini.is_file() and safe_path(child(scripts, 'NFSU2Coop.asi'), (scripts,)).is_file()
+            and safe_path(child(directory, 'dinput8.dll'), (directory,)).is_file()):
+        raise ValueError(tr('Undercoop exige NFSU2Coop.asi et NFSU2Coop.ini dans scripts, et dinput8.dll à côté de SPEED2.EXE.'))
+
+    role = int(player.name[1])
+    port, peer_port = (48930, 48931) if role == 1 else (48931, 48930)
+    settings = {'Network': dict(Instance=role, PeerAddress=peer, Port=port, PeerPort=peer_port)}
+    view = Path(mkdtemp(prefix='partydeck-undercoop-', dir='/tmp'))
+    lower, upper, work = (view / name for name in ('lower', 'upper', 'work'))
+    for path in (lower, upper, work):
+        path.mkdir()
+    text, codec = decode(ini.read_bytes())
+    write_bytes(upper / ini.name, patch_ini(text, settings).encode(codec))
+    if changes:
+        extra = safe_path(child(scripts, EXTRA_OPTIONS_INI), (scripts,))
+        if extra.is_file():
+            text, codec = decode(extra.read_bytes())
+            write_bytes(upper / extra.name, patch_ini(text, changes).encode(codec))
+        else:
+            print(tr('Underground 2 {p0} : Extra Options introuvable ({p1}).',
+                     p0=player.name.upper(), p1=EXTRA_OPTIONS_INI), flush=True)
+
+    # The mod can atomically replace its INI and write logs. Overlay only
+    # scripts, leaving the archive and its other assets in the game layer.
+    mods = safe_path(child(directory, 'mods'), (directory,))
+    mods.mkdir(exist_ok=True)
+    subprocess.run(['mount', '--bind', str(mods), str(mods)], check=True)
+    subprocess.run(['mount', '--bind', str(scripts), str(lower)], check=True)
+    subprocess.run(['mount', '-t', 'overlay', '-o',
+                    f'lowerdir={lower},upperdir={upper},workdir={work}',
+                    'overlay', str(scripts)], check=True)
+    print(tr('Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.',
+             p0=player.name.upper(), p1=port, p2=peer, p3=peer_port), flush=True)
+
+
 def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     player = Path(payload['player']).resolve()
     allowed = tuple(path.resolve() for path in (prefix, player, *private_binds))
@@ -189,6 +235,9 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         raise ValueError(tr('Underground 2 : speed2.exe absent du dossier du jeu.'))
 
     changes = payload.get('extra_options')
+    if payload.get('undercoop_peer'):
+        configure_undercoop(directory, player, payload['undercoop_peer'], changes)
+        return
     if changes:
         scripts = safe_path(child(directory, 'scripts'), allowed)
         ini = safe_path(child(scripts, EXTRA_OPTIONS_INI), allowed)

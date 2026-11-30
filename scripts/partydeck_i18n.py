@@ -546,6 +546,15 @@ EN = {
     'Underground 2 {p0} : redirection UDP de course indisponible ({p1}).':
         'Underground 2 {p0}: race UDP redirection unavailable ({p1}).',
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
+    'Campagne coop · Undercoop (2 joueurs)': 'Co-op career · Undercoop (2 players)',
+    'Undercoop · Ouvrez CO-OP dans le jeu. J1 crée le salon et J2 le rejoint.':
+        'Undercoop · Open CO-OP in the game. P1 hosts the lobby and P2 joins.',
+    'Undercoop exige exactement deux joueurs.': 'Undercoop requires exactly two players.',
+    'Undercoop exige le réseau privé de PartyDeck.': 'Undercoop requires PartyDeck’s private network.',
+    'Undercoop exige NFSU2Coop.asi et NFSU2Coop.ini dans scripts, et dinput8.dll à côté de SPEED2.EXE.':
+        'Undercoop requires NFSU2Coop.asi and NFSU2Coop.ini in scripts, and dinput8.dll beside SPEED2.EXE.',
+    'Undercoop {p0} : port {p1}, partenaire {p2}:{p3}.':
+        'Undercoop {p0}: port {p1}, teammate {p2}:{p3}.',
     'Underground 2 {p0} : demande de liste élargie transmise à J1.':
         'Underground 2 {p0}: expanded race search sent to P1.',
     'Afficher tous les types de courses de J1 (test)': 'Show all race types hosted by P1 (test)',

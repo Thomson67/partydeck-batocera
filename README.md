@@ -263,6 +263,14 @@ salon avec la voiture active quand J2 ouvre la liste des salons. J2 peut
 choisir une voiture avant d’ouvrir la liste ou utiliser celle déjà sélectionnée.
 J1 utilise le nom LAN `J1` (saisi par **LB + RB / L1 + R1**).
 
+Pour jouer la campagne à deux, installez `NFSU2Coop.asi` et `NFSU2Coop.ini`
+dans `scripts` et Ultimate ASI Loader x86 (`dinput8.dll`) à côté de
+`SPEED2.EXE` dans le jeu, y compris dans une archive `.wsquashfs`.
+Activez **Campagne coop · Undercoop (2 joueurs)** dans **Options**, puis
+lancez le jeu. PartyDeck prépare deux instances, leurs rôles et leur connexion
+sur son LAN privé. Dans le menu **CO-OP** du jeu, J1 crée le
+salon, J2 le rejoint et J1 démarre ou reprend la carrière.
+
 ## Dossiers et migration
 
 | Emplacement | Contenu |
@@ -389,6 +397,14 @@ P2’s LAN menu and enters the name `J2`. **P2 · join P1’s race lobby after
 choosing a car** joins with the active car when P2 opens the race list. P2
 can select a car before opening the list or use the existing selection.
 P1 uses the LAN name `J1` (entered by **LB + RB / L1 + R1**).
+
+For two-player career co-op, install `NFSU2Coop.asi` and `NFSU2Coop.ini`
+in `scripts` and Ultimate ASI Loader x86 (`dinput8.dll`) beside `SPEED2.EXE`
+in the game directory, including in a `.wsquashfs` archive. Enable
+**Co-op career · Undercoop (2 players)** in **Options** and launch the game.
+PartyDeck prepares two instances and sets their roles and connection on
+its private LAN. In the game's **CO-OP** menu, P1 hosts the lobby, P2 joins,
+and P1 starts or resumes the career.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility

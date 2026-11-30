@@ -79,6 +79,7 @@ with TemporaryDirectory() as temp:
         wrapper = player / 'batocera-wine-nfsu2'
         subprocess.run(['bash', '-n', str(wrapper)], check=True)
         assert wrapper.read_text().count(str(player / 'nfsu2-launch.json')) == 6
+        assert 'dinput8=n,b' not in wrapper.read_text()
         run.assert_called_with(['mount', '--bind', str(wrapper), str(native)], check=True)
 
         # Exercise the CLI with a harmless stand-in for mount.
@@ -178,6 +179,64 @@ with TemporaryDirectory() as temp:
         ('mount', '--bind', str(ini), str(view / ini.name)),
         ('mount', '--rbind', str(view), str(scripts)),
     }
+
+    # A packaged campaign needs no race-server files or lobby plug-in.
+    rom = games / names[2]
+    profile = defaults(rom)
+    assert not profile[u2.PROFILE]['campaign_coop']
+    profile[u2.PROFILE].update(campaign_coop=True, private_lan=False,
+                               unlock_content=True, auto_join_race=True)
+    save_profile(base, rom, profile)
+    assert read_profile(base, rom)[u2.PROFILE]['campaign_coop']
+    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': '', u2.UNDERCOOP_PEER: ''}):
+        try:
+            nfs.install_hook(base, rom, base / 'j1')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Undercoop accepted a launch without its private LAN')
+
+    coop_template = (b'; keep this comment\r\n[Network]\r\nInstance = 0\r\n'
+                     b'PeerAddress = 127.0.0.1\r\nPort = 48930\r\nPeerPort = 48931\r\n'
+                     b'[Experimental]\r\nRaceAI = 1\r\n[Career]\r\nAutoBackup = 1\r\n')
+    for role, local, peer, port, peer_port in (
+            (1, '192.168.247.11', '192.168.247.12', 48930, 48931),
+            (2, '192.168.247.12', '192.168.247.11', 48931, 48930)):
+        player = base / f'j{role}'
+        with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.UNDERCOOP_PEER: peer}), \
+                patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
+            result = nfs.install_hook(base, rom, player)
+        payload = json.loads((player / 'nfsu2-launch.json').read_text())
+        wrapper = player / 'batocera-wine-nfsu2'
+        subprocess.run(['bash', '-n', str(wrapper)], check=True)
+        assert wrapper.read_text().count('dinput8=n,b') == 6
+        assert payload['undercoop_peer'] == peer and payload['host'] == local
+        assert not payload['lobby_flags'] and payload['lobby_host'] is None
+        assert payload['extra_options'] == {'Gameplay': {'UnlockAllThings': 1}}
+        prefix = player / 'campaign'
+        game = prefix / 'game'
+        scripts = game / 'Scripts'
+        scripts.mkdir(parents=True)
+        for path in (game / 'SPEED2.EXE', game / 'DINPUT8.DLL', scripts / 'NFSU2Coop.asi'):
+            path.touch()
+        ini = scripts / 'nfsu2coop.INI'
+        ini.write_bytes(coop_template)
+        extra = scripts / u2.EXTRA_OPTIONS_INI
+        extra.write_bytes(settings)
+        view = root / f'undercoop-j{role}'
+        view.mkdir()
+        with patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
+            u2.apply_config(game, prefix, payload)
+        after = (view / 'upper' / ini.name).read_bytes()
+        assert f'Instance = {role}\r\nPeerAddress = {peer}\r\nPort = {port}\r\nPeerPort = {peer_port}\r\n'.encode() in after
+        assert after.startswith(b'; keep this comment\r\n') and after.endswith(b'[Career]\r\nAutoBackup = 1\r\n')
+        assert ini.read_bytes() == coop_template
+        assert b'EnableMusic = 1' in (view / 'upper' / extra.name).read_bytes()
+        assert extra.read_bytes() == settings
+        assert run.call_args_list[0].args[0] == ['mount', '--bind', str(game / 'mods'), str(game / 'mods')]
+        assert run.call_args_list[1].args[0] == ['mount', '--bind', str(scripts), str(view / 'lower')]
+        assert run.call_args_list[2].args[0][-2:] == ['overlay', str(scripts)]
+        assert nfs.finish_launch(result, 0) == 1  # The test called the configuration directly.
 
 def tcp_table(*connections):
     lines = ['sl local_address rem_address st']

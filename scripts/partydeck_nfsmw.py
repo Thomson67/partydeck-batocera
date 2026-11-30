@@ -104,14 +104,19 @@ def install_hook(base,rom,player):
     profile=read_profile(base,rom)
     private_ip=os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None
     adapter=profile.get('adapter')
+    peer=None
     if adapter == nfsu2.ADAPTER:
         settings=profile[nfsu2.PROFILE]
         changes=nfsu2.extra_options(settings, player.name)
+        peer=os.environ.get(nfsu2.UNDERCOOP_PEER) if settings['campaign_coop'] else None
+        if settings['campaign_coop'] and (not private_ip or not peer):
+            raise ValueError(tr('Undercoop exige le réseau privé de PartyDeck.'))
         if not private_ip and not changes:return
         game=nfsu2.PROFILE
-        lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip else 0
+        lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip and not peer else 0
         lobby_host=os.environ.get('PARTYDECK_NFSU2_LOBBY_HOST') if lobby_flags else None
-        config=dict(host=private_ip, extra_options=changes, lobby_host=lobby_host, lobby_flags=lobby_flags)
+        config=dict(host=private_ip, extra_options=changes, lobby_host=lobby_host,
+                    lobby_flags=lobby_flags, undercoop_peer=peer)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
@@ -132,7 +137,8 @@ def install_hook(base,rom,player):
     if not binary:raise RuntimeError(tr('batocera-wine introuvable.'))
     binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
-    atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True),0o755)
+    atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True,
+                                               dll_override='dinput8=n,b' if peer else None),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     atomic_write(result,'{"version":1,"code":1}\n')
     try:subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
@@ -159,13 +165,15 @@ if __name__=='__main__':
         title='Underground 2' if underground else title
         if (os.environ.get('PARTYDECK_PRIVATE_PLAYER')!=str(player) or result.parent.resolve()!=player
                 or not re.fullmatch(rf'{game}-result-[0-9a-f]{{32}}\.json',result.name)
-                or (underground and (os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None)!=data['host'])):
+                or (underground and ((os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None)!=data['host']
+                                     or (os.environ.get(nfsu2.UNDERCOOP_PEER) or None)!=data.get('undercoop_peer')))):
             raise ValueError(tr('Contexte privé Underground 2 invalide.' if underground else 'Contexte privé Most Wanted invalide.'))
         write_bytes(result,b'{"version":1,"code":1}\n')
         directory, prefix = map(Path, sys.argv[2:4])
         if underground:
             from partydeck_umu import remember_game_mounts
-            with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name):
+            with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name,
+                                      writable=bool(data.get('undercoop_peer'))):
                 nfsu2.apply_config(directory, prefix, data)
         else:
             apply_config(directory, prefix, data)

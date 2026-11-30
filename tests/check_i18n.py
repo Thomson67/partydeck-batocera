@@ -296,7 +296,10 @@ for language, name, label, chord, unlock, music in (
                                       ('nfsu2.auto_join_race',
                                        'J2 · rejoindre le salon de J1 après le choix de la voiture' if language == 'fr'
                                        else 'P2 · join P1’s race lobby after choosing a car', [False, True])]
-    assert fields(2, 'nfsu2-lan') == [('nfsu2.unlock_content', unlock, [True, False]),
+    campaign = ('Campagne coop · Undercoop (2 joueurs)' if language == 'fr'
+                else 'Co-op career · Undercoop (2 players)')
+    assert fields(2, 'nfsu2-lan') == [('nfsu2.campaign_coop', campaign, [False, True]),
+                                      ('nfsu2.unlock_content', unlock, [True, False]),
                                       ('nfsu2.music_j1_only', music, [True, False])]
 
 for language,title,choice in (('fr','GPU de rendu','Configuration système'),('en','Rendering GPU','System configuration')):
