@@ -257,8 +257,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
                 (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False]),
                 (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses de J1 (test)'), [False, True]),
-                (f'{nfsu2.PROFILE}.lobby_assist', tr('Liste des salons de J1'), list(nfsu2.LOBBY_ASSIST)),
-                (f'{nfsu2.PROFILE}.host_create', tr('J1 · ouvrir la création après la saisie du nom'), [False, True])]
+                (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons de J1'), [False, True]),
+                (f'{nfsu2.PROFILE}.auto_join_server', tr('J2 · rejoindre automatiquement le serveur de J1'), [False, True]),
+                (f'{nfsu2.PROFILE}.auto_join_race', tr('J2 · rejoindre le salon de J1 après le choix de la voiture'), [False, True])]
     if adapter == nfsu2.ADAPTER and tab == 2:
         return [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
@@ -354,8 +355,6 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
-    if section == nfsu2.PROFILE and setting == 'lobby_assist':
-        return tr(nfsu2.LOBBY_ASSIST[value])
     if section == D2R and setting in D2R_DISPLAY:
         return tr(D2R_DISPLAY[setting][value])
     if section == D2R and setting in D2R_LANGUAGE_FIELDS:

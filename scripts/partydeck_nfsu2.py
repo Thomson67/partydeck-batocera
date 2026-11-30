@@ -19,8 +19,6 @@ LABEL = 'Underground 2 · LAN privé'
 PORT = 9900
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
-LOBBY_ASSIST = {'manual': 'Manuellement', 'refresh': 'Rafraîchir automatiquement',
-                'join': 'Rafraîchir et faire rejoindre J2'}
 
 
 def matches(rom):
@@ -31,27 +29,29 @@ def matches(rom):
 def defaults():
     return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
             'controller_enter': True, 'all_race_types': False,
-            'lobby_assist': 'manual', 'host_create': False}
+            'lobby_refresh': False, 'auto_join_server': False, 'auto_join_race': False}
 
 
 def validate(settings):
     if not isinstance(settings, dict):
         raise ValueError(tr('Réglages Underground 2 invalides.'))
     options = {key: settings.get(key, default) for key, default in defaults().items()}
-    if options['lobby_assist'] not in tuple(LOBBY_ASSIST) or any(
-            type(value) is not bool for key, value in options.items() if key != 'lobby_assist'):
+    if 'lobby_refresh' not in settings:
+        options['lobby_refresh'] = settings.get('lobby_assist') in ('refresh', 'join')
+    if any(type(value) is not bool for value in options.values()):
         raise ValueError(tr('Réglages Underground 2 invalides.'))
     return options
 
 
-def lobby_mode(settings, player, private_ip):
-    if not private_ip:
-        return 0
+def lobby_flags(settings, player):
+    """Match the flags understood by the guest's ASI module."""
     if player == 'j1':
-        return 3 if settings['host_create'] else 0
-    if settings['lobby_assist'] == 'join' and player == 'j2':
-        return 2
-    return int(settings['lobby_assist'] != 'manual')
+        return 0
+    flags = int(settings['lobby_refresh'])
+    if player == 'j2':
+        flags |= int(settings['auto_join_server']) << 1
+        flags |= int(settings['auto_join_race']) << 2
+    return flags
 
 
 def extra_options(settings, player):
@@ -153,7 +153,7 @@ class RaceRouting:
                          p0=f'J{index + 1}', p1=error), flush=True)
 
 
-def configure_lobby(directory, allowed, mode, host):
+def configure_lobby(directory, allowed, flags, host):
     scripts = safe_path(child(directory, 'scripts'), allowed)
     plugin = Path(__file__).resolve().parent / 'plugins' / LOBBY_PLUGIN
     config = Path(LOBBY_PLUGIN).with_suffix('.cfg').name
@@ -177,7 +177,7 @@ def configure_lobby(directory, allowed, mode, host):
             dest.touch()
             subprocess.run(['mount', '--bind', str(source), str(dest)], check=True)
     write_bytes(view / LOBBY_PLUGIN, binary)
-    write_bytes(view / config, f'{mode}\n{host}\n'.encode('ascii'))
+    write_bytes(view / config, f'{flags}\n{host}\n'.encode('ascii'))
     subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
 
 
@@ -217,9 +217,9 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     print(tr('Underground 2 {p0} : IP privée {p1}, serveur LAN en détection automatique sur le port {p2}.',
              p0=player.name.upper(), p1=payload['host'], p2=PORT), flush=True)
 
-    if payload.get('lobby_mode'):
+    if payload.get('lobby_flags') and payload.get('lobby_host'):
         try:
-            configure_lobby(directory, allowed, payload['lobby_mode'], payload['lobby_host'])
+            configure_lobby(directory, allowed, payload['lobby_flags'], payload['lobby_host'])
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
-            print(tr('Underground 2 {p0} : automatisation des salons indisponible ({p1}).',
+            print(tr('Underground 2 {p0} : assistance LAN indisponible ({p1}).',
                      p0=player.name.upper(), p1=error), flush=True)

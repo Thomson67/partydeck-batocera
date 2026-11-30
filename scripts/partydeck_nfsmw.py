@@ -109,9 +109,9 @@ def install_hook(base,rom,player):
         changes=nfsu2.extra_options(settings, player.name)
         if not private_ip and not changes:return
         game=nfsu2.PROFILE
-        lobby_host=os.environ.get('PARTYDECK_NFSU2_LOBBY_HOST')
-        config=dict(host=private_ip, extra_options=changes, lobby_host=lobby_host,
-                    lobby_mode=nfsu2.lobby_mode(settings, player.name, lobby_host and private_ip))
+        lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip else 0
+        lobby_host=os.environ.get('PARTYDECK_NFSU2_LOBBY_HOST') if lobby_flags else None
+        config=dict(host=private_ip, extra_options=changes, lobby_host=lobby_host, lobby_flags=lobby_flags)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1

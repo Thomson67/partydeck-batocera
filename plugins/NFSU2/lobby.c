@@ -1,4 +1,4 @@
-/* Optional LAN menu actions for SPEED2.EXE 1.2 (North America).
+/* Optional LAN assistance for SPEED2.EXE 1.2 (North America).
  * Game addresses and calling conventions: th0mk/nfsu2-web, runtime/mprace.c,
  * runtime/autotest.c and win/roam_asi/roam_fp.h at 9e023021.
  */
@@ -13,7 +13,11 @@
 #define MENU_ENGINE     0x008384c4u
 #define DIALOG          0x00838974u
 #define NAME_BUFFER     0x0083a8b0u
+#define NAME_LENGTH     0x0083a9b0u
 #define NAME_ACTIVE     0x0083a9c0u
+#define NAME_RECORD     0x0083a9c4u
+#define CHOSEN_CAR      0x0083aab8u
+#define FE_SCREENS      0x008637b4u
 #define GAME_MODE       0x00850078u
 #define LAN_SETTINGS    0x00850080u
 #define LAN_HOST        0x008500c7u
@@ -26,22 +30,31 @@
 #define ROOM_CALLBACK   0x004d2760u
 #define LOBBY_VTABLE    0x00795fd0u
 #define REFRESH         0x004bb0f0u
-#define JOIN            0x0058d6b0u
-#define JOINED          0x0049eb10u
+#define REQUEST_JOIN    0x0058d6b0u
+#define JOIN_CALLBACK   0x0049eb10u
 #define SET_LAN_STATE   0x005031b0u
-#define SEND_MENU       0x0055dda0u
-#define PAD_ACCEPT      0x406415e3u
+#define SERVER_VTABLE   0x00796420u
+#define NAME_VTABLE     0x00794fe8u
+#define SERVER_PACKAGE  0x00790428u
+#define NAME_PACKAGE    0x0079909cu
+#define SWITCH_PACKAGE  0x00537980u
+#define ACCEPT_NAME     0x0054c7f0u
+
+enum { REFRESH_LIST = 1, JOIN_SERVER = 2, JOIN_RACE = 4 };
 
 #define U32(address) (*(volatile uint32_t *)(uintptr_t)(address))
 #define U16(address) (*(volatile uint16_t *)(uintptr_t)(address))
 #define U8(address)  (*(volatile uint8_t *)(uintptr_t)(address))
 
-static int mode, initialized;
+static int initialized;
+static unsigned flags;
 static char host_address[16];
-static char join_name[36];
-static DWORD last_tick, refreshed_at, create_at;
-static uint32_t last_room = UINT32_MAX, attempted_room = UINT32_MAX;
-static int create_step, name_armed;
+static uint32_t host_ip;
+static DWORD last_tick, refreshed_at, name_requested_at;
+static BOOL selected_server, waiting_for_name;
+static BOOL car_picker_seen;
+static uint32_t visited_room = UINT32_MAX, requested_room = UINT32_MAX;
+static char requested_name[36];
 
 static void report(const char *message)
 {
@@ -61,51 +74,94 @@ static uint32_t pointer_at(uint32_t address)
     return read_game(address, &value, sizeof(value)) ? value : 0;
 }
 
-static BOOL screen_is(const char *name)
+static uint32_t find_screen(uint32_t vtable)
 {
-    uint32_t engine = U32(MENU_ENGINE);
-    uint32_t manager = engine ? pointer_at(engine + 8) : 0;
-    uint32_t top = manager ? pointer_at(manager + 0xe4) : 0;
-    uint32_t string = top ? pointer_at(top + 0xc) : 0;
-    char actual[32];
-    size_t size = lstrlenA(name) + 1;
-    return read_game(string, actual, size) && actual[size - 1] == '\0' && lstrcmpiA(actual, name) == 0;
+    uint32_t node = U32(FE_SCREENS);
+    for (unsigned index = 0; node && node != FE_SCREENS && index < 64; index++) {
+        uint32_t screen = pointer_at(node + 0x10);
+        if (screen && pointer_at(screen) == vtable)
+            return screen;
+        node = pointer_at(node);
+    }
+    return 0;
 }
 
-static void send_accept(const char *screen)
+static BOOL server_is_listed(uint32_t screen)
 {
-    ((void (__cdecl *)(uint32_t, const char *))SEND_MENU)(PAD_ACCEPT, screen);
+    if (pointer_at(screen + 0x904)) /* Discovery still in progress. */
+        return FALSE;
+    uint32_t head = screen + 0x908;
+    uint32_t node = pointer_at(head);
+    for (unsigned index = 0; node && node != head && index < 128; index++) {
+        if (pointer_at(node + 0x18) == host_ip)
+            return TRUE;
+        node = pointer_at(node);
+    }
+    return FALSE;
 }
 
-static void open_create(DWORD now)
+static void join_server(DWORD now)
 {
-    if (U8(NAME_ACTIVE) == 1 && (U32(LAN_STATE) == 2 || screen_is("UI_PC_LAN.fng"))) {
-        if (!name_armed &&
-            U8(NAME_BUFFER) == 'J' && U8(NAME_BUFFER + 1) == '1' && !U8(NAME_BUFFER + 2)) {
-            name_armed = 1;
-            create_step = 1;
-            create_at = now;
+    if (waiting_for_name) {
+        if (now - name_requested_at > 12000) {
+            waiting_for_name = FALSE;
+        } else if (!U32(DIALOG) && U8(NAME_ACTIVE) == 1 && find_screen(NAME_VTABLE) &&
+                   !lstrcmpA((const char *)LAN_ADDRESS, host_address)) {
+            uint32_t record = U32(NAME_RECORD);
+            if (!pointer_at(record))
+                return;
+            lstrcpyA((char *)NAME_BUFFER, "J2");
+            U32(NAME_LENGTH) = 2;
+            waiting_for_name = FALSE;
+            ((void (__thiscall *)(uint32_t))ACCEPT_NAME)(record);
         }
         return;
     }
-    name_armed = 0;
-    if (!create_step || !U8(LAN_HOST) || now - create_at > 25000) {
-        create_step = 0;
+    if (U32(LAN_STATE) != 2) {
+        selected_server = FALSE;
         return;
     }
-    if (U32(LAN_STATE) != 0x11 || U32(DIALOG))
-        return;
-    if (create_step == 1 && screen_is("UI_OLMAIN.fng")) {
-        create_step = 2;
-        send_accept("UI_OLMAIN.fng");
-    } else if (screen_is("PC_OL_Lobby.fng") && U32(LOBBY + 0xc) == LOBBY_CALLBACK) {
-        create_step = 0;
-        send_accept("PC_OL_Lobby.fng");
-        report("PartyDeck NFSU2: requested the host's race setup.\n");
+    uint32_t screen = find_screen(SERVER_VTABLE);
+    if (!screen) {
+        selected_server = FALSE;
+    } else if (!selected_server && !U32(DIALOG) && server_is_listed(screen)) {
+        selected_server = waiting_for_name = TRUE;
+        name_requested_at = now;
+        U8(LAN_HOST) = 0;
+        U16(LAN_PORT) = 9900;
+        lstrcpyA((char *)LAN_ADDRESS, host_address);
+        ((void (__cdecl *)(uint32_t, uint32_t, uint32_t))SWITCH_PACKAGE)(SERVER_PACKAGE, NAME_PACKAGE, 0);
+        report("PartyDeck NFSU2: selecting J1's LAN server.\n");
     }
 }
 
-static BOOL join_host(uint32_t screen)
+static BOOL package_active(const char *name)
+{
+    uint32_t engine = U32(MENU_ENGINE);
+    uint32_t manager = engine ? pointer_at(engine + 8) : 0;
+    if (!manager)
+        return FALSE;
+    size_t size = lstrlenA(name) + 1;
+    char actual[32];
+    for (uint32_t offset = 0xe4; offset <= 0xf4; offset += 0x10) {
+        uint32_t node = pointer_at(manager + offset);
+        for (unsigned index = 0; node && index < 64; index++) {
+            if (read_game(pointer_at(node + 0xc), actual, size) && actual[size - 1] == '\0' &&
+                lstrcmpiA(actual, name) == 0)
+                return TRUE;
+            node = pointer_at(node + 4);
+        }
+    }
+    return FALSE;
+}
+
+static void reset_selection(void)
+{
+    car_picker_seen = FALSE;
+    visited_room = requested_room = UINT32_MAX;
+}
+
+static BOOL join_race(uint32_t screen)
 {
     uint32_t list = U32(LOBBY + 8);
     uint32_t count, entries;
@@ -113,63 +169,70 @@ static BOOL join_host(uint32_t screen)
         !(entries = pointer_at(list + 0x40)))
         return FALSE;
 
-    /* The native record starts with the room ID, followed by its name.
-     * HOST is a separate field. Select a single room belonging to J1. */
+    /* Use only a single visible room with J1 as its owner. */
     uint32_t room = UINT32_MAX;
     for (uint32_t index = 0; index < count; index++) {
         uint32_t entry = pointer_at(entries + 4 * index);
         uint32_t record = entry ? pointer_at(entry) : 0;
-        char host[sizeof("J1")];
-        if (!record || !read_game(record + 0x38, host, sizeof(host)) ||
-            (host[0] != 'J' && host[0] != 'j') || host[1] != '1' || host[2] != '\0')
+        char owner[3];
+        if (!record || !read_game(record + 0x38, owner, sizeof(owner)) || owner[2] ||
+            (owner[0] != 'J' && owner[0] != 'j') || owner[1] != '1')
             continue;
-        if (room != UINT32_MAX)
+        if (room != UINT32_MAX || !read_game(record, &room, sizeof(room)) || room == UINT32_MAX ||
+            !read_game(record + 4, requested_name, sizeof(requested_name)) || !requested_name[0])
             return FALSE;
-        if (!read_game(record, &room, sizeof(room)) || room == UINT32_MAX ||
-            !read_game(record + 4, join_name, sizeof(join_name)) || !join_name[0])
-            return FALSE;
-        join_name[sizeof(join_name) - 1] = '\0';
+        requested_name[sizeof(requested_name) - 1] = '\0';
     }
-    if (room == UINT32_MAX || room == last_room || room == attempted_room)
+    if (room == UINT32_MAX || room == visited_room || room == requested_room)
         return FALSE;
 
     uint32_t previous_join = U32(LAN_SETTINGS + 4);
     uint8_t previous_password = U8(LAN_SETTINGS + 0x1b);
     U32(LAN_SETTINGS + 4) = 1;
     U8(LAN_SETTINGS + 0x1b) = 0;
-    int result = ((int (__thiscall *)(uint32_t, const char *, const char *, uint32_t, uint32_t))JOIN)(
-        LOBBY, join_name, "", JOINED, screen);
+    int result = ((int (__thiscall *)(uint32_t, const char *, const char *, uint32_t, uint32_t))REQUEST_JOIN)(
+        LOBBY, requested_name, "", JOIN_CALLBACK, screen);
     if (result < 0) {
         U32(LAN_SETTINGS + 4) = previous_join;
         U8(LAN_SETTINGS + 0x1b) = previous_password;
         return FALSE;
     }
-    attempted_room = room;
+    requested_room = room;
     ((void (__thiscall *)(uint32_t, uint32_t))SET_LAN_STATE)(LAN_SETTINGS, 0x12);
-    report("PartyDeck NFSU2: joining J1's race.\n");
+    report("PartyDeck NFSU2: joining J1's race with the selected car.\n");
     return TRUE;
 }
 
 static void browse(DWORD now)
 {
     if (U8(LAN_HOST) || U16(LAN_PORT) != 9900 ||
-        lstrcmpA((const char *)LAN_ADDRESS, host_address))
-        return;
-    uint32_t current = U32(ROOM_ID);
-    if (current != UINT32_MAX && U32(LOBBY + 0xc) == ROOM_CALLBACK) {
-        last_room = current;
+        lstrcmpA((const char *)LAN_ADDRESS, host_address) || U32(LAN_STATE) == 2) {
+        reset_selection();
         return;
     }
-    if (U32(LOBBY + 0xc) != LOBBY_CALLBACK || current != UINT32_MAX ||
-        U32(LAN_STATE) != 0x11 || U32(DIALOG) || !screen_is("PC_OL_Lobby.fng"))
+    if (flags & JOIN_RACE) {
+        if (U32(LAN_STATE) == 0x11 && package_active("UI_OLCarSelect.fng")) {
+            car_picker_seen = TRUE;
+            return;
+        }
+        if (U32(LOBBY + 0xc) == ROOM_CALLBACK && U32(ROOM_ID) != UINT32_MAX)
+            visited_room = U32(ROOM_ID);
+    }
+    /* The game can report GarageMain.fng as its top package while the race
+     * browser is open. Its registered callback and screen identify the list. */
+    if (U32(LOBBY + 0xc) != LOBBY_CALLBACK || U32(ROOM_ID) != UINT32_MAX ||
+        U32(LAN_STATE) != 0x11 || U32(DIALOG))
         return;
     uint32_t screen = U32(LOBBY + 0x10);
     uint8_t asking;
     if (pointer_at(screen) != LOBBY_VTABLE || !read_game(screen + 0x1cd, &asking, 1) || asking)
         return;
-    if (mode == 2 && join_host(screen))
+    /* Only arm after J2 uses the car picker and opens the race browser.
+     * Preserve the car handle written by the game. */
+    BOOL can_join = (flags & JOIN_RACE) && car_picker_seen && U32(CHOSEN_CAR) && U32(CHOSEN_CAR) != UINT32_MAX;
+    if (can_join && join_race(screen))
         return;
-    if (now - refreshed_at >= 3000) {
+    if (((flags & REFRESH_LIST) || can_join) && now - refreshed_at >= 3000) {
         if (!refreshed_at)
             report("PartyDeck NFSU2: automatic lobby refresh started.\n");
         refreshed_at = now;
@@ -181,16 +244,17 @@ static void browse(DWORD now)
 static void __attribute__((used, noinline)) frame(void)
 {
     if (U32(GAME_MODE) != 0x200) {
-        create_step = name_armed = 0;
-        last_room = attempted_room = UINT32_MAX;
+        selected_server = waiting_for_name = FALSE;
+        reset_selection();
         return;
     }
     DWORD now = GetTickCount();
-    if (mode == 3) {
-        open_create(now);
-    } else if (now - last_tick >= 200) {
+    if (now - last_tick >= 200) {
         last_tick = now;
-        browse(now);
+        if (flags & JOIN_SERVER)
+            join_server(now);
+        if (flags & (REFRESH_LIST | JOIN_RACE))
+            browse(now);
     }
 }
 
@@ -249,13 +313,24 @@ static BOOL load_settings(HMODULE self)
     DWORD size = 0;
     BOOL ok = ReadFile(file, line, sizeof(line), &size, NULL);
     CloseHandle(file);
-    if (!ok || size < 4 || size >= sizeof(line) || line[0] < '1' || line[0] > '3' ||
+    if (!ok || size < 4 || size >= sizeof(line) || line[0] < '1' || line[0] > '7' ||
         line[1] != '\n' || line[size - 1] != '\n')
         return FALSE;
     line[size - 1] = '\0';
     lstrcpyA(host_address, line + 2);
-    mode = line[0] - '0';
-    return TRUE;
+    flags = line[0] - '0';
+    const char *read = host_address;
+    for (unsigned part = 0; part < 4; part++) {
+        unsigned value = 0, digits = 0;
+        while (*read >= '0' && *read <= '9' && digits < 3) {
+            value = value * 10 + (*read++ - '0');
+            digits++;
+        }
+        if (!digits || value > 255 || *read++ != (part == 3 ? '\0' : '.'))
+            return FALSE;
+        host_ip = (host_ip << 8) | value;
+    }
+    return host_ip != 0;
 }
 
 static void init(HMODULE self)
@@ -266,7 +341,7 @@ static void init(HMODULE self)
     if (!load_settings(self))
         return;
     if (!compatible()) {
-        report("PartyDeck NFSU2: LAN menu automation disabled (unsupported SPEED2.EXE or frame hook in use).\n");
+        report("PartyDeck NFSU2: LAN assistance disabled (unsupported SPEED2.EXE or frame hook in use).\n");
         return;
     }
     HMODULE pinned;
@@ -274,13 +349,13 @@ static void init(HMODULE self)
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                             (LPCSTR)(uintptr_t)frame_hook, &pinned) ||
         !VirtualProtect((void *)FRAME_CALL, 5, PAGE_EXECUTE_READWRITE, &protection)) {
-        report("PartyDeck NFSU2: could not enable LAN menu automation.\n");
+        report("PartyDeck NFSU2: could not enable LAN assistance.\n");
         return;
     }
     U32(FRAME_CALL + 1) = (uint32_t)(uintptr_t)frame_hook - FRAME_RETURN;
     FlushInstructionCache(GetCurrentProcess(), (void *)FRAME_CALL, 5);
     VirtualProtect((void *)FRAME_CALL, 5, protection, &protection);
-    report("PartyDeck NFSU2: LAN menu automation active.\n");
+    report("PartyDeck NFSU2: LAN assistance active.\n");
 }
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)

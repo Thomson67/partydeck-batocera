@@ -252,13 +252,15 @@ l’adresse de course des invités quand l’hôte du serveur crée aussi le sal
 Avec le LAN privé actif, l’option **Afficher tous les types de courses de J1
 (test)** dans l’onglet **Réseau** élargit la liste des invités connectés au
 serveur de J1. Les courses privées ou déjà lancées restent hors de la liste.
-Dans le même onglet, **Liste des salons de J1** propose de rafraîchir la
-liste automatiquement, avec ou sans jonction automatique de J2. J2 doit
-rejoindre le serveur LAN de J1 et ouvrir la liste des salons. Pour la jonction,
-J1 utilise le nom LAN `J1` (le raccourci **LB + RB / L1 + R1** le saisit).
-**J1 · ouvrir la création après la saisie du nom** ouvre l’écran de choix
-de la course lorsque J1 héberge le serveur. Ces deux réglages sont facultatifs
-et utilisent le chargeur ASI du jeu et l’exécutable PC 1.2 compatible.
+Dans le même onglet, **Rafraîchir automatiquement la liste des salons de J1**
+actualise la liste toutes les trois secondes pendant que les invités la
+consultent sur le serveur LAN de J1. L’option utilise le chargeur ASI du jeu
+et l’exécutable PC 1.2 compatible.
+**J2 · rejoindre automatiquement le serveur de J1** sélectionne le serveur
+de J1 dès qu’il apparaît dans le menu LAN de J2 et valide le nom `J2`.
+**J2 · rejoindre le salon de J1 après le choix de la voiture** fait rejoindre
+le salon quand J2 a choisi sa voiture et ouvert la liste des salons. Dans ce
+mode, J1 utilise le nom LAN `J1` (saisi par **LB + RB / L1 + R1**).
 
 ## Dossiers et migration
 
@@ -378,13 +380,13 @@ private LAN to correct the guest race endpoint when the server host also
 creates the lobby. With private LAN enabled, **Show all race types hosted by P1
 (test)** in the **Network** tab broadens guests' searches on P1's server.
 Private and in-progress races stay hidden.
-In the same tab, **P1 race lobby list** can refresh the list automatically
-and optionally join P1's race as P2. P2 needs to join P1's LAN server and
-open the race lobby list. For auto-join, use `J1` as P1's LAN name (the
-**LB + RB / L1 + R1** shortcut enters it). **P1 · open race setup after
-entering the name** opens the race setup screen when P1 hosts the server.
-Both settings are optional and use the game's ASI loader and compatible
-1.2 PC executable.
+In the same tab, **Automatically refresh P1’s race lobby list** updates the
+list every three seconds while guests browse it on P1’s LAN server. The
+option uses the game's ASI loader and compatible 1.2 PC executable.
+**P2 · automatically join P1’s LAN server** joins when P1’s server appears in
+P2’s LAN menu and enters the name `J2`. **P2 · join P1’s race lobby after
+choosing a car** joins the race lobby after P2 has chosen a car and opened
+the race list. P1 uses the LAN name `J1` (entered by **LB + RB / L1 + R1**).
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility
