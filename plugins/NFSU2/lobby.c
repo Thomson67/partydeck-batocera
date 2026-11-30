@@ -52,7 +52,6 @@ static char host_address[16];
 static uint32_t host_ip;
 static DWORD last_tick, refreshed_at, name_requested_at;
 static BOOL selected_server, waiting_for_name;
-static BOOL car_picker_seen;
 static uint32_t visited_room = UINT32_MAX, requested_room = UINT32_MAX;
 static char requested_name[36];
 
@@ -155,12 +154,6 @@ static BOOL package_active(const char *name)
     return FALSE;
 }
 
-static void reset_selection(void)
-{
-    car_picker_seen = FALSE;
-    visited_room = requested_room = UINT32_MAX;
-}
-
 static BOOL join_race(uint32_t screen)
 {
     uint32_t list = U32(LOBBY + 8);
@@ -207,17 +200,11 @@ static void browse(DWORD now)
 {
     if (U8(LAN_HOST) || U16(LAN_PORT) != 9900 ||
         lstrcmpA((const char *)LAN_ADDRESS, host_address) || U32(LAN_STATE) == 2) {
-        reset_selection();
+        visited_room = requested_room = UINT32_MAX;
         return;
     }
-    if (flags & JOIN_RACE) {
-        if (U32(LAN_STATE) == 0x11 && package_active("UI_OLCarSelect.fng")) {
-            car_picker_seen = TRUE;
-            return;
-        }
-        if (U32(LOBBY + 0xc) == ROOM_CALLBACK && U32(ROOM_ID) != UINT32_MAX)
-            visited_room = U32(ROOM_ID);
-    }
+    if ((flags & JOIN_RACE) && U32(LOBBY + 0xc) == ROOM_CALLBACK && U32(ROOM_ID) != UINT32_MAX)
+        visited_room = U32(ROOM_ID);
     /* The game can report GarageMain.fng as its top package while the race
      * browser is open. Its registered callback and screen identify the list. */
     if (U32(LOBBY + 0xc) != LOBBY_CALLBACK || U32(ROOM_ID) != UINT32_MAX ||
@@ -227,9 +214,12 @@ static void browse(DWORD now)
     uint8_t asking;
     if (pointer_at(screen) != LOBBY_VTABLE || !read_game(screen + 0x1cd, &asking, 1) || asking)
         return;
-    /* Only arm after J2 uses the car picker and opens the race browser.
-     * Preserve the car handle written by the game. */
-    BOOL can_join = (flags & JOIN_RACE) && car_picker_seen && U32(CHOSEN_CAR) && U32(CHOSEN_CAR) != UINT32_MAX;
+    if (package_active("UI_OLCarSelect.fng") || package_active("UI_OLCarLot.fng"))
+        return;
+    /* The player's current car can come from an earlier selection. Opening
+     * the race browser with a valid car is enough to use it. */
+    uint32_t car = U32(CHOSEN_CAR);
+    BOOL can_join = (flags & JOIN_RACE) && car && car != UINT32_MAX;
     if (can_join && join_race(screen))
         return;
     if (((flags & REFRESH_LIST) || can_join) && now - refreshed_at >= 3000) {
@@ -245,7 +235,7 @@ static void __attribute__((used, noinline)) frame(void)
 {
     if (U32(GAME_MODE) != 0x200) {
         selected_server = waiting_for_name = FALSE;
-        reset_selection();
+        visited_room = requested_room = UINT32_MAX;
         return;
     }
     DWORD now = GetTickCount();

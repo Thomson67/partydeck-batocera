@@ -258,9 +258,10 @@ consultent sur le serveur LAN de J1. L’option utilise le chargeur ASI du jeu
 et l’exécutable PC 1.2 compatible.
 **J2 · rejoindre automatiquement le serveur de J1** sélectionne le serveur
 de J1 dès qu’il apparaît dans le menu LAN de J2 et valide le nom `J2`.
-**J2 · rejoindre le salon de J1 après le choix de la voiture** fait rejoindre
-le salon quand J2 a choisi sa voiture et ouvert la liste des salons. Dans ce
-mode, J1 utilise le nom LAN `J1` (saisi par **LB + RB / L1 + R1**).
+**J2 · rejoindre le salon de J1 après le choix de la voiture** rejoint le
+salon avec la voiture active quand J2 ouvre la liste des salons. J2 peut
+choisir une voiture avant d’ouvrir la liste ou utiliser celle déjà sélectionnée.
+J1 utilise le nom LAN `J1` (saisi par **LB + RB / L1 + R1**).
 
 ## Dossiers et migration
 
@@ -385,8 +386,9 @@ list every three seconds while guests browse it on P1’s LAN server. The
 option uses the game's ASI loader and compatible 1.2 PC executable.
 **P2 · automatically join P1’s LAN server** joins when P1’s server appears in
 P2’s LAN menu and enters the name `J2`. **P2 · join P1’s race lobby after
-choosing a car** joins the race lobby after P2 has chosen a car and opened
-the race list. P1 uses the LAN name `J1` (entered by **LB + RB / L1 + R1**).
+choosing a car** joins with the active car when P2 opens the race list. P2
+can select a car before opening the list or use the existing selection.
+P1 uses the LAN name `J1` (entered by **LB + RB / L1 + R1**).
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility
