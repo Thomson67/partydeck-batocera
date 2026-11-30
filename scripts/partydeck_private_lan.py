@@ -1,6 +1,6 @@
 """Experimental, session-owned LAN. All links live in private network namespaces.
 
-No named namespaces, host interfaces, NAT, firewall or host routes are created.
+No named namespaces, host interfaces, host firewall rules or host routes are created.
 Namespace FDs pin ownership; the setns helper refuses the host namespace.
 """
 from pathlib import Path

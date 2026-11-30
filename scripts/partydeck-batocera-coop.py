@@ -1457,6 +1457,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     shared_runtimes = ()
     virtual_watcher=None
     network=None
+    nfsu2_race_routing = None
     celeste_processes=[]
     story_server=None
     story_settings = None
@@ -1503,7 +1504,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
             if profile and profile.get('adapter') == NFSU2:
-                print(tr('Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.'), flush=True)
+                from partydeck_nfsu2 import RaceRouting
+                nfsu2_race_routing = RaceRouting(network)
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
             bo2_custom_lobby = custom_lobby_enabled(bo2_settings, network is not None)
@@ -1606,6 +1608,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         deadline = time.monotonic() + 120
         while pending and time.monotonic() < deadline:
             if bl2_host is not None:bl2_host.poll()
+            if nfsu2_race_routing is not None:
+                nfsu2_race_routing.poll()
             if d2r_ready is not None:
                 sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
             result = session_result(processes,states,wayland)
@@ -1648,6 +1652,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         next_output_check=time.monotonic()+2
         while True:
             if bl2_host is not None:bl2_host.poll()
+            if nfsu2_race_routing is not None:
+                nfsu2_race_routing.poll()
             result = session_result(processes,states,wayland)
             if result is not None:
                 return result

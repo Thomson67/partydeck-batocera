@@ -245,8 +245,10 @@ Sélectionnez **Underground 2 · LAN privé** dans le catalogue, puis associez
 votre jeu Windows (`.wine`, `.pc` ou `.wsquashfs`). Le jeu doit avoir
 `speed2.exe`, `server.cfg` et `server.dll` dans le dossier de l’exécutable.
 À partir de deux joueurs, PartyDeck prépare une adresse privée par instance
-et un port commun. Dans le menu **LAN** du jeu, J1 crée le serveur puis la
-course. Les autres joueurs choisissent le serveur de J1 et rejoignent la course.
+et un port commun. Dans le menu **LAN** du jeu, un joueur crée le serveur.
+Les autres rejoignent ce serveur, puis l’un des joueurs crée le salon de course.
+Sur Batocera, PartyDeck utilise `iptables` dans le LAN privé pour corriger
+l’adresse de course des invités quand l’hôte du serveur crée aussi le salon.
 
 ## Dossiers et migration
 
@@ -360,8 +362,10 @@ For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
 or `.wsquashfs`) to **Underground 2 · private LAN** in the catalogue. Keep
 `server.cfg` and `server.dll` next to `speed2.exe`. PartyDeck assigns a private
 address to each instance and uses a common port. In the game's **LAN** menu,
-P1 creates a server and then a race. The other players select P1's server and
-join the race.
+one player creates the server and the others join it. Any player can then
+create the race lobby. On Batocera, PartyDeck uses `iptables` inside the
+private LAN to correct the guest race endpoint when the server host also
+creates the lobby.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility

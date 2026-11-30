@@ -1,7 +1,10 @@
 """Underground 2's LAN and Extra Options configuration in a private Wine view."""
 from pathlib import Path
 import re
+import socket
+import struct
 import subprocess
+import time
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, patch_ini, write_bytes
 from partydeck_i18n import tr
@@ -50,6 +53,86 @@ def server_settings(text):
     overrides = re.compile(r'^[ \t]*(?:ADDR|PORT|TRUST_MATCH)[ \t]*=', re.IGNORECASE)
     original = ''.join(line for line in text.splitlines(keepends=True) if not overrides.match(line))
     return f'PORT={PORT}{newline}{original}'
+
+
+def connected_lan_servers(tcp):
+    servers = set()
+    for row in tcp.splitlines()[1:]:
+        _, local, remote, state, *_ = row.split()
+        address, port = remote.split(':')
+        if state == '01' and int(port, 16) == PORT and int(local.split(':')[1], 16) != PORT:
+            servers.add(socket.inet_ntoa(struct.pack('=I', int(address, 16))))
+    return servers
+
+
+class RaceRouting:
+    """Redirect the guest's loopback race endpoint to its current LAN server."""
+
+    def __init__(self, network):
+        self.network = network
+        self.addresses = tuple(network.address(index) for index in range(network.count))
+        self.private_addresses = frozenset(self.addresses)
+        self.targets = {}
+        self.disabled = set()
+        self.next_poll = 0
+
+    def nat(self, index, operation, rule):
+        self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', operation, *rule])
+
+    def rules(self, index, server):
+        device = 'eth0' if index else 'br0'
+        snat = ['POSTROUTING', '-o', device, '-s', '127.0.0.1', '-d', server,
+                '-p', 'udp', '--dport', '3658', '-j', 'SNAT', '--to-source', self.addresses[index]]
+        dnat = ['OUTPUT', '-s', '127.0.0.1', '-d', '127.0.0.1',
+                '-p', 'udp', '--dport', '3658', '-j', 'DNAT', '--to-destination', f'{server}:3658']
+        return snat, dnat
+
+    def set_target(self, index, server):
+        old = self.targets.get(index)
+        if old == server:
+            return
+        if old:
+            for rule in reversed(self.rules(index, old)):
+                self.nat(index, '-D', rule)
+            del self.targets[index]
+        if not server:
+            return
+
+        device = 'eth0' if index else 'br0'
+        self.network.command(index, ['sh', '-c', 'echo 1 > "$1"', 'partydeck',
+                                     f'/proc/sys/net/ipv4/conf/{device}/route_localnet'])
+        snat, dnat = self.rules(index, server)
+        self.nat(index, '-I', snat)
+        try:
+            self.nat(index, '-I', dnat)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            self.nat(index, '-D', snat)
+            raise
+        self.targets[index] = server
+        print(tr('Underground 2 {p0} : trafic UDP de course redirigé vers {p1}.',
+                 p0=f'J{index + 1}', p1=server), flush=True)
+
+    def poll(self):
+        now = time.monotonic()
+        if now < self.next_poll:
+            return
+        self.next_poll = now + 0.25
+        for index, holder in enumerate(self.network.holders):
+            if index in self.disabled:
+                continue
+            try:
+                tcp = Path(f'/proc/{holder.pid}/net/tcp').read_text()
+                connections = connected_lan_servers(tcp)
+                peers = (connections & self.private_addresses) - {self.addresses[index]}
+                if len(peers) == 1:
+                    self.set_target(index, peers.pop())
+                elif not peers and connections & {'127.0.0.1', self.addresses[index]}:
+                    self.set_target(index, None)
+                # Keep the last known server across gaps between lobby connections.
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                self.disabled.add(index)
+                print(tr('Underground 2 {p0} : redirection UDP de course indisponible ({p1}).',
+                         p0=f'J{index + 1}', p1=error), flush=True)
 
 
 def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):

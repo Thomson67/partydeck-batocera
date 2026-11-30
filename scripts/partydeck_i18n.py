@@ -537,8 +537,12 @@ EN = {
     'Most Wanted J{p0} : attente de {p1} s pour préparer le salon J1.':'Most Wanted P{p0}: waiting {p1} s to prepare the P1 room.',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
     'Underground 2 · LAN privé': 'Underground 2 · private LAN',
-    'Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.':
-        'Underground 2 · P1 creates the LAN server and race, then the other players join.',
+    'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':
+        'Underground 2 · One player creates the LAN server, then the other players join.',
+    'Underground 2 {p0} : trafic UDP de course redirigé vers {p1}.':
+        'Underground 2 {p0}: race UDP traffic redirected to {p1}.',
+    'Underground 2 {p0} : redirection UDP de course indisponible ({p1}).':
+        'Underground 2 {p0}: race UDP redirection unavailable ({p1}).',
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
     'Débloquer tous les contenus': 'Unlock all content',
     'Extra Options doit être installé dans le dossier scripts du jeu.':

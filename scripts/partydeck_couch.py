@@ -2160,7 +2160,7 @@ class App:
                     if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')
                     else:
-                        subtitle = (tr('Underground 2 · J1 crée le serveur LAN et la course, les autres joueurs le rejoignent.')
+                        subtitle = (tr('Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.')
                                     if self.model.data[nfsu2.PROFILE]['private_lan'] else
                                     tr('Réseau partagé : connexion au LAN du PC'))
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)

@@ -1,11 +1,14 @@
 """Underground 2 discovery, native launcher hook and private server settings."""
 import json
 import os
+import socket
+import struct
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_nfsmw as nfs
@@ -134,4 +137,49 @@ with TemporaryDirectory() as temp:
         save_profile(base, rom, profile)
 
     assert u2.extra_options(dict(unlock_content=False, music_j1_only=False), 'j2') == {}
-print('Underground 2: discovery, private LAN settings, native hook and configuration isolation verified.')
+
+def tcp_table(*connections):
+    lines = ['sl local_address rem_address st']
+    for address, local_port, remote_port, state in connections:
+        endpoint = struct.unpack('=I', socket.inet_aton(address))[0]
+        lines.append(f'0: 00000000:{local_port:04X} {endpoint:08X}:{remote_port:04X} {state}')
+    return '\n'.join(lines)
+
+
+network = Mock(count=3, holders=[SimpleNamespace(pid=100 + index) for index in range(3)])
+network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
+routing = u2.RaceRouting(network)
+local_server = tcp_table(('127.0.0.1', 49000, 9900, '01'))
+to_j1 = tcp_table(('192.168.247.11', 49001, 9900, '01'))
+to_j2 = tcp_table(('192.168.247.12', 49002, 9900, '01'))
+assert u2.connected_lan_servers(tcp_table(
+    ('192.168.247.12', 49002, 9900, '02'),
+    ('192.168.247.11', 49001, 9900, '01'),
+    ('192.168.247.13', 9900, 9900, '01'),
+)) == {'192.168.247.11'}
+
+with patch.object(u2, 'Path', return_value=Mock(read_text=Mock(side_effect=[local_server, to_j1, to_j1]))):
+    routing.poll()
+assert routing.targets == {1: '192.168.247.11', 2: '192.168.247.11'}
+assert network.command.call_count == 6
+assert network.command.call_args_list[2].args[1][-1] == '192.168.247.11:3658'
+assert all(call.args[0] in (1, 2) for call in network.command.call_args_list)
+
+network.command.reset_mock()
+routing.next_poll = 0
+with patch.object(u2, 'Path', return_value=Mock(read_text=Mock(side_effect=[to_j2, local_server, tcp_table()]))):
+    routing.poll()
+assert routing.targets == {0: '192.168.247.12', 2: '192.168.247.11'}
+assert '/br0/route_localnet' in network.command.call_args_list[0].args[1][-1]
+assert network.command.call_args_list[2].args[1][-1] == '192.168.247.12:3658'
+assert network.command.call_args_list[3].args[1][5:7] == ['-D', 'OUTPUT']
+
+routing = u2.RaceRouting(network)
+network.command.reset_mock()
+network.command.side_effect = [None, None, subprocess.CalledProcessError(1, 'iptables'), None]
+with patch.object(u2, 'Path', return_value=Mock(read_text=Mock(side_effect=[local_server, to_j1, tcp_table()]))):
+    routing.poll()
+assert routing.targets == {}
+assert routing.disabled == {1}
+assert network.command.call_args.args[1][5:7] == ['-D', 'POSTROUTING']
+print('Underground 2: discovery, native hook, configuration isolation and race routing verified.')
