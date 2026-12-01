@@ -74,6 +74,23 @@ with contextlib.redirect_stdout(io.StringIO()) as output:
 assert 'Gamescope J1 à 18 s : descripteurs ouverts ' in output.getvalue()
 assert 'J2' not in output.getvalue()
 
+# The fix must fail closed for an unrecognized runtime.
+with tempfile.TemporaryDirectory() as temp, patch.object(coop, '__file__', str(path.parents[1] / path.name)):
+    app = Path(temp)
+    for binary in (app / 'shared/bin/gamescope-kbm', app / 'lib/libwlroots-0.20.so'):
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.touch()
+    original_env = {'LD_PRELOAD': 'custom.so'}
+    assert coop.gamescope_cursor_environment(app, original_env) is original_env
+    with patch.object(coop.hashlib, 'file_digest', side_effect=[
+        Mock(hexdigest=lambda: '3169e9b0187b98a47613e37252d20a9814abbe1f17bb37aea791d44c482967fe'),
+        Mock(hexdigest=lambda: '0a89bdd24ced7628fbd75d2dbbfed269c1363e169ddfe25c19bb94cb40c3a628'),
+    ]):
+        fixed_env = coop.gamescope_cursor_environment(app, original_env)
+    assert fixed_env['LD_PRELOAD'].endswith('/plugins/GamescopeCursorRelease/cursor-release.so')
+    assert fixed_env['SHARUN_ALLOW_LD_PRELOAD'] == '1'
+    assert original_env == {'LD_PRELOAD': 'custom.so'}
+
 pad, another, keyboard, mouse = [
     coop.Device(Path(f"/dev/input/event{i}"), category, "", Path(f"/sys/mock/{i}"))
     for i, category in enumerate((coop.GAMEPADS, coop.GAMEPADS, coop.KEYBOARDS, coop.MICE))
@@ -382,6 +399,34 @@ with patch.object(coop.subprocess, 'Popen') as popen:
     coop.start_player(base, base/'j1', game, game, [], (0, 0, 1920, 1080), 'celeste-j1',
                       celeste_options={'language': 'french'})
     assert '-w' not in popen.call_args.args[0]
+
+# Roll the cursor fix out first with Together, and leave an override for an
+# A/B test in the same game or an opt-in trial in other games.
+with (tempfile.TemporaryDirectory() as temp,
+      patch.object(coop, 'sandbox_arguments', return_value=[]),
+      patch.object(coop, 'start_compositor', return_value=Mock()) as compositor,
+      patch.object(coop, 'gamescope_cursor_environment',
+                   side_effect=lambda app, env: env | {'LD_PRELOAD': '/fix.so'}) as cursor_env,
+      patch.object(coop.subprocess, 'Popen') as popen,
+      patch('partydeck_profiles.profile_path', return_value=path),
+      patch('partydeck_profiles.read_profile') as read_profile,
+      patch.dict(os.environ, LD_PRELOAD='original.so')):
+    cursor_base = Path(temp)
+    cursor_game = cursor_base / 'Most Wanted.wine'
+    for mode, override, enabled in (('together', 'auto', True), ('lan', 'auto', False),
+                                    ('together', '0', False), ('lan', '1', True)):
+        os.environ['PARTYDECK_GAMESCOPE_CURSOR_FIX'] = override
+        read_profile.return_value = {'adapter': 'nfsmw-lan', 'nfsmw': {'mode': mode}}
+        cursor_env.reset_mock()
+        with patch.object(coop, 'UMU_HOME', cursor_base):
+            coop.start_player(cursor_base, cursor_base/'j2', cursor_game, cursor_game,
+                              [], (0, 0, 1920, 540), 'mw-j2', saves=cursor_base/'saves',
+                              exit_state=cursor_base/'j2'/'exit.json')
+        assert cursor_env.called is enabled
+        command, env, *_ = compositor.call_args.args
+        assert env['LD_PRELOAD'] == ('/fix.so' if enabled else 'original.so')
+        assert 'unset LD_LIBRARY_PATH LD_PRELOAD' in command[command.index('-c') + 1]
+        assert 'LD_PRELOAD' not in popen.call_args.kwargs['env']
 
 # Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}

@@ -347,6 +347,8 @@ if [[ ${1:-verifier} == installer ]]; then
     [[ -f $source_dir/partydeck_hkmultiplayer.py && -f $source_dir/../plugins/WindowsParty.HKMultiplayer.dll && -f $source_dir/../plugins/WindowsParty.NativeWide.dll ]] || die 'Module HKMultiplayer absent / HKMultiplayer module missing.'
     [[ -f $source_dir/partydeck_hkmp.py && -f $source_dir/../plugins/WindowsParty.HKMP.dll ]] || die 'Module Hollow Knight absent du paquet.'
     [[ -f $source_dir/partydeck_nfsmw.py ]] || die 'Module Most Wanted absent du paquet.'
+    [[ -f $source_dir/../plugins/GamescopeCursorRelease/cursor-release.so ]] ||
+        die 'Correctif Gamescope absent / Gamescope fix missing.'
     [[ -f $source_dir/partydeck_nfsu2.py && -f $source_dir/partydeck_nfsu2_lobby.py && -f $source_dir/../plugins/partydeck-nfsu2-lobby.asi ]] || die 'Module Underground 2 absent / Underground 2 module missing.'
     [[ -f $source_dir/partydeck_bo2.py && -f $source_dir/partydeck_plutonium.py ]] || die 'Module Black Ops II absent / Black Ops II module missing.'
     [[ -f $source_dir/partydeck_l4d2.py ]] || die 'Module Left 4 Dead 2 absent du paquet.'
@@ -416,6 +418,9 @@ if [[ ${1:-verifier} == installer ]]; then
         cp -- "$source_dir/../plugins/$module" "$staging/$module"
         mv -fT -- "$staging/$module" "$base/plugins/$module"
     done
+    mkdir -p -- "$base/plugins/GamescopeCursorRelease"
+    cp -- "$source_dir/../plugins/GamescopeCursorRelease/cursor-release.so" "$staging/cursor-release.so"
+    mv -fT -- "$staging/cursor-release.so" "$base/plugins/GamescopeCursorRelease/cursor-release.so"
     cp -- "$source_dir/partydeck_hkmultiplayer.py" "$staging/partydeck_hkmultiplayer.py"
     mv -fT -- "$staging/partydeck_hkmultiplayer.py" "$base/partydeck_hkmultiplayer.py"
     cp -- "$source_dir/partydeck_hkmp.py" "$staging/partydeck_hkmp.py"

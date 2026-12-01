@@ -922,6 +922,26 @@ def report_gamescope_fds(pid, player, elapsed):
           flush=True)
 
 
+def gamescope_cursor_environment(app, environment):
+    shim = Path(__file__).resolve().parent / 'plugins' / 'GamescopeCursorRelease' / 'cursor-release.so'
+    if not shim.is_file():
+        return environment
+    # wlroots exposes an unstable C ABI. Limit the shim to the tested binaries.
+    expected = {
+        'shared/bin/gamescope-kbm': '3169e9b0187b98a47613e37252d20a9814abbe1f17bb37aea791d44c482967fe',
+        'lib/libwlroots-0.20.so': '0a89bdd24ced7628fbd75d2dbbfed269c1363e169ddfe25c19bb94cb40c3a628',
+    }
+    try:
+        for path, digest in expected.items():
+            with (app / path).open('rb') as binary:
+                if hashlib.file_digest(binary, 'sha256').hexdigest() != digest:
+                    return environment
+    except OSError:
+        return environment
+    preloads = environment.get('LD_PRELOAD', '') if environment.get('SHARUN_ALLOW_LD_PRELOAD') == '1' else ''
+    return dict(environment, SHARUN_ALLOW_LD_PRELOAD='1', LD_PRELOAD=':'.join(filter(None, (str(shim), preloads))))
+
+
 def compositor_ready(process, state, log):
     display = state.with_suffix('.display')
     name = state.parent.name.upper()
@@ -975,11 +995,13 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     bo2_desktop = None
     bo2_publish_display = False
     adapter = None
+    profile = None
     bo1_fov = 0
     from partydeck_bo2 import (BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options
+    from partydeck_nfsmw import TOGETHER_HOST, together_enabled
     d2r_display = None
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
@@ -1049,8 +1071,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
-        from partydeck_nfsmw import TOGETHER_HOST, together_enabled
-        if adapter == 'nfsmw-lan' and together_enabled(profile):
+        if together_enabled(profile):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == NFSU2:
             if undercoop_enabled(profile['nfsu2']):
@@ -1147,8 +1168,13 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     log = player / 'logs' / ('window-trace.log' if trace_windows else 'gamescope.log')
     if trace_windows or check_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
+    cursor_fix = environment.get('PARTYDECK_GAMESCOPE_CURSOR_FIX', 'auto')
+    compositor_environment = environment
+    if cursor_fix == '1' or (cursor_fix == 'auto' and together_enabled(profile)):
+        compositor_environment = gamescope_cursor_environment(app, environment)
     with log.open('wb') if trace_windows or check_state is not None else nullcontext() as output:
-        process = start_compositor([sys.executable, helper, "_gamescope", *args], environment, output, check_state)
+        process = start_compositor([sys.executable, helper, "_gamescope", *args],
+                                   compositor_environment, output, check_state)
         if supervise_wine:
             sandbox_environment = environment.copy()
             sandbox_environment.pop('LD_LIBRARY_PATH', None)
