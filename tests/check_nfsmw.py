@@ -28,6 +28,7 @@ from partydeck_profiles import private_lan_enabled
 assert mw.defaults()['private_lan'] is True
 assert mw.validate(dict(host='auto'))['private_lan'] is True  # Existing profiles migrate by default.
 assert mw.validate(dict(host='auto'))['mode'] == 'lan'
+assert mw.validate(dict(host='auto'))['together_asi_loader'] == 'game'
 for adapter in ('standard','soh-anchor','borderlands2','sm64coopdx','l4d2-goldberg'):
     assert not private_lan_enabled(dict(adapter=adapter),2)
 for count in (2,3,4):
@@ -96,11 +97,12 @@ with tempfile.TemporaryDirectory() as temp:
     app=App(base,rom,windowed=True);assert app.available_tabs()==(0,1)
     app.tab=1
     assert 'nfsmw.host' not in [row[0] for row in app.current_fields()]
+    assert 'nfsmw.together_asi_loader' not in [row[0] for row in app.current_fields()]
     app.model.data['nfsmw']['private_lan']=False
     assert 'nfsmw.host' in [row[0] for row in app.current_fields()]
     app.model.data['nfsmw']['mode'] = 'together'
     assert [row[0] for row in app.current_fields()] == [
-        'nfsmw.mode', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
+        'nfsmw.mode', 'nfsmw.together_asi_loader', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
     for language in ('fr','en'):
         set_language(language);app.tab=1;app.draw()
         labels=[label for _,label,_ in fields(1,'nfsmw-lan')]
@@ -162,7 +164,22 @@ with tempfile.TemporaryDirectory() as temp:
             if index == 1:
                 assert 'LastProfile=Existing career\n' in text
                 assert (scripts / 'MWTogether.asi').read_bytes() == b'USER ASI'
-                assert (game / 'DINPUT8.dll').read_bytes() == b'USER LOADER'
+                original_loader = game / 'DINPUT8.dll'
+                assert original_loader.read_bytes() == b'USER LOADER'
+                recommended = payload | {'settings': payload['settings'] | {'together_asi_loader': 'recommended'}}
+                with patch.object(mw.subprocess, 'run') as mount:
+                    mw.apply_config(game, prefix, recommended, private_binds=(), base=base)
+                replacement = player / 'nfsmw-together-dinput8.dll'
+                mount.assert_called_once_with(['mount', '--bind', str(replacement), str(original_loader)], check=True)
+                assert replacement.read_bytes() == b'ASI LOADER'
+                assert original_loader.read_bytes() == b'USER LOADER'
+                with patch.object(mw.subprocess, 'run') as mount:
+                    mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+                mount.assert_not_called()
+                original_loader.write_bytes(replacement.read_bytes())
+                with patch.object(mw.subprocess, 'run') as mount:
+                    mw.apply_config(game, prefix, recommended, private_binds=(), base=base)
+                mount.assert_not_called()
             else:
                 assert 'SharedPursuits=0\n' in text
                 assert (scripts / mw.TOGETHER_PLUGIN).read_bytes() == b'ASI'

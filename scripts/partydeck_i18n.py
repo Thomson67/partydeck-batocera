@@ -526,6 +526,11 @@ EN = {
     'Mode multijoueur':'Multiplayer mode',
     'Courses LAN':'LAN races',
     'Campagne Together':'Together campaign',
+    'Chargeur ASI Together':'Together ASI loader',
+    'Chargeur du jeu':'Game loader',
+    'Together {p0} · chargeur ASI du jeu':'Together {p0} · game ASI loader',
+    'Together {p0} · le jeu utilise déjà Ultimate ASI Loader x86 {p1}':
+        'Together {p0} · game already uses Ultimate ASI Loader x86 {p1}',
     'Most Wanted 2005 v1.3 · J1 héberge, les autres joueurs se connectent automatiquement':
         'Most Wanted 2005 v1.3 · P1 hosts, other players join automatically',
     'La campagne Together exige de 2 à 4 joueurs.':'Together campaign requires 2 to 4 players.',

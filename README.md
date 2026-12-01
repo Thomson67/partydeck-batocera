@@ -216,6 +216,8 @@ Pour jouer la carrière en écran partagé, sélectionnez **Réseau → Mode mul
 et choisissez de 2 à 4 joueurs. Le profil nécessite Most Wanted 2005 sur PC en version 1.3.
 Au premier lancement, PartyDeck télécharge [Together 1.10.6](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.6)
 et Ultimate ASI Loader. Il réutilise les installations existantes de Together et du chargeur `dinput8.dll`.
+Pour comparer les chargeurs avec le même runner, sélectionnez **Chargeur ASI Together → Ultimate ASI Loader x86 10.0.4**.
+Ce choix remplace le chargeur du jeu pendant la session. **Chargeur du jeu** rétablit le choix par défaut.
 J1 héberge sur le LAN privé et les autres joueurs rejoignent automatiquement. Chaque joueur
 crée ou charge sa carrière. Créez une nouvelle carrière sur chaque écran pour jouer le prologue ensemble.
 
@@ -380,7 +382,9 @@ explicit per-profile opt-in rather than a global setting for all games.
 To play the co-op career, select **Network → Multiplayer mode → Together campaign** and set 2 to 4 players.
 Requires the PC version of Most Wanted 2005, patched to v1.3. PartyDeck downloads
 [Together 1.10.6](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.6) and Ultimate ASI Loader
-on first launch and reuses an existing Together installation or `dinput8.dll` loader. P1 hosts
+on first launch and reuses an existing Together installation or `dinput8.dll` loader. Select
+**Together ASI loader → Ultimate ASI Loader x86 10.0.4** to use that loader for the session.
+**Game loader** restores the default choice. P1 hosts
 on the private LAN and the other players join automatically. Each player creates or loads a career.
 Start a new career on each screen to play the prologue together.
 

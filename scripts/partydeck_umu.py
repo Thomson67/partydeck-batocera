@@ -248,7 +248,7 @@ def prepare_game_mounts(player):
     original = Path(record['directory'])
     directory = Path.cwd()
     executable = Path(record['executable'])
-    if executable.name.casefold() not in ('speed2.exe', 'd2r.exe') or executable.parent != Path('.'):
+    if executable.name.casefold() not in ('speed.exe', 'speed2.exe', 'd2r.exe') or executable.parent != Path('.'):
         raise ValueError(tr('Montages de jeu UMU invalides.'))
     if not (directory / executable).is_file():
         # Wine utilities may invoke UMU before the actual game.

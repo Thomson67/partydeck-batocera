@@ -18,11 +18,12 @@ TOGETHER_VERSION = '1.10.6'
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
+ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
                    f'https://github.com/StCost/nfs-most-wanted-together/releases/download/v{TOGETHER_VERSION}/MWTogether.zip',
                    '17e6b8940b81033f6c30abe21dd60457371468498403144a44ee26a243e0aa30', 486178)
 ASI_LOADER = ('Ultimate-ASI-Loader-NoPDB.zip',
-              'https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v10.0.4/Ultimate-ASI-Loader-NoPDB.zip',
+              f'https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v{ASI_LOADER_VERSION}/Ultimate-ASI-Loader-NoPDB.zip',
               'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6', 1098902)
 
 
@@ -31,7 +32,7 @@ def matches(rom):
     return bool(re.search(r'(?:most[ _-]*wanted|nfsmw)',name) and re.search(r'(?<!\d)2005(?!\d)',name))
 
 
-def defaults():return dict(mode='lan',host='auto',throttle=6,music_j1_only=True,start_delay=0,private_lan=True,controller_enter=True)
+def defaults():return dict(mode='lan',host='auto',throttle=6,music_j1_only=True,start_delay=0,private_lan=True,controller_enter=True,together_asi_loader='game')
 
 
 def together_enabled(profile):
@@ -49,6 +50,7 @@ def validate(data):
             if ip.is_unspecified or ip.is_loopback or ip.is_multicast or int(ip)==0xffffffff:raise ValueError()
         except ValueError:raise ValueError(tr('Adresse LAN Most Wanted invalide.')) from None
     if (out['mode'] not in ('lan', 'together')
+            or out['together_asi_loader'] not in ('game', 'recommended')
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
             or type(out['private_lan']) is not bool or type(out['controller_enter']) is not bool or type(out['music_j1_only']) is not bool or type(out['start_delay']) is not int
             or out['start_delay'] not in (0,15,30,60)):
@@ -95,6 +97,29 @@ def prepare_together(base):
         together_archive(base, asset, fetch=True).close()
 
 
+def configure_asi_loader(directory, player, base, use_recommended):
+    loader = safe_path(child(directory, 'dinput8.dll'), (directory,))
+    installed = loader.is_file()
+    if installed and not use_recommended:
+        print(tr('Together {p0} · chargeur ASI du jeu', p0=player.name.upper()), flush=True)
+        return
+    with together_archive(base, ASI_LOADER) as archive:
+        binary = archive.read('dinput8.dll')
+    if not installed:
+        write_bytes(loader, binary)
+    elif loader.read_bytes() == binary:
+        print(tr('Together {p0} · le jeu utilise déjà Ultimate ASI Loader x86 {p1}',
+                 p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
+        return
+    else:
+        # Cover the original only inside the player's launch namespace.
+        replacement = safe_path(player / 'nfsmw-together-dinput8.dll', (player,))
+        write_bytes(replacement, binary)
+        subprocess.run(['mount', '--bind', str(replacement), str(loader)], check=True)
+    print(tr('Together {p0} · Ultimate ASI Loader x86 {p1}',
+             p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
+
+
 def configure_together(directory, scripts, player, payload, base):
     index, count = payload['index'], payload['count']
     if type(count) is not int or not 2 <= count <= 4 or index >= count:
@@ -113,7 +138,6 @@ def configure_together(directory, scripts, player, payload, base):
     logo = safe_path(child(scripts, 'MWTogether-logo.dds'), (scripts,))
     own_plugin = safe_path(child(scripts, TOGETHER_PLUGIN), (scripts,))
     installed = safe_path(child(scripts, 'MWTogether.asi'), (scripts,))
-    loader = safe_path(child(directory, 'dinput8.dll'), (directory,))
     with together_archive(base, TOGETHER_ASSETS) as archive:
         assets = {name: archive.read(f'scripts\\{name}') for name in
                   ('MWTogether.asi', 'MWTogether.default.ini', 'MWTogether-logo.dds')}
@@ -124,9 +148,8 @@ def configure_together(directory, scripts, player, payload, base):
     network = dict(Mode='host' if index == 0 else 'client', HostIP=host, ClientIP='',
                    Port=TOGETHER_PORT, AutoConnect=1, MaxPlayers=count)
     prepared = patch_ini(text, {'Network': network, 'UI': {'TogetherSetupDone': 1}}).encode(codec)
-    if not loader.is_file():
-        with together_archive(base, ASI_LOADER) as archive:
-            write_bytes(loader, archive.read('dinput8.dll'))
+    configure_asi_loader(directory, player, base,
+                         payload['settings'].get('together_asi_loader') == 'recommended')
     if not logo.is_file():
         write_bytes(logo, assets['MWTogether-logo.dds'])
     if not ini.is_file() or ini.read_bytes() != prepared:
@@ -300,6 +323,10 @@ if __name__=='__main__':
             from partydeck_umu import remember_game_mounts
             with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name):
                 nfsu2.apply_config(directory, prefix, data)
+        elif data['settings'].get('mode') == 'together':
+            from partydeck_umu import remember_game_mounts
+            with remember_game_mounts(directory, player, child(directory, 'speed.exe').name):
+                apply_config(directory, prefix, data)
         else:
             apply_config(directory, prefix, data)
         write_bytes(result,b'{"version":1,"code":0}\n')

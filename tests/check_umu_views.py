@@ -88,21 +88,22 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
  root=Path(temp);player=root/'j2';player.mkdir()
  original=root/'native game';game=root/'C drive game';original.mkdir();game.mkdir()
  receipt=root/'mounts.json'
- for exe in ('speed2.exe', 'D2R.exe'):
+ for exe in ('SPEED.EXE', 'speed2.exe', 'D2R.exe'):
   (original/exe).touch()
   os.link(original/exe,game/exe)
  for directory in (original,game):
+  (directory/'DINPUT8.dll').touch()
   (directory/'scripts').mkdir()
   (directory/'scripts'/'NFSU2ExtraOptionsSettings.ini').touch()
   (directory/'d2rloader'/'plugins').mkdir(parents=True)
   (directory/'d2rloader'/'plugins'/'another.dll').touch()
  files=(original/'scripts'/'NFSU2ExtraOptionsSettings.ini',
-        original/'d2rloader'/'plugins', original/'d2rloader'/'plugins'/'another.dll')
+        original/'d2rloader'/'plugins', original/'d2rloader'/'plugins'/'another.dll', original/'DINPUT8.dll')
  savedir=original/'saves'
  mounted=set(files)|{savedir}
  with patch.object(u,'GAME_MOUNTS',receipt),patch.object(Path,'cwd',return_value=game), \
       patch.dict(os.environ,PARTYDECK_PRIVATE_PLAYER=str(player),PRESSURE_VESSEL_FILESYSTEMS_RO='/other'):
-  for exe, changes in (('speed2.exe',files[:1]),('D2R.exe',files[1:])):
+  for exe, changes in (('speed2.exe',files[:1]),('D2R.exe',files[1:3]),('SPEED.EXE',files[3:])):
    with patch('partydeck_storage.mounted_paths',side_effect=[{savedir},set(changes)|{savedir}]):
     with u.remember_game_mounts(original,player,exe):
      pass
@@ -111,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
     applied=u.prepare_game_mounts(player)
    expected=game/changes[0].relative_to(original)
    assert applied==(expected,)
-   assert run.call_args.args[0]==['mount','--bind' if exe=='speed2.exe' else '--rbind',
+   assert run.call_args.args[0]==['mount','--rbind' if exe=='D2R.exe' else '--bind',
                                   str(changes[0]),str(expected)]
    exports=os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
    assert all(str(game/path.relative_to(original)) in exports for path in changes)
@@ -126,4 +127,4 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
    with u.remember_game_mounts(original,player,'speed2.exe'):
     pass
   assert not receipt.exists()
-print('UMU game mounts: Extra Options, recursive D2R plugins, exact exports and private save preservation verified.')
+print('UMU game mounts: Extra Options, recursive D2R plugins, Together ASI loader and private save preservation verified.')
