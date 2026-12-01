@@ -105,9 +105,12 @@ with tempfile.TemporaryDirectory() as temp:
     app.model.data['nfsmw']['private_lan']=False
     assert 'nfsmw.host' in [row[0] for row in app.current_fields()]
     app.model.data['nfsmw']['mode'] = 'together'
-    assert [row[0] for row in app.current_fields()] == [
+    together_fields = [
         'nfsmw.mode', 'nfsmw.together_skip_prologue', 'nfsmw.together_asi_loader', 'nfsmw.together_peer_stream',
         'nfsmw.together_perf', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
+    assert [row[0] for row in app.current_fields()] == together_fields
+    app.model.data['nfsmw']['mode'] = 'lan-together'
+    assert [row[0] for row in app.current_fields()] == together_fields[:5] + ['nfsmw.throttle'] + together_fields[5:]
     for language in ('fr','en'):
         set_language(language);app.tab=1;app.draw()
         labels=[label for _,label,_ in fields(1,'nfsmw-lan')]
@@ -218,6 +221,37 @@ with tempfile.TemporaryDirectory() as temp:
             assert not (game / 'server.cfg').exists()
             (game / 'server.cfg').write_bytes(solo)
             (game / 'server.dll').write_bytes(b'LAN DLL')
+            local_ip = f'192.168.247.{11 + index}'
+            combined = profile | {'nfsmw': profile['nfsmw'] | {'mode': 'lan-together', 'throttle': 10}}
+            save_profile(base, rom, combined)
+            with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=local_ip, PARTYDECK_SESSION_PLAYERS='4',
+                            PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540',
+                            PARTYDECK_NFSMW_TOGETHER_HOST=host), \
+                 patch.object(mw.shutil, 'which', return_value=str(wine)), \
+                 patch.object(mw.subprocess, 'run'), patch.object(mw.time, 'sleep') as sleep, \
+                 patch('partydeck_anchor.instrument_native', return_value=wine.read_text()) as instrument:
+                combined_result = mw.install_hook(base, rom, player)
+            sleep.assert_not_called()
+            assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
+            launch = player / 'nfsmw-launch.json'
+            combined_payload = json.loads(launch.read_text())
+            assert combined_payload['host'] == host and combined_payload['lan_host'] == local_ip
+            mw.apply_config(game, prefix, combined_payload, private_binds=(), base=base)
+            text = ini.read_text()
+            assert 'AutoConnect=0\n' in text and f'HostIP={host}\n' in text and 'Port=47555\n' in text
+            assert f'ADDR=%%bind("{local_ip}:9900")' in (game / 'server.cfg').read_text()
+            assert 'PORT=9900\n' in (game / 'server.cfg').read_text()
+            assert 'LAN_THROTTLE=10\n' in (game / 'server.cfg').read_text()
+            assert (game / 'server.dll').read_bytes() == b'LAN DLL'
+            assert (scripts / (mw.TOGETHER_PLUGIN if index != 1 else 'MWTogether.asi')).is_file()
+            if index == 0:
+                env = dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_NFSMW_TOGETHER_HOST=host,
+                           PARTYDECK_PRIVATE_LAN_IP='192.168.247.99')
+                done = subprocess.run([sys.executable, mw.__file__, str(launch), str(game), str(prefix)],
+                                      env=env, capture_output=True, text=True)
+                assert done.returncode == 1 and 'Contexte privé Most Wanted invalide' in done.stderr
+            combined_result.unlink()
+            save_profile(base, rom, profile)
             mw.apply_config(game, prefix, dict(payload, settings=mw.defaults() | {'together_skip_prologue': 'on'}),
                             private_binds=())
             assert 'SkipCareerIntro = 0\n' in extra.read_text()

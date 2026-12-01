@@ -528,6 +528,9 @@ EN = {
     'Mode multijoueur':'Multiplayer mode',
     'Courses LAN':'LAN races',
     'Campagne Together':'Together campaign',
+    'Courses LAN + Together': 'LAN races + Together',
+    'Choisissez LAN ou Together dans le jeu · connexion Together manuelle':
+        'Choose LAN or Together in the game · manual Together connection',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',
     'Chargeur ASI Together':'Together ASI loader',
     'Charger le monde autour du partenaire': 'Load the world around the partner',

@@ -50,13 +50,14 @@ for language, titles in (
         ('Automatique', 'Interface d’origine', 'Petit', 'Moyen', 'Grand', 'Très grand', 'Personnalisé')
         if language == 'fr' else ('Automatic', 'Original interface', 'Small', 'Medium', 'Large', 'Extra large', 'Custom'))
 
-for language, title, lan, together in (
-        ('fr', 'Mode multijoueur', 'Courses LAN', 'Campagne Together'),
-        ('en', 'Multiplayer mode', 'LAN races', 'Together campaign')):
+for language, title, lan, together, combined in (
+        ('fr', 'Mode multijoueur', 'Courses LAN', 'Campagne Together', 'Courses LAN + Together'),
+        ('en', 'Multiplayer mode', 'LAN races', 'Together campaign', 'LAN races + Together')):
     lang.set_language(language)
-    assert fields(1, 'nfsmw-lan')[0] == ('nfsmw.mode', title, ['lan', 'together'])
+    assert fields(1, 'nfsmw-lan')[0] == ('nfsmw.mode', title, ['lan', 'together', 'lan-together'])
     assert label_value('nfsmw.mode', 'lan') == lan
     assert label_value('nfsmw.mode', 'together') == together
+    assert label_value('nfsmw.mode', 'lan-together') == combined
     assert fields(1, 'nfsmw-lan')[1] == (
         'nfsmw.together_skip_prologue',
         'Passer le prologue (Extra Options)' if language == 'fr' else 'Skip the prologue (Extra Options)',

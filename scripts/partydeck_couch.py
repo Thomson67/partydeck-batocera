@@ -36,7 +36,7 @@ from partydeck_story_skins import CATALOGUE as STORY_SKINS
 from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
-from partydeck_nfsmw import ASI_LOADER_VERSION, defaults as mw_defaults, matches as matches_mw, together_enabled
+from partydeck_nfsmw import ASI_LOADER_VERSION, MODES as MW_MODES, defaults as mw_defaults, matches as matches_mw, together_enabled
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmp import defaults as hkmp_defaults, matches as matches_hkmp
 from partydeck_hkmultiplayer import defaults as multi_defaults, matches as matches_multi, HOST_CHOICES
@@ -293,7 +293,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{nfsu2.PROFILE}.undercoop_mute_j2', tr('Undercoop · Couper tout le son de J2'), [True, False]),
                 *rows]
     if adapter == 'nfsmw-lan':
-        return [('nfsmw.mode', tr('Mode multijoueur'), ['lan', 'together']),
+        return [('nfsmw.mode', tr('Mode multijoueur'), list(MW_MODES)),
                 ('nfsmw.together_skip_prologue', tr('Passer le prologue (Extra Options)'), ['keep', 'on', 'off']),
                 ('nfsmw.together_asi_loader', tr('Chargeur ASI Together'), ['game', 'recommended']),
                 ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off']),
@@ -440,7 +440,8 @@ def label_value(key, value):
             return 'Celeste / CelesteNet'
         return {'standard': 'Standard', 'soh-anchor': 'SoH / Anchor', 'borderlands2':'Borderlands 2', 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('Most Wanted 2005 · LAN expérimental'),'hollowknight-hkmp':'Hollow Knight / HKMP','hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
     if key == 'nfsmw.mode':
-        return tr('Campagne Together' if value == 'together' else 'Courses LAN')
+        return tr({'lan': 'Courses LAN', 'together': 'Campagne Together',
+                   'lan-together': 'Courses LAN + Together'}[value])
     if key == 'nfsmw.together_asi_loader':
         return (tr('Ultimate ASI Loader x86 {p0}', p0=ASI_LOADER_VERSION)
                 if value == 'recommended' else tr('Chargeur du jeu'))
@@ -1150,6 +1151,8 @@ class App:
                                'nfsmw.together_peer_stream', 'nfsmw.together_perf'}
             if together_enabled(self.model.data):
                 visible = campaign_fields | {'nfsmw.mode', 'nfsmw.music_j1_only', 'nfsmw.controller_enter'}
+                if self.model.data['nfsmw']['mode'] == 'lan-together':
+                    visible.add('nfsmw.throttle')
                 rows = [row for row in rows if row[0] in visible]
             else:
                 hidden = campaign_fields
@@ -2256,7 +2259,9 @@ class App:
                 if self.model.data['adapter']=='hollowknight-hkmp':
                     subtitle=tr('HKMP · écran automatique · chargez une partie, le réseau se connecte seul')
                 if self.model.data['adapter']=='nfsmw-lan':
-                    if together_enabled(self.model.data):
+                    if self.model.data['nfsmw']['mode'] == 'lan-together':
+                        subtitle = tr('Choisissez LAN ou Together dans le jeu · connexion Together manuelle')
+                    elif together_enabled(self.model.data):
                         subtitle = tr('Most Wanted 2005 v1.3 · J1 héberge, les autres joueurs se connectent automatiquement')
                     else:
                         subtitle=(tr('LAN privé : J1 crée le serveur et le salon, J2 le rejoint · sans Internet')

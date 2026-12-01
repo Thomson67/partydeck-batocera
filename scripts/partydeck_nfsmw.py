@@ -18,6 +18,8 @@ TOGETHER_VERSION = '1.10.7'
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
+TOGETHER_MODES = ('together', 'lan-together')
+MODES = ('lan', *TOGETHER_MODES)
 ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
                    f'https://github.com/StCost/nfs-most-wanted-together/releases/download/v{TOGETHER_VERSION}/MWTogether.zip',
@@ -40,7 +42,7 @@ def defaults():
 
 def together_enabled(profile):
     return bool(profile and profile.get('adapter') == 'nfsmw-lan'
-                and profile.get('nfsmw', {}).get('mode') == 'together')
+                and profile.get('nfsmw', {}).get('mode') in TOGETHER_MODES)
 
 
 def validate(data):
@@ -52,7 +54,7 @@ def validate(data):
             ip=ipaddress.IPv4Address(out['host'])
             if ip.is_unspecified or ip.is_loopback or ip.is_multicast or int(ip)==0xffffffff:raise ValueError()
         except ValueError:raise ValueError(tr('Adresse LAN Most Wanted invalide.')) from None
-    if (out['mode'] not in ('lan', 'together')
+    if (out['mode'] not in MODES
             or out['together_asi_loader'] not in ('game', 'recommended')
             or out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_perf'] not in ('keep', 'on', 'off')
@@ -152,7 +154,8 @@ def configure_together(directory, scripts, player, payload, base):
                     assets['MWTogether.default.ini'])
     text, codec = decode(original)
     network = dict(Mode='host' if index == 0 else 'client', HostIP=host, ClientIP='',
-                   Port=TOGETHER_PORT, AutoConnect=1, MaxPlayers=count)
+                   Port=TOGETHER_PORT, AutoConnect=int(payload['settings']['mode'] == 'together'),
+                   MaxPlayers=count)
     changes = {'Network': network, 'UI': {'TogetherSetupDone': 1}}
     for option, section, key in (('together_peer_stream', 'Coop', 'StreamAroundPeer'),
                                  ('together_perf', 'Debug', 'Perf')):
@@ -208,12 +211,14 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         backup=safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'),(player,))
         edits.append((path,original,after,backup))
     scripts=safe_path(child(directory,'scripts'),allowed)
-    together = options['mode'] == 'together'
-    if not together:
+    mode = options['mode']
+    together = mode in TOGETHER_MODES
+    lan = mode != 'together'
+    if lan:
         cfg=safe_path(child(directory,'server.cfg'),allowed)
         dll=safe_path(child(directory,'server.dll'),allowed)
         if not cfg.is_file() or not dll.is_file():raise ValueError(tr('Most Wanted : server.cfg ou server.dll absent.'))
-        host=payload['host'];validate(dict(host=host))
+        host=payload['lan_host'] if together else payload['host'];validate(dict(host=host))
         if host=='auto':raise ValueError(tr('Adresse LAN Most Wanted invalide.'))
         port=9900 if payload.get('private_lan') else 9900+index
         # Retain Nucleus's SERVER section and original unsectioned defaults.
@@ -234,7 +239,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     if extra.is_file():
         prepare(extra,{'Misc':misc})
     if wide.is_file():prepare(wide,{'MAIN':dict(ResX=width,ResY=height)})
-    if not together:
+    if lan:
         for name in ('NFSMWExtraOptions.asi','NFSMostWanted.WidescreenFix.asi','NFSMWHUDAdapter.asi'):
             if not safe_path(child(scripts,name),allowed).is_file():
                 print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
@@ -244,11 +249,12 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         configure_together(directory, scripts, player, payload, base or Path(__file__).resolve().parent)
     else:
         disable_together(scripts, player)
+    if lan:
         # Use a private copy of the LAN library with unchanged contents.
         write_bytes(dll,dll.read_bytes())
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
-    if not together:
+    if lan:
         print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)
 
 
@@ -297,6 +303,8 @@ def install_hook(base,rom,player):
                     count=int(os.environ.get('PARTYDECK_SESSION_PLAYERS','1')),
                     width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0')),
                     height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0')))
+        if settings['mode'] == 'lan-together':
+            config['lan_host'] = private_ip
     else:
         return
     result=player/f'{game}-result-{uuid.uuid4().hex}.json'
@@ -332,12 +340,14 @@ if __name__=='__main__':
         underground=data.get('game')==nfsu2.PROFILE
         game=nfsu2.PROFILE if underground else 'nfsmw'
         title='Underground 2' if underground else title
+        mode = None if underground else data['settings'].get('mode')
+        private_ip = os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None
         if (os.environ.get('PARTYDECK_PRIVATE_PLAYER')!=str(player) or result.parent.resolve()!=player
                 or not re.fullmatch(rf'{game}-result-[0-9a-f]{{32}}\.json',result.name)
-                or (underground and ((os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None)!=data['host']
+                or (underground and (private_ip!=data['host']
                                      or (os.environ.get(nfsu2.UNDERCOOP_PEER) or None)!=data.get('undercoop_peer')))
-                or (not underground and data['settings'].get('mode') == 'together'
-                    and os.environ.get(TOGETHER_HOST) != data['host'])):
+                or (mode in TOGETHER_MODES and os.environ.get(TOGETHER_HOST) != data['host'])
+                or (mode == 'lan-together' and (not private_ip or private_ip != data.get('lan_host')))):
             raise ValueError(tr('Contexte privé Underground 2 invalide.' if underground else 'Contexte privé Most Wanted invalide.'))
         write_bytes(result,b'{"version":1,"code":1}\n')
         directory, prefix = map(Path, sys.argv[2:4])
@@ -345,7 +355,7 @@ if __name__=='__main__':
             from partydeck_umu import remember_game_mounts
             with remember_game_mounts(directory, player, child(directory, 'speed2.exe').name):
                 nfsu2.apply_config(directory, prefix, data)
-        elif data['settings'].get('mode') == 'together':
+        elif mode in TOGETHER_MODES:
             from partydeck_umu import remember_game_mounts
             with remember_game_mounts(directory, player, child(directory, 'speed.exe').name):
                 apply_config(directory, prefix, data)
