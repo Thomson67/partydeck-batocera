@@ -15,6 +15,14 @@ from partydeck_anchor import defaults as anchor_defaults, graphics_defaults
 from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
 
+for language, title, restart in (
+        ('fr', 'METTRE À JOUR PARTYDECK', 'Relancer PartyDeck'),
+        ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
+    lang.set_language(language)
+    assert lang.tr('METTRE À JOUR PARTYDECK') == title
+    assert context_hints('update-running', 'keyboard') == []
+    assert dict(context_hints('update-done', 'keyboard'))['ok'] == restart
+
 for language, titles in (
         ('fr', ('Résolution classique', 'Zoom fin · maintenir L3 + R3 pour basculer',
                 'Placement de la carte', 'Ultrawide en partage horizontal à deux',

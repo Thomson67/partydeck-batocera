@@ -13,6 +13,7 @@ with tempfile.TemporaryDirectory() as temp:
  (old/'partydeck-test').write_bytes(b'OLD PROGRAM');(old/'partydeck').symlink_to('partydeck-test')
  (old/'jeux').mkdir();(old/'jeux/Original.exe').write_bytes(b'GAME')
  (old/'coop').mkdir();(old/'coop/saved').write_bytes(b'LEGACY DATA')
+ (old/'data').mkdir();(old/'data/settings').write_bytes(b'LEGACY SETTINGS')
  saves=root/'saves';saves.mkdir();(saves/'save.dat').write_bytes(b'SAVE')
  launcher=roms/'Game.sh';launcher.write_text('#!/bin/bash\n# Entrée gérée par PartyDeck Wine\n'+shlex.join(['exec',str(old/'partydeck-test'),'profil','/roms/windows/Game.wsquashfs'])+'\n')
  custom=roms/'User.sh';custom.write_text('#!/bin/bash\necho custom\n');custom_before=custom.read_bytes()
@@ -46,6 +47,8 @@ with tempfile.TemporaryDirectory() as temp:
  assert (new/'test.lock').resolve()==new/'session.lock'
  assert (new/'archive/legacy/jeux/Original.exe').read_bytes()==b'GAME'
  assert (new/'archive/legacy/coop/saved').read_bytes()==b'LEGACY DATA'
+ assert (new/'archive/legacy/data/settings').read_bytes()==b'LEGACY SETTINGS'
+ (new/'data').mkdir();(new/'data/settings').write_bytes(b'ACTIVE SETTINGS')
  assert (saves/'save.dat').read_bytes()==b'SAVE' and (library/custom.name).read_bytes()==custom_before
  assert test.exists() and not (library/test.name).exists() and (new/'archive/legacy/Test LAN NFS.sh').is_file()
  assert not gui.exists() and (new/'archive/legacy/PartyDeck - Test.sh').is_file()
@@ -66,6 +69,7 @@ with tempfile.TemporaryDirectory() as temp:
  finalize(new,old,roms,ports);migrate_root(old,new)  # Re-running cannot clobber archives or data.
  assert (library/custom.name).read_bytes()==b'EDITED AFTER MIGRATION'
  assert (new/'archive/legacy/partydeck-test').read_bytes()==b'OLD PROGRAM'
+ assert (new/'data/settings').read_bytes()==b'ACTIVE SETTINGS'
  # Refuse merges instead of picking one of two existing installations.
  other=root/'other';other.mkdir()
  try:migrate_root(other,new);raise AssertionError('conflicting roots merged')

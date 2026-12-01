@@ -36,6 +36,7 @@ usage() {
 Windows Party — Batocera
   windows-party verifier
   windows-party configurer ["/chemin/Jeu.wsquashfs"]
+  windows-party mettre-a-jour
   windows-party ajouter "/chemin/Jeu.wine" [auto|1|2|3|4] [horizontal|vertical] [auto|clavier-j1|clavier-j2]
   windows-party preparer-ocarina "/chemin/oot.o2r" "/chemin/Ocarina Story Co-op.wsquashfs"
   windows-party profil "/chemin/Jeu.wsquashfs"
@@ -173,7 +174,7 @@ case "${1:-verifier}" in
     configurer) [[ $# -le 2 ]] || { usage; exit 2; } ;;
     profil) [[ $# -eq 2 ]] || { usage; exit 2; } ;;
     preparer-ocarina) [[ $# -eq 3 ]] || { usage; exit 2; } ;;
-    installer|verifier) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
+    installer|verifier|mettre-a-jour) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
     stockage) [[ $# -le 2 ]] || { usage; exit 2; } ;;
     coop|preparer-coop|party|ajouter) [[ $# -ge 2 && $# -le 5 ]] || { usage; exit 2; } ;;
     *) usage; exit 2 ;;
@@ -203,8 +204,25 @@ if [[ ${1:-verifier} == stockage ]]; then
     exec python3 "$base/partydeck_storage.py" "${1:-bilan}" "$base"
 fi
 
+if [[ ${1:-verifier} == mettre-a-jour ]]; then
+    [[ -s $base/install-source && -x $base/partydeck-install.sh ]] ||
+        die 'Canal de mise à jour inconnu / Unknown update channel.'
+    exec "$base/partydeck-install.sh" --update "$base"
+fi
+
 exec 9>"$base/session.lock"
 flock -n 9 || die 'Une session Windows Party est déjà en cours.'
+
+if [[ ${1:-verifier} == installer && ${PARTYDECK_INSTALL_UPDATING:-0} == 1 ]]; then
+    mapfile -t installed < "$base/install-source"
+    [[ ${installed[0]:-} == "${PARTYDECK_INSTALL_REVISION:-}" &&
+       ${installed[1]:-} == "${PARTYDECK_INSTALL_EXPECTED_COMMIT:-}" ]] ||
+        die 'Installation modifiée entre-temps. Relancez la mise à jour / Installation changed. Retry the update.'
+fi
+
+if [[ ${1:-verifier} == installer && -f $base/partydeck_storage.py ]]; then
+    PYTHONPATH="$base" python3 -c 'from pathlib import Path; import sys; from partydeck_storage import ensure_idle; ensure_idle(Path(sys.argv[1]))' "$base" 9>&-
+fi
 
 if [[ ${1:-verifier} == preparer-ocarina ]]; then
     python3 "$base/partydeck_story_coop.py" "$2" "$3" 9>&-
@@ -226,6 +244,7 @@ if [[ ${1:-verifier} == installer ]]; then
     fi
     source_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
     source_helper="$source_dir/partydeck-batocera-coop.py"
+    [[ -f $source_dir/../install.sh ]] || die 'Installateur de mise à jour absent / Update installer missing.'
     [[ -f $source_dir/partydeck_umu.py ]] || die 'Module UMU privé absent / Private UMU module missing.'
     [[ -f $source_dir/partydeck_mangohud.py && -f $source_dir/partydeck_controls.py ]] || die 'Modules Windows Party absents / Windows Party modules missing.'
     [[ -f $source_dir/partydeck_couch.py ]] || die 'Module du configurateur manette absent du paquet.'
@@ -402,6 +421,22 @@ if [[ ${1:-verifier} == installer ]]; then
     python3 "$coop_helper" install-system 9>&-
     python3 "$profiles_helper" installer "$base" 9>&-
     python3 "$base/partydeck_theme.py" "$base" 9>&-
+    update_staging=$(mktemp -d "$base/.update-XXXXXX")
+    trap 'rm -rf -- "$update_staging"' EXIT
+    cp -- "$source_dir/../install.sh" "$update_staging/partydeck-install.sh"
+    chmod 0755 "$update_staging/partydeck-install.sh"
+    mv -fT -- "$update_staging/partydeck-install.sh" "$base/partydeck-install.sh"
+    revision=${PARTYDECK_INSTALL_REVISION:-}
+    commit=${PARTYDECK_INSTALL_COMMIT:-}
+    if [[ -z $revision && -f $base/install-source ]]; then
+        IFS= read -r revision < "$base/install-source" || true
+    fi
+    if [[ $revision =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $revision != *..* ]]; then
+        printf '%s\n%s\n' "$revision" "$commit" > "$update_staging/install-source"
+        mv -fT -- "$update_staging/install-source" "$base/install-source"
+    fi
+    rm -rf -- "$update_staging"
+    trap - EXIT
     printf 'Ajoutez un jeu avec : %s ajouter "/userdata/roms/windows/Jeu.wsquashfs" 2 horizontal auto\n' "$launcher"
     printf 'Redémarrez EmulationStation pour charger le nouveau système Windows Party.\n'
     printf '\nWindows Party installé. Quand EmulationStation est affiché, lancez :\n%s verifier\n' "$launcher"

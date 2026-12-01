@@ -1,0 +1,88 @@
+"""Exercise the installed update command and its controller UI without network."""
+import io
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from partydeck_couch import App, DESKTOP_TITLES, update_installation
+
+
+os.environ.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
+repo = Path(__file__).resolve().parents[1]
+revision, old, new = 'test/nfsmw-together', '1' * 40, '2' * 40
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    base, tools = root / 'install with spaces', root / 'bin'
+    base.mkdir()
+    tools.mkdir()
+    (tools / 'batocera-version').write_text('#!/bin/sh\necho 44-test\n')
+    (tools / 'curl').write_text('''#!/bin/bash
+[[ ${FAIL_DOWNLOAD:-0} == 0 ]] || exit 44
+for arg in "$@"; do
+    if [[ $arg == https://* ]]; then printf '%s\\n' "$arg" >> "$MOCK_BASE/downloads"; fi
+done
+cp -- "$MOCK_ARCHIVE" "${@: -1}"
+''')
+    for path in tools.iterdir():
+        path.chmod(0o755)
+    launcher = base / 'windows-party'
+    launcher.write_text((repo / 'scripts/install-windows-party.sh').read_text().replace(
+        "base='/userdata/system/windows-party'", f"base='{base}'"))
+    launcher.chmod(0o755)
+    bootstrap = base / 'partydeck-install.sh'
+    shutil.copyfile(repo / 'install.sh', bootstrap)
+    bootstrap.chmod(0o755)
+    source = base / 'install-source'
+    source.write_text(f'{revision}\n{old}\n')
+    profile = base / 'player-profile.json'
+    profile.write_text('{"player":"J1"}\n')
+    archive = root / 'source.tar.gz'
+    with tarfile.open(archive, 'w:gz', format=tarfile.PAX_FORMAT, pax_headers={'comment': new}) as bundle:
+        entry = tarfile.TarInfo('Thomson67-partydeck-batocera-2222222/scripts/install-windows-party.sh')
+        content = b'''set -eu
+test "$1" = installer
+test "$PARTYDECK_INSTALL_UPDATING" = 1
+test "$PARTYDECK_INSTALL_EXPECTED_COMMIT" = "$MOCK_PREVIOUS_COMMIT"
+printf '%s\\n%s\\n' "$PARTYDECK_INSTALL_REVISION" "$PARTYDECK_INSTALL_COMMIT" > "$MOCK_BASE/install-source"
+echo installed >> "$MOCK_BASE/installer-runs"
+'''
+        entry.size = len(content)
+        bundle.addfile(entry, io.BytesIO(content))
+    os.environ.update(PATH=str(tools) + ':' + os.environ['PATH'], MOCK_BASE=str(base),
+                      MOCK_ARCHIVE=str(archive), MOCK_PREVIOUS_COMMIT=old,
+                      PARTYDECK_REVISION='main')
+    settings = App(base, windowed=True)
+    settings.open_desktop()
+    settings.desktop_row = DESKTOP_TITLES.index('METTRE À JOUR PARTYDECK')
+    settings.action('ok')
+    settings.update_future.result(timeout=10)
+    settings.draw()
+    assert settings.help_context() == 'update-done'
+    settings.action('ok')
+    assert settings.restart_requested and not settings.running
+    settings.storage_pool.shutdown()
+    settings.pg.quit()
+    assert source.read_text() == f'{revision}\n{new}\n'
+    assert profile.read_text() == '{"player":"J1"}\n'
+
+    assert not update_installation(base)
+    assert (base / 'installer-runs').read_text() == 'installed\n'
+    assert (base / 'downloads').read_text().splitlines() == [
+        f'https://api.github.com/repos/Thomson67/partydeck-batocera/tarball/{revision}'] * 2
+    os.environ['FAIL_DOWNLOAD'] = '1'
+    try:
+        update_installation(base)
+        raise AssertionError('download failure reported as success')
+    except RuntimeError as error:
+        assert 'update-' in str(error)
+    assert source.read_text() == f'{revision}\n{new}\n'
+    assert (base / 'installer-runs').read_text() == 'installed\n'
+    assert len(list((base / 'logs').glob('update-*.log'))) == 3
+
+print('Update: installed branch, controller restart, unchanged profiles, up-to-date and failed download verified.')

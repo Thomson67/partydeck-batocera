@@ -898,6 +898,13 @@ EN = {
 
 
 EN.update({
+    'METTRE À JOUR PARTYDECK': 'UPDATE PARTYDECK',
+    'Canal inconnu · réinstallez depuis GitHub': 'Unknown channel · reinstall from GitHub',
+    'Relancer PartyDeck': 'Restart PartyDeck',
+    'Mise à jour de PartyDeck en cours…': 'Updating PartyDeck…',
+    'Mise à jour installée': 'Update installed',
+    'PartyDeck est déjà à jour.': 'PartyDeck is up to date.',
+    'Mise à jour interrompue. Journal {p0}': 'Update failed. Log {p0}',
     'Lancer': 'Launch',
     'Jeu introuvable : utilisez Ajouter pour choisir un autre jeu.': 'Game not found: use Add to choose another game.',
 

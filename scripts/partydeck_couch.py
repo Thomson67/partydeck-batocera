@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 import xml.etree.ElementTree as ET
@@ -70,6 +71,27 @@ STORAGE_OPTIONS = (
 )
 STORAGE_ACTIONS = (('clean', 'NETTOYER'), ('purge', 'VIDER LES CACHES'), ('scan', 'ACTUALISER'))
 STORAGE_GAME_ROW = len(STORAGE_OPTIONS) + len(STORAGE_ACTIONS)
+DESKTOP_TITLES = ('Écran des jeux', 'GPU par défaut', 'ACTUALISER LES ÉCRANS',
+                  'METTRE À JOUR PARTYDECK', 'DÉSINSTALLER WINDOWS PARTY')
+
+
+def install_source(base):
+    try:
+        return (Path(base) / 'install-source').read_text(encoding='ascii').splitlines()
+    except (OSError, UnicodeError):
+        return []
+
+
+def update_installation(base):
+    before = install_source(base)
+    logs = base / 'logs'
+    logs.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(prefix='update-', suffix='.log', dir=logs, delete=False) as log:
+        status = subprocess.run([str(base / 'windows-party'), 'mettre-a-jour'],
+                                stdout=log, stderr=subprocess.STDOUT).returncode
+    if status:
+        raise RuntimeError(tr('Mise à jour interrompue. Journal {p0}', p0=log.name))
+    return install_source(base) != before
 
 
 def control_label(action, mode):
@@ -86,7 +108,8 @@ def control_label(action, mode):
 
 
 def context_hints(context, mode, has_tabs=True):
-    if context == 'uninstall-running':return []
+    if context in ('uninstall-running', 'update-running'):return []
+    if context == 'update-done':return [('ok', tr('Relancer PartyDeck')), ('back', tr('Fermer'))]
     if context == 'uninstall-done':return [('ok',tr('Fermer'))]
     if context == 'uninstall':return [('ok',tr('Confirmer')),('back',tr('Annuler'))]
     if context == 'remove':
@@ -1036,6 +1059,9 @@ class App:
         self.desktop_row = 0
         self.desktop_config = None
         self.desktop_outputs = []
+        self.desktop_source = []
+        self.update_future = None
+        self.update_ready = self.restart_requested = False
         self.storage_open = False
         self.storage_row = self.storage_page = 0
         self.storage_result = None
@@ -1345,6 +1371,8 @@ class App:
 
     def help_context(self):
         if self.uninstall_state:return ('uninstall-running' if self.uninstall_state=='running' else 'uninstall-done' if self.uninstall_state=='done' else 'uninstall')
+        if self.update_future is not None:return 'update-running'
+        if self.update_ready:return 'update-done'
         if self.game_cleanup is not None:
             return 'game-cleanup'
         return ('remove' if self.removal else 'storage-error' if self.launch_error else 'confirm' if self.modal else
@@ -1356,6 +1384,7 @@ class App:
         try:
             self.desktop_config=desktop_settings(self.model.base)
             self.desktop_outputs=discover_outputs()
+            self.desktop_source=install_source(self.model.base)
             self.desktop_open=True
             self.desktop_row=0
         except (OSError,ValueError) as error:self.toast(str(error))
@@ -1364,10 +1393,13 @@ class App:
         if action=='back':
             self.desktop_open=False
         elif action in ('up','down'):
-            self.desktop_row=(self.desktop_row+(1 if action=='down' else -1))%4
+            self.desktop_row=(self.desktop_row+(1 if action=='down' else -1))%len(DESKTOP_TITLES)
         elif action in ('ok','left','right'):
-            if self.desktop_row==3:
+            if self.desktop_row==4:
                 if action=='ok':self.request_uninstall()
+                return
+            if self.desktop_row==3:
+                if action=='ok':self.switch(self.start_update)
                 return
             if self.desktop_row==2:
                 self.desktop_outputs=discover_outputs()
@@ -1384,19 +1416,54 @@ class App:
     def draw_desktop(self):
         self.text(tr('PARAMÈTRES WINDOWS PARTY'),416,161,28,width=960)
         self.text(tr('Réglages globaux · enregistrés automatiquement'),418,215,20,width=950)
-        for index,title in enumerate((tr('Écran des jeux'),tr('GPU par défaut'),tr('ACTUALISER LES ÉCRANS'),tr('DÉSINSTALLER WINDOWS PARTY'))):
-            y=275+index*80
+        for index,title in enumerate(DESKTOP_TITLES):
+            y=270+index*71
             focused=self.desktop_row==index
-            self.box((410,y-8,986,72),(38,64,86) if focused else (25,33,50),(90,210,229) if focused else None)
-            self.text(title,430,y,24,width=925)
+            self.box((410,y-8,986,65),(38,64,86) if focused else (25,33,50),(90,210,229) if focused else None)
+            self.text(tr(title),430,y,24,width=925)
             if index<2:
                 value=(output_label(self.desktop_outputs,self.desktop_config['output']) if index==0
                        else label_value('gpu',self.desktop_config['gpu']))
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
+            if index == 3:
+                source = self.desktop_source
+                value = tr('Canal inconnu · réinstallez depuis GitHub')
+                if source:
+                    branch = source[0].removeprefix('refs/heads/')
+                    value = branch
+                    if branch == 'main':
+                        value = tr('Stable')
+                    elif branch.startswith('test/'):
+                        value = f'{tr("Test")} · {branch}'
+                    if len(source) > 1 and source[1]:
+                        value += f' · {source[1][:7]}'
+                self.text(value,445,y+29,20,(144,223,234),910)
         self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,620,20,width=950)
         self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,672,20,width=950)
         self.text(tr('GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.'),418,714,16,width=950)
         self.text(tr('GPU du jeu sur Automatique : utiliser ce réglage global.'),418,750,16,width=950)
+
+    def start_update(self):
+        if self.storage_future is not None:
+            self.toast(tr('Attendez la fin de l’analyse ou du nettoyage.'))
+            return
+        if not install_source(self.model.base):
+            self.toast(tr('Canal inconnu · réinstallez depuis GitHub'))
+            return
+        if self.storage_pool is None:
+            self.storage_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='party-update')
+        self.update_future = self.storage_pool.submit(update_installation, self.model.base)
+
+    def poll_update(self):
+        if self.update_future is None or not self.update_future.done():
+            return
+        future, self.update_future = self.update_future, None
+        try:
+            self.update_ready = future.result()
+            if not self.update_ready:
+                self.toast(tr('PartyDeck est déjà à jour.'))
+        except (OSError, RuntimeError) as error:
+            self.toast(str(error))
 
     def request_uninstall(self):
         if self.storage_future is not None:
@@ -1830,6 +1897,13 @@ class App:
             self.missing = recipe
 
     def action(self, action):
+        if self.update_future is not None:
+            return
+        if self.update_ready:
+            if action in ('ok', 'back', 'quit'):
+                self.restart_requested = action == 'ok'
+                self.running = False
+            return
         if self.uninstall_state:
             self.uninstall_action(action)
             return
@@ -2079,6 +2153,7 @@ class App:
         self.library, self.pane = 0, 'library'
 
     def draw(self):
+        self.poll_update()
         self.poll_uninstall()
         self.poll_storage()
         if self.layout_target != self.screen.get_size():
@@ -2242,7 +2317,7 @@ class App:
         self.box((24,805,1392,80), (20,27,43))
         context = self.help_context()
         hints = context_hints(context, self.input_mode, len(self.available_tabs()) > 1)
-        spacing = min(380, 1350 // len(hints))
+        spacing = min(380, 1350 // max(1, len(hints)))
         for i, (action, label) in enumerate(hints):
             self.hint(action, label, 45+i*spacing, 815, width=spacing-12)
         volume_selected = (self.model.data and self.browser is None and self.pane == 'settings'
@@ -2253,7 +2328,7 @@ class App:
                     else navigation + ' · ' + quit_hint)
         if volume_selected and context == 'main' and self.model.data.get('adapter') == 'sm64coopdx':
             subtitle = tr('Gauche / droite : volume par pas de 5 % · ') + control_label('ok',self.input_mode) + tr(' : valeur de la configuration commune')
-        if context in ('confirm','missing','relink','remove','game-cleanup'):
+        if context in ('confirm','missing','relink','remove','game-cleanup','update-running','update-done'):
             subtitle = ''
         elif context == 'browser':
             subtitle = navigation
@@ -2340,6 +2415,10 @@ class App:
             for index, line in enumerate(textwrap.wrap(self.launch_error, width=85)[:6]):
                 self.text(line,220,365+index*34,20,width=1000)
         if self.uninstall_state:self.draw_uninstall()
+        if self.update_future is not None or self.update_ready:
+            self.box((270, 325, 900, 190), (27,36,54), (91,207,228))
+            self.text(tr('Mise à jour installée' if self.update_ready else 'Mise à jour de PartyDeck en cours…'),
+                      310, 390, 28, width=815)
         if time.monotonic() < self.notice_until:
             self.box((100, 743, 1240, 57), (48, 73, 91))
             self.text(self.notice, 120, 759, 20, width=1200)
@@ -2389,6 +2468,9 @@ def configure(base, rom=None, single=False):
     try:
         app = App(base, rom)
         accepted = app.run(single)
+        if app.restart_requested:
+            launcher = str(Path(base) / 'windows-party')
+            os.execv(launcher, [launcher, 'configurer', *([str(rom)] if rom is not None else [])])
         if app.launch_requested:
             data = app.model.data
             launcher = str(Path(base) / 'windows-party')

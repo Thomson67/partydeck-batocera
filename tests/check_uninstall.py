@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_uninstall as u
-from partydeck_couch import App
+from partydeck_couch import App, DESKTOP_TITLES
 from partydeck_i18n import set_language
 
 
@@ -106,7 +106,7 @@ for failure in ('lock','mount','badxml','redirect'):
 
 with tempfile.TemporaryDirectory() as directory:
     app=App(Path(directory),windowed=True)
-    app.open_desktop();app.desktop_row=3
+    app.open_desktop();app.desktop_row=DESKTOP_TITLES.index('DÉSINSTALLER WINDOWS PARTY')
     with patch.object(u,'preview'),patch.object(u,'execute',return_value=dict(snapshot='test',leftovers=None)) as execute:
         app.action('ok');assert app.uninstall_state=='confirm' and app.uninstall_choice==0
         app.action('ok');assert app.uninstall_state is None and not execute.called

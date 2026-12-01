@@ -139,12 +139,16 @@ def finalize(base,legacy,roms,ports):
             old.rename(runtime)
             old.symlink_to('runtime',target_is_directory=True)
         old_lock=base/'test.lock'
+        already_migrated = old_lock.is_symlink() and old_lock.resolve() == (base/'session.lock').resolve()
         if old_lock.is_symlink():old_lock.unlink()
         elif old_lock.exists():old_lock.unlink()
         old_lock.symlink_to('session.lock')
         # Old exploratory game data is archived, never discarded as cache.
-        for name in ('coop','jeux','data'):
+        for name in ('coop', 'jeux'):
             aside(base/name)
+        # After migration, data is the active XDG_DATA_HOME of Windows Party.
+        if not already_migrated:
+            aside(base/'data')
         for name in ('partydeck-test','partydeck'):
             path=base/name
             if path.is_symlink():path.unlink()
