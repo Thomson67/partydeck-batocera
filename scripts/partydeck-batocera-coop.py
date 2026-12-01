@@ -929,11 +929,13 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     bo2_desktop = None
     bo2_publish_display = False
     adapter = None
+    profile = None
     bo1_fov = 0
     from partydeck_bo2 import (BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options
+    from partydeck_nfsmw import TOGETHER_HOST, together_enabled
     d2r_display = None
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
@@ -1003,8 +1005,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
-        from partydeck_nfsmw import TOGETHER_HOST, together_enabled
-        if adapter == 'nfsmw-lan' and together_enabled(profile):
+        if together_enabled(profile):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == NFSU2:
             if undercoop_enabled(profile['nfsu2']):
@@ -1025,6 +1026,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "SDL_VIDEO_X11_WMCLASS": window_class,
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
+    environment.pop('PARTYDECK_GAMESCOPE_SWAPCHAIN_RETRY', None)
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(UNDERCOOP_PEER, None)
@@ -1096,13 +1098,26 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
         if not supervise_wine:
             nested_command.extend(wine_command)
-    args.extend(["--", "/bin/sh", "-c", 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"',
+    compositor_environment = environment
+    nested_setup = 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"'
+    if together_enabled(profile) and os.environ.get('WAYLAND_DISPLAY'):
+        layer_dir = Path(helper).parent / 'plugins' / 'GamescopeSwapchain'
+        if ((layer_dir / 'partydeck-swapchain-retry.json').is_file()
+                and (layer_dir / 'libpartydeck-swapchain-retry.so').is_file()):
+            compositor_environment = environment.copy()
+            layer_path = environment.get('VK_ADD_IMPLICIT_LAYER_PATH')
+            compositor_environment['VK_ADD_IMPLICIT_LAYER_PATH'] = (
+                f'{layer_dir}:{layer_path}' if layer_path else str(layer_dir))
+            compositor_environment['PARTYDECK_GAMESCOPE_SWAPCHAIN_RETRY'] = '1'
+            nested_setup = 'unset LD_LIBRARY_PATH LD_PRELOAD PARTYDECK_GAMESCOPE_SWAPCHAIN_RETRY; exec "$@"'
+    args.extend(["--", "/bin/sh", "-c", nested_setup,
                  "sh", *nested_command])
     log = player / 'logs' / ('window-trace.log' if trace_windows else 'gamescope.log')
     if trace_windows or check_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
     with log.open('wb') if trace_windows or check_state is not None else nullcontext() as output:
-        process = start_compositor([sys.executable, helper, "_gamescope", *args], environment, output, check_state)
+        process = start_compositor([sys.executable, helper, "_gamescope", *args],
+                                   compositor_environment, output, check_state)
         if supervise_wine:
             sandbox_environment = environment.copy()
             sandbox_environment.pop('LD_LIBRARY_PATH', None)

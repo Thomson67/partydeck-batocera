@@ -359,6 +359,39 @@ with patch.object(coop.subprocess, 'Popen') as popen:
                       celeste_options={'language': 'french'})
     assert '-w' not in popen.call_args.args[0]
 
+# Enable the Vulkan layer only for the Wayland Together compositor and keep
+# both Wine launch paths independent of the compositor's layer settings.
+with (tempfile.TemporaryDirectory() as temp,
+      patch.object(coop, '__file__', str(path.parents[1] / path.name)),
+      patch.object(coop, 'start_compositor', return_value=Mock()) as compositor,
+      patch.object(coop.subprocess, 'Popen') as popen,
+      patch.object(coop, 'sandbox_arguments', return_value=[]),
+      patch('partydeck_profiles.profile_path', return_value=path),
+      patch('partydeck_profiles.read_profile') as read,
+      patch.dict(os.environ, VK_ADD_IMPLICIT_LAYER_PATH='/other/layers')):
+    runtime = Path(temp)
+    game = runtime / 'Most Wanted.wine'
+    layer_dir = path.parents[1] / 'plugins' / 'GamescopeSwapchain'
+    layer_flag = 'PARTYDECK_GAMESCOPE_SWAPCHAIN_RETRY'
+    for mode, wayland, enabled in (('together', 'wayland-0', True),
+                                    ('together', '', False), ('lan', 'wayland-0', False)):
+        os.environ['WAYLAND_DISPLAY'] = wayland
+        read.return_value = {'adapter': 'nfsmw-lan', 'nfsmw': {'mode': mode}}
+        coop.start_player(runtime, runtime/'j1', game, game, [], (0, 0, 1920, 540),
+                          'mw-j1', saves=runtime/'saves')
+        command, environment, *_ = compositor.call_args.args
+        assert (environment.get(layer_flag) == '1') is enabled
+        assert environment['VK_ADD_IMPLICIT_LAYER_PATH'] == (
+            f'{layer_dir}:/other/layers' if enabled else '/other/layers')
+        assert (layer_flag in command[command.index('-c') + 1]) is enabled
+    os.environ['WAYLAND_DISPLAY'] = 'wayland-0'
+    read.return_value['nfsmw']['mode'] = 'together'
+    with patch.object(coop, 'UMU_HOME', runtime):
+        coop.start_player(runtime, runtime/'j1', game, game, [], (0, 0, 1920, 540),
+                          'mw-j1', saves=runtime/'saves', exit_state=runtime/'j1'/'exit')
+    assert layer_flag not in popen.call_args.kwargs['env']
+    assert popen.call_args.kwargs['env']['VK_ADD_IMPLICIT_LAYER_PATH'] == '/other/layers'
+
 # Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}
 with (patch.object(coop.subprocess, 'Popen') as popen,
