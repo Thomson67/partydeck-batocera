@@ -75,15 +75,15 @@ DESKTOP_TITLES = ('Écran des jeux', 'GPU par défaut', 'ACTUALISER LES ÉCRANS'
                   'METTRE À JOUR PARTYDECK', 'DÉSINSTALLER WINDOWS PARTY')
 
 
-def install_source(base):
+def runtime_version(base):
     try:
-        return (Path(base) / 'install-source').read_text(encoding='ascii').splitlines()
+        return (Path(base) / 'runtime-version').read_text(encoding='ascii').strip()
     except (OSError, UnicodeError):
-        return []
+        return ''
 
 
 def update_installation(base):
-    before = install_source(base)
+    before = runtime_version(base)
     logs = base / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(prefix='update-', suffix='.log', dir=logs, delete=False) as log:
@@ -91,7 +91,7 @@ def update_installation(base):
                                 stdout=log, stderr=subprocess.STDOUT).returncode
     if status:
         raise RuntimeError(tr('Mise à jour interrompue. Journal {p0}', p0=log.name))
-    return install_source(base) != before
+    return runtime_version(base) != before
 
 
 def control_label(action, mode):
@@ -1059,7 +1059,7 @@ class App:
         self.desktop_row = 0
         self.desktop_config = None
         self.desktop_outputs = []
-        self.desktop_source = []
+        self.desktop_runtime = ''
         self.update_future = None
         self.update_ready = self.restart_requested = False
         self.storage_open = False
@@ -1384,7 +1384,7 @@ class App:
         try:
             self.desktop_config=desktop_settings(self.model.base)
             self.desktop_outputs=discover_outputs()
-            self.desktop_source=install_source(self.model.base)
+            self.desktop_runtime=runtime_version(self.model.base)
             self.desktop_open=True
             self.desktop_row=0
         except (OSError,ValueError) as error:self.toast(str(error))
@@ -1426,17 +1426,7 @@ class App:
                        else label_value('gpu',self.desktop_config['gpu']))
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if index == 3:
-                source = self.desktop_source
-                value = tr('Canal inconnu · réinstallez depuis GitHub')
-                if source:
-                    branch = source[0].removeprefix('refs/heads/')
-                    value = branch
-                    if branch == 'main':
-                        value = tr('Stable')
-                    elif branch.startswith('test/'):
-                        value = f'{tr("Test")} · {branch}'
-                    if len(source) > 1 and source[1]:
-                        value += f' · {source[1][:7]}'
+                value = tr('Release officielle · {p0}', p0=self.desktop_runtime or tr('version intégrée'))
                 self.text(value,445,y+29,20,(144,223,234),910)
         self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,620,20,width=950)
         self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,672,20,width=950)
@@ -1446,9 +1436,6 @@ class App:
     def start_update(self):
         if self.storage_future is not None:
             self.toast(tr('Attendez la fin de l’analyse ou du nettoyage.'))
-            return
-        if not install_source(self.model.base):
-            self.toast(tr('Canal inconnu · réinstallez depuis GitHub'))
             return
         if self.storage_pool is None:
             self.storage_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='party-update')

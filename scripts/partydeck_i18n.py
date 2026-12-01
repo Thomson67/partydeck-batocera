@@ -899,7 +899,8 @@ EN = {
 
 EN.update({
     'METTRE À JOUR PARTYDECK': 'UPDATE PARTYDECK',
-    'Canal inconnu · réinstallez depuis GitHub': 'Unknown channel · reinstall from GitHub',
+    'Release officielle · {p0}': 'Official release · {p0}',
+    'version intégrée': 'bundled version',
     'Relancer PartyDeck': 'Restart PartyDeck',
     'Mise à jour de PartyDeck en cours…': 'Updating PartyDeck…',
     'Mise à jour installée': 'Update installed',

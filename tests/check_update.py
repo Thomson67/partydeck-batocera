@@ -1,5 +1,8 @@
-"""Exercise the installed update command and its controller UI without network."""
+"""Exercise both installed update commands and their runtime selection offline."""
+import fcntl
+import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -57,6 +60,60 @@ echo installed >> "$MOCK_BASE/installer-runs"
     os.environ.update(PATH=str(tools) + ':' + os.environ['PATH'], MOCK_BASE=str(base),
                       MOCK_ARCHIVE=str(archive), MOCK_PREVIOUS_COMMIT=old,
                       PARTYDECK_REVISION='main')
+    update = [str(launcher), 'mettre-a-jour-batocera']
+    subprocess.run(update, capture_output=True, check=True, timeout=10)
+    assert source.read_text() == f'{revision}\n{new}\n'
+    assert profile.read_text() == '{"player":"J1"}\n'
+
+    subprocess.run(update, capture_output=True, check=True, timeout=10)
+    assert (base / 'installer-runs').read_text() == 'installed\n'
+    assert (base / 'downloads').read_text().splitlines() == [
+        f'https://api.github.com/repos/Thomson67/partydeck-batocera/tarball/{revision}'] * 2
+    result = subprocess.run(update, env=dict(os.environ, FAIL_DOWNLOAD='1'), capture_output=True, timeout=10)
+    assert result.returncode == 44
+    assert source.read_text() == f'{revision}\n{new}\n'
+
+    official = 'v0.8.7-f'
+    appimage = root / 'fake.AppImage'
+    appimage.write_text('''#!/bin/bash
+set -e
+mkdir -p AppDir/{bin,lib,shared/bin}
+for path in AppDir/AppRun AppDir/bin/gamescope-kbm AppDir/bin/umu-run AppDir/lib/ld-linux-x86-64.so.2 AppDir/shared/bin/bwrap; do
+    printf '#!/bin/sh\\nexit 0\\n' > "$path"
+    chmod +x "$path"
+done
+ln -s AppDir squashfs-root
+''')
+    release = root / 'release.json'
+    manifest = {'tag_name': official, 'assets': [{
+        'name': f'partydeck-{official}-anylinux-x86_64.AppImage',
+        'digest': f'sha256:{hashlib.sha256(appimage.read_bytes()).hexdigest()}',
+    }]}
+    release.write_text(json.dumps(manifest))
+    bridge = root / 'bridge.py'
+    bridge.write_text('import sys\nassert sys.argv[-1] == "--version"\n')
+    launcher.write_text(launcher.read_text().replace(
+        '12d6c194bea55b0ee723a45e9379e1551cd8f9d07a1ea84263613074b60f6239',
+        hashlib.sha256(bridge.read_bytes()).hexdigest()))
+    (tools / 'curl').write_text('''#!/bin/bash
+set -e
+[[ ${FAIL_DOWNLOAD:-0} == 0 ]] || exit 44
+for arg in "$@"; do
+    case "$arg" in
+        https://api.github.com/repos/partydeck/partydeck/releases/latest) cat "$MOCK_RELEASE"; exit ;;
+        https://github.com/partydeck/partydeck/releases/download/*/*.AppImage) cp "$MOCK_APPIMAGE" "${@: -1}"; exit ;;
+        https://raw.githubusercontent.com/Thomson67/umu-runner-toolbox/*/umu-root-runner.py) cp "$MOCK_BRIDGE" "${@: -1}"; exit ;;
+    esac
+done
+exit 2
+''')
+    os.environ.update(MOCK_RELEASE=str(release), MOCK_APPIMAGE=str(appimage), MOCK_BRIDGE=str(bridge))
+    runtime_marker = base / 'runtime-version'
+    with (base / 'session.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = subprocess.run([str(launcher), 'mettre-a-jour'], capture_output=True, timeout=10)
+        assert result.returncode == 1 and not runtime_marker.exists()
+
     settings = App(base, windowed=True)
     settings.open_desktop()
     settings.desktop_row = DESKTOP_TITLES.index('METTRE À JOUR PARTYDECK')
@@ -68,13 +125,10 @@ echo installed >> "$MOCK_BASE/installer-runs"
     assert settings.restart_requested and not settings.running
     settings.storage_pool.shutdown()
     settings.pg.quit()
-    assert source.read_text() == f'{revision}\n{new}\n'
-    assert profile.read_text() == '{"player":"J1"}\n'
-
+    assert runtime_marker.read_text() == f'{official}\n'
+    assert (base / 'releases' / official / 'AppDir/bin/umu-run.upstream').exists()
     assert not update_installation(base)
-    assert (base / 'installer-runs').read_text() == 'installed\n'
-    assert (base / 'downloads').read_text().splitlines() == [
-        f'https://api.github.com/repos/Thomson67/partydeck-batocera/tarball/{revision}'] * 2
+
     os.environ['FAIL_DOWNLOAD'] = '1'
     try:
         update_installation(base)
@@ -84,5 +138,17 @@ echo installed >> "$MOCK_BASE/installer-runs"
     assert source.read_text() == f'{revision}\n{new}\n'
     assert (base / 'installer-runs').read_text() == 'installed\n'
     assert len(list((base / 'logs').glob('update-*.log'))) == 3
+    assert runtime_marker.read_text() == f'{official}\n'
+    assert profile.read_text() == '{"player":"J1"}\n'
+    os.environ.pop('FAIL_DOWNLOAD')
+    manifest['tag_name'] = 'v9.0.0'
+    manifest['assets'] = [{
+        'name': 'partydeck-v9.0.0-anylinux-x86_64.AppImage', 'digest': f'sha256:{"0" * 64}',
+    }]
+    release.write_text(json.dumps(manifest))
+    result = subprocess.run([str(launcher), 'mettre-a-jour'], capture_output=True, timeout=10)
+    assert result.returncode == 1
+    assert runtime_marker.read_text() == f'{official}\n'
+    assert not (base / 'releases/v9.0.0').exists()
 
-print('Update: installed branch, controller restart, unchanged profiles, up-to-date and failed download verified.')
+print('Update: official runtime installation, branch updates, lock, controller restart and failed download verified.')

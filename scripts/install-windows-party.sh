@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-version='v0.8.7-e'
-asset="partydeck-${version}-anylinux-x86_64.AppImage"
+bundled_version='v0.8.7-e'
 checksum='9a6df7a214f5320154bf5344a65431d118ded24917cc65a3d578280e82f42acd'
 base='/userdata/system/windows-party'
-release="$base/releases/$version"
-appdir="$release/AppDir"
 launcher="$base/windows-party"
 coop_helper="$base/partydeck-batocera-coop.py"
 profiles_helper="$base/partydeck_profiles.py"
@@ -14,6 +11,27 @@ xwayland_dir="$base/releases/xwayland-24.1.15-1"
 ports_dir='/userdata/roms/ports'
 
 die() { printf 'Erreur : %s\n' "$*" >&2; exit 1; }
+
+valid_runtime_version() {
+    [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]
+}
+
+runtime_files_present() {
+    local directory=$1
+    [[ -x $directory/AppRun && -x $directory/bin/umu-run && -x $directory/bin/gamescope-kbm &&
+       -x $directory/lib/ld-linux-x86-64.so.2 && -x $directory/shared/bin/bwrap ]]
+}
+
+version=$bundled_version
+if [[ -f $base/runtime-version ]]; then
+    selected=$(<"$base/runtime-version")
+    if valid_runtime_version "$selected" && runtime_files_present "$base/releases/$selected/AppDir"; then
+        version=$selected
+    fi
+fi
+asset="partydeck-${version}-anylinux-x86_64.AppImage"
+release="$base/releases/$version"
+appdir="$release/AppDir"
 
 load_graphical_environment() {
     for pid in $(pidof emulationstation 2>/dev/null || true); do
@@ -37,6 +55,7 @@ Windows Party — Batocera
   windows-party verifier
   windows-party configurer ["/chemin/Jeu.wsquashfs"]
   windows-party mettre-a-jour
+  windows-party mettre-a-jour-batocera
   windows-party ajouter "/chemin/Jeu.wine" [auto|1|2|3|4] [horizontal|vertical] [auto|clavier-j1|clavier-j2]
   windows-party preparer-ocarina "/chemin/oot.o2r" "/chemin/Ocarina Story Co-op.wsquashfs"
   windows-party profil "/chemin/Jeu.wsquashfs"
@@ -124,8 +143,9 @@ WRAPPER
     trap - EXIT
 }
 
-prepare_batocera_umu() {
-    local bin="$appdir/bin"
+prepare_batocera_umu() (
+    local bin="$1/bin"
+    local runtime_version=$2
     local bridge_revision="2c541f40f62f40a8c8c58d6430cd5c1731711ce7"
     local bridge_checksum="12d6c194bea55b0ee723a45e9379e1551cd8f9d07a1ea84263613074b60f6239"
     local upstream_checksum="d0005a58602041229cc467dab03dc0c0b9e8cce09a8145b16b7683244cf17804"
@@ -147,8 +167,10 @@ prepare_batocera_umu() {
         die 'Somme SHA-256 incorrecte pour le pont UMU.'
 
     if [[ ! -x $original ]]; then
-        (cd "$bin" && printf '%s  %s\n' "$upstream_checksum" umu-run | sha256sum -c -) ||
-            die 'Le binaire UMU ne correspond pas à celui de l’AppImage PartyDeck.'
+        if [[ $runtime_version == "$bundled_version" ]]; then
+            (cd "$bin" && printf '%s  %s\n' "$upstream_checksum" umu-run | sha256sum -c -) ||
+                die 'Le binaire UMU ne correspond pas à celui de l’AppImage PartyDeck.'
+        fi
         cp -p -- "$bin/umu-run" "$staging/umu-run.upstream"
         mv -fT -- "$staging/umu-run.upstream" "$original"
     fi
@@ -167,14 +189,75 @@ WRAPPER
     mv -fT -- "$staging/umu-run" "$bin/umu-run"
     rm -rf -- "$staging"
     trap - EXIT
+)
+
+extract_runtime() {
+    local target=$1 tag=$2 digest=$3 package="partydeck-$2-anylinux-x86_64.AppImage"
+    curl --fail --show-error --location --retry 2 --connect-timeout 15 --max-time 300 --proto '=https' \
+        "https://github.com/partydeck/partydeck/releases/download/$tag/$package" \
+        --output "$target/$package"
+    (cd "$target" && printf '%s  %s\n' "$digest" "$package" | sha256sum -c -)
+    chmod 0755 "$target/$package"
+    (cd "$target" && "./$package" --appimage-extract >/dev/null)
+    [[ -x $target/AppDir/AppRun && -x $target/AppDir/bin/umu-run ]] ||
+        die 'Le contenu extrait ne correspond pas au paquet PartyDeck attendu.'
+    [[ ! -L $target/squashfs-root ]] || rm -- "$target/squashfs-root"
 }
+
+update_runtime() (
+    local details tag digest staging destination candidate
+    details=$(curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 30 \
+        --proto '=https' 'https://api.github.com/repos/partydeck/partydeck/releases/latest' | python3 -c '
+import json, re, sys
+
+release = json.load(sys.stdin)
+tag = release.get("tag_name", "")
+name = f"partydeck-{tag}-anylinux-x86_64.AppImage"
+assets = [item for item in release.get("assets", ()) if item.get("name") == name]
+digest = (assets[0].get("digest") or "") if len(assets) == 1 else ""
+if (release.get("draft") or release.get("prerelease") or
+        not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*", tag) or
+        not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+    sys.exit("Release PartyDeck x86_64 ou SHA-256 indisponible / Missing PartyDeck x86_64 release or SHA-256.")
+print(tag, digest.removeprefix("sha256:"))
+')
+    read -r tag digest <<< "$details"
+    if [[ $tag == "$version" ]] && runtime_files_present "$appdir"; then
+        printf 'PartyDeck est déjà à jour / PartyDeck is up to date (%s).\n' "$tag"
+        return
+    fi
+    destination="$base/releases/$tag"
+    staging=$(mktemp -d "$base/releases/.partydeck-XXXXXX")
+    trap 'rm -rf -- "$staging"' EXIT
+    if [[ ! -f $destination/.windows-party-runtime ]]; then
+        [[ ! -e $destination ]] || die "Installation incomplète dans $destination."
+        extract_runtime "$staging" "$tag" "$digest"
+        candidate="$staging/AppDir"
+        runtime_files_present "$candidate" || die 'Runtime PartyDeck incomplet / Incomplete PartyDeck runtime.'
+        prepare_batocera_umu "$candidate" "$tag"
+        APPDIR="$candidate" APPIMAGE="$staging/partydeck-$tag-anylinux-x86_64.AppImage" \
+            "$candidate/AppRun" --help >/dev/null 9>&-
+        "$candidate/bin/gamescope-kbm" --help >/dev/null 9>&-
+        "$candidate/lib/ld-linux-x86-64.so.2" --library-path "$candidate/lib" \
+            "$candidate/shared/bin/bwrap" --version 9>&-
+        "$candidate/bin/umu-run" --version 9>&-
+        printf '%s\n' "$digest" > "$staging/.windows-party-runtime"
+        mv -T -- "$staging" "$destination"
+        staging=$(mktemp -d "$base/releases/.partydeck-XXXXXX")
+    fi
+    [[ $(<"$destination/.windows-party-runtime") == "$digest" ]] && runtime_files_present "$destination/AppDir" ||
+        die "Installation incomplète dans $destination."
+    printf '%s\n' "$tag" > "$staging/runtime-version"
+    mv -fT -- "$staging/runtime-version" "$base/runtime-version"
+    printf 'PartyDeck officiel / Official PartyDeck %s\n' "$tag"
+)
 
 case "${1:-verifier}" in
     -h|--help) usage; exit 0 ;;
     configurer) [[ $# -le 2 ]] || { usage; exit 2; } ;;
     profil) [[ $# -eq 2 ]] || { usage; exit 2; } ;;
     preparer-ocarina) [[ $# -eq 3 ]] || { usage; exit 2; } ;;
-    installer|verifier|mettre-a-jour) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
+    installer|verifier|mettre-a-jour|mettre-a-jour-batocera) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
     stockage) [[ $# -le 2 ]] || { usage; exit 2; } ;;
     coop|preparer-coop|party|ajouter) [[ $# -ge 2 && $# -le 5 ]] || { usage; exit 2; } ;;
     *) usage; exit 2 ;;
@@ -204,7 +287,7 @@ if [[ ${1:-verifier} == stockage ]]; then
     exec python3 "$base/partydeck_storage.py" "${1:-bilan}" "$base"
 fi
 
-if [[ ${1:-verifier} == mettre-a-jour ]]; then
+if [[ ${1:-verifier} == mettre-a-jour-batocera ]]; then
     [[ -s $base/install-source && -x $base/partydeck-install.sh ]] ||
         die 'Canal de mise à jour inconnu / Unknown update channel.'
     exec "$base/partydeck-install.sh" --update "$base"
@@ -220,8 +303,13 @@ if [[ ${1:-verifier} == installer && ${PARTYDECK_INSTALL_UPDATING:-0} == 1 ]]; t
         die 'Installation modifiée entre-temps. Relancez la mise à jour / Installation changed. Retry the update.'
 fi
 
-if [[ ${1:-verifier} == installer && -f $base/partydeck_storage.py ]]; then
+if [[ ( ${1:-verifier} == installer || ${1:-verifier} == mettre-a-jour ) && -f $base/partydeck_storage.py ]]; then
     PYTHONPATH="$base" python3 -c 'from pathlib import Path; import sys; from partydeck_storage import ensure_idle; ensure_idle(Path(sys.argv[1]))' "$base" 9>&-
+fi
+
+if [[ ${1:-verifier} == mettre-a-jour ]]; then
+    update_runtime
+    exit 0
 fi
 
 if [[ ${1:-verifier} == preparer-ocarina ]]; then
@@ -292,21 +380,13 @@ df -h "$base"
 if [[ ! -x $appdir/AppRun ]]; then
     staging=$(mktemp -d "$base/releases/.partydeck-XXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
-    curl --fail --show-error --location --retry 2 --connect-timeout 15 --proto '=https' \
-        "https://github.com/partydeck/partydeck/releases/download/$version/$asset" \
-        --output "$staging/$asset"
-    (cd "$staging" && printf '%s  %s\n' "$checksum" "$asset" | sha256sum -c -)
-    chmod 0755 "$staging/$asset"
-    (cd "$staging" && "./$asset" --appimage-extract >/dev/null)
-    [[ -x $staging/AppDir/AppRun && -x $staging/AppDir/bin/umu-run ]] ||
-        die 'Le contenu extrait ne correspond pas au paquet PartyDeck attendu.'
-    rm -- "$staging/squashfs-root"
+    extract_runtime "$staging" "$version" "$checksum"
     [[ ! -e $release ]] || die "Installation incomplète dans $release."
     mv -T -- "$staging" "$release"
     trap - EXIT
 fi
 
-prepare_batocera_umu
+prepare_batocera_umu "$appdir" "$version"
 
 # PartyDeck masque /tmp dans chaque instance. Son AppImage est extraite dans
 # un emplacement persistant pour que le lanceur UMU reste accessible.

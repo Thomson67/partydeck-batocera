@@ -45,14 +45,17 @@ contient le configurateur et les jeux ajoutés. Lors d’une mise à jour,
 l’installateur migre les lanceurs et les métadonnées du catalogue existant
 vers le nouveau chemin et conserve l’ancien dossier en secours.
 
-Une installation depuis GitHub mémorise sa branche. Dans **Paramètres → Mettre à jour PartyDeck**,
-vous pouvez installer le dernier commit de cette branche et relancer le configurateur. Fermez
-toute partie avant la mise à jour. En SSH, la même action est disponible avec
-`/userdata/system/windows-party/windows-party mettre-a-jour`.
+Dans **Paramètres → Mettre à jour PartyDeck**, installez la dernière AppImage stable de
+[partydeck/partydeck](https://github.com/partydeck/partydeck/releases/latest). PartyDeck Batocera
+vérifie son SHA-256 et valide les composants du runtime avant de l’activer. Fermez toute partie
+avant la mise à jour. En SSH, utilisez `/userdata/system/windows-party/windows-party mettre-a-jour`.
+La commande `mettre-a-jour-batocera` suit la branche utilisée pour installer l’intégration Batocera.
 
-**English:** A GitHub installation remembers its branch. Use **Settings → Update PartyDeck**
-to install the latest commit on that branch, then restart the configurator. Close any running game
-first. The same action is available over SSH with `windows-party mettre-a-jour` from the installation directory.
+**English:** Use **Settings → Update PartyDeck** to install the latest stable AppImage from
+[partydeck/partydeck](https://github.com/partydeck/partydeck/releases/latest). The Batocera integration
+checks its SHA-256 and checks that the runtime components start before activating it. Close any
+running game before updating. The SSH command is `windows-party mettre-a-jour` from the installation
+directory. `mettre-a-jour-batocera` updates the installed branch of the Batocera integration.
 
 Au démarrage de chaque Gamescope, la limite souple de fichiers ouverts est relevée
 jusqu’à 65 536, dans la limite du maximum système existant. La modification reste
