@@ -32,7 +32,10 @@ def matches(rom):
     return bool(re.search(r'(?:most[ _-]*wanted|nfsmw)',name) and re.search(r'(?<!\d)2005(?!\d)',name))
 
 
-def defaults():return dict(mode='lan',host='auto',throttle=6,music_j1_only=True,start_delay=0,private_lan=True,controller_enter=True,together_asi_loader='game')
+def defaults():
+    return dict(mode='lan', host='auto', throttle=6, music_j1_only=True, start_delay=0,
+                private_lan=True, controller_enter=True, together_asi_loader='game',
+                together_peer_stream='keep', together_perf='keep')
 
 
 def together_enabled(profile):
@@ -51,6 +54,8 @@ def validate(data):
         except ValueError:raise ValueError(tr('Adresse LAN Most Wanted invalide.')) from None
     if (out['mode'] not in ('lan', 'together')
             or out['together_asi_loader'] not in ('game', 'recommended')
+            or out['together_peer_stream'] not in ('keep', 'on', 'off')
+            or out['together_perf'] not in ('keep', 'on', 'off')
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
             or type(out['private_lan']) is not bool or type(out['controller_enter']) is not bool or type(out['music_j1_only']) is not bool or type(out['start_delay']) is not int
             or out['start_delay'] not in (0,15,30,60)):
@@ -147,7 +152,13 @@ def configure_together(directory, scripts, player, payload, base):
     text, codec = decode(original)
     network = dict(Mode='host' if index == 0 else 'client', HostIP=host, ClientIP='',
                    Port=TOGETHER_PORT, AutoConnect=1, MaxPlayers=count)
-    prepared = patch_ini(text, {'Network': network, 'UI': {'TogetherSetupDone': 1}}).encode(codec)
+    changes = {'Network': network, 'UI': {'TogetherSetupDone': 1}}
+    for option, section, key in (('together_peer_stream', 'Coop', 'StreamAroundPeer'),
+                                 ('together_perf', 'Debug', 'Perf')):
+        value = payload['settings'].get(option, 'keep')
+        if value != 'keep':
+            changes[section] = {key: int(value == 'on')}
+    prepared = patch_ini(text, changes).encode(codec)
     configure_asi_loader(directory, player, base,
                          payload['settings'].get('together_asi_loader') == 'recommended')
     if not logo.is_file():

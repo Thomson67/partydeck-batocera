@@ -97,12 +97,13 @@ with tempfile.TemporaryDirectory() as temp:
     app=App(base,rom,windowed=True);assert app.available_tabs()==(0,1)
     app.tab=1
     assert 'nfsmw.host' not in [row[0] for row in app.current_fields()]
-    assert 'nfsmw.together_asi_loader' not in [row[0] for row in app.current_fields()]
+    assert not any(row[0].startswith('nfsmw.together_') for row in app.current_fields())
     app.model.data['nfsmw']['private_lan']=False
     assert 'nfsmw.host' in [row[0] for row in app.current_fields()]
     app.model.data['nfsmw']['mode'] = 'together'
     assert [row[0] for row in app.current_fields()] == [
-        'nfsmw.mode', 'nfsmw.together_asi_loader', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
+        'nfsmw.mode', 'nfsmw.together_asi_loader', 'nfsmw.together_peer_stream',
+        'nfsmw.together_perf', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
     for language in ('fr','en'):
         set_language(language);app.tab=1;app.draw()
         labels=[label for _,label,_ in fields(1,'nfsmw-lan')]
@@ -121,7 +122,7 @@ with tempfile.TemporaryDirectory() as temp:
     mod, mod_zip = package(mw.TOGETHER_ASSETS, {
         'scripts\\MWTogether.asi': b'ASI',
         'scripts\\MWTogether-logo.dds': b'LOGO',
-        'scripts\\MWTogether.default.ini': b'[Network]\nPort=1\n[Coop]\nSharedPursuits=0\n',
+        'scripts\\MWTogether.default.ini': b'[Network]\nPort=1\n[Coop]\nSharedPursuits=0\nStreamAroundPeer=0\n',
     })
     loader, loader_zip = package(mw.ASI_LOADER, {'dinput8.dll': b'ASI LOADER'})
     profile['nfsmw']['mode'] = 'together'
@@ -161,6 +162,16 @@ with tempfile.TemporaryDirectory() as temp:
             assert f'Mode={"host" if index == 0 else "client"}\n' in text
             assert f'HostIP={host}\n' in text and 'Port=47555\n' in text
             assert 'MaxPlayers=4\n' in text and 'AutoConnect=1\n' in text and 'TogetherSetupDone=1\n' in text
+            if index == 0:
+                assert 'StreamAroundPeer=0\n' in text and 'Perf=' not in text
+                performance = payload | {'settings': payload['settings'] | {
+                    'together_peer_stream': 'on', 'together_perf': 'on'}}
+                mw.apply_config(game, prefix, performance, private_binds=(), base=base)
+                assert 'StreamAroundPeer=1\n' in ini.read_text() and '[Debug]\nPerf=1\n' in ini.read_text()
+                performance['settings']['together_peer_stream'] = 'off'
+                mw.apply_config(game, prefix, performance, private_binds=(), base=base)
+                text = ini.read_text()
+                assert 'StreamAroundPeer=0\n' in text and '[Debug]\nPerf=1\n' in text
             if index == 1:
                 assert 'LastProfile=Existing career\n' in text
                 assert (scripts / 'MWTogether.asi').read_bytes() == b'USER ASI'

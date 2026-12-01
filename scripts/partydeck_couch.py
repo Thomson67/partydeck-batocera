@@ -295,6 +295,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if adapter == 'nfsmw-lan':
         return [('nfsmw.mode', tr('Mode multijoueur'), ['lan', 'together']),
                 ('nfsmw.together_asi_loader', tr('Chargeur ASI Together'), ['game', 'recommended']),
+                ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off']),
+                ('nfsmw.together_perf', tr('Journaliser les performances Together'), ['keep', 'on', 'off']),
                 ('nfsmw.private_lan',tr('LAN privé local (sans Internet)'),[True,False]),
                 ('nfsmw.host',tr('IP LAN du PC (auto : détection)'),None),
                 ('nfsmw.throttle',tr('Fréquence du serveur LAN'),[1,6,10,30,60]),
@@ -441,6 +443,8 @@ def label_value(key, value):
     if key == 'nfsmw.together_asi_loader':
         return (tr('Ultimate ASI Loader x86 {p0}', p0=ASI_LOADER_VERSION)
                 if value == 'recommended' else tr('Chargeur du jeu'))
+    if key in ('nfsmw.together_peer_stream', 'nfsmw.together_perf'):
+        return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'l4d2.campaign':
         title=tr(CAMPAIGNS[value])
         return title if value=='menu' else f'{value[1:value.index("m")]} · {title}'
@@ -1141,11 +1145,12 @@ class App:
                 visible.update(D2R_HUD)
             rows = [row for row in rows if row[0].partition('.')[2] in visible]
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':
+            campaign_fields = {'nfsmw.together_asi_loader', 'nfsmw.together_peer_stream', 'nfsmw.together_perf'}
             if together_enabled(self.model.data):
-                visible = {'nfsmw.mode', 'nfsmw.together_asi_loader', 'nfsmw.music_j1_only', 'nfsmw.controller_enter'}
+                visible = campaign_fields | {'nfsmw.mode', 'nfsmw.music_j1_only', 'nfsmw.controller_enter'}
                 rows = [row for row in rows if row[0] in visible]
             else:
-                hidden = {'nfsmw.together_asi_loader'}
+                hidden = campaign_fields
                 if self.model.data['nfsmw']['private_lan']:
                     hidden.add('nfsmw.host')
                 rows = [row for row in rows if row[0] not in hidden]

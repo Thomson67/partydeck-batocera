@@ -529,6 +529,9 @@ EN = {
     'Courses LAN':'LAN races',
     'Campagne Together':'Together campaign',
     'Chargeur ASI Together':'Together ASI loader',
+    'Charger le monde autour du partenaire': 'Load the world around the partner',
+    'Journaliser les performances Together': 'Log Together performance',
+    'Réglage du mod': 'Mod setting',
     'Chargeur du jeu':'Game loader',
     'Together {p0} · chargeur ASI du jeu':'Together {p0} · game ASI loader',
     'Together {p0} · le jeu utilise déjà Ultimate ASI Loader x86 {p1}':
