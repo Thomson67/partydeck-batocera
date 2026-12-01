@@ -214,7 +214,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
 Pour jouer la carrière en écran partagé, sélectionnez **Réseau → Mode multijoueur → Campagne Together**
 et choisissez de 2 à 4 joueurs. Le profil nécessite Most Wanted 2005 sur PC en version 1.3.
-Au premier lancement, PartyDeck télécharge [Together 1.10.6](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.6)
+Au premier lancement, PartyDeck télécharge [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
 et Ultimate ASI Loader. Il réutilise les installations existantes de Together et du chargeur `dinput8.dll`.
 Pour comparer les chargeurs avec le même runner, sélectionnez **Chargeur ASI Together → Ultimate ASI Loader x86 10.0.4**.
 Ce choix remplace le chargeur du jeu pendant la session. **Chargeur du jeu** rétablit le choix par défaut.
@@ -381,7 +381,7 @@ explicit per-profile opt-in rather than a global setting for all games.
 
 To play the co-op career, select **Network → Multiplayer mode → Together campaign** and set 2 to 4 players.
 Requires the PC version of Most Wanted 2005, patched to v1.3. PartyDeck downloads
-[Together 1.10.6](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.6) and Ultimate ASI Loader
+[Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7) and Ultimate ASI Loader
 on first launch and reuses an existing Together installation or `dinput8.dll` loader. Select
 **Together ASI loader → Ultimate ASI Loader x86 10.0.4** to use that loader for the session.
 **Game loader** restores the default choice. P1 hosts

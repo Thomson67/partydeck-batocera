@@ -14,14 +14,14 @@ from partydeck_l4d2 import safe_path
 import partydeck_nfsu2 as nfsu2
 
 
-TOGETHER_VERSION = '1.10.6'
+TOGETHER_VERSION = '1.10.7'
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
 ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
                    f'https://github.com/StCost/nfs-most-wanted-together/releases/download/v{TOGETHER_VERSION}/MWTogether.zip',
-                   '17e6b8940b81033f6c30abe21dd60457371468498403144a44ee26a243e0aa30', 486178)
+                   '59694f21b4c1611a8e49a33058e87b78fac16e707d0a5affc8443b867976a6e8', 511299)
 ASI_LOADER = ('Ultimate-ASI-Loader-NoPDB.zip',
               f'https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v{ASI_LOADER_VERSION}/Ultimate-ASI-Loader-NoPDB.zip',
               'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6', 1098902)
@@ -156,14 +156,16 @@ def configure_together(directory, scripts, player, payload, base):
         write_bytes(ini, prepared)
     if installed.is_file():
         disable_together(scripts, player)
+        version = tr('mod fourni par le jeu')
     else:
         binary = assets['MWTogether.asi']
         write_bytes(player / 'nfsmw-together.asi.sha256',
                     hashlib.sha256(binary).hexdigest().encode('ascii'))
         if not own_plugin.is_file() or own_plugin.read_bytes() != binary:
             write_bytes(own_plugin, binary)
-    print(tr('Together J{p0} : hôte {p1}, port UDP {p2}, {p3} joueurs.',
-             p0=index + 1, p1=host, p2=TOGETHER_PORT, p3=count), flush=True)
+        version = f'v{TOGETHER_VERSION}'
+    print(tr('Together J{p0} · {p1} · hôte {p2}, port UDP {p3}, {p4} joueurs.',
+             p0=index + 1, p1=version, p2=host, p3=TOGETHER_PORT, p4=count), flush=True)
 
 
 def disable_together(scripts, player):

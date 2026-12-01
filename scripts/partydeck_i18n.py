@@ -540,8 +540,9 @@ EN = {
     'Together : archive locale manquante ou invalide ({p0}).':'Together: cached archive missing or invalid ({p0}).',
     'Together : téléchargement de {p0}.':'Together: downloading {p0}.',
     'Together : archive téléchargée invalide ({p0}).':'Together: downloaded archive is invalid ({p0}).',
-    'Together J{p0} : hôte {p1}, port UDP {p2}, {p3} joueurs.':
-        'Together P{p0}: host {p1}, UDP port {p2}, {p3} players.',
+    'mod fourni par le jeu':'game-provided mod',
+    'Together J{p0} · {p1} · hôte {p2}, port UDP {p3}, {p4} joueurs.':
+        'Together P{p0} · {p1} · host {p2}, UDP port {p3}, {p4} players.',
     'GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.':'Hybrid GPU: NVIDIA rendering requested for Gamescope and Wine.',
     'IP LAN du PC (auto : détection)':'PC LAN IP (auto: detect)',
     'Fréquence du serveur LAN':'LAN server throttle',
