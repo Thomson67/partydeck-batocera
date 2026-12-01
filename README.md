@@ -57,19 +57,17 @@ checks its SHA-256 and checks that the runtime components start before activatin
 running game before updating. The SSH command is `windows-party mettre-a-jour` from the installation
 directory. `mettre-a-jour-batocera` updates the installed branch of the Batocera integration.
 
-Au démarrage de chaque Gamescope, la limite souple de fichiers ouverts est relevée
-jusqu’à 65 536, dans la limite du maximum système existant. La modification reste
-dans le processus du joueur et ses descendants ; EmulationStation et la
-configuration système ne sont pas modifiés. Les limites avant/après figurent
-dans le journal. Cette protection vise les erreurs « Too many open files » ;
-une fuite persistante de descripteurs dans le compositeur demande un diagnostic
-supplémentaire et n’est pas corrigée par ce relèvement.
+Au démarrage de chaque Gamescope, PartyDeck vise une limite de 65 536 fichiers
+ouverts. Si le plafond hérité est inférieur, PartyDeck le relève dans le processus
+du joueur quand le noyau l’autorise. Les limites effectives figurent dans
+`gamescope.log`. Les sessions Most Wanted Together consignent aussi le nombre et
+le type de descripteurs ouverts dans le journal principal pour détecter une
+éventuelle fuite.
 
-Each Gamescope child raises its soft open-file limit to at least 65,536 when
-the existing hard limit allows it, preserving already higher limits. ES and
-system settings are unchanged. The log records the inherited and effective
-limits. This guards against low inherited limits; it does not fix a persistent
-descriptor leak in the compositor.
+Each Gamescope child targets an open-file limit of 65,536. PartyDeck raises a
+lower inherited hard limit in the child if the kernel permits it. The effective
+limits appear in `gamescope.log`. Most Wanted Together sessions also record the
+number and types of open descriptors in the main session log to help detect leaks.
 
 ## Utilisation
 

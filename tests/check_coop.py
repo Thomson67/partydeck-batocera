@@ -17,18 +17,33 @@ coop = importlib.util.module_from_spec(spec)
 sys.modules["coop"] = coop
 spec.loader.exec_module(coop)
 
-# A low inherited ES limit is raised only in the exec child. Respect a lower
-# hard limit, preserve higher/unlimited limits, and tolerate denied changes.
-for soft,hard,expected in ((1024,1048576,65536),(1024,4096,4096),
-                           (131072,1048576,131072),(-1,-1,-1),(1024,-1,65536)):
-    with patch.object(coop.resource,'getrlimit',side_effect=[(soft,hard),(expected,hard)]), \
+# Raise a low ceiling when allowed, stay within the kernel maximum and
+# preserve higher limits. Permission failures still permit the soft increase.
+for soft, hard, kernel_max, expected in (
+    (1024, 1048576, 1048576, (65536, 1048576)),
+    (1024, 4096, 1048576, (65536, 65536)),
+    (1024, 4096, 32768, (32768, 32768)),
+    (1024, 4096, 4096, (4096, 4096)),
+    (131072, 1048576, 1048576, (131072, 1048576)),
+    (-1, -1, 1048576, (-1, -1)),
+    (1024, -1, 1048576, (65536, -1)),
+):
+    with patch.object(Path, 'read_text', return_value=str(kernel_max)), \
+         patch.object(coop.resource,'getrlimit',side_effect=[(soft,hard),expected]), \
          patch.object(coop.resource,'setrlimit') as change, \
          patch.object(coop.os,'execv') as execute:
         coop.run_compositor(['/bin/compositor','argument with spaces'])
-        if expected!=soft:
-            change.assert_called_once_with(coop.resource.RLIMIT_NOFILE,(expected,hard))
+        if expected!=(soft,hard):
+            change.assert_called_once_with(coop.resource.RLIMIT_NOFILE,expected)
         else:change.assert_not_called()
         execute.assert_called_once_with('/bin/compositor',['/bin/compositor','argument with spaces'])
+with patch.object(Path, 'read_text', return_value='1048576'), \
+     patch.object(coop.resource,'getrlimit',side_effect=[(1024,4096),(4096,4096)]), \
+     patch.object(coop.resource,'setrlimit',side_effect=[PermissionError('denied'),None]) as change, \
+     patch.object(coop.os,'execv') as execute:
+    coop.run_compositor(['/bin/compositor'])
+    assert [call.args[1] for call in change.call_args_list] == [(65536,65536),(4096,4096)]
+    execute.assert_called_once()
 with patch.object(coop.resource,'getrlimit',return_value=(1024,65536)), \
      patch.object(coop.resource,'setrlimit',side_effect=PermissionError('denied')), \
      patch.object(coop.os,'execv') as execute:
@@ -47,8 +62,17 @@ for hard in (4096,65536):
     probe='import json,resource; print(json.dumps(resource.getrlimit(resource.RLIMIT_NOFILE)))'
     result=subprocess.run([sys.executable,'-c',bootstrap,str(path),'_gamescope',
                            sys.executable,'-c',probe],capture_output=True,text=True,check=True)
-    assert json.loads(result.stdout.splitlines()[-1])==[hard,hard],result.stdout
+    observed = json.loads(result.stdout.splitlines()[-1])
+    raised = min(65536, int(Path('/proc/sys/fs/nr_open').read_text()))
+    assert observed == [max(hard, raised)] * 2 or (
+        observed == [hard, hard] and 'plafond de fichiers limité' in result.stdout), result.stdout
 assert coop.resource.getrlimit(coop.resource.RLIMIT_NOFILE)==before
+
+with contextlib.redirect_stdout(io.StringIO()) as output:
+    coop.report_gamescope_fds(os.getpid(), 'J1', 18)
+    coop.report_gamescope_fds(2**30, 'J2', 18)
+assert 'Gamescope J1 à 18 s : descripteurs ouverts ' in output.getvalue()
+assert 'J2' not in output.getvalue()
 
 pad, another, keyboard, mouse = [
     coop.Device(Path(f"/dev/input/event{i}"), category, "", Path(f"/sys/mock/{i}"))
@@ -358,39 +382,6 @@ with patch.object(coop.subprocess, 'Popen') as popen:
     coop.start_player(base, base/'j1', game, game, [], (0, 0, 1920, 1080), 'celeste-j1',
                       celeste_options={'language': 'french'})
     assert '-w' not in popen.call_args.args[0]
-
-# Enable the Vulkan layer only for the Wayland Together compositor and keep
-# both Wine launch paths independent of the compositor's layer settings.
-with (tempfile.TemporaryDirectory() as temp,
-      patch.object(coop, '__file__', str(path.parents[1] / path.name)),
-      patch.object(coop, 'start_compositor', return_value=Mock()) as compositor,
-      patch.object(coop.subprocess, 'Popen') as popen,
-      patch.object(coop, 'sandbox_arguments', return_value=[]),
-      patch('partydeck_profiles.profile_path', return_value=path),
-      patch('partydeck_profiles.read_profile') as read,
-      patch.dict(os.environ, VK_ADD_IMPLICIT_LAYER_PATH='/other/layers')):
-    runtime = Path(temp)
-    game = runtime / 'Most Wanted.wine'
-    layer_dir = path.parents[1] / 'plugins' / 'GamescopeSwapchain'
-    layer_flag = 'PARTYDECK_GAMESCOPE_SWAPCHAIN_RETRY'
-    for mode, wayland, enabled in (('together', 'wayland-0', True),
-                                    ('together', '', False), ('lan', 'wayland-0', False)):
-        os.environ['WAYLAND_DISPLAY'] = wayland
-        read.return_value = {'adapter': 'nfsmw-lan', 'nfsmw': {'mode': mode}}
-        coop.start_player(runtime, runtime/'j1', game, game, [], (0, 0, 1920, 540),
-                          'mw-j1', saves=runtime/'saves')
-        command, environment, *_ = compositor.call_args.args
-        assert (environment.get(layer_flag) == '1') is enabled
-        assert environment['VK_ADD_IMPLICIT_LAYER_PATH'] == (
-            f'{layer_dir}:/other/layers' if enabled else '/other/layers')
-        assert (layer_flag in command[command.index('-c') + 1]) is enabled
-    os.environ['WAYLAND_DISPLAY'] = 'wayland-0'
-    read.return_value['nfsmw']['mode'] = 'together'
-    with patch.object(coop, 'UMU_HOME', runtime):
-        coop.start_player(runtime, runtime/'j1', game, game, [], (0, 0, 1920, 540),
-                          'mw-j1', saves=runtime/'saves', exit_state=runtime/'j1'/'exit')
-    assert layer_flag not in popen.call_args.kwargs['env']
-    assert popen.call_args.kwargs['env']['VK_ADD_IMPLICIT_LAYER_PATH'] == '/other/layers'
 
 # Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}

@@ -419,6 +419,8 @@ EN = {
     'DÉSINSTALLER': 'UNINSTALL',
     'Gamescope : relèvement de la limite de fichiers impossible : {p0}': 'Gamescope: could not raise the open-file limit: {p0}',
     'Gamescope : fichiers ouverts autorisés {p0} → {p1} (maximum {p2}).': 'Gamescope: open-file limit {p0} → {p1} (hard limit {p2}).',
+    'Gamescope : plafond de fichiers limité à {p0} ({p1}).': 'Gamescope file ceiling stayed at {p0} ({p1}).',
+    'Gamescope {p0} à {p1} s : descripteurs ouverts {p2}/{p3} ({p4}).': 'Gamescope {p0} at {p1} s: open descriptors {p2}/{p3} ({p4}).',
     'Réglages HKMultiplayer invalides.': 'Invalid HKMultiplayer settings.',
     'Code de session HKMultiplayer invalide.': 'Invalid HKMultiplayer session code.',
     'HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.36.2 et son API.': 'HKMultiplayer.dll missing; install HKMultiplayerMOD 0.36.2 and its API.',
