@@ -205,12 +205,21 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - **SM64CoopDX** : graphismes, caméra, langue, noms et volumes.
 - **Left 4 Dead 2 / Goldberg** : identités distinctes et persistantes, contrôles,
   langue et affichage. Les fichiers de langue doivent être présents dans le jeu.
-- **Most Wanted 2005** : configuration LAN et adaptation des mods déjà présents.
+- **Most Wanted 2005** : courses LAN, campagne Together et adaptation des mods déjà présents.
 - **Need for Speed Underground 2** : profil LAN privé pour 2 à 4 joueurs.
 - **Standard** : lancement multiple et placement, sans options propres à un
   autre jeu. La compatibilité multi-instance dépend du jeu.
 
-### Most Wanted : LAN privé local
+### Most Wanted 2005 – Campagne Together
+
+Pour jouer la carrière en écran partagé, sélectionnez **Réseau → Mode multijoueur → Campagne Together**
+et choisissez de 2 à 4 joueurs. Le profil nécessite Most Wanted 2005 sur PC en version 1.3.
+Au premier lancement, PartyDeck télécharge [Together 1.10.6](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.6)
+et Ultimate ASI Loader. Il réutilise les installations existantes de Together et du chargeur `dinput8.dll`.
+J1 héberge sur le LAN privé et les autres joueurs rejoignent automatiquement. Chaque joueur
+crée ou charge sa carrière. Créez une nouvelle carrière sur chaque écran pour jouer le prologue ensemble.
+
+### Most Wanted – Courses LAN
 
 Le LAN privé est activé par défaut dans ce profil à partir de deux joueurs.
 Chaque instance reçoit une adresse distincte et utilise le port UDP `9900`.
@@ -367,6 +376,13 @@ Private LAN has no Internet/external LAN access; disabling **Local private LAN
 (no Internet)** restores the shared PC network with separate ports (`9900` to
 `9903`). The namespace mechanism is reusable, with
 explicit per-profile opt-in rather than a global setting for all games.
+
+To play the co-op career, select **Network → Multiplayer mode → Together campaign** and set 2 to 4 players.
+Requires the PC version of Most Wanted 2005, patched to v1.3. PartyDeck downloads
+[Together 1.10.6](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.6) and Ultimate ASI Loader
+on first launch and reuses an existing Together installation or `dinput8.dll` loader. P1 hosts
+on the private LAN and the other players join automatically. Each player creates or loads a career.
+Start a new career on each screen to play the prologue together.
 
 For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
 or `.wsquashfs`) to **Underground 2 · private LAN** in the catalogue. Keep

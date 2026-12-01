@@ -1003,6 +1003,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
+        from partydeck_nfsmw import TOGETHER_HOST, together_enabled
+        if adapter == 'nfsmw-lan' and together_enabled(profile):
+            sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == NFSU2:
             if undercoop_enabled(profile['nfsu2']):
                 sandbox.extend(['--setenv', UNDERCOOP_PEER, network.address(1 - network_index)])
@@ -1379,9 +1382,15 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     started = time.time_ns()
     from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES,
                                PLUTONIUM_MODES, AutoJoin, automatic_path, custom_lobby_enabled, startup_ready)
+    from partydeck_nfsmw import prepare_together, together_enabled
     bo2_settings = None
     bo2_mode = None
     adapter = profile.get('adapter') if profile else None
+    mw_together = together_enabled(profile)
+    if mw_together:
+        if len(players) < 2:
+            raise ValueError(tr('La campagne Together exige de 2 à 4 joueurs.'))
+        prepare_together(base)
     if adapter in BLACK_OPS_PROFILES:
         from partydeck_couch import choose_bo2_mode
         options = profile[BLACK_OPS_PROFILES[adapter]]
@@ -1514,7 +1523,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Le LAN privé exige un profil compatible.'))
             use_private=True
         elif requested=='0':use_private=False
-        if shared_lan or dst or undercoop:
+        if shared_lan or dst or undercoop or mw_together:
             use_private=True
         if use_private:
             from partydeck_private_lan import PrivateLAN

@@ -1,9 +1,13 @@
 """Experimental MW LAN configuration, isolation, CLI outcome and FR/EN UI."""
 import os
 os.environ['SDL_VIDEODRIVER']='dummy';os.environ['PARTYDECK_LANGUAGE']='fr'
+import hashlib
+import io
+import json
 import sys,tempfile,subprocess
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_nfsmw as mw
 from partydeck_profiles import defaults,save_profile,read_profile
@@ -23,6 +27,7 @@ with patch.object(mw.subprocess,'check_output',return_value='[{"prefsrc":"192.16
 from partydeck_profiles import private_lan_enabled
 assert mw.defaults()['private_lan'] is True
 assert mw.validate(dict(host='auto'))['private_lan'] is True  # Existing profiles migrate by default.
+assert mw.validate(dict(host='auto'))['mode'] == 'lan'
 for adapter in ('standard','soh-anchor','borderlands2','sm64coopdx','l4d2-goldberg'):
     assert not private_lan_enabled(dict(adapter=adapter),2)
 for count in (2,3,4):
@@ -93,10 +98,81 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'nfsmw.host' not in [row[0] for row in app.current_fields()]
     app.model.data['nfsmw']['private_lan']=False
     assert 'nfsmw.host' in [row[0] for row in app.current_fields()]
+    app.model.data['nfsmw']['mode'] = 'together'
+    assert [row[0] for row in app.current_fields()] == [
+        'nfsmw.mode', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
     for language in ('fr','en'):
         set_language(language);app.tab=1;app.draw()
         labels=[label for _,label,_ in fields(1,'nfsmw-lan')]
         assert ('PC LAN IP (auto: detect)' if language=='en' else 'IP LAN du PC (auto : détection)') in labels
     app.pg.quit()
     assert read_profile(base,rom)['nfsmw']['host']=='auto'
+
+    def package(asset, files):
+        buffer = io.BytesIO()
+        with ZipFile(buffer, 'w') as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+        data = buffer.getvalue()
+        return (asset[0], asset[1], hashlib.sha256(data).hexdigest(), len(data)), data
+
+    mod, mod_zip = package(mw.TOGETHER_ASSETS, {
+        'scripts\\MWTogether.asi': b'ASI',
+        'scripts\\MWTogether-logo.dds': b'LOGO',
+        'scripts\\MWTogether.default.ini': b'[Network]\nPort=1\n[Coop]\nSharedPursuits=0\n',
+    })
+    loader, loader_zip = package(mw.ASI_LOADER, {'dinput8.dll': b'ASI LOADER'})
+    profile['nfsmw']['mode'] = 'together'
+    profile['nfsmw']['start_delay'] = 30
+    save_profile(base, rom, profile)
+    with patch.object(mw, 'TOGETHER_ASSETS', mod), patch.object(mw, 'ASI_LOADER', loader):
+        with patch.object(mw, 'urlopen', side_effect=[io.BytesIO(mod_zip), io.BytesIO(loader_zip)]) as fetch:
+            mw.prepare_together(base)
+            mw.prepare_together(base)
+            assert fetch.call_count == 2
+        for index in range(4):
+            player = base / f'j{index + 1}'
+            prefix = player / 'together-prefix'
+            game = prefix / 'drive_c' / 'Most Wanted'
+            game.mkdir(parents=True)
+            (game / 'speed.exe').touch()
+            scripts = game / 'Scripts'
+            scripts.mkdir()
+            ini = scripts / 'MWTogether.ini'
+            if index == 1:
+                ini.write_text('[Start]\nLastProfile=Existing career\n')
+                (scripts / 'MWTogether.asi').write_bytes(b'USER ASI')
+                (game / 'DINPUT8.dll').write_bytes(b'USER LOADER')
+            host = '192.168.247.11'
+            with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=f'192.168.247.{11 + index}',
+                            PARTYDECK_SESSION_PLAYERS='4', PARTYDECK_PLAYER_WIDTH='1920',
+                            PARTYDECK_PLAYER_HEIGHT='540', PARTYDECK_NFSMW_TOGETHER_HOST=host), \
+                 patch.object(mw.shutil, 'which', return_value=str(wine)), \
+                 patch.object(mw.subprocess, 'run'), patch.object(mw.time, 'sleep') as sleep, \
+                 patch('partydeck_anchor.instrument_native', return_value=wine.read_text()) as instrument:
+                result = mw.install_hook(base, rom, player)
+            sleep.assert_not_called()
+            assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
+            payload = json.loads((player / 'nfsmw-launch.json').read_text())
+            mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+            text = ini.read_text()
+            assert f'Mode={"host" if index == 0 else "client"}\n' in text
+            assert f'HostIP={host}\n' in text and 'Port=47555\n' in text
+            assert 'MaxPlayers=4\n' in text and 'AutoConnect=1\n' in text and 'TogetherSetupDone=1\n' in text
+            if index == 1:
+                assert 'LastProfile=Existing career\n' in text
+                assert (scripts / 'MWTogether.asi').read_bytes() == b'USER ASI'
+                assert (game / 'DINPUT8.dll').read_bytes() == b'USER LOADER'
+            else:
+                assert 'SharedPursuits=0\n' in text
+                assert (scripts / mw.TOGETHER_PLUGIN).read_bytes() == b'ASI'
+                assert (game / 'dinput8.dll').read_bytes() == b'ASI LOADER'
+            assert not (game / 'server.cfg').exists()
+            (game / 'server.cfg').write_bytes(solo)
+            (game / 'server.dll').write_bytes(b'LAN DLL')
+            mw.apply_config(game, prefix, dict(payload, settings=mw.defaults()), private_binds=())
+            assert not (scripts / mw.TOGETHER_PLUGIN).exists()
+            assert ini.read_text() == text and rom.read_bytes() == b'SOLO'
+            assert (scripts / 'MWTogether.asi').is_file() == (index == 1)
+            result.unlink()
 print('Most Wanted : port 9900 en LAN privé, ports 9900–9903 en réseau partagé, TRUST_MATCH sans port, DLL privée, échec conservé et UI FR/EN vérifiés.')

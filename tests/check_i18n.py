@@ -42,6 +42,14 @@ for language, titles in (
         ('Automatique', 'Interface d’origine', 'Petit', 'Moyen', 'Grand', 'Très grand', 'Personnalisé')
         if language == 'fr' else ('Automatic', 'Original interface', 'Small', 'Medium', 'Large', 'Extra large', 'Custom'))
 
+for language, title, lan, together in (
+        ('fr', 'Mode multijoueur', 'Courses LAN', 'Campagne Together'),
+        ('en', 'Multiplayer mode', 'LAN races', 'Together campaign')):
+    lang.set_language(language)
+    assert fields(1, 'nfsmw-lan')[0] == ('nfsmw.mode', title, ['lan', 'together'])
+    assert label_value('nfsmw.mode', 'lan') == lan
+    assert label_value('nfsmw.mode', 'together') == together
+
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),
                                 ('en', 'Music on player 1 only', 'French')):
     lang.set_language(language)
@@ -270,7 +278,8 @@ for language,title in (('fr','RUNNER WINE'),('en','WINE RUNNER')):
 for language,label in (('fr','IP LAN du PC (auto : détection)'),('en','PC LAN IP (auto: detect)')):
     lang.set_language(language)
     assert next(title for key,title,_ in fields(1,'nfsmw-lan') if key=='nfsmw.host')==label
-    assert fields(1,'nfsmw-lan')[0][1]==('LAN privé local (sans Internet)' if language=='fr' else 'Local private LAN (no Internet)')
+    assert next(label for key, label, _ in fields(1, 'nfsmw-lan') if key == 'nfsmw.private_lan') == (
+        'LAN privé local (sans Internet)' if language == 'fr' else 'Local private LAN (no Internet)')
 
 for language, name, label, chord, unlock, music in (
     ('fr', 'Underground 2 · LAN privé', 'LAN privé local (sans Internet)',

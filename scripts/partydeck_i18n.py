@@ -523,6 +523,20 @@ EN = {
     'Configuration système':'System configuration',
     'Choix du GPU invalide.':'Invalid GPU selection.',
     'Most Wanted 2005 · LAN expérimental':'Most Wanted 2005 · experimental LAN',
+    'Mode multijoueur':'Multiplayer mode',
+    'Courses LAN':'LAN races',
+    'Campagne Together':'Together campaign',
+    'Most Wanted 2005 v1.3 · J1 héberge, les autres joueurs se connectent automatiquement':
+        'Most Wanted 2005 v1.3 · P1 hosts, other players join automatically',
+    'La campagne Together exige de 2 à 4 joueurs.':'Together campaign requires 2 to 4 players.',
+    'Together exige le réseau privé de PartyDeck.':'Together requires PartyDeck’s private network.',
+    'Together exige speed.exe de Most Wanted 2005 sur PC (v1.3).':
+        'Together requires speed.exe from Most Wanted 2005 for PC (v1.3).',
+    'Together : archive locale manquante ou invalide ({p0}).':'Together: cached archive missing or invalid ({p0}).',
+    'Together : téléchargement de {p0}.':'Together: downloading {p0}.',
+    'Together : archive téléchargée invalide ({p0}).':'Together: downloaded archive is invalid ({p0}).',
+    'Together J{p0} : hôte {p1}, port UDP {p2}, {p3} joueurs.':
+        'Together P{p0}: host {p1}, UDP port {p2}, {p3} players.',
     'GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.':'Hybrid GPU: NVIDIA rendering requested for Gamescope and Wine.',
     'IP LAN du PC (auto : détection)':'PC LAN IP (auto: detect)',
     'Fréquence du serveur LAN':'LAN server throttle',
