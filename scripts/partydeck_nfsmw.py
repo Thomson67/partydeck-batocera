@@ -35,7 +35,7 @@ def matches(rom):
 def defaults():
     return dict(mode='lan', host='auto', throttle=6, music_j1_only=True, start_delay=0,
                 private_lan=True, controller_enter=True, together_asi_loader='game',
-                together_peer_stream='keep', together_perf='keep')
+                together_peer_stream='keep', together_perf='keep', together_skip_prologue='keep')
 
 
 def together_enabled(profile):
@@ -56,6 +56,7 @@ def validate(data):
             or out['together_asi_loader'] not in ('game', 'recommended')
             or out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_perf'] not in ('keep', 'on', 'off')
+            or out['together_skip_prologue'] not in ('keep', 'on', 'off')
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
             or type(out['private_lan']) is not bool or type(out['controller_enter']) is not bool or type(out['music_j1_only']) is not bool or type(out['start_delay']) is not int
             or out['start_delay'] not in (0,15,30,60)):
@@ -220,9 +221,17 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
             ADDR=f'%%bind("{host}:{port}")',TRUST_MATCH=f'%%bind("{host}")')})
     extra=safe_path(child(scripts,'NFSMWExtraOptionsSettings.ini'),allowed)
     wide=safe_path(child(scripts,'NFSMostWanted.WidescreenFix.ini'),allowed)
+    misc = dict(AllowMultipleInstances=1, WindowedMode=2,
+                EnableMusic=int(not options['music_j1_only'] or index == 0))
+    skip_prologue = options['together_skip_prologue']
+    if together and skip_prologue != 'keep':
+        extra_plugin = safe_path(child(scripts, 'NFSMWExtraOptions.asi'), allowed)
+        if extra.is_file() and extra_plugin.is_file():
+            misc['SkipCareerIntro'] = int(skip_prologue == 'on')
+        elif skip_prologue == 'on':
+            print(tr('Together J{p0} · Le passage du prologue exige Extra Options et son fichier INI.',
+                     p0=index + 1), flush=True)
     if extra.is_file():
-        misc=dict(AllowMultipleInstances=1,WindowedMode=2,
-            EnableMusic=int(not options['music_j1_only'] or index==0))
         prepare(extra,{'Misc':misc})
     if wide.is_file():prepare(wide,{'MAIN':dict(ResX=width,ResY=height)})
     if not together:

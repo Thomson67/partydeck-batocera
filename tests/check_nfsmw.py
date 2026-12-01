@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import sys,tempfile,subprocess
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -29,6 +30,9 @@ assert mw.defaults()['private_lan'] is True
 assert mw.validate(dict(host='auto'))['private_lan'] is True  # Existing profiles migrate by default.
 assert mw.validate(dict(host='auto'))['mode'] == 'lan'
 assert mw.validate(dict(host='auto'))['together_asi_loader'] == 'game'
+assert mw.validate(dict(host='auto'))['together_skip_prologue'] == 'keep'
+try:mw.validate(dict(together_skip_prologue=True));raise AssertionError('invalid prologue setting')
+except ValueError:pass
 for adapter in ('standard','soh-anchor','borderlands2','sm64coopdx','l4d2-goldberg'):
     assert not private_lan_enabled(dict(adapter=adapter),2)
 for count in (2,3,4):
@@ -102,7 +106,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'nfsmw.host' in [row[0] for row in app.current_fields()]
     app.model.data['nfsmw']['mode'] = 'together'
     assert [row[0] for row in app.current_fields()] == [
-        'nfsmw.mode', 'nfsmw.together_asi_loader', 'nfsmw.together_peer_stream',
+        'nfsmw.mode', 'nfsmw.together_skip_prologue', 'nfsmw.together_asi_loader', 'nfsmw.together_peer_stream',
         'nfsmw.together_perf', 'nfsmw.music_j1_only', 'nfsmw.controller_enter']
     for language in ('fr','en'):
         set_language(language);app.tab=1;app.draw()
@@ -142,6 +146,10 @@ with tempfile.TemporaryDirectory() as temp:
             scripts = game / 'Scripts'
             scripts.mkdir()
             ini = scripts / 'MWTogether.ini'
+            extra = scripts / 'NFSMWExtraOptionsSettings.ini'
+            extra.write_text(f'[Misc]\nSkipCareerIntro = {index % 2}\nOther=keep\n')
+            extra_plugin = scripts / 'NFSMWExtraOptions.asi'
+            extra_plugin.touch()
             if index == 1:
                 ini.write_text('[Start]\nLastProfile=Existing career\n')
                 (scripts / 'MWTogether.asi').write_bytes(b'USER ASI')
@@ -158,6 +166,12 @@ with tempfile.TemporaryDirectory() as temp:
             assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
             payload = json.loads((player / 'nfsmw-launch.json').read_text())
             mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+            assert f'SkipCareerIntro = {index % 2}\n' in extra.read_text()
+            for value, expected in (('on', 1), ('off', 0)):
+                prologue = payload | {'settings': payload['settings'] | {'together_skip_prologue': value}}
+                mw.apply_config(game, prefix, prologue, private_binds=(), base=base)
+                assert f'SkipCareerIntro = {expected}\n' in extra.read_text()
+                assert 'Other=keep\n' in extra.read_text()
             text = ini.read_text()
             assert f'Mode={"host" if index == 0 else "client"}\n' in text
             assert f'HostIP={host}\n' in text and 'Port=47555\n' in text
@@ -172,6 +186,12 @@ with tempfile.TemporaryDirectory() as temp:
                 mw.apply_config(game, prefix, performance, private_binds=(), base=base)
                 text = ini.read_text()
                 assert 'StreamAroundPeer=0\n' in text and '[Debug]\nPerf=1\n' in text
+                extra_plugin.unlink()
+                enabled = payload | {'settings': payload['settings'] | {'together_skip_prologue': 'on'}}
+                with redirect_stdout(io.StringIO()) as log:
+                    mw.apply_config(game, prefix, enabled, private_binds=(), base=base)
+                assert 'requires Extra Options and its INI file' in log.getvalue()
+                assert 'SkipCareerIntro = 0\n' in extra.read_text()
             if index == 1:
                 assert 'LastProfile=Existing career\n' in text
                 assert (scripts / 'MWTogether.asi').read_bytes() == b'USER ASI'
@@ -198,7 +218,9 @@ with tempfile.TemporaryDirectory() as temp:
             assert not (game / 'server.cfg').exists()
             (game / 'server.cfg').write_bytes(solo)
             (game / 'server.dll').write_bytes(b'LAN DLL')
-            mw.apply_config(game, prefix, dict(payload, settings=mw.defaults()), private_binds=())
+            mw.apply_config(game, prefix, dict(payload, settings=mw.defaults() | {'together_skip_prologue': 'on'}),
+                            private_binds=())
+            assert 'SkipCareerIntro = 0\n' in extra.read_text()
             assert not (scripts / mw.TOGETHER_PLUGIN).exists()
             assert ini.read_text() == text and rom.read_bytes() == b'SOLO'
             assert (scripts / 'MWTogether.asi').is_file() == (index == 1)

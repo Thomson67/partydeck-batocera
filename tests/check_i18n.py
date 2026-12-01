@@ -57,12 +57,16 @@ for language, title, lan, together in (
     assert fields(1, 'nfsmw-lan')[0] == ('nfsmw.mode', title, ['lan', 'together'])
     assert label_value('nfsmw.mode', 'lan') == lan
     assert label_value('nfsmw.mode', 'together') == together
-    assert fields(1, 'nfsmw-lan')[1] == ('nfsmw.together_asi_loader',
+    assert fields(1, 'nfsmw-lan')[1] == (
+        'nfsmw.together_skip_prologue',
+        'Passer le prologue (Extra Options)' if language == 'fr' else 'Skip the prologue (Extra Options)',
+        ['keep', 'on', 'off'])
+    assert fields(1, 'nfsmw-lan')[2] == ('nfsmw.together_asi_loader',
         'Chargeur ASI Together' if language == 'fr' else 'Together ASI loader', ['game', 'recommended'])
     assert label_value('nfsmw.together_asi_loader', 'game') == (
         'Chargeur du jeu' if language == 'fr' else 'Game loader')
     assert label_value('nfsmw.together_asi_loader', 'recommended') == 'Ultimate ASI Loader x86 10.0.4'
-    assert fields(1, 'nfsmw-lan')[2:4] == [
+    assert fields(1, 'nfsmw-lan')[3:5] == [
         ('nfsmw.together_peer_stream',
          'Charger le monde autour du partenaire' if language == 'fr' else 'Load the world around the partner',
          ['keep', 'on', 'off']),
@@ -70,8 +74,9 @@ for language, title, lan, together in (
          'Journaliser les performances Together' if language == 'fr' else 'Log Together performance',
          ['keep', 'on', 'off']),
     ]
-    assert tuple(label_value('nfsmw.together_perf', mode) for mode in ('keep', 'on', 'off')) == (
-        ('Réglage du mod', 'Activé', 'Désactivé') if language == 'fr' else ('Mod setting', 'Enabled', 'Disabled'))
+    for key in ('nfsmw.together_skip_prologue', 'nfsmw.together_perf'):
+        assert tuple(label_value(key, mode) for mode in ('keep', 'on', 'off')) == (
+            ('Réglage du mod', 'Activé', 'Désactivé') if language == 'fr' else ('Mod setting', 'Enabled', 'Disabled'))
 
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),
                                 ('en', 'Music on player 1 only', 'French')):

@@ -294,6 +294,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 *rows]
     if adapter == 'nfsmw-lan':
         return [('nfsmw.mode', tr('Mode multijoueur'), ['lan', 'together']),
+                ('nfsmw.together_skip_prologue', tr('Passer le prologue (Extra Options)'), ['keep', 'on', 'off']),
                 ('nfsmw.together_asi_loader', tr('Chargeur ASI Together'), ['game', 'recommended']),
                 ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off']),
                 ('nfsmw.together_perf', tr('Journaliser les performances Together'), ['keep', 'on', 'off']),
@@ -443,7 +444,7 @@ def label_value(key, value):
     if key == 'nfsmw.together_asi_loader':
         return (tr('Ultimate ASI Loader x86 {p0}', p0=ASI_LOADER_VERSION)
                 if value == 'recommended' else tr('Chargeur du jeu'))
-    if key in ('nfsmw.together_peer_stream', 'nfsmw.together_perf'):
+    if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream', 'nfsmw.together_perf'):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'l4d2.campaign':
         title=tr(CAMPAIGNS[value])
@@ -1145,7 +1146,8 @@ class App:
                 visible.update(D2R_HUD)
             rows = [row for row in rows if row[0].partition('.')[2] in visible]
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':
-            campaign_fields = {'nfsmw.together_asi_loader', 'nfsmw.together_peer_stream', 'nfsmw.together_perf'}
+            campaign_fields = {'nfsmw.together_skip_prologue', 'nfsmw.together_asi_loader',
+                               'nfsmw.together_peer_stream', 'nfsmw.together_perf'}
             if together_enabled(self.model.data):
                 visible = campaign_fields | {'nfsmw.mode', 'nfsmw.music_j1_only', 'nfsmw.controller_enter'}
                 rows = [row for row in rows if row[0] in visible]
