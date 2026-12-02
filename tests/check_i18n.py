@@ -73,6 +73,9 @@ for language, lan, together in (
          ['keep', 'on', 'off']),
     ]
     assert fields(3, 'nfsmw-lan') == [
+        ('nfsmw.language', 'Langue du jeu' if language == 'fr' else 'Game language',
+         ['keep', 'french', 'english_us', 'english_uk', 'german', 'italian', 'spanish', 'dutch',
+          'swedish', 'danish', 'polish', 'russian']),
         ('nfsmw.unlock_content', 'Débloquer tous les contenus' if language == 'fr' else 'Unlock all content',
          [True, False]),
         ('nfsmw.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only',
@@ -80,6 +83,11 @@ for language, lan, together in (
         ('nfsmw.controller_enter', 'LB + RB / L1 + R1 : nom J1–J4 et validation' if language == 'fr'
          else 'LB + RB / L1 + R1: name J1–J4 and confirm', [True, False]),
     ]
+    assert tuple(label_value('nfsmw.language', choice) for choice in fields(3, 'nfsmw-lan')[0][2]) == (
+        ('Conserver', 'Français', 'Anglais (États-Unis)', 'Anglais (Royaume-Uni)', 'Allemand', 'Italien',
+         'Espagnol', 'Néerlandais', 'Suédois', 'Danois', 'Polonais', 'Russe') if language == 'fr' else
+        ('Keep current', 'French', 'English (US)', 'English (UK)', 'German', 'Italian', 'Spanish',
+         'Dutch', 'Swedish', 'Danish', 'Polish', 'Russian'))
     assert not any(key.startswith('nfsmw.') for key, *_ in fields(0, 'nfsmw-lan'))
     assert lang.tr('Le déblocage des contenus exige Extra Options et son fichier INI.') == (
         'Le déblocage des contenus exige Extra Options et son fichier INI.' if language == 'fr'

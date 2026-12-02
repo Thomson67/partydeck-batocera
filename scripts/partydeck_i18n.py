@@ -547,9 +547,11 @@ EN = {
     'Most Wanted J2 · demande de jonction au serveur LAN envoyée.':
         'Most Wanted P2 · LAN server join requested.',
     'Campagne Together':'Together campaign',
-    'Choisissez LAN ou Together dans le jeu · connexion Together manuelle':
-        'Choose LAN or Together in the game · manual Together connection',
+    'Choisissez LAN ou Together dans le jeu · connexion Together automatique':
+        'Choose LAN or Together in the game · automatic Together connection',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',
+    'Fichiers de langue requis · déblocage via Extra Options':
+        'Language files required · content unlocks via Extra Options',
     'Charger le monde autour du partenaire': 'Load the world around the partner',
     'Réglage du mod': 'Mod setting',
     'Together {p0} · chargeur ASI du jeu':'Together {p0} · game ASI loader',
@@ -583,8 +585,12 @@ EN = {
     'Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.':'Most Wanted: missing mod ({p0}); network configuration only, compatibility is not guaranteed.',
     'Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.':'Most Wanted P{p0}: {p1}:{p2}, TRUST_MATCH without port, LAN_THROTTLE={p3}.',
     'Most Wanted J{p0} · écran joueur {p1} × {p2}.':'Most Wanted P{p0} · player screen {p1} × {p2}.',
-    'Most Wanted {p0} · import de la résolution dans Wine impossible ({p1}).':
-        'Most Wanted {p0} · could not import the resolution into Wine ({p1}).',
+    'Most Wanted {p0} · import des réglages dans Wine impossible ({p1}).':
+        'Most Wanted {p0} · could not import settings into Wine ({p1}).',
+    'Most Wanted : fichier de langue manquant (LANGUAGES/{p0}).':
+        'Most Wanted: missing language file (LANGUAGES/{p0}).',
+    'Most Wanted : cinématique de langue manquante pour Fusion Fix (MOVIES/{p0}).':
+        'Most Wanted: missing language movie for Fusion Fix (MOVIES/{p0}).',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
     'Underground 2 · LAN privé': 'Underground 2 · private LAN',
     'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':
@@ -718,6 +724,8 @@ EN = {
     'Sensibilité caméra · axe X':'Camera sensitivity · X axis','Sensibilité caméra · axe Y':'Camera sensitivity · Y axis',
     'Inverser la caméra · axe X':'Invert camera · X axis','Inverser la caméra · axe Y':'Invert camera · Y axis',
     'Langue du jeu':'Game language', 'Français':'French','Anglais':'English','Allemand':'German','Italien':'Italian',
+    'Anglais (États-Unis)':'English (US)', 'Anglais (Royaume-Uni)':'English (UK)',
+    'Suédois':'Swedish', 'Danois':'Danish',
     'Portugais brésilien':'Brazilian Portuguese', 'Chinois simplifié':'Simplified Chinese',
     'Chinois traditionnel':'Traditional Chinese', 'Réglages de Don’t Starve Together invalides.':'Invalid Don’t Starve Together settings.',
     'Espagnol':'Spanish','Portugais':'Portuguese','Néerlandais':'Dutch','Polonais':'Polish',

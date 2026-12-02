@@ -24,6 +24,20 @@ STARTUP_CONFIG = 'partydeck-nfsmw-launch.ini'
 WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad1f570dd1'
 WINE_DISPLAY_APPS = ('explorer.exe', 'speed.exe')
 MODE = 'lan-together'
+LANGUAGES = {
+    'keep': ('Conserver', None),
+    'french': ('Français', 'French'),
+    'english_us': ('Anglais (États-Unis)', 'English US'),
+    'english_uk': ('Anglais (Royaume-Uni)', 'English UK'),
+    'german': ('Allemand', 'German'),
+    'italian': ('Italien', 'Italian'),
+    'spanish': ('Espagnol', 'Spanish'),
+    'dutch': ('Néerlandais', 'Dutch'),
+    'swedish': ('Suédois', 'Swedish'),
+    'danish': ('Danois', 'Danish'),
+    'polish': ('Polonais', 'Polish'),
+    'russian': ('Russe', 'Russian'),
+}
 ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
                    f'https://github.com/StCost/nfs-most-wanted-together/releases/download/v{TOGETHER_VERSION}/MWTogether.zip',
@@ -41,7 +55,7 @@ def matches(rom):
 def defaults():
     return dict(mode=MODE, throttle=6, music_j1_only=True, unlock_content=False,
                 private_lan=True, controller_enter=True, auto_lan=False, together_peer_stream='keep',
-                together_skip_prologue='keep')
+                together_skip_prologue='keep', language='keep')
 
 
 def together_enabled(profile, count):
@@ -54,6 +68,7 @@ def validate(data):
     out.update(mode=MODE, private_lan=True)
     if (out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_skip_prologue'] not in ('keep', 'on', 'off')
+            or out['language'] not in tuple(LANGUAGES)
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
             or any(type(out[key]) is not bool
                    for key in ('controller_enter', 'music_j1_only', 'unlock_content', 'auto_lan'))):
@@ -182,13 +197,15 @@ def patch_wine_setting(data, key, name, setting):
     return data.rstrip(b'\n') + b'\n\n' + header + b'\n' + body + b'\n'
 
 
-def patch_wine_resolution(data, resolution):
+def patch_wine_game_settings(data, settings):
     wow = b'' if b'#arch=win32\n' in data else rb'Wow6432Node\\'
     key = rb'Software\\' + wow + rb'EA Games\\Need for Speed Most Wanted'
-    return patch_wine_setting(data, key, b'g_RacingResolution', f'dword:{resolution:08x}'.encode('ascii'))
+    for name, setting in settings.items():
+        data = patch_wine_setting(data, key, name.encode('ascii'), setting.encode('ascii'))
+    return data
 
 
-def portable_resolution_files(directory, prefix, custom, allowed):
+def portable_settings_files(directory, prefix, custom, allowed):
     if custom and custom != '0':
         relative = PureWindowsPath(custom)
         if relative.anchor or '..' in relative.parts:
@@ -211,20 +228,21 @@ def portable_resolution_files(directory, prefix, custom, allowed):
     return targets
 
 
-def import_wine_video_settings(wine, prefix, player, resolution, native_modes):
+def import_wine_settings(wine, prefix, player, settings, native_modes):
     # Import through the same Wine instance that runs the game. A direct edit
     # of system.reg is invisible to a server started by prefix initialization.
     sections = ['Windows Registry Editor Version 5.00']
-    if resolution is not None:
-        sections.append('[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]\r\n'
-                        f'"g_RacingResolution"=dword:{resolution:08x}')
+    if settings:
+        section = ['[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]']
+        section.extend(f'"{key}"={value}' for key, value in settings.items())
+        sections.append('\r\n'.join(section))
     if native_modes:
         # Proton 11's emulated list transposes its native portrait mode.
         # Both Explorer and the game can initialize the shared display cache.
         # Its EmulateModelist switch uses Y to select the actual RandR list.
         sections.extend(f'[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\{app}\\X11 Driver]\r\n'
                         '"EmulateModelist"="Y"' for app in WINE_DISPLAY_APPS)
-    with NamedTemporaryFile(prefix='nfsmw-resolution-', suffix='.reg', dir=player) as request:
+    with NamedTemporaryFile(prefix='nfsmw-settings-', suffix='.reg', dir=player) as request:
         data = '\r\n\r\n'.join(sections) + '\r\n\r\n'
         request.write(data.encode('utf-16'))
         request.flush()
@@ -233,43 +251,78 @@ def import_wine_video_settings(wine, prefix, player, resolution, native_modes):
                        env=dict(os.environ, WINEPREFIX=str(prefix)), check=True, timeout=15)
 
 
-def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage, *, wine, player):
+def check_language(directory, fusion, allowed, language):
+    basename = language.split()[0].lower()
+    filename = f'{basename.upper()}.BIN'
+    text = safe_path(child(child(directory, 'LANGUAGES'), filename), allowed)
+    if not text.is_file():
+        raise ValueError(tr('Most Wanted : fichier de langue manquant (LANGUAGES/{p0}).', p0=filename))
+
+    # Recent Fusion Fix checks for a story movie in the selected region.
+    # The game can use the English release of that movie as a fallback.
+    movies = safe_path(child(directory, 'MOVIES'), allowed)
+    if movies.is_dir() and fusion.is_file() and b'LANGUAGE.Language' in fusion.read_bytes():
+        region = 'ntsc' if language == 'English US' else 'pal'
+        candidates = tuple(f'blacklist_01_{name}_{region}.vp6' for name in dict.fromkeys((basename, 'english')))
+        if not any(safe_path(child(movies, name), allowed).is_file() for name in candidates):
+            raise ValueError(tr('Most Wanted : cinématique de langue manquante pour Fusion Fix (MOVIES/{p0}).',
+                                p0=candidates[0]))
+
+
+def prepare_game_settings(directory, scripts, prefix, width, height, language, allowed, prepare, stage, *, wine, player):
     wide = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.ini'), allowed)
     classic = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
-    using_fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed).is_file()
-    if not using_fusion and (not classic.is_file() or b'OPT_VO_PC_RES_{}X{}' not in classic.read_bytes()):
-        if classic.is_file() or wide.is_file():
-            prepare(wide, {'MAIN': dict(ResX=width, ResY=height)}, create=True)
-        return
-
+    fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
+    using_fusion = fusion.is_file()
+    using_classic = classic.is_file()
+    dynamic_modes = using_fusion or (using_classic and b'OPT_VO_PC_RES_{}X{}' in classic.read_bytes())
+    if language:
+        check_language(directory, fusion, allowed, language)
     config = safe_path(child(scripts, 'NFSMostWanted.FusionFix.cfg'), allowed) if using_fusion else wide
     text = decode(config.read_bytes())[0] if config.is_file() else ''
-    # Modern Widescreen Fix corrects the interface separately from the 3D view.
-    if not using_fusion and re.match(r'^0\s*(?:[;#]|$)', value(text, 'MAIN', 'FixHUD') or ''):
-        prepare(wide, {'MAIN': {'FixHUD': 1}})
+    changes = {}
+    if not dynamic_modes and (using_classic or wide.is_file()):
+        changes['MAIN'] = dict(ResX=width, ResY=height)
+    elif dynamic_modes and not using_fusion and re.match(r'^0\s*(?:[;#]|$)', value(text, 'MAIN', 'FixHUD') or ''):
+        changes['MAIN'] = {'FixHUD': 1}
+    if language and (using_fusion or using_classic):
+        changes['LANGUAGE'] = {'Language': language}
+    if changes:
+        prepare(config, changes, create=True)
+
     section, portable = ('MAIN', 'PortableSettings') if using_fusion else ('MISC', 'WriteSettingsToFile')
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
     # Match the saved video option and let the game run its graphics initialization.
-    resolution = 0x80000000 | (width << 16) | height
     portable_settings = mode in ('1', 'true')
-    if portable_settings:
+    portable_values, registry_values = {}, {}
+    if dynamic_modes:
+        resolution = 0x80000000 | (width << 16) | height
+        if portable_settings:
+            portable_values['g_RacingResolution'] = resolution
+        else:
+            registry_values['g_RacingResolution'] = f'dword:{resolution:08x}'
+    if language:
+        registry_values['Language'] = f'"{language}"'
+        if portable_settings:
+            portable_values['Language'] = language
+    if portable_values:
         custom = re.split(r'[;#]', value(text, section, 'CustomUserFilesDirectoryInGameDir') or '', 1)[0].strip().strip('"')
-        for path in portable_resolution_files(directory, prefix, custom, allowed):
-            prepare(path, {'Need for Speed Most Wanted': dict(g_RacingResolution=resolution)}, create=True)
-    native_modes = width < height
-    if wine and (not portable_settings or native_modes):
+        for path in portable_settings_files(directory, prefix, custom, allowed):
+            prepare(path, {'Need for Speed Most Wanted': portable_values}, create=True)
+    native_modes = dynamic_modes and width < height
+    if wine and (registry_values or native_modes):
         try:
-            import_wine_video_settings(wine, prefix, player, None if portable_settings else resolution, native_modes)
+            import_wine_settings(wine, prefix, player, registry_values, native_modes)
         except (OSError, subprocess.SubprocessError) as error:
-            print(tr('Most Wanted {p0} · import de la résolution dans Wine impossible ({p1}).',
+            print(tr('Most Wanted {p0} · import des réglages dans Wine impossible ({p1}).',
                      p0=player.name.upper(), p1=error), flush=True)
         else:
             return
-    if not portable_settings:
+    if registry_values:
         registry = safe_path(prefix / 'system.reg', (prefix,))
         if registry.is_file():
             before = registry.read_bytes()
-            stage(registry, before, patch_wine_resolution(before, resolution))
+            stage(registry, before, patch_wine_game_settings(before, registry_values))
     if native_modes:
         registry = safe_path(prefix / 'user.reg', (prefix,))
         if registry.is_file():
@@ -379,8 +432,9 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
                   flush=True)
     if extra.is_file():
         prepare(extra, changes)
-    prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage,
-                       wine=wine, player=player)
+    language = LANGUAGES[options['language']][1]
+    prepare_game_settings(directory, scripts, prefix, width, height, language, allowed, prepare, stage,
+                          wine=wine, player=player)
     for path,before,after,backup in edits:
         if before!=after and path.exists() and not backup.exists():write_bytes(backup,before)
     base = base or Path(__file__).resolve().parent

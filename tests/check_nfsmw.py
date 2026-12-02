@@ -32,7 +32,8 @@ for value in ('lan', 'together', 'lan-together'):
     migrated = mw.validate(dict(mode=value, private_lan=False, host='auto', start_delay=30, throttle=10,
                                 together_asi_loader='recommended', together_perf='on'))
     assert migrated == mw.defaults() | {'throttle': 10}
-for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1)):
+for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1),
+                dict(language='unknown'), dict(language=[])):
     try:
         mw.validate(invalid)
     except ValueError:
@@ -129,6 +130,14 @@ with tempfile.TemporaryDirectory() as temp:
     assert done.returncode == 0, done.stderr
     assert mw.finish_launch(result, 0) == 0
     assert sorted(p.name for p in game.iterdir()) == ['speed.exe']
+    languages = game / 'LANGUAGES'
+    languages.mkdir()
+    (languages / 'ENGLISH.BIN').touch()
+    (prefix / 'system.reg').write_bytes(b'WINE REGISTRY Version 2\n#arch=win32\n\n')
+    english = payload | {'settings': payload['settings'] | {'language': 'english_uk'}}
+    mw.apply_config(game, prefix, english, private_binds=(), base=base)
+    assert b'"Language"="English UK"' in (prefix / 'system.reg').read_bytes()
+    assert not (game / 'scripts').exists()
 
     players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3')]
     network = Mock(holders=[Mock(pid=number) for number in (11, 12, 13)],
@@ -300,7 +309,7 @@ with tempfile.TemporaryDirectory() as temp:
                 with patch.object(mw.subprocess, 'run', side_effect=import_registry) as imported:
                     mw.apply_config(game, prefix, payload, private_binds=(), base=base, wine=str(wine))
                     imported.assert_called_once()
-                assert not list(player.glob('nfsmw-resolution-*.reg'))
+                assert not list(player.glob('nfsmw-settings-*.reg'))
                 assert not registry.exists()
                 registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
                                      b'[Software\\\\Other] 12\n"g_RacingResolution"=dword:00000002\n')
@@ -430,6 +439,49 @@ with tempfile.TemporaryDirectory() as temp:
             else:
                 assert 'g_RacingResolution=2210399288\n' in settings.read_text()
 
+            french = resized | {'settings': resized['settings'] | {'language': 'french'}}
+            if index == 0:
+                try:
+                    mw.apply_config(game, prefix, french, private_binds=(), base=base)
+                except ValueError as error:
+                    assert 'LANGUAGES/FRENCH.BIN' in str(error)
+                else:
+                    raise AssertionError('missing French text file')
+            languages = game / 'Languages'
+            languages.mkdir()
+            (languages / 'French.bin').write_bytes(b'LOCALIZED TEXT')
+            fusion_config = scripts / 'NFSMostWanted.FusionFix.cfg'
+            if index == 3:
+                (scripts / 'NFSMostWanted.FusionFix.asi').write_bytes(b'LANGUAGE.Language')
+                movies = game / 'Movies'
+                movies.mkdir()
+                try:
+                    mw.apply_config(game, prefix, french, private_binds=(), base=base)
+                except ValueError as error:
+                    assert 'MOVIES/blacklist_01_french_pal.vp6' in str(error)
+                else:
+                    raise AssertionError('missing Fusion Fix movie')
+                (movies / 'BLACKLIST_01_ENGLISH_PAL.VP6').touch()
+            if not registry.exists():
+                registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n')
+
+            def import_french(command, **kwargs):
+                request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
+                assert '"Language"="French"' in request
+                assert ('"g_RacingResolution"=dword:83c00438' in request) == (index == 2)
+                assert ('"EmulateModelist"="Y"' in request) == (index >= 2)
+
+            with patch.object(mw.subprocess, 'run', side_effect=import_french) as imported:
+                mw.apply_config(game, prefix, french, private_binds=(), base=base, wine=str(wine))
+                imported.assert_called_once()
+            mw.apply_config(game, prefix, french, private_binds=(), base=base)
+            assert b'"Language"="French"\n' in registry.read_bytes()
+            language_config = fusion_config if index == 3 else wide
+            assert '[LANGUAGE]\nLanguage=French' in language_config.read_text()
+            if index == 3:
+                assert 'Language=French\n' in settings.read_text()
+                assert 'g_RacingResolution=2210399288\n' in settings.read_text()
+
             if index == 0:
                 # The same bottle can alternate between multiplayer and solo.
                 private_files = {p: p.read_bytes() for p in (game / 'server.cfg', game / 'server.dll', ini)}
@@ -466,9 +518,11 @@ registry = (b'WINE REGISTRY Version 2\n#arch=win32\n\n'
             b'[Software\\\\EA Games\\\\Need for Speed Most Wanted] 12\n'
             b'#time=1dc000000000000\n"Install Dir"="C:\\\\[NFSMW]"\n"FirstTime"=dword:00000001\n\n'
             b'[Software\\\\Other] 12\n"FirstTime"=dword:00000001\n')
-patched = mw.patch_wine_resolution(registry, 0x8780021c)
+values = {'g_RacingResolution': 'dword:8780021c', 'Language': '"French"'}
+patched = mw.patch_wine_game_settings(registry, values)
 assert patched.count(b'"FirstTime"=dword:00000001') == 2
 assert patched.count(b'[Software\\\\EA Games') == 1
 assert b'"g_RacingResolution"=dword:8780021c' in patched
-assert mw.patch_wine_resolution(patched, 0x8780021c) == patched
-print('Most Wanted : migration, LAN privé à quatre, Together, résolution et UI FR/EN vérifiés.')
+assert b'"Language"="French"' in patched and b'Wow6432Node' not in patched
+assert mw.patch_wine_game_settings(patched, values) == patched
+print('Most Wanted : migration, LAN privé à quatre, Together, résolution, langue et UI FR/EN vérifiés.')
