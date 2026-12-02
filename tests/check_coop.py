@@ -223,6 +223,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
     ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Black Ops II"),
     ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Black Ops II lobby"),
     ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Ocarina Story Co-op"),
+    ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Need for Speed Most Wanted 2005"),
 ]:
     with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
         def mock(obj, attr, **kwargs):
@@ -233,6 +234,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
         bo2 = title.startswith("Black Ops II")
         custom_lobby = title == "Black Ops II lobby"
         story = title == "Ocarina Story Co-op"
+        most_wanted = title == "Need for Speed Most Wanted 2005"
         if party:
             profile = defaults(game)
             profile['keyboard_player'] = virtual
@@ -257,6 +259,10 @@ for split, second_position, inputs, shared, party, virtual, title in [
         processes = [Mock(pid=123, **{"poll.return_value": None, "wait.return_value": 0}),
                      Mock(pid=456, **{"poll.return_value": None, "wait.return_value": 0})]
         starts = mock(coop, "start_player", side_effect=processes)
+        if most_wanted:
+            network = stack.enter_context(patch('partydeck_private_lan.PrivateLAN'))
+            prepare_mw = stack.enter_context(patch('partydeck_nfsmw.prepare_together'))
+            race_routing = stack.enter_context(patch('partydeck_nfsu2.RaceRouting'))
         if bo2:
             mode = 'plutonium-zm' if custom_lobby else 'plutonium-mp'
             executable = 't6zm' if custom_lobby else 't6mp'
@@ -331,6 +337,12 @@ for split, second_position, inputs, shared, party, virtual, title in [
             watcher.return_value.start.assert_called_once()
             watcher.return_value.close.assert_called_once()
             assert starts.call_args_list[1].args[4]==[keyboard,mouse]
+        if most_wanted:
+            prepare_mw.assert_called_once_with(base)
+            network.assert_called_once_with(2)
+            network.return_value.start.assert_called_once()
+            race_routing.assert_called_once_with(network.return_value, game='Most Wanted')
+            race_routing.return_value.poll.assert_called()
         if bo2:
             assert ready.call_count == 2
             choose_bo2.assert_called_once_with(profile['bo2'], 2)

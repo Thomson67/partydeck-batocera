@@ -1586,7 +1586,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     shared_runtimes = ()
     virtual_watcher=None
     network=None
-    nfsu2_race_routing = None
+    race_routing = None
     nfsu2_lobby_search = None
     celeste_processes=[]
     story_server=None
@@ -1634,13 +1634,14 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             from partydeck_private_lan import PrivateLAN
             network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
-            if profile and profile.get('adapter') == NFSU2 and not undercoop:
+            native_u2 = adapter == NFSU2 and not undercoop
+            if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting
-                nfsu2_race_routing = RaceRouting(network)
-                if profile['nfsu2']['all_race_types']:
-                    from partydeck_nfsu2_lobby import LobbySearchRelay
-                    nfsu2_lobby_search = LobbySearchRelay(network)
-                    nfsu2_lobby_search.start()
+                race_routing = RaceRouting(network, game='Most Wanted' if mw_together else 'Underground 2')
+            if native_u2 and profile['nfsu2']['all_race_types']:
+                from partydeck_nfsu2_lobby import LobbySearchRelay
+                nfsu2_lobby_search = LobbySearchRelay(network)
+                nfsu2_lobby_search.start()
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
             bo2_custom_lobby = custom_lobby_enabled(bo2_settings, network is not None)
@@ -1753,8 +1754,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
             if bl2_host is not None:bl2_host.poll()
-            if nfsu2_race_routing is not None:
-                nfsu2_race_routing.poll()
+            if race_routing is not None:
+                race_routing.poll()
             if nfsu2_lobby_search is not None:
                 nfsu2_lobby_search.poll()
             if d2r_ready is not None:
@@ -1828,8 +1829,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         next_fd_check = fd_start = time.monotonic()
         while True:
             if bl2_host is not None:bl2_host.poll()
-            if nfsu2_race_routing is not None:
-                nfsu2_race_routing.poll()
+            if race_routing is not None:
+                race_routing.poll()
             if nfsu2_lobby_search is not None:
                 nfsu2_lobby_search.poll()
             result = session_result(processes,states,wayland)

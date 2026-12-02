@@ -98,8 +98,9 @@ def connected_lan_servers(tcp):
 class RaceRouting:
     """Redirect the guest's loopback race endpoint to its current LAN server."""
 
-    def __init__(self, network):
+    def __init__(self, network, *, game='Underground 2'):
         self.network = network
+        self.game = game
         self.addresses = tuple(network.address(index) for index in range(network.count))
         self.private_addresses = frozenset(self.addresses)
         self.targets = {}
@@ -139,8 +140,8 @@ class RaceRouting:
             self.nat(index, '-D', snat)
             raise
         self.targets[index] = server
-        print(tr('Underground 2 {p0} : trafic UDP de course redirigé vers {p1}.',
-                 p0=f'J{index + 1}', p1=server), flush=True)
+        print(tr('{p0} {p1} : trafic UDP de course redirigé vers {p2}.',
+                 p0=self.game, p1=f'J{index + 1}', p2=server), flush=True)
 
     def poll(self):
         now = time.monotonic()
@@ -161,8 +162,8 @@ class RaceRouting:
                 # Keep the last known server across gaps between lobby connections.
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 self.disabled.add(index)
-                print(tr('Underground 2 {p0} : redirection UDP de course indisponible ({p1}).',
-                         p0=f'J{index + 1}', p1=error), flush=True)
+                print(tr('{p0} {p1} : redirection UDP de course indisponible ({p2}).',
+                         p0=self.game, p1=f'J{index + 1}', p2=error), flush=True)
 
 
 def configure_lobby(directory, allowed, flags, player, peers):
