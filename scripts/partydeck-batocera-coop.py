@@ -122,10 +122,10 @@ def read_input_devices(dev=Path("/dev/input"), sys_input=Path("/sys/class/input"
                                             int(dev.node.name[5:])))
 
 
-def assign_players(devices, count, input_mode, allow_keyboard_player=True, *, minimum=1):
+def assign_players(devices, count, input_mode, allow_keyboard_player=True):
     pads = [d for d in devices if d.category == GAMEPADS]
     if not allow_keyboard_player:
-        wanted = max(minimum, min(4, len(pads))) if count == "auto" else int(count)
+        wanted = max(1, min(4, len(pads))) if count == "auto" else int(count)
         if len(pads) < wanted:
             raise ValueError('\n'.join((
                 tr('Manettes détectées : {p0}. Manettes nécessaires : {p1}.', p0=len(pads), p1=wanted),
@@ -138,7 +138,7 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True, *, mi
     available = all(keyboard_mouse)
     if count == "auto":
         add_keyboard = input_mode != "auto" or (available and len(pads) == 1)
-        count = max(minimum, min(4, len(pads) + add_keyboard))
+        count = max(1, min(4, len(pads) + add_keyboard))
         if input_mode == "clavier-j2":
             count = max(2, count)
     count = int(count)
@@ -1103,7 +1103,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
-        if together_enabled(profile):
+        if together_enabled(profile, player_count):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == NFSU2:
             if undercoop_enabled(profile['nfsu2']):
@@ -1125,6 +1125,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(UNDERCOOP_PEER, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
@@ -1461,7 +1462,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if undercoop:
         count = '2'
     from partydeck_nfsmw import prepare_together, together_enabled
-    mw_together = together_enabled(profile)
+    adapter = profile.get('adapter') if profile else None
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
@@ -1474,8 +1475,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         print(tr('GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.'),flush=True)
     if not keyboard_player:
         input_mode = "auto"
-    players = assign_players(read_input_devices(), count, input_mode, keyboard_player,
-                             minimum=2 if mw_together else 1)
+    elif adapter == 'nfsmw-lan' and count == '1' and input_mode == 'clavier-j2':
+        input_mode = 'clavier-j1'
+    players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
+    mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
     # If a player owns the physical keyboard/mouse, its libinput grab routes
@@ -1490,10 +1493,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                PLUTONIUM_MODES, AutoJoin, automatic_path, custom_lobby_enabled, startup_ready)
     bo2_settings = None
     bo2_mode = None
-    adapter = profile.get('adapter') if profile else None
     if mw_together:
-        if len(players) < 2:
-            raise ValueError(tr('La campagne Together exige de 2 à 4 joueurs.'))
         prepare_together(base)
     if adapter in BLACK_OPS_PROFILES:
         from partydeck_couch import choose_bo2_mode
@@ -1628,7 +1628,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Le LAN privé exige un profil compatible.'))
             use_private=True
         elif requested=='0':use_private=False
-        if shared_lan or dst or undercoop or mw_together:
+        if adapter == 'nfsmw-lan':
+            use_private = mw_together
+        elif shared_lan or dst or undercoop:
             use_private=True
         if use_private:
             from partydeck_private_lan import PrivateLAN

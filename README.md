@@ -231,10 +231,12 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
 ### Most Wanted 2005 – LAN + Together
 
-Le profil **Most Wanted 2005 · LAN + Together** prend en charge 2 à 4 joueurs
-avec le jeu PC en version 1.3. Gardez `server.cfg` et `server.dll` à côté de
-`speed.exe`. Chaque instance reçoit une IP privée et utilise le port LAN `9900`.
-Le LAN privé de PartyDeck est isolé du réseau extérieur.
+Dans le profil **Most Wanted 2005 · LAN + Together**, sélectionnez **Joueurs → 1**
+dans **Session** pour jouer en solo en plein écran avec la bouteille et les
+sauvegardes de J1. PartyDeck prépare Together et le LAN privé pour les sessions
+de 2 à 4 joueurs. Pour ces sessions, utilisez le jeu PC en version 1.3 et gardez
+`server.cfg` et `server.dll` à côté de `speed.exe`. Chaque instance reçoit une IP
+privée et utilise le port LAN `9900`. Ce réseau est isolé du réseau extérieur.
 
 - **Courses LAN**. Dans le menu **LAN** du jeu, un joueur crée le serveur et le salon.
   Les autres joueurs rejoignent le serveur, puis le salon.
@@ -252,12 +254,13 @@ sur J1 et le raccourci de saisie du nom. Le déblocage s’applique à tous les 
 et exige `NFSMWExtraOptions.asi` et `NFSMWExtraOptionsSettings.ini` dans `scripts`.
 
 PartyDeck prépare [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
-et Ultimate ASI Loader au premier lancement. Il réutilise le mod et le chargeur
+et Ultimate ASI Loader au premier lancement multijoueur. Il réutilise le mod et le chargeur
 `dinput8.dll` fournis par le jeu lorsqu’ils sont présents.
 
 Avec Widescreen Fix ou FusionFix installé, PartyDeck règle la résolution au
 lancement sur la zone réservée à chaque joueur, dès la première création de
-sa bouteille. Le mode correspondant doit être disponible sur l’écran virtuel
+sa bouteille. Sur un écran 1920 × 1080, le partage vertical donne 960 × 1080
+par joueur. Le mode correspondant doit être disponible sur l’écran virtuel
 pour les versions récentes du correctif.
 
 Le mécanisme `partydeck_private_lan.PrivateLAN` est commun et réutilisable.
@@ -388,9 +391,11 @@ Automatic inherits the global GPU. Output disconnects fall back to an active
 screen while retaining the preference. Existing running windows are repositioned
 when output geometry changes. Internal game resolution changes on the next launch.
 
-The **Most Wanted 2005 · LAN + Together** profile supports 2 to 4 players and
-requires the PC game patched to v1.3, with `server.cfg` and `server.dll` next
-to `speed.exe`. Each instance has its own private IP and uses LAN port `9900`.
+In the **Most Wanted 2005 · LAN + Together** profile, select **Players → 1**
+under **Session** to play solo in fullscreen with player 1's bottle and saves.
+PartyDeck prepares Together and the private LAN for sessions with 2 to 4 players.
+These sessions require PC version 1.3 with `server.cfg` and `server.dll` next to
+`speed.exe`. Each instance gets a private IP and uses LAN port `9900`.
 
 - In the game's **LAN** menu, one player creates the server and lobby. The
   others join the server, then the lobby.
@@ -408,12 +413,13 @@ Unlocking applies to all players and requires `NFSMWExtraOptions.asi` and
 `NFSMWExtraOptionsSettings.ini` in `scripts`.
 
 PartyDeck prepares [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
-and Ultimate ASI Loader on first launch and reuses an existing Together
+and Ultimate ASI Loader on the first multiplayer launch and reuses an existing Together
 installation or `dinput8.dll` loader supplied with the game.
 
 With Widescreen Fix or FusionFix installed, PartyDeck sets the game resolution
-to each player's region at launch, including in a new bottle. Recent versions
-of the fix require the corresponding mode to be available on the virtual display.
+to each player's region at launch, including in a new bottle. With a 1920 × 1080
+display, vertical split allocates 960 × 1080 to each player. Recent versions of
+the fix require the corresponding mode to be available on the virtual display.
 
 For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
 or `.wsquashfs`) to **Underground 2 · private LAN** in the catalogue. Keep

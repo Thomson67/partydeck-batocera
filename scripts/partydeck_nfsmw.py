@@ -43,8 +43,8 @@ def defaults():
                 together_skip_prologue='keep')
 
 
-def together_enabled(profile):
-    return bool(profile and profile.get('adapter') == 'nfsmw-lan')
+def together_enabled(profile, count):
+    return bool(profile and profile.get('adapter') == 'nfsmw-lan' and count in (2, 3, 4))
 
 
 def validate(data):
@@ -257,12 +257,14 @@ def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepa
             stage(registry, before, patch_wine_resolution(before, resolution))
 
 
-def configure_startup(scripts, base, allowed, index, auto_lan, width, height):
+def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *, private_lan=True):
     widescreen = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
     fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
     fix_mode = (not fusion.exists() and widescreen.is_file()
                 and hashlib.sha256(widescreen.read_bytes()).hexdigest() == WSF_SEPTEMBER_SHA256)
-    host = index == 0 and auto_lan
+    if not private_lan and not fix_mode:
+        return
+    host = private_lan and index == 0 and auto_lan
     config = f'[MostWanted]\nHostLAN={int(host)}\n'
     if fix_mode:
         config += f'Width={width}\nHeight={height}\n'
@@ -274,8 +276,10 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     player=Path(payload['player']).resolve();prefix=prefix.resolve()
     allowed=tuple(p.resolve() for p in (prefix,player,*private_binds))
     directory=safe_path(directory,allowed)
-    options=validate(payload['settings']);index=payload['index']
-    if type(index) is not int or index not in range(4):raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
+    options=validate(payload['settings']);index,count=payload['index'],payload['count']
+    if type(count) is not int or not 1 <= count <= 4 or type(index) is not int or not 0 <= index < count:
+        raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
+    multiplayer = count > 1
     width,height=payload['width'],payload['height']
     if any(type(v) is not int or not 64<=v<=16384 for v in (width,height)):
         raise ValueError(tr('Dimensions Most Wanted invalides.'))
@@ -290,29 +294,31 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         text,codec=decode(original)
         stage(path, original, patch_ini(text, changes).encode(codec))
     scripts=safe_path(child(directory,'scripts'),allowed)
-    cfg=safe_path(child(directory,'server.cfg'),allowed)
-    dll=safe_path(child(directory,'server.dll'),allowed)
-    if not cfg.is_file() or not dll.is_file():raise ValueError(tr('Most Wanted : server.cfg ou server.dll absent.'))
-    host = address(payload['lan_host'])
-    port = 9900
-    original = cfg.read_bytes()
-    text, codec = decode(original)
-    root = None
-    native_addr = value(text, None, 'ADDR') or ''
-    if re.split(r'[;#]', native_addr, 1)[0].strip() == host and value(text, 'SERVER', 'ADDR') == host:
-        # Restore the native address in bottles migrated by the literal-ADDR patch.
-        backup = backup_path(cfg)
-        previous = value(decode(backup.read_bytes())[0], None, 'ADDR') if backup.is_file() else None
-        restored = re.split(r'[;#]', previous or '', 1)[0].strip() or '%%bind("159.153.253.82")'
-        root = {'ADDR': restored}
-    server = dict(PORT=port, LAN_THROTTLE=options['throttle'], TRUST='255.255.255.255',
-                  ADDR=f'%%bind("{host}:{port}")', TRUST_MATCH=f'%%bind("{host}")')
-    stage(cfg, original, patch_ini(text, {'SERVER': server}, root=root).encode(codec))
+    if multiplayer:
+        cfg=safe_path(child(directory,'server.cfg'),allowed)
+        dll=safe_path(child(directory,'server.dll'),allowed)
+        if not cfg.is_file() or not dll.is_file():raise ValueError(tr('Most Wanted : server.cfg ou server.dll absent.'))
+        host = address(payload['lan_host'])
+        port = 9900
+        original = cfg.read_bytes()
+        text, codec = decode(original)
+        root = None
+        native_addr = value(text, None, 'ADDR') or ''
+        if re.split(r'[;#]', native_addr, 1)[0].strip() == host and value(text, 'SERVER', 'ADDR') == host:
+            # Restore the native address in bottles migrated by the literal-ADDR patch.
+            backup = backup_path(cfg)
+            previous = value(decode(backup.read_bytes())[0], None, 'ADDR') if backup.is_file() else None
+            restored = re.split(r'[;#]', previous or '', 1)[0].strip() or '%%bind("159.153.253.82")'
+            root = {'ADDR': restored}
+        server = dict(PORT=port, LAN_THROTTLE=options['throttle'], TRUST='255.255.255.255',
+                      ADDR=f'%%bind("{host}:{port}")', TRUST_MATCH=f'%%bind("{host}")')
+        stage(cfg, original, patch_ini(text, {'SERVER': server}, root=root).encode(codec))
     extra=safe_path(child(scripts,'NFSMWExtraOptionsSettings.ini'),allowed)
     extra_plugin = safe_path(child(scripts, 'NFSMWExtraOptions.asi'), allowed)
-    misc = dict(AllowMultipleInstances=1, WindowedMode=2,
-                EnableMusic=int(not options['music_j1_only'] or index == 0))
-    skip_prologue = options['together_skip_prologue']
+    misc = dict(WindowedMode=2, EnableMusic=int(not options['music_j1_only'] or index == 0))
+    if multiplayer:
+        misc['AllowMultipleInstances'] = 1
+    skip_prologue = options['together_skip_prologue'] if multiplayer else 'keep'
     changes = {'Misc': misc}
     if extra.is_file() and extra_plugin.is_file():
         changes['Gameplay'] = {'UnlockAllThings': int(options['unlock_content'])}
@@ -329,20 +335,25 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         prepare(extra, changes)
     prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage,
                        wine=wine, player=player)
-    for name in ('NFSMWExtraOptions.asi','NFSMWHUDAdapter.asi'):
-        if not safe_path(child(scripts,name),allowed).is_file():
-            print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
     for path,before,after,backup in edits:
         if before!=after and path.exists() and not backup.exists():write_bytes(backup,before)
     base = base or Path(__file__).resolve().parent
-    configure_together(directory, scripts, player, payload, base)
-    # Use a private copy of the LAN library with unchanged contents.
-    write_bytes(dll,dll.read_bytes())
+    if multiplayer:
+        for name in ('NFSMWExtraOptions.asi','NFSMWHUDAdapter.asi'):
+            if not safe_path(child(scripts,name),allowed).is_file():
+                print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
+        configure_together(directory, scripts, player, payload, base)
+        # Use a private copy of the LAN library with unchanged contents.
+        write_bytes(dll,dll.read_bytes())
+    else:
+        disable_together(scripts, player)
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
-    configure_startup(scripts, base, allowed, index, options['auto_lan'], width, height)
+    configure_startup(scripts, base, allowed, index, options['auto_lan'], width, height,
+                      private_lan=multiplayer)
     print(tr('Most Wanted J{p0} · écran joueur {p1} × {p2}.', p0=index + 1, p1=width, p2=height), flush=True)
-    print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)
+    if multiplayer:
+        print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)
 
 
 def install_hook(base,rom,player):
@@ -375,13 +386,14 @@ def install_hook(base,rom,player):
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
-        if index not in range(4):raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
-        host = os.environ.get(TOGETHER_HOST)
-        if not (private_ip and host):
+        count=int(os.environ.get('PARTYDECK_SESSION_PLAYERS','1'))
+        if not 1 <= count <= 4 or not 0 <= index < count:
+            raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
+        host = os.environ.get(TOGETHER_HOST) or None
+        if count > 1 and not (private_ip and host):
             raise ValueError(tr('Together exige le réseau privé de PartyDeck.'))
         dll_overrides.append('dinput8=n,b')
-        config=dict(settings=settings,index=index,host=host,lan_host=private_ip,
-                    count=int(os.environ.get('PARTYDECK_SESSION_PLAYERS','1')),
+        config=dict(settings=settings,index=index,host=host,lan_host=private_ip,count=count,
                     width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0')),
                     height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0')))
     else:
@@ -424,8 +436,10 @@ if __name__=='__main__':
                 or not re.fullmatch(rf'{game}-result-[0-9a-f]{{32}}\.json',result.name)
                 or (underground and (private_ip!=data['host']
                                      or (os.environ.get(nfsu2.UNDERCOOP_PEER) or None)!=data.get('undercoop_peer')))
-                or (not underground and (not private_ip or private_ip != data['lan_host']
-                                         or os.environ.get(TOGETHER_HOST) != data['host']))):
+                or (not underground and (
+                    os.environ.get('PARTYDECK_SESSION_PLAYERS', '1') != str(data['count'])
+                    or private_ip != data['lan_host']
+                    or (os.environ.get(TOGETHER_HOST) or None) != data['host']))):
             raise ValueError(tr('Contexte privé Underground 2 invalide.' if underground else 'Contexte privé Most Wanted invalide.'))
         write_bytes(result,b'{"version":1,"code":1}\n')
         directory, prefix = map(Path, sys.argv[2:4])

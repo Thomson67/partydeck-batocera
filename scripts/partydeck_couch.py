@@ -141,8 +141,7 @@ EN_KEYS = [list('qwertyuiop'), list('asdfghjkl'), list('zxcvbnm012'),
 
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if tab == 0:
-        players = ['auto', '2', '3', '4'] if adapter == 'nfsmw-lan' else ['auto', '1', '2', '3', '4']
-        return [('players', tr('Joueurs'), players),
+        return [('players', tr('Joueurs'), ['auto', '1', '2', '3', '4']),
                 ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
                 ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),

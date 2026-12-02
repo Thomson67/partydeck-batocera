@@ -104,11 +104,6 @@ assert coop.assign_players([pad, keyboard, mouse], "2", "clavier-j1") == [[keybo
 assert coop.assign_players([pad, keyboard, mouse], "auto", "auto", False) == [[pad]]
 assert coop.assign_players([pad, another, keyboard, mouse], "auto", "auto", False) == [[pad], [another]]
 assert coop.assign_players([pad, another, keyboard, mouse], "2", "clavier-j2", False) == [[pad], [another]]
-try:
-    coop.assign_players([pad, keyboard, mouse], 'auto', 'auto', False, minimum=2)
-    raise AssertionError('Together launched with one controller')
-except ValueError as error:
-    assert str(error).startswith('Manettes détectées : 1. Manettes nécessaires : 2.')
 for devices, count, detected, required in (([keyboard, mouse], "auto", 0, 1),
                                            ([pad, keyboard, mouse], "2", 1, 2)):
     try:
@@ -224,6 +219,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
     ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Black Ops II lobby"),
     ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Ocarina Story Co-op"),
     ("horizontal", (0, 540, 1920, 540), [pad, another], True, True, False, "Need for Speed Most Wanted 2005"),
+    ("vertical", (960, 0, 960, 1080), [pad, another], True, True, False, "Need for Speed Most Wanted 2005"),
 ]:
     with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
         def mock(obj, attr, **kwargs):
@@ -372,6 +368,57 @@ for split, second_position, inputs, shared, party, virtual, title in [
             stop_story.assert_called_once_with(server)
         assert place.call_args_list[1].args == ("811", second_position)
         assert "Joueurs : 2" in output.getvalue() and "Fenêtre J2 placée : 811" in output.getvalue()
+
+# Solo remains available when one pad is detected or when selecting one player
+# with several inputs connected. Saved multiplayer options must stay dormant.
+for count, inputs, input_mode, keyboard_player, expected in (
+    ('auto', [pad], 'auto', False, [pad]),
+    ('1', [pad, another], 'auto', False, [pad]),
+    ('1', [pad, keyboard, mouse], 'clavier-j2', True, [keyboard, mouse]),
+):
+    with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
+        base = Path(temp)
+        game = base / 'Most Wanted 2005.wine'
+        profile = defaults(game)
+        profile.update(players=count, keyboard_player=keyboard_player)
+        profile['nfsmw']['auto_lan'] = True
+        save_profile(base, game, profile)
+        stack.enter_context(patch.dict(os.environ, PARTYDECK_NFSMW_PRIVATE_LAN='1'))
+        stack.enter_context(patch('partydeck_bottles.ROOT', base / 'bottles'))
+        stack.enter_context(patch('partydeck_virtual_input.probe', return_value=False))
+        prepare = stack.enter_context(patch('partydeck_nfsmw.prepare_together'))
+        network = stack.enter_context(patch('partydeck_private_lan.PrivateLAN'))
+        routing = stack.enter_context(patch('partydeck_nfsu2.RaceRouting'))
+        auto_lan = stack.enter_context(patch('partydeck_controls.MostWantedLAN'))
+        for owner, name, value in (
+            (coop, 'PARTY_SAVES', base / 'party-saves'),
+            (coop.shutil, 'which', Mock(return_value='/path')),
+            (coop, 'read_input_devices', Mock(return_value=inputs)),
+            (coop, 'primary_monitor', Mock(return_value=(0, 0, 1920, 1080))),
+            (coop, 'graphics_environment', Mock(return_value={})),
+            (coop.subprocess, 'run', Mock(return_value=Mock(returncode=0))),
+            (coop.signal, 'signal', Mock()),
+            (coop, 'stop_players', Mock()),
+            (coop, 'top_window', Mock(return_value='810')),
+            (coop, 'focus_window', Mock()),
+            (coop, 'reposition_windows', Mock()),
+        ):
+            stack.enter_context(patch.object(owner, name, value))
+        place = stack.enter_context(patch.object(coop, 'place_window', return_value=True))
+        process = Mock(pid=123, **{'poll.side_effect': lambda: 0 if place.called else None,
+                                   'wait.return_value': 0})
+        start = stack.enter_context(patch.object(coop, 'start_player', return_value=process))
+        assert coop.run_session(base, base, game, game, count, 'horizontal', input_mode, party=True) == 0
+        prepare.assert_not_called()
+        network.assert_not_called()
+        routing.assert_not_called()
+        auto_lan.assert_not_called()
+        start.assert_called_once()
+        assert start.call_args.args[1].name == 'j1'
+        assert start.call_args.args[4:6] == (expected, (0, 0, 1920, 1080))
+        assert start.call_args.kwargs['player_count'] == 1
+        assert start.call_args.kwargs['network'] is None
+        assert start.call_args.kwargs['saves'].name == 'j1'
 with tempfile.TemporaryDirectory() as temp:
     root=Path(temp)
     def gpu(name,vendor,driver):
@@ -465,6 +512,15 @@ with (tempfile.TemporaryDirectory() as temp,
         assert env['LD_PRELOAD'] == ('/fix.so' if enabled else 'original.so')
         assert 'unset LD_LIBRARY_PATH LD_PRELOAD' in command[command.index('-c') + 1]
         assert 'LD_PRELOAD' not in popen.call_args.kwargs['env']
+    read_profile.return_value = {'adapter': 'nfsmw-lan'}
+    for index, box in enumerate(coop.layout((0, 0, 1920, 1080), 2, 'vertical'), 1):
+        player = cursor_base / f'j{index}'
+        coop.start_player(cursor_base, player, cursor_game, cursor_game, [], box, f'mw-j{index}',
+                          saves=cursor_base / 'saves', exit_state=player / 'exit.json',
+                          player_count=2, split='vertical')
+        command, env, *_ = compositor.call_args.args
+        assert command[command.index('-w') + 1] == env['PARTYDECK_PLAYER_WIDTH'] == '960'
+        assert command[command.index('-h') + 1] == env['PARTYDECK_PLAYER_HEIGHT'] == '1080'
 
 # Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}

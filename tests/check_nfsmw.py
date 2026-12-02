@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as temp:
     path.parent.mkdir()
     path.write_text(json.dumps(legacy))
     profile = read_profile(base, rom)
-    assert profile['players'] == 'auto' and profile['nfsmw'] == mw.defaults()
+    assert profile['players'] == '1' and profile['nfsmw'] == mw.defaults()
     assert all(private_lan_enabled(profile, count) for count in (2, 3, 4))
     save_profile(base, rom, profile)
     wine = base / 'batocera-wine'
@@ -106,7 +106,29 @@ with tempfile.TemporaryDirectory() as temp:
             app.tab = tab
             app.draw()
     app.pg.quit()
-    assert '1' not in fields(0, 'nfsmw-lan')[0][2]
+    assert '1' in fields(0, 'nfsmw-lan')[0][2]
+
+    # A stock solo installation needs neither the Together downloads nor any
+    # LAN support files. Exercise both the native wrapper setup and its hook.
+    player = base / 'solo' / 'j1'
+    prefix = player / 'prefix'
+    game = prefix / 'drive_c' / 'Most Wanted'
+    game.mkdir(parents=True)
+    (game / 'speed.exe').touch()
+    env = dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_PLAYERS='1',
+               PARTYDECK_PRIVATE_LAN_IP='', PARTYDECK_NFSMW_TOGETHER_HOST='',
+               PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='1080')
+    with patch.dict(os.environ, env), patch.object(mw.shutil, 'which', return_value=str(wine)), \
+         patch.object(mw.subprocess, 'run'), patch('partydeck_anchor.instrument_native', return_value=wine.read_text()):
+        result = mw.install_hook(base, rom, player)
+    launch = player / 'nfsmw-launch.json'
+    payload = json.loads(launch.read_text())
+    assert payload['count'] == 1 and payload['host'] is None and payload['lan_host'] is None
+    done = subprocess.run([sys.executable, mw.__file__, str(launch), str(game), str(prefix)],
+                          env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert mw.finish_launch(result, 0) == 0
+    assert sorted(p.name for p in game.iterdir()) == ['speed.exe']
 
     players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3')]
     network = Mock(holders=[Mock(pid=number) for number in (11, 12, 13)],
@@ -161,6 +183,8 @@ with tempfile.TemporaryDirectory() as temp:
         with patch.object(mw, 'WSF_SEPTEMBER_SHA256', known_wsf):
             mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
             assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=1920\nHeight=540\n'
+            mw.configure_startup(scripts, base, (root,), 0, True, 1920, 1080, private_lan=False)
+            assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=1920\nHeight=1080\n'
             (scripts / 'NFSMostWanted.FusionFix.asi').touch()
             mount.reset_mock()
             mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
@@ -351,6 +375,18 @@ with tempfile.TemporaryDirectory() as temp:
                 assert b'"g_RacingResolution"=dword:83c00438' in registry.read_bytes()
             else:
                 assert 'g_RacingResolution=2210399288\n' in settings.read_text()
+
+            if index == 0:
+                # The same bottle can alternate between multiplayer and solo.
+                private_files = {p: p.read_bytes() for p in (game / 'server.cfg', game / 'server.dll', ini)}
+                solo_payload = payload | {'count': 1, 'host': None, 'lan_host': None,
+                                          'width': 1920, 'height': 1080}
+                mw.apply_config(game, prefix, solo_payload, private_binds=(), base=base)
+                assert not (scripts / mw.TOGETHER_PLUGIN).exists()
+                assert all(p.read_bytes() == before for p, before in private_files.items())
+                assert 'ResX=1920\nResY=1080\n' in wide.read_text()
+                mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+                assert (scripts / mw.TOGETHER_PLUGIN).read_bytes() == b'ASI'
 
             launch = player / 'nfsmw-launch.json'
             env = dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_NFSMW_TOGETHER_HOST=host,
