@@ -25,7 +25,7 @@
 
 #define FE_SET_POSITION    0x005b8190u
 #define MINIMAP_VTABLE     0x008a2040u
-#define MINIMAP_RACER_CALL 0x0059dd04u
+#define MINIMAP_UPDATE     0x0059db50u
 
 typedef void (__cdecl *Frame)(int);
 typedef void (__cdecl *VideoDefaults)(void);
@@ -268,20 +268,19 @@ static float race_hud_offset(void)
 static void position_race_hud(uintptr_t minimap)
 {
     static const struct { unsigned parent; uint32_t hash; unsigned type; int direction; } widgets[] = {
-        /* Map tiles, the heat indicator, and the two map frames. */
-        {0, 0x0f365871, 5, 1}, {1, 0xc46a80a9, 5, 1},
-        {1, 0x382d2fc9, 5, 1}, {1, 0xb0f63386, 5, 1},
+        /* Heat indicator and map frames. SetupMinimap positions the tiles. */
+        {0, 0xc46a80a9, 5, 1}, {0, 0x382d2fc9, 5, 1}, {0, 0xb0f63386, 5, 1},
         /* Speed, tachometer, nitrous and their surrounding artwork. */
-        {2, 0x5164d4ea, 5, 1}, {2, 0x87c38e97, 5, 1},
-        {2, 0xedfb6d37, 12, 1}, {2, 0xc5d551b7, 5, 1},
-        {2, 0x5df2f5b4, 12, 1}, {2, 0x8991bd54, 5, 1}, {2, 0x941fff09, 5, 1},
+        {1, 0x5164d4ea, 5, 1}, {1, 0x87c38e97, 5, 1},
+        {1, 0xedfb6d37, 12, 1}, {1, 0xc5d551b7, 5, 1},
+        {1, 0x5df2f5b4, 12, 1}, {1, 0x8991bd54, 5, 1}, {1, 0x941fff09, 5, 1},
         /* Race timing/classification and Speedbreaker. */
-        {2, 0x5ed609a1, 5, -1}, {2, 0xb1c5ed0d, 5, -1},
-        {2, 0x9afce2b8, 1, -1}, {2, 0x2269d232, 5, -1},
-        {3, 0x062743f5, 5, -1}, {3, 0x839e7d77, 1, -1},
+        {1, 0x5ed609a1, 5, -1}, {1, 0xb1c5ed0d, 5, -1},
+        {1, 0x9afce2b8, 1, -1}, {1, 0x2269d232, 5, -1},
+        {2, 0x062743f5, 5, -1}, {2, 0x839e7d77, 1, -1},
     };
     static uintptr_t last_package, last_tiles_data, last_minimap;
-    static float applied, base_center, positioned_center;
+    static float applied, base_y[2], positioned_y[2];
     static BOOL reported;
 
     uintptr_t package = find_race_hud();
@@ -289,30 +288,40 @@ static void position_race_hud(uintptr_t minimap)
         return;
     uintptr_t root = read_word(package + 0x4c);
     uintptr_t tiles = read_word(minimap + 0x38);
-    if (!tiles || read_word(tiles + 0x10) != widgets[0].hash)
+    if (!tiles || read_word(tiles + 0x10) != 0x0f365871 || read_word(tiles + 0x18) != 5)
         return;
 
     uintptr_t tiles_data = read_word(tiles + 0x2c);
-    float *center_y = (void *)(minimap + 0xbc);
-    float center;
-    if (!tiles_data || !read_memory((uintptr_t)center_y, &center, sizeof(center)))
-        return;
     BOOL same_hud = package == last_package && tiles_data == last_tiles_data;
     float offset = race_hud_offset();
     float previous = same_hud ? applied : 0.0f;
-    if (!same_hud || minimap != last_minimap || center != positioned_center)
-        base_center = center;
-    if (!(base_center >= -240.0f && base_center <= 240.0f))
+    if (!tiles_data || (offset == 0.0f && previous == 0.0f))
+        return;
+
+    /* mMapDefaultPos.y is used for the scrolling tiles. mTrackMapCentre.y
+       is the separate origin used when the game places dynamic markers. */
+    float *map_y[] = {(float *)(minimap + 0xa0), (float *)(minimap + 0xbc)};
+    float current_y[ARRAYSIZE(map_y)];
+    for (unsigned i = 0; i < ARRAYSIZE(map_y); i++) {
+        if (!read_memory((uintptr_t)map_y[i], &current_y[i], sizeof(float)))
+            return;
+        if (!same_hud || minimap != last_minimap || current_y[i] != positioned_y[i])
+            base_y[i] = current_y[i];
+        if (!(base_y[i] > 0.0f && base_y[i] <= 240.0f))
+            return;
+    }
+    uintptr_t arrow = read_word(minimap + 0x90);
+    uintptr_t arrow_data = read_word(arrow + 0x2c);
+    float arrow_y;
+    if (read_word(arrow + 0x10) != 0xdd9ef5ff || read_word(arrow + 0x18) != 1 ||
+        read_word(arrow + 0x30) < 0x24 || !read_memory(arrow_data + 0x20, &arrow_y, sizeof(float)))
         return;
 
     if (offset != previous) {
-        if (tiles != find_hud_object(root, widgets[0].hash, widgets[0].type))
-            return;
         uintptr_t left = find_hud_object(root, 0x157c5b37, 5);
         uintptr_t right = find_hud_object(root, 0x5d0101f1, 5);
         uintptr_t middle = find_hud_object(root, 0xab9c1d4d, 5);
         uintptr_t lists[] = {
-            root,
             read_word(find_hud_object(read_word(left + 0x64), 0x1603009e, 5) + 0x64),
             read_word(find_hud_object(read_word(right + 0x64), 0x5c7a5c8a, 5) + 0x64),
             read_word(middle + 0x64),
@@ -334,10 +343,16 @@ static void position_race_hud(uintptr_t minimap)
         }
     }
 
-    /* Minimap::Update positions icons separately from the map's FE groups. */
-    positioned_center = base_center + offset;
-    if (center != positioned_center)
-        *center_y = positioned_center;
+    for (unsigned i = 0; i < ARRAYSIZE(map_y); i++) {
+        positioned_y[i] = base_y[i] + offset;
+        if (current_y[i] != positioned_y[i])
+            *map_y[i] = positioned_y[i];
+    }
+    /* Rotation updates leave the local arrow at its authored position. */
+    if (arrow_y != positioned_y[1]) {
+        *(float *)(arrow_data + 0x20) = positioned_y[1];
+        *(uint32_t *)(arrow + 0x1c) |= 0x400000u; /* FE transform dirty */
+    }
     last_package = package;
     last_tiles_data = tiles_data;
     last_minimap = minimap;
@@ -356,11 +371,8 @@ static BOOL install_race_hud(void)
 {
     const uintptr_t slot = MINIMAP_VTABLE + sizeof(uint32_t);
     uintptr_t update = read_word(slot);
-    unsigned char opcode;
     if (slot > image_end - sizeof(uint32_t) || FE_SET_POSITION < code_start || FE_SET_POSITION >= code_end ||
-        update < code_start || update >= MINIMAP_RACER_CALL || MINIMAP_RACER_CALL >= code_end ||
-        MINIMAP_RACER_CALL - update > 0x600 ||
-        !read_memory(MINIMAP_RACER_CALL, &opcode, sizeof(opcode)) || opcode != 0xe8)
+        update != MINIMAP_UPDATE || update < code_start || update >= code_end)
         return FALSE;
     DWORD protection;
     if (!VirtualProtect((void *)slot, sizeof(uint32_t), PAGE_READWRITE, &protection))
