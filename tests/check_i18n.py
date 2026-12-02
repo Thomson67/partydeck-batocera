@@ -58,6 +58,8 @@ for language, lan, together in (
     assert lang.tr('Campagne Together') == together
     assert label_value('adapter', 'nfsmw-lan') == 'Most Wanted 2005 · LAN + Together'
     assert fields(1, 'nfsmw-lan') == [
+        ('nfsmw.auto_lan', 'Héberger sur J1 et rejoindre sur J2 automatiquement' if language == 'fr'
+         else 'Automatically host on P1 and join on P2', [False, True]),
         ('nfsmw.throttle', 'Fréquence du serveur LAN' if language == 'fr' else 'LAN server throttle',
          [1, 6, 10, 30, 60])]
     assert fields(2, 'nfsmw-lan') == [

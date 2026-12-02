@@ -1598,6 +1598,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     bo2_join = None
     bo2_automatic = False
     bo2_custom_lobby = False
+    mw_lan = None
     bl2_host=None
     wayland = bool(os.environ.get('WAYLAND_DISPLAY'))
     window_classes = [f"partydeck-coop-{os.getpid()}-j{i}" for i in range(1, len(players) + 1)]
@@ -1731,6 +1732,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if celestenet and celeste_options['automatic']:
                 celeste_processes.append(start_join(network,index-1))
             states.append(state)
+        if mw_together and profile['nfsmw']['auto_lan']:
+            from partydeck_controls import MostWantedLAN
+            mw_lan = MostWantedLAN(states, network)
+            mw_lan.start()
         if bo2_automatic or bo2_custom_lobby:
             watched_players = states if bo2_automatic else states[:1]
             bo2_join = AutoJoin([state.parent for state in watched_players], session_token,
@@ -1897,6 +1902,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             signal.signal(signum, signal.SIG_IGN)
         try:
             try:
+                if mw_lan is not None:
+                    mw_lan.close()
                 if bo2_join is not None:
                     bo2_join.close()
                 if virtual_watcher is not None:virtual_watcher.close()

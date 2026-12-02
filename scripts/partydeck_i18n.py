@@ -528,6 +528,12 @@ EN = {
     'Choix du GPU invalide.':'Invalid GPU selection.',
     'Most Wanted 2005 · LAN + Together':'Most Wanted 2005 · LAN + Together',
     'Courses LAN':'LAN races',
+    'Héberger sur J1 et rejoindre sur J2 automatiquement': 'Automatically host on P1 and join on P2',
+    'Most Wanted {p0} · nom LAN saisi et validé.': 'Most Wanted {p0} · LAN name entered and confirmed.',
+    'Most Wanted J1 · demande de création du serveur LAN envoyée.':
+        'Most Wanted P1 · LAN server creation requested.',
+    'Most Wanted J2 · demande de jonction au serveur LAN envoyée.':
+        'Most Wanted P2 · LAN server join requested.',
     'Campagne Together':'Together campaign',
     'Choisissez LAN ou Together dans le jeu · connexion Together manuelle':
         'Choose LAN or Together in the game · manual Together connection',

@@ -36,7 +36,7 @@ def matches(rom):
 
 def defaults():
     return dict(mode=MODE, throttle=6, music_j1_only=True, unlock_content=False,
-                private_lan=True, controller_enter=True, together_peer_stream='keep',
+                private_lan=True, controller_enter=True, auto_lan=False, together_peer_stream='keep',
                 together_skip_prologue='keep')
 
 
@@ -51,7 +51,8 @@ def validate(data):
     if (out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_skip_prologue'] not in ('keep', 'on', 'off')
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
-            or any(type(out[key]) is not bool for key in ('controller_enter', 'music_j1_only', 'unlock_content'))):
+            or any(type(out[key]) is not bool
+                   for key in ('controller_enter', 'music_j1_only', 'unlock_content', 'auto_lan'))):
         raise ValueError(tr('Réglages Most Wanted LAN invalides.'))
     return out
 

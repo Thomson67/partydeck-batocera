@@ -19,7 +19,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | SoH / Anchor | Réseau → Connexion automatique Anchor | Fonction existante : chaque joueur rejoint le serveur et la salle communs. Il faut charger les sauvegardes compatibles. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Fonction existante des compagnons HKMP et HKMultiplayer. |
-| Most Wanted 2005 | LAN + Together → raccourci LB+RB dans Options | Configuration réseau et saisie/validation du nom existantes. Création des serveurs et du salon encore manuelle. Le handler Nucleus v10 demande lui aussi ces opérations manuelles ; aucun script de touches à délai fixe n'est ajouté. |
+| Most Wanted 2005 | Courses LAN → Héberger sur J1 et rejoindre sur J2 automatiquement | Sur l’écran LAN de la version PC 1.3, PartyDeck demande à J1 de créer le serveur et à J2 de le rejoindre lorsque J1 est le seul hôte. Les noms sont saisis dans les champs LAN. Le raccourci LB+RB reste disponible dans Options. |
 
 Pour SM64CoopDX, la sauvegarde 1 reprend la valeur initiale du modèle commun.
 Le choix 1–4 est explicite dans le profil. Les sauvegardes des clients restent
@@ -141,6 +141,6 @@ silently replaced. Private batch edits are restored before reapplication and
 when switching back to manual mode, unless a user changed the edited file.
 Source games, archives, other tools and installed runners are not modified.
 
-Anchor and Hollow Knight retain their existing automation. Most Wanted keeps
-its existing network setup and controller-name shortcut; server/lobby menus
-remain manual pending a reliable game-specific integration.
+Anchor and Hollow Knight retain their existing automation. Most Wanted 2005
+can start P1's LAN server, join it from P2 and enter both player names after
+each player chooses LAN. Players choose their race lobby and car in the game.

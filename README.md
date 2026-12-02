@@ -243,7 +243,10 @@ Le LAN privé de PartyDeck est isolé du réseau extérieur.
   Pour jouer le prologue ensemble, créez une nouvelle carrière sur chaque écran.
 
 **Session** regroupe les réglages d’écran partagé. **Courses LAN** permet de
-régler la fréquence du serveur et **Campagne Together** contient les réglages
+régler la fréquence du serveur et d’activer l’hébergement et la jonction
+automatiques. En choisissant **LAN** dans le jeu, J1 crée le serveur, J2 attend
+que celui de J1 soit le seul ouvert, puis le jeu reçoit les noms J1 et J2.
+Le choix du salon et de la voiture reste manuel. **Campagne Together** contient les réglages
 du mod et du prologue. **Options** regroupe le déblocage des contenus, la musique
 sur J1 et le raccourci de saisie du nom. Le déblocage s’applique à tous les joueurs
 et exige `NFSMWExtraOptions.asi` et `NFSMWExtraOptionsSettings.ini` dans `scripts`.
@@ -396,7 +399,10 @@ to `speed.exe`. Each instance has its own private IP and uses LAN port `9900`.
   screen to play the prologue together.
 
 **Session** contains the split-screen settings. **LAN races** contains the
-server throttle. **Together campaign** contains the mod and prologue settings.
+server throttle and optional automatic hosting and joining. On selecting **LAN**
+in the game, P1 creates the server and P2 waits for P1 to be the only host.
+PartyDeck enters both player names. Players still choose the lobby and car.
+**Together campaign** contains the mod and prologue settings.
 **Options** contains content unlocking, music on player 1 and the name shortcut.
 Unlocking applies to all players and requires `NFSMWExtraOptions.asi` and
 `NFSMWExtraOptionsSettings.ini` in `scripts`.

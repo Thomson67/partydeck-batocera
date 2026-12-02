@@ -6,6 +6,9 @@ receives keys on its own Gamescope X11 display.
 from contextlib import contextmanager
 from pathlib import Path
 import fcntl,os,subprocess,threading,time
+import json
+import re
+from ipaddress import IPv4Address
 from partydeck_i18n import tr
 
 BTN_TL=310
@@ -83,18 +86,23 @@ def held(fd):
     return all(keys[code//8] & (1<<(code%8)) for code in (BTN_TL,BTN_TR))
 
 
-def send_enter(player, game='nfsmw'):
-    if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid player for Need for Speed naming')
+def game_window(game, environment=None):
     result=subprocess.run(['xdotool','search','--onlyvisible','--name',
                            WINDOW_TITLES[game]],
-                          capture_output=True,text=True,timeout=2)
+                          env=environment,capture_output=True,text=True,timeout=2)
     ids=result.stdout.split()
     if game == 'nfsu2' and result.returncode == 1 and not ids and not result.stderr.strip():
         result = subprocess.run(['xdotool', 'search', '--onlyvisible', '--class', NFSU2_WINDOW_CLASS],
-                                capture_output=True, text=True, timeout=2)
+                                env=environment,capture_output=True, text=True, timeout=2)
         ids = result.stdout.split()
-    if result.returncode or len(ids)!=1 or not ids[0].isdigit():return False
-    window = ids[0]
+    return ids[0] if not result.returncode and len(ids) == 1 and ids[0].isdigit() else None
+
+
+def send_enter(player, game='nfsmw', *, environment=None, guard=None):
+    if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid player for Need for Speed naming')
+    window = game_window(game, environment)
+    if not window:
+        return False
     if game == 'nfsu2':
         # Use the same XTEST path as the Black Ops console so Wine receives
         # ordinary keyboard events. Focus is local to the player's display.
@@ -114,9 +122,173 @@ def send_enter(player, game='nfsmw'):
     # Give the game time to consume clearing and typing before the next step.
     for index,(command,timeout) in enumerate(commands):
         if index:time.sleep(1.0)
-        result=subprocess.run(command,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=timeout)
+        if guard is not None and not guard():
+            return False
+        result=subprocess.run(command,env=environment,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=timeout)
         if result.returncode:return False
     return True
+
+
+MW_SERVER_SELECT = 'UI_PC_LAN_ServerSelect.fng'
+MW_NAME_ENTRY = 'UI_PC_LAN.fng'
+
+
+def most_wanted_screen(read):
+    def word(address):
+        data = read(address, 4) if address >= 0x400000 else b''
+        return int.from_bytes(data, 'little') if len(data) == 4 else 0
+
+    # Most Wanted 2005 PC v1.3, the same PE entry point checked by Together.
+    header = word(0x40003c)
+    if not 0x40 <= header <= 0x1000 or word(0x400028 + header) != 0x3c4040 or word(0x925e90) != 3:
+        return None, False
+    package = word(word(word(0x91cadc)) + 0xe4)
+    for _ in range(32):
+        if not package:
+            break
+        if word(package + 0x20):
+            address = word(package + 0xc)
+            if address:
+                name = read(address, 80).split(b'\0', 1)[0].decode('ascii', 'replace')
+                return name, bool(word(0x91d8c4))
+            break
+        package = word(package + 8)
+    return None, False
+
+
+def mw_screen(proc):
+    try:
+        with (proc / 'mem').open('rb', buffering=0) as stream:
+            return most_wanted_screen(lambda address, size: os.pread(stream.fileno(), size, address))
+    except OSError:
+        return None, False
+
+
+class MostWantedLanMenu:
+    def __init__(self, host):
+        self.host = host
+        self.attempts = 0
+        self.next_attempt = 0
+        self.named = False
+        self.host_since = None
+
+    def action(self, screen, editing, host_ready, now):
+        if screen == 'MainMenu.fng':
+            self.attempts, self.next_attempt, self.named = 0, 0, False
+            self.host_since = None
+        elif screen == MW_SERVER_SELECT and not editing and not self.named:
+            if self.host and not self.attempts:
+                self.attempts = 1
+                return '2'
+            if not self.host:
+                if not host_ready:
+                    self.host_since = None
+                elif self.host_since is None:
+                    self.host_since = now
+                elif self.attempts < 4 and now >= max(self.next_attempt, self.host_since + 1):
+                    self.attempts += 1
+                    self.next_attempt = now + 2
+                    return 'Return'
+        elif screen == MW_NAME_ENTRY and editing and self.attempts and not self.named:
+            self.named = True
+            return 'name'
+        return None
+
+
+class MostWantedLAN:
+    def __init__(self, states, network):
+        self.states = states[:2]
+        self.listeners = [(Path(f'/proc/{holder.pid}/net/tcp'),
+                           int.from_bytes(IPv4Address(network.address(index)).packed, 'little'))
+                          for index, holder in enumerate(network.holders)]
+        self.stop = threading.Event()
+        self.worker = threading.Thread(target=self.run, name='Most Wanted LAN', daemon=True)
+
+    def start(self):
+        self.worker.start()
+
+    def close(self):
+        self.stop.set()
+        self.worker.join(timeout=5)
+
+    def host_ready(self):
+        hosts = []
+        try:
+            for index, (table, address) in enumerate(self.listeners):
+                for line in table.read_text().splitlines()[1:]:
+                    fields = line.split()
+                    if len(fields) >= 4 and fields[3] == '0A' and fields[1] in ('00000000:26AC', f'{address:08X}:26AC'):
+                        hosts.append(index)
+                        break
+        except OSError:
+            return False
+        return hosts == [0]
+
+    def discover(self, players):
+        found = {}
+        for proc in Path('/proc').glob('[0-9]*'):
+            try:
+                env = (proc / 'environ').read_bytes().split(b'\0')
+                player = next((name for name, marker in players.items() if marker in env), None)
+                if player and any(line.casefold().endswith('/speed.exe')
+                                  for line in (proc / 'maps').read_text(errors='replace').splitlines()):
+                    found[player] = proc
+            except OSError:
+                continue
+        return found
+
+    def run(self):
+        markers = {state: b'PARTYDECK_PRIVATE_PLAYER=' + os.fsencode(state.parent) for state in self.states}
+        menus = {state: MostWantedLanMenu(index == 0) for index, state in enumerate(self.states)}
+        processes, next_scan = {}, 0
+        while not self.stop.is_set():
+            now = time.monotonic()
+            if now >= next_scan:
+                observed = self.discover(markers)
+                for index, state in enumerate(self.states):
+                    if observed.get(state) != processes.get(state):
+                        menus[state] = MostWantedLanMenu(index == 0)
+                processes, next_scan = observed, now + 1
+            for state, proc in processes.items():
+                screen, editing = mw_screen(proc)
+                host_ready = screen == MW_SERVER_SELECT and not menus[state].host and self.host_ready()
+                action = menus[state].action(screen, editing, host_ready, now)
+                if action and not self.stop.is_set():
+                    self.perform(state, proc, screen, editing, action)
+            self.stop.wait(.2)
+
+    def perform(self, state, proc, screen, editing, action):
+        try:
+            display = json.loads(state.with_suffix('.display').read_text())
+            name, authority = display.get('DISPLAY'), display.get('XAUTHORITY')
+            if (not isinstance(name, str) or not re.fullmatch(r':[0-9]+(?:\.[0-9]+)?', name)
+                    or name.split('.')[0] == os.environ.get('DISPLAY', '').split('.')[0]):
+                return
+            environment = dict(os.environ, DISPLAY=name)
+            environment.pop('XAUTHORITY', None)
+            if isinstance(authority, str) and authority:
+                environment['XAUTHORITY'] = authority
+
+            def guard():
+                return (not self.stop.is_set() and mw_screen(proc) == (screen, editing)
+                        and (action != 'Return' or self.host_ready()))
+
+            if action == 'name':
+                if send_enter(state.parent.name, environment=environment, guard=guard):
+                    print(tr('Most Wanted {p0} · nom LAN saisi et validé.', p0=state.parent.name.upper()), flush=True)
+            else:
+                window = game_window('nfsmw', environment)
+                if window and guard():
+                    result = subprocess.run(['xdotool', 'key', '--window', window, '--delay', '80', action],
+                                            env=environment, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, timeout=2)
+                    if result.returncode == 0:
+                        message = ('Most Wanted J1 · demande de création du serveur LAN envoyée.' if action == '2'
+                                   else 'Most Wanted J2 · demande de jonction au serveur LAN envoyée.')
+                        print(tr(message), flush=True)
+        except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            # Keep the LAN menus available to the player when no unique target can be found.
+            return
 
 
 class Confirmation:

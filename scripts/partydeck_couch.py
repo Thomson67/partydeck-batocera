@@ -294,7 +294,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{nfsu2.PROFILE}.undercoop_mute_j2', tr('Undercoop · Couper tout le son de J2'), [True, False]),
                 *rows]
     if adapter == 'nfsmw-lan' and tab == 1:
-        return [('nfsmw.throttle',tr('Fréquence du serveur LAN'),[1,6,10,30,60])]
+        return [('nfsmw.auto_lan', tr('Héberger sur J1 et rejoindre sur J2 automatiquement'), [False, True]),
+                ('nfsmw.throttle', tr('Fréquence du serveur LAN'), [1,6,10,30,60])]
     if adapter == 'nfsmw-lan' and tab == 2:
         return [('nfsmw.together_skip_prologue', tr('Passer le prologue (Extra Options)'), ['keep', 'on', 'off']),
                 ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off'])]

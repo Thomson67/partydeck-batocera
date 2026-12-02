@@ -7,7 +7,7 @@ import json
 import sys,tempfile,subprocess
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_nfsmw as mw
@@ -15,6 +15,7 @@ from partydeck_profiles import defaults, save_profile, read_profile, profile_pat
 from partydeck_catalog import recipe_for
 from partydeck_couch import App,fields
 from partydeck_i18n import set_language
+from partydeck_controls import MostWantedLAN, MostWantedLanMenu, MW_NAME_ENTRY, MW_SERVER_SELECT, most_wanted_screen
 
 assert mw.matches(Path('Need for Speed Most Wanted 2005.wsquashfs'))
 assert not mw.matches(Path('Need for Speed Most Wanted 2012.wsquashfs'))
@@ -31,13 +32,45 @@ for value in ('lan', 'together', 'lan-together'):
     migrated = mw.validate(dict(mode=value, private_lan=False, host='auto', start_delay=30, throttle=10,
                                 together_asi_loader='recommended', together_perf='on'))
     assert migrated == mw.defaults() | {'throttle': 10}
-for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes')):
+for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1)):
     try:
         mw.validate(invalid)
     except ValueError:
         pass
     else:
         raise AssertionError(invalid)
+
+# Follow the observed PC LAN screens and only send input to the active stage.
+host, guest = MostWantedLanMenu(True), MostWantedLanMenu(False)
+assert host.action('Dialog.fng', False, False, 0) is None
+assert host.action(MW_SERVER_SELECT, False, False, 1) == '2'
+assert host.action(MW_SERVER_SELECT, False, False, 2) is None
+assert host.action(MW_NAME_ENTRY, False, False, 3) is None
+assert host.action(MW_NAME_ENTRY, True, False, 4) == 'name'
+assert host.action(MW_NAME_ENTRY, True, False, 5) is None
+host.action('MainMenu.fng', False, False, 6)
+assert host.action(MW_SERVER_SELECT, False, False, 7) == '2'
+assert guest.action(MW_SERVER_SELECT, False, False, 1) is None
+assert guest.action(MW_SERVER_SELECT, False, True, 2) is None
+assert guest.action(MW_SERVER_SELECT, False, True, 3) == 'Return'
+assert guest.action(MW_SERVER_SELECT, False, True, 4) is None
+assert guest.action(MW_SERVER_SELECT, False, False, 5) is None
+assert guest.action(MW_NAME_ENTRY, True, True, 6) == 'name'
+assert guest.action('UI_OLISPConnect.fng', False, True, 7) is None
+assert guest.action('OL_MAIN.fng', False, True, 8) is None
+
+memory = {0x40003c: 0x80, 0x4000a8: 0x3c4040, 0x925e90: 3,
+          0x91cadc: 0x1000000, 0x1000000: 0x1001000, 0x10010e4: 0x1002000,
+          0x1002008: 0x1003000, 0x1003020: 1, 0x100300c: 0x1004000, 0x91d8c4: 0x1005000}
+
+def read_screen(address, size):
+    if address == 0x1004000:
+        return MW_NAME_ENTRY.encode('ascii') + b'\0'
+    return memory.get(address, 0).to_bytes(4, 'little')[:size]
+
+assert most_wanted_screen(read_screen) == (MW_NAME_ENTRY, True)
+memory[0x925e90] = 6
+assert most_wanted_screen(read_screen) == (None, False)
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
@@ -67,6 +100,35 @@ with tempfile.TemporaryDirectory() as temp:
             app.draw()
     app.pg.quit()
     assert '1' not in fields(0, 'nfsmw-lan')[0][2]
+
+    players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3')]
+    network = Mock(holders=[Mock(pid=number) for number in (11, 12, 13)],
+                   address=lambda index: f'192.168.247.{index + 11}')
+    automation = MostWantedLAN(players, network)
+    header = ' sl local_address rem_address st\n'
+    for state in players:
+        state.parent.mkdir()
+    automation.listeners = [(state.with_suffix('.tcp'), address)
+                            for (_, address), state in zip(automation.listeners, players)]
+    for table, _ in automation.listeners:
+        table.write_text(header)
+    assert not automation.host_ready()
+    automation.listeners[0][0].write_text(header + '0: 00000000:26AC 00000000:0000 0A\n')
+    assert automation.host_ready()
+    automation.listeners[2][0].write_text(header + '0: 0DF7A8C0:26AC 00000000:0000 0A\n')
+    assert not automation.host_ready()
+    with patch.object(automation, 'host_ready', return_value=True), \
+         patch('partydeck_controls.mw_screen', return_value=(MW_SERVER_SELECT, False)), \
+         patch('partydeck_controls.game_window', return_value='222') as window, \
+         patch('partydeck_controls.subprocess.run') as keys, patch.dict(os.environ, DISPLAY=':0'):
+        players[1].with_suffix('.display').write_text('{"DISPLAY":":2"}')
+        automation.perform(players[1], root / 'proc', MW_SERVER_SELECT, False, 'Return')
+        assert window.call_args.args[1]['DISPLAY'] == ':2'
+        assert keys.call_args.args[0] == ['xdotool', 'key', '--window', '222', '--delay', '80', 'Return']
+        assert keys.call_args.kwargs['env']['DISPLAY'] == ':2'
+        keys.reset_mock()
+        automation.perform(players[1], root / 'proc', MW_NAME_ENTRY, True, '2')
+        keys.assert_not_called()
 
     def package(asset, files):
         buffer = io.BytesIO()
