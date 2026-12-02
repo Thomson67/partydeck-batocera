@@ -4,7 +4,15 @@ Les anciennes bottles complètes étaient stockées dans
 `/userdata/saves/windows-party/<jeu>/jN/prefixes`. La version test déplace les
 bottles et les modifications du contenu vers :
 
-`/userdata/system/wine-bottles/windows-party/players/<identifiant-jeu>/jN/`
+`/userdata/system/wine-bottles/windows-party/players/<nom-du-jeu>/jN/`
+
+Le dossier physique reprend le nom du fichier de jeu ou du dossier `.wine`.
+Si le nom est déjà occupé, PartyDeck ajoute l’identifiant en suffixe. La mise à
+jour renomme les anciennes bottles dont le jeu peut être identifié et met à
+jour les liens liés à leurs préfixes. Les nouveaux dossiers sont nommés au
+premier lancement. `seeds/` utilise aussi le nom du jeu avec l’identifiant de
+la génération de la base Windows, qui peut varier après une mise à jour de
+l’archive.
 
 Les sauvegardes externalisées par Batocera restent sous
 `/userdata/saves/windows-party/<jeu>/jN/windows/`.
@@ -78,6 +86,9 @@ This test moves technical prefixes/content uppers out of the saves tree into
 `saves/windows-party`; registry, users, settings and non-externalized saves stay
 private in each player's technical bottle. Only identical Windows system files
 are shared through immutable lower layers with per-player copy-on-write views.
+The physical directories in `players/` use the game file or folder name.
+PartyDeck adds an ID when the name is already in use. Windows bases in `seeds/`
+use the game name and a generation ID.
 UMU materialized prefixes retain the Windows view link. Installed runners are
 unchanged; their temporary private isolation helper accepts only that player's
 Windows view, with a verified and updated private integrity manifest.

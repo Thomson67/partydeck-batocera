@@ -987,6 +987,8 @@ EN.update({
     'Identité de bottle Windows Party invalide.': 'Invalid Windows Party bottle identity.',
     'Migration de bottle incohérente : {p0}': 'Inconsistent bottle migration: {p0}',
     'Optimisation des bottles différée : {p0}': 'Bottle optimization deferred: {p0}',
+    'Renommage de bottle différé : {p0}': 'Bottle rename deferred: {p0}',
+    'Plusieurs dossiers de bottle ont le même identifiant : {p0}': 'Multiple bottle directories have the same ID: {p0}',
     'Sauvegardes {p0} · Bottles {p1} · Runtime {p2}': 'Saves {p0} · Bottles {p1} · Runtime {p2}',
     'Sauvegardes {p0} · Bottles {p1} · Travail {p2} · Caches/logs {p3}': 'Saves {p0} · Bottles {p1} · Runtime {p2} · Caches/logs {p3}',
     'Vue Windows incohérente : {p0}': 'Inconsistent Windows view: {p0}',

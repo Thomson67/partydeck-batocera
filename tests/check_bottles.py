@@ -10,7 +10,113 @@ import tempfile
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_bottles as b
-from partydeck_storage import snapshot,identity
+from partydeck_storage import clean_game, snapshot, identity
+
+
+def check_named_bottles(root):
+    base, saves = root/'app', root/'saves'
+    with (patch.object(b, 'ROOT', root/'bottles'),
+          patch('partydeck_storage.mounted_paths', return_value=set()),
+          patch('partydeck_storage.umu_mounts', return_value=set())):
+        players = b.ROOT/'players'
+        original = root/'roms'/'Jeu déjà installé.wsquashfs'
+        digest, saved = identity(original)
+        area = players/digest
+        prefix = area/'j1/prefixes/runner/game.wine'
+        (prefix/'drive_c').mkdir(parents=True)
+        registry = prefix/'user.reg'
+        registry.write_text('private data')
+        info = registry.stat()
+        view = area/'j1/windows/slot/view'
+        view.mkdir(parents=True)
+        (prefix/'drive_c/windows').symlink_to(view)
+        save_player = saves/saved/'j1'
+        save_player.mkdir(parents=True)
+        (save_player/'prefixes').symlink_to(area/'j1/prefixes')
+        materialized = base/'runtime'/digest/'j1/umu-private/materialized-prefixes/pfx'
+        materialized.mkdir(parents=True)
+        (materialized/'windows').symlink_to(view)
+        profile = base/'profiles'/f'{digest}.json'
+        profile.parent.mkdir(parents=True)
+        # A profile can still identify a bottle when the source has moved.
+        profile.write_text(json.dumps({'rom': str(original)}))
+
+        orphan = root/'roms'/'Ancien jeu.wine'
+        orphan_id, save_name = identity(orphan)
+        (players/orphan_id/'j1').mkdir(parents=True)
+        (saves/save_name).mkdir(parents=True)
+        (players/'ffffffffffffffff').symlink_to(area, target_is_directory=True)
+
+        generation = [str(original), 1, 2, 3, 4, 5]
+        key = b._seed_key(generation)
+        seed = b.ROOT/'seeds'/key
+        (seed/'windows').mkdir(parents=True)
+        (seed/'windows/kernel.dll').write_text('Windows base')
+        (seed/'complete.json').write_text(json.dumps(generation))
+
+        with patch('partydeck_storage.mounted_paths', return_value={prefix}):
+            b.name_existing_bottles(base, saves)
+        assert area.is_dir()
+        assert b._seed_path(seed/'windows').parent.name == f'{original.name} [{key[:16]}]'
+        assert (b._seed_path(seed/'windows')/'kernel.dll').read_text() == 'Windows base'
+        assert not seed.exists()
+
+        # A restart repairs both kinds of links after a rename interrupted
+        # before the new paths were installed.
+        with patch.object(b, '_finish_game_move', side_effect=OSError('simulated interruption')):
+            b.name_existing_bottles(base, saves)
+        existing = players/original.name
+        assert existing.is_dir() and not existing.is_symlink() and not area.exists()
+        assert os.readlink(save_player/'prefixes') == str(area/'j1/prefixes')
+        b.name_existing_bottles(base, saves)
+        assert b.game_directory(digest) == existing
+        assert b.game_directory(orphan_id) == players/orphan.stem
+        assert (save_player/'prefixes').resolve() == existing/'j1/prefixes'
+        new_view = existing/view.relative_to(area)
+        assert (materialized/'windows').resolve() == new_view
+        assert (existing/prefix.relative_to(area)/'drive_c/windows').resolve() == new_view
+        assert (existing/registry.relative_to(area)).stat().st_ino == info.st_ino
+        assert (existing/registry.relative_to(area)).read_text() == 'private data'
+        assert json.loads((existing/b.GAME_RECEIPT).read_text()) == {'id': digest, 'rom': str(original)}
+        (new_view.parent/'state.json').write_text(json.dumps({'seed': str(seed/'windows')}))
+        with patch.object(b.subprocess, 'run') as mount:
+            assert b.mount_windows(base/'runtime'/digest/'j1') == [new_view]
+        assert any(str(b._seed_path(seed/'windows')) in arg for call in mount.call_args_list
+                   for arg in call.args[0])
+        row = next(row for row in snapshot(base, saves)['games'] if row['rom'] == str(original))
+        assert row['bottles'] > 0
+
+        fresh = root/'roms'/'Bottles'/'Nouveau jeu.wine'
+        fresh_id, fresh_save = identity(fresh)
+        fresh_bottle = b.prepare_game_directory(base, saves, fresh)
+        assert fresh_bottle == players/fresh.name and fresh_bottle.is_dir()
+        assert not fresh_bottle.is_symlink() and not (players/fresh_id).exists()
+        assert json.loads((fresh_bottle/b.GAME_RECEIPT).read_text())['rom'] == str(fresh)
+
+        duplicate = root/'autres jeux'/fresh.name
+        duplicate_id, _ = identity(duplicate)
+        duplicate_bottle = b.prepare_game_directory(base, saves, duplicate)
+        assert duplicate_bottle == players/f'{fresh.name} [{duplicate_id}]'
+        assert not duplicate_bottle.is_symlink() and b.game_directory(duplicate_id) == duplicate_bottle
+
+        with patch('partydeck_storage.SAVES', saves):
+            (saves/fresh_save/'j1'/'windows').mkdir(parents=True)
+            assert clean_game(base, fresh)
+        assert not fresh_bottle.exists()
+        assert (saves/fresh_save/'j1'/'windows').is_dir()
+        assert duplicate_bottle.is_dir() and existing.is_dir()
+
+        shutil.rmtree(existing)
+        recreated = b.prepare_game_directory(base, saves, original)
+        assert recreated == existing
+        runtime = base/'runtime'/digest/'j1'
+        b.migrate(runtime, save_player)
+        assert not (save_player/'prefixes').is_symlink()
+        assert (recreated/'j1/prefixes').is_dir()
+
+
+with tempfile.TemporaryDirectory() as folder:
+    check_named_bottles(Path(folder))
 
 
 def fixture(root, count=2):

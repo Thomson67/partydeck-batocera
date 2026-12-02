@@ -356,22 +356,22 @@ def clean_umu_work(game, *, discard_recovery=False):
 
 def clean_game(base, rom, *, include_saves=False):
     """Remove this game's PartyDeck bottles and optionally its external saves."""
-    from partydeck_bottles import ROOT as bottles_root
+    from partydeck_bottles import game_directory
 
     base, rom = Path(base).absolute(), Path(rom)
     if not rom.is_absolute() or rom.suffix.lower() not in ('.wine', '.pc', '.wsquashfs'):
         raise ValueError(tr('Chemin de jeu Windows Party invalide.'))
     digest, name = identity(rom)
-    bottles = bottles_root / 'players' / digest
     saves = SAVES / name
     runtime = base / 'runtime' / digest
 
     with maintenance_lock(base):
         ensure_idle(base)
+        bottles = game_directory(digest)
         mounts = mounted_paths()
         targets = []
 
-        def check(path, game_root, compatibility_target=None):
+        def check(path, game_root, compatibility_targets=()):
             if path.parent.resolve() != path.parent:
                 raise RuntimeError(tr('Dossier technique redirigé : {p0}', p0=path.parent))
             if any(mount == path or path in mount.parents
@@ -384,8 +384,8 @@ def clean_game(base, rom, *, include_saves=False):
                 return
             if stat.S_ISDIR(mode):
                 targets.append((path, False))
-            elif compatibility_target is not None and stat.S_ISLNK(mode) and Path(
-                    os.path.normpath(path.parent / os.readlink(path))) == compatibility_target:
+            elif compatibility_targets and stat.S_ISLNK(mode) and Path(
+                    os.path.normpath(path.parent / os.readlink(path))) in compatibility_targets:
                 targets.append((path, True))
             else:
                 raise RuntimeError(tr('Dossier technique redirigé : {p0}', p0=path))
@@ -398,7 +398,8 @@ def clean_game(base, rom, *, include_saves=False):
                 # Older installations put these directories under saves. Remove
                 # migration links before their targets so relaunch can rebuild.
                 for folder in ('prefixes', 'content'):
-                    check(saves / player / folder, saves, bottles / player / folder)
+                    check(saves / player / folder, saves, (bottles / player / folder,
+                          bottles.with_name(digest) / player / folder))
             for folder in ('bottles', 'umu', 'umu-private'):
                 check(runtime / player / folder, runtime)
         check(bottles, bottles)
@@ -413,7 +414,7 @@ def clean_game(base, rom, *, include_saves=False):
 
 def reset_l4d2_config(base, rom):
     """Move private L4D2 config files aside so the game can load defaults."""
-    from partydeck_bottles import ROOT as bottles_root
+    from partydeck_bottles import game_directory
     from partydeck_l4d2 import matches
 
     base, rom = Path(base).absolute(), Path(rom)
@@ -422,11 +423,12 @@ def reset_l4d2_config(base, rom):
     digest, name = identity(rom)
     with maintenance_lock(base):
         ensure_idle(base)
+        bottles = game_directory(digest)
         mounts = mounted_paths()
         count = 0
         for index in range(1, 5):
             player = f'j{index}'
-            private = bottles_root/'players'/digest/player
+            private = bottles/player
             legacy = SAVES/name/player
             umu = base/'runtime'/digest/player/'umu-private'
             roots = (private/'prefixes', private/'content/upper', legacy/'prefixes',
@@ -513,7 +515,7 @@ def snapshot(base, saves=None):
                 total += occupied(info)
         return total
 
-    from partydeck_bottles import ROOT as bottles_root
+    from partydeck_bottles import ROOT as bottles_root, game_directory
     categories = dict(cache=0, logs=0, persistent=0, runtime=0, installation=0, bottles=0)
     # Count shared objects before player manifests: one physical allocation,
     # attributed to the global bottle total rather than to the first game.
@@ -534,13 +536,13 @@ def snapshot(base, saves=None):
                 logs += sum(size(player / item) for item in ('logs', 'umu-logs', 'proton-logs'))
             persistent = size(saves / name)
             runtime = size(base / 'runtime' / digest)
-            bottles = size(bottles_root/'players'/digest)
+            bottles = size(game_directory(digest))
             row = dict(name=rom.stem, rom=str(rom), cache=cache, logs=logs, persistent=persistent, runtime=runtime, bottles=bottles)
             row['total'] = cache + logs + persistent + runtime + bottles
             games.append(row)
             for key in ('cache', 'logs', 'persistent', 'runtime', 'bottles'):
                 categories[key] += row[key]
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError):
             continue
     for kind, root in disposable_roots(base):
         categories[kind] += size(root)

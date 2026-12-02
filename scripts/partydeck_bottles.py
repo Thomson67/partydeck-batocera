@@ -5,6 +5,7 @@ users, game directories, whiteouts and unknown entries stay player-private.
 Run migration/compaction on the host under the session/storage locks, never
 against live mounts. OverlayFS supplies copy-on-write, even on ext4/mergerfs.
 """
+from collections import Counter, defaultdict
 import filecmp
 from functools import lru_cache
 from glob import escape as glob_escape
@@ -16,6 +17,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import uuid
 
@@ -34,13 +36,15 @@ def atomic_json(path, data):
 
 
 ROOT = Path('/userdata/system/wine-bottles/windows-party')
+GAME_ID = re.compile(r'[0-9a-f]{16}')
+GAME_RECEIPT = 'partydeck-game.json'
 
 
 def location(player, root=None):
     player = Path(player)
-    if player.name not in ('j1', 'j2', 'j3', 'j4') or not re.fullmatch('[0-9a-f]{16}', player.parent.name):
+    if player.name not in ('j1', 'j2', 'j3', 'j4') or not GAME_ID.fullmatch(player.parent.name):
         raise ValueError(tr('Identité de bottle Windows Party invalide.'))
-    return (ROOT if root is None else Path(root)) / 'players' / player.parent.name / player.name
+    return game_directory(player.parent.name, root) / player.name
 
 
 def regular_directory(path):
@@ -49,6 +53,212 @@ def regular_directory(path):
         raise RuntimeError(tr('Dossier technique redirigé : {p0}', p0=path))
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _bottle_rom(path, digest):
+    from partydeck_storage import identity
+
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        rom = Path(json.loads(path.read_text(encoding='utf-8'))['rom'])
+        if rom.is_absolute() and identity(rom)[0] == digest:
+            return rom
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
+def _game_receipt(folder):
+    marker = folder / GAME_RECEIPT
+    try:
+        if not folder.is_symlink() and not marker.is_symlink() and marker.is_file():
+            data = json.loads(marker.read_text(encoding='utf-8'))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def game_directory(digest, root=None):
+    if not GAME_ID.fullmatch(digest):
+        raise ValueError(tr('Identité de bottle Windows Party invalide.'))
+    players = (ROOT if root is None else Path(root)) / 'players'
+    legacy = players / digest
+    if players.resolve() != players.absolute():
+        raise RuntimeError(tr('Dossier technique redirigé : {p0}', p0=players))
+    if legacy.exists() or legacy.is_symlink() or not players.is_dir():
+        return legacy
+    matches = [folder for folder in players.iterdir()
+               if not folder.name.startswith('.') and not folder.is_symlink()
+               and folder.is_dir() and _game_receipt(folder).get('id') == digest]
+    if len(matches) > 1:
+        raise RuntimeError(tr('Plusieurs dossiers de bottle ont le même identifiant : {p0}', p0=digest))
+    return matches[0] if matches else legacy
+
+
+def _visible_name(name):
+    # Keep names accessible from SMB and valid in OverlayFS mount options.
+    name = re.sub(r'[\x00-\x1f\x7f,<>:"/\\|?*]', '_', name).strip(' .')
+    return name.encode('utf-8', errors='replace')[:180].decode('utf-8', errors='ignore')
+
+
+def _named_game(players, name, digest):
+    name = _visible_name(name) or 'Game'
+    occupied = {folder.name.casefold() for folder in players.iterdir()}
+    if name.casefold() not in occupied and not GAME_ID.fullmatch(name):
+        return players / name
+    fallback = players / f'{name} [{digest}]'
+    if fallback.name.casefold() in occupied:
+        raise FileExistsError(fallback)
+    return fallback
+
+
+def _check_unmounted(roots, mounts):
+    # A mount source from a foreign namespace can be relative to /userdata.
+    for root in roots:
+        paths = (root, Path('/') / root.relative_to('/userdata')) if root.is_relative_to('/userdata') else (root,)
+        if any(mount.is_relative_to(path) for path in paths for mount in mounts):
+            raise RuntimeError(tr('Bottle encore montée : {p0}', p0=root))
+
+
+def _retarget_link(link, old, target):
+    if not link.is_symlink():
+        return
+    raw = os.readlink(link)
+    original = Path(os.path.normpath(link.parent / raw))
+    if not original.is_relative_to(old):
+        return
+    destination = target / original.relative_to(old)
+    updated = destination if Path(raw).is_absolute() else os.path.relpath(destination, link.parent)
+    temporary = link.with_name('.partydeck-repath-' + uuid.uuid4().hex)
+    try:
+        temporary.symlink_to(updated)
+        if link.is_symlink() and os.readlink(link) == raw:
+            temporary.replace(link)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _finish_game_move(base, saves, folder, data, mounts):
+    digest, save_name = data['id'], data['move_save']
+    if (not isinstance(save_name, str) or Path(save_name).name != save_name
+            or not save_name.endswith(f' [{digest[:10]}]')):
+        raise ValueError(tr('Identité de bottle Windows Party invalide.'))
+    saved = saves / save_name
+    old = folder.parent / digest
+    runtime = base / 'runtime' / digest
+    _check_unmounted((folder, old, saved, runtime), mounts)
+
+    def propagate(error):
+        raise error
+
+    # Old Windows views can be linked from both the private bottle and a
+    # retained UMU prefix. Neither tree is traversed through symlinks.
+    for root in (folder, *(runtime/f'j{i}'/'umu-private' for i in range(1, 5))):
+        if not root.is_dir() or root.resolve() != root.absolute():
+            continue
+        for directory, dirs, files in os.walk(root, onerror=propagate):
+            for name in (*dirs, *files):
+                _retarget_link(Path(directory)/name, old, folder)
+    for i in range(1, 5):
+        player = saved / f'j{i}'
+        if player.resolve() == player.absolute():
+            for name in ('prefixes', 'content'):
+                _retarget_link(player/name, old, folder)
+    atomic_json(folder/GAME_RECEIPT, {key: value for key, value in data.items() if key != 'move_save'})
+
+
+def _move_game(base, saves, old, name, save_name, rom, mounts):
+    if not old.is_dir() or old.resolve() != old:
+        raise RuntimeError(tr('Dossier technique redirigé : {p0}', p0=old))
+    _check_unmounted((old, saves/save_name, base/'runtime'/old.name), mounts)
+    target = _named_game(old.parent, name, old.name)
+    data = {'id': old.name, 'rom': str(rom) if rom else None, 'move_save': save_name}
+    atomic_json(old/GAME_RECEIPT, data)
+    old.rename(target)
+    _finish_game_move(base, saves, target, data, mounts)
+    return target
+
+
+def prepare_game_directory(base, saves, rom):
+    from partydeck_storage import ensure_idle, identity, mounted_paths, umu_mounts
+
+    digest, save_name = identity(rom)
+    path = game_directory(digest)
+    data = _game_receipt(path)
+    if path.name != digest and 'move_save' not in data:
+        return path
+    if path.exists() or path.is_symlink():
+        ensure_idle(base)
+        mounts = mounted_paths() | umu_mounts()
+        if path.name == digest:
+            return _move_game(base, saves, path, rom.name, save_name, rom, mounts)
+        _finish_game_move(base, saves, path, data, mounts)
+        return path
+    players = regular_directory(path.parent)
+    target = _named_game(players, rom.name, digest)
+    with tempfile.TemporaryDirectory(prefix='.bottle-', dir=players) as stage:
+        staging = regular_directory(Path(stage)/'game')
+        atomic_json(staging/GAME_RECEIPT, {'id': digest, 'rom': str(rom)})
+        staging.rename(target)
+    return target
+
+
+def name_existing_bottles(base, saves):
+    from partydeck_storage import ensure_idle, identity, mounted_paths, umu_mounts
+
+    base, saves = Path(base).absolute(), Path(saves)
+    ensure_idle(base)
+    mounts = mounted_paths() | umu_mounts()
+    players = ROOT / 'players'
+    if players.is_dir() and players.resolve() == players:
+        games = [game for game in players.iterdir()
+                 if not game.name.startswith('.') and not game.is_symlink() and game.is_dir()]
+        ids = [game.name if GAME_ID.fullmatch(game.name) else _game_receipt(game).get('id') for game in games]
+        short_ids = Counter(digest[:10] for digest in ids if isinstance(digest, str) and GAME_ID.fullmatch(digest))
+        legacy_saves = defaultdict(list)
+        if saves.is_dir() and saves.resolve() == saves:
+            for folder in saves.iterdir():
+                match = re.fullmatch(r'(.+) \[([0-9a-f]{10})\]', folder.name)
+                if match and not folder.is_symlink() and folder.is_dir():
+                    legacy_saves[match[2]].append((match[1], folder.name))
+        for game in sorted(games):
+            try:
+                if GAME_ID.fullmatch(game.name):
+                    rom = _bottle_rom(base/'profiles'/f'{game.name}.json', game.name)
+                    rom = rom or _bottle_rom(game/GAME_RECEIPT, game.name)
+                    if rom is not None:
+                        name, save_name = rom.name, identity(rom)[1]
+                    else:
+                        found = legacy_saves[game.name[:10]]
+                        if short_ids[game.name[:10]] != 1 or len(found) != 1:
+                            continue
+                        name, save_name = found[0]
+                    _move_game(base, saves, game, name, save_name, rom, mounts)
+                else:
+                    data = _game_receipt(game)
+                    if 'move_save' in data and GAME_ID.fullmatch(str(data.get('id', ''))):
+                        _finish_game_move(base, saves, game, data, mounts)
+            except (OSError, RuntimeError, ValueError) as error:
+                print(tr('Renommage de bottle différé : {p0}', p0=error), file=sys.stderr, flush=True)
+    seeds = ROOT / 'seeds'
+    if seeds.is_dir() and seeds.resolve() == seeds:
+        for seed in sorted(seeds.iterdir()):
+            if not SEED_ID.fullmatch(seed.name) or seed.is_symlink() or not seed.is_dir():
+                continue
+            data = _seed_identity(seed)
+            if data is None or _seed_key(data) != seed.name or not (seed/'windows').is_dir():
+                continue
+            try:
+                _check_unmounted((seed,), mounts)
+                target = _named_seed(Path(data[0]).name, seed.name)
+                if target.exists() or target.is_symlink():
+                    raise FileExistsError(target)
+                seed.rename(target)
+            except (OSError, RuntimeError, ValueError) as error:
+                print(tr('Renommage de bottle différé : {p0}', p0=error), file=sys.stderr, flush=True)
 
 
 def migrate(player, saves):
@@ -72,9 +282,13 @@ def migrate(player, saves):
                 source.symlink_to(target, target_is_directory=True)
                 marker.unlink()
         if source.is_symlink():
-            if source.resolve() != target.resolve():
+            destination = Path(os.path.normpath(source.parent / os.readlink(source)))
+            if destination != target:
                 raise RuntimeError(tr('Ancien dossier de bottle redirigé : {p0}', p0=source))
-            if not target.is_dir():
+            if not target.exists() and not target.is_symlink():
+                # The user removed the physical bottle while the game was closed.
+                source.unlink()
+            elif not target.is_dir() or target.is_symlink():
                 raise RuntimeError(tr('Bottle migrée absente : {p0}', p0=target))
             marker.unlink(missing_ok=True)
         elif source.exists():
@@ -249,6 +463,52 @@ def _safe_path(path):
         raise RuntimeError(tr('Chemin incompatible avec la bottle privée.'))
 
 
+SEED_ID = re.compile(r'[0-9a-f]{64}')
+
+
+def _seed_key(identity):
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+
+def _seed_identity(seed):
+    marker = seed / 'complete.json'
+    try:
+        if not marker.is_symlink() and marker.is_file():
+            data = json.loads(marker.read_text(encoding='utf-8'))
+            if (isinstance(data, list) and len(data) == 6 and isinstance(data[0], str)
+                    and Path(data[0]).is_absolute() and all(type(value) is int for value in data[1:])):
+                return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _named_seed(name, key):
+    return ROOT/'seeds'/f'{_visible_name(name) or "Windows"} [{key[:16]}]'
+
+
+def _find_seed(key):
+    seeds = ROOT / 'seeds'
+    if seeds.resolve() != seeds:
+        raise RuntimeError(tr('Dossier technique redirigé : {p0}', p0=seeds))
+    legacy = seeds / key
+    if legacy.exists() or legacy.is_symlink():
+        return legacy
+    suffix = glob_escape(f' [{key[:16]}]')
+    for seed in seeds.glob(f'*{suffix}'):
+        if not seed.is_symlink() and seed.is_dir() and (data := _seed_identity(seed)) and _seed_key(data) == key:
+            return seed
+    return None
+
+
+def _seed_path(path):
+    if path.parent.parent == ROOT/'seeds' and path.name == 'windows' and SEED_ID.fullmatch(path.parent.name):
+        renamed = _find_seed(path.parent.name)
+        if renamed is not None:
+            return renamed / 'windows'
+    return path
+
+
 def seed_windows(original, target):
     """One immutable Windows seed per source generation, never a player's data."""
     info = target.stat()
@@ -261,12 +521,15 @@ def seed_windows(original, target):
         return windows if windows.is_dir() and not windows.is_symlink() else None
     if original.suffix.lower() != '.wsquashfs':
         return None
-    key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
-    seed = ROOT/'seeds'/key
-    if (seed/'complete.json').is_file():
-        if json.loads((seed/'complete.json').read_text()) != identity:
+    key = _seed_key(identity)
+    seed = _find_seed(key)
+    if seed is not None:
+        if seed.is_symlink() or _seed_identity(seed) != identity:
             raise RuntimeError(tr('Base Windows incohérente : {p0}', p0=seed))
         return seed/'windows'
+    seed = _named_seed(original.name, key)
+    if seed.exists() or seed.is_symlink():
+        raise FileExistsError(seed)
     regular_directory(seed.parent)
     staging = Path(tempfile.mkdtemp(prefix='.seed-', dir=seed.parent))
     try:
@@ -391,7 +654,7 @@ def mount_windows(player):
     for state in sorted((area/'windows').glob('*/state.json')):
         slot = state.parent
         data = json.loads(state.read_text())
-        seed = Path(data['seed'])
+        seed = _seed_path(Path(data['seed']))
         if not seed.is_dir():
             raise RuntimeError(tr('Base Windows absente : {p0}', p0=seed))
         lower, upper, work, view = (slot/name for name in ('lower', 'upper', 'work', 'view'))
@@ -708,8 +971,13 @@ def adapt_prefix_isolation(runners, windows):
             atomic_write(manifest,manifest_text,stat.S_IMODE(manifest.stat().st_mode))
 
 if __name__=='__main__':
-    import sys
     if sys.argv[1:]==['_probe']:
         probe_filesystem()
+    elif len(sys.argv) == 3 and sys.argv[1] == '_name-bottles':
+        from partydeck_storage import SAVES
+        try:
+            name_existing_bottles(sys.argv[2], SAVES)
+        except (OSError, RuntimeError, ValueError) as error:
+            print(tr('Renommage de bottle différé : {p0}', p0=error), file=sys.stderr, flush=True)
     else:
-        raise SystemExit('Private helper: _probe')
+        raise SystemExit('Private helper: _probe or _name-bottles BASE')

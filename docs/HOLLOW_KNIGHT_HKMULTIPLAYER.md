@@ -27,7 +27,7 @@ monde nommé. Si les quatre emplacements sont occupés, aucun monde n'est suppri
 Avec les bottles mutualisées, les sauvegardes externalisées restent sous
 `/userdata/saves/windows-party/<jeu>/jN/windows/`. Les données LocalLow encore
 internes au préfixe restent privées sous
-`/userdata/system/wine-bottles/windows-party/players/<identifiant-jeu>/jN/`.
+`/userdata/system/wine-bottles/windows-party/players/<nom-du-jeu>/jN/`.
 L’identité multijoueur écrite dans la vue Windows est propre à chaque joueur
 et conservée après remontage ; les vues des autres joueurs restent interdites.
 Le host conserve le monde et les personnages des invités sous HKMultiplayer/Mundos
@@ -67,7 +67,7 @@ or Windows Party is created if none exists. Named-world selection is available.
 Full slots never cause deletion. Solo worlds are not imported automatically;
 vanilla saves are not converted. Externalized saves stay under `saves/windows-party/<game>/jN/windows/`. Internal
 LocalLow data stays in each technical bottle under
-`system/wine-bottles/windows-party/players/<game-id>/jN/`. The native adapter
+`system/wine-bottles/windows-party/players/<game-name>/jN/`. The native adapter
 authorizes only that player’s mounted Windows view, preserving independent
 identities across restarts. The host owns the shared world and
 guest characters. Preserve persistent prefixes. Opening cutscenes remain normal.

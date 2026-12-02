@@ -527,6 +527,7 @@ if [[ ${1:-verifier} == installer ]]; then
     python3 "$base/partydeck_uninstall.py" restore 9>&-
     python3 "$coop_helper" install-system 9>&-
     python3 "$profiles_helper" installer "$base" 9>&-
+    python3 "$base/partydeck_bottles.py" _name-bottles "$base" 9>&-
     python3 "$base/partydeck_theme.py" "$base" 9>&-
     update_staging=$(mktemp -d "$base/.update-XXXXXX")
     trap 'rm -rf -- "$update_staging"' EXIT

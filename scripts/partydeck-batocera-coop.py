@@ -1560,7 +1560,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         raise RuntimeError("Bubblewrap ne peut pas initialiser l’espace de noms Wine.")
     print("Vérification Bubblewrap Wine OK.", flush=True)
     if party:
-        from partydeck_bottles import ROOT as bottles_root,regular_directory
+        from partydeck_bottles import ROOT as bottles_root, prepare_game_directory, regular_directory
         regular_directory(bottles_root)
         helper=Path(__file__).resolve().with_name('partydeck_bottles.py')
         bottle_probe=subprocess.run([*bubblewrap_command(app),*MOUNT_CAPS,
@@ -1568,6 +1568,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             "--unshare-pid","--proc","/proc","--",sys.executable,str(helper),"_probe"])
         if bottle_probe.returncode:
             raise RuntimeError(tr('Le disque des bottles ne permet pas la copie privée Windows. Aucune migration effectuée.'))
+        prepare_game_directory(base, PARTY_SAVES, original)
     game_id = hashlib.sha256(os.fsencode(original)).hexdigest()[:16]
     for index in range(1,len(players)+1):
         (base / ('runtime' if party else 'coop') / game_id / f'j{index}').mkdir(parents=True,exist_ok=True)
