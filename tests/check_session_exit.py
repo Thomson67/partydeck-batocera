@@ -120,6 +120,12 @@ with tempfile.TemporaryDirectory() as folder,contextlib.redirect_stdout(io.Strin
                 stream.write(swapchain_line * count)
         with patch.object(coop.time, 'sleep', side_effect=append_swapchains):
             assert coop.compositor_ready(Mock(poll=Mock(return_value=None)), report, log) is expected
+    startup = coop.GamescopeStartup(report, 0)
+    assert not startup.stuck(2)  # Previous attempts do not count.
+    for now, count, stuck in ((4, 40, False), (6, 2, False), (8, 40, False), (10, 40, True)):
+        with log.open('ab') as stream:
+            stream.write(swapchain_line * count)
+        assert startup.stuck(now) is stuck
     report.with_suffix('.display').unlink()
 
     # A native launch with no separate UMU/Wine supervisor must also wait for

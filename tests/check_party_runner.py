@@ -85,4 +85,48 @@ printf '%s\n' "$WINEDEBUG"
 '''
 traced = subprocess.run(['bash', '-c', p.trace_wine_windows(trace_source)], text=True, capture_output=True, check=True)
 assert traced.stdout.splitlines() == ['-all', '+timestamp,+pid,+win,+x11drv']
-print('Options ES : sélecteur Wine FR/EN, Auto/héritage, priorités dédiées et override Wine privé vérifiés.')
+from hashlib import sha256
+from partydeck_mono import instrument_boot
+
+legacy = '''wine_options() {
+    export XDG_CACHE_HOME="/userdata/system/cache"
+}
+createWineDirectory() {
+    export WINEDLLOVERRIDES="winegstreamer="
+    printf '%s\\n' "$WINEDLLOVERRIDES"
+}
+dxvk_install() {
+    export WINEDLLOVERRIDES="winemenubuilder.exe="
+    printf '%s\\n' "$WINEDLLOVERRIDES"
+}
+wine_options
+printf '%s\\n' "$WINEDLLOVERRIDES"
+createWineDirectory
+dxvk_install
+'''
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    cache, player_cache = root/'mono-cache', root/'cache'
+    runner = root/'wine-proton'/'lib/wine/x86_64-windows'
+    runner.mkdir(parents=True)
+    package_name = 'wine-mono-9.4.0-x86.msi'
+    package = cache/'wine'/package_name
+    payload = b'test installer'
+    (runner/'appwiz.cpl').write_bytes(package_name.encode('utf-16-le') + b'\0\0' + sha256(payload).hexdigest().encode())
+    updated = instrument_boot(legacy, cache).replace('/userdata/system/cache', str(player_cache))
+    assert updated != legacy
+    environment = dict(os.environ, DIR=temp, WINE_VERSION='wine-proton', WINEDLLOVERRIDES='dinput8=n,b')
+    missing = subprocess.run(['bash','-c',updated],env=environment,text=True,capture_output=True,check=True)
+    assert '(skip)' in missing.stderr
+    defaults = ['dinput8=n,b', 'winegstreamer=', 'winemenubuilder.exe=']
+    assert missing.stdout.splitlines() == [value+';appwiz.cpl=' for value in defaults]
+    package.parent.mkdir(parents=True)
+    package.write_bytes(payload)
+    cached = subprocess.run(['bash','-c',updated],env=environment,text=True,capture_output=True,check=True)
+    assert '(cache)' in cached.stderr and cached.stdout.splitlines() == defaults
+    assert (player_cache/'wine'/package_name).resolve() == package
+    umu = subprocess.run(['bash','-c',updated],env=environment | {'WINE_VERSION':'Proton-UMU'},
+                         text=True,capture_output=True,check=True)
+    assert not umu.stderr and umu.stdout.splitlines() == defaults
+
+print('Options ES : runner FR/EN, héritage, overrides privés et démarrage Mono de Batocera 43.1 vérifiés.')

@@ -349,6 +349,8 @@ EN = {
     '{p0} : écran Gamescope indisponible. Journal {p1}.': '{p0}: Gamescope display unavailable. Log at {p1}.',
     '{p0} : Gamescope recrée son affichage en boucle. Relance avant Wine.':
         '{p0}: Gamescope is repeatedly recreating its display. Restarting before Wine.',
+    '{p0} : Gamescope recrée son affichage après le démarrage de Wine. Relance de ce joueur.':
+        '{p0}: Gamescope is repeatedly recreating its display after Wine starts. Restarting this player.',
     '{p0} : affichage Gamescope toujours en boucle. Journal {p1}.':
         '{p0}: Gamescope is still stuck recreating its display. Log at {p1}.',
     'Story Co-op · noms et skins des joueurs': 'Story Co-op · player names and skins',

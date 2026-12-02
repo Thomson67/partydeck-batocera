@@ -958,7 +958,35 @@ def compositor_ready(process, state, log):
         time.sleep(2)
         if process.poll() is not None:
             raise RuntimeError(tr('{p0} : écran Gamescope indisponible. Journal {p1}.', p0=name, p1=log))
-        return stream.read(64 * 1024).count(b'Creating Gamescope nested swapchain') < 16
+        return not swapchain_loop(stream)
+
+
+def swapchain_loop(stream):
+    return stream.read(64 * 1024).count(b'Creating Gamescope nested swapchain') >= 16
+
+
+class GamescopeStartup:
+    INTERVAL = 2
+    TIMEOUT = 24
+
+    def __init__(self, state, now):
+        self.log = state.parent / 'logs' / 'gamescope.log'
+        self.offset = self.log.stat().st_size
+        self.next_check = now + self.INTERVAL
+        self.deadline = now + self.TIMEOUT
+        self.previous_loop = False
+
+    def stuck(self, now):
+        if now < self.next_check:
+            return False
+        self.next_check = now + self.INTERVAL
+        with self.log.open('rb') as stream:
+            stream.seek(self.offset)
+            looping = swapchain_loop(stream)
+            self.offset = stream.tell()
+        stuck = looping and self.previous_loop
+        self.previous_loop = looping
+        return stuck
 
 
 def start_compositor(command, environment, output, check_state):
@@ -1704,11 +1732,17 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes)
             virtual_watcher.start()
+        gamescope_startup = {}
+        gamescope_retried = set()
+        if adapter == 'nfsmw-lan' and not wayland and not trace_windows:
+            now = time.monotonic()
+            gamescope_startup = {index: GamescopeStartup(state, now) for index, state in enumerate(states)}
         pending = dict(enumerate(processes))
         seen_windows = {}
         next_attempt = dict.fromkeys(pending, 0)
+        focus_pending = True
         deadline = time.monotonic() + 120
-        while pending and time.monotonic() < deadline:
+        while (pending or gamescope_startup) and time.monotonic() < deadline:
             if bl2_host is not None:bl2_host.poll()
             if nfsu2_race_routing is not None:
                 nfsu2_race_routing.poll()
@@ -1719,6 +1753,31 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             result = session_result(processes,states,wayland)
             if result is not None:
                 return result
+            now = time.monotonic()
+            for index, startup in list(gamescope_startup.items()):
+                if now >= startup.deadline or processes[index].poll() is not None:
+                    del gamescope_startup[index]
+                    continue
+                if not startup.stuck(now):
+                    continue
+                state = states[index]
+                name = state.parent.name.upper()
+                if index in gamescope_retried:
+                    raise RuntimeError(tr('{p0} : affichage Gamescope toujours en boucle. Journal {p1}.',
+                                          p0=name, p1=startup.log))
+                print(tr('{p0} : Gamescope recrée son affichage après le démarrage de Wine. Relance de ce joueur.',
+                         p0=name), flush=True)
+                stop_players([processes[index]], states=[state])
+                clear_player_state(state)
+                processes[index] = pending[index] = launchers[index]()
+                gamescope_startup[index] = GamescopeStartup(state, time.monotonic())
+                gamescope_retried.add(index)
+                seen_windows.pop(index, None)
+                next_attempt[index] = 0
+                focus_pending = True
+                if virtual_watcher is not None:
+                    virtual_watcher.close()
+                    virtual_watcher.start()
             for index, process in list(pending.items()):
                 status = process.poll()
                 if status is not None:
@@ -1740,14 +1799,17 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                             del pending[index]
                 except (OSError, subprocess.SubprocessError):
                     pass  # The window can disappear during startup.
-            if pending:
+            if not pending and seen_windows and focus_pending:
+                focus_window(seen_windows[min(seen_windows)])
+                focus_pending = False
+            if pending or gamescope_startup:
                 time.sleep(0.5)
         for index in pending:
             if index in seen_windows:
                 print(f"Placement J{index + 1} non confirmé : {seen_windows[index]}", flush=True)
             else:
                 print(f"Fenêtre J{index + 1} non repérée : {window_classes[index]}", flush=True)
-        if seen_windows:
+        if seen_windows and focus_pending:
             focus_window(seen_windows[min(seen_windows)])
         # Preserve the failed window for inspection in a diagnostic session.
         story_startup = StoryStartup(states, time.monotonic()) if story_coop and not trace_windows else None

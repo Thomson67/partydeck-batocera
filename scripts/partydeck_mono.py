@@ -93,29 +93,39 @@ def prepare_mono(rom, cache):
         print(f'Windows Party: Mono preparation unavailable: {error}', flush=True)
 
 
-def mode(root, cache):
+def mode(root, cache, player_cache=None):
     wanted = installer(root)
     if wanted:
         filename, version, hashes = wanted
         if shared_mono(root, version, filename):
             return 'system'
-        if verified(cache/'wine'/filename, hashes):
+        package = cache/'wine'/filename
+        if verified(package, hashes):
+            if player_cache is not None:
+                # Legacy Batocera starts Wine implicitly. Expose the installer
+                # in its existing private cache without moving shader caches.
+                directory = player_cache/'wine'
+                directory.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=directory, prefix='.mono-') as stage:
+                    link = Path(stage)/filename
+                    link.symlink_to(package)
+                    link.replace(directory/filename)
             return 'cache'
     return 'skip'
 
 
 def instrument_boot(source, cache):
+    command = shlex.join([sys.executable, str(Path(__file__).resolve()), str(cache)])
     block = re.compile(r'(?ms)^createOrUpdatePrefix\(\) \{\n.*?^\}')
     match = block.search(source)
     if not match:
-        return source
+        return instrument_implicit_boot(source, command)
     commands = re.compile(r'(WINEDLLOVERRIDES="\$\{OVERRIDES\}" )?(\$\{CMD_PREFIX\} "\$\{WINE\}" wineboot -u)\b')
     boot, count = commands.subn(lambda found: 'partydeck_mono_boot '
                                + ('"${OVERRIDES}" ' if found[1] else '"${WINEDLLOVERRIDES:-}" ')
                                + found[2], match[0])
     if count != 2:
         return source
-    command = shlex.join([sys.executable, str(Path(__file__).resolve()), str(cache)])
     helper = f'''partydeck_mono_boot() {{
     local overrides="$1" mono_mode
     shift
@@ -136,9 +146,36 @@ def instrument_boot(source, cache):
     return source[:match.start()] + helper + boot + source[match.end():]
 
 
+def instrument_implicit_boot(source, command):
+    # Batocera 43.1 does not call wineboot -u. The first Wine program starts
+    # prefix initialization, including the Mono installer through appwiz.cpl.
+    options = re.search(r'(?ms)^wine_options\(\) \{\n.*?^\}', source)
+    resets = ('    export WINEDLLOVERRIDES="winegstreamer="',
+              '    export WINEDLLOVERRIDES="winemenubuilder.exe="')
+    if (options is None or 'createWineDirectory() {' not in source
+            or 'export XDG_CACHE_HOME="/userdata/system/cache"' not in options[0]
+            or any(source.splitlines().count(line) != 1 for line in resets)):
+        return source
+    setup = f'''    if [[ "${{WINE_VERSION}}" != *-UMU ]]; then
+        local mono_mode
+        mono_mode="$({command} "${{DIR}}/${{WINE_VERSION}}" "${{XDG_CACHE_HOME}}")" || mono_mode=skip
+        printf 'Windows Party: implicit Wine Mono startup (%s).\\n' "$mono_mode" >&2
+        if [[ "$mono_mode" == skip ]]; then
+            partydeck_mono_override=';appwiz.cpl='
+            export WINEDLLOVERRIDES="${{WINEDLLOVERRIDES:+${{WINEDLLOVERRIDES}};}}appwiz.cpl="
+        fi
+    fi
+'''
+    updated = source[:options.end()-1] + setup + source[options.end()-1:]
+    for line in resets:
+        updated = updated.replace(line, line[:-1] + '${partydeck_mono_override:-}"')
+    return updated
+
+
 if __name__ == '__main__':
     try:
-        print(mode(Path(sys.argv[2]), Path(sys.argv[1])))
+        player_cache = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+        print(mode(Path(sys.argv[2]), Path(sys.argv[1]), player_cache))
     except OSError as error:
         print(f'Windows Party: Mono cache unreadable: {error}', file=sys.stderr)
         print('skip')
