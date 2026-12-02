@@ -50,24 +50,26 @@ for language, titles in (
         ('Automatique', 'Interface d’origine', 'Petit', 'Moyen', 'Grand', 'Très grand', 'Personnalisé')
         if language == 'fr' else ('Automatic', 'Original interface', 'Small', 'Medium', 'Large', 'Extra large', 'Custom'))
 
-for language, title, lan, together, combined in (
-        ('fr', 'Mode multijoueur', 'Courses LAN', 'Campagne Together', 'Courses LAN + Together'),
-        ('en', 'Multiplayer mode', 'LAN races', 'Together campaign', 'LAN races + Together')):
+for language, lan, together in (
+        ('fr', 'Courses LAN', 'Campagne Together'),
+        ('en', 'LAN races', 'Together campaign')):
     lang.set_language(language)
-    assert fields(1, 'nfsmw-lan')[0] == ('nfsmw.mode', title, ['lan', 'together', 'lan-together'])
-    assert label_value('nfsmw.mode', 'lan') == lan
-    assert label_value('nfsmw.mode', 'together') == together
-    assert label_value('nfsmw.mode', 'lan-together') == combined
-    assert fields(1, 'nfsmw-lan')[1] == (
+    assert lang.tr('Courses LAN') == lan
+    assert lang.tr('Campagne Together') == together
+    assert label_value('adapter', 'nfsmw-lan') == 'Most Wanted 2005 · LAN + Together'
+    assert fields(1, 'nfsmw-lan') == [
+        ('nfsmw.throttle', 'Fréquence du serveur LAN' if language == 'fr' else 'LAN server throttle',
+         [1, 6, 10, 30, 60])]
+    assert fields(2, 'nfsmw-lan')[0] == (
         'nfsmw.together_skip_prologue',
         'Passer le prologue (Extra Options)' if language == 'fr' else 'Skip the prologue (Extra Options)',
         ['keep', 'on', 'off'])
-    assert fields(1, 'nfsmw-lan')[2] == ('nfsmw.together_asi_loader',
+    assert fields(2, 'nfsmw-lan')[1] == ('nfsmw.together_asi_loader',
         'Chargeur ASI Together' if language == 'fr' else 'Together ASI loader', ['game', 'recommended'])
     assert label_value('nfsmw.together_asi_loader', 'game') == (
         'Chargeur du jeu' if language == 'fr' else 'Game loader')
     assert label_value('nfsmw.together_asi_loader', 'recommended') == 'Ultimate ASI Loader x86 10.0.4'
-    assert fields(1, 'nfsmw-lan')[3:5] == [
+    assert fields(2, 'nfsmw-lan')[2:] == [
         ('nfsmw.together_peer_stream',
          'Charger le monde autour du partenaire' if language == 'fr' else 'Load the world around the partner',
          ['keep', 'on', 'off']),
@@ -303,12 +305,6 @@ for language,title in (('fr','RUNNER WINE'),('en','WINE RUNNER')):
     assert lang.tr('RUNNER WINE')==title
     hint=lang.tr('Runner propre à Windows Party. Auto : utiliser le runner du jeu Windows d’origine.')
     assert ('original Windows' in hint) if language=='en' else ('d’origine' in hint)
-
-for language,label in (('fr','IP LAN du PC (auto : détection)'),('en','PC LAN IP (auto: detect)')):
-    lang.set_language(language)
-    assert next(title for key,title,_ in fields(1,'nfsmw-lan') if key=='nfsmw.host')==label
-    assert next(label for key, label, _ in fields(1, 'nfsmw-lan') if key == 'nfsmw.private_lan') == (
-        'LAN privé local (sans Internet)' if language == 'fr' else 'Local private LAN (no Internet)')
 
 for language, name, label, chord, unlock, music in (
     ('fr', 'Underground 2 · LAN privé', 'LAN privé local (sans Internet)',

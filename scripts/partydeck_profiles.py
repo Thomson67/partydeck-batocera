@@ -117,6 +117,8 @@ def validate(data, rom):
     if data.get('adapter') == 'nfsmw-lan':
         from partydeck_nfsmw import validate as validate_mw
         data['nfsmw']=validate_mw(data.get('nfsmw'))
+        if data['players'] == '1':
+            data['players'] = 'auto'
     if data.get('adapter') == nfsu2.ADAPTER:
         data[nfsu2.PROFILE] = nfsu2.validate(data.get(nfsu2.PROFILE, nfsu2.defaults()))
     if data.get('adapter') == 'hollowknight-hkmp':

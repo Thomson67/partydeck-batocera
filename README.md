@@ -220,37 +220,32 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - **Standard** : lancement multiple et placement, sans options propres à un
   autre jeu. La compatibilité multi-instance dépend du jeu.
 
-### Most Wanted 2005 – Campagne Together
+### Most Wanted 2005 – LAN + Together
 
-Pour jouer la carrière en écran partagé, sélectionnez **Réseau → Mode multijoueur → Campagne Together**
-et choisissez de 2 à 4 joueurs. Le profil nécessite Most Wanted 2005 sur PC en version 1.3.
-Au premier lancement, PartyDeck télécharge [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
-et Ultimate ASI Loader. Il réutilise les installations existantes de Together et du chargeur `dinput8.dll`.
-Pour comparer les chargeurs avec le même runner, sélectionnez **Chargeur ASI Together → Ultimate ASI Loader x86 10.0.4**.
-Ce choix remplace le chargeur du jeu pendant la session. **Chargeur du jeu** rétablit le choix par défaut.
-J1 héberge sur le LAN privé et les autres joueurs rejoignent automatiquement. Chaque joueur
-crée ou charge sa carrière. Créez une nouvelle carrière sur chaque écran pour jouer le prologue ensemble.
+Le profil **Most Wanted 2005 · LAN + Together** prend en charge 2 à 4 joueurs
+avec le jeu PC en version 1.3. Gardez `server.cfg` et `server.dll` à côté de
+`speed.exe`. Chaque instance reçoit une IP privée et utilise le port LAN `9900`.
+Le LAN privé de PartyDeck est isolé du réseau extérieur.
 
-### Most Wanted – Courses LAN
+- **Courses LAN**. Dans le menu **LAN** du jeu, un joueur crée le serveur et le salon.
+  Les autres joueurs rejoignent le serveur, puis le salon.
+- **Campagne Together**. Dans le menu **Together** du jeu, J1 démarre l’hôte et
+  les autres joueurs se connectent. Chacun crée ou charge sa carrière.
+  Pour jouer le prologue ensemble, créez une nouvelle carrière sur chaque écran.
 
-Le LAN privé est activé par défaut dans ce profil à partir de deux joueurs.
-Chaque instance reçoit une adresse distincte et utilise le port UDP `9900`.
-Le profil prépare `server.cfg` et une copie privée inchangée
-de `server.dll`. Il ne simule ni clic de connexion ni création de salon.
+L’onglet **Session** regroupe l’écran partagé, la musique et le raccourci de
+saisie du nom. **Courses LAN** permet de régler la fréquence serveur et
+**Campagne Together** contient les réglages du mod et du prologue.
 
-1. J1 crée le serveur LAN et le salon.
-2. J2 recherche et rejoint le salon de J1.
-3. Lancez la course.
+PartyDeck prépare [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
+et Ultimate ASI Loader au premier lancement. Il réutilise le mod et le chargeur
+`dinput8.dll` fournis par le jeu lorsqu’ils sont présents. L’option **Chargeur ASI Together**
+peut sélectionner Ultimate ASI Loader x86 10.0.4 pour la session.
 
-Un utilisateur a confirmé le démarrage d’une course à deux joueurs sur
-Batocera v44 Wayland avec NVIDIA T550. Trois/quatre joueurs et d’autres
-configurations restent à valider. Ce profil reste expérimental.
-
-Dans **Réseau**, désactivez **LAN privé local (sans Internet)** pour utiliser le
-réseau partagé du PC avec un port par joueur (`9900` à `9903`).
-L’adresse LAN manuelle devient alors disponible. Le LAN
-privé n’a accès ni à Internet ni au réseau extérieur ; ES et SSH conservent
-leur réseau habituel. En solo, le réseau reste partagé.
+Avec Widescreen Fix ou FusionFix installé, PartyDeck règle la résolution au
+lancement sur la zone réservée à chaque joueur, dès la première création de
+sa bouteille. Le mode correspondant doit être disponible sur l’écran virtuel
+pour les versions récentes du correctif.
 
 Le mécanisme `partydeck_private_lan.PrivateLAN` est commun et réutilisable.
 L’activation est explicitement autorisée par profil dans `PRIVATE_LAN_PROFILES`.
@@ -380,23 +375,27 @@ Automatic inherits the global GPU. Output disconnects fall back to an active
 screen while retaining the preference. Existing running windows are repositioned
 when output geometry changes. Internal game resolution changes on the next launch.
 
-Most Wanted defaults to private LAN for two or more players and uses port `9900`
-for each instance on its own address. P1 creates a server
-and lobby; P2 joins. A user confirmed a two-player race starting on Batocera v44
-Wayland/NVIDIA T550. Other hardware and three/four-player races remain unvalidated.
-Private LAN has no Internet/external LAN access; disabling **Local private LAN
-(no Internet)** restores the shared PC network with separate ports (`9900` to
-`9903`). The namespace mechanism is reusable, with
-explicit per-profile opt-in rather than a global setting for all games.
+The **Most Wanted 2005 · LAN + Together** profile supports 2 to 4 players and
+requires the PC game patched to v1.3, with `server.cfg` and `server.dll` next
+to `speed.exe`. Each instance has its own private IP and uses LAN port `9900`.
 
-To play the co-op career, select **Network → Multiplayer mode → Together campaign** and set 2 to 4 players.
-Requires the PC version of Most Wanted 2005, patched to v1.3. PartyDeck downloads
-[Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7) and Ultimate ASI Loader
-on first launch and reuses an existing Together installation or `dinput8.dll` loader. Select
-**Together ASI loader → Ultimate ASI Loader x86 10.0.4** to use that loader for the session.
-**Game loader** restores the default choice. P1 hosts
-on the private LAN and the other players join automatically. Each player creates or loads a career.
-Start a new career on each screen to play the prologue together.
+- In the game's **LAN** menu, one player creates the server and lobby. The
+  others join the server, then the lobby.
+- In the game's **Together** menu, P1 starts the host and the other players
+  connect. Each player creates or loads a career. Start a new career on each
+  screen to play the prologue together.
+
+**Session** contains split-screen, music and the name shortcut. **LAN races**
+contains the server throttle. **Together campaign** contains the mod and
+prologue options. PartyDeck prepares [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
+and Ultimate ASI Loader on first launch, and normally reuses an existing
+Together installation and the game's `dinput8.dll` loader. Select
+**Together ASI loader → Ultimate ASI Loader x86 10.0.4** to use that loader
+for the session.
+
+With Widescreen Fix or FusionFix installed, PartyDeck sets the game resolution
+to each player's region at launch, including in a new bottle. Recent versions
+of the fix require the corresponding mode to be available on the virtual display.
 
 For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
 or `.wsquashfs`) to **Underground 2 · private LAN** in the catalogue. Keep

@@ -526,11 +526,9 @@ EN = {
     'GPU de rendu':'Rendering GPU',
     'Configuration système':'System configuration',
     'Choix du GPU invalide.':'Invalid GPU selection.',
-    'Most Wanted 2005 · LAN expérimental':'Most Wanted 2005 · experimental LAN',
-    'Mode multijoueur':'Multiplayer mode',
+    'Most Wanted 2005 · LAN + Together':'Most Wanted 2005 · LAN + Together',
     'Courses LAN':'LAN races',
     'Campagne Together':'Together campaign',
-    'Courses LAN + Together': 'LAN races + Together',
     'Choisissez LAN ou Together dans le jeu · connexion Together manuelle':
         'Choose LAN or Together in the game · manual Together connection',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',
@@ -569,7 +567,7 @@ EN = {
     'Dimensions Most Wanted invalides.':'Invalid Most Wanted dimensions.',
     'Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.':'Most Wanted: missing mod ({p0}); network configuration only, compatibility is not guaranteed.',
     'Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.':'Most Wanted P{p0}: {p1}:{p2}, TRUST_MATCH without port, LAN_THROTTLE={p3}.',
-    'Most Wanted J{p0} : attente de {p1} s pour préparer le salon J1.':'Most Wanted P{p0}: waiting {p1} s to prepare the P1 room.',
+    'Most Wanted J{p0} · écran joueur {p1} × {p2}.':'Most Wanted P{p0} · player screen {p1} × {p2}.',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
     'Underground 2 · LAN privé': 'Underground 2 · private LAN',
     'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':

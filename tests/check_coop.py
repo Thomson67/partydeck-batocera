@@ -413,10 +413,10 @@ with (tempfile.TemporaryDirectory() as temp,
       patch.dict(os.environ, LD_PRELOAD='original.so')):
     cursor_base = Path(temp)
     cursor_game = cursor_base / 'Most Wanted.wine'
-    for mode, override, enabled in (('together', 'auto', True), ('lan', 'auto', False),
-                                    ('together', '0', False), ('lan', '1', True)):
+    for adapter, override, enabled in (('nfsmw-lan', 'auto', True), ('standard', 'auto', False),
+                                       ('nfsmw-lan', '0', False), ('standard', '1', True)):
         os.environ['PARTYDECK_GAMESCOPE_CURSOR_FIX'] = override
-        read_profile.return_value = {'adapter': 'nfsmw-lan', 'nfsmw': {'mode': mode}}
+        read_profile.return_value = {'adapter': adapter}
         cursor_env.reset_mock()
         with patch.object(coop, 'UMU_HOME', cursor_base):
             coop.start_player(cursor_base, cursor_base/'j2', cursor_game, cursor_game,
@@ -424,6 +424,9 @@ with (tempfile.TemporaryDirectory() as temp,
                               exit_state=cursor_base/'j2'/'exit.json')
         assert cursor_env.called is enabled
         command, env, *_ = compositor.call_args.args
+        if adapter == 'nfsmw-lan':
+            assert command[command.index('-w') + 1] == env['PARTYDECK_PLAYER_WIDTH'] == '1920'
+            assert command[command.index('-h') + 1] == env['PARTYDECK_PLAYER_HEIGHT'] == '540'
         assert env['LD_PRELOAD'] == ('/fix.so' if enabled else 'original.so')
         assert 'unset LD_LIBRARY_PATH LD_PRELOAD' in command[command.index('-c') + 1]
         assert 'LD_PRELOAD' not in popen.call_args.kwargs['env']
