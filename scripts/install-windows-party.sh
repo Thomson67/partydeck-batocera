@@ -346,7 +346,7 @@ if [[ ${1:-verifier} == installer ]]; then
     [[ -f $source_dir/partydeck_sm64coopdx.py && -f $source_dir/../templates/sm64coopdx-common.txt ]] || die 'Profil SM64CoopDX absent du paquet.'
     [[ -f $source_dir/partydeck_hkmultiplayer.py && -f $source_dir/../plugins/WindowsParty.HKMultiplayer.dll && -f $source_dir/../plugins/WindowsParty.NativeWide.dll ]] || die 'Module HKMultiplayer absent / HKMultiplayer module missing.'
     [[ -f $source_dir/partydeck_hkmp.py && -f $source_dir/../plugins/WindowsParty.HKMP.dll ]] || die 'Module Hollow Knight absent du paquet.'
-    [[ -f $source_dir/partydeck_nfsmw.py ]] || die 'Module Most Wanted absent du paquet.'
+    [[ -f $source_dir/partydeck_nfsmw.py && -f $source_dir/../plugins/partydeck-nfsmw-launch.asi ]] || die 'Module Most Wanted absent du paquet / Most Wanted module missing.'
     [[ -f $source_dir/../plugins/GamescopeCursorRelease/cursor-release.so ]] ||
         die 'Correctif Gamescope absent / Gamescope fix missing.'
     [[ -f $source_dir/partydeck_nfsu2.py && -f $source_dir/partydeck_nfsu2_lobby.py && -f $source_dir/../plugins/partydeck-nfsu2-lobby.asi ]] || die 'Module Underground 2 absent / Underground 2 module missing.'
@@ -414,7 +414,7 @@ if [[ ${1:-verifier} == installer ]]; then
     mkdir -p -- "$base/plugins"
     cp -- "$source_dir/../plugins/WindowsParty.HKMP.dll" "$staging/WindowsParty.HKMP.dll"
     mv -fT -- "$staging/WindowsParty.HKMP.dll" "$base/plugins/WindowsParty.HKMP.dll"
-    for module in WindowsParty.HKMultiplayer.dll WindowsParty.NativeWide.dll d2rl-partydeck-lan.dll partydeck-nfsu2-lobby.asi; do
+    for module in WindowsParty.HKMultiplayer.dll WindowsParty.NativeWide.dll d2rl-partydeck-lan.dll partydeck-nfsu2-lobby.asi partydeck-nfsmw-launch.asi; do
         cp -- "$source_dir/../plugins/$module" "$staging/$module"
         mv -fT -- "$staging/$module" "$base/plugins/$module"
     done

@@ -19,6 +19,9 @@ TOGETHER_VERSION = '1.10.7'
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
+STARTUP_PLUGIN = 'partydeck-nfsmw-launch.asi'
+STARTUP_CONFIG = 'partydeck-nfsmw-launch.ini'
+WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad1f570dd1'
 MODE = 'lan-together'
 ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
@@ -257,6 +260,21 @@ def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepa
             stage(registry, before, patch_wine_resolution(before, resolution))
 
 
+def configure_startup(scripts, base, allowed, index, auto_lan, width, height):
+    widescreen = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
+    fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
+    fix_mode = (not fusion.exists() and widescreen.is_file()
+                and hashlib.sha256(widescreen.read_bytes()).hexdigest() == WSF_SEPTEMBER_SHA256)
+    host = index == 0 and auto_lan
+    if not (host or fix_mode):
+        return
+    config = f'[MostWanted]\nHostLAN={int(host)}\n'
+    if fix_mode:
+        config += f'Width={width}\nHeight={height}\n'
+    nfsu2.mount_private_scripts(scripts, {STARTUP_PLUGIN: (base / 'plugins' / STARTUP_PLUGIN).read_bytes(),
+                                         STARTUP_CONFIG: config.encode('ascii')})
+
+
 def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=None,wine=None):
     player=Path(payload['player']).resolve();prefix=prefix.resolve()
     allowed=tuple(p.resolve() for p in (prefix,player,*private_binds))
@@ -310,11 +328,13 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
             print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
     for path,before,after,backup in edits:
         if before!=after and path.exists() and not backup.exists():write_bytes(backup,before)
-    configure_together(directory, scripts, player, payload, base or Path(__file__).resolve().parent)
+    base = base or Path(__file__).resolve().parent
+    configure_together(directory, scripts, player, payload, base)
     # Use a private copy of the LAN library with unchanged contents.
     write_bytes(dll,dll.read_bytes())
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
+    configure_startup(scripts, base, allowed, index, options['auto_lan'], width, height)
     print(tr('Most Wanted J{p0} · écran joueur {p1} × {p2}.', p0=index + 1, p1=width, p2=height), flush=True)
     print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)
 

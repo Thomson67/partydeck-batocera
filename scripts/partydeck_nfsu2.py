@@ -175,10 +175,15 @@ def configure_lobby(directory, allowed, flags, player, peers):
     loaders = ('dinput8.dll', 'dinput.dll', 'dsound.dll', 'd3d9.dll', 'winmm.dll', 'version.dll')
     if not scripts.is_dir() or not any(safe_path(child(directory, name), allowed).is_file() for name in loaders):
         raise ValueError(tr('Chargeur ASI ou dossier scripts introuvable.'))
-    if any(os.path.lexists(child(scripts, name)) for name in (LOBBY_PLUGIN, config)):
+    mount_private_scripts(scripts, {
+        LOBBY_PLUGIN: plugin.read_bytes(), config: ('\n'.join(settings) + '\n').encode('ascii'),
+    })
+
+
+def mount_private_scripts(scripts, files):
+    if any(os.path.lexists(child(scripts, name)) for name in files):
         raise ValueError(tr('Un module PartyDeck de salons est déjà présent dans scripts.'))
-    binary = plugin.read_bytes()
-    view = Path(mkdtemp(prefix='partydeck-nfsu2-scripts-', dir='/tmp'))
+    view = Path(mkdtemp(prefix='partydeck-nfs-scripts-', dir='/tmp'))
     for source in scripts.iterdir():
         dest = view / source.name
         if source.is_symlink():
@@ -189,8 +194,8 @@ def configure_lobby(directory, allowed, flags, player, peers):
         elif source.is_file():
             dest.touch()
             subprocess.run(['mount', '--bind', str(source), str(dest)], check=True)
-    write_bytes(view / LOBBY_PLUGIN, binary)
-    write_bytes(view / config, ('\n'.join(settings) + '\n').encode('ascii'))
+    for name, data in files.items():
+        write_bytes(view / name, data)
     subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
 
 

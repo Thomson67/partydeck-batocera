@@ -44,17 +44,13 @@ for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), d
 host, guest = MostWantedLanMenu(True), MostWantedLanMenu(False)
 assert host.action('Dialog.fng', False, False, 0) is None
 assert host.action(MW_SERVER_SELECT, False, False, 1) is None
-assert host.action(MW_SERVER_SELECT, False, False, 2) == '2'
-assert host.action(MW_SERVER_SELECT, False, False, 3) is None
-assert host.action(MW_SERVER_SELECT, False, False, 4) == '2'
 assert host.action(MW_SERVER_SELECT, False, False, 6) is None
 assert host.action(MW_NAME_ENTRY, False, False, 7) is None
 assert host.action(MW_NAME_ENTRY, True, False, 8) == 'name'
 assert host.action(MW_NAME_ENTRY, True, False, 9) is None
 assert host.action(MW_SERVER_SELECT, False, False, 10) is None
 host.action('MainMenu.fng', False, False, 11)
-assert host.action(MW_SERVER_SELECT, False, False, 12) is None
-assert host.action(MW_SERVER_SELECT, False, False, 13) == '2'
+assert host.action(MW_NAME_ENTRY, True, False, 12) == 'name'
 assert guest.action(MW_SERVER_SELECT, False, False, 1) is None
 assert guest.action(MW_SERVER_SELECT, False, True, 2) is None
 assert guest.action(MW_SERVER_SELECT, False, True, 3) == 'Return'
@@ -134,14 +130,30 @@ with tempfile.TemporaryDirectory() as temp:
         keys.reset_mock()
         automation.perform(players[1], root / 'proc', MW_NAME_ENTRY, True, '2')
         keys.assert_not_called()
-        players[0].with_suffix('.display').write_text('{"DISPLAY":":1"}')
-        automation.perform(players[0], root / 'proc', MW_SERVER_SELECT, False, '2')
-        assert keys.call_args.args[0] == ['xdotool', 'windowfocus', '--sync', '222',
-                                         'keydown', '2', 'sleep', '0.18', 'keyup', '2']
-        assert keys.call_args.kwargs['env']['DISPLAY'] == ':1'
-        automation.perform(players[0], root / 'proc', MW_SERVER_SELECT, False, '2', retry=True)
-        assert keys.call_args.args[0] == ['xdotool', 'keydown', '--window', '222', '2',
-                                         'sleep', '0.18', 'keyup', '--window', '222', '2']
+
+    # Startup compatibility is isolated per player and preserves the user's ASIs.
+    plugins = base / 'plugins'
+    plugins.mkdir()
+    (plugins / mw.STARTUP_PLUGIN).write_bytes(b'LAUNCH ASI')
+    scripts = root / 'mode-scripts'
+    scripts.mkdir()
+    fix = scripts / 'NFSMostWanted.WidescreenFix.asi'
+    fix.write_bytes(b'Known Widescreen Fix')
+    known_wsf = hashlib.sha256(fix.read_bytes()).hexdigest()
+    with patch.object(mw.nfsu2, 'mount_private_scripts') as mount:
+        mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
+        mount.assert_not_called()
+        mw.configure_startup(scripts, base, (root,), 0, True, 1920, 540)
+        assert mount.call_args.args == (scripts, {mw.STARTUP_PLUGIN: b'LAUNCH ASI',
+                                                    mw.STARTUP_CONFIG: b'[MostWanted]\nHostLAN=1\n'})
+        with patch.object(mw, 'WSF_SEPTEMBER_SHA256', known_wsf):
+            mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
+            assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=1920\nHeight=540\n'
+            (scripts / 'NFSMostWanted.FusionFix.asi').touch()
+            mount.reset_mock()
+            mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
+            mount.assert_not_called()
+        assert fix.read_bytes() == b'Known Widescreen Fix'
 
     def package(asset, files):
         buffer = io.BytesIO()

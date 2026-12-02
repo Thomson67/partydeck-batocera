@@ -171,33 +171,22 @@ class MostWantedLanMenu:
         self.next_attempt = 0
         self.named = False
         self.host_since = None
-        self.server_select_since = None
 
     def action(self, screen, editing, host_ready, now):
-        on_server_list = screen == MW_SERVER_SELECT and not editing
-        if not on_server_list:
-            self.server_select_since = None
         if screen == 'MainMenu.fng':
             self.attempts, self.next_attempt, self.named = 0, 0, False
             self.host_since = None
-        elif on_server_list and not self.named:
-            if self.host:
-                if self.server_select_since is None:
-                    self.server_select_since = now
-                elif self.attempts < 2 and now >= max(self.next_attempt, self.server_select_since + .6):
-                    self.attempts += 1
-                    self.next_attempt = now + 2
-                    return '2'
-            else:
-                if not host_ready:
-                    self.host_since = None
-                elif self.host_since is None:
-                    self.host_since = now
-                elif self.attempts < 4 and now >= max(self.next_attempt, self.host_since + 1):
-                    self.attempts += 1
-                    self.next_attempt = now + 2
-                    return 'Return'
-        elif screen == MW_NAME_ENTRY and editing and self.attempts and not self.named:
+        elif screen == MW_SERVER_SELECT and not editing and not self.named and not self.host:
+            if not host_ready:
+                self.host_since = None
+            elif self.host_since is None:
+                self.host_since = now
+            elif self.attempts < 4 and now >= max(self.next_attempt, self.host_since + 1):
+                self.attempts += 1
+                self.next_attempt = now + 2
+                return 'Return'
+        elif screen == MW_NAME_ENTRY and editing and (self.host or self.attempts) and not self.named:
+            # The ASI opens this screen for J1. Naming also works if J1 opens it manually.
             self.named = True
             return 'name'
         return None
@@ -263,10 +252,10 @@ class MostWantedLAN:
                 menu = menus[state]
                 action = menu.action(screen, editing, host_ready, now)
                 if action and not self.stop.is_set():
-                    self.perform(state, proc, screen, editing, action, retry=menu.attempts > 1)
+                    self.perform(state, proc, screen, editing, action)
             self.stop.wait(.2)
 
-    def perform(self, state, proc, screen, editing, action, *, retry=False):
+    def perform(self, state, proc, screen, editing, action):
         try:
             display = json.loads(state.with_suffix('.display').read_text())
             name, authority = display.get('DISPLAY'), display.get('XAUTHORITY')
@@ -285,24 +274,14 @@ class MostWantedLAN:
             if action == 'name':
                 if send_enter(state.parent.name, environment=environment, guard=guard):
                     print(tr('Most Wanted {p0} · nom LAN saisi et validé.', p0=state.parent.name.upper()), flush=True)
-            else:
+            elif action == 'Return':
                 window = game_window('nfsmw', environment)
                 if window and guard():
-                    if action == '2':
-                        # The create command is polled by the game. Hold it over several frames.
-                        # On the retry, address the window directly for Xwayland without XTEST.
-                        target = ['--window', window] if retry else []
-                        focus = [] if retry else ['windowfocus', '--sync', window]
-                        command = [*focus, 'keydown', *target, '2', 'sleep', '0.18', 'keyup', *target, '2']
-                    else:
-                        command = ['key', '--window', window, '--delay', '80', action]
-                    result = subprocess.run(['xdotool', *command],
+                    result = subprocess.run(['xdotool', 'key', '--window', window, '--delay', '80', action],
                                             env=environment, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.DEVNULL, timeout=2)
                     if result.returncode == 0:
-                        message = ('Most Wanted J1 · demande de création du serveur LAN envoyée.' if action == '2'
-                                   else 'Most Wanted J2 · demande de jonction au serveur LAN envoyée.')
-                        print(tr(message), flush=True)
+                        print(tr('Most Wanted J2 · demande de jonction au serveur LAN envoyée.'), flush=True)
         except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
             # Keep the LAN menus available to the player when no unique target can be found.
             return
