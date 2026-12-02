@@ -285,20 +285,21 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     def stage(path, original, after):
         backup=safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'),(player,))
         edits.append((path,original,after,backup))
-    def prepare(path, changes, *, create=False):
+    def prepare(path, changes, *, create=False, root=None):
         path=safe_path(path,allowed)
         original=path.read_bytes() if path.exists() or not create else b''
         text,codec=decode(original)
-        stage(path, original, patch_ini(text,changes).encode(codec))
+        stage(path, original, patch_ini(text, changes, root=root).encode(codec))
     scripts=safe_path(child(directory,'scripts'),allowed)
     cfg=safe_path(child(directory,'server.cfg'),allowed)
     dll=safe_path(child(directory,'server.dll'),allowed)
     if not cfg.is_file() or not dll.is_file():raise ValueError(tr('Most Wanted : server.cfg ou server.dll absent.'))
     host = address(payload['lan_host'])
     port = 9900
-    # Retain Nucleus's SERVER section and original unsectioned defaults.
-    prepare(cfg,{'SERVER':dict(PORT=port,LAN_THROTTLE=options['throttle'],TRUST='255.255.255.255',
-        ADDR=f'%%bind("{host}:{port}")',TRUST_MATCH=f'%%bind("{host}")')})
+    # The redirector advertises ADDR to joining players. Use this instance's
+    # private IP directly so %%bind cannot select loopback in an isolated LAN.
+    prepare(cfg, {'SERVER': dict(PORT=port, LAN_THROTTLE=options['throttle'], TRUST='255.255.255.255',
+                                ADDR=host, TRUST_MATCH=f'%%bind("{host}")')}, root={'ADDR': host})
     extra=safe_path(child(scripts,'NFSMWExtraOptionsSettings.ini'),allowed)
     extra_plugin = safe_path(child(scripts, 'NFSMWExtraOptions.asi'), allowed)
     misc = dict(AllowMultipleInstances=1, WindowedMode=2,

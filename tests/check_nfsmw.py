@@ -95,7 +95,9 @@ with tempfile.TemporaryDirectory() as temp:
     save_profile(base, rom, profile)
     wine = base / 'batocera-wine'
     wine.write_text('#!/bin/bash\n')
-    solo = b'# ORIGINAL\r\nLAN_THROTTLE=30\r\nACCOUNT=1\r\nADDR=%%bind("159.153.253.82")\r\n'
+    solo = (b'# ORIGINAL\r\nLAN_THROTTLE=30\r\nACCOUNT=1\r\n'
+            b'TRUST_MATCH=%%bind("159.153.253.82")\r\n'
+            b'ADDR=%%bind("159.153.253.82") ; stock address\r\n')
     app = App(base, rom, windowed=True)
     assert app.available_tabs() == (0, 1, 2, 3)
     for language in ('fr', 'en'):
@@ -253,9 +255,12 @@ with tempfile.TemporaryDirectory() as temp:
             mw.apply_config(game, prefix, payload, private_binds=(), base=base)
             assert payload['host'] == host and payload['lan_host'] == local_ip
             server = (game / 'server.cfg').read_text()
-            assert f'ADDR=%%bind("{local_ip}:9900")' in server
-            assert f'TRUST_MATCH=%%bind("{local_ip}")' in server
-            assert 'PORT=9900\n' in server and 'LAN_THROTTLE=6\n' in server and 'ACCOUNT=1' in server
+            native, section = server.split('[SERVER]\n')
+            assert f'ADDR={local_ip} ; stock address\n' in native and f'ADDR={local_ip}\n' in section
+            assert 'TRUST_MATCH=%%bind("159.153.253.82")\n' in native
+            assert 'LAN_THROTTLE=30\n' in native and 'ACCOUNT=1\n' in native
+            assert f'TRUST_MATCH=%%bind("{local_ip}")\n' in section
+            assert 'PORT=9900\n' in section and 'LAN_THROTTLE=6\n' in section
             assert (game / 'server.dll').read_bytes() == b'LAN DLL'
             assert f'EnableMusic={int(index == 0)}\n' in extra.read_text()
             if index < 2:
