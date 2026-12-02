@@ -69,6 +69,15 @@ lower inherited hard limit in the child if the kernel permits it. The effective
 limits appear in `gamescope.log`. Most Wanted Together sessions also record the
 number and types of open descriptors in the main session log to help detect leaks.
 
+Le correctif de fuite des buffers de curseur Xwayland s’applique à tous les jeux
+sur les versions compatibles de Gamescope et wlroots. Sous Xorg, si Gamescope
+recrée son affichage en boucle au démarrage, PartyDeck relance une fois
+l’instance du joueur concerné.
+
+The Xwayland cursor buffer leak fix applies to all games on compatible Gamescope
+and wlroots builds. On Xorg, if Gamescope repeatedly recreates its display at
+startup, PartyDeck restarts the affected player's instance once.
+
 ## Utilisation
 
 La branche de test propose l'hébergement et la connexion automatiques pour

@@ -400,8 +400,7 @@ with patch.object(coop.subprocess, 'Popen') as popen:
                       celeste_options={'language': 'french'})
     assert '-w' not in popen.call_args.args[0]
 
-# Roll the cursor fix out first with Together, and leave an override for an
-# A/B test in the same game or an opt-in trial in other games.
+# Apply the cursor fix to every game and keep it out of the Wine environment.
 with (tempfile.TemporaryDirectory() as temp,
       patch.object(coop, 'sandbox_arguments', return_value=[]),
       patch.object(coop, 'start_compositor', return_value=Mock()) as compositor,
@@ -413,9 +412,12 @@ with (tempfile.TemporaryDirectory() as temp,
       patch.dict(os.environ, LD_PRELOAD='original.so')):
     cursor_base = Path(temp)
     cursor_game = cursor_base / 'Most Wanted.wine'
-    for adapter, override, enabled in (('nfsmw-lan', 'auto', True), ('standard', 'auto', False),
-                                       ('nfsmw-lan', '0', False), ('standard', '1', True)):
-        os.environ['PARTYDECK_GAMESCOPE_CURSOR_FIX'] = override
+    for adapter, override, enabled in (('nfsmw-lan', 'auto', True), ('standard', None, True),
+                                       ('standard', '0', False), ('standard', '1', True)):
+        if override is None:
+            os.environ.pop('PARTYDECK_GAMESCOPE_CURSOR_FIX', None)
+        else:
+            os.environ['PARTYDECK_GAMESCOPE_CURSOR_FIX'] = override
         read_profile.return_value = {'adapter': adapter}
         cursor_env.reset_mock()
         with patch.object(coop, 'UMU_HOME', cursor_base):

@@ -971,19 +971,27 @@ class GamescopeStartup:
 
     def __init__(self, state, now):
         self.log = state.parent / 'logs' / 'gamescope.log'
-        self.offset = self.log.stat().st_size
         self.next_check = now + self.INTERVAL
         self.deadline = now + self.TIMEOUT
         self.previous_loop = False
+        try:
+            self.offset = self.log.stat().st_size
+        except OSError:
+            self.offset = 0
+            self.deadline = now
 
     def stuck(self, now):
         if now < self.next_check:
             return False
         self.next_check = now + self.INTERVAL
-        with self.log.open('rb') as stream:
-            stream.seek(self.offset)
-            looping = swapchain_loop(stream)
-            self.offset = stream.tell()
+        try:
+            with self.log.open('rb') as stream:
+                stream.seek(self.offset)
+                looping = swapchain_loop(stream)
+                self.offset = stream.tell()
+        except OSError:
+            self.deadline = now
+            return False
         stuck = looping and self.previous_loop
         self.previous_loop = looping
         return stuck
@@ -1198,7 +1206,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         log.parent.mkdir(parents=True, exist_ok=True)
     cursor_fix = environment.get('PARTYDECK_GAMESCOPE_CURSOR_FIX', 'auto')
     compositor_environment = environment
-    if cursor_fix == '1' or (cursor_fix == 'auto' and together_enabled(profile)):
+    if cursor_fix in ('auto', '1'):
         compositor_environment = gamescope_cursor_environment(app, environment)
     with log.open('wb') if trace_windows or check_state is not None else nullcontext() as output:
         process = start_compositor([sys.executable, helper, "_gamescope", *args],
@@ -1734,7 +1742,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             virtual_watcher.start()
         gamescope_startup = {}
         gamescope_retried = set()
-        if adapter == 'nfsmw-lan' and not wayland and not trace_windows:
+        if not wayland and not trace_windows:
             now = time.monotonic()
             gamescope_startup = {index: GamescopeStartup(state, now) for index, state in enumerate(states)}
         pending = dict(enumerate(processes))

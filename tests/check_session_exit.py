@@ -179,6 +179,61 @@ with tempfile.TemporaryDirectory() as folder,contextlib.redirect_stdout(io.Strin
         assert all(signal.getsignal(sig)==previous for sig,previous in original_handlers.items())
     finally:
         coop.stop_players(created+[sentinel])
+
+    # A standard Xorg session restarts just the player with a sustained loop.
+    game = root / 'game.wsquashfs'
+    def check_xorg_startup(keeps_looping):
+        now = 0
+        launches = []
+
+        def start_xorg(app, player, *args, exit_state, **kwargs):
+            display = exit_state.with_suffix('.display')
+            assert not display.exists()
+            display.touch()
+            log = player / 'logs' / 'gamescope.log'
+            log.parent.mkdir(exist_ok=True)
+            log.write_bytes(b'')
+            process = Mock(poll=lambda: 0 if not keeps_looping and now >= 5 else None)
+            launches.append((player.name, process, exit_state, log))
+            return process
+
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+            if len(launches) == 2 or keeps_looping:
+                with launches[-1][3].open('ab') as stream:
+                    stream.write(swapchain_line * 8)
+
+        with (patch.dict(os.environ, WAYLAND_DISPLAY='', PARTYDECK_PRIVATE_LAN='0'),
+              patch.object(coop.shutil, 'which', return_value='/ok'),
+              patch.object(coop, 'read_input_devices', return_value=[pad, pad]),
+              patch.object(coop, 'primary_monitor', return_value=(0, 0, 1920, 1080)),
+              patch.object(coop.subprocess, 'run', return_value=Mock(returncode=0)),
+              patch.object(coop, 'SessionHotkey'),
+              patch.object(coop, 'start_player', side_effect=start_xorg),
+              patch.object(coop, 'top_window', return_value='123'),
+              patch.object(coop, 'focus_window'),
+              patch.object(coop, 'place_window', return_value=True),
+              patch.object(coop, 'stop_players') as stop,
+              patch.object(coop.time, 'monotonic', side_effect=lambda: now),
+              patch.object(coop.time, 'sleep', side_effect=advance)):
+            try:
+                assert coop._run_session(root, root, game, game, '2', 'horizontal', 'auto') == 0
+            except RuntimeError as error:
+                assert keeps_looping and 'J2 : affichage Gamescope toujours en boucle' in str(error)
+            else:
+                assert not keeps_looping
+        assert [name for name, *_ in launches] == ['j1', 'j2', 'j2']
+        assert stop.call_count == 2
+        first, retry = launches[1:]
+        assert first[2] == retry[2]
+        assert stop.call_args_list[0].args == ([first[1]],)
+        assert stop.call_args_list[0].kwargs == {'states': [first[2]]}
+        assert stop.call_args_list[1].args == ([launches[0][1], retry[1]],)
+
+    for keeps_looping in (False, True):
+        check_xorg_startup(keeps_looping)
+
     # One common grace deadline, followed by a targeted SIGKILL for an ignored TERM.
     stubborn=subprocess.Popen([sys.executable,'-u','-c','import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); print("ready",flush=True); time.sleep(60)'],
                               stdout=subprocess.PIPE,text=True,start_new_session=True)
