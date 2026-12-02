@@ -1,6 +1,7 @@
 /* Local split-screen compatibility for Most Wanted 2005 PC v1.3. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -10,6 +11,11 @@
 #define KEYBOARD_CAPTURE   0x0091d8c4u
 #define GAME_WINDOW        0x00982bf4u
 
+#define LAN_BEGIN_JOIN     0x00792bf0u
+#define LAN_FIND_FIELD     0x0083a670u
+#define LAN_ADDRESS_TAG    0x008c68c0u
+#define LAN_PORT           9900
+
 /* Official September 12 Widescreen Fix. The installer checks the file hash. */
 #define WSF_SIZE           0x00235000u
 #define WSF_MODE_LIST      0x001f3c94u
@@ -17,6 +23,8 @@
 
 typedef void (__cdecl *Frame)(int);
 typedef void (__cdecl *VideoDefaults)(void);
+typedef bool (__thiscall *BeginJoin)(void *, const char *, uint16_t, uint32_t);
+typedef const char *(__cdecl *FindField)(const char *, const char *);
 typedef struct { int width, height, refresh; } Mode;
 
 static uintptr_t code_start, code_end, image_end;
@@ -28,6 +36,7 @@ static BOOL create_server;
 static DWORD last_poll, server_list_since;
 static DWORD host_key_pressed_at;
 static BOOL server_requested, host_key_down;
+static const char *local_lan_address, *joined_lan_address;
 static HMODULE instance;
 
 static void report(const char *message)
@@ -105,6 +114,81 @@ static BOOL executable_address(uintptr_t address)
     return VirtualQuery((void *)address, &memory, sizeof(memory)) && memory.State == MEM_COMMIT &&
         (memory.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
         !(memory.Protect & PAGE_GUARD);
+}
+
+static const char *private_lan_address(const char *address)
+{
+    static const char addresses[][16] = {
+        "192.168.247.11", "192.168.247.12", "192.168.247.13", "192.168.247.14",
+    };
+    char name[sizeof("192.168.247.11")];
+    if (!read_memory((uintptr_t)address, name, sizeof(name)))
+        return NULL;
+    for (unsigned index = 0; index < ARRAYSIZE(addresses); index++) {
+        if (!memcmp(name, addresses[index], sizeof(name)))
+            return addresses[index];
+    }
+    return NULL;
+}
+
+static bool __thiscall begin_lan_join(void *session, const char *address, uint16_t port, uint32_t timeout)
+{
+    const char *peer = port == LAN_PORT ? private_lan_address(address) : NULL;
+    joined_lan_address = peer == local_lan_address ? NULL : peer;
+    return ((BeginJoin)LAN_BEGIN_JOIN)(session, address, port, timeout);
+}
+
+static BOOL is_loopback_address(const char *field)
+{
+    static const char loopback[] = "127.0.0.1";
+    char text[sizeof(loopback) + 1];
+    if (!read_memory((uintptr_t)field, text, sizeof(text)))
+        return FALSE;
+    unsigned offset = text[0] == '"' ? 1 : 0;
+    char end = text[offset + sizeof(loopback) - 1];
+    return !memcmp(text + offset, loopback, sizeof(loopback) - 1) &&
+        (end == '\0' || end == '\r' || end == '\n' || end == '"' || end == ' ');
+}
+
+static const char *__cdecl read_lan_redirect(const char *record, const char *field)
+{
+    const char *address = ((FindField)LAN_FIND_FIELD)(record, field);
+    if (joined_lan_address && is_loopback_address(address)) {
+        report("PartyDeck NFSMW: using the original private LAN peer for the redirect.\n");
+        return joined_lan_address;
+    }
+    return address;
+}
+
+static BOOL install_lan_redirect(void)
+{
+    const struct { uintptr_t site, stock, replacement; } calls[] = {
+        {0x00553ab5u, LAN_BEGIN_JOIN, (uintptr_t)begin_lan_join},
+        {0x00553afau, LAN_BEGIN_JOIN, (uintptr_t)begin_lan_join},
+        {0x00841665u, LAN_FIND_FIELD, (uintptr_t)read_lan_redirect},
+        {0x00841dd5u, LAN_FIND_FIELD, (uintptr_t)read_lan_redirect},
+    };
+    char tag[5];
+    if (!read_memory(LAN_ADDRESS_TAG, tag, sizeof(tag)) || memcmp(tag, "ADDR", sizeof(tag)) ||
+        !executable_address(LAN_BEGIN_JOIN) || !executable_address(LAN_FIND_FIELD))
+        return FALSE;
+    for (unsigned index = 0; index < ARRAYSIZE(calls); index++) {
+        uintptr_t site = calls[index].site;
+        unsigned char opcode;
+        if (site > image_end - 5 || !read_memory(site, &opcode, sizeof(opcode)) ||
+            opcode != 0xe8 || site + 5 + read_word(site + 1) != calls[index].stock)
+            return FALSE;
+    }
+    for (unsigned index = 0; index < ARRAYSIZE(calls); index++) {
+        if (!patch_branch(calls[index].site, 0xe8, calls[index].replacement)) {
+            while (index) {
+                --index;
+                patch_branch(calls[index].site, 0xe8, calls[index].stock);
+            }
+            return FALSE;
+        }
+    }
+    return TRUE;
 }
 
 static BOOL supported_widescreen(uintptr_t image)
@@ -291,7 +375,10 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
     BOOL set_mode = read_option(path, L"Width", 64, 16384, &requested_width) &&
                     read_option(path, L"Height", 64, 16384, &requested_height);
     create_server = GetPrivateProfileIntW(L"MostWanted", L"HostLAN", 0, path) == 1;
-    if (!set_mode && !create_server)
+    char address[16];
+    if (GetEnvironmentVariableA("PARTYDECK_PRIVATE_LAN_IP", address, ARRAYSIZE(address)) == sizeof("192.168.247.11") - 1)
+        local_lan_address = private_lan_address(address);
+    if (!set_mode && !create_server && !local_lan_address)
         return;
     HMODULE pinned;
     if (!supported_game() || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -301,6 +388,8 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
     }
     if (set_mode && !install_resolution())
         report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
+    if (local_lan_address && !install_lan_redirect())
+        report("PartyDeck NFSMW: private LAN redirect hook unavailable.\n");
     if (create_server) {
         if (install_frame())
             report("PartyDeck NFSMW: native LAN host active on J1.\n");

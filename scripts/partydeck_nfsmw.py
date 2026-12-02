@@ -263,8 +263,6 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height):
     fix_mode = (not fusion.exists() and widescreen.is_file()
                 and hashlib.sha256(widescreen.read_bytes()).hexdigest() == WSF_SEPTEMBER_SHA256)
     host = index == 0 and auto_lan
-    if not (host or fix_mode):
-        return
     config = f'[MostWanted]\nHostLAN={int(host)}\n'
     if fix_mode:
         config += f'Width={width}\nHeight={height}\n'

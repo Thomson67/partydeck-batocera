@@ -153,7 +153,8 @@ with tempfile.TemporaryDirectory() as temp:
     known_wsf = hashlib.sha256(fix.read_bytes()).hexdigest()
     with patch.object(mw.nfsu2, 'mount_private_scripts') as mount:
         mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
-        mount.assert_not_called()
+        assert mount.call_args.args == (scripts, {mw.STARTUP_PLUGIN: b'LAUNCH ASI',
+                                                 mw.STARTUP_CONFIG: b'[MostWanted]\nHostLAN=0\n'})
         mw.configure_startup(scripts, base, (root,), 0, True, 1920, 540)
         assert mount.call_args.args == (scripts, {mw.STARTUP_PLUGIN: b'LAUNCH ASI',
                                                     mw.STARTUP_CONFIG: b'[MostWanted]\nHostLAN=1\n'})
@@ -163,7 +164,7 @@ with tempfile.TemporaryDirectory() as temp:
             (scripts / 'NFSMostWanted.FusionFix.asi').touch()
             mount.reset_mock()
             mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
-            mount.assert_not_called()
+            assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\n'
         assert fix.read_bytes() == b'Known Widescreen Fix'
 
     def package(asset, files):
@@ -180,7 +181,8 @@ with tempfile.TemporaryDirectory() as temp:
         'scripts\\MWTogether.default.ini': b'[Network]\nPort=1\n[Coop]\nSharedPursuits=0\nStreamAroundPeer=0\n',
     })
     loader, loader_zip = package(mw.ASI_LOADER, {'dinput8.dll': b'ASI LOADER'})
-    with patch.object(mw, 'TOGETHER_ASSETS', mod), patch.object(mw, 'ASI_LOADER', loader):
+    with (patch.object(mw, 'TOGETHER_ASSETS', mod), patch.object(mw, 'ASI_LOADER', loader),
+          patch.object(mw.nfsu2, 'mount_private_scripts') as mount_startup):
         with patch.object(mw, 'urlopen', side_effect=[io.BytesIO(mod_zip), io.BytesIO(loader_zip)]) as fetch:
             mw.prepare_together(base)
             mw.prepare_together(base)
@@ -253,6 +255,8 @@ with tempfile.TemporaryDirectory() as temp:
                 (scripts / 'NFSMostWanted.FusionFix.cfg').write_text('[MAIN]\nPortableSettings = 1 ; portable\n')
                 documents.mkdir(parents=True)
             mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+            assert mount_startup.call_args.args == (scripts, {mw.STARTUP_PLUGIN: b'LAUNCH ASI',
+                                                             mw.STARTUP_CONFIG: b'[MostWanted]\nHostLAN=0\n'})
             assert payload['host'] == host and payload['lan_host'] == local_ip
             server = (game / 'server.cfg').read_text()
             native, section = server.split('[SERVER]\n')
