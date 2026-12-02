@@ -191,16 +191,22 @@ with tempfile.TemporaryDirectory() as temp:
             adapter.touch()
             mw.configure_startup(scripts, base, (root,), 1, True, 960, 1080)
             overlays = mount.call_args.args[1]
-            assert overlays[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=960\nHeight=1080\n'
+            assert overlays[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=960\nHeight=1080\nAnchorRaceHUD=1\n'
             assert overlays[ini.name] == b'[MAIN]\r\nHudAspectRatioConstraint = 20\r\nAutoFitFE=1\r\n'
             assert mount.call_args.kwargs['omit'] == {ini.name, adapter.name}
             assert adapter.name not in overlays
             assert b'HudAspectRatioConstraint = Auto ; default' in ini.read_bytes()
+            for setting in (b'AutoFitFE=0', b'FEScale=1.1'):
+                ini.write_bytes(b'[MAIN]\r\n' + setting + b'\r\n')
+                mw.configure_startup(scripts, base, (root,), 1, True, 960, 1080)
+                assert b'AnchorRaceHUD' not in mount.call_args.args[1][mw.STARTUP_CONFIG]
             mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
             assert ini.name not in mount.call_args.args[1]
+            assert b'AnchorRaceHUD' not in mount.call_args.args[1][mw.STARTUP_CONFIG]
             assert not mount.call_args.kwargs['omit']
             mw.configure_startup(scripts, base, (root,), 0, False, 960, 1080, private_lan=False)
             assert ini.name not in mount.call_args.args[1]
+            assert b'AnchorRaceHUD' not in mount.call_args.args[1][mw.STARTUP_CONFIG]
             (scripts / 'NFSMostWanted.FusionFix.asi').touch()
             mount.reset_mock()
             mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)

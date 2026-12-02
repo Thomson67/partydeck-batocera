@@ -299,6 +299,14 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
         ini = child(scripts, 'NFSMostWanted.WidescreenFix.ini')
         original = safe_path(ini, allowed)
         text, codec = decode(original.read_bytes() if original.is_file() else b'')
+        auto_fit = re.split(r'[;#]', value(text, 'MAIN', 'AutoFitFE') or '1', 1)[0].strip()
+        fe_scale = re.split(r'[;#]', value(text, 'MAIN', 'FEScale') or '1', 1)[0].strip()
+        try:
+            default_scaling = int(auto_fit) != 0 and float(fe_scale) == 1.0
+        except ValueError:
+            default_scaling = False
+        if default_scaling:
+            files[STARTUP_CONFIG] += b'AnchorRaceHUD=1\n'
         # This Widescreen Fix accepts a raw offset above 32:9. In a narrow
         # view Auto yields a negative offset, bringing both groups inward.
         # Retain AutoFitFE so the menus still fit the player's window.

@@ -21,11 +21,18 @@
 #define WSF_SIZE           0x00235000u
 #define WSF_MODE_LIST      0x001f3c94u
 #define WSF_MODE_INDEX     0x001f29e0u
+#define WSF_DIMENSIONS     0x001f39e8u
+
+#define FE_SET_POSITION    0x005b8190u
+#define MINIMAP_VTABLE     0x008a2040u
+#define MINIMAP_RACER_CALL 0x0059dd04u
 
 typedef void (__cdecl *Frame)(int);
 typedef void (__cdecl *VideoDefaults)(void);
 typedef bool (__thiscall *BeginJoin)(void *, const char *, uint16_t, uint32_t);
 typedef int (WSAAPI *Connect)(SOCKET, const struct sockaddr *, int);
+typedef void (__thiscall *SetPosition)(void *, const float *, bool);
+typedef void (__thiscall *MinimapUpdate)(void *, void *);
 typedef struct { int width, height, refresh; } Mode;
 
 static uintptr_t code_start, code_end, image_end;
@@ -40,6 +47,8 @@ static BOOL server_requested, host_key_down;
 static unsigned local_lan_player;
 static atomic_uint joined_lan_player;
 static Connect game_connect;
+static MinimapUpdate game_minimap_update;
+static uintptr_t widescreen_hud;
 static HMODULE instance;
 
 static void report(const char *message)
@@ -210,6 +219,156 @@ static BOOL supported_widescreen(uintptr_t image)
         dos.e_lfanew >= (LONG)sizeof(dos) && dos.e_lfanew <= 4096 &&
         read_memory(image + dos.e_lfanew, &pe, sizeof(pe)) && pe.Signature == IMAGE_NT_SIGNATURE &&
         pe.OptionalHeader.SizeOfImage == WSF_SIZE && pe.OptionalHeader.CheckSum == 0x0066fd6e;
+}
+
+static uintptr_t find_race_hud(void)
+{
+    static const char race_hud[] = "HUD_SingleRace.fng";
+    uintptr_t package = read_word(read_word(read_word(FRONTEND)) + 0xe4);
+    for (unsigned i = 0; package && i < 64; i++, package = read_word(package + 8)) {
+        char name[sizeof(race_hud)];
+        if (read_memory(read_word(package + 0xc), name, sizeof(name)) &&
+            !memcmp(name, race_hud, sizeof(name)))
+            return package;
+    }
+    return 0;
+}
+
+static uintptr_t find_hud_object(uintptr_t object, uint32_t hash, unsigned type)
+{
+    for (unsigned i = 0; object && i < 64; i++, object = read_word(object + 4)) {
+        if (read_word(object + 0x10) == hash && read_word(object + 0x18) == type)
+            return object;
+    }
+    return 0;
+}
+
+static float race_hud_offset(void)
+{
+    uint32_t dimensions[2];
+    if (!widescreen_hud) {
+        uintptr_t module = (uintptr_t)GetModuleHandleW(L"NFSMostWanted.WidescreenFix.asi");
+        if (!supported_widescreen(module))
+            return 0.0f;
+        widescreen_hud = module;
+    }
+    if (!read_memory(widescreen_hud + WSF_DIMENSIONS, dimensions, sizeof(dimensions)) ||
+        dimensions[0] < 64 || dimensions[0] > 16384 || dimensions[1] < 64 || dimensions[1] > 16384)
+        return 0.0f;
+    unsigned width = dimensions[0], height = dimensions[1];
+    if (width * 3 >= height * 4)
+        return 0.0f;
+
+    /* AutoFitFE scales around the center of the 480-unit canvas. Recover
+       the top and bottom margins without changing that scale or the X positions. */
+    float offset = 240.0f * ((height * 4.0f) / (width * 3.0f) - 1.0f);
+    return offset < 240.0f ? offset : 240.0f;
+}
+
+static void position_race_hud(uintptr_t minimap)
+{
+    static const struct { unsigned parent; uint32_t hash; unsigned type; int direction; } widgets[] = {
+        /* Map tiles, the heat indicator, and the two map frames. */
+        {0, 0x0f365871, 5, 1}, {1, 0xc46a80a9, 5, 1},
+        {1, 0x382d2fc9, 5, 1}, {1, 0xb0f63386, 5, 1},
+        /* Speed, tachometer, nitrous and their surrounding artwork. */
+        {2, 0x5164d4ea, 5, 1}, {2, 0x87c38e97, 5, 1},
+        {2, 0xedfb6d37, 12, 1}, {2, 0xc5d551b7, 5, 1},
+        {2, 0x5df2f5b4, 12, 1}, {2, 0x8991bd54, 5, 1}, {2, 0x941fff09, 5, 1},
+        /* Race timing/classification and Speedbreaker. */
+        {2, 0x5ed609a1, 5, -1}, {2, 0xb1c5ed0d, 5, -1},
+        {2, 0x9afce2b8, 1, -1}, {2, 0x2269d232, 5, -1},
+        {3, 0x062743f5, 5, -1}, {3, 0x839e7d77, 1, -1},
+    };
+    static uintptr_t last_package, last_tiles_data, last_minimap;
+    static float applied, base_center, positioned_center;
+    static BOOL reported;
+
+    uintptr_t package = find_race_hud();
+    if (!package)
+        return;
+    uintptr_t root = read_word(package + 0x4c);
+    uintptr_t tiles = read_word(minimap + 0x38);
+    if (!tiles || read_word(tiles + 0x10) != widgets[0].hash)
+        return;
+
+    uintptr_t tiles_data = read_word(tiles + 0x2c);
+    float *center_y = (void *)(minimap + 0xbc);
+    float center;
+    if (!tiles_data || !read_memory((uintptr_t)center_y, &center, sizeof(center)))
+        return;
+    BOOL same_hud = package == last_package && tiles_data == last_tiles_data;
+    float offset = race_hud_offset();
+    float previous = same_hud ? applied : 0.0f;
+    if (!same_hud || minimap != last_minimap || center != positioned_center)
+        base_center = center;
+    if (!(base_center >= -240.0f && base_center <= 240.0f))
+        return;
+
+    if (offset != previous) {
+        if (tiles != find_hud_object(root, widgets[0].hash, widgets[0].type))
+            return;
+        uintptr_t left = find_hud_object(root, 0x157c5b37, 5);
+        uintptr_t right = find_hud_object(root, 0x5d0101f1, 5);
+        uintptr_t middle = find_hud_object(root, 0xab9c1d4d, 5);
+        uintptr_t lists[] = {
+            root,
+            read_word(find_hud_object(read_word(left + 0x64), 0x1603009e, 5) + 0x64),
+            read_word(find_hud_object(read_word(right + 0x64), 0x5c7a5c8a, 5) + 0x64),
+            read_word(middle + 0x64),
+        };
+        uintptr_t objects[ARRAYSIZE(widgets)];
+        for (unsigned i = 0; i < ARRAYSIZE(widgets); i++) {
+            uintptr_t object = find_hud_object(lists[widgets[i].parent], widgets[i].hash, widgets[i].type);
+            if (!object || !read_word(object + 0x2c) || read_word(object + 0x30) < 0x24)
+                return;
+            objects[i] = object;
+        }
+        for (unsigned i = 0; i < ARRAYSIZE(widgets); i++) {
+            float delta[3] = {0.0f, (offset - previous) * widgets[i].direction, 0.0f};
+            ((SetPosition)FE_SET_POSITION)((void *)objects[i], delta, true);
+        }
+        if (offset > 0.0f && !reported) {
+            report("PartyDeck NFSMW: race HUD anchored for narrow split-screen.\n");
+            reported = TRUE;
+        }
+    }
+
+    /* Minimap::Update positions icons separately from the map's FE groups. */
+    positioned_center = base_center + offset;
+    if (center != positioned_center)
+        *center_y = positioned_center;
+    last_package = package;
+    last_tiles_data = tiles_data;
+    last_minimap = minimap;
+    applied = offset;
+}
+
+static void __fastcall update_minimap(void *minimap, void *unused, void *player)
+{
+    (void)unused;
+    if (read_word(GAME_FLOW) == 6)
+        position_race_hud((uintptr_t)minimap);
+    game_minimap_update(minimap, player);
+}
+
+static BOOL install_race_hud(void)
+{
+    const uintptr_t slot = MINIMAP_VTABLE + sizeof(uint32_t);
+    uintptr_t update = read_word(slot);
+    unsigned char opcode;
+    if (slot > image_end - sizeof(uint32_t) || FE_SET_POSITION < code_start || FE_SET_POSITION >= code_end ||
+        update < code_start || update >= MINIMAP_RACER_CALL || MINIMAP_RACER_CALL >= code_end ||
+        MINIMAP_RACER_CALL - update > 0x600 ||
+        !read_memory(MINIMAP_RACER_CALL, &opcode, sizeof(opcode)) || opcode != 0xe8)
+        return FALSE;
+    DWORD protection;
+    if (!VirtualProtect((void *)slot, sizeof(uint32_t), PAGE_READWRITE, &protection))
+        return FALSE;
+    game_minimap_update = (MinimapUpdate)update;
+    *(uintptr_t *)slot = (uintptr_t)update_minimap;
+    VirtualProtect((void *)slot, sizeof(uint32_t), protection, &protection);
+    return TRUE;
 }
 
 static int *writable_game_index(uintptr_t widescreen)
@@ -385,6 +544,7 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
     memcpy(path + length - 4, L".ini", sizeof(L".ini"));
     BOOL set_mode = read_option(path, L"Width", 64, 16384, &requested_width) &&
                     read_option(path, L"Height", 64, 16384, &requested_height);
+    BOOL anchor_hud = set_mode && GetPrivateProfileIntW(L"MostWanted", L"AnchorRaceHUD", 0, path) == 1;
     create_server = GetPrivateProfileIntW(L"MostWanted", L"HostLAN", 0, path) == 1;
     char address[16];
     if (GetEnvironmentVariableA("PARTYDECK_PRIVATE_LAN_IP", address, ARRAYSIZE(address)) == sizeof("192.168.247.11") - 1)
@@ -399,6 +559,8 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
     }
     if (set_mode && !install_resolution())
         report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
+    if (anchor_hud && !install_race_hud())
+        report("PartyDeck NFSMW: narrow race HUD hook unavailable.\n");
     if (local_lan_player) {
         if (install_lan_redirect())
             report("PartyDeck NFSMW: private LAN socket redirect active.\n");

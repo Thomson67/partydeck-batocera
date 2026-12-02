@@ -6,6 +6,8 @@ The LAN client records the private peer selected in the server browser. If `spee
 
 PartyDeck stores the player resolution as the game's normal video preference. For the official Widescreen Fix ASI dated September 12, 2026, PartyDeck checks the complete SHA-256 before enabling a hook for the game's video defaults. Some builds reset the loaded resolution during graphics detection. The hook restores the player mode from the initialized Widescreen Fix mode table when this happens during startup. The ASI loader initializes Widescreen Fix normally, and the game applies the video settings through its own rendering path. `speed.exe` and Widescreen Fix stay intact on disk.
 
+In multiplayer views narrower than 4:3, the same Widescreen Fix build can anchor the standard race HUD near the top and bottom of the view. The hook uses the active resolution and moves the minimap's icon origin with its artwork. The vertical offsets require the default `AutoFitFE` and `FEScale` settings.
+
 Build from the repository root with Zig 0.15.2.
 
 ```sh
