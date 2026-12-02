@@ -50,7 +50,11 @@ assert host.action(MW_NAME_ENTRY, True, False, 8) == 'name'
 assert host.action(MW_NAME_ENTRY, True, False, 9) is None
 assert host.action(MW_SERVER_SELECT, False, False, 10) is None
 host.action('MainMenu.fng', False, False, 11)
-assert host.action(MW_NAME_ENTRY, True, False, 12) == 'name'
+assert host.action(MW_SERVER_SELECT, False, False, 12) is None
+assert host.action(MW_SERVER_SELECT, False, False, 19.4) is None
+assert host.action(MW_SERVER_SELECT, False, False, 19.5) == '1'
+assert host.action(MW_SERVER_SELECT, False, False, 20) is None
+assert host.action(MW_NAME_ENTRY, True, False, 21) == 'name'
 assert guest.action(MW_SERVER_SELECT, False, False, 1) is None
 assert guest.action(MW_SERVER_SELECT, False, True, 2) is None
 assert guest.action(MW_SERVER_SELECT, False, True, 3) == 'Return'
@@ -128,8 +132,13 @@ with tempfile.TemporaryDirectory() as temp:
         assert keys.call_args.args[0] == ['xdotool', 'key', '--window', '222', '--delay', '80', 'Return']
         assert keys.call_args.kwargs['env']['DISPLAY'] == ':2'
         keys.reset_mock()
-        automation.perform(players[1], root / 'proc', MW_NAME_ENTRY, True, '2')
+        automation.perform(players[0], root / 'proc', MW_NAME_ENTRY, True, '1')
         keys.assert_not_called()
+        players[0].with_suffix('.display').write_text('{"DISPLAY":":1"}')
+        automation.perform(players[0], root / 'proc', MW_SERVER_SELECT, False, '1')
+        assert keys.call_args.args[0] == ['xdotool', 'keydown', '--window', '222', '1',
+                                         'sleep', '0.18', 'keyup', '--window', '222', '1']
+        assert keys.call_args.kwargs['env']['DISPLAY'] == ':1'
 
     # Startup compatibility is isolated per player and preserves the user's ASIs.
     plugins = base / 'plugins'

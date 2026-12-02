@@ -8,8 +8,7 @@
 #define GAME_FLOW          0x00925e90u
 #define FRONTEND           0x0091cadcu
 #define KEYBOARD_CAPTURE   0x0091d8c4u
-#define QUEUE_GAME_MESSAGE 0x00516c50u
-#define PAD_BUTTON5        0xc519bfc4u
+#define GAME_WINDOW        0x00982bf4u
 
 /* Official September 12 Widescreen Fix. The installer checks the file hash. */
 #define WSF_SIZE           0x00235000u
@@ -19,17 +18,18 @@
 
 typedef void (__cdecl *Frame)(int);
 typedef void (__stdcall *GetMode)(int *, int *);
-typedef void (__thiscall *QueueMessage)(void *, uint32_t, const char *, uint32_t);
 typedef struct { int width, height, refresh; } Mode;
 
-static uintptr_t code_start, code_end;
+static uintptr_t code_start, code_end, image_end;
 static uintptr_t widescreen;
 static GetMode get_mode;
 static Frame game_frame;
+static const char server_list[] = "UI_PC_LAN_ServerSelect.fng";
 static int requested_width, requested_height;
 static BOOL create_server;
 static DWORD last_poll, server_list_since, startup_mode_at;
-static BOOL server_requested;
+static DWORD host_key_pressed_at;
+static BOOL server_requested, host_key_down;
 static int selected_mode;
 static int *game_mode_index;
 static BOOL mode_list_checked;
@@ -105,18 +105,29 @@ static void *copy_prologue(uintptr_t address, size_t length)
     return code;
 }
 
+static BOOL executable_address(uintptr_t address)
+{
+    MEMORY_BASIC_INFORMATION memory;
+    return VirtualQuery((void *)address, &memory, sizeof(memory)) && memory.State == MEM_COMMIT &&
+        (memory.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
+        !(memory.Protect & PAGE_GUARD);
+}
+
 static void find_startup_mode(void)
 {
     uintptr_t first = read_word(widescreen + WSF_MODE_LIST);
     uintptr_t last = read_word(widescreen + WSF_MODE_LIST + 4);
     if (!first || last <= first || (last - first) % sizeof(Mode) || last - first > 1024 * sizeof(Mode))
         return;
-    mode_list_checked = TRUE;
     uintptr_t value = read_word(widescreen + WSF_MODE_INDEX);
+    if (!value)
+        return;
+    mode_list_checked = TRUE;
     MEMORY_BASIC_INFORMATION memory;
-    if (value < GAME_BASE || !VirtualQuery((void *)value, &memory, sizeof(memory)) ||
-        memory.AllocationBase != (void *)GAME_BASE || memory.State != MEM_COMMIT ||
-        (memory.Protect != PAGE_READWRITE && memory.Protect != PAGE_EXECUTE_READWRITE) ||
+    if (value < GAME_BASE || value > image_end - sizeof(int) ||
+        !VirtualQuery((void *)value, &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
+        !(memory.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) ||
+        (memory.Protect & PAGE_GUARD) ||
         value + sizeof(int) > (uintptr_t)memory.BaseAddress + memory.RegionSize) {
         report("PartyDeck NFSMW: Widescreen Fix mode index unavailable.\n");
         return;
@@ -140,12 +151,29 @@ static void __stdcall choose_startup_mode(int *width, int *height)
 {
     if (game_mode_index && GetTickCount() - startup_mode_at >= 10000)
         startup_finished = TRUE;
-    if (width && height && !startup_finished && !mode_list_checked)
+    if (width && height && !startup_finished && !mode_list_checked) {
+        /* The first stock call can resolve the mod's lazy GameRef. */
+        if (!read_word(widescreen + WSF_MODE_INDEX)) {
+            get_mode(width, height);
+            find_startup_mode();
+            if (game_mode_index) {
+                *game_mode_index = selected_mode;
+                get_mode(width, height);
+            }
+            return;
+        }
         find_startup_mode();
+    }
     /* Graphics defaults may reset the index again before the main menu. */
     if (width && height && !startup_finished && game_mode_index)
         *game_mode_index = selected_mode;
     get_mode(width, height);
+}
+
+static BOOL send_host_key(DWORD flags)
+{
+    INPUT input = {.type = INPUT_KEYBOARD, .ki = {.wVk = '1', .dwFlags = flags}};
+    return SendInput(1, &input, sizeof(input)) == 1;
 }
 
 static void watch_lan(void)
@@ -154,7 +182,6 @@ static void watch_lan(void)
     if (now - last_poll < 100)
         return;
     last_poll = now;
-    const char server_list[] = "UI_PC_LAN_ServerSelect.fng";
     uintptr_t frontend = read_word(FRONTEND);
     uintptr_t node = read_word(read_word(frontend) + 0xe4);
     char name[sizeof(server_list)];
@@ -166,15 +193,18 @@ static void watch_lan(void)
                 server_requested = FALSE;
                 startup_finished = TRUE;
             }
-            if (create_server && !server_requested && !memcmp(name, server_list, sizeof(name)) &&
-                !read_word(KEYBOARD_CAPTURE)) {
+            if (create_server && !memcmp(name, server_list, sizeof(name)) && !read_word(KEYBOARD_CAPTURE)) {
                 if (!server_list_since)
                     server_list_since = now;
-                if (now - server_list_since >= 5000) {
-                    server_requested = TRUE;
-                    ((QueueMessage)QUEUE_GAME_MESSAGE)((void *)frontend, PAD_BUTTON5,
-                                                      "UI_PC_LAN_ServerSelect.fng", 0xff);
-                    report("PartyDeck NFSMW: create LAN server requested on J1.\n");
+                if (!server_requested && now - server_list_since >= 5000) {
+                    HWND window = (HWND)read_word(GAME_WINDOW);
+                    if (window && GetForegroundWindow() == window) {
+                        server_requested = TRUE;
+                        host_key_pressed_at = now;
+                        host_key_down = send_host_key(0);
+                        if (host_key_down)
+                            report("PartyDeck NFSMW: pressed the LAN host key (1) on J1.\n");
+                    }
                 }
                 return;
             }
@@ -187,6 +217,10 @@ static void watch_lan(void)
 static void __cdecl frame(int ticker_difference)
 {
     game_frame(ticker_difference);
+    if (host_key_down && GetTickCount() - host_key_pressed_at >= 180) {
+        send_host_key(KEYEVENTF_KEYUP);
+        host_key_down = FALSE;
+    }
     if (read_word(GAME_FLOW) == 3)
         watch_lan();
     else
@@ -198,12 +232,10 @@ static BOOL install_frame(void)
     /* The main-loop call used by Widescreen Fix. Chain its existing target. */
     uintptr_t site = find_code("\xe8\0\0\0\0\xa0\0\0\0\0\x83\xc4\x04\x84\xc0\x74\0\xc6\x05",
                                "x????x????xxxxxx?xx");
-    if (!site || QUEUE_GAME_MESSAGE < code_start || QUEUE_GAME_MESSAGE >= code_end)
+    if (!site)
         return FALSE;
     uintptr_t target = site + 5 + read_word(site + 1);
-    MEMORY_BASIC_INFORMATION memory;
-    if (!VirtualQuery((void *)target, &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
-        !(memory.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
+    if (!executable_address(target))
         return FALSE;
     game_frame = (Frame)target;
     return patch_branch(site, 0xe8, (uintptr_t)frame);
@@ -267,12 +299,13 @@ static BOOL supported_game(void)
     if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
         pe->OptionalHeader.AddressOfEntryPoint != 0x3c4040 || pe->OptionalHeader.SizeOfImage <= GAME_FLOW - GAME_BASE)
         return FALSE;
+    image_end = GAME_BASE + pe->OptionalHeader.SizeOfImage;
     const IMAGE_SECTION_HEADER *section = IMAGE_FIRST_SECTION(pe);
     for (unsigned i = 0; i < pe->FileHeader.NumberOfSections; i++) {
         if (section[i].Characteristics & IMAGE_SCN_CNT_CODE) {
             code_start = GAME_BASE + section[i].VirtualAddress;
             code_end = code_start + section[i].Misc.VirtualSize;
-            return code_end > code_start && code_end <= GAME_BASE + pe->OptionalHeader.SizeOfImage;
+            return code_end > code_start && code_end <= image_end;
         }
     }
     return FALSE;

@@ -171,13 +171,24 @@ class MostWantedLanMenu:
         self.next_attempt = 0
         self.named = False
         self.host_since = None
+        self.server_list_since = None
 
     def action(self, screen, editing, host_ready, now):
+        on_server_list = screen == MW_SERVER_SELECT and not editing
+        if not on_server_list:
+            self.server_list_since = None
         if screen == 'MainMenu.fng':
             self.attempts, self.next_attempt, self.named = 0, 0, False
             self.host_since = None
-        elif screen == MW_SERVER_SELECT and not editing and not self.named and not self.host:
-            if not host_ready:
+        elif on_server_list and not self.named:
+            if self.host:
+                # Give the native key press and the server scan time to finish.
+                if self.server_list_since is None:
+                    self.server_list_since = now
+                elif not self.attempts and now - self.server_list_since >= 7.5:
+                    self.attempts = 1
+                    return '1'
+            elif not host_ready:
                 self.host_since = None
             elif self.host_since is None:
                 self.host_since = now
@@ -274,14 +285,21 @@ class MostWantedLAN:
             if action == 'name':
                 if send_enter(state.parent.name, environment=environment, guard=guard):
                     print(tr('Most Wanted {p0} · nom LAN saisi et validé.', p0=state.parent.name.upper()), flush=True)
-            elif action == 'Return':
+            elif action in ('1', 'Return'):
                 window = game_window('nfsmw', environment)
                 if window and guard():
-                    result = subprocess.run(['xdotool', 'key', '--window', window, '--delay', '80', action],
+                    if action == '1':
+                        command = ['keydown', '--window', window, '1', 'sleep', '0.18',
+                                   'keyup', '--window', window, '1']
+                    else:
+                        command = ['key', '--window', window, '--delay', '80', 'Return']
+                    result = subprocess.run(['xdotool', *command],
                                             env=environment, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.DEVNULL, timeout=2)
                     if result.returncode == 0:
-                        print(tr('Most Wanted J2 · demande de jonction au serveur LAN envoyée.'), flush=True)
+                        message = ('Most Wanted J1 · demande de création du serveur LAN envoyée.' if action == '1'
+                                   else 'Most Wanted J2 · demande de jonction au serveur LAN envoyée.')
+                        print(tr(message), flush=True)
         except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
             # Keep the LAN menus available to the player when no unique target can be found.
             return
