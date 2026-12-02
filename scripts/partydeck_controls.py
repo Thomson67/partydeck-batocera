@@ -171,16 +171,24 @@ class MostWantedLanMenu:
         self.next_attempt = 0
         self.named = False
         self.host_since = None
+        self.server_select_since = None
 
     def action(self, screen, editing, host_ready, now):
+        on_server_list = screen == MW_SERVER_SELECT and not editing
+        if not on_server_list:
+            self.server_select_since = None
         if screen == 'MainMenu.fng':
             self.attempts, self.next_attempt, self.named = 0, 0, False
             self.host_since = None
-        elif screen == MW_SERVER_SELECT and not editing and not self.named:
-            if self.host and not self.attempts:
-                self.attempts = 1
-                return '2'
-            if not self.host:
+        elif on_server_list and not self.named:
+            if self.host:
+                if self.server_select_since is None:
+                    self.server_select_since = now
+                elif self.attempts < 2 and now >= max(self.next_attempt, self.server_select_since + .6):
+                    self.attempts += 1
+                    self.next_attempt = now + 2
+                    return '2'
+            else:
                 if not host_ready:
                     self.host_since = None
                 elif self.host_since is None:
@@ -252,12 +260,13 @@ class MostWantedLAN:
             for state, proc in processes.items():
                 screen, editing = mw_screen(proc)
                 host_ready = screen == MW_SERVER_SELECT and not menus[state].host and self.host_ready()
-                action = menus[state].action(screen, editing, host_ready, now)
+                menu = menus[state]
+                action = menu.action(screen, editing, host_ready, now)
                 if action and not self.stop.is_set():
-                    self.perform(state, proc, screen, editing, action)
+                    self.perform(state, proc, screen, editing, action, retry=menu.attempts > 1)
             self.stop.wait(.2)
 
-    def perform(self, state, proc, screen, editing, action):
+    def perform(self, state, proc, screen, editing, action, *, retry=False):
         try:
             display = json.loads(state.with_suffix('.display').read_text())
             name, authority = display.get('DISPLAY'), display.get('XAUTHORITY')
@@ -279,7 +288,15 @@ class MostWantedLAN:
             else:
                 window = game_window('nfsmw', environment)
                 if window and guard():
-                    result = subprocess.run(['xdotool', 'key', '--window', window, '--delay', '80', action],
+                    if action == '2':
+                        # The create command is polled by the game. Hold it over several frames.
+                        # On the retry, address the window directly for Xwayland without XTEST.
+                        target = ['--window', window] if retry else []
+                        focus = [] if retry else ['windowfocus', '--sync', window]
+                        command = [*focus, 'keydown', *target, '2', 'sleep', '0.18', 'keyup', *target, '2']
+                    else:
+                        command = ['key', '--window', window, '--delay', '80', action]
+                    result = subprocess.run(['xdotool', *command],
                                             env=environment, stdout=subprocess.DEVNULL,
                                             stderr=subprocess.DEVNULL, timeout=2)
                     if result.returncode == 0:

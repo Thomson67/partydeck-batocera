@@ -43,13 +43,18 @@ for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), d
 # Follow the observed PC LAN screens and only send input to the active stage.
 host, guest = MostWantedLanMenu(True), MostWantedLanMenu(False)
 assert host.action('Dialog.fng', False, False, 0) is None
-assert host.action(MW_SERVER_SELECT, False, False, 1) == '2'
-assert host.action(MW_SERVER_SELECT, False, False, 2) is None
-assert host.action(MW_NAME_ENTRY, False, False, 3) is None
-assert host.action(MW_NAME_ENTRY, True, False, 4) == 'name'
-assert host.action(MW_NAME_ENTRY, True, False, 5) is None
-host.action('MainMenu.fng', False, False, 6)
-assert host.action(MW_SERVER_SELECT, False, False, 7) == '2'
+assert host.action(MW_SERVER_SELECT, False, False, 1) is None
+assert host.action(MW_SERVER_SELECT, False, False, 2) == '2'
+assert host.action(MW_SERVER_SELECT, False, False, 3) is None
+assert host.action(MW_SERVER_SELECT, False, False, 4) == '2'
+assert host.action(MW_SERVER_SELECT, False, False, 6) is None
+assert host.action(MW_NAME_ENTRY, False, False, 7) is None
+assert host.action(MW_NAME_ENTRY, True, False, 8) == 'name'
+assert host.action(MW_NAME_ENTRY, True, False, 9) is None
+assert host.action(MW_SERVER_SELECT, False, False, 10) is None
+host.action('MainMenu.fng', False, False, 11)
+assert host.action(MW_SERVER_SELECT, False, False, 12) is None
+assert host.action(MW_SERVER_SELECT, False, False, 13) == '2'
 assert guest.action(MW_SERVER_SELECT, False, False, 1) is None
 assert guest.action(MW_SERVER_SELECT, False, True, 2) is None
 assert guest.action(MW_SERVER_SELECT, False, True, 3) == 'Return'
@@ -129,6 +134,14 @@ with tempfile.TemporaryDirectory() as temp:
         keys.reset_mock()
         automation.perform(players[1], root / 'proc', MW_NAME_ENTRY, True, '2')
         keys.assert_not_called()
+        players[0].with_suffix('.display').write_text('{"DISPLAY":":1"}')
+        automation.perform(players[0], root / 'proc', MW_SERVER_SELECT, False, '2')
+        assert keys.call_args.args[0] == ['xdotool', 'windowfocus', '--sync', '222',
+                                         'keydown', '2', 'sleep', '0.18', 'keyup', '2']
+        assert keys.call_args.kwargs['env']['DISPLAY'] == ':1'
+        automation.perform(players[0], root / 'proc', MW_SERVER_SELECT, False, '2', retry=True)
+        assert keys.call_args.args[0] == ['xdotool', 'keydown', '--window', '222', '2',
+                                         'sleep', '0.18', 'keyup', '--window', '222', '2']
 
     def package(asset, files):
         buffer = io.BytesIO()
