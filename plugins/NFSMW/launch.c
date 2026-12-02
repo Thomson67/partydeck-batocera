@@ -1,7 +1,9 @@
 /* Local split-screen compatibility for Most Wanted 2005 PC v1.3. */
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
 #include <windows.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -12,8 +14,7 @@
 #define GAME_WINDOW        0x00982bf4u
 
 #define LAN_BEGIN_JOIN     0x00792bf0u
-#define LAN_FIND_FIELD     0x0083a670u
-#define LAN_ADDRESS_TAG    0x008c68c0u
+#define LAN_CONNECT_THUNK  0x00862176u
 #define LAN_PORT           9900
 
 /* Official September 12 Widescreen Fix. The installer checks the file hash. */
@@ -24,7 +25,7 @@
 typedef void (__cdecl *Frame)(int);
 typedef void (__cdecl *VideoDefaults)(void);
 typedef bool (__thiscall *BeginJoin)(void *, const char *, uint16_t, uint32_t);
-typedef const char *(__cdecl *FindField)(const char *, const char *);
+typedef int (WSAAPI *Connect)(SOCKET, const struct sockaddr *, int);
 typedef struct { int width, height, refresh; } Mode;
 
 static uintptr_t code_start, code_end, image_end;
@@ -36,7 +37,9 @@ static BOOL create_server;
 static DWORD last_poll, server_list_since;
 static DWORD host_key_pressed_at;
 static BOOL server_requested, host_key_down;
-static const char *local_lan_address, *joined_lan_address;
+static unsigned local_lan_player;
+static atomic_uint joined_lan_player;
+static Connect game_connect;
 static HMODULE instance;
 
 static void report(const char *message)
@@ -116,78 +119,86 @@ static BOOL executable_address(uintptr_t address)
         !(memory.Protect & PAGE_GUARD);
 }
 
-static const char *private_lan_address(const char *address)
+static unsigned private_lan_player(const char *address)
 {
-    static const char addresses[][16] = {
-        "192.168.247.11", "192.168.247.12", "192.168.247.13", "192.168.247.14",
-    };
+    static const char prefix[] = "192.168.247.1";
     char name[sizeof("192.168.247.11")];
-    if (!read_memory((uintptr_t)address, name, sizeof(name)))
-        return NULL;
-    for (unsigned index = 0; index < ARRAYSIZE(addresses); index++) {
-        if (!memcmp(name, addresses[index], sizeof(name)))
-            return addresses[index];
-    }
-    return NULL;
+    if (!read_memory((uintptr_t)address, name, sizeof(name)) ||
+        memcmp(name, prefix, sizeof(prefix) - 1) || name[sizeof(name) - 1] != '\0')
+        return 0;
+    char player = name[sizeof(prefix) - 1];
+    return player >= '1' && player <= '4' ? 10 + (unsigned)(player - '0') : 0;
 }
 
 static bool __thiscall begin_lan_join(void *session, const char *address, uint16_t port, uint32_t timeout)
 {
-    const char *peer = port == LAN_PORT ? private_lan_address(address) : NULL;
-    joined_lan_address = peer == local_lan_address ? NULL : peer;
+    unsigned peer = port == LAN_PORT ? private_lan_player(address) : 0;
+    atomic_store_explicit(&joined_lan_player, peer == local_lan_player ? 0 : peer, memory_order_relaxed);
     return ((BeginJoin)LAN_BEGIN_JOIN)(session, address, port, timeout);
 }
 
-static BOOL is_loopback_address(const char *field)
+static int WSAAPI connect_lan_peer(SOCKET socket, const struct sockaddr *address, int size)
 {
-    static const char loopback[] = "127.0.0.1";
-    char text[sizeof(loopback) + 1];
-    if (!read_memory((uintptr_t)field, text, sizeof(text)))
-        return FALSE;
-    unsigned offset = text[0] == '"' ? 1 : 0;
-    char end = text[offset + sizeof(loopback) - 1];
-    return !memcmp(text + offset, loopback, sizeof(loopback) - 1) &&
-        (end == '\0' || end == '\r' || end == '\n' || end == '"' || end == ' ');
-}
+    static const unsigned char loopback[4] = {127, 0, 0, 1};
+    static const unsigned char port[2] = {LAN_PORT >> 8, LAN_PORT & 255};
+    struct sockaddr_in target;
+    unsigned peer = atomic_load_explicit(&joined_lan_player, memory_order_relaxed);
+    if (!peer || size != sizeof(target) ||
+        !read_memory((uintptr_t)address, &target, sizeof(target)) || target.sin_family != AF_INET ||
+        memcmp(&target.sin_port, port, sizeof(port)) || memcmp(&target.sin_addr, loopback, sizeof(loopback)))
+        return game_connect(socket, address, size);
 
-static const char *__cdecl read_lan_redirect(const char *record, const char *field)
-{
-    const char *address = ((FindField)LAN_FIND_FIELD)(record, field);
-    if (joined_lan_address && is_loopback_address(address)) {
-        report("PartyDeck NFSMW: using the original private LAN peer for the redirect.\n");
-        return joined_lan_address;
-    }
-    return address;
+    int type, length = sizeof(type);
+    if (getsockopt(socket, SOL_SOCKET, SO_TYPE, (char *)&type, &length) != 0 ||
+        length != sizeof(type) || type != SOCK_STREAM)
+        return game_connect(socket, address, size);
+    unsigned char private_address[4] = {192, 168, 247, (unsigned char)peer};
+    memcpy(&target.sin_addr, private_address, sizeof(private_address));
+    report("PartyDeck NFSMW: using the original private LAN peer for the redirect.\n");
+    return game_connect(socket, (const struct sockaddr *)&target, size);
 }
 
 static BOOL install_lan_redirect(void)
 {
-    const struct { uintptr_t site, stock, replacement; } calls[] = {
-        {0x00553ab5u, LAN_BEGIN_JOIN, (uintptr_t)begin_lan_join},
-        {0x00553afau, LAN_BEGIN_JOIN, (uintptr_t)begin_lan_join},
-        {0x00841665u, LAN_FIND_FIELD, (uintptr_t)read_lan_redirect},
-        {0x00841dd5u, LAN_FIND_FIELD, (uintptr_t)read_lan_redirect},
-    };
-    char tag[5];
-    if (!read_memory(LAN_ADDRESS_TAG, tag, sizeof(tag)) || memcmp(tag, "ADDR", sizeof(tag)) ||
-        !executable_address(LAN_BEGIN_JOIN) || !executable_address(LAN_FIND_FIELD))
+    static const uintptr_t calls[] = {0x00553ab5u, 0x00553afau};
+    unsigned char thunk[6];
+    if (!read_memory(LAN_CONNECT_THUNK, thunk, sizeof(thunk)) || thunk[0] != 0xff || thunk[1] != 0x25 ||
+        !executable_address(LAN_BEGIN_JOIN))
         return FALSE;
+    uintptr_t slot;
+    memcpy(&slot, thunk + 2, sizeof(slot));
+    if (slot < GAME_BASE || slot > image_end - sizeof(slot) || slot % sizeof(slot))
+        return FALSE;
+    uintptr_t connect_address = read_word(slot);
+    HMODULE ws2 = GetModuleHandleA("ws2_32.dll");
+    HMODULE wsock = GetModuleHandleA("wsock32.dll");
+    if (!connect_address || ((!ws2 || connect_address != (uintptr_t)GetProcAddress(ws2, "connect")) &&
+                             (!wsock || connect_address != (uintptr_t)GetProcAddress(wsock, "connect"))))
+        return FALSE;
+    game_connect = (Connect)connect_address;
+
     for (unsigned index = 0; index < ARRAYSIZE(calls); index++) {
-        uintptr_t site = calls[index].site;
+        uintptr_t site = calls[index];
         unsigned char opcode;
         if (site > image_end - 5 || !read_memory(site, &opcode, sizeof(opcode)) ||
-            opcode != 0xe8 || site + 5 + read_word(site + 1) != calls[index].stock)
+            opcode != 0xe8 || site + 5 + read_word(site + 1) != LAN_BEGIN_JOIN)
             return FALSE;
     }
+    DWORD protection;
+    if (!VirtualProtect((void *)slot, sizeof(slot), PAGE_READWRITE, &protection))
+        return FALSE;
     for (unsigned index = 0; index < ARRAYSIZE(calls); index++) {
-        if (!patch_branch(calls[index].site, 0xe8, calls[index].replacement)) {
+        if (!patch_branch(calls[index], 0xe8, (uintptr_t)begin_lan_join)) {
             while (index) {
                 --index;
-                patch_branch(calls[index].site, 0xe8, calls[index].stock);
+                patch_branch(calls[index], 0xe8, LAN_BEGIN_JOIN);
             }
+            VirtualProtect((void *)slot, sizeof(slot), protection, &protection);
             return FALSE;
         }
     }
+    *(uintptr_t *)slot = (uintptr_t)connect_lan_peer;
+    VirtualProtect((void *)slot, sizeof(slot), protection, &protection);
     return TRUE;
 }
 
@@ -377,8 +388,8 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
     create_server = GetPrivateProfileIntW(L"MostWanted", L"HostLAN", 0, path) == 1;
     char address[16];
     if (GetEnvironmentVariableA("PARTYDECK_PRIVATE_LAN_IP", address, ARRAYSIZE(address)) == sizeof("192.168.247.11") - 1)
-        local_lan_address = private_lan_address(address);
-    if (!set_mode && !create_server && !local_lan_address)
+        local_lan_player = private_lan_player(address);
+    if (!set_mode && !create_server && !local_lan_player)
         return;
     HMODULE pinned;
     if (!supported_game() || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -388,8 +399,12 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
     }
     if (set_mode && !install_resolution())
         report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
-    if (local_lan_address && !install_lan_redirect())
-        report("PartyDeck NFSMW: private LAN redirect hook unavailable.\n");
+    if (local_lan_player) {
+        if (install_lan_redirect())
+            report("PartyDeck NFSMW: private LAN socket redirect active.\n");
+        else
+            report("PartyDeck NFSMW: private LAN socket redirect unavailable.\n");
+    }
     if (create_server) {
         if (install_frame())
             report("PartyDeck NFSMW: native LAN host active on J1.\n");
