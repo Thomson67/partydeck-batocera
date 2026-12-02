@@ -117,6 +117,7 @@ with tempfile.TemporaryDirectory() as temp:
                  patch('partydeck_anchor.instrument_native', return_value=wine.read_text()) as instrument:
                 result = mw.install_hook(base, rom, player)
             assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
+            assert instrument.call_args.kwargs['wine_argument'] is True
             payload = json.loads((player / 'nfsmw-launch.json').read_text())
             wide = scripts / 'NFSMostWanted.WidescreenFix.ini'
             classic = scripts / 'NFSMostWanted.WidescreenFix.asi'
@@ -128,6 +129,22 @@ with tempfile.TemporaryDirectory() as temp:
                     wide.write_text('[MAIN]\nResX=1280\nResY=720\nFixHUD=1\n')
             elif index == 2:
                 classic.write_bytes(b'MZ OPT_VO_PC_RES_{}X{}')
+                # Import the 32-bit registry settings even before system.reg exists.
+                def import_registry(command, *, env, check, timeout):
+                    assert command[:3] == [str(wine), 'reg', 'import']
+                    assert command[-1] == '/reg:32' and command[3].startswith('//?/unix/')
+                    assert check and timeout == 15 and env['WINEPREFIX'] == str(prefix)
+                    file = Path(command[3].removeprefix('//?/unix'))
+                    data = file.read_bytes().decode('utf-16')
+                    assert file.parent == player
+                    assert '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]' in data
+                    assert '"FirstTime"=dword:00000000' in data
+                    assert '"g_RacingResolution"=dword:8780021c' in data
+                with patch.object(mw.subprocess, 'run', side_effect=import_registry) as imported:
+                    mw.apply_config(game, prefix, payload, private_binds=(), base=base, wine=str(wine))
+                    imported.assert_called_once()
+                assert not list(player.glob('nfsmw-resolution-*.reg'))
+                assert not registry.exists()
                 registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
                                      b'[Software\\\\Other] 12\n"g_RacingResolution"=dword:00000002\n')
             else:

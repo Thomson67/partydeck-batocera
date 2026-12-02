@@ -6,6 +6,7 @@ No Nucleus code, game binaries, saves or mod binaries are redistributed.
 from partydeck_i18n import tr
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
+from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 from zipfile import ZipFile
 import ipaddress,json,os,re,shutil,subprocess,sys,uuid,hashlib
@@ -206,7 +207,22 @@ def portable_resolution_files(directory, prefix, custom, allowed):
     return targets
 
 
-def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage):
+def import_wine_resolution(wine, prefix, player, resolution):
+    # Import through the same Wine instance that runs the game. A direct edit
+    # of system.reg is invisible to a server started by prefix initialization.
+    with NamedTemporaryFile(prefix='nfsmw-resolution-', suffix='.reg', dir=player) as request:
+        data = ('Windows Registry Editor Version 5.00\r\n\r\n'
+                '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]\r\n'
+                '"FirstTime"=dword:00000000\r\n'
+                f'"g_RacingResolution"=dword:{resolution:08x}\r\n\r\n')
+        request.write(data.encode('utf-16'))
+        request.flush()
+        # A Batocera prefix can have its Z: mapping disabled.
+        subprocess.run([wine, 'reg', 'import', '//?/unix' + request.name, '/reg:32'],
+                       env=dict(os.environ, WINEPREFIX=str(prefix)), check=True, timeout=15)
+
+
+def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage, *, wine, player):
     wide = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.ini'), allowed)
     classic = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
     fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
@@ -226,13 +242,21 @@ def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepa
         for path in portable_resolution_files(directory, prefix, custom, allowed):
             prepare(path, {'Need for Speed Most Wanted': dict(FirstTime=0, g_RacingResolution=resolution)}, create=True)
     else:
+        if wine:
+            try:
+                import_wine_resolution(wine, prefix, player, resolution)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(tr('Most Wanted {p0} · import de la résolution dans Wine impossible ({p1}).',
+                         p0=player.name.upper(), p1=error), flush=True)
+            else:
+                return
         registry = safe_path(prefix / 'system.reg', (prefix,))
         if registry.is_file():
             before = registry.read_bytes()
             stage(registry, before, patch_wine_resolution(before, resolution))
 
 
-def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=None):
+def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=None,wine=None):
     player=Path(payload['player']).resolve();prefix=prefix.resolve()
     allowed=tuple(p.resolve() for p in (prefix,player,*private_binds))
     directory=safe_path(directory,allowed)
@@ -278,7 +302,8 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
                   flush=True)
     if extra.is_file():
         prepare(extra, changes)
-    prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage)
+    prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage,
+                       wine=wine, player=player)
     for name in ('NFSMWExtraOptions.asi','NFSMWHUDAdapter.asi'):
         if not safe_path(child(scripts,name),allowed).is_file():
             print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
@@ -342,7 +367,7 @@ def install_hook(base,rom,player):
     binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
     atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True,
-                                               dll_override=';'.join(dll_overrides)),0o755)
+                                               dll_override=';'.join(dll_overrides), wine_argument=game == 'nfsmw'),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     atomic_write(result,'{"version":1,"code":1}\n')
     try:subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
@@ -384,7 +409,7 @@ if __name__=='__main__':
         else:
             from partydeck_umu import remember_game_mounts
             with remember_game_mounts(directory, player, child(directory, 'speed.exe').name):
-                apply_config(directory, prefix, data)
+                apply_config(directory, prefix, data, wine=sys.argv[4] if len(sys.argv) > 4 else None)
         write_bytes(result,b'{"version":1,"code":0}\n')
     except (OSError,ValueError,KeyError,TypeError,subprocess.CalledProcessError) as error:
         print(f'Windows Party / {title} : {error}',file=sys.stderr);raise SystemExit(1)

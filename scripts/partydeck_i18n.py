@@ -565,6 +565,8 @@ EN = {
     'Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.':'Most Wanted: missing mod ({p0}); network configuration only, compatibility is not guaranteed.',
     'Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.':'Most Wanted P{p0}: {p1}:{p2}, TRUST_MATCH without port, LAN_THROTTLE={p3}.',
     'Most Wanted J{p0} · écran joueur {p1} × {p2}.':'Most Wanted P{p0} · player screen {p1} × {p2}.',
+    'Most Wanted {p0} · import de la résolution dans Wine impossible ({p1}).':
+        'Most Wanted {p0} · could not import the resolution into Wine ({p1}).',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
     'Underground 2 · LAN privé': 'Underground 2 · private LAN',
     'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':
