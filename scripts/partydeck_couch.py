@@ -1785,7 +1785,7 @@ class App:
         else:
             callback()
 
-    def save(self):
+    def save(self, *, launching=False):
         try:
             if self.model.data:
                 self.model.save()
@@ -1794,15 +1794,19 @@ class App:
                 return True
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             detail = ((error.stderr or '').strip() if isinstance(error,subprocess.CalledProcessError) else '') or str(error)
-            print(tr('Enregistrement impossible : ') + detail,file=sys.stderr,flush=True)
-            self.toast(tr('Enregistrement impossible : ') + detail)
+            message = tr('Enregistrement impossible : ') + detail
+            print(message, file=sys.stderr, flush=True)
+            if launching:
+                self.launch_error = message
+            else:
+                self.toast(message)
         return False
 
     def launch(self):
         if self.storage_future is not None:
             self.toast(tr('Attendez la fin de l’analyse / du nettoyage.'))
             return
-        if self.save():
+        if self.save(launching=True):
             self.launch_pending = True
             self.storage_job('launch')
 
@@ -2453,3 +2457,65 @@ def configure(base, rom=None, single=False):
     except ImportError as error:
         raise RuntimeError(tr('Pygame 2 est requis pour le configurateur à la manette. '
                            'Ancienne interface : PARTYDECK_UI=legacy windows-party configurer')) from error
+
+
+def launch_error_dialog(title, message):
+    import pygame as pg
+
+    try:
+        pg.display.init()
+        if pg.display.get_driver() in ('dummy', 'offscreen'):
+            return False
+        pg.font.init()
+        pg.joystick.init()
+        screen = pg.display.set_mode((960, 540), pg.SCALED | pg.FULLSCREEN)
+        pg.display.set_caption(title)
+        font = pg.font.SysFont('DejaVu Sans', 20)
+        heading = pg.font.SysFont('DejaVu Sans', 30)
+        lines = [font.render(line, True, (230, 235, 243))
+                 for block in message.splitlines()
+                 for line in (textwrap.wrap(block, width=65) or [''])]
+        visible = 10
+        bottom = max(0, len(lines) - visible)
+        offset = 0
+        button = pg.Rect(360, 446, 240, 50)
+        clock = pg.time.Clock()
+        pads = Pads(pg)
+        # A held button used to launch the game must not dismiss its error.
+        pads.poll()
+        keys = {pg.K_UP: 'up', pg.K_DOWN: 'down', pg.K_RETURN: 'ok', pg.K_ESCAPE: 'back'}
+        while True:
+            actions = []
+            for event in pg.event.get():
+                if event.type == pg.QUIT or (event.type == pg.MOUSEBUTTONUP and button.collidepoint(event.pos)):
+                    return True
+                if event.type == pg.KEYDOWN and event.key in keys:
+                    actions.append(keys[event.key])
+                elif event.type in (pg.JOYDEVICEADDED, pg.JOYDEVICEREMOVED):
+                    pads.refresh()
+                    pads.poll()
+                elif event.type == pg.MOUSEWHEEL:
+                    offset = max(0, min(bottom, offset - event.y))
+            actions.extend(pads.poll())
+            if {'ok', 'back', 'quit'}.intersection(actions):
+                return True
+            offset = max(0, min(bottom, offset + actions.count('down') - actions.count('up')))
+            screen.fill((17, 22, 34))
+            screen.blit(heading.render(tr('LANCEMENT INTERROMPU'), True, (244, 164, 128)), (64, 42))
+            for index, line in enumerate(lines[offset:offset + visible]):
+                screen.blit(line, (64, 108 + index * 29))
+            if bottom:
+                screen.blit(font.render(f'{offset + 1}–{min(offset + visible, len(lines))}/{len(lines)}  ↑ ↓',
+                                        True, (151, 185, 204)), (64, 408))
+            pg.draw.rect(screen, (48, 73, 91), button, border_radius=8)
+            label = tr('Fermer')
+            if pads.devices:
+                label += ' · ' + control_label('ok', pads.family)
+            text = font.render(label, True, (230, 235, 243))
+            screen.blit(text, text.get_rect(center=button.center))
+            pg.display.flip()
+            clock.tick(30)
+    except pg.error:
+        return False
+    finally:
+        pg.quit()

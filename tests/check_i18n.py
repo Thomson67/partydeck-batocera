@@ -281,6 +281,11 @@ for language, title, message in (
     lang.set_language(language)
     assert lang.tr('Windows Party · Lancement interrompu') == title
     assert lang.tr('Manettes détectées : {p0}. Manettes nécessaires : {p1}.', p0=1, p1=2) == message
+    assert lang.tr('Le lancement de la partie a échoué (code {p0}).', p0=139) == (
+        'Le lancement de la partie a échoué (code 139).' if language == 'fr'
+        else 'The game session failed (exit code 139).')
+    assert lang.tr('Journal du lancement · {p0}', p0='/tmp/log') == (
+        'Journal du lancement · /tmp/log' if language == 'fr' else 'Launch log · /tmp/log')
 lang.set_language('fr')
 
 # Surface the launcher's reason rather than its long argv, in either UI locale.

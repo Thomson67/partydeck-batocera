@@ -128,6 +128,9 @@ with tempfile.TemporaryDirectory() as directory:
     app.model.data['players'] = 'invalid'
     app.launch()
     assert app.running and not app.launch_requested
+    assert app.help_context() == 'storage-error' and 'Profil Windows Party invalide' in app.launch_error
+    app.action('ok')
+    assert app.launch_error is None
     app.model.data['players'] = '2'
     app.pads.devices = []
     app.pane = 'settings'

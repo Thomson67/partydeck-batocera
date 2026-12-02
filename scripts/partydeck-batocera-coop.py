@@ -18,7 +18,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-import textwrap
+import traceback
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -49,7 +49,6 @@ UMU_SESSION_STATE = Path("/run/umu-batocera")
 UMU_PRIVATE = ("compatdata", "materialized-prefixes", "merged-prefixes",
                "gameviews", "exports")
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-SDL_MESSAGEBOX_ERROR = 0x10
 MOUNT_CAPS = ["--cap-add", "CAP_SYS_ADMIN", "--cap-add", "CAP_MKNOD"]
 # AppRun and sharun set these for the bundled compositor. The native Wine
 # runner must resolve its utilities and graphics libraries as on Batocera.
@@ -123,10 +122,10 @@ def read_input_devices(dev=Path("/dev/input"), sys_input=Path("/sys/class/input"
                                             int(dev.node.name[5:])))
 
 
-def assign_players(devices, count, input_mode, allow_keyboard_player=True):
+def assign_players(devices, count, input_mode, allow_keyboard_player=True, *, minimum=1):
     pads = [d for d in devices if d.category == GAMEPADS]
     if not allow_keyboard_player:
-        wanted = max(1, min(4, len(pads))) if count == "auto" else int(count)
+        wanted = max(minimum, min(4, len(pads))) if count == "auto" else int(count)
         if len(pads) < wanted:
             raise ValueError('\n'.join((
                 tr('Manettes détectées : {p0}. Manettes nécessaires : {p1}.', p0=len(pads), p1=wanted),
@@ -139,7 +138,7 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True):
     available = all(keyboard_mouse)
     if count == "auto":
         add_keyboard = input_mode != "auto" or (available and len(pads) == 1)
-        count = max(1, min(4, len(pads) + add_keyboard))
+        count = max(minimum, min(4, len(pads) + add_keyboard))
         if input_mode == "clavier-j2":
             count = max(2, count)
     count = int(count)
@@ -293,22 +292,19 @@ def focus_window(window):
             pass
 
 
-def rom_path(value, argument_parser):
-    try:
-        original = Path(value).absolute()
-        target = original.resolve(strict=True)
-        suffix = original.suffix.lower()
-        if suffix not in ROM_TYPES:
-            raise ValueError("Formats acceptés : .wine, .pc, .wsquashfs")
-        if suffix == ".wsquashfs" and not target.is_file():
-            raise ValueError("Une archive .wsquashfs doit être un fichier.")
-        if suffix != ".wsquashfs" and not target.is_dir():
-            raise ValueError("Un jeu .wine ou .pc doit être un répertoire.")
-        if any(token in str(target) for token in (",", ":", "\\", "\n", "\r")):
-            raise ValueError("Le chemin réel contient un caractère incompatible avec OverlayFS.")
-        return original, target
-    except (OSError, ValueError) as error:
-        argument_parser.error(str(error))
+def rom_path(value):
+    original = Path(value).absolute()
+    target = original.resolve(strict=True)
+    suffix = original.suffix.lower()
+    if suffix not in ROM_TYPES:
+        raise ValueError(tr('Formats acceptés : .wine, .pc, .wsquashfs'))
+    if suffix == '.wsquashfs' and not target.is_file():
+        raise ValueError(tr('Une archive .wsquashfs doit être un fichier.'))
+    if suffix != '.wsquashfs' and not target.is_dir():
+        raise ValueError(tr('Un jeu .wine ou .pc doit être un répertoire.'))
+    if any(token in str(target) for token in (',', ':', '\\', '\n', '\r')):
+        raise ValueError(tr('Le chemin réel contient un caractère incompatible avec OverlayFS.'))
+    return original, target
 
 
 def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
@@ -1464,6 +1460,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     undercoop = (profile or {}).get('adapter') == NFSU2 and undercoop_enabled(profile['nfsu2'])
     if undercoop:
         count = '2'
+    from partydeck_nfsmw import prepare_together, together_enabled
+    mw_together = together_enabled(profile)
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
@@ -1474,11 +1472,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if graphics:
         os.environ.update(graphics)
         print(tr('GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.'),flush=True)
-    if keyboard_player:
-        players = assign_players(read_input_devices(), count, input_mode)
-    else:
+    if not keyboard_player:
         input_mode = "auto"
-        players = assign_players(read_input_devices(), count, input_mode, allow_keyboard_player=False)
+    players = assign_players(read_input_devices(), count, input_mode, keyboard_player,
+                             minimum=2 if mw_together else 1)
+    if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
     # If a player owns the physical keyboard/mouse, its libinput grab routes
     # input exclusively. All-pad sessions use ordinary SDL window focus.
@@ -1490,11 +1488,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     started = time.time_ns()
     from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES,
                                PLUTONIUM_MODES, AutoJoin, automatic_path, custom_lobby_enabled, startup_ready)
-    from partydeck_nfsmw import prepare_together, together_enabled
     bo2_settings = None
     bo2_mode = None
     adapter = profile.get('adapter') if profile else None
-    mw_together = together_enabled(profile)
     if mw_together:
         if len(players) < 2:
             raise ValueError(tr('La campagne Together exige de 2 à 4 joueurs.'))
@@ -1994,21 +1990,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 signal.signal(signum,handler)
 
 
-def show_launch_error(message):
-    if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
-        return
-    try:
-        sdl = C.CDLL('libSDL2-2.0.so.0')
-        show = sdl.SDL_ShowSimpleMessageBox
-        show.argtypes = (C.c_uint32, C.c_char_p, C.c_char_p, C.c_void_p)
-        show.restype = C.c_int
-        body = '\n'.join(textwrap.fill(line, width=75) for line in message.splitlines())
-        show(SDL_MESSAGEBOX_ERROR, tr('Windows Party · Lancement interrompu').encode(), body.encode(), None)
-    except (OSError, AttributeError):
-        # The original error is already in the session journal.
-        pass
-
-
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "_gamescope":
         run_compositor(sys.argv[2:])
@@ -2038,8 +2019,8 @@ def main():
     parser.add_argument("input_mode", nargs="?", default="auto",
                         choices=("auto", "clavier-j1", "clavier-j2"))
     args = parser.parse_args()
-    original, target = rom_path(args.rom, parser)
     if args.mode in {"prepare", "prepare-party"}:
+        original, _ = rom_path(args.rom)
         party = args.mode == "prepare-party"
         if party:
             from partydeck_profiles import prepare_profile
@@ -2062,13 +2043,29 @@ def main():
         print("Actualise les listes de jeux dans EmulationStation, puis ouvre "
               + ("Windows Party." if party else "Ports."))
         return 0
+    from partydeck_launch_error import failure_message, show_launch_error
+    report_fd = 3 if os.environ.pop('PARTYDECK_LAUNCH_ERROR_FD', '') == '3' else None
+    if report_fd is not None:
+        os.set_inheritable(report_fd, False)
     try:
-        return run_session(args.app, args.base, original, target, args.count,
-                           args.split, args.input_mode, party=args.mode == "play-party")
+        original, target = rom_path(args.rom)
+        status = run_session(args.app, args.base, original, target, args.count,
+                             args.split, args.input_mode, party=args.mode == "play-party")
+        if status == 0:
+            return 0
+        message = failure_message(status)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"PartyDeck Wine : {error}", file=sys.stderr, flush=True)
-        show_launch_error(str(error))
-        return 1
+        message, status = str(error), 1
+    except Exception as error:
+        traceback.print_exc()
+        message, status = f'{type(error).__name__}: {error}', 1
+    print(f'PartyDeck Wine : {message}', file=sys.stderr, flush=True)
+    if report_fd is not None:
+        with os.fdopen(report_fd, 'w', encoding='utf-8') as output:
+            print(message, file=output)
+    else:
+        show_launch_error(message, os.environ.get('PARTYDECK_LAUNCH_LOG'))
+    return status
 
 
 if __name__ == "__main__":

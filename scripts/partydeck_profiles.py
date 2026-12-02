@@ -805,6 +805,9 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Windows Party : {error}", file=sys.stderr)
-        if shutil.which("yad") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        if sys.argv[1:2] == ['profil']:
+            from partydeck_launch_error import show_launch_error
+            show_launch_error(str(error))
+        elif shutil.which("yad") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
             yad(["--error", "--text=" + html.escape(str(error))])
         raise SystemExit(1)

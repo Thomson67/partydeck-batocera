@@ -356,6 +356,18 @@ EN = {
     'Story Co-op · noms et skins des joueurs': 'Story Co-op · player names and skins',
     'Story Co-op · réglages communs aux joueurs de cette session': 'Story Co-op · shared settings for this session',
     'Windows Party · Lancement interrompu': 'Windows Party · Launch stopped',
+    'Le lancement de la partie a échoué (code {p0}).': 'The game session failed (exit code {p0}).',
+    'Journal du lancement · {p0}': 'Launch log · {p0}',
+    'Dossiers PartyDeck inaccessibles. Vérifiez l’espace libre et les droits sur /userdata.':
+        'Cannot access PartyDeck directories. Check free space and permissions on /userdata.',
+    'Journal PartyDeck impossible à créer. Vérifiez l’espace libre et les droits sur /userdata.':
+        'Cannot create the PartyDeck log. Check free space and permissions on /userdata.',
+    'Une session Windows Party est déjà en cours.': 'A Windows Party session is already running.',
+    'Formats acceptés : .wine, .pc, .wsquashfs': 'Supported formats: .wine, .pc, .wsquashfs',
+    'Une archive .wsquashfs doit être un fichier.': 'A .wsquashfs archive must be a file.',
+    'Un jeu .wine ou .pc doit être un répertoire.': 'A .wine or .pc game must be a directory.',
+    'Le chemin réel contient un caractère incompatible avec OverlayFS.':
+        'The resolved path contains a character that OverlayFS does not support.',
     'Manettes détectées : {p0}. Manettes nécessaires : {p1}.': 'Controllers detected: {p0}. Controllers required: {p1}.',
     'Le clavier et la souris sont réservés aux menus pour ce jeu.': 'The keyboard and mouse are reserved for menus in this game.',
     'Reconnectez les manettes ou vérifiez les réglages de l’onglet Session.': 'Reconnect the controllers or check the settings in the Session tab.',

@@ -7,10 +7,28 @@ base='/userdata/system/windows-party'
 launcher="$base/windows-party"
 coop_helper="$base/partydeck-batocera-coop.py"
 profiles_helper="$base/partydeck_profiles.py"
+launch_error_helper="$base/partydeck_launch_error.py"
 xwayland_dir="$base/releases/xwayland-24.1.15-1"
 ports_dir='/userdata/roms/ports'
 
-die() { printf 'Erreur : %s\n' "$*" >&2; exit 1; }
+report_launch_failure() {
+    local status=$1 reason=${2:-}
+    if [[ -f $launch_error_helper ]] && command -v python3 >/dev/null; then
+        load_graphical_environment
+        python3 "$launch_error_helper" "$status" "$reason" "${log:-}" 9>&- || true
+    fi
+}
+
+die() {
+    printf 'Erreur : %s\n' "$*" >&2
+    case "$launch_action" in party|coop|profil) report_launch_failure 1 "$*" ;; esac
+    exit 1
+}
+
+launch_action=${1:-verifier}
+case "$launch_action" in
+    party|coop|profil) trap 'status=$?; report_launch_failure "$status"; exit "$status"' ERR ;;
+esac
 
 valid_runtime_version() {
     [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]
@@ -273,7 +291,8 @@ if [[ ${1:-verifier} == installer ]]; then
     source_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
     python3 "$source_dir/partydeck_migrate.py" prepare /userdata/system/partydeck-test "$base"
 fi
-mkdir -p "$base/releases" "$base/logs" "$base/cache"
+mkdir -p "$base/releases" "$base/logs" "$base/cache" ||
+    die 'Dossiers PartyDeck inaccessibles. Vérifiez l’espace libre et les droits sur /userdata.'
 if [[ ${1:-verifier} == configurer || ${1:-verifier} == profil ]]; then
     [[ -f $profiles_helper ]] || die 'Réinstallez Windows Party pour restaurer le gestionnaire de profils.'
     mode=$1
@@ -335,7 +354,7 @@ if [[ ${1:-verifier} == installer ]]; then
     [[ -f $source_dir/../install.sh ]] || die 'Installateur de mise à jour absent / Update installer missing.'
     [[ -f $source_dir/partydeck_umu.py ]] || die 'Module UMU privé absent / Private UMU module missing.'
     [[ -f $source_dir/partydeck_mangohud.py && -f $source_dir/partydeck_controls.py ]] || die 'Modules Windows Party absents / Windows Party modules missing.'
-    [[ -f $source_dir/partydeck_couch.py ]] || die 'Module du configurateur manette absent du paquet.'
+    [[ -f $source_dir/partydeck_couch.py && -f $source_dir/partydeck_launch_error.py ]] || die 'Module du configurateur manette absent du paquet.'
     [[ -f $source_dir/partydeck_display.py ]] || die 'Module écran/GPU absent / Display/GPU module missing.'
     [[ -f $source_dir/partydeck_bottles.py ]] || die 'Module bottles absent / Bottles module missing.'
     [[ -f $source_dir/partydeck_migrate.py ]] || die 'Module de migration absent / Migration module missing.'
@@ -371,7 +390,8 @@ if [[ -f $base/partydeck_storage.py && ${1:-verifier} != party && ${1:-verifier}
         printf 'Entretien stockage différé ; consultez le configurateur.\n' >&2
 fi
 
-log=$(mktemp "$base/logs/partydeck-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+log=$(mktemp "$base/logs/partydeck-$(date +%Y%m%d-%H%M%S)-XXXXXX") ||
+    die 'Journal PartyDeck impossible à créer. Vérifiez l’espace libre et les droits sur /userdata.'
 printf 'Journal : %s\n' "$log"
 # Only this shell owns the session lock. A logger, Wine server or background
 # service must not keep it alive after the shell has finished its session.
@@ -407,6 +427,7 @@ if [[ ${1:-verifier} == installer ]]; then
     cp -- "$source_dir/partydeck_anchor.py" "$staging/partydeck_anchor.py"
     cp -- "$source_dir/partydeck_theme.py" "$staging/partydeck_theme.py"
     cp -- "$source_dir/partydeck_couch.py" "$staging/partydeck_couch.py"
+    cp -- "$source_dir/partydeck_launch_error.py" "$staging/partydeck_launch_error.py"
     cp -- "$source_dir/partydeck_borderlands2.py" "$staging/partydeck_borderlands2.py"
     mv -fT -- "$staging/partydeck_borderlands2.py" "$base/partydeck_borderlands2.py"
     cp -- "$source_dir/partydeck_sm64coopdx.py" "$staging/partydeck_sm64coopdx.py"
@@ -475,6 +496,7 @@ if [[ ${1:-verifier} == installer ]]; then
     cp -- "$source_dir/partydeck_private_lan.py" "$staging/partydeck_private_lan.py"
     mv -fT -- "$staging/partydeck_private_lan.py" "$base/partydeck_private_lan.py"
     mv -fT -- "$staging/partydeck_couch.py" "$base/partydeck_couch.py"
+    mv -fT -- "$staging/partydeck_launch_error.py" "$launch_error_helper"
     mkdir -p -- "$base/assets" "$base/templates"
     cp -- "$source_dir/../assets/windows-party.png" "$staging/windows-party.png"
     mv -fT -- "$staging/windows-party.png" "$base/assets/windows-party.png"
@@ -601,8 +623,18 @@ if [[ ${1:-verifier} == coop || ${1:-verifier} == party ]]; then
     mode=play
     [[ $1 != party ]] || mode=play-party
     shift
-    python3 "$coop_helper" "$mode" "$appdir" "$base" "$ports_dir" "$@" 9>&-
-    exit 0
+    # Keep the error detail separate from Wine output without a file on the
+    # data partition, which can be full. The shell still owns the session lock.
+    {
+        if reason=$(PARTYDECK_LAUNCH_ERROR_FD=3 python3 "$coop_helper" "$mode" "$appdir" "$base" \
+                     "$ports_dir" "$@" 3>&1 1>&4 4>&- 9>&-); then
+            exit 0
+        else
+            status=$?
+        fi
+    } 4>&1
+    report_launch_failure "$status" "$reason"
+    exit "$status"
 fi
 
 die 'Commande Windows Party inconnue.'

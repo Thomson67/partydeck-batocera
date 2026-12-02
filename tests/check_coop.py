@@ -104,6 +104,11 @@ assert coop.assign_players([pad, keyboard, mouse], "2", "clavier-j1") == [[keybo
 assert coop.assign_players([pad, keyboard, mouse], "auto", "auto", False) == [[pad]]
 assert coop.assign_players([pad, another, keyboard, mouse], "auto", "auto", False) == [[pad], [another]]
 assert coop.assign_players([pad, another, keyboard, mouse], "2", "clavier-j2", False) == [[pad], [another]]
+try:
+    coop.assign_players([pad, keyboard, mouse], 'auto', 'auto', False, minimum=2)
+    raise AssertionError('Together launched with one controller')
+except ValueError as error:
+    assert str(error).startswith('Manettes détectées : 1. Manettes nécessaires : 2.')
 for devices, count, detected, required in (([keyboard, mouse], "auto", 0, 1),
                                            ([pad, keyboard, mouse], "2", 1, 2)):
     try:
@@ -124,7 +129,9 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(coop.sys, 'argv', args), \
          patch.object(coop, 'run_session', side_effect=problem), \
          patch.dict(os.environ, DISPLAY=':0'), \
+         patch('partydeck_couch.launch_error_dialog', return_value=False), \
          patch.object(coop.C, 'CDLL') as library, contextlib.redirect_stderr(io.StringIO()) as err:
+        library.return_value.SDL_ShowSimpleMessageBox.return_value = 0
         assert coop.main() == 1
         library.assert_called_once_with('libSDL2-2.0.so.0')
         library.return_value.SDL_ShowSimpleMessageBox.assert_called_once_with(
@@ -133,10 +140,24 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(coop.sys, 'argv', args), \
          patch.object(coop, 'run_session', side_effect=problem), \
          patch.dict(os.environ, DISPLAY=':0'), \
+         patch('partydeck_couch.launch_error_dialog', return_value=False), \
+         patch('partydeck_launch_error.shutil.which', return_value=None), \
          patch.object(coop.C, 'CDLL', side_effect=OSError('SDL unavailable')), \
          contextlib.redirect_stderr(io.StringIO()) as err:
         assert coop.main() == 1
         assert str(problem) in err.getvalue()
+    with patch.object(coop.sys, 'argv', args), patch.object(coop, 'run_session', return_value=139), \
+         patch.dict(os.environ, DISPLAY=':0', PARTYDECK_LAUNCH_LOG='/tmp/current.log'), \
+         patch('partydeck_couch.launch_error_dialog', return_value=True) as dialog:
+        assert coop.main() == 139
+        assert dialog.call_args.args[1] == ('Le lancement de la partie a échoué (code 139).\n\n'
+                                             'Journal du lancement · /tmp/current.log')
+    with patch.object(coop.sys, 'argv', [*args[:5], str(game / 'missing.wine'), '2']), \
+         patch.object(coop, 'run_session') as start, \
+         patch('partydeck_launch_error.show_launch_error') as dialog:
+        assert coop.main() == 1
+        start.assert_not_called()
+        assert 'missing.wine' in dialog.call_args.args[0]
 
 with patch.object(coop.subprocess, "run") as run:
     run.return_value.stdout = "321\n"
