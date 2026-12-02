@@ -14,26 +14,20 @@
 #define WSF_SIZE           0x00235000u
 #define WSF_MODE_LIST      0x001f3c94u
 #define WSF_MODE_INDEX     0x001f29e0u
-#define WSF_GET_MODE       0x00066f00u
 
 typedef void (__cdecl *Frame)(int);
-typedef void (__stdcall *GetMode)(int *, int *);
+typedef void (__cdecl *VideoDefaults)(void);
 typedef struct { int width, height, refresh; } Mode;
 
 static uintptr_t code_start, code_end, image_end;
-static uintptr_t widescreen;
-static GetMode get_mode;
+static VideoDefaults game_video_defaults;
 static Frame game_frame;
 static const char server_list[] = "UI_PC_LAN_ServerSelect.fng";
 static int requested_width, requested_height;
 static BOOL create_server;
-static DWORD last_poll, server_list_since, startup_mode_at;
+static DWORD last_poll, server_list_since;
 static DWORD host_key_pressed_at;
 static BOOL server_requested, host_key_down;
-static int selected_mode;
-static int *game_mode_index;
-static BOOL mode_list_checked;
-static BOOL startup_finished;
 static HMODULE instance;
 
 static void report(const char *message)
@@ -113,61 +107,62 @@ static BOOL executable_address(uintptr_t address)
         !(memory.Protect & PAGE_GUARD);
 }
 
-static void find_startup_mode(void)
+static BOOL supported_widescreen(uintptr_t image)
 {
-    uintptr_t first = read_word(widescreen + WSF_MODE_LIST);
-    uintptr_t last = read_word(widescreen + WSF_MODE_LIST + 4);
-    if (!first || last <= first || (last - first) % sizeof(Mode) || last - first > 1024 * sizeof(Mode))
-        return;
-    uintptr_t value = read_word(widescreen + WSF_MODE_INDEX);
-    if (!value)
-        return;
-    mode_list_checked = TRUE;
+    IMAGE_DOS_HEADER dos;
+    IMAGE_NT_HEADERS32 pe;
+    return read_memory(image, &dos, sizeof(dos)) && dos.e_magic == IMAGE_DOS_SIGNATURE &&
+        dos.e_lfanew >= (LONG)sizeof(dos) && dos.e_lfanew <= 4096 &&
+        read_memory(image + dos.e_lfanew, &pe, sizeof(pe)) && pe.Signature == IMAGE_NT_SIGNATURE &&
+        pe.OptionalHeader.SizeOfImage == WSF_SIZE && pe.OptionalHeader.CheckSum == 0x0066fd6e;
+}
+
+static int *writable_game_index(uintptr_t widescreen)
+{
+    uintptr_t address = read_word(widescreen + WSF_MODE_INDEX);
     MEMORY_BASIC_INFORMATION memory;
-    if (value < GAME_BASE || value > image_end - sizeof(int) ||
-        !VirtualQuery((void *)value, &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
+    if (address < GAME_BASE || address > image_end - sizeof(int) ||
+        !VirtualQuery((void *)address, &memory, sizeof(memory)) || memory.State != MEM_COMMIT ||
         !(memory.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) ||
         (memory.Protect & PAGE_GUARD) ||
-        value + sizeof(int) > (uintptr_t)memory.BaseAddress + memory.RegionSize) {
-        report("PartyDeck NFSMW: Widescreen Fix mode index unavailable.\n");
+        address + sizeof(int) > (uintptr_t)memory.BaseAddress + memory.RegionSize)
+        return NULL;
+    return (int *)address;
+}
+
+static void __cdecl apply_video_defaults(void)
+{
+    BOOL starting = read_word(GAME_FLOW) < 3;
+    game_video_defaults();
+    if (!starting)
         return;
-    }
+
+    uintptr_t widescreen = (uintptr_t)GetModuleHandleW(L"NFSMostWanted.WidescreenFix.asi");
+    if (!supported_widescreen(widescreen))
+        return;
+    uintptr_t first = read_word(widescreen + WSF_MODE_LIST);
+    uintptr_t last = read_word(widescreen + WSF_MODE_LIST + 4);
+    int *index = writable_game_index(widescreen);
+    if (!index || !first || last <= first || (last - first) % sizeof(Mode) ||
+        last - first > 1024 * sizeof(Mode))
+        return;
+
+    /* Graphics detection can replace the loaded preference with mode zero.
+       Restore the player mode before the caller applies the video settings. */
     for (uintptr_t current = first; current < last; current += sizeof(Mode)) {
         Mode mode;
         if (!read_memory(current, &mode, sizeof(mode)))
             break;
         if (mode.width == requested_width && mode.height == requested_height) {
-            selected_mode = (int)((current - first) / sizeof(Mode));
-            game_mode_index = (int *)value;
-            startup_mode_at = GetTickCount();
-            report("PartyDeck NFSMW: split-screen mode selected from Widescreen Fix.\n");
+            int selected = (int)((current - first) / sizeof(Mode));
+            if (*index != selected) {
+                *index = selected;
+                report("PartyDeck NFSMW: split-screen mode restored after graphics detection.\n");
+            }
             return;
         }
     }
     report("PartyDeck NFSMW: split-screen mode unavailable in Widescreen Fix.\n");
-}
-
-static void __stdcall choose_startup_mode(int *width, int *height)
-{
-    if (game_mode_index && GetTickCount() - startup_mode_at >= 10000)
-        startup_finished = TRUE;
-    if (width && height && !startup_finished && !mode_list_checked) {
-        /* The first stock call can resolve the mod's lazy GameRef. */
-        if (!read_word(widescreen + WSF_MODE_INDEX)) {
-            get_mode(width, height);
-            find_startup_mode();
-            if (game_mode_index) {
-                *game_mode_index = selected_mode;
-                get_mode(width, height);
-            }
-            return;
-        }
-        find_startup_mode();
-    }
-    /* Graphics defaults may reset the index again before the main menu. */
-    if (width && height && !startup_finished && game_mode_index)
-        *game_mode_index = selected_mode;
-    get_mode(width, height);
 }
 
 static BOOL send_host_key(DWORD flags)
@@ -189,10 +184,8 @@ static void watch_lan(void)
         if (!read_word(node + 0x20))
             continue;
         if (read_memory(read_word(node + 0xc), name, sizeof(name))) {
-            if (!memcmp(name, "MainMenu.fng", sizeof("MainMenu.fng"))) {
+            if (!memcmp(name, "MainMenu.fng", sizeof("MainMenu.fng")))
                 server_requested = FALSE;
-                startup_finished = TRUE;
-            }
             if (create_server && !memcmp(name, server_list, sizeof(name)) && !read_word(KEYBOARD_CAPTURE)) {
                 if (!server_list_since)
                     server_list_since = now;
@@ -241,43 +234,16 @@ static BOOL install_frame(void)
     return patch_branch(site, 0xe8, (uintptr_t)frame);
 }
 
-static BOOL install_resolution(const WCHAR *config_path)
+static BOOL install_resolution(void)
 {
-    static const WCHAR name[] = L"NFSMostWanted.WidescreenFix.asi";
-    widescreen = (uintptr_t)GetModuleHandleW(name);
-    if (!widescreen) {
-        /* The loader may scan this ASI before the Widescreen Fix. */
-        WCHAR path[MAX_PATH];
-        lstrcpyW(path, config_path);
-        WCHAR *filename = path + lstrlenW(path);
-        while (filename > path && filename[-1] != L'\\')
-            --filename;
-        if (filename == path || (size_t)(filename - path) + ARRAYSIZE(name) > ARRAYSIZE(path))
-            return FALSE;
-        lstrcpyW(filename, name);
-        widescreen = (uintptr_t)LoadLibraryW(path);
-    }
-    if (!widescreen)
+    /* SetDefaultVideoOptions begins with a five-byte absolute load. This
+       leaves both Widescreen Fix's resolution getter and Direct3D untouched. */
+    uintptr_t site = find_code("\xa1\0\0\0\0\x83\xec\x40\x53\x56\xbe\x01\0\0\0\x57\x33\xff\x3b\xc6\x89\x3d",
+                               "x????xxxxxxxxxxxxxxxxx");
+    if (!site)
         return FALSE;
-    const IMAGE_DOS_HEADER *dos = (const void *)widescreen;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < (LONG)sizeof(*dos) || dos->e_lfanew > 4096)
-        return FALSE;
-    const IMAGE_NT_HEADERS32 *pe = (const void *)(widescreen + dos->e_lfanew);
-    if (pe->Signature != IMAGE_NT_SIGNATURE || pe->OptionalHeader.SizeOfImage != WSF_SIZE ||
-        pe->OptionalHeader.CheckSum != 0x0066fd6e)
-        return FALSE;
-    /* Its exported initializer is idempotent and can also be called by the ASI loader. */
-    void (__cdecl *initialize)(void) = (void (__cdecl *)(void))GetProcAddress((HMODULE)widescreen, "InitializeASI");
-    if (!initialize)
-        return FALSE;
-    initialize();
-    uintptr_t site = widescreen + WSF_GET_MODE;
-    const unsigned char expected[] = {0x55, 0x8b, 0xec, 0x83, 0xec, 0x0c};
-    unsigned char head[sizeof(expected)];
-    if (!read_memory(site, head, sizeof(head)) || memcmp(head, expected, sizeof(head)))
-        return FALSE;
-    get_mode = (GetMode)copy_prologue(site, sizeof(head));
-    return get_mode && patch_branch(site, 0xe9, (uintptr_t)choose_startup_mode);
+    game_video_defaults = (VideoDefaults)copy_prologue(site, 5);
+    return game_video_defaults && patch_branch(site, 0xe9, (uintptr_t)apply_video_defaults);
 }
 
 static BOOL read_option(const WCHAR *path, const WCHAR *name, int min, int max, int *value)
@@ -333,13 +299,14 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
         report("PartyDeck NFSMW: startup assistance unavailable for this executable.\n");
         return;
     }
-    BOOL active_frame = install_frame();
-    if (set_mode && (!active_frame || !install_resolution(path)))
+    if (set_mode && !install_resolution())
         report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
-    if (create_server && !active_frame)
-        report("PartyDeck NFSMW: native LAN host hook unavailable.\n");
-    if (create_server && active_frame)
-        report("PartyDeck NFSMW: native LAN host active on J1.\n");
+    if (create_server) {
+        if (install_frame())
+            report("PartyDeck NFSMW: native LAN host active on J1.\n");
+        else
+            report("PartyDeck NFSMW: native LAN host hook unavailable.\n");
+    }
 }
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)

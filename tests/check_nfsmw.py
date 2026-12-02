@@ -234,7 +234,7 @@ with tempfile.TemporaryDirectory() as temp:
                     data = file.read_bytes().decode('utf-16')
                     assert file.parent == player
                     assert '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]' in data
-                    assert '"FirstTime"=dword:00000000' in data
+                    assert 'FirstTime' not in data
                     assert '"g_RacingResolution"=dword:8780021c' in data
                 with patch.object(mw.subprocess, 'run', side_effect=import_registry) as imported:
                     mw.apply_config(game, prefix, payload, private_binds=(), base=base, wine=str(wine))
@@ -243,6 +243,8 @@ with tempfile.TemporaryDirectory() as temp:
                 assert not registry.exists()
                 registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
                                      b'[Software\\\\Other] 12\n"g_RacingResolution"=dword:00000002\n')
+                original_wide = b'[MAIN]\nFixFOV=1\n[MISC]\nWindowedMode=0\nWriteSettingsToFile=0\n'
+                wide.write_bytes(original_wide)
             else:
                 (scripts / 'NFSMostWanted.FusionFix.asi').touch()
                 (scripts / 'NFSMostWanted.FusionFix.cfg').write_text('[MAIN]\nPortableSettings = 1 ; portable\n')
@@ -262,11 +264,11 @@ with tempfile.TemporaryDirectory() as temp:
             elif index == 2:
                 assert b'"g_RacingResolution"=dword:8780021c' in registry.read_bytes()
                 assert b'"g_RacingResolution"=dword:00000002' in registry.read_bytes()
-                assert not wide.exists()
+                assert wide.read_bytes() == original_wide
             else:
                 settings = documents / 'NFS Most Wanted' / 'Settings.ini'
                 assert 'g_RacingResolution=2273313308\n' in settings.read_text()
-                assert 'FirstTime=0\n' in settings.read_text()
+                assert 'FirstTime' not in settings.read_text()
             assert f'SkipCareerIntro = {index % 2}\n' in extra.read_text()
             for enabled in (True, False):
                 unlock = payload | {'settings': payload['settings'] | {'unlock_content': enabled}}
@@ -356,8 +358,7 @@ registry = (b'WINE REGISTRY Version 2\n#arch=win32\n\n'
             b'#time=1dc000000000000\n"Install Dir"="C:\\\\[NFSMW]"\n"FirstTime"=dword:00000001\n\n'
             b'[Software\\\\Other] 12\n"FirstTime"=dword:00000001\n')
 patched = mw.patch_wine_resolution(registry, 0x8780021c)
-assert patched.count(b'"FirstTime"=dword:00000000') == 1
-assert patched.count(b'"FirstTime"=dword:00000001') == 1
+assert patched.count(b'"FirstTime"=dword:00000001') == 2
 assert patched.count(b'[Software\\\\EA Games') == 1
 assert b'"g_RacingResolution"=dword:8780021c' in patched
 assert mw.patch_wine_resolution(patched, 0x8780021c) == patched

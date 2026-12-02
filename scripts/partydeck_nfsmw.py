@@ -172,17 +172,12 @@ def patch_wine_resolution(data, resolution):
     wow = b'' if b'#arch=win32\n' in data else rb'Wow6432Node\\'
     key = rb'Software\\' + wow + rb'EA Games\\Need for Speed Most Wanted'
     header = b'[' + key + b']'
-    fields = {b'FirstTime': b'00000000', b'g_RacingResolution': f'{resolution:08x}'.encode('ascii')}
     section = re.search(rb'^' + re.escape(header) + rb'[^\n]*\n(.*?)(?=^\[|\Z)', data, re.I | re.M | re.S)
     body = section[1] if section else b''
-    missing = []
-    for name, val in fields.items():
-        line = b'"' + name + b'"=dword:' + val
-        body, count = re.subn(rb'^"' + name + rb'"=[^\n]*', line, body, flags=re.I | re.M)
-        if not count:
-            missing.append(line + b'\n')
-    if missing:
-        body = b''.join(missing) + body
+    line = f'"g_RacingResolution"=dword:{resolution:08x}'.encode('ascii')
+    body, count = re.subn(rb'^"g_RacingResolution"=[^\n]*', line, body, flags=re.I | re.M)
+    if not count:
+        body = line + b'\n' + body
     if section:
         return data[:section.start(1)] + body + data[section.end(1):]
     return data.rstrip(b'\n') + b'\n\n' + header + b'\n' + body + b'\n'
@@ -217,7 +212,6 @@ def import_wine_resolution(wine, prefix, player, resolution):
     with NamedTemporaryFile(prefix='nfsmw-resolution-', suffix='.reg', dir=player) as request:
         data = ('Windows Registry Editor Version 5.00\r\n\r\n'
                 '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]\r\n'
-                '"FirstTime"=dword:00000000\r\n'
                 f'"g_RacingResolution"=dword:{resolution:08x}\r\n\r\n')
         request.write(data.encode('utf-16'))
         request.flush()
@@ -239,12 +233,12 @@ def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepa
     text = decode(config.read_bytes())[0] if config.is_file() else ''
     section, portable = ('MAIN', 'PortableSettings') if fusion.is_file() else ('MISC', 'WriteSettingsToFile')
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
-    # Recent Widescreen Fix and FusionFix store the dimensions instead of a mode index.
+    # Match the saved video option and let the game run its graphics initialization.
     resolution = 0x80000000 | (width << 16) | height
     if mode in ('1', 'true'):
         custom = re.split(r'[;#]', value(text, section, 'CustomUserFilesDirectoryInGameDir') or '', 1)[0].strip().strip('"')
         for path in portable_resolution_files(directory, prefix, custom, allowed):
-            prepare(path, {'Need for Speed Most Wanted': dict(FirstTime=0, g_RacingResolution=resolution)}, create=True)
+            prepare(path, {'Need for Speed Most Wanted': dict(g_RacingResolution=resolution)}, create=True)
     else:
         if wine:
             try:
