@@ -282,24 +282,34 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     if any(type(v) is not int or not 64<=v<=16384 for v in (width,height)):
         raise ValueError(tr('Dimensions Most Wanted invalides.'))
     edits=[]
+    def backup_path(path):
+        return safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'),(player,))
     def stage(path, original, after):
-        backup=safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'),(player,))
-        edits.append((path,original,after,backup))
-    def prepare(path, changes, *, create=False, root=None):
+        edits.append((path, original, after, backup_path(path)))
+    def prepare(path, changes, *, create=False):
         path=safe_path(path,allowed)
         original=path.read_bytes() if path.exists() or not create else b''
         text,codec=decode(original)
-        stage(path, original, patch_ini(text, changes, root=root).encode(codec))
+        stage(path, original, patch_ini(text, changes).encode(codec))
     scripts=safe_path(child(directory,'scripts'),allowed)
     cfg=safe_path(child(directory,'server.cfg'),allowed)
     dll=safe_path(child(directory,'server.dll'),allowed)
     if not cfg.is_file() or not dll.is_file():raise ValueError(tr('Most Wanted : server.cfg ou server.dll absent.'))
     host = address(payload['lan_host'])
     port = 9900
-    # The redirector advertises ADDR to joining players. Use this instance's
-    # private IP directly so %%bind cannot select loopback in an isolated LAN.
-    prepare(cfg, {'SERVER': dict(PORT=port, LAN_THROTTLE=options['throttle'], TRUST='255.255.255.255',
-                                ADDR=host, TRUST_MATCH=f'%%bind("{host}")')}, root={'ADDR': host})
+    original = cfg.read_bytes()
+    text, codec = decode(original)
+    root = None
+    native_addr = value(text, None, 'ADDR') or ''
+    if re.split(r'[;#]', native_addr, 1)[0].strip() == host and value(text, 'SERVER', 'ADDR') == host:
+        # Restore the native address in bottles migrated by the literal-ADDR patch.
+        backup = backup_path(cfg)
+        previous = value(decode(backup.read_bytes())[0], None, 'ADDR') if backup.is_file() else None
+        restored = re.split(r'[;#]', previous or '', 1)[0].strip() or '%%bind("159.153.253.82")'
+        root = {'ADDR': restored}
+    server = dict(PORT=port, LAN_THROTTLE=options['throttle'], TRUST='255.255.255.255',
+                  ADDR=f'%%bind("{host}:{port}")', TRUST_MATCH=f'%%bind("{host}")')
+    stage(cfg, original, patch_ini(text, {'SERVER': server}, root=root).encode(codec))
     extra=safe_path(child(scripts,'NFSMWExtraOptionsSettings.ini'),allowed)
     extra_plugin = safe_path(child(scripts, 'NFSMWExtraOptions.asi'), allowed)
     misc = dict(AllowMultipleInstances=1, WindowedMode=2,

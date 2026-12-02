@@ -256,11 +256,19 @@ with tempfile.TemporaryDirectory() as temp:
             assert payload['host'] == host and payload['lan_host'] == local_ip
             server = (game / 'server.cfg').read_text()
             native, section = server.split('[SERVER]\n')
-            assert f'ADDR={local_ip} ; stock address\n' in native and f'ADDR={local_ip}\n' in section
+            native_addr = 'ADDR=%%bind("159.153.253.82")'
+            section_addr = f'ADDR=%%bind("{local_ip}:9900")'
+            assert f'{native_addr} ; stock address\n' in native and f'{section_addr}\n' in section
             assert 'TRUST_MATCH=%%bind("159.153.253.82")\n' in native
             assert 'LAN_THROTTLE=30\n' in native and 'ACCOUNT=1\n' in native
             assert f'TRUST_MATCH=%%bind("{local_ip}")\n' in section
             assert 'PORT=9900\n' in section and 'LAN_THROTTLE=6\n' in section
+            config = game / 'server.cfg'
+            bad = config.read_bytes().replace(native_addr.encode(), f'ADDR={local_ip}'.encode())
+            bad = bad.replace(section_addr.encode(), f'ADDR={local_ip}'.encode())
+            config.write_bytes(bad)
+            mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+            assert config.read_text() == server
             assert (game / 'server.dll').read_bytes() == b'LAN DLL'
             assert f'EnableMusic={int(index == 0)}\n' in extra.read_text()
             if index < 2:

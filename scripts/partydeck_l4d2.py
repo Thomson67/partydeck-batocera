@@ -158,13 +158,14 @@ def safe_path(path, allowed):
 
 
 def value(text, section, key):
+    section = section.casefold() if section is not None else None
     active, result = None, None
     for line in text.splitlines():
         header = re.match(r'^\s*\[([^\]]+)\]',line)
         if header:
             active=header[1].casefold()
         match = re.match(r'^\s*([^;#=\s]+)\s*=\s*(.*?)\s*$',line)
-        if active==section.casefold() and match and match[1].casefold()==key.casefold():
+        if active==section and match and match[1].casefold()==key.casefold():
             result=match[2]
     return result
 
