@@ -36,7 +36,7 @@ from partydeck_story_skins import CATALOGUE as STORY_SKINS
 from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
-from partydeck_nfsmw import ASI_LOADER_VERSION, defaults as mw_defaults, matches as matches_mw
+from partydeck_nfsmw import defaults as mw_defaults, matches as matches_mw
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmp import defaults as hkmp_defaults, matches as matches_hkmp
 from partydeck_hkmultiplayer import defaults as multi_defaults, matches as matches_multi, HOST_CHOICES
@@ -142,11 +142,8 @@ EN_KEYS = [list('qwertyuiop'), list('asdfghjkl'), list('zxcvbnm012'),
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if tab == 0:
         players = ['auto', '2', '3', '4'] if adapter == 'nfsmw-lan' else ['auto', '1', '2', '3', '4']
-        most_wanted = [('nfsmw.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
-                       ('nfsmw.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False])]
         return [('players', tr('Joueurs'), players),
                 ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
-                *(most_wanted if adapter == 'nfsmw-lan' else []),
                 ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
@@ -300,9 +297,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [('nfsmw.throttle',tr('Fréquence du serveur LAN'),[1,6,10,30,60])]
     if adapter == 'nfsmw-lan' and tab == 2:
         return [('nfsmw.together_skip_prologue', tr('Passer le prologue (Extra Options)'), ['keep', 'on', 'off']),
-                ('nfsmw.together_asi_loader', tr('Chargeur ASI Together'), ['game', 'recommended']),
-                ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off']),
-                ('nfsmw.together_perf', tr('Journaliser les performances Together'), ['keep', 'on', 'off'])]
+                ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off'])]
+    if adapter == 'nfsmw-lan' and tab == 3:
+        return [('nfsmw.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
+                ('nfsmw.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
+                ('nfsmw.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False])]
     if adapter == 'l4d2-goldberg':
         if tab==2:
             return [('l4d2.language',tr('Langue du jeu'),list(L4D2_LANGUAGES)),
@@ -438,10 +437,7 @@ def label_value(key, value):
         if value == 'celestenet':
             return 'Celeste / CelesteNet'
         return {'standard': 'Standard', 'soh-anchor': 'SoH / Anchor', 'borderlands2':'Borderlands 2', 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('Most Wanted 2005 · LAN + Together'),'hollowknight-hkmp':'Hollow Knight / HKMP','hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
-    if key == 'nfsmw.together_asi_loader':
-        return (tr('Ultimate ASI Loader x86 {p0}', p0=ASI_LOADER_VERSION)
-                if value == 'recommended' else tr('Chargeur du jeu'))
-    if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream', 'nfsmw.together_perf'):
+    if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream'):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'l4d2.campaign':
         title=tr(CAMPAIGNS[value])
@@ -1099,7 +1095,7 @@ class App:
         if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
         if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
             return (0,1,2)
-        if self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':return (0,1,2)
+        if self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':return (0,1,2,3)
         if self.model.data and self.model.data.get('adapter') == BO2:return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
@@ -2192,7 +2188,7 @@ class App:
                 elif self.model.data.get('adapter') == nfsu2.ADAPTER:
                     title=tr(('Session','Réseau','Options')[i])
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
-                    title=tr(('Session','Courses LAN','Campagne Together')[i])
+                    title=tr(('Session','Courses LAN','Campagne Together','Options')[i])
                 elif self.model.data.get('adapter') == BO1:
                     title = tr(BO1_TABS[i])
                 elif self.model.data.get('adapter') == BO2:
@@ -2243,7 +2239,8 @@ class App:
                 if self.model.data['adapter']=='hollowknight-hkmp':
                     subtitle=tr('HKMP · écran automatique · chargez une partie, le réseau se connecte seul')
                 if self.model.data['adapter']=='nfsmw-lan':
-                    subtitle = tr('Choisissez LAN ou Together dans le jeu · connexion Together manuelle')
+                    subtitle = (tr('Le déblocage des contenus exige Extra Options et son fichier INI.') if self.tab == 3 else
+                                tr('Choisissez LAN ou Together dans le jeu · connexion Together manuelle'))
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
                     if nfsu2.undercoop_enabled(self.model.data[nfsu2.PROFILE]):
                         subtitle = tr('Undercoop · Ouvrez CO-OP dans le jeu. J1 crée le salon et J2 le rejoint.')

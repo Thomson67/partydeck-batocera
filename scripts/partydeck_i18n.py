@@ -532,16 +532,13 @@ EN = {
     'Choisissez LAN ou Together dans le jeu · connexion Together manuelle':
         'Choose LAN or Together in the game · manual Together connection',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',
-    'Chargeur ASI Together':'Together ASI loader',
     'Charger le monde autour du partenaire': 'Load the world around the partner',
-    'Journaliser les performances Together': 'Log Together performance',
     'Réglage du mod': 'Mod setting',
-    'Chargeur du jeu':'Game loader',
     'Together {p0} · chargeur ASI du jeu':'Together {p0} · game ASI loader',
-    'Together {p0} · le jeu utilise déjà Ultimate ASI Loader x86 {p1}':
-        'Together {p0} · game already uses Ultimate ASI Loader x86 {p1}',
     'Together J{p0} · Le passage du prologue exige Extra Options et son fichier INI.':
         'Together P{p0} · Skipping the prologue requires Extra Options and its INI file.',
+    'Le déblocage des contenus exige Extra Options et son fichier INI.':
+        'Unlocking content requires Extra Options and its INI file.',
     'Most Wanted 2005 v1.3 · J1 héberge, les autres joueurs se connectent automatiquement':
         'Most Wanted 2005 v1.3 · P1 hosts, other players join automatically',
     'La campagne Together exige de 2 à 4 joueurs.':'Together campaign requires 2 to 4 players.',

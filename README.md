@@ -242,14 +242,15 @@ Le LAN privé de PartyDeck est isolé du réseau extérieur.
   les autres joueurs se connectent. Chacun crée ou charge sa carrière.
   Pour jouer le prologue ensemble, créez une nouvelle carrière sur chaque écran.
 
-L’onglet **Session** regroupe l’écran partagé, la musique et le raccourci de
-saisie du nom. **Courses LAN** permet de régler la fréquence serveur et
-**Campagne Together** contient les réglages du mod et du prologue.
+**Session** regroupe les réglages d’écran partagé. **Courses LAN** permet de
+régler la fréquence du serveur et **Campagne Together** contient les réglages
+du mod et du prologue. **Options** regroupe le déblocage des contenus, la musique
+sur J1 et le raccourci de saisie du nom. Le déblocage s’applique à tous les joueurs
+et exige `NFSMWExtraOptions.asi` et `NFSMWExtraOptionsSettings.ini` dans `scripts`.
 
 PartyDeck prépare [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
 et Ultimate ASI Loader au premier lancement. Il réutilise le mod et le chargeur
-`dinput8.dll` fournis par le jeu lorsqu’ils sont présents. L’option **Chargeur ASI Together**
-peut sélectionner Ultimate ASI Loader x86 10.0.4 pour la session.
+`dinput8.dll` fournis par le jeu lorsqu’ils sont présents.
 
 Avec Widescreen Fix ou FusionFix installé, PartyDeck règle la résolution au
 lancement sur la zone réservée à chaque joueur, dès la première création de
@@ -394,13 +395,15 @@ to `speed.exe`. Each instance has its own private IP and uses LAN port `9900`.
   connect. Each player creates or loads a career. Start a new career on each
   screen to play the prologue together.
 
-**Session** contains split-screen, music and the name shortcut. **LAN races**
-contains the server throttle. **Together campaign** contains the mod and
-prologue options. PartyDeck prepares [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
-and Ultimate ASI Loader on first launch, and normally reuses an existing
-Together installation and the game's `dinput8.dll` loader. Select
-**Together ASI loader → Ultimate ASI Loader x86 10.0.4** to use that loader
-for the session.
+**Session** contains the split-screen settings. **LAN races** contains the
+server throttle. **Together campaign** contains the mod and prologue settings.
+**Options** contains content unlocking, music on player 1 and the name shortcut.
+Unlocking applies to all players and requires `NFSMWExtraOptions.asi` and
+`NFSMWExtraOptionsSettings.ini` in `scripts`.
+
+PartyDeck prepares [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
+and Ultimate ASI Loader on first launch and reuses an existing Together
+installation or `dinput8.dll` loader supplied with the game.
 
 With Widescreen Fix or FusionFix installed, PartyDeck sets the game resolution
 to each player's region at launch, including in a new bottle. Recent versions

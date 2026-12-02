@@ -34,9 +34,9 @@ def matches(rom):
 
 
 def defaults():
-    return dict(mode=MODE, throttle=6, music_j1_only=True,
-                private_lan=True, controller_enter=True, together_asi_loader='game',
-                together_peer_stream='keep', together_perf='keep', together_skip_prologue='keep')
+    return dict(mode=MODE, throttle=6, music_j1_only=True, unlock_content=False,
+                private_lan=True, controller_enter=True, together_peer_stream='keep',
+                together_skip_prologue='keep')
 
 
 def together_enabled(profile):
@@ -47,12 +47,10 @@ def validate(data):
     if not isinstance(data,dict):raise ValueError(tr('Réglages Most Wanted LAN invalides.'))
     out={k:data.get(k,v) for k,v in defaults().items()}
     out.update(mode=MODE, private_lan=True)
-    if (out['together_asi_loader'] not in ('game', 'recommended')
-            or out['together_peer_stream'] not in ('keep', 'on', 'off')
-            or out['together_perf'] not in ('keep', 'on', 'off')
+    if (out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_skip_prologue'] not in ('keep', 'on', 'off')
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
-            or type(out['controller_enter']) is not bool or type(out['music_j1_only']) is not bool):
+            or any(type(out[key]) is not bool for key in ('controller_enter', 'music_j1_only', 'unlock_content'))):
         raise ValueError(tr('Réglages Most Wanted LAN invalides.'))
     return out
 
@@ -93,25 +91,13 @@ def prepare_together(base):
         together_archive(base, asset, fetch=True).close()
 
 
-def configure_asi_loader(directory, player, base, use_recommended):
+def configure_asi_loader(directory, player, base):
     loader = safe_path(child(directory, 'dinput8.dll'), (directory,))
-    installed = loader.is_file()
-    if installed and not use_recommended:
+    if loader.is_file():
         print(tr('Together {p0} · chargeur ASI du jeu', p0=player.name.upper()), flush=True)
         return
     with together_archive(base, ASI_LOADER) as archive:
-        binary = archive.read('dinput8.dll')
-    if not installed:
-        write_bytes(loader, binary)
-    elif loader.read_bytes() == binary:
-        print(tr('Together {p0} · le jeu utilise déjà Ultimate ASI Loader x86 {p1}',
-                 p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
-        return
-    else:
-        # Cover the original only inside the player's launch namespace.
-        replacement = safe_path(player / 'nfsmw-together-dinput8.dll', (player,))
-        write_bytes(replacement, binary)
-        subprocess.run(['mount', '--bind', str(replacement), str(loader)], check=True)
+        write_bytes(loader, archive.read('dinput8.dll'))
     print(tr('Together {p0} · Ultimate ASI Loader x86 {p1}',
              p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
 
@@ -141,14 +127,11 @@ def configure_together(directory, scripts, player, payload, base):
                    Port=TOGETHER_PORT, AutoConnect=0,
                    MaxPlayers=count)
     changes = {'Network': network, 'UI': {'TogetherSetupDone': 1}}
-    for option, section, key in (('together_peer_stream', 'Coop', 'StreamAroundPeer'),
-                                 ('together_perf', 'Debug', 'Perf')):
-        value = payload['settings'].get(option, 'keep')
-        if value != 'keep':
-            changes[section] = {key: int(value == 'on')}
+    peer_stream = payload['settings'].get('together_peer_stream', 'keep')
+    if peer_stream != 'keep':
+        changes['Coop'] = {'StreamAroundPeer': int(peer_stream == 'on')}
     prepared = patch_ini(text, changes).encode(codec)
-    configure_asi_loader(directory, player, base,
-                         payload['settings'].get('together_asi_loader') == 'recommended')
+    configure_asi_loader(directory, player, base)
     if not logo.is_file():
         write_bytes(logo, assets['MWTogether-logo.dds'])
     if not ini.is_file() or ini.read_bytes() != prepared:
@@ -277,18 +260,24 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     prepare(cfg,{'SERVER':dict(PORT=port,LAN_THROTTLE=options['throttle'],TRUST='255.255.255.255',
         ADDR=f'%%bind("{host}:{port}")',TRUST_MATCH=f'%%bind("{host}")')})
     extra=safe_path(child(scripts,'NFSMWExtraOptionsSettings.ini'),allowed)
+    extra_plugin = safe_path(child(scripts, 'NFSMWExtraOptions.asi'), allowed)
     misc = dict(AllowMultipleInstances=1, WindowedMode=2,
                 EnableMusic=int(not options['music_j1_only'] or index == 0))
     skip_prologue = options['together_skip_prologue']
-    if skip_prologue != 'keep':
-        extra_plugin = safe_path(child(scripts, 'NFSMWExtraOptions.asi'), allowed)
-        if extra.is_file() and extra_plugin.is_file():
+    changes = {'Misc': misc}
+    if extra.is_file() and extra_plugin.is_file():
+        changes['Gameplay'] = {'UnlockAllThings': int(options['unlock_content'])}
+        if skip_prologue != 'keep':
             misc['SkipCareerIntro'] = int(skip_prologue == 'on')
-        elif skip_prologue == 'on':
+    else:
+        if skip_prologue == 'on':
             print(tr('Together J{p0} · Le passage du prologue exige Extra Options et son fichier INI.',
                      p0=index + 1), flush=True)
+        if options['unlock_content']:
+            print(f'{player.name.upper()} · ' + tr('Le déblocage des contenus exige Extra Options et son fichier INI.'),
+                  flush=True)
     if extra.is_file():
-        prepare(extra,{'Misc':misc})
+        prepare(extra, changes)
     prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage)
     for name in ('NFSMWExtraOptions.asi','NFSMWHUDAdapter.asi'):
         if not safe_path(child(scripts,name),allowed).is_file():

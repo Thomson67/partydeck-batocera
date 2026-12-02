@@ -28,14 +28,16 @@ for ip in (None, 'auto', '0.0.0.0', '127.0.0.1', '255.255.255.255', '224.0.0.1',
     else:
         raise AssertionError(ip)
 for value in ('lan', 'together', 'lan-together'):
-    migrated = mw.validate(dict(mode=value, private_lan=False, host='auto', start_delay=30, throttle=10))
+    migrated = mw.validate(dict(mode=value, private_lan=False, host='auto', start_delay=30, throttle=10,
+                                together_asi_loader='recommended', together_perf='on'))
     assert migrated == mw.defaults() | {'throttle': 10}
-try:
-    mw.validate(dict(together_skip_prologue=True))
-except ValueError:
-    pass
-else:
-    raise AssertionError('invalid prologue setting')
+for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes')):
+    try:
+        mw.validate(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(invalid)
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
@@ -57,7 +59,7 @@ with tempfile.TemporaryDirectory() as temp:
     wine.write_text('#!/bin/bash\n')
     solo = b'# ORIGINAL\r\nLAN_THROTTLE=30\r\nACCOUNT=1\r\nADDR=%%bind("159.153.253.82")\r\n'
     app = App(base, rom, windowed=True)
-    assert app.available_tabs() == (0, 1, 2)
+    assert app.available_tabs() == (0, 1, 2, 3)
     for language in ('fr', 'en'):
         set_language(language)
         for tab in app.available_tabs():
@@ -98,11 +100,12 @@ with tempfile.TemporaryDirectory() as temp:
             scripts.mkdir()
             ini = scripts / 'MWTogether.ini'
             extra = scripts / 'NFSMWExtraOptionsSettings.ini'
-            extra.write_text(f'[Misc]\nSkipCareerIntro = {index % 2}\nOther=keep\n')
+            extra.write_text('[Hotkeys]\nUnlockAllThings = 116\n[Gameplay]\nUnlockAllThings = 0\n'
+                             f'[Misc]\nSkipCareerIntro = {index % 2}\nOther=keep\n')
             extra_plugin = scripts / 'NFSMWExtraOptions.asi'
             extra_plugin.touch()
             if index == 1:
-                ini.write_text('[Start]\nLastProfile=Existing career\n')
+                ini.write_text('[Start]\nLastProfile=Existing career\n[Debug]\nPerf=1\n')
                 (scripts / 'MWTogether.asi').write_bytes(b'USER ASI')
                 (game / 'DINPUT8.dll').write_bytes(b'USER LOADER')
             host = '192.168.247.11'
@@ -152,6 +155,13 @@ with tempfile.TemporaryDirectory() as temp:
                 assert 'g_RacingResolution=2273313308\n' in settings.read_text()
                 assert 'FirstTime=0\n' in settings.read_text()
             assert f'SkipCareerIntro = {index % 2}\n' in extra.read_text()
+            for enabled in (True, False):
+                unlock = payload | {'settings': payload['settings'] | {'unlock_content': enabled}}
+                mw.apply_config(game, prefix, unlock, private_binds=(), base=base)
+                edited = extra.read_text()
+                assert f'[Gameplay]\nUnlockAllThings = {int(enabled)}\n' in edited
+                assert '[Hotkeys]\nUnlockAllThings = 116\n' in edited
+                assert 'Other=keep\n' in edited
             for value, expected in (('on', 1), ('off', 0)):
                 prologue = payload | {'settings': payload['settings'] | {'together_skip_prologue': value}}
                 mw.apply_config(game, prefix, prologue, private_binds=(), base=base)
@@ -166,36 +176,31 @@ with tempfile.TemporaryDirectory() as temp:
                 performance = payload | {'settings': payload['settings'] | {
                     'together_peer_stream': 'on', 'together_perf': 'on'}}
                 mw.apply_config(game, prefix, performance, private_binds=(), base=base)
-                assert 'StreamAroundPeer=1\n' in ini.read_text() and '[Debug]\nPerf=1\n' in ini.read_text()
+                assert 'StreamAroundPeer=1\n' in ini.read_text() and 'Perf=' not in ini.read_text()
                 performance['settings']['together_peer_stream'] = 'off'
                 mw.apply_config(game, prefix, performance, private_binds=(), base=base)
                 text = ini.read_text()
-                assert 'StreamAroundPeer=0\n' in text and '[Debug]\nPerf=1\n' in text
+                assert 'StreamAroundPeer=0\n' in text and 'Perf=' not in text
                 extra_plugin.unlink()
-                enabled = payload | {'settings': payload['settings'] | {'together_skip_prologue': 'on'}}
+                enabled = payload | {'settings': payload['settings'] | {'together_skip_prologue': 'on',
+                                                                      'unlock_content': True}}
                 with redirect_stdout(io.StringIO()) as log:
                     mw.apply_config(game, prefix, enabled, private_binds=(), base=base)
                 assert 'requires Extra Options and its INI file' in log.getvalue()
+                assert 'Unlocking content requires Extra Options' in log.getvalue()
                 assert 'SkipCareerIntro = 0\n' in extra.read_text()
+                assert '[Gameplay]\nUnlockAllThings = 0\n' in extra.read_text()
             if index == 1:
                 assert 'LastProfile=Existing career\n' in text
+                assert '[Debug]\nPerf=1\n' in text
                 assert (scripts / 'MWTogether.asi').read_bytes() == b'USER ASI'
                 original_loader = game / 'DINPUT8.dll'
                 assert original_loader.read_bytes() == b'USER LOADER'
-                recommended = payload | {'settings': payload['settings'] | {'together_asi_loader': 'recommended'}}
+                legacy_loader = payload | {'settings': payload['settings'] | {'together_asi_loader': 'recommended'}}
                 with patch.object(mw.subprocess, 'run') as mount:
-                    mw.apply_config(game, prefix, recommended, private_binds=(), base=base)
-                replacement = player / 'nfsmw-together-dinput8.dll'
-                mount.assert_called_once_with(['mount', '--bind', str(replacement), str(original_loader)], check=True)
-                assert replacement.read_bytes() == b'ASI LOADER'
+                    mw.apply_config(game, prefix, legacy_loader, private_binds=(), base=base)
+                mount.assert_not_called()
                 assert original_loader.read_bytes() == b'USER LOADER'
-                with patch.object(mw.subprocess, 'run') as mount:
-                    mw.apply_config(game, prefix, payload, private_binds=(), base=base)
-                mount.assert_not_called()
-                original_loader.write_bytes(replacement.read_bytes())
-                with patch.object(mw.subprocess, 'run') as mount:
-                    mw.apply_config(game, prefix, recommended, private_binds=(), base=base)
-                mount.assert_not_called()
             else:
                 assert 'SharedPursuits=0\n' in text
                 assert (scripts / mw.TOGETHER_PLUGIN).read_bytes() == b'ASI'

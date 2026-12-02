@@ -60,24 +60,27 @@ for language, lan, together in (
     assert fields(1, 'nfsmw-lan') == [
         ('nfsmw.throttle', 'Fréquence du serveur LAN' if language == 'fr' else 'LAN server throttle',
          [1, 6, 10, 30, 60])]
-    assert fields(2, 'nfsmw-lan')[0] == (
-        'nfsmw.together_skip_prologue',
-        'Passer le prologue (Extra Options)' if language == 'fr' else 'Skip the prologue (Extra Options)',
-        ['keep', 'on', 'off'])
-    assert fields(2, 'nfsmw-lan')[1] == ('nfsmw.together_asi_loader',
-        'Chargeur ASI Together' if language == 'fr' else 'Together ASI loader', ['game', 'recommended'])
-    assert label_value('nfsmw.together_asi_loader', 'game') == (
-        'Chargeur du jeu' if language == 'fr' else 'Game loader')
-    assert label_value('nfsmw.together_asi_loader', 'recommended') == 'Ultimate ASI Loader x86 10.0.4'
-    assert fields(2, 'nfsmw-lan')[2:] == [
+    assert fields(2, 'nfsmw-lan') == [
+        ('nfsmw.together_skip_prologue',
+         'Passer le prologue (Extra Options)' if language == 'fr' else 'Skip the prologue (Extra Options)',
+         ['keep', 'on', 'off']),
         ('nfsmw.together_peer_stream',
          'Charger le monde autour du partenaire' if language == 'fr' else 'Load the world around the partner',
          ['keep', 'on', 'off']),
-        ('nfsmw.together_perf',
-         'Journaliser les performances Together' if language == 'fr' else 'Log Together performance',
-         ['keep', 'on', 'off']),
     ]
-    for key in ('nfsmw.together_skip_prologue', 'nfsmw.together_perf'):
+    assert fields(3, 'nfsmw-lan') == [
+        ('nfsmw.unlock_content', 'Débloquer tous les contenus' if language == 'fr' else 'Unlock all content',
+         [True, False]),
+        ('nfsmw.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only',
+         [True, False]),
+        ('nfsmw.controller_enter', 'LB + RB / L1 + R1 : nom J1–J4 et validation' if language == 'fr'
+         else 'LB + RB / L1 + R1: name J1–J4 and confirm', [True, False]),
+    ]
+    assert not any(key.startswith('nfsmw.') for key, *_ in fields(0, 'nfsmw-lan'))
+    assert lang.tr('Le déblocage des contenus exige Extra Options et son fichier INI.') == (
+        'Le déblocage des contenus exige Extra Options et son fichier INI.' if language == 'fr'
+        else 'Unlocking content requires Extra Options and its INI file.')
+    for key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream'):
         assert tuple(label_value(key, mode) for mode in ('keep', 'on', 'off')) == (
             ('Réglage du mod', 'Activé', 'Désactivé') if language == 'fr' else ('Mod setting', 'Enabled', 'Disabled'))
 
