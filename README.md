@@ -245,7 +245,7 @@ du mod et du prologue. **Options** regroupe le déblocage des contenus, la musiq
 sur J1 et le raccourci de saisie du nom. Le déblocage s’applique à tous les joueurs
 et exige `NFSMWExtraOptions.asi` et `NFSMWExtraOptionsSettings.ini` dans `scripts`.
 
-PartyDeck prépare [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
+PartyDeck prépare [Together 1.10.9](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.9)
 et Ultimate ASI Loader au premier lancement multijoueur. Il réutilise le mod et le chargeur
 `dinput8.dll` fournis par le jeu lorsqu’ils sont présents.
 
@@ -400,7 +400,7 @@ PartyDeck enters both player names. Players still choose the lobby and car.
 Unlocking applies to all players and requires `NFSMWExtraOptions.asi` and
 `NFSMWExtraOptionsSettings.ini` in `scripts`.
 
-PartyDeck prepares [Together 1.10.7](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.7)
+PartyDeck prepares [Together 1.10.9](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.9)
 and Ultimate ASI Loader on the first multiplayer launch and reuses an existing Together
 installation or `dinput8.dll` loader supplied with the game.
 
