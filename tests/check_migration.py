@@ -83,4 +83,34 @@ with tempfile.TemporaryDirectory() as temp:
   try:migrate_root(old,new);raise AssertionError('live migration accepted')
   except RuntimeError:pass
  assert old.is_dir() and not old.is_symlink() and not new.exists()
-print('Migration : profils/saves conservés, liens des préfixes compatibles, runtime, lanceurs reconnus, archives, refus en cours de jeu et idempotence vérifiés.')
+from hashlib import sha256
+import json
+from unittest.mock import patch
+import partydeck_bottles as bottles
+import partydeck_storage as storage
+from partydeck_migrate import retire_hkmp_copies
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    base = root / 'app'
+    rom = root / 'Hollow Knight.wine'
+    digest, _ = storage.identity(rom)
+    profile = base / 'profiles' / f'{digest}.json'
+    profile.parent.mkdir(parents=True)
+    profile.write_text(json.dumps({'rom': str(rom), 'adapter': 'hollowknight-hkmp'}))
+    bottle_root = root / 'bottles'
+    game = bottle_root / 'players' / digest
+    relative = 'content/upper/drive_c/game/BepInEx/plugins/WindowsParty.HKMP.dll'
+    owned, custom = game / 'j1' / relative, game / 'j2' / relative
+    for path, content in ((owned, b'owned plugin'), (custom, b'custom plugin')):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(content)
+    original = profile.read_bytes()
+    with (patch.object(bottles, 'ROOT', bottle_root), patch.object(storage, 'SAVES', root / 'saves'),
+          patch.object(storage, 'mounted_paths', return_value=set()), patch.object(storage, 'umu_mounts', return_value=set())):
+        for _ in range(2):
+            retire_hkmp_copies(base, sha256(b'owned plugin').hexdigest())
+    assert not owned.exists() and owned.with_suffix('.dll.partydeck-retired').read_bytes() == b'owned plugin'
+    assert custom.read_bytes() == b'custom plugin' and profile.read_bytes() == original
+
+print('Migration : profils et sauvegardes conservés, lanceurs reconnus, archivage des anciens composants et idempotence vérifiés.')

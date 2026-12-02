@@ -467,22 +467,12 @@ def install_hook(base,rom,player):
     if adapter == nfsu2.ADAPTER:
         settings=profile[nfsu2.PROFILE]
         changes=nfsu2.extra_options(settings, player.name)
-        campaign=nfsu2.undercoop_enabled(settings)
-        peer=os.environ.get(nfsu2.UNDERCOOP_PEER) if campaign else None
-        if campaign and (not private_ip or not peer):
-            raise ValueError(tr('Undercoop exige le réseau privé de PartyDeck.'))
-        if peer:
-            dll_overrides.append('dinput8=n,b')
-            if player.name == 'j2' and settings['undercoop_mute_j2']:
-                # Disable Wine's audio backends only in this game process.
-                # A different Extra Options INI would fail Undercoop's inventory.
-                dll_overrides.append('winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=')
         if not private_ip and not changes:return
         game=nfsu2.PROFILE
-        lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip and not peer else 0
+        lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip else 0
         lobby_peers=os.environ.get(nfsu2.LOBBY_PEERS) if lobby_flags else None
         config=dict(host=private_ip, extra_options=changes, lobby_peers=lobby_peers.split(',') if lobby_peers else [],
-                    lobby_flags=lobby_flags, undercoop_peer=peer)
+                    lobby_flags=lobby_flags)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
@@ -536,8 +526,7 @@ if __name__=='__main__':
         private_ip = os.environ.get('PARTYDECK_PRIVATE_LAN_IP') or None
         if (os.environ.get('PARTYDECK_PRIVATE_PLAYER')!=str(player) or result.parent.resolve()!=player
                 or not re.fullmatch(rf'{game}-result-[0-9a-f]{{32}}\.json',result.name)
-                or (underground and (private_ip!=data['host']
-                                     or (os.environ.get(nfsu2.UNDERCOOP_PEER) or None)!=data.get('undercoop_peer')))
+                or (underground and private_ip != data['host'])
                 or (not underground and (
                     os.environ.get('PARTYDECK_SESSION_PLAYERS', '1') != str(data['count'])
                     or private_ip != data['lan_host']

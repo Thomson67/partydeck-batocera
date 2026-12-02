@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Launch concurrent native Batocera Wine sessions in nested Gamescope windows."""
 import argparse
-from collections import Counter
 from contextlib import nullcontext
 import ctypes as C
 from dataclasses import dataclass
@@ -27,7 +26,7 @@ from urllib.parse import unquote_to_bytes
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
-from partydeck_nfsu2 import ADAPTER as NFSU2, LOBBY_PEERS as NFSU2_LOBBY_PEERS, UNDERCOOP_PEER, undercoop_enabled
+from partydeck_nfsu2 import ADAPTER as NFSU2, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -679,7 +678,6 @@ def _run_wine(original, target, player, saves=None):
     if saves is not None:
         from partydeck_bottles import location, mount_windows
         windows_views=mount_windows(player)
-    hkmp_result=None
     hkmultiplayer_result=None
     if original.suffix.lower() != ".wsquashfs":
         mount_overlay(target, (location(player) if saves is not None else player) / "content")
@@ -696,12 +694,9 @@ def _run_wine(original, target, player, saves=None):
     if saves is not None:
         from partydeck_profiles import install_party_runner_hook
         install_party_runner_hook(original, player, track_runner=os.environ.get('PARTYDECK_TRACK_RUNNER') == '1',
-                                  mono_cache=player.parents[2]/'mono-cache',
-                                  trace_windows=os.environ.get('PARTYDECK_TRACE_WINDOWS') == '1')
+                                  mono_cache=player.parents[2]/'mono-cache')
         from partydeck_mangohud import install_hook as install_mangohud
         install_mangohud(original,player)
-        from partydeck_anchor import install_hook
-        install_hook(Path(__file__).resolve().parent, original, player)
         from partydeck_story_coop import install_hook as install_story_coop
         install_story_coop(Path(__file__).resolve().parent, original, player)
         from partydeck_borderlands2 import install_hook as install_bl2
@@ -712,8 +707,6 @@ def _run_wine(original, target, player, saves=None):
         goldberg_result=install_l4d2(Path(__file__).resolve().parent, original, player)
         from partydeck_nfsmw import install_hook as install_nfs, finish_launch as finish_nfs
         nfs_result=install_nfs(Path(__file__).resolve().parent,original,player)
-        from partydeck_hkmp import install_hook as install_hkmp, finish_launch as finish_hkmp
-        hkmp_result=install_hkmp(Path(__file__).resolve().parent,original,player)
         from partydeck_hkmultiplayer import install_hook as install_multi, finish_launch as finish_multi
         hkmultiplayer_result=install_multi(Path(__file__).resolve().parent,original,player)
         from partydeck_bo2 import install_hook as install_bo2
@@ -732,9 +725,8 @@ def _run_wine(original, target, player, saves=None):
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
-    from partydeck_controls import Confirmation, undercoop_autoplay
+    from partydeck_controls import Confirmation
     confirm=False
-    autoplay=False
     naming_game='nfsmw'
     if saves is not None:
         from partydeck_profiles import profile_path,read_profile
@@ -744,13 +736,11 @@ def _run_wine(original, target, player, saves=None):
             if profile.get('adapter') == NFSU2:
                 naming_game='nfsu2'
                 confirm=profile[naming_game]['controller_enter']
-                autoplay=undercoop_enabled(profile[naming_game]) and profile[naming_game]['undercoop_autoplay']
             elif profile.get('adapter') == 'nfsmw-lan':
                 confirm=profile[naming_game]['controller_enter']
     try:
         with (runner_views(player, shared_runtimes=shared_runtimes) as views,
-              Confirmation(confirm, player=player.name, game=naming_game),
-              undercoop_autoplay(autoplay)):
+              Confirmation(confirm, player=player.name, game=naming_game)):
             if windows_views:
                 from partydeck_bottles import adapt_prefix_isolation
                 adapt_prefix_isolation(views,windows_views)
@@ -771,8 +761,6 @@ def _run_wine(original, target, player, saves=None):
                 status=finish_l4d2(goldberg_result,status)
             if nfs_result is not None:
                 status=finish_nfs(nfs_result,status)
-            if hkmp_result is not None:
-                status=finish_hkmp(hkmp_result,status)
             if hkmultiplayer_result is not None:
                 status=finish_multi(hkmultiplayer_result,status)
     finally:
@@ -780,8 +768,6 @@ def _run_wine(original, target, player, saves=None):
             goldberg_result.unlink(missing_ok=True)
         if nfs_result is not None:
             nfs_result.unlink(missing_ok=True)
-        if hkmp_result is not None:
-            hkmp_result.unlink(missing_ok=True)
         if hkmultiplayer_result is not None:
             hkmultiplayer_result.unlink(missing_ok=True)
     print(f"{player.name.upper()} batocera-wine : code {status}", flush=True)
@@ -886,38 +872,6 @@ def run_compositor(command):
     os.execv(command[0], command)
 
 
-def report_gamescope_fds(pid, player, elapsed):
-    # Summarize descriptor types without logging filenames from the game.
-    try:
-        limit, _ = resource.prlimit(pid, resource.RLIMIT_NOFILE)
-        directory = Path('/proc') / str(pid) / 'fd'
-        entries = os.listdir(directory)
-    except OSError:
-        return
-    kinds = Counter()
-    for entry in entries:
-        try:
-            target = os.readlink(directory / entry)
-        except OSError:
-            continue
-        prefix = target.removesuffix(' (deleted)').lstrip('/').partition(':')[0]
-        if prefix == 'anon_inode':
-            kind = target
-        elif prefix in ('socket', 'pipe', 'memfd', 'dmabuf'):
-            kind = prefix
-        elif target.startswith('/dev/dri/'):
-            kind = '/dev/dri'
-        elif target.startswith('/dev/shm/'):
-            kind = '/dev/shm'
-        else:
-            kind = 'other'
-        kinds[kind] += 1
-    details = ', '.join(f'{kind}={count}' for kind, count in kinds.most_common(6))
-    print(tr('Gamescope {p0} à {p1} s : descripteurs ouverts {p2}/{p3} ({p4}).',
-             p0=player, p1=elapsed, p2=len(entries), p3=limit if limit >= 0 else '∞', p4=details),
-          flush=True)
-
-
 def gamescope_cursor_environment(app, environment):
     shim = Path(__file__).resolve().parent / 'plugins' / 'GamescopeCursorRelease' / 'cursor-release.so'
     if not shim.is_file():
@@ -1020,7 +974,7 @@ def start_compositor(command, environment, output, check_state):
 def start_player(app, player, original, target, devices, rectangle, window_class,
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
-                 track_runner=False, dst=False, split=None, story_coop=None, trace_windows=False, bo2_settings=None,
+                 track_runner=False, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False):
     _, _, width, height = rectangle
     bo2_resolution = None
@@ -1040,8 +994,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     wide_mode = ultrawide_mode(width, height) if d2r_ultrawide else None
     if wide_mode:
         args.extend(['-w', str(wide_mode[0]), '-h', str(wide_mode[1]), '-S', 'fit'])
-    if trace_windows:
-        args.extend(['--debug-focus', '--debug-events'])
     if saves is not None:
         from partydeck_profiles import profile_path, read_profile
         base = Path(__file__).resolve().parent
@@ -1079,7 +1031,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmp','hollowknight-hkmultiplayer'):
+            elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
     if dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
@@ -1106,11 +1058,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if together_enabled(profile, player_count):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == NFSU2:
-            if undercoop_enabled(profile['nfsu2']):
-                sandbox.extend(['--setenv', UNDERCOOP_PEER, network.address(1 - network_index)])
-            else:
-                peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
-                sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
+            peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
+            sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
     outer_display = os.environ.get("DISPLAY", "")
     wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                     sys.executable, helper, "_sandbox", outer_display,
@@ -1127,7 +1076,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
-    environment.pop(UNDERCOOP_PEER, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
     environment.pop(T5_FOV_OVERRIDE, None)
@@ -1184,52 +1132,42 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_TRACK_RUNNER',None)
     if track_runner:
         environment['PARTYDECK_TRACK_RUNNER'] = '1'
-    environment.pop('PARTYDECK_TRACE_WINDOWS', None)
-    if trace_windows:
-        environment['PARTYDECK_TRACE_WINDOWS'] = '1'
     if exit_state is not None:
         environment['PARTYDECK_EXIT_STATE'] = str(exit_state)
     supervise_wine = exit_state is not None and (UMU_HOME.is_dir() or story_coop)
-    check_state = exit_state if not trace_windows else None
     nested_command = wine_command
-    if supervise_wine or check_state is not None:
+    if exit_state is not None:
         nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
         if not supervise_wine:
             nested_command.extend(wine_command)
     args.extend(["--", "/bin/sh", "-c", 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"',
                  "sh", *nested_command])
-    log = player / 'logs' / ('window-trace.log' if trace_windows else 'gamescope.log')
-    if trace_windows or check_state is not None:
+    log = player / 'logs' / 'gamescope.log'
+    if exit_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
-    cursor_fix = environment.get('PARTYDECK_GAMESCOPE_CURSOR_FIX', 'auto')
-    compositor_environment = environment
-    if cursor_fix in ('auto', '1'):
-        compositor_environment = gamescope_cursor_environment(app, environment)
-    with log.open('wb') if trace_windows or check_state is not None else nullcontext() as output:
+    compositor_environment = gamescope_cursor_environment(app, environment)
+    with log.open('wb') if exit_state is not None else nullcontext() as output:
         process = start_compositor([sys.executable, helper, "_gamescope", *args],
-                                   compositor_environment, output, check_state)
+                                   compositor_environment, output, exit_state)
         if supervise_wine:
             sandbox_environment = environment.copy()
             sandbox_environment.pop('LD_LIBRARY_PATH', None)
             sandbox_environment.pop('LD_PRELOAD', None)
             try:
-                trace_options = dict(stdout=output, stderr=subprocess.STDOUT) if trace_windows else {}
                 process.wine_sandbox = subprocess.Popen(
                     [sys.executable, helper, "_await-display", str(exit_state), *wine_command],
-                    env=sandbox_environment, start_new_session=True, stdin=subprocess.DEVNULL, **trace_options)
+                    env=sandbox_environment, start_new_session=True, stdin=subprocess.DEVNULL)
             except BaseException:
                 stop_players([process])
                 exit_state.with_suffix('.display').unlink(missing_ok=True)
                 raise
-        elif check_state is not None:
+        elif exit_state is not None:
             try:
-                check_state.with_suffix('.launch').touch(exist_ok=False)
+                exit_state.with_suffix('.launch').touch(exist_ok=False)
             except BaseException:
                 stop_players([process])
-                check_state.with_suffix('.display').unlink(missing_ok=True)
+                exit_state.with_suffix('.display').unlink(missing_ok=True)
                 raise
-    if trace_windows:
-        print(tr('J{p0} : diagnostic des fenêtres dans {p1}.', p0=player.name.removeprefix('j'), p1=log), flush=True)
     return process
 
 
@@ -1458,9 +1396,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             profile=read_profile(base, original)
             keyboard_player = profile.get("keyboard_player", True)
             if profile.get('gpu','auto')!='auto':gpu=profile['gpu']
-    undercoop = (profile or {}).get('adapter') == NFSU2 and undercoop_enabled(profile['nfsu2'])
-    if undercoop:
-        count = '2'
     from partydeck_nfsmw import prepare_together, together_enabled
     adapter = profile.get('adapter') if profile else None
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
@@ -1573,13 +1508,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     for index in range(1,len(players)+1):
         (base / ('runtime' if party else 'coop') / game_id / f'j{index}').mkdir(parents=True,exist_ok=True)
     save_name = f"{original.stem[:90]} [{game_id[:10]}]"
-    trace_windows = False
-    if party:
-        try:
-            (base / 'trace-windows-next').unlink()
-            trace_windows = True
-        except FileNotFoundError:
-            pass
     processes, states, launchers = [], [], []
     bottle_players=[]
     d2r_clones = {}
@@ -1631,13 +1559,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         elif requested=='0':use_private=False
         if adapter == 'nfsmw-lan':
             use_private = mw_together
-        elif shared_lan or dst or undercoop:
+        elif shared_lan or dst:
             use_private=True
         if use_private:
             from partydeck_private_lan import PrivateLAN
             network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
-            native_u2 = adapter == NFSU2 and not undercoop
+            native_u2 = adapter == NFSU2
             if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting
                 race_routing = RaceRouting(network, game='Most Wanted' if mw_together else 'Underground 2')
@@ -1723,7 +1651,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              session_token=session_token, player_count=len(players),
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
-                             split=split, story_coop=story_coop, trace_windows=trace_windows, bo2_settings=bo2_settings,
+                             split=split, story_coop=story_coop, bo2_settings=bo2_settings,
                              d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide)
             processes.append(launch())
             if bo2_mode:
@@ -1747,7 +1675,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             virtual_watcher.start()
         gamescope_startup = {}
         gamescope_retried = set()
-        if not wayland and not trace_windows:
+        if not wayland:
             now = time.monotonic()
             gamescope_startup = {index: GamescopeStartup(state, now) for index, state in enumerate(states)}
         pending = dict(enumerate(processes))
@@ -1824,12 +1752,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 print(f"Fenêtre J{index + 1} non repérée : {window_classes[index]}", flush=True)
         if seen_windows and focus_pending:
             focus_window(seen_windows[min(seen_windows)])
-        # Preserve the failed window for inspection in a diagnostic session.
-        story_startup = StoryStartup(states, time.monotonic()) if story_coop and not trace_windows else None
+        story_startup = StoryStartup(states, time.monotonic()) if story_coop else None
         next_story_check = 0
         story_placement = {}
         next_output_check=time.monotonic()+2
-        next_fd_check = fd_start = time.monotonic()
         while True:
             if bl2_host is not None:bl2_host.poll()
             if race_routing is not None:
@@ -1840,10 +1766,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if result is not None:
                 return result
             now = time.monotonic()
-            if mw_together and now >= next_fd_check:
-                next_fd_check = now + 10
-                for process, state in zip(processes, states):
-                    report_gamescope_fds(process.pid, state.parent.name.upper(), int(now - fd_start))
             if story_startup is not None and now >= next_story_check:
                 next_story_check = now + 2
                 index = story_startup.check(states, now)

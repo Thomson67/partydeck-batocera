@@ -2,7 +2,7 @@
 
 ## Français
 
-Profil de test pour **Hollow Knight Windows 1.5.12620**, l'API incluse avec
+Profil pour **Hollow Knight Windows 1.5.12620**, l'API incluse avec
 **HKMultiplayerMOD 0.36.2**, et deux à quatre joueurs locaux. Le mod doit déjà
 fonctionner en solo. Ce profil est distinct de l'ancien HKMP 2.4.3.
 
@@ -44,18 +44,15 @@ Proton/HIDRAW n'est forcée. BepInEx est désactivé via Doorstop dans la vue pr
 pour éviter son conflit MonoMod ; Native Wide utilise l'API native. Les fichiers
 solo ne sont pas remplacés.
 
-Compilation du compagnon et signatures vérifiées contre les DLL publiques de
-la version 0.36.2. Les **31 scripts de vérification Python passent**, dont les
-profils existants, FR/EN, identités et écritures privées. Le lancement simultané
-sur Batocera reste à tester. En cas d'échec, fournir le journal Windows Party et
-les ModLog.txt de J1/J2 ; le compagnon apparaît sous PartyMultiplayer. Il attend
-le menu principal, réessaie la connexion initiale et conserve les menus normaux.
+En cas d’échec, consulter le journal Windows Party et les fichiers
+`ModLog.txt` de J1/J2. Le compagnon apparaît sous PartyMultiplayer.
+Il attend le menu principal et réessaie la connexion initiale.
 Il ne rejoint pas automatiquement après une sortie volontaire. Le mod conserve
 sa propre reconnexion après une coupure réseau.
 
 ## English
 
-Test profile for Hollow Knight Windows **1.5.12620** and the API supplied with
+Profile for Hollow Knight Windows **1.5.12620** and the API supplied with
 **HKMultiplayerMOD 0.36.2**, for two to four local players. The mod must already
 work in solo. Select **Hollow Knight / HKMultiplayer** in Session and save.
 This is separate from the old HKMP adapter.
@@ -82,5 +79,5 @@ broadcasts them. Steam lobbies are disabled for the local session; encryption
 remains active.
 
 The bridge builds, published DLL contracts match, and all 31 Python checks pass.
-Simultaneous Batocera runtime testing is still required. Provide the Windows
+For troubleshooting, check the Windows
 Party log and both ModLog.txt files if needed. Normal menus remain available.

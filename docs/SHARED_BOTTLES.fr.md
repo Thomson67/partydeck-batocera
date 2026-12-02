@@ -1,7 +1,7 @@
-# Test : Windows partagé, sauvegardes privées
+# Windows partagé, sauvegardes privées
 
 Les anciennes bottles complètes étaient stockées dans
-`/userdata/saves/windows-party/<jeu>/jN/prefixes`. La version test déplace les
+`/userdata/saves/windows-party/<jeu>/jN/prefixes`. PartyDeck déplace les
 bottles et les modifications du contenu vers :
 
 `/userdata/system/wine-bottles/windows-party/players/<nom-du-jeu>/jN/`
@@ -46,7 +46,7 @@ programme ne devine pas qu'un fichier inconnu est jetable.
   supérieure à l'occupation physique réelle. Le bilan Stockage compte les
   blocs alloués et les inodes partagés une seule fois.
 
-## Migration et limites du test
+## Migration et compatibilité
 
 La migration a lieu au lancement du jeu, hors session active. Le disque est
 vérifié dans un espace de montage jetable **avant** les déplacements. Une
@@ -62,26 +62,16 @@ OverlayFS particuliers sont conservés tels quels. Les sources `.pc` sans
 devinée. Les anciennes bases sont conservées ; seuls les objets sans aucun
 manifeste ni base les référençant peuvent être nettoyés automatiquement.
 
-Les montages OverlayFS ont été testés réellement en espace de noms Linux :
-modifications J1/J2, suppressions, redémarrage, couches inférieures protégées et
-copies de préfixes. L'intégration Wine/Proton et Hollow Knight reste à valider
-sur Batocera. Cette version est une version test, pas une release stable.
+## Vérifier l’occupation et retrouver ses données
 
-## Test conseillé
-
-1. Fermer tous les jeux et installer la version test.
-2. Lancer Hollow Knight à deux joueurs, vérifier progression et réglages de
-   chacun, sauvegarder puis quitter normalement.
-3. Relancer et vérifier la conservation des deux progressions.
-4. Ouvrir **Stockage** : les données techniques sont comptées dans **Bottles**.
-   Comparer l'occupation physique avant/après ; ne pas additionner les tailles
-   d'un explorateur suivant les liens de compatibilité.
-5. En cas d'échec, conserver tous les dossiers et fournir les journaux des deux
-   joueurs. Ne pas supprimer les bases/objets : ils font partie des préfixes.
+Le menu **Stockage** compte séparément les bottles et les sauvegardes.
+Les tailles indiquées par un explorateur peuvent inclure plusieurs fois les
+données partagées lorsqu’il suit les liens. Les journaux des joueurs permettent
+de diagnostiquer une migration interrompue.
 
 ## English
 
-This test moves technical prefixes/content uppers out of the saves tree into
+PartyDeck moves technical prefixes/content uppers out of the saves tree into
 `/userdata/system/wine-bottles/windows-party`. Externalized saves stay under
 `saves/windows-party`; registry, users, settings and non-externalized saves stay
 private in each player's technical bottle. Only identical Windows system files
@@ -97,5 +87,3 @@ Filesystem support is checked before migration. Existing absolute paths retain
 compatibility links. Migration refuses conflicts/cross-filesystem moves and
 recovers interrupted renames. Storage counts shared inodes once. Unrecognized
 `.pc` Windows layouts remain private; special/oversized Windows files are kept.
-Linux OverlayFS isolation/restart tests pass; actual Wine/Proton and Hollow
-Knight launches still require Batocera validation. This is a test build.

@@ -1,9 +1,5 @@
 # Windows Party pour Batocera
 
-Profil de test **Hollow Knight / HKMultiplayer 0.36.2** : connexion et code
-automatiques, entrée native désactivée avec HIDRAW conservé.
-Voir [le guide](docs/HOLLOW_KNIGHT_HKMULTIPLAYER.md).
-
 Lancer plusieurs instances d’un jeu Windows sur un seul PC, avec des contrôles
 attribués à chaque joueur et des fenêtres disposées en écran partagé.
 
@@ -18,25 +14,18 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
-Ancien profil distinct [Hollow Knight / HKMP](docs/HOLLOW_KNIGHT_HKMP.md) : adaptation
-de l'écran, serveur J1 et connexion automatiques après chargement d'une partie,
-pseudos et options coop, activation privée d'ESoulLink et GhostHunter déjà installés.
-
 ## Installation
 
-La branche `test/l4d2-session-setup` réunit les profils multijoueurs de test,
-les bottles Windows mutualisées et le catalogue EmulationStation déplacé vers
-`/userdata/system/windows-party-library`.
-Fermez les jeux et le configurateur avant installation ou migration.
+Sur Batocera x86_64, fermez les jeux et le configurateur avant l’installation.
+La commande installe l’intégration depuis la branche `main`.
 
 ```bash
 (
   fichier=$(mktemp /tmp/windows-party-install.XXXXXX) || exit 1
   trap 'rm -f -- "$fichier"' EXIT
-  revision=test/l4d2-session-setup
   curl --http1.1 --retry 5 --retry-all-errors --retry-delay 2 -fsSL \
-    "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/$revision/install.sh" \
-    -o "$fichier" && PARTYDECK_REVISION="$revision" bash "$fichier"
+    https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh \
+    -o "$fichier" && bash "$fichier"
 )
 ```
 
@@ -45,29 +34,28 @@ contient le configurateur et les jeux ajoutés. Lors d’une mise à jour,
 l’installateur migre les lanceurs et les métadonnées du catalogue existant
 vers le nouveau chemin et conserve l’ancien dossier en secours.
 
-Dans **Paramètres → Mettre à jour PartyDeck**, installez la dernière AppImage stable de
-[partydeck/partydeck](https://github.com/partydeck/partydeck/releases/latest). PartyDeck Batocera
-vérifie son SHA-256 et valide les composants du runtime avant de l’activer. Fermez toute partie
-avant la mise à jour. En SSH, utilisez `/userdata/system/windows-party/windows-party mettre-a-jour`.
-La commande `mettre-a-jour-batocera` suit la branche utilisée pour installer l’intégration Batocera.
+**Paramètres → Mettre à jour PartyDeck** récupère les dernières modifications de
+la branche Git utilisée à l’installation. **Mettre à jour le runtime** installe
+l’AppImage officielle et vérifie son SHA-256 et ses composants avant activation.
+Fermez les jeux avant de lancer une mise à jour.
 
-**English:** Use **Settings → Update PartyDeck** to install the latest stable AppImage from
-[partydeck/partydeck](https://github.com/partydeck/partydeck/releases/latest). The Batocera integration
-checks its SHA-256 and checks that the runtime components start before activating it. Close any
-running game before updating. The SSH command is `windows-party mettre-a-jour` from the installation
-directory. `mettre-a-jour-batocera` updates the installed branch of the Batocera integration.
+```bash
+/userdata/system/windows-party/windows-party mettre-a-jour-batocera
+/userdata/system/windows-party/windows-party mettre-a-jour
+```
+
+**English:** Close all games before updating. **Settings → Update PartyDeck** follows
+the Git branch used to install the Batocera integration. **Update Runtime** checks
+and installs the official PartyDeck AppImage.
 
 Au démarrage de chaque Gamescope, PartyDeck vise une limite de 65 536 fichiers
 ouverts. Si le plafond hérité est inférieur, PartyDeck le relève dans le processus
 du joueur quand le noyau l’autorise. Les limites effectives figurent dans
-`gamescope.log`. Les sessions Most Wanted Together consignent aussi le nombre et
-le type de descripteurs ouverts dans le journal principal pour détecter une
-éventuelle fuite.
+`gamescope.log`.
 
 Each Gamescope child targets an open-file limit of 65,536. PartyDeck raises a
 lower inherited hard limit in the child if the kernel permits it. The effective
-limits appear in `gamescope.log`. Most Wanted Together sessions also record the
-number and types of open descriptors in the main session log to help detect leaks.
+limits appear in `gamescope.log`.
 
 Le correctif de fuite des buffers de curseur Xwayland s’applique à tous les jeux
 sur les versions compatibles de Gamescope et wlroots. Sous Xorg, si Gamescope
@@ -80,15 +68,14 @@ startup, PartyDeck restarts the affected player's instance once.
 
 ## Utilisation
 
-La branche de test propose l'hébergement et la connexion automatiques pour
+PartyDeck propose l'hébergement et la connexion automatiques pour
 SM64CoopDX et Left 4 Dead 2, ainsi qu'un compagnon SDK privé pour le LAN de
 Borderlands 2. Le joueur hôte et le port sont configurables ; les profils
-peuvent revenir au mode manuel. Voir les prérequis, les limites et la procédure
-de test dans [Connexions automatiques](docs/AUTOMATIC_SESSIONS.md).
+peuvent revenir au mode manuel. Voir [Connexions automatiques](docs/AUTOMATIC_SESSIONS.md).
 
-**English:** Test profiles support automatic SM64CoopDX/L4D2 sessions and a
+**English:** Profiles support automatic SM64CoopDX/L4D2 sessions and a
 private SDK LAN companion for Borderlands 2, with selectable host/port and
-manual fallback. Live Batocera validation is required; see the linked guide.
+manual fallback.
 
 ```bash
 /userdata/system/windows-party/windows-party verifier
@@ -194,7 +181,7 @@ Dans Most Wanted, **LB + RB** (PlayStation : **L1 + R1**) efface le texte initia
 saisit **J1**, **J2**, **J3** ou **J4** selon l’instance, puis valide avec **Entrée**.
 À utiliser dans le champ de nom de sauvegarde ou de serveur. Une seule séquence
 est envoyée jusqu’au relâchement ; ce raccourci est désactivable dans le profil
-Most Wanted. Validation dans le jeu encore à tester.
+Most Wanted.
 
 **Paramètres**, en bas de la bibliothèque, propose le choix global de l’écran et
 du GPU. Le GPU du jeu sur Automatique hérite de ce choix. Un écran indisponible
@@ -217,8 +204,6 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
 ## Profils de jeux
 
-- **Ship of Harkinian / Anchor** : réseau, joueurs, graphismes et volumes ;
-  musique limitée à J1 si souhaité.
 - **Borderlands 2** : affichage adapté, préréglages graphiques, VSync, PhysX et
   noms des joueurs.
 - **SM64CoopDX** : graphismes, caméra, langue, noms et volumes.
@@ -226,12 +211,19 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
   langue et affichage. Les fichiers de langue doivent être présents dans le jeu.
 - **Most Wanted 2005** : courses LAN, campagne Together et adaptation des mods déjà présents.
 - **Need for Speed Underground 2** : profil LAN privé pour 2 à 4 joueurs.
+- **Hollow Knight** : [HKMultiplayer](docs/HOLLOW_KNIGHT_HKMULTIPLAYER.md), avec connexion automatique et affichage adapté.
+- **Black Ops et Black Ops II** : modes multijoueur et Zombies via Plutonium en LAN.
+  Voir le [guide Black Ops II](docs/BLACK_OPS_II.md).
+- **Celeste** : serveur CelesteNet local, connexion et réglages par joueur.
+- **Don't Starve Together** : mondes LAN, reconnexion et options d’affichage.
+- **Ocarina of Time** : [Story Co-op](docs/OCARINA_STORY_COOP.md), campagne partagée et caméra libre.
+- **Diablo II: Resurrected** : D2RLoader en LAN, interface adaptée au partage et raccourci de zoom.
 - **Standard** : lancement multiple et placement, sans options propres à un
   autre jeu. La compatibilité multi-instance dépend du jeu.
 
 ### Most Wanted 2005 – LAN + Together
 
-Dans le profil **Most Wanted 2005 · LAN + Together**, sélectionnez **Joueurs → 1**
+Dans le profil **NFS Most Wanted 2005 · LAN + Together**, sélectionnez **Joueurs → 1**
 dans **Session** pour jouer en solo en plein écran avec la bouteille et les
 sauvegardes de J1. PartyDeck prépare Together et le LAN privé pour les sessions
 de 2 à 4 joueurs. Pour ces sessions, utilisez le jeu PC en version 1.3 et gardez
@@ -273,7 +265,7 @@ python3 /userdata/system/windows-party/partydeck_private_lan.py verifier 2
 
 ### Need for Speed Underground 2
 
-Sélectionnez **Underground 2 · LAN privé** dans le catalogue, puis associez
+Sélectionnez **NFS Underground 2 · LAN privé** dans le catalogue, puis associez
 votre jeu Windows (`.wine`, `.pc` ou `.wsquashfs`). Le jeu doit avoir
 `speed2.exe`, `server.cfg` et `server.dll` dans le dossier de l’exécutable.
 À partir de deux joueurs, PartyDeck prépare une adresse privée par instance
@@ -312,9 +304,10 @@ Lors de la mise à jour, le catalogue précédemment stocké dans
 `/userdata/roms/windows-party/` est repris dans le nouvel emplacement.
 L’ancien dossier est conservé pour permettre un retour à la version précédente.
 
-**Test de mutualisation Windows :** [fonctionnement, migration et validation](docs/SHARED_BOTTLES.fr.md). Les données utilisateur encore internes aux préfixes sont conservées individuellement. Le bilan Stockage distingue maintenant les bottles des sauvegardes.
+La [mutualisation Windows](docs/SHARED_BOTTLES.fr.md) conserve les données des préfixes
+par joueur. Le bilan Stockage distingue les bottles des sauvegardes.
 
-**English:** Technical bottles move to `system/wine-bottles/windows-party`; identical Windows files use shared read-only layers with private writes. Externalized saves remain in `saves/windows-party`. Internal saves and registry data remain private and preserved. See the test notes above.
+**English:** Technical bottles live in `system/wine-bottles/windows-party`. Identical Windows files use shared read-only layers with private writes. Externalized saves live in `saves/windows-party`.
 
 L’ancienne installation est déplacée vers le nouveau dossier. Les profils,
 paramètres, sauvegardes et fichiers utilisateur sont conservés. Les lanceurs
@@ -353,12 +346,8 @@ the private LAN verifier checks this before its same-port UDP exchanges.
 
 ## Développement
 
-Les vérifications automatisées se trouvent dans `tests/` : ces tests de
-régression font partie du développement, pas des menus installés. Elles
-couvrent les profils, les langues, l’isolation des fichiers, la sélection des
-écrans, la fermeture des sessions et la migration. La création des espaces
-réseau est bloquée dans l’environnement de développement ; la vérification
-réelle du noyau s’effectue sur Batocera avec la commande réseau ci-dessus.
+Les tests de régression sont disponibles dans le dépôt Git. Les archives de
+distribution excluent les tests et les notes de développement.
 
 ## English
 
@@ -382,7 +371,6 @@ For Most Wanted only, **LB + RB** (**L1 + R1** on PlayStation) clears the initia
 **NOM / NAME** text from the active name field, types **J1**, **J2**, **J3** or **J4** for that instance, then sends
 **Enter**. Use it with the save/server name field active. One sequence is sent
 per chord press; the shortcut can be disabled in the profile.
-Actual confirmation inside the game still needs testing.
 
 Install with the command above. The canonical entry point is
 `/userdata/system/windows-party/windows-party`. Open **Configure Windows Party**
@@ -391,7 +379,7 @@ Automatic inherits the global GPU. Output disconnects fall back to an active
 screen while retaining the preference. Existing running windows are repositioned
 when output geometry changes. Internal game resolution changes on the next launch.
 
-In the **Most Wanted 2005 · LAN + Together** profile, select **Players → 1**
+In the **NFS Most Wanted 2005 · LAN + Together** profile, select **Players → 1**
 under **Session** to play solo in fullscreen with player 1's bottle and saves.
 PartyDeck prepares Together and the private LAN for sessions with 2 to 4 players.
 These sessions require PC version 1.3 with `server.cfg` and `server.dll` next to
@@ -422,7 +410,7 @@ display, vertical split allocates 960 × 1080 to each player. Recent versions of
 the fix require the corresponding mode to be available on the virtual display.
 
 For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
-or `.wsquashfs`) to **Underground 2 · private LAN** in the catalogue. Keep
+or `.wsquashfs`) to **NFS Underground 2 · private LAN** in the catalogue. Keep
 `server.cfg` and `server.dll` next to `speed2.exe`. PartyDeck assigns a private
 address to each instance and uses a common port. In the game's **LAN** menu,
 one player creates the server and the others join it. Any player can then

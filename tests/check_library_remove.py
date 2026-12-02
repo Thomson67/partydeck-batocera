@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert archive.read_bytes() == b'ARCHIVE' and save.read_bytes() == b'SAVE'
     # A removed recipe stays in the separate catalogue with its options,
     # without reappearing in the personal library.
-    for recipe,title in ((COMMON[0],'Ship of Harkinian'),(COMMON[1],'Borderlands 2')):
+    for recipe,title in ((COMMON[1], 'SM64CoopDX'), (COMMON[0], 'Borderlands 2')):
         game=windows/(title+'.wsquashfs');game.write_bytes(b'ROM')
         model=Model(base,windows=windows);model.select(game,recipe)
         model.data['players']='3'

@@ -67,7 +67,7 @@ with TemporaryDirectory() as folder:
     assert defaults(archive)['adapter'] == story.ADAPTER
     assert recipe_for(archive).adapter == story.ADAPTER
     assert recipe_for(base/'SoH Story Co-op.wsquashfs').adapter == story.ADAPTER
-    assert recipe_for(base/'SoH.wsquashfs').adapter == 'soh-anchor'
+    assert recipe_for(base/'SoH.wsquashfs') is None
     save_profile(base, archive, defaults(archive))
     assert read_profile(base, archive)['adapter'] == story.ADAPTER
     assert read_profile(base, archive)[story.ADAPTER] == story.defaults()

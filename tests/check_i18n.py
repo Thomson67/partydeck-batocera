@@ -10,8 +10,9 @@ from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_i18n as lang
 from partydeck_couch import App,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
-from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy,edit_anchor,edit_soh_graphics
-from partydeck_anchor import defaults as anchor_defaults, graphics_defaults
+from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
+from partydeck_anchor import graphics_defaults
+from partydeck_story_coop import defaults as story_defaults
 from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
 
@@ -56,7 +57,7 @@ for language, lan, together in (
     lang.set_language(language)
     assert lang.tr('Courses LAN') == lan
     assert lang.tr('Campagne Together') == together
-    assert label_value('adapter', 'nfsmw-lan') == 'Most Wanted 2005 · LAN + Together'
+    assert label_value('adapter', 'nfsmw-lan') == 'NFS Most Wanted 2005 · LAN + Together'
     assert fields(0, 'nfsmw-lan')[0] == ('players', 'Joueurs' if language == 'fr' else 'Players',
                                              ['auto', '1', '2', '3', '4'])
     assert fields(1, 'nfsmw-lan') == [
@@ -130,9 +131,9 @@ for language,host,automatic,campaign in (
     assert {'l4d2.campaign','l4d2.campaign_mode'}.isdisjoint(l4d2_options)
 from partydeck_bo2 import MODES as BO2_MODES
 
-for language, multiplayer, original, catalog, horizontal, automatic in (
-        ('fr', 'Multijoueur', 'Lancement d’origine', 'LAN expérimental', 'Rendu en partage horizontal', 'Rejoindre automatiquement la partie de J1'),
-        ('en', 'Multiplayer', 'Original launch', 'Experimental LAN', 'Horizontal split-screen rendering', 'Automatically join P1’s match')):
+for language, multiplayer, original, horizontal, automatic in (
+        ('fr', 'Multijoueur', 'Lancement d’origine', 'Rendu en partage horizontal', 'Rejoindre automatiquement la partie de J1'),
+        ('en', 'Multiplayer', 'Original launch', 'Horizontal split-screen rendering', 'Automatically join P1’s match')):
     lang.set_language(language)
     assert fields(1, 'black-ops-2') == [
         ('bo2.open_custom_lobby', 'Ouvrir Parties personnalisées au démarrage' if language == 'fr'
@@ -157,8 +158,8 @@ for language, multiplayer, original, catalog, horizontal, automatic in (
         ('bo1.horizontal_render', horizontal, ['native', '720p', 'standard']),
         ('bo1.horizontal_fov', 'Champ de vision en partage horizontal' if language == 'fr'
          else 'Horizontal split-screen field of view', [0, *range(65, 111, 5)]),
-        ('bo1.vertical_native', 'Résolution native en vertical (test)' if language == 'fr'
-         else 'Native vertical resolution (experimental)', [False, True]),
+        ('bo1.vertical_native', 'Résolution native en vertical' if language == 'fr'
+         else 'Native vertical resolution', [False, True]),
         ('bo1.vertical_fov', 'Champ de vision en partage vertical' if language == 'fr'
          else 'Vertical split-screen field of view', [0, *range(65, 111, 5)]),
     ]
@@ -182,6 +183,8 @@ for language, multiplayer, original, catalog, horizontal, automatic in (
         bo1_app.model.data['bo1'] = {'team_total_bots': total}
         assert App.current_fields(bo1_app) == [row for row in fields(3, 'black-ops-1')
                                                  if not total or row[0] not in ('bo1.allies_bots', 'bo1.axis_bots')]
+    assert lang.tr('METTRE À JOUR LE RUNTIME') == ('METTRE À JOUR LE RUNTIME' if language == 'fr' else 'UPDATE RUNTIME')
+    assert lang.tr('Recherche des jeux…') == ('Recherche des jeux…' if language == 'fr' else 'Looking for games…')
     assert lang.tr('Choisir le mode de jeu') == ('Choisir le mode de jeu' if language == 'fr' else 'Choose the game mode')
     assert label_value('adapter', 'ocarina-story-coop') == 'Ocarina of Time · Story Co-op'
     assert 'ocarina-story-coop' in dict((key, values) for key, _, values in fields(0, 'ocarina-story-coop'))['adapter']
@@ -204,7 +207,7 @@ for language, multiplayer, original, catalog, horizontal, automatic in (
     }[language]
     assert lang.tr(BO2_MODES['plutonium-mp']) == f'{multiplayer} · Plutonium LAN'
     assert lang.tr(BO2_MODES['plutonium-zm']) == 'Zombies · Plutonium LAN'
-    assert next(game for game in COMMON if game.id == 'bo2').stem == f'Black Ops II · {catalog}'
+    assert next(game for game in COMMON if game.id == 'bo2').stem == 'Black Ops II · LAN'
 lang.set_language('fr')
 
 # Diablo II HUD fields and preset values use the active UI language.
@@ -281,8 +284,7 @@ for language, automatic, skin, default_skin in (
     for key, _, choices in gameplay[3:]:
         assert choices == ['keep', 'on', 'off']
         assert label_value(key, 'keep') == ('Conserver' if language == 'fr' else 'Keep current')
-    assert [field[1:] for field in fields(3, 'ocarina-story-coop')] == [
-        field[1:] for field in fields(3, 'soh-anchor')]
+    assert len(fields(3, 'ocarina-story-coop')) == 10
 lang.set_language('fr')
 
 for language, title, message in (
@@ -327,10 +329,10 @@ for language,title in (('fr','RUNNER WINE'),('en','WINE RUNNER')):
     assert ('original Windows' in hint) if language=='en' else ('d’origine' in hint)
 
 for language, name, label, chord, unlock, music in (
-    ('fr', 'Underground 2 · LAN privé', 'LAN privé local (sans Internet)',
+    ('fr', 'NFS Underground 2 · LAN privé', 'LAN privé local (sans Internet)',
      'LB + RB / L1 + R1 : nom J1–J4 et validation',
      'Débloquer tous les contenus', 'Musique uniquement pour J1'),
-    ('en', 'Underground 2 · private LAN', 'Local private LAN (no Internet)',
+    ('en', 'NFS Underground 2 · private LAN', 'Local private LAN (no Internet)',
      'LB + RB / L1 + R1: name J1–J4 and confirm',
      'Unlock all content', 'Music on player 1 only'),
 ):
@@ -423,9 +425,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert label_value('borderlands2.names.0','Joueur français')=='Joueur français'
     assert fields(2,'borderlands2')[0][1]=='Player 1 · Name'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Automatically join the host (private SDK)'
-    assert label_value('anchor.locations',1)=='Team only'
-    assert label_value('anchor.graphics.texture_filter',0)=='N64 three-point'
-    assert label_value('anchor.names.0','Enregistrer')=='Enregistrer'
+    assert label_value('ocarina-story-coop.graphics.texture_filter',0)=='N64 three-point'
+    assert label_value('ocarina-story-coop.names.0','Enregistrer')=='Enregistrer'
     assert fields(2,'sm64coopdx')[0][1]=='Free camera'
     assert fields(1,'l4d2-goldberg')[0][1]=='Player 1 · Name'
     assert label_value('l4d2.names.0','Joueur français')=='Joueur français'
@@ -445,8 +446,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(2,'borderlands2')[0][1]=='J1 · Nom'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Connexion automatique à l’hôte (SDK privé)'
     rom=root/'Enregistrer.wsquashfs';rom.touch()
-    data=defaults(rom);data.update(adapter='soh-anchor',anchor=anchor_defaults())
-    data['anchor'].update(room='Annuler',names=['Enregistrer','Équipe','Moyen','Joueur4'])
+    data=defaults(rom);data.update(adapter='ocarina-story-coop', **{'ocarina-story-coop': story_defaults()})
+    data['ocarina-story-coop'].update(room='Annuler',names=['Enregistrer','Équipe','Moyen','Joueur4'])
     save_profile(root,rom,data)
     original=profile_path(root,rom).read_bytes()
     with patch('partydeck_couch.detect_language',return_value='en'):
@@ -462,7 +463,7 @@ with tempfile.TemporaryDirectory() as folder:
         app.tab=2;app.draw()
         assert 'Player 1 · Name' in rendered and 'Enregistrer' in rendered
         assert 'Network' in rendered and 'Graphics & audio' in rendered
-        assert 'Master volume (%)' in [title for _,title,_ in fields(3)]
+        assert 'Master volume (%)' in [title for _,title,_ in fields(3, 'ocarina-story-coop')]
         app.edit('Player name','Enregistrer',lambda value:None);app.draw()
         assert {'Shift','Space','Backspace','Clear','Done'} <= set(rendered)
         app.action('back');app.request_remove();app.draw()
@@ -499,7 +500,7 @@ with tempfile.TemporaryDirectory() as folder:
     with patch('partydeck_couch.subprocess.run',return_value=Mock(returncode=0)):
         assert app.save()
     after=read_profile(root,rom)
-    assert after['anchor']['names']==data['anchor']['names'] and after['anchor']['room']=='Annuler'
+    assert after['ocarina-story-coop']['names']==data['ocarina-story-coop']['names'] and after['ocarina-story-coop']['room']=='Annuler'
     assert after['input']=='auto' and after['split']=='horizontal'
     # QWERTY uses translated command labels, but inserts literal characters.
     typed=[];app.edit('Player name','',typed.append);app.action('ok')
@@ -510,15 +511,6 @@ with tempfile.TemporaryDirectory() as folder:
         assert edit_profile_legacy(root,rom)
     after=read_profile(root,rom)
     assert after['players']=='auto' and after['split']=='vertical' and after['input']=='clavier-j1'
-    values=['TRUE','TRUE','Annuler','anchor.hm64.org','43383','shipofharkinian.json',
-            'Enabled + friendly fire','Everyone','Nobody','FALSE',
-            'Enregistrer','default','Équipe','default','Moyen','default','Joueur4','default']
-    with patch('partydeck_profiles.yad',return_value=Mock(returncode=0,stdout='\x1f'.join(values)+'\x1f\n')):
-        assert edit_anchor(after)
-    assert after['anchor']['pvp']==2 and after['anchor']['names'][0]=='Enregistrer'
-    with patch('partydeck_profiles.yad',return_value=Mock(returncode=0,stdout='1.25\x1f4\x1fTRUE\x1fLinear\x1fTRUE'+'\x1f'*6+'\n')):
-        assert edit_soh_graphics(after['anchor'])
-    assert after['anchor']['graphics']['texture_filter']==1
     with patch('partydeck_storage.disks',return_value=[dict(path='/userdata',free=0,total=1024**3)]):
         try:
             preflight(root,root,dict(DEFAULTS,auto_clean=False))
@@ -529,7 +521,7 @@ with tempfile.TemporaryDirectory() as folder:
     with patch('partydeck_couch.detect_language',return_value='fr'):
         app=App(root,rom,windowed=True)
     assert ''.join(app.keys[0])=='azertyuiop' and control_label('ok','keyboard')=='Entrée'
-    assert read_profile(root,rom)['anchor']['names']==data['anchor']['names']
+    assert read_profile(root,rom)['ocarina-story-coop']['names']==data['ocarina-story-coop']['names']
     app.pg.quit()
 
 print('Langues : priorité Batocera/SSH, FR sinon EN, options de jeux, clavier, stockage et données conservées vérifiés.')
@@ -549,15 +541,6 @@ for locale,label in (('fr','Sauvegardes'),('en','Saves')):
     lang.set_language(locale)
     assert lang.tr('Sauvegardes {p0} · Bottles {p1} · Runtime {p2}',p0=1,p1=2,p2=3).startswith(label)
     assert lang.tr('Bottle encore montée : {p0}',p0='test').startswith('Bottle encore' if locale=='fr' else 'Bottle is still')
-# Hollow Knight network/co-op controls and addon identifiers are bilingual.
-for language,title,coop in (('fr','Héberger et rejoindre automatiquement','PV partagés des ennemis · ESoulLink'),('en','Host and join automatically','Shared enemy HP · ESoulLink')):
-    lang.set_language(language)
-    assert fields(1,'hollowknight-hkmp')[0][1]==title
-    assert fields(2,'hollowknight-hkmp')[-2][1]==coop
-    assert label_value('hkmp.enemy_health','keep')==('Conserver' if language=='fr' else 'Keep current')
-    assert label_value('hkmp.enemy_ghosts','on')==('Activé' if language=='fr' else 'Enabled')
-    assert lang.tr('Hollow Knight · coop HKMP')==('Hollow Knight · coop HKMP' if language=='fr' else 'Hollow Knight · HKMP co-op')
-
 # HKMultiplayer uses a separate native API adapter and keeps assigned HIDRAW.
 for language,controller,world in (
         ('fr','Désactiver l’entrée native · conserver HIDRAW','Dernier monde joué'),

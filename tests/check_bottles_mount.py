@@ -4,7 +4,6 @@ Real Linux OverlayFS: isolated writes/deletions, native-style cp -a, stable
 symlinks across materialization/return, compaction and remount persistence.
 """
 import json
-import errno
 import os
 from pathlib import Path
 import subprocess
@@ -253,24 +252,6 @@ with tempfile.TemporaryDirectory(dir=test_disk) as folder:
     assert b.prune_d2r_archives(area, original) == 0
     assert (upper/'data.001').read_bytes() == b'local'
 
-    # The opt-in test restricts only the per-player mounted archive directory.
-    import partydeck_d2rloader as d2r
-    (game/'data.003').write_bytes(b'stock')
-    coop.mount_overlay(original, area/'content')
-    with patch.dict(os.environ, PARTYDECK_D2R_TEST_READ_ONLY='1'):
-        d2r.prepare(game.parent.parent, original, root/'j1', root/'plugin.dll', False, original, lan=False)
-    assert (game/'data.003').read_bytes() == b'stock'
-    try:
-        (game/'data.003').open('r+b')
-    except OSError as error:
-        assert error.errno == errno.EROFS
-    else:
-        raise AssertionError('the archive mount accepted write access')
-    assert not (upper/'data.003').exists()
-    for mount in (game, original, area/'content/view'):
-        subprocess.run(['umount', str(mount)], check=True)
-    with (game/'data.003').open('r+b') as handle:
-        assert handle.read() == b'stock'
 print('D2R writable archive opens produce copy-ups; only unchanged archives are reclaimed.')
 
 with tempfile.TemporaryDirectory(dir=test_disk) as folder:

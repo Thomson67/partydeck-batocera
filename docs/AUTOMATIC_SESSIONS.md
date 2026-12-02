@@ -1,10 +1,5 @@
 # Connexions automatiques / Automatic sessions
 
-Version de test : les appels au jeu doivent encore être validés sur Batocera.
-Les tests locaux valident les fichiers privés, les arguments, la coordination
-réseau, les traductions et les états du compagnon ; ils ne remplacent pas une
-partie réelle sous Wine.
-
 ## Utilisation
 
 Les profils existants reçoivent les nouvelles options à leur chargement. Elles
@@ -17,8 +12,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Sélectionnez Réseau local sur les deux jeux, puis faites Continuer uniquement sur l’hôte. PartyDeck détecte son port UDP avant de connecter les clients à l’adresse LAN du PC. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
-| SoH / Anchor | Réseau → Connexion automatique Anchor | Fonction existante : chaque joueur rejoint le serveur et la salle communs. Il faut charger les sauvegardes compatibles. |
-| Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Fonction existante des compagnons HKMP et HKMultiplayer. |
+| Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
 | Most Wanted 2005 | Courses LAN → Héberger sur J1 et rejoindre sur J2 automatiquement | Sur l’écran LAN de la version PC 1.3, PartyDeck demande à J1 de créer le serveur et à J2 de le rejoindre lorsque J1 est le seul hôte. Les noms sont saisis dans les champs LAN. Le raccourci LB+RB reste disponible dans Options. |
 
 Pour SM64CoopDX, la sauvegarde 1 reprend la valeur initiale du modèle commun.
@@ -78,16 +72,7 @@ sur l'adresse LAN détectée pour l'hôte. Dès la réponse, le client démarre
 avec la commande native de connexion. Si l'hôte ne répond pas à temps,
 le client démarre au menu.
 
-## Vérification sur Batocera
-
-1. Borderlands 2 : deux joueurs, vérifier le LAN automatique au menu ; choisir
-   les personnages, continuer sur l'hôte, vérifier la connexion du client.
-   Fermer puis relancer pour vérifier la conservation de la progression.
-2. SM64CoopDX : choisir la sauvegarde hôte, lancer deux joueurs, vérifier
-   l'hébergement et la connexion ; refaire avec J2 comme hôte.
-3. Left 4 Dead 2 : tester une campagne choisie dans les menus puis une campagne
-   choisie dans le profil ; vérifier la connexion des autres survivants.
-4. Repasser chaque profil en mode manuel et vérifier les menus habituels.
+## Journaux de session
 
 Les journaux de session sont dans `/userdata/system/windows-party/logs`.
 Les plans de lancement sont dans `runtime/<jeu>/jN/autoconnect-launch.json`.
@@ -115,7 +100,6 @@ Consultation du 21 novembre 2026, sans redistribuer les handlers Nucleus :
 
 ## English
 
-Test implementation; Wine/game calls still require live Batocera validation.
 Existing profiles default to automatic mode for multiplayer sessions. Single
 player sessions leave automation disabled. The host defaults to P1, and can
 be selected in each profile together with the UDP port.
@@ -125,8 +109,7 @@ clients' private overlays. Each player selects LAN in the game. The host selects
 a character and continues the game without the PartyDeck SDK module.
 Clients wait for the host to own the configured UDP port and attempt direct
 travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
-manual LAN fallback. Character selection during client travel remains a live
-test requirement. No character/save is rewritten by the companion.
+manual LAN fallback. The host chooses their character before starting the game.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
 save slot (1–4). Clients wait for the host port to open. L4D2 uses native Source
@@ -141,6 +124,6 @@ silently replaced. Private batch edits are restored before reapplication and
 when switching back to manual mode, unless a user changed the edited file.
 Source games, archives, other tools and installed runners are not modified.
 
-Anchor and Hollow Knight retain their existing automation. Most Wanted 2005
+Hollow Knight uses HKMultiplayer. NFS Most Wanted 2005
 can start P1's LAN server, join it from P2 and enter both player names after
 each player chooses LAN. Players choose their race lobby and car in the game.

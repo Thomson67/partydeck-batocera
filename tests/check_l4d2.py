@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory() as folder:
     profile=defaults(rom);assert profile['adapter']=='l4d2-goldberg'
     profile['l4d2']['names']=['Alice','Benoît','Charlie','David']
     save_profile(base,rom,profile)
-    assert recipe_for(rom)==COMMON[3] and discover(windows,l4d2.matches)==(rom,)
+    assert recipe_for(rom)==next(recipe for recipe in COMMON if recipe.id == 'l4d2') and discover(windows,l4d2.matches)==(rom,)
     model=Model(base,rom,windows);assert model.data['adapter']=='l4d2-goldberg'
     assert [key for key,_,_ in fields(1,'l4d2-goldberg')]==[f'l4d2.names.{i}' for i in range(4)]
     ids=[]
@@ -319,6 +319,7 @@ with tempfile.TemporaryDirectory() as folder:
     for hook_code,native_code,expected in ((1,0,1),(0,0,0),(0,9,9),(0,-11,139)):
         result.write_text(json.dumps(dict(version=1,code=hook_code)))
         with patch('partydeck_bottles.mount_windows',return_value=[]),patch.object(runner,'UMU_HOME',root/'missing-umu'),patch.object(l4d2,'install_hook',return_value=result),\
+             patch('partydeck_profiles.install_party_runner_hook'),\
              patch.object(runner.subprocess,'run',return_value=Mock(returncode=native_code)):
             assert runner.run_wine(rom,rom,player,root/'private-saves')==expected
         assert not result.exists()

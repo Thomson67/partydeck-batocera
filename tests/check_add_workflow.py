@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory() as folder:
     # The catalogue is separate and explicitly activates its predefined adapter.
     app.action('add');app.action('ok')
     assert app.catalog_picker is not None and app.help_context()=='catalog'
+    app.catalog_future.result(timeout=5)
+    app.poll_catalog()
     app.catalog_index=next(i for i,r in enumerate(app.catalog_picker) if r.id=='hkmultiplayer')
     app.draw();app.action('ok')
     assert app.model.data['adapter']=='hollowknight-hkmultiplayer'
@@ -50,10 +52,26 @@ with tempfile.TemporaryDirectory() as folder:
     surface=app.pg.Surface((400,120),app.pg.SRCALPHA);surface.fill((20,210,160,255));app.pg.image.save(surface,str(logo))
     gamelist=windows/'gamelist.xml'
     gamelist.write_text('<gameList><game><path>./'+rom.name+'</path><image>./media/cover.png</image><marquee>./media/title.png</marquee></game></gameList>')
-    before=gamelist.read_bytes();app.cover_key=None;app.game_logo_key=None
-    image=app.selected_cover()
-    assert image.get_size()==(200,300) and gamelist.read_bytes()==before
-    assert app.selected_game_logo().get_size()==(400,120)
+    before=gamelist.read_bytes()
+
+    def artwork():
+        if app.artwork_request:
+            app.artwork_request[1].result(timeout=5)
+            app.poll_artwork()
+        app.artwork_cache.clear()
+        app.draw()
+        key, future = app.artwork_request
+        future.result(timeout=5)
+        app.draw()
+        return app.artwork_cache[key]
+
+    image, title = artwork()
+    assert abs(image.get_width() * 3 - image.get_height() * 2) <= 3
+    assert abs(title.get_width() * 3 - title.get_height() * 10) <= 10
+    assert gamelist.read_bytes()==before
+    with patch.object(app.artwork_pool, 'submit') as submit:
+        app.draw()
+        submit.assert_not_called()
     app.screen=app.pg.display.set_mode((1920,1080))
     for language,expected in (('fr','Depuis le catalogue'),('en','From the catalogue')):
         set_language(language);app.action('add')
@@ -64,17 +82,20 @@ with tempfile.TemporaryDirectory() as folder:
         assert expected in rendered
         app.action('ok');app.draw();app.action('back');app.action('back')
     # Broken media never prevents configuration or modifies the source file.
-    cover.write_bytes(b'bad image');app.cover_key=None
-    assert app.selected_cover() is None
+    cover.write_bytes(b'bad image')
+    assert artwork()[0] is None
     app.draw();assert gamelist.read_bytes()==before
     # A broken marquee falls back to a conventional wheel; a game with no
     # logo leaves the cover usable and does not borrow another game's image.
-    logo.write_bytes(b'bad image');app.game_logo_key=None
+    logo.write_bytes(b'bad image')
     wheel=windows/'media/wheel'/(rom.stem+'.png');wheel.parent.mkdir()
     surface=app.pg.Surface((240,90));app.pg.image.save(surface,str(wheel))
-    assert app.selected_game_logo().get_size()==(240,90)
-    wheel.unlink();app.game_logo_key=None
-    assert app.selected_game_logo() is None
+    title = artwork()[1]
+    assert abs(title.get_width() * 3 - title.get_height() * 8) <= 8
+    wheel.unlink()
+    assert artwork()[1] is None
     app.draw();assert gamelist.read_bytes()==before
+    app.artwork_pool.shutdown()
+    app.library_pool.shutdown()
     app.pg.quit()
 print('Add workflow: empty library, catalogue vs manual, adapter persistence, no duplicates, French/English and read-only cover fallback verified.')

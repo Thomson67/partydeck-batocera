@@ -118,6 +118,45 @@ def migrate_root(legacy,current):
     return current
 
 
+def retire_hkmp_copies(base, checksum):
+    from hashlib import file_digest
+    from partydeck_bottles import game_directory
+    from partydeck_storage import SAVES, files, identity, mounted_paths, umu_mounts
+
+    mounts = mounted_paths() | umu_mounts()
+    for profile in (base / 'profiles').glob('*.json'):
+        if profile.is_symlink() or not profile.is_file():
+            continue
+        try:
+            data = json.loads(profile.read_text())
+            if data['adapter'] != 'hollowknight-hkmp':
+                continue
+            rom = Path(data['rom'])
+            digest, save_name = identity(rom)
+            if not rom.is_absolute() or profile.stem != digest:
+                continue
+            bottle = game_directory(digest)
+        except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+            continue
+        for game in (bottle, SAVES / save_name):
+            for index in range(1, 5):
+                player = game / f'j{index}'
+                for root in (player / 'prefixes', player / 'content' / 'upper'):
+                    for path, _ in files(root, mounts):
+                        if tuple(part.casefold() for part in path.parts[-3:]) != (
+                                'bepinex', 'plugins', 'windowsparty.hkmp.dll'):
+                            continue
+                        with path.open('rb') as binary:
+                            if file_digest(binary, 'sha256').hexdigest() != checksum:
+                                continue
+                        # BepInEx only loads .dll files. Preserve the old copy
+                        # without modifying mods, config or saves in this prefix.
+                        backup = path.with_suffix('.dll.partydeck-retired')
+                        if backup.exists() or backup.is_symlink():
+                            backup = path.with_suffix(f'.dll.partydeck-retired-{time.time_ns()}')
+                        path.rename(backup)
+
+
 def finalize(base,legacy,roms,ports):
     base,legacy,roms,ports=map(Path,(base,legacy,roms,ports))
     locks=lock_installation(base,inherited_fd=9)
@@ -133,6 +172,15 @@ def finalize(base,legacy,roms,ports):
             dest=archive/source.name
             if dest.exists():dest=archive/(source.name+'-'+str(time.time_ns()))
             source.rename(dest)
+        companion = base / 'plugins' / 'WindowsParty.HKMP.dll'
+        if companion.resolve() == companion and companion.is_file():
+            try:
+                retire_hkmp_copies(base, '25554912731f01057710158d9dce6e66507d4597a06c3ec2205bf01b2f82f825')
+            except (OSError, RuntimeError) as error:
+                print(tr('Nettoyage différé : {p0}', p0=error), file=sys.stderr, flush=True)
+            else:
+                aside(companion)
+        aside(base / 'partydeck_hkmp.py')
         old=base/'party';runtime=base/'runtime'
         if old.exists() and not old.is_symlink():
             if runtime.exists():raise ValueError(tr('Migration refusée : destination inattendue ({p0}).',p0=runtime))

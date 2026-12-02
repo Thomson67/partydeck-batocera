@@ -15,7 +15,7 @@ from partydeck_profiles import defaults, save_profile, read_profile
 
 with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
-    for name in ('Ship of Harkinian', 'Super Mario 64 Coop Deluxe'):
+    for name in ('Mon jeu Windows', 'Super Mario 64 Coop Deluxe'):
         rom = base / (name+'.wsquashfs')
         rom.touch()
         save_profile(base, rom, defaults(rom))
@@ -34,8 +34,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert app.model.data['input'] == 'auto'
     assert app.available_tabs() == (0,)
     app.row = next(i for i,(key,_,_) in enumerate(app.current_fields()) if key=='adapter')
-    app.action('ok')
-    assert app.available_tabs() == (0,1,2,3)
+    app.model.data['adapter'] = 'ocarina-story-coop'
+    assert app.available_tabs() == (0,1,2,4,3)
     app.action('next')
     app.action('down')  # Room ID
     app.action('ok')
@@ -46,30 +46,30 @@ with tempfile.TemporaryDirectory() as directory:
         app.keyboard.update(row=r, col=c)
         app.action('ok')
     app.action('save')
-    assert app.model.data['anchor']['room'] == 'test-room'
+    assert app.model.data['ocarina-story-coop']['room'] == 'test-room'
     app.action('ok')
     app.keyboard['value'] = 'cancelled'
     app.action('back')
-    assert app.model.data['anchor']['room'] == 'test-room'
+    assert app.model.data['ocarina-story-coop']['room'] == 'test-room'
     # Every field is reachable and every tab is renderable with no desktop dialog.
     for i in range(4):
         app.tab = i
         app.draw()
     app.tab, app.row = 3, 5
     # Sliders start from the common mix, clamp at both ends, and reset to JSON.
-    assert app.volume('anchor.graphics.volumes.Master') == 40
+    assert app.volume('ocarina-story-coop.graphics.volumes.Master') == 40
     for _ in range(3):
         app.action('right')
     assert app.keyboard is None
-    assert get(app.model.data, 'anchor.graphics.volumes.Master') == 55
+    assert get(app.model.data, 'ocarina-story-coop.graphics.volumes.Master') == 55
     for _ in range(30):
         app.action('right')
-    assert get(app.model.data, 'anchor.graphics.volumes.Master') == 100
+    assert get(app.model.data, 'ocarina-story-coop.graphics.volumes.Master') == 100
     for _ in range(30):
         app.action('left')
-    assert get(app.model.data, 'anchor.graphics.volumes.Master') == 0
+    assert get(app.model.data, 'ocarina-story-coop.graphics.volumes.Master') == 0
     app.action('ok')
-    assert get(app.model.data, 'anchor.graphics.volumes.Master') == ''
+    assert get(app.model.data, 'ocarina-story-coop.graphics.volumes.Master') == ''
     for _ in range(3):
         app.action('right')
     app.action('back')  # Library
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as directory:
     with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
         app.action('save')
     saved = read_profile(base, app.model.rom)
-    assert saved['players'] == '1' and saved['anchor']['graphics']['volumes']['Master'] == 55
+    assert saved['players'] == '1' and saved['ocarina-story-coop']['graphics']['volumes']['Master'] == 55
     assert not app.model.dirty()
     # Never write invalid profiles or lose the previous file after launcher failure.
     prior = copy.deepcopy(saved)
@@ -139,7 +139,7 @@ with tempfile.TemporaryDirectory() as directory:
     with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
         assert app.run()
     assert app.launch_requested and not app.pg.display.get_init()
-    with patch('partydeck_couch.App', return_value=app), patch.object(app, 'run', return_value=True), patch('partydeck_couch.os.execv') as execute:
+    with patch('partydeck_couch.App', return_value=app), patch.object(app, 'run', return_value=True), patch.object(app.library_pool, 'submit'), patch('partydeck_couch.os.execv') as execute:
         configure(base)
         assert execute.call_args.args[1][1:3] == ['party', str(app.model.rom)]
         assert 'profil' not in execute.call_args.args[1]

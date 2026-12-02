@@ -2,14 +2,31 @@
 import os
 os.environ['PARTYDECK_LANGUAGE'] = 'fr'  # Existing French UI contract checks.
 os.environ['SDL_VIDEODRIVER'] = 'dummy'
+import json
 from pathlib import Path
 import sys
 import tempfile
 from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from partydeck_catalog import CommonGame, COMMON, discover, matches_soh, recipe_for
+from partydeck_catalog import COMMON, discover, recipe_for, unlinked
 from partydeck_couch import App, Model, fields
-from partydeck_profiles import profile_path
+from partydeck_profiles import defaults, profile_path, read_profile
+
+with tempfile.TemporaryDirectory() as folder:
+    base = Path(folder)
+    (base / 'catalog.json').write_text('{"unlinked": ["soh", "hkmp", "borderlands2"]}')
+    assert unlinked(base) == {'borderlands2'}
+    for title, retired_adapter in (('Ship of Harkinian', 'soh-anchor'), ('Hollow Knight', 'hollowknight-hkmp')):
+        rom = base / f'{title}.wsquashfs'
+        rom.touch()
+        profile = profile_path(base, rom)
+        profile.parent.mkdir(exist_ok=True)
+        original = json.dumps(defaults(rom) | {'adapter': retired_adapter, 'players': '3', 'split': 'vertical'})
+        profile.write_text(original)
+        data = read_profile(base, rom)
+        assert data['adapter'] == 'standard' and data['players'] == '3' and data['split'] == 'vertical'
+        assert profile.read_text() == original
+        assert recipe_for(rom) is None
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
@@ -19,16 +36,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert model.rows == [] and len(model.catalog_rows()) == len(COMMON)
     model.select(model.catalog_rows()[0]); assert model.rom is None and model.data is None
     assert not (base/'profiles').exists()
-    assert not matches_soh(Path('Ocarina of Time 3D.wsquashfs'))
+    assert recipe_for(Path('Ocarina of Time 3D.wsquashfs')) is None
     for suffix in ('.wine','.pc','.wsquashfs'):
         rom = windows/('The Legend of Zelda (SoH)'+suffix)
         rom.touch() if suffix == '.wsquashfs' else rom.mkdir()
         assert discover(windows) == (rom,)
         model = Model(base, windows=windows)
         assert model.rows == []
-        model.select(rom,COMMON[0]); assert model.data['adapter'] == 'soh-anchor'
+        model.select(rom); assert model.data['adapter'] == 'standard'
         rom.unlink() if rom.is_file() else rom.rmdir()
-    a=windows/'SoH.wsquashfs'; b=windows/'Ship of Harkinian.pc'; a.touch();b.mkdir()
+    a=windows/'Borderlands 2.wsquashfs'; b=windows/'Borderlands 2 Another.pc'; a.touch();b.mkdir()
     model=Model(base, windows=windows)
     assert model.rows==[] and len(model.catalog_rows()[0].matches)==2
     a.unlink();b.rmdir()
@@ -45,7 +62,10 @@ with tempfile.TemporaryDirectory() as folder:
             return App(base,windowed=True)
     app=create_app()
     def from_catalog():
-        app.action('add');app.action('ok');app.action('ok')
+        app.action('add');app.action('ok')
+        app.catalog_future.result(timeout=5)
+        app.poll_catalog()
+        app.action('ok')
     from_catalog(); assert app.missing is not None
     app.action('back'); assert app.missing is None and 'disposer du jeu' in app.notice
     assert not (base/'profiles').exists()
@@ -58,9 +78,9 @@ with tempfile.TemporaryDirectory() as folder:
         rom.touch() if suffix=='.wsquashfs' else rom.mkdir()
         from_catalog();app.action('ok')
         app.row=app.browser_rows.index(rom); app.action('ok')
-        assert app.model.rom==rom and app.model.data['adapter']=='soh-anchor'
+        assert app.model.rom==rom and app.model.data['adapter']=='borderlands2'
         assert not profile_path(base,rom).exists()
-        app.model.select(CommonGame('soh','SoH','soh-anchor'));app.pane='library'
+        app.model.select(COMMON[0]);app.pane='library'
         rom.unlink() if rom.is_file() else rom.rmdir()
     for i in range(25): (windows/f'Directory {i:02}').mkdir()
     app.browse(windows); app.action('next'); assert app.row==9

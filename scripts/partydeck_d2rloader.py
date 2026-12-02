@@ -531,15 +531,6 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     def path(parent, name):
         return safe_path(child(parent, name), allowed)
 
-    if os.environ.get('PARTYDECK_D2R_TEST_READ_ONLY') == '1':
-        archives = path(path(directory, 'data'), 'data')
-        if not archives.is_dir():
-            raise ValueError(tr('Dossier des archives de Diablo II introuvable.'))
-        subprocess.run(['mount', '--bind', str(archives), str(archives)], check=True)
-        subprocess.run(['mount', '-o', 'remount,bind,ro', str(archives)], check=True)
-        print(tr('Diablo II {p0} : archives montées en lecture seule.', p0=player.name.upper()),
-              file=sys.stderr, flush=True)
-
     display = resolve_hud(validate(display), players, horizontal)
     ultrawide_hud = display['ultrawide_hud'] if players == 2 and horizontal else 'keep'
     mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None

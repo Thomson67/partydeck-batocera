@@ -13,7 +13,6 @@ from partydeck_borderlands2 import child, decode, patch_ini, write_bytes, PRIVAT
 from partydeck_l4d2 import safe_path
 from partydeck_nfsmw import finish_launch
 from partydeck_bottles import private_windows_paths
-from partydeck_hkmp import check_dimensions, matches as hollow_knight
 
 CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 HOST_CHOICES = {
@@ -25,7 +24,16 @@ HOST_CHOICES = {
 
 
 def matches(rom):
-    return hollow_knight(rom) and bool(re.search(r'multiplayer|1[._ ]5[._ ]12620', rom.stem, re.I))
+    name = rom.stem.casefold()
+    return ('silksong' not in name
+            and bool(re.search(r'(?<![a-z0-9])hollow[ _-]*knight(?![a-z0-9])', name))
+            and bool(re.search(r'multiplayer|1[._ ]5[._ ]12620', name)))
+
+
+def check_dimensions(width, height, index):
+    if (type(index) is not int or index not in range(4)
+            or any(type(value) is not int or not 64 <= value <= 16384 for value in (width, height))):
+        raise ValueError(tr('Dimensions ou joueur Hollow Knight invalides.'))
 
 
 def defaults():
@@ -49,7 +57,7 @@ def validate(data):
     if (not isinstance(names, list) or len(names) != 4
             or any(not isinstance(n, str) or not re.fullmatch(r'[A-Za-z0-9]{1,20}', n) for n in names)
             or len({n.casefold() for n in names}) != 4):
-        raise ValueError(tr('HKMP : quatre noms différents de 1 à 20 lettres ASCII ou chiffres.'))
+        raise ValueError(tr('HKMultiplayer : quatre noms différents de 1 à 20 lettres ASCII ou chiffres.'))
     if (not isinstance(out['host'], dict) or set(out['host']) != set(HOST_CHOICES)
             or any(type(out['host'][key]) not in (int, float) or out['host'][key] not in choices
                    for key, choices in HOST_CHOICES.items())):

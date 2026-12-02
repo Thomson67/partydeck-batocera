@@ -1,7 +1,9 @@
 """Windows Party's controller-first configurator. Original Pygame implementation."""
 from partydeck_i18n import tr, detect_language, set_language, get_language
+from collections import OrderedDict
 import copy
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import json
 import math
 import os
@@ -14,37 +16,36 @@ import time
 import xml.etree.ElementTree as ET
 
 from partydeck_profiles import (defaults, read_profile, save_profile, profile_path,
-                               validate, ROM_TYPES, remove_profile, relink_profile, atomic_write, source_scrape, absolute_path)
-from partydeck_anchor import defaults as anchor_defaults, graphics_defaults, VOLUME_FIELDS
-from partydeck_catalog import (CommonGame, COMMON, discover, matches_soh, is_rom,
-                              recipe_for, unlinked, set_unlinked)
-from partydeck_borderlands2 import defaults as bl2_defaults, PRESETS, PRESET_LABELS, matches as matches_bl2
+                               validate, ROM_TYPES, remove_profile, relink_profile, atomic_write,
+                               source_scrape, absolute_path, sync_library_scrapes)
+from partydeck_anchor import VOLUME_FIELDS
+from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
+from partydeck_borderlands2 import defaults as bl2_defaults, PRESETS, PRESET_LABELS
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
-                           T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults, matches_bo1, matches as matches_bo2)
+                           T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults)
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
                                 HUD_PROFILES as D2R_HUD_PROFILES, HUD_PRESETS as D2R_HUD_PRESETS, HUD_VALUES as D2R_HUD,
                                 LANGUAGES as D2R_LANGUAGES, LANGUAGE_FIELDS as D2R_LANGUAGE_FIELDS,
                                 TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
-                                defaults as d2r_defaults, matches as matches_d2r, restore_display_defaults)
+                                defaults as d2r_defaults, restore_display_defaults)
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
                                  LABEL as STORY_LABEL, SHARING_CHOICES as STORY_SHARING_CHOICES,
                                  TIME_MODES as STORY_TIME_MODES,
                                  defaults as story_defaults,
-                                 matches as matches_story_coop, skin_choices as story_skin_choices)
+                                 skin_choices as story_skin_choices)
 from partydeck_story_skins import CATALOGUE as STORY_SKINS
 from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
-from partydeck_nfsmw import LANGUAGES as MW_LANGUAGES, defaults as mw_defaults, matches as matches_mw
+from partydeck_nfsmw import LANGUAGES as MW_LANGUAGES, defaults as mw_defaults
 import partydeck_nfsu2 as nfsu2
-from partydeck_hkmp import defaults as hkmp_defaults, matches as matches_hkmp
-from partydeck_hkmultiplayer import defaults as multi_defaults, matches as matches_multi, HOST_CHOICES
+from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
 from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
                             LANGUAGES as L4D2_LANGUAGES, CAMPAIGNS, DIFFICULTIES,
                             ARENAS, ARENA_MODES, MUTATIONS, SESSION_MODES, mode_maps,
                             launch_options as l4d2_launch_options)
-from partydeck_sm64coopdx import (defaults as sm64_defaults, matches as matches_sm64, LANGUAGES as SM64_LANGUAGES,
+from partydeck_sm64coopdx import (defaults as sm64_defaults, LANGUAGES as SM64_LANGUAGES,
                                   LANGUAGE_LABELS, DRAW_LABELS, BASE_VOLUMES as SM64_VOLUMES,
                                   VOLUME_FIELDS as SM64_VOLUME_FIELDS)
 from partydeck_storage import (settings as storage_settings, save_settings as save_storage_settings,
@@ -55,7 +56,7 @@ from partydeck_display import (settings as desktop_settings, save_settings as sa
                                discover_outputs, output_choices, output_label)
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
                            TEXT_SIZES as DST_TEXT_SIZES,
-                           defaults as dst_defaults, matches as matches_dst)
+                           defaults as dst_defaults)
 
 TABS = ['Session', 'Réseau', 'Joueurs', 'Image & son', 'Gameplay']
 BO1_TABS = ('Session', 'Options', 'Affichage', 'Bots')
@@ -72,7 +73,7 @@ STORAGE_OPTIONS = (
 STORAGE_ACTIONS = (('clean', 'NETTOYER'), ('purge', 'VIDER LES CACHES'), ('scan', 'ACTUALISER'))
 STORAGE_GAME_ROW = len(STORAGE_OPTIONS) + len(STORAGE_ACTIONS)
 DESKTOP_TITLES = ('Écran des jeux', 'GPU par défaut', 'ACTUALISER LES ÉCRANS',
-                  'METTRE À JOUR PARTYDECK', 'DÉSINSTALLER WINDOWS PARTY')
+                  'METTRE À JOUR PARTYDECK', 'METTRE À JOUR LE RUNTIME', 'DÉSINSTALLER WINDOWS PARTY')
 
 
 def runtime_version(base):
@@ -82,16 +83,25 @@ def runtime_version(base):
         return ''
 
 
-def update_installation(base):
-    before = runtime_version(base)
+def update_installation(base, *, integration=False):
+    def installed_version():
+        if not integration:
+            return runtime_version(base)
+        try:
+            return (base / 'install-source').read_text(encoding='ascii').splitlines()[1]
+        except (OSError, UnicodeError, IndexError):
+            return ''
+
+    before = installed_version()
     logs = base / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
+    command = 'mettre-a-jour-batocera' if integration else 'mettre-a-jour'
     with tempfile.NamedTemporaryFile(prefix='update-', suffix='.log', dir=logs, delete=False) as log:
-        status = subprocess.run([str(base / 'windows-party'), 'mettre-a-jour'],
+        status = subprocess.run([str(base / 'windows-party'), command],
                                 stdout=log, stderr=subprocess.STDOUT).returncode
     if status:
         raise RuntimeError(tr('Mise à jour interrompue. Journal {p0}', p0=log.name))
-    return runtime_version(base) != before
+    return installed_version() != before
 
 
 def control_label(action, mode):
@@ -147,7 +157,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', 'soh-anchor', 'borderlands2', 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmp', 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
+                ('adapter', tr('Profil du jeu'), ['standard', 'borderlands2', 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -189,7 +199,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if adapter == BO1 and tab == 2:
             return [horizontal,
                     ('bo1.horizontal_fov', tr('Champ de vision en partage horizontal'), list(T5_FOV_CHOICES)),
-                    ('bo1.vertical_native', tr('Résolution native en vertical (test)'), [False, True]),
+                    ('bo1.vertical_native', tr('Résolution native en vertical'), [False, True]),
                     ('bo1.vertical_fov', tr('Champ de vision en partage vertical'), list(T5_FOV_CHOICES))]
         if adapter == BO1 and tab == 3:
             return [('bo1.private_bots', tr('Bots en chacun-pour-soi'), list(T5_BOT_COUNTS)),
@@ -264,18 +274,6 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('hkmultiplayer.host.showPartnerHealth',tr('Afficher la vie des coéquipiers'),[1,0]),
                 ('hkmultiplayer.host.bossHealth',tr('Multiplicateur de PV des boss'),list(HOST_CHOICES['bossHealth'])),
                 ('hkmultiplayer.host.enemyHealth',tr('Multiplicateur de PV des ennemis'),list(HOST_CHOICES['enemyHealth']))]
-    if adapter == 'hollowknight-hkmp':
-        if tab == 1:
-            return [('hkmp.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
-                    ('hkmp.port',tr('Port du serveur HKMP'),None),
-                    *[(f'hkmp.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]]
-        return [('hkmp.pvp',tr('Dégâts entre joueurs (PvP)'),[False,True]),
-                ('hkmp.body_damage',tr('Dégâts par contact entre joueurs'),[False,True]),
-                ('hkmp.map_icons',tr('Joueurs toujours visibles sur la carte'),[True,False]),
-                ('hkmp.display_names',tr('Afficher les noms des joueurs'),[True,False]),
-                ('hkmp.skins',tr('Autoriser les skins HKMP'),[True,False]),
-                ('hkmp.enemy_health',tr('PV partagés des ennemis · ESoulLink'),['keep','on','off']),
-                ('hkmp.enemy_ghosts',tr('Fantômes des ennemis · GhostHunter'),['keep','on','off'])]
     if adapter == nfsu2.ADAPTER and tab == 1:
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
                 (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False]),
@@ -284,14 +282,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{nfsu2.PROFILE}.auto_join_server', tr('Rejoindre automatiquement le serveur LAN'), [False, True]),
                 (f'{nfsu2.PROFILE}.auto_join_race', tr('Rejoindre le salon avec la voiture choisie'), [False, True])]
     if adapter == nfsu2.ADAPTER and tab == 2:
-        rows = [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
+        return [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
-        if not nfsu2.UNDERCOOP_AVAILABLE:
-            return rows
-        return [(f'{nfsu2.PROFILE}.campaign_coop', tr('Campagne coop · Undercoop (2 joueurs)'), [False, True]),
-                (f'{nfsu2.PROFILE}.undercoop_autoplay', tr('Undercoop · Cliquer automatiquement sur Jouer'), [False, True]),
-                (f'{nfsu2.PROFILE}.undercoop_mute_j2', tr('Undercoop · Couper tout le son de J2'), [True, False]),
-                *rows]
     if adapter == 'nfsmw-lan' and tab == 1:
         return [('nfsmw.auto_lan', tr('Héberger sur J1 et rejoindre sur J2 automatiquement'), [False, True]),
                 ('nfsmw.throttle', tr('Fréquence du serveur LAN'), [1,6,10,30,60])]
@@ -341,16 +333,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2'])]
-    if tab == 1:
-        return [('anchor.enabled', tr('Connexion automatique Anchor'), [False, True]),
-                ('anchor.room', tr('Room ID commun'), None), ('anchor.host', tr('Serveur'), None),
-                ('anchor.port', tr('Port'), None), ('anchor.config', tr('Chemin du JSON SoH'), None),
-                ('anchor.pvp', tr('PvP'), [0, 1, 2]), ('anchor.locations', tr('Positions visibles'), [0, 1, 2]),
-                ('anchor.teleport', tr('Téléportation'), [0, 1, 2]), ('anchor.sync', tr('Objets et progression partagés'), [False, True])]
-    if tab == 2:
-        return [(f'anchor.{key}.{i}', tr('J{p0} · {p1}', p0=i + 1, p1=label), None)
-                for i in range(4) for key, label in [('names', tr('Nom')), ('teams', tr('Équipe'))]]
-    return soh_graphics_fields('anchor')
+    return []
 
 
 def soh_graphics_fields(prefix):
@@ -437,7 +420,7 @@ def label_value(key, value):
             return "Don't Starve Together · LAN"
         if value == 'celestenet':
             return 'Celeste / CelesteNet'
-        return {'standard': 'Standard', 'soh-anchor': 'SoH / Anchor', 'borderlands2':'Borderlands 2', 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('Most Wanted 2005 · LAN + Together'),'hollowknight-hkmp':'Hollow Knight / HKMP','hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
+        return {'standard': 'Standard', 'borderlands2':'Borderlands 2', 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('NFS Most Wanted 2005 · LAN + Together'),'hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
     if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream'):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'nfsmw.language':
@@ -449,8 +432,6 @@ def label_value(key, value):
         return tr('Dernier monde joué' if value=='latest' else 'Monde portant ce nom')
     if key.startswith('hkmultiplayer.host.') and key.split('.')[-1] in ('revive','sharedMap','stagTogether','showNames','showPartnerHealth'):
         return tr('Activé' if value else 'Désactivé')
-    if key in ('hkmp.enemy_health','hkmp.enemy_ghosts'):
-        return tr({'keep':'Conserver','on':'Activé','off':'Désactivé'}[value])
     if key.startswith('celestenet.skins.'):
         return {'': tr('Conserver'), 'Original': tr('Madeline standard')}.get(value, value)
     if key.startswith(f'{STORY_COOP}.skins.'):
@@ -491,10 +472,6 @@ def label_value(key, value):
         return {'keep':tr('Conserver'), '0':tr('Bas'),'1':tr('Moyen'),'2':tr('Élevé')}[value]
     if key.startswith('borderlands2.names.') and value == '':
         return tr('Conserver')
-    if key in ('anchor.locations', 'anchor.teleport'):
-        return [tr('Personne'), tr('Même équipe'), tr('Tous')][value]
-    if key == 'anchor.pvp':
-        return [tr('Désactivé'), tr('Activé'), tr('Avec tirs alliés')][value]
     if key.endswith('texture_filter'):
         return [tr('Trois points N64'), tr('Linéaire'), tr('Aucun')][value]
     return str(value) if value != '' else tr('JSON commun')
@@ -531,20 +508,17 @@ class Model:
             recipe = recipe_for(rom,data.get('adapter')) or recipe_for(rom)
             if recipe and data.get('adapter') == recipe.adapter:
                 self.common_for_rom[rom] = recipe
-            if self.filter.casefold() in rom.stem.casefold():
-                self.rows.append(rom)
-        self.rows.sort(key=lambda p:p.stem.casefold())
+            self.rows.append(rom)
+        self.library_entries = sorted(self.rows, key=lambda rom: rom.stem.casefold())
+        self.filter_rows(self.filter)
+
+    def filter_rows(self, text):
+        self.filter = text
+        query = text.casefold()
+        self.rows = [rom for rom in self.library_entries if query in rom.stem.casefold()]
 
     def catalog_rows(self):
-        windows = self.windows
-        self.detected = {'soh':discover(windows), 'borderlands2':discover(windows,matches_bl2),
-                         'sm64coopdx':discover(windows,matches_sm64),'l4d2':discover(windows,matches_l4d2),'nfsmw':discover(windows,matches_mw),'hkmp':discover(windows,lambda rom:matches_hkmp(rom) and not matches_multi(rom)),'hkmultiplayer':discover(windows,matches_multi),
-                         'celestenet':discover(windows,matches_celeste), 'dst':discover(windows,matches_dst),
-                         'bo1':discover(windows,matches_bo1), 'bo2':discover(windows,matches_bo2),
-                         STORY_COOP:discover(windows,matches_story_coop), D2R:discover(windows,matches_d2r),
-                         nfsu2.PROFILE:discover(windows,nfsu2.matches)}
-        return [CommonGame(recipe.id,recipe.name,recipe.adapter,self.detected[recipe.id])
-                for recipe in COMMON]
+        return catalog_rows(self.windows)
 
     def select(self, rom, common=None):
         self.selected = rom
@@ -567,13 +541,11 @@ class Model:
         self.data.setdefault('adapter', 'standard')
         self.data.setdefault('keyboard_player', True)
         self.data.setdefault('gpu','auto')
-        self.data.setdefault('anchor', anchor_defaults())
         self.data.setdefault('borderlands2', bl2_defaults())
         self.data.setdefault('sm64coopdx', sm64_defaults())
         self.data.setdefault('l4d2',l4d2_defaults())
         self.data.setdefault('nfsmw',mw_defaults())
         self.data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
-        self.data.setdefault('hkmp',hkmp_defaults())
         self.data.setdefault('hkmultiplayer',multi_defaults())
         self.data.setdefault('celestenet',celeste_defaults())
         self.data.setdefault('dst', dst_defaults())
@@ -581,7 +553,6 @@ class Model:
         self.data.setdefault('bo2', bo2_defaults(rom))
         self.data.setdefault(D2R, d2r_defaults())
         self.data.setdefault(STORY_COOP, story_defaults())
-        self.data['anchor'].setdefault('graphics', graphics_defaults())
         if recipe:
             self.data['adapter'] = recipe.adapter
             self.common_for_rom[rom] = recipe
@@ -600,8 +571,6 @@ class Model:
         old = profile_path(self.base, self.rom)
         previous = old.read_bytes() if old.exists() else None
         stored = copy.deepcopy(self.data)
-        if stored.get('adapter') != 'soh-anchor':
-            stored.pop('anchor', None)
         if stored.get('adapter') != 'borderlands2':
             stored.pop('borderlands2', None)
         if stored.get('adapter') != 'sm64coopdx':
@@ -610,7 +579,6 @@ class Model:
             stored.pop('l4d2',None)
         if stored.get('adapter') != 'nfsmw-lan':stored.pop('nfsmw',None)
         if stored.get('adapter') != nfsu2.ADAPTER:stored.pop(nfsu2.PROFILE, None)
-        if stored.get('adapter') != 'hollowknight-hkmp':stored.pop('hkmp',None)
         if stored.get('adapter') != 'hollowknight-hkmultiplayer':stored.pop('hkmultiplayer',None)
         if stored.get('adapter') != 'celestenet':stored.pop('celestenet', None)
         if stored.get('adapter') != DST:stored.pop('dst', None)
@@ -998,6 +966,18 @@ def l4d2_session_screen(pg, screen, settings, count):
         clock.tick(30)
 
 
+def fit_image(pg, image, target):
+    scale = min(target[0] / image.get_width(), target[1] / image.get_height())
+    size = tuple(max(1, round(length * scale)) for length in image.get_size())
+    if size == image.get_size():
+        return image
+    if image.get_bitsize() not in (24, 32):
+        converted = pg.Surface(image.get_size(), pg.SRCALPHA, 32)
+        converted.blit(image, (0, 0))
+        image = converted
+    return pg.transform.smoothscale(image, size)
+
+
 class App:
     def __init__(self, base, rom=None, windowed=False):
         set_language(detect_language())
@@ -1013,6 +993,7 @@ class App:
         self.panels = {}
         self.resize_layout(self.screen.get_size())
         self.fonts = {s: pg.font.SysFont('DejaVu Sans', s) for s in (16, 20, 24, 28, 36)}
+        self.render_text = lru_cache(maxsize=512)(self.render_label)
         self.clock = pg.time.Clock()
         self.model = Model(base, rom)
         self.template_volumes = dict(Master=40, MainMusic=100, SubMusic=100, Fanfare=100, SFX=100)
@@ -1044,6 +1025,7 @@ class App:
         self.notice, self.notice_until = '', 0
         self.browser = None
         self.browser_rows = []
+        self.browser_directories = set()
         self.pending = None
         self.missing = self.model.rom if rom is not None and not is_rom(self.model.rom) else None
         self.removal = None
@@ -1052,6 +1034,8 @@ class App:
         self.add_mode = None
         self.catalog_picker = None
         self.catalog_index = 0
+        self.catalog_future = None
+        self.library_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='party-library')
         self.uninstall_state = None
         self.uninstall_choice = 0
         self.uninstall_future = None
@@ -1072,14 +1056,17 @@ class App:
         self.launch_pending = False
         self.launch_error = None
         self.storage_config = None
-        self.cover_key = None
-        self.cover_image = None
-        self.game_logo_key = None
-        self.game_logo_image = None
+        self.artwork_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='party-artwork')
+        self.artwork_cache = OrderedDict()
+        self.scrape_cache = {}
+        self.artwork_request = None
         self.logo = None
         logo = Path(base) / 'assets/windows-party.png'
         if logo.exists():
-            self.logo = pg.image.load(str(logo)).convert_alpha()
+            try:
+                self.logo = fit_image(pg, pg.image.load(str(logo)).convert_alpha(), (260, 76))
+            except (OSError, pg.error):
+                pass
         if rom is None and self.model.rows:
             self.model.select(self.model.rows[0])
         if self.model.rom in self.model.rows:
@@ -1092,7 +1079,6 @@ class App:
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'hollowknight-hkmultiplayer':return (0,1,2,3)
-        if self.model.data and self.model.data.get("adapter") == "hollowknight-hkmp":return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == BO1:
             return tuple(range(len(BO1_TABS)))
         if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
@@ -1108,20 +1094,11 @@ class App:
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             return (0,1,2,4,3)
-        return (0,1,2,3) if self.model.data and self.model.data.get('adapter') == 'soh-anchor' else (0,)
+        return (0,)
 
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins)
-        if nfsu2.UNDERCOOP_AVAILABLE and self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
-            if nfsu2.undercoop_enabled(self.model.data[nfsu2.PROFILE]):
-                if self.tab == 1:
-                    rows = [row for row in rows if row[0] == 'nfsu2.controller_enter']
-                else:
-                    rows = [(key, tr('Musique uniquement pour J1 (courses LAN)') if key == 'nfsu2.music_j1_only'
-                             else label, choices) for key, label, choices in rows if key != 'players']
-            else:
-                rows = [row for row in rows if row[0] not in ('nfsu2.undercoop_autoplay', 'nfsu2.undercoop_mute_j2')]
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             story = self.model.data[STORY_COOP]
             if not story['sync']:
@@ -1151,8 +1128,10 @@ class App:
             logical_width, logical_height = round(900 * width / height), 900
         else:
             logical_width, logical_height = 1440, round(1440 * height / width)
-        self.canvas = self.pg.Surface((logical_width, logical_height))
-        self.background = self.pg.Surface(self.canvas.get_size())
+        self.presented_frame = (self.screen if self.screen.get_bitsize() in (24, 32)
+                                else self.pg.Surface(size, depth=32))
+        self.canvas = self.pg.Surface((logical_width, logical_height)).convert(self.presented_frame)
+        self.background = self.pg.Surface(self.canvas.get_size()).convert(self.presented_frame)
         self.panels.clear()
         for y in range(logical_height):
             row = round(y * 900 / logical_height)
@@ -1187,98 +1166,91 @@ class App:
         right,bottom = self.layout_point(x+w,y+h)
         return left,top,right-left,bottom-top
 
-    def selected_cover(self):
-        rom = self.model.rom
-        if rom == self.cover_key:
-            return self.cover_image
-        self.cover_key,self.cover_image = rom,None
-        if rom is None:
-            return None
+    def load_artwork(self, rom, sizes):
         try:
-            found = source_scrape(rom,{})
-            candidates = []
-            if found is not None:
-                folder,game = found
-                for tag in ('boxart','box2d'):
-                    value = game.findtext(tag)
-                    if value:
-                        candidates.append(absolute_path(value,folder))
-            for folder in (rom.parent, *( [found[0]] if found is not None else [])):
-                for subdir in ('media/box2d','media/boxart','images','media/images'):
-                    for suffix in ('-boxart.png','-box2d.png','.png'):
-                        candidates.append(folder/subdir/(rom.stem+suffix))
-            if found is not None:
-                for tag in ('image','thumbnail'):
-                    value = found[1].findtext(tag)
-                    if value:
-                        candidates.append(absolute_path(value,found[0]))
-            for path in dict.fromkeys(candidates):
-                if path.is_file():
-                    try:
-                        self.cover_image = self.pg.image.load(str(path)).convert_alpha()
-                        break
-                    except (OSError,self.pg.error):
-                        continue
-        except (OSError,ValueError,ET.ParseError):
-            pass
-        return self.cover_image
+            found = source_scrape(rom, self.scrape_cache)
+        except (OSError, RuntimeError, ValueError, ET.ParseError):
+            found = None
 
-    def selected_game_logo(self):
-        rom = self.model.rom
-        if rom == self.game_logo_key:
-            return self.game_logo_image
-        self.game_logo_key,self.game_logo_image = rom,None
-        if rom is None:
-            return None
-        try:
-            found = source_scrape(rom,{})
-            candidates = []
-            if found is not None:
-                folder,game = found
-                for tag in ('marquee','wheel','clearlogo','logo'):
+        def metadata(tags):
+            if found:
+                folder, game = found
+                for tag in tags:
                     value = game.findtext(tag)
                     if value:
-                        candidates.append(absolute_path(value,folder))
-            for folder in dict.fromkeys((rom.parent, *([found[0]] if found else []))):
-                for subdir in ('media/marquee','media/wheel','media/wheels','media/clearlogo','media/logos','images'):
-                    suffixes = ('-marquee','-wheel','-clearlogo','-logo') + (() if subdir=='images' else ('',))
-                    for suffix in suffixes:
-                        for extension in ('.png','.webp'):
-                            candidates.append(folder/subdir/(rom.stem+suffix+extension))
+                        yield absolute_path(value, folder)
+
+        def conventional(subdirs, suffixes, extensions):
+            folders = dict.fromkeys((rom.parent, found[0])) if found else (rom.parent,)
+            for folder in folders:
+                for subdir in subdirs:
+                    for suffix in suffixes(subdir):
+                        for extension in extensions:
+                            yield folder / subdir / (rom.stem + suffix + extension)
+
+        def image(candidates, size):
             for path in dict.fromkeys(candidates):
-                if path.is_file():
-                    try:
-                        self.game_logo_image = self.pg.image.load(str(path)).convert_alpha()
-                        break
-                    except (OSError,self.pg.error):
-                        continue
-        except (OSError,ValueError,ET.ParseError):
-            pass
-        return self.game_logo_image
+                try:
+                    if path.is_file():
+                        return fit_image(self.pg, self.pg.image.load(str(path)), size)
+                except (OSError, ValueError, self.pg.error):
+                    continue
+            return None
+
+        logo = image((*metadata(('marquee', 'wheel', 'clearlogo', 'logo')),
+                      *conventional(('media/marquee', 'media/wheel', 'media/wheels', 'media/clearlogo',
+                                     'media/logos', 'images'),
+                                    lambda folder: ('-marquee', '-wheel', '-clearlogo', '-logo')
+                                    + (() if folder == 'images' else ('',)), ('.png', '.webp'))), sizes[0])
+        cover = image((*metadata(('boxart', 'box2d')),
+                       *conventional(('media/box2d', 'media/boxart', 'images', 'media/images'),
+                                     lambda _: ('-boxart', '-box2d', ''), ('.png',)),
+                       *metadata(('image', 'thumbnail'))), sizes[1 if logo is not None else 2])
+        return cover, logo
+
+    def poll_artwork(self):
+        if self.artwork_request is None:
+            return False
+        key, future = self.artwork_request
+        if not future.done():
+            return False
+        self.artwork_request = None
+        self.artwork_cache[key] = future.result()
+        self.artwork_cache.move_to_end(key)
+        if len(self.artwork_cache) > 48:
+            self.artwork_cache.popitem(last=False)
+        return True
 
     def draw_cover(self):
-        self.box((24,22,340,226),(12,19,31))
-        logo = self.selected_game_logo()
-        if logo is not None:
-            target = self.pg.Rect(self.layout_rect((194,38,156,194)))
-            factor = min(target.width/logo.get_width(),target.height/logo.get_height())
-            size = (max(1,round(logo.get_width()*factor)),max(1,round(logo.get_height()*factor)))
-            surface = self.pg.transform.smoothscale(logo,size)
-            self.canvas.blit(surface,surface.get_rect(center=target.center))
-        image = self.selected_cover()
-        if image is None:
-            label = tr('Sélectionnez un jeu') if self.model.rom is None else tr('Jaquette indisponible')
-            if logo is None:
-                self.text(label,60,125,16,(142,160,184),270)
+        self.box((24, 22, 340, 226), (12, 19, 31))
+        rom = self.model.rom
+        areas = tuple(self.pg.Rect(self.layout_rect(rect)) for rect in
+                      ((194, 38, 156, 194), (38, 30, 144, 210), (38, 30, 312, 210)))
+        sizes = tuple(area.size for area in areas)
+        key = (rom, sizes)
+        if self.artwork_request is not None and self.artwork_request[0] != key:
+            self.artwork_request[1].cancel()
+            self.artwork_request = None
+        if rom is not None and key not in self.artwork_cache and self.artwork_request is None:
+            self.artwork_request = key, self.artwork_pool.submit(self.load_artwork, rom, sizes)
+        cover, logo = self.artwork_cache.get(key, (None, None))
+        if key in self.artwork_cache:
+            self.artwork_cache.move_to_end(key)
+        for surface, area in ((logo, areas[0]), (cover, areas[1 if logo is not None else 2])):
+            if surface is not None:
+                self.canvas.blit(surface, surface.get_rect(center=area.center))
+        if cover is None:
+            if rom is None:
+                label = tr('Sélectionnez un jeu')
+            elif self.artwork_request is not None:
+                return
             else:
-                for index,line in enumerate(textwrap.wrap(label,width=17)):
-                    self.text(line,38,112+index*22,16,(142,160,184),144)
-            return
-        target = self.pg.Rect(self.layout_rect((38,30,144 if logo is not None else 312,210)))
-        factor = min(target.width/image.get_width(),target.height/image.get_height())
-        size = (max(1,round(image.get_width()*factor)),max(1,round(image.get_height()*factor)))
-        surface = self.pg.transform.smoothscale(image,size)
-        self.canvas.blit(surface,surface.get_rect(center=target.center))
+                label = tr('Jaquette indisponible')
+            if logo is None:
+                self.text(label, 60, 125, 16, (142, 160, 184), 270)
+            else:
+                for index, line in enumerate(textwrap.wrap(label, width=17)):
+                    self.text(line, 38, 112 + index * 22, 16, (142, 160, 184), 144)
 
     def library_title(self, value, x, y, width):
         # Smaller type plus two lines keeps long game names readable without
@@ -1299,13 +1271,15 @@ class App:
         self.text(value[cut:].lstrip(),x,y+18,16,width=width)
 
     def text(self, value, x, y, size=24, color=(228, 234, 247), width=1000):
-        font = self.fonts[size]
         width = self.layout_x(x+width)-self.layout_x(x)
-        x,y = self.layout_point(x,y)
-        value = str(value)
+        x, y = self.layout_point(x, y)
+        self.canvas.blit(self.render_text(str(value), size, color, width), (x, y))
+
+    def render_label(self, value, size, color, width):
+        font = self.fonts[size]
         while value and font.size(value)[0] > width:
             value = value[:-2] + '…' if len(value) > 2 else ''
-        self.canvas.blit(font.render(value, True, color), (x, y))
+        return font.render(value, True, color)
 
     def box(self, rect, color, border=None):
         rect = self.layout_rect(rect)
@@ -1388,11 +1362,13 @@ class App:
         elif action in ('up','down'):
             self.desktop_row=(self.desktop_row+(1 if action=='down' else -1))%len(DESKTOP_TITLES)
         elif action in ('ok','left','right'):
-            if self.desktop_row==4:
+            if self.desktop_row == 5:
                 if action=='ok':self.request_uninstall()
                 return
-            if self.desktop_row==3:
-                if action=='ok':self.switch(self.start_update)
+            if self.desktop_row in (3, 4):
+                if action == 'ok':
+                    integration = self.desktop_row == 3
+                    self.switch(lambda: self.start_update(integration=integration))
                 return
             if self.desktop_row==2:
                 self.desktop_outputs=discover_outputs()
@@ -1418,21 +1394,20 @@ class App:
                 value=(output_label(self.desktop_outputs,self.desktop_config['output']) if index==0
                        else label_value('gpu',self.desktop_config['gpu']))
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
-            if index == 3:
+            if index == 4:
                 value = tr('Release officielle · {p0}', p0=self.desktop_runtime or tr('version intégrée'))
                 self.text(value,445,y+29,20,(144,223,234),910)
-        self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,620,20,width=950)
-        self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,672,20,width=950)
-        self.text(tr('GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.'),418,714,16,width=950)
-        self.text(tr('GPU du jeu sur Automatique : utiliser ce réglage global.'),418,750,16,width=950)
+        self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
+        self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
+        self.text(tr('GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.'),418,760,16,width=950)
 
-    def start_update(self):
+    def start_update(self, *, integration=False):
         if self.storage_future is not None:
             self.toast(tr('Attendez la fin de l’analyse ou du nettoyage.'))
             return
         if self.storage_pool is None:
             self.storage_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='party-update')
-        self.update_future = self.storage_pool.submit(update_installation, self.model.base)
+        self.update_future = self.storage_pool.submit(update_installation, self.model.base, integration=integration)
 
     def poll_update(self):
         if self.update_future is None or not self.update_future.done():
@@ -1830,12 +1805,16 @@ class App:
 
     def browse(self, directory=Path('/userdata/roms/windows')):
         try:
-            children = sorted(directory.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold()))
+            with os.scandir(directory) as entries:
+                children = [(entry.is_dir(), Path(entry.path)) for entry in entries]
         except OSError as error:
             self.toast(tr('Dossier inaccessible : ') + str(error))
             return
         self.browser = directory
-        self.browser_rows = [directory.parent] + [p for p in children if p.is_dir() or p.suffix.lower() == '.wsquashfs']
+        self.browser_directories = {path for is_dir, path in children if is_dir}
+        children.sort(key=lambda child: (not child[0], child[1].name.casefold()))
+        self.browser_rows = [directory.parent] + [path for is_dir, path in children
+                                                   if is_dir or path.suffix.lower() == '.wsquashfs']
         self.row = 0
 
     def select_game(self, rom):
@@ -1880,6 +1859,18 @@ class App:
         else:
             self.missing = recipe
 
+    def poll_catalog(self):
+        future = self.catalog_future
+        if future is None or not future.done():
+            return
+        self.catalog_future = None
+        try:
+            self.catalog_picker = future.result()
+        except (OSError, ValueError) as error:
+            self.catalog_picker = None
+            self.add_menu = 0
+            self.toast(str(error))
+
     def action(self, action):
         if self.update_future is not None:
             return
@@ -1910,6 +1901,9 @@ class App:
             self.pg.key.stop_text_input()
             self.browser, self.missing = None, None
             self.add_menu = self.catalog_picker = self.add_mode = self.pending_common = None
+            if self.catalog_future is not None:
+                self.catalog_future.cancel()
+                self.catalog_future = None
             self.removal = None
             self.launch_requested = False
             self.switch(lambda: setattr(self, 'running', False))
@@ -1936,20 +1930,25 @@ class App:
                 choice = self.add_menu
                 self.add_menu = None
                 if choice == 0:
-                    self.catalog_picker = self.model.catalog_rows()
+                    self.catalog_picker = []
+                    self.catalog_future = self.library_pool.submit(self.model.catalog_rows)
                     self.catalog_index = 0
                 else:
                     self.add_mode = 'manual'
                     self.browse(self.model.windows)
             return
         if self.catalog_picker is not None:
-            if action in ('up','down'):
-                self.catalog_index = (self.catalog_index+(1 if action=='down' else -1))%len(self.catalog_picker)
-            elif action == 'back':
+            if action == 'back':
+                if self.catalog_future is not None:
+                    self.catalog_future.cancel()
+                    self.catalog_future = None
                 self.catalog_picker = None
                 self.add_menu = 0
-            elif action == 'ok':
-                self.choose_catalog(self.catalog_picker[self.catalog_index])
+            elif self.catalog_picker:
+                if action in ('up','down'):
+                    self.catalog_index = (self.catalog_index+(1 if action=='down' else -1))%len(self.catalog_picker)
+                elif action == 'ok':
+                    self.choose_catalog(self.catalog_picker[self.catalog_index])
             return
         if self.missing is not None:
             if isinstance(self.missing, Path):
@@ -2121,22 +2120,23 @@ class App:
                         self.toast(tr('Joueurs sur manettes ; clavier/souris disponible dans la fenêtre active pour les menus.'))
                 elif action == 'ok':
                     def update(text):
-                        result = int(text) if (key in ('anchor.port',f'{STORY_COOP}.port','hkmp.port','hkmultiplayer.port','borderlands2.port','sm64coopdx.port','l4d2.port') or ('.volumes.' in key and text.strip())) else text
+                        result = int(text) if (key in (f'{STORY_COOP}.port','hkmultiplayer.port','borderlands2.port','sm64coopdx.port','l4d2.port') or ('.volumes.' in key and text.strip())) else text
                         if '.volumes.' in key and text.strip() and not 0 <= result <= 100:
                             raise ValueError(tr('Volume : de 0 à 100 %, ou vide pour le JSON commun.'))
-                        if key in ('anchor.port', f'{STORY_COOP}.port') and not 1024 < result < 65535:
+                        if key == f'{STORY_COOP}.port' and not 1024 < result < 65535:
                             raise ValueError(tr('Port : de 1025 à 65534.'))
-                        if key in ('hkmp.port','hkmultiplayer.port') and not 1024 <= result <= 65535:
-                            raise ValueError(tr('Réglages Hollow Knight HKMP invalides.'))
+                        if key == 'hkmultiplayer.port' and not 1024 <= result <= 65535:
+                            raise ValueError(tr('Réglages Hollow Knight HKMultiplayer invalides.'))
                         put(self.model.data, key, result)
                     self.edit(title, value, update)
 
     def search(self, text):
-        self.model.filter = text
-        self.model.reload()
+        self.model.filter_rows(text)
         self.library, self.pane = 0, 'library'
 
     def draw(self):
+        self.poll_artwork()
+        self.poll_catalog()
         self.poll_update()
         self.poll_uninstall()
         self.poll_storage()
@@ -2149,9 +2149,7 @@ class App:
         self.text('WINDOWS PARTY', 416, 37, 36,width=650)
         self.text(tr('Votre bibliothèque · vos règles · votre partie'), 418, 84, 16, (152, 167, 191),650)
         if self.logo is not None:
-            factor = min(260/self.logo.get_width(), 76/self.logo.get_height())
-            self.canvas.blit(self.pg.transform.smoothscale(self.logo,
-                             (int(self.logo.get_width()*factor), int(self.logo.get_height()*factor))), self.layout_point(1110,35))
+            self.canvas.blit(self.logo, self.layout_point(1110, 35))
         else:
             self.text(tr('CONFIGURATEUR'), 1100, 60, 20, (117, 213, 230), 280)
         self.draw_cover()
@@ -2188,8 +2186,6 @@ class App:
                     title = tr(('Session','Graphismes','Gameplay','Options','Son')[i])
                 elif self.model.data.get('adapter') == 'hollowknight-hkmultiplayer':
                     title=tr(('Session','Réseau','Coop','Image & contrôles')[i])
-                elif self.model.data.get('adapter') == 'hollowknight-hkmp':
-                    title=tr(('Session','Réseau','Coop')[i])
                 elif self.model.data.get('adapter') == D2R:
                     title=tr(('Session','Réseau et langue','Affichage','HUD','Graphismes')[i])
                 elif self.model.data.get('adapter') == nfsu2.ADAPTER:
@@ -2211,9 +2207,7 @@ class App:
                     self.pg.draw.line(self.canvas, (100,222,237), self.layout_point(430+position*tab_width,291), self.layout_point(416+(position+1)*tab_width-27,291), 3)
                 self.text(title, 434+position*tab_width, 258, 20,width=tab_width-40)
             if self.tab:
-                subtitle = (tr('Borderlands 2 · affichage automatique · VSync et PhysX indépendants') if self.model.data['adapter'] == 'borderlands2' else
-                            tr('SoH / Anchor · réglages communs aux joueurs de cette session') if self.model.data['adapter'] == 'soh-anchor'
-                            else tr('SoH / Anchor · activer ce profil dans Session pour appliquer ces réglages'))
+                subtitle = (tr('Borderlands 2 · affichage automatique · VSync et PhysX indépendants') if self.model.data['adapter'] == 'borderlands2' else '')
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == 'sm64coopdx':
@@ -2243,15 +2237,11 @@ class App:
                                           p0=preset['text_scale'], p1=preset['hudScale'], p2=preset['panelScale'])
                 if self.model.data['adapter']=='hollowknight-hkmultiplayer':
                     subtitle=tr('HKMultiplayer · J1 ouvre le monde · connexion et code automatiques')
-                if self.model.data['adapter']=='hollowknight-hkmp':
-                    subtitle=tr('HKMP · écran automatique · chargez une partie, le réseau se connecte seul')
                 if self.model.data['adapter']=='nfsmw-lan':
                     subtitle = (tr('Fichiers de langue requis · déblocage via Extra Options') if self.tab == 3 else
                                 tr('Choisissez LAN ou Together dans le jeu · connexion Together automatique'))
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
-                    if nfsu2.undercoop_enabled(self.model.data[nfsu2.PROFILE]):
-                        subtitle = tr('Undercoop · Ouvrez CO-OP dans le jeu. J1 crée le salon et J2 le rejoint.')
-                    elif self.tab == 2:
+                    if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')
                     else:
                         subtitle = (tr('Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.')
@@ -2330,7 +2320,8 @@ class App:
                 y = 278+(i-offset)*50
                 if i == self.row:
                     self.box((180, y-4, 1080, 45), (39, 80, 103))
-                self.text(tr('.. / retour au dossier parent') if i == 0 else path.name + (' /' if path.is_dir() else ''), 200, y, 20, width=1030)
+                self.text(tr('.. / retour au dossier parent') if i == 0 else
+                          path.name + (' /' if path in self.browser_directories else ''), 200, y, 20, width=1030)
         if self.add_menu is not None:
             self.box((200,260,1040,330),(25,34,52),(91,207,228))
             self.text(tr('AJOUTER UN JEU'),230,287,28,width=980)
@@ -2345,7 +2336,9 @@ class App:
         if self.catalog_picker is not None:
             self.box((160,150,1120,640),(25,34,52),(91,207,228))
             self.text(tr('CATALOGUE · PROFILS PRÉDÉFINIS'),195,178,28,width=1040)
-            self.text(tr('Choisissez un profil, puis le fichier de votre jeu.'),195,225,16,width=1040)
+            hint = ('Recherche des jeux…' if self.catalog_future is not None
+                    else 'Choisissez un profil, puis le fichier de votre jeu.')
+            self.text(tr(hint), 195, 225, 16, width=1040)
             offset = max(0,self.catalog_index-7)
             for index,recipe in enumerate(self.catalog_picker[offset:offset+8],offset):
                 y = 285+(index-offset)*55
@@ -2402,9 +2395,12 @@ class App:
         if time.monotonic() < self.notice_until:
             self.box((100, 743, 1240, 57), (48, 73, 91))
             self.text(self.notice, 120, 759, 20, width=1200)
-        target = self.screen.get_rect()
-        surface = self.pg.transform.smoothscale(self.canvas,target.size)
-        self.screen.blit(surface,(0,0))
+        if self.canvas.get_size() == self.screen.get_size():
+            self.screen.blit(self.canvas, (0, 0))
+        else:
+            self.pg.transform.smoothscale(self.canvas, self.screen.get_size(), self.presented_frame)
+            if self.presented_frame is not self.screen:
+                self.screen.blit(self.presented_frame, (0, 0))
         self.pg.display.flip()
 
     def run(self, single=False):
@@ -2412,33 +2408,59 @@ class App:
         keymap = {self.pg.K_UP:'up', self.pg.K_DOWN:'down', self.pg.K_LEFT:'left', self.pg.K_RIGHT:'right',
                   self.pg.K_RETURN:'ok', self.pg.K_ESCAPE:'back', self.pg.K_F2:'save', self.pg.K_F3:'search',
                   self.pg.K_INSERT:'add', self.pg.K_F5:'launch', self.pg.K_PAGEUP:'prev', self.pg.K_PAGEDOWN:'next'}
+        redraw_events = {self.pg.WINDOWEXPOSED, self.pg.WINDOWSHOWN, self.pg.WINDOWRESTORED,
+                         self.pg.WINDOWSIZECHANGED, self.pg.WINDOWRESIZED, self.pg.VIDEOEXPOSE}
+        redraw = True
+        uninstall_frame = None
         try:
             while self.running:
                 for event in self.pg.event.get():
                     if event.type == self.pg.QUIT:
                         self.action('back')
+                        redraw = True
                     elif event.type in (self.pg.JOYDEVICEADDED, self.pg.JOYDEVICEREMOVED):
                         self.pads.refresh()
                         if not self.pads.devices:
                             self.input_mode = 'keyboard'
+                        redraw = True
                     elif event.type == self.pg.TEXTINPUT and self.keyboard:
                         self.input_mode = 'keyboard'
                         self.keyboard['value'] += event.text
+                        redraw = True
                     elif event.type == self.pg.KEYDOWN:
                         self.input_mode = 'keyboard'
+                        redraw = True
                         if self.keyboard and event.key == self.pg.K_BACKSPACE:
                             self.keyboard['value'] = self.keyboard['value'][:-1]
                         elif self.keyboard and event.key == self.pg.K_RETURN:
                             self.finish_text()
                         elif event.key in keymap:
                             self.action(keymap[event.key])
+                    elif event.type in redraw_events:
+                        redraw = True
                 for action in self.pads.poll(repeat_pages=self.help_context()=='browser'):
                     self.input_mode = self.pads.family
                     self.action(action)
-                self.draw()
+                    redraw = True
+                now = time.monotonic()
+                if self.notice_until and now >= self.notice_until:
+                    self.notice_until = 0
+                    redraw = True
+                if self.uninstall_state == 'running':
+                    frame = int(now * 3)
+                    redraw |= frame != uninstall_frame
+                    uninstall_frame = frame
+                futures = (self.update_future, self.uninstall_future, self.storage_future, self.catalog_future,
+                           self.artwork_request[1] if self.artwork_request else None)
+                if (redraw or self.layout_target != self.screen.get_size()
+                        or any(future is not None and future.done() for future in futures)):
+                    self.draw()
+                    redraw = False
                 self.clock.tick(60)
         finally:
             self.pg.quit()
+            self.artwork_pool.shutdown(wait=False, cancel_futures=True)
+            self.library_pool.shutdown(wait=False, cancel_futures=True)
             if self.storage_pool is not None:
                 self.storage_pool.shutdown(wait=False, cancel_futures=True)
         return self.accepted
@@ -2447,6 +2469,8 @@ class App:
 def configure(base, rom=None, single=False):
     try:
         app = App(base, rom)
+        if not single:
+            app.library_pool.submit(sync_library_scrapes, app.model.base)
         accepted = app.run(single)
         if app.restart_requested:
             launcher = str(Path(base) / 'windows-party')

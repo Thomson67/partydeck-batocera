@@ -64,9 +64,6 @@ def defaults(rom):
         data.update(adapter='nfsmw-lan',nfsmw=mw_defaults())
     if nfsu2.matches(rom):
         data.update(adapter=nfsu2.ADAPTER, **{nfsu2.PROFILE: nfsu2.defaults()})
-    from partydeck_hkmp import matches as matches_hkmp, defaults as hkmp_defaults
-    if matches_hkmp(rom):
-        data.update(adapter="hollowknight-hkmp",hkmp=hkmp_defaults())
     from partydeck_hkmultiplayer import matches as matches_multi, defaults as multi_defaults
     if matches_multi(rom):
         data.update(adapter="hollowknight-hkmultiplayer",hkmultiplayer=multi_defaults())
@@ -100,11 +97,10 @@ def validate(data, rom):
     data.pop('keep_latest_runner', None)
     if data.get('gpu','auto') not in ('auto','system','nvidia'):
         raise ValueError(tr('Choix du GPU invalide.'))
-    if data.get("adapter", "standard") not in ("standard", "soh-anchor", "borderlands2", "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmp", "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
+    if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
+        data['adapter'] = 'standard'
+    if data.get("adapter", "standard") not in ("standard", "borderlands2", "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
-    if data.get("adapter") == "soh-anchor":
-        from partydeck_anchor import validate as validate_anchor
-        validate_anchor(data.get("anchor"))
     if data.get('adapter') == 'borderlands2':
         from partydeck_borderlands2 import validate as validate_bl2
         data['borderlands2'] = validate_bl2(data.get('borderlands2'))
@@ -119,9 +115,6 @@ def validate(data, rom):
         data['nfsmw']=validate_mw(data.get('nfsmw'))
     if data.get('adapter') == nfsu2.ADAPTER:
         data[nfsu2.PROFILE] = nfsu2.validate(data.get(nfsu2.PROFILE, nfsu2.defaults()))
-    if data.get('adapter') == 'hollowknight-hkmp':
-        from partydeck_hkmp import validate as validate_hkmp
-        data['hkmp']=validate_hkmp(data.get('hkmp'))
     if data.get('adapter') == 'hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import validate as validate_multi
         data['hkmultiplayer']=validate_multi(data.get('hkmultiplayer'))
@@ -264,16 +257,34 @@ def source_scrape(rom, cache):
     windows=Path('/userdata/roms/windows')
     for folder in rom.parents:
         path=folder/'gamelist.xml'
-        if path not in cache:
-            if path.is_file():
+        try:
+            info = path.stat()
+            signature = (info.st_ino, info.st_size, info.st_mtime_ns)
+        except FileNotFoundError:
+            signature = None
+        if path not in cache or cache[path][0] != signature:
+            entries = {}
+            if signature is not None and path.is_file():
                 root=ET.parse(path).getroot()
                 if root.tag!='gameList':raise ValueError(str(path))
-                cache[path]=[(absolute_path(game.findtext('path'),folder),game)
-                    for game in root.findall('game') if game.findtext('path')]
-            else:cache[path]=[]
-        candidates=cache[path]
-        exact=[game for target,game in candidates if target==rom]
-        matches=exact or [game for target,game in candidates if target.resolve()==rom.resolve()]
+                for game in root.findall('game'):
+                    value = game.findtext('path')
+                    if value:
+                        entries.setdefault(absolute_path(value, folder), []).append(game)
+            cache[path] = (signature, entries, None)
+        _, entries, aliases = cache[path]
+        matches = entries.get(rom, ())
+        if not matches and entries:
+            if aliases is None:
+                aliases = {}
+                for target, games in entries.items():
+                    try:
+                        resolved = target.resolve()
+                    except (OSError, RuntimeError):
+                        continue
+                    aliases.setdefault(resolved, []).extend(games)
+                cache[path] = (signature, entries, aliases)
+            matches = aliases.get(rom.resolve(), ())
         if len(matches)==1:return folder,matches[0]
         if len(matches)>1:return None
         if folder==windows:break
@@ -487,17 +498,10 @@ def track_squashfs_runner(source):
     return block.subn(replace, source)
 
 
-def trace_wine_windows(source):
-    # Batocera sets WINEDEBUG during prefix setup. Trace only from game launch
-    # so Wine boot and installers do not drown out the window state changes.
-    marker = '    if [[ -n "${WINE_LANG}" ]]; then\n'
-    return source.replace(marker, '    export WINEDEBUG="+timestamp,+pid,+win,+x11drv"\n' + marker)
-
-
-def install_party_runner_hook(rom, player, *, track_runner=False, mono_cache=None, trace_windows=False):
+def install_party_runner_hook(rom, player, *, track_runner=False, mono_cache=None):
     runner=selected_party_runner(rom)
     hidraw=selected_party_hidraw(rom)
-    if runner is None and hidraw is None and not track_runner and mono_cache is None and not trace_windows:return
+    if runner is None and hidraw is None and not track_runner and mono_cache is None:return
     binary=shutil.which('batocera-wine')
     if binary is None:raise RuntimeError(tr('batocera-wine introuvable.'))
     binary=Path(binary).resolve()
@@ -518,8 +522,6 @@ def install_party_runner_hook(rom, player, *, track_runner=False, mono_cache=Non
         if boot == source:
             print('Windows Party: Wine boot hook for Mono unavailable.', flush=True)
         source = boot
-    if trace_windows:
-        source = trace_wine_windows(source)
     if source == original_source:
         return
     atomic_write(replacement,source,0o755)
@@ -558,10 +560,10 @@ def edit_profile_legacy(base, rom):
                   tr("--field=Entrées:CB"), choices("input", ["auto", "clavier-j1", "clavier-j2"]),
                   tr("--field=Afficher ces réglages avant chaque lancement:CHK"),
                   str(data["configure_before_launch"]).upper(),
-                  tr("--button=Annuler:1"), "--button=SoH / Anchor:2", tr("--button=Enregistrer:0")])
+                  tr("--button=Annuler:1"), tr("--button=Enregistrer:0")])
     if result.returncode in {1, 252}:
         return False
-    if result.returncode not in {0, 2}:
+    if result.returncode != 0:
         raise RuntimeError(tr("Impossible d'ouvrir l'éditeur Yad (code {p0}).", p0=result.returncode))
     fields = result.stdout.rstrip("\n").split("\x1f")
     if len(fields) == 5 and not fields[-1]:
@@ -573,96 +575,7 @@ def edit_profile_legacy(base, rom):
         fields[index] = {choice_label(key,v):v for v in raw}.get(fields[index],fields[index])
     data.update(players=fields[0], split=fields[1], input=fields[2],
                 configure_before_launch=fields[3].upper() == "TRUE")
-    if result.returncode == 2 and not edit_anchor(data):
-        return False
     save_profile(base, rom, data)
-    return True
-
-
-def edit_anchor(data):
-    from partydeck_anchor import defaults as anchor_defaults, validate as validate_anchor
-    settings = dict(data.get("anchor") or anchor_defaults())
-    labels = {
-        "pvp": [tr("Désactivé"), tr("Activé"), tr("Activé + tirs alliés")],
-        "locations": [tr("Personne"), tr("Même équipe"), tr("Tous")],
-        "teleport": [tr("Personne"), tr("Même équipe"), tr("Tous")],
-    }
-    fields = ["--form", "--width=960", "--columns=2", "--separator=\x1f",
-              tr("--text=SoH / Anchor — règles communes et identité de chaque joueur.\n"
-              "Les règles de salle dépendent des droits administrateur sur le serveur.\n"
-              "Le chemin JSON est relatif au dossier de lancement du jeu."),
-              tr("--field=Gérer ce jeu avec le profil Anchor:CHK"), str(data.get("adapter") == "soh-anchor").upper(),
-              tr("--field=Connexion automatique:CHK"), str(settings["enabled"]).upper(),
-              tr("--field=Room ID commun"), settings["room"],
-              tr("--field=Serveur"), settings["host"],
-              tr("--field=Port"), str(settings["port"]),
-              tr("--field=Configuration SoH (chemin relatif)"), settings["config"]]
-    for key, label in (("pvp", tr("PvP")), ("locations", tr("Afficher les positions")), ("teleport", tr("Autoriser la téléportation"))):
-        values = labels[key]
-        current = values[settings[key]]
-        fields.extend([f"--field={label}:CB", "!".join([current, *(v for v in values if v != current)])])
-    fields.extend([tr("--field=Synchroniser objets et progression:CHK"), str(settings["sync"]).upper()])
-    for index in range(4):
-        fields.extend([tr('--field=J{p0} — nom', p0=index + 1), settings["names"][index],
-                       tr('--field=J{p0} — Team ID', p0=index + 1), settings["teams"][index]])
-    result = yad([*fields, tr("--button=Annuler:1"), tr("--button=Graphismes / Audio:2"), tr("--button=Enregistrer:0")])
-    if result.returncode in {1, 252}:
-        return False
-    if result.returncode not in {0, 2}:
-        raise RuntimeError(tr("Impossible d'ouvrir les paramètres Anchor."))
-    values = result.stdout.rstrip("\n").split("\x1f")
-    if values and not values[-1]:
-        values.pop()
-    if len(values) != 18 or any(values[i].upper() not in {"TRUE", "FALSE"} for i in (0, 1, 9)):
-        raise ValueError(tr("Réponse de l'éditeur Anchor invalide."))
-    settings.update(enabled=values[1].upper() == "TRUE", room=values[2], host=values[3],
-                    port=int(values[4]), config=values[5], sync=values[9].upper() == "TRUE",
-                    names=values[10::2], teams=values[11::2])
-    for index, key in enumerate(("pvp", "locations", "teleport"), 6):
-        settings[key] = labels[key].index(values[index])
-    validate_anchor(settings)
-    if result.returncode == 2 and not edit_soh_graphics(settings):
-        return False
-    data.update(adapter="soh-anchor" if values[0].upper() == "TRUE" else "standard", anchor=settings)
-    return True
-
-
-def edit_soh_graphics(settings):
-    from partydeck_anchor import graphics_defaults, validate_graphics, VOLUME_FIELDS
-    current = settings.get("graphics", graphics_defaults())
-    filters = [tr("Trois points (N64)"), tr("Linéaire"), tr("Aucun")]
-    selected = filters[current["texture_filter"]]
-    arguments = ["--form", "--width=700", "--separator=\x1f",
-                  tr("--text=Réglages communs à tous les joueurs SoH.\n"
-                  "Résolution interne : multiplicateur de la fenêtre de chaque joueur.\n"
-                  "La musique peut être réservée à J1 ; les bruitages restent actifs pour tous.\n"
-                  "Volumes : de 0 à 100 %, ou vide pour conserver la valeur du JSON commun.\n"
-                  "SoH regroupe les voix et les bruitages dans le même volume."),
-                  tr("--field=Résolution interne (0,5 à 2)"), str(current["internal_resolution"]),
-                  tr("--field=Anti-aliasing MSAA (1 = désactivé, 2 à 8)"), str(current["msaa"]),
-                  tr("--field=VSync:CHK"), str(current["vsync"]).upper(),
-                  tr("--field=Filtre des textures:CB"), "!".join([selected, *(v for v in filters if v != selected)]),
-                  tr("--field=Musique uniquement pour J1:CHK"), str(current["music_j1_only"]).upper()]
-    for key, label in VOLUME_FIELDS:
-        arguments.extend([f"--field={tr(label)} (%)", str(current.get("volumes", {}).get(key, ""))])
-    result = yad([*arguments, tr("--button=Annuler:1"), tr("--button=Enregistrer:0")])
-    if result.returncode in {1, 252}:
-        return False
-    if result.returncode:
-        raise RuntimeError(tr("Impossible d'ouvrir les réglages graphiques SoH."))
-    values = result.stdout.rstrip("\n").split("\x1f")
-    if values and not values[-1]:
-        values.pop()
-    if len(values) != 10 or any(values[i].upper() not in {"TRUE", "FALSE"} for i in (2, 4)):
-        raise ValueError(tr("Réponse des réglages graphiques SoH invalide."))
-    options = dict(internal_resolution=float(values[0].replace(",", ".")),
-                                                msaa=int(values[1]), vsync=values[2].upper() == "TRUE",
-                                                texture_filter=filters.index(values[3]),
-                   music_j1_only=values[4].upper() == "TRUE")
-    volumes = {key: int(value.strip()) for (key, _), value in zip(VOLUME_FIELDS, values[5:]) if value.strip()}
-    if volumes:
-        options["volumes"] = volumes
-    settings["graphics"] = validate_graphics(options)
     return True
 
 
@@ -742,11 +655,11 @@ def choose_rom():
 
 
 def configure(base, rom=None):
-    sync_library_scrapes(base)
     if os.environ.get("PARTYDECK_UI") != "legacy":
         from partydeck_couch import configure as couch_configure
         couch_configure(base, rom)
         return 0
+    sync_library_scrapes(base)
     return configure_legacy(base, rom)
 
 

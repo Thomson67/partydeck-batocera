@@ -89,8 +89,6 @@ vide reprend celui du JSON de J1, ou `partydeck` si celui-ci est vide.
 Le serveur associe une campagne au nom de J1 et à ce code. Conservez les
 deux pour retrouver votre progression. Vous pouvez aussi désactiver la
 création automatique du groupe pour gérer les invitations dans Zelda Online.
-Le PvP, les équipes d’Anchor et son serveur distant sont propres à l’autre
-profil.
 
 Dans **Joueurs**, choisissez le nom et le skin de chacun dans le catalogue
 Zelda Online. Windows Party récupère au premier besoin les skins choisis

@@ -100,6 +100,7 @@ set -e
 [[ ${FAIL_DOWNLOAD:-0} == 0 ]] || exit 44
 for arg in "$@"; do
     case "$arg" in
+        https://api.github.com/repos/Thomson67/partydeck-batocera/tarball/*) cp "$MOCK_ARCHIVE" "${@: -1}"; exit ;;
         https://api.github.com/repos/partydeck/partydeck/releases/latest) cat "$MOCK_RELEASE"; exit ;;
         https://github.com/partydeck/partydeck/releases/download/*/*.AppImage) cp "$MOCK_APPIMAGE" "${@: -1}"; exit ;;
         https://raw.githubusercontent.com/Thomson67/umu-runner-toolbox/*/umu-root-runner.py) cp "$MOCK_BRIDGE" "${@: -1}"; exit ;;
@@ -116,13 +117,20 @@ exit 2
 
     settings = App(base, windowed=True)
     settings.open_desktop()
-    settings.desktop_row = DESKTOP_TITLES.index('METTRE À JOUR PARTYDECK')
+    settings.desktop_row = DESKTOP_TITLES.index('METTRE À JOUR LE RUNTIME')
     settings.action('ok')
     settings.update_future.result(timeout=10)
     settings.draw()
     assert settings.help_context() == 'update-done'
     settings.action('ok')
     assert settings.restart_requested and not settings.running
+    settings.running = True
+    settings.update_ready = False
+    settings.desktop_row = DESKTOP_TITLES.index('METTRE À JOUR PARTYDECK')
+    settings.action('ok')
+    assert settings.update_future.result(timeout=10) is False  # The Git channel is already current.
+    settings.draw()
+    assert not settings.update_ready
     settings.storage_pool.shutdown()
     settings.pg.quit()
     assert runtime_marker.read_text() == f'{official}\n'
@@ -137,7 +145,7 @@ exit 2
         assert 'update-' in str(error)
     assert source.read_text() == f'{revision}\n{new}\n'
     assert (base / 'installer-runs').read_text() == 'installed\n'
-    assert len(list((base / 'logs').glob('update-*.log'))) == 3
+    assert len(list((base / 'logs').glob('update-*.log'))) == 4
     assert runtime_marker.read_text() == f'{official}\n'
     assert profile.read_text() == '{"player":"J1"}\n'
     os.environ.pop('FAIL_DOWNLOAD')

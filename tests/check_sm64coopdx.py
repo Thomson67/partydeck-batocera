@@ -31,8 +31,8 @@ for name in ('sm64coopdx','SM64 Coop DX','Super Mario 64 Coop Deluxe v1.5.1','Su
         assert sm64.matches(Path(name+suffix))
 for name in ('sm64ex-coop','Super Mario 64','SM64 Randomizer','Borderlands 2'):
     assert not sm64.matches(Path(name+'.wsquashfs'))
-assert recipe_for(Path('sm64coopdx.wsquashfs'))==COMMON[2]
-assert recipe_for(Path('Custom title.pc'),'sm64coopdx')==COMMON[2]
+assert recipe_for(Path('sm64coopdx.wsquashfs'))==next(recipe for recipe in COMMON if recipe.id == 'sm64coopdx')
+assert recipe_for(Path('Custom title.pc'),'sm64coopdx')==next(recipe for recipe in COMMON if recipe.id == 'sm64coopdx')
 options=sm64.defaults()
 assert options['names']==['Joueur1','Joueur2','Joueur3','Joueur4']
 for index in range(4):

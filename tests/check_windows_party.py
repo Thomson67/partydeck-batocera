@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert ("--bind", str(player/"cache"), str(host/"cache")) in binds
         for suffix in (".wine", ".pc", ".wsquashfs"):
             game = Path("/example/Game" + suffix)
-            with patch.object(party, "UMU_HOME", root/"no-umu"), patch.object(party, "mount_overlay") as overlay, patch("partydeck_bottles.ROOT",root/"bottles"), patch.object(party.subprocess, "run", return_value=Mock(returncode=0)) as run:
+            with patch.object(party, "UMU_HOME", root/"no-umu"), patch.object(party, "mount_overlay") as overlay, patch("partydeck_bottles.ROOT",root/"bottles"), patch('partydeck_profiles.install_party_runner_hook'), patch.object(party.subprocess, "run", return_value=Mock(returncode=0)) as run:
                 assert party.run_wine(game, game, player, dedicated) == 0
                 if suffix == ".wsquashfs":
                     overlay.assert_not_called()
@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as folder:
     # Steam Runtime receives RW access to the player-local runner view.
     import partydeck_umu
     runner=root/'custom/GE-Proton-UMU'
-    with patch.object(partydeck_umu,'runner_views') as views, patch.object(party,'UMU_HOME',root/'no-umu'), patch.object(party.subprocess,'run',return_value=Mock(returncode=0)) as run:
+    with patch.object(partydeck_umu,'runner_views') as views, patch.object(party,'UMU_HOME',root/'no-umu'), patch('partydeck_profiles.install_party_runner_hook'), patch.object(party.subprocess,'run',return_value=Mock(returncode=0)) as run:
         views.return_value.__enter__.return_value=[runner]
         game=Path('/example/Game.wsquashfs')
         assert party.run_wine(game,game,player,dedicated)==0

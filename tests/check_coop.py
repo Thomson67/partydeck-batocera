@@ -68,12 +68,6 @@ for hard in (4096,65536):
         observed == [hard, hard] and 'plafond de fichiers limité' in result.stdout), result.stdout
 assert coop.resource.getrlimit(coop.resource.RLIMIT_NOFILE)==before
 
-with contextlib.redirect_stdout(io.StringIO()) as output:
-    coop.report_gamescope_fds(os.getpid(), 'J1', 18)
-    coop.report_gamescope_fds(2**30, 'J2', 18)
-assert 'Gamescope J1 à 18 s : descripteurs ouverts ' in output.getvalue()
-assert 'J2' not in output.getvalue()
-
 # The fix must fail closed for an unrecognized runtime.
 with tempfile.TemporaryDirectory() as temp, patch.object(coop, '__file__', str(path.parents[1] / path.name)):
     app = Path(temp)
@@ -492,24 +486,19 @@ with (tempfile.TemporaryDirectory() as temp,
       patch.dict(os.environ, LD_PRELOAD='original.so')):
     cursor_base = Path(temp)
     cursor_game = cursor_base / 'Most Wanted.wine'
-    for adapter, override, enabled in (('nfsmw-lan', 'auto', True), ('standard', None, True),
-                                       ('standard', '0', False), ('standard', '1', True)):
-        if override is None:
-            os.environ.pop('PARTYDECK_GAMESCOPE_CURSOR_FIX', None)
-        else:
-            os.environ['PARTYDECK_GAMESCOPE_CURSOR_FIX'] = override
+    for adapter in ('nfsmw-lan', 'standard'):
         read_profile.return_value = {'adapter': adapter}
         cursor_env.reset_mock()
         with patch.object(coop, 'UMU_HOME', cursor_base):
             coop.start_player(cursor_base, cursor_base/'j2', cursor_game, cursor_game,
                               [], (0, 0, 1920, 540), 'mw-j2', saves=cursor_base/'saves',
                               exit_state=cursor_base/'j2'/'exit.json')
-        assert cursor_env.called is enabled
+        cursor_env.assert_called_once()
         command, env, *_ = compositor.call_args.args
         if adapter == 'nfsmw-lan':
             assert command[command.index('-w') + 1] == env['PARTYDECK_PLAYER_WIDTH'] == '1920'
             assert command[command.index('-h') + 1] == env['PARTYDECK_PLAYER_HEIGHT'] == '540'
-        assert env['LD_PRELOAD'] == ('/fix.so' if enabled else 'original.so')
+        assert env['LD_PRELOAD'] == '/fix.so'
         assert 'unset LD_LIBRARY_PATH LD_PRELOAD' in command[command.index('-c') + 1]
         assert 'LD_PRELOAD' not in popen.call_args.kwargs['env']
     read_profile.return_value = {'adapter': 'nfsmw-lan'}

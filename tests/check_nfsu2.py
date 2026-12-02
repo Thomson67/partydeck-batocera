@@ -1,6 +1,5 @@
 """Underground 2 discovery, native launcher hook and private server settings."""
 from contextlib import ExitStack
-from hashlib import sha256
 import json
 import os
 import socket
@@ -187,111 +186,22 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
 
     rom = games / names[2]
     profile = defaults(rom)
-    assert not profile[u2.PROFILE]['campaign_coop']
-    assert profile[u2.PROFILE]['undercoop_mute_j2']
     profile[u2.PROFILE].update(campaign_coop=True, undercoop_autoplay=True,
                                unlock_content=True, auto_join_race=True)
     save_profile(base, rom, profile)
-    assert read_profile(base, rom)[u2.PROFILE]['campaign_coop']
+    assert 'campaign_coop' not in read_profile(base, rom)[u2.PROFILE]
     local, peer = '192.168.247.12', '192.168.247.11'
     player = base / 'j2'
-    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.UNDERCOOP_PEER: peer,
-                                 u2.LOBBY_PEERS: peer}), \
+    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.LOBBY_PEERS: peer}), \
             patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
         result = nfs.install_hook(base, rom, player)
     payload = json.loads((player / 'nfsu2-launch.json').read_text())
-    assert payload['host'] == local and payload['undercoop_peer'] is None
+    assert payload['host'] == local
     assert payload['lobby_flags'] == 4 and payload['lobby_peers'] == [peer]
     assert payload['extra_options'] == {'Gameplay': {'UnlockAllThings': 1}, 'Misc': {'EnableMusic': 0}}
     wrapper = (player / 'batocera-wine-nfsu2').read_text()
     assert 'dinput8=n,b' not in wrapper and 'winepulse.drv' not in wrapper
     assert nfs.finish_launch(result, 0) == 1
-
-    # Keep exercising the dormant integration in isolation.
-    stack.enter_context(patch.object(u2, 'UNDERCOOP_AVAILABLE', True))
-    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': '', u2.UNDERCOOP_PEER: ''}):
-        try:
-            nfs.install_hook(base, rom, base / 'j1')
-        except ValueError:
-            pass
-        else:
-            raise AssertionError('Undercoop accepted a launch without its private LAN')
-
-    coop_template = (b'; keep this comment\r\n[Network]\r\nInstance = 0\r\n'
-                     b'PeerAddress = 127.0.0.1\r\nPort = 48930\r\nPeerPort = 48931\r\n'
-                     b'[Experimental]\r\nRaceAI = 1\r\n[Career]\r\nAutoBackup = 1\r\n')
-    original_plugin = b'\0' * 0x79BA7 + b'\xf6\xc1\x03' + b'other instructions'
-    patched_plugin = b'\0' * 0x79BA7 + b'\xf6\xc1\x01' + b'other instructions'
-    for role, local, peer, port, peer_port in (
-            (1, '192.168.247.11', '192.168.247.12', 48930, 48931),
-            (2, '192.168.247.12', '192.168.247.11', 48931, 48930)):
-        player = base / f'j{role}'
-        with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.UNDERCOOP_PEER: peer}), \
-                patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
-            result = nfs.install_hook(base, rom, player)
-        payload = json.loads((player / 'nfsu2-launch.json').read_text())
-        wrapper = player / 'batocera-wine-nfsu2'
-        subprocess.run(['bash', '-n', str(wrapper)], check=True)
-        assert wrapper.read_text().count('dinput8=n,b') == 6
-        launch_env = dict(os.environ, WINEPOINT=str(base), WINE_DIR='',
-                          WINE_ENV='WINEDLLOVERRIDES="dsound=n,b;winepulse.drv=b"')
-        command = ['bash', '-c', 'source "$1" && play_squashfs', 'test', str(wrapper)]
-        overrides = subprocess.check_output(command, env=launch_env, text=True).splitlines()
-        expected = 'dsound=n,b;winepulse.drv=b;dinput8=n,b'
-        if role == 2:
-            expected += ';winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv='
-        assert overrides == [expected, expected]
-        assert payload['undercoop_peer'] == peer and payload['host'] == local
-        assert not payload['lobby_flags'] and payload['lobby_peers'] == []
-        assert payload['extra_options'] == {'Gameplay': {'UnlockAllThings': 1}}
-        prefix = player / 'campaign'
-        game = prefix / 'game'
-        scripts = game / 'Scripts'
-        scripts.mkdir(parents=True)
-        for path in (game / 'SPEED2.EXE', game / 'DINPUT8.DLL'):
-            path.touch()
-        plugin = scripts / 'NFSU2Coop.asi'
-        plugin.write_bytes(original_plugin)
-        ini = scripts / 'nfsu2coop.INI'
-        ini.write_bytes(coop_template)
-        extra = scripts / u2.EXTRA_OPTIONS_INI
-        extra.write_bytes(settings)
-        loader_ini = game / ('GLOBAL.INI' if role == 2 else 'global.ini')
-        custom_loader_settings = b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\nLoadPlugins=1\r\n'
-        if role == 2:
-            loader_ini.write_bytes(custom_loader_settings)
-        with patch.object(u2.subprocess, 'run') as run, \
-                patch.object(u2, 'UNDERCOOP_61330_SHA256', sha256(original_plugin).hexdigest()):
-            u2.apply_config(game, prefix, payload)
-            assert plugin.read_bytes() == patched_plugin
-            assert not u2.fix_undercoop_notifications(plugin)
-        assert plugin.read_bytes() == patched_plugin
-        assert loader_ini.read_bytes() == (custom_loader_settings if role == 2 else
-                                            b'[GlobalSets]\r\nDontLoadFromDllMain=1\r\n')
-        assert [p for p in game.iterdir() if p.name.casefold() == 'global.ini'] == [loader_ini]
-        after = ini.read_bytes()
-        assert f'Instance = {role}\r\nPeerAddress = {peer}\r\nPort = {port}\r\nPeerPort = {peer_port}\r\n'.encode() in after
-        assert after.startswith(b'; keep this comment\r\n') and after.endswith(b'[Career]\r\nAutoBackup = 1\r\n')
-        assert b'EnableMusic = 1' in extra.read_bytes()
-        assert b'[Gameplay]\r\nUnlockAllThings = 1\r\n' in extra.read_bytes()
-        run.assert_not_called()  # A separate mount is reported as a junction by Wine.
-        disabled = u2.extra_options(profile[u2.PROFILE] | {'unlock_content': False}, player.name)
-        u2.apply_config(game, prefix, payload | {'extra_options': disabled})
-        assert b'[Gameplay]\r\nUnlockAllThings = 0\r\n' in extra.read_bytes()
-        assert nfs.finish_launch(result, 0) == 1  # The test called the configuration directly.
-
-    profile[u2.PROFILE]['undercoop_mute_j2'] = False
-    save_profile(base, rom, profile)
-    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': local, u2.UNDERCOOP_PEER: peer}), \
-            patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
-        result = nfs.install_hook(base, rom, player)
-    assert subprocess.check_output(command, env=launch_env, text=True).splitlines() == [
-        'dsound=n,b;winepulse.drv=b;dinput8=n,b'] * 2
-    assert nfs.finish_launch(result, 0) == 1
-
-    plugin.write_bytes(original_plugin + b'different build')
-    assert not u2.fix_undercoop_notifications(plugin)
-    assert plugin.read_bytes() == original_plugin + b'different build'
 
 def tcp_table(*connections):
     lines = ['sl local_address rem_address st']

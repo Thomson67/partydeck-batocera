@@ -349,40 +349,35 @@ if [[ ${1:-verifier} == installer ]]; then
     if ! PYGAME_HIDE_SUPPORT_PROMPT=1 python3 -c 'import pygame; assert pygame.version.vernum[0] >= 2' >/dev/null 2>&1; then
         printf 'Attention : Pygame 2 est requis pour le configurateur manette. Ancienne interface accessible avec PARTYDECK_UI=legacy.\n' >&2
     fi
-    source_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
-    source_helper="$source_dir/partydeck-batocera-coop.py"
-    [[ -f $source_dir/../install.sh ]] || die 'Installateur de mise à jour absent / Update installer missing.'
-    [[ -f $source_dir/partydeck_umu.py ]] || die 'Module UMU privé absent / Private UMU module missing.'
-    [[ -f $source_dir/partydeck_mangohud.py && -f $source_dir/partydeck_controls.py ]] || die 'Modules Windows Party absents / Windows Party modules missing.'
-    [[ -f $source_dir/partydeck_couch.py && -f $source_dir/partydeck_launch_error.py ]] || die 'Module du configurateur manette absent du paquet.'
-    [[ -f $source_dir/partydeck_display.py ]] || die 'Module écran/GPU absent / Display/GPU module missing.'
-    [[ -f $source_dir/partydeck_bottles.py ]] || die 'Module bottles absent / Bottles module missing.'
-    [[ -f $source_dir/partydeck_migrate.py ]] || die 'Module de migration absent / Migration module missing.'
-    [[ -f $source_dir/partydeck_uninstall.py ]] || die 'Module de désinstallation absent / Uninstall module missing.'
-    [[ -f $source_dir/partydeck_autoconnect.py && -f $source_dir/partydeck_bl2_session.py ]] || die 'Module de connexion absent / Connection module missing.'
-    [[ -f $source_dir/partydeck_storage.py ]] || die 'Module stockage absent du paquet.'
-    [[ -f $source_dir/partydeck_borderlands2.py ]] || die 'Module Borderlands 2 absent du paquet.'
-    [[ -f $source_dir/partydeck_sm64coopdx.py && -f $source_dir/../templates/sm64coopdx-common.txt ]] || die 'Profil SM64CoopDX absent du paquet.'
-    [[ -f $source_dir/partydeck_hkmultiplayer.py && -f $source_dir/../plugins/WindowsParty.HKMultiplayer.dll && -f $source_dir/../plugins/WindowsParty.NativeWide.dll ]] || die 'Module HKMultiplayer absent / HKMultiplayer module missing.'
-    [[ -f $source_dir/partydeck_hkmp.py && -f $source_dir/../plugins/WindowsParty.HKMP.dll ]] || die 'Module Hollow Knight absent du paquet.'
-    [[ -f $source_dir/partydeck_nfsmw.py && -f $source_dir/../plugins/partydeck-nfsmw-launch.asi ]] || die 'Module Most Wanted absent du paquet / Most Wanted module missing.'
-    [[ -f $source_dir/../plugins/GamescopeCursorRelease/cursor-release.so ]] ||
-        die 'Correctif Gamescope absent / Gamescope fix missing.'
-    [[ -f $source_dir/partydeck_nfsu2.py && -f $source_dir/partydeck_nfsu2_lobby.py && -f $source_dir/../plugins/partydeck-nfsu2-lobby.asi ]] || die 'Module Underground 2 absent / Underground 2 module missing.'
-    [[ -f $source_dir/partydeck_bo2.py && -f $source_dir/partydeck_plutonium.py ]] || die 'Module Black Ops II absent / Black Ops II module missing.'
-    [[ -f $source_dir/partydeck_l4d2.py ]] || die 'Module Left 4 Dead 2 absent du paquet.'
-    [[ -f $source_dir/partydeck_celestenet.py ]] || die 'Module CelesteNet absent / CelesteNet module missing.'
-    [[ -f $source_dir/partydeck_d2rloader.py && -f $source_dir/../plugins/d2rl-partydeck-lan.dll ]] || die 'Module D2RLoader absent / D2RLoader module missing.'
-    [[ -f $source_dir/partydeck_story_coop.py ]] || die 'Module Story Co-op absent / Story Co-op module missing.'
-    [[ -f $source_dir/partydeck_story_lobby.py ]] || die 'Module réseau Story Co-op absent / Story Co-op network module missing.'
-    [[ -f $source_dir/partydeck_story_skins.py ]] || die 'Module de skins Story Co-op absent / Story Co-op skin module missing.'
-    [[ -f $source_dir/partydeck_soh_camera.py ]] || die 'Module de caméra SoH absent / SoH camera module missing.'
-    [[ -f $source_dir/partydeck_i18n.py ]] || die 'Module de langues absent du paquet.'
-    [[ -f $source_dir/partydeck_catalog.py ]] || die 'Catalogue commun absent du paquet.'
-    [[ -f $source_dir/partydeck_virtual_input.py ]] || die 'Module contrôles virtuels absent du paquet.'
-    [[ -f $source_dir/partydeck_private_lan.py ]] || die 'Module LAN privé absent / Private LAN module missing.'
-    [[ -f $source_helper && -f $source_dir/partydeck_profiles.py && -f $source_dir/partydeck_anchor.py && -f $source_dir/partydeck_theme.py && -f $source_dir/../assets/windows-party.png && -f $source_dir/../templates/soh-common.json ]] ||
-        die 'Extrayez le paquet complet PartyDeck Batocera, puis lancez scripts/install-windows-party.sh installer.'
+    modules=(
+        partydeck-batocera-coop.py partydeck_anchor.py partydeck_autoconnect.py
+        partydeck_bl2_session.py partydeck_bo2.py partydeck_borderlands2.py
+        partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
+        partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py
+        partydeck_display.py partydeck_dst.py
+        partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py
+        partydeck_launch_error.py partydeck_mangohud.py partydeck_migrate.py
+        partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py
+        partydeck_nfsu2_lobby.py partydeck_plutonium.py partydeck_private_lan.py
+        partydeck_profiles.py partydeck_sm64coopdx.py partydeck_soh_camera.py
+        partydeck_storage.py partydeck_story_coop.py partydeck_story_lobby.py
+        partydeck_story_skins.py partydeck_theme.py partydeck_umu.py
+        partydeck_uninstall.py partydeck_virtual_input.py
+    )
+    assets=(
+        assets/windows-party.png
+        plugins/WindowsParty.HKMultiplayer.dll
+        plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
+        plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsmw-launch.asi
+        plugins/GamescopeCursorRelease/cursor-release.so
+    )
+    templates=(templates/soh-common.json templates/sm64coopdx-common.txt)
+    for file in "${modules[@]}"; do
+        [[ -f $source_dir/$file ]] || die "Paquet PartyDeck incomplet / Incomplete PartyDeck package ($file)."
+    done
+    for file in "${assets[@]}" "${templates[@]}" plugins/partydeck_bo1_zombies.gsc install.sh; do
+        [[ -f $source_dir/../$file ]] || die "Paquet PartyDeck incomplet / Incomplete PartyDeck package ($file)."
+    done
 fi
 
 if [[ -f $base/partydeck_storage.py && ${1:-verifier} != party && ${1:-verifier} != coop ]]; then
@@ -420,99 +415,32 @@ unset ARGV0
 if [[ ${1:-verifier} == installer ]]; then
     staging=$(mktemp -d "$base/.coop-XXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
-    cp -- "$source_dir/partydeck_i18n.py" "$staging/partydeck_i18n.py"
-    mv -fT -- "$staging/partydeck_i18n.py" "$base/partydeck_i18n.py"
-    cp -- "$source_helper" "$staging/partydeck-batocera-coop.py"
-    cp -- "$source_dir/partydeck_profiles.py" "$staging/partydeck_profiles.py"
-    cp -- "$source_dir/partydeck_anchor.py" "$staging/partydeck_anchor.py"
-    cp -- "$source_dir/partydeck_theme.py" "$staging/partydeck_theme.py"
-    cp -- "$source_dir/partydeck_couch.py" "$staging/partydeck_couch.py"
-    cp -- "$source_dir/partydeck_launch_error.py" "$staging/partydeck_launch_error.py"
-    cp -- "$source_dir/partydeck_borderlands2.py" "$staging/partydeck_borderlands2.py"
-    mv -fT -- "$staging/partydeck_borderlands2.py" "$base/partydeck_borderlands2.py"
-    cp -- "$source_dir/partydeck_sm64coopdx.py" "$staging/partydeck_sm64coopdx.py"
-    mv -fT -- "$staging/partydeck_sm64coopdx.py" "$base/partydeck_sm64coopdx.py"
-    mkdir -p -- "$base/plugins"
-    cp -- "$source_dir/../plugins/WindowsParty.HKMP.dll" "$staging/WindowsParty.HKMP.dll"
-    mv -fT -- "$staging/WindowsParty.HKMP.dll" "$base/plugins/WindowsParty.HKMP.dll"
-    for module in WindowsParty.HKMultiplayer.dll WindowsParty.NativeWide.dll d2rl-partydeck-lan.dll partydeck-nfsu2-lobby.asi partydeck-nfsmw-launch.asi; do
-        cp -- "$source_dir/../plugins/$module" "$staging/$module"
-        mv -fT -- "$staging/$module" "$base/plugins/$module"
+    # Stage the whole payload before replacing any installed module.
+    for file in "${modules[@]}"; do
+        cp -- "$source_dir/$file" "$staging/$file"
     done
-    mkdir -p -- "$base/plugins/GamescopeCursorRelease"
-    cp -- "$source_dir/../plugins/GamescopeCursorRelease/cursor-release.so" "$staging/cursor-release.so"
-    mv -fT -- "$staging/cursor-release.so" "$base/plugins/GamescopeCursorRelease/cursor-release.so"
-    cp -- "$source_dir/partydeck_hkmultiplayer.py" "$staging/partydeck_hkmultiplayer.py"
-    mv -fT -- "$staging/partydeck_hkmultiplayer.py" "$base/partydeck_hkmultiplayer.py"
-    cp -- "$source_dir/partydeck_hkmp.py" "$staging/partydeck_hkmp.py"
-    mv -fT -- "$staging/partydeck_hkmp.py" "$base/partydeck_hkmp.py"
-    cp -- "$source_dir/partydeck_nfsmw.py" "$staging/partydeck_nfsmw.py"
-    mv -fT -- "$staging/partydeck_nfsmw.py" "$base/partydeck_nfsmw.py"
-    cp -- "$source_dir/partydeck_nfsu2.py" "$staging/partydeck_nfsu2.py"
-    mv -fT -- "$staging/partydeck_nfsu2.py" "$base/partydeck_nfsu2.py"
-    cp -- "$source_dir/partydeck_nfsu2_lobby.py" "$staging/partydeck_nfsu2_lobby.py"
-    mv -fT -- "$staging/partydeck_nfsu2_lobby.py" "$base/partydeck_nfsu2_lobby.py"
-    cp -- "$source_dir/partydeck_l4d2.py" "$staging/partydeck_l4d2.py"
-    mv -fT -- "$staging/partydeck_l4d2.py" "$base/partydeck_l4d2.py"
-    cp -- "$source_dir/partydeck_celestenet.py" "$staging/partydeck_celestenet.py"
-    mv -fT -- "$staging/partydeck_celestenet.py" "$base/partydeck_celestenet.py"
-    cp -- "$source_dir/partydeck_d2rloader.py" "$staging/partydeck_d2rloader.py"
-    mv -fT -- "$staging/partydeck_d2rloader.py" "$base/partydeck_d2rloader.py"
-    cp -- "$source_dir/partydeck_story_coop.py" "$staging/partydeck_story_coop.py"
-    mv -fT -- "$staging/partydeck_story_coop.py" "$base/partydeck_story_coop.py"
-    cp -- "$source_dir/partydeck_story_lobby.py" "$staging/partydeck_story_lobby.py"
-    mv -fT -- "$staging/partydeck_story_lobby.py" "$base/partydeck_story_lobby.py"
-    cp -- "$source_dir/partydeck_story_skins.py" "$staging/partydeck_story_skins.py"
-    mv -fT -- "$staging/partydeck_story_skins.py" "$base/partydeck_story_skins.py"
-    cp -- "$source_dir/partydeck_soh_camera.py" "$staging/partydeck_soh_camera.py"
-    mv -fT -- "$staging/partydeck_soh_camera.py" "$base/partydeck_soh_camera.py"
-    cp -- "$source_dir/partydeck_bo2.py" "$staging/partydeck_bo2.py"
-    mv -fT -- "$staging/partydeck_bo2.py" "$base/partydeck_bo2.py"
     cp -- "$source_dir/../plugins/partydeck_bo1_zombies.gsc" "$staging/partydeck_bo1_zombies.gsc"
-    mv -fT -- "$staging/partydeck_bo1_zombies.gsc" "$base/partydeck_bo1_zombies.gsc"
-    cp -- "$source_dir/partydeck_plutonium.py" "$staging/partydeck_plutonium.py"
-    mv -fT -- "$staging/partydeck_plutonium.py" "$base/partydeck_plutonium.py"
-    cp -- "$source_dir/partydeck_dst.py" "$staging/partydeck_dst.py"
-    mv -fT -- "$staging/partydeck_dst.py" "$base/partydeck_dst.py"
-    cp -- "$source_dir/partydeck_umu.py" "$base/partydeck_umu.py"
-    cp -- "$source_dir/partydeck_mono.py" "$base/partydeck_mono.py"
-    cp -- "$source_dir/partydeck_autoconnect.py" "$base/partydeck_autoconnect.py"
-    cp -- "$source_dir/partydeck_bl2_session.py" "$base/partydeck_bl2_session.py"
-    cp -- "$source_dir/partydeck_mangohud.py" "$base/partydeck_mangohud.py"
-    cp -- "$source_dir/partydeck_controls.py" "$base/partydeck_controls.py"
-    cp -- "$source_dir/partydeck_migrate.py" "$base/partydeck_migrate.py"
-    cp -- "$source_dir/partydeck_display.py" "$staging/partydeck_display.py"
-    mv -fT -- "$staging/partydeck_display.py" "$base/partydeck_display.py"
-    cp -- "$source_dir/partydeck_bottles.py" "$staging/partydeck_bottles.py"
-    mv -fT -- "$staging/partydeck_bottles.py" "$base/partydeck_bottles.py"
-    cp -- "$source_dir/partydeck_uninstall.py" "$staging/partydeck_uninstall.py"
-    mv -fT -- "$staging/partydeck_uninstall.py" "$base/partydeck_uninstall.py"
-    cp -- "$source_dir/partydeck_storage.py" "$staging/partydeck_storage.py"
-    mv -fT -- "$staging/partydeck_storage.py" "$base/partydeck_storage.py"
-    cp -- "$source_dir/partydeck_catalog.py" "$staging/partydeck_catalog.py"
-    mv -fT -- "$staging/partydeck_catalog.py" "$base/partydeck_catalog.py"
-    cp -- "$source_dir/partydeck_virtual_input.py" "$staging/partydeck_virtual_input.py"
-    mv -fT -- "$staging/partydeck_virtual_input.py" "$base/partydeck_virtual_input.py"
-    cp -- "$source_dir/partydeck_private_lan.py" "$staging/partydeck_private_lan.py"
-    mv -fT -- "$staging/partydeck_private_lan.py" "$base/partydeck_private_lan.py"
-    mv -fT -- "$staging/partydeck_couch.py" "$base/partydeck_couch.py"
-    mv -fT -- "$staging/partydeck_launch_error.py" "$launch_error_helper"
-    mkdir -p -- "$base/assets" "$base/templates"
-    cp -- "$source_dir/../assets/windows-party.png" "$staging/windows-party.png"
-    mv -fT -- "$staging/windows-party.png" "$base/assets/windows-party.png"
-    if [[ ! -e $base/templates/soh-common.json && ! -L $base/templates/soh-common.json ]]; then
-        cp -- "$source_dir/../templates/soh-common.json" "$base/templates/soh-common.json"
-        chmod 0600 "$base/templates/soh-common.json"
-    fi
-    if [[ ! -e $base/templates/sm64coopdx-common.txt && ! -L $base/templates/sm64coopdx-common.txt ]]; then
-        cp -- "$source_dir/../templates/sm64coopdx-common.txt" "$base/templates/sm64coopdx-common.txt"
-        chmod 0600 "$base/templates/sm64coopdx-common.txt"
-    fi
-    mv -fT -- "$staging/partydeck_theme.py" "$base/partydeck_theme.py"
-    mv -fT -- "$staging/partydeck_anchor.py" "$base/partydeck_anchor.py"
-    mv -fT -- "$staging/partydeck_profiles.py" "$profiles_helper"
-    mv -fT -- "$staging/partydeck-batocera-coop.py" "$coop_helper"
-    rmdir -- "$staging"
+    for file in "${assets[@]}" "${templates[@]}"; do
+        mkdir -p -- "$staging/${file%/*}"
+        cp -- "$source_dir/../$file" "$staging/$file"
+    done
+    for file in "${templates[@]}"; do
+        chmod 0600 "$staging/$file"
+    done
+    for file in "${modules[@]}" partydeck_bo1_zombies.gsc; do
+        mv -fT -- "$staging/$file" "$base/$file"
+    done
+    for file in "${assets[@]}"; do
+        mkdir -p -- "$base/${file%/*}"
+        mv -fT -- "$staging/$file" "$base/$file"
+    done
+    mkdir -p -- "$base/templates"
+    for file in "${templates[@]}"; do
+        if [[ ! -e $base/$file && ! -L $base/$file ]]; then
+            mv -fT -- "$staging/$file" "$base/$file"
+        fi
+    done
+    rm -rf -- "$staging"
     trap - EXIT
 
     temporary_launcher=$(mktemp "$base/.launcher-XXXXXX")

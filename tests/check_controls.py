@@ -68,22 +68,3 @@ with tempfile.TemporaryDirectory() as temp:
   with c.Confirmation(False,root):pass
   thread.assert_not_called()
 print('Confirmation: two shoulders, one Enter per press, player X11 target, ambiguity refused and cleanup verified.')
-
-for y, clickable in ((12, True), (100, False)):
-    geometry = f'X=12\nY={y}\nWIDTH=1040\nHEIGHT=500\n'
-    with patch.object(c.subprocess, 'check_output', side_effect=[geometry, '1920 540']), \
-            patch.object(c.subprocess, 'run') as run:
-        c.click_undercoop_play('456')
-        if clickable:
-            assert run.call_args.args[0] == ['xdotool', 'windowfocus', '--sync', '456',
-                                            'mousemove', '--window', '456', '968', '457', 'click', '1']
-        else:
-            run.assert_not_called()
-for replacement in ('456', '789', None):
-    stop = Mock(is_set=Mock(return_value=False), wait=Mock(return_value=False))
-    with patch.object(c, 'undercoop_window', side_effect=['456', replacement]), \
-            patch.object(c, 'click_undercoop_play') as click:
-        c.wait_for_undercoop_play(stop)
-    stop.wait.assert_called_once_with(4.5)
-    assert click.call_count == int(replacement == '456')
-print('Undercoop: one click after the status check, with clipping and a disappearing window covered.')
