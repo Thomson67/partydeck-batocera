@@ -243,7 +243,8 @@ with tempfile.TemporaryDirectory() as temp:
                 assert not registry.exists()
                 registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
                                      b'[Software\\\\Other] 12\n"g_RacingResolution"=dword:00000002\n')
-                original_wide = b'[MAIN]\nFixFOV=1\n[MISC]\nWindowedMode=0\nWriteSettingsToFile=0\n'
+                original_wide = (b'[MAIN]\r\nFixHUD = 0 ; proportions\r\nFixFOV=1\r\nScaling=1\r\n'
+                                 b'[MISC]\r\nWindowedMode=0\r\nWriteSettingsToFile=0\r\n')
                 wide.write_bytes(original_wide)
             else:
                 (scripts / 'NFSMostWanted.FusionFix.asi').touch()
@@ -264,7 +265,8 @@ with tempfile.TemporaryDirectory() as temp:
             elif index == 2:
                 assert b'"g_RacingResolution"=dword:8780021c' in registry.read_bytes()
                 assert b'"g_RacingResolution"=dword:00000002' in registry.read_bytes()
-                assert wide.read_bytes() == original_wide
+                assert wide.read_bytes() == original_wide.replace(b'FixHUD = 0', b'FixHUD = 1')
+                assert any(p.read_bytes() == original_wide for p in (player / 'nfsmw-before').glob('*.bak'))
             else:
                 settings = documents / 'NFS Most Wanted' / 'Settings.ini'
                 assert 'g_RacingResolution=2273313308\n' in settings.read_text()

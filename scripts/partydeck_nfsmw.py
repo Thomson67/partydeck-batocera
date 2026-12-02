@@ -223,15 +223,18 @@ def import_wine_resolution(wine, prefix, player, resolution):
 def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepare, stage, *, wine, player):
     wide = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.ini'), allowed)
     classic = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
-    fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
-    if not fusion.is_file() and (not classic.is_file() or b'OPT_VO_PC_RES_{}X{}' not in classic.read_bytes()):
+    using_fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed).is_file()
+    if not using_fusion and (not classic.is_file() or b'OPT_VO_PC_RES_{}X{}' not in classic.read_bytes()):
         if classic.is_file() or wide.is_file():
             prepare(wide, {'MAIN': dict(ResX=width, ResY=height)}, create=True)
         return
 
-    config = safe_path(child(scripts, 'NFSMostWanted.FusionFix.cfg'), allowed) if fusion.is_file() else wide
+    config = safe_path(child(scripts, 'NFSMostWanted.FusionFix.cfg'), allowed) if using_fusion else wide
     text = decode(config.read_bytes())[0] if config.is_file() else ''
-    section, portable = ('MAIN', 'PortableSettings') if fusion.is_file() else ('MISC', 'WriteSettingsToFile')
+    # Modern Widescreen Fix corrects the interface separately from the 3D view.
+    if not using_fusion and re.match(r'^0\s*(?:[;#]|$)', value(text, 'MAIN', 'FixHUD') or ''):
+        prepare(wide, {'MAIN': {'FixHUD': 1}})
+    section, portable = ('MAIN', 'PortableSettings') if using_fusion else ('MISC', 'WriteSettingsToFile')
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
     # Match the saved video option and let the game run its graphics initialization.
     resolution = 0x80000000 | (width << 16) | height
