@@ -48,7 +48,7 @@ def validate(options):
     return normalized
 
 
-def patch_ini(text, updates, *, root=None):
+def patch_ini(text, updates, *, root=None, keep_inline_comments=True):
     """UE3 INIs contain repeated array keys; ConfigParser would destroy them."""
     newline = '\r\n' if '\r\n' in text else '\n'
     output, section = [], None
@@ -77,7 +77,7 @@ def patch_ini(text, updates, *, root=None):
             if section in pending:
                 pending[section].pop(name, None)
             # Preserve an inline comment and every unmodified line byte-for-byte.
-            comment = re.search(r'([ \t]*[;#].*)$', key[4])
+            comment = re.search(r'([ \t]*[;#].*)$', key[4]) if keep_inline_comments else None
             line = key[1] + key[2] + key[3] + value + (comment[1] if comment else '') + (key[5] or '')
         output.append(line)
     flush()

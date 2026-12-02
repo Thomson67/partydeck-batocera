@@ -185,11 +185,37 @@ with tempfile.TemporaryDirectory() as temp:
             assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=1920\nHeight=540\n'
             mw.configure_startup(scripts, base, (root,), 0, True, 1920, 1080, private_lan=False)
             assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=1920\nHeight=1080\n'
+            ini = scripts / 'NFSMostWanted.WidescreenFix.ini'
+            ini.write_bytes(b'[MAIN]\r\nHudAspectRatioConstraint = Auto ; default\r\nAutoFitFE=1\r\n')
+            adapter = scripts / 'NFSMWHUDAdapter.asi'
+            adapter.touch()
+            mw.configure_startup(scripts, base, (root,), 1, True, 960, 1080)
+            overlays = mount.call_args.args[1]
+            assert overlays[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\nWidth=960\nHeight=1080\n'
+            assert overlays[ini.name] == b'[MAIN]\r\nHudAspectRatioConstraint = 20\r\nAutoFitFE=1\r\n'
+            assert mount.call_args.kwargs['omit'] == {ini.name, adapter.name}
+            assert adapter.name not in overlays
+            assert b'HudAspectRatioConstraint = Auto ; default' in ini.read_bytes()
+            mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
+            assert ini.name not in mount.call_args.args[1]
+            assert not mount.call_args.kwargs['omit']
+            mw.configure_startup(scripts, base, (root,), 0, False, 960, 1080, private_lan=False)
+            assert ini.name not in mount.call_args.args[1]
             (scripts / 'NFSMostWanted.FusionFix.asi').touch()
             mount.reset_mock()
             mw.configure_startup(scripts, base, (root,), 1, True, 1920, 540)
             assert mount.call_args.args[1][mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\n'
         assert fix.read_bytes() == b'Known Widescreen Fix'
+
+    private_scripts = root / 'private-scripts'
+    private_scripts.mkdir()
+    with patch.object(mw.nfsu2, 'mkdtemp', return_value=private_scripts), \
+         patch.object(mw.nfsu2.subprocess, 'run') as mount:
+        mw.nfsu2.mount_private_scripts(scripts, overlays, omit={ini.name, adapter.name})
+        assert (private_scripts / ini.name).read_bytes() == overlays[ini.name]
+        assert not (private_scripts / adapter.name).exists()
+        mount.assert_any_call(['mount', '--bind', str(fix), str(private_scripts / fix.name)], check=True)
+        assert mount.call_args.args[0] == ['mount', '--rbind', str(private_scripts), str(scripts)]
 
     def package(asset, files):
         buffer = io.BytesIO()

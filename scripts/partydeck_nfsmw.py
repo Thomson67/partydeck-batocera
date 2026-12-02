@@ -292,8 +292,22 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
     config = f'[MostWanted]\nHostLAN={int(host)}\n'
     if fix_mode:
         config += f'Width={width}\nHeight={height}\n'
-    nfsu2.mount_private_scripts(scripts, {STARTUP_PLUGIN: (base / 'plugins' / STARTUP_PLUGIN).read_bytes(),
-                                         STARTUP_CONFIG: config.encode('ascii')})
+    files = {STARTUP_PLUGIN: (base / 'plugins' / STARTUP_PLUGIN).read_bytes(),
+             STARTUP_CONFIG: config.encode('ascii')}
+    omit = set()
+    if fix_mode and private_lan and width * 3 < height * 4:
+        ini = child(scripts, 'NFSMostWanted.WidescreenFix.ini')
+        original = safe_path(ini, allowed)
+        text, codec = decode(original.read_bytes() if original.is_file() else b'')
+        # This Widescreen Fix accepts a raw offset above 32:9. In a narrow
+        # view Auto yields a negative offset, bringing both groups inward.
+        # Retain AutoFitFE so the menus still fit the player's window.
+        files[ini.name] = patch_ini(text, {'MAIN': {'HudAspectRatioConstraint': 20}},
+                                    keep_inline_comments=False).encode(codec)
+        # Both ASIs position the same groups. Use Widescreen Fix's positions
+        # in this view and keep the original scripts for other layouts.
+        omit.update((ini.name, child(scripts, 'NFSMWHUDAdapter.asi').name))
+    nfsu2.mount_private_scripts(scripts, files, omit=omit)
 
 
 def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=None,wine=None):
