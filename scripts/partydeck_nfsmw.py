@@ -22,6 +22,7 @@ TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
 STARTUP_PLUGIN = 'partydeck-nfsmw-launch.asi'
 STARTUP_CONFIG = 'partydeck-nfsmw-launch.ini'
 WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad1f570dd1'
+WINE_DISPLAY_APPS = ('explorer.exe', 'speed.exe')
 MODE = 'lan-together'
 ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
@@ -166,21 +167,25 @@ def disable_together(scripts, player):
             plugin.unlink()
 
 
-def patch_wine_resolution(data, resolution):
+def patch_wine_setting(data, key, name, setting):
     if not data.startswith(b'WINE REGISTRY Version 2\n'):
         return data
-    wow = b'' if b'#arch=win32\n' in data else rb'Wow6432Node\\'
-    key = rb'Software\\' + wow + rb'EA Games\\Need for Speed Most Wanted'
     header = b'[' + key + b']'
     section = re.search(rb'^' + re.escape(header) + rb'[^\n]*\n(.*?)(?=^\[|\Z)', data, re.I | re.M | re.S)
     body = section[1] if section else b''
-    line = f'"g_RacingResolution"=dword:{resolution:08x}'.encode('ascii')
-    body, count = re.subn(rb'^"g_RacingResolution"=[^\n]*', line, body, flags=re.I | re.M)
+    line = b'"' + name + b'"=' + setting
+    body, count = re.subn(rb'^"' + re.escape(name) + rb'"=[^\n]*', line, body, flags=re.I | re.M)
     if not count:
         body = line + b'\n' + body
     if section:
         return data[:section.start(1)] + body + data[section.end(1):]
     return data.rstrip(b'\n') + b'\n\n' + header + b'\n' + body + b'\n'
+
+
+def patch_wine_resolution(data, resolution):
+    wow = b'' if b'#arch=win32\n' in data else rb'Wow6432Node\\'
+    key = rb'Software\\' + wow + rb'EA Games\\Need for Speed Most Wanted'
+    return patch_wine_setting(data, key, b'g_RacingResolution', f'dword:{resolution:08x}'.encode('ascii'))
 
 
 def portable_resolution_files(directory, prefix, custom, allowed):
@@ -206,13 +211,21 @@ def portable_resolution_files(directory, prefix, custom, allowed):
     return targets
 
 
-def import_wine_resolution(wine, prefix, player, resolution):
+def import_wine_video_settings(wine, prefix, player, resolution, native_modes):
     # Import through the same Wine instance that runs the game. A direct edit
     # of system.reg is invisible to a server started by prefix initialization.
+    sections = ['Windows Registry Editor Version 5.00']
+    if resolution is not None:
+        sections.append('[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]\r\n'
+                        f'"g_RacingResolution"=dword:{resolution:08x}')
+    if native_modes:
+        # Proton 11's emulated list transposes its native portrait mode.
+        # Both Explorer and the game can initialize the shared display cache.
+        # Its EmulateModelist switch uses Y to select the actual RandR list.
+        sections.extend(f'[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\{app}\\X11 Driver]\r\n'
+                        '"EmulateModelist"="Y"' for app in WINE_DISPLAY_APPS)
     with NamedTemporaryFile(prefix='nfsmw-resolution-', suffix='.reg', dir=player) as request:
-        data = ('Windows Registry Editor Version 5.00\r\n\r\n'
-                '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]\r\n'
-                f'"g_RacingResolution"=dword:{resolution:08x}\r\n\r\n')
+        data = '\r\n\r\n'.join(sections) + '\r\n\r\n'
         request.write(data.encode('utf-16'))
         request.flush()
         # A Batocera prefix can have its Z: mapping disabled.
@@ -238,23 +251,34 @@ def prepare_resolution(directory, scripts, prefix, width, height, allowed, prepa
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
     # Match the saved video option and let the game run its graphics initialization.
     resolution = 0x80000000 | (width << 16) | height
-    if mode in ('1', 'true'):
+    portable_settings = mode in ('1', 'true')
+    if portable_settings:
         custom = re.split(r'[;#]', value(text, section, 'CustomUserFilesDirectoryInGameDir') or '', 1)[0].strip().strip('"')
         for path in portable_resolution_files(directory, prefix, custom, allowed):
             prepare(path, {'Need for Speed Most Wanted': dict(g_RacingResolution=resolution)}, create=True)
-    else:
-        if wine:
-            try:
-                import_wine_resolution(wine, prefix, player, resolution)
-            except (OSError, subprocess.SubprocessError) as error:
-                print(tr('Most Wanted {p0} · import de la résolution dans Wine impossible ({p1}).',
-                         p0=player.name.upper(), p1=error), flush=True)
-            else:
-                return
+    native_modes = width < height
+    if wine and (not portable_settings or native_modes):
+        try:
+            import_wine_video_settings(wine, prefix, player, None if portable_settings else resolution, native_modes)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(tr('Most Wanted {p0} · import de la résolution dans Wine impossible ({p1}).',
+                     p0=player.name.upper(), p1=error), flush=True)
+        else:
+            return
+    if not portable_settings:
         registry = safe_path(prefix / 'system.reg', (prefix,))
         if registry.is_file():
             before = registry.read_bytes()
             stage(registry, before, patch_wine_resolution(before, resolution))
+    if native_modes:
+        registry = safe_path(prefix / 'user.reg', (prefix,))
+        if registry.is_file():
+            before = registry.read_bytes()
+            after = before
+            for app in WINE_DISPLAY_APPS:
+                key = fr'Software\\Wine\\AppDefaults\\{app}\\X11 Driver'.encode('ascii')
+                after = patch_wine_setting(after, key, b'EmulateModelist', b'"Y"')
+            stage(registry, before, after)
 
 
 def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *, private_lan=True):
@@ -405,8 +429,10 @@ def install_hook(base,rom,player):
     if not binary:raise RuntimeError(tr('batocera-wine introuvable.'))
     binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
+    native_display = game == 'nfsmw' and config['width'] < config['height']
     atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True,
-                                               dll_override=';'.join(dll_overrides), wine_argument=game == 'nfsmw'),0o755)
+                                               dll_override=';'.join(dll_overrides), wine_argument=game == 'nfsmw',
+                                               native_display=native_display),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     atomic_write(result,'{"version":1,"code":1}\n')
     try:subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)

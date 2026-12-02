@@ -242,6 +242,7 @@ with tempfile.TemporaryDirectory() as temp:
                 result = mw.install_hook(base, rom, player)
             assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
             assert instrument.call_args.kwargs['wine_argument'] is True
+            assert instrument.call_args.kwargs['native_display'] is False
             payload = json.loads((player / 'nfsmw-launch.json').read_text())
             wide = scripts / 'NFSMostWanted.WidescreenFix.ini'
             classic = scripts / 'NFSMostWanted.WidescreenFix.asi'
@@ -368,7 +369,27 @@ with tempfile.TemporaryDirectory() as temp:
             mw.apply_config(game, prefix, payload, private_binds=(), base=base)
             assert all(p.read_bytes() == raw for p, raw in snapshots.items())
             resized = payload | {'width': 960, 'height': 1080}
+            if index >= 2:
+                # The game and Explorer must use the native RandR modes.
+                # Fusion Fix portable settings still own the resolution.
+                def import_portrait(command, **kwargs):
+                    request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
+                    assert kwargs['env']['WINEPREFIX'] == str(prefix)
+                    for app in ('explorer.exe', 'speed.exe'):
+                        assert f'[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\{app}\\X11 Driver]' in request
+                    assert request.count('"EmulateModelist"="Y"') == 2
+                    assert ('"g_RacingResolution"=dword:83c00438' in request) == (index == 2)
+                    assert 'dword:843803c0' not in request
+                with patch.object(mw.subprocess, 'run', side_effect=import_portrait) as imported:
+                    mw.apply_config(game, prefix, resized, private_binds=(), base=base, wine=str(wine))
+                    imported.assert_called_once()
+                user_registry = prefix / 'user.reg'
+                user_registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
+                                          b'[Software\\\\Other] 12\n"EmulateModelist"="N"\n')
             mw.apply_config(game, prefix, resized, private_binds=(), base=base)
+            if index >= 2:
+                assert user_registry.read_bytes().count(b'"EmulateModelist"="Y"') == 2
+                assert b'[Software\\\\Other] 12\n"EmulateModelist"="N"' in user_registry.read_bytes()
             if index < 2:
                 assert 'ResX=960\nResY=1080\n' in wide.read_text()
             elif index == 2:

@@ -144,7 +144,8 @@ def apply_config(directory, payload):
     print(tr('Anchor J{p0} : configuration appliquée (connexion={p1}).', p0=index + 1, p1=settings['enabled']), flush=True)
 
 
-def instrument_native(source, hook, prefix_argument=False, *, dll_override=None, wine_argument=False):
+def instrument_native(source, hook, prefix_argument=False, *, dll_override=None, wine_argument=False,
+                      native_display=False):
     # The native launcher selects/mounts the ROM and its saves before these cd
     # statements. Run the adapter synchronously there, before Wine/UMU starts.
     # Fail closed if a future Batocera changes this contract.
@@ -158,6 +159,10 @@ def instrument_native(source, hook, prefix_argument=False, *, dll_override=None,
     if wine_argument:
         arguments += ' "${WINE}"'
     setup = shlex.join(hook) + arguments + ' && '
+    if native_display:
+        # Gamescope already provides the player's display. A Wine virtual
+        # desktop would replace its RandR modes with an emulated list.
+        setup += 'VDESKTOP= && '
     if dll_override:
         # WINE_ENV is evaluated by the native launcher for the game command.
         # Append there so an ENV assignment from autorun.cmd is kept too.

@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory() as folder:
     native.write_text(anchor.instrument_native(source, hook))
     subprocess.run(["bash", str(native)], check=True)
     assert json.loads(target.read_text())["CVars"]["gRemote"]["Anchor"]["Name"] == "David"
+    desktop_source = source.replace('test -f shipofharkinian.json', 'test -z "$VDESKTOP"')
+    desktop_source = desktop_source.replace('WINE_DIR=.\n', 'WINE_DIR=.\nVDESKTOP="explorer /desktop=Wine,960x1080"\n')
+    native.write_text(anchor.instrument_native(desktop_source, hook, native_display=True))
+    subprocess.run(["bash", str(native)], check=True)
     try:
         anchor.instrument_native(source.replace("play_squashfs()", "new_launcher()"), hook)
         raise AssertionError("Unsupported native launch structure accepted")
