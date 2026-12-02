@@ -130,7 +130,7 @@ def configure_together(directory, scripts, player, payload, base):
                     assets['MWTogether.default.ini'])
     text, codec = decode(original)
     network = dict(Mode='host' if index == 0 else 'client', HostIP=host, ClientIP='',
-                   Port=TOGETHER_PORT, AutoConnect=0,
+                   Port=TOGETHER_PORT, AutoConnect=1,
                    MaxPlayers=count)
     changes = {'Network': network, 'UI': {'TogetherSetupDone': 1}}
     peer_stream = payload['settings'].get('together_peer_stream', 'keep')

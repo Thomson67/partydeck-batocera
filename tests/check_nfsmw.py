@@ -261,7 +261,7 @@ with tempfile.TemporaryDirectory() as temp:
             extra_plugin = scripts / 'NFSMWExtraOptions.asi'
             extra_plugin.touch()
             if index == 1:
-                ini.write_text('[Start]\nLastProfile=Existing career\n[Debug]\nPerf=1\n')
+                ini.write_text('[Network]\nAutoConnect=0\n[Start]\nLastProfile=Existing career\n[Debug]\nPerf=1\n')
                 (scripts / 'MWTogether.asi').write_bytes(b'USER ASI')
                 (game / 'DINPUT8.dll').write_bytes(b'USER LOADER')
             host = '192.168.247.11'
@@ -361,7 +361,8 @@ with tempfile.TemporaryDirectory() as temp:
             text = ini.read_text()
             assert f'Mode={"host" if index == 0 else "client"}\n' in text
             assert f'HostIP={host}\n' in text and 'Port=47555\n' in text
-            assert 'MaxPlayers=4\n' in text and 'AutoConnect=0\n' in text and 'TogetherSetupDone=1\n' in text
+            assert 'MaxPlayers=4\n' in text and 'AutoConnect=1\n' in text and 'TogetherSetupDone=1\n' in text
+            assert 'AutoConnect=0\n' not in text
             if index == 0:
                 assert 'StreamAroundPeer=0\n' in text and 'Perf=' not in text
                 performance = payload | {'settings': payload['settings'] | {
