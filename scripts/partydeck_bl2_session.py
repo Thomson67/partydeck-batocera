@@ -208,7 +208,6 @@ class Session:
         self.attempts=0
         self.joined=False
         self.client_mode=False
-        self.control_reported=False
         self.deadline=None
         self.expired=False
 
@@ -217,18 +216,18 @@ class Session:
         if not c.get('automatic') or pc is None or world is None:return
         if c['index']+1==c['host_player']:return
         goty = c.get('kind') == GOTY
-        # Notice a connection even during the retry delay. A short visit to
-        # NM_Client is enough to stop automatic retries after a disconnect.
+        # Check travel progress even during the retry delay.
         client_mode=int(world.NetMode)==NET_CLIENT
         if client_mode!=self.client_mode:
             self.log('Entered client mode.' if client_mode else 'Left client mode.')
             self.client_mode=client_mode
-        if (goty and client_mode and not self.control_reported and pc.Pawn is not None
-                and not getattr(world, 'bIsMenuLevel', False) and goty_can_move(pc)):
-            self.control_reported = True
-            self.log('Guest has a pawn on the map and movement is enabled.')
-        if self.joined or client_mode:
-            self.joined=True
+        if self.joined:return
+        if client_mode:
+            if not goty:
+                self.joined=True
+            elif pc.Pawn is not None and not getattr(world, 'bIsMenuLevel', False) and goty_can_move(pc):
+                self.joined=True
+                self.log('Guest has a pawn on the map and movement is enabled.')
             return
         now=self.now()
         if now<self.next_tick:return
@@ -242,8 +241,9 @@ class Session:
         except (ValueError,TypeError):return
         if host_address.is_unspecified or host_address.is_multicast:return
         if goty:
-            at_menu = pc.Pawn is None or getattr(world, 'bIsMenuLevel', False)
-            if str(host_address) != '127.0.0.1' or int(world.NetMode) != NET_STANDALONE or not at_menu:
+            menu_level = getattr(world, 'bIsMenuLevel', False)
+            at_menu = menu_level or (int(world.NetMode) == NET_STANDALONE and pc.Pawn is None)
+            if host_address.is_loopback or str(host_address) != c['host_address'] or not at_menu:
                 return
         elif host_address.is_loopback:
             return

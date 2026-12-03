@@ -10,7 +10,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Sélectionnez Réseau local sur les deux jeux, puis faites Continuer uniquement sur l’hôte. PartyDeck détecte son port UDP avant de connecter les clients à l’adresse LAN du PC. |
-| Borderlands GOTY Enhanced | Joueurs → Partie rapide en réseau privé | L’hôte choisit Public et lance sa campagne. Les invités choisissent Partie rapide dans le jeu, sur le réseau privé de PartyDeck. |
+| Borderlands GOTY Enhanced | Joueurs → Connexion automatique à J1 en LAN privé | J1 choisit son personnage et lance sa campagne hors ligne. Les invités attendent au menu principal. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
@@ -54,11 +54,11 @@ session empêche de reprendre un ancien signal de disponibilité.
 ## Borderlands GOTY Enhanced
 
 Le profil reconnaît l’édition Enhanced et son exécutable
-`Binaries/Win64/BorderlandsGOTY.exe`. Le mode **Partie rapide en réseau privé** utilise la recherche de partie
-du jeu avec [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27)
-dans un réseau sans accès à Internet. L’hôte choisit **Public** et charge sa
-campagne. Les invités choisissent **Partie rapide** une fois l’hôte en jeu.
-Cette variante reprend la méthode de [Nucleus Co-op pour l’édition Enhanced](https://www.reddit.com/r/localmultiplayergames/comments/bk2647/borderlands_goty_enhanced_splitscreen_for_pc/).
+`Binaries/Win64/BorderlandsGOTY.exe`. Activez **Connexion automatique à J1 en LAN privé**.
+J1 choisit son personnage et lance sa campagne hors ligne. Les invités restent au menu principal.
+Le SDK prépare la carte de J1 en mode écoute. Quand son port UDP est ouvert et son personnage
+contrôlable, PartyDeck envoie la commande `open` aux invités avec l’adresse privée de J1.
+[Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27) reste en mode hors ligne.
 
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
 **Image** contient la langue commune aux joueurs. **Conserver** réutilise la
@@ -126,10 +126,11 @@ Clients wait for the host to own the configured UDP port and attempt direct
 travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
 
-Borderlands GOTY Enhanced can use Goldberg for Quick Match inside a private
-network. The host chooses Public and loads their campaign. Guests use the
-game's Quick Match menu once the host is in game. Player names and the shared
-game language can be configured in PartyDeck.
+For Borderlands GOTY Enhanced, enable **Auto-join player 1 on a private LAN**.
+Player 1 selects a character and starts the campaign offline. Guests wait at the main menu.
+Once the host has control and the game is listening on UDP, PartyDeck sends the guests
+an `open` command with player 1's private address. Player names and the game language
+can be configured in PartyDeck.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
 save slot (1–4). Clients wait for the host port to open. L4D2 uses native Source

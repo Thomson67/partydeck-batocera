@@ -1112,9 +1112,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
         elif adapter == GOTY and profile[GOTY]['private_matchmaking']:
-            from partydeck_goty_lobby import PEERS
+            from partydeck_goty_lobby import HOST, PEERS
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
-            sandbox.extend(['--setenv', PEERS, peers])
+            sandbox.extend(['--setenv', HOST, network.address(0), '--setenv', PEERS, peers])
     outer_display = os.environ.get("DISPLAY", "")
     wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                     sys.executable, helper, "_sandbox", outer_display,
@@ -1470,7 +1470,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
-        mode = tr('Partie rapide en réseau privé') if goty_matchmaking else tr('Mode standard')
+        mode = tr('Connexion automatique à J1 en LAN privé') if goty_matchmaking else tr('Mode standard')
         print(tr('Borderlands GOTY Enhanced : mode réseau {p0}.', p0=mode), flush=True)
     mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
@@ -1523,11 +1523,12 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     d2r = d2r_profile and len(players) > 1
     willow_lan=None
     l4d2_launch=None
+    from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
     if goty_matchmaking:
         from partydeck_goty_lobby import prepare_library
         prepare_library(base)
+        prepare_sdk(base,profile)
     elif party and len(players)>1 and adapter != GOTY:
-        from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
         kind=ADAPTERS.get((profile or {}).get('adapter'))
         if kind:
             automatic=session_options(profile[kind],kind)
@@ -1627,6 +1628,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             from partydeck_private_lan import PrivateLAN
             network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
+            if goty_matchmaking:
+                port = session_options(profile[GOTY], GOTY)['port']
+                willow_host = WillowHost(base/'runtime'/game_id/'j1', port, session_token, network.address(0),
+                                         GOTY, udp_table=Path(f'/proc/{network.holders[0].pid}/net/udp'))
             native_u2 = adapter == NFSU2
             if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting

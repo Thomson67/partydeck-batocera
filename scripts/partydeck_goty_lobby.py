@@ -1,4 +1,4 @@
-"""Use the game's matchmaking with Goldberg inside the private GOTY LAN."""
+"""Configure per-player Steam identities inside the private GOTY LAN."""
 import hashlib
 import io
 from ipaddress import IPv4Address
@@ -23,6 +23,7 @@ EXTRACTOR_SHA256 = '4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b
 DLL = 'steam_api64.dll'
 DLL_SHA256 = '70d9826a402d3a78b0c07e9f7ea7c6832468a1113013f31ea570fccaa5445ea9'
 PEERS = 'PARTYDECK_GOTY_MATCH_PEERS'
+HOST = 'PARTYDECK_GOTY_HOST'
 INTERFACE_VERSION = re.compile(
     rb'(?<![0-9A-Za-z_])(?:Steam[A-Z][A-Za-z]+|STEAM[A-Z]+_INTERFACE_(?:VERSION_?|V))[0-9]{3}(?![0-9A-Za-z_])')
 
@@ -46,7 +47,7 @@ def prepare_library(base):
         with target.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() == DLL_SHA256:
                 return
-    print(tr('Borderlands GOTY Enhanced : préparation de Goldberg pour la partie rapide locale.'), flush=True)
+    print(tr('Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.'), flush=True)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='.download-') as folder:
         work = Path(folder)
         archive = work / 'goldberg.7z'
@@ -123,7 +124,10 @@ def prepare_view(binary, player, plan):
 
     own = IPv4Address(os.environ.get('PARTYDECK_PRIVATE_LAN_IP', ''))
     peers = {IPv4Address(value) for value in os.environ.get(PEERS, '').split(',') if value}
+    host = IPv4Address(plan['host_address'])
+    hosting = plan['index'] + 1 == plan['host_player']
     if (len(peers) != plan['count'] - 1 or own in peers
+            or (hosting and host != own) or (not hosting and host not in peers)
             or any(not address.is_private or address.is_loopback for address in peers | {own})):
         raise ValueError(tr('Borderlands GOTY Enhanced : adresses du LAN privé invalides.'))
     verify_offline()
@@ -162,7 +166,7 @@ def prepare_view(binary, player, plan):
         interface_path.unlink(missing_ok=True)
     subprocess.run(['mount', '--bind', str(private), str(settings)], check=True)
     subprocess.run(['mount', '--bind', str(library(Path(plan['base']))), str(target)], check=True)
-    print(tr('Borderlands GOTY Enhanced J{p0} : recherche de partie Goldberg sur le réseau privé.',
+    print(tr('Borderlands GOTY Enhanced J{p0} : identité Goldberg prête pour le LAN privé.',
              p0=number), flush=True)
     print(tr('Borderlands GOTY Enhanced J{p0} : langue {p1}, interfaces Steam détectées {p2}.',
              p0=number, p1=language, p2=len(interfaces.splitlines())), flush=True)

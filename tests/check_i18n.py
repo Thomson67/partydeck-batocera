@@ -426,7 +426,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(2,'borderlands2')[0][1]=='Player 1 · Name'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Automatically join the host (private SDK)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
-        'Quick Match on a private network',*[f'Player {i} · Name' for i in range(1,5)]]
+        'Auto-join player 1 on a private LAN',*[f'Player {i} · Name' for i in range(1,5)]]
     assert fields(1,'borderlands-goty')[0][1]=='Game language'
     assert label_value('borderlands-goty.language','french')=='French'
     assert label_value('borderlands-goty.names.0','')=='Default'
@@ -453,7 +453,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(2,'borderlands2')[0][1]=='J1 · Nom'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Connexion automatique à l’hôte (SDK privé)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
-        'Partie rapide en réseau privé',*[f'J{i} · Nom' for i in range(1,5)]]
+        'Connexion automatique à J1 en LAN privé',*[f'J{i} · Nom' for i in range(1,5)]]
     assert fields(1,'borderlands-goty')[0][1]=='Langue du jeu'
     assert label_value('borderlands-goty.language','french')=='Français'
     rom=root/'Enregistrer.wsquashfs';rom.touch()

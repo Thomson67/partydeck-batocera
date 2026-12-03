@@ -329,7 +329,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if tab == 2:
             names = [(f'{adapter}.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
             if adapter == GOTY:
-                return [(f'{GOTY}.private_matchmaking', tr('Partie rapide en réseau privé'), [False, True]), *names]
+                return [(f'{GOTY}.private_matchmaking', tr('Connexion automatique à J1 en LAN privé'), [False, True]), *names]
             return [*names, (f'{adapter}.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
                     (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     (f'{adapter}.port',tr('Port de la partie'),None)]
@@ -2224,7 +2224,7 @@ class App:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
                     if self.model.data[GOTY]['private_matchmaking']:
-                        subtitle = tr('Réseau privé · l’hôte choisit Public · les invités choisissent Partie rapide')
+                        subtitle = tr('J1 lance sa campagne hors ligne. Les invités attendent au menu principal.')
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':

@@ -102,7 +102,7 @@ def game_arguments(plan):
             result+=['+connect',f'{plan["connect_address"]}:{port}']
         return result
     if plan['kind'] == GOTY and host:
-        return [f'-port={port}', '-multihome=127.0.0.1']
+        return [f'-port={port}', f'-multihome={plan["host_address"]}']
     return [f'-port={port}'] if host and port!='7777' else []
 
 
@@ -156,10 +156,10 @@ def bl2_lan_address():
     raise ValueError(tr('Borderlands 2 : adresse IPv4 LAN introuvable. Utilisez le LAN manuel.'))
 
 
-def bl2_owns_port(player, address, port, proc=Path('/proc')):
-    """Find the host player's actual game socket in the shared network."""
+def bl2_owns_port(player, address, port, proc=Path('/proc'), udp_table=None):
+    """Match the port in the host's network namespace to a player-owned socket."""
     try:
-        rows=(proc/'net/udp').read_text().splitlines()[1:]
+        rows=(udp_table or proc/'net/udp').read_text().splitlines()[1:]
     except OSError:
         return False
     local={f'00000000:{port:04X}',f'{socket.inet_aton(address)[::-1].hex().upper()}:{port:04X}'}
@@ -184,12 +184,13 @@ def bl2_owns_port(player, address, port, proc=Path('/proc')):
 
 
 class WillowHost:
-    def __init__(self, player, port, token, address, kind=BL2):
+    def __init__(self, player, port, token, address, kind=BL2, *, udp_table=None):
         self.player=player
         self.address=address
         self.port=port
         self.token=token
         self.kind=kind
+        self.udp_table=udp_table
         self.path=player/'autoconnect-host.json'
         self.gameplay=player/f'autoconnect-listen-{token}'
         self.next_check=0
@@ -200,7 +201,8 @@ class WillowHost:
         now=time.monotonic()
         if now<self.next_check:return
         self.next_check=now+1
-        ready=(self.kind != GOTY or self.gameplay.is_file()) and bl2_owns_port(self.player,self.address,self.port)
+        ready=(self.kind != GOTY or self.gameplay.is_file()) and bl2_owns_port(
+            self.player,self.address,self.port,udp_table=self.udp_table)
         if ready==self.ready:return
         if ready:
             data=dict(token=self.token,ready=True,address=self.address,port=self.port)
@@ -322,6 +324,8 @@ def prepare_game(directory, prefix, plan):
         use_sdk=plan['automatic'] and (kind == GOTY or not host or auto_lan)
         if configure_sdk(directory,player,dict(plan,automatic=use_sdk,auto_lan=auto_lan),allowed):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
+        elif kind == GOTY and plan.get('private_matchmaking'):
+            raise RuntimeError(tr('Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.'))
         if not host or kind == BL2 and plan['port']==7777:
             return
     if not plan['automatic']:
@@ -391,8 +395,7 @@ def configure_sdk(directory,player,plan,allowed):
     if kind == GOTY and plan.get('private_matchmaking'):
         from partydeck_goty_lobby import prepare_view
         prepare_view(binary, player, plan)
-        return False
-    if kind == GOTY and plan.get('language', 'keep') != 'keep':
+    elif kind == GOTY and plan.get('language', 'keep') != 'keep':
         from partydeck_goty_lobby import bind_original_language
         bind_original_language(binary, player, plan['language'])
     if not plan['automatic']:
@@ -470,8 +473,10 @@ def install_hook(base, rom, player):
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
     if kind == GOTY:
-        plan.update(automatic=False, private_matchmaking=private_matchmaking, language=language)
+        plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)
         if private_matchmaking:
+            from partydeck_goty_lobby import HOST
+            plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))
             plan['names'] = settings['names']
     if kind=='l4d2':
         from partydeck_l4d2 import launch_options
@@ -493,7 +498,7 @@ def install_hook(base, rom, player):
         i=positions[0];parts[i]=pattern.sub(lambda m:m[0]+'\n'+m[1]+'WINE_CMD=$('+helper+' "${WINE_CMD}") || return 1',parts[i])
     hook=[sys.executable,str(base/'partydeck_autoconnect.py'),'_prepare',str(payload)]
     source=''.join(parts)
-    if kind in SDK_BINARIES:
+    if kind in SDK_BINARIES and not private_matchmaking:
         # The loader override is enabled only after the private install succeeds,
         # in the same shell as Wine. A conflicting DLL keeps its prior behavior.
         loader = SDK_BINARIES[kind][1]
@@ -507,11 +512,10 @@ def install_hook(base, rom, player):
         source=lines[0]+function+''.join(lines[1:])
         hook=['partydeck_session_prepare']
     replacement=player/'batocera-wine-autoconnect'
-    # A previous launch can leave the SDK's dinput8.dll in the player overlay.
-    dll_override = 'dinput8=b' if private_matchmaking else None
     wine_debug = '-all,+seh,+loaddll,+file' if trace_goty else None
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
-                                               dll_override=dll_override,wine_debug=wine_debug),0o755)
+                                               dll_override='dinput8=n,b' if private_matchmaking else None,
+                                               wine_debug=wine_debug),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
     if kind in SDK_BINARIES and plan['automatic']:

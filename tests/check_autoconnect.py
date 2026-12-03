@@ -214,6 +214,12 @@ with tempfile.TemporaryDirectory() as folder:
     assert not auto.bl2_owns_port(player,'192.168.1.141',7777,proc)
     environ.write_bytes(b'PARTYDECK_PRIVATE_PLAYER='+os.fsencode(player)+b'\0')
     assert auto.bl2_owns_port(player,'192.168.1.141',7777,proc)
+    private_udp = sample/'net/udp'
+    private_udp.parent.mkdir()
+    private_udp.write_text('header\n  0: 0BF7A8C0:1E61 00000000:0000 07 0 0 0 0 0 96\n')
+    assert not auto.bl2_owns_port(player,'192.168.247.11',7777,proc,private_udp)
+    (sample/'fd/5').symlink_to('socket:[96]')
+    assert auto.bl2_owns_port(player,'192.168.247.11',7777,proc,private_udp)
     host=auto.WillowHost(player,7777,blplan['token'],'192.168.1.141')
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()
@@ -373,9 +379,9 @@ with tempfile.TemporaryDirectory() as folder:
     (plugins/'pyunrealsdk.dll').write_bytes(b'PYSDK')
     (root/'partydeck_bl2_session.py').write_bytes(b'# companion')
     plan = dict(kind=GOTY, base=str(root), player=str(player), token='a'*32,
-                count=4, index=2, host_player=3, port=7781, automatic=True)
+                count=4, index=2, host_player=3, port=7781, automatic=True, host_address='192.168.247.13')
     command = r'"binaries\WIN64\BorderlandsGOTY.exe" -nosplash'
-    expected = command+' -port=7781 -multihome=127.0.0.1'
+    expected = command+' -port=7781 -multihome=192.168.247.13'
     assert auto.command_arguments(command,plan)==(expected,True)
     assert auto.command_arguments(command,dict(plan,index=1))==(command,True)
     assert auto.command_arguments('Borderlands.exe',plan)==('Borderlands.exe',False)
@@ -404,8 +410,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert batch.read_bytes()==original
         assert not (player/'autoconnect-sdk-ready').exists()
 
-        # Exercise the actual native launch group with a loader left by the
-        # previous GOTY test. Keep that file and select Wine's builtin DLL.
+        # Exercise the PartyDeck profile with the SDK installed in a reused overlay.
         native = root/'batocera-wine'
         source = '#!/bin/bash\ngetWine_var() { echo BorderlandsGOTY.exe; }\n'
         for name in ('play_wine','play_pc','play_squashfs'):
@@ -420,7 +425,8 @@ with tempfile.TemporaryDirectory() as folder:
         profile = defaults(rom)
         profile[GOTY].update(private_matchmaking=True, names=['', '', 'Élodie', ''], language='french')
         env = dict(os.environ, PARTYDECK_SESSION_TOKEN='a'*32, PARTYDECK_SESSION_PLAYERS='4',
-                   PARTYDECK_PRIVATE_PLAYER=str(player), WINEDLLOVERRIDES='dxgi=n;dinput8=n,b')
+                   PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_GOTY_HOST='192.168.247.11',
+                   WINEDLLOVERRIDES='dxgi=n')
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
@@ -428,10 +434,16 @@ with tempfile.TemporaryDirectory() as folder:
             assert auto.install_hook(Path(auto.__file__).parent,rom,player) == 'private'
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
-        assert quick_match['private_matchmaking'] and not quick_match['automatic']
+        assert quick_match['private_matchmaking'] and quick_match['automatic']
+        assert quick_match['host_address'] == '192.168.247.11' and quick_match['host_player'] == 1
+        with patch('partydeck_goty_lobby.prepare_view') as prepare_steam:
+            auto.prepare_game(binary, prefix, dict(quick_match, base=str(root)))
+        prepare_steam.assert_called_once()
+        assert (player/'autoconnect-sdk-ready').is_file()
+        assert json.loads(cfg.read_text())['host_address'] == '192.168.247.11'
         assert quick_match['names'][2]=='Élodie' and quick_match['language']=='french'
         launcher = player/'batocera-wine-autoconnect'
-        assert 'dinput8=b' in launcher.read_text()
+        assert 'dinput8=n,b' in launcher.read_text()
         assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
         profile[GOTY]['private_matchmaking'] = False
@@ -442,6 +454,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert auto.install_hook(Path(auto.__file__).parent,rom,player) == 'standard'
         assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
         assert 'dinput8=b' not in launcher.read_text()
+        assert not json.loads((player/'autoconnect-launch.json').read_text())['automatic']
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))
@@ -452,7 +465,7 @@ with tempfile.TemporaryDirectory() as folder:
 
     clock = [0]
     events = []
-    host = auto.WillowHost(player,7781,plan['token'],'127.0.0.1',GOTY)
+    host = auto.WillowHost(player,7781,plan['token'],plan['host_address'],GOTY)
     gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
     world = Mock(NetMode=0, bIsMenuLevel=False, NextURL='',
                  GetMapName=Mock(return_value='Arid_SkagGully_P'))
@@ -537,17 +550,24 @@ with tempfile.TemporaryDirectory() as folder:
         guest.ConsoleCommand.assert_not_called()
         guest.Pawn = None
         clock[0] += 1
-        client.tick(guest,SimpleNamespace(NetMode=0))
-        guest.ConsoleCommand.assert_called_once_with('open 127.0.0.1:7781',False)
+        client.tick(guest,SimpleNamespace(NetMode=2, bIsMenuLevel=True))
+        guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
         guest.ClientTravel.assert_not_called()
         client.tick(guest,SimpleNamespace(NetMode=3))
         assert guest_events[-1] == 'Entered client mode.'
+        assert not client.joined
+        clock[0] += 21
+        client.tick(guest,SimpleNamespace(NetMode=3))
+        assert guest.ConsoleCommand.call_count == 1
+        client.tick(guest,SimpleNamespace(NetMode=0,bIsMenuLevel=True))
+        assert guest.ConsoleCommand.call_count == 2
         guest.Pawn = object()
         client.tick(guest,SimpleNamespace(NetMode=3))
         assert guest_events[-1] == 'Guest has a pawn on the map and movement is enabled.'
+        assert client.joined
         clock[0] += 21
         client.tick(guest,SimpleNamespace(NetMode=0))
-        assert guest.ConsoleCommand.call_count==1
+        assert guest.ConsoleCommand.call_count==2
     pc.Pawn = None
     gameplay.tick(pc,world)
     host.next_check = 0
