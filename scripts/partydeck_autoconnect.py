@@ -14,7 +14,7 @@ import sys
 import time
 
 from partydeck_i18n import tr
-from partydeck_borderlands2 import BL2, GOTY, TITLES, child, decode, safe_path, write_bytes, PRIVATE_BINDS
+from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, child, decode, safe_path, write_bytes, PRIVATE_BINDS
 
 ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', BL2: BL2, GOTY: GOTY}
 EXECUTABLES = {'sm64coopdx': ('sm64coopdx.exe',), 'l4d2': ('left4dead2.exe',),
@@ -440,6 +440,8 @@ def configure_sdk(directory,player,plan,allowed):
     mod=safe_path(child(root,'sdk_mods')/'partydeck_session'/'__init__.py',allowed)
     write_bytes(mod,(Path(plan['base'])/'partydeck_bl2_session.py').read_bytes())
     data=dict(plan)
+    if kind == GOTY:
+        data['framerate_mode'] = GOTY_FRAMERATE_MODE
     data['host_marker']='Z:'+str(marker(plan)).replace('/','\\')
     write_bytes(cfg,json.dumps(data).encode())
     if kind == GOTY:

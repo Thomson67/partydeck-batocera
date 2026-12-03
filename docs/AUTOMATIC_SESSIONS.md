@@ -68,6 +68,8 @@ est en attente, l’invité peut continuer à jouer dans sa campagne locale.
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
 **Image** contient la langue commune aux joueurs. **Conserver** réutilise la
 langue de la configuration Steam du jeu lorsqu’elle est disponible.
+Pour réduire les ralentissements en coopération, PartyDeck désactive le chat vocal du jeu
+et applique la même limite de 60 images par seconde à chaque joueur.
 
 ## Lanceurs et attentes
 
@@ -139,6 +141,8 @@ Once the host is ready and listening on UDP, each guest joins with `open` when t
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
 can be configured in PartyDeck.
+To reduce co-op lag, PartyDeck disables in-game voice chat and sets the same 60 FPS cap
+for every player.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
 save slot (1–4). Clients wait for the host port to open. L4D2 uses native Source

@@ -15,6 +15,9 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
+GOTY_COOP_SETTINGS = {'SystemSettings': {'FramerateMode': GOTY_FRAMERATE_MODE},
+                      'VoIP': {'bHasVoiceEnabled': 'False'}}
 GOTY_LANGUAGES = {'keep': 'Conserver', 'french': 'Français', 'english': 'Anglais',
                   'german': 'Allemand', 'italian': 'Italien', 'spanish': 'Espagnol', 'japanese': 'Japonais'}
 TITLES = {BL2: 'Borderlands 2', GOTY: 'Borderlands GOTY Enhanced'}
@@ -227,6 +230,28 @@ def is_partial_goty_engine(text, width, height):
     return patch_ini(text.replace('\r\n', '\n'), display) == patch_ini('', display)
 
 
+def bind_goty_coop_defaults(directory, player, allowed):
+    """Let the game generate a complete first-run INI with the co-op settings."""
+    root = directory
+    if root.name.casefold() == 'win64' and root.parent.name.casefold() == 'binaries':
+        root = root.parent.parent
+    target = safe_path(child(child(child(root, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), allowed)
+    if not target.is_file():
+        return
+    info = target.stat()
+    before = target.read_bytes()
+    text, encoding = decode(before)
+    patched = patch_ini(text, GOTY_COOP_SETTINGS).encode(encoding)
+    if patched == before:
+        return
+    private = player/'goty-coop-DefaultEngine.ini'
+    safe_path(private, (player,))
+    write_bytes(private, patched)
+    # UE3 checks the default INI's timestamp to decide whether to regenerate user settings.
+    os.utime(private, ns=(info.st_atime_ns, info.st_mtime_ns))
+    subprocess.run(['mount', '--bind', str(private), str(target)], check=True)
+
+
 def game_config_edits(directory, options, index, allowed, player):
     """Set only the persona; retire old language overrides once using our backup."""
     if not options['names'][index] and not (player/'borderlands2-before').is_dir():
@@ -295,6 +320,11 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
     if not changes:
         return
     allowed = tuple(p.resolve() for p in (prefix, player, *private_binds))
+    if kind == GOTY:
+        for section, values in GOTY_COOP_SETTINGS.items():
+            changes.setdefault(section, {}).update(values)
+        if directory is not None:
+            bind_goty_coop_defaults(directory, player, allowed)
     prefixes = [prefix]
     for name in ('materialized-prefixes', 'compatdata', 'merged-prefixes'):
         root = player/'umu-private'/name

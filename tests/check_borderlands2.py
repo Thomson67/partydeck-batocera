@@ -57,6 +57,9 @@ with tempfile.TemporaryDirectory() as folder:
     for path in (bl2_ini,goty_ini):
         path.parent.mkdir(parents=True)
         path.write_bytes(ORIGINAL.encode())
+    old_goty = ORIGINAL.replace('[SystemSettings]\r\n', '[SystemSettings]\r\nFramerateMode=8\r\n')
+    old_goty += '[VoIP]\r\nbHasVoiceEnabled=True ; voice\r\n'
+    goty_ini.write_bytes(old_goty.encode())
     profile[bl2.GOTY].update(host_player=2,port=7781,vsync='off')
     save_profile(root,rom,profile)
     settings = read_profile(root,rom)[bl2.GOTY]
@@ -65,8 +68,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert 'ResY=540' in goty_ini.read_text()
     assert 'UseVsync=False' in goty_ini.read_text()
     assert 'PhysXLevel=0' in goty_ini.read_text()
+    assert 'FramerateMode=3\r\n' in goty_ini.read_bytes().decode()
+    assert '[VoIP]\r\nbHasVoiceEnabled=False ; voice\r\n' in goty_ini.read_bytes().decode()
     assert bl2_ini.read_bytes()==ORIGINAL.encode()
-    assert next((player/f'{bl2.GOTY}-before').glob('*.ini')).read_bytes()==ORIGINAL.encode()
+    assert next((player/f'{bl2.GOTY}-before').glob('*.ini')).read_bytes()==old_goty.encode()
 
     # A new GOTY prefix must let the game generate its package search paths.
     player = root/'j3'
@@ -79,6 +84,27 @@ with tempfile.TemporaryDirectory() as folder:
     user.mkdir(parents=True)
     bl2.apply_config(prefix,payload,private_binds=())
     assert not goty_ini.exists()
+
+    # Give the game's generator a private template for the first launch.
+    game = prefix/'drive_c/Borderlands GOTY Enhanced'
+    binary = game/'binaries/WIN64'
+    binary.mkdir(parents=True)
+    template = game/'willowgame/Config/DEFAULTENGINE.ini'
+    template.parent.mkdir(parents=True)
+    stock = b'[Configuration]\r\nBasedOn=..\\..\\Engine\\Config\\BaseEngine.ini\r\n'
+    template.write_bytes(stock)
+    template_mtime = template.stat().st_mtime_ns
+    with patch.object(bl2.subprocess, 'run') as mount:
+        for cwd in (binary, game):
+            mount.reset_mock()
+            bl2.apply_config(prefix, payload, private_binds=(), directory=cwd)
+            private = player/'goty-coop-DefaultEngine.ini'
+            mount.assert_called_once_with(['mount', '--bind', str(private), str(template)], check=True)
+            assert private.read_bytes().startswith(stock)
+            assert b'[SystemSettings]\r\nFramerateMode=3\r\n' in private.read_bytes()
+            assert b'[VoIP]\r\nbHasVoiceEnabled=False\r\n' in private.read_bytes()
+            assert private.stat().st_mtime_ns == template_mtime
+            assert template.read_bytes() == stock and not goty_ini.exists()
 
     # Recover stubs written by the previous version, including materialized UMU
     # prefixes and stubs using a different resolution and VSync setting.
@@ -110,6 +136,7 @@ with tempfile.TemporaryDirectory() as folder:
         config = path.read_bytes()
         assert b'Paths=../../Engine/Content\r\nPaths=../../WillowGame/CookedPC\r\n' in config
         assert b'ResX=960\r\n' in config and b'UseVsync=False\r\n' in config
+        assert b'FramerateMode=3\r\n' in config and b'bHasVoiceEnabled=False\r\n' in config
     assert (saves/'Save0001.sav').read_bytes() == b'PROGRESSION'
 
 with tempfile.TemporaryDirectory() as folder:

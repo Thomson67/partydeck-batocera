@@ -265,13 +265,22 @@ with tempfile.TemporaryDirectory() as folder:
         GFxUIManager=SimpleNamespace(GetPlayingMovie=lambda:lobby), Pawn=None,
         WorldInfo=SimpleNamespace(bIsMenuLevel=True, NetMode=0))
     sdk_goty = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:guest_pc)
-    test_session = Session(dict(cfg, kind=GOTY), now=lambda:clock[0])
+    test_session = Session(dict(cfg, kind=GOTY, framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
     config_path.write_text(json.dumps(test_session.config))
     with patch.object(bl2_session,'__file__',str(module_path)),patch.object(bl2_session,'Session',return_value=test_session),patch.dict(sys.modules,{
             'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
             'unrealsdk.unreal':SimpleNamespace(WeakPointer=lambda obj: lambda: obj),
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post'))}):
         bl2_session.load()
+        restore_cap = registered_goty['WillowGame.WillowPlayerController:SetSettingsFromProfile']
+        for is_local in (True, False):
+            controller = Mock()
+            controller.IsLocalPlayerController.return_value = is_local
+            restore_cap(controller, None, None, None)
+            if is_local:
+                controller.SetFramerateMode.assert_called_once_with(3)
+            else:
+                controller.SetFramerateMode.assert_not_called()
         observe = registered_goty['WillowGame.WillowPlayerController:LoadPlayerProfile']
         loaded = SimpleNamespace(SaveGameId=1, PlayerClassDefinition=SimpleNamespace(Name='Mordecai'))
         observe(guest_pc, SimpleNamespace(NewProfile=loaded), None, None)
@@ -457,6 +466,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert not (game/'Binaries/Win32').exists()
         cfg = game/'sdk_mods/partydeck_session.json'
         assert json.loads(cfg.read_text())['automatic']
+        assert json.loads(cfg.read_text())['framerate_mode'] == 3
         auto.prepare_game(game,prefix,dict(plan,automatic=False))
         assert not json.loads(cfg.read_text())['automatic']
         assert batch.read_bytes()==original

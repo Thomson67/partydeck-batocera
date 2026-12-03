@@ -619,6 +619,15 @@ def load():
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
 
+        if 'framerate_mode' in config:
+            # Loading a character can restore a different cap from its video profile.
+            @hook('WillowGame.WillowPlayerController:SetSettingsFromProfile', Type.POST)
+            def sync_framerate(obj, args, ret, func):
+                if obj.IsLocalPlayerController():
+                    obj.SetFramerateMode(config['framerate_mode'])
+
+            argument_hooks.append(sync_framerate)
+
         def watch_character_step(step):
             @hook('WillowGame.WillowPlayerController:' + step, Type.POST)
             def record_character_step(obj, args, ret, func):
