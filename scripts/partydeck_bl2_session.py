@@ -251,6 +251,8 @@ class Session:
         self.log(f'Automatic join attempt {self.attempts}: ClientTravel {address}.')
         # Invoke the local player's network travel directly from the menu.
         pc.ClientTravel(address,TRAVEL_ABSOLUTE,False)
+        if c.get('kind') == GOTY:
+            self.log('ClientTravel returned; waiting to enter client mode.')
 
 
 class GotyHost:
@@ -262,7 +264,9 @@ class GotyHost:
         self.log = log
         self.now = now
         self.next_tick = 0
-        self.requested = False
+        self.travel_map = None
+        self.travel_world_time = None
+        self.travel_completed = False
         self.listening = False
         self.playable_map = None
         self.playable_since = 0
@@ -279,7 +283,25 @@ class GotyHost:
         controllable = (playing and not getattr(pc, 'bCinematicMode', False)
                         and not getattr(pc, 'bIgnoreMoveInput', False))
         mode = int(world.NetMode)
-        listening = playing and mode == NET_LISTEN_SERVER and (self.listening or controllable)
+        pending_travel = bool(getattr(world, 'NextURL', ''))
+        world_time = getattr(world, 'TimeSeconds', None)
+        if (not self.travel_completed and playing and mode == NET_LISTEN_SERVER and not pending_travel
+                and self.travel_world_time is not None and world_time is not None
+                and world_time < self.travel_world_time
+                and str(world.GetMapName(False)) == self.travel_map):
+            self.travel_completed = True
+        local_url = getattr(world, 'GetLocalURL', None)
+        url_options = str(local_url()).casefold().split('?')[1:] if playing and local_url else ()
+        lan_setting = None
+        for option in url_options:
+            name, _, value = option.partition('=')
+            if name == 'bislanmatch':
+                lan_setting = value
+        lan_map = self.travel_completed if lan_setting is None else lan_setting in ('', '1', 'true')
+        # A native listen world can be an online session. Only signal guests
+        # after seeing the LAN option or the map reload we requested.
+        listening = (playing and mode == NET_LISTEN_SERVER and lan_map
+                     and not pending_travel and (self.listening or controllable))
         if listening != self.listening:
             if listening:
                 self.marker.touch()
@@ -287,7 +309,8 @@ class GotyHost:
             else:
                 self.marker.unlink(missing_ok=True)
             self.listening = listening
-        if not controllable or mode != NET_STANDALONE or self.requested:
+        if (not controllable or mode not in (NET_STANDALONE, NET_LISTEN_SERVER)
+                or pending_travel or listening or self.travel_map is not None):
             self.playable_map = None
             return
         map_name = str(world.GetMapName(False))
@@ -300,7 +323,8 @@ class GotyHost:
             return
         if now - self.playable_since < self.PLAYABLE_DELAY:
             return
-        self.requested = True
+        self.travel_map = map_name
+        self.travel_world_time = world_time
         url = f'{map_name}?listen?bIsLanMatch=1'
         self.log(f'Opening the selected campaign in LAN: {url}.')
         # Relative travel retains the native campaign URL options.

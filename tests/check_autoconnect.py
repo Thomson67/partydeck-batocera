@@ -443,7 +443,9 @@ with tempfile.TemporaryDirectory() as folder:
     events = []
     host = auto.WillowHost(player,7781,plan['token'],'127.0.0.1',GOTY)
     gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
-    world = Mock(NetMode=0, bIsMenuLevel=False, GetMapName=Mock(return_value='Arid_SkagGully_P'))
+    world = Mock(NetMode=2, bIsMenuLevel=False, NextURL='', TimeSeconds=30.0,
+                 GetLocalURL=Mock(return_value='Arid_SkagGully_P?listen?bIsLanMatch=0'),
+                 GetMapName=Mock(return_value='Arid_SkagGully_P'))
     pc = SimpleNamespace(Pawn=None, bCinematicMode=False, bIgnoreMoveInput=0)
     gameplay.tick(pc,world)
     world.ServerTravel.assert_not_called()
@@ -472,11 +474,19 @@ with tempfile.TemporaryDirectory() as folder:
     clock[0] += 1
     gameplay.tick(pc,world)
     world.ServerTravel.assert_called_once_with('Arid_Badlands_P?listen?bIsLanMatch=1',False)
+    assert not host.gameplay.exists()
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()
     assert not host.path.exists()
+    # A listening socket and a queued LAN URL still belong to the old world.
     clock[0] += 1
-    world.NetMode = 2
+    world.NextURL = 'Arid_Badlands_P?listen?bIsLanMatch=1'
+    gameplay.tick(pc,world)
+    assert not host.gameplay.exists()
+    clock[0] += 1
+    world.NextURL = ''
+    world.GetLocalURL.return_value = 'Arid_Badlands_P?listen'
+    world.TimeSeconds = 1.0
     pc.bCinematicMode = True
     gameplay.tick(pc,world)
     assert not host.gameplay.exists()
@@ -490,6 +500,12 @@ with tempfile.TemporaryDirectory() as folder:
     host.next_check = 0
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()
+    native_marker = root/'native-lan-ready'
+    native_host = bl2_session.GotyHost(native_marker,events.append,now=lambda:clock[0])
+    world.GetLocalURL.return_value = 'Arid_Badlands_P?listen?bIsLanMatch=True'
+    native_host.tick(pc,world)
+    assert native_marker.exists()
+    world.ServerTravel.assert_called_once()
     for index in (0,1,3):
         client = Session(dict(plan,index=index,host_marker=str(host.path)),now=lambda:clock[0])
         guest = Mock(Pawn=object())
