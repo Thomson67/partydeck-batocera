@@ -143,7 +143,8 @@ def prepare_view(binary, player, plan):
         'steam_appid.txt': '729040\n',
         'configs.user.ini': (f'[user::general]\naccount_name={name}\n'
                              f'account_steamid={steam_id}\nlanguage={language}\n'),
-        'configs.main.ini': '[main::connectivity]\ndisable_networking=0\noffline=0\n',
+        # Report Steam offline inside this isolated LAN. Keep local peer discovery enabled.
+        'configs.main.ini': '[main::connectivity]\ndisable_networking=0\noffline=1\n',
         'custom_broadcasts.txt': ''.join(f'{address}\n' for address in sorted(peers)),
     }
     for name, value in data.items():

@@ -1,4 +1,5 @@
 """Real command hooks, private batch rollback, Source readiness and SDK states."""
+from configparser import ConfigParser
 import os
 os.environ['PARTYDECK_LANGUAGE']='fr'
 import gzip
@@ -580,6 +581,10 @@ with tempfile.TemporaryDirectory() as folder:
         ['mount','--bind',str(replacement),str(target_dll)],
     ]
     assert (private/'steam_appid.txt').read_text() == '729040\n'
+    connectivity = ConfigParser()
+    connectivity.read(private/'configs.main.ini')
+    assert connectivity.getboolean('main::connectivity', 'offline')
+    assert not connectivity.getboolean('main::connectivity', 'disable_networking')
     assert (private/'custom_broadcasts.txt').read_text().splitlines() == [
         '192.168.247.11','192.168.247.12','192.168.247.14']
     assert 'account_name=Élodie\n' in (private/'configs.user.ini').read_text()
