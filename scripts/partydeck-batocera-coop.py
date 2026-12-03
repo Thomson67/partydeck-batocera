@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch concurrent native Batocera Wine sessions in nested Gamescope windows."""
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 import ctypes as C
 from dataclasses import dataclass
 from functools import partial
@@ -719,11 +719,8 @@ def _run_wine(original, target, player, saves=None):
         if os.environ.get('PARTYDECK_DST') == '1':
             from partydeck_dst import install_hook as install_dst
             install_dst(Path(__file__).resolve().parent, player, original)
-    # Keep the original ROM name for Batocera's per-game runner/settings lookup.
-    goty_trace_mode = None
-    if saves is not None:
         from partydeck_autoconnect import install_hook as install_autoconnect
-        goty_trace_mode = install_autoconnect(Path(__file__).resolve().parent, original, player)
+        install_autoconnect(Path(__file__).resolve().parent, original, player)
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
@@ -757,13 +754,8 @@ def _run_wine(original, target, player, saves=None):
                 from partydeck_d2rloader import readiness_dir
                 ready = readiness_dir(player, os.environ['PARTYDECK_SESSION_TOKEN'])
                 environment['env'] = pressure_vessel_environment([ready], environment.get('env'), writable=False)
-            trace_context = (goty_wine_trace(player, goty_trace_mode)
-                             if goty_trace_mode in ('standard', 'private') else nullcontext())
-            with trace_context as trace:
-                if trace is not None:
-                    environment['stderr'] = trace
-                status = run_native_wine(original, environment, watch_umu=bool(views) or
-                                         os.environ.get('PARTYDECK_TRACK_RUNNER') == '1')
+            status = run_native_wine(original, environment, watch_umu=bool(views) or
+                                     os.environ.get('PARTYDECK_TRACK_RUNNER') == '1')
             if goldberg_result is not None:
                 status=finish_l4d2(goldberg_result,status)
             if nfs_result is not None:
@@ -779,50 +771,6 @@ def _run_wine(original, target, player, saves=None):
             hkmultiplayer_result.unlink(missing_ok=True)
     print(f"{player.name.upper()} batocera-wine : code {status}", flush=True)
     return 128 - status if status < 0 else status
-
-
-@contextmanager
-def goty_wine_trace(player, mode):
-    from partydeck_bottles import regular_directory
-
-    name = 'borderlands-goty-standard-exceptions.log' if mode == 'standard' else 'borderlands-goty-exceptions.log'
-    log = regular_directory(player / 'logs') / name
-    fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    print(tr('Borderlands GOTY Enhanced {p0} : journal des exceptions Wine {p1}.',
-             p0=player.name.upper(), p1=log), flush=True)
-    # Wine emits too many file events to retain them all. Keep game file opens
-    # and the most recent reads from the thread raising the exception. Movie
-    # playback and audio stream simultaneously on separate threads.
-    filter_trace = r'''
-        {
-            line = tolower($0)
-            thread = substr(line, 1, index(line, ":") - 1)
-            if (line ~ /:file:/) {
-                if (line ~ /:(ntreadfile|readfile|setfilepointerex)( |\()/) {
-                    recent[thread, reads[thread]++ % 32] = $0
-                }
-                if (line !~ /:(ntcreatefile|createfilew|ntopenfile|get_nt_and_unix_names)( |\()/ ||
-                    line !~ /willowgame|savedata|profile\.bin|\.sav([ ")]|$)/) next
-            }
-            if (line ~ /:seh:(dispatch_exception|raise_exception) .*code=(c0000094|c0000095)/) {
-                count = reads[thread]
-                for (i = (count > 32 ? count - 32 : 0); i < count; ++i) print recent[thread, i % 32]
-            }
-            print
-            fflush()
-        }
-    '''
-    with os.fdopen(fd, 'wb') as output, subprocess.Popen(
-            ['awk', filter_trace], stdin=subprocess.PIPE, stdout=output) as trace:
-        try:
-            yield trace.stdin
-        finally:
-            trace.stdin.close()
-            try:
-                trace.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                trace.kill()
-                trace.wait()
 
 
 def run_native_wine(original, options, watch_umu=False):

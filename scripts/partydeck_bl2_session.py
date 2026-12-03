@@ -5,6 +5,7 @@ import json
 import os
 import re
 import time
+from uuid import uuid4
 
 TRAVEL_ABSOLUTE = 0
 NET_STANDALONE, NET_LISTEN_SERVER, NET_CLIENT = 0, 2, 3
@@ -99,7 +100,7 @@ class NativeJoin:
 
     def select(self, browser):
         if self.attempted or not self.host_name or browser.bSearchingForGames:return
-        if not host_ready(self.config):return
+        if not ready_host(self.config):return
         matches=[index for index,result in enumerate(browser.SortedResults)
                  if str(result.Name).strip().casefold()==self.host_name]
         if len(matches)!=1:return
@@ -138,11 +139,28 @@ class NativeTrace:
             self.log('Native LAN trace finished.')
 
 
-def host_ready(config):
+def ready_host(config):
     try:ready=json.loads(Path(config['host_marker']).read_text())
-    except (OSError,ValueError):return False
-    return (isinstance(ready,dict) and ready.get('token')==config['token']
-            and ready.get('ready') is True and ready.get('port')==config['port'])
+    except (KeyError,OSError,ValueError):return None
+    if (isinstance(ready,dict) and ready.get('token')==config['token']
+            and ready.get('ready') is True and ready.get('port')==config['port']):
+        return ready
+    return None
+
+
+def join_endpoint(config):
+    ready = ready_host(config)
+    if ready is None:
+        return None
+    try:
+        address = IPv4Address(ready.get('address'))
+    except (ValueError, TypeError):
+        return None
+    if address.is_unspecified or address.is_multicast or address.is_loopback:
+        return None
+    if config.get('kind') == GOTY and str(address) != config.get('host_address'):
+        return None
+    return str(address), ready.get('campaign')
 
 
 class LanFrontend:
@@ -189,7 +207,7 @@ class LanFrontend:
             return
         # A LAN front-end can already have a local listen lobby. Match the
         # world seen at menu initialization instead of requiring standalone.
-        if not can_join or self.menu_world()!=world or not host_ready(self.config):return
+        if not can_join or self.menu_world()!=world or not ready_host(self.config):return
         self.browser_opened=True
         self.log(f'Host UDP endpoint verified; opening the native LAN browser (NetMode={int(world.NetMode)}).')
         menu.ShowLanBrowser()
@@ -308,7 +326,7 @@ class GotyGuestProfile:
 
     def profile_loaded(self, profile):
         from unrealsdk.unreal import WeakPointer
-        self.loaded = WeakPointer(profile)
+        self.loaded = WeakPointer(profile) if profile is not None else None
         self.loaded_key = goty_character_key(profile)
         self.cache_attempt = None
 
@@ -357,6 +375,16 @@ class GotyGuestProfile:
         self.cache_status = None
         self.log(f'Confirmed guest profile {cached} before travel.')
         return True
+
+    def can_resume(self, pc):
+        if self.selected is None or self.loaded_key not in (None, self.selected):
+            return False
+        try:
+            profile = self.loaded() if self.loaded is not None else None
+            cached = self.matching_cache(pc, self.selected, profile, 'rejoin')
+            return goty_character_key(cached) == self.selected
+        except Exception as error:
+            return self.wait(f'Could not restore the guest in the front end: {error}')
 
     def waiting_in_client(self, pc, world, now):
         if (self.ready_sent or now < self.next_check or self.selected is None or
@@ -430,6 +458,26 @@ class Session:
         self.guest_profile = GotyGuestProfile(log) if self.guest_menu is not None else None
         self.deadline=None
         self.expired=False
+        self.campaign=None
+        self.leaving_for=None
+        self.resume_from_menu=False
+
+    def new_campaign(self, campaign):
+        if self.campaign is not None and (self.attempts or self.joined):
+            self.joined = False
+            self.attempts = 0
+            self.deadline = None
+            self.expired = False
+            self.next_tick = 0
+            self.guest_menu = GotyGuestMenu(self.log)
+            self.guest_profile.cache_attempt = None
+            self.guest_profile.ready_sent = False
+            self.guest_profile.cache_status = None
+            self.character_status = None
+            self.resume_from_menu = self.guest_profile.selected is not None
+            self.log('New host campaign detected; automatic join rearmed.')
+        self.campaign = campaign
+        self.leaving_for = None
 
     def tick(self, pc, world):
         c=self.config
@@ -445,14 +493,35 @@ class Session:
             self.character_status=None
             if client_mode and self.guest_profile is not None:
                 self.guest_profile.next_check = self.now() + 8
-        if self.joined:return
+        if self.joined and not goty:return
         now=self.now()
+        endpoint = None
+        resume = False
         if goty:
             if now<self.next_character_check:return
-            self.next_character_check=now+1
-            reason=goty_guest_wait_reason(pc, world, client_mode)
+            self.next_character_check = now + (3 if client_mode and self.joined else 1)
+            endpoint = join_endpoint(c)
+            if client_mode:
+                # The host can restart before this client has timed out of the
+                # old world. Finish its disconnect before trying another open.
+                if endpoint and self.campaign and endpoint[1] and endpoint[1] != self.campaign:
+                    if self.leaving_for != endpoint[1] and not getattr(world, 'NextURL', ''):
+                        self.leaving_for = endpoint[1]
+                        self.log('Host restarted; leaving the previous connection.')
+                        pc.ConsoleCommand('disconnect', False)
+                    return
+                if self.joined:return
+            else:
+                if endpoint and endpoint[1] != self.campaign:
+                    self.new_campaign(endpoint[1])
+                if self.joined or getattr(world, 'NextURL', ''):return
+                if (self.resume_from_menu and endpoint and getattr(world, 'bIsMenuLevel', False)
+                        and not self.guest_menu.requested and not self.guest_menu.done
+                        and now >= self.next_tick):
+                    resume = self.guest_profile.can_resume(pc)
+            reason = None if resume else goty_guest_wait_reason(pc, world, client_mode)
             status = reason
-            if not reason and not client_mode and not self.attempts:
+            if not reason and not client_mode and not self.attempts and not resume:
                 status = 'Local character ready; waiting for the host LAN endpoint.'
             if status != self.character_status:
                 self.character_status = status
@@ -464,7 +533,8 @@ class Session:
                         getattr(world, 'bIsMenuLevel', False) or pc.Pawn is None):
                     self.guest_menu.tick(pc)
                 return
-            self.guest_menu.done = True
+            if not resume:
+                self.guest_menu.done = True
         if client_mode:
             self.joined=True
             if goty:
@@ -472,27 +542,17 @@ class Session:
             return
         if now<self.next_tick:return
         self.next_tick=now+1
-        path=Path(c['host_marker'])
-        try:ready=json.loads(path.read_text())
-        except (OSError,ValueError):return
-        if (not isinstance(ready,dict) or ready.get('token')!=c['token']
-                or not ready.get('ready') or ready.get('port')!=c['port']):return
-        try:host_address=IPv4Address(ready.get('address'))
-        except (ValueError,TypeError):return
-        if host_address.is_unspecified or host_address.is_multicast:return
-        if goty:
-            if int(world.NetMode) not in (NET_STANDALONE, NET_LISTEN_SERVER):
-                return
-            if host_address.is_loopback or str(host_address) != c['host_address']:
-                return
-        elif host_address.is_loopback:
-            return
+        if not goty:
+            endpoint = join_endpoint(c)
+        if endpoint is None:return
+        host_address, _ = endpoint
+        if goty and int(world.NetMode) not in (NET_STANDALONE, NET_LISTEN_SERVER):return
         if (self.deadline is not None and now>=self.deadline) or self.attempts>=6:
             if not self.expired:
                 self.log('Automatic join attempts ended without entering client mode.')
                 self.expired=True
             return
-        if goty and not self.guest_profile.before_travel(pc):
+        if goty and not resume and not self.guest_profile.before_travel(pc):
             return
         if self.deadline is None:
             self.deadline=now+120
@@ -502,8 +562,9 @@ class Session:
         address=f'{host_address}:{c["port"]}'
         if goty:
             command = f'open {address}'
-            self.log(f'Automatic join attempt {self.attempts} with {pc.SaveGameName} '
-                     f'({pc.PlayerClass.Name}): {command}.')
+            slot, character = self.guest_profile.selected
+            self.log(f'Automatic join attempt {self.attempts} with Save{slot:04d}.sav '
+                     f'({character}): {command}.')
             result = pc.ConsoleCommand(command, False)
             self.log('Join command returned; waiting to enter client mode.')
             if result:
@@ -525,36 +586,24 @@ class GotyHost:
         self.next_tick = 0
         self.travel_requested = False
         self.listening = False
+        self.campaign = None
         self.playable_map = None
         self.playable_since = 0
-        self.guests = {}
-
-    def observe_guests(self, pc, world):
-        roster = getattr(getattr(world, 'GRI', None), 'PRIArray', ())
-        guests = {}
-        for info in roster:
-            if info is None or info == pc.PlayerReplicationInfo:
-                continue
-            controller = info.Owner
-            pawn = getattr(controller, 'Pawn', None)
-            character = getattr(controller, 'PlayerClass', None)
-            status = (str(pawn.Class.Name) if pawn is not None else 'none',
-                      str(character.Name) if character is not None else 'none',
-                      bool(info.bOnlySpectator))
-            key = (info.PlayerID, str(info.PlayerName))
-            guests[key] = status
-            if self.guests.get(key) != status:
-                self.log(f'Guest {key[1]} (id={key[0]}): pawn={status[0]}, '
-                         f'character={status[1]}, spectator={status[2]}.')
-        self.guests = guests
 
     def tick(self, pc, world):
+        if getattr(world, 'bIsMenuLevel', False):
+            if self.listening:
+                self.marker.unlink(missing_ok=True)
+            self.listening = False
+            self.campaign = None
+            self.travel_requested = False
+            self.playable_map = None
+            return
         now = self.now()
         if now < self.next_tick:
             return
         self.next_tick = now + 1
-        playing = (pc.Pawn is not None and world.Game is not None
-                   and not getattr(world, 'bIsMenuLevel', False))
+        playing = pc.Pawn is not None and world.Game is not None
         # A new character is possessed before the bus sequence gives control
         # back to the player. Reloading the map then can interrupt that sequence.
         controllable = playing and goty_can_move(pc)
@@ -564,13 +613,16 @@ class GotyHost:
                      and (self.listening or controllable))
         if listening != self.listening:
             if listening:
-                self.marker.touch()
+                if self.campaign is None:
+                    self.campaign = uuid4().hex
+                # The native watcher can miss a short menu visit between two polls.
+                pending = self.marker.with_suffix('.tmp')
+                pending.write_text(self.campaign, encoding='ascii')
+                pending.replace(self.marker)
                 self.log('Campaign is listening; keeping the host on the current map.')
             else:
                 self.marker.unlink(missing_ok=True)
             self.listening = listening
-        if listening:
-            self.observe_guests(pc, world)
         # An existing listen server already hosts the campaign. Calling
         # ServerTravel there starts a second transition for its local player.
         if not controllable or mode != NET_STANDALONE or pending_travel or self.travel_requested:
@@ -628,39 +680,26 @@ def load():
 
             argument_hooks.append(sync_framerate)
 
-        def watch_character_step(step):
-            @hook('WillowGame.WillowPlayerController:' + step, Type.POST)
-            def record_character_step(obj, args, ret, func):
-                try:
-                    info = obj.PlayerReplicationInfo
-                    name = info.PlayerName if info is not None else '?'
-                    mode = int(obj.WorldInfo.NetMode)
-                    if step in ('ServerSwitchPlayerClass', 'ClientNotifyClassChanged'):
-                        character = args.NewPlayerClass
-                        log(f'{step} for {name}: {getattr(character, "Name", None)} (NetMode={mode}).')
-                        guest = session.guest_profile
-                        if (guest is not None and guest.selected is not None and mode == NET_CLIENT
-                                and obj == get_pc() and character is not None
-                                and str(character.Name) == guest.selected[1]):
-                            # The game already initiated or acknowledged the class change.
-                            guest.ready_sent = True
-                    else:
-                        log(f'{step} for {name} (NetMode={mode}).')
-                    if (step == 'LoadPlayerProfile' and session.guest_profile is not None
-                            and mode in (NET_STANDALONE, NET_LISTEN_SERVER) and obj == get_pc()):
-                        session.guest_profile.profile_loaded(args.NewProfile)
-                except Exception as error:
-                    log(f'{step}: {error}')
-
-            return record_character_step
-
-        for step in ('LoadPlayerProfile', 'SpawningProcessComplete', 'ServerSwitchPlayerClass', 'ClientNotifyClassChanged'):
-            argument_hooks.append(watch_character_step(step))
         if session.guest_menu is not None:
+            @hook('WillowGame.WillowPlayerController:LoadPlayerProfile', Type.POST)
+            def loaded_profile(obj, args, ret, func):
+                if obj == get_pc() and int(obj.WorldInfo.NetMode) in (NET_STANDALONE, NET_LISTEN_SERVER):
+                    session.guest_profile.profile_loaded(args.NewProfile)
+
+            @hook('WillowGame.WillowPlayerController:ServerSwitchPlayerClass', Type.POST)
+            @hook('WillowGame.WillowPlayerController:ClientNotifyClassChanged', Type.POST)
+            def observe_class(obj, args, ret, func):
+                guest = session.guest_profile
+                character = args.NewPlayerClass
+                if (obj == get_pc() and int(obj.WorldInfo.NetMode) == NET_CLIENT and guest.selected
+                        and character is not None and str(character.Name) == guest.selected[1]):
+                    guest.ready_sent = True
+
+            argument_hooks.extend((loaded_profile, observe_class))
+
             @hook('WillowGame.WillowGFxMenuLobby2:extSelectCharacter', Type.POST)
             def choose_lobby_entry(obj, args, ret, func):
                 tag = str(getattr(args, 'MenuTag', ''))
-                log(f'Guest selected lobby entry {tag!r}.')
                 if tag.casefold() in ('newchar', 'newcharacter', 'newberserker', 'newhunter',
                                       'newsiren', 'newsoldier'):
                     session.guest_menu.selected(tag)

@@ -88,7 +88,34 @@ import json
 from unittest.mock import patch
 import partydeck_bottles as bottles
 import partydeck_storage as storage
-from partydeck_migrate import retire_hkmp_copies
+from partydeck_migrate import retire_goty_traces, retire_hkmp_copies
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    base = root/'app'
+    digest = '1234567890abcdef'
+    normal = base/'runtime'/digest
+    test = base/'borderlands-goty-test'/digest/'runtime'
+    retired, kept = [], []
+    for runtime in (normal, test):
+        for index in range(1, 5):
+            logs = runtime/f'j{index}'/'logs'
+            logs.mkdir(parents=True)
+            for name in ('borderlands-goty-exceptions.log', 'borderlands-goty-standard-exceptions.log'):
+                retired.append(logs/name)
+            kept.extend((logs/'other.log', logs.parent/'borderlands-goty-lan.log'))
+    kept.append(test.parent/'saves'/'Save0001.sav')
+    for path in retired + kept:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'keep or retire')
+    linked, opened, mounted = retired[-3:]
+    linked.unlink()
+    linked.symlink_to(kept[-1])
+    with opened.open('rb'), patch.object(storage, 'mounted_paths', return_value={mounted}):
+        for _ in range(2):
+            retire_goty_traces(base)
+    assert all(not path.exists() for path in retired[:-3])
+    assert linked.is_symlink() and all(path.read_bytes() == b'keep or retire' for path in kept + [opened,mounted])
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)

@@ -157,6 +157,31 @@ def retire_hkmp_copies(base, checksum):
                         path.rename(backup)
 
 
+def retire_goty_traces(base):
+    names = ('borderlands-goty-exceptions.log', 'borderlands-goty-standard-exceptions.log')
+    candidates = []
+    for pattern in ('runtime/*', 'borderlands-goty-test/*'):
+        for game in base.glob(pattern):
+            if not re.fullmatch('[0-9a-f]{16}', game.name):
+                continue
+            runtime = game if game.parent.name == 'runtime' else game/'runtime'
+            for logs in runtime.glob('j[1-4]/logs'):
+                for name in names:
+                    path = logs/name
+                    if path.resolve() == path and path.is_file():
+                        candidates.append(path)
+    if not candidates:
+        return
+    from partydeck_storage import mounted_paths, open_files
+    mounts = {p for p in mounted_paths() if p != base and p.is_relative_to(base)}
+    opened = open_files()
+    for path in candidates:
+        info = path.stat()
+        if (info.st_nlink == 1 and (info.st_dev, info.st_ino) not in opened
+                and path not in mounts and mounts.isdisjoint(path.parents)):
+            path.unlink()
+
+
 def finalize(base,legacy,roms,ports):
     base,legacy,roms,ports=map(Path,(base,legacy,roms,ports))
     locks=lock_installation(base,inherited_fd=9)
@@ -186,6 +211,10 @@ def finalize(base,legacy,roms,ports):
             if runtime.exists():raise ValueError(tr('Migration refusée : destination inattendue ({p0}).',p0=runtime))
             old.rename(runtime)
             old.symlink_to('runtime',target_is_directory=True)
+        try:
+            retire_goty_traces(base)
+        except (OSError, RuntimeError) as error:
+            print(tr('Nettoyage différé : {p0}', p0=error), file=sys.stderr, flush=True)
         old_lock=base/'test.lock'
         already_migrated = old_lock.is_symlink() and old_lock.resolve() == (base/'session.lock').resolve()
         if old_lock.is_symlink():old_lock.unlink()

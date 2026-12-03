@@ -195,23 +195,31 @@ class WillowHost:
         self.gameplay=player/f'autoconnect-listen-{token}'
         self.next_check=0
         self.ready=False
+        self.campaign=None
         self.path.unlink(missing_ok=True)
 
     def poll(self):
         now=time.monotonic()
         if now<self.next_check:return
         self.next_check=now+1
-        ready=(self.kind != GOTY or self.gameplay.is_file()) and bl2_owns_port(
+        campaign=None
+        if self.kind == GOTY:
+            try:campaign=self.gameplay.read_text(encoding='ascii')
+            except (OSError, UnicodeError):pass
+        ready=(self.kind != GOTY or bool(campaign)) and bl2_owns_port(
             self.player,self.address,self.port,udp_table=self.udp_table)
-        if ready==self.ready:return
+        if ready==self.ready and (not ready or campaign==self.campaign):return
         if ready:
             data=dict(token=self.token,ready=True,address=self.address,port=self.port)
+            if self.kind == GOTY:
+                data['campaign']=campaign
             write_bytes(self.path,json.dumps(data).encode())
             print(tr('{p0} : {p1} écoute sur {p2}:{p3}.',
                      p0=TITLES[self.kind],p1=self.player.name.upper(),p2=self.address,p3=self.port),flush=True)
         else:
             self.path.unlink(missing_ok=True)
         self.ready=ready
+        self.campaign=campaign if ready else None
 
     def close(self):
         self.path.unlink(missing_ok=True)
@@ -466,8 +474,7 @@ def install_hook(base, rom, player):
         settings=dict(automatic=False)
         session=dict(token='0'*32,count=1,player=str(player))
     else:settings=profile[kind]
-    trace_goty = kind == GOTY and session is not None
-    private_matchmaking = trace_goty and settings.get('private_matchmaking', False)
+    private_matchmaking = kind == GOTY and session is not None and settings.get('private_matchmaking', False)
     language = settings.get('language', 'keep') if kind == GOTY else 'keep'
     if session is None:
         if language == 'keep' and not (player/'autoconnect-launch.json').exists():return
@@ -514,10 +521,8 @@ def install_hook(base, rom, player):
         source=lines[0]+function+''.join(lines[1:])
         hook=['partydeck_session_prepare']
     replacement=player/'batocera-wine-autoconnect'
-    wine_debug = '-all,+seh,+loaddll,+file' if trace_goty else None
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
-                                               dll_override='dinput8=n,b' if private_matchmaking else None,
-                                               wine_debug=wine_debug),0o755)
+                                               dll_override='dinput8=n,b' if private_matchmaking else None),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
     if kind in SDK_BINARIES and plan['automatic']:
@@ -526,8 +531,6 @@ def install_hook(base, rom, player):
         if plan['index']+1!=plan['host_player']:
             shared=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RO','')
             os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO']=shared+(':' if shared else '')+str(marker(plan).parent)
-    if trace_goty:
-        return 'private' if private_matchmaking else 'standard'
 
 
 if __name__=='__main__':

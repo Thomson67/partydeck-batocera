@@ -63,6 +63,8 @@ Le SDK prépare la carte de J1 en mode écoute. Quand son port UDP est ouvert et
 contrôlable, chaque invité rejoint J1 par la commande `open` une fois que son personnage
 est jouable et que le gestionnaire de sauvegardes a confirmé son profil. Tant que le profil
 est en attente, l’invité peut continuer à jouer dans sa campagne locale.
+Si J1 revient au menu et lance une autre partie, les invités se reconnectent avec
+leur personnage. Si le jeu a vidé le profil en mémoire, l’invité retrouve le salon pour choisir son personnage.
 [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27) reste en mode hors ligne.
 
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
@@ -141,6 +143,8 @@ Once the host is ready and listening on UDP, each guest joins with `open` when t
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
 can be configured in PartyDeck.
+When player 1 returns to the menu and starts another game, guests reconnect with their
+character. If the game has cleared the cached profile, the guest can select a character in the lobby.
 To reduce co-op lag, PartyDeck disables in-game voice chat and sets the same 60 FPS cap
 for every player.
 

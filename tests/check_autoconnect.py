@@ -493,7 +493,7 @@ with tempfile.TemporaryDirectory() as folder:
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
              patch.dict(os.environ,env):
-            assert auto.install_hook(Path(auto.__file__).parent,rom,player) == 'private'
+            auto.install_hook(Path(auto.__file__).parent,rom,player)
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
         assert quick_match['private_matchmaking'] and quick_match['automatic']
@@ -506,15 +506,15 @@ with tempfile.TemporaryDirectory() as folder:
         assert quick_match['names'][2]=='Élodie' and quick_match['language']=='french'
         launcher = player/'batocera-wine-autoconnect'
         assert 'dinput8=n,b' in launcher.read_text()
-        assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
+        assert 'WINEDEBUG=' not in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
         profile[GOTY]['private_matchmaking'] = False
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
              patch.dict(os.environ,env):
-            assert auto.install_hook(Path(auto.__file__).parent,rom,player) == 'standard'
-        assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
+            auto.install_hook(Path(auto.__file__).parent,rom,player)
+        assert 'WINEDEBUG=' not in launcher.read_text()
         assert 'dinput8=b' not in launcher.read_text()
         assert not json.loads((player/'autoconnect-launch.json').read_text())['automatic']
 
@@ -591,19 +591,10 @@ with tempfile.TemporaryDirectory() as folder:
                         GetMapName=Mock(return_value='Arid_Badlands_P'))
     native_host.tick(pc,native_world)
     assert native_marker.exists()
-    remote = SimpleNamespace(Pawn=None, PlayerClass=None)
-    remote_info = SimpleNamespace(PlayerID=12, PlayerName='Guest', bOnlySpectator=False, Owner=remote)
-    native_world.GRI = SimpleNamespace(PRIArray=[remote_info])
     for _ in range(native_host.PLAYABLE_DELAY + 2):
         clock[0] += 1
         native_host.tick(pc,native_world)
     native_world.ServerTravel.assert_not_called()
-    assert sum('Guest Guest (id=12): pawn=none' in event for event in events) == 1
-    remote.Pawn = SimpleNamespace(Class=SimpleNamespace(Name='WillowPlayerPawn'))
-    remote.PlayerClass = SimpleNamespace(Name='CharClass_Siren')
-    clock[0] += 1
-    native_host.tick(pc, native_world)
-    assert 'pawn=WillowPlayerPawn, character=CharClass_Siren' in events[-1]
     assert native_marker.exists()
     world.ServerTravel.assert_called_once()
     host_controller = Mock(Pawn=None)
@@ -791,6 +782,84 @@ with tempfile.TemporaryDirectory() as folder:
             clock[0] += 21
             tick_guest()
             assert guest.ConsoleCommand.call_count == 2
+
+            # A normal area change can temporarily drop the marker. It is still
+            # the same campaign, even if a disconnected guest is in a menu.
+            prior = json.loads(host.path.read_text())['campaign']
+            local.bIsMenuLevel = True
+            guest.Pawn = guest.PlayerClass = None
+            guest.SaveGameName = ''
+            world.NextURL = 'AnotherArea'
+            gameplay.tick(pc, world)
+            assert not host.gameplay.exists()
+            clock[0] += 1
+            world.NextURL = ''
+            gameplay.tick(pc, world)
+            assert host.gameplay.read_text() == prior
+            tick_guest()
+            assert guest.ConsoleCommand.call_count == 2
+
+            # Reopen the same host map, address and port in the same process.
+            previous_travels = world.ServerTravel.call_count
+            world.bIsMenuLevel = True
+            gameplay.tick(pc, world)
+            assert not host.gameplay.exists()
+            tick_guest()
+            world.bIsMenuLevel = False
+            world.NetMode = 0
+            for _ in range(gameplay.PLAYABLE_DELAY + 1):
+                clock[0] += 1
+                gameplay.tick(pc, world)
+            assert world.ServerTravel.call_count == previous_travels + 1
+            world.NetMode = 2
+            clock[0] += 1
+            gameplay.tick(pc, world)
+            host.next_check = 0
+            with patch.object(auto, 'bl2_owns_port', return_value=True):
+                host.poll()  # The Linux watcher never saw the intervening menu.
+            assert json.loads(host.path.read_text())['campaign'] != prior
+            if index == 1:
+                # Wine can still have the old client world when the host reopens.
+                local.NetMode = 3
+                for _ in range(7):
+                    tick_guest()
+                guest.ConsoleCommand.assert_called_with('disconnect', False)
+                assert guest.ConsoleCommand.call_count == 3
+                local.NetMode = 0
+            old_calls = guest.ConsoleCommand.call_count
+            local.NextURL = 'MenuMap'
+            tick_guest()
+            assert not client.joined and guest.ConsoleCommand.call_count == old_calls
+            local.NextURL = ''
+            if index == 3:
+                # The guest switched characters. Offer the usual lobby and do
+                # not send the old save. After selection the usual join works.
+                saves.GetCachedPlayerProfile.return_value = other_slot
+                movie = SimpleNamespace(Class=SimpleNamespace(Name='WillowGFxMenuFrontend'), OpenSP=Mock())
+                guest.GFxUIManager = SimpleNamespace(GetPlayingMovie=lambda: movie)
+                tick_guest()
+                movie.OpenSP.assert_called_once_with()
+                assert guest.ConsoleCommand.call_count == 2
+                client.guest_profile.profile_loaded(other_slot)
+                guest.Pawn, guest.PlayerClass = pawn, other_slot.PlayerClassDefinition
+                guest.SaveGameName = 'Save0001.sav'
+                local.bIsMenuLevel = False
+            tick_guest()
+            assert client.attempts == 1 and guest.ConsoleCommand.call_count == old_calls + 1
+            guest.ConsoleCommand.assert_called_with('open 192.168.247.13:7781', False)
+            assert client.guest_profile.selected == (1 if index == 3 else 2, 'CharClass_Siren')
+            local.NetMode, local.bIsMenuLevel = 3, False
+            guest.Pawn, guest.PlayerClass = camera, None
+            tick_guest()
+            clock[0] += 9
+            tick_guest()
+            assert guest.ServerSwitchPlayerClass.call_count == 2 and guest.SetLobbyShown.call_count == 2
+            guest.Pawn, guest.PlayerClass = pawn, loaded_profile.PlayerClassDefinition
+            tick_guest()
+            assert client.joined
+            clock[0] += 121
+            tick_guest()
+            assert guest.ConsoleCommand.call_count == old_calls + 1
     pc.Pawn = None
     gameplay.tick(pc,world)
     host.next_check = 0
