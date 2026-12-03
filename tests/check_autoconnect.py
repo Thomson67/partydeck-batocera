@@ -444,18 +444,44 @@ with tempfile.TemporaryDirectory() as folder:
     host = auto.WillowHost(player,7781,plan['token'],'127.0.0.1',GOTY)
     gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
     world = Mock(NetMode=0, bIsMenuLevel=False, GetMapName=Mock(return_value='Arid_SkagGully_P'))
-    pc = Mock(Pawn=None)
+    pc = SimpleNamespace(Pawn=None, bCinematicMode=False, bIgnoreMoveInput=0)
     gameplay.tick(pc,world)
     world.ServerTravel.assert_not_called()
     pc.Pawn = object()
+    pc.bCinematicMode = True
+    for _ in range(gameplay.PLAYABLE_DELAY + 1):
+        clock[0] += 1
+        gameplay.tick(pc,world)
+    world.ServerTravel.assert_not_called()
+    pc.bCinematicMode = False
+    pc.bIgnoreMoveInput = 1
+    for _ in range(gameplay.PLAYABLE_DELAY + 1):
+        clock[0] += 1
+        gameplay.tick(pc,world)
+    world.ServerTravel.assert_not_called()
+    pc.bIgnoreMoveInput = 0
+    for _ in range(gameplay.PLAYABLE_DELAY):
+        clock[0] += 1
+        gameplay.tick(pc,world)
+    world.ServerTravel.assert_not_called()
+    world.GetMapName.return_value = 'Arid_Badlands_P'
+    for _ in range(gameplay.PLAYABLE_DELAY):
+        clock[0] += 1
+        gameplay.tick(pc,world)
+    world.ServerTravel.assert_not_called()
     clock[0] += 1
     gameplay.tick(pc,world)
-    world.ServerTravel.assert_called_once_with('Arid_SkagGully_P?listen?bIsLanMatch=1',False)
+    world.ServerTravel.assert_called_once_with('Arid_Badlands_P?listen?bIsLanMatch=1',False)
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()
     assert not host.path.exists()
     clock[0] += 1
     world.NetMode = 2
+    pc.bCinematicMode = True
+    gameplay.tick(pc,world)
+    assert not host.gameplay.exists()
+    clock[0] += 1
+    pc.bCinematicMode = False
     gameplay.tick(pc,world)
     host.next_check = 0
     with patch.object(auto,'bl2_owns_port',return_value=False):

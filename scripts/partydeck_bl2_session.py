@@ -255,6 +255,8 @@ class Session:
 
 class GotyHost:
     """Keep the native save selection and make its loaded map a listen server."""
+    PLAYABLE_DELAY = 5
+
     def __init__(self, marker, log, now=time.monotonic):
         self.marker = marker
         self.log = log
@@ -262,6 +264,8 @@ class GotyHost:
         self.next_tick = 0
         self.requested = False
         self.listening = False
+        self.playable_map = None
+        self.playable_since = 0
 
     def tick(self, pc, world):
         now = self.now()
@@ -270,8 +274,12 @@ class GotyHost:
         self.next_tick = now + 1
         playing = (pc.Pawn is not None and world.Game is not None
                    and not getattr(world, 'bIsMenuLevel', False))
+        # A new character is possessed before the bus sequence gives control
+        # back to the player. Reloading the map then can interrupt that sequence.
+        controllable = (playing and not getattr(pc, 'bCinematicMode', False)
+                        and not getattr(pc, 'bIgnoreMoveInput', False))
         mode = int(world.NetMode)
-        listening = playing and mode == NET_LISTEN_SERVER
+        listening = playing and mode == NET_LISTEN_SERVER and (self.listening or controllable)
         if listening != self.listening:
             if listening:
                 self.marker.touch()
@@ -279,10 +287,18 @@ class GotyHost:
             else:
                 self.marker.unlink(missing_ok=True)
             self.listening = listening
-        if not playing or mode != NET_STANDALONE or self.requested:
+        if not controllable or mode != NET_STANDALONE or self.requested:
+            self.playable_map = None
             return
         map_name = str(world.GetMapName(False))
         if not re.fullmatch(r'[A-Za-z0-9_-]+', map_name):
+            self.playable_map = None
+            return
+        if map_name != self.playable_map:
+            self.playable_map = map_name
+            self.playable_since = now
+            return
+        if now - self.playable_since < self.PLAYABLE_DELAY:
             return
         self.requested = True
         url = f'{map_name}?listen?bIsLanMatch=1'
