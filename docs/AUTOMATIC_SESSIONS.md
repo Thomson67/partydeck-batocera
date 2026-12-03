@@ -60,10 +60,12 @@ et vérifie son SHA-256. Le SDK est chargé dans la vue privée de chaque joueur
 avec `dinput8.dll`. Il utilise le runtime Visual C++ x64 indiqué dans la
 [documentation Willow1](https://bl-sdk.github.io/willow1-mod-db/).
 
-L’hôte lance sa campagne hors ligne. Le SDK recharge la carte choisie avec
-`?listen?bIsLanMatch=1`. Une fois le serveur à l’écoute sur le port configuré
-(7777 par défaut), les invités encore au menu tentent de rejoindre
-`127.0.0.1`. Le comportement en jeu reste à valider sur Batocera.
+L’hôte lance sa campagne hors ligne. Si le jeu héberge déjà la campagne,
+PartyDeck le laisse sur sa carte. Une campagne encore en solo est rechargée
+avec `?listen?bIsLanMatch=1` une fois les contrôles rendus à l’hôte.
+Quand le serveur écoute sur le port configuré (7777 par défaut), les invités
+restés au menu tentent de rejoindre `127.0.0.1` via la commande `open`.
+Le comportement en jeu reste à valider sur Batocera.
 
 ## Lanceurs et attentes
 
@@ -129,8 +131,9 @@ manual LAN fallback. The host chooses their character before starting the game.
 
 Borderlands GOTY Enhanced uses the checksum-verified Willow1 Enhanced SDK
 v2.3 in each player's private overlay. The host loads their campaign offline.
-The SDK reloads the selected map as a listen server. Guests wait at the menu
-and try to join over loopback after the host opens the configured UDP port.
+The SDK keeps an existing listen server on its map. It reloads standalone
+campaigns as a listen server after the host regains control. Guests wait at
+the menu and use `open` to join over loopback once the host's UDP port is open.
 In-game testing on Batocera is pending.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host

@@ -443,8 +443,7 @@ with tempfile.TemporaryDirectory() as folder:
     events = []
     host = auto.WillowHost(player,7781,plan['token'],'127.0.0.1',GOTY)
     gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
-    world = Mock(NetMode=2, bIsMenuLevel=False, NextURL='', TimeSeconds=30.0,
-                 GetLocalURL=Mock(return_value='Arid_SkagGully_P?listen?bIsLanMatch=0'),
+    world = Mock(NetMode=0, bIsMenuLevel=False, NextURL='',
                  GetMapName=Mock(return_value='Arid_SkagGully_P'))
     pc = SimpleNamespace(Pawn=None, bCinematicMode=False, bIgnoreMoveInput=0)
     gameplay.tick(pc,world)
@@ -485,8 +484,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert not host.gameplay.exists()
     clock[0] += 1
     world.NextURL = ''
-    world.GetLocalURL.return_value = 'Arid_Badlands_P?listen'
-    world.TimeSeconds = 1.0
+    world.NetMode = 2
     pc.bCinematicMode = True
     gameplay.tick(pc,world)
     assert not host.gameplay.exists()
@@ -502,23 +500,43 @@ with tempfile.TemporaryDirectory() as folder:
         host.poll()
     native_marker = root/'native-lan-ready'
     native_host = bl2_session.GotyHost(native_marker,events.append,now=lambda:clock[0])
-    world.GetLocalURL.return_value = 'Arid_Badlands_P?listen?bIsLanMatch=True'
-    native_host.tick(pc,world)
+    native_world = Mock(NetMode=2, bIsMenuLevel=False, NextURL='',
+                        GetLocalURL=Mock(return_value='Arid_Badlands_P?listen?bIsLanMatch=0'),
+                        GetMapName=Mock(return_value='Arid_Badlands_P'))
+    native_host.tick(pc,native_world)
+    assert native_marker.exists()
+    for _ in range(native_host.PLAYABLE_DELAY + 2):
+        clock[0] += 1
+        native_host.tick(pc,native_world)
+    native_world.ServerTravel.assert_not_called()
     assert native_marker.exists()
     world.ServerTravel.assert_called_once()
+    host_controller = Mock(Pawn=None)
+    Session(dict(plan,host_marker=str(host.path)),now=lambda:clock[0]).tick(
+        host_controller,SimpleNamespace(NetMode=0))
+    host_controller.ConsoleCommand.assert_not_called()
+    host_controller.ClientTravel.assert_not_called()
     for index in (0,1,3):
-        client = Session(dict(plan,index=index,host_marker=str(host.path)),now=lambda:clock[0])
-        guest = Mock(Pawn=object())
+        guest_events = []
+        client = Session(dict(plan,index=index,host_marker=str(host.path)),
+                         now=lambda:clock[0], log=guest_events.append)
+        guest = Mock(Pawn=object(), ConsoleCommand=Mock(return_value=''),
+                     bCinematicMode=False, bIgnoreMoveInput=0)
         client.tick(guest,SimpleNamespace(NetMode=0))
-        guest.ClientTravel.assert_not_called()
+        guest.ConsoleCommand.assert_not_called()
         guest.Pawn = None
         clock[0] += 1
         client.tick(guest,SimpleNamespace(NetMode=0))
-        guest.ClientTravel.assert_called_once_with('127.0.0.1:7781',0,False)
+        guest.ConsoleCommand.assert_called_once_with('open 127.0.0.1:7781',False)
+        guest.ClientTravel.assert_not_called()
         client.tick(guest,SimpleNamespace(NetMode=3))
+        assert guest_events[-1] == 'Entered client mode.'
+        guest.Pawn = object()
+        client.tick(guest,SimpleNamespace(NetMode=3))
+        assert guest_events[-1] == 'Guest has a pawn on the map and movement is enabled.'
         clock[0] += 21
         client.tick(guest,SimpleNamespace(NetMode=0))
-        assert guest.ClientTravel.call_count==1
+        assert guest.ConsoleCommand.call_count==1
     pc.Pawn = None
     gameplay.tick(pc,world)
     host.next_check = 0

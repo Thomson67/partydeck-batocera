@@ -195,6 +195,10 @@ class LanFrontend:
         menu.ShowLanBrowser()
 
 
+def goty_can_move(pc):
+    return not (getattr(pc, 'bCinematicMode', False) or getattr(pc, 'bIgnoreMoveInput', False))
+
+
 class Session:
     def __init__(self, config, now=time.monotonic, log=lambda message: None):
         self.config=config
@@ -204,6 +208,7 @@ class Session:
         self.attempts=0
         self.joined=False
         self.client_mode=False
+        self.control_reported=False
         self.deadline=None
         self.expired=False
 
@@ -211,12 +216,17 @@ class Session:
         c=self.config
         if not c.get('automatic') or pc is None or world is None:return
         if c['index']+1==c['host_player']:return
+        goty = c.get('kind') == GOTY
         # Notice a connection even during the retry delay. A short visit to
         # NM_Client is enough to stop automatic retries after a disconnect.
         client_mode=int(world.NetMode)==NET_CLIENT
         if client_mode!=self.client_mode:
             self.log('Entered client mode.' if client_mode else 'Left client mode.')
             self.client_mode=client_mode
+        if (goty and client_mode and not self.control_reported and pc.Pawn is not None
+                and not getattr(world, 'bIsMenuLevel', False) and goty_can_move(pc)):
+            self.control_reported = True
+            self.log('Guest has a pawn on the map and movement is enabled.')
         if self.joined or client_mode:
             self.joined=True
             return
@@ -231,7 +241,7 @@ class Session:
         try:host_address=IPv4Address(ready.get('address'))
         except (ValueError,TypeError):return
         if host_address.is_unspecified or host_address.is_multicast:return
-        if c.get('kind') == GOTY:
+        if goty:
             at_menu = pc.Pawn is None or getattr(world, 'bIsMenuLevel', False)
             if str(host_address) != '127.0.0.1' or int(world.NetMode) != NET_STANDALONE or not at_menu:
                 return
@@ -248,11 +258,19 @@ class Session:
         self.next_tick=now+20
         self.attempts+=1
         address=f'{host_address}:{c["port"]}'
+        if goty:
+            command = f'open {address}'
+            self.log(f'Automatic join attempt {self.attempts}: {command}.')
+            # Use the engine's URL handler instead of sending a travel RPC
+            # to the front-end player controller.
+            result = pc.ConsoleCommand(command, False)
+            self.log('Join command returned; waiting to enter client mode.')
+            if result:
+                self.log(f'Join command response: {str(result).strip()[:250]}')
+            return
         self.log(f'Automatic join attempt {self.attempts}: ClientTravel {address}.')
         # Invoke the local player's network travel directly from the menu.
         pc.ClientTravel(address,TRAVEL_ABSOLUTE,False)
-        if c.get('kind') == GOTY:
-            self.log('ClientTravel returned; waiting to enter client mode.')
 
 
 class GotyHost:
@@ -264,9 +282,7 @@ class GotyHost:
         self.log = log
         self.now = now
         self.next_tick = 0
-        self.travel_map = None
-        self.travel_world_time = None
-        self.travel_completed = False
+        self.travel_requested = False
         self.listening = False
         self.playable_map = None
         self.playable_since = 0
@@ -280,37 +296,21 @@ class GotyHost:
                    and not getattr(world, 'bIsMenuLevel', False))
         # A new character is possessed before the bus sequence gives control
         # back to the player. Reloading the map then can interrupt that sequence.
-        controllable = (playing and not getattr(pc, 'bCinematicMode', False)
-                        and not getattr(pc, 'bIgnoreMoveInput', False))
+        controllable = playing and goty_can_move(pc)
         mode = int(world.NetMode)
         pending_travel = bool(getattr(world, 'NextURL', ''))
-        world_time = getattr(world, 'TimeSeconds', None)
-        if (not self.travel_completed and playing and mode == NET_LISTEN_SERVER and not pending_travel
-                and self.travel_world_time is not None and world_time is not None
-                and world_time < self.travel_world_time
-                and str(world.GetMapName(False)) == self.travel_map):
-            self.travel_completed = True
-        local_url = getattr(world, 'GetLocalURL', None)
-        url_options = str(local_url()).casefold().split('?')[1:] if playing and local_url else ()
-        lan_setting = None
-        for option in url_options:
-            name, _, value = option.partition('=')
-            if name == 'bislanmatch':
-                lan_setting = value
-        lan_map = self.travel_completed if lan_setting is None else lan_setting in ('', '1', 'true')
-        # A native listen world can be an online session. Only signal guests
-        # after seeing the LAN option or the map reload we requested.
-        listening = (playing and mode == NET_LISTEN_SERVER and lan_map
-                     and not pending_travel and (self.listening or controllable))
+        listening = (playing and mode == NET_LISTEN_SERVER and not pending_travel
+                     and (self.listening or controllable))
         if listening != self.listening:
             if listening:
                 self.marker.touch()
-                self.log('Campaign is listening.')
+                self.log('Campaign is listening; keeping the host on the current map.')
             else:
                 self.marker.unlink(missing_ok=True)
             self.listening = listening
-        if (not controllable or mode not in (NET_STANDALONE, NET_LISTEN_SERVER)
-                or pending_travel or listening or self.travel_map is not None):
+        # An existing listen server already hosts the campaign. Calling
+        # ServerTravel there starts a second transition for its local player.
+        if not controllable or mode != NET_STANDALONE or pending_travel or self.travel_requested:
             self.playable_map = None
             return
         map_name = str(world.GetMapName(False))
@@ -323,8 +323,7 @@ class GotyHost:
             return
         if now - self.playable_since < self.PLAYABLE_DELAY:
             return
-        self.travel_map = map_name
-        self.travel_world_time = world_time
+        self.travel_requested = True
         url = f'{map_name}?listen?bIsLanMatch=1'
         self.log(f'Opening the selected campaign in LAN: {url}.')
         # Relative travel retains the native campaign URL options.
