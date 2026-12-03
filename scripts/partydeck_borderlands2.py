@@ -15,6 +15,7 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+GOTY_DISPLAY_APPS = ('explorer.exe', 'BorderlandsGOTY.exe')
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, *range(60, 121, 5))
 GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
@@ -340,7 +341,19 @@ def game_config_edits(directory, options, index, allowed, player):
     return edits, retired
 
 
-def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
+def seed_goty_display(prefix, player):
+    # The native launcher has mounted the private ROM when it reads CMD.
+    # Seed reused prefixes before Explorer creates the display cache.
+    from partydeck_display import native_mode_registry
+    registry = safe_path(prefix / 'user.reg', (prefix.resolve(), player.resolve(), *PRIVATE_BINDS))
+    if registry.is_file():
+        before = registry.read_bytes()
+        after = native_mode_registry(before, GOTY_DISPLAY_APPS)
+        if after != before:
+            write_bytes(registry, after)
+
+
+def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, wine=None):
     player = Path(payload['player']).resolve()
     prefix = prefix.resolve()
     kind = payload.get('kind', BL2)
@@ -352,6 +365,16 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
     allowed = tuple(p.resolve() for p in (prefix, player, *private_binds))
     if kind == GOTY:
         changes = goty_overrides(options, width, height)
+        if width < height and wine:
+            # Fresh .pc prefixes only exist after native initialization. Import
+            # through the selected runner as well, including a running wineserver.
+            from partydeck_display import import_wine_registry, native_mode_sections
+            try:
+                import_wine_registry(wine, prefix, player,
+                                     ['Windows Registry Editor Version 5.00', *native_mode_sections(GOTY_DISPLAY_APPS)], 64)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(tr('Borderlands GOTY Enhanced : import des modes écran dans Wine impossible ({p0}).',
+                         p0=error), file=sys.stderr, flush=True)
         if directory is not None:
             game = directory
             if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':
@@ -446,7 +469,8 @@ def install_hook(base, rom, player):
     binary = Path(binary).resolve()
     hook = [sys.executable,str(base/'partydeck_borderlands2.py'),str(payload)]
     replacement = player/f'batocera-wine-{kind}'
-    atomic_write(replacement,instrument_native(binary.read_text(), hook, prefix_argument=True, native_display=kind == GOTY),0o755)
+    atomic_write(replacement,instrument_native(binary.read_text(), hook, prefix_argument=True, native_display=kind == GOTY,
+                                               wine_argument=kind == GOTY and width < height),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
 
@@ -459,7 +483,8 @@ if __name__ == '__main__':
         if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != payload['player']:
             raise ValueError(tr('Le profil {p0} doit être appliqué dans la session Wine privée du joueur.', p0=title))
         # Arguments: payload, current game directory, native Wine prefix.
-        apply_config(Path(sys.argv[3]),payload,directory=Path(sys.argv[2]))
+        apply_config(Path(sys.argv[3]),payload,directory=Path(sys.argv[2]),
+                     wine=sys.argv[4] if len(sys.argv) > 4 else None)
     except (OSError,ValueError,KeyError,TypeError) as error:
         print(f'Windows Party / {title} : {error}',file=sys.stderr)
         raise SystemExit(1)

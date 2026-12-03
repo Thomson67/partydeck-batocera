@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from tempfile import NamedTemporaryFile
 from partydeck_i18n import tr
 
 DEFAULTS = dict(version=1, output='auto', gpu='auto')
@@ -136,3 +137,40 @@ def output_label(outputs,name):
         return tr('{p0} · indisponible (repli automatique)',p0=name)
     x,y,width,height=output.rectangle
     return f'{name} · {width}×{height} · {x},{y}'
+
+
+def patch_wine_setting(data, key, name, setting):
+    if not data.startswith(b'WINE REGISTRY Version 2\n'):
+        return data
+    header = b'[' + key + b']'
+    section = re.search(rb'^' + re.escape(header) + rb'[^\n]*\n(.*?)(?=^\[|\Z)', data, re.I | re.M | re.S)
+    body = section[1] if section else b''
+    line = b'"' + name + b'"=' + setting
+    body, count = re.subn(rb'^"' + re.escape(name) + rb'"=[^\n]*', line, body, flags=re.I | re.M)
+    if not count:
+        body = line + b'\n' + body
+    if section:
+        return data[:section.start(1)] + body + data[section.end(1):]
+    return data.rstrip(b'\n') + b'\n\n' + header + b'\n' + body + b'\n'
+
+
+def native_mode_sections(apps):
+    # Proton's X11 option is inverted: "Y" disables its synthetic mode list.
+    return [f'[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\{app}\\X11 Driver]\r\n'
+            '"EmulateModelist"="Y"' for app in apps]
+
+
+def native_mode_registry(data, apps):
+    for app in apps:
+        key = fr'Software\\Wine\\AppDefaults\\{app}\\X11 Driver'.encode('ascii')
+        data = patch_wine_setting(data, key, b'EmulateModelist', b'"Y"')
+    return data
+
+
+def import_wine_registry(wine, prefix, player, sections, bits):
+    with NamedTemporaryFile(prefix='display-', suffix='.reg', dir=player) as request:
+        request.write(('\r\n\r\n'.join(sections) + '\r\n\r\n').encode('utf-16'))
+        request.flush()
+        # The private prefix can run with its Z: mapping disabled.
+        subprocess.run([wine, 'reg', 'import', '//?/unix' + request.name, f'/reg:{bits}'],
+                       env=dict(os.environ, WINEPREFIX=str(prefix)), check=True, timeout=15)

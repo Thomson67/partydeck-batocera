@@ -520,11 +520,12 @@ def install_hook(base, rom, player):
     source=binary.read_text();parts=re.split(r'(?m)^(?=\w+\(\) \{)',source)
     pattern=re.compile(r'(?m)^([ \t]*)WINE_CMD=\$\(getWine_var [^\r\n]+\)[ \t]*$')
     helper=shlex.join([sys.executable,str(base/'partydeck_autoconnect.py'),'_args',str(payload)])
+    prefix_arg = ' "${WINEPOINT}"' if plan.get('portrait_size') else ''
     for name in ('play_wine','play_pc','play_squashfs'):
         positions=[i for i,part in enumerate(parts) if part.startswith(name+'() {')]
         if len(positions)!=1 or len(pattern.findall(parts[positions[0]]))!=1:
             raise RuntimeError(tr('Lanceur natif non reconnu : connexion automatique non appliquée.'))
-        i=positions[0];parts[i]=pattern.sub(lambda m:m[0]+'\n'+m[1]+'WINE_CMD=$('+helper+' "${WINE_CMD}") || return 1',parts[i])
+        i=positions[0];parts[i]=pattern.sub(lambda m:m[0]+'\n'+m[1]+'WINE_CMD=$('+helper+' "${WINE_CMD}"'+prefix_arg+') || return 1',parts[i])
     hook=[sys.executable,str(base/'partydeck_autoconnect.py'),'_prepare',str(payload)]
     source=''.join(parts)
     if kind in SDK_BINARIES and not private_matchmaking:
@@ -559,6 +560,9 @@ if __name__=='__main__':
         if os.environ.get('PARTYDECK_PRIVATE_PLAYER')!=plan['player']:
             raise ValueError(tr('Contexte de connexion automatique invalide.'))
         if action=='_args':
+            if plan.get('portrait_size') and len(args) > 1 and args[1]:
+                from partydeck_borderlands2 import seed_goty_display
+                seed_goty_display(Path(args[1]), Path(plan['player']))
             result=launch_command(args[0],plan)
             write_bytes(path,json.dumps(plan).encode());print(result)
         elif action=='_prepare':prepare_game(Path(args[0]),Path(args[1]),plan)

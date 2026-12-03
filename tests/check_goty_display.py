@@ -1,8 +1,11 @@
 """Small original GFx fixture: keep gameplay elements centered and the HUD unstretched."""
+import hashlib
 import struct
+import zlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_goty_hud as hud
@@ -52,6 +55,53 @@ for w, h, scale in ((960, 1080, 100), (960, 1080, 125), (720, 1280, 150), (1920,
         x_offset, y_offset = {b'map': (dx, -dy), b'health': (-dx, dy), b'level': (0, dy), b'reload': (0, 0)}[name]
         assert translation(body, kind) == (x + x_offset, y + y_offset)
 assert hud.gameplay_package(b'custom HUD', 960, 1080, 125) is None
+
+# Construct a cooked package with a second copy of this movie and an unrelated
+# chunk. A standard-library test codec keeps this fixture runnable without LZO.
+class TestCodec:
+    @staticmethod
+    def unpack(data):
+        return 0, 64, bytearray(zlib.decompress(data))
+
+    @staticmethod
+    def pack(tag, block_size, raw):
+        return zlib.compress(raw)
+
+
+label = hud.pack_tag(43, b'HUDFrame'+bytes(1), True)
+test_movie = movie[:-len(end)] + label + end
+export = bytearray(32)
+struct.pack_into('<I', export, 28, len(test_movie))
+export.extend(test_movie + b'private references')
+header = bytearray(105 + 16 * 3 + 8)
+struct.pack_into('<I', header, 101, 3)
+table = bytearray(96)
+chunks = [table, b'other exports', b'before' + export + b'after']
+table_offset = 113
+start = table_offset + len(table) + len(chunks[1]) + len(b'before')
+struct.pack_into('<II', table, 32, len(export), start)
+original = bytearray(header)
+offset = table_offset
+for i, chunk in enumerate(chunks):
+    packed = zlib.compress(chunk)
+    struct.pack_into('<4I', original, 105 + 16 * i, offset, len(chunk), len(original), len(packed))
+    original.extend(packed)
+    offset += len(chunk)
+with patch.object(hud, 'CookedLZO', TestCodec), patch.object(hud, 'WILLOW_HUD_ENTRY', table_offset), \
+     patch.object(hud, 'WILLOW_SHA256', hashlib.sha256(original).hexdigest()):
+    result = hud.embedded_gameplay_package(original, 960, 1080, 125)
+    decoded = []
+    for i, original_chunk in enumerate(chunks):
+        offset, length, pos, packed = struct.unpack_from('<4I', result, 105 + 16 * i)
+        assert length == len(original_chunk) and offset == table_offset + sum(map(len, chunks[:i]))
+        decoded.append(zlib.decompress(result[pos:pos + packed]))
+    new_size, new_start = struct.unpack_from('<II', decoded[0], 32)
+    assert new_start == start and new_size <= len(export)
+    assert decoded[0][:32] == table[:32] and decoded[0][36:] == table[36:]
+    assert decoded[1] == chunks[1] and decoded[2][:6] == b'before'
+    assert decoded[2][6:6 + new_size] == hud.resize_export(export, 960, 1080, 125)
+    assert decoded[2][6 + new_size:] == chunks[2][6 + new_size:]
+assert hud.embedded_gameplay_package(b'custom WillowGame', 960, 1080, 125) is None
 
 camera = SimpleNamespace(bConstrainAspectRatio=True, ConstrainedAspectRatio=16/9)
 pc = SimpleNamespace(PlayerCamera=camera, Pawn=object(), bCinematicMode=False)

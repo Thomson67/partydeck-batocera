@@ -97,6 +97,26 @@ with tempfile.TemporaryDirectory() as folder:
     assert not prefix.exists()
     user.mkdir(parents=True)
     bl2.apply_config(prefix,payload,private_binds=())
+    registry = prefix/'user.reg'
+    registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n[Other]\n"unchanged"="1"\n')
+    bl2.seed_goty_display(prefix, player)
+    seeded = registry.read_bytes()
+    bl2.seed_goty_display(prefix, player)
+    assert registry.read_bytes() == seeded and seeded.count(b'"EmulateModelist"="Y"') == 2
+    assert b'[Other]\n"unchanged"="1"' in seeded and b'BorderlandsGOTY.exe' in seeded
+    def import_portrait(command, **kwargs):
+        assert command[0:3] == ['wine-proton', 'reg', 'import'] and command[-1] == '/reg:64'
+        assert kwargs['env']['WINEPREFIX'] == str(prefix)
+        request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
+        for app in ('BorderlandsGOTY.exe', 'explorer.exe'):
+            assert fr'[HKEY_CURRENT_USER\Software\Wine\AppDefaults\{app}\X11 Driver]' in request
+        assert request.count('"EmulateModelist"="Y"') == 2
+    with patch.object(bl2.subprocess, 'run', side_effect=import_portrait) as imported:
+        bl2.apply_config(prefix, payload, private_binds=(), wine='wine-proton')
+        imported.assert_called_once()
+        imported.reset_mock()
+        bl2.apply_config(prefix, payload | dict(width=1920, height=540), private_binds=(), wine='wine-proton')
+        imported.assert_not_called()
     assert not goty_ini.exists()
 
     # Give the game's generator a private template for the first launch.

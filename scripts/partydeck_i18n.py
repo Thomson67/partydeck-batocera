@@ -143,6 +143,10 @@ EN = {
     'Lancement d’origine': 'Original launch',
     'Black Ops · Plutonium LAN': 'Black Ops · Plutonium LAN',
     'HUD Borderlands personnalisé détecté, placement du jeu conservé.': 'Custom Borderlands HUD detected, keeping its layout.',
+    'Borderlands GOTY Enhanced : import des modes écran dans Wine impossible ({p0}).':
+        'Borderlands GOTY Enhanced: could not import display modes into Wine ({p0}).',
+    'Borderlands GOTY Enhanced : HUD intégré au jeu conservé ({p0}).':
+        'Borderlands GOTY Enhanced: kept the embedded gameplay HUD ({p0}).',
     'Taille du HUD en jeu': 'In-game HUD size',
     'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',
     'Champ de vision': 'Field of view',

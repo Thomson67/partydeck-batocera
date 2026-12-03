@@ -6,7 +6,7 @@ No Nucleus code, game binaries, saves or mod binaries are redistributed.
 from partydeck_i18n import tr
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
-from tempfile import NamedTemporaryFile
+from partydeck_display import import_wine_registry, native_mode_registry, native_mode_sections, patch_wine_setting
 from urllib.request import urlopen
 from zipfile import ZipFile
 import ipaddress,json,os,re,shutil,subprocess,sys,uuid,hashlib
@@ -182,21 +182,6 @@ def disable_together(scripts, player):
             plugin.unlink()
 
 
-def patch_wine_setting(data, key, name, setting):
-    if not data.startswith(b'WINE REGISTRY Version 2\n'):
-        return data
-    header = b'[' + key + b']'
-    section = re.search(rb'^' + re.escape(header) + rb'[^\n]*\n(.*?)(?=^\[|\Z)', data, re.I | re.M | re.S)
-    body = section[1] if section else b''
-    line = b'"' + name + b'"=' + setting
-    body, count = re.subn(rb'^"' + re.escape(name) + rb'"=[^\n]*', line, body, flags=re.I | re.M)
-    if not count:
-        body = line + b'\n' + body
-    if section:
-        return data[:section.start(1)] + body + data[section.end(1):]
-    return data.rstrip(b'\n') + b'\n\n' + header + b'\n' + body + b'\n'
-
-
 def patch_wine_game_settings(data, settings):
     wow = b'' if b'#arch=win32\n' in data else rb'Wow6432Node\\'
     key = rb'Software\\' + wow + rb'EA Games\\Need for Speed Most Wanted'
@@ -237,18 +222,8 @@ def import_wine_settings(wine, prefix, player, settings, native_modes):
         section.extend(f'"{key}"={value}' for key, value in settings.items())
         sections.append('\r\n'.join(section))
     if native_modes:
-        # Proton 11's emulated list transposes its native portrait mode.
-        # Both Explorer and the game can initialize the shared display cache.
-        # Its EmulateModelist switch uses Y to select the actual RandR list.
-        sections.extend(f'[HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\{app}\\X11 Driver]\r\n'
-                        '"EmulateModelist"="Y"' for app in WINE_DISPLAY_APPS)
-    with NamedTemporaryFile(prefix='nfsmw-settings-', suffix='.reg', dir=player) as request:
-        data = '\r\n\r\n'.join(sections) + '\r\n\r\n'
-        request.write(data.encode('utf-16'))
-        request.flush()
-        # A Batocera prefix can have its Z: mapping disabled.
-        subprocess.run([wine, 'reg', 'import', '//?/unix' + request.name, '/reg:32'],
-                       env=dict(os.environ, WINEPREFIX=str(prefix)), check=True, timeout=15)
+        sections.extend(native_mode_sections(WINE_DISPLAY_APPS))
+    import_wine_registry(wine, prefix, player, sections, 32)
 
 
 def check_language(directory, fusion, allowed, language):
@@ -327,10 +302,7 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
         registry = safe_path(prefix / 'user.reg', (prefix,))
         if registry.is_file():
             before = registry.read_bytes()
-            after = before
-            for app in WINE_DISPLAY_APPS:
-                key = fr'Software\\Wine\\AppDefaults\\{app}\\X11 Driver'.encode('ascii')
-                after = patch_wine_setting(after, key, b'EmulateModelist', b'"Y"')
+            after = native_mode_registry(before, WINE_DISPLAY_APPS)
             stage(registry, before, after)
 
 

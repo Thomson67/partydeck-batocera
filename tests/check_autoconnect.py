@@ -524,6 +524,8 @@ with tempfile.TemporaryDirectory() as folder:
         assert json.loads(cfg.read_text())['host_address'] == '192.168.247.11'
         assert quick_match['names'][2]=='Élodie' and quick_match['language']=='french'
         launcher = player/'batocera-wine-autoconnect'
+        # Seed the mounted Wine registry before the game command is evaluated.
+        assert launcher.read_text().count('"${WINE_CMD}" "${WINEPOINT}"') == 3
         assert 'dinput8=n,b' in launcher.read_text()
         assert 'WINEDEBUG=' not in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
