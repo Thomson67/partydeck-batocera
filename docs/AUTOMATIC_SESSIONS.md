@@ -10,7 +10,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Sélectionnez Réseau local sur les deux jeux, puis faites Continuer uniquement sur l’hôte. PartyDeck détecte son port UDP avant de connecter les clients à l’adresse LAN du PC. |
-| Borderlands GOTY Enhanced | Joueurs → Connexion automatique à J1 en LAN privé | J1 lance sa campagne. Chaque invité valide son personnage dans son salon. PartyDeck lance sa campagne locale avant la connexion. |
+| Borderlands GOTY Enhanced | Joueurs → Connexion automatique en LAN privé | Le joueur hôte lance sa campagne. Chaque invité valide son personnage dans son salon. PartyDeck lance sa campagne locale avant la connexion. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
@@ -54,29 +54,25 @@ session empêche de reprendre un ancien signal de disponibilité.
 ## Borderlands GOTY Enhanced
 
 Le profil reconnaît l’édition Enhanced et son exécutable
-`Binaries/Win64/BorderlandsGOTY.exe`. Activez **Connexion automatique à J1 en LAN privé**.
-J1 lance sa campagne hors ligne. PartyDeck ouvre le salon des invités sur leur écran.
+`Binaries/Win64/BorderlandsGOTY.exe`. Activez **Connexion automatique en LAN privé**.
+Dans **Joueurs → Joueur hôte**, choisissez un participant de J1 à J4. Ce joueur lance sa campagne hors ligne. PartyDeck ouvre le salon des invités sur leur écran.
 Choisissez ou créez un personnage dans chaque salon invité. PartyDeck lance la campagne
 locale après la validation du choix. Si vous êtes revenu au salon avec votre choix affiché,
 vous pouvez aussi sélectionner **Jouer** à la manette.
-Le SDK prépare la carte de J1 en mode écoute. Quand son port UDP est ouvert et son personnage
-contrôlable, chaque invité rejoint J1 par la commande `open` une fois que son personnage
+Le SDK prépare la carte de l’hôte en mode écoute. Quand son port UDP est ouvert et son personnage
+contrôlable, chaque invité rejoint l’hôte par la commande `open` une fois que son personnage
 est jouable et que le gestionnaire de sauvegardes a confirmé son profil. Tant que le profil
 est en attente, l’invité peut continuer à jouer dans sa campagne locale.
-Si J1 revient au menu et lance une autre partie, les invités se reconnectent avec
+Si l’hôte revient au menu et lance une autre partie, les invités se reconnectent avec
 leur personnage. Si le jeu a vidé le profil en mémoire, l’invité retrouve le salon pour choisir son personnage.
 [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27) reste en mode hors ligne.
 
-L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
-**Image** contient la langue commune aux joueurs. **Conserver** réutilise la
+L’onglet **Joueurs** permet de nommer chaque identité Goldberg et de choisir la langue commune à tous les joueurs. **Conserver** réutilise la
 langue de la configuration Steam du jeu lorsqu’elle est disponible.
 Dans **Image**, vous pouvez aussi régler le champ de vision de 60° à 120° et choisir un
 préréglage graphique commun aux joueurs. Les deux options conservent les réglages du jeu par défaut.
-En partage vertical, PartyDeck demande la résolution de la colonne dès le premier lancement.
-Choisissez le mode de fenêtre dans les options vidéo du jeu et confirmez-le.
-Dans **Image → Affichage en partage vertical**, **Rendu natif · conserver les proportions** fournit au jeu un bureau virtuel plus grand au même format. Pour une colonne de 960 × 1080, le bureau fait 1280 × 1440 et la résolution de jeu demandée reste 960 × 1080. En LAN automatique, PartyDeck vérifie la résolution du rendu dans le premier menu et la première campagne et demande la taille de la colonne si nécessaire.
+PartyDeck adapte la résolution à la zone attribuée à chaque joueur dès le premier lancement. Borderlands gère le mode de fenêtre et le format de l’image.
 En portrait avec connexion LAN automatique, **Champ de vision de l’arme** permet d’élargir le cadrage de la main et de l’arme de 5° à 30° hors visée. La valeur par défaut conserve le cadrage du jeu.
-Si le jeu conserve un autre format, des bandes peuvent subsister. **Étirer pour remplir la colonne** reste disponible.
 Dans **Image → Taille du HUD en jeu**, le mode automatique utilise 125 % en portrait et 100 % ailleurs.
 Les valeurs de 100 % à 150 % règlent la taille du HUD d’origine en partie. En portrait, la vie est ancrée à gauche, les munitions à droite et la mini-carte en haut à droite.
 Pour réduire les ralentissements en coopération, PartyDeck désactive le chat vocal du jeu
@@ -144,22 +140,19 @@ Clients wait for the host to own the configured UDP port and attempt direct
 travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
 
-For Borderlands GOTY Enhanced, enable **Auto-join player 1 on a private LAN**.
-Player 1 starts the offline campaign. PartyDeck opens the lobby on each guest screen.
+For Borderlands GOTY Enhanced, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.
+The selected host starts the offline campaign. PartyDeck opens the lobby on each guest screen.
 Each guest selects or creates a character in that lobby. PartyDeck starts the local campaign
 after confirmation. If the lobby still shows the chosen character, select **Play** on that controller.
 Once the host is ready and listening on UDP, each guest joins with `open` when their own
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
-can be configured in PartyDeck. The **Graphics** tab also offers a 60°–120° field of view and
-graphics presets for all players. Both default to keeping the game's settings. PartyDeck requests each portrait tile’s resolution from the first launch.
-Choose and confirm the window mode in the game’s video options.
-Under **Graphics → Vertical split display**, **Native rendering · keep aspect ratio** gives the game a larger private desktop with the same proportions. A 960 × 1080 tile gets a 1280 × 1440 desktop while the requested game resolution stays at 960 × 1080. In automatic LAN sessions it checks the rendering resolution in the first menu and campaign and requests the tile size if needed.
+can be configured under **Players**. The **Graphics** tab also offers a 60°–120° field of view and
+graphics presets for all players. Both default to keeping the game's settings. PartyDeck sets the game resolution to each player’s tile from the first launch. Borderlands controls the window mode and aspect ratio.
 In portrait with automatic private LAN, **Weapon field of view** adds 5° to 30° to the first-person weapon view outside aiming. The default keeps the game’s framing.
-Black bars can remain if the game keeps a different aspect ratio. **Stretch to fill the column** is also available.
 **In-game HUD size** defaults to 125% in portrait and 100% elsewhere. Choose 100% to 150%
 to adjust the stock gameplay HUD, with portrait anchors for health on the left, ammunition on the right and the minimap in the upper right.
-When player 1 returns to the menu and starts another game, guests reconnect with their
+When the host returns to the menu and starts another game, guests reconnect with their
 character. If the game has cleared the cached profile, the guest can select a character in the lobby.
 To reduce co-op lag, PartyDeck disables in-game voice chat and sets the same 60 FPS cap
 for every player.

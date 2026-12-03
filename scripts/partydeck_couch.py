@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES, GOTY_PORTRAIT_SCALERS,
+from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
@@ -330,16 +330,16 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if tab == 2:
             names = [(f'{adapter}.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
             if adapter == GOTY:
-                return [(f'{GOTY}.private_matchmaking', tr('Connexion automatique à J1 en LAN privé'), [False, True]), *names]
+                return [(f'{GOTY}.private_matchmaking', tr('Connexion automatique en LAN privé'), [False, True]),
+                        (f'{GOTY}.host_player', tr('Joueur hôte'), [1, 2, 3, 4]),
+                        (f'{GOTY}.language', tr('Langue du jeu'), list(GOTY_LANGUAGES)), *names]
             return [*names, (f'{adapter}.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
                     (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     (f'{adapter}.port',tr('Port de la partie'),None)]
         if adapter == GOTY:
-            return [(f'{GOTY}.language',tr('Langue du jeu'),list(GOTY_LANGUAGES)),
-                    (f'{GOTY}.preset',tr('Préréglage graphique'),list(PRESETS)),
+            return [(f'{GOTY}.preset',tr('Préréglage graphique'),list(PRESETS)),
                     (f'{GOTY}.fov',tr('Champ de vision'),list(GOTY_FOV)),
                     (f'{GOTY}.weapon_fov_offset',tr('Champ de vision de l’arme (portrait, LAN privé)'),list(GOTY_WEAPON_OFFSETS)),
-                    (f'{GOTY}.portrait_scaler', tr('Affichage en partage vertical'), list(GOTY_PORTRAIT_SCALERS)),
                     (f'{GOTY}.hud_scale',tr('Taille du HUD en jeu'),list(GOTY_HUD_SCALES)),
                     (f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
@@ -415,8 +415,6 @@ def label_value(key, value):
         return tr(HORIZONTAL_RENDER[value])
     if key == 'bo1.team_total_bots' and value == 0:
         return tr('Par équipe (manuel)')
-    if key == f'{GOTY}.portrait_scaler':
-        return tr(GOTY_PORTRAIT_SCALERS[value])
     if key == f'{GOTY}.weapon_fov_offset':
         return f'+{value}°' if value else tr('Réglage du jeu')
     if key == f'{GOTY}.hud_scale':
@@ -2236,7 +2234,8 @@ class App:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
                     if self.model.data[GOTY]['private_matchmaking']:
-                        subtitle = tr('J1 lance sa campagne. Chaque invité valide son personnage dans son salon.')
+                        subtitle = tr('J{p0} lance sa campagne. Chaque invité valide son personnage dans son salon.',
+                                      p0=self.model.data[GOTY]['host_player'])
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':

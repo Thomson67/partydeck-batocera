@@ -23,7 +23,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote_to_bytes
 
-from partydeck_borderlands2 import BL2, GOTY, goty_desktop_size
+from partydeck_borderlands2 import BL2, GOTY
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -1030,10 +1030,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter == GOTY and width < height:
-                scaler = profile[GOTY]['portrait_scaler']
-                desktop_w, desktop_h = goty_desktop_size(width, height, scaler)
-                args.extend(['-w', str(desktop_w), '-h', str(desktop_h), '-S', scaler])
             elif adapter in (BL2,GOTY,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
     if dst or story_coop:
@@ -1066,7 +1062,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         elif adapter == GOTY and profile[GOTY]['private_matchmaking']:
             from partydeck_goty_lobby import HOST, PEERS
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
-            sandbox.extend(['--setenv', HOST, network.address(0), '--setenv', PEERS, peers])
+            sandbox.extend(['--setenv', HOST, network.address(profile[GOTY]['host_player'] - 1), '--setenv', PEERS, peers])
     outer_display = os.environ.get("DISPLAY", "")
     wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                     sys.executable, helper, "_sandbox", outer_display,
@@ -1422,7 +1418,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
-        mode = tr('Connexion automatique à J1 en LAN privé') if goty_matchmaking else tr('Mode standard')
+        mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
         print(tr('Borderlands GOTY Enhanced : mode réseau {p0}.', p0=mode), flush=True)
     mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
@@ -1477,6 +1473,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     l4d2_launch=None
     from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
     if goty_matchmaking:
+        host_number = profile[GOTY]['host_player']
+        if host_number > len(players):
+            raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
         from partydeck_goty_lobby import prepare_library
         prepare_library(base)
         prepare_sdk(base,profile)
@@ -1582,8 +1581,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             network.start()
             if goty_matchmaking:
                 port = session_options(profile[GOTY], GOTY)['port']
-                willow_host = WillowHost(base/'runtime'/game_id/'j1', port, session_token, network.address(0),
-                                         GOTY, udp_table=Path(f'/proc/{network.holders[0].pid}/net/udp'))
+                host_index = host_number - 1
+                willow_host = WillowHost(base/'runtime'/game_id/f'j{host_number}', port, session_token,
+                                         network.address(host_index), GOTY,
+                                         udp_table=Path(f'/proc/{network.holders[host_index].pid}/net/udp'))
             native_u2 = adapter == NFSU2
             if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting

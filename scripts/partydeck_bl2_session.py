@@ -645,75 +645,6 @@ class GotyHost:
         world.ServerTravel(url, False)
 
 
-def viewport_pixels(player):
-    from unrealsdk import make_struct
-
-    # UE3 returns a void result followed by the out Vector2D in the SDK tuple.
-    _, pixels = player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
-    return int(pixels.X), int(pixels.Y)
-
-
-class PortraitViewport:
-    """Check the engine after its first menu and campaign initialization."""
-    def __init__(self, size, log, now=time.monotonic):
-        self.target = tuple(size)
-        self.log = log
-        self.now = now
-        self.phase = None
-        self.next_check = 0
-        self.requested = set()
-        self.finished = set()
-        self.reads = 0
-        self.confirm_match = False
-
-    def tick(self, pc):
-        phase = 'menu' if pc.WorldInfo.bIsMenuLevel else 'campaign'
-        if phase in self.finished:
-            return
-        now = self.now()
-        if phase != self.phase:
-            self.phase = phase
-            self.reads = 0
-            self.confirm_match = False
-            self.next_check = now + 1
-        if now < self.next_check:
-            return
-        self.reads += 1
-        self.next_check = now + 1
-        try:
-            player = pc.Player
-            actual = viewport_pixels(player)
-            if min(actual) <= 0:
-                raise ValueError(f'empty viewport {actual}')
-        except (AttributeError, TypeError, ValueError, RuntimeError) as error:
-            if self.reads >= 5:
-                self.finished.add(phase)
-                self.log(f'UE3 viewport ({phase}): {error}')
-            return
-
-        axis = getattr(player, 'AspectRatioAxisConstraint', None)
-        horizontal = getattr(type(axis), 'AspectRatio_MaintainXFOV', None)
-        if horizontal is not None and axis != horizontal:
-            player.AspectRatioAxisConstraint = horizontal
-        width, height = self.target
-        label = f'UE3 viewport ({phase}): {actual[0]}x{actual[1]}'
-        # A first matching size can be transient while the video profile loads.
-        if actual == self.target and phase not in self.requested and not self.confirm_match:
-            self.confirm_match = True
-            self.next_check = now + 2
-            return
-        if phase in self.requested or actual == self.target:
-            self.finished.add(phase)
-            self.log(f'{label}, target {width}x{height}.')
-            return
-        # The profile may restore its resolution between the menu and the campaign.
-        # Let the engine resize its render target. Do not select a window mode.
-        self.requested.add(phase)
-        self.next_check = now + 2
-        self.log(f'{label}; requesting setres {width}x{height}.')
-        pc.ConsoleCommand(f'setres {width}x{height}', False)
-
-
 def weapon_view_offset(pc, offset, original_angle):
     # The foreground projection also draws the inventory. Keep it native there,
     # while aiming and whenever the camera leaves first-person gameplay.
@@ -725,31 +656,6 @@ def weapon_view_offset(pc, offset, original_angle):
     if isinstance(angle, (float, int)) and 0 < angle < 150:
         return min(150.0, angle + offset)
     return angle
-
-
-
-class PortraitCamera:
-    """Use the tile aspect for a constrained gameplay view, for this frame only."""
-
-    def __init__(self, ratio):
-        self.ratio = ratio
-        self.previous = None
-
-    def before_update(self, camera):
-        if self.previous is not None:
-            owner, original = self.previous
-            self.previous = None
-            if owner == camera and abs(camera.ConstrainedAspectRatio - self.ratio) < 0.00001:
-                camera.ConstrainedAspectRatio = original
-
-    def after_update(self, camera, pc, target):
-        if (pc is None or not getattr(camera, 'bConstrainAspectRatio', False)
-                or pc.PlayerCamera != camera or pc.bCinematicMode or target is None or target != pc.Pawn):
-            return
-        original = camera.ConstrainedAspectRatio
-        if abs(original - self.ratio) > 0.00001:
-            self.previous = (camera, original)
-            camera.ConstrainedAspectRatio = self.ratio
 
 
 def load():
@@ -778,23 +684,8 @@ def load():
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
 
-        if config.get('portrait_ratio'):
-            portrait = PortraitCamera(config['portrait_ratio'])
-            update_view = 'WillowGame.WillowPlayerCamera:UpdateViewTarget'
-
-            @hook(update_view, Type.PRE)
-            def restore_camera(obj, args, ret, func):
-                portrait.before_update(obj)
-
-            @hook(update_view, Type.POST)
-            def fit_camera(obj, args, ret, func):
-                if getattr(obj, 'bConstrainAspectRatio', False):
-                    portrait.after_update(obj, get_pc(), args.OutVT.Target)
-
-            argument_hooks.extend((restore_camera, fit_camera))
-
         offset = config.get('weapon_fov_offset', 0)
-        if config.get('portrait_size') and offset:
+        if offset:
             from unrealsdk.hooks import Block, Unset, prevent_hooking_direct_calls
 
             @hook('WillowGame.WillowPlayerController:GetFOVAngleForeground', Type.PRE)
@@ -902,13 +793,11 @@ def load():
     goty_host = None
     if goty and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
-    native_size = config.get('portrait_size') if goty and config.get('native_portrait') else None
-    portrait_viewport = PortraitViewport(native_size, log) if native_size else None
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error, portrait_viewport
+        nonlocal next_error
         try:
             if auto_lan:
                 pc=get_pc()
@@ -923,13 +812,6 @@ def load():
                 return
             pc=get_pc()
             if pc is not None and pc==obj and pc.WorldInfo is not None:
-                if portrait_viewport is not None:
-                    try:
-                        portrait_viewport.tick(pc)
-                    except Exception as error:
-                        # Display setup is optional; the LAN controller still needs this tick.
-                        portrait_viewport = None
-                        log(f'UE3 viewport: {type(error).__name__}: {error}')
                 if goty_host is not None:
                     goty_host.tick(pc,pc.WorldInfo)
                 else:

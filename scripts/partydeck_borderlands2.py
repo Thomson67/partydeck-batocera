@@ -15,9 +15,6 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
-GOTY_PORTRAIT_SCALERS = {'fit': 'Rendu natif · conserver les proportions', 'stretch': 'Étirer pour remplir la colonne'}
-GOTY_DISPLAY_HELPER = 'partydeck-goty-display.exe'
-GOTY_DISPLAY_APPS = ('explorer.exe', 'BorderlandsGOTY.exe', 'wineboot.exe', GOTY_DISPLAY_HELPER)
 GOTY_WEAPON_OFFSETS = (0, 5, 10, 15, 20, 25, 30)
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, *range(60, 121, 5))
@@ -44,23 +41,11 @@ def matches_goty(rom):
                 and not re.search(r'\b(?:classic|2009)\b', name))
 
 
-def goty_desktop_size(width, height, scaler):
-    """Leave room for UE3's window sizing inside the private Gamescope display."""
-    if width >= height or scaler != 'fit':
-        return width, height
-    # Keep both the desktop and any borderless fallback proportional to the tile.
-    # Wine checks this larger desktop; only the game receives the tile dimensions.
-    # At 960x1080 the measured client was only 853 pixels tall: allow more
-    # than 1080/853 headroom without changing the requested render size.
-    factor = min(4 / 3, 32768 / height)
-    return round(width * factor), round(height * factor)
-
-
 def defaults(kind=BL2):
     settings = dict(vsync='keep', names=[''] * 4)
     if kind == GOTY:
-        return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0, hud_scale=0,
-                               portrait_scaler='fit', weapon_fov_offset=0)
+        return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
+                               weapon_fov_offset=0)
     return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
 
 
@@ -75,8 +60,8 @@ def validate(options, kind=BL2):
         normalized.update(network_options(normalized,kind))
     if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
+                              or type(normalized['host_player']) is not int or normalized['host_player'] not in range(1, 5)
                               or normalized['language'] not in tuple(GOTY_LANGUAGES)
-                              or normalized['portrait_scaler'] not in tuple(GOTY_PORTRAIT_SCALERS)
                               or type(normalized['weapon_fov_offset']) is not int or normalized['weapon_fov_offset'] not in GOTY_WEAPON_OFFSETS
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
@@ -169,12 +154,6 @@ def goty_overrides(options, width, height):
     for section, values in GOTY_COOP_SETTINGS.items():
         changes.setdefault(section, {}).update(values)
     video = changes['SystemSettings']
-    # UE3 uses indexed entries. Use a stock slot even on builds that only
-    # enumerate the three shipped indices. Each player gets a private INI.
-    changes['SystemSettings.SupportedAspectRatios'] = {'SupportedAspectRatio(0)': f'{width / height:.6f}'}
-    if width < height:
-        # Keep the game's 16:9 fallback when introducing a portrait display mode.
-        changes['SystemSettings.SupportedAspectRatios']['SupportedAspectRatio(3)'] = '1.777778'
     if options['fov']:
         video['FOVAngle'] = options['fov']
     if options['preset'] != 'keep':
@@ -284,19 +263,99 @@ def is_partial_goty_engine(text, width, height):
     return patch_ini(text.replace('\r\n', '\n'), display) == patch_ini('', display)
 
 
-def bind_goty_defaults(directory, player, allowed, changes):
-    """Let the game generate a complete first-run INI with the player’s display and co-op settings."""
-    target = safe_path(child(child(child(directory, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), allowed)
-    if not target.is_file():
+def retire_goty_monitor_override(prefix, player, wine, allowed, old_aspects):
+    # The helper identifies recent builds. The earlier test set only two AppDefaults
+    # entries and left a private template containing the injected aspect ratio.
+    registry = safe_path(prefix/'user.reg', allowed)
+    if not registry.is_file():
         return
+    data = registry.read_bytes()
+    helper = 'partydeck-goty-display.exe'
+    if helper.encode() in data:
+        marker = helper
+        candidates = (helper, 'BorderlandsGOTY.exe', 'wineboot.exe', 'explorer.exe')
+    elif old_aspects:
+        marker = 'BorderlandsGOTY.exe'
+        candidates = (marker, 'explorer.exe')
+    else:
+        return
+    apps = []
+    for app in candidates:
+        section = fr'[Software\\Wine\\AppDefaults\\{app}\\X11 Driver]'.encode()
+        found = re.search(rb'^' + re.escape(section) + rb'[^\n]*\n(.*?)(?=^\[|\Z)', data, re.I | re.S | re.M)
+        if found and re.search(rb'^"EmulateModelist"="Y"\r?$', found[1], re.M):
+            apps.append(app)
+    if marker in apps:
+        from partydeck_display import import_wine_registry
+        sections = [fr'[HKEY_CURRENT_USER\Software\Wine\AppDefaults\{app}\X11 Driver]' + '\r\n"EmulateModelist"=-'
+                    for app in apps]
+        try:
+            import_wine_registry(wine, prefix, player, ['Windows Registry Editor Version 5.00', *sections], 64)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(tr('Borderlands GOTY Enhanced : nettoyage des anciens réglages Wine différé ({p0}).',
+                     p0=error), file=sys.stderr, flush=True)
+
+
+def goty_aspect_slots(text):
+    """Locate just the two slots written by the old private display template."""
+    slots = {}
+    in_section = False
+    for i, line in enumerate(text.splitlines(keepends=True)):
+        if line.lstrip().startswith('['):
+            in_section = line.strip().lower() == '[systemsettings.supportedaspectratios]'
+        if in_section:
+            match = re.match(r'^\s*SupportedAspectRatio\(([03])\)\s*=\s*([0-9.]+)', line, re.I)
+            if match:
+                slots[match[1]] = (i, match[2])
+    return slots
+
+
+def retired_goty_aspects(private, default_ini):
+    if not private.is_file() or not default_ini.is_file():
+        return {}
+    previous = decode(private.read_bytes())[0]
+    video = re.search(r'^\[SystemSettings\]\s*$(.*?)(?=^\[|\Z)', previous, re.I | re.S | re.M)
+    if not video:
+        return {}
+    dimensions = dict(re.findall(r'^Res([XY])=(\d+)\s*$', video[1], re.M))
+    if not dimensions.get('X') or not int(dimensions.get('Y', 0)):
+        return {}
+    old_slots = goty_aspect_slots(previous)
+    tile_ratio = f'{int(dimensions["X"]) / int(dimensions["Y"]):.6f}'
+    if '0' not in old_slots or old_slots['0'][1] != tile_ratio:
+        return {}
+    stock_slots = goty_aspect_slots(decode(default_ini.read_bytes())[0])
+    changes = {}
+    for slot, (_, old) in old_slots.items():
+        stock = stock_slots[slot][1] if slot in stock_slots else None
+        if old != stock and (slot == '0' or old == '1.777778'):
+            changes[slot] = (old, stock)
+    return changes
+
+
+def restore_goty_aspects(text, changes):
+    if not changes:
+        return text
+    lines = text.splitlines(keepends=True)
+    for slot, (i, value) in goty_aspect_slots(text).items():
+        if slot not in changes or value != changes[slot][0]:
+            continue
+        stock = changes[slot][1]
+        if stock is None:
+            lines[i] = ''
+        else:
+            lines[i] = re.sub(r'(=\s*)[0-9.]+', lambda m: m[1] + stock, lines[i], count=1)
+    return ''.join(lines)
+
+
+def bind_goty_defaults(target, private, changes):
+    """Let the game generate a complete first-run INI at the split resolution."""
     info = target.stat()
     before = target.read_bytes()
     text, encoding = decode(before)
     patched = patch_ini(text, changes).encode(encoding)
     if patched == before:
         return
-    private = player/'goty-coop-DefaultEngine.ini'
-    safe_path(private, (player,))
     write_bytes(private, patched)
     # UE3 checks the default INI's timestamp to decide whether to regenerate user settings.
     os.utime(private, ns=(info.st_atime_ns, info.st_mtime_ns))
@@ -359,18 +418,6 @@ def game_config_edits(directory, options, index, allowed, player):
     return edits, retired
 
 
-def seed_goty_display(prefix, player):
-    # The native launcher has mounted the private ROM when it reads CMD.
-    # Seed reused prefixes before Explorer creates the display cache.
-    from partydeck_display import native_mode_registry
-    registry = safe_path(prefix / 'user.reg', (prefix.resolve(), player.resolve(), *PRIVATE_BINDS))
-    if registry.is_file():
-        before = registry.read_bytes()
-        after = native_mode_registry(before, GOTY_DISPLAY_APPS)
-        if after != before:
-            write_bytes(registry, after)
-
-
 def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, wine=None):
     player = Path(payload['player']).resolve()
     prefix = prefix.resolve()
@@ -381,27 +428,10 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
     width, height = payload['width'], payload['height']
     allowed = tuple(p.resolve() for p in (prefix, player, *private_binds))
+    default_ini = None
+    old_aspects = {}
     if kind == GOTY:
         changes = goty_overrides(options, width, height)
-        if width < height and wine:
-            # Fresh .pc prefixes only exist after native initialization. Import
-            # through the selected runner as well, including a running wineserver.
-            from partydeck_display import import_wine_registry, native_mode_sections
-            try:
-                import_wine_registry(wine, prefix, player,
-                                     ['Windows Registry Editor Version 5.00', *native_mode_sections(GOTY_DISPLAY_APPS)], 64)
-            except (OSError, subprocess.SubprocessError) as error:
-                print(tr('Borderlands GOTY Enhanced : import des modes écran dans Wine impossible ({p0}).',
-                         p0=error), file=sys.stderr, flush=True)
-            if options['portrait_scaler'] == 'fit':
-                helper = Path(__file__).resolve().parent / 'plugins' / 'BorderlandsGOTY' / GOTY_DISPLAY_HELPER
-                desktop_w, desktop_h = goty_desktop_size(width, height, options['portrait_scaler'])
-                try:
-                    subprocess.run([wine, str(helper), str(desktop_w), str(desktop_h)], check=True,
-                                   env=dict(os.environ, WINEPREFIX=str(prefix)), timeout=15)
-                except (OSError, subprocess.SubprocessError) as error:
-                    print(tr('Borderlands GOTY Enhanced : le mode Win32 demandé reste à vérifier.'),
-                          error, file=sys.stderr, flush=True)
         if directory is not None:
             game = directory
             if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':
@@ -409,11 +439,15 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             # .pc keeps its mounted game content outside the separate Wine prefix.
             source = payload.get('pc_content')
             game_roots = (*allowed, Path(source).resolve()) if source else allowed
-            bind_goty_defaults(game, player, game_roots, changes)
+            default_ini = safe_path(child(child(child(game, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), game_roots)
+            private = safe_path(player/'goty-coop-DefaultEngine.ini', (player,))
+            old_aspects = retired_goty_aspects(private, default_ini)
             scale = options['hud_scale'] or (125 if width < height else 100)
             if width < height or scale != 100:
                 from partydeck_goty_hud import bind_gameplay_hud
                 bind_gameplay_hud(game, player, game_roots, width, height, scale)
+        if wine:
+            retire_goty_monitor_override(prefix, player, wine, allowed, old_aspects)
     else:
         changes = overrides(options, width, height, kind)
     prefixes = [prefix]
@@ -441,7 +475,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         if kind == GOTY and is_partial_goty_engine(text, payload['width'], payload['height']):
             incomplete.append((path, before))
             continue
-        after = patch_ini(text, changes).encode(encoding)
+        after = patch_ini(restore_goty_aspects(text, old_aspects), changes).encode(encoding)
         edits.append((path,before,after))
     for path, before in incomplete:
         backup = safe_path(backup_path(player, path, kind), (player,))
@@ -449,7 +483,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             original = backup.read_bytes()
             text, encoding = decode(original)
             if not is_partial_goty_engine(text, payload['width'], payload['height']):
-                write_bytes(path, patch_ini(text, changes).encode(encoding))
+                write_bytes(path, patch_ini(restore_goty_aspects(text, old_aspects), changes).encode(encoding))
                 continue
         elif before:
             write_bytes(backup, before)
@@ -464,6 +498,9 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             write_bytes(backup,before)
         write_bytes(path,after)
         print(f'{TITLES[kind]} {player.name} : {path} · {PRESET_LABELS[options.get("preset","keep")]} · {payload["width"]}×{payload["height"]}', flush=True)
+    if default_ini is not None and default_ini.is_file():
+        # Keep the previous template until all existing player INIs have been migrated.
+        bind_goty_defaults(default_ini, private, changes)
     for stamp in retired:
         safe_path(stamp,(player,))
         write_bytes(stamp,b'Language override retired\n')
@@ -496,8 +533,8 @@ def install_hook(base, rom, player):
     binary = Path(binary).resolve()
     hook = [sys.executable,str(base/'partydeck_borderlands2.py'),str(payload)]
     replacement = player/f'batocera-wine-{kind}'
-    atomic_write(replacement,instrument_native(binary.read_text(), hook, prefix_argument=True, native_display=kind == GOTY,
-                                               wine_argument=kind == GOTY and width < height),0o755)
+    atomic_write(replacement,instrument_native(binary.read_text(), hook, prefix_argument=True,
+                                               wine_argument=kind == GOTY),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
 

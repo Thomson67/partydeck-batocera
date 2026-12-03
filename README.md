@@ -206,7 +206,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
 - **Borderlands 2** : affichage adapté, préréglages graphiques, VSync, PhysX et
   noms des joueurs.
-- **Borderlands GOTY Enhanced** propose le [LAN automatique](docs/AUTOMATIC_SESSIONS.md#borderlands-goty-enhanced). J1 lance sa campagne. Chaque invité choisit son personnage dans son propre salon et rejoint J1 dès qu’il peut se déplacer.
+- **Borderlands GOTY Enhanced** propose le [LAN automatique](docs/AUTOMATIC_SESSIONS.md#borderlands-goty-enhanced). Dans **Joueurs**, choisissez qui héberge la campagne. Chaque invité choisit son personnage dans son propre salon et rejoint l’hôte dès qu’il peut se déplacer.
 - **SM64CoopDX** : graphismes, caméra, langue, noms et volumes.
 - **Left 4 Dead 2 / Goldberg** : identités distinctes et persistantes, contrôles,
   langue et affichage. Les fichiers de langue doivent être présents dans le jeu.

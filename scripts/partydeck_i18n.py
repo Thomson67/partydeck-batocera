@@ -107,12 +107,12 @@ EN = {
     'BorderlandsGOTY.exe introuvable dans Binaries/Win64. Le LAN automatique exige l’édition Enhanced.': 'BorderlandsGOTY.exe was not found in Binaries/Win64. Automatic LAN requires the Enhanced edition.',
     'Borderlands GOTY Enhanced : chaque joueur charge son personnage en campagne hors ligne avant la connexion.': 'Borderlands GOTY Enhanced: each player loads their character in an offline campaign before joining.',
     'Borderlands GOTY Enhanced : configuration privée incomplète retirée pour régénération : {p0}': 'Borderlands GOTY Enhanced: removed an incomplete private configuration so the game can regenerate it: {p0}',
-    'Connexion automatique à J1 en LAN privé': 'Auto-join player 1 on a private LAN',
+    'Connexion automatique en LAN privé': 'Auto-join on a private LAN',
     'Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.': 'The Borderlands GOTY Enhanced SDK is required for automatic LAN connection.',
     'Mode standard': 'Standard mode',
     'Par défaut': 'Default',
     'Borderlands GOTY Enhanced : mode réseau {p0}.': 'Borderlands GOTY Enhanced: {p0} network mode.',
-    'J1 lance sa campagne. Chaque invité valide son personnage dans son salon.': 'Player 1 starts the campaign. Each guest confirms a character in their own lobby.',
+    'J{p0} lance sa campagne. Chaque invité valide son personnage dans son salon.': 'Player {p0} starts the campaign. Each guest confirms a character in their own lobby.',
     'Borderlands GOTY Enhanced : téléchargement invalide ({p0}).': 'Borderlands GOTY Enhanced: invalid download ({p0}).',
     'Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.': 'Borderlands GOTY Enhanced: preparing Goldberg for the private LAN.',
     'Borderlands GOTY Enhanced : bibliothèque Goldberg invalide.': 'Borderlands GOTY Enhanced: invalid Goldberg library.',
@@ -143,16 +143,11 @@ EN = {
     'Lancement d’origine': 'Original launch',
     'Black Ops · Plutonium LAN': 'Black Ops · Plutonium LAN',
     'HUD Borderlands personnalisé détecté, placement du jeu conservé.': 'Custom Borderlands HUD detected, keeping its layout.',
-    'Borderlands GOTY Enhanced : import des modes écran dans Wine impossible ({p0}).':
-        'Borderlands GOTY Enhanced: could not import display modes into Wine ({p0}).',
+    'Borderlands GOTY Enhanced : nettoyage des anciens réglages Wine différé ({p0}).':
+        'Borderlands GOTY Enhanced: cleanup of old Wine settings deferred ({p0}).',
     'Borderlands GOTY Enhanced : HUD intégré au jeu conservé ({p0}).':
         'Borderlands GOTY Enhanced: kept the embedded gameplay HUD ({p0}).',
-    'Affichage en partage vertical': 'Vertical split display',
-    'Étirer pour remplir la colonne': 'Stretch to fill the column',
     'Champ de vision de l’arme (portrait, LAN privé)': 'Weapon field of view (portrait, private LAN)',
-    'Rendu natif · conserver les proportions': 'Native rendering · keep aspect ratio',
-    'Borderlands GOTY Enhanced : le mode Win32 demandé reste à vérifier.':
-        'Borderlands GOTY Enhanced: the requested Win32 display mode could not be verified.',
     'Taille du HUD en jeu': 'In-game HUD size',
     'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',
     'Champ de vision': 'Field of view',

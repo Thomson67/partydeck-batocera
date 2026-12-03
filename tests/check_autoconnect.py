@@ -1,5 +1,6 @@
 """Real command hooks, private batch rollback, Source readiness and SDK states."""
 from configparser import ConfigParser
+from contextlib import nullcontext
 import os
 os.environ['PARTYDECK_LANGUAGE']='fr'
 import gzip
@@ -266,13 +267,20 @@ with tempfile.TemporaryDirectory() as folder:
         GFxUIManager=SimpleNamespace(GetPlayingMovie=lambda:lobby), Pawn=None,
         WorldInfo=SimpleNamespace(bIsMenuLevel=True, NetMode=0))
     sdk_goty = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:guest_pc)
-    test_session = Session(dict(cfg, kind=GOTY, portrait_size=[960, 1080], framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
+    test_session = Session(dict(cfg, kind=GOTY, weapon_fov_offset=15, framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
     config_path.write_text(json.dumps(test_session.config))
     with patch.object(bl2_session,'__file__',str(module_path)),patch.object(bl2_session,'Session',return_value=test_session),patch.dict(sys.modules,{
             'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
             'unrealsdk.unreal':SimpleNamespace(WeakPointer=lambda obj: lambda: obj),
-            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre'))}):
+            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre'),
+                Block='block', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
         bl2_session.load()
+        weapon = registered_goty['WillowGame.WillowPlayerController:GetFOVAngleForeground', 'pre']
+        pawn = SimpleNamespace(Weapon=object())
+        armed = SimpleNamespace(Pawn=pawn, ViewTarget=pawn, bCinematicMode=False, bUIPlaneFOV=False,
+                                IsZoomed=lambda:False, IsLocalPlayerController=lambda:True)
+        assert weapon(armed, None, Ellipsis, lambda:75.0) == ('block', 90.0)
+        assert 'WillowGame.WillowPlayerCamera:UpdateViewTarget' not in registered_goty
         profile_hook = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
         assert (profile_hook, 'pre') not in registered_goty
         restore_cap = registered_goty[profile_hook, 'post']
@@ -451,21 +459,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert auto.command_arguments(command,plan)==(expected,True)
     assert auto.command_arguments(command,dict(plan,index=1))==(command,True)
     assert auto.command_arguments('Borderlands.exe',plan)==('Borderlands.exe',False)
-    portrait = dict(plan, portrait_size=[960, 1080])
-    display = ' -ResX=960 -ResY=1080'
-    guest = dict(portrait, index=1)
-    assert auto.command_arguments(command, portrait) == (expected + display, True)
-    for mode in ('-Windowed', '"-windowedfullscreen"', '-fullscreen'):
-        saved = command + ' "-ResX=320" ' + mode + ' -ResY=200'
-        assert auto.command_arguments(saved, portrait) == (command + ' ' + mode + expected[len(command):] + display, True)
-        assert auto.command_arguments(saved + ' -port=7778', guest) == (command + ' ' + mode + ' -port=7778' + display, True)
-    quoted = r'"C:\Games -windowed edition\BorderlandsGOTY.exe" -tag "retain -windowed text"'
-    assert auto.command_arguments(quoted, dict(guest, automatic=False)) == (quoted + display, True)
-    for automatic in (False, True):
-        native = dict(guest, native_portrait=True, automatic=automatic)
-        assert auto.command_arguments(command, native) == (command + display, True)
-        custom = command + ' -Windowed -tag "keep -ResX=320 text"'
-        assert auto.command_arguments(custom + ' -ResX=320', native) == (custom + display, True)
+    custom = command + ' -windowed -ResX=1280 -ResY=720'
+    assert auto.command_arguments(custom, dict(plan, index=1)) == (custom, True)
     batch = game/'start.bat'
     original = ('@echo off\r\nstart "" '+command+'\r\n').encode()
     batch.write_bytes(original)
@@ -505,10 +500,10 @@ with tempfile.TemporaryDirectory() as folder:
         rom = root/'Borderlands GOTY Enhanced.wine'
         rom.mkdir()
         profile = defaults(rom)
-        profile[GOTY].update(private_matchmaking=True, weapon_fov_offset=10, names=['', '', 'Élodie', ''], language='french')
+        profile[GOTY].update(private_matchmaking=True, host_player=2, weapon_fov_offset=10, names=['', '', 'Élodie', ''], language='french')
         env = dict(os.environ, PARTYDECK_SESSION_TOKEN='a'*32, PARTYDECK_SESSION_PLAYERS='4',
                    PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080',
-                   PARTYDECK_GOTY_HOST='192.168.247.11',
+                   PARTYDECK_GOTY_HOST='192.168.247.12',
                    WINEDLLOVERRIDES='dxgi=n')
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
@@ -517,24 +512,26 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(Path(auto.__file__).parent,rom,player)
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
-        assert quick_match['portrait_size'] == [960, 1080] and quick_match['portrait_ratio'] == 960/1080
-        assert quick_match['native_portrait'] and quick_match['weapon_fov_offset'] == 10
+        assert quick_match['weapon_fov_offset'] == 10
         assert quick_match['private_matchmaking'] and quick_match['automatic']
-        assert quick_match['host_address'] == '192.168.247.11' and quick_match['host_player'] == 1
+        assert quick_match['host_address'] == '192.168.247.12' and quick_match['host_player'] == 2
+        for index in range(4):
+            instance = dict(quick_match, index=index, player=str(player.parent/f'j{index+1}'))
+            assert auto.marker(instance) == player.parent/'j2/autoconnect-host.json'
+            expected_args = ['-port=7777', '-multihome=192.168.247.12'] if index == 1 else []
+            assert auto.game_arguments(instance) == expected_args
+            assert (Session(instance).guest_menu is None) == (index == 1)
         with patch('partydeck_goty_lobby.prepare_view') as prepare_steam:
             auto.prepare_game(binary, prefix, dict(quick_match, base=str(root)))
         prepare_steam.assert_called_once()
         assert (player/'autoconnect-sdk-ready').is_file()
-        assert json.loads(cfg.read_text())['host_address'] == '192.168.247.11'
+        assert json.loads(cfg.read_text())['host_address'] == '192.168.247.12'
         assert quick_match['names'][2]=='Élodie' and quick_match['language']=='french'
         launcher = player/'batocera-wine-autoconnect'
-        # Seed the mounted Wine registry before the game command is evaluated.
-        assert launcher.read_text().count('"${WINE_CMD}" "${WINEPOINT}"') == 3
         assert 'dinput8=n,b' in launcher.read_text()
         assert 'WINEDEBUG=' not in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
         profile[GOTY]['private_matchmaking'] = False
-        profile[GOTY]['portrait_scaler'] = 'stretch'
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
@@ -543,7 +540,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'WINEDEBUG=' not in launcher.read_text()
         assert 'dinput8=b' not in launcher.read_text()
         offline_plan = json.loads((player/'autoconnect-launch.json').read_text())
-        assert not offline_plan['automatic'] and not offline_plan['native_portrait']
+        assert not offline_plan['automatic'] and 'weapon_fov_offset' not in offline_plan
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

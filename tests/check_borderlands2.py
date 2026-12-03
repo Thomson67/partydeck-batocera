@@ -34,11 +34,11 @@ for name in ('Borderlands GOTY.wsquashfs','BorderlandsGOTYEnhanced.pc',
 for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Borderlands 3 GOTY.pc'):
     assert not bl2.matches_goty(Path(name))
 
-retired = {'automatic':True, 'host_player':2, 'port':7781, 'isolated_startup':True}
+retired = {'automatic':True, 'port':7781, 'isolated_startup':True, 'portrait_scaler':'stretch'}
 assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
-chosen = dict(private_matchmaking=True, portrait_scaler='fit', fov=95, weapon_fov_offset=15, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
+chosen = dict(private_matchmaking=True, host_player=2, fov=95, weapon_fov_offset=15, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
 assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
-for invalid in ({'portrait_scaler': 'crop'}, {'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
+for invalid in ({'host_player':0}, {'host_player':5}, {'host_player':True}, {'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
                 {'weapon_fov_offset': True}, {'weapon_fov_offset': 99}, {'hud_scale': True}, {'hud_scale': '125'}, {'hud_scale': 500}):
     try:
         bl2.validate(invalid, bl2.GOTY)
@@ -111,31 +111,20 @@ with tempfile.TemporaryDirectory() as folder:
     bl2.apply_config(prefix,payload,private_binds=())
     registry = prefix/'user.reg'
     registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n[Other]\n"unchanged"="1"\n')
-    bl2.seed_goty_display(prefix, player)
-    seeded = registry.read_bytes()
-    bl2.seed_goty_display(prefix, player)
-    assert registry.read_bytes() == seeded and seeded.count(b'"EmulateModelist"="Y"') == len(bl2.GOTY_DISPLAY_APPS)
-    assert b'[Other]\n"unchanged"="1"' in seeded and b'BorderlandsGOTY.exe' in seeded
-    def import_portrait(command, **kwargs):
-        if len(command) == 4:
-            assert command[0] == 'wine-proton' and Path(command[1]).name == bl2.GOTY_DISPLAY_HELPER
-            assert command[2:] == ['1280', '1440'] and kwargs['env']['WINEPREFIX'] == str(prefix)
-            return subprocess.CompletedProcess(command, 0)
-        assert command[0:3] == ['wine-proton', 'reg', 'import'] and command[-1] == '/reg:64'
-        assert kwargs['env']['WINEPREFIX'] == str(prefix)
-        request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
-        for app in bl2.GOTY_DISPLAY_APPS:
-            assert fr'[HKEY_CURRENT_USER\Software\Wine\AppDefaults\{app}\X11 Driver]' in request
-        assert request.count('"EmulateModelist"="Y"') == len(bl2.GOTY_DISPLAY_APPS)
-    with patch.object(bl2.subprocess, 'run', side_effect=import_portrait) as imported:
+    with patch.object(bl2.subprocess, 'run') as imported:
         bl2.apply_config(prefix, payload, private_binds=(), wine='wine-proton')
-        assert imported.call_count == 2
-        imported.reset_mock()
-        bl2.apply_config(prefix, payload | dict(settings=settings | dict(portrait_scaler='stretch')), private_binds=(), wine='wine-proton')
-        imported.assert_called_once()
-        imported.reset_mock()
-        bl2.apply_config(prefix, payload | dict(width=1920, height=540), private_binds=(), wine='wine-proton')
         imported.assert_not_called()
+    from partydeck_display import native_mode_registry
+    apps = ('explorer.exe', 'wineboot.exe', 'BorderlandsGOTY.exe', 'partydeck-goty-display.exe')
+    legacy_registry = native_mode_registry(registry.read_bytes(), apps)
+    registry.write_bytes(legacy_registry.replace(b'"EmulateModelist"="Y"', b'"EmulateModelist"="N"', 1))
+    with patch('partydeck_display.import_wine_registry') as imported:
+        bl2.apply_config(prefix, payload, private_binds=(), wine='wine-proton')
+        imported.assert_called_once()
+        wine, old_prefix, _, request, bits = imported.call_args.args
+        assert wine == 'wine-proton' and old_prefix == prefix and bits == 64
+        assert len(request) == 4 and all('explorer.exe' not in key for key in request)
+        assert all(key.endswith('"EmulateModelist"=-') for key in request[1:])
     assert not goty_ini.exists()
 
     # Give the game's generator a private template for the first launch.
@@ -155,8 +144,7 @@ with tempfile.TemporaryDirectory() as folder:
             private = player/'goty-coop-DefaultEngine.ini'
             mount.assert_called_once_with(['mount', '--bind', str(private), str(template)], check=True)
             first = private.read_bytes()
-            assert first.startswith(stock.split(b'[SystemSettings.')[0])
-            assert b'SupportedAspectRatio(0)=0.888889\r\nSupportedAspectRatio(1)=2.333333' in first
+            assert first.startswith(stock) and b'SupportedAspectRatio(3)' not in first
             for line in (b'ResX=960', b'ResY=1080', b'StartupResolutionY=1080',
                          b'FramerateMode=3', b'UseVsync=False'):
                 assert line + b'\r\n' in first
@@ -165,6 +153,24 @@ with tempfile.TemporaryDirectory() as folder:
             assert b'[VoIP]\r\nbHasVoiceEnabled=False\r\n' in private.read_bytes()
             assert private.stat().st_mtime_ns == template_mtime
             assert template.read_bytes() == stock and not goty_ini.exists()
+
+    # Upgrade with the previous private template and a generated player INI.
+    # Only values that still match the old injected slots should be retired.
+    legacy = stock.replace(b'(0)=1.777778', b'(0)=0.888889') + b'SupportedAspectRatio(3)=1.777778\r\n'
+    old_template = legacy + b'[SystemSettings]\r\nResX=960\r\nResY=1080\r\n'
+    private.write_bytes(old_template)
+    goty_ini.parent.mkdir(parents=True, exist_ok=True)
+    goty_ini.write_bytes(legacy + b'[SystemSettings]\r\nWindowMode=1\r\n')
+    with patch.object(bl2.subprocess, 'run'):
+        bl2.apply_config(prefix, payload, private_binds=(), directory=game)
+        cleaned = goty_ini.read_bytes()
+        assert cleaned.startswith(stock) and b'SupportedAspectRatio(3)' not in cleaned and b'WindowMode=1' in cleaned
+        private.write_bytes(old_template)
+        goty_ini.write_bytes(legacy.replace(b'0.888889', b'1.900000').replace(b'(3)=1.777778', b'(3)=1.500000'))
+        bl2.apply_config(prefix, payload, private_binds=(), directory=game)
+        assert b'(0)=1.900000' in goty_ini.read_bytes() and b'(3)=1.500000' in goty_ini.read_bytes()
+    bl2.backup_path(player, goty_ini, bl2.GOTY).unlink()
+    goty_ini.unlink()
 
     # In a .pc launch, the content mount and the user's prefix are siblings.
     pc_game = root/'Borderlands GOTY.pc'
@@ -184,7 +190,7 @@ with tempfile.TemporaryDirectory() as folder:
     reused_ini = reused/goty_ini.relative_to(user)
     stub = bl2.patch_ini('', bl2.overrides({'vsync': 'on'}, 1920, 1080, bl2.BL2)).encode()
     for path in (goty_ini,reused_ini):
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(stub)
     saves = goty_ini.parent.parent/'SaveData'
     saves.mkdir()
@@ -340,21 +346,24 @@ with tempfile.TemporaryDirectory() as folder:
         assert '-S' not in args
         goty_rom = root/'Borderlands GOTY Enhanced.wsquashfs'
         goty_profile = defaults(goty_rom)
-        assert goty_profile[bl2.GOTY]['portrait_scaler'] == 'fit'
         read.return_value = goty_profile
-        for scaler in ('stretch', 'fit'):
-            goty_profile[bl2.GOTY]['portrait_scaler'] = scaler
-            for index in range(2):
+        goty_profile[bl2.GOTY].update(private_matchmaking=True, host_player=2)
+        from partydeck_private_lan import PrivateLAN
+        network = PrivateLAN(2)
+        for index in range(2):
+            with patch.object(network, 'child_prefix', return_value=[]):
                 coop.start_player(root, root/f'j{index+1}', goty_rom, goty_rom, [], (960*index,0,960,1080),
-                                  'test', saves=root/'saves', player_count=2, split='vertical')
-                compositor = launch.call_args.args[0]
-                compositor = compositor[:compositor.index('--')]
-                assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_WIDTH'] == '960'
-                assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_HEIGHT'] == '1080'
-                inner_w, inner_h = ('1280', '1440') if scaler == 'fit' else ('960', '1080')
-                for flag, value in (('-w',inner_w), ('-h',inner_h), ('-W','960'), ('-H','1080'), ('-S',scaler)):
-                    assert compositor.count(flag) == 1 and compositor[compositor.index(flag)+1] == value
-                assert '--force-windows-fullscreen' not in compositor
+                                  'test', saves=root/'saves', player_count=2, network=network, network_index=index,
+                                  split='vertical')
+            compositor = launch.call_args.args[0]
+            assert compositor[compositor.index('PARTYDECK_GOTY_HOST') + 1] == network.address(1)
+            assert compositor[compositor.index('PARTYDECK_GOTY_MATCH_PEERS') + 1] == network.address(1 - index)
+            compositor = compositor[:compositor.index('--')]
+            assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_WIDTH'] == '960'
+            assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_HEIGHT'] == '1080'
+            for flag, value in (('-w','960'), ('-h','1080'), ('-W','960'), ('-H','1080')):
+                assert compositor.count(flag) == 1 and compositor[compositor.index(flag)+1] == value
+            assert '-S' not in compositor and '--force-windows-fullscreen' not in compositor
         coop.start_player(root, player, goty_rom, goty_rom, [], (0,0,1920,540), 'test',
                           saves=root/'saves', player_count=2, split='horizontal')
         assert '-S' not in launch.call_args.args[0]

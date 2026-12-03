@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_goty_hud as hud
-from partydeck_bl2_session import PortraitCamera, PortraitViewport, weapon_view_offset
+from partydeck_bl2_session import weapon_view_offset
 
 
 def sprite(name, x, y, code):
@@ -106,57 +106,6 @@ with patch.object(hud, 'CookedLZO', TestCodec), patch.object(hud, 'WILLOW_HUD_EN
     assert decoded[2][6 + new_size:] == chunks[2][6 + new_size:]
 assert hud.embedded_gameplay_package(b'custom WillowGame', 960, 1080, 125) is None
 
-camera = SimpleNamespace(bConstrainAspectRatio=True, ConstrainedAspectRatio=16/9)
-pc = SimpleNamespace(PlayerCamera=camera, Pawn=object(), bCinematicMode=False)
-portrait = PortraitCamera(8/9)
-portrait.after_update(camera, pc, pc.Pawn)
-assert camera.ConstrainedAspectRatio == 8/9
-portrait.before_update(camera)
-assert camera.ConstrainedAspectRatio == 16/9
-for cinematic, target in ((True, pc.Pawn), (False, object()), (False, None)):
-    pc.bCinematicMode = cinematic
-    portrait.after_update(camera, pc, target)
-    assert camera.ConstrainedAspectRatio == 16/9
-# Inspect the engine in the menu even when the guest has not entered a map.
-clock = [0]
-logs = []
-viewport = PortraitViewport((960, 1080), logs.append, now=lambda: clock[0])
-vector = object()
-read_view = Mock()
-player = SimpleNamespace(ViewportClient=SimpleNamespace(GetViewportSize=read_view))
-pc = SimpleNamespace(Player=player, WorldInfo=SimpleNamespace(bIsMenuLevel=True), ConsoleCommand=Mock())
-with patch.dict(sys.modules, {'unrealsdk': SimpleNamespace(make_struct=lambda name: vector)}):
-    for timestamp, width, height in ((0, 0, 0), (1, 0, 0), (2, 774, 688), (3, 960, 1067),
-                                     (4, 960, 1080), (6, 320, 200)):
-        clock[0] = timestamp
-        read_view.return_value = (Ellipsis, SimpleNamespace(X=width, Y=height))
-        viewport.tick(pc)
-    pc.ConsoleCommand.assert_called_once_with('setres 960x1080', False)
-    assert logs[-1] == 'UE3 viewport (menu): 960x1080, target 960x1080.'
-    # A character profile restored the previous resolution. A rejection gets one
-    # confirmation after two seconds, even if the player later changes video modes.
-    pc.WorldInfo.bIsMenuLevel = False
-    read_view.return_value = (Ellipsis, SimpleNamespace(X=960, Y=853))
-    for clock[0] in (8, 9, 10, 11, 12, 45):
-        viewport.tick(pc)
-    assert pc.ConsoleCommand.call_count == 2
-    assert logs[-1] == 'UE3 viewport (campaign): 960x853, target 960x1080.'
-    pc.ConsoleCommand.reset_mock()
-    viewport = PortraitViewport((960, 1080), logs.append, now=lambda: clock[0])
-    read_view.return_value = (Ellipsis, SimpleNamespace(X=960, Y=1080))
-    for clock[0] in (48, 50, 55):
-        viewport.tick(pc)
-    pc.ConsoleCommand.assert_not_called()
-    assert logs[-1] == 'UE3 viewport (campaign): 960x1080, target 960x1080.'
-    viewport = PortraitViewport((960, 1080), logs.append, now=lambda: clock[0])
-    for clock[0] in (60, 61):
-        viewport.tick(pc)
-    read_view.return_value = (Ellipsis, SimpleNamespace(X=774, Y=688))
-    clock[0] = 63
-    viewport.tick(pc)
-    pc.ConsoleCommand.assert_called_once_with('setres 960x1080', False)
-    read_view.assert_called_with(vector)
-
 pawn = SimpleNamespace(Weapon=object())
 pc = SimpleNamespace(Pawn=pawn, IsLocalPlayerController=lambda: True, bCinematicMode=False,
                      bUIPlaneFOV=False, ViewTarget=pawn, IsZoomed=lambda: False)
@@ -168,4 +117,4 @@ pc.IsZoomed = lambda: False
 pc.bUIPlaneFOV = True
 assert weapon_view_offset(pc, 15, native_angle) is None
 native_angle.assert_called_once()
-print('GOTY portrait stage, HUD anchors, centered prompts and gameplay camera verified.')
+print('GOTY portrait stage, HUD anchors, centered prompts and weapon field of view verified.')
