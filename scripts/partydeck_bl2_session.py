@@ -298,17 +298,42 @@ class GotyGuestMenu:
             self.log(f'Use the controller to continue from {screen}: {error}')
 
 
-def goty_cached_character(pc):
-    """Keep only value types when the world and its controller are replaced."""
-    controller_id = getattr(pc.Player, 'ControllerId', None)
-    if controller_id is None:
-        return None
+def goty_save_manager():
     from unrealsdk import find_class
     globals_ = find_class('WillowGlobals').ClassDefaultObject.GetWillowGlobals()
-    profile = globals_.GetWillowSaveGameManager().GetCachedPlayerProfile(controller_id)
+    return globals_.GetWillowSaveGameManager()
+
+
+def goty_character_key(profile):
     if profile is None or profile.SaveGameId < 0 or profile.PlayerClassDefinition is None:
         return None
     return (int(profile.SaveGameId), str(profile.PlayerClassDefinition.Name))
+
+
+def goty_cache_loaded_profile(manager, controller_id, profile):
+    """Only call the native setter with recognized input parameters."""
+    action = manager.SetCachedPlayerProfile
+    arguments = {}
+    has_profile = False
+    for prop in action.func._properties():
+        flags = prop.PropertyFlags
+        if not flags & 0x80 or flags & 0x400:
+            continue
+        name = str(prop.Name)
+        if flags & 0x100:
+            raise TypeError(f'unexpected output parameter {name}')
+        if str(getattr(getattr(prop, 'PropertyClass', None), 'Name', '')) == 'PlayerProfile':
+            arguments[name] = profile
+            has_profile = True
+        elif name.casefold() in ('controllerid', 'localplayerid', 'localusernum', 'playerid'):
+            arguments[name] = controller_id
+        elif name.casefold() in ('localplayerindex', 'playerindex'):
+            arguments[name] = 0  # one local player per game process
+        else:
+            raise TypeError(f'unknown profile cache parameter {name}')
+    if not has_profile:
+        raise TypeError('no PlayerProfile input')
+    action(**arguments)
 
 
 class GotyGuestProfile:
@@ -320,19 +345,64 @@ class GotyGuestProfile:
         self.next_check = 0
         self.requested = False
         self.cache_status = None
+        self.loaded = None
+        self.loaded_key = None
+        self.cache_attempt = None
+
+    def profile_loaded(self, profile):
+        from unrealsdk.unreal import WeakPointer
+        self.loaded = WeakPointer(profile)
+        self.loaded_key = goty_character_key(profile)
+        self.cache_attempt = None
+
+    def wait(self, message):
+        if message != self.cache_status:
+            self.log(message)
+            self.cache_status = message
+        return False
+
+    def matching_cache(self, manager, controller_id, expected, profile, phase):
+        cached = goty_character_key(manager.GetCachedPlayerProfile(controller_id))
+        if cached is None and profile is not None and goty_character_key(profile) == expected:
+            attempt = (phase, expected)
+            if self.cache_attempt != attempt:
+                try:
+                    goty_cache_loaded_profile(manager, controller_id, profile)
+                except (TypeError, AttributeError) as error:
+                    self.log(f'Native profile cache unavailable ({phase}): {error}')
+                self.cache_attempt = attempt
+                cached = goty_character_key(manager.GetCachedPlayerProfile(controller_id))
+        return cached
 
     def before_travel(self, pc):
-        self.selected = None
+        try:
+            manager = goty_save_manager()
+            controller_id = pc.Player.ControllerId
+            profile = self.loaded() if self.loaded is not None else None
+            if profile is not None:
+                # A new character may receive a save id after LoadPlayerProfile.
+                self.loaded_key = goty_character_key(profile)
+            expected = self.loaded_key
+            character_class = str(pc.PlayerClass.Name)
+            if expected is None:
+                # Without a loaded profile, match the active slot as well as the class.
+                slot = re.fullmatch(r'Save([0-9]+)\.sav', str(pc.SaveGameName), re.I)
+                if slot:
+                    expected = (int(slot[1]), character_class)
+            if expected is None or expected[1] != character_class:
+                return self.wait(f'Waiting in the local campaign for {pc.SaveGameName} '
+                                 f'({character_class}); loaded profile={self.loaded_key}.')
+            cached = self.matching_cache(manager, controller_id, expected, profile, 'before travel')
+            if cached != expected:
+                return self.wait(f'Waiting in the local campaign for profile {expected}; '
+                                 f'cached={cached}, loaded={self.loaded_key}.')
+        except Exception as error:
+            return self.wait(f'Waiting in the local campaign; profile cache: {error}')
+        self.selected = cached
         self.requested = False
         self.cache_status = None
-        try:
-            cached = goty_cached_character(pc)
-            if cached is not None and cached[1] == str(pc.PlayerClass.Name):
-                self.selected = cached
-            else:
-                self.log('No matching character in the local profile cache before travel.')
-        except Exception as error:
-            self.log(f'Could not identify the cached character before travel: {error}')
+        self.log(f'Confirmed guest profile {cached} before travel.')
+        return True
 
     def waiting_in_client(self, pc, world, now):
         if (self.requested or now < self.next_check or self.selected is None or
@@ -344,7 +414,9 @@ class GotyGuestProfile:
             from unrealsdk import find_class
             if pc.Pawn.Class._inherits(find_class('WillowPlayerPawn')):
                 return
-        cached = goty_cached_character(pc)
+        profile = self.loaded() if self.loaded is not None else None
+        cached = self.matching_cache(goty_save_manager(), pc.Player.ControllerId,
+                                     self.selected, profile, 'after travel')
         if cached != self.selected:
             status = f'Waiting for cached character {self.selected} on the client (found {cached}).'
             if self.cache_status != status:
@@ -462,19 +534,20 @@ class Session:
                 return
         elif host_address.is_loopback:
             return
-        if self.deadline is None:
-            self.deadline=now+120
-            self.log(f'Host UDP endpoint verified: {host_address}:{c["port"]}.')
-        if now>=self.deadline or self.attempts>=6:
+        if (self.deadline is not None and now>=self.deadline) or self.attempts>=6:
             if not self.expired:
                 self.log('Automatic join attempts ended without entering client mode.')
                 self.expired=True
             return
+        if goty and not self.guest_profile.before_travel(pc):
+            return
+        if self.deadline is None:
+            self.deadline=now+120
+            self.log(f'Host UDP endpoint verified: {host_address}:{c["port"]}.')
         self.next_tick=now+20
         self.attempts+=1
         address=f'{host_address}:{c["port"]}'
         if goty:
-            self.guest_profile.before_travel(pc)
             command = f'open {address}'
             self.log(f'Automatic join attempt {self.attempts} with {pc.SaveGameName} '
                      f'({pc.PlayerClass.Name}): {command}.')
@@ -599,7 +672,11 @@ def load():
                 try:
                     info = obj.PlayerReplicationInfo
                     name = info.PlayerName if info is not None else '?'
-                    log(f'{step} for {name} (NetMode={int(obj.WorldInfo.NetMode)}).')
+                    mode = int(obj.WorldInfo.NetMode)
+                    log(f'{step} for {name} (NetMode={mode}).')
+                    if (step == 'LoadPlayerProfile' and session.guest_profile is not None
+                            and mode in (NET_STANDALONE, NET_LISTEN_SERVER) and obj == get_pc()):
+                        session.guest_profile.profile_loaded(args.NewProfile)
                 except Exception as error:
                     log(f'{step}: {error}')
 

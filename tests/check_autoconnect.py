@@ -261,7 +261,7 @@ with tempfile.TemporaryDirectory() as folder:
         return register
     lobby = SimpleNamespace(Class=SimpleNamespace(Name='WillowGFxMenuLobby2'), ScreenStack=[],
                             extChangeCharacter=Mock(), DoStartGame=Mock())
-    guest_pc = SimpleNamespace(Player=SimpleNamespace(ControllerId=0),
+    guest_pc = SimpleNamespace(Player=SimpleNamespace(ControllerId=0), PlayerReplicationInfo=None,
         GFxUIManager=SimpleNamespace(GetPlayingMovie=lambda:lobby), Pawn=None,
         WorldInfo=SimpleNamespace(bIsMenuLevel=True, NetMode=0))
     sdk_goty = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:guest_pc)
@@ -269,8 +269,19 @@ with tempfile.TemporaryDirectory() as folder:
     config_path.write_text(json.dumps(test_session.config))
     with patch.object(bl2_session,'__file__',str(module_path)),patch.object(bl2_session,'Session',return_value=test_session),patch.dict(sys.modules,{
             'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
+            'unrealsdk.unreal':SimpleNamespace(WeakPointer=lambda obj: lambda: obj),
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post'))}):
         bl2_session.load()
+        observe = registered_goty['WillowGame.WillowPlayerController:LoadPlayerProfile']
+        loaded = SimpleNamespace(SaveGameId=1, PlayerClassDefinition=SimpleNamespace(Name='Mordecai'))
+        observe(guest_pc, SimpleNamespace(NewProfile=loaded), None, None)
+        assert test_session.guest_profile.loaded() is loaded
+        unrelated = SimpleNamespace(PlayerReplicationInfo=None, WorldInfo=guest_pc.WorldInfo)
+        observe(unrelated, SimpleNamespace(NewProfile=None), None, None)
+        guest_pc.WorldInfo.NetMode = 3
+        observe(guest_pc, SimpleNamespace(NewProfile=None), None, None)
+        assert test_session.guest_profile.loaded() is loaded
+        guest_pc.WorldInfo.NetMode = 0
         tick = registered_goty['Engine.PlayerController:PlayerTick']
         select = registered_goty['WillowGame.WillowGFxMenuLobby2:extSelectCharacter']
         tick(guest_pc,None,None,None)
@@ -635,7 +646,8 @@ with tempfile.TemporaryDirectory() as folder:
     classes = {'WillowPlayerPawn': player_class, 'WillowGlobals': SimpleNamespace(
         ClassDefaultObject=SimpleNamespace(GetWillowGlobals=lambda: globals_))}
     sdk = SimpleNamespace(find_class=classes.__getitem__)
-    with patch.dict(sys.modules, {'unrealsdk': sdk}):
+    with patch.dict(sys.modules, {'unrealsdk': sdk, 'unrealsdk.unreal':
+                                 SimpleNamespace(WeakPointer=lambda obj: lambda: obj)}):
         for index in (0,1,3):
             guest_events = []
             client = Session(dict(plan,index=index,host_marker=str(host.path)),
@@ -674,11 +686,35 @@ with tempfile.TemporaryDirectory() as folder:
             tick_guest()
             guest.ConsoleCommand.assert_not_called()
             local.NextURL = ''
+            # A playable guest and an open host port are insufficient. Keep control
+            # locally while the game assigns the new profile a real save id.
+            loaded_profile = SimpleNamespace(SaveGameId=-1, PlayerClassDefinition=profile.PlayerClassDefinition)
+            client.guest_profile.profile_loaded(loaded_profile)
+            saves.GetCachedPlayerProfile.return_value = None
+            tick_guest()
+            clock[0] += 180
+            tick_guest()
+            guest.ConsoleCommand.assert_not_called()
+            assert client.deadline is None and client.attempts == 0
+            loaded_profile.SaveGameId = 2
+            other_slot = SimpleNamespace(SaveGameId=1, PlayerClassDefinition=profile.PlayerClassDefinition)
+            saves.GetCachedPlayerProfile.return_value = other_slot
+            tick_guest()
+            guest.ConsoleCommand.assert_not_called()
+            saves.GetCachedPlayerProfile.return_value = None
+            def cache_profile(*, ControllerId, NewProfile):
+                assert ControllerId == 0 and NewProfile is loaded_profile
+                saves.GetCachedPlayerProfile.return_value = NewProfile
+            saves.SetCachedPlayerProfile = Mock(side_effect=cache_profile)
+            saves.SetCachedPlayerProfile.func._properties.return_value = [
+                SimpleNamespace(Name='NewProfile', PropertyFlags=0x80, PropertyClass=SimpleNamespace(Name='PlayerProfile')),
+                SimpleNamespace(Name='ControllerId', PropertyFlags=0x80)]
             # A stale frontend must not block a join from a loaded campaign.
             guest.GFxUIManager = SimpleNamespace(GetPlayingMovie=Mock(side_effect=TypeError('menu unavailable')))
             tick_guest()
             guest.GFxUIManager.GetPlayingMovie.assert_not_called()
             guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
+            saves.SetCachedPlayerProfile.assert_called_once_with(ControllerId=0, NewProfile=loaded_profile)
             assert any('Save0002.sav' in event for event in guest_events)
 
             local.NetMode = 3
@@ -688,10 +724,11 @@ with tempfile.TemporaryDirectory() as folder:
             guest.ClientPublishCachedProfileToPRI.assert_not_called()
             clock[0] += 21
             guest.Pawn = camera
-            profile.SaveGameId = 3  # Never publish a different cached character on arrival.
+            saves.GetCachedPlayerProfile.return_value = other_slot
             tick_guest()
             guest.ClientPublishCachedProfileToPRI.assert_not_called()
-            profile.SaveGameId = 2
+            # The native cache may also be empty after the change of world.
+            saves.GetCachedPlayerProfile.return_value = None
             clock[0] += 5
             tick_guest()
             clock[0] += 20

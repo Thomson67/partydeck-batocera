@@ -60,8 +60,9 @@ Choisissez ou créez un personnage dans chaque salon invité. PartyDeck lance la
 locale après la validation du choix. Si vous êtes revenu au salon avec votre choix affiché,
 vous pouvez aussi sélectionner **Jouer** à la manette.
 Le SDK prépare la carte de J1 en mode écoute. Quand son port UDP est ouvert et son personnage
-contrôlable, chaque invité rejoint J1 par la commande `open` dès que son propre personnage
-est chargé et jouable. Pour un nouveau personnage, attendez de pouvoir marcher après le bus.
+contrôlable, chaque invité rejoint J1 par la commande `open` une fois que son personnage
+est jouable et que le gestionnaire de sauvegardes a confirmé son profil. Tant que le profil
+est en attente, l’invité peut continuer à jouer dans sa campagne locale.
 [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27) reste en mode hors ligne.
 
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
@@ -135,7 +136,8 @@ Player 1 starts the offline campaign. PartyDeck opens the lobby on each guest sc
 Each guest selects or creates a character in that lobby. PartyDeck starts the local campaign
 after confirmation. If the lobby still shows the chosen character, select **Play** on that controller.
 Once the host is ready and listening on UDP, each guest joins with `open` when their own
-character is loaded and playable. With a new character, wait until you can walk after the bus. Player names and the game language
+character is playable and the save manager has confirmed the character profile. Guests can
+continue playing locally while waiting for their profile. Player names and the game language
 can be configured in PartyDeck.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
