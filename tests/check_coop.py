@@ -17,6 +17,22 @@ coop = importlib.util.module_from_spec(spec)
 sys.modules["coop"] = coop
 spec.loader.exec_module(coop)
 
+# Preserve relevant file opens and a bounded read history around the crash.
+with tempfile.TemporaryDirectory() as temp:
+    player = Path(temp) / 'j1'
+    with coop.goty_wine_trace(player) as trace:
+        trace.write(b'0024:trace:file:CreateFileW L"WillowGame/SaveData/Save0001.sav"\n')
+        trace.write(b'0024:trace:file:CreateFileW L"unrelated.ini"\n')
+        for index in range(40):
+            trace.write(f'0024:trace:file:NtReadFile {index}\n'.encode())
+        trace.write(b'0024:trace:seh:raise_exception code=c0000094 flags=0\n')
+        trace.write(b'native launcher stderr\n')
+    events = (player / 'logs' / 'borderlands-goty-exceptions.log').read_text().splitlines()
+    assert 'Save0001.sav' in events[0]
+    assert [int(event.rsplit(' ', 1)[1]) for event in events[1:-2]] == list(range(8, 40))
+    assert 'code=c0000094' in events[-2]
+    assert events[-1] == 'native launcher stderr'
+
 # Raise a low ceiling when allowed, stay within the kernel maximum and
 # preserve higher limits. Permission failures still permit the soft increase.
 for soft, hard, kernel_max, expected in (

@@ -509,8 +509,9 @@ def install_hook(base, rom, player):
     replacement=player/'batocera-wine-autoconnect'
     # A previous launch can leave the SDK's dinput8.dll in the player overlay.
     dll_override = 'dinput8=b' if private_matchmaking else None
+    wine_debug = '-all,+seh,+loaddll,+file' if private_matchmaking else None
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
-                                               dll_override=dll_override),0o755)
+                                               dll_override=dll_override,wine_debug=wine_debug),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
     if kind in SDK_BINARIES and plan['automatic']:
@@ -519,6 +520,7 @@ def install_hook(base, rom, player):
         if plan['index']+1!=plan['host_player']:
             shared=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RO','')
             os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO']=shared+(':' if shared else '')+str(marker(plan).parent)
+    return private_matchmaking
 
 
 if __name__=='__main__':

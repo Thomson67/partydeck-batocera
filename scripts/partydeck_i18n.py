@@ -119,6 +119,7 @@ EN = {
     'Borderlands GOTY Enhanced : vue Steam privée introuvable ou redirigée.': 'Borderlands GOTY Enhanced: private Steam view is missing or redirected.',
     'Borderlands GOTY Enhanced J{p0} : recherche de partie Goldberg sur le réseau privé.': 'Borderlands GOTY Enhanced P{p0}: Goldberg matchmaking on the private network.',
     'Borderlands GOTY Enhanced J{p0} : langue {p1}, interfaces Steam détectées {p2}.': 'Borderlands GOTY Enhanced P{p0}: language {p1}, detected Steam interfaces {p2}.',
+    'Borderlands GOTY Enhanced {p0} : journal des exceptions Wine {p1}.': 'Borderlands GOTY Enhanced {p0}: Wine exception log {p1}.',
     'L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.': 'The host loads their save offline. Guests wait at the menu.',
     'Le joueur hôte choisi ne participe pas à cette session.': 'The selected host player is not part of this session.',
     'Lanceur natif non reconnu : connexion automatique non appliquée.': 'Unrecognized native launcher: automatic connection was not applied.',

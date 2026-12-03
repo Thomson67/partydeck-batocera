@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch concurrent native Batocera Wine sessions in nested Gamescope windows."""
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import ctypes as C
 from dataclasses import dataclass
 from functools import partial
@@ -720,9 +720,10 @@ def _run_wine(original, target, player, saves=None):
             from partydeck_dst import install_hook as install_dst
             install_dst(Path(__file__).resolve().parent, player, original)
     # Keep the original ROM name for Batocera's per-game runner/settings lookup.
+    trace_goty = False
     if saves is not None:
         from partydeck_autoconnect import install_hook as install_autoconnect
-        install_autoconnect(Path(__file__).resolve().parent,original,player)
+        trace_goty = install_autoconnect(Path(__file__).resolve().parent,original,player) is True
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
@@ -756,8 +757,11 @@ def _run_wine(original, target, player, saves=None):
                 from partydeck_d2rloader import readiness_dir
                 ready = readiness_dir(player, os.environ['PARTYDECK_SESSION_TOKEN'])
                 environment['env'] = pressure_vessel_environment([ready], environment.get('env'), writable=False)
-            status = run_native_wine(original, environment, watch_umu=bool(views) or
-                                     os.environ.get('PARTYDECK_TRACK_RUNNER') == '1')
+            with goty_wine_trace(player) if trace_goty else nullcontext() as trace:
+                if trace is not None:
+                    environment['stderr'] = trace
+                status = run_native_wine(original, environment, watch_umu=bool(views) or
+                                         os.environ.get('PARTYDECK_TRACK_RUNNER') == '1')
             if goldberg_result is not None:
                 status=finish_l4d2(goldberg_result,status)
             if nfs_result is not None:
@@ -773,6 +777,44 @@ def _run_wine(original, target, player, saves=None):
             hkmultiplayer_result.unlink(missing_ok=True)
     print(f"{player.name.upper()} batocera-wine : code {status}", flush=True)
     return 128 - status if status < 0 else status
+
+
+@contextmanager
+def goty_wine_trace(player):
+    from partydeck_bottles import regular_directory
+
+    log = regular_directory(player / 'logs') / 'borderlands-goty-exceptions.log'
+    fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    print(tr('Borderlands GOTY Enhanced {p0} : journal des exceptions Wine {p1}.',
+             p0=player.name.upper(), p1=log), flush=True)
+    # Wine emits too many file events to retain them all. Keep game file opens
+    # and the most recent reads when the engine raises an integer exception.
+    filter_trace = r'''
+        {
+            line = tolower($0)
+            if (line ~ /:file:/) {
+                if (line ~ /:(ntreadfile|readfile)( |\()/) recent[reads++ % 32] = $0
+                if (line !~ /:(ntcreatefile|createfilew|ntopenfile|get_nt_and_unix_names)( |\()/ ||
+                    line !~ /willowgame|savedata|profile\.bin|\.sav([ ")]|$)/) next
+            }
+            if (line ~ /:seh:raise_exception .*code=(c0000094|c0000095)/) {
+                for (i = (reads > 32 ? reads - 32 : 0); i < reads; ++i) print recent[i % 32]
+            }
+            print
+            fflush()
+        }
+    '''
+    with os.fdopen(fd, 'wb') as output, subprocess.Popen(
+            ['awk', filter_trace], stdin=subprocess.PIPE, stdout=output) as trace:
+        try:
+            yield trace.stdin
+        finally:
+            trace.stdin.close()
+            try:
+                trace.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                trace.kill()
+                trace.wait()
 
 
 def run_native_wine(original, options, watch_umu=False):

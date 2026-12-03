@@ -431,6 +431,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert quick_match['names'][2]=='Élodie' and quick_match['language']=='french'
         launcher = player/'batocera-wine-autoconnect'
         assert 'dinput8=b' in launcher.read_text()
+        assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
