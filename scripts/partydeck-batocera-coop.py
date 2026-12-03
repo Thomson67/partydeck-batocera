@@ -720,10 +720,10 @@ def _run_wine(original, target, player, saves=None):
             from partydeck_dst import install_hook as install_dst
             install_dst(Path(__file__).resolve().parent, player, original)
     # Keep the original ROM name for Batocera's per-game runner/settings lookup.
-    trace_goty = False
+    goty_trace_mode = None
     if saves is not None:
         from partydeck_autoconnect import install_hook as install_autoconnect
-        trace_goty = install_autoconnect(Path(__file__).resolve().parent,original,player) is True
+        goty_trace_mode = install_autoconnect(Path(__file__).resolve().parent, original, player)
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
@@ -757,7 +757,9 @@ def _run_wine(original, target, player, saves=None):
                 from partydeck_d2rloader import readiness_dir
                 ready = readiness_dir(player, os.environ['PARTYDECK_SESSION_TOKEN'])
                 environment['env'] = pressure_vessel_environment([ready], environment.get('env'), writable=False)
-            with goty_wine_trace(player) if trace_goty else nullcontext() as trace:
+            trace_context = (goty_wine_trace(player, goty_trace_mode)
+                             if goty_trace_mode in ('standard', 'private') else nullcontext())
+            with trace_context as trace:
                 if trace is not None:
                     environment['stderr'] = trace
                 status = run_native_wine(original, environment, watch_umu=bool(views) or
@@ -780,25 +782,31 @@ def _run_wine(original, target, player, saves=None):
 
 
 @contextmanager
-def goty_wine_trace(player):
+def goty_wine_trace(player, mode):
     from partydeck_bottles import regular_directory
 
-    log = regular_directory(player / 'logs') / 'borderlands-goty-exceptions.log'
+    name = 'borderlands-goty-standard-exceptions.log' if mode == 'standard' else 'borderlands-goty-exceptions.log'
+    log = regular_directory(player / 'logs') / name
     fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     print(tr('Borderlands GOTY Enhanced {p0} : journal des exceptions Wine {p1}.',
              p0=player.name.upper(), p1=log), flush=True)
     # Wine emits too many file events to retain them all. Keep game file opens
-    # and the most recent reads when the engine raises an integer exception.
+    # and the most recent reads from the thread raising the exception. Movie
+    # playback and audio stream simultaneously on separate threads.
     filter_trace = r'''
         {
             line = tolower($0)
+            thread = substr(line, 1, index(line, ":") - 1)
             if (line ~ /:file:/) {
-                if (line ~ /:(ntreadfile|readfile|setfilepointerex)( |\()/) recent[reads++ % 32] = $0
+                if (line ~ /:(ntreadfile|readfile|setfilepointerex)( |\()/) {
+                    recent[thread, reads[thread]++ % 32] = $0
+                }
                 if (line !~ /:(ntcreatefile|createfilew|ntopenfile|get_nt_and_unix_names)( |\()/ ||
                     line !~ /willowgame|savedata|profile\.bin|\.sav([ ")]|$)/) next
             }
             if (line ~ /:seh:(dispatch_exception|raise_exception) .*code=(c0000094|c0000095)/) {
-                for (i = (reads > 32 ? reads - 32 : 0); i < reads; ++i) print recent[i % 32]
+                count = reads[thread]
+                for (i = (count > 32 ? count - 32 : 0); i < count; ++i) print recent[thread, i % 32]
             }
             print
             fflush()

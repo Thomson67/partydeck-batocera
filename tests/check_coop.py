@@ -20,11 +20,12 @@ spec.loader.exec_module(coop)
 # Preserve relevant file opens and a bounded read history around the crash.
 with tempfile.TemporaryDirectory() as temp:
     player = Path(temp) / 'j1'
-    with coop.goty_wine_trace(player) as trace:
+    with coop.goty_wine_trace(player, 'private') as trace:
         trace.write(b'0024:trace:file:CreateFileW L"WillowGame/SaveData/Save0001.sav"\n')
         trace.write(b'0024:trace:file:CreateFileW L"unrelated.ini"\n')
         for index in range(40):
             trace.write(f'0024:trace:file:NtReadFile {index}\n'.encode())
+            trace.write(f'00d4:trace:file:NtReadFile {index + 100}\n'.encode())
         trace.write(b'0024:trace:seh:dispatch_exception code=c0000094 (EXCEPTION_INT_DIVIDE_BY_ZERO) flags=0\n')
         trace.write(b'native launcher stderr\n')
     events = (player / 'logs' / 'borderlands-goty-exceptions.log').read_text().splitlines()
@@ -32,6 +33,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert [int(event.rsplit(' ', 1)[1]) for event in events[1:-2]] == list(range(8, 40))
     assert 'code=c0000094' in events[-2]
     assert events[-1] == 'native launcher stderr'
+    with coop.goty_wine_trace(player, 'standard') as trace:
+        trace.write(b'standard launcher stderr\n')
+    assert (player / 'logs' / 'borderlands-goty-standard-exceptions.log').read_text() == 'standard launcher stderr\n'
+    assert (player / 'logs' / 'borderlands-goty-exceptions.log').read_text().splitlines() == events
 
 # Raise a low ceiling when allowed, stay within the kernel maximum and
 # preserve higher limits. Permission failures still permit the soft increase.

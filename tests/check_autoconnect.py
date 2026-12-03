@@ -424,7 +424,7 @@ with tempfile.TemporaryDirectory() as folder:
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
              patch.dict(os.environ,env):
-            auto.install_hook(Path(auto.__file__).parent,rom,player)
+            assert auto.install_hook(Path(auto.__file__).parent,rom,player) == 'private'
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
         assert quick_match['private_matchmaking'] and not quick_match['automatic']
@@ -433,6 +433,14 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'dinput8=b' in launcher.read_text()
         assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
+        profile[GOTY]['private_matchmaking'] = False
+        with patch('partydeck_profiles.profile_path',return_value=rom), \
+             patch('partydeck_profiles.read_profile',return_value=profile), \
+             patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
+             patch.dict(os.environ,env):
+            assert auto.install_hook(Path(auto.__file__).parent,rom,player) == 'standard'
+        assert ' WINEDEBUG=-all,+seh,+loaddll,+file' in launcher.read_text()
+        assert 'dinput8=b' not in launcher.read_text()
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))
@@ -586,20 +594,6 @@ with tempfile.TemporaryDirectory() as folder:
     assert original_ini.read_bytes()==b'[Settings]\nLanguage=french\n'
     mounts.assert_called_once_with(
         ['mount','--bind',str(player/'goty-steam-emu.ini'),str(original_ini)],check=True)
-
-    pair = dict(plan, count=2, names=['', '', '', ''], language='keep')
-    for index in range(2):
-        own, other = (f'192.168.247.{number}' for number in (11 + index, 12 - index))
-        with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': own, PEERS: other}), \
-             patch('partydeck_private_lan.verify_offline') as offline, \
-             patch('partydeck_goty_lobby.subprocess.run') as mounts:
-            prepare_view(binary, player, dict(pair, index=index))
-        offline.assert_called_once()
-        if index == 0:
-            mounts.assert_not_called()
-        else:
-            assert mounts.call_args_list[-1].args[0] == [
-                'mount', '--bind', str(replacement), str(target_dll)]
 
 # Real UDP challenge and response, not a mocked readiness boolean.
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as server:

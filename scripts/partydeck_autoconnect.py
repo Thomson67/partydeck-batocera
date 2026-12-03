@@ -461,8 +461,8 @@ def install_hook(base, rom, player):
         settings=dict(automatic=False)
         session=dict(token='0'*32,count=1,player=str(player))
     else:settings=profile[kind]
-    private_matchmaking = (kind == GOTY and session is not None
-                           and settings.get('private_matchmaking', False))
+    trace_goty = kind == GOTY and session is not None
+    private_matchmaking = trace_goty and settings.get('private_matchmaking', False)
     language = settings.get('language', 'keep') if kind == GOTY else 'keep'
     if session is None:
         if language == 'keep' and not (player/'autoconnect-launch.json').exists():return
@@ -509,7 +509,7 @@ def install_hook(base, rom, player):
     replacement=player/'batocera-wine-autoconnect'
     # A previous launch can leave the SDK's dinput8.dll in the player overlay.
     dll_override = 'dinput8=b' if private_matchmaking else None
-    wine_debug = '-all,+seh,+loaddll,+file' if private_matchmaking else None
+    wine_debug = '-all,+seh,+loaddll,+file' if trace_goty else None
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
                                                dll_override=dll_override,wine_debug=wine_debug),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
@@ -520,7 +520,8 @@ def install_hook(base, rom, player):
         if plan['index']+1!=plan['host_player']:
             shared=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RO','')
             os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO']=shared+(':' if shared else '')+str(marker(plan).parent)
-    return private_matchmaking
+    if trace_goty:
+        return 'private' if private_matchmaking else 'standard'
 
 
 if __name__=='__main__':
