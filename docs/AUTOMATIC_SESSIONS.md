@@ -74,11 +74,11 @@ Dans **Image**, vous pouvez aussi régler le champ de vision de 60° à 120° et
 préréglage graphique commun aux joueurs. Les deux options conservent les réglages du jeu par défaut.
 En partage vertical, PartyDeck demande la résolution de la colonne dès le premier lancement.
 Choisissez le mode de fenêtre dans les options vidéo du jeu et confirmez-le.
-Dans **Image → Affichage en partage vertical**, **Rendu natif · conserver les proportions** demande à Wine de vérifier le mode de la colonne avant le lancement. En LAN automatique, le module demande aussi cette taille à la fenêtre du jeu une seule fois.
+Dans **Image → Affichage en partage vertical**, **Rendu natif · conserver les proportions** demande à Wine de vérifier le mode de la colonne avant le lancement. PartyDeck passe aussi `-ForceRes` au moteur. En LAN automatique, il vérifie la résolution du rendu dans le premier menu et la première campagne et demande la taille de la colonne si nécessaire.
 En portrait avec connexion LAN automatique, **Champ de vision de l’arme** permet d’élargir le cadrage de la main et de l’arme de 5° à 30° hors visée. La valeur par défaut conserve le cadrage du jeu.
 Si le jeu conserve un autre format, des bandes peuvent subsister. **Étirer pour remplir la colonne** reste disponible.
 Dans **Image → Taille du HUD en jeu**, le mode automatique utilise 125 % en portrait et 100 % ailleurs.
-Les valeurs de 100 % à 150 % règlent la taille du HUD d’origine en partie, avec la carte en haut et la vie et les munitions en bas.
+Les valeurs de 100 % à 150 % règlent la taille du HUD d’origine en partie. En portrait, la vie est ancrée à gauche, les munitions à droite et la mini-carte en haut à droite.
 Pour réduire les ralentissements en coopération, PartyDeck désactive le chat vocal du jeu
 et applique la même limite de 60 images par seconde à chaque joueur.
 
@@ -154,11 +154,11 @@ continue playing locally while waiting for their profile. Player names and the g
 can be configured in PartyDeck. The **Graphics** tab also offers a 60°–120° field of view and
 graphics presets for all players. Both default to keeping the game's settings. PartyDeck requests each portrait tile’s resolution from the first launch.
 Choose and confirm the window mode in the game’s video options.
-Under **Graphics → Vertical split display**, **Native rendering · keep aspect ratio** checks the column’s display mode in Wine before launch. In automatic LAN sessions, the module also requests that client size once inside the game.
+Under **Graphics → Vertical split display**, **Native rendering · keep aspect ratio** checks the column’s display mode in Wine before launch. PartyDeck also passes `-ForceRes` to the engine. In automatic LAN sessions it checks the rendering resolution in the first menu and campaign and requests the tile size if needed.
 In portrait with automatic private LAN, **Weapon field of view** adds 5° to 30° to the first-person weapon view outside aiming. The default keeps the game’s framing.
 Black bars can remain if the game keeps a different aspect ratio. **Stretch to fill the column** is also available.
 **In-game HUD size** defaults to 125% in portrait and 100% elsewhere. Choose 100% to 150%
-to adjust the stock gameplay HUD, with the map at the top and health and ammo at the bottom.
+to adjust the stock gameplay HUD, with portrait anchors for health on the left, ammunition on the right and the minimap in the upper right.
 When player 1 returns to the menu and starts another game, guests reconnect with their
 character. If the game has cleared the cached profile, the guest can select a character in the lobby.
 To reduce co-op lag, PartyDeck disables in-game voice chat and sets the same 60 FPS cap

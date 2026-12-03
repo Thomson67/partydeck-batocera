@@ -27,6 +27,12 @@ RIGHT = set('map quest echo bullets bullet_icon bullet_c instinct instinctbar pr
 BOTTOM = set('health shield health_icon character bleedout bearing level comm lvdisp xpbar '
              'bullets bullet_icon bullet_c instinct instinctbar protean goldenKey'.split())
 
+# The two stock single-player timelines place the health icon 81 and 112
+# logical pixels from the left. Leave roughly 30 pixels of inset in portrait.
+PORTRAIT_EDGE_SHIFT = {933: 50 * 20, 949: 82 * 20}
+HEALTH_GROUP = {'health', 'shield', 'health_icon', 'character', 'bleedout'}
+AMMO_MAP_GROUP = {'bullets', 'bullet_icon', 'bullet_c', 'map', 'quest'}
+
 
 def signed_fields(values):
     width = max(v.bit_length() + 1 for v in values)
@@ -43,7 +49,7 @@ def signed(bits):
     return int(bits, 2) - (1 << len(bits) if bits[0] == '1' else 0)
 
 
-def move_placement(code, data, dx, dy, root):
+def move_placement(code, data, dx, dy, root, edge_shift=0):
     # PlaceObject2 / PlaceObject3. Preserve scale, rotation, colour and effects.
     flags = data[0]
     if not flags & 4:
@@ -83,6 +89,10 @@ def move_placement(code, data, dx, dy, root):
             dx = -dx
         elif name not in RIGHT and not (check or grenade):
             dx = 0
+        if name in HEALTH_GROUP:
+            dx -= edge_shift
+        elif name in AMMO_MAP_GROUP or check or grenade:
+            dx += edge_shift
         if name in TOP or check:
             dy = -dy
         elif name not in BOTTOM and not grenade:
@@ -131,10 +141,12 @@ def gameplay_movie(movie, width, height, scale):
         elif code == 39 and struct.unpack_from('<H', data)[0] in (933, 949, 999, 1000):
             # Single-local-player normal, 4:3 and alternate HUD timelines;
             # each PartyDeck instance has one local player, including guests.
+            layout = struct.unpack_from('<H', data)[0]
+            edge_shift = PORTRAIT_EDGE_SHIFT.get(layout, 0) if width < height else 0
             contents = bytearray(data[:4])
             for kind, body, long_child in tags(data[4:]):
                 if kind in (26, 70):
-                    body = move_placement(kind, body, dx, dy, root=False)
+                    body = move_placement(kind, body, dx, dy, root=False, edge_shift=edge_shift)
                 contents.extend(pack_tag(kind, body, long_child))
             data = contents
         # These ordinary SWF records allow short headers for <63 bytes.

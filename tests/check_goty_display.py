@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_goty_hud as hud
-from partydeck_bl2_session import PortraitCamera, size_game_client, weapon_view_offset
+from partydeck_bl2_session import PortraitCamera, PortraitViewport, weapon_view_offset
 
 
 def sprite(name, x, y, code):
@@ -27,7 +27,7 @@ def translation(data, code):
 
 
 positions = [(26, b'map', 20, 100), (26, b'health', -60, 12000),
-             (70, b'level', 230, 12200), (26, b'reload', 300, 7100)]
+             (70, b'bullets', 800, 11500), (26, b'check1', 816, 300), (70, b'level', 230, 12200), (26, b'reload', 300, 7100)]
 end = hud.pack_tag(0, b'', False)
 child = struct.pack('<HH', 933, 1)
 for code, name, x, y in positions:
@@ -52,7 +52,9 @@ for w, h, scale in ((960, 1080, 100), (960, 1080, 125), (720, 1280, 150), (1920,
     elements = list(hud.tags(tags[0][1][4:]))
     for (code, name, x, y), (kind, body, long_header) in zip(positions, elements[:-1], strict=True):
         assert kind == code and long_header and body.endswith(name + b'\x00')
-        x_offset, y_offset = {b'map': (dx, -dy), b'health': (-dx, dy), b'level': (0, dy), b'reload': (0, 0)}[name]
+        edge = 50 * 20 if w < h else 0
+        x_offset, y_offset = {b'map': (dx+edge, -dy), b'health': (-dx-edge, dy), b'bullets': (dx+edge, dy),
+                              b'check1': (dx+edge, -dy), b'level': (0, dy), b'reload': (0, 0)}[name]
         assert translation(body, kind) == (x + x_offset, y + y_offset)
 assert hud.gameplay_package(b'custom HUD', 960, 1080, 125) is None
 
@@ -114,54 +116,45 @@ for cinematic, target in ((True, pc.Pawn), (False, object()), (False, None)):
     pc.bCinematicMode = cinematic
     portrait.after_update(camera, pc, target)
     assert camera.ConstrainedAspectRatio == 16/9
-# Game and outer frame are both displaced. Resizing without repositioning would
-# leave part of the weapon below the private monitor.
-api = Mock()
-api.GetForegroundWindow.return_value = 0x100000001
-api.GetSystemMetrics.return_value = 1
-api.IsIconic.return_value = api.IsZoomed.return_value = False
-api.GetWindowThreadProcessId.side_effect = lambda hwnd, owner: setattr(owner._obj, 'value', 123)
-api.GetWindowTextW.side_effect = lambda hwnd, title, size: setattr(title, 'value', 'Borderlands GOTY')
-point = [3, 123]
-dimensions = [960, 853]
-
-
-def client_rect(hwnd, rect):
-    rect._obj.right, rect._obj.bottom = dimensions
-    return True
-
-
-def frame_rect(hwnd, rect):
-    rect._obj.left, rect._obj.top = point[0] - 3, point[1] - 24
-    rect._obj.right, rect._obj.bottom = point[0] + dimensions[0] + 3, point[1] + dimensions[1] + 3
-    return True
-
-
-def client_origin(hwnd, out):
-    out._obj.x, out._obj.y = point
-    return True
-
-
-def position(hwnd, after, x, y, width, height, flags):
-    assert hwnd.value == 0x100000001 and flags == 0x0014
-    assert (x, y, width, height) == (-3, -24, 966, 1107)
-    point[:] = [x + 3, y + 24]
-    dimensions[:] = [width - 6, height - 27]
-    return True
-
-
-api.GetClientRect.side_effect = client_rect
-api.GetWindowRect.side_effect = frame_rect
-api.ClientToScreen.side_effect = client_origin
-api.SetWindowPos.side_effect = position
-assert size_game_client(api, 999, 960, 1080) is None
-api.IsZoomed.return_value = True
-assert size_game_client(api, 123, 960, 1080) == 'Game client: 960x853 at 3,123.'
-api.SetWindowPos.assert_not_called()
-api.IsZoomed.return_value = False
-assert size_game_client(api, 123, 960, 1080) == 'Game client: 960x853 -> 960x1080 at 0,0.'
-assert size_game_client(api, 123, 960, 1080) == 'Game client: 960x1080 at 0,0.'
-api.SetWindowPos.assert_called_once()
+# Inspect the engine in the menu even when the guest has not entered a map.
+clock = [0]
+logs = []
+viewport = PortraitViewport((960, 1080), logs.append, now=lambda: clock[0])
+vector = object()
+read_view = Mock()
+player = SimpleNamespace(ViewportClient=SimpleNamespace(GetViewportSize=read_view))
+pc = SimpleNamespace(Player=player, WorldInfo=SimpleNamespace(bIsMenuLevel=True), ConsoleCommand=Mock())
+with patch.dict(sys.modules, {'unrealsdk': SimpleNamespace(make_struct=lambda name: vector)}):
+    for timestamp, width, height in ((0, 0, 0), (1, 0, 0), (2, 774, 688), (3, 960, 1067),
+                                     (4, 960, 1080), (6, 320, 200)):
+        clock[0] = timestamp
+        read_view.return_value = (Ellipsis, SimpleNamespace(X=width, Y=height))
+        viewport.tick(pc)
+    pc.ConsoleCommand.assert_called_once_with('setres 960x1080', False)
+    assert logs[-1] == 'UE3 viewport (menu): 960x1080, target 960x1080.'
+    # A character profile restored the previous resolution. A rejection gets one
+    # confirmation after two seconds, even if the player later changes video modes.
+    pc.WorldInfo.bIsMenuLevel = False
+    read_view.return_value = (Ellipsis, SimpleNamespace(X=960, Y=853))
+    for clock[0] in (8, 9, 10, 11, 12, 45):
+        viewport.tick(pc)
+    assert pc.ConsoleCommand.call_count == 2
+    assert logs[-1] == 'UE3 viewport (campaign): 960x853, target 960x1080.'
+    pc.ConsoleCommand.reset_mock()
+    viewport = PortraitViewport((960, 1080), logs.append, now=lambda: clock[0])
+    read_view.return_value = (Ellipsis, SimpleNamespace(X=960, Y=1080))
+    for clock[0] in (48, 50, 55):
+        viewport.tick(pc)
+    pc.ConsoleCommand.assert_not_called()
+    assert logs[-1] == 'UE3 viewport (campaign): 960x1080, target 960x1080.'
+    viewport = PortraitViewport((960, 1080), logs.append, now=lambda: clock[0])
+    for clock[0] in (60, 61):
+        viewport.tick(pc)
+    read_view.return_value = (Ellipsis, SimpleNamespace(X=774, Y=688))
+    clock[0] = 63
+    viewport.tick(pc)
+    pc.ConsoleCommand.assert_called_once_with('setres 960x1080', False)
+    read_view.assert_called_with(vector)
 
 pawn = SimpleNamespace(Weapon=object())
 pc = SimpleNamespace(Pawn=pawn, IsLocalPlayerController=lambda: True, bCinematicMode=False,

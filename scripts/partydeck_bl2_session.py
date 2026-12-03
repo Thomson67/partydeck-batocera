@@ -645,44 +645,73 @@ class GotyHost:
         world.ServerTravel(url, False)
 
 
-def size_game_client(user32, pid, width, height):
-    """Resize the local game's client once, retaining its current Win32 style."""
-    import ctypes as c
-    from ctypes import wintypes as w
+def viewport_pixels(player):
+    from unrealsdk import make_struct
 
-    user32.GetForegroundWindow.restype = w.HWND
-    hwnd = user32.GetForegroundWindow()
-    if not hwnd or user32.GetSystemMetrics(80) != 1:  # SM_CMONITORS
-        return None
-    hwnd = w.HWND(hwnd)
-    owner = w.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, c.byref(owner))
-    if owner.value != pid or user32.IsIconic(hwnd):
-        return None
-    title = c.create_unicode_buffer(256)
-    user32.GetWindowTextW(hwnd, title, len(title))
-    if 'borderlands' not in title.value.casefold():
-        return None
-    client, frame = w.RECT(), w.RECT()
-    if not user32.GetClientRect(hwnd, c.byref(client)) or not user32.GetWindowRect(hwnd, c.byref(frame)):
-        return None
-    # The outer window can start below the monitor even when its size is correct.
-    # Work in Win32 desktop coordinates. Keep the existing decoration outside the client.
-    origin = w.POINT()
-    if not user32.ClientToScreen(hwnd, c.byref(origin)):
-        return None
-    cw, ch = client.right - client.left, client.bottom - client.top
-    if user32.IsZoomed(hwnd) or ((cw, ch) == (width, height) and (origin.x, origin.y) == (0, 0)):
-        return f'Game client: {cw}x{ch} at {origin.x},{origin.y}.'
-    # Each player has one private primary monitor, whose top left is (0, 0).
-    # SWP_NOZORDER | SWP_NOACTIVATE preserves focus and stacking order.
-    ok = user32.SetWindowPos(hwnd, None, frame.left - origin.x, frame.top - origin.y,
-                             width + frame.right - frame.left - cw,
-                             height + frame.bottom - frame.top - ch, 0x0014)
-    origin = w.POINT()
-    if not ok or not user32.GetClientRect(hwnd, c.byref(client)) or not user32.ClientToScreen(hwnd, c.byref(origin)):
-        return f'Game client: {cw}x{ch}, resize declined.'
-    return f'Game client: {cw}x{ch} -> {client.right-client.left}x{client.bottom-client.top} at {origin.x},{origin.y}.'
+    # UE3 returns a void result followed by the out Vector2D in the SDK tuple.
+    _, pixels = player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+    return int(pixels.X), int(pixels.Y)
+
+
+class PortraitViewport:
+    """Check the engine after its first menu and campaign initialization."""
+    def __init__(self, size, log, now=time.monotonic):
+        self.target = tuple(size)
+        self.log = log
+        self.now = now
+        self.phase = None
+        self.next_check = 0
+        self.requested = set()
+        self.finished = set()
+        self.reads = 0
+        self.confirm_match = False
+
+    def tick(self, pc):
+        phase = 'menu' if pc.WorldInfo.bIsMenuLevel else 'campaign'
+        if phase in self.finished:
+            return
+        now = self.now()
+        if phase != self.phase:
+            self.phase = phase
+            self.reads = 0
+            self.confirm_match = False
+            self.next_check = now + 1
+        if now < self.next_check:
+            return
+        self.reads += 1
+        self.next_check = now + 1
+        try:
+            player = pc.Player
+            actual = viewport_pixels(player)
+            if min(actual) <= 0:
+                raise ValueError(f'empty viewport {actual}')
+        except (AttributeError, TypeError, ValueError, RuntimeError) as error:
+            if self.reads >= 5:
+                self.finished.add(phase)
+                self.log(f'UE3 viewport ({phase}): {error}')
+            return
+
+        axis = getattr(player, 'AspectRatioAxisConstraint', None)
+        horizontal = getattr(type(axis), 'AspectRatio_MaintainXFOV', None)
+        if horizontal is not None and axis != horizontal:
+            player.AspectRatioAxisConstraint = horizontal
+        width, height = self.target
+        label = f'UE3 viewport ({phase}): {actual[0]}x{actual[1]}'
+        # A first matching size can be transient while the video profile loads.
+        if actual == self.target and phase not in self.requested and not self.confirm_match:
+            self.confirm_match = True
+            self.next_check = now + 2
+            return
+        if phase in self.requested or actual == self.target:
+            self.finished.add(phase)
+            self.log(f'{label}, target {width}x{height}.')
+            return
+        # The profile may restore its resolution between the menu and the campaign.
+        # Let the engine resize its render target. Do not select a window mode.
+        self.requested.add(phase)
+        self.next_check = now + 2
+        self.log(f'{label}; requesting setres {width}x{height}.')
+        pc.ConsoleCommand(f'setres {width}x{height}', False)
 
 
 def weapon_view_offset(pc, offset, original_angle):
@@ -873,16 +902,13 @@ def load():
     goty_host = None
     if goty and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
-    # Wait for this player's controller, then resize from inside the Windows application.
-    # No subsequent profile load or video-menu confirmation reapplies this size.
     native_size = config.get('portrait_size') if goty and config.get('native_portrait') else None
-    resize_attempts = 12 if os.name == 'nt' and native_size else 0
-    next_resize = 0
+    portrait_viewport = PortraitViewport(native_size, log) if native_size else None
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error, resize_attempts, next_resize
+        nonlocal next_error, portrait_viewport
         try:
             if auto_lan:
                 pc=get_pc()
@@ -897,25 +923,13 @@ def load():
                 return
             pc=get_pc()
             if pc is not None and pc==obj and pc.WorldInfo is not None:
-                if resize_attempts and not getattr(pc.WorldInfo, 'bIsMenuLevel', False) and time.monotonic() >= next_resize:
-                    import ctypes
-                    resize_attempts -= 1
-                    next_resize = time.monotonic() + 1
+                if portrait_viewport is not None:
                     try:
-                        result = size_game_client(ctypes.windll.user32, os.getpid(), *native_size)
-                        if result is not None:
-                            resize_attempts = 0
-                            log(result)
-                            # Keep the horizontal field when this LocalPlayer switches to portrait.
-                            # Only touch the live player if this game exposes the UE3 enum.
-                            player = pc.Player
-                            axis = getattr(player, 'AspectRatioAxisConstraint', None)
-                            horizontal = getattr(type(axis), 'AspectRatio_MaintainXFOV', None)
-                            if horizontal is not None:
-                                player.AspectRatioAxisConstraint = horizontal
-                    except (AttributeError, OSError, ValueError) as error:
-                        resize_attempts = 0
-                        log(f'Game client size: {error}')
+                        portrait_viewport.tick(pc)
+                    except Exception as error:
+                        # Display setup is optional; the LAN controller still needs this tick.
+                        portrait_viewport = None
+                        log(f'UE3 viewport: {type(error).__name__}: {error}')
                 if goty_host is not None:
                     goty_host.tick(pc,pc.WorldInfo)
                 else:
