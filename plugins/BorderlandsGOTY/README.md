@@ -1,6 +1,6 @@
 # Borderlands GOTY Enhanced SDK compatibility
 
-These two Windows x64 DLLs are built together from [Willow1 Mod Manager v2.3](https://github.com/bl-sdk/willow1-mod-manager/tree/7a4e357332574f821178d725df66f7c7aab22248) and its pinned submodules. The [UnrealSDK source](https://github.com/bl-sdk/unrealsdk/tree/b1852aa440277afcce8a13566b5487aeae5a7ae9) is modified by [startup-package.patch](startup-package.patch). The patch leaves the optional package hooks inactive unless `unrealsdk.bypass_startup_file` is enabled. Some executable builds lack the signatures for these hooks, and PartyDeck's LAN companion does not use them.
+These two Windows x64 DLLs are built from [Willow1 Mod Manager v2.3](https://github.com/bl-sdk/willow1-mod-manager/tree/7a4e357332574f821178d725df66f7c7aab22248) and its pinned submodules. The [UnrealSDK source](https://github.com/bl-sdk/unrealsdk/tree/b1852aa440277afcce8a13566b5487aeae5a7ae9) is modified by [startup-package.patch](startup-package.patch). The patch leaves the optional package hooks inactive unless `unrealsdk.bypass_startup_file` is enabled. It also calls the game's native functions through raw Windows x64 pointers, matching the layout of the game's function table.
 
 Build with Python, CMake, Ninja and [LLVM-MinGW 20261202 UCRT x86_64](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261202). Put the toolchain's `bin` on `PATH`, then build from a recursive checkout of the upstream tag.
 

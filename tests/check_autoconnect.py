@@ -388,6 +388,11 @@ with tempfile.TemporaryDirectory() as folder:
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         assert (plugins/'unrealsdk.dll').read_bytes()==b'COMPATIBLE SDK'
         assert (plugins/'pyunrealsdk.dll').read_bytes()==b'COMPATIBLE PYSDK'
+        previous = b'PREVIOUS COMPATIBLE SDK'
+        (plugins/'unrealsdk.dll').write_bytes(previous)
+        with patch.object(auto,'GOTY_PREVIOUS_UNREALSDK_SHA256',hashlib.sha256(previous).hexdigest()):
+            auto.prepare_game(game,prefix,plan)
+        assert (plugins/'unrealsdk.dll').read_bytes()==b'COMPATIBLE SDK'
         auto.prepare_game(game,prefix,plan)
         assert (player/'autoconnect-sdk-ready').is_file()
         assert not (game/'Binaries/Win32').exists()

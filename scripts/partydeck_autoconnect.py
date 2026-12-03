@@ -25,6 +25,7 @@ GOTY_SDK_SHA256 = '26f67146a47e5d0f88dd9ac1d346af353a55fe94970f85482d23ff47ddcab
 GOTY_SDK_URL = 'https://github.com/bl-sdk/willow1-mod-manager/releases/download/v2.3/bl1-enhanced-sdk.zip'
 GOTY_COMPATIBILITY = Path('plugins/BorderlandsGOTY')
 GOTY_COMPAT_DLLS = ('unrealsdk.dll', 'pyunrealsdk.dll')
+GOTY_PREVIOUS_UNREALSDK_SHA256 = 'e14c4f39381bf4b81a225108261a49ce1a0b420e07988ff4bcbdfca8ed1cfdaa'
 SDK_BINARIES = {BL2: ('Win32', 'ddraw'), GOTY: ('Win64', 'dinput8')}
 SOURCE_HOST = 'partydeck_l4d2_host.cfg'
 SOURCE_LOG = 'partydeck_l4d2_console.log'
@@ -410,14 +411,18 @@ def configure_sdk(directory,player,plan,allowed):
             target = safe_path(target, allowed)
             original = sdk.read(name)
             data = original
-            if (kind == GOTY and relative.parent == Path('Binaries/Win64/Plugins')
-                    and relative.name in GOTY_COMPAT_DLLS):
+            goty_replacement = (kind == GOTY and relative.parent == Path('Binaries/Win64/Plugins')
+                                and relative.name in GOTY_COMPAT_DLLS)
+            if goty_replacement:
                 bundled = Path(plan['base']) / GOTY_COMPATIBILITY / (relative.name + '.gz')
                 data = gzip.decompress(bundled.read_bytes())
             before = target.read_bytes() if target.exists() else None
             if before is not None and before not in (original, data):
-                print(tr('{p0} : SDK existant conservé. Connexion automatique indisponible.', p0=title),flush=True)
-                return False
+                previous = (goty_replacement and relative.name == 'unrealsdk.dll'
+                            and hashlib.sha256(before).hexdigest() == GOTY_PREVIOUS_UNREALSDK_SHA256)
+                if not previous:
+                    print(tr('{p0} : SDK existant conservé. Connexion automatique indisponible.', p0=title),flush=True)
+                    return False
             if before != data:
                 entries.append((target,data))
         for target,data in entries:

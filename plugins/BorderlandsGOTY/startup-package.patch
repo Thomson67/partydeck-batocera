@@ -7,6 +7,18 @@ index 268e608..ee5ec2f 100644
 -
 @@ -39 +36,0 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD ul_reason_for_call, LPVOID /*unuse
 -            this_module = h_module;
+diff --git a/src/unrealsdk/game/bl1e/bl1e.cpp b/src/unrealsdk/game/bl1e/bl1e.cpp
+index f4efea0..f8d5861 100644
+--- a/src/unrealsdk/game/bl1e/bl1e.cpp
++++ b/src/unrealsdk/game/bl1e/bl1e.cpp
+@@ -68 +68,3 @@ constexpr Pattern<33> GNATIVES_SIG{
+-using native_func = void (UObject::*)(FFrame* stack, void* result);
++// The game's MSVC x64 table stores raw code addresses. MinGW member-function
++// pointers contain an additional this adjustment and would index it incorrectly.
++using native_func = void (*)(UObject* object, FFrame* stack, void* result);
+@@ -81 +83 @@ void BL1EHook::fframe_step(FFrame* frame, UObject* obj, void* param) const {
+-    (obj->*fframe_step_gnatives[curr_native])(frame, param);
++    fframe_step_gnatives[curr_native](obj, frame, param);
 diff --git a/src/unrealsdk/game/bl1e/startup_file.cpp b/src/unrealsdk/game/bl1e/startup_file.cpp
 index 9cb2f3e..439dcda 100644
 --- a/src/unrealsdk/game/bl1e/startup_file.cpp
