@@ -443,7 +443,7 @@ def configure_sdk(directory,player,plan,allowed):
     data['host_marker']='Z:'+str(marker(plan)).replace('/','\\')
     write_bytes(cfg,json.dumps(data).encode())
     if kind == GOTY:
-        print(tr('Borderlands GOTY Enhanced : l’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.'),flush=True)
+        print(tr('Borderlands GOTY Enhanced : chaque joueur charge son personnage en campagne hors ligne avant la connexion.'),flush=True)
     else:
         print(tr('Borderlands 2 : connexion automatique prête. Sélectionnez Réseau local dans le jeu.'),flush=True)
     return True

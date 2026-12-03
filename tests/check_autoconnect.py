@@ -467,9 +467,9 @@ with tempfile.TemporaryDirectory() as folder:
     events = []
     host = auto.WillowHost(player,7781,plan['token'],plan['host_address'],GOTY)
     gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
-    world = Mock(NetMode=0, bIsMenuLevel=False, NextURL='',
+    world = Mock(NetMode=0, bIsMenuLevel=False, NextURL='', GRI=None,
                  GetMapName=Mock(return_value='Arid_SkagGully_P'))
-    pc = SimpleNamespace(Pawn=None, bCinematicMode=False, bIgnoreMoveInput=0)
+    pc = SimpleNamespace(Pawn=None, bCinematicMode=False, bIgnoreMoveInput=0, PlayerReplicationInfo=None)
     gameplay.tick(pc,world)
     world.ServerTravel.assert_not_called()
     pc.Pawn = object()
@@ -524,15 +524,24 @@ with tempfile.TemporaryDirectory() as folder:
         host.poll()
     native_marker = root/'native-lan-ready'
     native_host = bl2_session.GotyHost(native_marker,events.append,now=lambda:clock[0])
-    native_world = Mock(NetMode=2, bIsMenuLevel=False, NextURL='',
+    native_world = Mock(NetMode=2, bIsMenuLevel=False, NextURL='', GRI=None,
                         GetLocalURL=Mock(return_value='Arid_Badlands_P?listen?bIsLanMatch=0'),
                         GetMapName=Mock(return_value='Arid_Badlands_P'))
     native_host.tick(pc,native_world)
     assert native_marker.exists()
+    remote = SimpleNamespace(Pawn=None, PlayerClass=None)
+    remote_info = SimpleNamespace(PlayerID=12, PlayerName='Guest', bOnlySpectator=False, Owner=remote)
+    native_world.GRI = SimpleNamespace(PRIArray=[remote_info])
     for _ in range(native_host.PLAYABLE_DELAY + 2):
         clock[0] += 1
         native_host.tick(pc,native_world)
     native_world.ServerTravel.assert_not_called()
+    assert sum('Guest Guest (id=12): pawn=none' in event for event in events) == 1
+    remote.Pawn = SimpleNamespace(Class=SimpleNamespace(Name='WillowPlayerPawn'))
+    remote.PlayerClass = SimpleNamespace(Name='CharClass_Siren')
+    clock[0] += 1
+    native_host.tick(pc, native_world)
+    assert 'pawn=WillowPlayerPawn, character=CharClass_Siren' in events[-1]
     assert native_marker.exists()
     world.ServerTravel.assert_called_once()
     host_controller = Mock(Pawn=None)
@@ -540,34 +549,133 @@ with tempfile.TemporaryDirectory() as folder:
         host_controller,SimpleNamespace(NetMode=0))
     host_controller.ConsoleCommand.assert_not_called()
     host_controller.ClientTravel.assert_not_called()
-    for index in (0,1,3):
-        guest_events = []
-        client = Session(dict(plan,index=index,host_marker=str(host.path)),
-                         now=lambda:clock[0], log=guest_events.append)
-        guest = Mock(Pawn=object(), ConsoleCommand=Mock(return_value=''),
-                     bCinematicMode=False, bIgnoreMoveInput=0)
-        client.tick(guest,SimpleNamespace(NetMode=0))
-        guest.ConsoleCommand.assert_not_called()
-        guest.Pawn = None
-        clock[0] += 1
-        client.tick(guest,SimpleNamespace(NetMode=2, bIsMenuLevel=True))
-        guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
-        guest.ClientTravel.assert_not_called()
-        client.tick(guest,SimpleNamespace(NetMode=3))
-        assert guest_events[-1] == 'Entered client mode.'
-        assert not client.joined
-        clock[0] += 21
-        client.tick(guest,SimpleNamespace(NetMode=3))
-        assert guest.ConsoleCommand.call_count == 1
-        client.tick(guest,SimpleNamespace(NetMode=0,bIsMenuLevel=True))
-        assert guest.ConsoleCommand.call_count == 2
-        guest.Pawn = object()
-        client.tick(guest,SimpleNamespace(NetMode=3))
-        assert guest_events[-1] == 'Guest has a pawn on the map and movement is enabled.'
-        assert client.joined
-        clock[0] += 21
-        client.tick(guest,SimpleNamespace(NetMode=0))
-        assert guest.ConsoleCommand.call_count==2
+    # Each guest gets one trip into their own selection screen. Closing the
+    # picker, pressing Back or waiting in a dialog must leave the pad in control.
+    for index in range(4):
+        private_session = Session(dict(plan, index=index, host_player=1), now=lambda:clock[0])
+        ui = SimpleNamespace(GetPlayingMovie=Mock())
+        local_pc = SimpleNamespace(Pawn=None, GFxUIManager=ui, Player=SimpleNamespace(ControllerId=0))
+        local_world = SimpleNamespace(NetMode=0, bIsMenuLevel=True)
+        screens = {}
+        for name in ('WillowGFxMoviePressStart', 'WillowGFxDialogBox', 'WillowGFxMenuFrontend',
+                     'WillowGFxMenuLobby2', 'WillowGFxLobbyLoadCharacter', 'WillowGFxMenuLobby2'):
+            if name not in screens:
+                screens[name] = SimpleNamespace(Class=SimpleNamespace(Name=name))
+            movie = screens[name]
+            action = {'WillowGFxMoviePressStart':'extContinue','WillowGFxMenuFrontend':'OpenSP',
+                      'WillowGFxMenuLobby2':'extChangeCharacter'}.get(name)
+            if action and not hasattr(movie,action):
+                setattr(movie,action,Mock())
+                if action == 'extChangeCharacter':
+                    movie.extChangeCharacter.func._properties.return_value = [
+                        SimpleNamespace(Name='LocalPlayerIndex', PropertyFlags=0x80)]
+            ui.GetPlayingMovie.return_value = movie
+            for _ in range(2):
+                clock[0] += 1
+                private_session.tick(local_pc,local_world)
+        for screen, action in [('WillowGFxMoviePressStart','extContinue'),
+                               ('WillowGFxMenuFrontend','OpenSP'),
+                               ('WillowGFxMenuLobby2','extChangeCharacter')]:
+            assert getattr(screens[screen],action).call_count == int(index != 0)
+        if index:
+            screens['WillowGFxMenuLobby2'].extChangeCharacter.assert_called_once_with(LocalPlayerIndex=0)
+    # Guests select their own save in the regular offline campaign. Seeing the
+    # host's world from a spectator camera must not count as a playable join.
+    player_class = object()
+    profile = SimpleNamespace(SaveGameId=2, PlayerClassDefinition=SimpleNamespace(Name='CharClass_Siren'))
+    saves = SimpleNamespace(GetCachedPlayerProfile=Mock(return_value=profile))
+    globals_ = SimpleNamespace(GetWillowSaveGameManager=lambda: saves)
+    classes = {'WillowPlayerPawn': player_class, 'WillowGlobals': SimpleNamespace(
+        ClassDefaultObject=SimpleNamespace(GetWillowGlobals=lambda: globals_))}
+    sdk = SimpleNamespace(find_class=classes.__getitem__)
+    with patch.dict(sys.modules, {'unrealsdk': sdk}):
+        for index in (0,1,3):
+            guest_events = []
+            client = Session(dict(plan,index=index,host_marker=str(host.path)),
+                             now=lambda:clock[0], log=guest_events.append)
+            pawn = SimpleNamespace(Class=SimpleNamespace(_inherits=lambda cls: cls is player_class))
+            camera = SimpleNamespace(Class=SimpleNamespace(Name='Spectator', _inherits=lambda _: False))
+            guest = SimpleNamespace(Pawn=None, ConsoleCommand=Mock(return_value=''), SaveGameName='',
+                                    Player=SimpleNamespace(ControllerId=0), ClientPublishCachedProfileToPRI=Mock(),
+                                    PlayerClass=SimpleNamespace(Name='CharClass_Siren'),
+                                    bCinematicMode=False, bIgnoreMoveInput=0, bStatusMenuOpen=False,
+                                    IsPaused=lambda: False, PlayerReplicationInfo=SimpleNamespace(bGFxMenuOpen=False))
+            local = SimpleNamespace(NetMode=0 if index == 0 else 2, bIsMenuLevel=True, NextURL='')
+            guest.ClientPublishCachedProfileToPRI.func._properties.return_value = []
+
+            def tick_guest():
+                clock[0] += 1
+                client.tick(guest,local)
+
+            tick_guest()
+            clock[0] += 180  # Waiting on a character picker must not expire the join.
+            guest.Pawn = pawn
+            tick_guest()
+            local.bIsMenuLevel = False
+            tick_guest()
+            guest.SaveGameName = 'Save0002.sav'
+            guest.Pawn = camera
+            tick_guest()
+            guest.Pawn = pawn
+            guest.bCinematicMode = True
+            tick_guest()
+            guest.bCinematicMode = False
+            guest.PlayerReplicationInfo.bGFxMenuOpen = True
+            tick_guest()
+            guest.PlayerReplicationInfo.bGFxMenuOpen = False
+            local.NextURL = 'Arid_Badlands_P'
+            tick_guest()
+            guest.ConsoleCommand.assert_not_called()
+            local.NextURL = ''
+            tick_guest()
+            guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
+            assert any('Save0002.sav' in event for event in guest_events)
+
+            local.NetMode = 3
+            guest.Pawn = None
+            tick_guest()
+            assert 'Entered client mode.' in guest_events and not client.joined
+            guest.ClientPublishCachedProfileToPRI.assert_not_called()
+            clock[0] += 21
+            guest.Pawn = camera
+            profile.SaveGameId = 3  # Never publish a different cached character on arrival.
+            tick_guest()
+            guest.ClientPublishCachedProfileToPRI.assert_not_called()
+            profile.SaveGameId = 2
+            clock[0] += 5
+            tick_guest()
+            clock[0] += 20
+            tick_guest()
+            guest.ClientPublishCachedProfileToPRI.assert_called_once_with()
+            assert not client.joined and guest.ConsoleCommand.call_count == 1
+            local.NetMode = 0
+            local.bIsMenuLevel = True
+            tick_guest()
+            assert guest.ConsoleCommand.call_count == 1
+            local.bIsMenuLevel = False
+            guest.Pawn = pawn
+            tick_guest()
+            assert guest.ConsoleCommand.call_count == 2
+            local.NetMode = 3
+            guest.bIgnoreMoveInput = 1
+            tick_guest()
+            assert not client.joined
+            guest.bIgnoreMoveInput = 0
+            guest.PlayerReplicationInfo.bOnlySpectator = True
+            tick_guest()
+            assert not client.joined
+            guest.PlayerReplicationInfo.bOnlySpectator = False
+            guest.PlayerClass = None
+            tick_guest()
+            assert not client.joined
+            guest.PlayerClass = SimpleNamespace(Name='CharClass_Siren')
+            tick_guest()
+            assert guest_events[-1] == 'Guest has a pawn on the map and movement is enabled.'
+            assert client.joined
+            local.NetMode = 0
+            clock[0] += 21
+            tick_guest()
+            assert guest.ConsoleCommand.call_count == 2
     pc.Pawn = None
     gameplay.tick(pc,world)
     host.next_check = 0

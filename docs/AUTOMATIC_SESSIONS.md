@@ -10,7 +10,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Sélectionnez Réseau local sur les deux jeux, puis faites Continuer uniquement sur l’hôte. PartyDeck détecte son port UDP avant de connecter les clients à l’adresse LAN du PC. |
-| Borderlands GOTY Enhanced | Joueurs → Connexion automatique à J1 en LAN privé | J1 choisit son personnage et lance sa campagne hors ligne. Les invités attendent au menu principal. |
+| Borderlands GOTY Enhanced | Joueurs → Connexion automatique à J1 en LAN privé | J1 lance sa campagne. Chaque invité choisit son personnage dans son propre salon et démarre sa campagne. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
@@ -55,9 +55,12 @@ session empêche de reprendre un ancien signal de disponibilité.
 
 Le profil reconnaît l’édition Enhanced et son exécutable
 `Binaries/Win64/BorderlandsGOTY.exe`. Activez **Connexion automatique à J1 en LAN privé**.
-J1 choisit son personnage et lance sa campagne hors ligne. Les invités restent au menu principal.
+J1 lance sa campagne hors ligne. PartyDeck ouvre le salon des invités sur leur écran.
+Chaque invité choisit ou crée son personnage, puis démarre sa campagne. Si le salon reste
+affiché, utilisez **Sélectionner un personnage** à la manette.
 Le SDK prépare la carte de J1 en mode écoute. Quand son port UDP est ouvert et son personnage
-contrôlable, PartyDeck envoie la commande `open` aux invités avec l’adresse privée de J1.
+contrôlable, chaque invité rejoint J1 par la commande `open` dès que son propre personnage
+est chargé et jouable. Pour un nouveau personnage, attendez de pouvoir marcher après le bus.
 [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27) reste en mode hors ligne.
 
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
@@ -127,9 +130,11 @@ travel to the PC's LAN address up to six times. Existing incompatible loaders/SD
 manual LAN fallback. The host chooses their character before starting the game.
 
 For Borderlands GOTY Enhanced, enable **Auto-join player 1 on a private LAN**.
-Player 1 selects a character and starts the campaign offline. Guests wait at the main menu.
-Once the host has control and the game is listening on UDP, PartyDeck sends the guests
-an `open` command with player 1's private address. Player names and the game language
+Player 1 starts the offline campaign. PartyDeck opens the lobby on each guest screen.
+Each guest selects or creates a character and starts their own campaign. If the lobby remains
+open, use **Select Character** on that controller.
+Once the host is ready and listening on UDP, each guest joins with `open` when their own
+character is loaded and playable. With a new character, wait until you can walk after the bus. Player names and the game language
 can be configured in PartyDeck.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host

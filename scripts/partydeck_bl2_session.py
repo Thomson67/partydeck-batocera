@@ -199,6 +199,166 @@ def goty_can_move(pc):
     return not (getattr(pc, 'bCinematicMode', False) or getattr(pc, 'bIgnoreMoveInput', False))
 
 
+def goty_local_action(action, pc):
+    """Supply the local controller or its PRI only when the game requests it."""
+    arguments = {}
+    for prop in action.func._properties():
+        if not prop.PropertyFlags & 0x80 or prop.PropertyFlags & 0x400:  # parm / return parm
+            continue
+        name = str(prop.Name)
+        if name.lower() in ('controllerid', 'localplayerid'):
+            arguments[name] = pc.Player.ControllerId
+        elif name.lower() in ('localplayerindex', 'playerindex'):
+            arguments[name] = 0  # one local player per game process
+        elif str(getattr(getattr(prop, 'PropertyClass', None), 'Name', '')) in (
+                'PlayerReplicationInfo', 'WillowPlayerReplicationInfo'):
+            arguments[name] = pc.PlayerReplicationInfo
+    action(**arguments)
+
+
+class GotyGuestMenu:
+    """Follow the guest's foreground menus once. Never confirm a save or a dialog."""
+
+    def __init__(self, log):
+        self.log = log
+        self.requested = set()
+        self.done = False
+
+    def tick(self, pc):
+        if self.done:
+            return
+        manager = getattr(pc, 'GFxUIManager', None)
+        movie = manager.GetPlayingMovie() if manager is not None else None
+        if movie is None:
+            return
+        screen = str(movie.Class.Name)
+        if screen in ('WillowGFxLobbyLoadCharacter', 'WillowGFxLobbySinglePlayer',
+                      'WillowGFxMenuScreenSelectChar', 'WillowGFxMenuScreenFrameSelectChar',
+                      'CharacterSelectionGFxMovie'):
+            self.done = True
+            self.log('Character list open; waiting for the guest to choose.')
+            return
+        if screen in self.requested:
+            return
+        if screen == 'WillowGFxMoviePressStart':
+            action = movie.extContinue
+        elif screen == 'WillowGFxMenuFrontend':
+            action = movie.OpenSP
+        elif screen == 'WillowGFxMenuLobby2':
+            # Only open a selection screen. The player's usual lobby controls
+            # remain available on builds with a different menu callback.
+            self.done = True
+            action = getattr(movie, 'extChangeCharacter', None)
+            if action is None:
+                self.log('Offline lobby ready; choose Select Character with the controller.')
+                return
+            self.log('Requesting Select Character from the offline lobby.')
+            try:
+                goty_local_action(action, pc)
+            except TypeError as error:
+                self.log(f'Use Select Character on the controller: {error}')
+            return
+        else:
+            return
+        self.requested.add(screen)
+        self.log(f'Guest menu: {screen}.')
+        try:
+            action()
+        except TypeError as error:
+            self.log(f'Use the controller to continue from {screen}: {error}')
+
+
+def goty_cached_character(pc):
+    """Keep only value types when the world and its controller are replaced."""
+    controller_id = getattr(pc.Player, 'ControllerId', None)
+    if controller_id is None:
+        return None
+    from unrealsdk import find_class
+    globals_ = find_class('WillowGlobals').ClassDefaultObject.GetWillowGlobals()
+    profile = globals_.GetWillowSaveGameManager().GetCachedPlayerProfile(controller_id)
+    if profile is None or profile.SaveGameId < 0 or profile.PlayerClassDefinition is None:
+        return None
+    return (int(profile.SaveGameId), str(profile.PlayerClassDefinition.Name))
+
+
+class GotyGuestProfile:
+    """Ask the game to publish the same cached character if the LAN spawn stalls."""
+
+    def __init__(self, log):
+        self.log = log
+        self.selected = None
+        self.next_check = 0
+        self.requested = False
+        self.cache_status = None
+
+    def before_travel(self, pc):
+        self.selected = None
+        self.requested = False
+        self.cache_status = None
+        try:
+            cached = goty_cached_character(pc)
+            if cached is not None and cached[1] == str(pc.PlayerClass.Name):
+                self.selected = cached
+            else:
+                self.log('No matching character in the local profile cache before travel.')
+        except Exception as error:
+            self.log(f'Could not identify the cached character before travel: {error}')
+
+    def waiting_in_client(self, pc, world, now):
+        if (self.requested or now < self.next_check or self.selected is None or
+                pc.PlayerReplicationInfo is None or getattr(world, 'bIsMenuLevel', False)
+                or getattr(world, 'NextURL', '') or getattr(pc, 'bCinematicMode', False)):
+            return
+        self.next_check = now + 5
+        if pc.Pawn is not None and pc.PlayerClass is not None:
+            from unrealsdk import find_class
+            if pc.Pawn.Class._inherits(find_class('WillowPlayerPawn')):
+                return
+        cached = goty_cached_character(pc)
+        if cached != self.selected:
+            status = f'Waiting for cached character {self.selected} on the client (found {cached}).'
+            if self.cache_status != status:
+                self.log(status)
+                self.cache_status = status
+            return
+        self.requested = True
+        publish = getattr(pc, 'ClientPublishCachedProfileToPRI', None)
+        if publish is None:
+            publish = getattr(pc.PlayerReplicationInfo, 'ClientPublishCachedProfileToPRI', None)
+        if publish is None:
+            self.log('Cached profile is ready; native publish action unavailable.')
+            return
+        self.log(f'Requesting native publication of cached character {self.selected}.')
+        try:
+            goty_local_action(publish, pc)
+        except TypeError as error:
+            self.log(f'Native profile publication was not called: {error}')
+
+
+def goty_guest_wait_reason(pc, world, client_mode):
+    if getattr(world, 'bIsMenuLevel', False) or getattr(world, 'NextURL', ''):
+        return 'In a menu or changing maps.'
+    pawn = pc.Pawn
+    if pawn is None:
+        return 'No character possessed.'
+    from unrealsdk import find_class
+    if not pawn.Class._inherits(find_class('WillowPlayerPawn')):
+        return f'Waiting for a player character (current pawn: {pawn.Class.Name}).'
+    if pc.PlayerReplicationInfo is None:
+        return 'Waiting for player replication.'
+    if getattr(pc.PlayerReplicationInfo, 'bOnlySpectator', False):
+        return 'The game registered this guest as a spectator.'
+    if pc.PlayerClass is None:
+        return 'Waiting for the game to assign the character class.'
+    if not client_mode and not pc.SaveGameName:
+        return 'Waiting for the local character save.'
+    if pc.IsPaused() or getattr(pc, 'bStatusMenuOpen', False) or getattr(pc.PlayerReplicationInfo, 'bGFxMenuOpen', False):
+        return 'Waiting for the game menu to close.'
+    if not goty_can_move(pc):
+        return 'Waiting for character movement to be enabled.'
+    return None
+
+
 class Session:
     def __init__(self, config, now=time.monotonic, log=lambda message: None):
         self.config=config
@@ -208,6 +368,11 @@ class Session:
         self.attempts=0
         self.joined=False
         self.client_mode=False
+        self.next_character_check=0
+        self.character_status=None
+        self.guest_menu = GotyGuestMenu(log) if (config.get('kind') == GOTY and
+            config.get('automatic') and config['index']+1 != config['host_player']) else None
+        self.guest_profile = GotyGuestProfile(log) if self.guest_menu is not None else None
         self.deadline=None
         self.expired=False
 
@@ -221,15 +386,31 @@ class Session:
         if client_mode!=self.client_mode:
             self.log('Entered client mode.' if client_mode else 'Left client mode.')
             self.client_mode=client_mode
+            self.next_character_check=0
+            self.character_status=None
+            if client_mode and self.guest_profile is not None:
+                self.guest_profile.next_check = self.now() + 8
         if self.joined:return
+        now=self.now()
+        if goty:
+            if now<self.next_character_check:return
+            self.next_character_check=now+1
+            if not client_mode and not self.attempts and self.guest_menu is not None:
+                self.guest_menu.tick(pc)
+            reason=goty_guest_wait_reason(pc, world, client_mode)
+            if reason!=self.character_status:
+                self.character_status=reason
+                if reason:self.log(reason)
+            if reason:
+                if client_mode and self.attempts:
+                    self.guest_profile.waiting_in_client(pc, world, now)
+                return
+            self.guest_menu.done = True
         if client_mode:
-            if not goty:
-                self.joined=True
-            elif pc.Pawn is not None and not getattr(world, 'bIsMenuLevel', False) and goty_can_move(pc):
-                self.joined=True
+            self.joined=True
+            if goty:
                 self.log('Guest has a pawn on the map and movement is enabled.')
             return
-        now=self.now()
         if now<self.next_tick:return
         self.next_tick=now+1
         path=Path(c['host_marker'])
@@ -241,9 +422,9 @@ class Session:
         except (ValueError,TypeError):return
         if host_address.is_unspecified or host_address.is_multicast:return
         if goty:
-            menu_level = getattr(world, 'bIsMenuLevel', False)
-            at_menu = menu_level or (int(world.NetMode) == NET_STANDALONE and pc.Pawn is None)
-            if host_address.is_loopback or str(host_address) != c['host_address'] or not at_menu:
+            if int(world.NetMode) not in (NET_STANDALONE, NET_LISTEN_SERVER):
+                return
+            if host_address.is_loopback or str(host_address) != c['host_address']:
                 return
         elif host_address.is_loopback:
             return
@@ -259,10 +440,10 @@ class Session:
         self.attempts+=1
         address=f'{host_address}:{c["port"]}'
         if goty:
+            self.guest_profile.before_travel(pc)
             command = f'open {address}'
-            self.log(f'Automatic join attempt {self.attempts}: {command}.')
-            # Use the engine's URL handler instead of sending a travel RPC
-            # to the front-end player controller.
+            self.log(f'Automatic join attempt {self.attempts} with {pc.SaveGameName} '
+                     f'({pc.PlayerClass.Name}): {command}.')
             result = pc.ConsoleCommand(command, False)
             self.log('Join command returned; waiting to enter client mode.')
             if result:
@@ -286,6 +467,26 @@ class GotyHost:
         self.listening = False
         self.playable_map = None
         self.playable_since = 0
+        self.guests = {}
+
+    def observe_guests(self, pc, world):
+        roster = getattr(getattr(world, 'GRI', None), 'PRIArray', ())
+        guests = {}
+        for info in roster:
+            if info is None or info == pc.PlayerReplicationInfo:
+                continue
+            controller = info.Owner
+            pawn = getattr(controller, 'Pawn', None)
+            character = getattr(controller, 'PlayerClass', None)
+            status = (str(pawn.Class.Name) if pawn is not None else 'none',
+                      str(character.Name) if character is not None else 'none',
+                      bool(info.bOnlySpectator))
+            key = (info.PlayerID, str(info.PlayerName))
+            guests[key] = status
+            if self.guests.get(key) != status:
+                self.log(f'Guest {key[1]} (id={key[0]}): pawn={status[0]}, '
+                         f'character={status[1]}, spectator={status[2]}.')
+        self.guests = guests
 
     def tick(self, pc, world):
         now = self.now()
@@ -308,6 +509,8 @@ class GotyHost:
             else:
                 self.marker.unlink(missing_ok=True)
             self.listening = listening
+        if listening:
+            self.observe_guests(pc, world)
         # An existing listen server already hosts the campaign. Calling
         # ServerTravel there starts a second transition for its local player.
         if not controllable or mode != NET_STANDALONE or pending_travel or self.travel_requested:
@@ -352,6 +555,23 @@ def load():
     native_trace=None
     native_join=None
     argument_hooks=[]
+    if goty and config.get('automatic'):
+        from unrealsdk.hooks import Type
+
+        def watch_character_step(step):
+            @hook('WillowGame.WillowPlayerController:' + step, Type.POST)
+            def record_character_step(obj, args, ret, func):
+                try:
+                    info = obj.PlayerReplicationInfo
+                    name = info.PlayerName if info is not None else '?'
+                    log(f'{step} for {name} (NetMode={int(obj.WorldInfo.NetMode)}).')
+                except Exception as error:
+                    log(f'{step}: {error}')
+
+            return record_character_step
+
+        for step in ('LoadPlayerProfile', 'SpawningProcessComplete'):
+            argument_hooks.append(watch_character_step(step))
     auto_lan=config.get('automatic') and config.get('auto_lan')
     if auto_lan:
         from unrealsdk.hooks import Type
