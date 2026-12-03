@@ -36,9 +36,9 @@ for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Bor
 
 retired = {'automatic':True, 'host_player':2, 'port':7781, 'isolated_startup':True}
 assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
-chosen = dict(private_matchmaking=True, fov=95, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
+chosen = dict(private_matchmaking=True, portrait_scaler='fit', fov=95, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
 assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
-for invalid in ({'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
+for invalid in ({'portrait_scaler': 'crop'}, {'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
                 {'hud_scale': True}, {'hud_scale': '125'}, {'hud_scale': 500}):
     try:
         bl2.validate(invalid, bl2.GOTY)
@@ -79,13 +79,25 @@ with tempfile.TemporaryDirectory() as folder:
     settings = read_profile(root,rom)[bl2.GOTY]
     bl2.apply_config(prefix,dict(kind=bl2.GOTY, settings=settings, player=str(player),
                                  index=1, width=1920, height=540),private_binds=())
-    assert 'ResY=540' in goty_ini.read_text() and 'WindowMode=2' in goty_ini.read_text()
+    assert 'ResY=540' in goty_ini.read_text() and 'WindowMode=' not in goty_ini.read_text()
     assert 'UseVsync=False' in goty_ini.read_text()
     assert 'PhysXLevel=0' in goty_ini.read_text()
     assert 'FramerateMode=3\r\n' in goty_ini.read_bytes().decode()
     assert '[VoIP]\r\nbHasVoiceEnabled=False ; voice\r\n' in goty_ini.read_bytes().decode()
     assert bl2_ini.read_bytes()==ORIGINAL.encode()
     assert next((player/f'{bl2.GOTY}-before').glob('*.ini')).read_bytes()==old_goty.encode()
+
+    for mode in (0, 1, 2):
+        window_settings = (f'WindowMode={mode}\r\n' + f'Fullscreen={mode == 0}\r\n'
+                           + f'WindowedFullscreen={mode == 2}\r\n')
+        selected = old_goty.replace('Fullscreen=True\r\nWindowedFullscreen=False\r\n', window_settings)
+        selected += '[WinDrv.WindowsClient]\r\nStartupFullscreen=False\r\n'
+        goty_ini.write_bytes(selected.encode())
+        bl2.apply_config(prefix, dict(kind=bl2.GOTY, settings=settings, player=str(player),
+                                     index=1, width=960, height=1080), private_binds=())
+        after = goty_ini.read_bytes().decode()
+        assert window_settings in after and 'StartupFullscreen=False\r\n' in after
+        assert 'ResX=960\r\nResY=1080\r\n' in after
 
     # A new GOTY prefix must let the game generate its package search paths.
     player = root/'j3'
@@ -138,10 +150,10 @@ with tempfile.TemporaryDirectory() as folder:
             first = private.read_bytes()
             assert first.startswith(stock.split(b'[SystemSettings.')[0])
             assert b'SupportedAspectRatio(0)=0.888889\r\nSupportedAspectRatio(1)=2.333333' in first
-            for line in (b'ResX=960', b'ResY=1080', b'StartupResolutionY=1080', b'WindowMode=0',
-                         b'Fullscreen=True', b'StartupFullscreen=True', b'WindowedFullscreen=False',
+            for line in (b'ResX=960', b'ResY=1080', b'StartupResolutionY=1080',
                          b'FramerateMode=3', b'UseVsync=False'):
                 assert line + b'\r\n' in first
+            assert b'WindowMode=' not in first and b'Fullscreen=' not in first
             assert b'FOVAngle' not in first and b'MaxShadowResolution' not in first
             assert b'[VoIP]\r\nbHasVoiceEnabled=False\r\n' in private.read_bytes()
             assert private.stat().st_mtime_ns == template_mtime
@@ -163,7 +175,7 @@ with tempfile.TemporaryDirectory() as folder:
     # prefixes and stubs using a different resolution and VSync setting.
     reused = player/'umu-private/materialized-prefixes/game/drive_c/users/steamuser'
     reused_ini = reused/goty_ini.relative_to(user)
-    stub = bl2.patch_ini('', bl2.overrides({'vsync': 'on'}, 1920, 1080, bl2.GOTY)).encode()
+    stub = bl2.patch_ini('', bl2.overrides({'vsync': 'on'}, 1920, 1080, bl2.BL2)).encode()
     for path in (goty_ini,reused_ini):
         path.parent.mkdir(parents=True)
         path.write_bytes(stub)
@@ -310,13 +322,32 @@ with tempfile.TemporaryDirectory() as folder:
     spec=importlib.util.spec_from_file_location('bl2_coop',Path(bl2.__file__).parent/'partydeck-batocera-coop.py')
     coop=importlib.util.module_from_spec(spec);sys.modules[spec.name]=coop;spec.loader.exec_module(coop)
     with patch('partydeck_profiles.profile_path',return_value=root/'profiles'/'exists'), \
-         patch('partydeck_profiles.read_profile',return_value=profile), \
+         patch('partydeck_profiles.read_profile',return_value=profile) as read, \
          patch.object(coop,'sandbox_arguments',return_value=[]),patch.object(coop.subprocess,'Popen') as launch:
         (root/'profiles'/'exists').touch()
         coop.start_player(root,player,rom,rom,[],(0,0,1920,540),'test',saves=root/'saves')
         args=launch.call_args.args[0]
         assert args[args.index('-w')+1]=='1920' and args[args.index('-h')+1]=='540'
         assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_HEIGHT']=='540'
+
+        assert '-S' not in args
+        goty_rom = root/'Borderlands GOTY Enhanced.wsquashfs'
+        goty_profile = defaults(goty_rom)
+        assert goty_profile[bl2.GOTY]['portrait_scaler'] == 'stretch'
+        read.return_value = goty_profile
+        for scaler in ('stretch', 'fit'):
+            goty_profile[bl2.GOTY]['portrait_scaler'] = scaler
+            for index in range(2):
+                coop.start_player(root, root/f'j{index+1}', goty_rom, goty_rom, [], (960*index,0,960,1080),
+                                  'test', saves=root/'saves', player_count=2, split='vertical')
+                compositor = launch.call_args.args[0]
+                compositor = compositor[:compositor.index('--')]
+                for flag, value in (('-w','960'), ('-h','1080'), ('-W','960'), ('-H','1080'), ('-S',scaler)):
+                    assert compositor.count(flag) == 1 and compositor[compositor.index(flag)+1] == value
+                assert '--force-windows-fullscreen' not in compositor
+        coop.start_player(root, player, goty_rom, goty_rom, [], (0,0,1920,540), 'test',
+                          saves=root/'saves', player_count=2, split='horizontal')
+        assert '-S' not in launch.call_args.args[0]
 
     # Names change independently; retired language options are ignored.
     original=(b'### legacy header \xdc\xb2\r\n[Settings]\r\nAppId=49520\r\nUserName=CODEX\r\n'

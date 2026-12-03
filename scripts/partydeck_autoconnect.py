@@ -127,15 +127,15 @@ def command_arguments(command, plan):
         del flags[host_cfg:host_cfg+2]
     if portrait:
         # Keep the launcher and quoted arguments intact. Replace only standalone
-        # display switches following the game executable.
+        # resolution switches. Window mode belongs to the game or its launcher.
         start = target.end()
         if command[start:start + 1] == '"':
             start += 1
-        switch = re.compile(r'-(?:windowed(?:fullscreen)?|fullscreen|res[xy]=\d+)', re.I)
+        switch = re.compile(r'-res[xy]=\d+', re.I)
         args = re.sub(r'(\s+)("[^"]*"|[^\s"]+)', lambda m: '' if switch.fullmatch(m[2].strip('"')) else m[0],
                       command[start:])
         command = command[:start] + args
-        flags.extend(('-fullscreen', f'-ResX={portrait[0]}', f'-ResY={portrait[1]}'))
+        flags.extend((f'-ResX={portrait[0]}', f'-ResY={portrait[1]}'))
     if not flags:
         return command,True
     return command.rstrip()+' '+' '.join(flags),True

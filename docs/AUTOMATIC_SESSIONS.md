@@ -72,7 +72,10 @@ L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
 langue de la configuration Steam du jeu lorsqu’elle est disponible.
 Dans **Image**, vous pouvez aussi régler le champ de vision de 60° à 120° et choisir un
 préréglage graphique commun aux joueurs. Les deux options conservent les réglages du jeu par défaut.
-En partage vertical, PartyDeck demande le plein écran à la résolution de chaque colonne dès le lancement.
+En partage vertical, PartyDeck demande la résolution de la colonne dès le premier lancement.
+Choisissez le mode de fenêtre dans les options vidéo du jeu et confirmez-le.
+Dans **Image → Affichage en partage vertical**, **Remplir la colonne** étire l’image si le jeu utilise un autre format.
+**Conserver les proportions** peut laisser des bandes.
 Dans **Image → Taille du HUD en jeu**, le mode automatique utilise 125 % en portrait et 100 % ailleurs.
 Les valeurs de 100 % à 150 % règlent la taille du HUD d’origine en partie, avec la carte en haut et la vie et les munitions en bas.
 Pour réduire les ralentissements en coopération, PartyDeck désactive le chat vocal du jeu
@@ -148,7 +151,10 @@ Once the host is ready and listening on UDP, each guest joins with `open` when t
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
 can be configured in PartyDeck. The **Graphics** tab also offers a 60°–120° field of view and
-graphics presets for all players. Both default to keeping the game's settings. For portrait tiles, PartyDeck requests fullscreen at the tile resolution on launch.
+graphics presets for all players. Both default to keeping the game's settings. PartyDeck requests each portrait tile’s resolution from the first launch.
+Choose and confirm the window mode in the game’s video options.
+Under **Graphics → Vertical split display**, **Fill the column** stretches the image if the game uses another aspect ratio.
+**Keep aspect ratio** can leave black bars.
 **In-game HUD size** defaults to 125% in portrait and 100% elsewhere. Choose 100% to 150%
 to adjust the stock gameplay HUD, with the map at the top and health and ammo at the bottom.
 When player 1 returns to the menu and starts another game, guests reconnect with their

@@ -15,6 +15,7 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+GOTY_PORTRAIT_SCALERS = {'stretch': 'Remplir la colonne', 'fit': 'Conserver les proportions'}
 GOTY_DISPLAY_APPS = ('explorer.exe', 'BorderlandsGOTY.exe')
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, *range(60, 121, 5))
@@ -44,7 +45,8 @@ def matches_goty(rom):
 def defaults(kind=BL2):
     settings = dict(vsync='keep', names=[''] * 4)
     if kind == GOTY:
-        return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0, hud_scale=0)
+        return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0, hud_scale=0,
+                               portrait_scaler='stretch')
     return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
 
 
@@ -60,6 +62,7 @@ def validate(options, kind=BL2):
     if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
                               or normalized['language'] not in tuple(GOTY_LANGUAGES)
+                              or normalized['portrait_scaler'] not in tuple(GOTY_PORTRAIT_SCALERS)
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
             kind == BL2 and normalized['physx'] not in ('keep','0','1','2')):
@@ -120,8 +123,11 @@ def overrides(options, width, height, kind=BL2):
     options = validate(options, kind)
     if type(width) is not int or type(height) is not int or not (64 <= width <= 32768 and 64 <= height <= 32768):
         raise ValueError(tr('Dimensions de la fenêtre {p0} indisponibles.', p0=TITLES[kind]))
-    values = dict(Fullscreen='False',WindowedFullscreen='True',ResX=width,ResY=height,bAutoDetectSettings='False')
-    startup = dict(StartupFullscreen='False',StartupResolutionX=width,StartupResolutionY=height)
+    # Enhanced saves the window mode from its video menu. Only BL2 needs a forced mode.
+    values = dict(Fullscreen='False', WindowedFullscreen='True') if kind == BL2 else {}
+    startup = dict(StartupFullscreen='False') if kind == BL2 else {}
+    values.update(ResX=width, ResY=height, bAutoDetectSettings='False')
+    startup.update(StartupResolutionX=width, StartupResolutionY=height)
     preset = options.get('preset','keep')
     if kind == BL2 and preset != 'keep':
         level = PRESETS.index(preset)-1
@@ -148,14 +154,10 @@ def goty_overrides(options, width, height):
     for section, values in GOTY_COOP_SETTINGS.items():
         changes.setdefault(section, {}).update(values)
     video = changes['SystemSettings']
-    video['WindowMode'] = 2  # Borderless on the player's Gamescope display.
     # UE3 uses indexed entries. Use a stock slot even on builds that only
     # enumerate the three shipped indices. Each player gets a private INI.
     changes['SystemSettings.SupportedAspectRatios'] = {'SupportedAspectRatio(0)': f'{width / height:.6f}'}
     if width < height:
-        # Fill the nested display even when a saved borderless window is smaller.
-        video.update(Fullscreen='True', WindowMode=0, WindowedFullscreen='False')
-        changes['WinDrv.WindowsClient']['StartupFullscreen'] = 'True'
         # Keep the game's 16:9 fallback when introducing a portrait display mode.
         changes['SystemSettings.SupportedAspectRatios']['SupportedAspectRatio(3)'] = '1.777778'
     if options['fov']:
@@ -262,7 +264,8 @@ def backup_path(player, path, kind=BL2):
 def is_partial_goty_engine(text, width, height):
     # Older builds could create WillowEngine.ini with only our display overrides.
     # Normalize those values so a previous layout or VSync setting still matches.
-    display = overrides({'vsync': 'on'}, width, height, GOTY)
+    # These stubs used the same forced borderless settings that BL2 still uses.
+    display = overrides({'vsync': 'on'}, width, height, BL2)
     return patch_ini(text.replace('\r\n', '\n'), display) == patch_ini('', display)
 
 

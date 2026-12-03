@@ -428,7 +428,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Auto-join player 1 on a private LAN',*[f'Player {i} · Name' for i in range(1,5)]]
     assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
-        'Game language', 'Graphics preset', 'Field of view', 'In-game HUD size', 'VSync']
+        'Game language', 'Graphics preset', 'Field of view', 'Vertical split display', 'In-game HUD size', 'VSync']
+    assert label_value('borderlands-goty.portrait_scaler', 'stretch') == 'Fill the column'
+    assert label_value('borderlands-goty.portrait_scaler', 'fit') == 'Keep aspect ratio'
     assert label_value('borderlands-goty.hud_scale', 0) == 'Automatic (125% in portrait)'
     assert label_value('borderlands-goty.hud_scale', 140) == '140 %'
     assert label_value('borderlands-goty.preset', 'low') == 'Low'
@@ -461,7 +463,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Connexion automatique à J1 en LAN privé',*[f'J{i} · Nom' for i in range(1,5)]]
     assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
-        'Langue du jeu', 'Préréglage graphique', 'Champ de vision', 'Taille du HUD en jeu', 'VSync']
+        'Langue du jeu', 'Préréglage graphique', 'Champ de vision', 'Affichage en partage vertical', 'Taille du HUD en jeu', 'VSync']
+    assert label_value('borderlands-goty.portrait_scaler', 'stretch') == 'Remplir la colonne'
+    assert label_value('borderlands-goty.portrait_scaler', 'fit') == 'Conserver les proportions'
     assert label_value('borderlands-goty.hud_scale', 0) == 'Automatique (125 % en portrait)'
     assert label_value('borderlands-goty.hud_scale', 140) == '140 %'
     assert label_value('borderlands-goty.preset', 'low') == 'Bas'

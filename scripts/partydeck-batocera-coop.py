@@ -1032,6 +1032,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
             elif adapter in (BL2,GOTY,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
+                if adapter == GOTY and width < height:
+                    # Scale the submitted frames; resizing the Wine window can trigger a mode-switch loop.
+                    args.extend(['-S', profile[GOTY]['portrait_scaler']])
     if dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
     if celestenet:

@@ -274,22 +274,18 @@ with tempfile.TemporaryDirectory() as folder:
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre'))}):
         bl2_session.load()
         profile_hook = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
-        prepare_mode = registered_goty[profile_hook, 'pre']
+        assert (profile_hook, 'pre') not in registered_goty
         restore_cap = registered_goty[profile_hook, 'post']
         for is_local in (True, False):
             controller = Mock()
             controller.IsLocalPlayerController.return_value = is_local
-            prepare_mode(controller, None, None, None)
-            restore_cap(controller, None, None, None)
-            if is_local:
-                controller.SetFramerateMode.assert_called_once_with(3)
-                controller.ProfileSettings.SetProfileSettingValueIdByName.assert_called_once_with('SetWindowMode', 0)
+            for _ in range(2):
                 restore_cap(controller, None, None, None)
-                controller.ConsoleCommand.assert_called_once_with('setres 960x1080f')
-            else:
-                controller.SetFramerateMode.assert_not_called()
-                controller.ConsoleCommand.assert_not_called()
-                controller.ProfileSettings.SetProfileSettingValueIdByName.assert_not_called()
+            assert controller.SetFramerateMode.call_count == (2 if is_local else 0)
+            if is_local:
+                controller.SetFramerateMode.assert_called_with(3)
+            controller.ProfileSettings.SetProfileSettingValueIdByName.assert_not_called()
+            controller.ConsoleCommand.assert_not_called()
         observe = registered_goty['WillowGame.WillowPlayerController:LoadPlayerProfile']
         loaded = SimpleNamespace(SaveGameId=1, PlayerClassDefinition=SimpleNamespace(Name='Mordecai'))
         observe(guest_pc, SimpleNamespace(NewProfile=loaded), None, None)
@@ -456,11 +452,13 @@ with tempfile.TemporaryDirectory() as folder:
     assert auto.command_arguments(command,dict(plan,index=1))==(command,True)
     assert auto.command_arguments('Borderlands.exe',plan)==('Borderlands.exe',False)
     portrait = dict(plan, portrait_size=[960, 1080])
-    display = ' -fullscreen -ResX=960 -ResY=1080'
-    saved = command + ' -Windowed "-ResX=320" -ResY=200 -windowedfullscreen'
-    assert auto.command_arguments(saved, portrait) == (expected + display, True)
+    display = ' -ResX=960 -ResY=1080'
     guest = dict(portrait, index=1)
-    assert auto.command_arguments(saved + ' -port=7778', guest) == (command + ' -port=7778' + display, True)
+    assert auto.command_arguments(command, portrait) == (expected + display, True)
+    for mode in ('-Windowed', '"-windowedfullscreen"', '-fullscreen'):
+        saved = command + ' "-ResX=320" ' + mode + ' -ResY=200'
+        assert auto.command_arguments(saved, portrait) == (command + ' ' + mode + expected[len(command):] + display, True)
+        assert auto.command_arguments(saved + ' -port=7778', guest) == (command + ' ' + mode + ' -port=7778' + display, True)
     quoted = r'"C:\Games -windowed edition\BorderlandsGOTY.exe" -tag "retain -windowed text"'
     assert auto.command_arguments(quoted, dict(guest, automatic=False)) == (quoted + display, True)
     batch = game/'start.bat'

@@ -147,6 +147,9 @@ EN = {
         'Borderlands GOTY Enhanced: could not import display modes into Wine ({p0}).',
     'Borderlands GOTY Enhanced : HUD intégré au jeu conservé ({p0}).':
         'Borderlands GOTY Enhanced: kept the embedded gameplay HUD ({p0}).',
+    'Affichage en partage vertical': 'Vertical split display',
+    'Remplir la colonne': 'Fill the column',
+    'Conserver les proportions': 'Keep aspect ratio',
     'Taille du HUD en jeu': 'In-game HUD size',
     'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',
     'Champ de vision': 'Field of view',
