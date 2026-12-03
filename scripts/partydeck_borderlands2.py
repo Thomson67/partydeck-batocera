@@ -38,7 +38,7 @@ def defaults(kind=BL2):
     if kind == BL2:
         settings.update(preset='keep', physx='keep', names=[''] * 4)
     elif kind == GOTY:
-        settings['isolated_startup'] = False
+        settings.update(isolated_startup=False, private_matchmaking=False)
     return settings
 
 
@@ -51,7 +51,8 @@ def validate(options, kind=BL2):
     from partydeck_autoconnect import options as network_options
     normalized.update(network_options(normalized,kind))
     if (normalized['vsync'] not in ('keep','on','off') or
-            kind == GOTY and type(normalized['isolated_startup']) is not bool or
+            kind == GOTY and (type(normalized['isolated_startup']) is not bool
+                              or type(normalized['private_matchmaking']) is not bool) or
             kind == BL2 and (normalized['preset'] not in PRESETS or normalized['physx'] not in ('keep','0','1','2'))):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     if kind != BL2:

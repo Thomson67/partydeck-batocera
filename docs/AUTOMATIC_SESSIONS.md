@@ -67,6 +67,12 @@ Quand le serveur écoute sur le port configuré (7777 par défaut), les invités
 restés au menu tentent de rejoindre `127.0.0.1` via la commande `open`.
 Le comportement en jeu reste à valider sur Batocera.
 
+Le réglage **Partie rapide en réseau privé** utilise la recherche de partie
+du jeu avec [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27)
+dans un réseau sans accès à Internet. L’hôte choisit **Public** et charge sa
+campagne. Les invités choisissent **Partie rapide** une fois l’hôte en jeu.
+Cette variante reprend la méthode de [Nucleus Co-op pour l’édition Enhanced](https://www.reddit.com/r/localmultiplayergames/comments/bk2647/borderlands_goty_enhanced_splitscreen_for_pc/).
+
 ## Lanceurs et attentes
 
 Les EXE reconnus sont `Borderlands2.exe`, `BorderlandsGOTY.exe`, `sm64coopdx.exe`

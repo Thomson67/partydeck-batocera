@@ -1061,6 +1061,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if adapter == NFSU2:
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
+        elif adapter == GOTY and profile[GOTY]['private_matchmaking']:
+            from partydeck_goty_lobby import PEERS
+            peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
+            sandbox.extend(['--setenv', PEERS, peers])
     outer_display = os.environ.get("DISPLAY", "")
     wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                     sys.executable, helper, "_sandbox", outer_display,
@@ -1417,6 +1421,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     elif adapter == 'nfsmw-lan' and count == '1' and input_mode == 'clavier-j2':
         input_mode = 'clavier-j1'
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
+    goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
@@ -1468,7 +1473,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     d2r = d2r_profile and len(players) > 1
     willow_lan=None
     l4d2_launch=None
-    if party and len(players)>1:
+    if goty_matchmaking:
+        from partydeck_goty_lobby import prepare_library
+        prepare_library(base)
+    elif party and len(players)>1:
         from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
         kind=ADAPTERS.get((profile or {}).get('adapter'))
         if kind:
@@ -1558,13 +1566,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         requested=os.environ.get('PARTYDECK_PRIVATE_LAN',os.environ.get('PARTYDECK_NFSMW_PRIVATE_LAN'))
         use_private=private_lan_enabled(profile,len(players))
         if requested=='1':
-            if not (shared_lan or dst) and (not profile or profile.get('adapter') not in PRIVATE_LAN_PROFILES):
+            if not (shared_lan or dst or goty_matchmaking) and (not profile or profile.get('adapter') not in PRIVATE_LAN_PROFILES):
                 raise ValueError(tr('Le LAN privé exige un profil compatible.'))
             use_private=True
         elif requested=='0':use_private=False
         if adapter == 'nfsmw-lan':
             use_private = mw_together
-        elif shared_lan or dst:
+        elif shared_lan or dst or goty_matchmaking:
             use_private=True
         if use_private:
             from partydeck_private_lan import PrivateLAN

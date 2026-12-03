@@ -544,6 +544,35 @@ with tempfile.TemporaryDirectory() as folder:
         host.poll()
     assert not host.path.exists() and not host.gameplay.exists()
 
+    # Quick Match uses the private Steam library and settings for just this
+    # sandbox. Nothing from the original DLL or settings is overwritten.
+    from partydeck_goty_lobby import PEERS, library, prepare_view
+    target_dll = binary/'steam_api64.dll'
+    target_dll.write_bytes(b'ORIGINAL')
+    settings = binary/'steam_settings'
+    settings.mkdir()
+    (settings/'configs.user.ini').write_bytes(b'ORIGINAL SETTINGS')
+    replacement = library(root)
+    replacement.parent.mkdir()
+    replacement.write_bytes(b'REPLACEMENT')
+    env = {'PARTYDECK_PRIVATE_LAN_IP':'192.168.247.13',
+           PEERS:'192.168.247.11,192.168.247.12,192.168.247.14'}
+    with patch.dict(os.environ,env), patch('partydeck_private_lan.verify_offline') as offline, \
+         patch('partydeck_goty_lobby.subprocess.run') as mounts:
+        prepare_view(binary,player,plan)
+    private = player/'goty-steam-settings'
+    offline.assert_called_once()
+    assert [entry.args[0] for entry in mounts.call_args_list] == [
+        ['mount','--bind',str(private),str(settings)],
+        ['mount','--bind',str(replacement),str(target_dll)],
+    ]
+    assert (private/'steam_appid.txt').read_text() == '729040\n'
+    assert (private/'custom_broadcasts.txt').read_text().splitlines() == [
+        '192.168.247.11','192.168.247.12','192.168.247.14']
+    assert 'account_name=PartyDeck J3' in (private/'configs.user.ini').read_text()
+    assert target_dll.read_bytes() == b'ORIGINAL'
+    assert (settings/'configs.user.ini').read_bytes() == b'ORIGINAL SETTINGS'
+
 # Real UDP challenge and response, not a mocked readiness boolean.
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as server:
     server.bind(('127.0.0.2',0));server.settimeout(3)

@@ -388,6 +388,10 @@ def configure_sdk(directory,player,plan,allowed):
         return False
     cfg=safe_path(child(root,'sdk_mods')/'partydeck_session.json',allowed)
     if cfg.exists():write_bytes(cfg,b'{"automatic":false}')
+    if kind == GOTY and plan.get('private_matchmaking'):
+        from partydeck_goty_lobby import prepare_view
+        prepare_view(binary, player, plan)
+        return False
     if not plan['automatic']:
         return False
     archive, digest, _ = sdk_source(Path(plan['base']), kind)
@@ -454,6 +458,7 @@ def install_hook(base, rom, player):
         settings=dict(automatic=False)
         session=dict(token='0'*32,count=1,player=str(player))
     else:settings=profile[kind]
+    private_matchmaking = kind == GOTY and session is not None and settings.get('private_matchmaking', False)
     isolated_without_sdk = (kind == GOTY and settings.get('isolated_startup', False)
                             and not settings['automatic'])
     if session is None:
@@ -461,6 +466,8 @@ def install_hook(base, rom, player):
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
+    if private_matchmaking:
+        plan.update(automatic=False, private_matchmaking=True)
     if kind=='l4d2':
         from partydeck_l4d2 import launch_options
         startup=os.environ.get('PARTYDECK_L4D2_LAUNCH')
@@ -497,7 +504,7 @@ def install_hook(base, rom, player):
     replacement=player/'batocera-wine-autoconnect'
     # A previous launch can leave the private SDK's dinput8.dll on disk.
     # Use Wine's implementation for the isolated comparison even in that case.
-    dll_override = 'dinput8=b' if isolated_without_sdk else None
+    dll_override = 'dinput8=b' if isolated_without_sdk or private_matchmaking else None
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
                                                dll_override=dll_override),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
