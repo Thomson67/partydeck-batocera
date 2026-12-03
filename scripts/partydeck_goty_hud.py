@@ -28,10 +28,11 @@ BOTTOM = set('health shield health_icon character bleedout bearing level comm lv
              'bullets bullet_icon bullet_c instinct instinctbar protean goldenKey'.split())
 
 # The two stock single-player timelines place the health icon 81 and 112
-# logical pixels from the left. Leave roughly 30 pixels of inset in portrait.
+# logical pixels from the left. Align their edge groups before adjusting the bars.
 PORTRAIT_EDGE_SHIFT = {933: 50 * 20, 949: 82 * 20}
 HEALTH_GROUP = {'health', 'shield', 'health_icon', 'character', 'bleedout'}
-AMMO_MAP_GROUP = {'bullets', 'bullet_icon', 'bullet_c', 'map', 'quest'}
+AMMO_GROUP = {'bullets', 'bullet_icon', 'bullet_c'}
+BAR_EXTRA_SHIFT = 16 * 20  # 16 logical pixels outward, independently of the minimap.
 
 
 def signed_fields(values):
@@ -89,10 +90,13 @@ def move_placement(code, data, dx, dy, root, edge_shift=0):
             dx = -dx
         elif name not in RIGHT and not (check or grenade):
             dx = 0
-        if name in HEALTH_GROUP:
-            dx -= edge_shift
-        elif name in AMMO_MAP_GROUP or check or grenade:
-            dx += edge_shift
+        if edge_shift:
+            if name in HEALTH_GROUP:
+                dx -= edge_shift + BAR_EXTRA_SHIFT
+            elif name in AMMO_GROUP or grenade:
+                dx += edge_shift + BAR_EXTRA_SHIFT
+            elif name in ('map', 'quest') or check:
+                dx += edge_shift
         if name in TOP or check:
             dy = -dy
         elif name not in BOTTOM and not grenade:

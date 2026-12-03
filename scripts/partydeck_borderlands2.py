@@ -44,6 +44,18 @@ def matches_goty(rom):
                 and not re.search(r'\b(?:classic|2009)\b', name))
 
 
+def goty_desktop_size(width, height, scaler):
+    """Leave room for UE3's window sizing inside the private Gamescope display."""
+    if width >= height or scaler != 'fit':
+        return width, height
+    # Keep both the desktop and any borderless fallback proportional to the tile.
+    # Wine checks this larger desktop; only the game receives the tile dimensions.
+    # At 960x1080 the measured client was only 853 pixels tall: allow more
+    # than 1080/853 headroom without changing the requested render size.
+    factor = min(4 / 3, 32768 / height)
+    return round(width * factor), round(height * factor)
+
+
 def defaults(kind=BL2):
     settings = dict(vsync='keep', names=[''] * 4)
     if kind == GOTY:
@@ -383,8 +395,9 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
                          p0=error), file=sys.stderr, flush=True)
             if options['portrait_scaler'] == 'fit':
                 helper = Path(__file__).resolve().parent / 'plugins' / 'BorderlandsGOTY' / GOTY_DISPLAY_HELPER
+                desktop_w, desktop_h = goty_desktop_size(width, height, options['portrait_scaler'])
                 try:
-                    subprocess.run([wine, str(helper), str(width), str(height)], check=True,
+                    subprocess.run([wine, str(helper), str(desktop_w), str(desktop_h)], check=True,
                                    env=dict(os.environ, WINEPREFIX=str(prefix)), timeout=15)
                 except (OSError, subprocess.SubprocessError) as error:
                     print(tr('Borderlands GOTY Enhanced : le mode Win32 demandé reste à vérifier.'),

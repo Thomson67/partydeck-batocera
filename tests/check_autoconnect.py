@@ -463,11 +463,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert auto.command_arguments(quoted, dict(guest, automatic=False)) == (quoted + display, True)
     for automatic in (False, True):
         native = dict(guest, native_portrait=True, automatic=automatic)
-        assert auto.command_arguments(command, native) == (command + display + ' -ForceRes', True)
-        custom = command + ' "-forceres" -Windowed -tag "keep -forceres text" -ResX=320'
-        assert auto.command_arguments(custom, native) == (
-            command + ' -Windowed -tag "keep -forceres text"' + display + ' -ForceRes', True)
-    assert auto.command_arguments(command + ' -ForceRes', guest) == (command + ' -ForceRes' + display, True)
+        assert auto.command_arguments(command, native) == (command + display, True)
+        custom = command + ' -Windowed -tag "keep -ResX=320 text"'
+        assert auto.command_arguments(custom + ' -ResX=320', native) == (custom + display, True)
     batch = game/'start.bat'
     original = ('@echo off\r\nstart "" '+command+'\r\n').encode()
     batch.write_bytes(original)

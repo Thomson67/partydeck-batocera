@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as folder:
     def import_portrait(command, **kwargs):
         if len(command) == 4:
             assert command[0] == 'wine-proton' and Path(command[1]).name == bl2.GOTY_DISPLAY_HELPER
-            assert command[2:] == ['960', '1080'] and kwargs['env']['WINEPREFIX'] == str(prefix)
+            assert command[2:] == ['1280', '1440'] and kwargs['env']['WINEPREFIX'] == str(prefix)
             return subprocess.CompletedProcess(command, 0)
         assert command[0:3] == ['wine-proton', 'reg', 'import'] and command[-1] == '/reg:64'
         assert kwargs['env']['WINEPREFIX'] == str(prefix)
@@ -349,7 +349,10 @@ with tempfile.TemporaryDirectory() as folder:
                                   'test', saves=root/'saves', player_count=2, split='vertical')
                 compositor = launch.call_args.args[0]
                 compositor = compositor[:compositor.index('--')]
-                for flag, value in (('-w','960'), ('-h','1080'), ('-W','960'), ('-H','1080'), ('-S',scaler)):
+                assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_WIDTH'] == '960'
+                assert launch.call_args.kwargs['env']['PARTYDECK_PLAYER_HEIGHT'] == '1080'
+                inner_w, inner_h = ('1280', '1440') if scaler == 'fit' else ('960', '1080')
+                for flag, value in (('-w',inner_w), ('-h',inner_h), ('-W','960'), ('-H','1080'), ('-S',scaler)):
                     assert compositor.count(flag) == 1 and compositor[compositor.index(flag)+1] == value
                 assert '--force-windows-fullscreen' not in compositor
         coop.start_player(root, player, goty_rom, goty_rom, [], (0,0,1920,540), 'test',

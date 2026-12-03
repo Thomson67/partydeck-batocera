@@ -23,7 +23,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote_to_bytes
 
-from partydeck_borderlands2 import BL2, GOTY
+from partydeck_borderlands2 import BL2, GOTY, goty_desktop_size
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -1030,11 +1030,12 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
+            elif adapter == GOTY and width < height:
+                scaler = profile[GOTY]['portrait_scaler']
+                desktop_w, desktop_h = goty_desktop_size(width, height, scaler)
+                args.extend(['-w', str(desktop_w), '-h', str(desktop_h), '-S', scaler])
             elif adapter in (BL2,GOTY,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
-                if adapter == GOTY and width < height:
-                    # Scale the submitted frames; resizing the Wine window can trigger a mode-switch loop.
-                    args.extend(['-S', profile[GOTY]['portrait_scaler']])
     if dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
     if celestenet:

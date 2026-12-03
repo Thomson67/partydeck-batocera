@@ -53,7 +53,8 @@ for w, h, scale in ((960, 1080, 100), (960, 1080, 125), (720, 1280, 150), (1920,
     for (code, name, x, y), (kind, body, long_header) in zip(positions, elements[:-1], strict=True):
         assert kind == code and long_header and body.endswith(name + b'\x00')
         edge = 50 * 20 if w < h else 0
-        x_offset, y_offset = {b'map': (dx+edge, -dy), b'health': (-dx-edge, dy), b'bullets': (dx+edge, dy),
+        bar_edge = edge + 16 * 20 if w < h else 0
+        x_offset, y_offset = {b'map': (dx+edge, -dy), b'health': (-dx-bar_edge, dy), b'bullets': (dx+bar_edge, dy),
                               b'check1': (dx+edge, -dy), b'level': (0, dy), b'reload': (0, 0)}[name]
         assert translation(body, kind) == (x + x_offset, y + y_offset)
 assert hud.gameplay_package(b'custom HUD', 960, 1080, 125) is None

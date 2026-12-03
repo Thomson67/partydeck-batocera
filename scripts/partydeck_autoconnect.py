@@ -131,15 +131,11 @@ def command_arguments(command, plan):
         start = target.end()
         if command[start:start + 1] == '"':
             start += 1
-        native = plan.get('native_portrait', False)
-        switch = re.compile(r'-res[xy]=\d+' + (r'|-forceres' if native else ''), re.I)
+        switch = re.compile(r'-res[xy]=\d+', re.I)
         args = re.sub(r'(\s+)("[^"]*"|[^\s"]+)', lambda m: '' if switch.fullmatch(m[2].strip('"')) else m[0],
                       command[start:])
         command = command[:start] + args
         flags.extend((f'-ResX={portrait[0]}', f'-ResY={portrait[1]}'))
-        if native:
-            # Let the engine keep a client area as tall as the private desktop.
-            flags.append('-ForceRes')
     if not flags:
         return command,True
     return command.rstrip()+' '+' '.join(flags),True
