@@ -112,7 +112,7 @@ EN = {
     'Mode standard': 'Standard mode',
     'Par défaut': 'Default',
     'Borderlands GOTY Enhanced : mode réseau {p0}.': 'Borderlands GOTY Enhanced: {p0} network mode.',
-    'J1 lance sa campagne. Chaque invité choisit son personnage, puis lance la sienne.': 'Player 1 starts the campaign. Each guest chooses a character and starts their own game.',
+    'J1 lance sa campagne. Chaque invité valide son personnage dans son salon.': 'Player 1 starts the campaign. Each guest confirms a character in their own lobby.',
     'Borderlands GOTY Enhanced : téléchargement invalide ({p0}).': 'Borderlands GOTY Enhanced: invalid download ({p0}).',
     'Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.': 'Borderlands GOTY Enhanced: preparing Goldberg for the private LAN.',
     'Borderlands GOTY Enhanced : bibliothèque Goldberg invalide.': 'Borderlands GOTY Enhanced: invalid Goldberg library.',

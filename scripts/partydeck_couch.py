@@ -2224,7 +2224,7 @@ class App:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
                     if self.model.data[GOTY]['private_matchmaking']:
-                        subtitle = tr('J1 lance sa campagne. Chaque invité choisit son personnage, puis lance la sienne.')
+                        subtitle = tr('J1 lance sa campagne. Chaque invité valide son personnage dans son salon.')
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':

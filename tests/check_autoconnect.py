@@ -251,6 +251,40 @@ with tempfile.TemporaryDirectory() as folder:
         config_path.write_text('{"automatic":false}')
         bl2_session.load()
         mod.enable.assert_not_called()
+    # A guest's native callback, including on a fresh save, must reach the
+    # same session that drives PlayerTick. Back never starts the campaign.
+    registered_goty = {}
+    def goty_hook(path, *timing):
+        def register(callback):
+            registered_goty[path] = callback
+            return callback
+        return register
+    lobby = SimpleNamespace(Class=SimpleNamespace(Name='WillowGFxMenuLobby2'), ScreenStack=[],
+                            extChangeCharacter=Mock(), DoStartGame=Mock())
+    guest_pc = SimpleNamespace(Player=SimpleNamespace(ControllerId=0),
+        GFxUIManager=SimpleNamespace(GetPlayingMovie=lambda:lobby), Pawn=None,
+        WorldInfo=SimpleNamespace(bIsMenuLevel=True, NetMode=0))
+    sdk_goty = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:guest_pc)
+    test_session = Session(dict(cfg, kind=GOTY), now=lambda:clock[0])
+    config_path.write_text(json.dumps(test_session.config))
+    with patch.object(bl2_session,'__file__',str(module_path)),patch.object(bl2_session,'Session',return_value=test_session),patch.dict(sys.modules,{
+            'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
+            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post'))}):
+        bl2_session.load()
+        tick = registered_goty['Engine.PlayerController:PlayerTick']
+        select = registered_goty['WillowGame.WillowGFxMenuLobby2:extSelectCharacter']
+        tick(guest_pc,None,None,None)
+        lobby.extChangeCharacter.assert_called_once_with(PlayerID=0, MenuTag='SelChar')
+        for tag in ('Back', 'ExistingChar'):
+            select(lobby,SimpleNamespace(MenuTag=tag),None,None)
+            clock[0] += 1
+            tick(guest_pc,None,None,None)
+        lobby.DoStartGame.assert_not_called()
+        select(lobby,SimpleNamespace(MenuTag='NewChar'),None,None)
+        for _ in range(2):
+            clock[0] += 1
+            tick(guest_pc,None,None,None)
+        lobby.DoStartGame.assert_called_once_with()
     clock[0]=1
     events=[]
     client=Session(dict(cfg,index=1),now=lambda:clock[0],log=events.append);client_pc=Mock()
@@ -556,6 +590,7 @@ with tempfile.TemporaryDirectory() as folder:
         ui = SimpleNamespace(GetPlayingMovie=Mock())
         local_pc = SimpleNamespace(Pawn=None, GFxUIManager=ui, Player=SimpleNamespace(ControllerId=0))
         local_world = SimpleNamespace(NetMode=0, bIsMenuLevel=True)
+        local_pc.WorldInfo = local_world
         screens = {}
         for name in ('WillowGFxMoviePressStart', 'WillowGFxDialogBox', 'WillowGFxMenuFrontend',
                      'WillowGFxMenuLobby2', 'WillowGFxLobbyLoadCharacter', 'WillowGFxMenuLobby2'):
@@ -567,8 +602,9 @@ with tempfile.TemporaryDirectory() as folder:
             if action and not hasattr(movie,action):
                 setattr(movie,action,Mock())
                 if action == 'extChangeCharacter':
-                    movie.extChangeCharacter.func._properties.return_value = [
-                        SimpleNamespace(Name='LocalPlayerIndex', PropertyFlags=0x80)]
+                    def open_picker(*, PlayerID, MenuTag):
+                        assert PlayerID == 0 and MenuTag == 'SelChar'
+                    movie.extChangeCharacter.side_effect = open_picker
             ui.GetPlayingMovie.return_value = movie
             for _ in range(2):
                 clock[0] += 1
@@ -578,7 +614,18 @@ with tempfile.TemporaryDirectory() as folder:
                                ('WillowGFxMenuLobby2','extChangeCharacter')]:
             assert getattr(screens[screen],action).call_count == int(index != 0)
         if index:
-            screens['WillowGFxMenuLobby2'].extChangeCharacter.assert_called_once_with(LocalPlayerIndex=0)
+            screens['WillowGFxMenuLobby2'].extChangeCharacter.assert_called_once_with(PlayerID=0, MenuTag='SelChar')
+            lobby = screens['WillowGFxMenuLobby2']
+            lobby.DoStartGame = Mock()
+            picker = SimpleNamespace(Class=SimpleNamespace(Name='WillowGFxMenuScreenSelectChar'))
+            lobby.ScreenStack = [picker]
+            private_session.guest_menu.selected('NewChar')
+            private_session.guest_menu.tick(local_pc)
+            lobby.DoStartGame.assert_not_called()
+            lobby.ScreenStack.clear()
+            for _ in range(2):
+                private_session.guest_menu.tick(local_pc)
+            lobby.DoStartGame.assert_called_once_with()
     # Guests select their own save in the regular offline campaign. Seeing the
     # host's world from a spectator camera must not count as a playable join.
     player_class = object()
@@ -627,7 +674,10 @@ with tempfile.TemporaryDirectory() as folder:
             tick_guest()
             guest.ConsoleCommand.assert_not_called()
             local.NextURL = ''
+            # A stale frontend must not block a join from a loaded campaign.
+            guest.GFxUIManager = SimpleNamespace(GetPlayingMovie=Mock(side_effect=TypeError('menu unavailable')))
             tick_guest()
+            guest.GFxUIManager.GetPlayingMovie.assert_not_called()
             guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
             assert any('Save0002.sav' in event for event in guest_events)
 

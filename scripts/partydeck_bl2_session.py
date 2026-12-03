@@ -223,15 +223,33 @@ class GotyGuestMenu:
         self.log = log
         self.requested = set()
         self.done = False
+        self.opening_picker = False
+        self.choice_confirmed = False
+        self.started = False
+
+    def selected(self, tag):
+        if self.started or self.choice_confirmed or not self.done or self.opening_picker:
+            return
+        self.choice_confirmed = True
+        self.log(f'Character selection confirmed in the guest lobby ({tag}).')
 
     def tick(self, pc):
-        if self.done:
+        if self.started or (self.done and not self.choice_confirmed):
             return
         manager = getattr(pc, 'GFxUIManager', None)
         movie = manager.GetPlayingMovie() if manager is not None else None
         if movie is None:
             return
         screen = str(movie.Class.Name)
+        if self.choice_confirmed:
+            if screen == 'WillowGFxMenuLobby2' and not getattr(pc.WorldInfo, 'NextURL', ''):
+                stack = getattr(movie, 'ScreenStack', ())
+                if stack and 'SelectChar' in str(stack[-1].Class.Name):
+                    return
+                self.started = True
+                self.log('Guest confirmed a character; starting the offline campaign.')
+                movie.DoStartGame()
+            return
         if screen in ('WillowGFxLobbyLoadCharacter', 'WillowGFxLobbySinglePlayer',
                       'WillowGFxMenuScreenSelectChar', 'WillowGFxMenuScreenFrameSelectChar',
                       'CharacterSelectionGFxMovie'):
@@ -253,10 +271,22 @@ class GotyGuestMenu:
                 self.log('Offline lobby ready; choose Select Character with the controller.')
                 return
             self.log('Requesting Select Character from the offline lobby.')
+            self.opening_picker = True
             try:
-                goty_local_action(action, pc)
+                # The lobby UI passes the local player, even for the fourth
+                # PartyDeck process. Read the Select Character item from
+                # the active page when the game's UI exposes its item list.
+                stack = getattr(movie, 'ScreenStack', ())
+                items = getattr(stack[-1], 'Items', ()) if stack else ()
+                tag = next((str(item.Tag) for item in items if
+                            str(item.Tag).casefold() == 'selchar' or
+                            'willowmenu.lobby.selchar' in str(getattr(item, 'CaptionMarkup', '')).casefold()),
+                           'SelChar')
+                action(PlayerID=pc.Player.ControllerId, MenuTag=tag)
             except TypeError as error:
                 self.log(f'Use Select Character on the controller: {error}')
+            finally:
+                self.opening_picker = False
             return
         else:
             return
@@ -395,15 +425,19 @@ class Session:
         if goty:
             if now<self.next_character_check:return
             self.next_character_check=now+1
-            if not client_mode and not self.attempts and self.guest_menu is not None:
-                self.guest_menu.tick(pc)
             reason=goty_guest_wait_reason(pc, world, client_mode)
-            if reason!=self.character_status:
-                self.character_status=reason
-                if reason:self.log(reason)
+            status = reason
+            if not reason and not client_mode and not self.attempts:
+                status = 'Local character ready; waiting for the host LAN endpoint.'
+            if status != self.character_status:
+                self.character_status = status
+                if status:self.log(status)
             if reason:
                 if client_mode and self.attempts:
                     self.guest_profile.waiting_in_client(pc, world, now)
+                elif not client_mode and not self.attempts and (
+                        getattr(world, 'bIsMenuLevel', False) or pc.Pawn is None):
+                    self.guest_menu.tick(pc)
                 return
             self.guest_menu.done = True
         if client_mode:
@@ -552,6 +586,7 @@ def load():
         except OSError as error:
             logging.error(f'Windows Party LAN log: {error}')
 
+    session=Session(config,log=log)
     native_trace=None
     native_join=None
     argument_hooks=[]
@@ -572,6 +607,20 @@ def load():
 
         for step in ('LoadPlayerProfile', 'SpawningProcessComplete'):
             argument_hooks.append(watch_character_step(step))
+        if session.guest_menu is not None:
+            @hook('WillowGame.WillowGFxMenuLobby2:extSelectCharacter', Type.POST)
+            def choose_lobby_entry(obj, args, ret, func):
+                tag = str(getattr(args, 'MenuTag', ''))
+                log(f'Guest selected lobby entry {tag!r}.')
+                if tag.casefold() in ('newchar', 'newcharacter', 'newberserker', 'newhunter',
+                                      'newsiren', 'newsoldier'):
+                    session.guest_menu.selected(tag)
+
+            @hook('WillowGame.WillowGFxMenuLobby2:extCharacterSelected', Type.POST)
+            def character_selected(obj, args, ret, func):
+                session.guest_menu.selected('extCharacterSelected')
+
+            argument_hooks.extend((choose_lobby_entry, character_selected))
     auto_lan=config.get('automatic') and config.get('auto_lan')
     if auto_lan:
         from unrealsdk.hooks import Type
@@ -627,7 +676,6 @@ def load():
                     print(fields[1],file=out)
 
         native_trace=NativeTrace(trigger,record,log)
-    session=Session(config,log=log)
     goty_host = None
     if goty and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
