@@ -15,8 +15,10 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
-GOTY_PORTRAIT_SCALERS = {'stretch': 'Remplir la colonne', 'fit': 'Conserver les proportions'}
-GOTY_DISPLAY_APPS = ('explorer.exe', 'BorderlandsGOTY.exe')
+GOTY_PORTRAIT_SCALERS = {'fit': 'Rendu natif · conserver les proportions', 'stretch': 'Étirer pour remplir la colonne'}
+GOTY_DISPLAY_HELPER = 'partydeck-goty-display.exe'
+GOTY_DISPLAY_APPS = ('explorer.exe', 'BorderlandsGOTY.exe', 'wineboot.exe', GOTY_DISPLAY_HELPER)
+GOTY_WEAPON_OFFSETS = (0, 5, 10, 15, 20, 25, 30)
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, *range(60, 121, 5))
 GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
@@ -46,7 +48,7 @@ def defaults(kind=BL2):
     settings = dict(vsync='keep', names=[''] * 4)
     if kind == GOTY:
         return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0, hud_scale=0,
-                               portrait_scaler='stretch')
+                               portrait_scaler='fit', weapon_fov_offset=0)
     return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
 
 
@@ -63,6 +65,7 @@ def validate(options, kind=BL2):
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
                               or normalized['language'] not in tuple(GOTY_LANGUAGES)
                               or normalized['portrait_scaler'] not in tuple(GOTY_PORTRAIT_SCALERS)
+                              or type(normalized['weapon_fov_offset']) is not int or normalized['weapon_fov_offset'] not in GOTY_WEAPON_OFFSETS
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
             kind == BL2 and normalized['physx'] not in ('keep','0','1','2')):
@@ -378,6 +381,14 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             except (OSError, subprocess.SubprocessError) as error:
                 print(tr('Borderlands GOTY Enhanced : import des modes écran dans Wine impossible ({p0}).',
                          p0=error), file=sys.stderr, flush=True)
+            if options['portrait_scaler'] == 'fit':
+                helper = Path(__file__).resolve().parent / 'plugins' / 'BorderlandsGOTY' / GOTY_DISPLAY_HELPER
+                try:
+                    subprocess.run([wine, str(helper), str(width), str(height)], check=True,
+                                   env=dict(os.environ, WINEPREFIX=str(prefix)), timeout=15)
+                except (OSError, subprocess.SubprocessError) as error:
+                    print(tr('Borderlands GOTY Enhanced : le mode Win32 demandé reste à vérifier.'),
+                          error, file=sys.stderr, flush=True)
         if directory is not None:
             game = directory
             if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':

@@ -5,11 +5,11 @@ import zlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_goty_hud as hud
-from partydeck_bl2_session import PortraitCamera
+from partydeck_bl2_session import PortraitCamera, size_game_client, weapon_view_offset
 
 
 def sprite(name, x, y, code):
@@ -114,4 +114,64 @@ for cinematic, target in ((True, pc.Pawn), (False, object()), (False, None)):
     pc.bCinematicMode = cinematic
     portrait.after_update(camera, pc, target)
     assert camera.ConstrainedAspectRatio == 16/9
+# Game and outer frame are both displaced. Resizing without repositioning would
+# leave part of the weapon below the private monitor.
+api = Mock()
+api.GetForegroundWindow.return_value = 0x100000001
+api.GetSystemMetrics.return_value = 1
+api.IsIconic.return_value = api.IsZoomed.return_value = False
+api.GetWindowThreadProcessId.side_effect = lambda hwnd, owner: setattr(owner._obj, 'value', 123)
+api.GetWindowTextW.side_effect = lambda hwnd, title, size: setattr(title, 'value', 'Borderlands GOTY')
+point = [3, 123]
+dimensions = [960, 853]
+
+
+def client_rect(hwnd, rect):
+    rect._obj.right, rect._obj.bottom = dimensions
+    return True
+
+
+def frame_rect(hwnd, rect):
+    rect._obj.left, rect._obj.top = point[0] - 3, point[1] - 24
+    rect._obj.right, rect._obj.bottom = point[0] + dimensions[0] + 3, point[1] + dimensions[1] + 3
+    return True
+
+
+def client_origin(hwnd, out):
+    out._obj.x, out._obj.y = point
+    return True
+
+
+def position(hwnd, after, x, y, width, height, flags):
+    assert hwnd.value == 0x100000001 and flags == 0x0014
+    assert (x, y, width, height) == (-3, -24, 966, 1107)
+    point[:] = [x + 3, y + 24]
+    dimensions[:] = [width - 6, height - 27]
+    return True
+
+
+api.GetClientRect.side_effect = client_rect
+api.GetWindowRect.side_effect = frame_rect
+api.ClientToScreen.side_effect = client_origin
+api.SetWindowPos.side_effect = position
+assert size_game_client(api, 999, 960, 1080) is None
+api.IsZoomed.return_value = True
+assert size_game_client(api, 123, 960, 1080) == 'Game client: 960x853 at 3,123.'
+api.SetWindowPos.assert_not_called()
+api.IsZoomed.return_value = False
+assert size_game_client(api, 123, 960, 1080) == 'Game client: 960x853 -> 960x1080 at 0,0.'
+assert size_game_client(api, 123, 960, 1080) == 'Game client: 960x1080 at 0,0.'
+api.SetWindowPos.assert_called_once()
+
+pawn = SimpleNamespace(Weapon=object())
+pc = SimpleNamespace(Pawn=pawn, IsLocalPlayerController=lambda: True, bCinematicMode=False,
+                     bUIPlaneFOV=False, ViewTarget=pawn, IsZoomed=lambda: False)
+native_angle = Mock(return_value=75.0)
+assert weapon_view_offset(pc, 15, native_angle) == 90.0
+pc.IsZoomed = lambda: True
+assert weapon_view_offset(pc, 15, native_angle) is None
+pc.IsZoomed = lambda: False
+pc.bUIPlaneFOV = True
+assert weapon_view_offset(pc, 15, native_angle) is None
+native_angle.assert_called_once()
 print('GOTY portrait stage, HUD anchors, centered prompts and gameplay camera verified.')

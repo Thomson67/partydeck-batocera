@@ -12,3 +12,9 @@ cmake --build out/build/llvm-mingw64-release --target pyunrealsdk
 ```
 
 The targets produce `unrealsdk.dll` and `pyunrealsdk.dll`. Strip debug symbols with `llvm-strip --strip-debug` and compress each DLL with `gzip -n -9` for packaging. PartyDeck obtains the loader, Python runtime and Python modules from the official v2.3 archive.
+
+The separate `partydeck-goty-display.exe` uses Win32 display APIs on the player's private monitor before the game starts. It checks the current and enumerated modes and refreshes the Wine mode list if the requested portrait size is missing. Build from this directory with the same LLVM-MinGW toolchain.
+
+```bash
+x86_64-w64-mingw32-clang -std=c11 -Os -Wall -Wextra -Werror -s -Wl,--no-insert-timestamp portrait-display.c -luser32 -o partydeck-goty-display.exe
+```

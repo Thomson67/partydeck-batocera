@@ -148,8 +148,11 @@ EN = {
     'Borderlands GOTY Enhanced : HUD intégré au jeu conservé ({p0}).':
         'Borderlands GOTY Enhanced: kept the embedded gameplay HUD ({p0}).',
     'Affichage en partage vertical': 'Vertical split display',
-    'Remplir la colonne': 'Fill the column',
-    'Conserver les proportions': 'Keep aspect ratio',
+    'Étirer pour remplir la colonne': 'Stretch to fill the column',
+    'Champ de vision de l’arme (portrait, LAN privé)': 'Weapon field of view (portrait, private LAN)',
+    'Rendu natif · conserver les proportions': 'Native rendering · keep aspect ratio',
+    'Borderlands GOTY Enhanced : le mode Win32 demandé reste à vérifier.':
+        'Borderlands GOTY Enhanced: the requested Win32 display mode could not be verified.',
     'Taille du HUD en jeu': 'In-game HUD size',
     'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',
     'Champ de vision': 'Field of view',

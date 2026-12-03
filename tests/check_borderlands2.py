@@ -36,10 +36,10 @@ for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Bor
 
 retired = {'automatic':True, 'host_player':2, 'port':7781, 'isolated_startup':True}
 assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
-chosen = dict(private_matchmaking=True, portrait_scaler='fit', fov=95, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
+chosen = dict(private_matchmaking=True, portrait_scaler='fit', fov=95, weapon_fov_offset=15, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
 assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
 for invalid in ({'portrait_scaler': 'crop'}, {'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
-                {'hud_scale': True}, {'hud_scale': '125'}, {'hud_scale': 500}):
+                {'weapon_fov_offset': True}, {'weapon_fov_offset': 99}, {'hud_scale': True}, {'hud_scale': '125'}, {'hud_scale': 500}):
     try:
         bl2.validate(invalid, bl2.GOTY)
     except ValueError:
@@ -114,17 +114,24 @@ with tempfile.TemporaryDirectory() as folder:
     bl2.seed_goty_display(prefix, player)
     seeded = registry.read_bytes()
     bl2.seed_goty_display(prefix, player)
-    assert registry.read_bytes() == seeded and seeded.count(b'"EmulateModelist"="Y"') == 2
+    assert registry.read_bytes() == seeded and seeded.count(b'"EmulateModelist"="Y"') == len(bl2.GOTY_DISPLAY_APPS)
     assert b'[Other]\n"unchanged"="1"' in seeded and b'BorderlandsGOTY.exe' in seeded
     def import_portrait(command, **kwargs):
+        if len(command) == 4:
+            assert command[0] == 'wine-proton' and Path(command[1]).name == bl2.GOTY_DISPLAY_HELPER
+            assert command[2:] == ['960', '1080'] and kwargs['env']['WINEPREFIX'] == str(prefix)
+            return subprocess.CompletedProcess(command, 0)
         assert command[0:3] == ['wine-proton', 'reg', 'import'] and command[-1] == '/reg:64'
         assert kwargs['env']['WINEPREFIX'] == str(prefix)
         request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
-        for app in ('BorderlandsGOTY.exe', 'explorer.exe'):
+        for app in bl2.GOTY_DISPLAY_APPS:
             assert fr'[HKEY_CURRENT_USER\Software\Wine\AppDefaults\{app}\X11 Driver]' in request
-        assert request.count('"EmulateModelist"="Y"') == 2
+        assert request.count('"EmulateModelist"="Y"') == len(bl2.GOTY_DISPLAY_APPS)
     with patch.object(bl2.subprocess, 'run', side_effect=import_portrait) as imported:
         bl2.apply_config(prefix, payload, private_binds=(), wine='wine-proton')
+        assert imported.call_count == 2
+        imported.reset_mock()
+        bl2.apply_config(prefix, payload | dict(settings=settings | dict(portrait_scaler='stretch')), private_binds=(), wine='wine-proton')
         imported.assert_called_once()
         imported.reset_mock()
         bl2.apply_config(prefix, payload | dict(width=1920, height=540), private_binds=(), wine='wine-proton')
@@ -333,7 +340,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert '-S' not in args
         goty_rom = root/'Borderlands GOTY Enhanced.wsquashfs'
         goty_profile = defaults(goty_rom)
-        assert goty_profile[bl2.GOTY]['portrait_scaler'] == 'stretch'
+        assert goty_profile[bl2.GOTY]['portrait_scaler'] == 'fit'
         read.return_value = goty_profile
         for scaler in ('stretch', 'fit'):
             goty_profile[bl2.GOTY]['portrait_scaler'] = scaler

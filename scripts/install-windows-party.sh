@@ -371,6 +371,7 @@ if [[ ${1:-verifier} == installer ]]; then
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsmw-launch.asi
         plugins/GamescopeCursorRelease/cursor-release.so
+        plugins/BorderlandsGOTY/partydeck-goty-display.exe
         plugins/BorderlandsGOTY/unrealsdk.dll.gz plugins/BorderlandsGOTY/pyunrealsdk.dll.gz
     )
     templates=(templates/soh-common.json templates/sm64coopdx-common.txt)

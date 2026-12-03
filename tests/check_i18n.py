@@ -428,10 +428,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Auto-join player 1 on a private LAN',*[f'Player {i} · Name' for i in range(1,5)]]
     assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
-        'Game language', 'Graphics preset', 'Field of view', 'Vertical split display', 'In-game HUD size', 'VSync']
-    assert label_value('borderlands-goty.portrait_scaler', 'stretch') == 'Fill the column'
-    assert label_value('borderlands-goty.portrait_scaler', 'fit') == 'Keep aspect ratio'
+        'Game language', 'Graphics preset', 'Field of view', 'Weapon field of view (portrait, private LAN)', 'Vertical split display', 'In-game HUD size', 'VSync']
+    assert label_value('borderlands-goty.portrait_scaler', 'stretch') == 'Stretch to fill the column'
+    assert label_value('borderlands-goty.portrait_scaler', 'fit') == 'Native rendering · keep aspect ratio'
     assert label_value('borderlands-goty.hud_scale', 0) == 'Automatic (125% in portrait)'
+    assert label_value('borderlands-goty.weapon_fov_offset', 15) == '+15°'
     assert label_value('borderlands-goty.hud_scale', 140) == '140 %'
     assert label_value('borderlands-goty.preset', 'low') == 'Low'
     assert label_value('borderlands-goty.fov', 0) == 'In-game setting'
@@ -463,10 +464,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Connexion automatique à J1 en LAN privé',*[f'J{i} · Nom' for i in range(1,5)]]
     assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
-        'Langue du jeu', 'Préréglage graphique', 'Champ de vision', 'Affichage en partage vertical', 'Taille du HUD en jeu', 'VSync']
-    assert label_value('borderlands-goty.portrait_scaler', 'stretch') == 'Remplir la colonne'
-    assert label_value('borderlands-goty.portrait_scaler', 'fit') == 'Conserver les proportions'
+        'Langue du jeu', 'Préréglage graphique', 'Champ de vision', 'Champ de vision de l’arme (portrait, LAN privé)', 'Affichage en partage vertical', 'Taille du HUD en jeu', 'VSync']
+    assert label_value('borderlands-goty.portrait_scaler', 'stretch') == 'Étirer pour remplir la colonne'
+    assert label_value('borderlands-goty.portrait_scaler', 'fit') == 'Rendu natif · conserver les proportions'
     assert label_value('borderlands-goty.hud_scale', 0) == 'Automatique (125 % en portrait)'
+    assert label_value('borderlands-goty.weapon_fov_offset', 15) == '+15°'
     assert label_value('borderlands-goty.hud_scale', 140) == '140 %'
     assert label_value('borderlands-goty.preset', 'low') == 'Bas'
     assert label_value('borderlands-goty.fov', 0) == 'Réglage du jeu'

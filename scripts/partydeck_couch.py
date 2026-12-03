@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_HUD_SCALES, GOTY_LANGUAGES, GOTY_PORTRAIT_SCALERS,
+from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES, GOTY_PORTRAIT_SCALERS,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
@@ -338,6 +338,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
             return [(f'{GOTY}.language',tr('Langue du jeu'),list(GOTY_LANGUAGES)),
                     (f'{GOTY}.preset',tr('Préréglage graphique'),list(PRESETS)),
                     (f'{GOTY}.fov',tr('Champ de vision'),list(GOTY_FOV)),
+                    (f'{GOTY}.weapon_fov_offset',tr('Champ de vision de l’arme (portrait, LAN privé)'),list(GOTY_WEAPON_OFFSETS)),
                     (f'{GOTY}.portrait_scaler', tr('Affichage en partage vertical'), list(GOTY_PORTRAIT_SCALERS)),
                     (f'{GOTY}.hud_scale',tr('Taille du HUD en jeu'),list(GOTY_HUD_SCALES)),
                     (f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
@@ -416,6 +417,8 @@ def label_value(key, value):
         return tr('Par équipe (manuel)')
     if key == f'{GOTY}.portrait_scaler':
         return tr(GOTY_PORTRAIT_SCALERS[value])
+    if key == f'{GOTY}.weapon_fov_offset':
+        return f'+{value}°' if value else tr('Réglage du jeu')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
     if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', f'{GOTY}.fov'):

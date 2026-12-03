@@ -645,6 +645,60 @@ class GotyHost:
         world.ServerTravel(url, False)
 
 
+def size_game_client(user32, pid, width, height):
+    """Resize the local game's client once, retaining its current Win32 style."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    user32.GetForegroundWindow.restype = w.HWND
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd or user32.GetSystemMetrics(80) != 1:  # SM_CMONITORS
+        return None
+    hwnd = w.HWND(hwnd)
+    owner = w.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, c.byref(owner))
+    if owner.value != pid or user32.IsIconic(hwnd):
+        return None
+    title = c.create_unicode_buffer(256)
+    user32.GetWindowTextW(hwnd, title, len(title))
+    if 'borderlands' not in title.value.casefold():
+        return None
+    client, frame = w.RECT(), w.RECT()
+    if not user32.GetClientRect(hwnd, c.byref(client)) or not user32.GetWindowRect(hwnd, c.byref(frame)):
+        return None
+    # The outer window can start below the monitor even when its size is correct.
+    # Work in Win32 desktop coordinates. Keep the existing decoration outside the client.
+    origin = w.POINT()
+    if not user32.ClientToScreen(hwnd, c.byref(origin)):
+        return None
+    cw, ch = client.right - client.left, client.bottom - client.top
+    if user32.IsZoomed(hwnd) or ((cw, ch) == (width, height) and (origin.x, origin.y) == (0, 0)):
+        return f'Game client: {cw}x{ch} at {origin.x},{origin.y}.'
+    # Each player has one private primary monitor, whose top left is (0, 0).
+    # SWP_NOZORDER | SWP_NOACTIVATE preserves focus and stacking order.
+    ok = user32.SetWindowPos(hwnd, None, frame.left - origin.x, frame.top - origin.y,
+                             width + frame.right - frame.left - cw,
+                             height + frame.bottom - frame.top - ch, 0x0014)
+    origin = w.POINT()
+    if not ok or not user32.GetClientRect(hwnd, c.byref(client)) or not user32.ClientToScreen(hwnd, c.byref(origin)):
+        return f'Game client: {cw}x{ch}, resize declined.'
+    return f'Game client: {cw}x{ch} -> {client.right-client.left}x{client.bottom-client.top} at {origin.x},{origin.y}.'
+
+
+def weapon_view_offset(pc, offset, original_angle):
+    # The foreground projection also draws the inventory. Keep it native there,
+    # while aiming and whenever the camera leaves first-person gameplay.
+    if (not pc.IsLocalPlayerController() or pc.Pawn is None or pc.bCinematicMode
+            or pc.bUIPlaneFOV or getattr(pc, 'bBehindView', False)
+            or getattr(pc.Pawn, 'Weapon', None) is None or pc.ViewTarget not in (None, pc, pc.Pawn) or pc.IsZoomed()):
+        return None
+    angle = original_angle()
+    if isinstance(angle, (float, int)) and 0 < angle < 150:
+        return min(150.0, angle + offset)
+    return angle
+
+
+
 class PortraitCamera:
     """Use the tile aspect for a constrained gameplay view, for this frame only."""
 
@@ -709,6 +763,19 @@ def load():
                     portrait.after_update(obj, get_pc(), args.OutVT.Target)
 
             argument_hooks.extend((restore_camera, fit_camera))
+
+        offset = config.get('weapon_fov_offset', 0)
+        if config.get('portrait_size') and offset:
+            from unrealsdk.hooks import Block, Unset, prevent_hooking_direct_calls
+
+            @hook('WillowGame.WillowPlayerController:GetFOVAngleForeground', Type.PRE)
+            def frame_weapon(obj, args, ret, func):
+                with prevent_hooking_direct_calls():
+                    angle = weapon_view_offset(obj, offset, func if ret is Unset else lambda: ret)
+                if angle is not None:
+                    return Block, angle
+
+            argument_hooks.append(frame_weapon)
 
         if 'framerate_mode' in config:
             # Loading a character can restore a different cap from its video profile.
@@ -806,11 +873,16 @@ def load():
     goty_host = None
     if goty and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
+    # Wait for this player's controller, then resize from inside the Windows application.
+    # No subsequent profile load or video-menu confirmation reapplies this size.
+    native_size = config.get('portrait_size') if goty and config.get('native_portrait') else None
+    resize_attempts = 12 if os.name == 'nt' and native_size else 0
+    next_resize = 0
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error
+        nonlocal next_error, resize_attempts, next_resize
         try:
             if auto_lan:
                 pc=get_pc()
@@ -825,6 +897,25 @@ def load():
                 return
             pc=get_pc()
             if pc is not None and pc==obj and pc.WorldInfo is not None:
+                if resize_attempts and not getattr(pc.WorldInfo, 'bIsMenuLevel', False) and time.monotonic() >= next_resize:
+                    import ctypes
+                    resize_attempts -= 1
+                    next_resize = time.monotonic() + 1
+                    try:
+                        result = size_game_client(ctypes.windll.user32, os.getpid(), *native_size)
+                        if result is not None:
+                            resize_attempts = 0
+                            log(result)
+                            # Keep the horizontal field when this LocalPlayer switches to portrait.
+                            # Only touch the live player if this game exposes the UE3 enum.
+                            player = pc.Player
+                            axis = getattr(player, 'AspectRatioAxisConstraint', None)
+                            horizontal = getattr(type(axis), 'AspectRatio_MaintainXFOV', None)
+                            if horizontal is not None:
+                                player.AspectRatioAxisConstraint = horizontal
+                    except (AttributeError, OSError, ValueError) as error:
+                        resize_attempts = 0
+                        log(f'Game client size: {error}')
                 if goty_host is not None:
                     goty_host.tick(pc,pc.WorldInfo)
                 else:

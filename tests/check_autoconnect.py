@@ -500,7 +500,7 @@ with tempfile.TemporaryDirectory() as folder:
         rom = root/'Borderlands GOTY Enhanced.wine'
         rom.mkdir()
         profile = defaults(rom)
-        profile[GOTY].update(private_matchmaking=True, names=['', '', 'Élodie', ''], language='french')
+        profile[GOTY].update(private_matchmaking=True, weapon_fov_offset=10, names=['', '', 'Élodie', ''], language='french')
         env = dict(os.environ, PARTYDECK_SESSION_TOKEN='a'*32, PARTYDECK_SESSION_PLAYERS='4',
                    PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080',
                    PARTYDECK_GOTY_HOST='192.168.247.11',
@@ -513,6 +513,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
         assert quick_match['portrait_size'] == [960, 1080] and quick_match['portrait_ratio'] == 960/1080
+        assert quick_match['native_portrait'] and quick_match['weapon_fov_offset'] == 10
         assert quick_match['private_matchmaking'] and quick_match['automatic']
         assert quick_match['host_address'] == '192.168.247.11' and quick_match['host_player'] == 1
         with patch('partydeck_goty_lobby.prepare_view') as prepare_steam:
@@ -528,6 +529,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'WINEDEBUG=' not in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
         profile[GOTY]['private_matchmaking'] = False
+        profile[GOTY]['portrait_scaler'] = 'stretch'
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
@@ -535,7 +537,8 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(Path(auto.__file__).parent,rom,player)
         assert 'WINEDEBUG=' not in launcher.read_text()
         assert 'dinput8=b' not in launcher.read_text()
-        assert not json.loads((player/'autoconnect-launch.json').read_text())['automatic']
+        offline_plan = json.loads((player/'autoconnect-launch.json').read_text())
+        assert not offline_plan['automatic'] and not offline_plan['native_portrait']
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

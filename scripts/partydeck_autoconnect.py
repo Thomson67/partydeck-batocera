@@ -503,6 +503,8 @@ def install_hook(base, rom, player):
         if 64 <= width < height <= 32768 and profile.get('adapter') == GOTY:
             plan['portrait_size'] = [width, height]
             plan['portrait_ratio'] = width / height
+            plan['weapon_fov_offset'] = settings.get('weapon_fov_offset', 0)
+            plan['native_portrait'] = settings.get('portrait_scaler', 'fit') == 'fit'
         if private_matchmaking:
             from partydeck_goty_lobby import HOST
             plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))
