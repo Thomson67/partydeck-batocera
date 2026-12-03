@@ -363,6 +363,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_storage.py partydeck_story_coop.py partydeck_story_lobby.py
         partydeck_story_skins.py partydeck_theme.py partydeck_umu.py
         partydeck_uninstall.py partydeck_virtual_input.py
+        reparer-borderlands-partydeck.py
     )
     assets=(
         assets/windows-party.png
