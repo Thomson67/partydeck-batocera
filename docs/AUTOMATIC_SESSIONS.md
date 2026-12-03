@@ -10,7 +10,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Sélectionnez Réseau local sur les deux jeux, puis faites Continuer uniquement sur l’hôte. PartyDeck détecte son port UDP avant de connecter les clients à l’adresse LAN du PC. |
-| Borderlands GOTY Enhanced | Joueurs → Hébergement et jonction LAN automatiques | L’hôte choisit Hors ligne, puis lance sa sauvegarde. Les invités restent au menu. PartyDeck ouvre la carte en LAN et connecte les invités sur le même PC. |
+| Borderlands GOTY Enhanced | Joueurs → Partie rapide en réseau privé | L’hôte choisit Public et lance sa campagne. Les invités choisissent Partie rapide dans le jeu, sur le réseau privé de PartyDeck. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
@@ -54,24 +54,15 @@ session empêche de reprendre un ancien signal de disponibilité.
 ## Borderlands GOTY Enhanced
 
 Le profil reconnaît l’édition Enhanced et son exécutable
-`Binaries/Win64/BorderlandsGOTY.exe`. Le premier lancement multijoueur
-télécharge le [SDK Willow1 Enhanced v2.3](https://github.com/bl-sdk/willow1-mod-manager/releases/tag/v2.3)
-et vérifie son SHA-256. Le SDK est chargé dans la vue privée de chaque joueur
-avec `dinput8.dll`. Il utilise le runtime Visual C++ x64 indiqué dans la
-[documentation Willow1](https://bl-sdk.github.io/willow1-mod-db/).
-
-L’hôte lance sa campagne hors ligne. Si le jeu héberge déjà la campagne,
-PartyDeck le laisse sur sa carte. Une campagne encore en solo est rechargée
-avec `?listen?bIsLanMatch=1` une fois les contrôles rendus à l’hôte.
-Quand le serveur écoute sur le port configuré (7777 par défaut), les invités
-restés au menu tentent de rejoindre `127.0.0.1` via la commande `open`.
-Le comportement en jeu reste à valider sur Batocera.
-
-Le réglage **Partie rapide en réseau privé** utilise la recherche de partie
+`Binaries/Win64/BorderlandsGOTY.exe`. Le mode **Partie rapide en réseau privé** utilise la recherche de partie
 du jeu avec [Goldberg](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27)
 dans un réseau sans accès à Internet. L’hôte choisit **Public** et charge sa
 campagne. Les invités choisissent **Partie rapide** une fois l’hôte en jeu.
 Cette variante reprend la méthode de [Nucleus Co-op pour l’édition Enhanced](https://www.reddit.com/r/localmultiplayergames/comments/bk2647/borderlands_goty_enhanced_splitscreen_for_pc/).
+
+L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
+**Image** contient la langue commune aux joueurs. **Conserver** réutilise la
+langue de la configuration Steam du jeu lorsqu’elle est disponible.
 
 ## Lanceurs et attentes
 
@@ -135,12 +126,10 @@ Clients wait for the host to own the configured UDP port and attempt direct
 travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
 
-Borderlands GOTY Enhanced uses the checksum-verified Willow1 Enhanced SDK
-v2.3 in each player's private overlay. The host loads their campaign offline.
-The SDK keeps an existing listen server on its map. It reloads standalone
-campaigns as a listen server after the host regains control. Guests wait at
-the menu and use `open` to join over loopback once the host's UDP port is open.
-In-game testing on Batocera is pending.
+Borderlands GOTY Enhanced can use Goldberg for Quick Match inside a private
+network. The host chooses Public and loads their campaign. Guests use the
+game's Quick Match menu once the host is in game. Player names and the shared
+game language can be configured in PartyDeck.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
 save slot (1–4). Clients wait for the host port to open. L4D2 uses native Source

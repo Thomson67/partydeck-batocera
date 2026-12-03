@@ -34,6 +34,17 @@ for name in ('Borderlands GOTY.wsquashfs','BorderlandsGOTYEnhanced.pc',
 for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Borderlands 3 GOTY.pc'):
     assert not bl2.matches_goty(Path(name))
 
+retired = {'automatic':True, 'host_player':2, 'port':7781, 'isolated_startup':True}
+assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
+chosen = dict(private_matchmaking=True, names=['Élodie', '', '', ''], language='french')
+assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
+try:
+    bl2.validate({'names':['bad\nname', '', '', '']}, bl2.GOTY)
+except ValueError:
+    pass
+else:
+    raise AssertionError('GOTY name may not inject a line in the Steam settings')
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     rom = root/'Borderlands GOTY Enhanced.wsquashfs'

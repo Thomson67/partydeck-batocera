@@ -20,7 +20,8 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import BL2, GOTY, TITLES as WILLOW_TITLES, defaults as willow_defaults, PRESETS, PRESET_LABELS
+from partydeck_borderlands2 import (BL2, GOTY, GOTY_LANGUAGES, TITLES as WILLOW_TITLES,
+                                   defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
                            T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults)
@@ -326,18 +327,15 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 *[(f'sm64coopdx.volumes.{key}',tr(label)+' (%)',None) for key,label in SM64_VOLUME_FIELDS]]
     if adapter in WILLOW_TITLES:
         if tab == 2:
-            names = ([(f'{BL2}.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
-                     if adapter == BL2 else [])
-            label = (tr('Connexion automatique à l’hôte (SDK privé)') if adapter == BL2
-                     else tr('Hébergement et jonction LAN automatiques'))
-            startup_test = ([(f'{GOTY}.private_matchmaking', tr('Partie rapide en réseau privé'), [False, True]),
-                             (f'{GOTY}.isolated_startup', tr('Test de démarrage isolé'), [False, True])]
-                            if adapter == GOTY else [])
-            return [*names, (f'{adapter}.automatic',label,[True,False]),
+            names = [(f'{adapter}.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
+            if adapter == GOTY:
+                return [(f'{GOTY}.private_matchmaking', tr('Partie rapide en réseau privé'), [False, True]), *names]
+            return [*names, (f'{adapter}.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
                     (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
-                    (f'{adapter}.port',tr('Port de la partie'),None), *startup_test]
+                    (f'{adapter}.port',tr('Port de la partie'),None)]
         if adapter == GOTY:
-            return [(f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
+            return [(f'{GOTY}.language',tr('Langue du jeu'),list(GOTY_LANGUAGES)),
+                    (f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2'])]
@@ -474,12 +472,16 @@ def label_value(key, value):
         return tr(DRAW_LABELS[value])
     if key == 'borderlands2.preset':
         return tr(PRESET_LABELS[value])
+    if key == f'{GOTY}.language':
+        return tr(GOTY_LANGUAGES[value])
     if key in (f'{BL2}.vsync',f'{GOTY}.vsync'):
         return {'keep':tr('Conserver'), 'on':tr('Activé'), 'off':tr('Désactivé')}[value]
     if key == 'borderlands2.physx':
         return {'keep':tr('Conserver'), '0':tr('Bas'),'1':tr('Moyen'),'2':tr('Élevé')}[value]
     if key.startswith('borderlands2.names.') and value == '':
         return tr('Conserver')
+    if key.startswith(f'{GOTY}.names.') and value == '':
+        return tr('Par défaut')
     if key.endswith('texture_filter'):
         return [tr('Trois points N64'), tr('Linéaire'), tr('Aucun')][value]
     return str(value) if value != '' else tr('JSON commun')
@@ -2221,13 +2223,8 @@ class App:
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
-                    options = self.model.data[GOTY]
-                    if options['private_matchmaking']:
+                    if self.model.data[GOTY]['private_matchmaking']:
                         subtitle = tr('Réseau privé · l’hôte choisit Public · les invités choisissent Partie rapide')
-                    elif options['isolated_startup']:
-                        subtitle = tr('Test isolé · l’hôte peut créer un personnage de test.')
-                    else:
-                        subtitle = tr('L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.')
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':

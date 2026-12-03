@@ -1403,9 +1403,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if profile.get('gpu','auto')!='auto':gpu=profile['gpu']
     from partydeck_nfsmw import prepare_together, together_enabled
     adapter = profile.get('adapter') if profile else None
-    if adapter == GOTY and profile[GOTY]['isolated_startup']:
-        from partydeck_borderlands2 import isolate_startup
-        isolate_startup(base, original, PARTY_SAVES)
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
@@ -1422,6 +1419,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         input_mode = 'clavier-j1'
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
+    if adapter == GOTY:
+        mode = tr('Partie rapide en réseau privé') if goty_matchmaking else tr('Mode standard')
+        print(tr('Borderlands GOTY Enhanced : mode réseau {p0}.', p0=mode), flush=True)
     mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
@@ -1476,7 +1476,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if goty_matchmaking:
         from partydeck_goty_lobby import prepare_library
         prepare_library(base)
-    elif party and len(players)>1:
+    elif party and len(players)>1 and adapter != GOTY:
         from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
         kind=ADAPTERS.get((profile or {}).get('adapter'))
         if kind:
@@ -1485,9 +1485,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
             if automatic['automatic'] and udp_bound(automatic['port']):
                 raise ValueError(tr('Le port de la partie est déjà occupé. Changez le port dans le profil.'))
-            if kind in (BL2,GOTY) and automatic['automatic']:
-                address = '127.0.0.1' if kind == GOTY else bl2_lan_address()
-                willow_lan=(automatic['host_player'],automatic['port'],address,kind)
+            if kind == BL2 and automatic['automatic']:
+                willow_lan=(automatic['host_player'],automatic['port'],bl2_lan_address(),kind)
             if kind=='l4d2' and automatic['automatic']:
                 from partydeck_couch import choose_l4d2_session
                 l4d2_launch=choose_l4d2_session(profile[kind],len(players))

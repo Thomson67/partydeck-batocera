@@ -426,8 +426,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(2,'borderlands2')[0][1]=='Player 1 · Name'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Automatically join the host (private SDK)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
-        'Automatic LAN hosting and joining','Host player','Game port',
-        'Quick Match on a private network','Isolated startup test']
+        'Quick Match on a private network',*[f'Player {i} · Name' for i in range(1,5)]]
+    assert fields(1,'borderlands-goty')[0][1]=='Game language'
+    assert label_value('borderlands-goty.language','french')=='French'
+    assert label_value('borderlands-goty.names.0','')=='Default'
     assert label_value('borderlands-goty.vsync','keep')=='Keep current'
     assert next(recipe.stem for recipe in COMMON if recipe.id=='borderlands-goty')=='Borderlands GOTY Enhanced · shared profile'
     assert label_value('ocarina-story-coop.graphics.texture_filter',0)=='N64 three-point'
@@ -451,8 +453,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(2,'borderlands2')[0][1]=='J1 · Nom'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Connexion automatique à l’hôte (SDK privé)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
-        'Hébergement et jonction LAN automatiques','Joueur hôte','Port de la partie',
-        'Partie rapide en réseau privé','Test de démarrage isolé']
+        'Partie rapide en réseau privé',*[f'J{i} · Nom' for i in range(1,5)]]
+    assert fields(1,'borderlands-goty')[0][1]=='Langue du jeu'
+    assert label_value('borderlands-goty.language','french')=='Français'
     rom=root/'Enregistrer.wsquashfs';rom.touch()
     data=defaults(rom);data.update(adapter='ocarina-story-coop', **{'ocarina-story-coop': story_defaults()})
     data['ocarina-story-coop'].update(room='Annuler',names=['Enregistrer','Équipe','Moyen','Joueur4'])

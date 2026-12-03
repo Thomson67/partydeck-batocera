@@ -417,7 +417,7 @@ with tempfile.TemporaryDirectory() as folder:
         rom = root/'Borderlands GOTY Enhanced.wine'
         rom.mkdir()
         profile = defaults(rom)
-        profile[GOTY].update(automatic=False, isolated_startup=True)
+        profile[GOTY].update(private_matchmaking=True, names=['', '', 'Élodie', ''], language='french')
         env = dict(os.environ, PARTYDECK_SESSION_TOKEN='a'*32, PARTYDECK_SESSION_PLAYERS='4',
                    PARTYDECK_PRIVATE_PLAYER=str(player), WINEDLLOVERRIDES='dxgi=n;dinput8=n,b')
         with patch('partydeck_profiles.profile_path',return_value=rom), \
@@ -425,12 +425,13 @@ with tempfile.TemporaryDirectory() as folder:
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
              patch.dict(os.environ,env):
             auto.install_hook(Path(auto.__file__).parent,rom,player)
-        run = subprocess.run(['bash',str(player/'batocera-wine-autoconnect')], env=env,
-                             capture_output=True,text=True,timeout=10)
-        assert run.returncode==0,(run.stdout,run.stderr)
-        assert run.stdout.count('WINEDLLOVERRIDES=dxgi=n;dinput8=n,b;dinput8=b\n')==2
-        assert 'PARTYDECK_TEST_ENV=kept\n' in run.stdout
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
+        quick_match = json.loads((player/'autoconnect-launch.json').read_text())
+        assert quick_match['private_matchmaking'] and not quick_match['automatic']
+        assert quick_match['names'][2]=='Élodie' and quick_match['language']=='french'
+        launcher = player/'batocera-wine-autoconnect'
+        assert 'dinput8=b' in launcher.read_text()
+        subprocess.run(['bash','-n',str(launcher)],check=True)
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))
@@ -546,9 +547,12 @@ with tempfile.TemporaryDirectory() as folder:
 
     # Quick Match uses the private Steam library and settings for just this
     # sandbox. Nothing from the original DLL or settings is overwritten.
-    from partydeck_goty_lobby import PEERS, library, prepare_view
+    from partydeck_goty_lobby import PEERS, bind_original_language, configured_language, library, prepare_view
     target_dll = binary/'steam_api64.dll'
-    target_dll.write_bytes(b'ORIGINAL')
+    original_dll = b'ORIGINAL\0SteamClient020\0SteamClient017\0SteamMatchMaking009\0'
+    target_dll.write_bytes(original_dll)
+    original_ini = binary/'steam_emu.ini'
+    original_ini.write_bytes(b'[Settings]\nLanguage=french\n')
     settings = binary/'steam_settings'
     settings.mkdir()
     (settings/'configs.user.ini').write_bytes(b'ORIGINAL SETTINGS')
@@ -559,7 +563,7 @@ with tempfile.TemporaryDirectory() as folder:
            PEERS:'192.168.247.11,192.168.247.12,192.168.247.14'}
     with patch.dict(os.environ,env), patch('partydeck_private_lan.verify_offline') as offline, \
          patch('partydeck_goty_lobby.subprocess.run') as mounts:
-        prepare_view(binary,player,plan)
+        prepare_view(binary,player,dict(plan,names=['', '', 'Élodie', ''],language='keep'))
     private = player/'goty-steam-settings'
     offline.assert_called_once()
     assert [entry.args[0] for entry in mounts.call_args_list] == [
@@ -569,9 +573,18 @@ with tempfile.TemporaryDirectory() as folder:
     assert (private/'steam_appid.txt').read_text() == '729040\n'
     assert (private/'custom_broadcasts.txt').read_text().splitlines() == [
         '192.168.247.11','192.168.247.12','192.168.247.14']
-    assert 'account_name=PartyDeck J3' in (private/'configs.user.ini').read_text()
-    assert target_dll.read_bytes() == b'ORIGINAL'
+    assert 'account_name=Élodie\n' in (private/'configs.user.ini').read_text()
+    assert 'language=french\n' in (private/'configs.user.ini').read_text()
+    assert (private/'steam_interfaces.txt').read_bytes()==b'SteamClient017\nSteamMatchMaking009\n'
+    assert target_dll.read_bytes() == original_dll
     assert (settings/'configs.user.ini').read_bytes() == b'ORIGINAL SETTINGS'
+    assert configured_language(binary,settings,'japanese')=='japanese'
+    with patch('partydeck_goty_lobby.subprocess.run') as mounts:
+        bind_original_language(binary,player,'italian')
+    assert 'Language=italian' in (player/'goty-steam-emu.ini').read_text()
+    assert original_ini.read_bytes()==b'[Settings]\nLanguage=french\n'
+    mounts.assert_called_once_with(
+        ['mount','--bind',str(player/'goty-steam-emu.ini'),str(original_ini)],check=True)
 
 # Real UDP challenge and response, not a mocked readiness boolean.
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as server:

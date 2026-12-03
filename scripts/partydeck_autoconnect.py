@@ -392,6 +392,9 @@ def configure_sdk(directory,player,plan,allowed):
         from partydeck_goty_lobby import prepare_view
         prepare_view(binary, player, plan)
         return False
+    if kind == GOTY and plan.get('language', 'keep') != 'keep':
+        from partydeck_goty_lobby import bind_original_language
+        bind_original_language(binary, player, plan['language'])
     if not plan['automatic']:
         return False
     archive, digest, _ = sdk_source(Path(plan['base']), kind)
@@ -458,16 +461,18 @@ def install_hook(base, rom, player):
         settings=dict(automatic=False)
         session=dict(token='0'*32,count=1,player=str(player))
     else:settings=profile[kind]
-    private_matchmaking = kind == GOTY and session is not None and settings.get('private_matchmaking', False)
-    isolated_without_sdk = (kind == GOTY and settings.get('isolated_startup', False)
-                            and not settings['automatic'])
+    private_matchmaking = (kind == GOTY and session is not None
+                           and settings.get('private_matchmaking', False))
+    language = settings.get('language', 'keep') if kind == GOTY else 'keep'
     if session is None:
-        if not isolated_without_sdk and not (player/'autoconnect-launch.json').exists():return
+        if language == 'keep' and not (player/'autoconnect-launch.json').exists():return
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
-    if private_matchmaking:
-        plan.update(automatic=False, private_matchmaking=True)
+    if kind == GOTY:
+        plan.update(automatic=False, private_matchmaking=private_matchmaking, language=language)
+        if private_matchmaking:
+            plan['names'] = settings['names']
     if kind=='l4d2':
         from partydeck_l4d2 import launch_options
         startup=os.environ.get('PARTYDECK_L4D2_LAUNCH')
@@ -502,16 +507,12 @@ def install_hook(base, rom, player):
         source=lines[0]+function+''.join(lines[1:])
         hook=['partydeck_session_prepare']
     replacement=player/'batocera-wine-autoconnect'
-    # A previous launch can leave the private SDK's dinput8.dll on disk.
-    # Use Wine's implementation for the isolated comparison even in that case.
-    dll_override = 'dinput8=b' if isolated_without_sdk or private_matchmaking else None
+    # A previous launch can leave the SDK's dinput8.dll in the player overlay.
+    dll_override = 'dinput8=b' if private_matchmaking else None
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
                                                dll_override=dll_override),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
-    if isolated_without_sdk:
-        print(tr('Borderlands GOTY Enhanced {p0} · test sans SDK LAN · dinput8 interne à Wine',
-                 p0=player.name.upper()), flush=True)
     if kind in SDK_BINARIES and plan['automatic']:
         own=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW','')
         os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW']=own+(':' if own else '')+str(player)

@@ -15,6 +15,8 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+GOTY_LANGUAGES = {'keep': 'Conserver', 'french': 'Français', 'english': 'Anglais',
+                  'german': 'Allemand', 'italian': 'Italien', 'spanish': 'Espagnol', 'japanese': 'Japonais'}
 TITLES = {BL2: 'Borderlands 2', GOTY: 'Borderlands GOTY Enhanced'}
 DOCUMENTS = {BL2: 'Borderlands 2', GOTY: 'Borderlands Game of the Year'}
 PRIVATE_BINDS = (Path('/userdata/saves/windows'), Path('/userdata/system/wine-bottles/windows'),
@@ -34,12 +36,10 @@ def matches_goty(rom):
 
 
 def defaults(kind=BL2):
-    settings = dict(vsync='keep', automatic=True, host_player=1, port=7777)
-    if kind == BL2:
-        settings.update(preset='keep', physx='keep', names=[''] * 4)
-    elif kind == GOTY:
-        settings.update(isolated_startup=False, private_matchmaking=False)
-    return settings
+    settings = dict(vsync='keep', names=[''] * 4)
+    if kind == GOTY:
+        return settings | dict(language='keep', private_matchmaking=False)
+    return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
 
 
 def validate(options, kind=BL2):
@@ -48,43 +48,22 @@ def validate(options, kind=BL2):
     # Discard retired toggles, custom paths and language overrides from old
     # profiles. Display policy and config discovery are mandatory.
     normalized = {key:options.get(key,value) for key,value in defaults(kind).items()}
-    from partydeck_autoconnect import options as network_options
-    normalized.update(network_options(normalized,kind))
+    if kind == BL2:
+        from partydeck_autoconnect import options as network_options
+        normalized.update(network_options(normalized,kind))
     if (normalized['vsync'] not in ('keep','on','off') or
-            kind == GOTY and (type(normalized['isolated_startup']) is not bool
-                              or type(normalized['private_matchmaking']) is not bool) or
+            kind == GOTY and (type(normalized['private_matchmaking']) is not bool
+                              or normalized['language'] not in tuple(GOTY_LANGUAGES)) or
             kind == BL2 and (normalized['preset'] not in PRESETS or normalized['physx'] not in ('keep','0','1','2'))):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
-    if kind != BL2:
-        return normalized
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4
             or any(not isinstance(name,str) or len(name) > 64
                    or any(ord(c) < 32 or ord(c) == 127 or c in ';#=[]' for c in name)
                    or (name and not name.strip()) for name in names)):
-        raise ValueError(tr('Noms Borderlands 2 : quatre noms de 64 caractères maximum, ou vides pour conserver ; sans caractères de contrôle ni ; # = [ ].'))
+        raise ValueError(tr('Noms {p0} : quatre noms de 64 caractères maximum, sans caractères de contrôle ni ; # = [ ].',
+                            p0=TITLES[kind]))
     return normalized
-
-
-def isolate_startup(base, rom, saves):
-    """Use separate PartyDeck data for the game until its test option is disabled."""
-    from partydeck_bottles import ROOT, regular_directory
-    from partydeck_storage import identity
-
-    if not hasattr(os, 'unshare'):
-        raise RuntimeError(tr('Le test de démarrage isolé nécessite Python 3.12 ou plus récent.'))
-    digest, _ = identity(rom)
-    test = base / 'borderlands-goty-test' / digest
-    targets = {'bottles': ROOT, 'saves': saves, 'runtime': base / 'runtime' / digest}
-    pairs = [(regular_directory(test / name), regular_directory(target))
-             for name, target in targets.items()]
-    # This process handles one session. The private mounts disappear on exit.
-    os.unshare(os.CLONE_NEWNS)
-    subprocess.run(['mount', '--make-rprivate', '/'], check=True)
-    for source, target in pairs:
-        subprocess.run(['mount', '--bind', str(source), str(target)], check=True)
-    print(tr('Borderlands GOTY Enhanced · test de démarrage isolé · données du test dans {p0}',
-             p0=test), flush=True)
 
 
 def patch_ini(text, updates, *, root=None, keep_inline_comments=True):
