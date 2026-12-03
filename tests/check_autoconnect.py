@@ -281,6 +281,13 @@ with tempfile.TemporaryDirectory() as folder:
         guest_pc.WorldInfo.NetMode = 3
         observe(guest_pc, SimpleNamespace(NewProfile=None), None, None)
         assert test_session.guest_profile.loaded() is loaded
+        observe_switch = registered_goty['WillowGame.WillowPlayerController:ServerSwitchPlayerClass']
+        test_session.guest_profile.selected = (1, 'Mordecai')
+        switch_args = SimpleNamespace(NewPlayerClass=loaded.PlayerClassDefinition)
+        observe_switch(unrelated, switch_args, None, None)
+        assert not test_session.guest_profile.ready_sent
+        observe_switch(guest_pc, switch_args, None, None)
+        assert test_session.guest_profile.ready_sent
         guest_pc.WorldInfo.NetMode = 0
         tick = registered_goty['Engine.PlayerController:PlayerTick']
         select = registered_goty['WillowGame.WillowGFxMenuLobby2:extSelectCharacter']
@@ -655,12 +662,13 @@ with tempfile.TemporaryDirectory() as folder:
             pawn = SimpleNamespace(Class=SimpleNamespace(_inherits=lambda cls: cls is player_class))
             camera = SimpleNamespace(Class=SimpleNamespace(Name='Spectator', _inherits=lambda _: False))
             guest = SimpleNamespace(Pawn=None, ConsoleCommand=Mock(return_value=''), SaveGameName='',
-                                    Player=SimpleNamespace(ControllerId=0), ClientPublishCachedProfileToPRI=Mock(),
+                                    Player=SimpleNamespace(ControllerId=0, UserId=7), GetCachedProfile=lambda: saves.GetCachedPlayerProfile(7),
+                                    ClientPublishCachedProfileToPRI=Mock(), ServerSwitchPlayerClass=Mock(),
+                                    SetLobbyShown=Mock(), bLoadedClientCharacter=False,
                                     PlayerClass=SimpleNamespace(Name='CharClass_Siren'),
                                     bCinematicMode=False, bIgnoreMoveInput=0, bStatusMenuOpen=False,
                                     IsPaused=lambda: False, PlayerReplicationInfo=SimpleNamespace(bGFxMenuOpen=False))
             local = SimpleNamespace(NetMode=0 if index == 0 else 2, bIsMenuLevel=True, NextURL='')
-            guest.ClientPublishCachedProfileToPRI.func._properties.return_value = []
 
             def tick_guest():
                 clock[0] += 1
@@ -702,19 +710,16 @@ with tempfile.TemporaryDirectory() as folder:
             tick_guest()
             guest.ConsoleCommand.assert_not_called()
             saves.GetCachedPlayerProfile.return_value = None
-            def cache_profile(*, ControllerId, NewProfile):
-                assert ControllerId == 0 and NewProfile is loaded_profile
-                saves.GetCachedPlayerProfile.return_value = NewProfile
+            def cache_profile(*, UserId, Profile):
+                assert UserId == 7 and Profile is loaded_profile
+                saves.GetCachedPlayerProfile.return_value = Profile
             saves.SetCachedPlayerProfile = Mock(side_effect=cache_profile)
-            saves.SetCachedPlayerProfile.func._properties.return_value = [
-                SimpleNamespace(Name='NewProfile', PropertyFlags=0x80, PropertyClass=SimpleNamespace(Name='PlayerProfile')),
-                SimpleNamespace(Name='ControllerId', PropertyFlags=0x80)]
             # A stale frontend must not block a join from a loaded campaign.
             guest.GFxUIManager = SimpleNamespace(GetPlayingMovie=Mock(side_effect=TypeError('menu unavailable')))
             tick_guest()
             guest.GFxUIManager.GetPlayingMovie.assert_not_called()
             guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
-            saves.SetCachedPlayerProfile.assert_called_once_with(ControllerId=0, NewProfile=loaded_profile)
+            saves.SetCachedPlayerProfile.assert_called_once_with(UserId=7, Profile=loaded_profile)
             assert any('Save0002.sav' in event for event in guest_events)
 
             local.NetMode = 3
@@ -724,9 +729,18 @@ with tempfile.TemporaryDirectory() as folder:
             guest.ClientPublishCachedProfileToPRI.assert_not_called()
             clock[0] += 21
             guest.Pawn = camera
+            guest.PlayerClass = None
             saves.GetCachedPlayerProfile.return_value = other_slot
             tick_guest()
             guest.ClientPublishCachedProfileToPRI.assert_not_called()
+            guest.ServerSwitchPlayerClass.assert_not_called()
+            # A deliberate spectator cannot be spawned by the fallback.
+            guest.PlayerReplicationInfo.bOnlySpectator = True
+            saves.GetCachedPlayerProfile.return_value = loaded_profile
+            clock[0] += 5
+            tick_guest()
+            guest.ServerSwitchPlayerClass.assert_not_called()
+            guest.PlayerReplicationInfo.bOnlySpectator = False
             # The native cache may also be empty after the change of world.
             saves.GetCachedPlayerProfile.return_value = None
             clock[0] += 5
@@ -734,6 +748,9 @@ with tempfile.TemporaryDirectory() as folder:
             clock[0] += 20
             tick_guest()
             guest.ClientPublishCachedProfileToPRI.assert_called_once_with()
+            guest.ServerSwitchPlayerClass.assert_called_once_with(loaded_profile.PlayerClassDefinition)
+            guest.SetLobbyShown.assert_called_once_with(True)
+            assert guest.bLoadedClientCharacter
             assert not client.joined and guest.ConsoleCommand.call_count == 1
             local.NetMode = 0
             local.bIsMenuLevel = True
@@ -741,6 +758,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert guest.ConsoleCommand.call_count == 1
             local.bIsMenuLevel = False
             guest.Pawn = pawn
+            guest.PlayerClass = loaded_profile.PlayerClassDefinition
             tick_guest()
             assert guest.ConsoleCommand.call_count == 2
             local.NetMode = 3

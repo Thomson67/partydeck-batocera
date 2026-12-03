@@ -199,23 +199,6 @@ def goty_can_move(pc):
     return not (getattr(pc, 'bCinematicMode', False) or getattr(pc, 'bIgnoreMoveInput', False))
 
 
-def goty_local_action(action, pc):
-    """Supply the local controller or its PRI only when the game requests it."""
-    arguments = {}
-    for prop in action.func._properties():
-        if not prop.PropertyFlags & 0x80 or prop.PropertyFlags & 0x400:  # parm / return parm
-            continue
-        name = str(prop.Name)
-        if name.lower() in ('controllerid', 'localplayerid'):
-            arguments[name] = pc.Player.ControllerId
-        elif name.lower() in ('localplayerindex', 'playerindex'):
-            arguments[name] = 0  # one local player per game process
-        elif str(getattr(getattr(prop, 'PropertyClass', None), 'Name', '')) in (
-                'PlayerReplicationInfo', 'WillowPlayerReplicationInfo'):
-            arguments[name] = pc.PlayerReplicationInfo
-    action(**arguments)
-
-
 class GotyGuestMenu:
     """Follow the guest's foreground menus once. Never confirm a save or a dialog."""
 
@@ -310,40 +293,14 @@ def goty_character_key(profile):
     return (int(profile.SaveGameId), str(profile.PlayerClassDefinition.Name))
 
 
-def goty_cache_loaded_profile(manager, controller_id, profile):
-    """Only call the native setter with recognized input parameters."""
-    action = manager.SetCachedPlayerProfile
-    arguments = {}
-    has_profile = False
-    for prop in action.func._properties():
-        flags = prop.PropertyFlags
-        if not flags & 0x80 or flags & 0x400:
-            continue
-        name = str(prop.Name)
-        if flags & 0x100:
-            raise TypeError(f'unexpected output parameter {name}')
-        if str(getattr(getattr(prop, 'PropertyClass', None), 'Name', '')) == 'PlayerProfile':
-            arguments[name] = profile
-            has_profile = True
-        elif name.casefold() in ('controllerid', 'localplayerid', 'localusernum', 'playerid'):
-            arguments[name] = controller_id
-        elif name.casefold() in ('localplayerindex', 'playerindex'):
-            arguments[name] = 0  # one local player per game process
-        else:
-            raise TypeError(f'unknown profile cache parameter {name}')
-    if not has_profile:
-        raise TypeError('no PlayerProfile input')
-    action(**arguments)
-
-
 class GotyGuestProfile:
-    """Ask the game to publish the same cached character if the LAN spawn stalls."""
+    """Complete the offline guest's normal lobby-ready sequence after direct travel."""
 
     def __init__(self, log):
         self.log = log
         self.selected = None
         self.next_check = 0
-        self.requested = False
+        self.ready_sent = False
         self.cache_status = None
         self.loaded = None
         self.loaded_key = None
@@ -361,23 +318,20 @@ class GotyGuestProfile:
             self.cache_status = message
         return False
 
-    def matching_cache(self, manager, controller_id, expected, profile, phase):
-        cached = goty_character_key(manager.GetCachedPlayerProfile(controller_id))
-        if cached is None and profile is not None and goty_character_key(profile) == expected:
+    def matching_cache(self, pc, expected, profile, phase):
+        # GetCachedProfile is the controller's own lookup. It uses LocalPlayer.UserId,
+        # which need not be the same as the input device's ControllerId.
+        cached = pc.GetCachedProfile()
+        if goty_character_key(cached) is None and profile is not None and goty_character_key(profile) == expected:
             attempt = (phase, expected)
             if self.cache_attempt != attempt:
-                try:
-                    goty_cache_loaded_profile(manager, controller_id, profile)
-                except (TypeError, AttributeError) as error:
-                    self.log(f'Native profile cache unavailable ({phase}): {error}')
                 self.cache_attempt = attempt
-                cached = goty_character_key(manager.GetCachedPlayerProfile(controller_id))
+                goty_save_manager().SetCachedPlayerProfile(UserId=pc.Player.UserId, Profile=profile)
+                cached = pc.GetCachedProfile()
         return cached
 
     def before_travel(self, pc):
         try:
-            manager = goty_save_manager()
-            controller_id = pc.Player.ControllerId
             profile = self.loaded() if self.loaded is not None else None
             if profile is not None:
                 # A new character may receive a save id after LoadPlayerProfile.
@@ -392,49 +346,48 @@ class GotyGuestProfile:
             if expected is None or expected[1] != character_class:
                 return self.wait(f'Waiting in the local campaign for {pc.SaveGameName} '
                                  f'({character_class}); loaded profile={self.loaded_key}.')
-            cached = self.matching_cache(manager, controller_id, expected, profile, 'before travel')
+            cached = goty_character_key(self.matching_cache(pc, expected, profile, 'before travel'))
             if cached != expected:
                 return self.wait(f'Waiting in the local campaign for profile {expected}; '
                                  f'cached={cached}, loaded={self.loaded_key}.')
         except Exception as error:
             return self.wait(f'Waiting in the local campaign; profile cache: {error}')
         self.selected = cached
-        self.requested = False
+        self.ready_sent = False
         self.cache_status = None
         self.log(f'Confirmed guest profile {cached} before travel.')
         return True
 
     def waiting_in_client(self, pc, world, now):
-        if (self.requested or now < self.next_check or self.selected is None or
-                pc.PlayerReplicationInfo is None or getattr(world, 'bIsMenuLevel', False)
-                or getattr(world, 'NextURL', '') or getattr(pc, 'bCinematicMode', False)):
+        if (self.ready_sent or now < self.next_check or self.selected is None or
+                pc.PlayerReplicationInfo is None or getattr(pc.PlayerReplicationInfo, 'bOnlySpectator', False)
+                or getattr(world, 'bIsMenuLevel', False) or getattr(world, 'NextURL', '')
+                or getattr(pc, 'bCinematicMode', False)):
             return
         self.next_check = now + 5
-        if pc.Pawn is not None and pc.PlayerClass is not None:
+        if pc.Pawn is not None:
             from unrealsdk import find_class
             if pc.Pawn.Class._inherits(find_class('WillowPlayerPawn')):
                 return
+        if pc.PlayerClass is not None:
+            self.wait(f'The client already has class {pc.PlayerClass.Name}; waiting for possession.')
+            return
         profile = self.loaded() if self.loaded is not None else None
-        cached = self.matching_cache(goty_save_manager(), pc.Player.ControllerId,
-                                     self.selected, profile, 'after travel')
-        if cached != self.selected:
-            status = f'Waiting for cached character {self.selected} on the client (found {cached}).'
-            if self.cache_status != status:
-                self.log(status)
-                self.cache_status = status
+        cached = self.matching_cache(pc, self.selected, profile, 'after travel')
+        key = goty_character_key(cached)
+        if key != self.selected:
+            self.wait(f'Waiting for cached character {self.selected} on the client (found {key}).')
             return
-        self.requested = True
-        publish = getattr(pc, 'ClientPublishCachedProfileToPRI', None)
-        if publish is None:
-            publish = getattr(pc.PlayerReplicationInfo, 'ClientPublishCachedProfileToPRI', None)
-        if publish is None:
-            self.log('Cached profile is ready; native publish action unavailable.')
+        # The offline lobby's ProfileLoad publishes the PRI. A direct open skips
+        # WillowGFxMenuLobby2.PromptReady_Ok, which separately requests the class.
+        pc.ClientPublishCachedProfileToPRI()
+        if self.ready_sent or pc.PlayerClass is not None:
             return
-        self.log(f'Requesting native publication of cached character {self.selected}.')
-        try:
-            goty_local_action(publish, pc)
-        except TypeError as error:
-            self.log(f'Native profile publication was not called: {error}')
+        pc.bLoadedClientCharacter = True
+        pc.ServerSwitchPlayerClass(cached.PlayerClassDefinition)
+        self.ready_sent = True
+        pc.SetLobbyShown(True)
+        self.log(f'Guest ready: requested {key[1]} from the host for save {key[0]}.')
 
 
 def goty_guest_wait_reason(pc, world, client_mode):
@@ -673,7 +626,17 @@ def load():
                     info = obj.PlayerReplicationInfo
                     name = info.PlayerName if info is not None else '?'
                     mode = int(obj.WorldInfo.NetMode)
-                    log(f'{step} for {name} (NetMode={mode}).')
+                    if step in ('ServerSwitchPlayerClass', 'ClientNotifyClassChanged'):
+                        character = args.NewPlayerClass
+                        log(f'{step} for {name}: {getattr(character, "Name", None)} (NetMode={mode}).')
+                        guest = session.guest_profile
+                        if (guest is not None and guest.selected is not None and mode == NET_CLIENT
+                                and obj == get_pc() and character is not None
+                                and str(character.Name) == guest.selected[1]):
+                            # The game already initiated or acknowledged the class change.
+                            guest.ready_sent = True
+                    else:
+                        log(f'{step} for {name} (NetMode={mode}).')
                     if (step == 'LoadPlayerProfile' and session.guest_profile is not None
                             and mode in (NET_STANDALONE, NET_LISTEN_SERVER) and obj == get_pc()):
                         session.guest_profile.profile_loaded(args.NewProfile)
@@ -682,7 +645,7 @@ def load():
 
             return record_character_step
 
-        for step in ('LoadPlayerProfile', 'SpawningProcessComplete'):
+        for step in ('LoadPlayerProfile', 'SpawningProcessComplete', 'ServerSwitchPlayerClass', 'ClientNotifyClassChanged'):
             argument_hooks.append(watch_character_step(step))
         if session.guest_menu is not None:
             @hook('WillowGame.WillowGFxMenuLobby2:extSelectCharacter', Type.POST)
