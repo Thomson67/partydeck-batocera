@@ -37,6 +37,8 @@ def defaults(kind=BL2):
     settings = dict(vsync='keep', automatic=True, host_player=1, port=7777)
     if kind == BL2:
         settings.update(preset='keep', physx='keep', names=[''] * 4)
+    elif kind == GOTY:
+        settings['isolated_startup'] = False
     return settings
 
 
@@ -49,6 +51,7 @@ def validate(options, kind=BL2):
     from partydeck_autoconnect import options as network_options
     normalized.update(network_options(normalized,kind))
     if (normalized['vsync'] not in ('keep','on','off') or
+            kind == GOTY and type(normalized['isolated_startup']) is not bool or
             kind == BL2 and (normalized['preset'] not in PRESETS or normalized['physx'] not in ('keep','0','1','2'))):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     if kind != BL2:
@@ -60,6 +63,27 @@ def validate(options, kind=BL2):
                    or (name and not name.strip()) for name in names)):
         raise ValueError(tr('Noms Borderlands 2 : quatre noms de 64 caractères maximum, ou vides pour conserver ; sans caractères de contrôle ni ; # = [ ].'))
     return normalized
+
+
+def isolate_startup(base, rom, saves):
+    """Use separate PartyDeck data for the game until its test option is disabled."""
+    from partydeck_bottles import ROOT, regular_directory
+    from partydeck_storage import identity
+
+    if not hasattr(os, 'unshare'):
+        raise RuntimeError(tr('Le test de démarrage isolé nécessite Python 3.12 ou plus récent.'))
+    digest, _ = identity(rom)
+    test = base / 'borderlands-goty-test' / digest
+    targets = {'bottles': ROOT, 'saves': saves, 'runtime': base / 'runtime' / digest}
+    pairs = [(regular_directory(test / name), regular_directory(target))
+             for name, target in targets.items()]
+    # This process handles one session. The private mounts disappear on exit.
+    os.unshare(os.CLONE_NEWNS)
+    subprocess.run(['mount', '--make-rprivate', '/'], check=True)
+    for source, target in pairs:
+        subprocess.run(['mount', '--bind', str(source), str(target)], check=True)
+    print(tr('Borderlands GOTY Enhanced · test de démarrage isolé · données du test dans {p0}',
+             p0=test), flush=True)
 
 
 def patch_ini(text, updates, *, root=None, keep_inline_comments=True):

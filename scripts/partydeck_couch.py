@@ -330,9 +330,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                      if adapter == BL2 else [])
             label = (tr('Connexion automatique à l’hôte (SDK privé)') if adapter == BL2
                      else tr('Hébergement et jonction LAN automatiques'))
+            startup_test = ([(f'{GOTY}.isolated_startup', tr('Test de démarrage isolé'), [False, True])]
+                            if adapter == GOTY else [])
             return [*names, (f'{adapter}.automatic',label,[True,False]),
                     (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
-                    (f'{adapter}.port',tr('Port de la partie'),None)]
+                    (f'{adapter}.port',tr('Port de la partie'),None), *startup_test]
         if adapter == GOTY:
             return [(f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
@@ -2218,7 +2220,9 @@ class App:
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
-                    subtitle = tr('L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.')
+                    subtitle = (tr('Test isolé · l’hôte peut créer un personnage de test.')
+                                if self.model.data[GOTY]['isolated_startup']
+                                else tr('L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.'))
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':

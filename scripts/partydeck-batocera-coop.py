@@ -1399,6 +1399,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if profile.get('gpu','auto')!='auto':gpu=profile['gpu']
     from partydeck_nfsmw import prepare_together, together_enabled
     adapter = profile.get('adapter') if profile else None
+    if adapter == GOTY and profile[GOTY]['isolated_startup']:
+        from partydeck_borderlands2 import isolate_startup
+        isolate_startup(base, original, PARTY_SAVES)
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
