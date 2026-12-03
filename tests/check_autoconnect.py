@@ -1,6 +1,7 @@
 """Real command hooks, private batch rollback, Source readiness and SDK states."""
 import os
 os.environ['PARTYDECK_LANGUAGE']='fr'
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -359,7 +360,16 @@ with tempfile.TemporaryDirectory() as folder:
     with zipfile.ZipFile(archive,'w') as sdk:
         sdk.writestr('Binaries/Win64/dinput8.dll',b'LOADER')
         sdk.writestr('Binaries/Win64/Plugins/unrealsdk.dll',b'SDK')
+        sdk.writestr('Binaries/Win64/Plugins/pyunrealsdk.dll',b'PYSDK')
         sdk.writestr('sdk_mods/__main__.py',b'# bootstrap')
+    compatibility = root/auto.GOTY_COMPATIBILITY
+    compatibility.mkdir(parents=True)
+    (compatibility/'unrealsdk.dll.gz').write_bytes(gzip.compress(b'COMPATIBLE SDK'))
+    (compatibility/'pyunrealsdk.dll.gz').write_bytes(gzip.compress(b'COMPATIBLE PYSDK'))
+    plugins = binary/'Plugins'
+    plugins.mkdir()
+    (plugins/'unrealsdk.dll').write_bytes(b'SDK')
+    (plugins/'pyunrealsdk.dll').write_bytes(b'PYSDK')
     (root/'partydeck_bl2_session.py').write_bytes(b'# companion')
     plan = dict(kind=GOTY, base=str(root), player=str(player), token='a'*32,
                 count=4, index=2, host_player=3, port=7781, automatic=True)
@@ -376,6 +386,10 @@ with tempfile.TemporaryDirectory() as folder:
         auto.prepare_game(game,prefix,plan)
         assert batch.read_bytes()==('@echo off\r\nstart "" '+expected+'\r\n').encode()
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
+        assert (plugins/'unrealsdk.dll').read_bytes()==b'COMPATIBLE SDK'
+        assert (plugins/'pyunrealsdk.dll').read_bytes()==b'COMPATIBLE PYSDK'
+        auto.prepare_game(game,prefix,plan)
+        assert (player/'autoconnect-sdk-ready').is_file()
         assert not (game/'Binaries/Win32').exists()
         cfg = game/'sdk_mods/partydeck_session.json'
         assert json.loads(cfg.read_text())['automatic']
@@ -383,6 +397,9 @@ with tempfile.TemporaryDirectory() as folder:
         assert not json.loads(cfg.read_text())['automatic']
         assert batch.read_bytes()==original
         assert not (player/'autoconnect-sdk-ready').exists()
+        (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
+        assert not auto.configure_sdk(binary,player,plan,(prefix,player))
+        assert (plugins/'pyunrealsdk.dll').read_bytes()==b'OTHER PYSDK'
         (binary/'dinput8.dll').write_bytes(b'OTHER LOADER')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))
         assert (binary/'dinput8.dll').read_bytes()==b'OTHER LOADER'

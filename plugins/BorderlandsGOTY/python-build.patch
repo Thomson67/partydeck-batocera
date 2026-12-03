@@ -1,0 +1,7 @@
+diff --git a/src/pyunrealsdk/pyunrealsdk.cpp b/src/pyunrealsdk/pyunrealsdk.cpp
+index 5903780..46e3264 100644
+--- a/src/pyunrealsdk/pyunrealsdk.cpp
++++ b/src/pyunrealsdk/pyunrealsdk.cpp
+@@ -57 +57 @@ namespace {
+-PyThreadState* startup_thread_state = nullptr;
++[[maybe_unused]] PyThreadState* startup_thread_state = nullptr;

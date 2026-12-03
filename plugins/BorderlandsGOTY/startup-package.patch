@@ -1,0 +1,28 @@
+diff --git a/src/shared/dllmain.cpp b/src/shared/dllmain.cpp
+index 268e608..ee5ec2f 100644
+--- a/src/shared/dllmain.cpp
++++ b/src/shared/dllmain.cpp
+@@ -8,2 +7,0 @@ namespace {
+-HMODULE this_module;
+-
+@@ -39 +36,0 @@ BOOL APIENTRY DllMain(HMODULE h_module, DWORD ul_reason_for_call, LPVOID /*unuse
+-            this_module = h_module;
+diff --git a/src/unrealsdk/game/bl1e/startup_file.cpp b/src/unrealsdk/game/bl1e/startup_file.cpp
+index 9cb2f3e..439dcda 100644
+--- a/src/unrealsdk/game/bl1e/startup_file.cpp
++++ b/src/unrealsdk/game/bl1e/startup_file.cpp
+@@ -10,0 +11 @@
++#include "unrealsdk/version_error.h"
+@@ -70,2 +71,6 @@ void BL1EHook::find_load_package(void) {
+-    hook_for_startup_bypass();
+-    detour(SIG_LOAD_PACKAGE, load_package_hook, &load_package_ptr, "LoadPackage");
++    if (config::get_bool("unrealsdk.bypass_startup_file").value_or(false)) {
++        hook_for_startup_bypass();
++        detour(SIG_LOAD_PACKAGE, load_package_hook, &load_package_ptr, "LoadPackage");
++    } else {
++        load_package_ptr = SIG_LOAD_PACKAGE.sigscan_nullable<load_package_func>();
++    }
+@@ -75,0 +81,3 @@ void BL1EHook::find_load_package(void) {
++    if (load_package_ptr == nullptr) {
++        throw_version_error("LoadPackage unavailable on this Borderlands GOTY Enhanced build");
++    }

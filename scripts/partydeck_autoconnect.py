@@ -1,5 +1,6 @@
 """Per-session launch coordination; edits only the current player's game view."""
 from pathlib import Path
+import gzip
 import hashlib
 import ipaddress
 import json
@@ -22,6 +23,8 @@ SDK_SHA256 = 'e1862ddb282cf845369c9ca1ca70ac180d6104cce25d8a133557fc74e157b4c7'
 SDK_URL = 'https://github.com/bl-sdk/willow2-mod-manager/releases/download/v3.8/willow2-sdk.zip'
 GOTY_SDK_SHA256 = '26f67146a47e5d0f88dd9ac1d346af353a55fe94970f85482d23ff47ddcab619'
 GOTY_SDK_URL = 'https://github.com/bl-sdk/willow1-mod-manager/releases/download/v2.3/bl1-enhanced-sdk.zip'
+GOTY_COMPATIBILITY = Path('plugins/BorderlandsGOTY')
+GOTY_COMPAT_DLLS = ('unrealsdk.dll', 'pyunrealsdk.dll')
 SDK_BINARIES = {BL2: ('Win32', 'ddraw'), GOTY: ('Win64', 'dinput8')}
 SOURCE_HOST = 'partydeck_l4d2_host.cfg'
 SOURCE_LOG = 'partydeck_l4d2_console.log'
@@ -404,13 +407,21 @@ def configure_sdk(directory,player,plan,allowed):
             if not (name.startswith(f'Binaries/{bin_name}/') or name.startswith('sdk_mods/')):continue
             target=root
             for part in relative.parts:target=child(target,part)
-            target=safe_path(target,allowed);data=sdk.read(name)
-            if target.exists() and target.read_bytes()!=data:
+            target = safe_path(target, allowed)
+            original = sdk.read(name)
+            data = original
+            if (kind == GOTY and relative.parent == Path('Binaries/Win64/Plugins')
+                    and relative.name in GOTY_COMPAT_DLLS):
+                bundled = Path(plan['base']) / GOTY_COMPATIBILITY / (relative.name + '.gz')
+                data = gzip.decompress(bundled.read_bytes())
+            before = target.read_bytes() if target.exists() else None
+            if before is not None and before not in (original, data):
                 print(tr('{p0} : SDK existant conservé. Connexion automatique indisponible.', p0=title),flush=True)
                 return False
-            entries.append((target,data))
+            if before != data:
+                entries.append((target,data))
         for target,data in entries:
-            if not target.exists():write_bytes(target,data)
+            write_bytes(target,data)
     mod=safe_path(child(root,'sdk_mods')/'partydeck_session'/'__init__.py',allowed)
     write_bytes(mod,(Path(plan['base'])/'partydeck_bl2_session.py').read_bytes())
     data=dict(plan)
