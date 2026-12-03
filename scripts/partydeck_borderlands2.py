@@ -15,6 +15,7 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+GOTY_FOV = (0, *range(60, 121, 5))
 GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
 GOTY_COOP_SETTINGS = {'SystemSettings': {'FramerateMode': GOTY_FRAMERATE_MODE},
                       'VoIP': {'bHasVoiceEnabled': 'False'}}
@@ -41,7 +42,7 @@ def matches_goty(rom):
 def defaults(kind=BL2):
     settings = dict(vsync='keep', names=[''] * 4)
     if kind == GOTY:
-        return settings | dict(language='keep', private_matchmaking=False)
+        return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0)
     return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
 
 
@@ -54,10 +55,11 @@ def validate(options, kind=BL2):
     if kind == BL2:
         from partydeck_autoconnect import options as network_options
         normalized.update(network_options(normalized,kind))
-    if (normalized['vsync'] not in ('keep','on','off') or
+    if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
-                              or normalized['language'] not in tuple(GOTY_LANGUAGES)) or
-            kind == BL2 and (normalized['preset'] not in PRESETS or normalized['physx'] not in ('keep','0','1','2'))):
+                              or normalized['language'] not in tuple(GOTY_LANGUAGES)
+                              or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
+            kind == BL2 and normalized['physx'] not in ('keep','0','1','2')):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4
@@ -118,7 +120,7 @@ def overrides(options, width, height, kind=BL2):
     values = dict(Fullscreen='False',WindowedFullscreen='True',ResX=width,ResY=height,bAutoDetectSettings='False')
     startup = dict(StartupFullscreen='False',StartupResolutionX=width,StartupResolutionY=height)
     preset = options.get('preset','keep')
-    if preset != 'keep':
+    if kind == BL2 and preset != 'keep':
         level = PRESETS.index(preset)-1
         values.update(TextureQuality=(0,1,2,2)[level], ViewDistance=level,
                       DetailMode=min(2,level), MaxAnisotropy=(2,4,8,16)[level],
@@ -136,6 +138,31 @@ def overrides(options, width, height, kind=BL2):
         values['UseVsync'] = 'True' if options['vsync']=='on' else 'False'
     return {'SystemSettings':values,'WinDrv.WindowsClient':startup,
             'WillowGame.WillowGameEngine':dict(bPauseLostFocusWindowed='False')}
+
+
+def goty_overrides(options, width, height):
+    changes = overrides(options, width, height, GOTY)
+    for section, values in GOTY_COOP_SETTINGS.items():
+        changes.setdefault(section, {}).update(values)
+    video = changes['SystemSettings']
+    video['WindowMode'] = 2  # Borderless on the player's Gamescope display.
+    # UE3 uses indexed entries. Use a stock slot even on builds that only
+    # enumerate the three shipped indices. Each player gets a private INI.
+    changes['SystemSettings.SupportedAspectRatios'] = {'SupportedAspectRatio(0)': f'{width / height:.6f}'}
+    if options['fov']:
+        video['FOVAngle'] = options['fov']
+    if options['preset'] != 'keep':
+        level = PRESETS.index(options['preset']) - 1
+        ao = 'True' if level >= 2 else 'False'
+        video.update(TextureQuality=(2, 1, 0, 0)[level], DetailMode=min(2, level),
+                     MaxDrawDistanceScale=(0.5, 0.75, 1.0, 1.0)[level],
+                     MaxAnisotropy=(2, 4, 8, 16)[level],
+                     MaxShadowResolution=(512, 1024, 2048, 4096)[level],
+                     DynamicShadows='True' if level else 'False',
+                     bEnablePSSMShadows='True' if level >= 2 else 'False',
+                     AmbientOcclusion=ao)
+        changes['HBAO'] = {'Enable': ao}
+    return changes
 
 
 def safe_path(path, allowed):
@@ -230,18 +257,15 @@ def is_partial_goty_engine(text, width, height):
     return patch_ini(text.replace('\r\n', '\n'), display) == patch_ini('', display)
 
 
-def bind_goty_coop_defaults(directory, player, allowed):
-    """Let the game generate a complete first-run INI with the co-op settings."""
-    root = directory
-    if root.name.casefold() == 'win64' and root.parent.name.casefold() == 'binaries':
-        root = root.parent.parent
-    target = safe_path(child(child(child(root, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), allowed)
+def bind_goty_defaults(directory, player, allowed, changes):
+    """Let the game generate a complete first-run INI with the player’s display and co-op settings."""
+    target = safe_path(child(child(child(directory, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), allowed)
     if not target.is_file():
         return
     info = target.stat()
     before = target.read_bytes()
     text, encoding = decode(before)
-    patched = patch_ini(text, GOTY_COOP_SETTINGS).encode(encoding)
+    patched = patch_ini(text, changes).encode(encoding)
     if patched == before:
         return
     private = player/'goty-coop-DefaultEngine.ini'
@@ -316,15 +340,23 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
     index = payload.get('index',0)
     if type(index) is not int or index not in range(4):
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
-    changes = overrides(options, payload['width'], payload['height'], kind)
-    if not changes:
-        return
+    width, height = payload['width'], payload['height']
     allowed = tuple(p.resolve() for p in (prefix, player, *private_binds))
     if kind == GOTY:
-        for section, values in GOTY_COOP_SETTINGS.items():
-            changes.setdefault(section, {}).update(values)
+        changes = goty_overrides(options, width, height)
         if directory is not None:
-            bind_goty_coop_defaults(directory, player, allowed)
+            game = directory
+            if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':
+                game = game.parent.parent
+            # .pc keeps its mounted game content outside the separate Wine prefix.
+            source = payload.get('pc_content')
+            game_roots = (*allowed, Path(source).resolve()) if source else allowed
+            bind_goty_defaults(game, player, game_roots, changes)
+            if width < height:
+                from partydeck_goty_hud import bind_portrait_hud
+                bind_portrait_hud(game, player, game_roots, width, height)
+    else:
+        changes = overrides(options, width, height, kind)
     prefixes = [prefix]
     for name in ('materialized-prefixes', 'compatdata', 'merged-prefixes'):
         root = player/'umu-private'/name
@@ -395,14 +427,17 @@ def install_hook(base, rom, player):
     index = int(player.name.removeprefix('j')) - 1
     if index not in range(4):
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
-    atomic_write(payload,json.dumps(dict(kind=kind,settings=options,player=str(player),index=index,width=width,height=height)))
+    launch = dict(kind=kind, settings=options, player=str(player), index=index, width=width, height=height)
+    if kind == GOTY and rom.suffix.lower() == '.pc':
+        launch['pc_content'] = str(rom.resolve())
+    atomic_write(payload, json.dumps(launch))
     binary = shutil.which('batocera-wine')
     if not binary:
         raise RuntimeError(tr('batocera-wine introuvable.'))
     binary = Path(binary).resolve()
     hook = [sys.executable,str(base/'partydeck_borderlands2.py'),str(payload)]
     replacement = player/f'batocera-wine-{kind}'
-    atomic_write(replacement,instrument_native(binary.read_text(),hook, prefix_argument=True),0o755)
+    atomic_write(replacement,instrument_native(binary.read_text(), hook, prefix_argument=True, native_display=kind == GOTY),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
 

@@ -142,6 +142,8 @@ EN = {
     'Sur J1, démarrez la partie personnalisée. Dans la console de J2, entrez {p0}.': 'On P1, start the custom game. On P2, enter {p0} in the console.',
     'Lancement d’origine': 'Original launch',
     'Black Ops · Plutonium LAN': 'Black Ops · Plutonium LAN',
+    'HUD Borderlands personnalisé détecté, placement du jeu conservé.': 'Custom Borderlands HUD detected, keeping its layout.',
+    'Champ de vision': 'Field of view',
     'Champ de vision en partage vertical': 'Vertical split-screen field of view',
     'Champ de vision en partage horizontal': 'Horizontal split-screen field of view',
     'Champ de vision Black Ops invalide.': 'Invalid Black Ops field of view.',

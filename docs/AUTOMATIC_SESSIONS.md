@@ -70,6 +70,9 @@ leur personnage. Si le jeu a vidé le profil en mémoire, l’invité retrouve l
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg. L’onglet
 **Image** contient la langue commune aux joueurs. **Conserver** réutilise la
 langue de la configuration Steam du jeu lorsqu’elle est disponible.
+Dans **Image**, vous pouvez aussi régler le champ de vision de 60° à 120° et choisir un
+préréglage graphique commun aux joueurs. Les deux options conservent les réglages du jeu par défaut.
+Lorsque chaque joueur dispose d’une colonne plus haute que large, PartyDeck adapte la carte, la vie et les munitions dans une copie privée du HUD d’origine.
 Pour réduire les ralentissements en coopération, PartyDeck désactive le chat vocal du jeu
 et applique la même limite de 60 images par seconde à chaque joueur.
 
@@ -142,7 +145,9 @@ after confirmation. If the lobby still shows the chosen character, select **Play
 Once the host is ready and listening on UDP, each guest joins with `open` when their own
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
-can be configured in PartyDeck.
+can be configured in PartyDeck. The **Graphics** tab also offers a 60°–120° field of view and
+graphics presets for all players. Both default to keeping the game's settings. A portrait
+tile gets its own copy of the stock HUD with the map at the top and health and ammo at the bottom.
 When player 1 returns to the menu and starts another game, guests reconnect with their
 character. If the game has cleared the cached profile, the guest can select a character in the lobby.
 To reduce co-op lag, PartyDeck disables in-game voice chat and sets the same 60 FPS cap

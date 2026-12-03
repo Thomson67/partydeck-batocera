@@ -645,6 +645,30 @@ class GotyHost:
         world.ServerTravel(url, False)
 
 
+class PortraitCamera:
+    """Use the tile aspect for a constrained gameplay view, for this frame only."""
+
+    def __init__(self, ratio):
+        self.ratio = ratio
+        self.previous = None
+
+    def before_update(self, camera):
+        if self.previous is not None:
+            owner, original = self.previous
+            self.previous = None
+            if owner == camera and abs(camera.ConstrainedAspectRatio - self.ratio) < 0.00001:
+                camera.ConstrainedAspectRatio = original
+
+    def after_update(self, camera, pc, target):
+        if (pc is None or not getattr(camera, 'bConstrainAspectRatio', False)
+                or pc.PlayerCamera != camera or pc.bCinematicMode or target is None or target != pc.Pawn):
+            return
+        original = camera.ConstrainedAspectRatio
+        if abs(original - self.ratio) > 0.00001:
+            self.previous = (camera, original)
+            camera.ConstrainedAspectRatio = self.ratio
+
+
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -670,6 +694,21 @@ def load():
     argument_hooks=[]
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
+
+        if config.get('portrait_ratio'):
+            portrait = PortraitCamera(config['portrait_ratio'])
+            update_view = 'WillowGame.WillowPlayerCamera:UpdateViewTarget'
+
+            @hook(update_view, Type.PRE)
+            def restore_camera(obj, args, ret, func):
+                portrait.before_update(obj)
+
+            @hook(update_view, Type.POST)
+            def fit_camera(obj, args, ret, func):
+                if getattr(obj, 'bConstrainAspectRatio', False):
+                    portrait.after_update(obj, get_pc(), args.OutVT.Target)
+
+            argument_hooks.extend((restore_camera, fit_camera))
 
         if 'framerate_mode' in config:
             # Loading a character can restore a different cap from its video profile.

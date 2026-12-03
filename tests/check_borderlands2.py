@@ -36,8 +36,21 @@ for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Bor
 
 retired = {'automatic':True, 'host_player':2, 'port':7781, 'isolated_startup':True}
 assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
-chosen = dict(private_matchmaking=True, names=['Élodie', '', '', ''], language='french')
+chosen = dict(private_matchmaking=True, fov=95, preset='high', names=['Élodie', '', '', ''], language='french')
 assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
+for invalid in ({'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'}):
+    try:
+        bl2.validate(invalid, bl2.GOTY)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(invalid)
+for level, preset in enumerate(bl2.PRESETS[1:]):
+    changes = bl2.goty_overrides(bl2.defaults(bl2.GOTY) | dict(preset=preset), 960, 1080)
+    assert changes['SystemSettings']['MaxShadowResolution'] == (512, 1024, 2048, 4096)[level]
+    assert changes['SystemSettings']['TextureQuality'] == (2, 1, 0, 0)[level]
+    assert changes['SystemSettings']['AmbientOcclusion'] == changes['HBAO']['Enable']
+    assert 'FOVAngle' not in changes['SystemSettings']
 try:
     bl2.validate({'names':['bad\nname', '', '', '']}, bl2.GOTY)
 except ValueError:
@@ -78,7 +91,7 @@ with tempfile.TemporaryDirectory() as folder:
     prefix = player/'prefix'
     user = prefix/'drive_c/users/steamuser'
     goty_ini = user/'Documents/My Games/Borderlands Game of the Year/WillowGame/Config/WillowEngine.ini'
-    payload = dict(kind=bl2.GOTY, settings=settings, player=str(player), index=2, width=960, height=540)
+    payload = dict(kind=bl2.GOTY, settings=settings, player=str(player), index=2, width=960, height=1080)
     bl2.apply_config(prefix,payload,private_binds=())
     assert not prefix.exists()
     user.mkdir(parents=True)
@@ -92,6 +105,7 @@ with tempfile.TemporaryDirectory() as folder:
     template = game/'willowgame/Config/DEFAULTENGINE.ini'
     template.parent.mkdir(parents=True)
     stock = b'[Configuration]\r\nBasedOn=..\\..\\Engine\\Config\\BaseEngine.ini\r\n'
+    stock += b'[SystemSettings.SupportedAspectRatios]\r\nSupportedAspectRatio(0)=1.777778\r\nSupportedAspectRatio(1)=2.333333\r\n'
     template.write_bytes(stock)
     template_mtime = template.stat().st_mtime_ns
     with patch.object(bl2.subprocess, 'run') as mount:
@@ -100,11 +114,28 @@ with tempfile.TemporaryDirectory() as folder:
             bl2.apply_config(prefix, payload, private_binds=(), directory=cwd)
             private = player/'goty-coop-DefaultEngine.ini'
             mount.assert_called_once_with(['mount', '--bind', str(private), str(template)], check=True)
-            assert private.read_bytes().startswith(stock)
-            assert b'[SystemSettings]\r\nFramerateMode=3\r\n' in private.read_bytes()
+            first = private.read_bytes()
+            assert first.startswith(stock.split(b'[SystemSettings.')[0])
+            assert b'SupportedAspectRatio(0)=0.888889\r\nSupportedAspectRatio(1)=2.333333' in first
+            for line in (b'ResX=960', b'ResY=1080', b'StartupResolutionY=1080', b'WindowMode=2',
+                         b'FramerateMode=3', b'UseVsync=False'):
+                assert line + b'\r\n' in first
+            assert b'FOVAngle' not in first and b'MaxShadowResolution' not in first
             assert b'[VoIP]\r\nbHasVoiceEnabled=False\r\n' in private.read_bytes()
             assert private.stat().st_mtime_ns == template_mtime
             assert template.read_bytes() == stock and not goty_ini.exists()
+
+    # In a .pc launch, the content mount and the user's prefix are siblings.
+    pc_game = root/'Borderlands GOTY.pc'
+    nested = pc_game/'Binaries/Win64'
+    nested.mkdir(parents=True)
+    pc_default = pc_game/'WillowGame/Config/DefaultEngine.ini'
+    pc_default.parent.mkdir(parents=True)
+    pc_default.write_bytes(stock)
+    with patch.object(bl2.subprocess, 'run') as mount:
+        bl2.apply_config(prefix, payload | dict(pc_content=str(pc_game)), private_binds=(), directory=nested)
+        assert mount.call_args.args[0][-1] == str(pc_default)
+        assert b'ResY=1080' in (player/'goty-coop-DefaultEngine.ini').read_bytes()
 
     # Recover stubs written by the previous version, including materialized UMU
     # prefixes and stubs using a different resolution and VSync setting.
@@ -128,6 +159,7 @@ with tempfile.TemporaryDirectory() as folder:
                  b'Paths=../../Engine/Content\r\n'
                  b'Paths=../../WillowGame/CookedPC\r\n'
                  b'[SystemSettings]\r\nResX=1280\r\n')
+    payload['settings'] = settings | dict(preset='medium', fov=95)
     goty_ini.write_bytes(generated)
     bl2.backup_path(player,reused_ini,bl2.GOTY).write_bytes(generated)
     reused_ini.write_bytes(stub)
@@ -135,6 +167,7 @@ with tempfile.TemporaryDirectory() as folder:
     for path in (goty_ini,reused_ini):
         config = path.read_bytes()
         assert b'Paths=../../Engine/Content\r\nPaths=../../WillowGame/CookedPC\r\n' in config
+        assert b'FOVAngle=95\r\n' in config and b'MaxShadowResolution=1024\r\n' in config
         assert b'ResX=960\r\n' in config and b'UseVsync=False\r\n' in config
         assert b'FramerateMode=3\r\n' in config and b'bHasVoiceEnabled=False\r\n' in config
     assert (saves/'Save0001.sav').read_bytes() == b'PROGRESSION'

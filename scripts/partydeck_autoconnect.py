@@ -485,6 +485,10 @@ def install_hook(base, rom, player):
         plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)
         if private_matchmaking:
             from partydeck_goty_lobby import HOST
+            width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
+            height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
+            if 0 < width < height:
+                plan['portrait_ratio'] = width / height
             plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))
             plan['names'] = settings['names']
     if kind=='l4d2':

@@ -427,7 +427,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Automatically join the host (private SDK)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Auto-join player 1 on a private LAN',*[f'Player {i} · Name' for i in range(1,5)]]
-    assert fields(1,'borderlands-goty')[0][1]=='Game language'
+    assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
+        'Game language', 'Graphics preset', 'Field of view', 'VSync']
+    assert label_value('borderlands-goty.preset', 'low') == 'Low'
+    assert label_value('borderlands-goty.fov', 0) == 'In-game setting'
+    assert label_value('borderlands-goty.fov', 95) == '95°'
     assert label_value('borderlands-goty.language','french')=='French'
     assert label_value('borderlands-goty.names.0','')=='Default'
     assert label_value('borderlands-goty.vsync','keep')=='Keep current'
@@ -454,7 +458,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Connexion automatique à l’hôte (SDK privé)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Connexion automatique à J1 en LAN privé',*[f'J{i} · Nom' for i in range(1,5)]]
-    assert fields(1,'borderlands-goty')[0][1]=='Langue du jeu'
+    assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
+        'Langue du jeu', 'Préréglage graphique', 'Champ de vision', 'VSync']
+    assert label_value('borderlands-goty.preset', 'low') == 'Bas'
+    assert label_value('borderlands-goty.fov', 0) == 'Réglage du jeu'
+    assert label_value('borderlands-goty.fov', 95) == '95°'
     assert label_value('borderlands-goty.language','french')=='Français'
     rom=root/'Enregistrer.wsquashfs';rom.touch()
     data=defaults(rom);data.update(adapter='ocarina-story-coop', **{'ocarina-story-coop': story_defaults()})
