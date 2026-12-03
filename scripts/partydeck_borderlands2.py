@@ -154,7 +154,7 @@ def targets(prefix, allowed, kind=BL2):
     excluded = {'public', 'default', 'default user', 'all users'}
     candidates = [p for p in users.iterdir() if p.name.casefold() not in excluded
                   and p.is_dir()] if users.is_dir() else []
-    if not candidates:
+    if not candidates and kind == BL2:
         raise ValueError(tr('Préfixe {p0} sans utilisateur Wine. Lancez d’abord le jeu une fois en solo.', p0=TITLES[kind]))
     existing, fallbacks = [], []
     for user in sorted(candidates):
@@ -214,6 +214,13 @@ def original_language(text):
 
 def backup_path(player, path, kind=BL2):
     return player/f'{kind}-before'/(path.stem+'-'+hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.ini')
+
+
+def is_partial_goty_engine(text, width, height):
+    # Older builds could create WillowEngine.ini with only our display overrides.
+    # Normalize those values so a previous layout or VSync setting still matches.
+    display = overrides({'vsync': 'on'}, width, height, GOTY)
+    return patch_ini(text.replace('\r\n', '\n'), display) == patch_ini('', display)
 
 
 def game_config_edits(directory, options, index, allowed, player):
@@ -299,11 +306,31 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
     # Validate and prepare every path before touching any player configuration.
     edits, retired = (game_config_edits(directory or prefix/'drive_c/game',options,index,allowed,player)
                       if kind == BL2 else ([], []))
+    incomplete = []
     for path in dict.fromkeys(paths):
+        if kind == GOTY and not path.is_file():
+            # The engine needs to generate its complete configuration on first boot.
+            continue
         before = path.read_bytes() if path.exists() else b''
         text, encoding = decode(before)
+        if kind == GOTY and is_partial_goty_engine(text, payload['width'], payload['height']):
+            incomplete.append((path, before))
+            continue
         after = patch_ini(text, changes).encode(encoding)
         edits.append((path,before,after))
+    for path, before in incomplete:
+        backup = safe_path(backup_path(player, path, kind), (player,))
+        if backup.exists():
+            original = backup.read_bytes()
+            text, encoding = decode(original)
+            if not is_partial_goty_engine(text, payload['width'], payload['height']):
+                write_bytes(path, patch_ini(text, changes).encode(encoding))
+                continue
+        elif before:
+            write_bytes(backup, before)
+        path.unlink()
+        print(tr('Borderlands GOTY Enhanced : configuration privée incomplète retirée pour régénération : {p0}',
+                 p0=path), flush=True)
     for path,before,after in edits:
         if before == after:
             continue

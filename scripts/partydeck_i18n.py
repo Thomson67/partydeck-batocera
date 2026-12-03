@@ -106,6 +106,7 @@ EN = {
     'Borderlands 2 : connexion automatique prête. Sélectionnez Réseau local dans le jeu.': 'Borderlands 2: automatic join ready. Select LAN in the game.',
     'BorderlandsGOTY.exe introuvable dans Binaries/Win64. Le LAN automatique exige l’édition Enhanced.': 'BorderlandsGOTY.exe was not found in Binaries/Win64. Automatic LAN requires the Enhanced edition.',
     'Borderlands GOTY Enhanced : l’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.': 'Borderlands GOTY Enhanced: the host loads their save offline. Guests wait at the menu.',
+    'Borderlands GOTY Enhanced : configuration privée incomplète retirée pour régénération : {p0}': 'Borderlands GOTY Enhanced: removed an incomplete private configuration so the game can regenerate it: {p0}',
     'L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.': 'The host loads their save offline. Guests wait at the menu.',
     'Le joueur hôte choisi ne participe pas à cette session.': 'The selected host player is not part of this session.',
     'Lanceur natif non reconnu : connexion automatique non appliquée.': 'Unrecognized native launcher: automatic connection was not applied.',

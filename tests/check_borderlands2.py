@@ -57,6 +57,50 @@ with tempfile.TemporaryDirectory() as folder:
     assert bl2_ini.read_bytes()==ORIGINAL.encode()
     assert next((player/f'{bl2.GOTY}-before').glob('*.ini')).read_bytes()==ORIGINAL.encode()
 
+    # A new GOTY prefix must let the game generate its package search paths.
+    player = root/'j3'
+    prefix = player/'prefix'
+    user = prefix/'drive_c/users/steamuser'
+    goty_ini = user/'Documents/My Games/Borderlands Game of the Year/WillowGame/Config/WillowEngine.ini'
+    payload = dict(kind=bl2.GOTY, settings=settings, player=str(player), index=2, width=960, height=540)
+    bl2.apply_config(prefix,payload,private_binds=())
+    assert not prefix.exists()
+    user.mkdir(parents=True)
+    bl2.apply_config(prefix,payload,private_binds=())
+    assert not goty_ini.exists()
+
+    # Recover stubs written by the previous version, including materialized UMU
+    # prefixes and stubs using a different resolution and VSync setting.
+    reused = player/'umu-private/materialized-prefixes/game/drive_c/users/steamuser'
+    reused_ini = reused/goty_ini.relative_to(user)
+    stub = bl2.patch_ini('', bl2.overrides({'vsync': 'on'}, 1920, 1080, bl2.GOTY)).encode()
+    for path in (goty_ini,reused_ini):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(stub)
+    saves = goty_ini.parent.parent/'SaveData'
+    saves.mkdir()
+    (saves/'Save0001.sav').write_bytes(b'PROGRESSION')
+    bl2.apply_config(prefix,payload,private_binds=())
+    for path in (goty_ini,reused_ini):
+        assert not path.exists()
+        assert bl2.backup_path(player,path,bl2.GOTY).read_bytes() == stub
+    bl2.apply_config(prefix,payload,private_binds=())
+    assert not goty_ini.exists() and not reused_ini.exists()
+
+    generated = (b'[Core.System]\r\n'
+                 b'Paths=../../Engine/Content\r\n'
+                 b'Paths=../../WillowGame/CookedPC\r\n'
+                 b'[SystemSettings]\r\nResX=1280\r\n')
+    goty_ini.write_bytes(generated)
+    bl2.backup_path(player,reused_ini,bl2.GOTY).write_bytes(generated)
+    reused_ini.write_bytes(stub)
+    bl2.apply_config(prefix,payload,private_binds=())
+    for path in (goty_ini,reused_ini):
+        config = path.read_bytes()
+        assert b'Paths=../../Engine/Content\r\nPaths=../../WillowGame/CookedPC\r\n' in config
+        assert b'ResX=960\r\n' in config and b'UseVsync=False\r\n' in config
+    assert (saves/'Save0001.sav').read_bytes() == b'PROGRESSION'
+
 with tempfile.TemporaryDirectory() as folder:
     root=Path(folder)
     rom=root/'Borderlands 2.wsquashfs'
