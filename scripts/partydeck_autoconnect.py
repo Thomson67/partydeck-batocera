@@ -454,8 +454,10 @@ def install_hook(base, rom, player):
         settings=dict(automatic=False)
         session=dict(token='0'*32,count=1,player=str(player))
     else:settings=profile[kind]
+    isolated_without_sdk = (kind == GOTY and settings.get('isolated_startup', False)
+                            and not settings['automatic'])
     if session is None:
-        if not (player/'autoconnect-launch.json').exists():return
+        if not isolated_without_sdk and not (player/'autoconnect-launch.json').exists():return
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
@@ -493,9 +495,16 @@ def install_hook(base, rom, player):
         source=lines[0]+function+''.join(lines[1:])
         hook=['partydeck_session_prepare']
     replacement=player/'batocera-wine-autoconnect'
-    atomic_write(replacement,instrument_native(source,hook,prefix_argument=True),0o755)
+    # A previous launch can leave the private SDK's dinput8.dll on disk.
+    # Use Wine's implementation for the isolated comparison even in that case.
+    dll_override = 'dinput8=b' if isolated_without_sdk else None
+    atomic_write(replacement,instrument_native(source,hook,prefix_argument=True,
+                                               dll_override=dll_override),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
+    if isolated_without_sdk:
+        print(tr('Borderlands GOTY Enhanced {p0} · test sans SDK LAN · dinput8 interne à Wine',
+                 p0=player.name.upper()), flush=True)
     if kind in SDK_BINARIES and plan['automatic']:
         own=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW','')
         os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW']=own+(':' if own else '')+str(player)

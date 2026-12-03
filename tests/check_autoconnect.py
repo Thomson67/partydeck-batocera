@@ -402,6 +402,36 @@ with tempfile.TemporaryDirectory() as folder:
         assert not json.loads(cfg.read_text())['automatic']
         assert batch.read_bytes()==original
         assert not (player/'autoconnect-sdk-ready').exists()
+
+        # Exercise the actual native launch group with a loader left by the
+        # previous GOTY test. Keep that file and select Wine's builtin DLL.
+        native = root/'batocera-wine'
+        source = '#!/bin/bash\ngetWine_var() { echo BorderlandsGOTY.exe; }\n'
+        for name in ('play_wine','play_pc','play_squashfs'):
+            source += name+'() {\n WINE_CMD=$(getWine_var "${WINEPOINT}" "CMD" "explorer")\n'
+            source += ' (cd "${WINEPOINT}/${WINE_DIR}" && eval "$WINE_ENV" /usr/bin/env)\n' * 2
+            source += '}\n'
+        source += f'WINEPOINT={shlex.quote(str(prefix))}\nWINE_DIR=drive_c/goty/binaries/WIN64\n'
+        source += "WINE_ENV='PARTYDECK_TEST_ENV=kept'\nplay_wine\n"
+        native.write_text(source)
+        rom = root/'Borderlands GOTY Enhanced.wine'
+        rom.mkdir()
+        profile = defaults(rom)
+        profile[GOTY].update(automatic=False, isolated_startup=True)
+        env = dict(os.environ, PARTYDECK_SESSION_TOKEN='a'*32, PARTYDECK_SESSION_PLAYERS='4',
+                   PARTYDECK_PRIVATE_PLAYER=str(player), WINEDLLOVERRIDES='dxgi=n;dinput8=n,b')
+        with patch('partydeck_profiles.profile_path',return_value=rom), \
+             patch('partydeck_profiles.read_profile',return_value=profile), \
+             patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
+             patch.dict(os.environ,env):
+            auto.install_hook(Path(auto.__file__).parent,rom,player)
+        run = subprocess.run(['bash',str(player/'batocera-wine-autoconnect')], env=env,
+                             capture_output=True,text=True,timeout=10)
+        assert run.returncode==0,(run.stdout,run.stderr)
+        assert run.stdout.count('WINEDLLOVERRIDES=dxgi=n;dinput8=n,b;dinput8=b\n')==2
+        assert 'PARTYDECK_TEST_ENV=kept\n' in run.stdout
+        assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
+
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))
         assert (plugins/'pyunrealsdk.dll').read_bytes()==b'OTHER PYSDK'

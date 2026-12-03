@@ -111,6 +111,7 @@ EN = {
     'Test isolé · l’hôte peut créer un personnage de test.': 'Isolated test · the host can create a test character.',
     'Le test de démarrage isolé nécessite Python 3.12 ou plus récent.': 'The isolated startup test requires Python 3.12 or later.',
     'Borderlands GOTY Enhanced · test de démarrage isolé · données du test dans {p0}': 'Borderlands GOTY Enhanced · isolated startup test · test data in {p0}',
+    'Borderlands GOTY Enhanced {p0} · test sans SDK LAN · dinput8 interne à Wine': 'Borderlands GOTY Enhanced {p0} · test without the LAN SDK · Wine builtin dinput8',
     'L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.': 'The host loads their save offline. Guests wait at the menu.',
     'Le joueur hôte choisi ne participe pas à cette session.': 'The selected host player is not part of this session.',
     'Lanceur natif non reconnu : connexion automatique non appliquée.': 'Unrecognized native launcher: automatic connection was not applied.',
