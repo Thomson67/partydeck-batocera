@@ -36,9 +36,10 @@ for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Bor
 
 retired = {'automatic':True, 'host_player':2, 'port':7781, 'isolated_startup':True}
 assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
-chosen = dict(private_matchmaking=True, fov=95, preset='high', names=['Élodie', '', '', ''], language='french')
+chosen = dict(private_matchmaking=True, fov=95, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
 assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
-for invalid in ({'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'}):
+for invalid in ({'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
+                {'hud_scale': True}, {'hud_scale': '125'}, {'hud_scale': 500}):
     try:
         bl2.validate(invalid, bl2.GOTY)
     except ValueError:
@@ -78,7 +79,7 @@ with tempfile.TemporaryDirectory() as folder:
     settings = read_profile(root,rom)[bl2.GOTY]
     bl2.apply_config(prefix,dict(kind=bl2.GOTY, settings=settings, player=str(player),
                                  index=1, width=1920, height=540),private_binds=())
-    assert 'ResY=540' in goty_ini.read_text()
+    assert 'ResY=540' in goty_ini.read_text() and 'WindowMode=2' in goty_ini.read_text()
     assert 'UseVsync=False' in goty_ini.read_text()
     assert 'PhysXLevel=0' in goty_ini.read_text()
     assert 'FramerateMode=3\r\n' in goty_ini.read_bytes().decode()
@@ -117,7 +118,8 @@ with tempfile.TemporaryDirectory() as folder:
             first = private.read_bytes()
             assert first.startswith(stock.split(b'[SystemSettings.')[0])
             assert b'SupportedAspectRatio(0)=0.888889\r\nSupportedAspectRatio(1)=2.333333' in first
-            for line in (b'ResX=960', b'ResY=1080', b'StartupResolutionY=1080', b'WindowMode=2',
+            for line in (b'ResX=960', b'ResY=1080', b'StartupResolutionY=1080', b'WindowMode=0',
+                         b'Fullscreen=True', b'StartupFullscreen=True', b'WindowedFullscreen=False',
                          b'FramerateMode=3', b'UseVsync=False'):
                 assert line + b'\r\n' in first
             assert b'FOVAngle' not in first and b'MaxShadowResolution' not in first

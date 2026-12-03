@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_LANGUAGES, TITLES as WILLOW_TITLES,
+from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_HUD_SCALES, GOTY_LANGUAGES, TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
@@ -337,6 +337,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
             return [(f'{GOTY}.language',tr('Langue du jeu'),list(GOTY_LANGUAGES)),
                     (f'{GOTY}.preset',tr('Préréglage graphique'),list(PRESETS)),
                     (f'{GOTY}.fov',tr('Champ de vision'),list(GOTY_FOV)),
+                    (f'{GOTY}.hud_scale',tr('Taille du HUD en jeu'),list(GOTY_HUD_SCALES)),
                     (f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
@@ -411,6 +412,8 @@ def label_value(key, value):
         return tr(HORIZONTAL_RENDER[value])
     if key == 'bo1.team_total_bots' and value == 0:
         return tr('Par équipe (manuel)')
+    if key == f'{GOTY}.hud_scale':
+        return f'{value} %' if value else tr('Automatique (125 % en portrait)')
     if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', f'{GOTY}.fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):

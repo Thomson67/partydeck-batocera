@@ -108,23 +108,36 @@ def game_arguments(plan):
 
 def command_arguments(command, plan):
     """Preserve the original command; recognize only a real target executable."""
-    if not plan['automatic']:return command,False
+    portrait = plan.get('portrait_size') if plan['kind'] == GOTY else None
+    if not (plan['automatic'] or portrait):return command,False
     names='|'.join(re.escape(x) for x in EXECUTABLES[plan['kind']])
     pattern=re.compile(r'(?i)(?:^|[\\/\s\"])(?:'+names+r')(?=[\"\s]|$)')
-    if not pattern.search(command):return command,False
+    target = pattern.search(command)
+    if not target:return command,False
     if any(char in command for char in '&|<>\r\n'):return command,False
-    flags=game_arguments(plan)
-    if not flags:
-        return command,True
+    flags=game_arguments(plan) if plan['automatic'] else []
     # Do not let two conflicting session controllers silently compete.
     network_flags = r'--server|--client|--coopnet|\+connect|\+map|-port'
     if plan['kind'] == GOTY:
         network_flags += r'|-multihome'
-    if re.search(rf'(?i)(?:^|\s)(?:{network_flags})(?:[=\s]|$)',command):
+    if flags and re.search(rf'(?i)(?:^|\s)(?:{network_flags})(?:[=\s]|$)',command[target.end():]):
         raise ValueError(tr('Le lanceur du jeu contient déjà des options réseau ; choisissez le mode manuel ou retirez ces options.'))
     if '+lservercfgfile' in flags and re.search(r'(?i)(?:^|\s)"?\+lservercfgfile(?:["\s=]|$)',command):
         host_cfg=flags.index('+lservercfgfile')
         del flags[host_cfg:host_cfg+2]
+    if portrait:
+        # Keep the launcher and quoted arguments intact. Replace only standalone
+        # display switches following the game executable.
+        start = target.end()
+        if command[start:start + 1] == '"':
+            start += 1
+        switch = re.compile(r'-(?:windowed(?:fullscreen)?|fullscreen|res[xy]=\d+)', re.I)
+        args = re.sub(r'(\s+)("[^"]*"|[^\s"]+)', lambda m: '' if switch.fullmatch(m[2].strip('"')) else m[0],
+                      command[start:])
+        command = command[:start] + args
+        flags.extend(('-fullscreen', f'-ResX={portrait[0]}', f'-ResY={portrait[1]}'))
+    if not flags:
+        return command,True
     return command.rstrip()+' '+' '.join(flags),True
 
 
@@ -334,9 +347,9 @@ def prepare_game(directory, prefix, plan):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
         elif kind == GOTY and plan.get('private_matchmaking'):
             raise RuntimeError(tr('Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.'))
-        if not host or kind == BL2 and plan['port']==7777:
+        if (not host and not plan.get('portrait_size')) or kind == BL2 and plan['port']==7777:
             return
-    if not plan['automatic']:
+    if not (plan['automatic'] or plan.get('portrait_size')):
         return
     direct=plan.get('direct',False)
     edits=[]
@@ -363,6 +376,8 @@ def prepare_game(directory, prefix, plan):
                 changed|=found;lines.append(modified+ending)
             if changed:edits.append((path,before,''.join(lines).encode(codec)))
     if not direct and not edits:
+        if not plan['automatic']:
+            return
         print(tr('Lanceur non reconnu : connexion automatique non appliquée ; utilisez les menus du jeu.'),flush=True)
         return
     if not willow and host:
@@ -483,12 +498,13 @@ def install_hook(base, rom, player):
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
     if kind == GOTY:
         plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)
+        width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
+        height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
+        if 64 <= width < height <= 32768 and profile.get('adapter') == GOTY:
+            plan['portrait_size'] = [width, height]
+            plan['portrait_ratio'] = width / height
         if private_matchmaking:
             from partydeck_goty_lobby import HOST
-            width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
-            height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
-            if 0 < width < height:
-                plan['portrait_ratio'] = width / height
             plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))
             plan['names'] = settings['names']
     if kind=='l4d2':

@@ -1,4 +1,4 @@
-"""Reflow the stock Enhanced HUD for portrait player displays.
+"""Scale the stock Enhanced gameplay HUD and anchor it inside each player viewport.
 
 The cooked UE3 package is supplied by the player's game. Only the Scaleform
 movie's stage and placement matrices change. No game assets are shipped.
@@ -17,6 +17,10 @@ HUD_EXPORT = 4783
 RAWDATA = 32
 STAGE_WIDTH, STAGE_HEIGHT = 1280 * 20, 720 * 20  # Flash twips
 TOP = set('map quest echo training coop1 coop2 coop3 dying2 dying3 dying4'.split())
+LEFT = set('coop1 coop2 coop3 dying2 dying3 dying4 health shield health_icon character '
+           'bleedout training chat'.split())
+RIGHT = set('map quest echo bullets bullet_icon bullet_c instinct instinctbar protean goldenKey '
+            'outerequip slotmachine'.split())
 BOTTOM = set('health shield health_icon character bleedout bearing level comm lvdisp xpbar '
              'bullets bullet_icon bullet_c instinct instinctbar protean goldenKey'.split())
 
@@ -36,7 +40,7 @@ def signed(bits):
     return int(bits, 2) - (1 << len(bits) if bits[0] == '1' else 0)
 
 
-def move_placement(code, data, offset, root):
+def move_placement(code, data, dx, dy, root):
     # PlaceObject2 / PlaceObject3. Preserve scale, rotation, colour and effects.
     flags = data[0]
     if not flags & 4:
@@ -70,11 +74,19 @@ def move_placement(code, data, offset, root):
         if flags & 16:
             name_pos += 2
         name = data[name_pos:data.index(0, name_pos)].decode('ascii')
-        if name in TOP or name.startswith('check'):
-            offset = -offset
-        elif name not in BOTTOM and not name.startswith('grenade'):
-            return data
-    matrix = pack_bits(prefix + signed_fields((x, y + offset)))
+        check = name.startswith('check')
+        grenade = name.startswith('grenade')
+        if name in LEFT:
+            dx = -dx
+        elif name not in RIGHT and not (check or grenade):
+            dx = 0
+        if name in TOP or check:
+            dy = -dy
+        elif name not in BOTTOM and not grenade:
+            dy = 0
+    if not (dx or dy):
+        return data
+    matrix = pack_bits(prefix + signed_fields((x + dx, y + dy)))
     return data[:start] + matrix + data[end:]
 
 
@@ -98,23 +110,28 @@ def pack_tag(code, data, long_header):
     return struct.pack('<H', (code << 6) | size) + data
 
 
-def portrait_movie(movie, width, height):
-    target_height = round(STAGE_WIDTH * height / width)
-    extra = (target_height - STAGE_HEIGHT) // 2
-    stage = pack_bits(signed_fields((0, STAGE_WIDTH, 0, target_height)))
+def gameplay_movie(movie, width, height, scale):
+    # Scaleform ShowAll fits this logical stage uniformly. A smaller stage
+    # enlarges text and icons together, keeping their original proportions.
+    base_height = STAGE_WIDTH * height / width if width < height else STAGE_HEIGHT
+    logical_width = round(STAGE_WIDTH * 100 / scale)
+    logical_height = round(base_height * 100 / scale)
+    dx = (logical_width - STAGE_WIDTH) // 2
+    dy = (logical_height - STAGE_HEIGHT) // 2
+    stage = pack_bits(signed_fields((0, logical_width, 0, logical_height)))
     old_stage_size = (5 + 4 * (movie[8] >> 3) + 7) // 8
     frame_info = 8 + old_stage_size
     output = bytearray(movie[:8] + stage + movie[frame_info:frame_info + 4])
     for code, data, long_header in tags(movie[frame_info + 4:]):
-        if code in (26, 70):  # center the original timeline in the taller stage
-            data = move_placement(code, data, extra, root=True)
+        if code in (26, 70):  # center the original timeline in the new stage
+            data = move_placement(code, data, dx, dy, root=True)
         elif code == 39 and struct.unpack_from('<H', data)[0] in (933, 949, 999, 1000):
             # Single-local-player normal, 4:3 and alternate HUD timelines;
             # each PartyDeck instance has one local player, including guests.
             contents = bytearray(data[:4])
             for kind, body, long_child in tags(data[4:]):
                 if kind in (26, 70):
-                    body = move_placement(kind, body, extra, root=False)
+                    body = move_placement(kind, body, dx, dy, root=False)
                 contents.extend(pack_tag(kind, body, long_child))
             data = contents
         output.extend(pack_tag(code, data, long_header))
@@ -122,13 +139,13 @@ def portrait_movie(movie, width, height):
     return output
 
 
-def portrait_package(stock, width, height):
+def gameplay_package(stock, width, height, scale):
     if hashlib.sha256(stock).hexdigest() != STOCK_SHA256:
         return None
     size, start = struct.unpack_from('<II', stock, HUD_EXPORT + 32)
     export = stock[start:start + size]
     length = struct.unpack_from('<I', export, RAWDATA - 4)[0]
-    movie = portrait_movie(export[RAWDATA:RAWDATA + length], width, height)
+    movie = gameplay_movie(export[RAWDATA:RAWDATA + length], width, height, scale)
     updated = bytearray(export[:RAWDATA] + movie + export[RAWDATA + length:])
     struct.pack_into('<I', updated, 20, len(movie) + 4)  # ArrayProperty byte size
     struct.pack_into('<I', updated, 28, len(movie))  # array element count
@@ -139,7 +156,7 @@ def portrait_package(stock, width, height):
     return package
 
 
-def bind_portrait_hud(game, player, allowed, width, height):
+def bind_gameplay_hud(game, player, allowed, width, height, scale):
     path = game
     for name in ('WillowGame', 'CookedPC', 'Packages', 'Interface', 'GfxHUD.upk'):
         path = child(path, name)
@@ -149,7 +166,7 @@ def bind_portrait_hud(game, player, allowed, width, height):
     if path.stat().st_size != 1532694:
         data = None
     else:
-        data = portrait_package(path.read_bytes(), width, height)
+        data = gameplay_package(path.read_bytes(), width, height, scale)
     if data is None:
         print(tr('HUD Borderlands personnalisé détecté, placement du jeu conservé.'), flush=True)
         return

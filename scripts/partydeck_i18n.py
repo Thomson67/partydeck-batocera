@@ -143,6 +143,8 @@ EN = {
     'Lancement d’origine': 'Original launch',
     'Black Ops · Plutonium LAN': 'Black Ops · Plutonium LAN',
     'HUD Borderlands personnalisé détecté, placement du jeu conservé.': 'Custom Borderlands HUD detected, keeping its layout.',
+    'Taille du HUD en jeu': 'In-game HUD size',
+    'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',
     'Champ de vision': 'Field of view',
     'Champ de vision en partage vertical': 'Vertical split-screen field of view',
     'Champ de vision en partage horizontal': 'Horizontal split-screen field of view',

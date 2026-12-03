@@ -34,21 +34,24 @@ root += hud.pack_tag(26, sprite(b'p1', 400, 600, 26), False) + end
 stage = hud.pack_bits(hud.signed_fields((0, hud.STAGE_WIDTH, 0, hud.STAGE_HEIGHT)))
 movie = b'GFX\x09' + bytes(4) + stage + struct.pack('<HH', 24 << 8, 1) + root
 
-for w, h in ((960, 1080), (720, 1280)):
-    data = hud.portrait_movie(movie, w, h)
+for w, h, scale in ((960, 1080, 100), (960, 1080, 125), (720, 1280, 150), (1920, 540, 125)):
+    data = hud.gameplay_movie(movie, w, h, scale)
     assert struct.unpack_from('<I', data, 4)[0] == len(data)
-    stage_height = round(hud.STAGE_WIDTH * h / w)
-    expected_stage = hud.pack_bits(hud.signed_fields((0, hud.STAGE_WIDTH, 0, stage_height)))
+    stage_width = round(hud.STAGE_WIDTH * 100 / scale)
+    base_height = hud.STAGE_WIDTH * h / w if w < h else hud.STAGE_HEIGHT
+    stage_height = round(base_height * 100 / scale)
+    expected_stage = hud.pack_bits(hud.signed_fields((0, stage_width, 0, stage_height)))
     assert data[8:8+len(expected_stage)] == expected_stage
     tags = list(hud.tags(data[12+len(expected_stage):]))
-    delta = (stage_height - hud.STAGE_HEIGHT) // 2
-    assert translation(tags[1][1], 26) == (400, 600 + delta)
+    dx = (stage_width - hud.STAGE_WIDTH) // 2
+    dy = (stage_height - hud.STAGE_HEIGHT) // 2
+    assert translation(tags[1][1], 26) == (400 + dx, 600 + dy)
     elements = list(hud.tags(tags[0][1][4:]))
     for (code, name, x, y), (kind, body, long_header) in zip(positions, elements[:-1], strict=True):
         assert kind == code and long_header and body.endswith(name + b'\x00')
-        offset = {b'map': -delta, b'health': delta, b'level': delta, b'reload': 0}[name]
-        assert translation(body, kind) == (x, y + offset)
-assert hud.portrait_package(b'custom HUD', 960, 1080) is None
+        x_offset, y_offset = {b'map': (dx, -dy), b'health': (-dx, dy), b'level': (0, dy), b'reload': (0, 0)}[name]
+        assert translation(body, kind) == (x + x_offset, y + y_offset)
+assert hud.gameplay_package(b'custom HUD', 960, 1080, 125) is None
 
 camera = SimpleNamespace(bConstrainAspectRatio=True, ConstrainedAspectRatio=16/9)
 pc = SimpleNamespace(PlayerCamera=camera, Pawn=object(), bCinematicMode=False)

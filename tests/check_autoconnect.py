@@ -257,6 +257,7 @@ with tempfile.TemporaryDirectory() as folder:
     def goty_hook(path, *timing):
         def register(callback):
             registered_goty[path] = callback
+            registered_goty[path, timing[0] if timing else None] = callback
             return callback
         return register
     lobby = SimpleNamespace(Class=SimpleNamespace(Name='WillowGFxMenuLobby2'), ScreenStack=[],
@@ -265,22 +266,30 @@ with tempfile.TemporaryDirectory() as folder:
         GFxUIManager=SimpleNamespace(GetPlayingMovie=lambda:lobby), Pawn=None,
         WorldInfo=SimpleNamespace(bIsMenuLevel=True, NetMode=0))
     sdk_goty = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:guest_pc)
-    test_session = Session(dict(cfg, kind=GOTY, framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
+    test_session = Session(dict(cfg, kind=GOTY, portrait_size=[960, 1080], framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
     config_path.write_text(json.dumps(test_session.config))
     with patch.object(bl2_session,'__file__',str(module_path)),patch.object(bl2_session,'Session',return_value=test_session),patch.dict(sys.modules,{
             'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
             'unrealsdk.unreal':SimpleNamespace(WeakPointer=lambda obj: lambda: obj),
-            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post'))}):
+            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre'))}):
         bl2_session.load()
-        restore_cap = registered_goty['WillowGame.WillowPlayerController:SetSettingsFromProfile']
+        profile_hook = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
+        prepare_mode = registered_goty[profile_hook, 'pre']
+        restore_cap = registered_goty[profile_hook, 'post']
         for is_local in (True, False):
             controller = Mock()
             controller.IsLocalPlayerController.return_value = is_local
+            prepare_mode(controller, None, None, None)
             restore_cap(controller, None, None, None)
             if is_local:
                 controller.SetFramerateMode.assert_called_once_with(3)
+                controller.ProfileSettings.SetProfileSettingValueIdByName.assert_called_once_with('SetWindowMode', 0)
+                restore_cap(controller, None, None, None)
+                controller.ConsoleCommand.assert_called_once_with('setres 960x1080f')
             else:
                 controller.SetFramerateMode.assert_not_called()
+                controller.ConsoleCommand.assert_not_called()
+                controller.ProfileSettings.SetProfileSettingValueIdByName.assert_not_called()
         observe = registered_goty['WillowGame.WillowPlayerController:LoadPlayerProfile']
         loaded = SimpleNamespace(SaveGameId=1, PlayerClassDefinition=SimpleNamespace(Name='Mordecai'))
         observe(guest_pc, SimpleNamespace(NewProfile=loaded), None, None)
@@ -446,6 +455,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert auto.command_arguments(command,plan)==(expected,True)
     assert auto.command_arguments(command,dict(plan,index=1))==(command,True)
     assert auto.command_arguments('Borderlands.exe',plan)==('Borderlands.exe',False)
+    portrait = dict(plan, portrait_size=[960, 1080])
+    display = ' -fullscreen -ResX=960 -ResY=1080'
+    saved = command + ' -Windowed "-ResX=320" -ResY=200 -windowedfullscreen'
+    assert auto.command_arguments(saved, portrait) == (expected + display, True)
+    guest = dict(portrait, index=1)
+    assert auto.command_arguments(saved + ' -port=7778', guest) == (command + ' -port=7778' + display, True)
+    quoted = r'"C:\Games -windowed edition\BorderlandsGOTY.exe" -tag "retain -windowed text"'
+    assert auto.command_arguments(quoted, dict(guest, automatic=False)) == (quoted + display, True)
     batch = game/'start.bat'
     original = ('@echo off\r\nstart "" '+command+'\r\n').encode()
     batch.write_bytes(original)
@@ -487,7 +504,8 @@ with tempfile.TemporaryDirectory() as folder:
         profile = defaults(rom)
         profile[GOTY].update(private_matchmaking=True, names=['', '', 'Élodie', ''], language='french')
         env = dict(os.environ, PARTYDECK_SESSION_TOKEN='a'*32, PARTYDECK_SESSION_PLAYERS='4',
-                   PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_GOTY_HOST='192.168.247.11',
+                   PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080',
+                   PARTYDECK_GOTY_HOST='192.168.247.11',
                    WINEDLLOVERRIDES='dxgi=n')
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
@@ -496,6 +514,7 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(Path(auto.__file__).parent,rom,player)
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
+        assert quick_match['portrait_size'] == [960, 1080] and quick_match['portrait_ratio'] == 960/1080
         assert quick_match['private_matchmaking'] and quick_match['automatic']
         assert quick_match['host_address'] == '192.168.247.11' and quick_match['host_player'] == 1
         with patch('partydeck_goty_lobby.prepare_view') as prepare_steam:

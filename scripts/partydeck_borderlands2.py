@@ -15,6 +15,7 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, *range(60, 121, 5))
 GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
 GOTY_COOP_SETTINGS = {'SystemSettings': {'FramerateMode': GOTY_FRAMERATE_MODE},
@@ -42,7 +43,7 @@ def matches_goty(rom):
 def defaults(kind=BL2):
     settings = dict(vsync='keep', names=[''] * 4)
     if kind == GOTY:
-        return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0)
+        return settings | dict(language='keep', private_matchmaking=False, preset='keep', fov=0, hud_scale=0)
     return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
 
 
@@ -58,6 +59,7 @@ def validate(options, kind=BL2):
     if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
                               or normalized['language'] not in tuple(GOTY_LANGUAGES)
+                              or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
             kind == BL2 and normalized['physx'] not in ('keep','0','1','2')):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
@@ -149,6 +151,12 @@ def goty_overrides(options, width, height):
     # UE3 uses indexed entries. Use a stock slot even on builds that only
     # enumerate the three shipped indices. Each player gets a private INI.
     changes['SystemSettings.SupportedAspectRatios'] = {'SupportedAspectRatio(0)': f'{width / height:.6f}'}
+    if width < height:
+        # Fill the nested display even when a saved borderless window is smaller.
+        video.update(Fullscreen='True', WindowMode=0, WindowedFullscreen='False')
+        changes['WinDrv.WindowsClient']['StartupFullscreen'] = 'True'
+        # Keep the game's 16:9 fallback when introducing a portrait display mode.
+        changes['SystemSettings.SupportedAspectRatios']['SupportedAspectRatio(3)'] = '1.777778'
     if options['fov']:
         video['FOVAngle'] = options['fov']
     if options['preset'] != 'keep':
@@ -352,9 +360,10 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
             source = payload.get('pc_content')
             game_roots = (*allowed, Path(source).resolve()) if source else allowed
             bind_goty_defaults(game, player, game_roots, changes)
-            if width < height:
-                from partydeck_goty_hud import bind_portrait_hud
-                bind_portrait_hud(game, player, game_roots, width, height)
+            scale = options['hud_scale'] or (125 if width < height else 100)
+            if width < height or scale != 100:
+                from partydeck_goty_hud import bind_gameplay_hud
+                bind_gameplay_hud(game, player, game_roots, width, height, scale)
     else:
         changes = overrides(options, width, height, kind)
     prefixes = [prefix]

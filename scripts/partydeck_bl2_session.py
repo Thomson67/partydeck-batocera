@@ -710,12 +710,29 @@ def load():
 
             argument_hooks.extend((restore_camera, fit_camera))
 
+        size = config.get('portrait_size')
+        resolution_requested = False
+        if size:
+            # The Enhanced controller restores SetWindowMode from its character
+            # profile. Supply its fullscreen value before the game reads it.
+            @hook('WillowGame.WillowPlayerController:SetSettingsFromProfile', Type.PRE)
+            def prepare_window_mode(obj, args, ret, func):
+                if obj.IsLocalPlayerController() and obj.ProfileSettings is not None:
+                    obj.ProfileSettings.SetProfileSettingValueIdByName('SetWindowMode', 0)
+
+            argument_hooks.append(prepare_window_mode)
+
         if 'framerate_mode' in config:
             # Loading a character can restore a different cap from its video profile.
             @hook('WillowGame.WillowPlayerController:SetSettingsFromProfile', Type.POST)
             def sync_framerate(obj, args, ret, func):
+                nonlocal resolution_requested
                 if obj.IsLocalPlayerController():
                     obj.SetFramerateMode(config['framerate_mode'])
+                    if size and not resolution_requested:
+                        # Loading another character must not trigger another mode switch.
+                        resolution_requested = True
+                        obj.ConsoleCommand(f'setres {size[0]}x{size[1]}f')
 
             argument_hooks.append(sync_framerate)
 
