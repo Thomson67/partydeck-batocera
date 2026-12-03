@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import defaults as bl2_defaults, PRESETS, PRESET_LABELS
+from partydeck_borderlands2 import BL2, GOTY, TITLES as WILLOW_TITLES, defaults as willow_defaults, PRESETS, PRESET_LABELS
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
                            T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults)
@@ -157,7 +157,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', 'borderlands2', 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
+                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -324,12 +324,17 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     ('sm64coopdx.save_slot',tr('Sauvegarde de l’hôte'),[1,2,3,4])]
         return [('sm64coopdx.music_j1_only',tr('Musique uniquement pour J1'),[True,False]),
                 *[(f'sm64coopdx.volumes.{key}',tr(label)+' (%)',None) for key,label in SM64_VOLUME_FIELDS]]
-    if adapter == 'borderlands2':
+    if adapter in WILLOW_TITLES:
         if tab == 2:
-            return [*[(f'borderlands2.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)],
-                    ('borderlands2.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
-                    ('borderlands2.host_player',tr('Joueur hôte'),[1,2,3,4]),
-                    ('borderlands2.port',tr('Port de la partie'),None)]
+            names = ([(f'{BL2}.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
+                     if adapter == BL2 else [])
+            label = (tr('Connexion automatique à l’hôte (SDK privé)') if adapter == BL2
+                     else tr('Hébergement et jonction LAN automatiques'))
+            return [*names, (f'{adapter}.automatic',label,[True,False]),
+                    (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
+                    (f'{adapter}.port',tr('Port de la partie'),None)]
+        if adapter == GOTY:
+            return [(f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2'])]
@@ -420,7 +425,7 @@ def label_value(key, value):
             return "Don't Starve Together · LAN"
         if value == 'celestenet':
             return 'Celeste / CelesteNet'
-        return {'standard': 'Standard', 'borderlands2':'Borderlands 2', 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('NFS Most Wanted 2005 · LAN + Together'),'hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
+        return {'standard': 'Standard', **WILLOW_TITLES, 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('NFS Most Wanted 2005 · LAN + Together'),'hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
     if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream'):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'nfsmw.language':
@@ -466,7 +471,7 @@ def label_value(key, value):
         return tr(DRAW_LABELS[value])
     if key == 'borderlands2.preset':
         return tr(PRESET_LABELS[value])
-    if key == 'borderlands2.vsync':
+    if key in (f'{BL2}.vsync',f'{GOTY}.vsync'):
         return {'keep':tr('Conserver'), 'on':tr('Activé'), 'off':tr('Désactivé')}[value]
     if key == 'borderlands2.physx':
         return {'keep':tr('Conserver'), '0':tr('Bas'),'1':tr('Moyen'),'2':tr('Élevé')}[value]
@@ -541,7 +546,8 @@ class Model:
         self.data.setdefault('adapter', 'standard')
         self.data.setdefault('keyboard_player', True)
         self.data.setdefault('gpu','auto')
-        self.data.setdefault('borderlands2', bl2_defaults())
+        for kind in WILLOW_TITLES:
+            self.data.setdefault(kind, willow_defaults(kind))
         self.data.setdefault('sm64coopdx', sm64_defaults())
         self.data.setdefault('l4d2',l4d2_defaults())
         self.data.setdefault('nfsmw',mw_defaults())
@@ -571,8 +577,9 @@ class Model:
         old = profile_path(self.base, self.rom)
         previous = old.read_bytes() if old.exists() else None
         stored = copy.deepcopy(self.data)
-        if stored.get('adapter') != 'borderlands2':
-            stored.pop('borderlands2', None)
+        for kind in WILLOW_TITLES:
+            if stored.get('adapter') != kind:
+                stored.pop(kind, None)
         if stored.get('adapter') != 'sm64coopdx':
             stored.pop('sm64coopdx', None)
         if stored.get('adapter') != 'l4d2-goldberg':
@@ -1090,7 +1097,7 @@ class App:
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'sm64coopdx':
             return (0,1,2,3,4)
-        if self.model.data and self.model.data.get('adapter') == 'borderlands2':
+        if self.model.data and self.model.data.get('adapter') in WILLOW_TITLES:
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             return (0,1,2,4,3)
@@ -2120,7 +2127,7 @@ class App:
                         self.toast(tr('Joueurs sur manettes ; clavier/souris disponible dans la fenêtre active pour les menus.'))
                 elif action == 'ok':
                     def update(text):
-                        result = int(text) if (key in (f'{STORY_COOP}.port','hkmultiplayer.port','borderlands2.port','sm64coopdx.port','l4d2.port') or ('.volumes.' in key and text.strip())) else text
+                        result = int(text) if (key in (f'{STORY_COOP}.port','hkmultiplayer.port',f'{BL2}.port',f'{GOTY}.port','sm64coopdx.port','l4d2.port') or ('.volumes.' in key and text.strip())) else text
                         if '.volumes.' in key and text.strip() and not 0 <= result <= 100:
                             raise ValueError(tr('Volume : de 0 à 100 %, ou vide pour le JSON commun.'))
                         if key == f'{STORY_COOP}.port' and not 1024 < result < 65535:
@@ -2201,7 +2208,7 @@ class App:
                 elif self.model.data.get('adapter') == 'l4d2-goldberg':
                     title = tr(('Session','Joueurs','Options')[i])
                 else:
-                    title = tr('Image') if i == 1 and self.model.data.get('adapter') == 'borderlands2' else tr(TABS[i])
+                    title = tr('Image') if i == 1 and self.model.data.get('adapter') in WILLOW_TITLES else tr(TABS[i])
                 self.box((416+position*tab_width, 248, tab_width-13, 45), (41, 102, 127) if i == self.tab else (29, 36, 54))
                 if i == self.tab:
                     self.pg.draw.line(self.canvas, (100,222,237), self.layout_point(430+position*tab_width,291), self.layout_point(416+(position+1)*tab_width-27,291), 3)
@@ -2210,6 +2217,8 @@ class App:
                 subtitle = (tr('Borderlands 2 · affichage automatique · VSync et PhysX indépendants') if self.model.data['adapter'] == 'borderlands2' else '')
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
+                if self.model.data['adapter'] == GOTY and self.tab == 2:
+                    subtitle = tr('L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.')
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':

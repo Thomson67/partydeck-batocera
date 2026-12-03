@@ -1,4 +1,4 @@
-"""Borderlands 2: targeted INI edits inside a player's private Wine namespace."""
+"""Willow engine INI edits inside a player's private Wine namespace."""
 from partydeck_i18n import tr
 import codecs
 import hashlib
@@ -13,6 +13,10 @@ import tempfile
 
 PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
+BL2 = 'borderlands2'
+GOTY = 'borderlands-goty'
+TITLES = {BL2: 'Borderlands 2', GOTY: 'Borderlands GOTY Enhanced'}
+DOCUMENTS = {BL2: 'Borderlands 2', GOTY: 'Borderlands Game of the Year'}
 PRIVATE_BINDS = (Path('/userdata/saves/windows'), Path('/userdata/system/wine-bottles/windows'),
                  Path('/var/run/wine'))
 
@@ -23,22 +27,32 @@ def matches(rom):
             and not re.search(r'borderlands[\s_-]*(?:2|ii)[\s_-]+vr(?:\W|$)',name))
 
 
-def defaults():
-    return dict(preset='keep', vsync='keep', physx='keep', names=[''] * 4,
-                automatic=True,host_player=1,port=7777)
+def matches_goty(rom):
+    name = re.sub(r'[\W_]+', ' ', rom.stem.casefold()).strip()
+    return bool(re.search(r'\bborderlands\s*(?:1\s*)?(?:goty(?:\s*(?:edition|enhanced))?|game of the year|enhanced)\b', name)
+                and not re.search(r'\b(?:classic|2009)\b', name))
 
 
-def validate(options):
+def defaults(kind=BL2):
+    settings = dict(vsync='keep', automatic=True, host_player=1, port=7777)
+    if kind == BL2:
+        settings.update(preset='keep', physx='keep', names=[''] * 4)
+    return settings
+
+
+def validate(options, kind=BL2):
     if not isinstance(options,dict):
-        raise ValueError(tr('Réglages Borderlands 2 invalides.'))
+        raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     # Discard retired toggles, custom paths and language overrides from old
     # profiles. Display policy and config discovery are mandatory.
-    normalized = {key:options.get(key,value) for key,value in defaults().items()}
+    normalized = {key:options.get(key,value) for key,value in defaults(kind).items()}
     from partydeck_autoconnect import options as network_options
-    normalized.update(network_options(normalized,'borderlands2'))
-    if (normalized['preset'] not in PRESETS or normalized['vsync'] not in ('keep','on','off')
-            or normalized['physx'] not in ('keep','0','1','2')):
-        raise ValueError(tr('Réglages Borderlands 2 invalides.'))
+    normalized.update(network_options(normalized,kind))
+    if (normalized['vsync'] not in ('keep','on','off') or
+            kind == BL2 and (normalized['preset'] not in PRESETS or normalized['physx'] not in ('keep','0','1','2'))):
+        raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
+    if kind != BL2:
+        return normalized
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4
             or any(not isinstance(name,str) or len(name) > 64
@@ -90,13 +104,13 @@ def patch_ini(text, updates, *, root=None, keep_inline_comments=True):
     return ''.join(output)
 
 
-def overrides(options, width, height):
-    options = validate(options)
+def overrides(options, width, height, kind=BL2):
+    options = validate(options, kind)
     if type(width) is not int or type(height) is not int or not (64 <= width <= 32768 and 64 <= height <= 32768):
-        raise ValueError(tr('Dimensions de la fenêtre Borderlands 2 indisponibles.'))
+        raise ValueError(tr('Dimensions de la fenêtre {p0} indisponibles.', p0=TITLES[kind]))
     values = dict(Fullscreen='False',WindowedFullscreen='True',ResX=width,ResY=height,bAutoDetectSettings='False')
     startup = dict(StartupFullscreen='False',StartupResolutionX=width,StartupResolutionY=height)
-    preset = options['preset']
+    preset = options.get('preset','keep')
     if preset != 'keep':
         level = PRESETS.index(preset)-1
         values.update(TextureQuality=(0,1,2,2)[level], ViewDistance=level,
@@ -109,7 +123,7 @@ def overrides(options, width, height):
                       FoliageDrawRadiusMultiplier=('0.5','0.75','1.0','1.0')[level],
                       MinShadowResolution=32, MaxShadowResolution=(512,1024,2048,4096)[level],
                       MaxWholeSceneDominantShadowResolution=(512,1024,2048,4096)[level])
-    if options['physx'] != 'keep':
+    if options.get('physx','keep') != 'keep':
         values['PhysXLevel'] = options['physx']
     if options['vsync'] != 'keep':
         values['UseVsync'] = 'True' if options['vsync']=='on' else 'False'
@@ -135,13 +149,13 @@ def child(directory, name):
     return directory / name
 
 
-def targets(prefix, allowed):
+def targets(prefix, allowed, kind=BL2):
     users = safe_path(child(child(prefix, 'drive_c'), 'users'), allowed)
     excluded = {'public', 'default', 'default user', 'all users'}
     candidates = [p for p in users.iterdir() if p.name.casefold() not in excluded
                   and p.is_dir()] if users.is_dir() else []
     if not candidates:
-        raise ValueError(tr('Préfixe Borderlands 2 sans utilisateur Wine. Lancez d’abord le jeu une fois en solo.'))
+        raise ValueError(tr('Préfixe {p0} sans utilisateur Wine. Lancez d’abord le jeu une fois en solo.', p0=TITLES[kind]))
     existing, fallbacks = [], []
     for user in sorted(candidates):
         safe_path(user, allowed)
@@ -150,7 +164,7 @@ def targets(prefix, allowed):
             documents = [user/'Documents']
         for document in documents:
             target = safe_path(document, allowed)
-            for name in ('My Games','Borderlands 2','WillowGame','Config','WillowEngine.ini'):
+            for name in ('My Games',DOCUMENTS[kind],'WillowGame','Config','WillowEngine.ini'):
                 target = child(target, name)
                 safe_path(target, allowed)
             target = safe_path(target, allowed)
@@ -198,8 +212,8 @@ def original_language(text):
     return value
 
 
-def backup_path(player, path):
-    return player/'borderlands2-before'/(path.stem+'-'+hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.ini')
+def backup_path(player, path, kind=BL2):
+    return player/f'{kind}-before'/(path.stem+'-'+hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.ini')
 
 
 def game_config_edits(directory, options, index, allowed, player):
@@ -261,11 +275,12 @@ def game_config_edits(directory, options, index, allowed, player):
 def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
     player = Path(payload['player']).resolve()
     prefix = prefix.resolve()
-    options = validate(payload['settings'])
+    kind = payload.get('kind', BL2)
+    options = validate(payload['settings'], kind)
     index = payload.get('index',0)
     if type(index) is not int or index not in range(4):
-        raise ValueError(tr('Numéro de joueur Borderlands 2 invalide.'))
-    changes = overrides(options, payload['width'], payload['height'])
+        raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
+    changes = overrides(options, payload['width'], payload['height'], kind)
     if not changes:
         return
     allowed = tuple(p.resolve() for p in (prefix, player, *private_binds))
@@ -280,9 +295,10 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
                         prefixes.append(candidate)
     paths = []
     for candidate in dict.fromkeys(prefixes):
-        paths.extend(targets(candidate, allowed))
+        paths.extend(targets(candidate, allowed, kind))
     # Validate and prepare every path before touching any player configuration.
-    edits, retired = game_config_edits(directory or prefix/'drive_c/game',options,index,allowed,player)
+    edits, retired = (game_config_edits(directory or prefix/'drive_c/game',options,index,allowed,player)
+                      if kind == BL2 else ([], []))
     for path in dict.fromkeys(paths):
         before = path.read_bytes() if path.exists() else b''
         text, encoding = decode(before)
@@ -291,11 +307,11 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None):
     for path,before,after in edits:
         if before == after:
             continue
-        backup = backup_path(player,path)
+        backup = backup_path(player,path,kind)
         if before and not backup.exists():
             write_bytes(backup,before)
         write_bytes(path,after)
-        print(f'Borderlands 2 {player.name} : {path} · {PRESET_LABELS[options["preset"]]} · {payload["width"]}×{payload["height"]}', flush=True)
+        print(f'{TITLES[kind]} {player.name} : {path} · {PRESET_LABELS[options.get("preset","keep")]} · {payload["width"]}×{payload["height"]}', flush=True)
     for stamp in retired:
         safe_path(stamp,(player,))
         write_bytes(stamp,b'Language override retired\n')
@@ -307,35 +323,38 @@ def install_hook(base, rom, player):
     if not profile_path(base,rom).exists():
         return
     profile = read_profile(base,rom)
-    if profile.get('adapter') != 'borderlands2':
+    kind = profile.get('adapter')
+    if kind not in TITLES:
         return
-    options = validate(profile['borderlands2'])
+    options = validate(profile[kind], kind)
     width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0'))
     height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0'))
-    overrides(options,width,height)  # Refuse unavailable dimensions before starting Wine.
-    payload = player/'borderlands2-launch.json'
+    overrides(options,width,height,kind)  # Refuse unavailable dimensions before starting Wine.
+    payload = player/f'{kind}-launch.json'
     index = int(player.name.removeprefix('j')) - 1
     if index not in range(4):
-        raise ValueError(tr('Numéro de joueur Borderlands 2 invalide.'))
-    atomic_write(payload,json.dumps(dict(settings=options,player=str(player),index=index,width=width,height=height)))
+        raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
+    atomic_write(payload,json.dumps(dict(kind=kind,settings=options,player=str(player),index=index,width=width,height=height)))
     binary = shutil.which('batocera-wine')
     if not binary:
         raise RuntimeError(tr('batocera-wine introuvable.'))
     binary = Path(binary).resolve()
     hook = [sys.executable,str(base/'partydeck_borderlands2.py'),str(payload)]
-    replacement = player/'batocera-wine-borderlands2'
+    replacement = player/f'batocera-wine-{kind}'
     atomic_write(replacement,instrument_native(binary.read_text(),hook, prefix_argument=True),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
 
 
 if __name__ == '__main__':
+    title = TITLES[BL2]
     try:
         payload = json.loads(Path(sys.argv[1]).read_text())
+        title = TITLES[payload.get('kind', BL2)]
         if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != payload['player']:
-            raise ValueError(tr('Le profil Borderlands 2 doit être appliqué dans la session Wine privée du joueur.'))
+            raise ValueError(tr('Le profil {p0} doit être appliqué dans la session Wine privée du joueur.', p0=title))
         # Arguments: payload, current game directory, native Wine prefix.
         apply_config(Path(sys.argv[3]),payload,directory=Path(sys.argv[2]))
     except (OSError,ValueError,KeyError,TypeError) as error:
-        print(f'Windows Party / Borderlands 2 : {error}',file=sys.stderr)
+        print(f'Windows Party / {title} : {error}',file=sys.stderr)
         raise SystemExit(1)

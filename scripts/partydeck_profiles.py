@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 from urllib.error import URLError
 
 from partydeck_bo2 import ADAPTER as BO2, BO1, defaults as bo2_defaults, matches_bo1, matches as matches_bo2, validate as validate_bo2
+from partydeck_borderlands2 import BL2, GOTY, defaults as willow_defaults, matches as matches_bl2, matches_goty, validate as validate_willow
 from partydeck_d2rloader import ADAPTER as D2R, defaults as d2r_defaults, matches as matches_d2r, validate as validate_d2r
 from partydeck_dst import ADAPTER as DST, defaults as dst_defaults, matches as matches_dst, validate as validate_dst
 from partydeck_story_coop import (ADAPTER as STORY_COOP, defaults as story_defaults,
@@ -50,9 +51,10 @@ def profile_path(base, rom):
 def defaults(rom):
     data = dict(version=1, rom=str(rom), players="auto", split="horizontal",
                 input="auto", configure_before_launch=False, keyboard_player=True,gpu='auto')
-    from partydeck_borderlands2 import matches, defaults as bl2_defaults
-    if matches(rom):
-        data.update(adapter='borderlands2',borderlands2=bl2_defaults())
+    if matches_bl2(rom):
+        data.update(adapter=BL2, **{BL2: willow_defaults()})
+    elif matches_goty(rom):
+        data.update(adapter=GOTY, **{GOTY: willow_defaults(GOTY)})
     from partydeck_sm64coopdx import matches as matches_sm64, defaults as sm64_defaults
     if matches_sm64(rom):
         data.update(adapter='sm64coopdx',sm64coopdx=sm64_defaults())
@@ -99,11 +101,11 @@ def validate(data, rom):
         raise ValueError(tr('Choix du GPU invalide.'))
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
-    if data.get("adapter", "standard") not in ("standard", "borderlands2", "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
+    adapter = data.get("adapter", "standard")
+    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
-    if data.get('adapter') == 'borderlands2':
-        from partydeck_borderlands2 import validate as validate_bl2
-        data['borderlands2'] = validate_bl2(data.get('borderlands2'))
+    if adapter in (BL2, GOTY):
+        data[adapter] = validate_willow(data.get(adapter), adapter)
     if data.get('adapter') == 'sm64coopdx':
         from partydeck_sm64coopdx import validate as validate_sm64
         data['sm64coopdx'] = validate_sm64(data.get('sm64coopdx'))

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from partydeck_bo2 import ADAPTER as BO2, BO1, matches_bo1, matches as matches_bo2
-from partydeck_borderlands2 import matches as matches_bl2
+from partydeck_borderlands2 import BL2, GOTY, matches as matches_bl2, matches_goty
 from partydeck_celestenet import matches as matches_celeste
 from partydeck_d2rloader import ADAPTER as D2R, LABEL as D2R_LABEL, matches as matches_d2r
 from partydeck_dst import matches as matches_dst
@@ -30,7 +30,7 @@ class CommonGame:
         return tr(self.name)
 
 
-COMMON = (CommonGame('borderlands2', 'Borderlands 2 · profil commun', 'borderlands2'),
+COMMON = (CommonGame(BL2, 'Borderlands 2 · profil commun', BL2),
           CommonGame('sm64coopdx', 'SM64CoopDX · profil commun', 'sm64coopdx'),
           CommonGame('l4d2', 'Left 4 Dead 2 · profil commun', 'l4d2-goldberg'),
           CommonGame('nfsmw','NFS Most Wanted 2005 · LAN + Together','nfsmw-lan'),
@@ -41,7 +41,8 @@ COMMON = (CommonGame('borderlands2', 'Borderlands 2 · profil commun', 'borderla
           CommonGame('bo2', 'Black Ops II · LAN', BO2),
           CommonGame('ocarina-story-coop', STORY_LABEL, STORY_COOP),
           CommonGame(D2R, D2R_LABEL, D2R),
-          CommonGame(nfsu2.PROFILE, nfsu2.LABEL, nfsu2.ADAPTER))
+          CommonGame(nfsu2.PROFILE, nfsu2.LABEL, nfsu2.ADAPTER),
+          CommonGame(GOTY, 'Borderlands GOTY Enhanced · profil commun', GOTY))
 
 
 def is_rom(path):
@@ -55,7 +56,7 @@ MATCHERS = {
     'ocarina-story-coop': matches_story_coop, 'bo1': matches_bo1, 'bo2': matches_bo2,
     D2R: matches_d2r, nfsu2.PROFILE: nfsu2.matches, 'dst': matches_dst,
     'hkmultiplayer': matches_multi, 'celestenet': matches_celeste,
-    'borderlands2': matches_bl2, 'sm64coopdx': matches_sm64,
+    BL2: matches_bl2, GOTY: matches_goty, 'sm64coopdx': matches_sm64,
     'l4d2': matches_l4d2, 'nfsmw': matches_mw,
 }
 

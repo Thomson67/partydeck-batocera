@@ -1,4 +1,4 @@
-"""Companion loaded by Willow2 SDK in the private game overlay, never solo."""
+"""Companion loaded by Willow SDK in the private game overlay, never solo."""
 from pathlib import Path
 from ipaddress import IPv4Address
 import json
@@ -7,6 +7,8 @@ import re
 import time
 
 TRAVEL_ABSOLUTE = 0
+NET_STANDALONE, NET_LISTEN_SERVER, NET_CLIENT = 0, 2, 3
+GOTY = 'borderlands-goty'
 SERVER_BROWSER = 'WillowGame.LANServerBrowserGFxMovie:'
 FRONTEND = 'WillowGame.FrontendGFxMovie:'
 RESULT_FIELDS = ('Name','Game','GameSettings','SearchResult','GameSearchResult','OwningPlayerName',
@@ -211,7 +213,7 @@ class Session:
         if c['index']+1==c['host_player']:return
         # Notice a connection even during the retry delay. A short visit to
         # NM_Client is enough to stop automatic retries after a disconnect.
-        client_mode=int(world.NetMode)==3
+        client_mode=int(world.NetMode)==NET_CLIENT
         if client_mode!=self.client_mode:
             self.log('Entered client mode.' if client_mode else 'Left client mode.')
             self.client_mode=client_mode
@@ -228,7 +230,13 @@ class Session:
                 or not ready.get('ready') or ready.get('port')!=c['port']):return
         try:host_address=IPv4Address(ready.get('address'))
         except (ValueError,TypeError):return
-        if host_address.is_loopback or host_address.is_unspecified or host_address.is_multicast:return
+        if host_address.is_unspecified or host_address.is_multicast:return
+        if c.get('kind') == GOTY:
+            at_menu = pc.Pawn is None or getattr(world, 'bIsMenuLevel', False)
+            if str(host_address) != '127.0.0.1' or int(world.NetMode) != NET_STANDALONE or not at_menu:
+                return
+        elif host_address.is_loopback:
+            return
         if self.deadline is None:
             self.deadline=now+120
             self.log(f'Host UDP endpoint verified: {host_address}:{c["port"]}.')
@@ -245,6 +253,44 @@ class Session:
         pc.ClientTravel(address,TRAVEL_ABSOLUTE,False)
 
 
+class GotyHost:
+    """Keep the native save selection and make its loaded map a listen server."""
+    def __init__(self, marker, log, now=time.monotonic):
+        self.marker = marker
+        self.log = log
+        self.now = now
+        self.next_tick = 0
+        self.requested = False
+        self.listening = False
+
+    def tick(self, pc, world):
+        now = self.now()
+        if now < self.next_tick:
+            return
+        self.next_tick = now + 1
+        playing = (pc.Pawn is not None and world.Game is not None
+                   and not getattr(world, 'bIsMenuLevel', False))
+        mode = int(world.NetMode)
+        listening = playing and mode == NET_LISTEN_SERVER
+        if listening != self.listening:
+            if listening:
+                self.marker.touch()
+                self.log('Campaign is listening.')
+            else:
+                self.marker.unlink(missing_ok=True)
+            self.listening = listening
+        if not playing or mode != NET_STANDALONE or self.requested:
+            return
+        map_name = str(world.GetMapName(False))
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', map_name):
+            return
+        self.requested = True
+        url = f'{map_name}?listen?bIsLanMatch=1'
+        self.log(f'Opening the selected campaign in LAN: {url}.')
+        # Relative travel retains the native campaign URL options.
+        world.ServerTravel(url, False)
+
+
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -252,8 +298,9 @@ def load():
     try:config=json.loads(config_path.read_text())
     except (OSError,ValueError):config={}
     trace=None
+    goty=config.get('kind') == GOTY
     if os.name=='nt' and config.get('automatic'):
-        trace=Path('Z:'+config['player'].replace('/','\\'))/'bl2-lan.log'
+        trace=Path('Z:'+config['player'].replace('/','\\'))/('borderlands-goty-lan.log' if goty else 'bl2-lan.log')
 
     def log(message, *, reset=False):
         if trace is None:return
@@ -284,7 +331,7 @@ def load():
             lan.browser_opened=True
 
         argument_hooks.extend((frontend,browser_loaded))
-    if trace is not None and trace.with_name('bl2-native-trace.mode').is_file():
+    if not goty and trace is not None and trace.with_name('bl2-native-trace.mode').is_file():
         from unrealsdk.hooks import Type, log_all_calls
         trigger=trace.with_name('bl2-native-trace.start')
         trigger.unlink(missing_ok=True)
@@ -322,6 +369,9 @@ def load():
 
         native_trace=NativeTrace(trigger,record,log)
     session=Session(config,log=log)
+    goty_host = None
+    if goty and trace is not None and config['index']+1==config['host_player']:
+        goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
@@ -340,8 +390,11 @@ def load():
                 # the trace/host-name flags the join remains manual.
                 return
             pc=get_pc()
-            if pc is not None and pc==obj:
-                session.tick(pc,pc.WorldInfo)
+            if pc is not None and pc==obj and pc.WorldInfo is not None:
+                if goty_host is not None:
+                    goty_host.tick(pc,pc.WorldInfo)
+                else:
+                    session.tick(pc,pc.WorldInfo)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
             pass

@@ -18,6 +18,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_autoconnect as auto
 import partydeck_bl2_session as bl2_session
 from partydeck_bl2_session import Session
+from partydeck_borderlands2 import GOTY
 from partydeck_profiles import defaults,save_profile
 from partydeck_i18n import EN
 
@@ -196,10 +197,10 @@ with tempfile.TemporaryDirectory() as folder:
         assert (player/'autoconnect-sdk-ready').exists()
         assert (game/'Binaries/Win32/ddraw.dll').read_bytes()==b'LOADER'
         assert json.loads((game/'sdk_mods/partydeck_session.json').read_text())['automatic']
-        auto.configure_bl2(game,player,dict(blplan,automatic=False),(prefix,player))
+        auto.configure_sdk(game,player,dict(blplan,automatic=False),(prefix,player))
         assert not json.loads((game/'sdk_mods/partydeck_session.json').read_text())['automatic']
         (game/'Binaries/Win32/ddraw.dll').write_bytes(b'OTHER LOADER')
-        auto.configure_bl2(game,player,blplan,(prefix,player))
+        auto.configure_sdk(game,player,blplan,(prefix,player))
         assert (game/'Binaries/Win32/ddraw.dll').read_bytes()==b'OTHER LOADER'
     # A socket held only by P2 cannot publish P1's readiness.
     proc=root/'proc';(proc/'net').mkdir(parents=True)
@@ -211,7 +212,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert not auto.bl2_owns_port(player,'192.168.1.141',7777,proc)
     environ.write_bytes(b'PARTYDECK_PRIVATE_PLAYER='+os.fsencode(player)+b'\0')
     assert auto.bl2_owns_port(player,'192.168.1.141',7777,proc)
-    host=auto.BL2Host(player,7777,blplan['token'],'192.168.1.141')
+    host=auto.WillowHost(player,7777,blplan['token'],'192.168.1.141')
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()
     path=host.path;clock=[0]
@@ -345,6 +346,92 @@ with tempfile.TemporaryDirectory() as folder:
     menu.ShowLanBrowser.assert_called_once_with()
     trace.tick();assert toggles==[True,False]
 
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    player = root/'runtime/j3'
+    prefix = player/'prefix'
+    game = prefix/'drive_c/goty'
+    binary = game/'binaries'/'WIN64'
+    binary.mkdir(parents=True)
+    (binary/'BorderlandsGOTY.exe').touch()
+    archive, _, _ = auto.sdk_source(root, GOTY)
+    archive.parent.mkdir()
+    with zipfile.ZipFile(archive,'w') as sdk:
+        sdk.writestr('Binaries/Win64/dinput8.dll',b'LOADER')
+        sdk.writestr('Binaries/Win64/Plugins/unrealsdk.dll',b'SDK')
+        sdk.writestr('sdk_mods/__main__.py',b'# bootstrap')
+    (root/'partydeck_bl2_session.py').write_bytes(b'# companion')
+    plan = dict(kind=GOTY, base=str(root), player=str(player), token='a'*32,
+                count=4, index=2, host_player=3, port=7781, automatic=True)
+    command = r'"binaries\WIN64\BorderlandsGOTY.exe" -nosplash'
+    expected = command+' -port=7781 -multihome=127.0.0.1'
+    assert auto.command_arguments(command,plan)==(expected,True)
+    assert auto.command_arguments(command,dict(plan,index=1))==(command,True)
+    assert auto.command_arguments('Borderlands.exe',plan)==('Borderlands.exe',False)
+    batch = game/'start.bat'
+    original = ('@echo off\r\nstart "" '+command+'\r\n').encode()
+    batch.write_bytes(original)
+    with patch.object(auto,'GOTY_SDK_SHA256',hashlib.sha256(archive.read_bytes()).hexdigest()):
+        assert auto.launch_command('cmd /c start.bat',plan)=='cmd /c start.bat'
+        auto.prepare_game(game,prefix,plan)
+        assert batch.read_bytes()==('@echo off\r\nstart "" '+expected+'\r\n').encode()
+        assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
+        assert not (game/'Binaries/Win32').exists()
+        cfg = game/'sdk_mods/partydeck_session.json'
+        assert json.loads(cfg.read_text())['automatic']
+        auto.prepare_game(game,prefix,dict(plan,automatic=False))
+        assert not json.loads(cfg.read_text())['automatic']
+        assert batch.read_bytes()==original
+        assert not (player/'autoconnect-sdk-ready').exists()
+        (binary/'dinput8.dll').write_bytes(b'OTHER LOADER')
+        assert not auto.configure_sdk(binary,player,plan,(prefix,player))
+        assert (binary/'dinput8.dll').read_bytes()==b'OTHER LOADER'
+
+    clock = [0]
+    events = []
+    host = auto.WillowHost(player,7781,plan['token'],'127.0.0.1',GOTY)
+    gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
+    world = Mock(NetMode=0, bIsMenuLevel=False, GetMapName=Mock(return_value='Arid_SkagGully_P'))
+    pc = Mock(Pawn=None)
+    gameplay.tick(pc,world)
+    world.ServerTravel.assert_not_called()
+    pc.Pawn = object()
+    clock[0] += 1
+    gameplay.tick(pc,world)
+    world.ServerTravel.assert_called_once_with('Arid_SkagGully_P?listen?bIsLanMatch=1',False)
+    with patch.object(auto,'bl2_owns_port',return_value=True):
+        host.poll()
+    assert not host.path.exists()
+    clock[0] += 1
+    world.NetMode = 2
+    gameplay.tick(pc,world)
+    host.next_check = 0
+    with patch.object(auto,'bl2_owns_port',return_value=False):
+        host.poll()
+    assert not host.path.exists()
+    host.next_check = 0
+    with patch.object(auto,'bl2_owns_port',return_value=True):
+        host.poll()
+    for index in (0,1,3):
+        client = Session(dict(plan,index=index,host_marker=str(host.path)),now=lambda:clock[0])
+        guest = Mock(Pawn=object())
+        client.tick(guest,SimpleNamespace(NetMode=0))
+        guest.ClientTravel.assert_not_called()
+        guest.Pawn = None
+        clock[0] += 1
+        client.tick(guest,SimpleNamespace(NetMode=0))
+        guest.ClientTravel.assert_called_once_with('127.0.0.1:7781',0,False)
+        client.tick(guest,SimpleNamespace(NetMode=3))
+        clock[0] += 21
+        client.tick(guest,SimpleNamespace(NetMode=0))
+        assert guest.ClientTravel.call_count==1
+    pc.Pawn = None
+    gameplay.tick(pc,world)
+    host.next_check = 0
+    with patch.object(auto,'bl2_owns_port',return_value=True):
+        host.poll()
+    assert not host.path.exists() and not host.gameplay.exists()
+
 # Real UDP challenge and response, not a mocked readiness boolean.
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as server:
     server.bind(('127.0.0.2',0));server.settimeout(3)
@@ -358,4 +445,4 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as server:
     assert auto.source_ready(server.getsockname()[1],timeout=2,address='127.0.0.2')
     thread.join(timeout=3);assert not thread.is_alive()
 
-print('Autoconnect: launch args, private batches/rollback, session tokens, Source query, SDK conflicts and BL2 readiness verified.')
+print('Autoconnect: launch arguments, private batches, Source readiness, and both Borderlands SDK sessions verified.')

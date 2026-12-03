@@ -10,6 +10,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Sélectionnez Réseau local sur les deux jeux, puis faites Continuer uniquement sur l’hôte. PartyDeck détecte son port UDP avant de connecter les clients à l’adresse LAN du PC. |
+| Borderlands GOTY Enhanced | Joueurs → Hébergement et jonction LAN automatiques | L’hôte choisit Hors ligne, puis lance sa sauvegarde. Les invités restent au menu. PartyDeck ouvre la carte en LAN et connecte les invités sur le même PC. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
@@ -50,9 +51,24 @@ le signal de disponibilité de l'hôte. Une sortie volontaire après connexion
 ne force pas le joueur à revenir dans la partie. Un nouvel identifiant de
 session empêche de reprendre un ancien signal de disponibilité.
 
+## Borderlands GOTY Enhanced
+
+Le profil reconnaît l’édition Enhanced et son exécutable
+`Binaries/Win64/BorderlandsGOTY.exe`. Le premier lancement multijoueur
+télécharge le [SDK Willow1 Enhanced v2.3](https://github.com/bl-sdk/willow1-mod-manager/releases/tag/v2.3)
+et vérifie son SHA-256. Le SDK est chargé dans la vue privée de chaque joueur
+avec `dinput8.dll`. Il utilise le runtime Visual C++ x64 indiqué dans la
+[documentation Willow1](https://bl-sdk.github.io/willow1-mod-db/).
+
+L’hôte lance sa campagne hors ligne. Le SDK recharge la carte choisie avec
+`?listen?bIsLanMatch=1`. Une fois le serveur à l’écoute sur le port configuré
+(7777 par défaut), les invités encore au menu tentent de rejoindre
+`127.0.0.1`. Le comportement en jeu reste à valider sur Batocera.
+
 ## Lanceurs et attentes
 
-Les EXE reconnus sont `Borderlands2.exe`, `sm64coopdx.exe` et `left4dead2.exe`.
+Les EXE reconnus sont `Borderlands2.exe`, `BorderlandsGOTY.exe`, `sm64coopdx.exe`
+et `left4dead2.exe`.
 Le module traite la commande native ou un batch d'entrée référencé par cette
 commande ; il adapte uniquement les lignes qui lancent effectivement l'EXE.
 Les scripts imbriqués et les commandes shell complexes non reconnues restent
@@ -110,6 +126,12 @@ a character and continues the game without the PartyDeck SDK module.
 Clients wait for the host to own the configured UDP port and attempt direct
 travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
+
+Borderlands GOTY Enhanced uses the checksum-verified Willow1 Enhanced SDK
+v2.3 in each player's private overlay. The host loads their campaign offline.
+The SDK reloads the selected map as a listen server. Guests wait at the menu
+and try to join over loopback after the host opens the configured UDP port.
+In-game testing on Batocera is pending.
 
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
 save slot (1–4). Clients wait for the host port to open. L4D2 uses native Source

@@ -13,13 +13,16 @@ import sys
 import time
 
 from partydeck_i18n import tr
-from partydeck_borderlands2 import child, decode, safe_path, write_bytes, PRIVATE_BINDS
+from partydeck_borderlands2 import BL2, GOTY, TITLES, child, decode, safe_path, write_bytes, PRIVATE_BINDS
 
-ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', 'borderlands2': 'borderlands2'}
+ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', BL2: BL2, GOTY: GOTY}
 EXECUTABLES = {'sm64coopdx': ('sm64coopdx.exe',), 'l4d2': ('left4dead2.exe',),
-               'borderlands2': ('borderlands2.exe',)}
+               BL2: ('borderlands2.exe',), GOTY: ('borderlandsgoty.exe',)}
 SDK_SHA256 = 'e1862ddb282cf845369c9ca1ca70ac180d6104cce25d8a133557fc74e157b4c7'
 SDK_URL = 'https://github.com/bl-sdk/willow2-mod-manager/releases/download/v3.8/willow2-sdk.zip'
+GOTY_SDK_SHA256 = '26f67146a47e5d0f88dd9ac1d346af353a55fe94970f85482d23ff47ddcab619'
+GOTY_SDK_URL = 'https://github.com/bl-sdk/willow1-mod-manager/releases/download/v2.3/bl1-enhanced-sdk.zip'
+SDK_BINARIES = {BL2: ('Win32', 'ddraw'), GOTY: ('Win64', 'dinput8')}
 SOURCE_HOST = 'partydeck_l4d2_host.cfg'
 SOURCE_LOG = 'partydeck_l4d2_console.log'
 
@@ -42,27 +45,35 @@ def options(data, kind):
     return out
 
 
+def sdk_source(base, kind):
+    root = base/'dependencies'
+    if kind == GOTY:
+        return root/'bl1-enhanced-sdk-v2.3.zip', GOTY_SDK_SHA256, GOTY_SDK_URL
+    return root/'willow2-sdk-v3.8.zip', SDK_SHA256, SDK_URL
+
+
 def prepare_sdk(base, profile):
     """Download a pinned, checksum-verified SDK once, outside the Wine sandbox."""
-    if not profile or profile.get('adapter')!='borderlands2' or not options(profile['borderlands2'],'borderlands2')['automatic']:
+    kind = (profile or {}).get('adapter')
+    if kind not in SDK_BINARIES or not options(profile[kind], kind)['automatic']:
         return
     import tempfile
     import urllib.request
-    root = base/'dependencies'; root.mkdir(exist_ok=True)
-    archive = root/'willow2-sdk-v3.8.zip'
-    if archive.is_file() and hashlib.sha256(archive.read_bytes()).hexdigest()==SDK_SHA256:
+    archive, digest, url = sdk_source(base, kind)
+    archive.parent.mkdir(exist_ok=True)
+    if archive.is_file() and hashlib.sha256(archive.read_bytes()).hexdigest()==digest:
         return
-    print(tr('Borderlands 2 : préparation du SDK privé pour le LAN automatique.'),flush=True)
-    fd,name = tempfile.mkstemp(dir=root,prefix='.willow2-')
+    print(tr('{p0} : préparation du SDK privé pour le LAN automatique.', p0=TITLES[kind]),flush=True)
+    fd,name = tempfile.mkstemp(dir=archive.parent,prefix='.willow-')
     try:
-        with os.fdopen(fd,'wb') as stream, urllib.request.urlopen(SDK_URL,timeout=45) as response:
+        with os.fdopen(fd,'wb') as stream, urllib.request.urlopen(url,timeout=45) as response:
             total=0
             while chunk:=response.read(1024*1024):
                 total+=len(chunk)
-                if total>32*1024*1024:raise ValueError(tr('Archive SDK Borderlands 2 invalide.'))
+                if total>32*1024*1024:raise ValueError(tr('Archive SDK {p0} invalide.', p0=TITLES[kind]))
                 stream.write(chunk)
-        if hashlib.sha256(Path(name).read_bytes()).hexdigest()!=SDK_SHA256:
-            raise ValueError(tr('Archive SDK Borderlands 2 invalide.'))
+        if hashlib.sha256(Path(name).read_bytes()).hexdigest()!=digest:
+            raise ValueError(tr('Archive SDK {p0} invalide.', p0=TITLES[kind]))
         os.replace(name,archive)
     finally:Path(name).unlink(missing_ok=True)
 
@@ -86,6 +97,8 @@ def game_arguments(plan):
         elif plan.get('connect_address'):
             result+=['+connect',f'{plan["connect_address"]}:{port}']
         return result
+    if plan['kind'] == GOTY and host:
+        return [f'-port={port}', '-multihome=127.0.0.1']
     return [f'-port={port}'] if host and port!='7777' else []
 
 
@@ -100,7 +113,10 @@ def command_arguments(command, plan):
     if not flags:
         return command,True
     # Do not let two conflicting session controllers silently compete.
-    if re.search(r'(?i)(?:^|\s)(?:--server|--client|--coopnet|\+connect|\+map|-port)(?:[=\s]|$)',command):
+    network_flags = r'--server|--client|--coopnet|\+connect|\+map|-port'
+    if plan['kind'] == GOTY:
+        network_flags += r'|-multihome'
+    if re.search(rf'(?i)(?:^|\s)(?:{network_flags})(?:[=\s]|$)',command):
         raise ValueError(tr('Le lanceur du jeu contient déjà des options réseau ; choisissez le mode manuel ou retirez ces options.'))
     if '+lservercfgfile' in flags and re.search(r'(?i)(?:^|\s)"?\+lservercfgfile(?:["\s=]|$)',command):
         host_cfg=flags.index('+lservercfgfile')
@@ -163,13 +179,15 @@ def bl2_owns_port(player, address, port, proc=Path('/proc')):
     return False
 
 
-class BL2Host:
-    def __init__(self, player, port, token, address):
+class WillowHost:
+    def __init__(self, player, port, token, address, kind=BL2):
         self.player=player
         self.address=address
         self.port=port
         self.token=token
+        self.kind=kind
         self.path=player/'autoconnect-host.json'
+        self.gameplay=player/f'autoconnect-listen-{token}'
         self.next_check=0
         self.ready=False
         self.path.unlink(missing_ok=True)
@@ -178,19 +196,21 @@ class BL2Host:
         now=time.monotonic()
         if now<self.next_check:return
         self.next_check=now+1
-        ready=bl2_owns_port(self.player,self.address,self.port)
+        ready=(self.kind != GOTY or self.gameplay.is_file()) and bl2_owns_port(self.player,self.address,self.port)
         if ready==self.ready:return
         if ready:
             data=dict(token=self.token,ready=True,address=self.address,port=self.port)
             write_bytes(self.path,json.dumps(data).encode())
-            print(tr('Borderlands 2 : {p0} écoute sur {p1}:{p2}.',
-                     p0=self.player.name.upper(),p1=self.address,p2=self.port),flush=True)
+            print(tr('{p0} : {p1} écoute sur {p2}:{p3}.',
+                     p0=TITLES[self.kind],p1=self.player.name.upper(),p2=self.address,p3=self.port),flush=True)
         else:
             self.path.unlink(missing_ok=True)
         self.ready=ready
 
     def close(self):
         self.path.unlink(missing_ok=True)
+        if self.kind == GOTY:
+            self.gameplay.unlink(missing_ok=True)
 
 
 def udp_bound(port):
@@ -290,14 +310,15 @@ def prepare_game(directory, prefix, plan):
     safe_path(directory,allowed)
     (player/'autoconnect-sdk-ready').unlink(missing_ok=True)
     restore_batches(directory,player,allowed)
-    bl2=plan['kind']=='borderlands2'
+    kind=plan['kind']
+    willow=kind in SDK_BINARIES
     host=plan['index']+1==plan['host_player']
-    if bl2:
-        auto_lan=plan['automatic'] and (player.parent/'bl2-auto-lan.mode').is_file()
-        use_sdk=plan['automatic'] and (not host or auto_lan)
-        if configure_bl2(directory,player,dict(plan,automatic=use_sdk,auto_lan=auto_lan),allowed):
+    if willow:
+        auto_lan=kind == BL2 and plan['automatic'] and (player.parent/'bl2-auto-lan.mode').is_file()
+        use_sdk=plan['automatic'] and (kind == GOTY or not host or auto_lan)
+        if configure_sdk(directory,player,dict(plan,automatic=use_sdk,auto_lan=auto_lan),allowed):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
-        if not host or plan['port']==7777:
+        if not host or kind == BL2 and plan['port']==7777:
             return
     if not plan['automatic']:
         return
@@ -328,14 +349,14 @@ def prepare_game(directory, prefix, plan):
     if not direct and not edits:
         print(tr('Lanceur non reconnu : connexion automatique non appliquée ; utilisez les menus du jeu.'),flush=True)
         return
-    if not bl2 and host:
+    if not willow and host:
         if udp_bound(plan['port']):raise ValueError(tr('Le port de la partie est déjà occupé. Changez le port dans le profil.'))
         host_data=dict(token=plan['token'])
         if plan['kind']=='l4d2':
             configure_source_host(source_cfg(directory,allowed),allowed)
             host_data['address']=lan_ipv4_address() or '127.0.0.1'
         write_bytes(marker(plan),json.dumps(host_data).encode())
-    elif not bl2 and plan['kind']!='l4d2' and not wait_host(plan):
+    elif not willow and plan['kind']!='l4d2' and not wait_host(plan):
         # A batch can fall back cleanly; direct EXE arguments already include
         # connect, which the game can cancel back to its main menu.
         if not direct:return
@@ -346,36 +367,46 @@ def prepare_game(directory, prefix, plan):
     write_bytes(player/'autoconnect-batches.json',json.dumps(saved).encode())
 
 
-def configure_bl2(directory,player,plan,allowed):
+def configure_sdk(directory,player,plan,allowed):
     """Install the pinned SDK in the private overlay, preserving other loaders."""
     import zipfile
+    kind = plan['kind']
+    bin_name, loader_name = SDK_BINARIES[kind]
+    loader_name += '.dll'
+    title = TITLES[kind]
     root=directory
-    if directory.name.casefold()=='win32':root=directory.parent.parent
-    binary=safe_path(child(child(root,'Binaries'),'Win32'),allowed)
+    if directory.name.casefold()==bin_name.casefold() and directory.parent.name.casefold()=='binaries':
+        root=directory.parent.parent
+    binary=safe_path(child(child(root,'Binaries'),bin_name),allowed)
+    if kind == GOTY and not child(binary, EXECUTABLES[kind][0]).is_file():
+        if plan['automatic']:
+            print(tr('BorderlandsGOTY.exe introuvable dans Binaries/Win64. Le LAN automatique exige l’édition Enhanced.'),flush=True)
+        return False
     cfg=safe_path(child(root,'sdk_mods')/'partydeck_session.json',allowed)
     if cfg.exists():write_bytes(cfg,b'{"automatic":false}')
     if not plan['automatic']:
         return False
-    archive=Path(plan['base'])/'dependencies/willow2-sdk-v3.8.zip'
-    if not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest()!=SDK_SHA256:
-        raise ValueError(tr('Archive SDK Borderlands 2 invalide.'))
+    archive, digest, _ = sdk_source(Path(plan['base']), kind)
+    if not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+        raise ValueError(tr('Archive SDK {p0} invalide.', p0=title))
     with zipfile.ZipFile(archive) as sdk:
-        loader=safe_path(child(binary,'ddraw.dll'),allowed)
-        expected=sdk.read('Binaries/Win32/ddraw.dll')
+        loader=safe_path(child(binary,loader_name),allowed)
+        expected=sdk.read(f'Binaries/{bin_name}/{loader_name}')
         if loader.exists() and loader.read_bytes()!=expected:
-            print(tr('Borderlands 2 : ddraw.dll existant conservé ; SDK automatique non installé. Mode LAN manuel.'),flush=True)
+            print(tr('{p0} : {p1} existant conservé. Connexion automatique indisponible.', p0=title,p1=loader_name),flush=True)
             return False
         entries=[]
         for name in sdk.namelist():
             if name.endswith('/') or '/.stubs/' in name:continue
             relative=Path(name)
-            if relative.is_absolute() or '..' in relative.parts:raise ValueError(tr('Archive SDK Borderlands 2 invalide.'))
-            if not (name.startswith('Binaries/Win32/') or name.startswith('sdk_mods/')):continue
+            if relative.is_absolute() or '..' in relative.parts:
+                raise ValueError(tr('Archive SDK {p0} invalide.', p0=title))
+            if not (name.startswith(f'Binaries/{bin_name}/') or name.startswith('sdk_mods/')):continue
             target=root
             for part in relative.parts:target=child(target,part)
             target=safe_path(target,allowed);data=sdk.read(name)
             if target.exists() and target.read_bytes()!=data:
-                print(tr('Borderlands 2 : SDK existant différent, fichiers conservés. Mode LAN manuel.'),flush=True)
+                print(tr('{p0} : SDK existant conservé. Connexion automatique indisponible.', p0=title),flush=True)
                 return False
             entries.append((target,data))
         for target,data in entries:
@@ -385,7 +416,10 @@ def configure_bl2(directory,player,plan,allowed):
     data=dict(plan)
     data['host_marker']='Z:'+str(marker(plan)).replace('/','\\')
     write_bytes(cfg,json.dumps(data).encode())
-    print(tr('Borderlands 2 : connexion automatique prête. Sélectionnez Réseau local dans le jeu.'),flush=True)
+    if kind == GOTY:
+        print(tr('Borderlands GOTY Enhanced : l’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.'),flush=True)
+    else:
+        print(tr('Borderlands 2 : connexion automatique prête. Sélectionnez Réseau local dans le jeu.'),flush=True)
     return True
 
 
@@ -429,14 +463,15 @@ def install_hook(base, rom, player):
         i=positions[0];parts[i]=pattern.sub(lambda m:m[0]+'\n'+m[1]+'WINE_CMD=$('+helper+' "${WINE_CMD}") || return 1',parts[i])
     hook=[sys.executable,str(base/'partydeck_autoconnect.py'),'_prepare',str(payload)]
     source=''.join(parts)
-    if kind=='borderlands2':
+    if kind in SDK_BINARIES:
         # The loader override is enabled only after the private install succeeds,
         # in the same shell as Wine. A conflicting DLL keeps its prior behavior.
+        loader = SDK_BINARIES[kind][1]
         function=('partydeck_session_prepare() {\n '
             +shlex.join(hook)+' "$@" || return $?\n '
             +'if [[ -f '+shlex.quote(str(player/'autoconnect-sdk-ready'))+' ]]; then\n '
-            +' case ";${WINEDLLOVERRIDES:-};" in *";ddraw="*) ;; *) '
-            +'export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}ddraw=n,b" ;; esac\n '
+            +f' case ";${{WINEDLLOVERRIDES:-}};" in *";{loader}="*) ;; *) '
+            +f'export WINEDLLOVERRIDES="${{WINEDLLOVERRIDES:+${{WINEDLLOVERRIDES}};}}{loader}=n,b" ;; esac\n '
             +'fi\n}\n')
         lines=source.splitlines(keepends=True)
         source=lines[0]+function+''.join(lines[1:])
@@ -445,7 +480,7 @@ def install_hook(base, rom, player):
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
-    if kind=='borderlands2' and plan['automatic']:
+    if kind in SDK_BINARIES and plan['automatic']:
         own=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW','')
         os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW']=own+(':' if own else '')+str(player)
         if plan['index']+1!=plan['host_player']:

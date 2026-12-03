@@ -425,6 +425,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert label_value('borderlands2.names.0','Joueur français')=='Joueur français'
     assert fields(2,'borderlands2')[0][1]=='Player 1 · Name'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Automatically join the host (private SDK)'
+    assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
+        'Automatic LAN hosting and joining','Host player','Game port']
+    assert label_value('borderlands-goty.vsync','keep')=='Keep current'
+    assert next(recipe.stem for recipe in COMMON if recipe.id=='borderlands-goty')=='Borderlands GOTY Enhanced · shared profile'
     assert label_value('ocarina-story-coop.graphics.texture_filter',0)=='N64 three-point'
     assert label_value('ocarina-story-coop.names.0','Enregistrer')=='Enregistrer'
     assert fields(2,'sm64coopdx')[0][1]=='Free camera'
@@ -445,6 +449,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert label_value('sm64coopdx.language','French')=='Français'
     assert fields(2,'borderlands2')[0][1]=='J1 · Nom'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Connexion automatique à l’hôte (SDK privé)'
+    assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
+        'Hébergement et jonction LAN automatiques','Joueur hôte','Port de la partie']
     rom=root/'Enregistrer.wsquashfs';rom.touch()
     data=defaults(rom);data.update(adapter='ocarina-story-coop', **{'ocarina-story-coop': story_defaults()})
     data['ocarina-story-coop'].update(room='Annuler',names=['Enregistrer','Équipe','Moyen','Joueur4'])

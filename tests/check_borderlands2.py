@@ -13,6 +13,7 @@ from unittest.mock import patch, Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_borderlands2 as bl2
 from partydeck_anchor import instrument_native
+from partydeck_catalog import recipe_for
 from partydeck_profiles import defaults, save_profile, read_profile
 
 ORIGINAL = ('; Exemple privé\r\n[SystemSettings]\r\nFullscreen=True\r\nWindowedFullscreen=False\r\n'
@@ -25,6 +26,37 @@ assert bl2.matches(Path('Borderlands 2 [GE-Proton].wsquashfs'))
 assert bl2.matches(Path('Borderlands_II.wine'))
 assert not bl2.matches(Path('Borderlands 3.pc'))
 assert not bl2.matches(Path('Borderlands 2 VR.wsquashfs'))
+for name in ('Borderlands GOTY.wsquashfs','BorderlandsGOTYEnhanced.pc',
+             'Borderlands - Game of the Year Enhanced [GE-Proton].wine'):
+    rom = Path(name)
+    assert defaults(rom)['adapter']==bl2.GOTY
+    assert recipe_for(rom).id==bl2.GOTY
+for name in ('Borderlands GOTY Classic.wine','Borderlands 2 GOTY.wsquashfs','Borderlands 3 GOTY.pc'):
+    assert not bl2.matches_goty(Path(name))
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    rom = root/'Borderlands GOTY Enhanced.wsquashfs'
+    profile = defaults(rom)
+    player = root/'j2'
+    prefix = player/'prefix'
+    willow = prefix/'drive_c/users/steamuser/Documents/My Games'
+    bl2_ini = willow/'Borderlands 2/WillowGame/Config/WillowEngine.ini'
+    goty_ini = willow/'Borderlands Game of the Year/WillowGame/Config/WillowEngine.ini'
+    for path in (bl2_ini,goty_ini):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(ORIGINAL.encode())
+    profile[bl2.GOTY].update(host_player=2,port=7781,vsync='off')
+    save_profile(root,rom,profile)
+    settings = read_profile(root,rom)[bl2.GOTY]
+    bl2.apply_config(prefix,dict(kind=bl2.GOTY, settings=settings, player=str(player),
+                                 index=1, width=1920, height=540),private_binds=())
+    assert 'ResY=540' in goty_ini.read_text()
+    assert 'UseVsync=False' in goty_ini.read_text()
+    assert 'PhysXLevel=0' in goty_ini.read_text()
+    assert bl2_ini.read_bytes()==ORIGINAL.encode()
+    assert next((player/f'{bl2.GOTY}-before').glob('*.ini')).read_bytes()==ORIGINAL.encode()
+
 with tempfile.TemporaryDirectory() as folder:
     root=Path(folder)
     rom=root/'Borderlands 2.wsquashfs'

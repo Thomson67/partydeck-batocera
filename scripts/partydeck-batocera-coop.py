@@ -23,6 +23,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote_to_bytes
 
+from partydeck_borderlands2 import BL2, GOTY
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -1031,7 +1032,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter in ('borderlands2','l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
+            elif adapter in (BL2,GOTY,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
     if dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
@@ -1462,10 +1463,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                      readiness_dir as d2r_readiness_dir, sync_readiness)
     d2r_profile = party and (profile or {}).get('adapter') == D2R
     d2r = d2r_profile and len(players) > 1
-    bl2_lan=None
+    willow_lan=None
     l4d2_launch=None
     if party and len(players)>1:
-        from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, BL2Host
+        from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
         kind=ADAPTERS.get((profile or {}).get('adapter'))
         if kind:
             automatic=session_options(profile[kind],kind)
@@ -1473,8 +1474,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
             if automatic['automatic'] and udp_bound(automatic['port']):
                 raise ValueError(tr('Le port de la partie est déjà occupé. Changez le port dans le profil.'))
-            if kind=='borderlands2' and automatic['automatic']:
-                bl2_lan=(automatic['host_player'],automatic['port'],bl2_lan_address())
+            if kind in (BL2,GOTY) and automatic['automatic']:
+                address = '127.0.0.1' if kind == GOTY else bl2_lan_address()
+                willow_lan=(automatic['host_player'],automatic['port'],address,kind)
             if kind=='l4d2' and automatic['automatic']:
                 from partydeck_couch import choose_l4d2_session
                 l4d2_launch=choose_l4d2_session(profile[kind],len(players))
@@ -1524,7 +1526,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     bo2_automatic = False
     bo2_custom_lobby = False
     mw_lan = None
-    bl2_host=None
+    willow_host=None
     wayland = bool(os.environ.get('WAYLAND_DISPLAY'))
     window_classes = [f"partydeck-coop-{os.getpid()}-j{i}" for i in range(1, len(players) + 1)]
     handlers = {signum:signal.signal(signum,handle_exit) for signum in SIGNALS}
@@ -1546,9 +1548,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     if re.fullmatch('[0-9a-f]{16}', game.name):
                         for index in range(1, 5):
                             clean_shared_steam_runtimes(game / f'j{index}', shared_runtimes)
-        if bl2_lan is not None:
-            host,port,address=bl2_lan
-            bl2_host=BL2Host(base/'runtime'/game_id/f'j{host}',port,session_token,address)
+        if willow_lan is not None:
+            host,port,address,kind=willow_lan
+            willow_host=WillowHost(base/'runtime'/game_id/f'j{host}',port,session_token,address,kind)
         from partydeck_profiles import private_lan_enabled,PRIVATE_LAN_PROFILES
         requested=os.environ.get('PARTYDECK_PRIVATE_LAN',os.environ.get('PARTYDECK_NFSMW_PRIVATE_LAN'))
         use_private=private_lan_enabled(profile,len(players))
@@ -1684,7 +1686,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         focus_pending = True
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
-            if bl2_host is not None:bl2_host.poll()
+            if willow_host is not None:willow_host.poll()
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -1757,7 +1759,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         story_placement = {}
         next_output_check=time.monotonic()+2
         while True:
-            if bl2_host is not None:bl2_host.poll()
+            if willow_host is not None:willow_host.poll()
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -1849,7 +1851,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                             if network is not None:network.close()
         finally:
             hotkey.close()
-            if bl2_host is not None:bl2_host.close()
+            if willow_host is not None:willow_host.close()
             if states:
                 try:
                     from partydeck_storage import clean_umu_work,ensure_idle
