@@ -793,11 +793,11 @@ def goty_wine_trace(player):
         {
             line = tolower($0)
             if (line ~ /:file:/) {
-                if (line ~ /:(ntreadfile|readfile)( |\()/) recent[reads++ % 32] = $0
+                if (line ~ /:(ntreadfile|readfile|setfilepointerex)( |\()/) recent[reads++ % 32] = $0
                 if (line !~ /:(ntcreatefile|createfilew|ntopenfile|get_nt_and_unix_names)( |\()/ ||
                     line !~ /willowgame|savedata|profile\.bin|\.sav([ ")]|$)/) next
             }
-            if (line ~ /:seh:raise_exception .*code=(c0000094|c0000095)/) {
+            if (line ~ /:seh:(dispatch_exception|raise_exception) .*code=(c0000094|c0000095)/) {
                 for (i = (reads > 32 ? reads - 32 : 0); i < reads; ++i) print recent[i % 32]
             }
             print

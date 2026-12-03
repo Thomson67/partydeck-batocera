@@ -587,6 +587,20 @@ with tempfile.TemporaryDirectory() as folder:
     mounts.assert_called_once_with(
         ['mount','--bind',str(player/'goty-steam-emu.ini'),str(original_ini)],check=True)
 
+    pair = dict(plan, count=2, names=['', '', '', ''], language='keep')
+    for index in range(2):
+        own, other = (f'192.168.247.{number}' for number in (11 + index, 12 - index))
+        with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': own, PEERS: other}), \
+             patch('partydeck_private_lan.verify_offline') as offline, \
+             patch('partydeck_goty_lobby.subprocess.run') as mounts:
+            prepare_view(binary, player, dict(pair, index=index))
+        offline.assert_called_once()
+        if index == 0:
+            mounts.assert_not_called()
+        else:
+            assert mounts.call_args_list[-1].args[0] == [
+                'mount', '--bind', str(replacement), str(target_dll)]
+
 # Real UDP challenge and response, not a mocked readiness boolean.
 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as server:
     server.bind(('127.0.0.2',0));server.settimeout(3)

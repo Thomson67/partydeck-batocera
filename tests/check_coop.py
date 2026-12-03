@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as temp:
         trace.write(b'0024:trace:file:CreateFileW L"unrelated.ini"\n')
         for index in range(40):
             trace.write(f'0024:trace:file:NtReadFile {index}\n'.encode())
-        trace.write(b'0024:trace:seh:raise_exception code=c0000094 flags=0\n')
+        trace.write(b'0024:trace:seh:dispatch_exception code=c0000094 (EXCEPTION_INT_DIVIDE_BY_ZERO) flags=0\n')
         trace.write(b'native launcher stderr\n')
     events = (player / 'logs' / 'borderlands-goty-exceptions.log').read_text().splitlines()
     assert 'Save0001.sav' in events[0]

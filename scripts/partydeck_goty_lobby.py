@@ -131,6 +131,15 @@ def prepare_view(binary, player, plan):
     settings = child(binary, 'steam_settings')
     if not target.is_file() or target.is_symlink() or settings.is_symlink():
         raise ValueError(tr('Borderlands GOTY Enhanced : vue Steam privée introuvable ou redirigée.'))
+    # On the test branch, compare startup for a two-player installation that
+    # already supplies its own Steam library. Both players stay on the private LAN.
+    legacy = child(binary, 'steam_emu.ini')
+    if plan['count'] == 2 and plan['index'] == 0 and legacy.is_file() and not legacy.is_symlink():
+        if plan['language'] != 'keep':
+            bind_original_language(binary, player, plan['language'])
+        print(tr('Borderlands GOTY Enhanced J1 : test de démarrage avec la bibliothèque Steam de l’installation.'),
+              flush=True)
+        return
     settings.mkdir(exist_ok=True)
     private = regular_directory(player / 'goty-steam-settings')
     digest = hashlib.sha256(os.fsencode(player.parent)).digest()
