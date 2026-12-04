@@ -558,10 +558,15 @@ with tempfile.TemporaryDirectory() as folder:
             tick_hip(pc, None, None, None)
             block, shot = fire(pc, args, Ellipsis, original)
         assert block == 'blocked' and (shot.Yaw, shot.Roll) == (512, 7)
-        assert abs(480 * math.tan((shot.Pitch + 36) * math.tau / 65536) - 113.5) < .05
         pitch100 = bl2_session.portrait_hip_pitch((960, 1080), (960, 853), 100)
-        focal100 = 480 / math.tan(math.radians(50))
-        assert abs(focal100 * math.tan(pitch100 * math.tau / 65536) - 113.5) < .05
+        # Replay the measured normal-fire impacts before and after the original
+        # correction. Interpolate on the projected plane, where pixels are linear.
+        original_y, overshoot_y, reticle_y = 654, 484, 540
+        for fov, pitch in ((90, shot.Pitch + 36), (100, pitch100)):
+            previous_slope = 227 / 960 * math.tan(math.radians(fov / 2))
+            fraction = math.tan(pitch * math.tau / 65536) / previous_slope
+            predicted_y = original_y + fraction * (overshoot_y - original_y)
+            assert abs(predicted_y - reticle_y) < 2
         assert bl2_session.portrait_hip_pitch((960, 1080), (0, 0), 100) == 0
         original.assert_called_once_with(weapon, args.StartFireLoc)
         assert native.Pitch == 65500

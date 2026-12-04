@@ -849,8 +849,11 @@ def portrait_hip_pitch(tile, viewport, fov):
     missing_height = w * tile[1] / tile[0] - h
     if missing_height < 1:
         return 0
-    # focal length = (w / 2) / tan(horizontal world FOV / 2).
-    angle = math.atan(missing_height / w * math.tan(math.radians(fov / 2)))
+    # In the 960x853 view, the full correction moved impacts from y≈654 to
+    # y≈484 past the reticle at y=540. About 2/3 of that screen displacement
+    # is needed. Scale the projected displacement before converting to pitch.
+    corrected_height = missing_height * (2 / 3)
+    angle = math.atan(corrected_height / w * math.tan(math.radians(fov / 2)))
     return round(angle * 65536 / math.tau)
 
 
