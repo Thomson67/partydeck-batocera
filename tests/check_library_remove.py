@@ -137,11 +137,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert app.keyboard is not None
     app.keyboard['value']='Alice';app.keyboard_action('save')
     assert app.model.data['borderlands2']['names']==['Alice','','','']
+    app.row = next(i for i, field in enumerate(app.current_fields()) if field[0] == 'borderlands2.game_language')
+    app.action('right')
     with patch('partydeck_couch.subprocess.run',return_value=Mock(returncode=0)):
         assert app.save()
     saved=profiles.read_profile(base,game)['borderlands2']
+    assert saved['game_language'] == 'FRA'
     assert saved['vsync']=='off' and saved['names'][0]=='Alice'
-    assert set(app.model.data['borderlands2'])=={'preset','vsync','physx','names','automatic','host_player','port'}
+    assert set(app.model.data['borderlands2'])=={'preset','vsync','physx','names','automatic','host_player','port','game_language'}
     app.draw()
     app.row=len(app.current_fields())+2;app.action('ok')
     assert app.removal and app.removal['common'] and app.help_context()=='remove'

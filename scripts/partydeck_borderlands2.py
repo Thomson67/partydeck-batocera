@@ -21,6 +21,8 @@ GOTY_FOV = (0, -1, *range(60, 121, 5))
 GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
 GOTY_COOP_SETTINGS = {'SystemSettings': {'FramerateMode': GOTY_FRAMERATE_MODE},
                       'VoIP': {'bHasVoiceEnabled': 'False'}}
+BL2_LANGUAGES = {'keep': 'Conserver', 'FRA': 'Français', 'INT': 'Anglais', 'DEU': 'Allemand',
+                 'ITA': 'Italien', 'ESN': 'Espagnol', 'JPN': 'Japonais', 'KOR': 'Coréen', 'TWN': 'Chinois traditionnel'}
 GOTY_LANGUAGES = {'keep': 'Conserver', 'french': 'Français', 'english': 'Anglais',
                   'german': 'Allemand', 'italian': 'Italien', 'spanish': 'Espagnol', 'japanese': 'Japonais'}
 TITLES = {BL2: 'Borderlands 2', GOTY: 'Borderlands GOTY Enhanced'}
@@ -46,7 +48,7 @@ def defaults(kind=BL2):
     if kind == GOTY:
         return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
                                weapon_fov_offset=0)
-    return settings | dict(preset='keep', physx='keep', automatic=True, host_player=1, port=7777)
+    return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777)
 
 
 def validate(options, kind=BL2):
@@ -65,7 +67,8 @@ def validate(options, kind=BL2):
                               or type(normalized['weapon_fov_offset']) is not int or normalized['weapon_fov_offset'] not in GOTY_WEAPON_OFFSETS
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
-            kind == BL2 and normalized['physx'] not in ('keep','0','1','2')):
+            kind == BL2 and (normalized['physx'] not in ('keep','0','1','2')
+                             or normalized['game_language'] not in tuple(BL2_LANGUAGES))):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4
@@ -443,6 +446,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
     width, height = payload['width'], payload['height']
     allowed = tuple(p.resolve() for p in (prefix, player, *private_binds))
+    game_roots = (*allowed, Path(payload['pc_content']).resolve()) if payload.get('pc_content') else allowed
     default_ini = None
     old_aspects = {}
     if kind == GOTY:
@@ -452,8 +456,6 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':
                 game = game.parent.parent
             # .pc keeps its mounted game content outside the separate Wine prefix.
-            source = payload.get('pc_content')
-            game_roots = (*allowed, Path(source).resolve()) if source else allowed
             default_ini = safe_path(child(child(child(game, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), game_roots)
             private = safe_path(player/'goty-coop-DefaultEngine.ini', (player,))
             old_aspects = retired_goty_aspects(private, default_ini)
@@ -478,7 +480,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
     for candidate in dict.fromkeys(prefixes):
         paths.extend(targets(candidate, allowed, kind))
     # Validate and prepare every path before touching any player configuration.
-    edits, retired = (game_config_edits(directory or prefix/'drive_c/game',options,index,allowed,player)
+    edits, retired = (game_config_edits(directory or prefix/'drive_c/game',options,index,game_roots,player)
                       if kind == BL2 else ([], []))
     incomplete = []
     for path in dict.fromkeys(paths):
@@ -539,7 +541,7 @@ def install_hook(base, rom, player):
     if index not in range(4):
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
     launch = dict(kind=kind, settings=options, player=str(player), index=index, width=width, height=height)
-    if kind == GOTY and rom.suffix.lower() == '.pc':
+    if rom.suffix.lower() == '.pc':
         launch['pc_content'] = str(rom.resolve())
     atomic_write(payload, json.dumps(launch))
     binary = shutil.which('batocera-wine')

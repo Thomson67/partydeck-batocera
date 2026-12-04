@@ -106,6 +106,22 @@ with tempfile.TemporaryDirectory() as folder:
     custom=auto.command_arguments(command,dict(plan,kind='borderlands2',port=7781))
     assert custom==(command+' -port=7781',True)
 
+    # The character, port and other arguments belong to the launcher. Only the chosen locale is replaced.
+    decorated = r'start "" "C:\Games\Borderlands 2\Borderlands2.exe" -NoSplash "-language=INT" -LANGUAGEFORCOOKING="DEU"'
+    note = ' -label="note -language=ESN here"'
+    for index in range(4):
+        for automatic in (False, True):
+            lang_plan = dict(plan, kind=auto.BL2, index=index, host_player=2, port=7781, automatic=automatic, bl2_locale='FRA')
+            expected = decorated.split(' "-language')[0] + note
+            if index == 1 and automatic:
+                expected += ' -port=7781'
+            assert auto.command_arguments(decorated + note, lang_plan) == (expected + ' -languageforcooking=FRA', True)
+    manual = dict(lang_plan, automatic=False)
+    assert auto.command_arguments('Borderlands2.exe -port=8888', manual) == (
+        'Borderlands2.exe -port=8888 -languageforcooking=FRA', True)
+    assert auto.command_arguments('Helper.exe', manual) == ('Helper.exe', False)
+    assert auto.command_arguments(decorated, dict(manual, bl2_locale=None)) == (decorated, False)
+
     # Only the batch actually selected by the native launcher is modified.
     batch=game/'start.bat';original=b'@echo off\r\nrem sm64coopdx.exe\r\nstart "" "sm64coopdx.exe" -f\r\n'
     batch.write_bytes(original)
@@ -176,6 +192,33 @@ with tempfile.TemporaryDirectory() as folder:
     loaded=json.loads((player/'autoconnect-launch.json').read_text())
     assert {key:loaded[key] for key in chosen}==chosen
     assert profile['l4d2']['campaign']=='c1m1_hotel'
+
+    # Solo and LAN share the profile language. The .pc game is mounted outside the Wine prefix.
+    pc_game = root/'Borderlands 2.pc'
+    pc_game.mkdir()
+    bl_profile = defaults(pc_game)
+    bl_profile[auto.BL2].update(game_language='FRA', automatic=False)
+    wrapped = pc_game/'Start.cmd'
+    original_bl = b'@echo off\r\nstart "" Borderlands2.exe -nosplash -LanguageForCooking=INT\r\n'
+    wrapped.write_bytes(original_bl)
+    with patch('partydeck_profiles.profile_path', return_value=pc_game), patch('partydeck_profiles.read_profile', return_value=bl_profile), \
+         patch('shutil.which', return_value=str(native)), patch.object(auto.subprocess, 'run'), patch.dict(os.environ, env):
+        for count in ('1', '2'):
+            os.environ['PARTYDECK_SESSION_PLAYERS'] = count
+            auto.install_hook(scripts, pc_game, player)
+            lang_plan = json.loads((player/'autoconnect-launch.json').read_text())
+            assert lang_plan['bl2_locale'] == 'FRA' and not lang_plan['automatic']
+            assert auto.launch_command('cmd /c Start.cmd', lang_plan) == 'cmd /c Start.cmd'
+            auto.prepare_game(pc_game, prefix, lang_plan)
+            assert wrapped.read_bytes() == original_bl.replace(b'-LanguageForCooking=INT', b'-languageforcooking=FRA')
+            assert not (player/'autoconnect-sdk-ready').exists()
+        bl_profile[auto.BL2]['game_language'] = 'keep'
+        auto.install_hook(scripts, pc_game, player)
+        lang_plan = json.loads((player/'autoconnect-launch.json').read_text())
+        assert 'bl2_locale' not in lang_plan
+        auto.launch_command('cmd /c Start.cmd', lang_plan)
+        auto.prepare_game(pc_game, prefix, lang_plan)
+        assert wrapped.read_bytes() == original_bl
 
     # Pinned SDK fixture: files stay under the player's game view. Never
     # overwrite an existing loader or change the source SDK zip.

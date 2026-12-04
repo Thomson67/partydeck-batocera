@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
+from partydeck_borderlands2 import (BL2, BL2_LANGUAGES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
@@ -333,7 +333,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 return [(f'{GOTY}.private_matchmaking', tr('Connexion automatique en LAN privé'), [False, True]),
                         (f'{GOTY}.host_player', tr('Joueur hôte'), [1, 2, 3, 4]),
                         (f'{GOTY}.language', tr('Langue du jeu'), list(GOTY_LANGUAGES)), *names]
-            return [*names, (f'{adapter}.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
+            return [*names, (f'{BL2}.game_language', tr('Langue du jeu'), list(BL2_LANGUAGES)),
+                    (f'{adapter}.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
                     (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     (f'{adapter}.port',tr('Port de la partie'),None)]
         if adapter == GOTY:
@@ -486,6 +487,8 @@ def label_value(key, value):
         return tr(DRAW_LABELS[value])
     if key in (f'{BL2}.preset', f'{GOTY}.preset'):
         return tr(PRESET_LABELS[value])
+    if key == f'{BL2}.game_language':
+        return tr(BL2_LANGUAGES[value])
     if key == f'{GOTY}.language':
         return tr(GOTY_LANGUAGES[value])
     if key in (f'{BL2}.vsync',f'{GOTY}.vsync'):

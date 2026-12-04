@@ -36,10 +36,11 @@ une archive différente est refusée. Le téléchargement est conservé dans
 
 Le SDK et le compagnon sont activés uniquement pour les joueurs qui rejoignent.
 L’hôte sélectionne Réseau local et continue sa partie depuis les menus natifs.
-Avec le port par défaut 7777, PartyDeck conserve les arguments de lancement du
-jeu. Il attend qu’un processus de l’hôte ouvre le port avant de transmettre
+Le port par défaut est 7777. PartyDeck attend qu’un processus de l’hôte ouvre le port avant de transmettre
 l’adresse IPv4 LAN aux clients. Le compagnon ne modifie aucun personnage ni
 aucune sauvegarde. La sélection du personnage client reste à vérifier en jeu.
+Dans **Joueurs → Langue du jeu**, choisissez une langue installée pour toutes les instances,
+en mode manuel ou automatique. **Conserver** utilise la langue habituelle du jeu.
 
 Une DLL `ddraw.dll` différente ou un SDK incompatible déjà présent est conservé.
 Dans ce cas, un message dans le journal explique que le LAN reste manuel.
@@ -139,6 +140,7 @@ a character and continues the game without the PartyDeck SDK module.
 Clients wait for the host to own the configured UDP port and attempt direct
 travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
+Under **Players → Game language**, select an installed language for all instances in manual or automatic mode. **Keep current** uses the game’s usual language.
 
 For Borderlands GOTY Enhanced, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.
 The selected host starts the offline campaign. PartyDeck opens the lobby on each guest screen.

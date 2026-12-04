@@ -238,7 +238,13 @@ with tempfile.TemporaryDirectory() as folder:
     assert read_profile(root,rom)['borderlands2']==bl2.defaults()
     retired=defaults(rom);retired['borderlands2']['language']='english'
     save_profile(root,rom,retired)
-    assert 'language' not in read_profile(root,rom)['borderlands2']
+    assert read_profile(root,rom)['borderlands2'] == bl2.defaults()
+    try:
+        bl2.validate(dict(game_language='INVALID'))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('unsupported game language accepted')
     legacy=dict(windowed_fullscreen=False,fit_resolution=False,config='../old.ini',preset='keep',physx='keep')
     assert bl2.validate(legacy)==bl2.defaults()
     old=defaults(rom);old['borderlands2']=legacy

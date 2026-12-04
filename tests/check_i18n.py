@@ -51,6 +51,14 @@ for language, titles in (
         ('Automatique', 'Interface d’origine', 'Petit', 'Moyen', 'Grand', 'Très grand', 'Personnalisé')
         if language == 'fr' else ('Automatic', 'Original interface', 'Small', 'Medium', 'Large', 'Extra large', 'Custom'))
 
+for locale, title, labels in (
+    ('fr', 'Langue du jeu', ['Conserver','Français','Anglais','Allemand','Italien','Espagnol','Japonais','Coréen','Chinois traditionnel']),
+    ('en', 'Game language', ['Keep current','French','English','German','Italian','Spanish','Japanese','Korean','Traditional Chinese']),
+):
+    lang.set_language(locale)
+    key, label, choices = next(field for field in fields(2, 'borderlands2') if field[0] == 'borderlands2.game_language')
+    assert label == title and [label_value(key, choice) for choice in choices] == labels
+
 for language, lan, together in (
         ('fr', 'Courses LAN', 'Campagne Together'),
         ('en', 'LAN races', 'Together campaign')):

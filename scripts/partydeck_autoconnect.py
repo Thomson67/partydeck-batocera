@@ -108,25 +108,42 @@ def game_arguments(plan):
 
 def command_arguments(command, plan):
     """Preserve the original command; recognize only a real target executable."""
-    if not plan['automatic']:return command,False
+    locale = plan.get('bl2_locale')
+    if not plan['automatic'] and not locale:
+        return command, False
     names='|'.join(re.escape(x) for x in EXECUTABLES[plan['kind']])
     pattern=re.compile(r'(?i)(?:^|[\\/\s\"])(?:'+names+r')(?=[\"\s]|$)')
     target = pattern.search(command)
     if not target:return command,False
     if any(char in command for char in '&|<>\r\n'):return command,False
-    flags=game_arguments(plan)
-    if not flags:
-        return command,True
+    flags = game_arguments(plan) if plan['automatic'] else []
     # Do not let two conflicting session controllers silently compete.
     network_flags = r'--server|--client|--coopnet|\+connect|\+map|-port'
     if plan['kind'] == GOTY:
         network_flags += r'|-multihome'
-    if re.search(rf'(?i)(?:^|\s)(?:{network_flags})(?:[=\s]|$)',command[target.end():]):
+    if flags and re.search(rf'(?i)(?:^|\s)(?:{network_flags})(?:[=\s]|$)',command[target.end():]):
         raise ValueError(tr('Le lanceur du jeu contient déjà des options réseau ; choisissez le mode manuel ou retirez ces options.'))
     if '+lservercfgfile' in flags and re.search(r'(?i)(?:^|\s)"?\+lservercfgfile(?:["\s=]|$)',command):
         host_cfg=flags.index('+lservercfgfile')
         del flags[host_cfg:host_cfg+2]
-    return command.rstrip()+' '+' '.join(flags),True
+    if locale:
+        # Keep quoted arguments intact, including descriptive text that mentions a switch.
+        end = target.end()
+        if command[end:end + 1] == '"':
+            end += 1
+
+        def keep_argument(match):
+            value = match[1].replace('"', '')
+            if re.fullmatch(r'-language(?:forcooking)?=\w+', value, re.I):
+                return ''
+            return match[0]
+
+        args = re.sub(r'\s+((?:"[^"]*"|[^"\s]+)+)', keep_argument, command[end:])
+        command = command[:end] + args
+        flags.append(f'-languageforcooking={locale}')
+    if flags:
+        command = command.rstrip() + ' ' + ' '.join(flags)
+    return command, True
 
 
 def marker(plan):
@@ -322,6 +339,8 @@ def restore_batches(directory, player, allowed):
 def prepare_game(directory, prefix, plan):
     player=Path(plan['player']).resolve();directory=directory.resolve()
     allowed=tuple(p.resolve() for p in (prefix,player,*PRIVATE_BINDS))
+    if plan.get('pc_content'):
+        allowed += (Path(plan['pc_content']).resolve(),)
     safe_path(directory,allowed)
     (player/'autoconnect-sdk-ready').unlink(missing_ok=True)
     restore_batches(directory,player,allowed)
@@ -335,9 +354,9 @@ def prepare_game(directory, prefix, plan):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
         elif kind == GOTY and plan.get('private_matchmaking'):
             raise RuntimeError(tr('Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.'))
-        if not host or kind == BL2 and plan['port']==7777:
+        if not plan.get('bl2_locale') and (not host or kind == BL2 and plan['port']==7777):
             return
-    if not plan['automatic']:
+    if not plan['automatic'] and not plan.get('bl2_locale'):
         return
     direct=plan.get('direct',False)
     edits=[]
@@ -364,7 +383,10 @@ def prepare_game(directory, prefix, plan):
                 changed|=found;lines.append(modified+ending)
             if changed:edits.append((path,before,''.join(lines).encode(codec)))
     if not direct and not edits:
-        print(tr('Lanceur non reconnu : connexion automatique non appliquée ; utilisez les menus du jeu.'),flush=True)
+        if plan.get('bl2_locale'):
+            print(tr('Borderlands 2 : exécutable introuvable dans la commande de lancement. La langue du profil n’a pas pu être appliquée.'), flush=True)
+        else:
+            print(tr('Lanceur non reconnu : connexion automatique non appliquée ; utilisez les menus du jeu.'),flush=True)
         return
     if not willow and host:
         if udp_bound(plan['port']):raise ValueError(tr('Le port de la partie est déjà occupé. Changez le port dans le profil.'))
@@ -377,11 +399,14 @@ def prepare_game(directory, prefix, plan):
         # A batch can fall back cleanly; direct EXE arguments already include
         # connect, which the game can cancel back to its main menu.
         if not direct:return
+    # Record the originals before editing so an interrupted launch can be retried.
     saved=[]
     for path,before,after in edits:
-        saved.append(dict(path=str(path.relative_to(directory)),before=before.hex(),after=hashlib.sha256(after).hexdigest()))
-        write_bytes(path,after)
+        location = path.relative_to(directory) if path.is_relative_to(directory) else path
+        saved.append(dict(path=str(location),before=before.hex(),after=hashlib.sha256(after).hexdigest()))
     write_bytes(player/'autoconnect-batches.json',json.dumps(saved).encode())
+    for path,_,after in edits:
+        write_bytes(path,after)
 
 
 def configure_sdk(directory,player,plan,allowed):
@@ -479,11 +504,16 @@ def install_hook(base, rom, player):
     else:settings=profile[kind]
     private_matchmaking = kind == GOTY and session is not None and settings.get('private_matchmaking', False)
     language = settings.get('language', 'keep') if kind == GOTY else 'keep'
+    bl2_locale = settings.get('game_language', 'keep') if kind == BL2 else 'keep'
     if session is None:
-        if language == 'keep' and not (player/'autoconnect-launch.json').exists():return
+        if language == bl2_locale == 'keep' and not (player/'autoconnect-launch.json').exists():return
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
+    if kind == BL2 and bl2_locale != 'keep':
+        plan['bl2_locale'] = bl2_locale
+    if kind == BL2 and rom.suffix.lower() == '.pc':
+        plan['pc_content'] = str(rom.resolve())
     if kind == GOTY:
         plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)
         if session['count'] > 1 and profile.get('adapter') == GOTY:
