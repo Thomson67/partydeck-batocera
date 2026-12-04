@@ -909,7 +909,7 @@ def portrait_hip_pitch(tile, viewport, fov, *, round_scope=False):
 class PortraitHipAim:
     """Share the guest's own viewport correction with the authoritative host."""
 
-    def __init__(self, directory, config):
+    def __init__(self, directory, config, log=None):
         self.tile = config['portrait_resolution']
         self.token = config['token']
         filename = 'borderlands-goty-hip-aim.json'
@@ -921,12 +921,60 @@ class PortraitHipAim:
         self.base_fov = None
         self.owner = self.round_optic = None
         self.published = None
+        self.log = log
+        self.reported = set()
+        self.scope_projection = None
+        self.next_projection = 0
+        self.last_hud_frame = -math.inf
+
+    def measure_scope(self, hud):
+        """Measure the angle from the native sight line to the centered glass."""
+        pc = hud.PlayerOwner
+        if not self.owner or pc != self.owner[0] or not self.round_optic:
+            return
+        pawn = pc.Pawn
+        weapon, sight = self.round_optic
+        if (pawn is None or pawn.Weapon != weapon or weapon.DefinitionData.SightPartDefinition != sight
+                or int(weapon.ZoomState) != 2):
+            return
+        now = time.monotonic()
+        if now < self.next_projection:
+            return
+        self.next_projection = now + .1
+        w, h = self.viewport
+        canvas = hud.Canvas
+        if min(w, h) <= 0 or canvas is None or min(canvas.SizeX, canvas.SizeY) <= 0:
+            return
+        missing = w * self.tile[1] / self.tile[0] - h
+        if not 0 < missing < h:
+            return
+        from unrealsdk import make_struct
+
+        def ray(y):
+            point = make_struct('Vector2D', X=canvas.SizeX * .5, Y=y * canvas.SizeY)
+            _, _, d = canvas.DeProject(point, make_struct('Vector'), make_struct('Vector'))
+            return d.X, d.Y, d.Z
+
+        # Both samples come from this frame's scene projection. Their angular
+        # separation includes the actual magnification even if the controller
+        # reports its unzoomed FOV. A missing Canvas binding uses the fallback.
+        try:
+            center = ray(.5)
+            native = ray(.5 + missing / (2 * h))
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            return
+        length = math.hypot(*center) * math.hypot(*native)
+        if length > 0:
+            cosine = sum(a * b for a, b in zip(center, native)) / length
+            angle = math.acos(max(-1., min(1., cosine)))
+            if 0 < angle < math.pi / 2:
+                self.scope_projection = (self.round_optic, self.viewport, round(angle * 65536 / math.tau))
 
     def sample(self, pc, viewport_size):
         pawn = pc.Pawn
         if self.owner != (pc, pawn):
             self.owner = (pc, pawn)
-            self.base_fov = None
+            self.scope_projection = self.base_fov = None
             self.pitch = self.view_bias = self.next_sample = 0
         weapon = getattr(pawn, 'Weapon', None)
         first_person = (weapon is not None and not pc.bBehindView and not pc.bCinematicMode
@@ -942,9 +990,11 @@ class PortraitHipAim:
 
         self.pitch = 0
         bias = 0
+        framing = 'iron sight'
         if first_person:
             fov = pc.GetFOVAngle()
             if not zooming:
+                self.scope_projection = None
                 self.base_fov = fov
                 self.pitch = portrait_hip_pitch(self.tile, self.viewport, fov)
             else:
@@ -954,8 +1004,16 @@ class PortraitHipAim:
                 # already line up. Rotate the view onto the hip-fire target.
                 bias = self.pitch
                 if self.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition):
-                    # Only the round reticle is moved relative to the camera.
-                    bias -= portrait_hip_pitch(self.tile, self.viewport, fov, round_scope=True)
+                    # The round glass has already been centered within the tile.
+                    projection = self.scope_projection
+                    if projection and projection[:2] == (self.round_optic, self.viewport):
+                        framing = 'scope projection'
+                        bias -= projection[2]
+                    else:
+                        # Keep the existing zoom-transition estimate until
+                        # the HUD provides a measurement at full magnification.
+                        framing = 'scope estimate'
+                        bias -= portrait_hip_pitch(self.tile, self.viewport, fov, round_scope=True)
 
         if bias != self.view_bias:
             from unrealsdk import make_struct
@@ -963,12 +1021,23 @@ class PortraitHipAim:
             before = (rot.Pitch + 32768) % 65536 - 32768
             target = min(16384, max(-16384, before + bias - self.view_bias))
             if target != before:
-                pc.SetRotation(make_struct('Rotator', Pitch=target, Yaw=rot.Yaw, Roll=rot.Roll))
+                requested = make_struct('Rotator', Pitch=target, Yaw=rot.Yaw, Roll=rot.Roll)
+                pc.SetRotation(requested)
+                if (pc.Rotation.Pitch - before) % 65536 == 0:
+                    # Actor.SetRotation can decline the move. Only the local
+                    # controller's view rotator needs updating here.
+                    pc.Rotation = requested
                 after = (pc.Rotation.Pitch + 32768) % 65536 - 32768
                 self.view_bias += after - before
         # View rotation is also transmitted to the listen server. Apply only
         # the remaining angle to the shot, including at the pitch limits.
         self.pitch = max(0, self.pitch - self.view_bias)
+        if self.log and zooming and int(weapon.ZoomState) == 2:
+            key = framing, self.viewport
+            if key not in self.reported:
+                self.reported.add(key)
+                self.log(f'Portrait ADS: {framing}, view {self.view_bias * 360 / 65536:.2f}°, '
+                         f'shot {self.pitch * 360 / 65536:.2f}°.')
         # A shot can arrive between the zoom input and the next camera tick.
         # Its correction follows the rotation already applied, in either mode.
         pri = pc.PlayerReplicationInfo
@@ -1082,7 +1151,7 @@ def load():
             from unrealsdk import find_class
             from unrealsdk.hooks import Unset, prevent_hooking_direct_calls
 
-            hip_aim = PortraitHipAim(state_path, config)
+            hip_aim = PortraitHipAim(state_path, config, log=log)
             reported_players = set()
             firing_pawn = None
             pending_pitch = 0
@@ -1134,7 +1203,17 @@ def load():
                     reported_players.add((player_id, scoped))
                 return Block, aimed
 
-            argument_hooks.extend((align_base_aim, align_portrait_shot))
+            @hook('WillowGame.WillowHUD:PostRender', Type.PRE)
+            def frame_sights(hud, args, ret, func):
+                pc = hud.PlayerOwner
+                if pc is not None and pc.WorldInfo is not None and pc.IsLocalPlayerController():
+                    # The HUD runs after native player input and has the projection
+                    # for this frame. Fall back to the controller tick without a HUD.
+                    hip_aim.measure_scope(hud)
+                    hip_aim.sample(pc, viewport_size)
+                    hip_aim.last_hud_frame = time.monotonic()
+
+            argument_hooks.extend((align_base_aim, align_portrait_shot, frame_sights))
 
     camera = config.get('camera', {}) if goty else {}
     world_fov = camera.get('world')
@@ -1397,7 +1476,7 @@ def load():
                     guest_hud.tick(pc)
                 if prepare_sight is not None:
                     prepare_sight(pc)
-                if hip_aim is not None:
+                if hip_aim is not None and time.monotonic() - hip_aim.last_hud_frame > .25:
                     hip_aim.sample(pc, viewport_size)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
