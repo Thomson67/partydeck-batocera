@@ -190,6 +190,11 @@ with tempfile.TemporaryDirectory() as temp, \
     assert "--backend-disable-mouse" in exclusive
     assert "--grab" in exclusive
     assert "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in exclusive
+    # Enabling the toolbox virtual controls still leaves the physical mouse on one route.
+    coop.start_player(base, base / "j2", game, game, [keyboard, mouse],
+                      (0, 540, 1920, 540), "test-j2", shared_keyboard_mouse=True)
+    physical = popen.call_args.args[0]
+    assert "--backend-disable-mouse" in physical and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in physical
     network=Mock(fds=[200]);network.prefix.return_value=['python3','partydeck_private_lan.py','_enter','200','1','2','--']
     network.child_prefix.return_value=['python3','partydeck_private_lan.py','_enter-path','/proc/123/ns/net','1','2','1','3','--']
     network.address.return_value='192.168.247.11'

@@ -437,6 +437,13 @@ with tempfile.TemporaryDirectory() as folder:
     clock[0] += 3
     reopened.tick(pc, lambda _: (960, 1080))
     assert messages[-1] == 'Portrait viewport: 960x1080, target 960x1080.'
+    horizontal = bl2_session.GotyPortraitVideo((1920, 540), player/'horizontal-mode', messages.append,
+                                               now=lambda:clock[0], horizontal=True)
+    horizontal.start(menu)
+    pc.SetWindowMode.assert_called_with(0)
+    clock[0] += 1
+    horizontal.tick(pc, lambda _: (1920, 540))
+    pc.ConsoleCommand.assert_called_with('SetRes 1920x540', False)
     # The display module also works without a LAN session. A profile reload
     # can only suppress its nested mode reset; a normal menu call passes.
     registered_goty.clear()
@@ -697,9 +704,10 @@ with tempfile.TemporaryDirectory() as folder:
                 with patch('partydeck_goty_lobby.prepare_view'):
                     auto.prepare_game(binary, prefix, dict(vertical, base=str(root)))
                 assert json.loads(cfg.read_text())['camera'] == vertical['camera']
-            os.environ['PARTYDECK_SESSION_SPLIT'] = 'horizontal'
+            os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_HEIGHT='540')
             auto.install_hook(Path(auto.__file__).parent, rom, player)
-            assert 'camera' not in json.loads((player/'autoconnect-launch.json').read_text())
+            horizontal_plan = json.loads((player/'autoconnect-launch.json').read_text())
+            assert horizontal_plan['horizontal_resolution'] == [1920, 540] and 'camera' not in horizontal_plan
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

@@ -1039,9 +1039,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if viewport_variant(width, height):
             # The game's XWayland display must match the output as well.
             args.extend(['-w', str(width), '-h', str(height)])
-    if not shared_keyboard_mouse:
-        args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
+    if kb_mouse or not shared_keyboard_mouse:
+        args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
     if kb_mouse:
         args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
     helper = str(Path(__file__).resolve())
@@ -1481,7 +1481,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         prepare_library(base)
         prepare_sdk(base,profile)
     elif (adapter == GOTY and len(players) > 1
-          and (any(w < h for _, _, w, h in boxes) or goty_vertical_camera(profile[GOTY], len(players), split))):
+          and ((len(players) == 2 and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or goty_vertical_camera(profile[GOTY], len(players), split))):
         prepare_sdk(base, profile)
     elif party and len(players)>1 and adapter != GOTY:
         kind=ADAPTERS.get((profile or {}).get('adapter'))

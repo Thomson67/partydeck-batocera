@@ -647,7 +647,9 @@ class GotyHost:
 
 class GotyPortraitVideo:
     """Apply the split tile after the game's profile has initialized its display."""
-    def __init__(self, size, preference, log, now=time.monotonic):
+    def __init__(self, size, preference, log, now=time.monotonic, *, horizontal=False):
+        self.horizontal = horizontal
+        self.label = "Horizontal" if horizontal else "Portrait"
         self.size = tuple(size)
         self.preference = preference
         try:
@@ -706,15 +708,19 @@ class GotyPortraitVideo:
                     break
         else:
             self.log(f'Game video menu has no usable display mode for {self.size}.')
-            return
+            if not self.horizontal:
+                return
+            rate = None
         self.started = True
         self.tried_alternate = False
         if self.mode is None:
             # Each Gamescope desktop is already the size of one player. Keep native
             # fullscreen if selected, otherwise use borderless for the initial fit.
-            self.mode = 0 if current.get('Fullscreen') == 0 else 2
+            self.mode = 0 if self.horizontal or current.get('Fullscreen') == 0 else 2
         w, h = self.size
-        self.command = f'SetRes {w}x{h}@{rate.Numerator}/{rate.Denominator}'
+        self.command = f'SetRes {w}x{h}'
+        if rate is not None:
+            self.command += f'@{rate.Numerator}/{rate.Denominator}'
         pc.SetWindowMode(self.mode)
         # Borderlands resizes its window when applying the mode. Issue the game's
         # refresh-qualified SetRes on a later tick, after that resize.
@@ -726,13 +732,13 @@ class GotyPortraitVideo:
         if self.request_at is not None and now >= self.request_at:
             self.request_at = None
             pc.ConsoleCommand(self.command, False)
-            self.log(f'Portrait: {self.command}, WindowMode={self.mode}.')
+            self.log(f'{self.label}: {self.command}, WindowMode={self.mode}.')
             self.check_at = now + 2
         elif self.check_at is not None and now >= self.check_at:
             self.check_at = None
             actual = viewport_size(pc)
-            self.log(f'Portrait viewport: {actual[0]}x{actual[1]}, target {self.size[0]}x{self.size[1]}.')
-            if actual != self.size and min(actual) > 0 and not self.tried_alternate:
+            self.log(f'{self.label} viewport: {actual[0]}x{actual[1]}, target {self.size[0]}x{self.size[1]}.')
+            if actual != self.size and min(actual) > 0 and not self.tried_alternate and not self.horizontal:
                 # Give the tile size priority if the selected mode was refused.
                 # Retain the player's preference for the next launch.
                 self.tried_alternate = True
@@ -762,8 +768,9 @@ def load():
     except (OSError,ValueError):config={}
     trace=None
     goty=config.get('kind') == GOTY
-    portrait = config.get('portrait_resolution') if goty else None
-    if os.name=='nt' and (config.get('automatic') or portrait):
+    horizontal = config.get('horizontal_resolution') if goty else None
+    display_size = horizontal or (config.get('portrait_resolution') if goty else None)
+    if os.name=='nt' and (config.get('automatic') or display_size):
         trace=Path('Z:'+config['player'].replace('/','\\'))/('borderlands-goty-lan.log' if goty else 'bl2-lan.log')
 
     def log(message, *, reset=False):
@@ -779,12 +786,13 @@ def load():
     native_join=None
     argument_hooks=[]
     video = None
-    if portrait:
+    if display_size:
         from unrealsdk import make_struct
         from unrealsdk.hooks import Block, Type
 
         state_path = trace.parent if trace is not None else Path(config['player'])
-        video = GotyPortraitVideo(portrait, state_path/'borderlands-goty-window-mode', log)
+        preference = 'borderlands-goty-horizontal-window-mode' if horizontal else 'borderlands-goty-window-mode'
+        video = GotyPortraitVideo(display_size, state_path/preference, log, horizontal=bool(horizontal))
         profile_restore_depth = 0
 
         def viewport_size(pc):
@@ -978,7 +986,7 @@ def load():
                     try:
                         video.tick(pc, viewport_size)
                     except (AttributeError, ValueError, RuntimeError) as error:
-                        log(f'Portrait display: {error}')
+                        log(f'{video.label} display: {error}')
                 if goty_host is not None:
                     goty_host.tick(pc,pc.WorldInfo)
                 else:
@@ -1007,9 +1015,9 @@ def load():
             if native_join is not None:
                 log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
-    elif portrait or camera:
-        if portrait:
-            log('Portrait display enabled.', reset=True)
+    elif display_size or camera:
+        if video:
+            log(f'{video.label} display enabled.', reset=True)
         mod.enable()
     return mod
 
