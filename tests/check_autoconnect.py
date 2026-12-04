@@ -548,8 +548,9 @@ with tempfile.TemporaryDirectory() as folder:
         tables_loc = [m.StartLocation.LookupTable for m in [glass, *mask_locations]]
         assert [t[2] for t in tables_loc] == [0, .1, .1, .1]
         assert all(t[4] == t[7] == tables_loc[0][4] for t in tables_loc)
-        pixels_per_unit = 632 / (18 * .65 * 853 / 1080)
-        assert abs(653 - tables_loc[0][4] * pixels_per_unit - 540) < 1
+        # Observed in-game with the previous lift, independently of sprite size.
+        pixels_per_unit = (652.5 - 453) / 1.65955
+        assert abs(652.5 - tables_loc[0][4] * pixels_per_unit - 539.5) < 1
         pixels.Y = 1080
         spawn(pc, SimpleNamespace(Template=fx), None, None)
         assert all(t[3] == t[2] for t in tables)
@@ -611,7 +612,8 @@ with tempfile.TemporaryDirectory() as folder:
         remote.PlayerReplicationInfo = SimpleNamespace(PlayerID=259)
         assert host_aim.pitch_for(remote) == 0
         weapon.ZoomState = 1
-        assert fire(pc, args, Ellipsis, None) is None
+        # The input changed, but the camera is still in its hip-fire pose.
+        assert fire(pc, args, Ellipsis, original)[1].Pitch == shot.Pitch
         weapon.ZoomState = 0
         # Without moving the controls, the camera plus the ballistic residual
         # must give the same total world angle as hip-fire, at every zoom step.
@@ -632,7 +634,10 @@ with tempfile.TemporaryDirectory() as folder:
                 _, scoped = fire(pc, args, Ellipsis, lambda w, start: pc.Rotation)
                 residual = host_aim.pitch_for(remote, scoped=True)
                 assert scoped.Pitch == 1300 + pitch100 == pc.Rotation.Pitch + residual
-                assert residual == bl2_session.portrait_hip_pitch((960, 1080), (960, 853), fov)
+                old_residual = bl2_session.portrait_hip_pitch((960, 1080), (960, 853), fov)
+                slope_ratio = math.tan(residual * math.tau / 65536) / math.tan(old_residual * math.tau / 65536)
+                for impact_y in (400, 416):
+                    assert abs(652.5 - (652.5 - impact_y) * slope_ratio - 539.5) < 5
                 assert (scoped.Yaw, scoped.Roll) == (512, 7)
             # Player input during ADS survives releasing the sight.
             pc.Rotation.Pitch += 51
@@ -641,7 +646,30 @@ with tempfile.TemporaryDirectory() as folder:
             pc.GetFOVAngle.return_value = 100
             tick_hip(pc, None, None, None)
             assert pc.Rotation.Pitch == 1351 and host_aim.pitch_for(remote) == pitch100
-            assert host_aim.pitch_for(remote, scoped=True) == 0
+            assert host_aim.pitch_for(remote, scoped=True) == pitch100
+            # Equip the iron sights from the other capture. The model's native
+            # ray must land on the hip target, without a second offset at fire.
+            # A spawned round overlay can belong to a weapon even when both
+            # weapons report the same sight definition.
+            shared_sight = SimpleNamespace(WeaponBehaviors=SimpleNamespace(OnZoomIn=[]))
+            weapon.DefinitionData.SightPartDefinition = shared_sight
+            spawn(pc, SimpleNamespace(Template=fx), None, None)
+            iron = Mock()
+            iron.DefinitionData.SightPartDefinition = shared_sight
+            pc.Pawn.Weapon = args.W = iron
+            pc.IsZoomed.return_value = True
+            for state in (1, 2, 2, 3):
+                iron.ZoomState = state
+                pc.GetFOVAngle.return_value = 72
+                tick_hip(pc, None, None, None)
+                assert pc.Rotation.Pitch == 1351 + pitch100
+                assert fire(pc, args, Ellipsis, None) is None
+                assert host_aim.pitch_for(remote, scoped=True) == 0
+            pc.IsZoomed.return_value = False
+            iron.ZoomState = 0
+            pc.GetFOVAngle.return_value = 100
+            tick_hip(pc, None, None, None)
+            assert pc.Rotation.Pitch == 1351 and host_aim.pitch_for(remote) == pitch100
         pixels.Y = 1080
         with patch.object(bl2_session.time, 'monotonic', return_value=16):
             tick_hip(pc, None, None, None)

@@ -862,10 +862,9 @@ def center_round_scope(template, height_factor):
             if glass not in lod.SpawnModules:
                 lod.SpawnModules.append(glass)
         locations.append(glass)
-    # At 960x853 the 18-unit glass at the accepted scale spans ~632 px.
-    # Convert half the missing screen height to camera-local units. The
-    # foreground layer has its own projection, independent of world zoom.
-    lift = (1 - height_factor) * .5 * (18 * .65 * 853 / 632)
+    # On a 960x853 viewport, a 1.66-unit lift moved the cross from y=653
+    # to 453. Reaching the tile center (540) takes 0.94 units at that crop.
+    lift = (1 - height_factor) * 4.47
     for module in locations:
         table = module.StartLocation.LookupTable
         table[4] = table[7] = lift
@@ -886,7 +885,7 @@ def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     return angle
 
 
-def portrait_hip_pitch(tile, viewport, fov):
+def portrait_hip_pitch(tile, viewport, fov, *, round_scope=False):
     """Convert the missing half-height to a pitch in Unreal rotator units."""
     w, h = viewport
     if min(w, h) <= 0 or not 0 < fov < 180:
@@ -898,6 +897,11 @@ def portrait_hip_pitch(tile, viewport, fov):
     # y≈484 past the reticle at y=540. About 2/3 of that screen displacement
     # is needed. Scale the projected displacement before converting to pitch.
     corrected_height = missing_height * (2 / 3)
+    if round_scope:
+        # Through the round sight the same projected offset moved the impacts
+        # from the native axis (~653) to 400–416. The center needs 113 of
+        # those ~245 pixels. Calibrate on the projection plane before atan.
+        corrected_height *= 113 / 245
     angle = math.atan(corrected_height / w * math.tan(math.radians(fov / 2)))
     return round(angle * 65536 / math.tau)
 
@@ -913,7 +917,7 @@ class PortraitHipAim:
         self.peer_file = directory.parent / f'j{2 - config["index"]}' / filename
         self.next_sample = 0
         self.viewport = (0, 0)
-        self.pitch = self.scoped_pitch = self.view_bias = 0
+        self.pitch = self.view_bias = 0
         self.base_fov = None
         self.owner = self.round_optic = None
         self.published = None
@@ -923,7 +927,7 @@ class PortraitHipAim:
         if self.owner != (pc, pawn):
             self.owner = (pc, pawn)
             self.base_fov = None
-            self.pitch = self.scoped_pitch = self.view_bias = self.next_sample = 0
+            self.pitch = self.view_bias = self.next_sample = 0
         weapon = getattr(pawn, 'Weapon', None)
         first_person = (weapon is not None and not pc.bBehindView and not pc.bCinematicMode
                         and not pc.bUIPlaneFOV and pc.ViewTarget in (pc, pawn, None)
@@ -936,19 +940,22 @@ class PortraitHipAim:
         elif first_person and not zooming and not self.view_bias and self.pitch:
             return
 
-        self.pitch = self.scoped_pitch = 0
+        self.pitch = 0
         bias = 0
         if first_person:
             fov = pc.GetFOVAngle()
             if not zooming:
                 self.base_fov = fov
                 self.pitch = portrait_hip_pitch(self.tile, self.viewport, fov)
-            elif self.round_optic == (weapon.DefinitionData.SightPartDefinition or weapon):
+            else:
                 base_fov = self.base_fov if self.base_fov is not None else pc.DefaultFOV
                 self.pitch = portrait_hip_pitch(self.tile, self.viewport, base_fov)
-                # Preserve the hip-fire world ray through zoom. A narrower
-                # lens needs less pitch between the camera axis and cross.
-                bias = self.pitch - portrait_hip_pitch(self.tile, self.viewport, fov)
+                # With physical iron sights the model and the native shot
+                # already line up. Rotate the view onto the hip-fire target.
+                bias = self.pitch
+                if self.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition):
+                    # Only the round reticle is moved relative to the camera.
+                    bias -= portrait_hip_pitch(self.tile, self.viewport, fov, round_scope=True)
 
         if bias != self.view_bias:
             from unrealsdk import make_struct
@@ -962,11 +969,11 @@ class PortraitHipAim:
         # View rotation is also transmitted to the listen server. Apply only
         # the remaining angle to the shot, including at the pitch limits.
         self.pitch = max(0, self.pitch - self.view_bias)
-        if zooming:
-            self.scoped_pitch, self.pitch = self.pitch, 0
+        # A shot can arrive between the zoom input and the next camera tick.
+        # Its correction follows the rotation already applied, in either mode.
         pri = pc.PlayerReplicationInfo
         if int(pc.WorldInfo.NetMode) == NET_CLIENT and pri is not None:
-            state = [self.token, int(pri.PlayerID), self.pitch, self.scoped_pitch]
+            state = [self.token, int(pri.PlayerID), self.pitch]
             if state != self.published:
                 pending = self.local_file.with_suffix('.tmp')
                 pending.write_text(json.dumps(state), encoding='ascii')
@@ -975,7 +982,7 @@ class PortraitHipAim:
 
     def pitch_for(self, pc, scoped=False):
         if pc.IsLocalPlayerController():
-            return self.scoped_pitch if scoped else self.pitch
+            return self.pitch
         if int(pc.WorldInfo.NetMode) != NET_LISTEN_SERVER or pc.PlayerReplicationInfo is None:
             return 0
         # Zoom transitions can change the residual on consecutive shots. The
@@ -984,9 +991,10 @@ class PortraitHipAim:
             peer = json.loads(self.peer_file.read_text(encoding='ascii'))
         except (OSError, ValueError):
             return 0
-        if isinstance(peer, list) and len(peer) == 4:
-            token, player_id, hip, optic = peer
-            pitch = optic if scoped else hip
+        if isinstance(peer, list) and len(peer) in (3, 4):
+            token, player_id, pitch = peer[:3]
+            if scoped and len(peer) == 4:  # Previous guests published one pitch per mode.
+                pitch = peer[3]
             if (token == self.token and player_id == int(pc.PlayerReplicationInfo.PlayerID)
                     and type(pitch) is int and 0 <= pitch < 16384):
                 return pitch
@@ -1197,7 +1205,7 @@ def load():
             if hip_aim is not None and weapon is not None:
                 # The actual spawn also covers sights which trigger the
                 # particle indirectly, and equipping while already zoomed.
-                hip_aim.round_optic = weapon.DefinitionData.SightPartDefinition or weapon
+                hip_aim.round_optic = (weapon, weapon.DefinitionData.SightPartDefinition)
             height_factor = 1.0
             if config.get('portrait_resolution'):
                 w, h = viewport_size(pc)
@@ -1218,11 +1226,12 @@ def load():
             next_sight_check = now + 0.25
             weapon = getattr(pc.Pawn, 'Weapon', None)
             sight = weapon.DefinitionData.SightPartDefinition if weapon else None
-            if sight != previous_sight:
+            equipped = (weapon, sight)
+            if equipped != previous_sight:
                 if sight is not None:
                     for behavior in sight.WeaponBehaviors.OnZoomIn:
                         prepare_template(getattr(behavior, 'ParticleSystem', None), pc)
-                previous_sight = sight
+                previous_sight = equipped
 
         @hook('WillowGame.WillowPlayerController:ShowScreenParticle', Type.PRE)
         def size_scope(obj, args, ret, func):
