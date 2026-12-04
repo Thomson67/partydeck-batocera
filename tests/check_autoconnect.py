@@ -6,6 +6,7 @@ os.environ['PARTYDECK_LANGUAGE']='fr'
 import gzip
 import hashlib
 import json
+import math
 from pathlib import Path
 import shlex
 import socket
@@ -498,10 +499,14 @@ with tempfile.TemporaryDirectory() as folder:
     # can only suppress its nested mode reset; a normal menu call passes.
     registered_goty.clear()
     local_sdk = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:pc)
-    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, portrait_resolution=[960, 1080], vertical_scope=True)))
+    hip_guest = player.with_name('j2')
+    hip_guest.mkdir(exist_ok=True)
+    hip_config = dict(cfg, kind=GOTY, index=1, player=str(hip_guest), automatic=False,
+                      portrait_resolution=[960, 1080], vertical_scope=True, portrait_hip_aim=True)
+    config_path.write_text(json.dumps(hip_config))
     mod.reset_mock()
     with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
-            'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),make_struct=Mock(),
+            'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),find_class=Mock(),make_struct=lambda name, **kw:SimpleNamespace(**kw),
                 find_enum=lambda name:SimpleNamespace(PSA_Rectangle=1)),
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
                     POST_UNCONDITIONAL='finally'), Block='blocked', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
@@ -535,6 +540,54 @@ with tempfile.TemporaryDirectory() as folder:
         assert scope_hook(weapon, angle, Ellipsis, lambda base: 88.) == ('blocked', 90)
         pc.IsZoomed.return_value = False
         assert scope_hook(weapon, angle, Ellipsis, None) is None
+        # A shot from the guest on a 960x853 view lands 113.5 px low. Its host
+        # must use that guest's correction, even when its own view has full height.
+        pc.GetFOVAngle.return_value = 90
+        pc.Pawn.IsFirstPerson.return_value = True
+        pc.WorldInfo.NetMode = bl2_session.NET_CLIENT
+        pc.PlayerReplicationInfo.PlayerID = 258
+        weapon.ZoomState = 0
+        weapon.DefinitionData.SightPartDefinition = None
+        pixels.Y = 853
+        tick_hip = registered_goty['Engine.PlayerController:PlayerTick']
+        fire = registered_goty['WillowGame.WillowPlayerController:GetAdjustedAimFor', 'pre']
+        args = SimpleNamespace(W=weapon, StartFireLoc=object())
+        native = SimpleNamespace(Pitch=65500, Yaw=512, Roll=7)
+        original = Mock(return_value=native)
+        with patch.object(bl2_session.time, 'monotonic', return_value=15):
+            tick_hip(pc, None, None, None)
+            block, shot = fire(pc, args, Ellipsis, original)
+        assert block == 'blocked' and (shot.Yaw, shot.Roll) == (512, 7)
+        assert abs(480 * math.tan((shot.Pitch + 36) * math.tau / 65536) - 113.5) < .05
+        pitch100 = bl2_session.portrait_hip_pitch((960, 1080), (960, 853), 100)
+        focal100 = 480 / math.tan(math.radians(50))
+        assert abs(focal100 * math.tan(pitch100 * math.tau / 65536) - 113.5) < .05
+        assert bl2_session.portrait_hip_pitch((960, 1080), (0, 0), 100) == 0
+        original.assert_called_once_with(weapon, args.StartFireLoc)
+        assert native.Pitch == 65500
+        base_aim = registered_goty['Engine.Pawn:GetBaseAimRotation', 'pre']
+        assert base_aim(pc.Pawn, None, Ellipsis, None) is None
+        def first_person_aim(w, start):
+            _, base = base_aim(pc.Pawn, None, Ellipsis, lambda:native)
+            return SimpleNamespace(Pitch=base.Pitch + 3, Yaw=300, Roll=base.Roll)
+        _, spread_shot = fire(pc, args, Ellipsis, first_person_aim)
+        assert spread_shot.Pitch == shot.Pitch + 3 and spread_shot.Yaw == 300
+        assert base_aim(pc.Pawn, None, Ellipsis, None) is None
+        remote = Mock(PlayerReplicationInfo=pc.PlayerReplicationInfo, WorldInfo=SimpleNamespace(NetMode=2))
+        remote.IsLocalPlayerController.return_value = False
+        host_aim = bl2_session.PortraitHipAim(hip_guest.with_name('j1'), dict(hip_config, index=0))
+        assert host_aim.pitch_for(remote) == shot.Pitch + 36
+        stale = bl2_session.PortraitHipAim(hip_guest.with_name('j1'), dict(hip_config, index=0, token='other'))
+        assert stale.pitch_for(remote) == 0
+        remote.PlayerReplicationInfo = SimpleNamespace(PlayerID=259)
+        assert host_aim.pitch_for(remote) == 0
+        weapon.ZoomState = 1
+        assert fire(pc, args, Ellipsis, None) is None
+        weapon.ZoomState = 0
+        pixels.Y = 1080
+        with patch.object(bl2_session.time, 'monotonic', return_value=16):
+            tick_hip(pc, None, None, None)
+            assert fire(pc, args, Ellipsis, None) is None
         start_video = registered_goty['WillowGame.WillowGFxMenuFrontend:OnScreenActivated', 'post']
         start_video(menu, SimpleNamespace(Screen=SimpleNamespace(MenuTag='Main')), None, None)
         restoring = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
@@ -733,6 +786,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
         assert quick_match['portrait_resolution'] == [960, 1080]
+        assert 'portrait_hip_aim' not in quick_match
         assert quick_match['camera'] == {'weapon_degrees':10}
         assert quick_match['private_matchmaking'] and quick_match['automatic']
         assert quick_match['host_address'] == '192.168.247.12' and quick_match['host_player'] == 2
@@ -785,10 +839,14 @@ with tempfile.TemporaryDirectory() as folder:
                 with patch('partydeck_goty_lobby.prepare_view'):
                     auto.prepare_game(binary, prefix, dict(vertical, base=str(root)))
                 assert json.loads(cfg.read_text())['camera'] == vertical['camera']
-            os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_HEIGHT='540')
+            os.environ['PARTYDECK_PLAYER_WIDTH'] = '960'
+            auto.install_hook(Path(auto.__file__).parent, rom, player)
+            assert json.loads((player/'autoconnect-launch.json').read_text())['portrait_hip_aim']
+            os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
             auto.install_hook(Path(auto.__file__).parent, rom, player)
             horizontal_plan = json.loads((player/'autoconnect-launch.json').read_text())
             assert horizontal_plan['auto_world_fov'] is True
+            assert 'portrait_hip_aim' not in horizontal_plan
             assert horizontal_plan['horizontal_resolution'] == [1920, 540] and horizontal_plan['camera'] == {'world':75}
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')

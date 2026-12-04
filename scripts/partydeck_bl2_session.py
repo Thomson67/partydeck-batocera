@@ -2,6 +2,7 @@
 from pathlib import Path
 from ipaddress import IPv4Address
 import json
+import math
 import os
 import re
 import time
@@ -840,6 +841,73 @@ def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     return angle
 
 
+def portrait_hip_pitch(tile, viewport, fov):
+    """Convert the missing half-height to a pitch in Unreal rotator units."""
+    w, h = viewport
+    if min(w, h) <= 0 or not 0 < fov < 180:
+        return 0
+    missing_height = w * tile[1] / tile[0] - h
+    if missing_height < 1:
+        return 0
+    # focal length = (w / 2) / tan(horizontal world FOV / 2).
+    angle = math.atan(missing_height / w * math.tan(math.radians(fov / 2)))
+    return round(angle * 65536 / math.tau)
+
+
+class PortraitHipAim:
+    """Share the guest's own viewport correction with the authoritative host."""
+
+    def __init__(self, directory, config):
+        self.tile = config['portrait_resolution']
+        self.token = config['token']
+        filename = 'borderlands-goty-hip-aim.json'
+        self.local_file = directory / filename
+        self.peer_file = directory.parent / f'j{2 - config["index"]}' / filename
+        self.next_sample = self.next_read = 0
+        self.pitch = 0
+        self.published = self.peer = None
+
+    def sample(self, pc, viewport_size):
+        now = time.monotonic()
+        if now < self.next_sample:
+            return
+        self.next_sample = now + .2
+        self.pitch = 0
+        pawn = pc.Pawn
+        if (pawn is not None and pawn.Weapon is not None and not pc.bBehindView
+                and not pc.bCinematicMode and not pc.bUIPlaneFOV and not pc.IsZoomed()
+                and pawn.IsFirstPerson() and pc.ViewTarget in (pc, pawn, None)):
+            self.pitch = portrait_hip_pitch(self.tile, viewport_size(pc), pc.GetFOVAngle())
+        pri = pc.PlayerReplicationInfo
+        if int(pc.WorldInfo.NetMode) == NET_CLIENT and pri is not None:
+            state = [self.token, int(pri.PlayerID), self.pitch]
+            if state != self.published:
+                pending = self.local_file.with_suffix('.tmp')
+                pending.write_text(json.dumps(state), encoding='ascii')
+                pending.replace(self.local_file)
+                self.published = state
+
+    def pitch_for(self, pc):
+        if pc.IsLocalPlayerController():
+            return self.pitch
+        if int(pc.WorldInfo.NetMode) != NET_LISTEN_SERVER or pc.PlayerReplicationInfo is None:
+            return 0
+        now = time.monotonic()
+        if now >= self.next_read:
+            self.next_read = now + .2
+            try:
+                self.peer = json.loads(self.peer_file.read_text(encoding='ascii'))
+            except (OSError, ValueError):
+                self.peer = None
+        peer = self.peer
+        if isinstance(peer, list) and len(peer) == 3:
+            token, player_id, pitch = peer
+            if (token == self.token and player_id == int(pc.PlayerReplicationInfo.PlayerID)
+                    and type(pitch) is int and 0 <= pitch < 16384):
+                return pitch
+        return 0
+
+
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -866,6 +934,7 @@ def load():
     native_join=None
     argument_hooks=[]
     video = None
+    hip_aim = None
     if display_size:
         from unrealsdk import make_struct
         from unrealsdk.hooks import Block, Type
@@ -915,6 +984,62 @@ def load():
 
         argument_hooks.extend((start_video, video_menu_ready, accept_video, begin_profile_restore,
                                end_profile_restore, skip_profile_resize))
+
+        if config.get('portrait_hip_aim') and not horizontal:
+            from unrealsdk import find_class
+            from unrealsdk.hooks import Unset, prevent_hooking_direct_calls
+
+            hip_aim = PortraitHipAim(state_path, config)
+            reported_players = set()
+            firing_pawn = None
+            pending_pitch = 0
+
+            def raised_rotation(native, pitch):
+                signed_pitch = (native.Pitch + 32768) % 65536 - 32768
+                return make_struct('Rotator', Pitch=min(16384, max(-16384, signed_pitch + pitch)),
+                                   Yaw=native.Yaw, Roll=native.Roll)
+
+            @hook('Engine.Pawn:GetBaseAimRotation', Type.PRE)
+            def align_base_aim(pawn, args, ret, func):
+                nonlocal pending_pitch
+                if not pending_pitch or pawn != firing_pawn:
+                    return
+                with prevent_hooking_direct_calls():
+                    native = func() if ret is Unset else ret
+                angle = raised_rotation(native, pending_pitch)
+                pending_pitch = 0
+                return Block, angle
+
+            @hook('WillowGame.WillowPlayerController:GetAdjustedAimFor', Type.PRE)
+            def align_hip_shot(pc, args, ret, func):
+                nonlocal firing_pawn, pending_pitch
+                pawn = pc.Pawn
+                if (pawn is None or args.W is None
+                        or pawn.Weapon != args.W or int(args.W.ZoomState) != 0
+                        or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
+                        or not pawn.Class._inherits(find_class('WillowPlayerPawn'))):
+                    return
+                pitch = hip_aim.pitch_for(pc)
+                if not pitch:
+                    return
+                # Correct the first-person ray before the native accuracy roll and target trace.
+                # A server-side path may supply its own rotation without calling the pawn.
+                previous = firing_pawn, pending_pitch
+                firing_pawn, pending_pitch = pawn, pitch
+                try:
+                    with prevent_hooking_direct_calls():
+                        native = func(args.W, args.StartFireLoc) if ret is Unset else ret
+                    aimed = raised_rotation(native, pending_pitch) if pending_pitch else native
+                finally:
+                    firing_pawn, pending_pitch = previous
+                pri = pc.PlayerReplicationInfo
+                player_id = int(pri.PlayerID) if pri is not None else None
+                if player_id not in reported_players:
+                    log(f'Portrait hip-fire: player {player_id}, raised shot by {pitch * 360 / 65536:.2f} degrees.')
+                    reported_players.add(player_id)
+                return Block, aimed
+
+            argument_hooks.extend((align_base_aim, align_hip_shot))
 
     camera = config.get('camera', {}) if goty else {}
     world_fov = camera.get('world')
@@ -1167,6 +1292,8 @@ def load():
                     guest_hud.tick(pc)
                 if prepare_sight is not None:
                     prepare_sight(pc)
+                if hip_aim is not None:
+                    hip_aim.sample(pc, viewport_size)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
             pass

@@ -519,15 +519,18 @@ def install_hook(base, rom, player):
         if session['count'] > 1 and profile.get('adapter') == GOTY:
             width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
             height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
-            camera = goty_split_camera(settings, session['count'], os.environ.get('PARTYDECK_SESSION_SPLIT'))
-            if (session['count'] == 2 and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'horizontal'
+            split = os.environ.get('PARTYDECK_SESSION_SPLIT')
+            camera = goty_split_camera(settings, session['count'], split)
+            if (session['count'] == 2 and split == 'horizontal'
                     and 64 <= min(width, height) and max(width, height) <= 32768):
                 plan['horizontal_resolution'] = [width, height]
             elif 64 <= width < height <= 32768:
                 plan['portrait_resolution'] = [width, height]
+                if session['count'] == 2 and split == 'vertical':
+                    plan['portrait_hip_aim'] = True
                 if private_matchmaking and settings['weapon_fov_offset'] > 0:
                     camera['weapon_degrees'] = settings['weapon_fov_offset']
-            if (session['count'] == 2 and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+            if (session['count'] == 2 and split == 'vertical'
                     and (camera.get('weapon_percent') or camera.get('weapon_degrees'))):
                 plan['vertical_scope'] = True
             if camera:
