@@ -14,7 +14,7 @@ import sys
 import time
 
 from partydeck_i18n import tr
-from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, child, decode, goty_vertical_camera, safe_path, write_bytes, PRIVATE_BINDS
+from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, child, decode, goty_split_camera, safe_path, write_bytes, PRIVATE_BINDS
 
 ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', BL2: BL2, GOTY: GOTY}
 EXECUTABLES = {'sm64coopdx': ('sm64coopdx.exe',), 'l4d2': ('left4dead2.exe',),
@@ -519,7 +519,7 @@ def install_hook(base, rom, player):
         if session['count'] > 1 and profile.get('adapter') == GOTY:
             width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
             height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
-            camera = goty_vertical_camera(settings, session['count'], os.environ.get('PARTYDECK_SESSION_SPLIT'))
+            camera = goty_split_camera(settings, session['count'], os.environ.get('PARTYDECK_SESSION_SPLIT'))
             if (session['count'] == 2 and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'horizontal'
                     and 64 <= min(width, height) and max(width, height) <= 32768):
                 plan['horizontal_resolution'] = [width, height]

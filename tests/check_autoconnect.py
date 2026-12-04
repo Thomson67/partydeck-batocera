@@ -707,7 +707,7 @@ with tempfile.TemporaryDirectory() as folder:
             os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_HEIGHT='540')
             auto.install_hook(Path(auto.__file__).parent, rom, player)
             horizontal_plan = json.loads((player/'autoconnect-launch.json').read_text())
-            assert horizontal_plan['horizontal_resolution'] == [1920, 540] and 'camera' not in horizontal_plan
+            assert horizontal_plan['horizontal_resolution'] == [1920, 540] and horizontal_plan['camera'] == {'world':75}
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

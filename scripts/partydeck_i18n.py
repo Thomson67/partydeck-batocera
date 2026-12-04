@@ -150,7 +150,7 @@ EN = {
     'Borderlands 2 : exécutable introuvable dans la commande de lancement. La langue du profil n’a pas pu être appliquée.':
         'Borderlands 2: the launch command does not identify the game executable. The profile language could not be applied.',
     'Champ de vision de l’arme': 'Weapon field of view',
-    'Automatique (90° en vertical)': 'Automatic (90° in vertical split)',
+    'Auto (75° horizontal / 90° vertical)': 'Auto (75° horizontal / 90° vertical)',
     'Automatique (+20 % en vertical)': 'Automatic (+20% in vertical split)',
     'Taille du HUD en jeu': 'In-game HUD size',
     'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',

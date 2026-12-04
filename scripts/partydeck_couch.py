@@ -420,7 +420,7 @@ def label_value(key, value):
         if value == -1:
             return tr('Réglage du jeu')
         if key == f'{GOTY}.fov':
-            return f'{value}°' if value else tr('Automatique (90° en vertical)')
+            return f'{value}°' if value else tr('Auto (75° horizontal / 90° vertical)')
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')

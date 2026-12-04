@@ -23,7 +23,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote_to_bytes
 
-from partydeck_borderlands2 import BL2, GOTY, goty_vertical_camera
+from partydeck_borderlands2 import BL2, GOTY, goty_split_camera
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -1481,7 +1481,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         prepare_library(base)
         prepare_sdk(base,profile)
     elif (adapter == GOTY and len(players) > 1
-          and ((len(players) == 2 and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or goty_vertical_camera(profile[GOTY], len(players), split))):
+          and ((len(players) == 2 and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or goty_split_camera(profile[GOTY], len(players), split))):
         prepare_sdk(base, profile)
     elif party and len(players)>1 and adapter != GOTY:
         kind=ADAPTERS.get((profile or {}).get('adapter'))

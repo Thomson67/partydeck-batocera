@@ -152,13 +152,15 @@ def overrides(options, width, height, kind=BL2):
             'WillowGame.WillowGameEngine':dict(bPauseLostFocusWindowed='False')}
 
 
-def goty_vertical_camera(options, count, split):
-    if count != 2 or split != 'vertical':
+def goty_split_camera(options, count, split):
+    if count != 2 or split not in ('horizontal', 'vertical'):
         return {}
     camera = {}
     fov = options['fov']
     if fov >= 0:
-        camera['world'] = fov or 90
+        camera['world'] = fov or (75 if split == 'horizontal' else 90)
+    if split == 'horizontal':
+        return camera
     weapon = options['weapon_fov_offset']
     if weapon == 0:
         camera['weapon_percent'] = 20
