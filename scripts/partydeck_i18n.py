@@ -92,7 +92,7 @@ EN = {
     'Sauvegarde de l’hôte': 'Host save slot',
     'Sauvegarde hôte SM64CoopDX invalide.': 'Invalid SM64CoopDX host save slot.',
     'Réglages de connexion automatique invalides.': 'Invalid automatic connection settings.',
-    '{p0} : préparation du SDK privé pour le LAN automatique.': '{p0}: preparing the private SDK for automatic LAN.',
+    '{p0} : préparation du SDK privé pour la partie.': '{p0}: preparing the private SDK for the session.',
     'Archive SDK {p0} invalide.': 'Invalid {p0} SDK archive.',
     'Le lanceur du jeu contient déjà des options réseau ; choisissez le mode manuel ou retirez ces options.': 'The game launcher already contains network options; select manual mode or remove those options.',
     'J{p0} : attente de la partie de J{p1}.': 'P{p0}: waiting for P{p1} to host.',

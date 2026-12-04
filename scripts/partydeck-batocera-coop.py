@@ -1479,6 +1479,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         from partydeck_goty_lobby import prepare_library
         prepare_library(base)
         prepare_sdk(base,profile)
+    elif adapter == GOTY and len(players) > 1 and any(w < h for _, _, w, h in boxes):
+        prepare_sdk(base, profile)
     elif party and len(players)>1 and adapter != GOTY:
         kind=ADAPTERS.get((profile or {}).get('adapter'))
         if kind:

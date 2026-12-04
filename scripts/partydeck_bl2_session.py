@@ -645,6 +645,102 @@ class GotyHost:
         world.ServerTravel(url, False)
 
 
+class GotyPortraitVideo:
+    """Apply the split tile after the game's profile has initialized its display."""
+    def __init__(self, size, preference, log, now=time.monotonic):
+        self.size = tuple(size)
+        self.preference = preference
+        try:
+            stored = preference.read_text(encoding='ascii').strip()
+        except (OSError, UnicodeError):
+            stored = ''
+        self.mode = int(stored) if stored in ('0', '1', '2') else None
+        self.log = log
+        self.now = now
+        self.started = False
+        self.command = None
+        self.check_at = None
+        self.request_at = None
+        self.tried_alternate = False
+
+    def start(self, menu, *, accepted=False):
+        pc = menu.wpOwner
+        if pc is None or not pc.IsLocalPlayerController() or (self.started and not accepted):
+            return
+        selected = {}
+        if accepted:
+            # Yes calls Accept_SystemSettingsChanges; its body clears both delta indices.
+            selected = {str(option.Name): delta.NewValue
+                        for option, delta in zip(menu.SystemOptions, menu.SystemOptionDeltas)
+                        if delta.NewValue >= 0 and delta.NewValue != delta.OldValue}
+            if 'Resolution' not in selected and 'Fullscreen' not in selected:
+                return
+            mode = selected.get('Fullscreen')
+            if mode in (0, 1, 2):
+                self.mode = mode
+                pending = self.preference.with_suffix('.tmp')
+                try:
+                    pending.write_text(str(mode), encoding='ascii')
+                    pending.replace(self.preference)
+                except OSError as error:
+                    self.log(f'Could not remember the confirmed window mode: {error}')
+                if pc.ProfileSettings is not None:
+                    pc.ProfileSettings.SetProfileSettingValueIdByName('SetWindowMode', mode)
+        else:
+            menu.InitSystemOptions()
+        if not len(menu.SupportedResolutions):
+            menu.InitResolutionOptions()
+        current = {str(option.Name): option.CurrValue for option in menu.SystemOptions}
+        # Prefer the exact refresh rate selected in Video when several entries match.
+        preferred = selected.get('Resolution', current.get('Resolution'))
+        modes = menu.SupportedResolutions
+        indices = list(range(len(modes)))
+        if preferred in indices:
+            indices.remove(preferred)
+            indices.insert(0, preferred)
+        for idx in indices:
+            entry = modes[idx]
+            if (entry.Width, entry.Height) == self.size:
+                rate = entry.RefreshRate
+                if rate.Numerator > 0 and rate.Denominator > 0:
+                    break
+        else:
+            self.log(f'Game video menu has no usable display mode for {self.size}.')
+            return
+        self.started = True
+        self.tried_alternate = False
+        if self.mode is None:
+            # Each Gamescope desktop is already the size of one player. Keep native
+            # fullscreen if selected, otherwise use borderless for the initial fit.
+            self.mode = 0 if current.get('Fullscreen') == 0 else 2
+        w, h = self.size
+        self.command = f'SetRes {w}x{h}@{rate.Numerator}/{rate.Denominator}'
+        pc.SetWindowMode(self.mode)
+        # Borderlands resizes its window when applying the mode. Issue the game's
+        # refresh-qualified SetRes on a later tick, after that resize.
+        self.request_at = self.now() + 0.5
+        self.check_at = None
+
+    def tick(self, pc, viewport_size):
+        now = self.now()
+        if self.request_at is not None and now >= self.request_at:
+            self.request_at = None
+            pc.ConsoleCommand(self.command, False)
+            self.log(f'Portrait: {self.command}, WindowMode={self.mode}.')
+            self.check_at = now + 2
+        elif self.check_at is not None and now >= self.check_at:
+            self.check_at = None
+            actual = viewport_size(pc)
+            self.log(f'Portrait viewport: {actual[0]}x{actual[1]}, target {self.size[0]}x{self.size[1]}.')
+            if actual != self.size and min(actual) > 0 and not self.tried_alternate:
+                # Give the tile size priority if the selected mode was refused.
+                # Retain the player's preference for the next launch.
+                self.tried_alternate = True
+                self.mode = 2 if self.mode == 0 else 0
+                pc.SetWindowMode(self.mode)
+                self.request_at = now + 0.5
+
+
 def weapon_view_offset(pc, offset, original_angle):
     # The foreground projection also draws the inventory. Keep it native there,
     # while aiming and whenever the camera leaves first-person gameplay.
@@ -666,7 +762,8 @@ def load():
     except (OSError,ValueError):config={}
     trace=None
     goty=config.get('kind') == GOTY
-    if os.name=='nt' and config.get('automatic'):
+    portrait = config.get('portrait_resolution') if goty else None
+    if os.name=='nt' and (config.get('automatic') or portrait):
         trace=Path('Z:'+config['player'].replace('/','\\'))/('borderlands-goty-lan.log' if goty else 'bl2-lan.log')
 
     def log(message, *, reset=False):
@@ -681,6 +778,56 @@ def load():
     native_trace=None
     native_join=None
     argument_hooks=[]
+    video = None
+    if portrait:
+        from unrealsdk import make_struct
+        from unrealsdk.hooks import Block, Type
+
+        state_path = trace.parent if trace is not None else Path(config['player'])
+        video = GotyPortraitVideo(portrait, state_path/'borderlands-goty-window-mode', log)
+        profile_restore_depth = 0
+
+        def viewport_size(pc):
+            _, pixels = pc.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+            return int(pixels.X), int(pixels.Y)
+
+        @hook('WillowGame.WillowGFxMenuFrontend:OnScreenActivated', Type.POST)
+        def start_video(obj, args, ret, func):
+            if args.Screen is not None and str(args.Screen.MenuTag) == 'Main':
+                video.start(obj)
+
+        @hook('WillowGame.WillowGFxMenu:extInitOptions_Video', Type.POST)
+        def video_menu_ready(obj, args, ret, func):
+            # Some first-run menus publish the supported modes only on opening Video.
+            if not video.started:
+                video.start(obj)
+
+        @hook('WillowGame.WillowGFxMenu:Accept_SystemSettingsChanges', Type.PRE)
+        def accept_video(obj, args, ret, func):
+            video.start(obj, accepted=True)
+
+        @hook('WillowGame.WillowPlayerController:SetSettingsFromProfile', Type.PRE)
+        def begin_profile_restore(obj, args, ret, func):
+            nonlocal profile_restore_depth
+            if obj.IsLocalPlayerController():
+                profile_restore_depth += 1
+
+        @hook('WillowGame.WillowPlayerController:SetSettingsFromProfile', Type.POST_UNCONDITIONAL)
+        def end_profile_restore(obj, args, ret, func):
+            nonlocal profile_restore_depth
+            if obj.IsLocalPlayerController():
+                profile_restore_depth -= 1
+
+        @hook('WillowGame.WillowPlayerController:SetWindowMode', Type.PRE)
+        def skip_profile_resize(obj, args, ret, func):
+            # The stock restore calls SetWindowMode even on reopening the menu.
+            # Only suppress that nested call once the split has its own mode.
+            if profile_restore_depth > 0 and video.started and obj.IsLocalPlayerController():
+                return Block
+
+        argument_hooks.extend((start_video, video_menu_ready, accept_video, begin_profile_restore,
+                               end_profile_restore, skip_profile_resize))
+
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
 
@@ -791,7 +938,7 @@ def load():
 
         native_trace=NativeTrace(trigger,record,log)
     goty_host = None
-    if goty and trace is not None and config['index']+1==config['host_player']:
+    if goty and config.get('automatic') and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
     next_error=0
 
@@ -812,6 +959,11 @@ def load():
                 return
             pc=get_pc()
             if pc is not None and pc==obj and pc.WorldInfo is not None:
+                if video is not None and (video.request_at is not None or video.check_at is not None):
+                    try:
+                        video.tick(pc, viewport_size)
+                    except (AttributeError, ValueError, RuntimeError) as error:
+                        log(f'Portrait display: {error}')
                 if goty_host is not None:
                     goty_host.tick(pc,pc.WorldInfo)
                 else:
@@ -840,6 +992,9 @@ def load():
             if native_join is not None:
                 log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
+    elif portrait:
+        log('Portrait display enabled.', reset=True)
+        mod.enable()
     return mod
 
 

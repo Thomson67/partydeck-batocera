@@ -325,6 +325,68 @@ with tempfile.TemporaryDirectory() as folder:
             clock[0] += 1
             tick(guest_pc,None,None,None)
         lobby.DoStartGame.assert_called_once_with()
+    # Reproduce the reported 320x200 selection / 774x688 client. Only the
+    # native positive confirmation may persist the mode. Refusing borderless
+    # gets at most one fullscreen fallback and no continuous size requests.
+    rate = SimpleNamespace(Numerator=60000, Denominator=1001)
+    modes = [SimpleNamespace(Width=w, Height=h, RefreshRate=rate)
+             for w, h in ((320, 200), (960, 1080), (1920, 1080))]
+    options = [SimpleNamespace(Name='Fullscreen', CurrValue=1),
+               SimpleNamespace(Name='Resolution', CurrValue=0)]
+    deltas = [SimpleNamespace(OldValue=-1, NewValue=-1) for _ in options]
+    pc = Mock()
+    pc.IsLocalPlayerController.return_value = True
+    menu = SimpleNamespace(wpOwner=pc, SystemOptions=options, SystemOptionDeltas=deltas,
+                           SupportedResolutions=modes, InitSystemOptions=Mock())
+    pref = player/'borderlands-goty-window-mode'
+    clock[0] = 0
+    messages = []
+    video = bl2_session.GotyPortraitVideo((960, 1080), pref, messages.append, now=lambda:clock[0])
+    video.start(menu)
+    pc.SetWindowMode.assert_called_once_with(2)
+    for moment in (0.25, 0.5, 2.5, 3.0, 5.0, 10.0):
+        clock[0] = moment
+        video.tick(pc, lambda _: (774, 688))
+    assert [c.args for c in pc.SetWindowMode.call_args_list] == [(2,), (0,)]
+    assert [c.args for c in pc.ConsoleCommand.call_args_list] == [('SetRes 960x1080@60000/1001', False)] * 2
+    assert '774x688, target 960x1080' in messages[-1]
+    video.start(menu)
+    assert pc.SetWindowMode.call_count == 2 and not pref.exists()
+    deltas[0].OldValue, deltas[0].NewValue = 2, 1
+    deltas[1].NewValue = 2  # the split target still takes precedence
+    video.start(menu, accepted=True)
+    pc.ProfileSettings.SetProfileSettingValueIdByName.assert_called_once_with('SetWindowMode', 1)
+    assert pref.read_text() == '1'
+    reopened = bl2_session.GotyPortraitVideo((960, 1080), pref, messages.append, now=lambda:clock[0])
+    reopened.start(menu)
+    pc.SetWindowMode.assert_called_with(1)
+    clock[0] += 1
+    reopened.tick(pc, lambda _: (960, 1080))
+    clock[0] += 3
+    reopened.tick(pc, lambda _: (960, 1080))
+    assert messages[-1] == 'Portrait viewport: 960x1080, target 960x1080.'
+    # The display module also works without a LAN session. A profile reload
+    # can only suppress its nested mode reset; a normal menu call passes.
+    registered_goty.clear()
+    local_sdk = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:pc)
+    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, portrait_resolution=[960, 1080])))
+    mod.reset_mock()
+    with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
+            'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),make_struct=Mock()),
+            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
+                    POST_UNCONDITIONAL='finally'), Block='blocked')}):
+        bl2_session.load()
+        mod.enable.assert_called_once()
+        start_video = registered_goty['WillowGame.WillowGFxMenuFrontend:OnScreenActivated', 'post']
+        start_video(menu, SimpleNamespace(Screen=SimpleNamespace(MenuTag='Main')), None, None)
+        restoring = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
+        resize = registered_goty['WillowGame.WillowPlayerController:SetWindowMode', 'pre']
+        assert resize(pc, None, None, None) is None
+        registered_goty[restoring, 'pre'](pc, None, None, None)
+        assert resize(pc, None, None, None) == 'blocked'
+        registered_goty[restoring, 'finally'](pc, None, None, None)
+        assert resize(pc, None, None, None) is None
+        assert 'WillowGame.WillowGFxMenuLobby2:extSelectCharacter' not in registered_goty
     clock[0]=1
     events=[]
     client=Session(dict(cfg,index=1),now=lambda:clock[0],log=events.append);client_pc=Mock()
@@ -512,6 +574,7 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(Path(auto.__file__).parent,rom,player)
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
+        assert quick_match['portrait_resolution'] == [960, 1080]
         assert quick_match['weapon_fov_offset'] == 10
         assert quick_match['private_matchmaking'] and quick_match['automatic']
         assert quick_match['host_address'] == '192.168.247.12' and quick_match['host_player'] == 2
@@ -541,6 +604,11 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'dinput8=b' not in launcher.read_text()
         offline_plan = json.loads((player/'autoconnect-launch.json').read_text())
         assert not offline_plan['automatic'] and 'weapon_fov_offset' not in offline_plan
+        assert offline_plan['portrait_resolution'] == [960, 1080]
+        auto.prepare_game(binary, prefix, dict(offline_plan, base=str(root)))
+        display_only = json.loads(cfg.read_text())
+        assert not display_only['automatic'] and display_only['portrait_resolution'] == [960, 1080]
+        assert (player/'autoconnect-sdk-ready').is_file() and 'framerate_mode' not in display_only
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

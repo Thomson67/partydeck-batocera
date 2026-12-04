@@ -67,7 +67,7 @@ def prepare_sdk(base, profile):
     archive.parent.mkdir(exist_ok=True)
     if archive.is_file() and hashlib.sha256(archive.read_bytes()).hexdigest()==digest:
         return
-    print(tr('{p0} : préparation du SDK privé pour le LAN automatique.', p0=TITLES[kind]),flush=True)
+    print(tr('{p0} : préparation du SDK privé pour la partie.', p0=TITLES[kind]),flush=True)
     fd,name = tempfile.mkstemp(dir=archive.parent,prefix='.willow-')
     try:
         with os.fdopen(fd,'wb') as stream, urllib.request.urlopen(url,timeout=45) as response:
@@ -407,7 +407,7 @@ def configure_sdk(directory,player,plan,allowed):
     elif kind == GOTY and plan.get('language', 'keep') != 'keep':
         from partydeck_goty_lobby import bind_original_language
         bind_original_language(binary, player, plan['language'])
-    if not plan['automatic']:
+    if not plan['automatic'] and not plan.get('portrait_resolution'):
         return False
     archive, digest, _ = sdk_source(Path(plan['base']), kind)
     if not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
@@ -449,10 +449,12 @@ def configure_sdk(directory,player,plan,allowed):
     mod=safe_path(child(root,'sdk_mods')/'partydeck_session'/'__init__.py',allowed)
     write_bytes(mod,(Path(plan['base'])/'partydeck_bl2_session.py').read_bytes())
     data=dict(plan)
-    if kind == GOTY:
+    if kind == GOTY and plan['automatic']:
         data['framerate_mode'] = GOTY_FRAMERATE_MODE
     data['host_marker']='Z:'+str(marker(plan)).replace('/','\\')
     write_bytes(cfg,json.dumps(data).encode())
+    if kind == GOTY and not plan['automatic']:
+        return True
     if kind == GOTY:
         print(tr('Borderlands GOTY Enhanced : chaque joueur charge son personnage en campagne hors ligne avant la connexion.'),flush=True)
     else:
@@ -484,11 +486,13 @@ def install_hook(base, rom, player):
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
     if kind == GOTY:
         plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)
-        if private_matchmaking and settings.get('weapon_fov_offset'):
+        if session['count'] > 1 and profile.get('adapter') == GOTY:
             width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
             height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
             if 64 <= width < height <= 32768:
-                plan['weapon_fov_offset'] = settings['weapon_fov_offset']
+                plan['portrait_resolution'] = [width, height]
+                if private_matchmaking and settings.get('weapon_fov_offset'):
+                    plan['weapon_fov_offset'] = settings['weapon_fov_offset']
         if private_matchmaking:
             from partydeck_goty_lobby import HOST
             plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))
@@ -531,10 +535,10 @@ def install_hook(base, rom, player):
                                                dll_override='dinput8=n,b' if private_matchmaking else None),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
-    if kind in SDK_BINARIES and plan['automatic']:
+    if kind in SDK_BINARIES and (plan['automatic'] or plan.get('portrait_resolution')):
         own=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW','')
         os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW']=own+(':' if own else '')+str(player)
-        if plan['index']+1!=plan['host_player']:
+        if plan['automatic'] and plan['index']+1!=plan['host_player']:
             shared=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RO','')
             os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO']=shared+(':' if shared else '')+str(marker(plan).parent)
 
