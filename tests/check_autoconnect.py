@@ -559,12 +559,20 @@ with tempfile.TemporaryDirectory() as folder:
         weapon = pc.Pawn.Weapon
         pc.bBehindView = pc.bCinematicMode = pc.bUIPlaneFOV = False
         pc.ViewTarget = pc.Pawn
-        pc.IsZoomed.return_value = weapon.IsScoped.return_value = True
         angle = SimpleNamespace(FOVAngle=90)
+        # The round sight was identified on equip. ZoomState starts the lens
+        # even if neither of the boolean flags has caught up with it yet.
+        weapon.ZoomState = 1
+        pc.IsZoomed.return_value = weapon.IsScoped.return_value = False
+        for native, expected in ((89., 90.), (78., 90.), (65., 85.), (45., 65.)):
+            assert scope_hook(weapon, angle, Ellipsis, lambda base: native) == ('blocked', expected)
+        weapon.ZoomState = 2
+        pc.IsZoomed.return_value = weapon.IsScoped.return_value = True
         assert scope_hook(weapon, angle, Ellipsis, lambda base: 30.) == ('blocked', 50.)
         # On release the flags can clear before the engine has opened the lens.
         # A dropped +20 here would briefly zoom the scene back in.
         pc.IsZoomed.return_value = weapon.IsScoped.return_value = False
+        weapon.ZoomState = 3
         for native, expected in ((31., 51.), (48., 68.), (70., 90.), (88., 90.), (90., 90.)):
             assert scope_hook(weapon, angle, Ellipsis, lambda base: native) == ('blocked', expected)
         assert scope_hook(weapon, angle, Ellipsis, None) is None

@@ -1,4 +1,5 @@
 """Companion loaded by Willow SDK in the private game overlay, never solo."""
+from collections import deque
 from pathlib import Path
 from ipaddress import IPv4Address
 import json
@@ -930,23 +931,37 @@ class PortraitHipAim:
         self.view_transition = None
 
     def blend_view(self, target, weapon, now, aiming):
-        if self.view_transition is None and target == self.view_bias:
-            return target
-        if self.view_transition is None or self.view_transition[1] != aiming:
-            # Follow this weapon's zoom duration. Some sights report an
-            # instant transition; ease the camera for at least 160 ms.
+        transition = self.view_transition
+        if transition is None or transition[:2] != (weapon, aiming):
+            if target == self.view_bias:
+                self.view_transition = None
+                return target
+            # Reversing the input starts a new curve at the pose actually shown.
             definition = getattr(weapon.DefinitionData, 'WeaponTypeDefinition', None)
             zoom_time = getattr(definition, 'ZoomTime', None)
             if not isinstance(zoom_time, (int, float)) or not math.isfinite(zoom_time) or zoom_time <= 0:
                 zoom_time = .20
-            self.view_transition = (self.view_bias, aiming, now, max(.16, zoom_time))
-        origin, _, start, duration = self.view_transition
-        if now - start >= duration:
+            duration, previous, changes = max(.16, zoom_time), self.view_bias, deque()
+        else:
+            _, _, duration, previous, changes = transition
+
+        # The target can change during zoom-in as the FOV narrows, then again
+        # when the HUD supplies its first projection. Ease each increment over
+        # the same interval. A late measurement cannot move the camera in one
+        # frame or restart the part of the movement already under way.
+        if target != previous:
+            changes.append((now, target - previous))
+        while changes and now - changes[0][0] >= duration:
+            changes.popleft()
+        if not changes:
             self.view_transition = None
             return target
-        progress = max(0., (now - start) / duration)
-        weight = progress * progress * (3 - 2 * progress)
-        return round(origin + (target - origin) * weight)
+        self.view_transition = (weapon, aiming, duration, target, changes)
+        remaining = 0.
+        for start, delta in changes:
+            t = max(0., (now - start) / duration)
+            remaining += delta * (1 - t) ** 2 * (1 + 2 * t)
+        return round(target - remaining)
 
     def measure_scope(self, hud):
         """Measure the angle from the native sight line to the centered glass."""
@@ -1056,7 +1071,7 @@ class PortraitHipAim:
                     residual = round(math.atan(slope) / unit)
                 bias = self.pitch - residual
 
-        if calibrated and (not round_sight or releasing or self.view_transition is not None):
+        if calibrated:
             # ZoomingOut and NotZoomed can both precede IsZoomed() clearing.
             # Unwind from the applied angle, even if the native FOV changes.
             # Re-aiming mid-return starts from the same interpolated pose.
@@ -1384,8 +1399,16 @@ def load():
             if pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV or pc.ViewTarget not in (None, pc, pc.Pawn):
                 active_zoom = None
                 return
-            if active_zoom is None and (not pc.IsZoomed() or not weapon.IsScoped()):
-                return
+            if active_zoom is None:
+                # The weapon can start narrowing its lens before the controller
+                # reports IsZoomed. Apply the same FOV curve from its first frame.
+                opening = int(weapon.ZoomState) in (1, 2)
+                if not opening and not pc.IsZoomed():
+                    return
+                known_round = (hip_aim is not None
+                               and hip_aim.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition))
+                if not weapon.IsScoped() and not (opening and known_round):
+                    return
             base = args.FOVAngle
             with prevent_hooking_direct_calls():
                 aimed = func(base) if ret is Unset else ret
