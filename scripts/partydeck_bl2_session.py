@@ -791,10 +791,9 @@ class GuestHudLayout:
 
 def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     # The foreground projection also draws the inventory. Keep it native there,
-    # and whenever the camera leaves first-person gameplay. Apply the same
-    # offset to the native aimed projection so the scope also moves back.
+    # and while the weapon aligns its sight with the camera.
     if (not pc.IsLocalPlayerController() or pc.Pawn is None or pc.bCinematicMode
-            or pc.bUIPlaneFOV or getattr(pc, 'bBehindView', False)
+            or pc.bUIPlaneFOV or pc.IsZoomed() or getattr(pc, 'bBehindView', False)
             or getattr(pc.Pawn, 'Weapon', None) is None or pc.ViewTarget not in (None, pc, pc.Pawn)):
         return None
     angle = original_angle()

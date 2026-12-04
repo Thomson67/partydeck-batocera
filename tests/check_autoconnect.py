@@ -406,7 +406,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert weapon(armed, None, Ellipsis, lambda:80.0) == ('block', 96.0)
         assert weapon(armed, None, Ellipsis, lambda:75.0) == ('block', 90.0)
         armed.IsZoomed = lambda:True
-        assert weapon(armed, None, Ellipsis, lambda:50.0) == ('block', 60.0)
+        assert weapon(armed, None, Ellipsis, lambda:50.0) is None
     # Reproduce the reported 320x200 selection / 774x688 client. Only the
     # native positive confirmation may persist the mode. Refusing borderless
     # gets at most one fullscreen fallback and no continuous size requests.

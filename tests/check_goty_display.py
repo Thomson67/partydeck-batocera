@@ -113,9 +113,9 @@ native_angle = Mock(return_value=75.0)
 assert weapon_view_offset(pc, 15, native_angle) == 90.0
 pc.IsZoomed = lambda: True
 native_angle.return_value = 40.0
-assert weapon_view_offset(pc, 0, native_angle, percent=20) == 48.0
+assert weapon_view_offset(pc, 0, native_angle, percent=20) is None
 pc.IsZoomed = lambda: False
 pc.bUIPlaneFOV = True
 assert weapon_view_offset(pc, 15, native_angle) is None
-assert native_angle.call_count == 2
+native_angle.assert_called_once()
 print('GOTY portrait stage, HUD anchors, centered prompts and weapon field of view verified.')
