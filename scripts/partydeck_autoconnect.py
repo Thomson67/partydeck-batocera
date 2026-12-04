@@ -532,6 +532,8 @@ def install_hook(base, rom, player):
                 plan['vertical_scope'] = True
             if camera:
                 plan['camera'] = camera
+                if 'world' in camera and settings['fov'] == 0:
+                    plan['auto_world_fov'] = True
         if private_matchmaking:
             from partydeck_goty_lobby import HOST
             plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))

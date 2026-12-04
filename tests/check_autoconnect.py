@@ -377,7 +377,7 @@ with tempfile.TemporaryDirectory() as folder:
             tick(guest_pc,None,None,None)
         lobby.DoStartGame.assert_called_once_with()
     # Auto camera on a wide vertical tile also works without LAN or portrait resizing.
-    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False,
+    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, auto_world_fov=True,
                                           camera={'world':90, 'weapon_percent':20})))
     registered_goty.clear()
     mod.reset_mock()
@@ -398,6 +398,16 @@ with tempfile.TemporaryDirectory() as folder:
         controller.ProfileSettings.SetProfileSettingValueIntByName.side_effect = saved.__setitem__
         restore_world(controller, None, None, None)
         assert saved['FOV'] == 90
+        # Exact native menu order: store the slider value, restore from profile,
+        # then reapply character defaults on travel.
+        slider = registered_goty['WillowGame.WillowGFxMenu:SetIntProfileValue', 'pre']
+        menu_owner = SimpleNamespace(wpOwner=controller)
+        slider(menu_owner, SimpleNamespace(SettingName='FOV', IValue=100), None, None)
+        slider(menu_owner, SimpleNamespace(SettingName='Brightness', IValue=75), None, None)
+        restore_world(controller, None, None, None)
+        assert saved['FOV'] == 100
+        world_fov(controller, None, None, None)
+        controller.ConsoleCommand.assert_called_with('FOV 100', False)
         saved['FOV'] = 75
         controller.IsLocalPlayerController.return_value = False
         restore_world(controller, None, None, None)
@@ -759,6 +769,7 @@ with tempfile.TemporaryDirectory() as folder:
                 profile[GOTY]['private_matchmaking'] = private
                 auto.install_hook(Path(auto.__file__).parent, rom, player)
                 vertical = json.loads((player/'autoconnect-launch.json').read_text())
+                assert vertical['auto_world_fov'] is True
                 assert vertical['vertical_scope'] is True
                 assert vertical['camera'] == {'world':90, 'weapon_percent':20}
                 assert 'portrait_resolution' not in vertical and vertical['automatic'] == private
@@ -768,6 +779,7 @@ with tempfile.TemporaryDirectory() as folder:
             os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_HEIGHT='540')
             auto.install_hook(Path(auto.__file__).parent, rom, player)
             horizontal_plan = json.loads((player/'autoconnect-launch.json').read_text())
+            assert horizontal_plan['auto_world_fov'] is True
             assert horizontal_plan['horizontal_resolution'] == [1920, 540] and horizontal_plan['camera'] == {'world':75}
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
