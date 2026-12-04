@@ -496,31 +496,26 @@ with tempfile.TemporaryDirectory() as folder:
                     POST_UNCONDITIONAL='finally'), Block='blocked', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
         bl2_session.load()
         mod.enable.assert_called_once()
-        scope_hook = registered_goty['WillowGame.WillowPlayerController:GetFOVAngle', 'pre']
-        fx = SimpleNamespace(Name='Scope')
-        comp = Mock(Scale=2.0)
-        other = Mock(Scale=1.0)
-        weapon = SimpleNamespace(IsScoped=lambda:True, DefinitionData=SimpleNamespace(
-            SightPartDefinition=SimpleNamespace(WeaponBehaviors=SimpleNamespace(
-                OnZoomIn=[SimpleNamespace(ParticleSystem=fx)]))))
-        scope_pc = SimpleNamespace(IsLocalPlayerController=lambda: True, IsZoomed=lambda: True,
-                                   bBehindView=False, bCinematicMode=False, bUIPlaneFOV=False, ViewTarget=None,
-                                   DefaultFOV=90, Pawn=SimpleNamespace(Weapon=weapon), ScreenParticleRecords=[
-                                       SimpleNamespace(Component=comp, Template=fx),
-                                       SimpleNamespace(Component=other, Template=object())])
-        block, angle = scope_hook(scope_pc, None, Ellipsis, lambda:40.0)
-        assert block == 'blocked' and 48 < angle < 50
-        scope = bl2_session.PortraitScope(lambda _:None, now=lambda:clock[0])
-        scope.tick(scope_pc)
-        clock[0] += 1
-        scope.tick(scope_pc)
-        comp.SetScale.assert_called_once_with(1.3)
-        other.SetScale.assert_not_called()
-        scope_pc.IsZoomed = lambda:False
-        clock[0] += 1
-        scope.tick(scope_pc)
-        comp.SetScale.assert_called_with(2.0)
-        assert scope_hook(scope_pc, None, Ellipsis, None) is None
+        spawn = registered_goty['WillowGame.WillowPlayerController:ShowScreenParticle', 'pre']
+        tables = [[0, x, x, x, 0, x, x, 0] for x in (18, 47, 18, 29)]
+        modules = [SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleSize'),
+                                   StartSize=SimpleNamespace(LookupTable=t)) for t in tables]
+        lod = SimpleNamespace(Modules=modules)
+        fx = SimpleNamespace(Name='fx_part_All_Round_GunScopes',
+                             Emitters=[SimpleNamespace(LODLevels=[lod, lod])])
+        for _ in range(2):
+            spawn(pc, SimpleNamespace(Template=fx), None, None)
+        assert [t[1] for t in tables] == [x * .65 for x in (18, 47, 18, 29)]
+        scope_hook = registered_goty['WillowGame.WillowWeapon:AdjustFOVAngle', 'pre']
+        weapon = pc.Pawn.Weapon
+        pc.bBehindView = pc.bCinematicMode = pc.bUIPlaneFOV = False
+        pc.ViewTarget = pc.Pawn
+        pc.IsZoomed.return_value = weapon.IsScoped.return_value = True
+        angle = SimpleNamespace(FOVAngle=90)
+        assert scope_hook(weapon, angle, Ellipsis, lambda base: 30.) == ('blocked', 50.)
+        assert scope_hook(weapon, angle, Ellipsis, lambda base: 88.) == ('blocked', 90)
+        pc.IsZoomed.return_value = False
+        assert scope_hook(weapon, angle, Ellipsis, None) is None
         start_video = registered_goty['WillowGame.WillowGFxMenuFrontend:OnScreenActivated', 'post']
         start_video(menu, SimpleNamespace(Screen=SimpleNamespace(MenuTag='Main')), None, None)
         restoring = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'

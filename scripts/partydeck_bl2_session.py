@@ -1,7 +1,6 @@
 """Companion loaded by Willow SDK in the private game overlay, never solo."""
 from pathlib import Path
 from ipaddress import IPv4Address
-import math
 import json
 import os
 import re
@@ -790,74 +789,29 @@ class GuestHudLayout:
             self.movie = movie
 
 
-class PortraitScope:
-    def __init__(self, log, now=time.monotonic):
-        self.log = log
-        self.now = now
-        self.next_check = 0
-        self.components = []
-        self.reported = False
-        self.reported_angle = False
-        self.aim_since = None
-        self.reported_missing = False
-
-    def tick(self, pc):
-        now = self.now()
-        if now < self.next_check:
-            return
-        self.next_check = now + 0.15
-        weapon = getattr(pc.Pawn, 'Weapon', None)
-        sight = weapon.DefinitionData.SightPartDefinition if weapon and pc.IsZoomed() else None
-        if not sight:
-            self.aim_since = None
-        elif self.aim_since is None:
-            self.aim_since = now
-        if not sight and not self.components:
-            return
-        # WillowWeapon.IsScoped inspects the sight's OnZoomIn behaviors. Match
-        # these templates against the live records made by ShowScreenParticle.
-        templates = [b.ParticleSystem for b in sight.WeaponBehaviors.OnZoomIn
-                     if b is not None and getattr(b, 'ParticleSystem', None) is not None] if sight else []
-        active = []
-        for record in pc.ScreenParticleRecords:
-            component = record.Component
-            if component is None:
-                continue
-            original = next((value for obj, value in self.components if obj == component), None)
-            if record.Template not in templates:
-                if original is not None:
-                    component.SetScale(original)
-                continue
-            if original is None:
-                original = float(component.Scale)
-                component.SetScale(original * 0.65)
-                if not self.reported:
-                    self.log(f'Portrait scope: {record.Template.Name} screen effect scaled to 65%.')
-                    self.reported = True
-            active.append((component, original))
-        self.components = active
-        if not active and not self.reported_missing and self.aim_since is not None and now - self.aim_since >= 1:
-            expected = [str(template.Name) for template in templates]
-            visible = [str(r.Template.Name) for r in pc.ScreenParticleRecords if r.Template is not None]
-            self.log(f'Portrait scope: no matching effect; sight={sight.Name}, expected={expected}, active={visible}.')
-            self.reported_missing = True
-
-    def scene_angle(self, pc, original):
-        if (not pc.IsLocalPlayerController() or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
-                or not pc.Pawn or pc.ViewTarget not in (None, pc, pc.Pawn) or not pc.IsZoomed()):
-            return None
-        weapon = pc.Pawn.Weapon
-        if not weapon or not weapon.IsScoped():
-            return None
-        angle = original()
-        if not isinstance(angle, (float, int)) or not 0 < angle < pc.DefaultFOV < 180:
-            return None
-        # A 20% reduction in projected magnification, capped at the hip-fire field of view.
-        adjusted = min(pc.DefaultFOV, math.degrees(2 * math.atan(math.tan(math.radians(angle / 2)) / 0.8)))
-        if not self.reported_angle:
-            self.log(f'Portrait scope: scene FOV {angle:.1f} -> {adjusted:.1f}.')
-            self.reported_angle = True
-        return adjusted
+def resize_round_scope(template):
+    # Cooked StartSize distributions in the Enhanced round scope. Both LODs
+    # can share a module. Match stock values so re-equipping never compounds.
+    if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
+        return 0
+    count = 0
+    for emitter in template.Emitters:
+        for lod in emitter.LODLevels:
+            for module in lod.Modules:
+                if module is None or str(module.Class.Name) != 'ParticleModuleSize':
+                    continue
+                table = module.StartSize.LookupTable
+                if len(table) != 8:
+                    continue
+                size = table[1]
+                stock = [0, size, size, size, 0, size, size, 0]
+                if size not in (18, 29, 47) or list(table) != stock:
+                    continue
+                for index in (1, 2, 3, 5, 6):
+                    table[index] = size * 0.65
+                if abs(module.StartSize.LookupTable[1] - size * 0.65) < 0.001:
+                    count += 1
+    return count
 
 
 def weapon_view_offset(pc, offset, original_angle, *, percent=0):
@@ -989,18 +943,58 @@ def load():
 
             argument_hooks.append(frame_weapon)
 
-    scope = PortraitScope(log) if goty and config.get('vertical_scope') else None
-    if scope is not None:
+    prepare_sight = None
+    if goty and config.get('vertical_scope'):
         from unrealsdk.hooks import Block, Type, Unset, prevent_hooking_direct_calls
 
-        @hook('WillowGame.WillowPlayerController:GetFOVAngle', Type.PRE)
-        def scope_scene_fov(obj, args, ret, func):
-            with prevent_hooking_direct_calls():
-                angle = scope.scene_angle(obj, func if ret is Unset else lambda: ret)
-            if angle is not None:
-                return Block, angle
+        reported_zoom = False
 
-        argument_hooks.append(scope_scene_fov)
+        previous_sight = None
+        next_sight_check = 0
+
+        def prepare_template(template):
+            count = resize_round_scope(template)
+            if count:
+                log(f'Portrait scope: resized {count} round sight size distributions before spawn.')
+
+        def prepare_sight(pc):
+            nonlocal previous_sight, next_sight_check
+            now = time.monotonic()
+            if now < next_sight_check:
+                return
+            next_sight_check = now + 0.25
+            weapon = getattr(pc.Pawn, 'Weapon', None)
+            sight = weapon.DefinitionData.SightPartDefinition if weapon else None
+            if sight != previous_sight:
+                if sight is not None:
+                    for behavior in sight.WeaponBehaviors.OnZoomIn:
+                        prepare_template(getattr(behavior, 'ParticleSystem', None))
+                previous_sight = sight
+
+        @hook('WillowGame.WillowPlayerController:ShowScreenParticle', Type.PRE)
+        def size_scope(obj, args, ret, func):
+            if obj.IsLocalPlayerController():
+                prepare_template(args.Template)
+
+        @hook('WillowGame.WillowWeapon:AdjustFOVAngle', Type.PRE)
+        def scope_zoom(weapon, args, ret, func):
+            nonlocal reported_zoom
+            pc = get_pc()
+            if (pc is None or pc.Pawn is None or pc.Pawn.Weapon != weapon or not pc.IsZoomed()
+                    or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
+                    or pc.ViewTarget not in (None, pc, pc.Pawn) or not weapon.IsScoped()):
+                return
+            base = args.FOVAngle
+            with prevent_hooking_direct_calls():
+                aimed = func(base) if ret is Unset else ret
+            if isinstance(aimed, (float, int)) and 0 < aimed < base < 180:
+                adjusted = min(base, aimed + 20)
+                if not reported_zoom and base - aimed >= 5:
+                    log(f'Portrait scope: weapon FOV {aimed:.1f} -> {adjusted:.1f} (unzoomed {base:.1f}).')
+                    reported_zoom = True
+                return Block, adjusted
+
+        argument_hooks.extend((size_scope, scope_zoom))
 
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
@@ -1137,8 +1131,8 @@ def load():
                     session.tick(pc,pc.WorldInfo)
                 if guest_hud is not None:
                     guest_hud.tick(pc)
-                if scope is not None:
-                    scope.tick(pc)
+                if prepare_sight is not None:
+                    prepare_sight(pc)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
             pass
