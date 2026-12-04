@@ -516,9 +516,23 @@ with tempfile.TemporaryDirectory() as folder:
         tables = [[0, x, x, x, 0, x, x, 0] for x in (18, 47, 18, 29)]
         modules = [SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleSize'),
                                    StartSize=SimpleNamespace(LookupTable=t)) for t in tables]
-        lod = SimpleNamespace(Modules=modules, RequiredModule=SimpleNamespace(ScreenAlignment=0))
-        fx = SimpleNamespace(Name='fx_part_All_Round_GunScopes',
-                             Emitters=[SimpleNamespace(LODLevels=[lod, lod])])
+        fx = SimpleNamespace(Name='fx_part_All_Round_GunScopes')
+        # The cooked scope has four local-space emitters. Both LODs share
+        # their start distributions, and only the glass lacks a spawn location.
+        def location_module():
+            return SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleLocation'),
+                                   StartLocation=SimpleNamespace(LookupTable=[0, .1, .1, 0, 0, .1, 0, 0]))
+        def emitter(mods):
+            emitter = SimpleNamespace()
+            emitter.LODLevels = [SimpleNamespace(Modules=list(mods), Outer=emitter,
+                SpawnModules=list(mods), RequiredModule=SimpleNamespace(ScreenAlignment=0)) for _ in range(2)]
+            return emitter
+        mask_locations = [location_module() for _ in range(3)]
+        glass_material = SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleMaterialByParameter'))
+        fx.Emitters = [emitter([modules[0], glass_material])] + [
+            emitter([m, location]) for m, location in zip(modules[1:], mask_locations)]
+        construct = Mock(side_effect=lambda *a, **kw: location_module())
+        sys.modules['unrealsdk'].construct_object = construct
         pixels = SimpleNamespace(X=960, Y=853)
         pc.Player.ViewportClient.GetViewportSize.return_value = (None, pixels)
         for _ in range(2):
@@ -526,10 +540,20 @@ with tempfile.TemporaryDirectory() as folder:
         assert [t[1] for t in tables] == [x * .65 for x in (18, 47, 18, 29)]
         for t in tables:
             assert abs(t[3] / t[2] - 853 / 1080) < .0001 and t[3] == t[6]
-        assert lod.RequiredModule.ScreenAlignment == 1
+        assert all(lod.RequiredModule.ScreenAlignment == 1 for e in fx.Emitters for lod in e.LODLevels)
+        construct.assert_called_once()
+        glass = fx.Emitters[0].LODLevels[0].Modules[-1]
+        assert all(lod.Modules[-1] is glass and lod.SpawnModules[-1] is glass
+                   and len(lod.Modules) == 3 for lod in fx.Emitters[0].LODLevels)
+        tables_loc = [m.StartLocation.LookupTable for m in [glass, *mask_locations]]
+        assert [t[2] for t in tables_loc] == [0, .1, .1, .1]
+        assert all(t[4] == t[7] == tables_loc[0][4] for t in tables_loc)
+        pixels_per_unit = 632 / (18 * .65 * 853 / 1080)
+        assert abs(653 - tables_loc[0][4] * pixels_per_unit - 540) < 1
         pixels.Y = 1080
         spawn(pc, SimpleNamespace(Template=fx), None, None)
         assert all(t[3] == t[2] for t in tables)
+        assert all(t[4] == t[7] == 0 for t in tables_loc)
         scope_hook = registered_goty['WillowGame.WillowWeapon:AdjustFOVAngle', 'pre']
         weapon = pc.Pawn.Weapon
         pc.bBehindView = pc.bCinematicMode = pc.bUIPlaneFOV = False
@@ -589,6 +613,35 @@ with tempfile.TemporaryDirectory() as folder:
         weapon.ZoomState = 1
         assert fire(pc, args, Ellipsis, None) is None
         weapon.ZoomState = 0
+        # Without moving the controls, the camera plus the ballistic residual
+        # must give the same total world angle as hip-fire, at every zoom step.
+        pc.Rotation = SimpleNamespace(Pitch=1300, Yaw=512, Roll=7)
+        pc.SetRotation.side_effect = lambda r: setattr(pc, 'Rotation', r)
+        weapon.DefinitionData.SightPartDefinition = SimpleNamespace(WeaponBehaviors=SimpleNamespace(
+            OnZoomIn=[SimpleNamespace(ParticleSystem=fx)]))
+        pc.GetFOVAngle.return_value = 100
+        remote.PlayerReplicationInfo = pc.PlayerReplicationInfo
+        with patch.object(bl2_session.time, 'monotonic', return_value=15.5):
+            tick_hip(pc, None, None, None)
+            assert pc.Rotation.Pitch == 1300
+            pc.IsZoomed.return_value = True
+            for state, fov in ((1, 82), (2, 55), (2, 55), (3, 82)):
+                weapon.ZoomState = state
+                pc.GetFOVAngle.return_value = fov
+                tick_hip(pc, None, None, None)
+                _, scoped = fire(pc, args, Ellipsis, lambda w, start: pc.Rotation)
+                residual = host_aim.pitch_for(remote, scoped=True)
+                assert scoped.Pitch == 1300 + pitch100 == pc.Rotation.Pitch + residual
+                assert residual == bl2_session.portrait_hip_pitch((960, 1080), (960, 853), fov)
+                assert (scoped.Yaw, scoped.Roll) == (512, 7)
+            # Player input during ADS survives releasing the sight.
+            pc.Rotation.Pitch += 51
+            pc.IsZoomed.return_value = False
+            weapon.ZoomState = 0
+            pc.GetFOVAngle.return_value = 100
+            tick_hip(pc, None, None, None)
+            assert pc.Rotation.Pitch == 1351 and host_aim.pitch_for(remote) == pitch100
+            assert host_aim.pitch_for(remote, scoped=True) == 0
         pixels.Y = 1080
         with patch.object(bl2_session.time, 'monotonic', return_value=16):
             tick_hip(pc, None, None, None)

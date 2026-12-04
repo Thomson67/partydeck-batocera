@@ -828,6 +828,51 @@ def resize_round_scope(template, height_factor=1.0):
     return count
 
 
+def center_round_scope(template, height_factor):
+    """Raise the reticle and all three mask layers in their camera-local plane."""
+    if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
+        return
+    locations = []
+    missing = []
+    for emitter in template.Emitters:
+        for lod in emitter.LODLevels:
+            location = next((m for m in lod.Modules if m is not None
+                             and str(m.Class.Name) == 'ParticleModuleLocation'), None)
+            if location is not None:
+                if len(location.StartLocation.LookupTable) != 8:
+                    return
+                locations.append(location)
+            elif any(m is not None and str(m.Class.Name) == 'ParticleModuleMaterialByParameter'
+                     for m in lod.Modules):
+                missing.append(lod)
+            else:
+                return
+    if not locations or (missing and height_factor == 1):
+        return
+    if missing:
+        # The glass/reticle has no location module. Give its two LODs the
+        # same zero-depth module before the first particle is spawned.
+        from unrealsdk import construct_object
+        glass = construct_object(locations[0].Class, missing[0].Outer, template_obj=locations[0])
+        table = glass.StartLocation.LookupTable
+        table[2] = table[5] = 0.0
+        for lod in missing:
+            if glass not in lod.Modules:
+                lod.Modules.append(glass)
+            if glass not in lod.SpawnModules:
+                lod.SpawnModules.append(glass)
+        locations.append(glass)
+    # At 960x853 the 18-unit glass at the accepted scale spans ~632 px.
+    # Convert half the missing screen height to camera-local units. The
+    # foreground layer has its own projection, independent of world zoom.
+    lift = (1 - height_factor) * .5 * (18 * .65 * 853 / 632)
+    for module in locations:
+        table = module.StartLocation.LookupTable
+        table[4] = table[7] = lift
+        table[0] = min(table[2:])
+        table[1] = max(table[2:])
+
+
 def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     # The foreground projection also draws the inventory. Keep it native there,
     # and while the weapon aligns its sight with the camera.
@@ -866,45 +911,82 @@ class PortraitHipAim:
         filename = 'borderlands-goty-hip-aim.json'
         self.local_file = directory / filename
         self.peer_file = directory.parent / f'j{2 - config["index"]}' / filename
-        self.next_sample = self.next_read = 0
-        self.pitch = 0
-        self.published = self.peer = None
+        self.next_sample = 0
+        self.viewport = (0, 0)
+        self.pitch = self.scoped_pitch = self.view_bias = 0
+        self.base_fov = None
+        self.owner = self.round_optic = None
+        self.published = None
 
     def sample(self, pc, viewport_size):
-        now = time.monotonic()
-        if now < self.next_sample:
-            return
-        self.next_sample = now + .2
-        self.pitch = 0
         pawn = pc.Pawn
-        if (pawn is not None and pawn.Weapon is not None and not pc.bBehindView
-                and not pc.bCinematicMode and not pc.bUIPlaneFOV and not pc.IsZoomed()
-                and pawn.IsFirstPerson() and pc.ViewTarget in (pc, pawn, None)):
-            self.pitch = portrait_hip_pitch(self.tile, viewport_size(pc), pc.GetFOVAngle())
+        if self.owner != (pc, pawn):
+            self.owner = (pc, pawn)
+            self.base_fov = None
+            self.pitch = self.scoped_pitch = self.view_bias = self.next_sample = 0
+        weapon = getattr(pawn, 'Weapon', None)
+        first_person = (weapon is not None and not pc.bBehindView and not pc.bCinematicMode
+                        and not pc.bUIPlaneFOV and pc.ViewTarget in (pc, pawn, None)
+                        and pawn.IsFirstPerson())
+        now = time.monotonic()
+        zooming = first_person and (int(weapon.ZoomState) != 0 or pc.IsZoomed())
+        if now >= self.next_sample:
+            self.viewport = viewport_size(pc) if first_person else (0, 0)
+            self.next_sample = now + .2
+        elif first_person and not zooming and not self.view_bias and self.pitch:
+            return
+
+        self.pitch = self.scoped_pitch = 0
+        bias = 0
+        if first_person:
+            fov = pc.GetFOVAngle()
+            if not zooming:
+                self.base_fov = fov
+                self.pitch = portrait_hip_pitch(self.tile, self.viewport, fov)
+            elif self.round_optic == (weapon.DefinitionData.SightPartDefinition or weapon):
+                base_fov = self.base_fov if self.base_fov is not None else pc.DefaultFOV
+                self.pitch = portrait_hip_pitch(self.tile, self.viewport, base_fov)
+                # Preserve the hip-fire world ray through zoom. A narrower
+                # lens needs less pitch between the camera axis and cross.
+                bias = self.pitch - portrait_hip_pitch(self.tile, self.viewport, fov)
+
+        if bias != self.view_bias:
+            from unrealsdk import make_struct
+            rot = pc.Rotation
+            before = (rot.Pitch + 32768) % 65536 - 32768
+            target = min(16384, max(-16384, before + bias - self.view_bias))
+            if target != before:
+                pc.SetRotation(make_struct('Rotator', Pitch=target, Yaw=rot.Yaw, Roll=rot.Roll))
+                after = (pc.Rotation.Pitch + 32768) % 65536 - 32768
+                self.view_bias += after - before
+        # View rotation is also transmitted to the listen server. Apply only
+        # the remaining angle to the shot, including at the pitch limits.
+        self.pitch = max(0, self.pitch - self.view_bias)
+        if zooming:
+            self.scoped_pitch, self.pitch = self.pitch, 0
         pri = pc.PlayerReplicationInfo
         if int(pc.WorldInfo.NetMode) == NET_CLIENT and pri is not None:
-            state = [self.token, int(pri.PlayerID), self.pitch]
+            state = [self.token, int(pri.PlayerID), self.pitch, self.scoped_pitch]
             if state != self.published:
                 pending = self.local_file.with_suffix('.tmp')
                 pending.write_text(json.dumps(state), encoding='ascii')
                 pending.replace(self.local_file)
                 self.published = state
 
-    def pitch_for(self, pc):
+    def pitch_for(self, pc, scoped=False):
         if pc.IsLocalPlayerController():
-            return self.pitch
+            return self.scoped_pitch if scoped else self.pitch
         if int(pc.WorldInfo.NetMode) != NET_LISTEN_SERVER or pc.PlayerReplicationInfo is None:
             return 0
-        now = time.monotonic()
-        if now >= self.next_read:
-            self.next_read = now + .2
-            try:
-                self.peer = json.loads(self.peer_file.read_text(encoding='ascii'))
-            except (OSError, ValueError):
-                self.peer = None
-        peer = self.peer
-        if isinstance(peer, list) and len(peer) == 3:
-            token, player_id, pitch = peer
+        # Zoom transitions can change the residual on consecutive shots. The
+        # guest replaces the file atomically and the host reads it at fire time.
+        try:
+            peer = json.loads(self.peer_file.read_text(encoding='ascii'))
+        except (OSError, ValueError):
+            return 0
+        if isinstance(peer, list) and len(peer) == 4:
+            token, player_id, hip, optic = peer
+            pitch = optic if scoped else hip
             if (token == self.token and player_id == int(pc.PlayerReplicationInfo.PlayerID)
                     and type(pitch) is int and 0 <= pitch < 16384):
                 return pitch
@@ -1014,15 +1096,16 @@ def load():
                 return Block, angle
 
             @hook('WillowGame.WillowPlayerController:GetAdjustedAimFor', Type.PRE)
-            def align_hip_shot(pc, args, ret, func):
+            def align_portrait_shot(pc, args, ret, func):
                 nonlocal firing_pawn, pending_pitch
                 pawn = pc.Pawn
                 if (pawn is None or args.W is None
-                        or pawn.Weapon != args.W or int(args.W.ZoomState) != 0
+                        or pawn.Weapon != args.W
                         or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
                         or not pawn.Class._inherits(find_class('WillowPlayerPawn'))):
                     return
-                pitch = hip_aim.pitch_for(pc)
+                scoped = int(args.W.ZoomState) != 0
+                pitch = hip_aim.pitch_for(pc, scoped)
                 if not pitch:
                     return
                 # Correct the first-person ray before the native accuracy roll and target trace.
@@ -1037,12 +1120,13 @@ def load():
                     firing_pawn, pending_pitch = previous
                 pri = pc.PlayerReplicationInfo
                 player_id = int(pri.PlayerID) if pri is not None else None
-                if player_id not in reported_players:
-                    log(f'Portrait hip-fire: player {player_id}, raised shot by {pitch * 360 / 65536:.2f} degrees.')
-                    reported_players.add(player_id)
+                if (player_id, scoped) not in reported_players:
+                    mode = 'scope' if scoped else 'hip-fire'
+                    log(f'Portrait {mode}: player {player_id}, raised shot by {pitch * 360 / 65536:.2f} degrees.')
+                    reported_players.add((player_id, scoped))
                 return Block, aimed
 
-            argument_hooks.extend((align_base_aim, align_hip_shot))
+            argument_hooks.extend((align_base_aim, align_portrait_shot))
 
     camera = config.get('camera', {}) if goty else {}
     world_fov = camera.get('world')
@@ -1098,7 +1182,7 @@ def load():
             argument_hooks.append(frame_weapon)
 
     prepare_sight = None
-    if goty and config.get('vertical_scope'):
+    if goty and (config.get('vertical_scope') or hip_aim is not None):
         from unrealsdk.hooks import Block, Type, Unset, prevent_hooking_direct_calls
 
         reported_zoom = False
@@ -1109,15 +1193,22 @@ def load():
         def prepare_template(template, pc):
             if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
                 return
+            weapon = getattr(pc.Pawn, 'Weapon', None)
+            if hip_aim is not None and weapon is not None:
+                # The actual spawn also covers sights which trigger the
+                # particle indirectly, and equipping while already zoomed.
+                hip_aim.round_optic = weapon.DefinitionData.SightPartDefinition or weapon
             height_factor = 1.0
             if config.get('portrait_resolution'):
                 w, h = viewport_size(pc)
                 if w > 0 and h > 0:
                     tile_w, tile_h = display_size
                     height_factor = min(1.0, h * tile_w / (w * tile_h))
-            count = resize_round_scope(template, height_factor)
+            count = resize_round_scope(template, height_factor) if config.get('vertical_scope') else 0
             if count:
                 log(f'Portrait scope: resized {count} round sight distributions; height/width={height_factor:.3f}.')
+            if hip_aim is not None:
+                center_round_scope(template, height_factor)
 
         def prepare_sight(pc):
             nonlocal previous_sight, next_sight_check
@@ -1156,7 +1247,9 @@ def load():
                     reported_zoom = True
                 return Block, adjusted
 
-        argument_hooks.extend((size_scope, scope_zoom))
+        argument_hooks.append(size_scope)
+        if config.get('vertical_scope'):
+            argument_hooks.append(scope_zoom)
 
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
