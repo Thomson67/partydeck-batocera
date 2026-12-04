@@ -527,6 +527,9 @@ def install_hook(base, rom, player):
                 plan['portrait_resolution'] = [width, height]
                 if private_matchmaking and settings['weapon_fov_offset'] > 0:
                     camera['weapon_degrees'] = settings['weapon_fov_offset']
+            if (session['count'] == 2 and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+                    and (camera.get('weapon_percent') or camera.get('weapon_degrees'))):
+                plan['vertical_scope'] = True
             if camera:
                 plan['camera'] = camera
         if private_matchmaking:

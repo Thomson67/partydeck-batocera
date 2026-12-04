@@ -918,6 +918,40 @@ def load():
 
             argument_hooks.append(frame_weapon)
 
+    if goty and config.get('vertical_scope'):
+        from unrealsdk.hooks import Block, Type, prevent_hooking_direct_calls
+
+        scope_reported = False
+
+        @hook('WillowGame.WillowWeapon:SetPosition', Type.PRE)
+        def position_portrait_scope(weapon, args, ret, func):
+            nonlocal scope_reported
+            holder = args.Holder
+            pc = getattr(holder, 'Controller', None)
+            if (pc is None or not pc.IsLocalPlayerController() or holder != pc.Pawn
+                    or weapon != holder.Weapon or not pc.IsZoomed() or pc.bBehindView
+                    or pc.bCinematicMode or pc.bUIPlaneFOV or pc.ViewTarget not in (None, pc, holder)):
+                return
+            definition = weapon.DefinitionData.WeaponTypeDefinition
+            if definition is None:
+                return
+            # Forward is +X in weapon space. Make the sight sit farther from the eye
+            # only while the native routine positions this local, shouldered weapon.
+            offset = definition.ZoomTranslation
+            original = offset.X, offset.Y, offset.Z
+            definition.ZoomTranslation = (original[0] + 8.0, original[1], original[2])
+            try:
+                with prevent_hooking_direct_calls():
+                    func(holder)
+            finally:
+                definition.ZoomTranslation = original
+            if not scope_reported:
+                log('Portrait scope: local aimed weapon positioned with +8 units of eye relief.')
+                scope_reported = True
+            return Block
+
+        argument_hooks.append(position_portrait_scope)
+
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
 

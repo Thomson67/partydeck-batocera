@@ -488,14 +488,29 @@ with tempfile.TemporaryDirectory() as folder:
     # can only suppress its nested mode reset; a normal menu call passes.
     registered_goty.clear()
     local_sdk = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:pc)
-    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, portrait_resolution=[960, 1080])))
+    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, portrait_resolution=[960, 1080], vertical_scope=True)))
     mod.reset_mock()
     with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
             'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),make_struct=Mock()),
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
-                    POST_UNCONDITIONAL='finally'), Block='blocked')}):
+                    POST_UNCONDITIONAL='finally'), Block='blocked', prevent_hooking_direct_calls=nullcontext)}):
         bl2_session.load()
         mod.enable.assert_called_once()
+        scope = registered_goty['WillowGame.WillowWeapon:SetPosition', 'pre']
+        from collections import namedtuple
+        vector = namedtuple('Vector', 'X Y Z')
+        definition = SimpleNamespace(ZoomTranslation=vector(3, 2, 1))
+        weapon = SimpleNamespace(DefinitionData=SimpleNamespace(WeaponTypeDefinition=definition))
+        scope_pc = SimpleNamespace(IsLocalPlayerController=lambda: True, IsZoomed=lambda: True,
+                                   bBehindView=False, bCinematicMode=False, bUIPlaneFOV=False, ViewTarget=None)
+        holder = SimpleNamespace(Controller=scope_pc, Weapon=weapon)
+        scope_pc.Pawn = holder
+        seen = []
+        assert scope(weapon, SimpleNamespace(Holder=holder), None,
+                     lambda _: seen.append(definition.ZoomTranslation)) == 'blocked'
+        assert seen == [(11, 2, 1)] and definition.ZoomTranslation == (3, 2, 1)
+        scope_pc.IsZoomed = lambda: False
+        assert scope(weapon, SimpleNamespace(Holder=holder), None, None) is None
         start_video = registered_goty['WillowGame.WillowGFxMenuFrontend:OnScreenActivated', 'post']
         start_video(menu, SimpleNamespace(Screen=SimpleNamespace(MenuTag='Main')), None, None)
         restoring = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
@@ -739,6 +754,7 @@ with tempfile.TemporaryDirectory() as folder:
                 profile[GOTY]['private_matchmaking'] = private
                 auto.install_hook(Path(auto.__file__).parent, rom, player)
                 vertical = json.loads((player/'autoconnect-launch.json').read_text())
+                assert vertical['vertical_scope'] is True
                 assert vertical['camera'] == {'world':90, 'weapon_percent':20}
                 assert 'portrait_resolution' not in vertical and vertical['automatic'] == private
                 with patch('partydeck_goty_lobby.prepare_view'):
