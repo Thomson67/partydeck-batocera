@@ -38,6 +38,16 @@ retired = {'automatic':True, 'port':7781, 'isolated_startup':True, 'portrait_sca
 assert bl2.validate(retired, bl2.GOTY) == bl2.defaults(bl2.GOTY)
 chosen = dict(private_matchmaking=True, host_player=2, fov=95, weapon_fov_offset=15, hud_scale=140, preset='high', names=['Élodie', '', '', ''], language='french')
 assert bl2.validate(retired | chosen, bl2.GOTY) == bl2.defaults(bl2.GOTY) | chosen
+automatic = bl2.validate({}, bl2.GOTY)
+assert bl2.goty_vertical_camera(automatic, 2, 'vertical') == {'world':90, 'weapon_percent':20}
+assert bl2.goty_vertical_camera(chosen, 2, 'vertical') == {'world':95, 'weapon_degrees':15}
+for count, split in ((2, 'horizontal'), (1, 'vertical'), (3, 'vertical'), (4, 'vertical')):
+    assert bl2.goty_vertical_camera(automatic, count, split) == {}
+native = bl2.validate({'fov':-1, 'weapon_fov_offset':-1}, bl2.GOTY)
+assert bl2.goty_vertical_camera(native, 2, 'vertical') == {}
+assert 'FOVAngle' not in bl2.goty_overrides(native, 960, 1080)['SystemSettings']
+assert bl2.goty_vertical_camera(native | {'fov':0}, 2, 'vertical') == {'world':90}
+assert bl2.goty_vertical_camera(native | {'weapon_fov_offset':0}, 2, 'vertical') == {'weapon_percent':20}
 for invalid in ({'host_player':0}, {'host_player':5}, {'host_player':True}, {'fov': True}, {'fov': 200}, {'fov': '90'}, {'preset': 'ultra'},
                 {'weapon_fov_offset': True}, {'weapon_fov_offset': 99}, {'hud_scale': True}, {'hud_scale': '125'}, {'hud_scale': 500}):
     try:

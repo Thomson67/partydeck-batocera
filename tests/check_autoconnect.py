@@ -267,7 +267,7 @@ with tempfile.TemporaryDirectory() as folder:
         GFxUIManager=SimpleNamespace(GetPlayingMovie=lambda:lobby), Pawn=None,
         WorldInfo=SimpleNamespace(bIsMenuLevel=True, NetMode=0))
     sdk_goty = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:guest_pc)
-    test_session = Session(dict(cfg, kind=GOTY, weapon_fov_offset=15, framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
+    test_session = Session(dict(cfg, kind=GOTY, camera={'world':95, 'weapon_degrees':15}, framerate_mode=auto.GOTY_FRAMERATE_MODE), now=lambda:clock[0])
     config_path.write_text(json.dumps(test_session.config))
     with patch.object(bl2_session,'__file__',str(module_path)),patch.object(bl2_session,'Session',return_value=test_session),patch.dict(sys.modules,{
             'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
@@ -280,6 +280,14 @@ with tempfile.TemporaryDirectory() as folder:
         armed = SimpleNamespace(Pawn=pawn, ViewTarget=pawn, bCinematicMode=False, bUIPlaneFOV=False,
                                 IsZoomed=lambda:False, IsLocalPlayerController=lambda:True)
         assert weapon(armed, None, Ellipsis, lambda:75.0) == ('block', 90.0)
+        for event in ('ApplyCharacterClassDefaults', 'OnPlayerClassChange'):
+            apply_fov = registered_goty['WillowGame.WillowPlayerController:' + event, 'post']
+            controller = Mock()
+            controller.IsLocalPlayerController.return_value = True
+            apply_fov(controller, None, None, None)
+            controller.IsLocalPlayerController.return_value = False
+            apply_fov(controller, None, None, None)
+            controller.ConsoleCommand.assert_called_once_with('FOV 95', False)
         assert 'WillowGame.WillowPlayerCamera:UpdateViewTarget' not in registered_goty
         profile_hook = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
         assert (profile_hook, 'pre') not in registered_goty
@@ -325,6 +333,27 @@ with tempfile.TemporaryDirectory() as folder:
             clock[0] += 1
             tick(guest_pc,None,None,None)
         lobby.DoStartGame.assert_called_once_with()
+    # Auto camera on a wide vertical tile also works without LAN or portrait resizing.
+    config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False,
+                                          camera={'world':90, 'weapon_percent':20})))
+    registered_goty.clear()
+    mod.reset_mock()
+    with patch.object(bl2_session, '__file__', str(module_path)), patch.dict(sys.modules, {
+            'mods_base':sdk_goty, 'unrealsdk':SimpleNamespace(logging=Mock()),
+            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre'),
+                Block='block', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
+        bl2_session.load()
+        mod.enable.assert_called_once_with()
+        world_fov = registered_goty['WillowGame.WillowPlayerController:ApplyCharacterClassDefaults', 'post']
+        controller = Mock()
+        controller.IsLocalPlayerController.return_value = True
+        world_fov(controller, None, None, None)
+        controller.ConsoleCommand.assert_called_once_with('FOV 90', False)
+        weapon = registered_goty['WillowGame.WillowPlayerController:GetFOVAngleForeground', 'pre']
+        assert weapon(armed, None, Ellipsis, lambda:80.0) == ('block', 96.0)
+        assert weapon(armed, None, Ellipsis, lambda:75.0) == ('block', 90.0)
+        armed.IsZoomed = lambda:True
+        assert weapon(armed, None, Ellipsis, lambda:80.0) is None
     # Reproduce the reported 320x200 selection / 774x688 client. Only the
     # native positive confirmation may persist the mode. Refusing borderless
     # gets at most one fullscreen fallback and no continuous size requests.
@@ -575,7 +604,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
         assert quick_match['portrait_resolution'] == [960, 1080]
-        assert quick_match['weapon_fov_offset'] == 10
+        assert quick_match['camera'] == {'weapon_degrees':10}
         assert quick_match['private_matchmaking'] and quick_match['automatic']
         assert quick_match['host_address'] == '192.168.247.12' and quick_match['host_player'] == 2
         for index in range(4):
@@ -603,12 +632,31 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'WINEDEBUG=' not in launcher.read_text()
         assert 'dinput8=b' not in launcher.read_text()
         offline_plan = json.loads((player/'autoconnect-launch.json').read_text())
-        assert not offline_plan['automatic'] and 'weapon_fov_offset' not in offline_plan
+        assert not offline_plan['automatic'] and 'camera' not in offline_plan
         assert offline_plan['portrait_resolution'] == [960, 1080]
         auto.prepare_game(binary, prefix, dict(offline_plan, base=str(root)))
         display_only = json.loads(cfg.read_text())
         assert not display_only['automatic'] and display_only['portrait_resolution'] == [960, 1080]
         assert (player/'autoconnect-sdk-ready').is_file() and 'framerate_mode' not in display_only
+
+        profile[GOTY].update(fov=0, weapon_fov_offset=0)
+        with patch('partydeck_profiles.profile_path', return_value=rom), \
+             patch('partydeck_profiles.read_profile', return_value=profile), \
+             patch('shutil.which', return_value=str(native)), patch.object(auto.subprocess,'run'), \
+             patch.dict(os.environ, env | dict(PARTYDECK_SESSION_PLAYERS='2', PARTYDECK_SESSION_SPLIT='vertical',
+                                                PARTYDECK_PLAYER_WIDTH='1920')):
+            for private in (False, True):
+                profile[GOTY]['private_matchmaking'] = private
+                auto.install_hook(Path(auto.__file__).parent, rom, player)
+                vertical = json.loads((player/'autoconnect-launch.json').read_text())
+                assert vertical['camera'] == {'world':90, 'weapon_percent':20}
+                assert 'portrait_resolution' not in vertical and vertical['automatic'] == private
+                with patch('partydeck_goty_lobby.prepare_view'):
+                    auto.prepare_game(binary, prefix, dict(vertical, base=str(root)))
+                assert json.loads(cfg.read_text())['camera'] == vertical['camera']
+            os.environ['PARTYDECK_SESSION_SPLIT'] = 'horizontal'
+            auto.install_hook(Path(auto.__file__).parent, rom, player)
+            assert 'camera' not in json.loads((player/'autoconnect-launch.json').read_text())
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

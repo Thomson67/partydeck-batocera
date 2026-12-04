@@ -70,9 +70,9 @@ leur personnage. Si le jeu a vidé le profil en mémoire, l’invité retrouve l
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg et de choisir la langue commune à tous les joueurs. **Conserver** réutilise la
 langue de la configuration Steam du jeu lorsqu’elle est disponible.
 Dans **Image**, vous pouvez aussi régler le champ de vision de 60° à 120° et choisir un
-préréglage graphique commun aux joueurs. Les deux options conservent les réglages du jeu par défaut.
+préréglage graphique commun aux joueurs. Le préréglage graphique conserve les réglages du jeu par défaut.
 En partage vertical sur un écran 1920 × 1080, PartyDeck demande 960 × 1080 par joueur au premier menu, avec la fréquence proposée par Borderlands. Le mode de fenêtre confirmé dans le menu Vidéo est mémorisé par joueur. Si le moteur donne une autre taille, PartyDeck essaie une fois l’autre mode plein écran dans la zone de ce joueur. Le journal de l’instance indique la taille mesurée avec `Portrait viewport`.
-En portrait avec connexion LAN automatique, **Champ de vision de l’arme** permet d’élargir le cadrage de la main et de l’arme de 5° à 30° hors visée. La valeur par défaut conserve le cadrage du jeu.
+En partage vertical à deux, **Automatique** règle le champ de vision à 90° et augmente celui de l’arme de 20 % hors visée, pour chaque joueur. Dans les autres dispositions, **Automatique** conserve le cadrage du jeu. Les deux options sont indépendantes. Pour l’arme, les valeurs manuelles ajoutent de 5° à 30°.
 Dans **Image → Taille du HUD en jeu**, le mode automatique utilise 125 % en portrait et 100 % ailleurs.
 Les valeurs de 100 % à 150 % règlent la taille du HUD d’origine en partie. En portrait, la vie est ancrée à gauche, les munitions à droite et la mini-carte en haut à droite.
 Pour réduire les ralentissements en coopération, PartyDeck désactive le chat vocal du jeu
@@ -148,8 +148,8 @@ Once the host is ready and listening on UDP, each guest joins with `open` when t
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
 can be configured under **Players**. The **Graphics** tab also offers a 60°–120° field of view and
-graphics presets for all players. Both default to keeping the game's settings. For vertical split on a 1920 × 1080 screen, PartyDeck requests 960 × 1080 per player at the first menu using a refresh rate listed by the game. It remembers the window mode each player confirms in Video. If the measured viewport differs, it tries another fullscreen mode once on that player’s display. The player log records the measured size under `Portrait viewport`.
-In portrait with automatic private LAN, **Weapon field of view** adds 5° to 30° to the first-person weapon view outside aiming. The default keeps the game’s framing.
+graphics presets for all players. The default graphics preset keeps the game’s settings. For vertical split on a 1920 × 1080 screen, PartyDeck requests 960 × 1080 per player at the first menu using a refresh rate listed by the game. It remembers the window mode each player confirms in Video. If the measured viewport differs, it tries another fullscreen mode once on that player’s display. The player log records the measured size under `Portrait viewport`.
+In two-player vertical split, **Automatic** sets the field of view to 90° and increases the hip-fire weapon field of view by 20% for each player. Other layouts keep the game’s framing on **Automatic**. The two options are independent. Manual weapon offsets add 5° to 30°.
 **In-game HUD size** defaults to 125% in portrait and 100% elsewhere. Choose 100% to 150%
 to adjust the stock gameplay HUD, with portrait anchors for health on the left, ammunition on the right and the minimap in the upper right.
 When the host returns to the menu and starts another game, guests reconnect with their

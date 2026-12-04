@@ -15,9 +15,9 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
-GOTY_WEAPON_OFFSETS = (0, 5, 10, 15, 20, 25, 30)
+GOTY_WEAPON_OFFSETS = (0, -1, 5, 10, 15, 20, 25, 30)
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
-GOTY_FOV = (0, *range(60, 121, 5))
+GOTY_FOV = (0, -1, *range(60, 121, 5))
 GOTY_FRAMERATE_MODE = 3  # "60 FPS" in the Enhanced edition's video menu.
 GOTY_COOP_SETTINGS = {'SystemSettings': {'FramerateMode': GOTY_FRAMERATE_MODE},
                       'VoIP': {'bHasVoiceEnabled': 'False'}}
@@ -149,12 +149,27 @@ def overrides(options, width, height, kind=BL2):
             'WillowGame.WillowGameEngine':dict(bPauseLostFocusWindowed='False')}
 
 
+def goty_vertical_camera(options, count, split):
+    if count != 2 or split != 'vertical':
+        return {}
+    camera = {}
+    fov = options['fov']
+    if fov >= 0:
+        camera['world'] = fov or 90
+    weapon = options['weapon_fov_offset']
+    if weapon == 0:
+        camera['weapon_percent'] = 20
+    elif weapon > 0:
+        camera['weapon_degrees'] = weapon
+    return camera
+
+
 def goty_overrides(options, width, height):
     changes = overrides(options, width, height, GOTY)
     for section, values in GOTY_COOP_SETTINGS.items():
         changes.setdefault(section, {}).update(values)
     video = changes['SystemSettings']
-    if options['fov']:
+    if options['fov'] > 0:
         video['FOVAngle'] = options['fov']
     if options['preset'] != 'keep':
         level = PRESETS.index(options['preset']) - 1

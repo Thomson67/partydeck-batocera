@@ -741,7 +741,7 @@ class GotyPortraitVideo:
                 self.request_at = now + 0.5
 
 
-def weapon_view_offset(pc, offset, original_angle):
+def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     # The foreground projection also draws the inventory. Keep it native there,
     # while aiming and whenever the camera leaves first-person gameplay.
     if (not pc.IsLocalPlayerController() or pc.Pawn is None or pc.bCinematicMode
@@ -750,7 +750,7 @@ def weapon_view_offset(pc, offset, original_angle):
         return None
     angle = original_angle()
     if isinstance(angle, (float, int)) and 0 < angle < 150:
-        return min(150.0, angle + offset)
+        return min(150.0, angle + angle * percent / 100 + offset)
     return angle
 
 
@@ -828,21 +828,36 @@ def load():
         argument_hooks.extend((start_video, video_menu_ready, accept_video, begin_profile_restore,
                                end_profile_restore, skip_profile_resize))
 
-    if goty and config.get('automatic'):
+    camera = config.get('camera', {}) if goty else {}
+    if camera:
         from unrealsdk.hooks import Type
 
-        offset = config.get('weapon_fov_offset', 0)
-        if offset:
+        if 'world' in camera:
+            # The stock controller restores the character's saved FOV during both events.
+            @hook('WillowGame.WillowPlayerController:ApplyCharacterClassDefaults', Type.POST)
+            @hook('WillowGame.WillowPlayerController:OnPlayerClassChange', Type.POST)
+            def set_world_fov(obj, args, ret, func):
+                if obj.IsLocalPlayerController():
+                    obj.ConsoleCommand(f"FOV {camera['world']}", False)
+
+            argument_hooks.append(set_world_fov)
+
+        offset = camera.get('weapon_degrees', 0)
+        percent = camera.get('weapon_percent', 0)
+        if offset or percent:
             from unrealsdk.hooks import Block, Unset, prevent_hooking_direct_calls
 
             @hook('WillowGame.WillowPlayerController:GetFOVAngleForeground', Type.PRE)
             def frame_weapon(obj, args, ret, func):
                 with prevent_hooking_direct_calls():
-                    angle = weapon_view_offset(obj, offset, func if ret is Unset else lambda: ret)
+                    angle = weapon_view_offset(obj, offset, func if ret is Unset else lambda: ret, percent=percent)
                 if angle is not None:
                     return Block, angle
 
             argument_hooks.append(frame_weapon)
+
+    if goty and config.get('automatic'):
+        from unrealsdk.hooks import Type
 
         if 'framerate_mode' in config:
             # Loading a character can restore a different cap from its video profile.
@@ -992,8 +1007,9 @@ def load():
             if native_join is not None:
                 log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
-    elif portrait:
-        log('Portrait display enabled.', reset=True)
+    elif portrait or camera:
+        if portrait:
+            log('Portrait display enabled.', reset=True)
         mod.enable()
     return mod
 

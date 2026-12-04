@@ -339,7 +339,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if adapter == GOTY:
             return [(f'{GOTY}.preset',tr('Préréglage graphique'),list(PRESETS)),
                     (f'{GOTY}.fov',tr('Champ de vision'),list(GOTY_FOV)),
-                    (f'{GOTY}.weapon_fov_offset',tr('Champ de vision de l’arme (portrait, LAN privé)'),list(GOTY_WEAPON_OFFSETS)),
+                    (f'{GOTY}.weapon_fov_offset',tr('Champ de vision de l’arme'),list(GOTY_WEAPON_OFFSETS)),
                     (f'{GOTY}.hud_scale',tr('Taille du HUD en jeu'),list(GOTY_HUD_SCALES)),
                     (f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
@@ -415,11 +415,15 @@ def label_value(key, value):
         return tr(HORIZONTAL_RENDER[value])
     if key == 'bo1.team_total_bots' and value == 0:
         return tr('Par équipe (manuel)')
-    if key == f'{GOTY}.weapon_fov_offset':
-        return f'+{value}°' if value else tr('Réglage du jeu')
+    if key in (f'{GOTY}.fov', f'{GOTY}.weapon_fov_offset'):
+        if value == -1:
+            return tr('Réglage du jeu')
+        if key == f'{GOTY}.fov':
+            return f'{value}°' if value else tr('Automatique (90° en vertical)')
+        return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
-    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', f'{GOTY}.fov'):
+    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])

@@ -14,7 +14,7 @@ import sys
 import time
 
 from partydeck_i18n import tr
-from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, child, decode, safe_path, write_bytes, PRIVATE_BINDS
+from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, child, decode, goty_vertical_camera, safe_path, write_bytes, PRIVATE_BINDS
 
 ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', BL2: BL2, GOTY: GOTY}
 EXECUTABLES = {'sm64coopdx': ('sm64coopdx.exe',), 'l4d2': ('left4dead2.exe',),
@@ -407,7 +407,7 @@ def configure_sdk(directory,player,plan,allowed):
     elif kind == GOTY and plan.get('language', 'keep') != 'keep':
         from partydeck_goty_lobby import bind_original_language
         bind_original_language(binary, player, plan['language'])
-    if not plan['automatic'] and not plan.get('portrait_resolution'):
+    if not (plan['automatic'] or plan.get('portrait_resolution') or plan.get('camera')):
         return False
     archive, digest, _ = sdk_source(Path(plan['base']), kind)
     if not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
@@ -489,10 +489,13 @@ def install_hook(base, rom, player):
         if session['count'] > 1 and profile.get('adapter') == GOTY:
             width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
             height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
+            camera = goty_vertical_camera(settings, session['count'], os.environ.get('PARTYDECK_SESSION_SPLIT'))
             if 64 <= width < height <= 32768:
                 plan['portrait_resolution'] = [width, height]
-                if private_matchmaking and settings.get('weapon_fov_offset'):
-                    plan['weapon_fov_offset'] = settings['weapon_fov_offset']
+                if private_matchmaking and settings['weapon_fov_offset'] > 0:
+                    camera['weapon_degrees'] = settings['weapon_fov_offset']
+            if camera:
+                plan['camera'] = camera
         if private_matchmaking:
             from partydeck_goty_lobby import HOST
             plan['host_address'] = str(ipaddress.IPv4Address(os.environ.get(HOST, '')))
@@ -535,7 +538,7 @@ def install_hook(base, rom, player):
                                                dll_override='dinput8=n,b' if private_matchmaking else None),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
-    if kind in SDK_BINARIES and (plan['automatic'] or plan.get('portrait_resolution')):
+    if kind in SDK_BINARIES and (plan['automatic'] or plan.get('portrait_resolution') or plan.get('camera')):
         own=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW','')
         os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW']=own+(':' if own else '')+str(player)
         if plan['automatic'] and plan['index']+1!=plan['host_player']:

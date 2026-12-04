@@ -428,12 +428,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Auto-join on a private LAN', 'Host player', 'Game language', *[f'Player {i} · Name' for i in range(1,5)]]
     assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
-        'Graphics preset', 'Field of view', 'Weapon field of view (portrait, private LAN)', 'In-game HUD size', 'VSync']
+        'Graphics preset', 'Field of view', 'Weapon field of view', 'In-game HUD size', 'VSync']
     assert label_value('borderlands-goty.hud_scale', 0) == 'Automatic (125% in portrait)'
     assert label_value('borderlands-goty.weapon_fov_offset', 15) == '+15°'
     assert label_value('borderlands-goty.hud_scale', 140) == '140 %'
     assert label_value('borderlands-goty.preset', 'low') == 'Low'
-    assert label_value('borderlands-goty.fov', 0) == 'In-game setting'
+    assert label_value('borderlands-goty.fov', 0) == 'Automatic (90° in vertical split)'
+    assert label_value('borderlands-goty.fov', -1) == 'In-game setting'
+    assert label_value('borderlands-goty.weapon_fov_offset', -1) == 'In-game setting'
+    assert label_value('borderlands-goty.weapon_fov_offset', 0) == 'Automatic (+20% in vertical split)'
     assert label_value('borderlands-goty.fov', 95) == '95°'
     assert label_value('borderlands-goty.language','french')=='French'
     assert label_value('borderlands-goty.names.0','')=='Default'
@@ -462,12 +465,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[
         'Connexion automatique en LAN privé', 'Joueur hôte', 'Langue du jeu', *[f'J{i} · Nom' for i in range(1,5)]]
     assert [title for _, title, _ in fields(1, 'borderlands-goty')] == [
-        'Préréglage graphique', 'Champ de vision', 'Champ de vision de l’arme (portrait, LAN privé)', 'Taille du HUD en jeu', 'VSync']
+        'Préréglage graphique', 'Champ de vision', 'Champ de vision de l’arme', 'Taille du HUD en jeu', 'VSync']
     assert label_value('borderlands-goty.hud_scale', 0) == 'Automatique (125 % en portrait)'
     assert label_value('borderlands-goty.weapon_fov_offset', 15) == '+15°'
     assert label_value('borderlands-goty.hud_scale', 140) == '140 %'
     assert label_value('borderlands-goty.preset', 'low') == 'Bas'
-    assert label_value('borderlands-goty.fov', 0) == 'Réglage du jeu'
+    assert label_value('borderlands-goty.fov', 0) == 'Automatique (90° en vertical)'
+    assert label_value('borderlands-goty.fov', -1) == 'Réglage du jeu'
+    assert label_value('borderlands-goty.weapon_fov_offset', -1) == 'Réglage du jeu'
+    assert label_value('borderlands-goty.weapon_fov_offset', 0) == 'Automatique (+20 % en vertical)'
     assert label_value('borderlands-goty.fov', 95) == '95°'
     assert label_value('borderlands-goty.language','french')=='Français'
     rom=root/'Enregistrer.wsquashfs';rom.touch()

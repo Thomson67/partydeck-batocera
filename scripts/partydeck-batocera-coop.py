@@ -23,7 +23,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote_to_bytes
 
-from partydeck_borderlands2 import BL2, GOTY
+from partydeck_borderlands2 import BL2, GOTY, goty_vertical_camera
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -1094,6 +1094,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         environment[DESKTOP_MODE] = bo2_desktop
     environment.pop('PARTYDECK_SESSION_TOKEN',None)
     environment['PARTYDECK_SESSION_PLAYERS']=str(player_count)
+    environment['PARTYDECK_SESSION_SPLIT'] = split or ''
     if session_token is not None:environment['PARTYDECK_SESSION_TOKEN']=session_token
     environment.pop('PARTYDECK_L4D2_LAUNCH',None)
     if l4d2_launch is not None:environment['PARTYDECK_L4D2_LAUNCH']=json.dumps(l4d2_launch)
@@ -1479,7 +1480,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         from partydeck_goty_lobby import prepare_library
         prepare_library(base)
         prepare_sdk(base,profile)
-    elif adapter == GOTY and len(players) > 1 and any(w < h for _, _, w, h in boxes):
+    elif (adapter == GOTY and len(players) > 1
+          and (any(w < h for _, _, w, h in boxes) or goty_vertical_camera(profile[GOTY], len(players), split))):
         prepare_sdk(base, profile)
     elif party and len(players)>1 and adapter != GOTY:
         kind=ADAPTERS.get((profile or {}).get('adapter'))
