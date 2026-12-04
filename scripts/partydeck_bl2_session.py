@@ -657,6 +657,14 @@ class GotyPortraitVideo:
         except (OSError, UnicodeError):
             stored = ''
         self.mode = int(stored) if stored in ('0', '1', '2') else None
+        self.layout_file = preference.with_name('borderlands-goty-last-split')
+        try:
+            last_layout = self.layout_file.read_text(encoding='ascii').strip()
+        except (OSError, UnicodeError):
+            last_layout = ''
+        self.layout_changed = last_layout != self.label
+        if not horizontal and self.layout_changed:
+            self.mode = 0
         self.log = log
         self.now = now
         self.started = False
@@ -708,15 +716,23 @@ class GotyPortraitVideo:
                     break
         else:
             self.log(f'Game video menu has no usable display mode for {self.size}.')
-            if not self.horizontal:
-                return
             rate = None
+        if not self.started and self.layout_changed:
+            try:
+                if not self.horizontal:
+                    pending_mode = self.preference.with_suffix('.tmp')
+                    pending_mode.write_text(str(self.mode), encoding='ascii')
+                    pending_mode.replace(self.preference)
+                pending = self.layout_file.with_suffix('.tmp')
+                pending.write_text(self.label, encoding='ascii')
+                pending.replace(self.layout_file)
+            except OSError as error:
+                self.log(f'Could not remember the split layout: {error}')
         self.started = True
         self.tried_alternate = False
         if self.mode is None:
-            # Each Gamescope desktop is already the size of one player. Keep native
-            # fullscreen if selected, otherwise use borderless for the initial fit.
-            self.mode = 0 if self.horizontal or current.get('Fullscreen') == 0 else 2
+            # Fullscreen on the Gamescope desktop reserved for this player.
+            self.mode = 0
         w, h = self.size
         self.command = f'SetRes {w}x{h}'
         if rate is not None:
@@ -738,11 +754,11 @@ class GotyPortraitVideo:
             self.check_at = None
             actual = viewport_size(pc)
             self.log(f'{self.label} viewport: {actual[0]}x{actual[1]}, target {self.size[0]}x{self.size[1]}.')
-            if actual != self.size and min(actual) > 0 and not self.tried_alternate and not self.horizontal:
+            if actual != self.size and min(actual) > 0 and not self.tried_alternate and not self.horizontal and self.mode != 0:
                 # Give the tile size priority if the selected mode was refused.
                 # Retain the player's preference for the next launch.
                 self.tried_alternate = True
-                self.mode = 2 if self.mode == 0 else 0
+                self.mode = 0
                 pc.SetWindowMode(self.mode)
                 self.request_at = now + 0.5
 

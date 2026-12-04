@@ -415,15 +415,15 @@ with tempfile.TemporaryDirectory() as folder:
     messages = []
     video = bl2_session.GotyPortraitVideo((960, 1080), pref, messages.append, now=lambda:clock[0])
     video.start(menu)
-    pc.SetWindowMode.assert_called_once_with(2)
+    pc.SetWindowMode.assert_called_once_with(0)
     for moment in (0.25, 0.5, 2.5, 3.0, 5.0, 10.0):
         clock[0] = moment
         video.tick(pc, lambda _: (774, 688))
-    assert [c.args for c in pc.SetWindowMode.call_args_list] == [(2,), (0,)]
-    assert [c.args for c in pc.ConsoleCommand.call_args_list] == [('SetRes 960x1080@60000/1001', False)] * 2
+    assert [c.args for c in pc.SetWindowMode.call_args_list] == [(0,)]
+    assert [c.args for c in pc.ConsoleCommand.call_args_list] == [('SetRes 960x1080@60000/1001', False)]
     assert '774x688, target 960x1080' in messages[-1]
     video.start(menu)
-    assert pc.SetWindowMode.call_count == 2 and not pref.exists()
+    assert pc.SetWindowMode.call_count == 1 and pref.read_text() == '0'
     deltas[0].OldValue, deltas[0].NewValue = 2, 1
     deltas[1].NewValue = 2  # the split target still takes precedence
     video.start(menu, accepted=True)
@@ -465,6 +465,15 @@ with tempfile.TemporaryDirectory() as folder:
     clock[0] += 1
     horizontal.tick(pc, lambda _: (1920, 540))
     pc.ConsoleCommand.assert_called_with('SetRes 1920x540', False)
+    # Returning from horizontal must discard the previous portrait windowed mode,
+    # including when UE3 still enumerates only the horizontal resolution.
+    portrait = bl2_session.GotyPortraitVideo((960, 1080), pref, messages.append, now=lambda:clock[0])
+    portrait.start(SimpleNamespace(**(vars(menu) | {'SupportedResolutions': [modes[0]]})))
+    pc.SetWindowMode.assert_called_with(0)
+    clock[0] += 1
+    portrait.tick(pc, lambda _: (960, 853))
+    pc.ConsoleCommand.assert_called_with('SetRes 960x1080', False)
+    assert pref.read_text() == '0'
     # The display module also works without a LAN session. A profile reload
     # can only suppress its nested mode reset; a normal menu call passes.
     registered_goty.clear()
