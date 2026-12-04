@@ -1,6 +1,7 @@
 """Companion loaded by Willow SDK in the private game overlay, never solo."""
 from pathlib import Path
 from ipaddress import IPv4Address
+import math
 import json
 import os
 import re
@@ -789,6 +790,76 @@ class GuestHudLayout:
             self.movie = movie
 
 
+class PortraitScope:
+    def __init__(self, log, now=time.monotonic):
+        self.log = log
+        self.now = now
+        self.next_check = 0
+        self.components = []
+        self.reported = False
+        self.reported_angle = False
+        self.aim_since = None
+        self.reported_missing = False
+
+    def tick(self, pc):
+        now = self.now()
+        if now < self.next_check:
+            return
+        self.next_check = now + 0.15
+        weapon = getattr(pc.Pawn, 'Weapon', None)
+        sight = weapon.DefinitionData.SightPartDefinition if weapon and pc.IsZoomed() else None
+        if not sight:
+            self.aim_since = None
+        elif self.aim_since is None:
+            self.aim_since = now
+        if not sight and not self.components:
+            return
+        # WillowWeapon.IsScoped inspects the sight's OnZoomIn behaviors. Match
+        # these templates against the live records made by ShowScreenParticle.
+        templates = [b.ParticleSystem for b in sight.WeaponBehaviors.OnZoomIn
+                     if b is not None and getattr(b, 'ParticleSystem', None) is not None] if sight else []
+        active = []
+        for record in pc.ScreenParticleRecords:
+            component = record.Component
+            if component is None:
+                continue
+            original = next((value for obj, value in self.components if obj == component), None)
+            if record.Template not in templates:
+                if original is not None:
+                    component.SetScale(original)
+                continue
+            if original is None:
+                original = float(component.Scale)
+                component.SetScale(original * 0.65)
+                if not self.reported:
+                    self.log(f'Portrait scope: {record.Template.Name} screen effect scaled to 65%.')
+                    self.reported = True
+            active.append((component, original))
+        self.components = active
+        if not active and not self.reported_missing and self.aim_since is not None and now - self.aim_since >= 1:
+            expected = [str(template.Name) for template in templates]
+            visible = [str(r.Template.Name) for r in pc.ScreenParticleRecords if r.Template is not None]
+            self.log(f'Portrait scope: no matching effect; sight={sight.Name}, expected={expected}, active={visible}.')
+            self.reported_missing = True
+
+    def scene_angle(self, pc, original):
+        if (not pc.IsLocalPlayerController() or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
+                or not pc.Pawn or pc.ViewTarget not in (None, pc, pc.Pawn) or not pc.IsZoomed()):
+            return None
+        weapon = pc.Pawn.Weapon
+        if not weapon or not weapon.IsScoped():
+            return None
+        angle = original()
+        if not isinstance(angle, (float, int)) or not 0 < angle < pc.DefaultFOV < 180:
+            return None
+        # A 20% reduction in projected magnification, capped at the hip-fire field of view.
+        adjusted = min(pc.DefaultFOV, math.degrees(2 * math.atan(math.tan(math.radians(angle / 2)) / 0.8)))
+        if not self.reported_angle:
+            self.log(f'Portrait scope: scene FOV {angle:.1f} -> {adjusted:.1f}.')
+            self.reported_angle = True
+        return adjusted
+
+
 def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     # The foreground projection also draws the inventory. Keep it native there,
     # and while the weapon aligns its sight with the camera.
@@ -918,39 +989,18 @@ def load():
 
             argument_hooks.append(frame_weapon)
 
-    if goty and config.get('vertical_scope'):
-        from unrealsdk.hooks import Block, Type, prevent_hooking_direct_calls
+    scope = PortraitScope(log) if goty and config.get('vertical_scope') else None
+    if scope is not None:
+        from unrealsdk.hooks import Block, Type, Unset, prevent_hooking_direct_calls
 
-        scope_reported = False
+        @hook('WillowGame.WillowPlayerController:GetFOVAngle', Type.PRE)
+        def scope_scene_fov(obj, args, ret, func):
+            with prevent_hooking_direct_calls():
+                angle = scope.scene_angle(obj, func if ret is Unset else lambda: ret)
+            if angle is not None:
+                return Block, angle
 
-        @hook('WillowGame.WillowWeapon:SetPosition', Type.PRE)
-        def position_portrait_scope(weapon, args, ret, func):
-            nonlocal scope_reported
-            holder = args.Holder
-            pc = getattr(holder, 'Controller', None)
-            if (pc is None or not pc.IsLocalPlayerController() or holder != pc.Pawn
-                    or weapon != holder.Weapon or not pc.IsZoomed() or pc.bBehindView
-                    or pc.bCinematicMode or pc.bUIPlaneFOV or pc.ViewTarget not in (None, pc, holder)):
-                return
-            definition = weapon.DefinitionData.WeaponTypeDefinition
-            if definition is None:
-                return
-            # Forward is +X in weapon space. Make the sight sit farther from the eye
-            # only while the native routine positions this local, shouldered weapon.
-            offset = definition.ZoomTranslation
-            original = offset.X, offset.Y, offset.Z
-            definition.ZoomTranslation = (original[0] + 8.0, original[1], original[2])
-            try:
-                with prevent_hooking_direct_calls():
-                    func(holder)
-            finally:
-                definition.ZoomTranslation = original
-            if not scope_reported:
-                log('Portrait scope: local aimed weapon positioned with +8 units of eye relief.')
-                scope_reported = True
-            return Block
-
-        argument_hooks.append(position_portrait_scope)
+        argument_hooks.append(scope_scene_fov)
 
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
@@ -1087,6 +1137,8 @@ def load():
                     session.tick(pc,pc.WorldInfo)
                 if guest_hud is not None:
                     guest_hud.tick(pc)
+                if scope is not None:
+                    scope.tick(pc)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
             pass

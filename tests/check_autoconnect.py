@@ -493,24 +493,34 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
             'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),make_struct=Mock()),
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
-                    POST_UNCONDITIONAL='finally'), Block='blocked', prevent_hooking_direct_calls=nullcontext)}):
+                    POST_UNCONDITIONAL='finally'), Block='blocked', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
         bl2_session.load()
         mod.enable.assert_called_once()
-        scope = registered_goty['WillowGame.WillowWeapon:SetPosition', 'pre']
-        from collections import namedtuple
-        vector = namedtuple('Vector', 'X Y Z')
-        definition = SimpleNamespace(ZoomTranslation=vector(3, 2, 1))
-        weapon = SimpleNamespace(DefinitionData=SimpleNamespace(WeaponTypeDefinition=definition))
+        scope_hook = registered_goty['WillowGame.WillowPlayerController:GetFOVAngle', 'pre']
+        fx = SimpleNamespace(Name='Scope')
+        comp = Mock(Scale=2.0)
+        other = Mock(Scale=1.0)
+        weapon = SimpleNamespace(IsScoped=lambda:True, DefinitionData=SimpleNamespace(
+            SightPartDefinition=SimpleNamespace(WeaponBehaviors=SimpleNamespace(
+                OnZoomIn=[SimpleNamespace(ParticleSystem=fx)]))))
         scope_pc = SimpleNamespace(IsLocalPlayerController=lambda: True, IsZoomed=lambda: True,
-                                   bBehindView=False, bCinematicMode=False, bUIPlaneFOV=False, ViewTarget=None)
-        holder = SimpleNamespace(Controller=scope_pc, Weapon=weapon)
-        scope_pc.Pawn = holder
-        seen = []
-        assert scope(weapon, SimpleNamespace(Holder=holder), None,
-                     lambda _: seen.append(definition.ZoomTranslation)) == 'blocked'
-        assert seen == [(11, 2, 1)] and definition.ZoomTranslation == (3, 2, 1)
-        scope_pc.IsZoomed = lambda: False
-        assert scope(weapon, SimpleNamespace(Holder=holder), None, None) is None
+                                   bBehindView=False, bCinematicMode=False, bUIPlaneFOV=False, ViewTarget=None,
+                                   DefaultFOV=90, Pawn=SimpleNamespace(Weapon=weapon), ScreenParticleRecords=[
+                                       SimpleNamespace(Component=comp, Template=fx),
+                                       SimpleNamespace(Component=other, Template=object())])
+        block, angle = scope_hook(scope_pc, None, Ellipsis, lambda:40.0)
+        assert block == 'blocked' and 48 < angle < 50
+        scope = bl2_session.PortraitScope(lambda _:None, now=lambda:clock[0])
+        scope.tick(scope_pc)
+        clock[0] += 1
+        scope.tick(scope_pc)
+        comp.SetScale.assert_called_once_with(1.3)
+        other.SetScale.assert_not_called()
+        scope_pc.IsZoomed = lambda:False
+        clock[0] += 1
+        scope.tick(scope_pc)
+        comp.SetScale.assert_called_with(2.0)
+        assert scope_hook(scope_pc, None, Ellipsis, None) is None
         start_video = registered_goty['WillowGame.WillowGFxMenuFrontend:OnScreenActivated', 'post']
         start_video(menu, SimpleNamespace(Screen=SimpleNamespace(MenuTag='Main')), None, None)
         restoring = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
