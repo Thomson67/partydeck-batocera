@@ -27,6 +27,14 @@ GOTY_COMPATIBILITY = Path('plugins/BorderlandsGOTY')
 GOTY_COMPAT_DLLS = ('unrealsdk.dll', 'pyunrealsdk.dll')
 GOTY_PREVIOUS_UNREALSDK_SHA256 = 'e14c4f39381bf4b81a225108261a49ce1a0b420e07988ff4bcbdfca8ed1cfdaa'
 SDK_BINARIES = {BL2: ('Win32', 'ddraw'), GOTY: ('Win64', 'dinput8')}
+# Fraction of the remaining slope between the previous ADS ray and the full
+# hip correction, from 960x853 captures. Scope: y605 -> 540 (full: 410).
+# Iron sight: y642 -> 674 (full: about 477). Scale angles, not desktop pixels.
+GOTY_PORTRAIT_ADS_CALIBRATION = {
+    'scope_estimate': (605 - 540) / (605 - 410),
+    'iron_sight': (642 - 674) / (642 - 477),
+}
+
 SOURCE_HOST = 'partydeck_l4d2_host.cfg'
 SOURCE_LOG = 'partydeck_l4d2_console.log'
 
@@ -528,6 +536,7 @@ def install_hook(base, rom, player):
                 plan['portrait_resolution'] = [width, height]
                 if session['count'] == 2 and split == 'vertical':
                     plan['portrait_hip_aim'] = True
+                    plan['portrait_ads_calibration'] = GOTY_PORTRAIT_ADS_CALIBRATION
                 if private_matchmaking and settings['weapon_fov_offset'] > 0:
                     camera['weapon_degrees'] = settings['weapon_fov_offset']
             if (session['count'] == 2 and split == 'vertical'

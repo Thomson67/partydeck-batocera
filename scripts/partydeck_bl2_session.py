@@ -911,6 +911,7 @@ class PortraitHipAim:
 
     def __init__(self, directory, config, log=None):
         self.tile = config['portrait_resolution']
+        self.ads_calibration = config.get('portrait_ads_calibration', {})
         self.token = config['token']
         filename = 'borderlands-goty-hip-aim.json'
         self.local_file = directory / filename
@@ -926,6 +927,24 @@ class PortraitHipAim:
         self.scope_projection = None
         self.next_projection = 0
         self.last_hud_frame = -math.inf
+        self.iron_transition = None
+
+    def blend_iron_view(self, target, weapon, now):
+        if target == self.view_bias:
+            self.iron_transition = None
+            return target
+        if self.iron_transition is None or self.iron_transition[1] != target:
+            # Follow this weapon's zoom duration. Some sights report an
+            # instant transition; ease the camera for at least 160 ms.
+            definition = getattr(weapon.DefinitionData, 'WeaponTypeDefinition', None)
+            zoom_time = getattr(definition, 'ZoomTime', None)
+            if not isinstance(zoom_time, (int, float)) or not math.isfinite(zoom_time) or zoom_time <= 0:
+                zoom_time = .20
+            self.iron_transition = (self.view_bias, target, now, max(.16, zoom_time))
+        origin, goal, start, duration = self.iron_transition
+        progress = max(0., min(1., (now - start) / duration))
+        weight = progress * progress * (3 - 2 * progress)
+        return round(origin + (goal - origin) * weight)
 
     def measure_scope(self, hud):
         """Measure the angle from the native sight line to the centered glass."""
@@ -974,7 +993,7 @@ class PortraitHipAim:
         pawn = pc.Pawn
         if self.owner != (pc, pawn):
             self.owner = (pc, pawn)
-            self.scope_projection = self.base_fov = None
+            self.scope_projection = self.base_fov = self.iron_transition = None
             self.pitch = self.view_bias = self.next_sample = 0
         weapon = getattr(pawn, 'Weapon', None)
         first_person = (weapon is not None and not pc.bBehindView and not pc.bCinematicMode
@@ -985,35 +1004,57 @@ class PortraitHipAim:
         if now >= self.next_sample:
             self.viewport = viewport_size(pc) if first_person else (0, 0)
             self.next_sample = now + .2
-        elif first_person and not zooming and not self.view_bias and self.pitch:
+        elif first_person and not zooming and not self.view_bias and self.iron_transition is None and self.pitch:
             return
 
         self.pitch = 0
         bias = 0
         framing = 'iron sight'
+        round_sight = first_person and self.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition)
+        smooth_iron = first_person and not round_sight and bool(self.ads_calibration)
         if first_person:
             fov = pc.GetFOVAngle()
             if not zooming:
                 self.scope_projection = None
-                self.base_fov = fov
-                self.pitch = portrait_hip_pitch(self.tile, self.viewport, fov)
+                if not (smooth_iron and self.view_bias and self.base_fov is not None):
+                    self.base_fov = fov
+                self.pitch = portrait_hip_pitch(self.tile, self.viewport, self.base_fov)
             else:
                 base_fov = self.base_fov if self.base_fov is not None else pc.DefaultFOV
                 self.pitch = portrait_hip_pitch(self.tile, self.viewport, base_fov)
-                # With physical iron sights the model and the native shot
-                # already line up. Rotate the view onto the hip-fire target.
-                bias = self.pitch
-                if self.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition):
+                residual = 0
+                fraction = self.ads_calibration.get('iron_sight', 0)
+                if round_sight:
                     # The round glass has already been centered within the tile.
                     projection = self.scope_projection
                     if projection and projection[:2] == (self.round_optic, self.viewport):
                         framing = 'scope projection'
-                        bias -= projection[2]
+                        residual = projection[2]
+                        fraction = 0
                     else:
                         # Keep the existing zoom-transition estimate until
                         # the HUD provides a measurement at full magnification.
                         framing = 'scope estimate'
-                        bias -= portrait_hip_pitch(self.tile, self.viewport, fov, round_scope=True)
+                        residual = portrait_hip_pitch(self.tile, self.viewport, fov, round_scope=True)
+                        fraction = self.ads_calibration.get('scope_estimate', 0)
+                if self.pitch and fraction:
+                    # Screen displacement is linear in tan(pitch). Interpolate
+                    # the two measured rays on that plane, before sharing the
+                    # correction between the local view and the host shot.
+                    unit = math.tau / 65536
+                    slope = math.tan(residual * unit)
+                    slope += fraction * (math.tan(self.pitch * unit) - slope)
+                    residual = round(math.atan(slope) / unit)
+                bias = self.pitch - residual
+
+        if smooth_iron:
+            # ZoomingOut is still a nonzero ZoomState. Start returning the
+            # camera as soon as the player releases the aim button.
+            if int(weapon.ZoomState) in (0, 3):
+                bias = 0
+            bias = self.blend_iron_view(bias, weapon, now)
+        else:
+            self.iron_transition = None
 
         if bias != self.view_bias:
             from unrealsdk import make_struct
@@ -1031,8 +1072,10 @@ class PortraitHipAim:
                 self.view_bias += after - before
         # View rotation is also transmitted to the listen server. Apply only
         # the remaining angle to the shot, including at the pitch limits.
-        self.pitch = max(0, self.pitch - self.view_bias)
-        if self.log and zooming and int(weapon.ZoomState) == 2:
+        self.pitch -= self.view_bias
+        if not zooming and not smooth_iron:
+            self.pitch = max(0, self.pitch)
+        if self.log and zooming and int(weapon.ZoomState) == 2 and self.iron_transition is None:
             key = framing, self.viewport
             if key not in self.reported:
                 self.reported.add(key)
@@ -1065,7 +1108,7 @@ class PortraitHipAim:
             if scoped and len(peer) == 4:  # Previous guests published one pitch per mode.
                 pitch = peer[3]
             if (token == self.token and player_id == int(pc.PlayerReplicationInfo.PlayerID)
-                    and type(pitch) is int and 0 <= pitch < 16384):
+                    and type(pitch) is int and -16384 < pitch < 16384):
                 return pitch
         return 0
 
@@ -1199,7 +1242,7 @@ def load():
                 player_id = int(pri.PlayerID) if pri is not None else None
                 if (player_id, scoped) not in reported_players:
                     mode = 'scope' if scoped else 'hip-fire'
-                    log(f'Portrait {mode}: player {player_id}, raised shot by {pitch * 360 / 65536:.2f} degrees.')
+                    log(f'Portrait {mode}: player {player_id}, shot correction {pitch * 360 / 65536:+.2f} degrees.')
                     reported_players.add((player_id, scoped))
                 return Block, aimed
 
