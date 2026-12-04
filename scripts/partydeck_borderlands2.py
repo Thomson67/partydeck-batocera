@@ -158,7 +158,7 @@ def goty_split_camera(options, count, split):
     camera = {}
     fov = options['fov']
     if fov >= 0:
-        camera['world'] = fov or (75 if split == 'horizontal' else 90)
+        camera['world'] = fov or (75 if split == 'horizontal' else 100)
     if split == 'horizontal':
         return camera
     weapon = options['weapon_fov_offset']

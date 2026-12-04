@@ -378,7 +378,7 @@ with tempfile.TemporaryDirectory() as folder:
         lobby.DoStartGame.assert_called_once_with()
     # Auto camera on a wide vertical tile also works without LAN or portrait resizing.
     config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, auto_world_fov=True,
-                                          camera={'world':90, 'weapon_percent':20})))
+                                          camera={'world':100, 'weapon_percent':20})))
     registered_goty.clear()
     mod.reset_mock()
     with patch.object(bl2_session, '__file__', str(module_path)), patch.dict(sys.modules, {
@@ -391,23 +391,23 @@ with tempfile.TemporaryDirectory() as folder:
         controller = Mock()
         controller.IsLocalPlayerController.return_value = True
         world_fov(controller, None, None, None)
-        controller.ConsoleCommand.assert_called_once_with('FOV 90', False)
+        controller.ConsoleCommand.assert_called_once_with('FOV 100', False)
         # UE3 reads the old horizontal value on a later profile restore.
         restore_world = registered_goty['WillowGame.WillowPlayerController:SetFOVFromProfile', 'pre']
         saved = {'FOV': 75}
         controller.ProfileSettings.SetProfileSettingValueIntByName.side_effect = saved.__setitem__
         restore_world(controller, None, None, None)
-        assert saved['FOV'] == 90
+        assert saved['FOV'] == 100
         # Exact native menu order: store the slider value, restore from profile,
         # then reapply character defaults on travel.
         slider = registered_goty['WillowGame.WillowGFxMenu:SetIntProfileValue', 'pre']
         menu_owner = SimpleNamespace(wpOwner=controller)
-        slider(menu_owner, SimpleNamespace(SettingName='FOV', IValue=100), None, None)
+        slider(menu_owner, SimpleNamespace(SettingName='FOV', IValue=105), None, None)
         slider(menu_owner, SimpleNamespace(SettingName='Brightness', IValue=75), None, None)
         restore_world(controller, None, None, None)
-        assert saved['FOV'] == 100
+        assert saved['FOV'] == 105
         world_fov(controller, None, None, None)
-        controller.ConsoleCommand.assert_called_with('FOV 100', False)
+        controller.ConsoleCommand.assert_called_with('FOV 105', False)
         saved['FOV'] = 75
         controller.IsLocalPlayerController.return_value = False
         restore_world(controller, None, None, None)
@@ -501,7 +501,8 @@ with tempfile.TemporaryDirectory() as folder:
     config_path.write_text(json.dumps(dict(cfg, kind=GOTY, automatic=False, portrait_resolution=[960, 1080], vertical_scope=True)))
     mod.reset_mock()
     with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
-            'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),make_struct=Mock()),
+            'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),make_struct=Mock(),
+                find_enum=lambda name:SimpleNamespace(PSA_Rectangle=1)),
             'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
                     POST_UNCONDITIONAL='finally'), Block='blocked', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
         bl2_session.load()
@@ -510,12 +511,20 @@ with tempfile.TemporaryDirectory() as folder:
         tables = [[0, x, x, x, 0, x, x, 0] for x in (18, 47, 18, 29)]
         modules = [SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleSize'),
                                    StartSize=SimpleNamespace(LookupTable=t)) for t in tables]
-        lod = SimpleNamespace(Modules=modules)
+        lod = SimpleNamespace(Modules=modules, RequiredModule=SimpleNamespace(ScreenAlignment=0))
         fx = SimpleNamespace(Name='fx_part_All_Round_GunScopes',
                              Emitters=[SimpleNamespace(LODLevels=[lod, lod])])
+        pixels = SimpleNamespace(X=960, Y=853)
+        pc.Player.ViewportClient.GetViewportSize.return_value = (None, pixels)
         for _ in range(2):
             spawn(pc, SimpleNamespace(Template=fx), None, None)
         assert [t[1] for t in tables] == [x * .65 for x in (18, 47, 18, 29)]
+        for t in tables:
+            assert abs(t[3] / t[2] - 853 / 1080) < .0001 and t[3] == t[6]
+        assert lod.RequiredModule.ScreenAlignment == 1
+        pixels.Y = 1080
+        spawn(pc, SimpleNamespace(Template=fx), None, None)
+        assert all(t[3] == t[2] for t in tables)
         scope_hook = registered_goty['WillowGame.WillowWeapon:AdjustFOVAngle', 'pre']
         weapon = pc.Pawn.Weapon
         pc.bBehindView = pc.bCinematicMode = pc.bUIPlaneFOV = False
@@ -771,7 +780,7 @@ with tempfile.TemporaryDirectory() as folder:
                 vertical = json.loads((player/'autoconnect-launch.json').read_text())
                 assert vertical['auto_world_fov'] is True
                 assert vertical['vertical_scope'] is True
-                assert vertical['camera'] == {'world':90, 'weapon_percent':20}
+                assert vertical['camera'] == {'world':100, 'weapon_percent':20}
                 assert 'portrait_resolution' not in vertical and vertical['automatic'] == private
                 with patch('partydeck_goty_lobby.prepare_view'):
                     auto.prepare_game(binary, prefix, dict(vertical, base=str(root)))

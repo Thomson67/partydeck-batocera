@@ -789,7 +789,7 @@ class GuestHudLayout:
             self.movie = movie
 
 
-def resize_round_scope(template):
+def resize_round_scope(template, height_factor=1.0):
     # Cooked StartSize distributions in the Enhanced round scope. Both LODs
     # can share a module. Match stock values so re-equipping never compounds.
     if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
@@ -803,14 +803,27 @@ def resize_round_scope(template):
                 table = module.StartSize.LookupTable
                 if len(table) != 8:
                     continue
-                size = table[1]
-                stock = [0, size, size, size, 0, size, size, 0]
-                if size not in (18, 29, 47) or list(table) != stock:
+                # Cooked range (min/max), then two XYZ samples. Keep X and the
+                # maximum at the validated zoom size. Correct only the sprite Y.
+                size = next((v for v in (18, 29, 47)
+                             if table[1] == v or abs(table[1] - v * .65) < .001), None)
+                if size is None or any(table[i] != 0 for i in (0, 4, 7)):
                     continue
-                for index in (1, 2, 3, 5, 6):
-                    table[index] = size * 0.65
-                if abs(module.StartSize.LookupTable[1] - size * 0.65) < 0.001:
-                    count += 1
+                if table[2] != table[1] or table[5] != table[1] or table[3] != table[6]:
+                    continue
+                width = size * .65
+                height = width * height_factor
+                if height_factor < 1:
+                    # PSA_Square uses X for both axes even with distinct samples.
+                    from unrealsdk import find_enum
+                    lod.RequiredModule.ScreenAlignment = find_enum('EParticleScreenAlignment').PSA_Rectangle
+                if abs(table[1] - width) < .001 and abs(table[3] - height) < .001:
+                    continue
+                for index in (1, 2, 5):
+                    table[index] = width
+                for index in (3, 6):
+                    table[index] = height
+                count += 1
     return count
 
 
@@ -965,10 +978,18 @@ def load():
         previous_sight = None
         next_sight_check = 0
 
-        def prepare_template(template):
-            count = resize_round_scope(template)
+        def prepare_template(template, pc):
+            if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
+                return
+            height_factor = 1.0
+            if config.get('portrait_resolution'):
+                w, h = viewport_size(pc)
+                if w > 0 and h > 0:
+                    tile_w, tile_h = display_size
+                    height_factor = min(1.0, h * tile_w / (w * tile_h))
+            count = resize_round_scope(template, height_factor)
             if count:
-                log(f'Portrait scope: resized {count} round sight size distributions before spawn.')
+                log(f'Portrait scope: resized {count} round sight distributions; height/width={height_factor:.3f}.')
 
         def prepare_sight(pc):
             nonlocal previous_sight, next_sight_check
@@ -981,13 +1002,13 @@ def load():
             if sight != previous_sight:
                 if sight is not None:
                     for behavior in sight.WeaponBehaviors.OnZoomIn:
-                        prepare_template(getattr(behavior, 'ParticleSystem', None))
+                        prepare_template(getattr(behavior, 'ParticleSystem', None), pc)
                 previous_sight = sight
 
         @hook('WillowGame.WillowPlayerController:ShowScreenParticle', Type.PRE)
         def size_scope(obj, args, ret, func):
             if obj.IsLocalPlayerController():
-                prepare_template(args.Template)
+                prepare_template(args.Template, obj)
 
         @hook('WillowGame.WillowWeapon:AdjustFOVAngle', Type.PRE)
         def scope_zoom(weapon, args, ret, func):
