@@ -562,8 +562,11 @@ with tempfile.TemporaryDirectory() as folder:
         pc.IsZoomed.return_value = weapon.IsScoped.return_value = True
         angle = SimpleNamespace(FOVAngle=90)
         assert scope_hook(weapon, angle, Ellipsis, lambda base: 30.) == ('blocked', 50.)
-        assert scope_hook(weapon, angle, Ellipsis, lambda base: 88.) == ('blocked', 90)
-        pc.IsZoomed.return_value = False
+        # On release the flags can clear before the engine has opened the lens.
+        # A dropped +20 here would briefly zoom the scene back in.
+        pc.IsZoomed.return_value = weapon.IsScoped.return_value = False
+        for native, expected in ((31., 51.), (48., 68.), (70., 90.), (88., 90.), (90., 90.)):
+            assert scope_hook(weapon, angle, Ellipsis, lambda base: native) == ('blocked', expected)
         assert scope_hook(weapon, angle, Ellipsis, None) is None
         # A shot from the guest on a 960x853 view lands 113.5 px low. Its host
         # must use that guest's correction, even when its own view has full height.

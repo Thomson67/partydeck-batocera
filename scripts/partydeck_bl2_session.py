@@ -927,24 +927,26 @@ class PortraitHipAim:
         self.scope_projection = None
         self.next_projection = 0
         self.last_hud_frame = -math.inf
-        self.iron_transition = None
+        self.view_transition = None
 
-    def blend_iron_view(self, target, weapon, now):
-        if target == self.view_bias:
-            self.iron_transition = None
+    def blend_view(self, target, weapon, now, aiming):
+        if self.view_transition is None and target == self.view_bias:
             return target
-        if self.iron_transition is None or self.iron_transition[1] != target:
+        if self.view_transition is None or self.view_transition[1] != aiming:
             # Follow this weapon's zoom duration. Some sights report an
             # instant transition; ease the camera for at least 160 ms.
             definition = getattr(weapon.DefinitionData, 'WeaponTypeDefinition', None)
             zoom_time = getattr(definition, 'ZoomTime', None)
             if not isinstance(zoom_time, (int, float)) or not math.isfinite(zoom_time) or zoom_time <= 0:
                 zoom_time = .20
-            self.iron_transition = (self.view_bias, target, now, max(.16, zoom_time))
-        origin, goal, start, duration = self.iron_transition
-        progress = max(0., min(1., (now - start) / duration))
+            self.view_transition = (self.view_bias, aiming, now, max(.16, zoom_time))
+        origin, _, start, duration = self.view_transition
+        if now - start >= duration:
+            self.view_transition = None
+            return target
+        progress = max(0., (now - start) / duration)
         weight = progress * progress * (3 - 2 * progress)
-        return round(origin + (goal - origin) * weight)
+        return round(origin + (target - origin) * weight)
 
     def measure_scope(self, hud):
         """Measure the angle from the native sight line to the centered glass."""
@@ -993,30 +995,37 @@ class PortraitHipAim:
         pawn = pc.Pawn
         if self.owner != (pc, pawn):
             self.owner = (pc, pawn)
-            self.scope_projection = self.base_fov = self.iron_transition = None
+            self.scope_projection = self.base_fov = self.view_transition = None
             self.pitch = self.view_bias = self.next_sample = 0
         weapon = getattr(pawn, 'Weapon', None)
         first_person = (weapon is not None and not pc.bBehindView and not pc.bCinematicMode
                         and not pc.bUIPlaneFOV and pc.ViewTarget in (pc, pawn, None)
                         and pawn.IsFirstPerson())
         now = time.monotonic()
-        zooming = first_person and (int(weapon.ZoomState) != 0 or pc.IsZoomed())
+        zoom_state = int(weapon.ZoomState) if first_person else 0
+        zooming = first_person and (zoom_state != 0 or pc.IsZoomed())
         if now >= self.next_sample:
             self.viewport = viewport_size(pc) if first_person else (0, 0)
             self.next_sample = now + .2
-        elif first_person and not zooming and not self.view_bias and self.iron_transition is None and self.pitch:
+        elif first_person and not zooming and not self.view_bias and self.view_transition is None and self.pitch:
             return
 
         self.pitch = 0
         bias = 0
         framing = 'iron sight'
         round_sight = first_person and self.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition)
-        smooth_iron = first_person and not round_sight and bool(self.ads_calibration)
+        calibrated = first_person and bool(self.ads_calibration)
+        releasing = zoom_state in (0, 3)
         if first_person:
             fov = pc.GetFOVAngle()
-            if not zooming:
+            if not zooming or (calibrated and round_sight and releasing):
                 self.scope_projection = None
-                if not (smooth_iron and self.view_bias and self.base_fov is not None):
+                # During release the reported FOV can still include the lens.
+                # Keep the hip-fire ray anchored to its unzoomed projection.
+                if calibrated and (zooming or self.view_bias or self.view_transition is not None):
+                    if self.base_fov is None:
+                        self.base_fov = pc.DefaultFOV
+                else:
                     self.base_fov = fov
                 self.pitch = portrait_hip_pitch(self.tile, self.viewport, self.base_fov)
             else:
@@ -1047,14 +1056,13 @@ class PortraitHipAim:
                     residual = round(math.atan(slope) / unit)
                 bias = self.pitch - residual
 
-        if smooth_iron:
-            # ZoomingOut is still a nonzero ZoomState. Start returning the
-            # camera as soon as the player releases the aim button.
-            if int(weapon.ZoomState) in (0, 3):
-                bias = 0
-            bias = self.blend_iron_view(bias, weapon, now)
+        if calibrated and (not round_sight or releasing or self.view_transition is not None):
+            # ZoomingOut and NotZoomed can both precede IsZoomed() clearing.
+            # Unwind from the applied angle, even if the native FOV changes.
+            # Re-aiming mid-return starts from the same interpolated pose.
+            bias = self.blend_view(0 if releasing else bias, weapon, now, aiming=not releasing)
         else:
-            self.iron_transition = None
+            self.view_transition = None
 
         if bias != self.view_bias:
             from unrealsdk import make_struct
@@ -1073,9 +1081,9 @@ class PortraitHipAim:
         # View rotation is also transmitted to the listen server. Apply only
         # the remaining angle to the shot, including at the pitch limits.
         self.pitch -= self.view_bias
-        if not zooming and not smooth_iron:
+        if not zooming and not calibrated:
             self.pitch = max(0, self.pitch)
-        if self.log and zooming and int(weapon.ZoomState) == 2 and self.iron_transition is None:
+        if self.log and zoom_state == 2 and self.view_transition is None:
             key = framing, self.viewport
             if key not in self.reported:
                 self.reported.add(key)
@@ -1316,6 +1324,7 @@ def load():
         from unrealsdk.hooks import Block, Type, Unset, prevent_hooking_direct_calls
 
         reported_zoom = False
+        active_zoom = None
 
         previous_sight = None
         next_sight_check = 0
@@ -1362,21 +1371,35 @@ def load():
 
         @hook('WillowGame.WillowWeapon:AdjustFOVAngle', Type.PRE)
         def scope_zoom(weapon, args, ret, func):
-            nonlocal reported_zoom
+            nonlocal reported_zoom, active_zoom
             pc = get_pc()
-            if (pc is None or pc.Pawn is None or pc.Pawn.Weapon != weapon or not pc.IsZoomed()
-                    or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
-                    or pc.ViewTarget not in (None, pc, pc.Pawn) or not weapon.IsScoped()):
+            if pc is None or pc.Pawn is None:
+                active_zoom = None
+                return
+            equipped = (pc, pc.Pawn.Weapon)
+            if active_zoom != equipped:
+                active_zoom = None
+            if equipped[1] != weapon:
+                return
+            if pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV or pc.ViewTarget not in (None, pc, pc.Pawn):
+                active_zoom = None
+                return
+            if active_zoom is None and (not pc.IsZoomed() or not weapon.IsScoped()):
                 return
             base = args.FOVAngle
             with prevent_hooking_direct_calls():
                 aimed = func(base) if ret is Unset else ret
             if isinstance(aimed, (float, int)) and 0 < aimed < base < 180:
                 adjusted = min(base, aimed + 20)
+                # IsZoomed can clear before the native lens reaches base FOV.
+                # Follow this lens through release to avoid a second zoom-in.
+                active_zoom = equipped
                 if not reported_zoom and base - aimed >= 5:
                     log(f'Portrait scope: weapon FOV {aimed:.1f} -> {adjusted:.1f} (unzoomed {base:.1f}).')
                     reported_zoom = True
                 return Block, adjusted
+            active_zoom = None
+            return Block, aimed
 
         argument_hooks.append(size_scope)
         if config.get('vertical_scope'):

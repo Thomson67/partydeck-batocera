@@ -80,10 +80,54 @@ with TemporaryDirectory() as tmp, patch.dict(sys.modules, {
         assert abs(653 - focal * math.tan(residual * turn) - 540) < 2
         assert target == pc.Rotation.Pitch + residual
         assert residual == guest.pitch_for(pc)
-    scope.ZoomState = 0
-    pc.GetFOVAngle = lambda: 100
-    sample(guest, pc)
-    assert pc.Rotation.Pitch == -1000
+    def scope_frame(timestamp, state, fov, zoomed):
+        scope.ZoomState = state
+        pc.GetFOVAngle = lambda: fov
+        pc.IsZoomed = lambda: zoomed
+        with patch('time.monotonic', return_value=timestamp):
+            sample(guest, pc)
+        residual = host.pitch_for(remote, scoped=zoomed)
+        assert pc.Rotation.Pitch + residual == target
+        assert guest.pitch_for(pc) == residual
+        return pc.Rotation.Pitch
+
+    # Release from the measured pose. The first frame still has native zoom.
+    held = pc.Rotation.Pitch
+    rest = target - hip
+    assert scope_frame(12., 3, 55, True) == held
+    assert rest < scope_frame(12.1, 0, 82, True) < held
+    assert scope_frame(12.21, 0, 100, False) == rest
+
+    # Replay the estimated scope too. Not all sights pass through ZoomingOut,
+    # and IsZoomed can clear earlier or later than the weapon's ZoomState.
+    duration = .24
+    scope.DefinitionData.WeaponTypeDefinition = SimpleNamespace(ZoomTime=duration)
+    for fps, exit_state in ((30, 3), (60, 0), (144, 3)):
+        start = 13. + fps / 10
+        held = scope_frame(start, 2, 58.5, True)
+        frames = math.ceil(duration * fps)
+        release = []
+        for n in range(frames + 2):
+            t = min(1., n / (duration * fps))
+            state = exit_state if t < .6 else 0
+            release.append(scope_frame(start + .5 + n / fps, state, 58.5 + 41.5 * t, t < .8))
+        assert release == sorted(release, reverse=True)
+        assert release[0] == held and release[-1] == rest < release[frames // 2] < held
+        assert max(a - b for a, b in zip(release, release[1:])) < (held - rest) * .25
+
+    # Reverse a release halfway through. Sample new input at the reversal and
+    # track the evolving ADS FOV without restarting the transition each frame.
+    held = scope_frame(32., 2, 58.5, True)
+    assert scope_frame(33., 3, 62, False) == held
+    mid = scope_frame(33.12, 0, 81, True)
+    pc.Rotation.Pitch += 17
+    target += 17
+    assert scope_frame(33.12, 1, 81, True) == mid + 17
+    assert mid + 17 < scope_frame(33.24, 1, 70, True) < held + 17
+    assert scope_frame(33.37, 2, 58.5, True) == held + 17
+    assert scope_frame(34., 0, 65, False) == held + 17
+    assert scope_frame(34.25, 0, 100, False) == rest + 17
+    assert pc.Rotation.Yaw == 12 and pc.Rotation.Roll == 3
     iron = weapon()
     pc.Pawn.Weapon = iron
     duration = .24
@@ -126,10 +170,11 @@ with TemporaryDirectory() as tmp, patch.dict(sys.modules, {
         assert rest + 9 < iron_frame(leave + 1 + duration / 2, 0) < rise[-1] + 9
         assert iron_frame(leave + 1 + duration + .001, 0) == rest + 9
         assert host.pitch_for(remote) == hip
-    assert (pc.Rotation.Pitch, pc.Rotation.Yaw, pc.Rotation.Roll) == (-973, 12, 3)
+    final_pitch = rest + 9
+    assert (pc.Rotation.Pitch, pc.Rotation.Yaw, pc.Rotation.Roll) == (final_pitch, 12, 3)
     # A full-height portrait viewport has no crop to compensate.
     with patch('time.monotonic', return_value=guest.next_sample + 1):
         iron.ZoomState = 2
         guest.sample(pc, lambda _: tile)
-        assert host.pitch_for(remote, scoped=True) == 0 and pc.Rotation.Pitch == -973
+        assert host.pitch_for(remote, scoped=True) == 0 and pc.Rotation.Pitch == final_pitch
 print('GOTY portrait round and iron sights verified.')
