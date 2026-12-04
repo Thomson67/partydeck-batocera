@@ -392,6 +392,16 @@ with tempfile.TemporaryDirectory() as folder:
         controller.IsLocalPlayerController.return_value = True
         world_fov(controller, None, None, None)
         controller.ConsoleCommand.assert_called_once_with('FOV 90', False)
+        # UE3 reads the old horizontal value on a later profile restore.
+        restore_world = registered_goty['WillowGame.WillowPlayerController:SetFOVFromProfile', 'pre']
+        saved = {'FOV': 75}
+        controller.ProfileSettings.SetProfileSettingValueIntByName.side_effect = saved.__setitem__
+        restore_world(controller, None, None, None)
+        assert saved['FOV'] == 90
+        saved['FOV'] = 75
+        controller.IsLocalPlayerController.return_value = False
+        restore_world(controller, None, None, None)
+        assert saved['FOV'] == 75
         weapon = registered_goty['WillowGame.WillowPlayerController:GetFOVAngleForeground', 'pre']
         assert weapon(armed, None, Ellipsis, lambda:80.0) == ('block', 96.0)
         assert weapon(armed, None, Ellipsis, lambda:75.0) == ('block', 90.0)

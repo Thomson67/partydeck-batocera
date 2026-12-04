@@ -880,18 +880,30 @@ def load():
                                end_profile_restore, skip_profile_resize))
 
     camera = config.get('camera', {}) if goty else {}
+    initial_world_fov = camera.get('world')
     if camera:
         from unrealsdk.hooks import Type
 
         if 'world' in camera:
-            # The stock controller restores the character's saved FOV during both events.
+            def sync_profile_fov(pc):
+                if pc.ProfileSettings is not None:
+                    pc.ProfileSettings.SetProfileSettingValueIntByName('FOV', camera['world'])
+
+            @hook('WillowGame.WillowPlayerController:SetFOVFromProfile', Type.PRE)
+            def before_fov_restore(obj, args, ret, func):
+                # The game reads the integer named FOV, then issues its own FOV command.
+                if obj.IsLocalPlayerController():
+                    sync_profile_fov(obj)
+
+
             @hook('WillowGame.WillowPlayerController:ApplyCharacterClassDefaults', Type.POST)
             @hook('WillowGame.WillowPlayerController:OnPlayerClassChange', Type.POST)
             def set_world_fov(obj, args, ret, func):
                 if obj.IsLocalPlayerController():
+                    sync_profile_fov(obj)
                     obj.ConsoleCommand(f"FOV {camera['world']}", False)
 
-            argument_hooks.append(set_world_fov)
+            argument_hooks.extend((before_fov_restore, set_world_fov))
 
         offset = camera.get('weapon_degrees', 0)
         percent = camera.get('weapon_percent', 0)
@@ -1011,7 +1023,7 @@ def load():
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error
+        nonlocal next_error, initial_world_fov
         try:
             if auto_lan:
                 pc=get_pc()
@@ -1026,6 +1038,11 @@ def load():
                 return
             pc=get_pc()
             if pc is not None and pc==obj and pc.WorldInfo is not None:
+                if initial_world_fov is not None and getattr(pc, 'ProfileSettings', None) is not None:
+                    # The main menu may already have restored the profile before mod startup.
+                    sync_profile_fov(pc)
+                    pc.ConsoleCommand(f'FOV {initial_world_fov}', False)
+                    initial_world_fov = None
                 if video is not None and (video.request_at is not None or video.check_at is not None):
                     try:
                         video.tick(pc, viewport_size)
