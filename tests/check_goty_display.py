@@ -26,7 +26,7 @@ def translation(data, code):
     return tuple(hud.signed(bits[7+i*size:7+(i+1)*size]) for i in range(2))
 
 
-positions = [(26, b'map', 20, 100), (26, b'health', -60, 12000),
+positions = [(26, b'coop1', 140, 400), (26, b'map', 20, 100), (26, b'health', -60, 12000),
              (70, b'bullets', 800, 11500), (26, b'check1', 816, 300), (70, b'level', 230, 12200), (26, b'reload', 300, 7100)]
 end = hud.pack_tag(0, b'', False)
 child = struct.pack('<HH', 933, 1)
@@ -54,7 +54,7 @@ for w, h, scale in ((960, 1080, 100), (960, 1080, 125), (720, 1280, 150), (1920,
         assert kind == code and long_header and body.endswith(name + b'\x00')
         edge = 50 * 20 if w < h else 0
         bar_edge = edge + 16 * 20 if w < h else 0
-        x_offset, y_offset = {b'map': (dx+edge, -dy), b'health': (-dx-bar_edge, dy), b'bullets': (dx+bar_edge, dy),
+        x_offset, y_offset = {b'coop1': (-dx-edge, -dy), b'map': (dx+edge, -dy), b'health': (-dx-bar_edge, dy), b'bullets': (dx+bar_edge, dy),
                               b'check1': (dx+edge, -dy), b'level': (0, dy), b'reload': (0, 0)}[name]
         assert translation(body, kind) == (x + x_offset, y + y_offset)
 assert hud.gameplay_package(b'custom HUD', 960, 1080, 125) is None
@@ -72,7 +72,7 @@ class TestCodec:
 
 
 label = hud.pack_tag(43, b'HUDFrame'+bytes(1), True)
-test_movie = movie[:-len(end)] + label + end
+test_movie = movie[:-len(end)] + label * 2 + end
 export = bytearray(32)
 struct.pack_into('<I', export, 28, len(test_movie))
 export.extend(test_movie + b'private references')
@@ -112,9 +112,10 @@ pc = SimpleNamespace(Pawn=pawn, IsLocalPlayerController=lambda: True, bCinematic
 native_angle = Mock(return_value=75.0)
 assert weapon_view_offset(pc, 15, native_angle) == 90.0
 pc.IsZoomed = lambda: True
-assert weapon_view_offset(pc, 15, native_angle) is None
+native_angle.return_value = 40.0
+assert weapon_view_offset(pc, 0, native_angle, percent=20) == 48.0
 pc.IsZoomed = lambda: False
 pc.bUIPlaneFOV = True
 assert weapon_view_offset(pc, 15, native_angle) is None
-native_angle.assert_called_once()
+assert native_angle.call_count == 2
 print('GOTY portrait stage, HUD anchors, centered prompts and weapon field of view verified.')

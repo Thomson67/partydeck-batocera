@@ -95,6 +95,8 @@ def move_placement(code, data, dx, dy, root, edge_shift=0):
                 dx -= edge_shift + BAR_EXTRA_SHIFT
             elif name in AMMO_GROUP or grenade:
                 dx += edge_shift + BAR_EXTRA_SHIFT
+            elif name in ('coop1', 'coop2', 'coop3', 'dying2', 'dying3', 'dying4'):
+                dx -= edge_shift
             elif name in ('map', 'quest') or check:
                 dx += edge_shift
         if name in TOP or check:
