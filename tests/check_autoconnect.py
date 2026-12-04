@@ -437,6 +437,27 @@ with tempfile.TemporaryDirectory() as folder:
     clock[0] += 3
     reopened.tick(pc, lambda _: (960, 1080))
     assert messages[-1] == 'Portrait viewport: 960x1080, target 960x1080.'
+    # Guests rebuild their local HUD on network travel, sometimes after possession.
+    from types import SimpleNamespace
+    updates = []
+    movie = SimpleNamespace(UpdateMainFrame=updates.append)
+    local = SimpleNamespace(WorldInfo=SimpleNamespace(NetMode=2), Pawn=object(), myHUD=None)
+    hud = bl2_session.GuestHudLayout(now=lambda: clock[0])
+    hud.tick(local)
+    local.WorldInfo.NetMode = bl2_session.NET_CLIENT
+    hud.tick(local)
+    local.myHUD = SimpleNamespace(GetHUDMovie=lambda: movie)
+    clock[0] += 2
+    hud.tick(local)
+    clock[0] += 2
+    hud.tick(local)
+    assert updates == [True]
+    local.WorldInfo.NetMode = 2
+    hud.tick(local)
+    local.WorldInfo.NetMode = bl2_session.NET_CLIENT
+    hud.tick(local)
+    assert updates == [True, True]
+
     horizontal = bl2_session.GotyPortraitVideo((1920, 540), player/'horizontal-mode', messages.append,
                                                now=lambda:clock[0], horizontal=True)
     horizontal.start(menu)

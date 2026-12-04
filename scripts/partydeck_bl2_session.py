@@ -747,6 +747,32 @@ class GotyPortraitVideo:
                 self.request_at = now + 0.5
 
 
+class GuestHudLayout:
+    """Refresh the local gameplay HUD once its network pawn and movie are ready."""
+    def __init__(self, now=time.monotonic):
+        self.now = now
+        self.check_at = 0
+        self.movie = None
+
+    def tick(self, pc):
+        if int(pc.WorldInfo.NetMode) != NET_CLIENT:
+            self.movie = None
+            self.check_at = 0
+            return
+        now = self.now()
+        if now < self.check_at:
+            return
+        self.check_at = now + 1
+        if pc.Pawn is None or pc.myHUD is None:
+            self.movie = None
+            return
+        movie = pc.myHUD.GetHUDMovie()
+        if movie is not None and movie != self.movie:
+            # Same refresh as Options_SetHUDLayoutDirty in the game's pause menu.
+            movie.UpdateMainFrame(True)
+            self.movie = movie
+
+
 def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     # The foreground projection also draws the inventory. Keep it native there,
     # while aiming and whenever the camera leaves first-person gameplay.
@@ -963,6 +989,7 @@ def load():
     goty_host = None
     if goty and config.get('automatic') and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
+    guest_hud = GuestHudLayout() if horizontal else None
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
@@ -991,6 +1018,8 @@ def load():
                     goty_host.tick(pc,pc.WorldInfo)
                 else:
                     session.tick(pc,pc.WorldInfo)
+                if guest_hud is not None:
+                    guest_hud.tick(pc)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
             pass
