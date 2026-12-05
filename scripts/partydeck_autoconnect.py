@@ -11,6 +11,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 from partydeck_i18n import tr
@@ -417,6 +418,37 @@ def prepare_game(directory, prefix, plan):
         write_bytes(path,after)
 
 
+# WSGF Enhanced executable supplied by the player. Keep other builds on the
+# existing measured-viewport path until their window code is verified.
+GOTY_WSGF_SHA256 = 'cc52b027ad895286073f1552aae303580fede48e268bd8eb35a81121d33e2598'
+GOTY_PORTRAIT_EXE_SHA256 = '10e841689f1a3a2d44710e34760c1ec40ce83f0b2f5ffd2d2b3657ff3d451118'
+
+
+def bind_goty_portrait_executable(exe, player):
+    if exe.stat().st_size != 41992192:
+        return False
+    image = bytearray(exe.read_bytes())
+    digest = hashlib.sha256(image).hexdigest()
+    if digest == GOTY_PORTRAIT_EXE_SHA256:
+        return True
+    if digest != GOTY_WSGF_SHA256:
+        return False
+    # In the Win32 viewport resize routine, a desktop ratio < 1 forces
+    # windowed mode and overwrites height with width * (desktop W / H).
+    # Clear that predicate so the normal mode/size path receives both axes.
+    offset = 0x1242B9D
+    if image[offset:offset + 3] != bytes.fromhex('0f 92 c0'):
+        return False
+    image[offset:offset + 3] = bytes.fromhex('30 c0 90')
+    # The bind mount holds the inode until this player's namespace exits.
+    with tempfile.NamedTemporaryFile(dir=player, prefix='goty-portrait-') as private:
+        private.write(image)
+        private.flush()
+        os.fchmod(private.fileno(), 0o700)
+        subprocess.run(['mount', '--bind', private.name, str(exe)], check=True)
+    return True
+
+
 def configure_sdk(directory,player,plan,allowed):
     """Install the pinned SDK in the private overlay, preserving other loaders."""
     import zipfile
@@ -482,6 +514,15 @@ def configure_sdk(directory,player,plan,allowed):
     mod=safe_path(child(root,'sdk_mods')/'partydeck_session'/'__init__.py',allowed)
     write_bytes(mod,(Path(plan['base'])/'partydeck_bl2_session.py').read_bytes())
     data=dict(plan)
+    if kind == GOTY and plan.get('portrait_hip_aim'):
+        exe = safe_path(child(binary, EXECUTABLES[GOTY][0]), allowed)
+        if bind_goty_portrait_executable(exe, player):
+            # The old shot, camera and scope offsets were calibrated for the
+            # cropped viewport. Test the native sights with the full tile.
+            data.pop('portrait_hip_aim', None)
+            data.pop('portrait_ads_calibration', None)
+            data.pop('vertical_scope', None)
+            print(tr('Borderlands GOTY Enhanced utilise la résolution verticale native et la visée du jeu.'), flush=True)
     if kind == GOTY and plan['automatic']:
         data['framerate_mode'] = GOTY_FRAMERATE_MODE
     data['host_marker']='Z:'+str(marker(plan)).replace('/','\\')
@@ -520,7 +561,7 @@ def install_hook(base, rom, player):
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
     if kind == BL2 and bl2_locale != 'keep':
         plan['bl2_locale'] = bl2_locale
-    if kind == BL2 and rom.suffix.lower() == '.pc':
+    if kind in SDK_BINARIES and rom.suffix.lower() == '.pc':
         plan['pc_content'] = str(rom.resolve())
     if kind == GOTY:
         plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)

@@ -938,13 +938,26 @@ with tempfile.TemporaryDirectory() as folder:
                 assert json.loads(cfg.read_text())['camera'] == vertical['camera']
             os.environ['PARTYDECK_PLAYER_WIDTH'] = '960'
             auto.install_hook(Path(auto.__file__).parent, rom, player)
-            assert json.loads((player/'autoconnect-launch.json').read_text())['portrait_hip_aim']
+            portrait_plan = json.loads((player/'autoconnect-launch.json').read_text())
+            assert portrait_plan['portrait_hip_aim']
+            with patch('partydeck_goty_lobby.prepare_view'):
+                for matched in (False, True):
+                    with patch.object(auto, 'bind_goty_portrait_executable', return_value=matched) as bind:
+                        auto.prepare_game(binary, prefix, dict(portrait_plan, base=str(root)))
+                    bind.assert_called_once_with(auto.child(binary, 'borderlandsgoty.exe'), player)
+                    active = json.loads(cfg.read_text())
+                    assert active['portrait_resolution'] == [960, 1080] and active['camera'] == portrait_plan['camera']
+                    for key in ('portrait_hip_aim', 'portrait_ads_calibration', 'vertical_scope'):
+                        assert (key in active) == (not matched)
             os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
             auto.install_hook(Path(auto.__file__).parent, rom, player)
             horizontal_plan = json.loads((player/'autoconnect-launch.json').read_text())
             assert horizontal_plan['auto_world_fov'] is True
             assert 'portrait_hip_aim' not in horizontal_plan
             assert horizontal_plan['horizontal_resolution'] == [1920, 540] and horizontal_plan['camera'] == {'world':75}
+            with patch('partydeck_goty_lobby.prepare_view'), patch.object(auto, 'bind_goty_portrait_executable') as bind:
+                auto.prepare_game(binary, prefix, dict(horizontal_plan, base=str(root)))
+                bind.assert_not_called()
 
         (plugins/'pyunrealsdk.dll').write_bytes(b'OTHER PYSDK')
         assert not auto.configure_sdk(binary,player,plan,(prefix,player))

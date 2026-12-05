@@ -142,6 +142,8 @@ EN = {
     'Sur J1, démarrez la partie personnalisée. Dans la console de J2, entrez {p0}.': 'On P1, start the custom game. On P2, enter {p0} in the console.',
     'Lancement d’origine': 'Original launch',
     'Black Ops · Plutonium LAN': 'Black Ops · Plutonium LAN',
+    'Borderlands GOTY Enhanced utilise la résolution verticale native et la visée du jeu.':
+        'Borderlands GOTY Enhanced uses native portrait resolution and aiming.',
     'HUD Borderlands personnalisé détecté, placement du jeu conservé.': 'Custom Borderlands HUD detected, keeping its layout.',
     'Borderlands GOTY Enhanced : nettoyage des anciens réglages Wine différé ({p0}).':
         'Borderlands GOTY Enhanced: cleanup of old Wine settings deferred ({p0}).',
