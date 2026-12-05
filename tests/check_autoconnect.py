@@ -425,7 +425,8 @@ with tempfile.TemporaryDirectory() as folder:
         positions = {}
         clips = {}
         for element, x, y in (('health', 30, 690), ('minimapEcho', 1200, 40), ('xp', 640, 690),
-                              ('ring', 640, 360), ('MissionNotifications', 1200, 120)):
+                              ('ring', 640, 360), ('MissionNotifications', 1200, 120),
+                              ('training', 50, 520), ('challenges', 40, 650)):
             point = {'_x': x, '_y': y}
             positions[element] = point
             clips[element] = SimpleNamespace(GetFloat=point.__getitem__, SetFloat=point.__setitem__)
@@ -438,7 +439,8 @@ with tempfile.TemporaryDirectory() as folder:
         layout.place_hud(hud)  # HUDDefinition is ready before the movie definition.
         assert positions['health'] == {'_x': 30, '_y': 690}
         elements = [SimpleNamespace(ElementName=n, Anchor=SimpleNamespace(Name='Anchor_'+a))
-            for n, a in zip(clips, ('BottomLeft', 'TopRight', 'BottomCenter', 'CenterCenter', 'CenterRight'))]
+            for n, a in zip(clips, ('BottomLeft', 'TopRight', 'BottomCenter', 'CenterCenter', 'CenterRight',
+                                    'CenterLeft', 'BottomLeft'))]
         hud.MyHUDDefinition.HUDMovieDefinition = SimpleNamespace(ScaledElements=elements)
         layout.place_hud(hud)
         assert positions['health']['_x'] < 30 and positions['health']['_y'] > 690
@@ -449,12 +451,18 @@ with tempfile.TemporaryDirectory() as folder:
         saved_health = positions['health'].copy()
         positions['health']['_y'] += 3
         for _ in range(2):
+            # Flash slides the notification in again when the next guest joins.
+            positions['training']['_x'] += 10
+            banner_x = positions['training']['_x']
             layout.place_hud(hud)
             assert positions['health'] == saved_health
+            assert positions['training'] == {'_x': banner_x, '_y': 520}
+            assert positions['challenges']['_x'] == 40
+        assert banner_x == 70
 
         def weapon(fov, offset):
             definition = SimpleNamespace(FirstPersonMeshFOV=fov, PlayerViewOffset=SimpleNamespace(Y=offset, Z=2))
-            return SimpleNamespace(ZoomState=0, DefinitionData=SimpleNamespace(WeaponTypeDefinition=definition)), definition
+            return SimpleNamespace(GetZoomEffect=Mock(return_value=0.), DefinitionData=SimpleNamespace(WeaponTypeDefinition=definition)), definition
         rifle, rifle_type = weapon(45, 4)
         pistol, pistol_type = weapon(55, 3)
         pc = Mock(bCinematicMode=False)
@@ -463,19 +471,28 @@ with tempfile.TemporaryDirectory() as folder:
         view = bl2_session.Bl2WeaponView(extra_fov=15, left=2, down=3, size=75)
         def apparent_size(original, current):
             return math.tan(math.radians(original) / 2) / math.tan(math.radians(current) / 2)
-        for state in (0, 1, 2, 1, 0, 1, 0):
-            rifle.ZoomState = state
+        view.tick(pc)
+        hip_fov = rifle_type.FirstPersonMeshFOV
+        assert math.isclose(apparent_size(60, hip_fov), .75)
+        for zoom in (.25, .6, .3, 0., .5, 1., .5, 0.):
+            rifle.GetZoomEffect.return_value = zoom
             view.tick(pc)
-            assert math.isclose(apparent_size(60, rifle_type.FirstPersonMeshFOV), .75)
-            assert (rifle_type.PlayerViewOffset.Y, rifle_type.PlayerViewOffset.Z) == (2, -1)
-        pc.Pawn.SetArmPosition.assert_called_once_with()
-        pc.UpdateForegroundFOV.assert_called_once_with()
+            assert math.isclose(rifle_type.FirstPersonMeshFOV, hip_fov + (45 - hip_fov) * zoom)
+            assert math.isclose(rifle_type.PlayerViewOffset.Y, 4 - 2 * (1 - zoom))
+            assert math.isclose(rifle_type.PlayerViewOffset.Z, 2 - 3 * (1 - zoom), abs_tol=1e-10)
+            calls = pc.Pawn.SetArmPosition.call_count
+            view.tick(pc)
+            assert pc.Pawn.SetArmPosition.call_count == pc.UpdateForegroundFOV.call_count == calls
+        # A new instance can share a type with the old gun but already be aiming.
+        pc.Pawn.Weapon = SimpleNamespace(GetZoomEffect=lambda: 1., DefinitionData=rifle.DefinitionData)
+        view.tick(pc)
+        assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y, rifle_type.PlayerViewOffset.Z) == (45, 4, 2)
         pc.Pawn.Weapon = pistol
         view.tick(pc)
         assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (45, 4)
         assert rifle_type.PlayerViewOffset.Z == 2 and pistol_type.PlayerViewOffset.Z == -1
         assert math.isclose(apparent_size(70, pistol_type.FirstPersonMeshFOV), .75)
-        assert pistol_type.PlayerViewOffset.Y == 1 and pc.UpdateForegroundFOV.call_count == 2
+        assert pistol_type.PlayerViewOffset.Y == 1
         pc.Pawn = None
         view.tick(pc)
         assert (pistol_type.FirstPersonMeshFOV, pistol_type.PlayerViewOffset.Y) == (55, 3)
@@ -486,6 +503,9 @@ with tempfile.TemporaryDirectory() as folder:
         height_only.tick(pc)
         assert pistol_type.FirstPersonMeshFOV == 55
         assert (pistol_type.PlayerViewOffset.Y, pistol_type.PlayerViewOffset.Z) == (3, 1)
+        pistol.GetZoomEffect.return_value = 1.
+        height_only.tick(pc)
+        assert (pistol_type.PlayerViewOffset.Y, pistol_type.PlayerViewOffset.Z) == (3, 2)
         pc.UpdateForegroundFOV.assert_not_called()
 
         # A missing Flash clip cannot defer the next weapon update on release.

@@ -795,6 +795,14 @@ def sync_bl2_resolution_list(settings, target, viewport, make_struct):
 
 
 class Bl2PortraitUI:
+    # These persistent instruments can sit at the edge of a player's view.
+    # The training/join banner and other text panels have their own Flash
+    # margins and entrance animations; their horizontal position is native.
+    SIDE_INSTRUMENTS = frozenset({
+        'health', 'shield', 'ShieldAbsorb', 'character', 'flaskBuff',
+        'coop1', 'coop2', 'coop3', 'coop4', 'minimapEcho', 'bullets', 'grenades',
+    })
+
     def __init__(self, size, show_all, layout):
         self.width, self.height = size
         self.show_all = show_all
@@ -842,7 +850,9 @@ class Bl2PortraitUI:
             if element.Anchor is None or name == mission_name:
                 continue
             anchor = str(element.Anchor.Name)
-            dx = -side if anchor.endswith('Left') else side if anchor.endswith('Right') else 0
+            dx = 0
+            if name in self.SIDE_INSTRUMENTS:
+                dx = -side if anchor.endswith('Left') else side if anchor.endswith('Right') else 0
             dy = -vertical if 'Top' in anchor else vertical if 'Bottom' in anchor else 0
             if dx or dy:
                 clip = group.GetObject(name)
@@ -930,15 +940,10 @@ class Bl2WeaponView:
         self.size = size / 100
         self.active = None
         self.original = None
+        self.weapon = None
+        self.hip_weight = None
 
-    def tick(self, pc):
-        pawn = pc.Pawn
-        weapon = getattr(pawn, 'Weapon', None)
-        definition = getattr(getattr(weapon, 'DefinitionData', None), 'WeaponTypeDefinition', None)
-        if definition is not None and (definition.FirstPersonMeshFOV <= 0 or not hasattr(pawn, 'SetArmPosition')):
-            definition = None  # vehicle / turret with no handheld foreground mesh
-        if definition == self.active:
-            return
+    def equip(self, definition):
         if self.active is not None:
             offset = self.active.PlayerViewOffset
             fov, y, z = self.original
@@ -949,25 +954,47 @@ class Bl2WeaponView:
             if self.down:
                 offset.Z = z
         self.active = definition
-        if definition is None:
-            return
-        offset = definition.PlayerViewOffset
-        fov = definition.FirstPersonMeshFOV
-        self.original = (fov, offset.Y, offset.Z)
-        # Keep a single hip-fire projection for the equipped type. BL2
-        # interpolates its own ADS from/to that baseline. Rewriting it when
-        # ZoomState changes makes the interpolation depend on frame order.
-        if self.left or self.down:
-            offset.Y -= self.left
-            offset.Z -= self.down
-            pawn.SetArmPosition()
-        if self.extra_fov or self.size != 1:
+        self.hip_weight = None
+        if definition is not None:
+            offset = definition.PlayerViewOffset
+            fov = definition.FirstPersonMeshFOV
+            self.original = (fov, offset.Y, offset.Z)
             angle = min(120, fov + self.extra_fov)
             if self.size != 1:
                 half_angle = math.radians(angle) / 2
                 angle = math.degrees(2 * math.atan(math.tan(half_angle) / self.size))
-            definition.FirstPersonMeshFOV = min(150, angle)
+            self.hip_fov = min(150, angle)
+
+    def tick(self, pc):
+        pawn = pc.Pawn
+        weapon = getattr(pawn, 'Weapon', None)
+        definition = getattr(getattr(weapon, 'DefinitionData', None), 'WeaponTypeDefinition', None)
+        if definition is not None and (definition.FirstPersonMeshFOV <= 0 or not hasattr(pawn, 'SetArmPosition')):
+            definition = None  # vehicle / turret with no handheld foreground mesh
+        if definition != self.active:
+            self.equip(definition)
+        if definition is None:
+            self.weapon = None
+            return
+        # GetZoomEffect follows the game's animation from 0 to 1 and back,
+        # including reversals. In full ADS all three fields must be stock.
+        weight = 1.0 - weapon.GetZoomEffect()
+        if self.weapon == weapon and self.hip_weight == weight:
+            return
+        fov, y, z = self.original
+        if self.left or self.down:
+            offset = definition.PlayerViewOffset
+            if self.left:
+                offset.Y = y - self.left * weight
+            if self.down:
+                offset.Z = z - self.down * weight
+        if self.extra_fov or self.size != 1:
+            definition.FirstPersonMeshFOV = fov + (self.hip_fov - fov) * weight
             pc.UpdateForegroundFOV()
+        if self.left or self.down:
+            pawn.SetArmPosition()
+        self.weapon = weapon
+        self.hip_weight = weight
 
 
 def load():
