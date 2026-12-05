@@ -1236,6 +1236,17 @@ def load():
         from unrealsdk.hooks import Type
 
         layout = config.get('portrait_layout', {})
+        bl2_world_fov = layout.get('world_fov', 0)
+        bl2_fov_pending = False
+        if bl2_world_fov:
+            @hook('WillowGame.WillowPlayerController:SetPlayerFOVFromProfile', Type.POST)
+            def bl2_profile_fov(obj, args, ret, func):
+                nonlocal bl2_fov_pending
+                if obj.IsLocalPlayerController():
+                    bl2_fov_pending = True
+
+            argument_hooks.append(bl2_profile_fov)
+
         portrait_ui = Bl2PortraitUI(bl2_size, find_enum('GFxScaleMode').SM_ShowAll, layout)
         weapon_view = None
         if (layout.get('weapon_fov_offset') or layout.get('weapon_left') or layout.get('weapon_down')
@@ -1293,12 +1304,20 @@ def load():
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
         nonlocal next_error, initial_world_fov, display_world, display_at, hud_at, weapon_error_at
+        nonlocal bl2_fov_pending
         try:
             if bl2_size and obj == get_pc() and obj.WorldInfo is not None:
                 now = time.monotonic()
                 if obj.WorldInfo != display_world:
                     display_world = obj.WorldInfo
                     display_at = now + 2
+                    bl2_fov_pending = bool(bl2_world_fov)
+                # Set the baseline once after travel or a profile reload. Let the game
+                # animate zoom, recoil and cinematics without forcing the current angle.
+                if (bl2_fov_pending and obj.Pawn is not None and not obj.bCinematicMode
+                        and obj.UsingFirstPersonCamera() and not obj.IsZoomed()):
+                    obj.SetPlayerFOV(bl2_world_fov)
+                    bl2_fov_pending = False
                 if weapon_view is not None and now >= weapon_error_at:
                     try:
                         weapon_view.tick(obj)

@@ -243,10 +243,16 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(scripts, pc_game, player)
             plan_ui = json.loads((player/'autoconnect-launch.json').read_text())
             if split == 'vertical':
-                assert plan_ui['portrait_layout'] == dict(hud_scale=110, echo_scale=120, weapon_fov_offset=15,
+                assert plan_ui['portrait_layout'] == dict(world_fov=0, hud_scale=110, echo_scale=120, weapon_fov_offset=15,
                                                           weapon_size=100, weapon_left=2, weapon_down=1)
             else:
                 assert 'portrait_layout' not in plan_ui
+        bl_profile[auto.BL2]['world_fov'] = 135
+        os.environ['PARTYDECK_SESSION_SPLIT'] = 'vertical'
+        for player_dir in (player, player.with_name('j2')):
+            player_dir.mkdir(exist_ok=True)
+            auto.install_hook(scripts, pc_game, player_dir)
+            assert json.loads((player_dir/'autoconnect-launch.json').read_text())['portrait_layout']['world_fov'] == 135
 
     # Pinned SDK fixture: files stay under the player's game view. Never
     # overwrite an existing loader or change the source SDK zip.
@@ -516,6 +522,41 @@ with tempfile.TemporaryDirectory() as folder:
             for _ in range(2):
                 callbacks['Engine.PlayerController:PlayerTick'](local_pc, None, None, None)
             assert place.call_count == 1 and weapon_tick.call_count == 2
+        fov_hook = 'WillowGame.WillowPlayerController:SetPlayerFOVFromProfile'
+        assert fov_hook not in callbacks
+        local_pc.SetPlayerFOV.assert_not_called()
+
+        config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
+                                               portrait_resolution=[960, 1080], portrait_layout=dict(world_fov=135))))
+        callbacks.clear()
+        bl2_session.load()
+        player_tick = callbacks['Engine.PlayerController:PlayerTick']
+        profile_reload = callbacks[fov_hook]
+        local_pc.bCinematicMode = False
+        local_pc.UsingFirstPersonCamera.return_value = True
+        local_pc.IsZoomed.return_value = False
+        remote = Mock()
+        remote.IsLocalPlayerController.return_value = False
+        with patch.object(bl2_session.Bl2PortraitUI, 'place_hud'), patch.object(Session, 'tick'):
+            player_tick(remote, None, None, None)
+            for _ in range(2):
+                player_tick(local_pc, None, None, None)
+            local_pc.SetPlayerFOV.assert_called_once_with(135)
+            profile_reload(remote, None, None, None)
+            player_tick(local_pc, None, None, None)
+            assert local_pc.SetPlayerFOV.call_count == 1
+            remote.SetPlayerFOV.assert_not_called()
+            local_pc.IsZoomed.return_value = True
+            profile_reload(local_pc, None, None, None)
+            player_tick(local_pc, None, None, None)
+            assert local_pc.SetPlayerFOV.call_count == 1
+            local_pc.IsZoomed.return_value = False
+            player_tick(local_pc, None, None, None)
+            assert local_pc.SetPlayerFOV.call_count == 2
+            local_pc.WorldInfo = Mock()
+            player_tick(local_pc, None, None, None)
+            player_tick(local_pc, None, None, None)
+            assert local_pc.SetPlayerFOV.call_count == 3
 
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.

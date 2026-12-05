@@ -429,9 +429,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert label_value('borderlands2.vsync','off')=='Disabled'
     assert label_value('borderlands2.vsync','keep')=='Keep current'
     assert [title for _, title, _ in fields(1, 'borderlands2')] == [
-        'Graphics preset', 'VSync', 'PhysX quality', 'HUD size (vertical split)', 'ECHO menu size (vertical split)',
+        'Graphics preset', 'VSync', 'PhysX quality', 'World FOV (vertical split)', 'HUD size (vertical split)', 'ECHO menu size (vertical split)',
         'Weapon size (vertical split)', 'Weapon FOV (vertical split)', 'Weapon offset to the left (vertical split)',
         'Lower weapon (vertical split)']
+    assert label_value('borderlands2.world_fov', 0) == 'In-game setting'
+    assert label_value('borderlands2.world_fov', 135) == '135°'
     assert label_value('borderlands2.weapon_down', 0) == 'Original'
     assert label_value('borderlands2.weapon_size', 75) == '75 %'
     assert label_value('borderlands2.weapon_fov_offset', 15) == '+15°'
@@ -477,8 +479,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(1,'l4d2-goldberg')[0][1]=='J1 · Nom'
     assert label_value('sm64coopdx.language','French')=='Français'
     assert [title for _, title, _ in fields(1, 'borderlands2')][3:] == [
-        'Taille du HUD (vertical)', 'Taille des menus ECHO (vertical)',
+        'Champ de vision du décor (vertical)', 'Taille du HUD (vertical)', 'Taille des menus ECHO (vertical)',
         'Taille de l’arme (vertical)', 'FOV de l’arme (vertical)', 'Arme vers la gauche (vertical)', 'Arme vers le bas (vertical)']
+    assert label_value('borderlands2.world_fov', 0) == 'Réglage du jeu'
     assert label_value('borderlands2.weapon_down', 0) == 'D’origine'
     assert label_value('borderlands2.weapon_size', 75) == '75 %'
     assert label_value('borderlands2.weapon_left', 0) == 'D’origine'

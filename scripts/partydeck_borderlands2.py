@@ -16,6 +16,7 @@ PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', 
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
 BL2_PORTRAIT_CHOICES = {
+    'world_fov': (0, *range(115, 151, 5)),
     'hud_scale': (85, 100, 110, 120, 125, 140),
     'echo_scale': (100, 110, 120, 125, 130),
     'weapon_fov_offset': (0, 5, 10, 15, 20, 25, 30),
@@ -57,7 +58,7 @@ def defaults(kind=BL2):
         return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
                                weapon_fov_offset=0)
     return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777,
-                           hud_scale=110, echo_scale=120, weapon_fov_offset=15, weapon_size=100, weapon_left=2, weapon_down=1)
+                           world_fov=0, hud_scale=110, echo_scale=120, weapon_fov_offset=15, weapon_size=100, weapon_left=2, weapon_down=1)
 
 
 def validate(options, kind=BL2):

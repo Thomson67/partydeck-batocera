@@ -348,6 +348,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2']),
+                ('borderlands2.world_fov', tr('Champ de vision du décor (vertical)'), list(BL2_PORTRAIT_CHOICES['world_fov'])),
                 ('borderlands2.hud_scale', tr('Taille du HUD (vertical)'), list(BL2_PORTRAIT_CHOICES['hud_scale'])),
                 ('borderlands2.echo_scale', tr('Taille des menus ECHO (vertical)'), list(BL2_PORTRAIT_CHOICES['echo_scale'])),
                 ('borderlands2.weapon_size', tr('Taille de l’arme (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_size'])),
@@ -438,7 +439,7 @@ def label_value(key, value):
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
-    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov'):
+    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])

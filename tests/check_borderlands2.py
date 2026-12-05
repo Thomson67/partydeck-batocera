@@ -323,6 +323,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert explicit.read_bytes().startswith(codecs.BOM_UTF16_LE)
     assert 'WindowedFullscreen=True' in explicit.read_bytes().decode('utf-16')
     for key,value in (('preset','ultra-invalid'),('vsync','invalid'),('physx','invalid'),
+                      ('world_fov', 111), ('world_fov', 135.0),
                       ('names',['one']),('names',['bad\nLanguage=foo','','','']),
                       ('names',['bad;name','','','']),('names',[' ']*4),('names',['x'*65]*4)):
         try:
