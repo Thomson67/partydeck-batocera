@@ -1365,16 +1365,19 @@ def load():
         menus = Bl2HorizontalMenus(layout.get('menu_scale', 100))
         menus_at = 0
 
-        def apply_horizontal_hud(pc):
-            pc.HUDScaleE = horizontal_hud / 100
-            hud = pc.GetHUDMovie()
-            if hud is not None and hud.bMovieIsOpen:
-                hud.ApplyElementScaling()
-
         @hook('WillowGame.WillowPlayerController:SetHUDScaleFromProfile', Type.POST)
         def bl2_horizontal_hud(obj, args, ret, func):
             if obj.IsLocalPlayerController():
-                apply_horizontal_hud(obj)
+                obj.HUDScaleE = horizontal_hud / 100
+
+        @hook('WillowGame.WillowHUDGFxMovie:Start')
+        @hook('WillowGame.WillowHUDGFxMovie:ApplyElementScaling')
+        def bl2_before_hud_layout(obj, args, ret, func):
+            # BL2 multiplies each clip's existing transform about its own anchor.
+            # Supply the factor before native layout; running a second pass compounds it.
+            pc = obj.GetPrimaryPlayerWPC()
+            if pc is not None and pc.IsLocalPlayerController():
+                pc.HUDScaleE = horizontal_hud / 100
 
         @hook('WillowGame.WillowGFxUIManager:PlayMovie', Type.POST)
         def bl2_horizontal_movie(obj, args, ret, func):
@@ -1385,7 +1388,7 @@ def load():
             menus.opened(obj)
 
         if horizontal_hud:
-            argument_hooks.append(bl2_horizontal_hud)
+            argument_hooks.extend((bl2_horizontal_hud, bl2_before_hud_layout))
         if menus.requested != 1:
             argument_hooks.extend((bl2_horizontal_movie, bl2_horizontal_tab))
 
@@ -1463,7 +1466,7 @@ def load():
                     display_at = now + 2 if bl2_size else 0
                     bl2_fov_pending = bool(bl2_world_fov)
                     if bl2_horizontal and horizontal_hud:
-                        apply_horizontal_hud(obj)
+                        obj.HUDScaleE = horizontal_hud / 100
                 # Set the baseline once after travel or a profile reload. Let the game
                 # animate zoom, recoil and cinematics without forcing the current angle.
                 if (bl2_fov_pending and obj.Pawn is not None and not obj.bCinematicMode

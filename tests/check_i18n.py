@@ -435,6 +435,9 @@ with tempfile.TemporaryDirectory() as folder:
         'Lower weapon (vertical split)']
     assert label_value('borderlands2.horizontal_fov', 80) == '80°'
     assert label_value('borderlands2.horizontal_hud_scale', 0) == 'In-game setting'
+    assert [v for k, _, values in fields(1, 'borderlands2') if k == 'borderlands2.horizontal_hud_scale'
+            for v in values if v > 100] == list(range(105, 201, 5))
+    assert label_value('borderlands2.horizontal_hud_scale', 200) == '200 %'
     assert label_value('borderlands2.horizontal_hud_spread', 0) == 'Original'
     assert label_value('borderlands2.horizontal_menu_scale', 104) == '104 %'
     assert label_value('borderlands2.world_fov', 0) == 'In-game setting'
@@ -490,6 +493,7 @@ with tempfile.TemporaryDirectory() as folder:
         'Taille des menus (horizontal)', 'Préréglage du partage vertical', 'Champ de vision du décor (vertical)', 'Taille du HUD (vertical)', 'Taille des menus ECHO (vertical)',
         'Taille de l’arme (vertical)', 'FOV de l’arme (vertical)', 'Arme vers la gauche (vertical)', 'Arme vers le bas (vertical)']
     assert label_value('borderlands2.horizontal_hud_scale', 0) == 'Réglage du jeu'
+    assert label_value('borderlands2.horizontal_hud_scale', 125) == '125 %'
     assert label_value('borderlands2.horizontal_hud_spread', 0) == 'D’origine'
     assert label_value('borderlands2.world_fov', 0) == 'Réglage du jeu'
     assert [label_value('borderlands2.portrait_mode', mode) for mode in ('auto', 'custom', 'game')] == [

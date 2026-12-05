@@ -29,10 +29,10 @@ BL2_PORTRAIT_CHOICES = {
     'weapon_left': (0, 1, 2, 3, 4),
     'weapon_down': tuple(range(11)),
 }
-# PlayerFOV and HUDScaleE use the ranges and increments from WillowProfileSettings.
+# Keep the native slider steps, then offer larger HUD sizes for short viewports.
 BL2_HORIZONTAL_CHOICES = {
     'horizontal_fov': (0, *range(70, 111, 2)),
-    'horizontal_hud_scale': (0, *range(50, 101, 2)),
+    'horizontal_hud_scale': (0, *range(50, 101, 2), *range(105, 201, 5)),
     'horizontal_hud_spread': (0, 25, 50, 75, 100),
     'horizontal_menu_scale': (90, 95, 100, 102, 104),
 }

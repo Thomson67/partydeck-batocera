@@ -270,6 +270,11 @@ with tempfile.TemporaryDirectory() as folder:
             assert not launch['automatic'] and 'portrait_layout' not in launch
             assert launch['horizontal_resolution'] == [1920, 540]
             assert launch['horizontal_layout'] == dict(world_fov=80, hud_scale=80, hud_spread=50, menu_scale=104)
+        bl_profile[auto.BL2]['horizontal_hud_scale'] = 150
+        for player_dir in (player, player.with_name('j2')):
+            auto.install_hook(scripts, pc_game, player_dir)
+            launch = json.loads((player_dir/'autoconnect-launch.json').read_text())
+            assert launch['horizontal_layout'] == dict(world_fov=80, hud_scale=150, hud_spread=50, menu_scale=104)
         for count in ('1', '3', '4'):
             os.environ['PARTYDECK_SESSION_PLAYERS'] = count
             auto.install_hook(scripts, pc_game, player)
@@ -513,10 +518,11 @@ with tempfile.TemporaryDirectory() as folder:
         plain_positions['health'].update(_x=30, _y=690)
         plain_positions['minimapEcho'].update(_x=1200, _y=40)
         plain_positions['MissionNotifications'].update(_x=1200, _y=120)
-        for width, height, spread, shift in ((1920, 540, 50, 320), (1920, 1080, 50, 0), (1920, 540, 0, 0)):
+        for width, height, size, spread, shift in ((1920, 540, 80, 50, 320), (1920, 540, 150, 50, 320),
+                                                    (1920, 1080, 80, 50, 0), (1920, 540, 200, 0, 0)):
             for name in positions:
                 positions[name].update(plain_positions[name])
-            wide_ui = bl2_session.Bl2SplitUI((width, height), shown, dict(hud_scale=80, hud_spread=spread))
+            wide_ui = bl2_session.Bl2SplitUI((width, height), shown, dict(hud_scale=size, hud_spread=spread))
             for _ in range(3):
                 wide_ui.place_hud(hud)
             assert positions['health'] == {'_x': 30 - shift, '_y': 690}
@@ -695,7 +701,7 @@ with tempfile.TemporaryDirectory() as folder:
             weapon_init.assert_not_called()
 
         config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
-            horizontal_resolution=[1920, 540], horizontal_layout=dict(world_fov=80, hud_scale=80, hud_spread=50, menu_scale=104))))
+            horizontal_resolution=[1920, 540], horizontal_layout=dict(world_fov=80, hud_scale=150, hud_spread=50, menu_scale=104))))
         callbacks.clear()
         local_pc.SetPlayerFOV.reset_mock()
         with patch.object(bl2_session.Bl2SplitUI, 'place_hud') as place, patch.object(Session, 'tick'):
@@ -705,7 +711,7 @@ with tempfile.TemporaryDirectory() as folder:
             player_tick = callbacks['Engine.PlayerController:PlayerTick']
             local_pc.IsZoomed.return_value = True
             player_tick(local_pc, None, None, None)
-            assert local_pc.HUDScaleE == .8 and place.call_count == 1
+            assert local_pc.HUDScaleE == 1.5 and place.call_count == 1
             local_pc.SetPlayerFOV.assert_not_called()
             local_pc.IsZoomed.return_value = False
             for _ in range(2):
@@ -713,8 +719,18 @@ with tempfile.TemporaryDirectory() as folder:
             local_pc.SetPlayerFOV.assert_called_once_with(80)
             local_pc.HUDScaleE = 1.
             callbacks['WillowGame.WillowPlayerController:SetHUDScaleFromProfile'](local_pc, None, None, None)
-            assert local_pc.HUDScaleE == .8
-            local_pc.GetHUDMovie.return_value.ApplyElementScaling.assert_called()
+            assert local_pc.HUDScaleE == 1.5
+            hud_movie = local_pc.GetHUDMovie.return_value
+            hud_movie.GetPrimaryPlayerWPC.return_value = local_pc
+            for event in ('Start', 'ApplyElementScaling', 'ApplyElementScaling'):
+                local_pc.HUDScaleE = 1.
+                callbacks['WillowGame.WillowHUDGFxMovie:' + event](hud_movie, None, None, None)
+                assert local_pc.HUDScaleE == 1.5
+            hud_movie.ApplyElementScaling.assert_not_called()
+            hud_movie.GetPrimaryPlayerWPC.return_value = remote
+            remote.HUDScaleE = .9
+            callbacks['WillowGame.WillowHUDGFxMovie:Start'](hud_movie, None, None, None)
+            assert remote.HUDScaleE == .9
 
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.
