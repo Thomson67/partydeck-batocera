@@ -782,6 +782,7 @@ EN = {
     'Personne':'Nobody', 'Même équipe':'Team only', 'Tous':'Everyone', 'Avec tirs alliés':'Friendly fire',
     'Trois points N64':'N64 three-point', 'Trois points (N64)':'Three-point (N64)', 'Linéaire':'Linear', 'Aucun':'None',
     'JSON commun':'Shared JSON', 'Conserver les réglages':'Keep current settings',
+    'Personnage':'Character',
     'Automatique':'Automatic', 'Horizontal':'Horizontal', 'Vertical':'Vertical',
     'Clavier/souris · J1':'Keyboard/mouse · P1', 'Clavier/souris · J2':'Keyboard/mouse · P2',
     'Manettes uniquement':'Gamepads only',

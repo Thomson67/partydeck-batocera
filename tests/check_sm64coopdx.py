@@ -50,7 +50,7 @@ for index in range(4):
 assert sm64.patch_config('vsync true\r\nmsaa 8\r\n',{'vsync':False})=='vsync false\r\nmsaa 8\r\n'
 changed=dict(options,vsync=False,msaa=16,texture_filtering=0,coop_draw_distance=0,
              free_camera=False,sensitivity_x=1,sensitivity_y=100,invert_x=False,invert_y=False,
-             language='English',names=['Alice','Benoît','Charlie','David'],
+             characters=['Luigi','Wario','Waluigi','Toad'], language='English',names=['Alice','Benoît','Charlie','David'],
              volumes={'master_volume':50,'music_volume':25,'sfx_volume':0,'env_volume':100})
 got=values(sm64.configured_template(common,changed,0,1920,1080))
 assert got['vsync']=='false' and got['msaa']=='16' and got['coop_draw_distance']=='0'
@@ -59,7 +59,9 @@ assert got['bettercam_invertx']=='false' and got['language']=='English'
 assert got['master_volume']=='64' and got['music_volume']=='32' and got['sfx_volume']=='0'
 assert values(sm64.configured_template(common,changed,3,1920,540))['music_volume']=='0'
 assert values(sm64.configured_template(common,dict(changed,music_j1_only=False),3,1920,540))['music_volume']=='32'
-for key,value in (('msaa',3),('vsync',1),('sensitivity_x',0),('sensitivity_y',101),
+assert sm64.character_select_save(b'[storage]\r\nPrefChar=old\r\nother=1\r\n','Mario') == b'[storage]\r\nprefchar=Mario_CoopDX\r\nother=1\r\n'
+assert sm64.validate({})['characters'] == ['auto'] * 4
+for key,value in (('characters',['Luigi']),('characters',['other']*4),('msaa',3),('vsync',1),('sensitivity_x',0),('sensitivity_y',101),
                   ('texture_filtering',3),('coop_draw_distance',7),('language','invalid'),
                   ('names',['A']*4),('names',['é'*32,'B','C','D']),('names',['A\nvsync true','B','C','D']),
                   ('names',['Alice Bob','B','C','D']),
@@ -90,6 +92,8 @@ with tempfile.TemporaryDirectory() as folder:
         payload=dict(player=str(player),settings=changed,index=index,template=common,width=960,height=540)
         sm64.apply_config(game,prefix,payload,private_binds=())
         expected=sm64.configured_template(common,changed,index,960,540).encode()
+        assert values(expected.decode())['coop_player_model'] == str([1,4,3,2][index])
+        assert (appdata/'sav/character-select-coop.sav').read_text() == '[storage]\nprefchar='+changed['characters'][index]+'_CoopDX\n'
         assert portable.read_bytes()==expected and ini.read_bytes()==expected and cached.read_bytes()==expected
         assert save.read_bytes()==b'PROGRESSION' and rom.read_bytes()==b'SOLO ROM'
         backups=list((player/'sm64coopdx-before').glob('*.txt'));assert len(backups)==3

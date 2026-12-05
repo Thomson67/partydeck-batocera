@@ -48,7 +48,7 @@ from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
                             ARENAS, ARENA_MODES, MUTATIONS, SESSION_MODES, mode_maps,
                             launch_options as l4d2_launch_options)
 from partydeck_sm64coopdx import (defaults as sm64_defaults, LANGUAGES as SM64_LANGUAGES,
-                                  LANGUAGE_LABELS, DRAW_LABELS, BASE_VOLUMES as SM64_VOLUMES,
+                                  CHARACTERS as SM64_CHARACTERS, LANGUAGE_LABELS, DRAW_LABELS, BASE_VOLUMES as SM64_VOLUMES,
                                   VOLUME_FIELDS as SM64_VOLUME_FIELDS)
 from partydeck_storage import (settings as storage_settings, save_settings as save_storage_settings,
                                snapshot as storage_snapshot, clean as clean_storage, clean_game,
@@ -320,6 +320,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if tab == 3:
             return [('sm64coopdx.language',tr('Langue du jeu'),list(SM64_LANGUAGES)),
                     *[(f'sm64coopdx.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)],
+                    *[(f'sm64coopdx.characters.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Personnage')),
+                       ['auto', *SM64_CHARACTERS]) for i in range(4)],
                     ('sm64coopdx.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
                     ('sm64coopdx.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     ('sm64coopdx.port',tr('Port de la partie'),None),
@@ -477,6 +479,8 @@ def label_value(key, value):
         return f'{value} %'
     if key == 'l4d2.language':
         return tr(L4D2_LANGUAGES[value])
+    if key.startswith('sm64coopdx.characters.') and value == 'auto':
+        return tr('Automatique')
     if key == 'sm64coopdx.language':
         return tr(LANGUAGE_LABELS[value])
     if key == 'sm64coopdx.msaa':

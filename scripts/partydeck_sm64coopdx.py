@@ -15,6 +15,8 @@ import sys
 
 from partydeck_borderlands2 import child, write_bytes, PRIVATE_BINDS
 
+CHARACTERS = ("Mario", "Luigi", "Toad", "Waluigi", "Wario")
+
 LANGUAGES = ('French', 'English', 'German', 'Italian', 'Spanish', 'Portuguese',
              'Dutch', 'Polish', 'Czech', 'Russian', 'Japanese')
 LANGUAGE_LABELS = dict(zip(LANGUAGES,('Français','Anglais','Allemand','Italien','Espagnol',
@@ -41,7 +43,7 @@ def matches(rom):
 def defaults():
     return dict(vsync=True,msaa=8,texture_filtering=2,coop_draw_distance=6,
                 free_camera=True,sensitivity_x=20,sensitivity_y=20,invert_x=True,invert_y=True,
-                names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='French',
+                names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='French', characters=['auto'] * 4,
                 music_j1_only=True,volumes={},automatic=True,host_player=1,port=7777,save_slot=1)
 
 
@@ -63,6 +65,10 @@ def validate(options):
             raise ValueError(tr('Réglages SM64CoopDX invalides.'))
     if normalized['language'] not in LANGUAGES:
         raise ValueError(tr('Langue SM64CoopDX invalide.'))
+    characters = normalized['characters']
+    if (not isinstance(characters, list) or len(characters) != 4
+            or any(value not in ('auto', *CHARACTERS) for value in characters)):
+        raise ValueError(tr('Réglages SM64CoopDX invalides.'))
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4
             or any(not isinstance(name,str) or not name.strip() or len(name.encode('utf-8')) > 63
@@ -112,6 +118,9 @@ def configured_template(template, settings, index, width, height):
                   bettercam_xsens=options['sensitivity_x'],bettercam_ysens=options['sensitivity_y'],
                   bettercam_invertx=options['invert_x'],bettercam_inverty=options['invert_y'],
                   coop_player_name=options['names'][index],language=options['language'])
+    character = options['characters'][index]
+    if character != 'auto':
+        values['coop_player_model'] = CHARACTERS.index(character)
     values['coop_host_save_slot']=options['save_slot']
     values.update({key:round(value*127/100) for key,value in options['volumes'].items()})
     if options['music_j1_only'] and index > 0:
@@ -157,6 +166,31 @@ def config_targets(prefix, directory, allowed):
     return paths
 
 
+def character_select_save(data, character):
+    """Update the mod's preferred character while preserving other storage keys."""
+    newline = b'\r\n' if b'\r\n' in data else b'\n'
+    entry = b'prefchar=' + character.encode('ascii') + b'_CoopDX'
+    lines = data.splitlines(keepends=True)
+    in_storage = False
+    insert_at = None
+    for i, line in enumerate(lines):
+        stripped = line.strip().lower()
+        if stripped.startswith(b'['):
+            in_storage = stripped == b'[storage]'
+        elif in_storage and stripped.partition(b'=')[0].strip() == b'prefchar':
+            lines[i] = entry + line[len(line.rstrip(b'\r\n')):]
+            return b''.join(lines)
+        if in_storage:
+            insert_at = i + 1
+    if insert_at is None:
+        insert_at = len(lines)
+        entry = b'[storage]' + newline + entry
+    if insert_at and not lines[insert_at - 1].endswith(b'\n'):
+        lines[insert_at - 1] += newline
+    lines.insert(insert_at, entry + newline)
+    return b''.join(lines)
+
+
 def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     player = Path(payload['player']).resolve()
     prefix = prefix.resolve()
@@ -176,7 +210,14 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         paths.extend(config_targets(candidate,directory if candidate==prefix else None,allowed))
     # Validate all redirects/read originals before changing any private file.
     edits = [(path,path.read_bytes() if path.exists() else b'') for path in dict.fromkeys(paths)]
-    for path,before in edits:
+    character = payload['settings'].get('characters', ['auto'] * 4)[payload['index']]
+    changes = [(path, before, after) for path, before in edits]
+    if character != 'auto' and re.search(r'^enable-mod:\s+character-select-coop\s*$', payload['template'], re.M):
+        for path, _ in edits:
+            storage = safe_path(path.parent / 'sav' / 'character-select-coop.sav', allowed)
+            original = storage.read_bytes() if storage.exists() else b''
+            changes.append((storage, original, character_select_save(original, character)))
+    for path,before,after in changes:
         if before == after:
             continue
         backup = safe_path(player/'sm64coopdx-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.txt'),(player,))
