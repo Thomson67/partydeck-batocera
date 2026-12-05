@@ -152,6 +152,7 @@ EN = {
     'Borderlands 2 : exécutable introuvable dans la commande de lancement. La langue du profil n’a pas pu être appliquée.':
         'Borderlands 2: the launch command does not identify the game executable. The profile language could not be applied.',
     'Préréglage du partage vertical': 'Vertical split preset',
+    'Préréglage du partage horizontal': 'Horizontal split preset',
     'Réglages par défaut du jeu': 'Game defaults',
     'Champ de vision du décor (horizontal)': 'World FOV (horizontal split)',
     'Taille du HUD (horizontal)': 'HUD size (horizontal split)',

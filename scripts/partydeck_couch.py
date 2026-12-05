@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, BL2_HORIZONTAL_CHOICES, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, BL2_PORTRAIT_MODES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
+from partydeck_borderlands2 import (BL2, BL2_HORIZONTAL_CHOICES, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, BL2_SPLIT_MODES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
@@ -348,11 +348,12 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2']),
+                ('borderlands2.horizontal_mode', tr('Préréglage du partage horizontal'), list(BL2_SPLIT_MODES)),
                 ('borderlands2.horizontal_fov', tr('Champ de vision du décor (horizontal)'), list(BL2_HORIZONTAL_CHOICES['horizontal_fov'])),
                 ('borderlands2.horizontal_hud_scale', tr('Taille du HUD (horizontal)'), list(BL2_HORIZONTAL_CHOICES['horizontal_hud_scale'])),
                 ('borderlands2.horizontal_hud_spread', tr('Écartement du HUD (ultrawide)'), list(BL2_HORIZONTAL_CHOICES['horizontal_hud_spread'])),
                 ('borderlands2.horizontal_menu_scale', tr('Taille des menus (horizontal)'), list(BL2_HORIZONTAL_CHOICES['horizontal_menu_scale'])),
-                ('borderlands2.portrait_mode', tr('Préréglage du partage vertical'), list(BL2_PORTRAIT_MODES)),
+                ('borderlands2.portrait_mode', tr('Préréglage du partage vertical'), list(BL2_SPLIT_MODES)),
                 ('borderlands2.world_fov', tr('Champ de vision du décor (vertical)'), list(BL2_PORTRAIT_CHOICES['world_fov'])),
                 ('borderlands2.hud_scale', tr('Taille du HUD (vertical)'), list(BL2_PORTRAIT_CHOICES['hud_scale'])),
                 ('borderlands2.echo_scale', tr('Taille des menus ECHO (vertical)'), list(BL2_PORTRAIT_CHOICES['echo_scale'])),
@@ -398,8 +399,8 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
-    if key == 'borderlands2.portrait_mode':
-        return tr(BL2_PORTRAIT_MODES[value])
+    if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
+        return tr(BL2_SPLIT_MODES[value])
     if section == D2R and setting in D2R_DISPLAY:
         return tr(D2R_DISPLAY[setting][value])
     if section == D2R and setting in D2R_LANGUAGE_FIELDS:
@@ -1158,6 +1159,8 @@ class App:
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins)
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == BL2:
+            if self.model.data[BL2]['horizontal_mode'] != 'custom':
+                rows = [row for row in rows if row[0].partition('.')[2] not in BL2_HORIZONTAL_CHOICES]
             if self.model.data[BL2]['portrait_mode'] != 'custom':
                 rows = [row for row in rows if row[0].partition('.')[2] not in BL2_PORTRAIT_CHOICES]
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:

@@ -262,19 +262,20 @@ with tempfile.TemporaryDirectory() as folder:
                     assert launch['portrait_layout']['world_fov'] == (135 if mode == 'custom' else 0)
                     assert launch['portrait_layout']['weapon_fov_offset'] == (10 if mode == 'custom' else 0)
 
-        for player_dir in (player, player.with_name('j2')):
-            os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920',
-                              PARTYDECK_PLAYER_HEIGHT='540')
-            auto.install_hook(scripts, pc_game, player_dir)
-            launch = json.loads((player_dir/'autoconnect-launch.json').read_text())
-            assert not launch['automatic'] and 'portrait_layout' not in launch
-            assert launch['horizontal_resolution'] == [1920, 540]
-            assert launch['horizontal_layout'] == dict(world_fov=80, hud_scale=80, hud_spread=50, menu_scale=104)
-        bl_profile[auto.BL2]['horizontal_hud_scale'] = 150
-        for player_dir in (player, player.with_name('j2')):
-            auto.install_hook(scripts, pc_game, player_dir)
-            launch = json.loads((player_dir/'autoconnect-launch.json').read_text())
-            assert launch['horizontal_layout'] == dict(world_fov=80, hud_scale=150, hud_spread=50, menu_scale=104)
+        os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
+        bl_profile[auto.BL2].update(horizontal_fov=90, horizontal_hud_scale=150, horizontal_hud_spread=25, horizontal_menu_scale=102)
+        for mode in ('custom', 'game', 'auto', 'custom'):
+            bl_profile[auto.BL2]['horizontal_mode'] = mode
+            for player_dir in (player, player.with_name('j2')):
+                auto.install_hook(scripts, pc_game, player_dir)
+                launch = json.loads((player_dir/'autoconnect-launch.json').read_text())
+                assert not launch['automatic'] and 'portrait_layout' not in launch
+                if mode == 'game':
+                    assert 'horizontal_layout' not in launch and 'horizontal_resolution' not in launch
+                else:
+                    assert launch['horizontal_resolution'] == [1920, 540]
+                    expected = ((80, 120, 75, 104) if mode == 'auto' else (90, 150, 25, 102))
+                    assert tuple(launch['horizontal_layout'][k] for k in ('world_fov', 'hud_scale', 'hud_spread', 'menu_scale')) == expected
         for count in ('1', '3', '4'):
             os.environ['PARTYDECK_SESSION_PLAYERS'] = count
             auto.install_hook(scripts, pc_game, player)

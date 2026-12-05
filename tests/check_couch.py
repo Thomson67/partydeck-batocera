@@ -153,7 +153,14 @@ with tempfile.TemporaryDirectory() as directory:
     migrated = validate_willow({'hud_scale': 140})
     assert migrated['portrait_mode'] == 'custom'
     assert (migrated['hud_scale'], migrated['weapon_size'], migrated['weapon_left']) == (140, 100, 2)
-    for invalid in ({'portrait_mode': 'unknown'}, {'weapon_down': 11}):
+    screenshot = dict(horizontal_fov=80, horizontal_hud_scale=120, horizontal_hud_spread=75, horizontal_menu_scale=104)
+    assert validate_willow(screenshot)['horizontal_mode'] == 'auto'
+    assert validate_willow({})['horizontal_mode'] == 'auto'
+    old = validate_willow({'horizontal_fov': 80})
+    assert (old['horizontal_mode'], old['horizontal_hud_scale'], old['horizontal_hud_spread']) == ('auto', 80, 50)
+    old = validate_willow({'horizontal_hud_scale': 150})
+    assert (old['horizontal_mode'], old['horizontal_hud_scale'], old['horizontal_hud_spread']) == ('custom', 150, 50)
+    for invalid in ({'portrait_mode': 'unknown'}, {'horizontal_mode': 'unknown'}, {'weapon_down': 11}):
         try:
             validate_willow(invalid)
         except ValueError:
@@ -181,6 +188,24 @@ with tempfile.TemporaryDirectory() as directory:
         app.action('save')
     saved = read_profile(base, rom)['borderlands2']
     assert saved['portrait_mode'] == 'custom' and saved['world_fov'] == 115
+    app.row = next(i for i, row in enumerate(app.current_fields()) if row[0] == 'borderlands2.horizontal_mode')
+    horizontal_row = app.row
+    for step, mode in enumerate(('custom', 'game', 'auto', 'custom')):
+        app.action('right')
+        assert app.model.data['borderlands2']['horizontal_mode'] == mode
+        visible = {key for key, _, _ in app.current_fields()}
+        assert all((f'borderlands2.{key}' in visible) == (mode == 'custom') for key in screenshot)
+        assert 'borderlands2.world_fov' in visible
+        if step == 0:
+            assert app.model.data['borderlands2']['horizontal_hud_scale'] == 120
+            app.row = next(i for i, row in enumerate(app.current_fields()) if row[0] == 'borderlands2.horizontal_hud_scale')
+            app.action('right')
+            app.row = horizontal_row
+        assert app.model.data['borderlands2']['horizontal_hud_scale'] == 125
+    with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
+        app.action('save')
+    saved = read_profile(base, rom)['borderlands2']
+    assert (saved['horizontal_mode'], saved['horizontal_hud_scale'], saved['portrait_mode']) == ('custom', 125, 'custom')
     app.pg.quit()
 
 with tempfile.TemporaryDirectory() as directory:

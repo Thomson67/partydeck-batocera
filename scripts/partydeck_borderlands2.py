@@ -15,7 +15,7 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
-BL2_PORTRAIT_MODES = {'auto': 'Automatique', 'custom': 'Personnalisé', 'game': 'Réglages par défaut du jeu'}
+BL2_SPLIT_MODES = {'auto': 'Automatique', 'custom': 'Personnalisé', 'game': 'Réglages par défaut du jeu'}
 # Keep recognizing the original Auto layout when migrating profiles without a mode.
 BL2_INITIAL_PORTRAIT_AUTO = dict(world_fov=0, hud_scale=125, echo_scale=120, weapon_size=70,
                                  weapon_fov_offset=10, weapon_left=0, weapon_down=4)
@@ -30,6 +30,7 @@ BL2_PORTRAIT_CHOICES = {
     'weapon_down': tuple(range(11)),
 }
 # Keep the native slider steps, then offer larger HUD sizes for short viewports.
+BL2_HORIZONTAL_AUTO = dict(horizontal_fov=80, horizontal_hud_scale=120, horizontal_hud_spread=75, horizontal_menu_scale=104)
 BL2_HORIZONTAL_CHOICES = {
     'horizontal_fov': (0, *range(70, 111, 2)),
     'horizontal_hud_scale': (0, *range(50, 101, 2), *range(105, 201, 5)),
@@ -70,8 +71,7 @@ def defaults(kind=BL2):
         return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
                                weapon_fov_offset=0)
     return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777,
-                           portrait_mode='auto', horizontal_fov=80, horizontal_hud_scale=80,
-                           horizontal_hud_spread=50, horizontal_menu_scale=104) | BL2_PORTRAIT_AUTO
+                           portrait_mode='auto', horizontal_mode='auto') | BL2_PORTRAIT_AUTO | BL2_HORIZONTAL_AUTO
 
 
 def bl2_portrait_layout(settings):
@@ -81,6 +81,15 @@ def bl2_portrait_layout(settings):
     if mode == 'auto':
         return BL2_PORTRAIT_AUTO.copy()
     return {key: settings[key] for key in BL2_PORTRAIT_CHOICES}
+
+
+def bl2_horizontal_layout(settings):
+    mode = settings['horizontal_mode']
+    if mode == 'game':
+        return None
+    values = BL2_HORIZONTAL_AUTO if mode == 'auto' else settings
+    return dict(world_fov=values['horizontal_fov'], hud_scale=values['horizontal_hud_scale'],
+                hud_spread=values['horizontal_hud_spread'], menu_scale=values['horizontal_menu_scale'])
 
 
 def validate(options, kind=BL2):
@@ -98,6 +107,11 @@ def validate(options, kind=BL2):
             previous = BL2_INITIAL_PORTRAIT_AUTO | dict(hud_scale=110, weapon_size=100, weapon_fov_offset=15, weapon_left=2, weapon_down=1)
             saved = {key: options.get(key, value) for key, value in previous.items()}
             normalized.update(saved, portrait_mode='auto' if saved == BL2_INITIAL_PORTRAIT_AUTO else 'custom')
+        if 'horizontal_mode' not in options and BL2_HORIZONTAL_CHOICES.keys() & options.keys():
+            # Keep the previous slider values for switching back to Custom.
+            previous = BL2_HORIZONTAL_AUTO | dict(horizontal_hud_scale=80, horizontal_hud_spread=50)
+            saved = {key: options.get(key, value) for key, value in previous.items()}
+            normalized.update(saved, horizontal_mode='auto' if saved in (previous, BL2_HORIZONTAL_AUTO) else 'custom')
     if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
                               or type(normalized['host_player']) is not int or normalized['host_player'] not in range(1, 5)
@@ -106,7 +120,8 @@ def validate(options, kind=BL2):
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
             kind == BL2 and (normalized['physx'] not in ('keep','0','1','2')
-                             or normalized['portrait_mode'] not in tuple(BL2_PORTRAIT_MODES)
+                             or normalized['portrait_mode'] not in tuple(BL2_SPLIT_MODES)
+                             or normalized['horizontal_mode'] not in tuple(BL2_SPLIT_MODES)
                              or normalized['game_language'] not in tuple(BL2_LANGUAGES)
                              or any(type(normalized[key]) is not int or normalized[key] not in choices
                                     for key, choices in (BL2_PORTRAIT_CHOICES | BL2_HORIZONTAL_CHOICES).items()))):

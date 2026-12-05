@@ -15,7 +15,8 @@ import tempfile
 import time
 
 from partydeck_i18n import tr
-from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, bl2_portrait_layout, child, decode, goty_split_camera, safe_path, write_bytes, PRIVATE_BINDS
+from partydeck_borderlands2 import (BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, bl2_horizontal_layout, bl2_portrait_layout,
+                                   child, decode, goty_split_camera, safe_path, write_bytes, PRIVATE_BINDS)
 
 ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', BL2: BL2, GOTY: GOTY}
 EXECUTABLES = {'sm64coopdx': ('sm64coopdx.exe',), 'l4d2': ('left4dead2.exe',),
@@ -561,9 +562,10 @@ def install_hook(base, rom, player):
         width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
         height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
         if split == 'horizontal' and 64 <= min(width, height) and max(width, height) <= 32768:
-            plan['horizontal_resolution'] = [width, height]
-            plan['horizontal_layout'] = dict(world_fov=settings['horizontal_fov'], hud_scale=settings['horizontal_hud_scale'],
-                                             hud_spread=settings['horizontal_hud_spread'], menu_scale=settings['horizontal_menu_scale'])
+            layout = bl2_horizontal_layout(settings)
+            if layout is not None:
+                plan['horizontal_resolution'] = [width, height]
+                plan['horizontal_layout'] = layout
         elif split == 'vertical' and 64 <= width < height <= 32768:
             plan['portrait_resolution'] = [width, height]
             plan['portrait_layout'] = bl2_portrait_layout(settings)

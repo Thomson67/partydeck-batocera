@@ -1499,7 +1499,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 if l4d2_launch is None:
                     return 0
         if (kind == BL2 and len(players) == 2
-                and (split == 'horizontal' or (split == 'vertical' and any(w < h for _, _, w, h in boxes)))):
+                and ((split == 'horizontal' and profile[BL2]['horizontal_mode'] != 'game')
+                     or (split == 'vertical' and any(w < h for _, _, w, h in boxes)))):
             prepare_sdk(base, profile, display_only=True)
         else:
             prepare_sdk(base,profile)
