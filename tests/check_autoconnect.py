@@ -495,6 +495,30 @@ with tempfile.TemporaryDirectory() as folder:
     portrait.tick(pc, lambda _: (960, 853))
     pc.ConsoleCommand.assert_called_with('SetRes 960x1080', False)
     assert pref.read_text() == '0'
+    # Migrate an existing portrait session, then return to it from horizontal.
+    # An explicitly confirmed mode belongs to this player's native portrait tile.
+    def native_video():
+        return bl2_session.GotyPortraitVideo((960, 1080), pref, messages.append,
+                                             now=lambda:clock[0], native_portrait=True)
+
+    native = native_video()
+    native.start(menu)
+    pc.SetWindowMode.assert_called_with(2)
+    clock[0] += 1
+    native.tick(pc, lambda _: (960, 1080))
+    pc.ConsoleCommand.assert_called_with('SetRes 960x1080@60000/1001', False)
+    native.start(menu, accepted=True)
+    pc.SetWindowMode.assert_called_with(1)
+    bl2_session.GotyPortraitVideo((1920, 540), player/'horizontal-mode', messages.append, horizontal=True).start(menu)
+    native = native_video()
+    native.start(menu)
+    pc.SetWindowMode.assert_called_with(1)
+    for step in (1, 3):
+        clock[0] += step
+        native.tick(pc, lambda _: (774, 688))
+    pc.SetWindowMode.assert_called_with(2)
+    assert native_video().mode == 1
+    assert pref.read_text() == '0'
     # The display module also works without a LAN session. A profile reload
     # can only suppress its nested mode reset; a normal menu call passes.
     registered_goty.clear()
@@ -947,6 +971,7 @@ with tempfile.TemporaryDirectory() as folder:
                     bind.assert_called_once_with(auto.child(binary, 'borderlandsgoty.exe'), player)
                     active = json.loads(cfg.read_text())
                     assert active['portrait_resolution'] == [960, 1080] and active['camera'] == portrait_plan['camera']
+                    assert active.get('native_portrait', False) == matched
                     for key in ('portrait_hip_aim', 'portrait_ads_calibration', 'vertical_scope'):
                         assert (key in active) == (not matched)
             os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')

@@ -518,7 +518,8 @@ def configure_sdk(directory,player,plan,allowed):
         exe = safe_path(child(binary, EXECUTABLES[GOTY][0]), allowed)
         if bind_goty_portrait_executable(exe, player):
             # The old shot, camera and scope offsets were calibrated for the
-            # cropped viewport. Test the native sights with the full tile.
+            # cropped viewport. Use the native sights with the full tile.
+            data['native_portrait'] = True
             data.pop('portrait_hip_aim', None)
             data.pop('portrait_ads_calibration', None)
             data.pop('vertical_scope', None)

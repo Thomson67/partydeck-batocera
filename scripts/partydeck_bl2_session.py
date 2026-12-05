@@ -649,23 +649,27 @@ class GotyHost:
 
 class GotyPortraitVideo:
     """Apply the split tile after the game's profile has initialized its display."""
-    def __init__(self, size, preference, log, now=time.monotonic, *, horizontal=False):
+    def __init__(self, size, preference, log, now=time.monotonic, *, horizontal=False, native_portrait=False):
         self.horizontal = horizontal
         self.label = "Horizontal" if horizontal else "Portrait"
         self.size = tuple(size)
-        self.preference = preference
+        self.default_mode = 2 if native_portrait else 0  # Enhanced: borderless / fullscreen
+        # The old portrait file also contains fullscreen written automatically
+        # by earlier builds. Keep explicit choices for the native viewport separately.
+        self.preference = (preference.with_name('borderlands-goty-native-portrait-window-mode')
+                           if native_portrait else preference)
         try:
-            stored = preference.read_text(encoding='ascii').strip()
+            stored = self.preference.read_text(encoding='ascii').strip()
         except (OSError, UnicodeError):
             stored = ''
-        self.mode = int(stored) if stored in ('0', '1', '2') else None
+        self.mode = int(stored) if stored in ('0', '1', '2') else self.default_mode
         self.layout_file = preference.with_name('borderlands-goty-last-split')
         try:
             last_layout = self.layout_file.read_text(encoding='ascii').strip()
         except (OSError, UnicodeError):
             last_layout = ''
         self.layout_changed = last_layout != self.label
-        if not horizontal and self.layout_changed:
+        if not horizontal and not native_portrait and self.layout_changed:
             self.mode = 0
         self.log = log
         self.now = now
@@ -732,9 +736,6 @@ class GotyPortraitVideo:
                 self.log(f'Could not remember the split layout: {error}')
         self.started = True
         self.tried_alternate = False
-        if self.mode is None:
-            # Fullscreen on the Gamescope desktop reserved for this player.
-            self.mode = 0
         w, h = self.size
         self.command = f'SetRes {w}x{h}'
         if rate is not None:
@@ -756,11 +757,11 @@ class GotyPortraitVideo:
             self.check_at = None
             actual = viewport_size(pc)
             self.log(f'{self.label} viewport: {actual[0]}x{actual[1]}, target {self.size[0]}x{self.size[1]}.')
-            if actual != self.size and min(actual) > 0 and not self.tried_alternate and not self.horizontal and self.mode != 0:
+            if actual != self.size and min(actual) > 0 and not self.tried_alternate and not self.horizontal and self.mode != self.default_mode:
                 # Give the tile size priority if the selected mode was refused.
                 # Retain the player's preference for the next launch.
                 self.tried_alternate = True
-                self.mode = 0
+                self.mode = self.default_mode
                 pc.SetWindowMode(self.mode)
                 self.request_at = now + 0.5
 
@@ -1169,7 +1170,8 @@ def load():
 
         state_path = trace.parent if trace is not None else Path(config['player'])
         preference = 'borderlands-goty-horizontal-window-mode' if horizontal else 'borderlands-goty-window-mode'
-        video = GotyPortraitVideo(display_size, state_path/preference, log, horizontal=bool(horizontal))
+        video = GotyPortraitVideo(display_size, state_path/preference, log, horizontal=bool(horizontal),
+                                  native_portrait=config.get('native_portrait', False))
         profile_restore_depth = 0
 
         def viewport_size(pc):
