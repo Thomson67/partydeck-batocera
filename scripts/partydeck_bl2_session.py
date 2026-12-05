@@ -906,9 +906,8 @@ class Bl2PortraitUI:
     def fit_screen_menu(self, movie):
         if self.fitting_screen or movie is None or not movie.bMovieIsOpen:
             return
-        # Pause and its separate Options movie both default to SM_NoBorder.
-        # Apply AFTER their native aspect-ratio / list rebuild, including when
-        # a pooled movie is reused. SetViewport may trigger another rebuild.
+        # These 2D movies default to SM_NoBorder. Fit their landscape stage
+        # after a native layout rebuild. SetViewport can trigger another rebuild.
         self.fitting_screen = True
         try:
             if movie.MyDefinition is not None:
@@ -926,13 +925,14 @@ class Bl2PortraitUI:
         if definition is None:
             return
         path = definition._path_name()
+        if path.casefold() in ('ui_frontend_titlemenusclik.pause_def', 'ui_options.options_def',
+                               'ui_onlinemessage.onlinemessage_definition'):
+            self.fit_screen_menu(movie)
+            return
         package = path.partition('.')[0].casefold()
         if not (package.startswith('ui_lobby_') or package in {
                 'ui_hud', 'ui_hudscaleguide', 'ui_statusmenu', 'ui_fasttravelstation', 'ui_options',
                 'ui_serverbrowser', 'ui_frontend_titlemenusclik', 'ui_characterselectredux'}):
-            return
-        if path.casefold() in ('ui_frontend_titlemenusclik.pause_def', 'ui_options.options_def'):
-            self.fit_screen_menu(movie)
             return
         if getattr(movie, 'My3DDefinition', None) is None or movie.bFullscreenMovie:
             definition.ScaleMode = self.show_all
@@ -1317,6 +1317,10 @@ def load():
         @hook('WillowGame.OptionsGFxMovie:OnScrollingListChanged', Type.POST)
         @hook('WillowGame.PauseGFxMovie:extFrontEndMenuOnLoad', Type.POST)
         @hook('WillowGame.PauseGFxMovie:Start', Type.POST)
+        @hook('WillowGame.OnlineMessageGFxMovie:Start', Type.POST)
+        @hook('WillowGame.OnlineMessageGFxMovie:extOnlineMessageOnLoad', Type.POST)
+        @hook('WillowGame.OnlineMessageGFxMovie:UpdateAspectRatio', Type.POST)
+        @hook('WillowGame.OnlineMessageGFxMovie:DisplayMessageInternal', Type.POST)
         def bl2_screen_menu(obj, args, ret, func):
             portrait_ui.fit_screen_menu(obj)
 
@@ -1442,6 +1446,10 @@ def load():
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
     elif display_size or camera or bl2_size:
         mod.enable()
+    if bl2_size:
+        # The DLC check may already be visible before the first player tick.
+        for movie in find_all('OnlineMessageGFxMovie'):
+            portrait_ui.fit_screen_menu(movie)
     return mod
 
 

@@ -353,7 +353,14 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(bl2_session, '__file__', str(module_path)), patch.dict(sys.modules, {
             'mods_base': sdk_ui, 'unrealsdk': reflected,
             'unrealsdk.hooks': SimpleNamespace(Type=SimpleNamespace(POST='post'))}):
+        dlc_banner = Mock(bMovieIsOpen=True)
+        closed_banner = Mock(bMovieIsOpen=False)
+        reflected.find_all.return_value = [dlc_banner, closed_banner]
         bl2_session.load()
+        reflected.find_all.assert_called_once_with('OnlineMessageGFxMovie')
+        dlc_banner.SetViewport.assert_called_once_with(0, 270, 960, 540)
+        closed_banner.SetViewport.assert_not_called()
+        reflected.find_all.return_value = []
         reload_settings = callbacks['WillowGame.WillowSystemSettings:LoadSystemSettings']
         option = SimpleNamespace(Name='Resolution', CurrValue=0, ValueCount=2, ValueStrings=['480x640', '1080x960'])
         settings = SimpleNamespace(SystemOptions=[option], QueuedResolution=-1,
@@ -418,6 +425,20 @@ with tempfile.TemporaryDirectory() as folder:
             assert options_movie.SetViewport.call_count == 7
             assert all(call.args == (0, 270, 960, 540) for call in options_movie.SetViewport.call_args_list)
             options_movie.SetViewScaleMode.assert_called_with(shown)
+
+        # Both the blocking DLC check and non-blocking join notices use this
+        # pooled 2D movie, which can restore SM_NoBorder on each appearance.
+        dlc_banner.MyDefinition._path_name.return_value = 'UI_OnlineMessage.OnlineMessage_Definition'
+        opened(None, None, dlc_banner, None)
+        dlc_banner.SetViewport.assert_called_with(0, 270, 960, 540)
+        assert dlc_banner.SetViewport.call_count == 2
+        for event in ('Start', 'extOnlineMessageOnLoad', 'UpdateAspectRatio', 'DisplayMessageInternal'):
+            dlc_banner.reset_mock()
+            dlc_banner.MyDefinition.ScaleMode = 'SM_NoBorder'
+            callbacks['WillowGame.OnlineMessageGFxMovie:' + event](dlc_banner, None, None, None)
+            assert dlc_banner.MyDefinition.ScaleMode == shown
+            dlc_banner.SetViewport.assert_called_once_with(0, 270, 960, 540)
+            dlc_banner.SetViewScaleMode.assert_called_once_with(shown)
 
         travel = Mock(bMovieIsOpen=True, bFullscreenMovie=False)
         travel.MyDefinition._path_name.return_value = 'UI_FastTravelStation.FastTravelStation_ThirdPerson_Definition'
