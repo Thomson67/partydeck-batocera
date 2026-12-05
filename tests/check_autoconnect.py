@@ -243,11 +243,11 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(scripts, pc_game, player)
             plan_ui = json.loads((player/'autoconnect-launch.json').read_text())
             if split == 'vertical':
-                assert plan_ui['portrait_layout'] == dict(world_fov=0, hud_scale=125, echo_scale=120, weapon_fov_offset=10,
+                assert plan_ui['portrait_layout'] == dict(world_fov=0, hud_scale=125, echo_scale=120, weapon_fov_offset=0,
                                                           weapon_size=70, weapon_left=0, weapon_down=4)
             else:
                 assert 'portrait_layout' not in plan_ui
-        bl_profile[auto.BL2]['world_fov'] = 135
+        bl_profile[auto.BL2].update(world_fov=135, weapon_fov_offset=10)
         os.environ['PARTYDECK_SESSION_SPLIT'] = 'vertical'
         for mode in ('custom', 'game', 'auto', 'custom'):
             bl_profile[auto.BL2]['portrait_mode'] = mode
@@ -260,6 +260,7 @@ with tempfile.TemporaryDirectory() as folder:
                     assert launch['portrait_layout'] is None
                 else:
                     assert launch['portrait_layout']['world_fov'] == (135 if mode == 'custom' else 0)
+                    assert launch['portrait_layout']['weapon_fov_offset'] == (10 if mode == 'custom' else 0)
 
     # Pinned SDK fixture: files stay under the player's game view. Never
     # overwrite an existing loader or change the source SDK zip.

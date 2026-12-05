@@ -148,7 +148,8 @@ with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
     rom = base / 'Borderlands 2.wsquashfs'
     rom.touch()
-    assert validate_willow(BL2_PORTRAIT_AUTO)['portrait_mode'] == 'auto'
+    assert validate_willow(BL2_PORTRAIT_AUTO | {'weapon_fov_offset': 10})['portrait_mode'] == 'auto'
+    assert validate_willow(BL2_PORTRAIT_AUTO)['portrait_mode'] == 'custom'  # a pre-selector manual offset of zero
     migrated = validate_willow({'hud_scale': 140})
     assert migrated['portrait_mode'] == 'custom'
     assert (migrated['hud_scale'], migrated['weapon_size'], migrated['weapon_left']) == (140, 100, 2)

@@ -16,8 +16,10 @@ PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', 
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
 BL2_PORTRAIT_MODES = {'auto': 'Automatique', 'custom': 'Personnalisé', 'game': 'Réglages par défaut du jeu'}
-BL2_PORTRAIT_AUTO = dict(world_fov=0, hud_scale=125, echo_scale=120, weapon_size=70,
-                         weapon_fov_offset=10, weapon_left=0, weapon_down=4)
+# Keep recognizing the original Auto layout when migrating profiles without a mode.
+BL2_INITIAL_PORTRAIT_AUTO = dict(world_fov=0, hud_scale=125, echo_scale=120, weapon_size=70,
+                                 weapon_fov_offset=10, weapon_left=0, weapon_down=4)
+BL2_PORTRAIT_AUTO = BL2_INITIAL_PORTRAIT_AUTO | {'weapon_fov_offset': 0}
 BL2_PORTRAIT_CHOICES = {
     'world_fov': (0, *range(115, 151, 5)),
     'hud_scale': (85, 100, 110, 120, 125, 140),
@@ -85,9 +87,9 @@ def validate(options, kind=BL2):
         if 'portrait_mode' not in options and BL2_PORTRAIT_CHOICES.keys() & options.keys():
             # Some older profiles predate the FOV or weapon sliders. Reconstruct
             # their effective values before deciding whether they match Auto.
-            previous = BL2_PORTRAIT_AUTO | dict(hud_scale=110, weapon_size=100, weapon_fov_offset=15, weapon_left=2, weapon_down=1)
+            previous = BL2_INITIAL_PORTRAIT_AUTO | dict(hud_scale=110, weapon_size=100, weapon_fov_offset=15, weapon_left=2, weapon_down=1)
             saved = {key: options.get(key, value) for key, value in previous.items()}
-            normalized.update(saved, portrait_mode='auto' if saved == BL2_PORTRAIT_AUTO else 'custom')
+            normalized.update(saved, portrait_mode='auto' if saved == BL2_INITIAL_PORTRAIT_AUTO else 'custom')
     if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
                               or type(normalized['host_player']) is not int or normalized['host_player'] not in range(1, 5)
