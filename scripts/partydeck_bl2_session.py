@@ -796,8 +796,7 @@ def sync_bl2_resolution_list(settings, target, viewport, make_struct):
 
 class Bl2PortraitUI:
     # These persistent instruments can sit at the edge of a player's view.
-    # The training/join banner and other text panels have their own Flash
-    # margins and entrance animations; their horizontal position is native.
+    # Text panels have their own animations and do not use these offsets.
     SIDE_INSTRUMENTS = frozenset({
         'health', 'shield', 'ShieldAbsorb', 'character', 'flaskBuff',
         'coop1', 'coop2', 'coop3', 'coop4', 'minimapEcho', 'bullets', 'grenades',
@@ -872,6 +871,37 @@ class Bl2PortraitUI:
             target = cache.setdefault(attribute, value + delta)
             if abs(value - target) >= .051:  # Flash positions round to twips.
                 clip.SetFloat(attribute, target)
+
+    def fit_training_message(self, movie):
+        if not movie.bMovieIsOpen:
+            return
+        banner = movie.GetVariableObject('_root.p1.training')
+        if banner is None or not banner.GetBool('_visible'):
+            return
+        transform = banner.GetObject('transform')
+        bounds = transform.GetObject('pixelBounds') if transform is not None else None
+        if bounds is None or bounds.GetFloat('width') <= 0:
+            return
+        # Flash reports the painted rectangle in stage units, regardless of
+        # the registration point or where a translated title starts.
+        stage_width = movie.GetMovieDimensions().X
+        if stage_width <= 0:
+            return
+        visible_width = stage_width / max(1., self.hud_size)
+        margin = (stage_width - visible_width) / 2 + visible_width * .05
+        left = bounds.GetFloat('x')
+        right = left + bounds.GetFloat('width')
+        shift = max(margin - left, min(0., stage_width - margin - right))
+        if abs(shift) < 1:
+            return
+        # _x is relative to p1. Convert the stage displacement to that
+        # parent's units so repeated draws never accumulate an offset.
+        group = movie.GetVariableObject('_root.p1')
+        parent_transform = group.GetObject('transform') if group is not None else None
+        matrix = parent_transform.GetObject('concatenatedMatrix') if parent_transform is not None else None
+        scale_x = matrix.GetFloat('a') if matrix is not None else 0
+        if abs(scale_x) > .001:
+            banner.SetFloat('_x', banner.GetFloat('_x') + shift / scale_x)
 
     def fit_screen_menu(self, movie):
         if self.fitting_screen or movie is None or not movie.bMovieIsOpen:
@@ -1235,7 +1265,11 @@ def load():
         from unrealsdk import find_all, find_enum, make_struct
         from unrealsdk.hooks import Type
 
+        # All three modes fit the interface into the player's viewport. A null
+        # layout keeps the game's HUD anchors and its own camera/weapon settings.
         layout = config.get('portrait_layout', {})
+        hud_at = None if layout is None else 0
+        layout = layout or {}
         bl2_world_fov = layout.get('world_fov', 0)
         bl2_fov_pending = False
         if bl2_world_fov:
@@ -1253,7 +1287,6 @@ def load():
                 or layout.get('weapon_size', 100) != 100):
             weapon_view = Bl2WeaponView(layout.get('weapon_fov_offset', 0), layout.get('weapon_left', 0),
                                         layout.get('weapon_down', 0), layout.get('weapon_size', 100))
-        hud_at = 0
         weapon_error_at = 0
 
         def bl2_viewport(pc):
@@ -1295,8 +1328,13 @@ def load():
         def bl2_travel_opened(obj, args, ret, func):
             portrait_ui.fit(obj, refresh=True)
 
+        @hook('WillowGame.WillowHUDGFxMovie:DrawTrainingText', Type.POST)
+        @hook('WillowGame.WillowHUDGFxMovie:extTrainingTextBoxOpened', Type.POST)
+        def bl2_training_message(obj, args, ret, func):
+            portrait_ui.fit_training_message(obj)
+
         argument_hooks.extend((bl2_system_settings, bl2_open_movie, bl2_start_movie, bl2_screen_menu,
-                               bl2_options_opened, bl2_travel_opened))
+                               bl2_options_opened, bl2_travel_opened, bl2_training_message))
     display_world = None
     display_at = 0
     next_error=0
@@ -1324,7 +1362,7 @@ def load():
                     except (AttributeError, RuntimeError, TypeError, ValueError, ReferenceError) as error:
                         weapon_error_at = now + 5
                         logging.error(f'PartyDeck BL2 weapon: {error}')
-                if now >= hud_at:
+                if hud_at is not None and now >= hud_at:
                     hud_at = now + .5
                     try:
                         portrait_ui.place_hud(obj.GetHUDMovie())

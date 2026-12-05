@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from partydeck_i18n import tr
-from partydeck_borderlands2 import BL2, BL2_PORTRAIT_CHOICES, GOTY, GOTY_FRAMERATE_MODE, TITLES, child, decode, goty_split_camera, safe_path, write_bytes, PRIVATE_BINDS
+from partydeck_borderlands2 import BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, bl2_portrait_layout, child, decode, goty_split_camera, safe_path, write_bytes, PRIVATE_BINDS
 
 ADAPTERS = {'sm64coopdx': 'sm64coopdx', 'l4d2-goldberg': 'l4d2', BL2: BL2, GOTY: GOTY}
 EXECUTABLES = {'sm64coopdx': ('sm64coopdx.exe',), 'l4d2': ('left4dead2.exe',),
@@ -562,7 +562,7 @@ def install_hook(base, rom, player):
         height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
         if 64 <= width < height <= 32768:
             plan['portrait_resolution'] = [width, height]
-            plan['portrait_layout'] = {key: settings[key] for key in BL2_PORTRAIT_CHOICES}
+            plan['portrait_layout'] = bl2_portrait_layout(settings)
     if kind == BL2 and bl2_locale != 'keep':
         plan['bl2_locale'] = bl2_locale
     if kind in SDK_BINARIES and rom.suffix.lower() == '.pc':

@@ -15,6 +15,9 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+BL2_PORTRAIT_MODES = {'auto': 'Automatique', 'custom': 'Personnalisé', 'game': 'Réglages par défaut du jeu'}
+BL2_PORTRAIT_AUTO = dict(world_fov=0, hud_scale=125, echo_scale=120, weapon_size=70,
+                         weapon_fov_offset=10, weapon_left=0, weapon_down=4)
 BL2_PORTRAIT_CHOICES = {
     'world_fov': (0, *range(115, 151, 5)),
     'hud_scale': (85, 100, 110, 120, 125, 140),
@@ -22,7 +25,7 @@ BL2_PORTRAIT_CHOICES = {
     'weapon_fov_offset': (0, 5, 10, 15, 20, 25, 30),
     'weapon_size': (60, 70, 75, 80, 90, 100),
     'weapon_left': (0, 1, 2, 3, 4),
-    'weapon_down': (0, 1, 2, 3, 4),
+    'weapon_down': tuple(range(11)),
 }
 GOTY_WEAPON_OFFSETS = (0, -1, 5, 10, 15, 20, 25, 30)
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
@@ -58,7 +61,16 @@ def defaults(kind=BL2):
         return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
                                weapon_fov_offset=0)
     return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777,
-                           world_fov=0, hud_scale=110, echo_scale=120, weapon_fov_offset=15, weapon_size=100, weapon_left=2, weapon_down=1)
+                           portrait_mode='auto') | BL2_PORTRAIT_AUTO
+
+
+def bl2_portrait_layout(settings):
+    mode = settings['portrait_mode']
+    if mode == 'game':
+        return None
+    if mode == 'auto':
+        return BL2_PORTRAIT_AUTO.copy()
+    return {key: settings[key] for key in BL2_PORTRAIT_CHOICES}
 
 
 def validate(options, kind=BL2):
@@ -70,6 +82,12 @@ def validate(options, kind=BL2):
     if kind == BL2:
         from partydeck_autoconnect import options as network_options
         normalized.update(network_options(normalized,kind))
+        if 'portrait_mode' not in options and BL2_PORTRAIT_CHOICES.keys() & options.keys():
+            # Some older profiles predate the FOV or weapon sliders. Reconstruct
+            # their effective values before deciding whether they match Auto.
+            previous = BL2_PORTRAIT_AUTO | dict(hud_scale=110, weapon_size=100, weapon_fov_offset=15, weapon_left=2, weapon_down=1)
+            saved = {key: options.get(key, value) for key, value in previous.items()}
+            normalized.update(saved, portrait_mode='auto' if saved == BL2_PORTRAIT_AUTO else 'custom')
     if (normalized['vsync'] not in ('keep','on','off') or normalized['preset'] not in PRESETS or
             kind == GOTY and (type(normalized['private_matchmaking']) is not bool
                               or type(normalized['host_player']) is not int or normalized['host_player'] not in range(1, 5)
@@ -78,6 +96,7 @@ def validate(options, kind=BL2):
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
             kind == BL2 and (normalized['physx'] not in ('keep','0','1','2')
+                             or normalized['portrait_mode'] not in tuple(BL2_PORTRAIT_MODES)
                              or normalized['game_language'] not in tuple(BL2_LANGUAGES)
                              or any(type(normalized[key]) is not int or normalized[key] not in choices
                                     for key, choices in BL2_PORTRAIT_CHOICES.items()))):

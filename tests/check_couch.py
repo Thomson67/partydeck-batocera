@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from partydeck_couch import App, D2R_RESTORE_DISPLAY, KEYS, Pads, get, put, fields, configure
 from partydeck_profiles import defaults, save_profile, read_profile
+from partydeck_borderlands2 import BL2_PORTRAIT_AUTO, validate as validate_willow
 
 with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
@@ -143,6 +144,44 @@ with tempfile.TemporaryDirectory() as directory:
         configure(base)
         assert execute.call_args.args[1][1:3] == ['party', str(app.model.rom)]
         assert 'profil' not in execute.call_args.args[1]
+with tempfile.TemporaryDirectory() as directory:
+    base = Path(directory)
+    rom = base / 'Borderlands 2.wsquashfs'
+    rom.touch()
+    assert validate_willow(BL2_PORTRAIT_AUTO)['portrait_mode'] == 'auto'
+    migrated = validate_willow({'hud_scale': 140})
+    assert migrated['portrait_mode'] == 'custom'
+    assert (migrated['hud_scale'], migrated['weapon_size'], migrated['weapon_left']) == (140, 100, 2)
+    for invalid in ({'portrait_mode': 'unknown'}, {'weapon_down': 11}):
+        try:
+            validate_willow(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(invalid)
+    app = App(base, rom, windowed=True)
+    app.tab, app.pane = 1, 'settings'
+    mode_row = next(i for i, (key, _, _) in enumerate(app.current_fields()) if key == 'borderlands2.portrait_mode')
+    assert len(app.current_fields()) == mode_row + 1
+    app.row = mode_row
+    app.action('right')
+    assert app.model.data['borderlands2']['portrait_mode'] == 'custom'
+    assert len(app.current_fields()) == mode_row + 8
+    down_row = next(row for row in app.current_fields() if row[0] == 'borderlands2.weapon_down')
+    assert down_row[2] == list(range(11))
+    app.row = mode_row + 1
+    app.action('right')
+    app.row = mode_row
+    for mode in ('game', 'auto', 'custom'):
+        app.action('right')
+        assert app.model.data['borderlands2']['portrait_mode'] == mode
+        assert len(app.current_fields()) == mode_row + (8 if mode == 'custom' else 1)
+    with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
+        app.action('save')
+    saved = read_profile(base, rom)['borderlands2']
+    assert saved['portrait_mode'] == 'custom' and saved['world_fov'] == 115
+    app.pg.quit()
+
 with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
     rom = base / 'Diablo II Resurrected.wsquashfs'
