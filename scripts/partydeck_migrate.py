@@ -1,4 +1,5 @@
 """Migrate legacy Windows Party state and its EmulationStation catalogue."""
+from hashlib import file_digest
 from pathlib import Path
 import fcntl,json,os,re,shlex,sys,time
 import shutil
@@ -119,7 +120,6 @@ def migrate_root(legacy,current):
 
 
 def retire_hkmp_copies(base, checksum):
-    from hashlib import file_digest
     from partydeck_bottles import game_directory
     from partydeck_storage import SAVES, files, identity, mounted_paths, umu_mounts
 
@@ -158,28 +158,42 @@ def retire_hkmp_copies(base, checksum):
 
 
 def retire_goty_traces(base):
-    names = ('borderlands-goty-exceptions.log', 'borderlands-goty-standard-exceptions.log')
-    candidates = []
+    names = ('logs/borderlands-goty-exceptions.log', 'logs/borderlands-goty-standard-exceptions.log',
+             'borderlands-goty-hip-aim.json', 'borderlands-goty-hip-aim.tmp', 'borderlands-goty-lan.log')
+    old_tools = {
+        'reparer-borderlands-partydeck.py': '7dc343e250633b1d8bbab9bb577ec3812f020348faf2f9cb033f5b7118fe218b',
+        'partydeck-ajustement-visee-goty.py': 'cd45af7a837bced67a11607bb6d26a669e5427da6940e63d6f42aea965df4e2f',
+    }
+    candidates = [base/name for name in old_tools]
     for pattern in ('runtime/*', 'borderlands-goty-test/*'):
         for game in base.glob(pattern):
             if not re.fullmatch('[0-9a-f]{16}', game.name):
                 continue
             runtime = game if game.parent.name == 'runtime' else game/'runtime'
-            for logs in runtime.glob('j[1-4]/logs'):
-                for name in names:
-                    path = logs/name
-                    if path.resolve() == path and path.is_file():
-                        candidates.append(path)
+            for player in runtime.glob('j[1-4]'):
+                candidates.extend(player/name for name in names)
+    candidates = [path for path in candidates if path.is_file() and path.resolve() == path]
     if not candidates:
         return
     from partydeck_storage import mounted_paths, open_files
     mounts = {p for p in mounted_paths() if p != base and p.is_relative_to(base)}
     opened = open_files()
+    probe = re.compile(rb'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d '
+                       rb'(?:Portrait (?:ADS|hip-fire|scope|viewport)|Horizontal viewport|UE3 viewport|Game client)[: (]')
     for path in candidates:
         info = path.stat()
-        if (info.st_nlink == 1 and (info.st_dev, info.st_ino) not in opened
-                and path not in mounts and mounts.isdisjoint(path.parents)):
-            path.unlink()
+        if (info.st_nlink != 1 or (info.st_dev, info.st_ino) in opened
+                or path in mounts or not mounts.isdisjoint(path.parents)):
+            continue
+        if path.name in old_tools:
+            with path.open('rb') as binary:
+                if file_digest(binary, 'sha256').hexdigest() != old_tools[path.name]:
+                    continue
+        elif path.name == 'borderlands-goty-lan.log':
+            with path.open('rb') as log:
+                if not any(probe.match(line) for line in log):
+                    continue
+        path.unlink()
 
 
 def finalize(base,legacy,roms,ports):

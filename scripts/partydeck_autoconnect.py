@@ -28,14 +28,6 @@ GOTY_COMPATIBILITY = Path('plugins/BorderlandsGOTY')
 GOTY_COMPAT_DLLS = ('unrealsdk.dll', 'pyunrealsdk.dll')
 GOTY_PREVIOUS_UNREALSDK_SHA256 = 'e14c4f39381bf4b81a225108261a49ce1a0b420e07988ff4bcbdfca8ed1cfdaa'
 SDK_BINARIES = {BL2: ('Win32', 'ddraw'), GOTY: ('Win64', 'dinput8')}
-# Fraction of the remaining slope between the previous ADS ray and the full
-# hip correction, from 960x853 captures. Scope: y605 -> 540 (full: 410).
-# Iron sight: y642 -> 674 (full: about 477). Scale angles, not desktop pixels.
-GOTY_PORTRAIT_ADS_CALIBRATION = {
-    'scope_estimate': (605 - 540) / (605 - 410),
-    'iron_sight': (642 - 674) / (642 - 477),
-}
-
 SOURCE_HOST = 'partydeck_l4d2_host.cfg'
 SOURCE_LOG = 'partydeck_l4d2_console.log'
 
@@ -418,8 +410,7 @@ def prepare_game(directory, prefix, plan):
         write_bytes(path,after)
 
 
-# WSGF Enhanced executable supplied by the player. Keep other builds on the
-# existing measured-viewport path until their window code is verified.
+# Only the verified WSGF build needs this private portrait viewport edit.
 GOTY_WSGF_SHA256 = 'cc52b027ad895286073f1552aae303580fede48e268bd8eb35a81121d33e2598'
 GOTY_PORTRAIT_EXE_SHA256 = '10e841689f1a3a2d44710e34760c1ec40ce83f0b2f5ffd2d2b3657ff3d451118'
 
@@ -514,15 +505,10 @@ def configure_sdk(directory,player,plan,allowed):
     mod=safe_path(child(root,'sdk_mods')/'partydeck_session'/'__init__.py',allowed)
     write_bytes(mod,(Path(plan['base'])/'partydeck_bl2_session.py').read_bytes())
     data=dict(plan)
-    if kind == GOTY and plan.get('portrait_hip_aim'):
+    if kind == GOTY and plan.get('two_player_portrait'):
         exe = safe_path(child(binary, EXECUTABLES[GOTY][0]), allowed)
         if bind_goty_portrait_executable(exe, player):
-            # The old shot, camera and scope offsets were calibrated for the
-            # cropped viewport. Use the native sights with the full tile.
             data['native_portrait'] = True
-            data.pop('portrait_hip_aim', None)
-            data.pop('portrait_ads_calibration', None)
-            data.pop('vertical_scope', None)
             print(tr('Borderlands GOTY Enhanced utilise la résolution verticale native et la visée du jeu.'), flush=True)
     if kind == GOTY and plan['automatic']:
         data['framerate_mode'] = GOTY_FRAMERATE_MODE
@@ -577,13 +563,9 @@ def install_hook(base, rom, player):
             elif 64 <= width < height <= 32768:
                 plan['portrait_resolution'] = [width, height]
                 if session['count'] == 2 and split == 'vertical':
-                    plan['portrait_hip_aim'] = True
-                    plan['portrait_ads_calibration'] = GOTY_PORTRAIT_ADS_CALIBRATION
+                    plan['two_player_portrait'] = True
                 if private_matchmaking and settings['weapon_fov_offset'] > 0:
                     camera['weapon_degrees'] = settings['weapon_fov_offset']
-            if (session['count'] == 2 and split == 'vertical'
-                    and (camera.get('weapon_percent') or camera.get('weapon_degrees'))):
-                plan['vertical_scope'] = True
             if camera:
                 plan['camera'] = camera
                 if 'world' in camera and settings['fov'] == 0:

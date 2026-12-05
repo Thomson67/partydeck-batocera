@@ -6,7 +6,6 @@ os.environ['PARTYDECK_LANGUAGE']='fr'
 import gzip
 import hashlib
 import json
-import math
 from pathlib import Path
 import shlex
 import socket
@@ -442,7 +441,7 @@ with tempfile.TemporaryDirectory() as folder:
         video.tick(pc, lambda _: (774, 688))
     assert [c.args for c in pc.SetWindowMode.call_args_list] == [(0,)]
     assert [c.args for c in pc.ConsoleCommand.call_args_list] == [('SetRes 960x1080@60000/1001', False)]
-    assert '774x688, target 960x1080' in messages[-1]
+    assert video.check_at is None and video.request_at is None
     video.start(menu)
     assert pc.SetWindowMode.call_count == 1 and pref.read_text() == '0'
     deltas[0].OldValue, deltas[0].NewValue = 2, 1
@@ -457,7 +456,7 @@ with tempfile.TemporaryDirectory() as folder:
     reopened.tick(pc, lambda _: (960, 1080))
     clock[0] += 3
     reopened.tick(pc, lambda _: (960, 1080))
-    assert messages[-1] == 'Portrait viewport: 960x1080, target 960x1080.'
+    assert reopened.check_at is None and reopened.mode == 1
     # Guests rebuild their local HUD on network travel, sometimes after possession.
     from types import SimpleNamespace
     updates = []
@@ -523,192 +522,24 @@ with tempfile.TemporaryDirectory() as folder:
     # can only suppress its nested mode reset; a normal menu call passes.
     registered_goty.clear()
     local_sdk = SimpleNamespace(hook=goty_hook, build_mod=Mock(return_value=mod), get_pc=lambda:pc)
-    hip_guest = player.with_name('j2')
-    hip_guest.mkdir(exist_ok=True)
-    hip_config = dict(cfg, kind=GOTY, index=1, player=str(hip_guest), automatic=False,
-                      portrait_resolution=[960, 1080], vertical_scope=True, portrait_hip_aim=True)
-    config_path.write_text(json.dumps(hip_config))
+    portrait_guest = player.with_name('j2')
+    portrait_guest.mkdir(exist_ok=True)
+    display_config = dict(cfg, kind=GOTY, index=1, player=str(portrait_guest), automatic=False,
+                          portrait_resolution=[960, 1080], vertical_scope=True, portrait_hip_aim=True)
+    config_path.write_text(json.dumps(display_config))
     mod.reset_mock()
-    with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
-            'mods_base':local_sdk, 'unrealsdk':SimpleNamespace(logging=Mock(),find_class=Mock(),make_struct=lambda name, **kw:SimpleNamespace(**kw),
-                find_enum=lambda name:SimpleNamespace(PSA_Rectangle=1)),
-            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
-                    POST_UNCONDITIONAL='finally'), Block='blocked', Unset=Ellipsis, prevent_hooking_direct_calls=nullcontext)}):
+    with patch.object(bl2_session, '__file__', str(module_path)), patch.dict(sys.modules, {
+            'mods_base': local_sdk,
+            'unrealsdk': SimpleNamespace(logging=Mock(), make_struct=Mock()),
+            'unrealsdk.hooks': SimpleNamespace(Type=SimpleNamespace(POST='post', PRE='pre',
+                                               POST_UNCONDITIONAL='finally'), Block='blocked')}):
         bl2_session.load()
         mod.enable.assert_called_once()
-        spawn = registered_goty['WillowGame.WillowPlayerController:ShowScreenParticle', 'pre']
-        tables = [[0, x, x, x, 0, x, x, 0] for x in (18, 47, 18, 29)]
-        modules = [SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleSize'),
-                                   StartSize=SimpleNamespace(LookupTable=t)) for t in tables]
-        fx = SimpleNamespace(Name='fx_part_All_Round_GunScopes')
-        # The cooked scope has four local-space emitters. Both LODs share
-        # their start distributions, and only the glass lacks a spawn location.
-        def location_module():
-            return SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleLocation'),
-                                   StartLocation=SimpleNamespace(LookupTable=[0, .1, .1, 0, 0, .1, 0, 0]))
-        def emitter(mods):
-            emitter = SimpleNamespace()
-            emitter.LODLevels = [SimpleNamespace(Modules=list(mods), Outer=emitter,
-                SpawnModules=list(mods), RequiredModule=SimpleNamespace(ScreenAlignment=0)) for _ in range(2)]
-            return emitter
-        mask_locations = [location_module() for _ in range(3)]
-        glass_material = SimpleNamespace(Class=SimpleNamespace(Name='ParticleModuleMaterialByParameter'))
-        fx.Emitters = [emitter([modules[0], glass_material])] + [
-            emitter([m, location]) for m, location in zip(modules[1:], mask_locations)]
-        construct = Mock(side_effect=lambda *a, **kw: location_module())
-        sys.modules['unrealsdk'].construct_object = construct
-        pixels = SimpleNamespace(X=960, Y=853)
-        pc.Player.ViewportClient.GetViewportSize.return_value = (None, pixels)
-        for _ in range(2):
-            spawn(pc, SimpleNamespace(Template=fx), None, None)
-        assert [t[1] for t in tables] == [x * .65 for x in (18, 47, 18, 29)]
-        for t in tables:
-            assert abs(t[3] / t[2] - 853 / 1080) < .0001 and t[3] == t[6]
-        assert all(lod.RequiredModule.ScreenAlignment == 1 for e in fx.Emitters for lod in e.LODLevels)
-        construct.assert_called_once()
-        glass = fx.Emitters[0].LODLevels[0].Modules[-1]
-        assert all(lod.Modules[-1] is glass and lod.SpawnModules[-1] is glass
-                   and len(lod.Modules) == 3 for lod in fx.Emitters[0].LODLevels)
-        tables_loc = [m.StartLocation.LookupTable for m in [glass, *mask_locations]]
-        assert [t[2] for t in tables_loc] == [0, .1, .1, .1]
-        assert all(t[4] == t[7] == tables_loc[0][4] for t in tables_loc)
-        # Observed in-game with the previous lift, independently of sprite size.
-        pixels_per_unit = (652.5 - 453) / 1.65955
-        assert abs(652.5 - tables_loc[0][4] * pixels_per_unit - 539.5) < 1
-        pixels.Y = 1080
-        spawn(pc, SimpleNamespace(Template=fx), None, None)
-        assert all(t[3] == t[2] for t in tables)
-        assert all(t[4] == t[7] == 0 for t in tables_loc)
-        scope_hook = registered_goty['WillowGame.WillowWeapon:AdjustFOVAngle', 'pre']
-        weapon = pc.Pawn.Weapon
-        pc.bBehindView = pc.bCinematicMode = pc.bUIPlaneFOV = False
-        pc.ViewTarget = pc.Pawn
-        angle = SimpleNamespace(FOVAngle=90)
-        # The round sight was identified on equip. ZoomState starts the lens
-        # even if neither of the boolean flags has caught up with it yet.
-        weapon.ZoomState = 1
-        pc.IsZoomed.return_value = weapon.IsScoped.return_value = False
-        for native, expected in ((89., 90.), (78., 90.), (65., 85.), (45., 65.)):
-            assert scope_hook(weapon, angle, Ellipsis, lambda base: native) == ('blocked', expected)
-        weapon.ZoomState = 2
-        pc.IsZoomed.return_value = weapon.IsScoped.return_value = True
-        assert scope_hook(weapon, angle, Ellipsis, lambda base: 30.) == ('blocked', 50.)
-        # On release the flags can clear before the engine has opened the lens.
-        # A dropped +20 here would briefly zoom the scene back in.
-        pc.IsZoomed.return_value = weapon.IsScoped.return_value = False
-        weapon.ZoomState = 3
-        for native, expected in ((31., 51.), (48., 68.), (70., 90.), (88., 90.), (90., 90.)):
-            assert scope_hook(weapon, angle, Ellipsis, lambda base: native) == ('blocked', expected)
-        assert scope_hook(weapon, angle, Ellipsis, None) is None
-        # A shot from the guest on a 960x853 view lands 113.5 px low. Its host
-        # must use that guest's correction, even when its own view has full height.
-        pc.GetFOVAngle.return_value = 90
-        pc.Pawn.IsFirstPerson.return_value = True
-        pc.WorldInfo.NetMode = bl2_session.NET_CLIENT
-        pc.PlayerReplicationInfo.PlayerID = 258
-        weapon.ZoomState = 0
-        weapon.DefinitionData.SightPartDefinition = None
-        pixels.Y = 853
-        tick_hip = registered_goty['Engine.PlayerController:PlayerTick']
-        fire = registered_goty['WillowGame.WillowPlayerController:GetAdjustedAimFor', 'pre']
-        args = SimpleNamespace(W=weapon, StartFireLoc=object())
-        native = SimpleNamespace(Pitch=65500, Yaw=512, Roll=7)
-        original = Mock(return_value=native)
-        with patch.object(bl2_session.time, 'monotonic', return_value=15):
-            tick_hip(pc, None, None, None)
-            block, shot = fire(pc, args, Ellipsis, original)
-        assert block == 'blocked' and (shot.Yaw, shot.Roll) == (512, 7)
-        pitch100 = bl2_session.portrait_hip_pitch((960, 1080), (960, 853), 100)
-        # Replay the measured normal-fire impacts before and after the original
-        # correction. Interpolate on the projected plane, where pixels are linear.
-        original_y, overshoot_y, reticle_y = 654, 484, 540
-        for fov, pitch in ((90, shot.Pitch + 36), (100, pitch100)):
-            previous_slope = 227 / 960 * math.tan(math.radians(fov / 2))
-            fraction = math.tan(pitch * math.tau / 65536) / previous_slope
-            predicted_y = original_y + fraction * (overshoot_y - original_y)
-            assert abs(predicted_y - reticle_y) < 2
-        assert bl2_session.portrait_hip_pitch((960, 1080), (0, 0), 100) == 0
-        original.assert_called_once_with(weapon, args.StartFireLoc)
-        assert native.Pitch == 65500
-        base_aim = registered_goty['Engine.Pawn:GetBaseAimRotation', 'pre']
-        assert base_aim(pc.Pawn, None, Ellipsis, None) is None
-        def first_person_aim(w, start):
-            _, base = base_aim(pc.Pawn, None, Ellipsis, lambda:native)
-            return SimpleNamespace(Pitch=base.Pitch + 3, Yaw=300, Roll=base.Roll)
-        _, spread_shot = fire(pc, args, Ellipsis, first_person_aim)
-        assert spread_shot.Pitch == shot.Pitch + 3 and spread_shot.Yaw == 300
-        assert base_aim(pc.Pawn, None, Ellipsis, None) is None
-        remote = Mock(PlayerReplicationInfo=pc.PlayerReplicationInfo, WorldInfo=SimpleNamespace(NetMode=2))
-        remote.IsLocalPlayerController.return_value = False
-        host_aim = bl2_session.PortraitHipAim(hip_guest.with_name('j1'), dict(hip_config, index=0))
-        assert host_aim.pitch_for(remote) == shot.Pitch + 36
-        stale = bl2_session.PortraitHipAim(hip_guest.with_name('j1'), dict(hip_config, index=0, token='other'))
-        assert stale.pitch_for(remote) == 0
-        remote.PlayerReplicationInfo = SimpleNamespace(PlayerID=259)
-        assert host_aim.pitch_for(remote) == 0
-        weapon.ZoomState = 1
-        # The input changed, but the camera is still in its hip-fire pose.
-        assert fire(pc, args, Ellipsis, original)[1].Pitch == shot.Pitch
-        weapon.ZoomState = 0
-        # Without moving the controls, the camera plus the ballistic residual
-        # must give the same total world angle as hip-fire, at every zoom step.
-        pc.Rotation = SimpleNamespace(Pitch=1300, Yaw=512, Roll=7)
-        pc.SetRotation.side_effect = lambda r: setattr(pc, 'Rotation', r)
-        weapon.DefinitionData.SightPartDefinition = SimpleNamespace(WeaponBehaviors=SimpleNamespace(
-            OnZoomIn=[SimpleNamespace(ParticleSystem=fx)]))
-        pc.GetFOVAngle.return_value = 100
-        remote.PlayerReplicationInfo = pc.PlayerReplicationInfo
-        with patch.object(bl2_session.time, 'monotonic', return_value=15.5):
-            tick_hip(pc, None, None, None)
-            assert pc.Rotation.Pitch == 1300
-            pc.IsZoomed.return_value = True
-            for state, fov in ((1, 82), (2, 55), (2, 55), (3, 82)):
-                weapon.ZoomState = state
-                pc.GetFOVAngle.return_value = fov
-                tick_hip(pc, None, None, None)
-                _, scoped = fire(pc, args, Ellipsis, lambda w, start: pc.Rotation)
-                residual = host_aim.pitch_for(remote, scoped=True)
-                assert scoped.Pitch == 1300 + pitch100 == pc.Rotation.Pitch + residual
-                old_residual = bl2_session.portrait_hip_pitch((960, 1080), (960, 853), fov)
-                slope_ratio = math.tan(residual * math.tau / 65536) / math.tan(old_residual * math.tau / 65536)
-                for impact_y in (400, 416):
-                    assert abs(652.5 - (652.5 - impact_y) * slope_ratio - 539.5) < 5
-                assert (scoped.Yaw, scoped.Roll) == (512, 7)
-            # Player input during ADS survives releasing the sight.
-            pc.Rotation.Pitch += 51
-            pc.IsZoomed.return_value = False
-            weapon.ZoomState = 0
-            pc.GetFOVAngle.return_value = 100
-            tick_hip(pc, None, None, None)
-            assert pc.Rotation.Pitch == 1351 and host_aim.pitch_for(remote) == pitch100
-            assert host_aim.pitch_for(remote, scoped=True) == pitch100
-            # Equip the iron sights from the other capture. The model's native
-            # ray must land on the hip target, without a second offset at fire.
-            # A spawned round overlay can belong to a weapon even when both
-            # weapons report the same sight definition.
-            shared_sight = SimpleNamespace(WeaponBehaviors=SimpleNamespace(OnZoomIn=[]))
-            weapon.DefinitionData.SightPartDefinition = shared_sight
-            spawn(pc, SimpleNamespace(Template=fx), None, None)
-            iron = Mock()
-            iron.DefinitionData.SightPartDefinition = shared_sight
-            pc.Pawn.Weapon = args.W = iron
-            pc.IsZoomed.return_value = True
-            for state in (1, 2, 2, 3):
-                iron.ZoomState = state
-                pc.GetFOVAngle.return_value = 72
-                tick_hip(pc, None, None, None)
-                assert pc.Rotation.Pitch == 1351 + pitch100
-                assert fire(pc, args, Ellipsis, None) is None
-                assert host_aim.pitch_for(remote, scoped=True) == 0
-            pc.IsZoomed.return_value = False
-            iron.ZoomState = 0
-            pc.GetFOVAngle.return_value = 100
-            tick_hip(pc, None, None, None)
-            assert pc.Rotation.Pitch == 1351 and host_aim.pitch_for(remote) == pitch100
-        pixels.Y = 1080
-        with patch.object(bl2_session.time, 'monotonic', return_value=16):
-            tick_hip(pc, None, None, None)
-            assert fire(pc, args, Ellipsis, None) is None
+        # Even a plan left by an older installation must use the game's own sights.
+        for native_hook in ('Engine.Pawn:GetBaseAimRotation', 'WillowGame.WillowPlayerController:GetAdjustedAimFor',
+                            'WillowGame.WillowWeapon:AdjustFOVAngle', 'WillowGame.WillowPlayerController:ShowScreenParticle',
+                            'WillowGame.WillowHUD:PostRender'):
+            assert native_hook not in registered_goty
         start_video = registered_goty['WillowGame.WillowGFxMenuFrontend:OnScreenActivated', 'post']
         start_video(menu, SimpleNamespace(Screen=SimpleNamespace(MenuTag='Main')), None, None)
         restoring = 'WillowGame.WillowPlayerController:SetSettingsFromProfile'
@@ -907,7 +738,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert (binary/'dinput8.dll').read_bytes()==b'LOADER'
         quick_match = json.loads((player/'autoconnect-launch.json').read_text())
         assert quick_match['portrait_resolution'] == [960, 1080]
-        assert 'portrait_hip_aim' not in quick_match
+        assert 'two_player_portrait' not in quick_match
         assert quick_match['camera'] == {'weapon_degrees':10}
         assert quick_match['private_matchmaking'] and quick_match['automatic']
         assert quick_match['host_address'] == '192.168.247.12' and quick_match['host_player'] == 2
@@ -954,7 +785,6 @@ with tempfile.TemporaryDirectory() as folder:
                 auto.install_hook(Path(auto.__file__).parent, rom, player)
                 vertical = json.loads((player/'autoconnect-launch.json').read_text())
                 assert vertical['auto_world_fov'] is True
-                assert vertical['vertical_scope'] is True
                 assert vertical['camera'] == {'world':100, 'weapon_percent':20}
                 assert 'portrait_resolution' not in vertical and vertical['automatic'] == private
                 with patch('partydeck_goty_lobby.prepare_view'):
@@ -963,7 +793,7 @@ with tempfile.TemporaryDirectory() as folder:
             os.environ['PARTYDECK_PLAYER_WIDTH'] = '960'
             auto.install_hook(Path(auto.__file__).parent, rom, player)
             portrait_plan = json.loads((player/'autoconnect-launch.json').read_text())
-            assert portrait_plan['portrait_hip_aim']
+            assert portrait_plan['two_player_portrait']
             with patch('partydeck_goty_lobby.prepare_view'):
                 for matched in (False, True):
                     with patch.object(auto, 'bind_goty_portrait_executable', return_value=matched) as bind:
@@ -973,12 +803,12 @@ with tempfile.TemporaryDirectory() as folder:
                     assert active['portrait_resolution'] == [960, 1080] and active['camera'] == portrait_plan['camera']
                     assert active.get('native_portrait', False) == matched
                     for key in ('portrait_hip_aim', 'portrait_ads_calibration', 'vertical_scope'):
-                        assert (key in active) == (not matched)
+                        assert key not in active and key not in portrait_plan
             os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
             auto.install_hook(Path(auto.__file__).parent, rom, player)
             horizontal_plan = json.loads((player/'autoconnect-launch.json').read_text())
             assert horizontal_plan['auto_world_fov'] is True
-            assert 'portrait_hip_aim' not in horizontal_plan
+            assert 'two_player_portrait' not in horizontal_plan
             assert horizontal_plan['horizontal_resolution'] == [1920, 540] and horizontal_plan['camera'] == {'world':75}
             with patch('partydeck_goty_lobby.prepare_view'), patch.object(auto, 'bind_goty_portrait_executable') as bind:
                 auto.prepare_game(binary, prefix, dict(horizontal_plan, base=str(root)))
@@ -1104,7 +934,7 @@ with tempfile.TemporaryDirectory() as folder:
             lobby.DoStartGame = Mock()
             picker = SimpleNamespace(Class=SimpleNamespace(Name='WillowGFxMenuScreenSelectChar'))
             lobby.ScreenStack = [picker]
-            private_session.guest_menu.selected('NewChar')
+            private_session.guest_menu.selected()
             private_session.guest_menu.tick(local_pc)
             lobby.DoStartGame.assert_not_called()
             lobby.ScreenStack.clear()

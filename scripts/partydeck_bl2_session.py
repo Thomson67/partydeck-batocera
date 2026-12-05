@@ -1,9 +1,7 @@
 """Companion loaded by Willow SDK in the private game overlay, never solo."""
-from collections import deque
 from pathlib import Path
 from ipaddress import IPv4Address
 import json
-import math
 import os
 import re
 import time
@@ -230,11 +228,10 @@ class GotyGuestMenu:
         self.choice_confirmed = False
         self.started = False
 
-    def selected(self, tag):
+    def selected(self):
         if self.started or self.choice_confirmed or not self.done or self.opening_picker:
             return
         self.choice_confirmed = True
-        self.log(f'Character selection confirmed in the guest lobby ({tag}).')
 
     def tick(self, pc):
         if self.started or (self.done and not self.choice_confirmed):
@@ -257,7 +254,6 @@ class GotyGuestMenu:
                       'WillowGFxMenuScreenSelectChar', 'WillowGFxMenuScreenFrameSelectChar',
                       'CharacterSelectionGFxMovie'):
             self.done = True
-            self.log('Character list open; waiting for the guest to choose.')
             return
         if screen in self.requested:
             return
@@ -273,7 +269,6 @@ class GotyGuestMenu:
             if action is None:
                 self.log('Offline lobby ready; choose Select Character with the controller.')
                 return
-            self.log('Requesting Select Character from the offline lobby.')
             self.opening_picker = True
             try:
                 # The lobby UI passes the local player, even for the fourth
@@ -294,7 +289,6 @@ class GotyGuestMenu:
         else:
             return
         self.requested.add(screen)
-        self.log(f'Guest menu: {screen}.')
         try:
             action()
         except TypeError as error:
@@ -364,18 +358,15 @@ class GotyGuestProfile:
                 if slot:
                     expected = (int(slot[1]), character_class)
             if expected is None or expected[1] != character_class:
-                return self.wait(f'Waiting in the local campaign for {pc.SaveGameName} '
-                                 f'({character_class}); loaded profile={self.loaded_key}.')
+                return False
             cached = goty_character_key(self.matching_cache(pc, expected, profile, 'before travel'))
             if cached != expected:
-                return self.wait(f'Waiting in the local campaign for profile {expected}; '
-                                 f'cached={cached}, loaded={self.loaded_key}.')
+                return False
         except Exception as error:
             return self.wait(f'Waiting in the local campaign; profile cache: {error}')
         self.selected = cached
         self.ready_sent = False
         self.cache_status = None
-        self.log(f'Confirmed guest profile {cached} before travel.')
         return True
 
     def can_resume(self, pc):
@@ -400,13 +391,11 @@ class GotyGuestProfile:
             if pc.Pawn.Class._inherits(find_class('WillowPlayerPawn')):
                 return
         if pc.PlayerClass is not None:
-            self.wait(f'The client already has class {pc.PlayerClass.Name}; waiting for possession.')
             return
         profile = self.loaded() if self.loaded is not None else None
         cached = self.matching_cache(pc, self.selected, profile, 'after travel')
         key = goty_character_key(cached)
         if key != self.selected:
-            self.wait(f'Waiting for cached character {self.selected} on the client (found {key}).')
             return
         # The offline lobby's ProfileLoad publishes the PRI. A direct open skips
         # WillowGFxMenuLobby2.PromptReady_Ok, which separately requests the class.
@@ -420,28 +409,19 @@ class GotyGuestProfile:
         self.log(f'Guest ready: requested {key[1]} from the host for save {key[0]}.')
 
 
-def goty_guest_wait_reason(pc, world, client_mode):
-    if getattr(world, 'bIsMenuLevel', False) or getattr(world, 'NextURL', ''):
-        return 'In a menu or changing maps.'
-    pawn = pc.Pawn
-    if pawn is None:
-        return 'No character possessed.'
+def goty_guest_ready(pc, world, client_mode):
+    if getattr(world, 'bIsMenuLevel', False) or getattr(world, 'NextURL', '') or pc.Pawn is None:
+        return False
     from unrealsdk import find_class
-    if not pawn.Class._inherits(find_class('WillowPlayerPawn')):
-        return f'Waiting for a player character (current pawn: {pawn.Class.Name}).'
-    if pc.PlayerReplicationInfo is None:
-        return 'Waiting for player replication.'
-    if getattr(pc.PlayerReplicationInfo, 'bOnlySpectator', False):
-        return 'The game registered this guest as a spectator.'
-    if pc.PlayerClass is None:
-        return 'Waiting for the game to assign the character class.'
+    if not pc.Pawn.Class._inherits(find_class('WillowPlayerPawn')):
+        return False
+    player = pc.PlayerReplicationInfo
+    if player is None or getattr(player, 'bOnlySpectator', False) or pc.PlayerClass is None:
+        return False
     if not client_mode and not pc.SaveGameName:
-        return 'Waiting for the local character save.'
-    if pc.IsPaused() or getattr(pc, 'bStatusMenuOpen', False) or getattr(pc.PlayerReplicationInfo, 'bGFxMenuOpen', False):
-        return 'Waiting for the game menu to close.'
-    if not goty_can_move(pc):
-        return 'Waiting for character movement to be enabled.'
-    return None
+        return False
+    return (not pc.IsPaused() and not getattr(pc, 'bStatusMenuOpen', False)
+            and not getattr(player, 'bGFxMenuOpen', False) and goty_can_move(pc))
 
 
 class Session:
@@ -454,7 +434,6 @@ class Session:
         self.joined=False
         self.client_mode=False
         self.next_character_check=0
-        self.character_status=None
         self.guest_menu = GotyGuestMenu(log) if (config.get('kind') == GOTY and
             config.get('automatic') and config['index']+1 != config['host_player']) else None
         self.guest_profile = GotyGuestProfile(log) if self.guest_menu is not None else None
@@ -475,7 +454,6 @@ class Session:
             self.guest_profile.cache_attempt = None
             self.guest_profile.ready_sent = False
             self.guest_profile.cache_status = None
-            self.character_status = None
             self.resume_from_menu = self.guest_profile.selected is not None
             self.log('New host campaign detected; automatic join rearmed.')
         self.campaign = campaign
@@ -492,7 +470,6 @@ class Session:
             self.log('Entered client mode.' if client_mode else 'Left client mode.')
             self.client_mode=client_mode
             self.next_character_check=0
-            self.character_status=None
             if client_mode and self.guest_profile is not None:
                 self.guest_profile.next_check = self.now() + 8
         if self.joined and not goty:return
@@ -521,14 +498,7 @@ class Session:
                         and not self.guest_menu.requested and not self.guest_menu.done
                         and now >= self.next_tick):
                     resume = self.guest_profile.can_resume(pc)
-            reason = None if resume else goty_guest_wait_reason(pc, world, client_mode)
-            status = reason
-            if not reason and not client_mode and not self.attempts and not resume:
-                status = 'Local character ready; waiting for the host LAN endpoint.'
-            if status != self.character_status:
-                self.character_status = status
-                if status:self.log(status)
-            if reason:
+            if not resume and not goty_guest_ready(pc, world, client_mode):
                 if client_mode and self.attempts:
                     self.guest_profile.waiting_in_client(pc, world, now)
                 elif not client_mode and not self.attempts and (
@@ -567,10 +537,7 @@ class Session:
             slot, character = self.guest_profile.selected
             self.log(f'Automatic join attempt {self.attempts} with Save{slot:04d}.sav '
                      f'({character}): {command}.')
-            result = pc.ConsoleCommand(command, False)
-            self.log('Join command returned; waiting to enter client mode.')
-            if result:
-                self.log(f'Join command response: {str(result).strip()[:250]}')
+            pc.ConsoleCommand(command, False)
             return
         self.log(f'Automatic join attempt {self.attempts}: ClientTravel {address}.')
         # Invoke the local player's network travel directly from the menu.
@@ -677,7 +644,6 @@ class GotyPortraitVideo:
         self.command = None
         self.check_at = None
         self.request_at = None
-        self.tried_alternate = False
 
     def start(self, menu, *, accepted=False):
         pc = menu.wpOwner
@@ -735,7 +701,6 @@ class GotyPortraitVideo:
             except OSError as error:
                 self.log(f'Could not remember the split layout: {error}')
         self.started = True
-        self.tried_alternate = False
         w, h = self.size
         self.command = f'SetRes {w}x{h}'
         if rate is not None:
@@ -751,16 +716,14 @@ class GotyPortraitVideo:
         if self.request_at is not None and now >= self.request_at:
             self.request_at = None
             pc.ConsoleCommand(self.command, False)
-            self.log(f'{self.label}: {self.command}, WindowMode={self.mode}.')
-            self.check_at = now + 2
+            if not self.horizontal and self.mode != self.default_mode:
+                self.check_at = now + 2
         elif self.check_at is not None and now >= self.check_at:
             self.check_at = None
             actual = viewport_size(pc)
-            self.log(f'{self.label} viewport: {actual[0]}x{actual[1]}, target {self.size[0]}x{self.size[1]}.')
-            if actual != self.size and min(actual) > 0 and not self.tried_alternate and not self.horizontal and self.mode != self.default_mode:
+            if actual != self.size and min(actual) > 0:
                 # Give the tile size priority if the selected mode was refused.
                 # Retain the player's preference for the next launch.
-                self.tried_alternate = True
                 self.mode = self.default_mode
                 pc.SetWindowMode(self.mode)
                 self.request_at = now + 0.5
@@ -792,88 +755,6 @@ class GuestHudLayout:
             self.movie = movie
 
 
-def resize_round_scope(template, height_factor=1.0):
-    # Cooked StartSize distributions in the Enhanced round scope. Both LODs
-    # can share a module. Match stock values so re-equipping never compounds.
-    if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
-        return 0
-    count = 0
-    for emitter in template.Emitters:
-        for lod in emitter.LODLevels:
-            for module in lod.Modules:
-                if module is None or str(module.Class.Name) != 'ParticleModuleSize':
-                    continue
-                table = module.StartSize.LookupTable
-                if len(table) != 8:
-                    continue
-                # Cooked range (min/max), then two XYZ samples. Keep X and the
-                # maximum at the validated zoom size. Correct only the sprite Y.
-                size = next((v for v in (18, 29, 47)
-                             if table[1] == v or abs(table[1] - v * .65) < .001), None)
-                if size is None or any(table[i] != 0 for i in (0, 4, 7)):
-                    continue
-                if table[2] != table[1] or table[5] != table[1] or table[3] != table[6]:
-                    continue
-                width = size * .65
-                height = width * height_factor
-                if height_factor < 1:
-                    # PSA_Square uses X for both axes even with distinct samples.
-                    from unrealsdk import find_enum
-                    lod.RequiredModule.ScreenAlignment = find_enum('EParticleScreenAlignment').PSA_Rectangle
-                if abs(table[1] - width) < .001 and abs(table[3] - height) < .001:
-                    continue
-                for index in (1, 2, 5):
-                    table[index] = width
-                for index in (3, 6):
-                    table[index] = height
-                count += 1
-    return count
-
-
-def center_round_scope(template, height_factor):
-    """Raise the reticle and all three mask layers in their camera-local plane."""
-    if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
-        return
-    locations = []
-    missing = []
-    for emitter in template.Emitters:
-        for lod in emitter.LODLevels:
-            location = next((m for m in lod.Modules if m is not None
-                             and str(m.Class.Name) == 'ParticleModuleLocation'), None)
-            if location is not None:
-                if len(location.StartLocation.LookupTable) != 8:
-                    return
-                locations.append(location)
-            elif any(m is not None and str(m.Class.Name) == 'ParticleModuleMaterialByParameter'
-                     for m in lod.Modules):
-                missing.append(lod)
-            else:
-                return
-    if not locations or (missing and height_factor == 1):
-        return
-    if missing:
-        # The glass/reticle has no location module. Give its two LODs the
-        # same zero-depth module before the first particle is spawned.
-        from unrealsdk import construct_object
-        glass = construct_object(locations[0].Class, missing[0].Outer, template_obj=locations[0])
-        table = glass.StartLocation.LookupTable
-        table[2] = table[5] = 0.0
-        for lod in missing:
-            if glass not in lod.Modules:
-                lod.Modules.append(glass)
-            if glass not in lod.SpawnModules:
-                lod.SpawnModules.append(glass)
-        locations.append(glass)
-    # On a 960x853 viewport, a 1.66-unit lift moved the cross from y=653
-    # to 453. Reaching the tile center (540) takes 0.94 units at that crop.
-    lift = (1 - height_factor) * 4.47
-    for module in locations:
-        table = module.StartLocation.LookupTable
-        table[4] = table[7] = lift
-        table[0] = min(table[2:])
-        table[1] = max(table[2:])
-
-
 def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     # The foreground projection also draws the inventory. Keep it native there,
     # and while the weapon aligns its sight with the camera.
@@ -887,256 +768,6 @@ def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     return angle
 
 
-def portrait_hip_pitch(tile, viewport, fov, *, round_scope=False):
-    """Convert the missing half-height to a pitch in Unreal rotator units."""
-    w, h = viewport
-    if min(w, h) <= 0 or not 0 < fov < 180:
-        return 0
-    missing_height = w * tile[1] / tile[0] - h
-    if missing_height < 1:
-        return 0
-    # In the 960x853 view, the full correction moved impacts from y≈654 to
-    # y≈484 past the reticle at y=540. About 2/3 of that screen displacement
-    # is needed. Scale the projected displacement before converting to pitch.
-    corrected_height = missing_height * (2 / 3)
-    if round_scope:
-        # Through the round sight the same projected offset moved the impacts
-        # from the native axis (~653) to 400–416. The center needs 113 of
-        # those ~245 pixels. Calibrate on the projection plane before atan.
-        corrected_height *= 113 / 245
-    angle = math.atan(corrected_height / w * math.tan(math.radians(fov / 2)))
-    return round(angle * 65536 / math.tau)
-
-
-class PortraitHipAim:
-    """Share the guest's own viewport correction with the authoritative host."""
-
-    def __init__(self, directory, config, log=None):
-        self.tile = config['portrait_resolution']
-        self.ads_calibration = config.get('portrait_ads_calibration', {})
-        self.token = config['token']
-        filename = 'borderlands-goty-hip-aim.json'
-        self.local_file = directory / filename
-        self.peer_file = directory.parent / f'j{2 - config["index"]}' / filename
-        self.next_sample = 0
-        self.viewport = (0, 0)
-        self.pitch = self.view_bias = 0
-        self.base_fov = None
-        self.owner = self.round_optic = None
-        self.published = None
-        self.log = log
-        self.reported = set()
-        self.scope_projection = None
-        self.next_projection = 0
-        self.last_hud_frame = -math.inf
-        self.view_transition = None
-
-    def blend_view(self, target, weapon, now, aiming):
-        transition = self.view_transition
-        if transition is None or transition[:2] != (weapon, aiming):
-            if target == self.view_bias:
-                self.view_transition = None
-                return target
-            # Reversing the input starts a new curve at the pose actually shown.
-            definition = getattr(weapon.DefinitionData, 'WeaponTypeDefinition', None)
-            zoom_time = getattr(definition, 'ZoomTime', None)
-            if not isinstance(zoom_time, (int, float)) or not math.isfinite(zoom_time) or zoom_time <= 0:
-                zoom_time = .20
-            duration, previous, changes = max(.16, zoom_time), self.view_bias, deque()
-        else:
-            _, _, duration, previous, changes = transition
-
-        # The target can change during zoom-in as the FOV narrows, then again
-        # when the HUD supplies its first projection. Ease each increment over
-        # the same interval. A late measurement cannot move the camera in one
-        # frame or restart the part of the movement already under way.
-        if target != previous:
-            changes.append((now, target - previous))
-        while changes and now - changes[0][0] >= duration:
-            changes.popleft()
-        if not changes:
-            self.view_transition = None
-            return target
-        self.view_transition = (weapon, aiming, duration, target, changes)
-        remaining = 0.
-        for start, delta in changes:
-            t = max(0., (now - start) / duration)
-            remaining += delta * (1 - t) ** 2 * (1 + 2 * t)
-        return round(target - remaining)
-
-    def measure_scope(self, hud):
-        """Measure the angle from the native sight line to the centered glass."""
-        pc = hud.PlayerOwner
-        if not self.owner or pc != self.owner[0] or not self.round_optic:
-            return
-        pawn = pc.Pawn
-        weapon, sight = self.round_optic
-        if (pawn is None or pawn.Weapon != weapon or weapon.DefinitionData.SightPartDefinition != sight
-                or int(weapon.ZoomState) != 2):
-            return
-        now = time.monotonic()
-        if now < self.next_projection:
-            return
-        self.next_projection = now + .1
-        w, h = self.viewport
-        canvas = hud.Canvas
-        if min(w, h) <= 0 or canvas is None or min(canvas.SizeX, canvas.SizeY) <= 0:
-            return
-        missing = w * self.tile[1] / self.tile[0] - h
-        if not 0 < missing < h:
-            return
-        from unrealsdk import make_struct
-
-        def ray(y):
-            point = make_struct('Vector2D', X=canvas.SizeX * .5, Y=y * canvas.SizeY)
-            _, _, d = canvas.DeProject(point, make_struct('Vector'), make_struct('Vector'))
-            return d.X, d.Y, d.Z
-
-        # Both samples come from this frame's scene projection. Their angular
-        # separation includes the actual magnification even if the controller
-        # reports its unzoomed FOV. A missing Canvas binding uses the fallback.
-        try:
-            center = ray(.5)
-            native = ray(.5 + missing / (2 * h))
-        except (AttributeError, TypeError, ValueError, RuntimeError):
-            return
-        length = math.hypot(*center) * math.hypot(*native)
-        if length > 0:
-            cosine = sum(a * b for a, b in zip(center, native)) / length
-            angle = math.acos(max(-1., min(1., cosine)))
-            if 0 < angle < math.pi / 2:
-                self.scope_projection = (self.round_optic, self.viewport, round(angle * 65536 / math.tau))
-
-    def sample(self, pc, viewport_size):
-        pawn = pc.Pawn
-        if self.owner != (pc, pawn):
-            self.owner = (pc, pawn)
-            self.scope_projection = self.base_fov = self.view_transition = None
-            self.pitch = self.view_bias = self.next_sample = 0
-        weapon = getattr(pawn, 'Weapon', None)
-        first_person = (weapon is not None and not pc.bBehindView and not pc.bCinematicMode
-                        and not pc.bUIPlaneFOV and pc.ViewTarget in (pc, pawn, None)
-                        and pawn.IsFirstPerson())
-        now = time.monotonic()
-        zoom_state = int(weapon.ZoomState) if first_person else 0
-        zooming = first_person and (zoom_state != 0 or pc.IsZoomed())
-        if now >= self.next_sample:
-            self.viewport = viewport_size(pc) if first_person else (0, 0)
-            self.next_sample = now + .2
-        elif first_person and not zooming and not self.view_bias and self.view_transition is None and self.pitch:
-            return
-
-        self.pitch = 0
-        bias = 0
-        framing = 'iron sight'
-        round_sight = first_person and self.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition)
-        calibrated = first_person and bool(self.ads_calibration)
-        releasing = zoom_state in (0, 3)
-        if first_person:
-            fov = pc.GetFOVAngle()
-            if not zooming or (calibrated and round_sight and releasing):
-                self.scope_projection = None
-                # During release the reported FOV can still include the lens.
-                # Keep the hip-fire ray anchored to its unzoomed projection.
-                if calibrated and (zooming or self.view_bias or self.view_transition is not None):
-                    if self.base_fov is None:
-                        self.base_fov = pc.DefaultFOV
-                else:
-                    self.base_fov = fov
-                self.pitch = portrait_hip_pitch(self.tile, self.viewport, self.base_fov)
-            else:
-                base_fov = self.base_fov if self.base_fov is not None else pc.DefaultFOV
-                self.pitch = portrait_hip_pitch(self.tile, self.viewport, base_fov)
-                residual = 0
-                fraction = self.ads_calibration.get('iron_sight', 0)
-                if round_sight:
-                    # The round glass has already been centered within the tile.
-                    projection = self.scope_projection
-                    if projection and projection[:2] == (self.round_optic, self.viewport):
-                        framing = 'scope projection'
-                        residual = projection[2]
-                        fraction = 0
-                    else:
-                        # Keep the existing zoom-transition estimate until
-                        # the HUD provides a measurement at full magnification.
-                        framing = 'scope estimate'
-                        residual = portrait_hip_pitch(self.tile, self.viewport, fov, round_scope=True)
-                        fraction = self.ads_calibration.get('scope_estimate', 0)
-                if self.pitch and fraction:
-                    # Screen displacement is linear in tan(pitch). Interpolate
-                    # the two measured rays on that plane, before sharing the
-                    # correction between the local view and the host shot.
-                    unit = math.tau / 65536
-                    slope = math.tan(residual * unit)
-                    slope += fraction * (math.tan(self.pitch * unit) - slope)
-                    residual = round(math.atan(slope) / unit)
-                bias = self.pitch - residual
-
-        if calibrated:
-            # ZoomingOut and NotZoomed can both precede IsZoomed() clearing.
-            # Unwind from the applied angle, even if the native FOV changes.
-            # Re-aiming mid-return starts from the same interpolated pose.
-            bias = self.blend_view(0 if releasing else bias, weapon, now, aiming=not releasing)
-        else:
-            self.view_transition = None
-
-        if bias != self.view_bias:
-            from unrealsdk import make_struct
-            rot = pc.Rotation
-            before = (rot.Pitch + 32768) % 65536 - 32768
-            target = min(16384, max(-16384, before + bias - self.view_bias))
-            if target != before:
-                requested = make_struct('Rotator', Pitch=target, Yaw=rot.Yaw, Roll=rot.Roll)
-                pc.SetRotation(requested)
-                if (pc.Rotation.Pitch - before) % 65536 == 0:
-                    # Actor.SetRotation can decline the move. Only the local
-                    # controller's view rotator needs updating here.
-                    pc.Rotation = requested
-                after = (pc.Rotation.Pitch + 32768) % 65536 - 32768
-                self.view_bias += after - before
-        # View rotation is also transmitted to the listen server. Apply only
-        # the remaining angle to the shot, including at the pitch limits.
-        self.pitch -= self.view_bias
-        if not zooming and not calibrated:
-            self.pitch = max(0, self.pitch)
-        if self.log and zoom_state == 2 and self.view_transition is None:
-            key = framing, self.viewport
-            if key not in self.reported:
-                self.reported.add(key)
-                self.log(f'Portrait ADS: {framing}, view {self.view_bias * 360 / 65536:.2f}°, '
-                         f'shot {self.pitch * 360 / 65536:.2f}°.')
-        # A shot can arrive between the zoom input and the next camera tick.
-        # Its correction follows the rotation already applied, in either mode.
-        pri = pc.PlayerReplicationInfo
-        if int(pc.WorldInfo.NetMode) == NET_CLIENT and pri is not None:
-            state = [self.token, int(pri.PlayerID), self.pitch]
-            if state != self.published:
-                pending = self.local_file.with_suffix('.tmp')
-                pending.write_text(json.dumps(state), encoding='ascii')
-                pending.replace(self.local_file)
-                self.published = state
-
-    def pitch_for(self, pc, scoped=False):
-        if pc.IsLocalPlayerController():
-            return self.pitch
-        if int(pc.WorldInfo.NetMode) != NET_LISTEN_SERVER or pc.PlayerReplicationInfo is None:
-            return 0
-        # Zoom transitions can change the residual on consecutive shots. The
-        # guest replaces the file atomically and the host reads it at fire time.
-        try:
-            peer = json.loads(self.peer_file.read_text(encoding='ascii'))
-        except (OSError, ValueError):
-            return 0
-        if isinstance(peer, list) and len(peer) in (3, 4):
-            token, player_id, pitch = peer[:3]
-            if scoped and len(peer) == 4:  # Previous guests published one pitch per mode.
-                pitch = peer[3]
-            if (token == self.token and player_id == int(pc.PlayerReplicationInfo.PlayerID)
-                    and type(pitch) is int and -16384 < pitch < 16384):
-                return pitch
-        return 0
-
-
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -1147,11 +778,14 @@ def load():
     goty=config.get('kind') == GOTY
     horizontal = config.get('horizontal_resolution') if goty else None
     display_size = horizontal or (config.get('portrait_resolution') if goty else None)
-    if os.name=='nt' and (config.get('automatic') or display_size):
+    if os.name=='nt' and config.get('automatic'):
         trace=Path('Z:'+config['player'].replace('/','\\'))/('borderlands-goty-lan.log' if goty else 'bl2-lan.log')
 
     def log(message, *, reset=False):
-        if trace is None:return
+        if trace is None:
+            if goty:
+                logging.error(message)
+            return
         try:
             with trace.open('w' if reset else 'a',encoding='utf-8') as stream:
                 stream.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {message}\n')
@@ -1163,12 +797,11 @@ def load():
     native_join=None
     argument_hooks=[]
     video = None
-    hip_aim = None
     if display_size:
         from unrealsdk import make_struct
         from unrealsdk.hooks import Block, Type
 
-        state_path = trace.parent if trace is not None else Path(config['player'])
+        state_path = Path('Z:' + config['player'].replace('/', '\\') if os.name == 'nt' else config['player'])
         preference = 'borderlands-goty-horizontal-window-mode' if horizontal else 'borderlands-goty-window-mode'
         video = GotyPortraitVideo(display_size, state_path/preference, log, horizontal=bool(horizontal),
                                   native_portrait=config.get('native_portrait', False))
@@ -1214,74 +847,6 @@ def load():
 
         argument_hooks.extend((start_video, video_menu_ready, accept_video, begin_profile_restore,
                                end_profile_restore, skip_profile_resize))
-
-        if config.get('portrait_hip_aim') and not horizontal:
-            from unrealsdk import find_class
-            from unrealsdk.hooks import Unset, prevent_hooking_direct_calls
-
-            hip_aim = PortraitHipAim(state_path, config, log=log)
-            reported_players = set()
-            firing_pawn = None
-            pending_pitch = 0
-
-            def raised_rotation(native, pitch):
-                signed_pitch = (native.Pitch + 32768) % 65536 - 32768
-                return make_struct('Rotator', Pitch=min(16384, max(-16384, signed_pitch + pitch)),
-                                   Yaw=native.Yaw, Roll=native.Roll)
-
-            @hook('Engine.Pawn:GetBaseAimRotation', Type.PRE)
-            def align_base_aim(pawn, args, ret, func):
-                nonlocal pending_pitch
-                if not pending_pitch or pawn != firing_pawn:
-                    return
-                with prevent_hooking_direct_calls():
-                    native = func() if ret is Unset else ret
-                angle = raised_rotation(native, pending_pitch)
-                pending_pitch = 0
-                return Block, angle
-
-            @hook('WillowGame.WillowPlayerController:GetAdjustedAimFor', Type.PRE)
-            def align_portrait_shot(pc, args, ret, func):
-                nonlocal firing_pawn, pending_pitch
-                pawn = pc.Pawn
-                if (pawn is None or args.W is None
-                        or pawn.Weapon != args.W
-                        or pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV
-                        or not pawn.Class._inherits(find_class('WillowPlayerPawn'))):
-                    return
-                scoped = int(args.W.ZoomState) != 0
-                pitch = hip_aim.pitch_for(pc, scoped)
-                if not pitch:
-                    return
-                # Correct the first-person ray before the native accuracy roll and target trace.
-                # A server-side path may supply its own rotation without calling the pawn.
-                previous = firing_pawn, pending_pitch
-                firing_pawn, pending_pitch = pawn, pitch
-                try:
-                    with prevent_hooking_direct_calls():
-                        native = func(args.W, args.StartFireLoc) if ret is Unset else ret
-                    aimed = raised_rotation(native, pending_pitch) if pending_pitch else native
-                finally:
-                    firing_pawn, pending_pitch = previous
-                pri = pc.PlayerReplicationInfo
-                player_id = int(pri.PlayerID) if pri is not None else None
-                if (player_id, scoped) not in reported_players:
-                    mode = 'scope' if scoped else 'hip-fire'
-                    log(f'Portrait {mode}: player {player_id}, shot correction {pitch * 360 / 65536:+.2f} degrees.')
-                    reported_players.add((player_id, scoped))
-                return Block, aimed
-
-            @hook('WillowGame.WillowHUD:PostRender', Type.PRE)
-            def frame_sights(hud, args, ret, func):
-                pc = hud.PlayerOwner
-                if pc is not None and pc.WorldInfo is not None and pc.IsLocalPlayerController():
-                    # The HUD runs after native player input and has the projection
-                    # for this frame. Fall back to the controller tick without a HUD.
-                    hip_aim.measure_scope(hud)
-                    hip_aim.sample(pc, viewport_size)
-                    hip_aim.last_hud_frame = time.monotonic()
-
-            argument_hooks.extend((align_base_aim, align_portrait_shot, frame_sights))
 
     camera = config.get('camera', {}) if goty else {}
     world_fov = camera.get('world')
@@ -1336,100 +901,6 @@ def load():
 
             argument_hooks.append(frame_weapon)
 
-    prepare_sight = None
-    if goty and (config.get('vertical_scope') or hip_aim is not None):
-        from unrealsdk.hooks import Block, Type, Unset, prevent_hooking_direct_calls
-
-        reported_zoom = False
-        active_zoom = None
-
-        previous_sight = None
-        next_sight_check = 0
-
-        def prepare_template(template, pc):
-            if template is None or str(template.Name) != 'fx_part_All_Round_GunScopes':
-                return
-            weapon = getattr(pc.Pawn, 'Weapon', None)
-            if hip_aim is not None and weapon is not None:
-                # The actual spawn also covers sights which trigger the
-                # particle indirectly, and equipping while already zoomed.
-                hip_aim.round_optic = (weapon, weapon.DefinitionData.SightPartDefinition)
-            height_factor = 1.0
-            if config.get('portrait_resolution'):
-                w, h = viewport_size(pc)
-                if w > 0 and h > 0:
-                    tile_w, tile_h = display_size
-                    height_factor = min(1.0, h * tile_w / (w * tile_h))
-            count = resize_round_scope(template, height_factor) if config.get('vertical_scope') else 0
-            if count:
-                log(f'Portrait scope: resized {count} round sight distributions; height/width={height_factor:.3f}.')
-            if hip_aim is not None:
-                center_round_scope(template, height_factor)
-
-        def prepare_sight(pc):
-            nonlocal previous_sight, next_sight_check
-            now = time.monotonic()
-            if now < next_sight_check:
-                return
-            next_sight_check = now + 0.25
-            weapon = getattr(pc.Pawn, 'Weapon', None)
-            sight = weapon.DefinitionData.SightPartDefinition if weapon else None
-            equipped = (weapon, sight)
-            if equipped != previous_sight:
-                if sight is not None:
-                    for behavior in sight.WeaponBehaviors.OnZoomIn:
-                        prepare_template(getattr(behavior, 'ParticleSystem', None), pc)
-                previous_sight = equipped
-
-        @hook('WillowGame.WillowPlayerController:ShowScreenParticle', Type.PRE)
-        def size_scope(obj, args, ret, func):
-            if obj.IsLocalPlayerController():
-                prepare_template(args.Template, obj)
-
-        @hook('WillowGame.WillowWeapon:AdjustFOVAngle', Type.PRE)
-        def scope_zoom(weapon, args, ret, func):
-            nonlocal reported_zoom, active_zoom
-            pc = get_pc()
-            if pc is None or pc.Pawn is None:
-                active_zoom = None
-                return
-            equipped = (pc, pc.Pawn.Weapon)
-            if active_zoom != equipped:
-                active_zoom = None
-            if equipped[1] != weapon:
-                return
-            if pc.bBehindView or pc.bCinematicMode or pc.bUIPlaneFOV or pc.ViewTarget not in (None, pc, pc.Pawn):
-                active_zoom = None
-                return
-            if active_zoom is None:
-                # The weapon can start narrowing its lens before the controller
-                # reports IsZoomed. Apply the same FOV curve from its first frame.
-                opening = int(weapon.ZoomState) in (1, 2)
-                if not opening and not pc.IsZoomed():
-                    return
-                known_round = (hip_aim is not None
-                               and hip_aim.round_optic == (weapon, weapon.DefinitionData.SightPartDefinition))
-                if not weapon.IsScoped() and not (opening and known_round):
-                    return
-            base = args.FOVAngle
-            with prevent_hooking_direct_calls():
-                aimed = func(base) if ret is Unset else ret
-            if isinstance(aimed, (float, int)) and 0 < aimed < base < 180:
-                adjusted = min(base, aimed + 20)
-                # IsZoomed can clear before the native lens reaches base FOV.
-                # Follow this lens through release to avoid a second zoom-in.
-                active_zoom = equipped
-                if not reported_zoom and base - aimed >= 5:
-                    log(f'Portrait scope: weapon FOV {aimed:.1f} -> {adjusted:.1f} (unzoomed {base:.1f}).')
-                    reported_zoom = True
-                return Block, adjusted
-            active_zoom = None
-            return Block, aimed
-
-        argument_hooks.append(size_scope)
-        if config.get('vertical_scope'):
-            argument_hooks.append(scope_zoom)
-
     if goty and config.get('automatic'):
         from unrealsdk.hooks import Type
 
@@ -1464,11 +935,11 @@ def load():
                 tag = str(getattr(args, 'MenuTag', ''))
                 if tag.casefold() in ('newchar', 'newcharacter', 'newberserker', 'newhunter',
                                       'newsiren', 'newsoldier'):
-                    session.guest_menu.selected(tag)
+                    session.guest_menu.selected()
 
             @hook('WillowGame.WillowGFxMenuLobby2:extCharacterSelected', Type.POST)
             def character_selected(obj, args, ret, func):
-                session.guest_menu.selected('extCharacterSelected')
+                session.guest_menu.selected()
 
             argument_hooks.extend((choose_lobby_entry, character_selected))
     auto_lan=config.get('automatic') and config.get('auto_lan')
@@ -1565,10 +1036,6 @@ def load():
                     session.tick(pc,pc.WorldInfo)
                 if guest_hud is not None:
                     guest_hud.tick(pc)
-                if prepare_sight is not None:
-                    prepare_sight(pc)
-                if hip_aim is not None and time.monotonic() - hip_aim.last_hud_frame > .25:
-                    hip_aim.sample(pc, viewport_size)
         except IndexError:
             # The SDK's player list can still be empty on the first frames.
             pass
@@ -1594,8 +1061,6 @@ def load():
                 log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
     elif display_size or camera:
-        if video:
-            log(f'{video.label} display enabled.', reset=True)
         mod.enable()
     return mod
 

@@ -103,17 +103,31 @@ with tempfile.TemporaryDirectory() as folder:
             logs.mkdir(parents=True)
             for name in ('borderlands-goty-exceptions.log', 'borderlands-goty-standard-exceptions.log'):
                 retired.append(logs/name)
-            kept.extend((logs/'other.log', logs.parent/'borderlands-goty-lan.log'))
-    kept.append(test.parent/'saves'/'Save0001.sav')
+            retired.extend((logs.parent/'borderlands-goty-hip-aim.json', logs.parent/'borderlands-goty-hip-aim.tmp'))
+            kept.extend((logs/'other.log', logs.parent/'borderlands-goty-lan.log',
+                         logs.parent/'borderlands-goty-native-portrait-window-mode'))
+    retired.insert(0, base/'runtime'/'fedcba0987654321'/'j1'/'borderlands-goty-hip-aim.json')
+    kept.extend((base/'runtime'/'custom'/'j1'/'borderlands-goty-hip-aim.json',
+                 test.parent/'saves'/'Save0001.sav'))
     for path in retired + kept:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'keep or retire')
+    old_log = normal/'j2'/'borderlands-goty-lan.log'
+    kept.remove(old_log)
+    old_log.write_text('2026-12-05 00:04:04 Portrait hip-fire: player 257, raised shot by 10.64 degrees.\n')
+    repair = base/'reparer-borderlands-partydeck.py'
+    repair.write_bytes((Path(__file__).resolve().parents[1]/'scripts'/repair.name).read_bytes())
+    hardlinked = retired.pop(-4)
+    os.link(hardlinked, root/'shared')
     linked, opened, mounted = retired[-3:]
     linked.unlink()
     linked.symlink_to(kept[-1])
     with opened.open('rb'), patch.object(storage, 'mounted_paths', return_value={mounted}):
-        for _ in range(2):
-            retire_goty_traces(base)
+        retire_goty_traces(base)
+        assert not repair.exists() and not old_log.exists()
+        repair.write_text('custom repair')
+        retire_goty_traces(base)
+    assert repair.read_text() == 'custom repair' and hardlinked.exists()
     assert all(not path.exists() for path in retired[:-3])
     assert linked.is_symlink() and all(path.read_bytes() == b'keep or retire' for path in kept + [opened,mounted])
 
