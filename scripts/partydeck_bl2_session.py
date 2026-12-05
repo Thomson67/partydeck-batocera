@@ -1001,12 +1001,33 @@ def load():
     if goty and config.get('automatic') and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
     guest_hud = GuestHudLayout() if horizontal else None
+    bl2_size = config.get('portrait_resolution') if config.get('kind') == 'borderlands2' else None
+    display_world = None
+    display_at = 0
+    verify_display = False
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error, initial_world_fov
+        nonlocal next_error, initial_world_fov, display_world, display_at, verify_display
         try:
+            if bl2_size and obj == get_pc() and obj.WorldInfo is not None:
+                now = time.monotonic()
+                if obj.WorldInfo != display_world:
+                    display_world = obj.WorldInfo
+                    display_at = now + 2
+                    verify_display = False
+                if display_at and now >= display_at:
+                    display_at = 0
+                    if verify_display:
+                        from unrealsdk import make_struct
+                        _, size = obj.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+                        logging.info(f'PartyDeck BL2: viewport {int(size.X)}x{int(size.Y)}')
+                    else:
+                        width, height = bl2_size
+                        obj.ConsoleCommand(f'SetRes {width}x{height}z', False)
+                        verify_display = True
+                        display_at = now + 2
             if auto_lan:
                 pc=get_pc()
                 if pc is not None and pc==obj:
@@ -1060,7 +1081,7 @@ def load():
             if native_join is not None:
                 log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
-    elif display_size or camera:
+    elif display_size or camera or bl2_size:
         mod.enable()
     return mod
 

@@ -1498,7 +1498,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 l4d2_launch=choose_l4d2_session(profile[kind],len(players))
                 if l4d2_launch is None:
                     return 0
-        prepare_sdk(base,profile)
+        if kind == BL2 and len(players) == 2 and split == 'vertical' and any(w < h for _, _, w, h in boxes):
+            prepare_sdk(base, profile, display_only=True)
+        else:
+            prepare_sdk(base,profile)
     print(tr('Écran demandé : {p0} · zone active : {p1}',p0=desktop['output'],p1=monitor),flush=True)
     print(f"Joueurs : {len(players)} | demande : {count} | entrées : {input_mode} | "
           f"partage : {split}", flush=True)

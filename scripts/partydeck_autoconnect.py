@@ -57,10 +57,10 @@ def sdk_source(base, kind):
     return root/'willow2-sdk-v3.8.zip', SDK_SHA256, SDK_URL
 
 
-def prepare_sdk(base, profile):
+def prepare_sdk(base, profile, *, display_only=False):
     """Download a pinned, checksum-verified SDK once, outside the Wine sandbox."""
     kind = (profile or {}).get('adapter')
-    if kind not in SDK_BINARIES or not options(profile[kind], kind)['automatic']:
+    if kind not in SDK_BINARIES or not (display_only or options(profile[kind], kind)['automatic']):
         return
     import tempfile
     import urllib.request
@@ -546,6 +546,12 @@ def install_hook(base, rom, player):
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
+    if (kind == BL2 and session['count'] == 2 and profile.get('adapter') == BL2
+            and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'):
+        width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
+        height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
+        if 64 <= width < height <= 32768:
+            plan['portrait_resolution'] = [width, height]
     if kind == BL2 and bl2_locale != 'keep':
         plan['bl2_locale'] = bl2_locale
     if kind in SDK_BINARIES and rom.suffix.lower() == '.pc':
