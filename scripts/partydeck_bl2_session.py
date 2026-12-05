@@ -768,6 +768,70 @@ def weapon_view_offset(pc, offset, original_angle, *, percent=0):
     return angle
 
 
+def sync_bl2_resolution_list(settings, target, viewport, make_struct):
+    """Keep the native mode records and their spinner labels at the same indices."""
+    modes = settings.SupportedResolutions
+    if not len(settings.SystemOptions):
+        return
+    option = settings.SystemOptions[0]
+    if str(option.Name).casefold() != 'resolution' or len(option.ValueStrings) != len(modes):
+        return
+    width, height = target
+    index = next((i for i, mode in enumerate(modes)
+                  if (mode.Width, mode.Height) == (width, height)), None)
+    if index is None:
+        index = len(modes)
+        mode = make_struct('WillowGame.WillowSystemSettings:Resolution', Width=width, Height=height)
+        modes.append(mode)
+        try:
+            option.ValueStrings.append(f'{width}x{height}')
+        except Exception:
+            modes.pop()
+            raise
+    option.ValueCount = len(modes)
+    if viewport == (width, height) and settings.QueuedResolution < 0:
+        option.CurrValue = index
+
+
+class Bl2PortraitUI:
+    def __init__(self, size, show_all):
+        self.width, self.height = size
+        self.show_all = show_all
+        self.scales = {}
+
+    def fit(self, movie):
+        if movie is None or not movie.bMovieIsOpen:
+            return
+        definition = getattr(movie, 'MyDefinition', None)
+        if definition is None:
+            return
+        path = definition._path_name()
+        package = path.partition('.')[0].casefold()
+        if not (package.startswith('ui_lobby_') or package in {
+                'ui_hud', 'ui_hudscaleguide', 'ui_statusmenu', 'ui_options',
+                'ui_serverbrowser', 'ui_frontend_titlemenusclik', 'ui_characterselectredux'}):
+            return
+        if getattr(movie, 'My3DDefinition', None) is None or movie.bFullscreenMovie:
+            definition.ScaleMode = self.show_all
+            movie.SetViewScaleMode(self.show_all)
+            return
+        # The HUD and ECHO inventory are projected panels. Fit the movie's
+        # authored width into this player's viewport and keep its proportions.
+        stage = movie.GetMovieDimensions()
+        if stage.X <= 0 or stage.Y <= 0:
+            return
+        factor = min(1.0, self.width * stage.Y / (self.height * stage.X))
+        current = definition.View3DScale
+        original, last = self.scales.get(path, (current, current))
+        if current != last:
+            original = current
+        scale = original * factor
+        if abs(current - scale) > 0.00001:
+            definition.View3DScale = scale
+            movie.Set3DMatrices()
+        self.scales[path] = (original, definition.View3DScale)
+
+
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -1002,6 +1066,35 @@ def load():
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
     guest_hud = GuestHudLayout() if horizontal else None
     bl2_size = config.get('portrait_resolution') if config.get('kind') == 'borderlands2' else None
+    if bl2_size:
+        from unrealsdk import find_all, find_enum, make_struct
+        from unrealsdk.hooks import Type
+
+        portrait_ui = Bl2PortraitUI(bl2_size, find_enum('GFxScaleMode').SM_ShowAll)
+
+        def bl2_viewport(pc):
+            if pc is None or pc.Player is None or pc.Player.ViewportClient is None:
+                return None
+            _, size = pc.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+            return int(size.X), int(size.Y)
+
+        @hook('WillowGame.WillowSystemSettings:LoadSystemSettings', Type.POST)
+        def bl2_system_settings(obj, args, ret, func):
+            try:
+                viewport = bl2_viewport(get_pc())
+            except IndexError:
+                viewport = None
+            sync_bl2_resolution_list(obj, bl2_size, viewport, make_struct)
+
+        @hook('WillowGame.WillowGFxUIManager:PlayMovie', Type.POST)
+        def bl2_open_movie(obj, args, ret, func):
+            portrait_ui.fit(ret)
+
+        @hook('WillowGame.WillowGFxMovie3D:Start', Type.POST)
+        def bl2_start_movie(obj, args, ret, func):
+            portrait_ui.fit(obj)
+
+        argument_hooks.extend((bl2_system_settings, bl2_open_movie, bl2_start_movie))
     display_world = None
     display_at = 0
     next_error=0
@@ -1017,16 +1110,22 @@ def load():
                     display_at = now + 2
                 if display_at and now >= display_at:
                     display_at = 0
-                    from unrealsdk import make_struct
-                    _, size = obj.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+                    viewport = bl2_viewport(obj)
+                    if viewport is None:
+                        display_at = now + 2
+                        return
                     width, height = bl2_size
-                    message = f'PartyDeck BL2: viewport {int(size.X)}x{int(size.Y)}, target {width}x{height}'
+                    message = f'PartyDeck BL2: viewport {viewport[0]}x{viewport[1]}, target {width}x{height}'
                     logging.info(message)
                     player_dir = Path(('Z:' if os.name == 'nt' else '') + config['player'])
                     try:
                         (player_dir / 'bl2-affichage.txt').write_text(message + '\n', encoding='utf-8')
                     except OSError as error:
                         logging.error(f'PartyDeck BL2: {error}')
+                    # The first menu or HUD may already be open when the SDK loads.
+                    for movie in find_all('WillowGFxMovie3D', exact=False):
+                        if movie.bMovieIsOpen:
+                            portrait_ui.fit(movie)
             if auto_lan:
                 pc=get_pc()
                 if pc is not None and pc==obj:

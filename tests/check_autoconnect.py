@@ -311,6 +311,61 @@ with tempfile.TemporaryDirectory() as folder:
         config_path.write_text('{"automatic":false}')
         bl2_session.load()
         mod.enable.assert_not_called()
+    # BL2 filters and indexes its own list separately from the active viewport.
+    # An existing inverse aspect mode is a separate choice, including after reload.
+    config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
+                                           portrait_resolution=[960, 1080])))
+    shown = 1
+    sdk_ui = SimpleNamespace(
+        hook=lambda name, *timing: lambda callback: callbacks.setdefault(name, callback),
+        build_mod=Mock(return_value=mod), get_pc=lambda: local_pc)
+    callbacks = {}
+    reflected = SimpleNamespace(logging=Mock(), find_all=Mock(return_value=[]),
+        find_enum=lambda name: SimpleNamespace(SM_ShowAll=shown),
+        make_struct=lambda name, **values: SimpleNamespace(**values))
+    local_pc.Player.ViewportClient.GetViewportSize.return_value = (None, SimpleNamespace(X=960, Y=1080))
+    with patch.object(bl2_session, '__file__', str(module_path)), patch.dict(sys.modules, {
+            'mods_base': sdk_ui, 'unrealsdk': reflected,
+            'unrealsdk.hooks': SimpleNamespace(Type=SimpleNamespace(POST='post'))}):
+        bl2_session.load()
+        reload_settings = callbacks['WillowGame.WillowSystemSettings:LoadSystemSettings']
+        option = SimpleNamespace(Name='Resolution', CurrValue=0, ValueCount=2, ValueStrings=['480x640', '1080x960'])
+        settings = SimpleNamespace(SystemOptions=[option], QueuedResolution=-1,
+            SupportedResolutions=[SimpleNamespace(Width=480, Height=640), SimpleNamespace(Width=1080, Height=960)])
+        for _ in range(2):
+            reload_settings(settings, None, None, None)
+            assert [(r.Width, r.Height) for r in settings.SupportedResolutions] == [(480, 640), (1080, 960), (960, 1080)]
+            assert option.ValueStrings == ['480x640', '1080x960', '960x1080']
+            assert (option.ValueCount, option.CurrValue) == (3, 2)
+        settings.QueuedResolution = 1
+        option.CurrValue = 1
+        reload_settings(settings, None, None, None)
+        assert option.CurrValue == 1
+        settings.QueuedResolution = -1
+        local_pc.Player.ViewportClient.GetViewportSize.return_value = (None, SimpleNamespace(X=480, Y=640))
+        option.CurrValue = 0
+        reload_settings(settings, None, None, None)
+        assert option.CurrValue == 0
+
+        movie = Mock(bMovieIsOpen=True, bFullscreenMovie=False)
+        movie.MyDefinition._path_name.return_value = 'UI_StatusMenu.StatusMenu_Definition'
+        movie.MyDefinition.View3DScale = 1.0
+        movie.GetMovieDimensions.return_value = SimpleNamespace(X=1280, Y=720)
+        start = callbacks['WillowGame.WillowGFxMovie3D:Start']
+        opened = callbacks['WillowGame.WillowGFxUIManager:PlayMovie']
+        start(movie, None, True, None)
+        opened(None, None, movie, None)
+        assert movie.MyDefinition.View3DScale == 0.5
+        movie.Set3DMatrices.assert_called_once_with()
+        movie.SetViewScaleMode.assert_not_called()
+        movie.bFullscreenMovie = True
+        movie.MyDefinition._path_name.return_value = 'UI_FrontEnd_TitleMenusClik.Lobby_DEF'
+        opened(None, None, movie, None)
+        movie.SetViewScaleMode.assert_called_once_with(shown)
+        movie.MyDefinition._path_name.return_value = 'UI_Inworld.Definitions.FastTravelSign'
+        opened(None, None, movie, None)
+        movie.SetViewScaleMode.assert_called_once_with(shown)
+
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.
     registered_goty = {}
