@@ -428,7 +428,12 @@ with tempfile.TemporaryDirectory() as folder:
     assert label_value('borderlands2.vsync','on')=='Enabled'
     assert label_value('borderlands2.vsync','off')=='Disabled'
     assert label_value('borderlands2.vsync','keep')=='Keep current'
-    assert [key for key,_,_ in fields(1,'borderlands2')]==['borderlands2.preset','borderlands2.vsync','borderlands2.physx']
+    assert [title for _, title, _ in fields(1, 'borderlands2')] == [
+        'Graphics preset', 'VSync', 'PhysX quality', 'HUD size (vertical split)', 'ECHO menu size (vertical split)',
+        'Weapon FOV (vertical split)', 'Weapon offset to the left (vertical split)']
+    assert label_value('borderlands2.weapon_fov_offset', 15) == '+15°'
+    assert label_value('borderlands2.echo_scale', 120) == '120 %'
+    assert label_value('borderlands2.weapon_left', 0) == 'Original'
     assert label_value('borderlands2.names.0','')=='Keep current'
     assert label_value('borderlands2.names.0','Joueur français')=='Joueur français'
     assert fields(2,'borderlands2')[0][1]=='Player 1 · Name'
@@ -468,6 +473,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(2,'sm64coopdx')[0][1]=='Caméra libre'
     assert fields(1,'l4d2-goldberg')[0][1]=='J1 · Nom'
     assert label_value('sm64coopdx.language','French')=='Français'
+    assert [title for _, title, _ in fields(1, 'borderlands2')][3:] == [
+        'Taille du HUD (vertical)', 'Taille des menus ECHO (vertical)',
+        'FOV de l’arme (vertical)', 'Arme vers la gauche (vertical)']
+    assert label_value('borderlands2.weapon_left', 0) == 'D’origine'
     assert fields(2,'borderlands2')[0][1]=='J1 · Nom'
     assert dict((key,title) for key,title,_ in fields(2,'borderlands2'))['borderlands2.automatic']=='Connexion automatique à l’hôte (SDK privé)'
     assert [title for _,title,_ in fields(2,'borderlands-goty')]==[

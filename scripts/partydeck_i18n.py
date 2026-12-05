@@ -151,6 +151,10 @@ EN = {
         'Borderlands GOTY Enhanced: kept the embedded gameplay HUD ({p0}).',
     'Borderlands 2 : exécutable introuvable dans la commande de lancement. La langue du profil n’a pas pu être appliquée.':
         'Borderlands 2: the launch command does not identify the game executable. The profile language could not be applied.',
+    'Taille du HUD (vertical)': 'HUD size (vertical split)',
+    'Taille des menus ECHO (vertical)': 'ECHO menu size (vertical split)',
+    'FOV de l’arme (vertical)': 'Weapon FOV (vertical split)',
+    'Arme vers la gauche (vertical)': 'Weapon offset to the left (vertical split)',
     'Champ de vision de l’arme': 'Weapon field of view',
     'Auto (75° horizontal / 100° vertical)': 'Auto (75° horizontal / 100° vertical)',
     'Automatique (+20 % en vertical)': 'Automatic (+20% in vertical split)',

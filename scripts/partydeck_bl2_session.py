@@ -794,12 +794,78 @@ def sync_bl2_resolution_list(settings, target, viewport, make_struct):
 
 
 class Bl2PortraitUI:
-    def __init__(self, size, show_all):
+    def __init__(self, size, show_all, layout):
         self.width, self.height = size
         self.show_all = show_all
         self.scales = {}
+        self.hud_size = layout.get('hud_scale', 100) / 100
+        self.echo_size = layout.get('echo_scale', 100) / 100
+        self.hud_movie = None
+        self.clip_positions = {}
 
-    def fit(self, movie):
+    def place_hud(self, movie):
+        if movie is None or not movie.bMovieIsOpen or movie.MyHUDDefinition is None:
+            return
+        if self.hud_movie != movie:
+            self.hud_movie = movie
+            self.clip_positions.clear()
+        group = movie.GetVariableObject('_root.p1')
+        if group is None:
+            return
+        stage = movie.GetMovieDimensions()
+        if stage.X <= 0 or stage.Y <= 0:
+            return
+        # Positions use the authored stage's units. Recover the space above
+        # and below the fitted landscape stage inside this portrait viewport.
+        side = max(0, .62 / self.hud_size - .46) * stage.X
+        vertical = max(0, .49 * stage.X * self.height / (self.width * self.hud_size) - .43 * stage.Y)
+        moved = set()
+        for element in movie.MyHUDDefinition.ScaledElements:
+            if element.Anchor is None:
+                continue
+            anchor = str(element.Anchor.Name)
+            dx = -side if anchor.endswith('Left') else side if anchor.endswith('Right') else 0
+            dy = -vertical if 'Top' in anchor else vertical if 'Bottom' in anchor else 0
+            if dx or dy:
+                name = str(element.ElementName)
+                clip = group.GetObject(name)
+                if clip is not None:
+                    self.move_clip(clip, name, dx, dy)
+                    moved.add(name)
+        # Some HUDs expose the tracker as its own top-level clip. Nested
+        # trackers already move with minimapEcho.
+        mission = movie.MyMissionWidget
+        if mission is not None:
+            target = (mission.GetString('_target') or '').strip('/').split('/')
+            if len(target) == 2 and target[0] == 'p1' and target[1] not in moved:
+                self.move_clip(mission, target[1], side, -vertical)
+
+    def move_clip(self, clip, name, dx, dy):
+        cache = self.clip_positions.setdefault(name, {})
+        for attribute, delta in (('_x', dx), ('_y', dy)):
+            if not delta:
+                continue
+            value = clip.GetFloat(attribute)
+            # Rebuilds and tweened clips can rewrite a coordinate. Always
+            # target the authored position, never add to a prior adjustment.
+            target = cache.setdefault(attribute, value + delta)
+            if abs(value - target) >= .051:  # Flash positions round to twips.
+                clip.SetFloat(attribute, target)
+
+    def fit_pause(self, movie):
+        if not movie.bMovieIsOpen:
+            return
+        definition = movie.MyDefinition
+        if definition is not None:
+            definition.ScaleMode = self.show_all
+        # The Start menu uses the landscape TitleMenusClik SWF with NoBorder.
+        # Its reported movie size can already be the resized output rectangle.
+        # Fit its authored 16:9 canvas inside the private player viewport.
+        height = min(self.height, round(self.width * 9 / 16))
+        movie.SetViewport(0, (self.height - height) // 2, self.width, height)
+        movie.SetViewScaleMode(self.show_all)
+
+    def fit(self, movie, *, refresh=False):
         if movie is None or not movie.bMovieIsOpen:
             return
         definition = getattr(movie, 'MyDefinition', None)
@@ -808,8 +874,11 @@ class Bl2PortraitUI:
         path = definition._path_name()
         package = path.partition('.')[0].casefold()
         if not (package.startswith('ui_lobby_') or package in {
-                'ui_hud', 'ui_hudscaleguide', 'ui_statusmenu', 'ui_options',
+                'ui_hud', 'ui_hudscaleguide', 'ui_statusmenu', 'ui_fasttravelstation', 'ui_options',
                 'ui_serverbrowser', 'ui_frontend_titlemenusclik', 'ui_characterselectredux'}):
+            return
+        if path.casefold() == 'ui_frontend_titlemenusclik.pause_def':
+            self.fit_pause(movie)
             return
         if getattr(movie, 'My3DDefinition', None) is None or movie.bFullscreenMovie:
             definition.ScaleMode = self.show_all
@@ -825,11 +894,49 @@ class Bl2PortraitUI:
         original, last = self.scales.get(path, (current, current))
         if current != last:
             original = current
-        scale = original * factor
+        if package == 'ui_statusmenu':
+            factor *= self.echo_size
+        elif package == 'ui_hud':
+            factor *= self.hud_size
+        scale = original * min(1.0, factor)
         if abs(current - scale) > 0.00001:
             definition.View3DScale = scale
+            refresh = True
+        if refresh:
             movie.Set3DMatrices()
         self.scales[path] = (original, definition.View3DScale)
+
+
+class Bl2WeaponView:
+    """Apply relative first-person mesh settings to the equipped weapon type."""
+    def __init__(self, extra_fov, left, unzoomed):
+        self.extra_fov = extra_fov
+        self.left = left
+        self.unzoomed = unzoomed
+        self.active = None
+        self.original = None
+
+    def tick(self, pc):
+        pawn = pc.Pawn
+        weapon = getattr(pawn, 'Weapon', None)
+        definition = None
+        if (weapon is not None and getattr(weapon, 'ZoomState', None) == self.unzoomed
+                and pc.UsingFirstPersonCamera() and not pc.bCinematicMode):
+            definition = getattr(getattr(weapon, 'DefinitionData', None), 'WeaponTypeDefinition', None)
+        if definition == self.active:
+            return
+        if self.active is not None:
+            self.active.FirstPersonMeshFOV, self.active.PlayerViewOffset.Y = self.original
+        self.active = definition
+        if definition is not None:
+            fov, y = definition.FirstPersonMeshFOV, definition.PlayerViewOffset.Y
+            self.original = (fov, y)
+            if fov > 0:
+                definition.FirstPersonMeshFOV = min(120, fov + self.extra_fov)
+            definition.PlayerViewOffset.Y = y - self.left
+        if weapon is not None and hasattr(pawn, 'SetArmPosition'):
+            pawn.SetArmPosition()
+            pc.UpdateForegroundFOV()
 
 
 def load():
@@ -1070,7 +1177,14 @@ def load():
         from unrealsdk import find_all, find_enum, make_struct
         from unrealsdk.hooks import Type
 
-        portrait_ui = Bl2PortraitUI(bl2_size, find_enum('GFxScaleMode').SM_ShowAll)
+        layout = config.get('portrait_layout', {})
+        portrait_ui = Bl2PortraitUI(bl2_size, find_enum('GFxScaleMode').SM_ShowAll, layout)
+        weapon_view = None
+        if layout.get('weapon_fov_offset') or layout.get('weapon_left'):
+            weapon_view = Bl2WeaponView(layout['weapon_fov_offset'], layout['weapon_left'],
+                                        find_enum('WillowGame.WillowWeapon:EZoomState').ZST_NotZoomed)
+        hud_at = 0
+        layout_error_at = 0
 
         def bl2_viewport(pc):
             if pc is None or pc.Player is None or pc.Player.ViewportClient is None:
@@ -1094,20 +1208,45 @@ def load():
         def bl2_start_movie(obj, args, ret, func):
             portrait_ui.fit(obj)
 
-        argument_hooks.extend((bl2_system_settings, bl2_open_movie, bl2_start_movie))
+        @hook('WillowGame.PauseGFxMovie:extFrontEndMenuOnLoad', Type.POST)
+        def bl2_pause_loaded(obj, args, ret, func):
+            portrait_ui.fit_pause(obj)
+
+        @hook('WillowGame.PauseGFxMovie:Start', Type.POST)
+        def bl2_pause_started(obj, args, ret, func):
+            portrait_ui.fit_pause(obj)
+
+        @hook('WillowGame.FastTravelStationGFxMovie:HandleOpen', Type.POST)
+        def bl2_travel_opened(obj, args, ret, func):
+            portrait_ui.fit(obj, refresh=True)
+
+        argument_hooks.extend((bl2_system_settings, bl2_open_movie, bl2_start_movie, bl2_pause_started,
+                               bl2_pause_loaded, bl2_travel_opened))
     display_world = None
     display_at = 0
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error, initial_world_fov, display_world, display_at
+        nonlocal next_error, initial_world_fov, display_world, display_at, hud_at, layout_error_at
         try:
             if bl2_size and obj == get_pc() and obj.WorldInfo is not None:
                 now = time.monotonic()
                 if obj.WorldInfo != display_world:
                     display_world = obj.WorldInfo
                     display_at = now + 2
+                if now >= layout_error_at:
+                    try:
+                        if weapon_view is not None:
+                            weapon_view.tick(obj)
+                        if now >= hud_at:
+                            hud_at = now + .5
+                            get_hud = getattr(obj.myHUD, 'GetHUDMovie', None)
+                            if get_hud is not None:
+                                portrait_ui.place_hud(get_hud())
+                    except (AttributeError, RuntimeError, ValueError, ReferenceError) as error:
+                        layout_error_at = now + 5
+                        logging.error(f'PartyDeck BL2 portrait: {error}')
                 if display_at and now >= display_at:
                     display_at = 0
                     viewport = bl2_viewport(obj)

@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, BL2_LANGUAGES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
+from partydeck_borderlands2 import (BL2, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
@@ -347,7 +347,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     (f'{GOTY}.vsync',tr('VSync'),['keep','on','off'])]
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
-                ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2'])]
+                ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2']),
+                ('borderlands2.hud_scale', tr('Taille du HUD (vertical)'), list(BL2_PORTRAIT_CHOICES['hud_scale'])),
+                ('borderlands2.echo_scale', tr('Taille des menus ECHO (vertical)'), list(BL2_PORTRAIT_CHOICES['echo_scale'])),
+                ('borderlands2.weapon_fov_offset', tr('FOV de l’arme (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_fov_offset'])),
+                ('borderlands2.weapon_left', tr('Arme vers la gauche (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_left']))]
     return []
 
 
@@ -418,6 +422,12 @@ def label_value(key, value):
         return tr(HORIZONTAL_RENDER[value])
     if key == 'bo1.team_total_bots' and value == 0:
         return tr('Par équipe (manuel)')
+    if key in ('borderlands2.hud_scale', 'borderlands2.echo_scale'):
+        return f'{value} %'
+    if key == 'borderlands2.weapon_fov_offset':
+        return f'+{value}°' if value else tr('D’origine')
+    if key == 'borderlands2.weapon_left':
+        return str(value) if value else tr('D’origine')
     if key in (f'{GOTY}.fov', f'{GOTY}.weapon_fov_offset'):
         if value == -1:
             return tr('Réglage du jeu')

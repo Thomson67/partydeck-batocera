@@ -236,6 +236,16 @@ with tempfile.TemporaryDirectory() as folder:
         auto.prepare_game(pc_game, prefix, lang_plan)
         assert wrapped.read_bytes() == original_bl
 
+        os.environ.update(PARTYDECK_SESSION_PLAYERS='2', PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080')
+        for split in ('vertical', 'horizontal'):
+            os.environ['PARTYDECK_SESSION_SPLIT'] = split
+            auto.install_hook(scripts, pc_game, player)
+            plan_ui = json.loads((player/'autoconnect-launch.json').read_text())
+            if split == 'vertical':
+                assert plan_ui['portrait_layout'] == dict(hud_scale=110, echo_scale=120, weapon_fov_offset=15, weapon_left=2)
+            else:
+                assert 'portrait_layout' not in plan_ui
+
     # Pinned SDK fixture: files stay under the player's game view. Never
     # overwrite an existing loader or change the source SDK zip.
     archive=root/'dependencies/willow2-sdk-v3.8.zip';archive.parent.mkdir()
@@ -365,6 +375,78 @@ with tempfile.TemporaryDirectory() as folder:
         movie.MyDefinition._path_name.return_value = 'UI_Inworld.Definitions.FastTravelSign'
         opened(None, None, movie, None)
         movie.SetViewScaleMode.assert_called_once_with(shown)
+
+        pause = Mock(bMovieIsOpen=True, bFullscreenMovie=True)
+        pause.MyDefinition._path_name.return_value = 'UI_FrontEnd_TitleMenusClik.Pause_DEF'
+        pause.GetMovieDimensions.return_value = SimpleNamespace(X=1280, Y=720)
+        for event in ('Start', 'extFrontEndMenuOnLoad'):
+            callbacks['WillowGame.PauseGFxMovie:' + event](pause, None, None, None)
+            pause.SetViewport.assert_called_with(0, 270, 960, 540)
+            pause.SetViewScaleMode.assert_called_with(shown)
+
+        travel = Mock(bMovieIsOpen=True, bFullscreenMovie=False)
+        travel.MyDefinition._path_name.return_value = 'UI_FastTravelStation.FastTravelStation_ThirdPerson_Definition'
+        travel.MyDefinition.View3DScale = 1.0
+        travel.GetMovieDimensions.return_value = SimpleNamespace(X=1280, Y=720)
+        for _ in range(2):
+            callbacks['WillowGame.FastTravelStationGFxMovie:HandleOpen'](travel, None, None, None)
+            assert travel.MyDefinition.View3DScale == .5
+        assert travel.Set3DMatrices.call_count == 2
+
+        layout = bl2_session.Bl2PortraitUI((960, 1080), shown, dict(echo_scale=120, hud_scale=110))
+        movie.bFullscreenMovie = False
+        movie.MyDefinition._path_name.return_value = 'UI_StatusMenu.StatusMenu_Definition'
+        movie.MyDefinition.View3DScale = 1
+        for _ in range(3):
+            layout.fit(movie)
+            assert movie.MyDefinition.View3DScale == .6
+
+        positions = {}
+        clips = {}
+        for element, x, y in (('health', 30, 690), ('minimapEcho', 1200, 40), ('xp', 640, 690), ('ring', 640, 360)):
+            point = {'_x': x, '_y': y}
+            positions[element] = point
+            clips[element] = SimpleNamespace(GetFloat=point.__getitem__, SetFloat=point.__setitem__)
+        hud = Mock(bMovieIsOpen=True, MyMissionWidget=None)
+        hud.GetVariableObject.return_value.GetObject.side_effect = clips.get
+        hud.GetMovieDimensions.return_value = SimpleNamespace(X=1280, Y=720)
+        hud.MyHUDDefinition.ScaledElements = [SimpleNamespace(ElementName=n, Anchor=SimpleNamespace(Name='Anchor_'+a))
+            for n, a in zip(clips, ('BottomLeft', 'TopRight', 'BottomCenter', 'CenterCenter'))]
+        layout.place_hud(hud)
+        assert positions['health']['_x'] < 30 and positions['health']['_y'] > 690
+        assert positions['minimapEcho']['_x'] > 1200 and positions['minimapEcho']['_y'] < 40
+        assert positions['xp']['_x'] == 640 and positions['xp']['_y'] > 690
+        assert positions['ring'] == {'_x': 640, '_y': 360}
+        saved_health = positions['health'].copy()
+        positions['health']['_y'] += 3
+        for _ in range(2):
+            layout.place_hud(hud)
+            assert positions['health'] == saved_health
+
+        def weapon(fov, offset):
+            definition = SimpleNamespace(FirstPersonMeshFOV=fov, PlayerViewOffset=SimpleNamespace(Y=offset))
+            return SimpleNamespace(ZoomState=0, DefinitionData=SimpleNamespace(WeaponTypeDefinition=definition)), definition
+        rifle, rifle_type = weapon(45, 4)
+        pistol, pistol_type = weapon(55, 3)
+        pc = Mock(bCinematicMode=False)
+        pc.UsingFirstPersonCamera.return_value = True
+        pc.Pawn.Weapon = rifle
+        view = bl2_session.Bl2WeaponView(15, 2, 0)
+        for _ in range(2):
+            view.tick(pc)
+            assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (60, 2)
+        rifle.ZoomState = 1
+        view.tick(pc)
+        assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (45, 4)
+        rifle.ZoomState = 0
+        view.tick(pc)
+        pc.Pawn.Weapon = pistol
+        view.tick(pc)
+        assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (45, 4)
+        assert (pistol_type.FirstPersonMeshFOV, pistol_type.PlayerViewOffset.Y) == (70, 1)
+        pc.Pawn = None
+        view.tick(pc)
+        assert (pistol_type.FirstPersonMeshFOV, pistol_type.PlayerViewOffset.Y) == (55, 3)
 
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.

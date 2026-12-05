@@ -15,6 +15,12 @@ PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
 BL2 = 'borderlands2'
 GOTY = 'borderlands-goty'
+BL2_PORTRAIT_CHOICES = {
+    'hud_scale': (85, 100, 110, 120, 125, 140),
+    'echo_scale': (100, 110, 120, 125, 130),
+    'weapon_fov_offset': (0, 5, 10, 15, 20, 25, 30),
+    'weapon_left': (0, 1, 2, 3, 4),
+}
 GOTY_WEAPON_OFFSETS = (0, -1, 5, 10, 15, 20, 25, 30)
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, -1, *range(60, 121, 5))
@@ -48,7 +54,8 @@ def defaults(kind=BL2):
     if kind == GOTY:
         return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
                                weapon_fov_offset=0)
-    return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777)
+    return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777,
+                           hud_scale=110, echo_scale=120, weapon_fov_offset=15, weapon_left=2)
 
 
 def validate(options, kind=BL2):
@@ -68,7 +75,9 @@ def validate(options, kind=BL2):
                               or type(normalized['hud_scale']) is not int or normalized['hud_scale'] not in GOTY_HUD_SCALES
                               or type(normalized['fov']) is not int or normalized['fov'] not in GOTY_FOV) or
             kind == BL2 and (normalized['physx'] not in ('keep','0','1','2')
-                             or normalized['game_language'] not in tuple(BL2_LANGUAGES))):
+                             or normalized['game_language'] not in tuple(BL2_LANGUAGES)
+                             or any(type(normalized[key]) is not int or normalized[key] not in choices
+                                    for key, choices in BL2_PORTRAIT_CHOICES.items()))):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4
