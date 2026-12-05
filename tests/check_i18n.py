@@ -429,9 +429,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert label_value('borderlands2.vsync','off')=='Disabled'
     assert label_value('borderlands2.vsync','keep')=='Keep current'
     assert [title for _, title, _ in fields(1, 'borderlands2')] == [
-        'Graphics preset', 'VSync', 'PhysX quality', 'Vertical split preset', 'World FOV (vertical split)', 'HUD size (vertical split)', 'ECHO menu size (vertical split)',
+        'Graphics preset', 'VSync', 'PhysX quality', 'World FOV (horizontal split)', 'HUD size (horizontal split)',
+        'HUD spacing (ultrawide)', 'Menu size (horizontal split)', 'Vertical split preset', 'World FOV (vertical split)', 'HUD size (vertical split)', 'ECHO menu size (vertical split)',
         'Weapon size (vertical split)', 'Weapon FOV (vertical split)', 'Weapon offset to the left (vertical split)',
         'Lower weapon (vertical split)']
+    assert label_value('borderlands2.horizontal_fov', 80) == '80°'
+    assert label_value('borderlands2.horizontal_hud_scale', 0) == 'In-game setting'
+    assert label_value('borderlands2.horizontal_hud_spread', 0) == 'Original'
+    assert label_value('borderlands2.horizontal_menu_scale', 104) == '104 %'
     assert label_value('borderlands2.world_fov', 0) == 'In-game setting'
     assert [label_value('borderlands2.portrait_mode', mode) for mode in ('auto', 'custom', 'game')] == [
         'Automatic', 'Custom', 'Game defaults']
@@ -481,8 +486,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert fields(1,'l4d2-goldberg')[0][1]=='J1 · Nom'
     assert label_value('sm64coopdx.language','French')=='Français'
     assert [title for _, title, _ in fields(1, 'borderlands2')][3:] == [
-        'Préréglage du partage vertical', 'Champ de vision du décor (vertical)', 'Taille du HUD (vertical)', 'Taille des menus ECHO (vertical)',
+        'Champ de vision du décor (horizontal)', 'Taille du HUD (horizontal)', 'Écartement du HUD (ultrawide)',
+        'Taille des menus (horizontal)', 'Préréglage du partage vertical', 'Champ de vision du décor (vertical)', 'Taille du HUD (vertical)', 'Taille des menus ECHO (vertical)',
         'Taille de l’arme (vertical)', 'FOV de l’arme (vertical)', 'Arme vers la gauche (vertical)', 'Arme vers le bas (vertical)']
+    assert label_value('borderlands2.horizontal_hud_scale', 0) == 'Réglage du jeu'
+    assert label_value('borderlands2.horizontal_hud_spread', 0) == 'D’origine'
     assert label_value('borderlands2.world_fov', 0) == 'Réglage du jeu'
     assert [label_value('borderlands2.portrait_mode', mode) for mode in ('auto', 'custom', 'game')] == [
         'Automatique', 'Personnalisé', 'Réglages par défaut du jeu']

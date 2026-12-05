@@ -794,7 +794,7 @@ def sync_bl2_resolution_list(settings, target, viewport, make_struct):
         option.CurrValue = index
 
 
-class Bl2PortraitUI:
+class Bl2SplitUI:
     # These persistent instruments can sit at the edge of a player's view.
     # Text panels have their own animations and do not use these offsets.
     SIDE_INSTRUMENTS = frozenset({
@@ -807,6 +807,7 @@ class Bl2PortraitUI:
         self.show_all = show_all
         self.scales = {}
         self.hud_size = layout.get('hud_scale', 100) / 100
+        self.hud_spread = layout.get('hud_spread')
         self.echo_size = layout.get('echo_scale', 100) / 100
         self.hud_movie = None
         self.clip_positions = {}
@@ -832,10 +833,19 @@ class Bl2PortraitUI:
         stage = movie.GetMovieDimensions()
         if stage.X <= 0 or stage.Y <= 0:
             return
-        # Positions use the authored stage's units. Recover the space above
-        # and below the fitted landscape stage inside this portrait viewport.
-        side = max(0, .62 / self.hud_size - .46) * stage.X
-        vertical = max(0, .49 * stage.X * self.height / (self.width * self.hud_size) - .43 * stage.Y)
+        # All offsets use the authored stage's units.
+        x_limits = None
+        if self.hud_spread is None:
+            side = max(0, .62 / self.hud_size - .46) * stage.X
+            vertical = max(0, .49 * stage.X * self.height / (self.width * self.hud_size) - .43 * stage.Y)
+        else:
+            aspect = self.width / self.height
+            visible_width = max(stage.X, stage.Y * aspect)
+            extra = visible_width * max(0., 1 - (16 / 9) / aspect) / 2
+            side = extra * self.hud_spread / 100
+            vertical = 0
+            half_width = visible_width / 2 - .05 * (visible_width - 2 * extra)
+            x_limits = (stage.X / 2 - half_width, stage.X / 2 + half_width)
         # A tracker directly under p1 belongs with the minimap even if BL2
         # marked it CenterRight. A nested tracker follows its parent.
         mission = movie.MyMissionWidget
@@ -856,11 +866,11 @@ class Bl2PortraitUI:
             if dx or dy:
                 clip = group.GetObject(name)
                 if clip is not None:
-                    self.move_clip(clip, name, dx, dy)
+                    self.move_clip(clip, name, dx, dy, x_limits)
         if mission_name:
-            self.move_clip(mission, mission_name, side, -vertical)
+            self.move_clip(mission, mission_name, side, -vertical, x_limits)
 
-    def move_clip(self, clip, name, dx, dy):
+    def move_clip(self, clip, name, dx, dy, x_limits=None):
         cache = self.clip_positions.setdefault(name, {})
         for attribute, delta in (('_x', dx), ('_y', dy)):
             if not delta:
@@ -868,7 +878,13 @@ class Bl2PortraitUI:
             value = clip.GetFloat(attribute)
             # Rebuilds and tweened clips can rewrite a coordinate. Always
             # target the authored position, never add to a prior adjustment.
-            target = cache.setdefault(attribute, value + delta)
+            if attribute not in cache:
+                if attribute == '_x' and x_limits is not None:
+                    # An instrument already near an edge only uses its remaining space.
+                    delta = (min(delta, max(0, x_limits[1] - value)) if delta > 0 else
+                             max(delta, min(0, x_limits[0] - value)))
+                cache[attribute] = value + delta
+            target = cache[attribute]
             if abs(value - target) >= .051:  # Flash positions round to twips.
                 clip.SetFloat(attribute, target)
 
@@ -959,6 +975,69 @@ class Bl2PortraitUI:
         if refresh:
             movie.Set3DMatrices()
         self.scales[path] = (original, definition.View3DScale)
+
+
+class Bl2HorizontalMenus:
+    CLASSES = ('StatusMenuExGFxMovie', 'FastTravelStationGFxMovie', 'OptionsGFxMovie', 'PauseGFxMovie')
+
+    def __init__(self, percent):
+        self.requested = percent / 100
+        self.active = set()
+
+    def opened(self, movie):
+        if movie is not None and movie.bMovieIsOpen and str(movie.Class.Name) in self.CLASSES:
+            self.active.add(movie)
+            self.fit(movie)
+
+    def refresh(self):
+        for movie in tuple(self.active):
+            try:
+                if movie.bMovieIsOpen:
+                    self.fit(movie)
+                    continue
+            except ReferenceError:  # Level travel can destroy a previously open movie.
+                pass
+            self.active.discard(movie)
+
+    def fit(self, movie):
+        root = movie.GetVariableObject('_root')
+        if root is None:
+            return
+        # Compare painted Flash bounds with the visible Flash frame, not with
+        # desktop pixels. The two players can have different tabs and tooltips.
+        transform = root.GetObject('transform')
+        bounds = transform.GetObject('pixelBounds') if transform is not None else None
+        if bounds is None:
+            return
+        x, y = bounds.GetFloat('x'), bounds.GetFloat('y')
+        w, h = bounds.GetFloat('width'), bounds.GetFloat('height')
+        _, left, top, right, bottom = movie.GetVisibleFrameRect(0., 0., 0., 0.)
+        if w <= 0 or h <= 0 or right <= left or bottom <= top:
+            return
+        cx, cy = (left + right) / 2, (top + bottom) / 2
+        sx, sy = root.GetFloat('_xscale'), root.GetFloat('_yscale')
+        if sx <= 0 or sy <= 0:
+            return
+        # Keep the effective factor on the Flash root itself. A pooled movie
+        # can retain that root, replace it, or reset its authored transform.
+        last = root.GetFloat('partydeckMenuZoom') or 1.
+        if abs(root.GetFloat('partydeckMenuXScale') - sx) > .05:
+            last = 1.
+        scale = self.requested
+        if scale > 1:
+            room_x = .49 * (right - left) / max(cx - x, x + w - cx)
+            room_y = .49 * (bottom - top) / max(cy - y, y + h - cy)
+            # A full-bleed background may already touch an edge at native size.
+            scale = max(1., min(scale, last * room_x, last * room_y))
+        ratio = scale / last
+        if abs(ratio - 1.) < .001:
+            return
+        px, py = root.GetFloat('_x'), root.GetFloat('_y')
+        root.SetFloat('_xscale', sx * ratio)
+        root.SetFloat('_yscale', sy * ratio)
+        root.SetPosition(cx + (px - cx) * ratio, cy + (py - cy) * ratio)
+        root.SetFloat('partydeckMenuZoom', scale)
+        root.SetFloat('partydeckMenuXScale', root.GetFloat('_xscale'))
 
 
 class Bl2WeaponView:
@@ -1261,15 +1340,15 @@ def load():
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
     guest_hud = GuestHudLayout() if horizontal else None
     bl2_size = config.get('portrait_resolution') if config.get('kind') == 'borderlands2' else None
-    if bl2_size:
+    bl2_horizontal = config.get('horizontal_resolution') if config.get('kind') == 'borderlands2' else None
+    if bl2_size or bl2_horizontal:
         from unrealsdk import find_all, find_enum, make_struct
         from unrealsdk.hooks import Type
 
-        # All three modes fit the interface into the player's viewport. A null
-        # layout keeps the game's HUD anchors and its own camera/weapon settings.
-        layout = config.get('portrait_layout', {})
+        layout = config.get('horizontal_layout', {}) if bl2_horizontal else config.get('portrait_layout', {})
         hud_at = None if layout is None else 0
         layout = layout or {}
+        split_ui = Bl2SplitUI(bl2_horizontal or bl2_size, find_enum('GFxScaleMode').SM_ShowAll, layout)
         bl2_world_fov = layout.get('world_fov', 0)
         bl2_fov_pending = False
         if bl2_world_fov:
@@ -1280,8 +1359,37 @@ def load():
                     bl2_fov_pending = True
 
             argument_hooks.append(bl2_profile_fov)
+    if bl2_horizontal:
+        horizontal_hud = layout.get('hud_scale', 0)
+        hud_at = 0 if layout.get('hud_spread') else None
+        menus = Bl2HorizontalMenus(layout.get('menu_scale', 100))
+        menus_at = 0
 
-        portrait_ui = Bl2PortraitUI(bl2_size, find_enum('GFxScaleMode').SM_ShowAll, layout)
+        def apply_horizontal_hud(pc):
+            pc.HUDScaleE = horizontal_hud / 100
+            hud = pc.GetHUDMovie()
+            if hud is not None and hud.bMovieIsOpen:
+                hud.ApplyElementScaling()
+
+        @hook('WillowGame.WillowPlayerController:SetHUDScaleFromProfile', Type.POST)
+        def bl2_horizontal_hud(obj, args, ret, func):
+            if obj.IsLocalPlayerController():
+                apply_horizontal_hud(obj)
+
+        @hook('WillowGame.WillowGFxUIManager:PlayMovie', Type.POST)
+        def bl2_horizontal_movie(obj, args, ret, func):
+            menus.opened(ret)
+
+        @hook('WillowGame.StatusMenuExGFxMovie:extSetCurrentScreen', Type.POST)
+        def bl2_horizontal_tab(obj, args, ret, func):
+            menus.opened(obj)
+
+        if horizontal_hud:
+            argument_hooks.append(bl2_horizontal_hud)
+        if menus.requested != 1:
+            argument_hooks.extend((bl2_horizontal_movie, bl2_horizontal_tab))
+
+    if bl2_size:
         weapon_view = None
         if (layout.get('weapon_fov_offset') or layout.get('weapon_left') or layout.get('weapon_down')
                 or layout.get('weapon_size', 100) != 100):
@@ -1305,11 +1413,11 @@ def load():
 
         @hook('WillowGame.WillowGFxUIManager:PlayMovie', Type.POST)
         def bl2_open_movie(obj, args, ret, func):
-            portrait_ui.fit(ret)
+            split_ui.fit(ret)
 
         @hook('WillowGame.WillowGFxMovie3D:Start', Type.POST)
         def bl2_start_movie(obj, args, ret, func):
-            portrait_ui.fit(obj)
+            split_ui.fit(obj)
 
         @hook('WillowGame.OptionsGFxMovie:Start', Type.POST)
         @hook('WillowGame.OptionsGFxMovie:extOptionsMenuOnLoad', Type.POST)
@@ -1322,20 +1430,20 @@ def load():
         @hook('WillowGame.OnlineMessageGFxMovie:UpdateAspectRatio', Type.POST)
         @hook('WillowGame.OnlineMessageGFxMovie:DisplayMessageInternal', Type.POST)
         def bl2_screen_menu(obj, args, ret, func):
-            portrait_ui.fit_screen_menu(obj)
+            split_ui.fit_screen_menu(obj)
 
         @hook('WillowGame.FrontendGFxMovie:ShowOptions', Type.POST)
         def bl2_options_opened(obj, args, ret, func):
-            portrait_ui.fit_screen_menu(obj.OptionsMovie)
+            split_ui.fit_screen_menu(obj.OptionsMovie)
 
         @hook('WillowGame.FastTravelStationGFxMovie:HandleOpen', Type.POST)
         def bl2_travel_opened(obj, args, ret, func):
-            portrait_ui.fit(obj, refresh=True)
+            split_ui.fit(obj, refresh=True)
 
         @hook('WillowGame.WillowHUDGFxMovie:DrawTrainingText', Type.POST)
         @hook('WillowGame.WillowHUDGFxMovie:extTrainingTextBoxOpened', Type.POST)
         def bl2_training_message(obj, args, ret, func):
-            portrait_ui.fit_training_message(obj)
+            split_ui.fit_training_message(obj)
 
         argument_hooks.extend((bl2_system_settings, bl2_open_movie, bl2_start_movie, bl2_screen_menu,
                                bl2_options_opened, bl2_travel_opened, bl2_training_message))
@@ -1346,21 +1454,23 @@ def load():
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
         nonlocal next_error, initial_world_fov, display_world, display_at, hud_at, weapon_error_at
-        nonlocal bl2_fov_pending
+        nonlocal bl2_fov_pending, menus_at
         try:
-            if bl2_size and obj == get_pc() and obj.WorldInfo is not None:
+            if (bl2_size or bl2_horizontal) and obj == get_pc() and obj.WorldInfo is not None:
                 now = time.monotonic()
                 if obj.WorldInfo != display_world:
                     display_world = obj.WorldInfo
-                    display_at = now + 2
+                    display_at = now + 2 if bl2_size else 0
                     bl2_fov_pending = bool(bl2_world_fov)
+                    if bl2_horizontal and horizontal_hud:
+                        apply_horizontal_hud(obj)
                 # Set the baseline once after travel or a profile reload. Let the game
                 # animate zoom, recoil and cinematics without forcing the current angle.
                 if (bl2_fov_pending and obj.Pawn is not None and not obj.bCinematicMode
                         and obj.UsingFirstPersonCamera() and not obj.IsZoomed()):
                     obj.SetPlayerFOV(bl2_world_fov)
                     bl2_fov_pending = False
-                if weapon_view is not None and now >= weapon_error_at:
+                if bl2_size and weapon_view is not None and now >= weapon_error_at:
                     try:
                         weapon_view.tick(obj)
                     except (AttributeError, RuntimeError, TypeError, ValueError, ReferenceError) as error:
@@ -1369,10 +1479,17 @@ def load():
                 if hud_at is not None and now >= hud_at:
                     hud_at = now + .5
                     try:
-                        portrait_ui.place_hud(obj.GetHUDMovie())
+                        split_ui.place_hud(obj.GetHUDMovie())
                     except (AttributeError, RuntimeError, TypeError, ValueError, ReferenceError) as error:
                         hud_at = now + 5
                         logging.error(f'PartyDeck BL2 HUD: {error}')
+                if bl2_horizontal and menus.active and now >= menus_at:
+                    menus_at = now + .15
+                    try:
+                        menus.refresh()
+                    except (AttributeError, RuntimeError, TypeError, ValueError) as error:
+                        menus_at = now + 5
+                        logging.error(f'PartyDeck BL2 menus: {error}')
                 if display_at and now >= display_at:
                     display_at = 0
                     viewport = bl2_viewport(obj)
@@ -1390,7 +1507,7 @@ def load():
                     # The first menu or HUD may already be open when the SDK loads.
                     for movie in find_all('WillowGFxMovie3D', exact=False):
                         if movie.bMovieIsOpen:
-                            portrait_ui.fit(movie)
+                            split_ui.fit(movie)
             if auto_lan:
                 pc=get_pc()
                 if pc is not None and pc==obj:
@@ -1444,12 +1561,16 @@ def load():
             if native_join is not None:
                 log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
-    elif display_size or camera or bl2_size:
+    elif display_size or camera or bl2_size or bl2_horizontal:
         mod.enable()
+    if bl2_horizontal and menus.requested != 1:
+        for cls in menus.CLASSES:
+            for movie in find_all(cls):
+                menus.opened(movie)
     if bl2_size:
         # The DLC check may already be visible before the first player tick.
         for movie in find_all('OnlineMessageGFxMovie'):
-            portrait_ui.fit_screen_menu(movie)
+            split_ui.fit_screen_menu(movie)
     return mod
 
 

@@ -556,11 +556,15 @@ def install_hook(base, rom, player):
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
-    if (kind == BL2 and session['count'] == 2 and profile.get('adapter') == BL2
-            and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'):
+    if kind == BL2 and session['count'] == 2 and profile.get('adapter') == BL2:
+        split = os.environ.get('PARTYDECK_SESSION_SPLIT')
         width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
         height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
-        if 64 <= width < height <= 32768:
+        if split == 'horizontal' and 64 <= min(width, height) and max(width, height) <= 32768:
+            plan['horizontal_resolution'] = [width, height]
+            plan['horizontal_layout'] = dict(world_fov=settings['horizontal_fov'], hud_scale=settings['horizontal_hud_scale'],
+                                             hud_spread=settings['horizontal_hud_spread'], menu_scale=settings['horizontal_menu_scale'])
+        elif split == 'vertical' and 64 <= width < height <= 32768:
             plan['portrait_resolution'] = [width, height]
             plan['portrait_layout'] = bl2_portrait_layout(settings)
     if kind == BL2 and bl2_locale != 'keep':

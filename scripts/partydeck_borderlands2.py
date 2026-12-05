@@ -29,6 +29,13 @@ BL2_PORTRAIT_CHOICES = {
     'weapon_left': (0, 1, 2, 3, 4),
     'weapon_down': tuple(range(11)),
 }
+# PlayerFOV and HUDScaleE use the ranges and increments from WillowProfileSettings.
+BL2_HORIZONTAL_CHOICES = {
+    'horizontal_fov': (0, *range(70, 111, 2)),
+    'horizontal_hud_scale': (0, *range(50, 101, 2)),
+    'horizontal_hud_spread': (0, 25, 50, 75, 100),
+    'horizontal_menu_scale': (90, 95, 100, 102, 104),
+}
 GOTY_WEAPON_OFFSETS = (0, -1, 5, 10, 15, 20, 25, 30)
 GOTY_HUD_SCALES = (0, 100, 110, 125, 140, 150)
 GOTY_FOV = (0, -1, *range(60, 121, 5))
@@ -63,7 +70,8 @@ def defaults(kind=BL2):
         return settings | dict(language='keep', private_matchmaking=False, host_player=1, preset='keep', fov=0, hud_scale=0,
                                weapon_fov_offset=0)
     return settings | dict(preset='keep', physx='keep', game_language='keep', automatic=True, host_player=1, port=7777,
-                           portrait_mode='auto') | BL2_PORTRAIT_AUTO
+                           portrait_mode='auto', horizontal_fov=80, horizontal_hud_scale=80,
+                           horizontal_hud_spread=50, horizontal_menu_scale=104) | BL2_PORTRAIT_AUTO
 
 
 def bl2_portrait_layout(settings):
@@ -101,7 +109,7 @@ def validate(options, kind=BL2):
                              or normalized['portrait_mode'] not in tuple(BL2_PORTRAIT_MODES)
                              or normalized['game_language'] not in tuple(BL2_LANGUAGES)
                              or any(type(normalized[key]) is not int or normalized[key] not in choices
-                                    for key, choices in BL2_PORTRAIT_CHOICES.items()))):
+                                    for key, choices in (BL2_PORTRAIT_CHOICES | BL2_HORIZONTAL_CHOICES).items()))):
         raise ValueError(tr('Réglages {p0} invalides.', p0=TITLES[kind]))
     names = normalized['names']
     if (not isinstance(names,list) or len(names) != 4

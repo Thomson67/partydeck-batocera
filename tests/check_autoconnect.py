@@ -262,6 +262,20 @@ with tempfile.TemporaryDirectory() as folder:
                     assert launch['portrait_layout']['world_fov'] == (135 if mode == 'custom' else 0)
                     assert launch['portrait_layout']['weapon_fov_offset'] == (10 if mode == 'custom' else 0)
 
+        for player_dir in (player, player.with_name('j2')):
+            os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_PLAYER_WIDTH='1920',
+                              PARTYDECK_PLAYER_HEIGHT='540')
+            auto.install_hook(scripts, pc_game, player_dir)
+            launch = json.loads((player_dir/'autoconnect-launch.json').read_text())
+            assert not launch['automatic'] and 'portrait_layout' not in launch
+            assert launch['horizontal_resolution'] == [1920, 540]
+            assert launch['horizontal_layout'] == dict(world_fov=80, hud_scale=80, hud_spread=50, menu_scale=104)
+        for count in ('1', '3', '4'):
+            os.environ['PARTYDECK_SESSION_PLAYERS'] = count
+            auto.install_hook(scripts, pc_game, player)
+            launch = json.loads((player/'autoconnect-launch.json').read_text())
+            assert 'horizontal_layout' not in launch and 'portrait_layout' not in launch
+
     # Pinned SDK fixture: files stay under the player's game view. Never
     # overwrite an existing loader or change the source SDK zip.
     archive=root/'dependencies/willow2-sdk-v3.8.zip';archive.parent.mkdir()
@@ -449,7 +463,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert travel.MyDefinition.View3DScale == .5
         assert travel.Set3DMatrices.call_count == 2
 
-        layout = bl2_session.Bl2PortraitUI((960, 1080), shown, dict(echo_scale=120, hud_scale=110))
+        layout = bl2_session.Bl2SplitUI((960, 1080), shown, dict(echo_scale=120, hud_scale=110))
         movie.bFullscreenMovie = False
         movie.MyDefinition._path_name.return_value = 'UI_StatusMenu.StatusMenu_Definition'
         movie.MyDefinition.View3DScale = 1
@@ -495,6 +509,55 @@ with tempfile.TemporaryDirectory() as folder:
             assert positions['challenges']['_x'] == 40
         assert banner_x == 70
 
+        plain_positions = {name: dict(point) for name, point in positions.items()}
+        plain_positions['health'].update(_x=30, _y=690)
+        plain_positions['minimapEcho'].update(_x=1200, _y=40)
+        plain_positions['MissionNotifications'].update(_x=1200, _y=120)
+        for width, height, spread, shift in ((1920, 540, 50, 320), (1920, 1080, 50, 0), (1920, 540, 0, 0)):
+            for name in positions:
+                positions[name].update(plain_positions[name])
+            wide_ui = bl2_session.Bl2SplitUI((width, height), shown, dict(hud_scale=80, hud_spread=spread))
+            for _ in range(3):
+                wide_ui.place_hud(hud)
+            assert positions['health'] == {'_x': 30 - shift, '_y': 690}
+            assert positions['minimapEcho'] == {'_x': 1200 + shift, '_y': 40}
+            assert positions['MissionNotifications'] == {'_x': 1200 + shift, '_y': 120}
+            for name in ('xp', 'ring', 'training', 'challenges'):
+                assert positions[name] == plain_positions[name]
+
+        # A 1920x540 inventory has little clearance above the tabs or below
+        # the footer. Refit a taller tooltip and a reused menu without drift.
+        menu = Mock(bMovieIsOpen=True)
+        menu.Class.Name = 'StatusMenuExGFxMovie'
+        menu.GetVisibleFrameRect.return_value = (None, 0, 0, 1920, 540)
+        root_clip = menu.GetVariableObject.return_value
+        attrs = dict(_xscale=100., _yscale=100., _x=0., _y=0.)
+        root_clip.GetFloat.side_effect = lambda name: attrs.get(name, 0.)
+        root_clip.SetFloat.side_effect = attrs.__setitem__
+        root_clip.SetPosition.side_effect = lambda x, y: attrs.update(_x=x, _y=y)
+        def menu_bounds(key):
+            return {'x': attrs['_x'] + 625 * attrs['_xscale'] / 100,
+                    'y': attrs['_y'] + tab_top * attrs['_yscale'] / 100,
+                    'width': 600 * attrs['_xscale'] / 100,
+                    'height': (540 - 2 * tab_top) * attrs['_yscale'] / 100}[key]
+        root_clip.GetObject.return_value.GetObject.return_value.GetFloat.side_effect = menu_bounds
+        tab_top = 22
+        wide_menus = bl2_session.Bl2HorizontalMenus(104)
+        wide_menus.opened(menu)
+        for _ in range(3):
+            wide_menus.refresh()
+        assert attrs['_yscale'] == attrs['_xscale'] == 104
+        tab_top = 8
+        wide_menus.refresh()
+        assert 100 < attrs['_yscale'] < 102
+        assert menu_bounds('y') >= 5.399 and menu_bounds('y') + menu_bounds('height') <= 534.601
+        tab_top = 0
+        wide_menus.refresh()
+        assert math.isclose(attrs['_yscale'], 100)
+        menu.bMovieIsOpen = False
+        wide_menus.refresh()
+        assert not wide_menus.active
+
         # Painted bounds include long localized text and its registration offset.
         # p1 itself is scaled. Each opening may reset the clip's position.
         hud_width = 1280
@@ -509,7 +572,7 @@ with tempfile.TemporaryDirectory() as folder:
         notice = Mock(bMovieIsOpen=True)
         notice.GetVariableObject.side_effect = {'_root.p1': group, '_root.p1.training': banner}.get
         notice.GetMovieDimensions.return_value = SimpleNamespace(X=hud_width, Y=720)
-        notice_ui = bl2_session.Bl2PortraitUI((960, 1080), shown, dict(hud_scale=125))
+        notice_ui = bl2_session.Bl2SplitUI((960, 1080), shown, dict(hud_scale=125))
         notice_ui.fit_training_message(notice)
         assert math.isclose(bounds.GetFloat('x'), 179.2)  # five percent inside the visible stage
         notice_ui.fit_training_message(notice)
@@ -575,7 +638,7 @@ with tempfile.TemporaryDirectory() as folder:
         pc.UpdateForegroundFOV.assert_not_called()
 
         # A missing Flash clip cannot defer the next weapon update on release.
-        with patch.object(bl2_session.Bl2PortraitUI, 'place_hud', side_effect=AttributeError('HUD')) as place, \
+        with patch.object(bl2_session.Bl2SplitUI, 'place_hud', side_effect=AttributeError('HUD')) as place, \
              patch.object(bl2_session.Bl2WeaponView, 'tick') as weapon_tick, \
              patch.object(bl2_session.time, 'monotonic', side_effect=(10, 10.02)), \
              patch.object(Session, 'tick'):
@@ -597,7 +660,7 @@ with tempfile.TemporaryDirectory() as folder:
         local_pc.IsZoomed.return_value = False
         remote = Mock()
         remote.IsLocalPlayerController.return_value = False
-        with patch.object(bl2_session.Bl2PortraitUI, 'place_hud'), patch.object(Session, 'tick'):
+        with patch.object(bl2_session.Bl2SplitUI, 'place_hud'), patch.object(Session, 'tick'):
             player_tick(remote, None, None, None)
             for _ in range(2):
                 player_tick(local_pc, None, None, None)
@@ -622,7 +685,7 @@ with tempfile.TemporaryDirectory() as folder:
                                                portrait_resolution=[960, 1080], portrait_layout=None)))
         callbacks.clear()
         with patch.object(bl2_session.Bl2WeaponView, '__init__') as weapon_init, \
-             patch.object(bl2_session.Bl2PortraitUI, 'place_hud') as place, patch.object(Session, 'tick'):
+             patch.object(bl2_session.Bl2SplitUI, 'place_hud') as place, patch.object(Session, 'tick'):
             bl2_session.load()
             assert fov_hook not in callbacks
             assert 'WillowGame.WillowSystemSettings:LoadSystemSettings' in callbacks
@@ -630,6 +693,28 @@ with tempfile.TemporaryDirectory() as folder:
             callbacks['Engine.PlayerController:PlayerTick'](local_pc, None, None, None)
             place.assert_not_called()
             weapon_init.assert_not_called()
+
+        config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
+            horizontal_resolution=[1920, 540], horizontal_layout=dict(world_fov=80, hud_scale=80, hud_spread=50, menu_scale=104))))
+        callbacks.clear()
+        local_pc.SetPlayerFOV.reset_mock()
+        with patch.object(bl2_session.Bl2SplitUI, 'place_hud') as place, patch.object(Session, 'tick'):
+            bl2_session.load()
+            assert 'WillowGame.WillowSystemSettings:LoadSystemSettings' not in callbacks
+            assert 'WillowGame.PauseGFxMovie:Start' not in callbacks
+            player_tick = callbacks['Engine.PlayerController:PlayerTick']
+            local_pc.IsZoomed.return_value = True
+            player_tick(local_pc, None, None, None)
+            assert local_pc.HUDScaleE == .8 and place.call_count == 1
+            local_pc.SetPlayerFOV.assert_not_called()
+            local_pc.IsZoomed.return_value = False
+            for _ in range(2):
+                player_tick(local_pc, None, None, None)
+            local_pc.SetPlayerFOV.assert_called_once_with(80)
+            local_pc.HUDScaleE = 1.
+            callbacks['WillowGame.WillowPlayerController:SetHUDScaleFromProfile'](local_pc, None, None, None)
+            assert local_pc.HUDScaleE == .8
+            local_pc.GetHUDMovie.return_value.ApplyElementScaling.assert_called()
 
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.

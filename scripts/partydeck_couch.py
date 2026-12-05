@@ -20,7 +20,7 @@ from partydeck_profiles import (defaults, read_profile, save_profile, profile_pa
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
-from partydeck_borderlands2 import (BL2, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, BL2_PORTRAIT_MODES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
+from partydeck_borderlands2 import (BL2, BL2_HORIZONTAL_CHOICES, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, BL2_PORTRAIT_MODES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
@@ -348,6 +348,10 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [('borderlands2.preset',tr('Préréglage graphique'),list(PRESETS)),
                 ('borderlands2.vsync',tr('VSync'),['keep','on','off']),
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2']),
+                ('borderlands2.horizontal_fov', tr('Champ de vision du décor (horizontal)'), list(BL2_HORIZONTAL_CHOICES['horizontal_fov'])),
+                ('borderlands2.horizontal_hud_scale', tr('Taille du HUD (horizontal)'), list(BL2_HORIZONTAL_CHOICES['horizontal_hud_scale'])),
+                ('borderlands2.horizontal_hud_spread', tr('Écartement du HUD (ultrawide)'), list(BL2_HORIZONTAL_CHOICES['horizontal_hud_spread'])),
+                ('borderlands2.horizontal_menu_scale', tr('Taille des menus (horizontal)'), list(BL2_HORIZONTAL_CHOICES['horizontal_menu_scale'])),
                 ('borderlands2.portrait_mode', tr('Préréglage du partage vertical'), list(BL2_PORTRAIT_MODES)),
                 ('borderlands2.world_fov', tr('Champ de vision du décor (vertical)'), list(BL2_PORTRAIT_CHOICES['world_fov'])),
                 ('borderlands2.hud_scale', tr('Taille du HUD (vertical)'), list(BL2_PORTRAIT_CHOICES['hud_scale'])),
@@ -428,7 +432,12 @@ def label_value(key, value):
         return tr(HORIZONTAL_RENDER[value])
     if key == 'bo1.team_total_bots' and value == 0:
         return tr('Par équipe (manuel)')
-    if key in ('borderlands2.hud_scale', 'borderlands2.echo_scale', 'borderlands2.weapon_size'):
+    if key == 'borderlands2.horizontal_hud_scale' and not value:
+        return tr('Réglage du jeu')
+    if key == 'borderlands2.horizontal_hud_spread' and not value:
+        return tr('D’origine')
+    if key in ('borderlands2.horizontal_hud_scale', 'borderlands2.horizontal_hud_spread', 'borderlands2.horizontal_menu_scale',
+               'borderlands2.hud_scale', 'borderlands2.echo_scale', 'borderlands2.weapon_size'):
         return f'{value} %'
     if key == 'borderlands2.weapon_fov_offset':
         return f'+{value}°' if value else tr('D’origine')
@@ -442,7 +451,7 @@ def label_value(key, value):
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
-    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov'):
+    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
