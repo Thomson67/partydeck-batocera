@@ -103,7 +103,8 @@ def patch_ini(text, updates, *, root=None, keep_inline_comments=True):
         if header:
             flush()
             section = header[1].casefold()
-        key = re.match(r'^(\s*)([^;#=\s]+)(\s*=\s*)(.*?)(\r?\n)?$', line)
+        # Horizontal whitespace around '=' must never consume an empty value's line ending.
+        key = re.fullmatch(r'([ \t]*)([^;#=\s]+)([ \t]*=[ \t]*)([^\r\n]*)(\r\n|\n|\r)?', line)
         if key and section in all_values and key[2].casefold() in all_values[section]:
             name, value = all_values[section][key[2].casefold()]
             if section in pending:

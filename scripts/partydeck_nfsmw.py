@@ -254,7 +254,8 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
     if language:
         check_language(directory, fusion, allowed, language)
     config = safe_path(child(scripts, 'NFSMostWanted.FusionFix.cfg'), allowed) if using_fusion else wide
-    text = decode(config.read_bytes())[0] if config.is_file() else ''
+    original = config.read_bytes() if config.is_file() else b''
+    text, codec = decode(original)
     changes = {}
     if not dynamic_modes and (using_classic or wide.is_file()):
         changes['MAIN'] = dict(ResX=width, ResY=height)
@@ -262,8 +263,14 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
         changes['MAIN'] = {'FixHUD': 1}
     if language and (using_fusion or using_classic):
         changes['LANGUAGE'] = {'Language': language}
+        # Older launches could prefix the next comment or section with one or
+        # more language names while leaving the Language key empty.
+        names = '|'.join(re.escape(name) for _, name in LANGUAGES.values() if name)
+        empty_language = r'(^[ \t]*\[LANGUAGE\][ \t]*\r?\n[ \t]*Language[ \t]*=[ \t]*\r?\n)'
+        text = re.sub(empty_language + '(?:' + names + r')+(?=[ \t]*(?:;|#|\[|\r?$))',
+                      r'\1', text, flags=re.MULTILINE | re.IGNORECASE)
     if changes:
-        prepare(config, changes, create=True)
+        stage(config, original, patch_ini(text, changes).encode(codec))
 
     section, portable = ('MAIN', 'PortableSettings') if using_fusion else ('MISC', 'WriteSettingsToFile')
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()

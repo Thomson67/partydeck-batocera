@@ -465,6 +465,13 @@ with tempfile.TemporaryDirectory() as temp:
             if not registry.exists():
                 registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n')
 
+            # The stock fix ships the key blank on a CRLF line. Older PartyDeck
+            # launches could instead put successive choices before its comment.
+            if index < 3:
+                legacy = (b'', b'English UKFrench', b'German')[index]
+                comment = b'; "English US", "English UK", "French"'
+                header = b'[LANGUAGE]\r\nLanguage = \r\n'
+                wide.write_bytes(header + legacy + comment + b'\r\n' + wide.read_bytes())
             def import_french(command, **kwargs):
                 request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
                 assert '"Language"="French"' in request
@@ -477,7 +484,15 @@ with tempfile.TemporaryDirectory() as temp:
             mw.apply_config(game, prefix, french, private_binds=(), base=base)
             assert b'"Language"="French"\n' in registry.read_bytes()
             language_config = fusion_config if index == 3 else wide
-            assert '[LANGUAGE]\nLanguage=French' in language_config.read_text()
+            assert mw.value(language_config.read_text(), 'LANGUAGE', 'Language') == 'French'
+            if index < 3:
+                assert language_config.read_bytes().startswith(b'[LANGUAGE]\r\nLanguage = French\r\n' + comment + b'\r\n')
+                (languages / 'English.bin').touch()
+                switched = french | {'settings': french['settings'] | {'language': 'english_uk'}}
+                mw.apply_config(game, prefix, switched, private_binds=(), base=base)
+                assert mw.value(wide.read_text(), 'LANGUAGE', 'Language') == 'English UK'
+                mw.apply_config(game, prefix, resized, private_binds=(), base=base)
+                assert mw.value(wide.read_text(), 'LANGUAGE', 'Language') == 'English UK'
             if index == 3:
                 assert 'Language=French\n' in settings.read_text()
                 assert 'g_RacingResolution=2210399288\n' in settings.read_text()
