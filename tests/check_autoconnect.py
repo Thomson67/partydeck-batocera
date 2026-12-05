@@ -6,6 +6,7 @@ os.environ['PARTYDECK_LANGUAGE']='fr'
 import gzip
 import hashlib
 import json
+import math
 from pathlib import Path
 import shlex
 import socket
@@ -242,7 +243,8 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(scripts, pc_game, player)
             plan_ui = json.loads((player/'autoconnect-launch.json').read_text())
             if split == 'vertical':
-                assert plan_ui['portrait_layout'] == dict(hud_scale=110, echo_scale=120, weapon_fov_offset=15, weapon_left=2)
+                assert plan_ui['portrait_layout'] == dict(hud_scale=110, echo_scale=120, weapon_fov_offset=15,
+                                                          weapon_size=100, weapon_left=2, weapon_down=1)
             else:
                 assert 'portrait_layout' not in plan_ui
 
@@ -324,7 +326,7 @@ with tempfile.TemporaryDirectory() as folder:
     # BL2 filters and indexes its own list separately from the active viewport.
     # An existing inverse aspect mode is a separate choice, including after reload.
     config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
-                                           portrait_resolution=[960, 1080])))
+                                           portrait_resolution=[960, 1080], portrait_layout=dict(weapon_size=75))))
     shown = 1
     sdk_ui = SimpleNamespace(
         hook=lambda name, *timing: lambda callback: callbacks.setdefault(name, callback),
@@ -384,6 +386,25 @@ with tempfile.TemporaryDirectory() as folder:
             pause.SetViewport.assert_called_with(0, 270, 960, 540)
             pause.SetViewScaleMode.assert_called_with(shown)
 
+        for _ in range(2):  # Fresh Options movie for each local instance.
+            options_movie = Mock(bMovieIsOpen=True, bFullscreenMovie=True)
+            options_movie.MyDefinition._path_name.return_value = 'UI_Options.Options_DEF'
+            reframe = callbacks['WillowGame.OptionsGFxMovie:UpdateFrameForAspectRatio']
+            options_movie.SetViewport.side_effect = lambda *rect: reframe(options_movie, None, None, None)
+            opened(None, None, options_movie, None)
+            for event in ('Start', 'extOptionsMenuOnLoad', 'OnScrollingListChanged', 'UpdateFrameForAspectRatio'):
+                callbacks['WillowGame.OptionsGFxMovie:' + event](options_movie, None, None, None)
+            show_options = callbacks['WillowGame.FrontendGFxMovie:ShowOptions']
+            frontend = SimpleNamespace(OptionsMovie=options_movie)
+            show_options(frontend, None, None, None)
+            options_movie.bMovieIsOpen = False
+            show_options(frontend, None, None, None)
+            options_movie.bMovieIsOpen = True
+            show_options(frontend, None, None, None)
+            assert options_movie.SetViewport.call_count == 7
+            assert all(call.args == (0, 270, 960, 540) for call in options_movie.SetViewport.call_args_list)
+            options_movie.SetViewScaleMode.assert_called_with(shown)
+
         travel = Mock(bMovieIsOpen=True, bFullscreenMovie=False)
         travel.MyDefinition._path_name.return_value = 'UI_FastTravelStation.FastTravelStation_ThirdPerson_Definition'
         travel.MyDefinition.View3DScale = 1.0
@@ -403,20 +424,28 @@ with tempfile.TemporaryDirectory() as folder:
 
         positions = {}
         clips = {}
-        for element, x, y in (('health', 30, 690), ('minimapEcho', 1200, 40), ('xp', 640, 690), ('ring', 640, 360)):
+        for element, x, y in (('health', 30, 690), ('minimapEcho', 1200, 40), ('xp', 640, 690),
+                              ('ring', 640, 360), ('MissionNotifications', 1200, 120)):
             point = {'_x': x, '_y': y}
             positions[element] = point
             clips[element] = SimpleNamespace(GetFloat=point.__getitem__, SetFloat=point.__setitem__)
-        hud = Mock(bMovieIsOpen=True, MyMissionWidget=None)
+        tracker = clips['MissionNotifications']
+        tracker.GetString = lambda key: '/p1/MissionNotifications'
+        hud = Mock(bMovieIsOpen=True, MyMissionWidget=tracker, MyDefinition=None,
+                   MyHUDDefinition=SimpleNamespace(HUDMovieDefinition=None))
         hud.GetVariableObject.return_value.GetObject.side_effect = clips.get
         hud.GetMovieDimensions.return_value = SimpleNamespace(X=1280, Y=720)
-        hud.MyHUDDefinition.ScaledElements = [SimpleNamespace(ElementName=n, Anchor=SimpleNamespace(Name='Anchor_'+a))
-            for n, a in zip(clips, ('BottomLeft', 'TopRight', 'BottomCenter', 'CenterCenter'))]
+        layout.place_hud(hud)  # HUDDefinition is ready before the movie definition.
+        assert positions['health'] == {'_x': 30, '_y': 690}
+        elements = [SimpleNamespace(ElementName=n, Anchor=SimpleNamespace(Name='Anchor_'+a))
+            for n, a in zip(clips, ('BottomLeft', 'TopRight', 'BottomCenter', 'CenterCenter', 'CenterRight'))]
+        hud.MyHUDDefinition.HUDMovieDefinition = SimpleNamespace(ScaledElements=elements)
         layout.place_hud(hud)
         assert positions['health']['_x'] < 30 and positions['health']['_y'] > 690
         assert positions['minimapEcho']['_x'] > 1200 and positions['minimapEcho']['_y'] < 40
         assert positions['xp']['_x'] == 640 and positions['xp']['_y'] > 690
         assert positions['ring'] == {'_x': 640, '_y': 360}
+        assert math.isclose(positions['MissionNotifications']['_y'] - positions['minimapEcho']['_y'], 80)
         saved_health = positions['health'].copy()
         positions['health']['_y'] += 3
         for _ in range(2):
@@ -424,29 +453,49 @@ with tempfile.TemporaryDirectory() as folder:
             assert positions['health'] == saved_health
 
         def weapon(fov, offset):
-            definition = SimpleNamespace(FirstPersonMeshFOV=fov, PlayerViewOffset=SimpleNamespace(Y=offset))
+            definition = SimpleNamespace(FirstPersonMeshFOV=fov, PlayerViewOffset=SimpleNamespace(Y=offset, Z=2))
             return SimpleNamespace(ZoomState=0, DefinitionData=SimpleNamespace(WeaponTypeDefinition=definition)), definition
         rifle, rifle_type = weapon(45, 4)
         pistol, pistol_type = weapon(55, 3)
         pc = Mock(bCinematicMode=False)
         pc.UsingFirstPersonCamera.return_value = True
         pc.Pawn.Weapon = rifle
-        view = bl2_session.Bl2WeaponView(15, 2, 0)
-        for _ in range(2):
+        view = bl2_session.Bl2WeaponView(extra_fov=15, left=2, down=3, size=75)
+        def apparent_size(original, current):
+            return math.tan(math.radians(original) / 2) / math.tan(math.radians(current) / 2)
+        for state in (0, 1, 2, 1, 0, 1, 0):
+            rifle.ZoomState = state
             view.tick(pc)
-            assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (60, 2)
-        rifle.ZoomState = 1
-        view.tick(pc)
-        assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (45, 4)
-        rifle.ZoomState = 0
-        view.tick(pc)
+            assert math.isclose(apparent_size(60, rifle_type.FirstPersonMeshFOV), .75)
+            assert (rifle_type.PlayerViewOffset.Y, rifle_type.PlayerViewOffset.Z) == (2, -1)
+        pc.Pawn.SetArmPosition.assert_called_once_with()
+        pc.UpdateForegroundFOV.assert_called_once_with()
         pc.Pawn.Weapon = pistol
         view.tick(pc)
         assert (rifle_type.FirstPersonMeshFOV, rifle_type.PlayerViewOffset.Y) == (45, 4)
-        assert (pistol_type.FirstPersonMeshFOV, pistol_type.PlayerViewOffset.Y) == (70, 1)
+        assert rifle_type.PlayerViewOffset.Z == 2 and pistol_type.PlayerViewOffset.Z == -1
+        assert math.isclose(apparent_size(70, pistol_type.FirstPersonMeshFOV), .75)
+        assert pistol_type.PlayerViewOffset.Y == 1 and pc.UpdateForegroundFOV.call_count == 2
         pc.Pawn = None
         view.tick(pc)
         assert (pistol_type.FirstPersonMeshFOV, pistol_type.PlayerViewOffset.Y) == (55, 3)
+        assert pistol_type.PlayerViewOffset.Z == 2
+        pc.Pawn = Mock(Weapon=pistol)
+        pc.UpdateForegroundFOV.reset_mock()
+        height_only = bl2_session.Bl2WeaponView(extra_fov=0, left=0, down=1, size=100)
+        height_only.tick(pc)
+        assert pistol_type.FirstPersonMeshFOV == 55
+        assert (pistol_type.PlayerViewOffset.Y, pistol_type.PlayerViewOffset.Z) == (3, 1)
+        pc.UpdateForegroundFOV.assert_not_called()
+
+        # A missing Flash clip cannot defer the next weapon update on release.
+        with patch.object(bl2_session.Bl2PortraitUI, 'place_hud', side_effect=AttributeError('HUD')) as place, \
+             patch.object(bl2_session.Bl2WeaponView, 'tick') as weapon_tick, \
+             patch.object(bl2_session.time, 'monotonic', side_effect=(10, 10.02)), \
+             patch.object(Session, 'tick'):
+            for _ in range(2):
+                callbacks['Engine.PlayerController:PlayerTick'](local_pc, None, None, None)
+            assert place.call_count == 1 and weapon_tick.call_count == 2
 
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.

@@ -350,8 +350,10 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('borderlands2.physx',tr('Qualité PhysX'),['keep','0','1','2']),
                 ('borderlands2.hud_scale', tr('Taille du HUD (vertical)'), list(BL2_PORTRAIT_CHOICES['hud_scale'])),
                 ('borderlands2.echo_scale', tr('Taille des menus ECHO (vertical)'), list(BL2_PORTRAIT_CHOICES['echo_scale'])),
+                ('borderlands2.weapon_size', tr('Taille de l’arme (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_size'])),
                 ('borderlands2.weapon_fov_offset', tr('FOV de l’arme (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_fov_offset'])),
-                ('borderlands2.weapon_left', tr('Arme vers la gauche (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_left']))]
+                ('borderlands2.weapon_left', tr('Arme vers la gauche (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_left'])),
+                ('borderlands2.weapon_down', tr('Arme vers le bas (vertical)'), list(BL2_PORTRAIT_CHOICES['weapon_down']))]
     return []
 
 
@@ -422,11 +424,11 @@ def label_value(key, value):
         return tr(HORIZONTAL_RENDER[value])
     if key == 'bo1.team_total_bots' and value == 0:
         return tr('Par équipe (manuel)')
-    if key in ('borderlands2.hud_scale', 'borderlands2.echo_scale'):
+    if key in ('borderlands2.hud_scale', 'borderlands2.echo_scale', 'borderlands2.weapon_size'):
         return f'{value} %'
     if key == 'borderlands2.weapon_fov_offset':
         return f'+{value}°' if value else tr('D’origine')
-    if key == 'borderlands2.weapon_left':
+    if key in ('borderlands2.weapon_left', 'borderlands2.weapon_down'):
         return str(value) if value else tr('D’origine')
     if key in (f'{GOTY}.fov', f'{GOTY}.weapon_fov_offset'):
         if value == -1:
