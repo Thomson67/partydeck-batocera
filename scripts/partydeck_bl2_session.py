@@ -794,6 +794,20 @@ def sync_bl2_resolution_list(settings, target, viewport, make_struct):
         option.CurrValue = index
 
 
+def align_bl2_mission_tracker(definition):
+    # BL2 scales the position as well as the size about each element's anchor.
+    # One shared anchor preserves the designed gap for any HUD scale.
+    minimap_anchor = tracker = None
+    for element in getattr(definition, 'ScaledElements', ()):
+        name = str(element.ElementName)
+        if name == 'minimapEcho':
+            minimap_anchor = element.Anchor
+        elif name == 'MissionNotifications':
+            tracker = element
+    if tracker is not None and minimap_anchor is not None and tracker.Anchor != minimap_anchor:
+        tracker.Anchor = minimap_anchor
+
+
 class Bl2SplitUI:
     # These persistent instruments can sit at the edge of a player's view.
     # Text panels have their own animations and do not use these offsets.
@@ -1378,6 +1392,8 @@ def load():
             pc = obj.GetPrimaryPlayerWPC()
             if pc is not None and pc.IsLocalPlayerController():
                 pc.HUDScaleE = horizontal_hud / 100
+            if horizontal_hud > 100:
+                align_bl2_mission_tracker(obj.HUDGFxDef or obj.MyDefinition)
 
         @hook('WillowGame.WillowGFxUIManager:PlayMovie', Type.POST)
         def bl2_horizontal_movie(obj, args, ret, func):
@@ -1566,6 +1582,9 @@ def load():
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
     elif display_size or camera or bl2_size or bl2_horizontal:
         mod.enable()
+    if bl2_horizontal and horizontal_hud > 100:
+        for definition in find_all('WillowHUDGFxMovieDefinition'):
+            align_bl2_mission_tracker(definition)
     if bl2_horizontal and menus.requested != 1:
         for cls in menus.CLASSES:
             for movie in find_all(cls):

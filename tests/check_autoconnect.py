@@ -700,12 +700,36 @@ with tempfile.TemporaryDirectory() as folder:
             place.assert_not_called()
             weapon_init.assert_not_called()
 
+        # Stock BL2 grows the map about y=5% and the mission text about y=50%.
+        # Model the native anchor transform in a 540px-tall player viewport.
+        top = SimpleNamespace(Name='Anchor_TopRight', y=.05 * 540)
+        middle = SimpleNamespace(Name='Anchor_CenterRight', y=.5 * 540)
+
+        def hud_definition():
+            return SimpleNamespace(ScaledElements=[
+                SimpleNamespace(ElementName='MissionNotifications', Anchor=middle),
+                SimpleNamespace(ElementName='other', Anchor=middle),
+                SimpleNamespace(ElementName='minimapEcho', Anchor=top)])
+
+        def mission_gap(definition, scale):
+            mission, other, minimap = definition.ScaledElements
+            assert minimap.Anchor == top and other.Anchor == middle
+            map_bottom = top.y + (111 - top.y) * scale
+            text_top = mission.Anchor.y + (119 - mission.Anchor.y) * scale
+            return text_top - map_bottom
+
+        loaded_hud = hud_definition()
+        assert mission_gap(loaded_hud, 1.2) < 0
+        # Assets already present at startup and a new HUD loaded on map travel.
+        reflected.find_all.side_effect = lambda cls: [loaded_hud] if cls == 'WillowHUDGFxMovieDefinition' else []
         config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
             horizontal_resolution=[1920, 540], horizontal_layout=dict(world_fov=80, hud_scale=150, hud_spread=50, menu_scale=104))))
         callbacks.clear()
         local_pc.SetPlayerFOV.reset_mock()
         with patch.object(bl2_session.Bl2SplitUI, 'place_hud') as place, patch.object(Session, 'tick'):
             bl2_session.load()
+            for scale in (1.05, 1.2, 1.5, 2.):
+                assert math.isclose(mission_gap(loaded_hud, scale), 8 * scale)
             assert 'WillowGame.WillowSystemSettings:LoadSystemSettings' not in callbacks
             assert 'WillowGame.PauseGFxMovie:Start' not in callbacks
             player_tick = callbacks['Engine.PlayerController:PlayerTick']
@@ -722,15 +746,28 @@ with tempfile.TemporaryDirectory() as folder:
             assert local_pc.HUDScaleE == 1.5
             hud_movie = local_pc.GetHUDMovie.return_value
             hud_movie.GetPrimaryPlayerWPC.return_value = local_pc
+            hud_movie.HUDGFxDef = None
+            hud_movie.MyDefinition = hud_definition()
             for event in ('Start', 'ApplyElementScaling', 'ApplyElementScaling'):
                 local_pc.HUDScaleE = 1.
                 callbacks['WillowGame.WillowHUDGFxMovie:' + event](hud_movie, None, None, None)
                 assert local_pc.HUDScaleE == 1.5
+                assert mission_gap(hud_movie.HUDGFxDef or hud_movie.MyDefinition, 1.5) == 12
+                if event == 'Start':
+                    hud_movie.HUDGFxDef = hud_definition()
             hud_movie.ApplyElementScaling.assert_not_called()
             hud_movie.GetPrimaryPlayerWPC.return_value = remote
             remote.HUDScaleE = .9
             callbacks['WillowGame.WillowHUDGFxMovie:Start'](hud_movie, None, None, None)
             assert remote.HUDScaleE == .9
+
+        for size in (0, 80, 100, 120):
+            loaded_hud = hud_definition()
+            config_path.write_text(json.dumps(dict(cfg, kind=auto.BL2, automatic=False,
+                horizontal_resolution=[1920, 540], horizontal_layout=dict(hud_scale=size, hud_spread=0))))
+            callbacks.clear()
+            bl2_session.load()
+            assert loaded_hud.ScaledElements[0].Anchor == (top if size > 100 else middle)
 
     # A guest's native callback, including on a fresh save, must reach the
     # same session that drives PlayerTick. Back never starts the campaign.
