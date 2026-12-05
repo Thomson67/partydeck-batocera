@@ -122,6 +122,22 @@ with tempfile.TemporaryDirectory() as folder:
     assert auto.command_arguments('Helper.exe', manual) == ('Helper.exe', False)
     assert auto.command_arguments(decorated, dict(manual, bl2_locale=None)) == (decorated, False)
 
+    for automatic in (False, True):
+        for index in (0, 1):
+            portrait = dict(plan, kind=auto.BL2, automatic=automatic, index=index,
+                            portrait_resolution=[960, 1080], port=7777)
+            previous = 'Borderlands2.exe -PoRtRaIt ResX=1080 "-ResY=960" -windowed -fullscreen -nosplash'
+            expected = 'Borderlands2.exe -nosplash -ResX=960 -ResY=1080 -WindowedFullscreen'
+            assert auto.command_arguments(previous, portrait) == (expected, True)
+            assert auto.command_arguments(expected, portrait) == (expected, True)
+            batch = game / 'bl2-portrait.cmd'
+            batch.write_text(previous)
+            with patch.object(auto, 'configure_sdk', return_value=False):
+                auto.prepare_game(game, prefix, dict(portrait, original_command='cmd /c bl2-portrait.cmd'))
+                assert batch.read_text() == expected
+                auto.prepare_game(game, prefix, dict(portrait, portrait_resolution=None, automatic=False))
+                assert batch.read_text() == previous
+
     # Only the batch actually selected by the native launcher is modified.
     batch=game/'start.bat';original=b'@echo off\r\nrem sm64coopdx.exe\r\nstart "" "sm64coopdx.exe" -f\r\n'
     batch.write_bytes(original)

@@ -1004,30 +1004,29 @@ def load():
     bl2_size = config.get('portrait_resolution') if config.get('kind') == 'borderlands2' else None
     display_world = None
     display_at = 0
-    verify_display = False
     next_error=0
 
     @hook('Engine.PlayerController:PlayerTick')
     def tick(obj,args,ret,func):
-        nonlocal next_error, initial_world_fov, display_world, display_at, verify_display
+        nonlocal next_error, initial_world_fov, display_world, display_at
         try:
             if bl2_size and obj == get_pc() and obj.WorldInfo is not None:
                 now = time.monotonic()
                 if obj.WorldInfo != display_world:
                     display_world = obj.WorldInfo
                     display_at = now + 2
-                    verify_display = False
                 if display_at and now >= display_at:
                     display_at = 0
-                    if verify_display:
-                        from unrealsdk import make_struct
-                        _, size = obj.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
-                        logging.info(f'PartyDeck BL2: viewport {int(size.X)}x{int(size.Y)}')
-                    else:
-                        width, height = bl2_size
-                        obj.ConsoleCommand(f'SetRes {width}x{height}z', False)
-                        verify_display = True
-                        display_at = now + 2
+                    from unrealsdk import make_struct
+                    _, size = obj.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+                    width, height = bl2_size
+                    message = f'PartyDeck BL2: viewport {int(size.X)}x{int(size.Y)}, target {width}x{height}'
+                    logging.info(message)
+                    player_dir = Path(('Z:' if os.name == 'nt' else '') + config['player'])
+                    try:
+                        (player_dir / 'bl2-affichage.txt').write_text(message + '\n', encoding='utf-8')
+                    except OSError as error:
+                        logging.error(f'PartyDeck BL2: {error}')
             if auto_lan:
                 pc=get_pc()
                 if pc is not None and pc==obj:

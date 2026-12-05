@@ -110,7 +110,8 @@ def game_arguments(plan):
 def command_arguments(command, plan):
     """Preserve the original command; recognize only a real target executable."""
     locale = plan.get('bl2_locale')
-    if not plan['automatic'] and not locale:
+    portrait = plan.get('portrait_resolution') if plan['kind'] == BL2 else None
+    if not plan['automatic'] and not (locale or portrait):
         return command, False
     names='|'.join(re.escape(x) for x in EXECUTABLES[plan['kind']])
     pattern=re.compile(r'(?i)(?:^|[\\/\s\"])(?:'+names+r')(?=[\"\s]|$)')
@@ -127,7 +128,7 @@ def command_arguments(command, plan):
     if '+lservercfgfile' in flags and re.search(r'(?i)(?:^|\s)"?\+lservercfgfile(?:["\s=]|$)',command):
         host_cfg=flags.index('+lservercfgfile')
         del flags[host_cfg:host_cfg+2]
-    if locale:
+    if locale or portrait:
         # Keep quoted arguments intact, including descriptive text that mentions a switch.
         end = target.end()
         if command[end:end + 1] == '"':
@@ -135,13 +136,19 @@ def command_arguments(command, plan):
 
         def keep_argument(match):
             value = match[1].replace('"', '')
-            if re.fullmatch(r'-language(?:forcooking)?=\w+', value, re.I):
+            if portrait and re.fullmatch(r'-?res[xy]=\d+|-(?:portrait|fullscreen|windowed(?:fullscreen)?)', value, re.I):
+                return ''
+            if locale and re.fullmatch(r'-language(?:forcooking)?=\w+', value, re.I):
                 return ''
             return match[0]
 
         args = re.sub(r'\s+((?:"[^"]*"|[^"\s]+)+)', keep_argument, command[end:])
         command = command[:end] + args
-        flags.append(f'-languageforcooking={locale}')
+        if locale:
+            flags.append(f'-languageforcooking={locale}')
+        if portrait:
+            width, height = portrait
+            flags.extend((f'-ResX={width}', f'-ResY={height}', '-WindowedFullscreen'))
     if flags:
         command = command.rstrip() + ' ' + ' '.join(flags)
     return command, True
@@ -346,8 +353,11 @@ def prepare_game(directory, prefix, plan):
     (player/'autoconnect-sdk-ready').unlink(missing_ok=True)
     restore_batches(directory,player,allowed)
     kind=plan['kind']
+    if kind == BL2:
+        (player/'bl2-affichage.txt').unlink(missing_ok=True)
     willow=kind in SDK_BINARIES
     host=plan['index']+1==plan['host_player']
+    bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution'))
     if willow:
         auto_lan=kind == BL2 and plan['automatic'] and (player.parent/'bl2-auto-lan.mode').is_file()
         use_sdk=plan['automatic'] and (kind == GOTY or not host or auto_lan)
@@ -355,9 +365,9 @@ def prepare_game(directory, prefix, plan):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
         elif kind == GOTY and plan.get('private_matchmaking'):
             raise RuntimeError(tr('Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.'))
-        if not plan.get('bl2_locale') and (not host or kind == BL2 and plan['port']==7777):
+        if not bl2_overrides and (not host or kind == BL2 and plan['port']==7777):
             return
-    if not plan['automatic'] and not plan.get('bl2_locale'):
+    if not plan['automatic'] and not bl2_overrides:
         return
     direct=plan.get('direct',False)
     edits=[]
