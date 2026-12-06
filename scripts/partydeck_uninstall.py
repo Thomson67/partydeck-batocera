@@ -107,6 +107,17 @@ def plan(layout=Layout(), mounts=None):
         if folder.is_dir():
             removed.extend(p for p in folder.glob('*.sh') if _owned_launcher(p, layout))
     edits = []
+    from partydeck_theme import FIGURINES_LAYOUT, figurine_layout
+    for theme in (layout.userdata / 'themes').glob('*/' + FIGURINES_LAYOUT):
+        if theme.resolve() != theme or not theme.is_file():
+            continue
+        before = theme.read_bytes()
+        if str(layout.base / 'assets/animatics/figurines').encode() not in before:
+            continue
+        restored = figurine_layout(before.decode('utf-8'), layout.base / 'assets/animatics',
+                                   restore=True).encode('utf-8')
+        if restored != before:
+            edits.append(dict(path=theme, before=before, after=restored))
     for folder in (*libraries, layout.ports):
         edit = _xml_edit(folder / 'gamelist.xml', set(removed), layout)
         if edit: edits.append(edit)

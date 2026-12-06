@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 scripts = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(scripts))
 import partydeck_anchor as anchor
-from partydeck_theme import install_logo, logo_elements
+from partydeck_theme import FIGURINES_LAYOUT, FIGURINE_PATH, figurine_layout, install_logo, logo_elements
 
 common = json.loads((scripts.parent / "templates/soh-common.json").read_text())
 assert "RoomId" not in common["CVars"]["gRemote"]["Anchor"]
@@ -79,6 +79,15 @@ with tempfile.TemporaryDirectory() as folder:
     art.mkdir()
     for filename in ("background.jpg", "avatar.png", "claptrap-wave.glsl"):
         (art / filename).touch()
+    (art / "figurines").mkdir()
+    (art / "figurines/windows-party.png").touch()
+    layout = themes / "custom" / FIGURINES_LAYOUT
+    layout.parent.mkdir(parents=True)
+    layout_xml = ('<theme><view name="system"><carousel name="systemcarousel"><itemTemplate>'
+                  '<container>' + ''.join(f'<image name="{layer}"><path>{FIGURINE_PATH}</path></image>'
+                                          for layer in ("shadow_figurine", "figurine")) +
+                  '</container></itemTemplate></carousel></view></theme>')
+    layout.write_text(layout_xml)
     assert install_logo(root, roms, cfg, (themes,))
     theme = ET.parse(roms / "theme.xml")
     for layer, filename in (("BG_snapLegacy", "background.jpg"), ("avatar", "avatar.png")):
@@ -90,6 +99,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert system.findtext("image[@name='avatar']/shader/path") == str(art / "claptrap-wave.glsl")
     assert system.findtext("image[@name='avatar2']/visible") == "false"
     assert system.findtext("image[@name='BG_snapLegacy']/zIndex") == "14"
+    for layer in ("background-smooth", "randomImage", "partydeck_salon"):
+        assert system.findtext(f"image[@name='{layer}']/path") == str(art / "background.jpg")
+    assert system.find("image[@name='background-smooth']").get("ifSubset") == "systembackground:smooth wallpaper"
+    layout_updated = layout.read_text()
+    for path in ET.fromstring(layout_updated).findall(".//itemTemplate/container/image/path"):
+        assert "{system:name}" in path.text and FIGURINE_PATH in path.text
+    assert install_logo(root, roms, cfg, (themes,))
+    assert layout.read_text() == layout_updated
+    assert figurine_layout(layout_updated, art, restore=True) == layout_xml
     (roms / "theme.xml").write_text("<theme><!-- personal --></theme>")
     assert not install_logo(root, roms, cfg, (themes,))
     assert "personal" in (roms / "theme.xml").read_text()

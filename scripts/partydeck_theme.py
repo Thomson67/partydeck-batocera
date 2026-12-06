@@ -57,6 +57,19 @@ def logo_elements(source):
     return found
 
 
+FIGURINES_LAYOUT = "config/system/systemview/figurines.xml"
+FIGURINE_PATH = '"${themePath}/art/figurines/" + {system:theme} + ".png"'
+
+
+def figurine_layout(text, art, *, restore=False):
+    # The carousel template is shared by all entries. Resolve the optional
+    # PartyDeck PNG by system *name*: Windows Party and Windows share a theme ID.
+    native = f"<path>{FIGURINE_PATH}</path>"
+    custom = f'<path>firstfile("{art}/figurines/" + {{system:name}} + ".png", {FIGURINE_PATH})</path>'
+    old, new = (custom, native) if restore else (native, custom)
+    return text.replace(old, new)
+
+
 def install_logo(base, roms=PARTY_ROMS,
                  settings=Path("/userdata/system/configs/emulationstation/es_settings.cfg"),
                  theme_roots=(Path("/userdata/themes"), Path("/usr/share/emulationstation/themes"))):
@@ -114,6 +127,34 @@ def install_logo(base, roms=PARTY_ROMS,
                 else:
                     # Above the scenery, below Snap Legacy's frame/mask (15).
                     ET.SubElement(image, "zIndex", ifSubset="SystemView:wheel-animatics").text = "14"
+        background = art / "background.jpg"
+        if background.is_file():
+            for subset, layer in (("smooth wallpaper", "background-smooth"),
+                                  ("random box|random video + fanart", "randomImage")):
+                image = ET.SubElement(system, "image", name=layer, extra="true",
+                                      ifSubset="systembackground:" + subset)
+                ET.SubElement(image, "path").text = str(background.absolute())
+                ET.SubElement(image, "flipX").text = "false"
+            # Video-only layouts have no image behind their video frame.
+            video_mode = "systembackground:random video"
+            image = ET.SubElement(system, "image", name="partydeck_salon", extra="true",
+                                  ifSubset=video_mode)
+            for key, value in (("path", str(background.absolute())), ("size", "1 1"),
+                               ("pos", "0 0"), ("origin", "0 0"), ("zIndex", "9")):
+                ET.SubElement(image, key).text = value
+            video = ET.SubElement(system, "video", name="backgroundvideo", extra="true",
+                                  ifSubset=video_mode)
+            ET.SubElement(video, "visible").text = "false"
+        layout = selected / FIGURINES_LAYOUT
+        if layout.is_file() and (art / "figurines/windows-party.png").is_file():
+            # Preserve the theme's layout, including comments, BOM and CRLF.
+            original = layout.read_bytes().decode("utf-8")
+            updated = figurine_layout(original, art.absolute())
+            if updated != original:
+                try:
+                    atomic_write(layout, updated, layout.stat().st_mode & 0o777)
+                except (OSError, ValueError) as error:
+                    print(f"Animatics-DX ({layout}): {error}", file=sys.stderr)
         saw = ET.SubElement(system, "image", name="avatar2", extra="static",
                             ifSubset="systembackground:snap legacy")
         ET.SubElement(saw, "visible").text = "false"

@@ -366,7 +366,7 @@ if [[ ${1:-verifier} == installer ]]; then
     )
     assets=(
         assets/windows-party.png assets/animatics/background.jpg assets/animatics/avatar.png
-        assets/animatics/claptrap-wave.glsl
+        assets/animatics/claptrap-wave.glsl assets/animatics/figurines/windows-party.png
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsmw-launch.asi
