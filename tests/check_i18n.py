@@ -608,6 +608,7 @@ from partydeck_display import Output,output_label
 for language in ('fr','en'):
     lang.set_language(language)
     assert lang.tr('PARAMÈTRES')==('PARAMÈTRES' if language=='fr' else 'SETTINGS')
+    assert lang.tr('Écrans des joueurs') == ('Écrans des joueurs' if language=='fr' else 'Player displays')
     assert lang.tr('Écran de J{n}', n=2) == ('Écran de J2' if language=='fr' else 'Player 2 display')
     assert lang.tr('Écran des jeux')==('Écran des jeux' if language=='fr' else 'Game display')
     assert lang.tr('GPU par défaut')==('GPU par défaut' if language=='fr' else 'Default GPU')

@@ -4,16 +4,16 @@ Dans **Configurer Windows Party**, choisissez **Paramètres** en bas de la
 bibliothèque. Tout est accessible à la manette et au clavier. Les changements
 sont enregistrés immédiatement dans `/userdata/system/windows-party/desktop.json`.
 
-- **Écran des jeux** : Automatique ou une sortie détectée, par exemple DP-4.
+- **Écrans des joueurs → Écran des jeux** : Automatique ou une sortie détectée, par exemple DP-4.
   Les positions réelles sont utilisées, même si aucun écran n’occupe 0,0.
   Une sortie désactivée n’est pas activée par PartyDeck. Si l’écran demandé est
   absent/désactivé, un écran actif est utilisé et le choix reste enregistré.
-- **Écran de J1 à J4** permet de choisir une sortie par joueur. Par défaut, chaque joueur utilise **Écran des jeux**. Un joueur seul occupe son écran entier. Deux joueurs sur le même écran utilisent le partage horizontal ou vertical de la session. Trois ou quatre joueurs y utilisent une grille. Si un écran est débranché, ses joueurs rejoignent l’écran des jeux et retrouvent leur place à la reconnexion.
+- Le sous-menu **Écrans des joueurs** permet de choisir une sortie par joueur. Par défaut, chaque joueur utilise **Écran des jeux**. Un joueur seul occupe son écran entier. Deux joueurs sur le même écran utilisent le partage horizontal ou vertical de la session. Trois ou quatre joueurs y utilisent une grille. Si un écran est débranché, ses joueurs rejoignent l’écran des jeux et retrouvent leur place à la reconnexion.
 - **GPU par défaut** : Automatique, Configuration système ou NVIDIA. Le mode
   Automatique conserve la détection hybride existante ; Configuration système
   garde les sélecteurs de Batocera. Les sélecteurs GPU explicites hérités sont
   respectés en mode automatique. Ce réglage s’applique au prochain lancement.
-- **Actualiser les écrans** : relire la liste après branchement d’une station.
+- **Écrans des joueurs → Actualiser les écrans** : relire la liste après branchement d’une station.
 
 Le GPU d’un jeu sur Automatique utilise le réglage global ; un choix explicite
 Configuration système ou NVIDIA dans le profil du jeu reste prioritaire.
@@ -43,7 +43,7 @@ Open **Configure Windows Party**, then **Settings** below the library.
 Controller and keyboard navigation are supported. Changes save immediately to
 `/userdata/system/windows-party/desktop.json`.
 
-**Game display** selects Automatic or a detected connector. Actual output
+Under **Player displays**, **Game display** selects Automatic or a detected connector. Actual output
 positions are used, including layouts with no active output at 0,0. Missing or
 disabled selected outputs fall back to an active output while retaining the
 preference. PartyDeck does not enable/disable outputs. **Default GPU** offers
@@ -51,7 +51,7 @@ Automatic, System configuration and NVIDIA, applying on the next launch.
 Per-game Automatic inherits the global GPU; explicit per-game choices override
 it. **Refresh displays** rescans after docking.
 
-**Player 1–4 display** selects an output for each player. Each defaults to **Game display**. A lone player fills the display, two share it horizontally or vertically, and three or four share a grid. If an assigned display disconnects, its players share the game display until it reconnects.
+In that submenu, **Player 1–4 display** selects an output for each player. Each defaults to **Game display**. A lone player fills the display, two share it horizontally or vertically, and three or four share a grid. If an assigned display disconnects, its players share the game display until it reconnects.
 
 Running sessions check output geometry every two seconds and reposition only
 their owned Gamescope windows after geometry changes, without restarting games.

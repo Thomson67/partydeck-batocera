@@ -77,16 +77,26 @@ with tempfile.TemporaryDirectory() as temp:
         app=App(base,windowed=True)
         app.library=len(app.model.rows);app.action('ok')
         assert app.desktop_open and app.help_context()=='desktop'
+        app.action('ok')
+        assert app.display_menu_open
         app.action('right')
         assert d.settings(base)['output']=='DP-7'
-        app.action('down');app.action('right')
-        assert d.settings(base)['gpu']=='system'
+        for key in d.PLAYER_OUTPUT_KEYS:
+            app.action('down');app.action('right')
+            assert d.settings(base)[key]=='DP-7'
         for language in ('fr','en'):
             set_language(language)
             for family in ('keyboard','xbox','ps'):
                 app.input_mode=family;app.draw()
         app.action('down');app.action('ok')  # Explicit rescan retains selected output.
         assert d.settings(base)['output']=='DP-7'
+        app.action('back')
+        assert app.desktop_open and not app.display_menu_open
+        app.action('ok')
+        assert app.display_menu_open and app.desktop_row == 0
+        app.action('back');app.action('down');app.action('right')
+        assert d.settings(base)['gpu']=='system'
+        app.draw()
         app.action('back');assert not app.desktop_open
         assert profile_path(base,rom).read_bytes()==before
         app.pg.quit()

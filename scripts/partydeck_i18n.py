@@ -522,6 +522,7 @@ EN = {
     'PARAMÈTRES WINDOWS PARTY':'WINDOWS PARTY SETTINGS',
     'Réglages globaux · enregistrés automatiquement':'Global settings · saved automatically',
     'Écran des jeux':'Game display',
+    'Écrans des joueurs':'Player displays',
     'Écran de J{n}':'Player {n} display',
     'GPU par défaut':'Default GPU',
     'ACTUALISER LES ÉCRANS':'REFRESH DISPLAYS',

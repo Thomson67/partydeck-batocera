@@ -74,8 +74,10 @@ STORAGE_OPTIONS = (
 )
 STORAGE_ACTIONS = (('clean', 'NETTOYER'), ('purge', 'VIDER LES CACHES'), ('scan', 'ACTUALISER'))
 STORAGE_GAME_ROW = len(STORAGE_OPTIONS) + len(STORAGE_ACTIONS)
-DESKTOP_TITLES = ('Écran des jeux', 'GPU par défaut', 'ACTUALISER LES ÉCRANS',
-                  *PLAYER_OUTPUT_KEYS, 'METTRE À JOUR PARTYDECK', 'METTRE À JOUR LE RUNTIME', 'DÉSINSTALLER WINDOWS PARTY')
+DISPLAY_MENU = 'Écrans des joueurs'
+DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
+DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', 'METTRE À JOUR PARTYDECK',
+                  'METTRE À JOUR LE RUNTIME', 'DÉSINSTALLER WINDOWS PARTY')
 
 
 def runtime_version(base):
@@ -1101,6 +1103,7 @@ class App:
         self.uninstall_future = None
         self.uninstall_result = None
         self.desktop_open = False
+        self.display_menu_open = False
         self.desktop_row = 0
         self.desktop_config = None
         self.desktop_outputs = []
@@ -1417,17 +1420,28 @@ class App:
             self.desktop_config=desktop_settings(self.model.base)
             self.desktop_outputs=discover_outputs()
             self.desktop_runtime=runtime_version(self.model.base)
+            self.display_menu_open=False
             self.desktop_open=True
             self.desktop_row=0
         except (OSError,ValueError) as error:self.toast(str(error))
 
     def desktop_action(self,action):
+        rows = DISPLAY_ROWS if self.display_menu_open else DESKTOP_TITLES
         if action=='back':
-            self.desktop_open=False
+            if self.display_menu_open:
+                self.display_menu_open = False
+                self.desktop_row = DESKTOP_TITLES.index(DISPLAY_MENU)
+            else:
+                self.desktop_open=False
         elif action in ('up','down'):
-            self.desktop_row=(self.desktop_row+(1 if action=='down' else -1))%len(DESKTOP_TITLES)
+            self.desktop_row=(self.desktop_row+(1 if action=='down' else -1))%len(rows)
         elif action in ('ok','left','right'):
-            row = DESKTOP_TITLES[self.desktop_row]
+            row = rows[self.desktop_row]
+            if row == DISPLAY_MENU:
+                if action == 'ok':
+                    self.display_menu_open = True
+                    self.desktop_row = 0
+                return
             if row == 'DÉSINSTALLER WINDOWS PARTY':
                 if action=='ok':self.request_uninstall()
                 return
@@ -1436,10 +1450,10 @@ class App:
                     integration = row == 'METTRE À JOUR PARTYDECK'
                     self.switch(lambda: self.start_update(integration=integration))
                 return
-            if self.desktop_row==2:
+            if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
                 return
-            key = row if row in PLAYER_OUTPUT_KEYS else ('output' if self.desktop_row == 0 else 'gpu')
+            key = row if row in PLAYER_OUTPUT_KEYS else ('output' if row == 'Écran des jeux' else 'gpu')
             values=output_choices(self.desktop_outputs,self.desktop_config[key]) if key != 'gpu' else ['auto','system','nvidia']
             value=values[(values.index(self.desktop_config[key])+(-1 if action=='left' else 1))%len(values)]
             candidate=dict(self.desktop_config,**{key:value})
@@ -1449,30 +1463,36 @@ class App:
             except (OSError,ValueError) as error:self.toast(str(error))
 
     def draw_desktop(self):
-        self.text(tr('PARAMÈTRES WINDOWS PARTY'),416,161,28,width=960)
+        rows = DISPLAY_ROWS if self.display_menu_open else DESKTOP_TITLES
+        heading = tr(DISPLAY_MENU) if self.display_menu_open else tr('PARAMÈTRES WINDOWS PARTY')
+        self.text(heading,416,161,28,width=960)
         self.text(tr('Réglages globaux · enregistrés automatiquement'),418,215,20,width=950)
         first = max(0, self.desktop_row - 5)
-        for index,title in enumerate(DESKTOP_TITLES[first:first+6], first):
+        for index,title in enumerate(rows[first:first+6], first):
             y=270+(index-first)*71
             focused=self.desktop_row==index
             self.box((410,y-8,986,65),(38,64,86) if focused else (25,33,50),(90,210,229) if focused else None)
             player_output = title in PLAYER_OUTPUT_KEYS
             label = tr('Écran de J{n}', n=PLAYER_OUTPUT_KEYS.index(title)+1) if player_output else tr(title)
             self.text(label,430,y,24,width=925)
+            if title == DISPLAY_MENU:
+                self.text('›',1350,y,24)
             if player_output:
                 name = self.desktop_config[title]
                 value = tr('Écran des jeux') if name == 'auto' else output_label(self.desktop_outputs, name)
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
-            elif index<2:
-                value=(output_label(self.desktop_outputs,self.desktop_config['output']) if index==0
+            elif title in ('Écran des jeux', 'GPU par défaut'):
+                value=(output_label(self.desktop_outputs,self.desktop_config['output']) if title == 'Écran des jeux'
                        else label_value('gpu',self.desktop_config['gpu']))
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if title == 'METTRE À JOUR LE RUNTIME':
                 value = tr('Release officielle · {p0}', p0=self.desktop_runtime or tr('version intégrée'))
                 self.text(value,445,y+29,20,(144,223,234),910)
-        self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
-        self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
-        self.text(tr('GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.'),418,760,16,width=950)
+        if self.display_menu_open:
+            self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
+            self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
+        else:
+            self.text(tr('GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.'),418,760,16,width=950)
 
     def start_update(self, *, integration=False):
         if self.storage_future is not None:
