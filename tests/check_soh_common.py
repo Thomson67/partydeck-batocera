@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as folder:
     included.write_text('<theme><include>theme.xml</include><feature supported="grid">'
                         '<view name="basic,detailed,grid,video,gamecarousel">'
                         '<image name="systemLogo" extra="true"><path>../windows/logo.svg</path></image>'
-                        '<image name="publisher"><path>publisher.png</path></image>'
+                        '<image name="publisher"><path>../art/consoles/windows.png</path></image>'
                         '</view></feature></theme>')
     native.write_text('<theme><variables><headers>headers.xml</headers></variables>'
                       '<include>${headers}</include></theme>')
@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as folder:
     variant.touch()
     art = assets / "animatics"
     art.mkdir()
-    for filename in ("background.jpg", "avatar.png"):
+    for filename in ("background.jpg", "avatar.png", "claptrap-wave.glsl"):
         (art / filename).touch()
     assert install_logo(root, roms, cfg, (themes,))
     theme = ET.parse(roms / "theme.xml")
@@ -85,6 +85,11 @@ with tempfile.TemporaryDirectory() as folder:
         image = theme.find(f"view[@name='system']/image[@name='{layer}']")
         assert image.get("ifSubset") == "systembackground:snap legacy"
         assert image.findtext("path") == str(art / filename)
+    system = theme.find("view[@name='system']")
+    assert system.findtext("image[@name='avatar']/size") == "0 0.53"
+    assert system.findtext("image[@name='avatar']/shader/path") == str(art / "claptrap-wave.glsl")
+    assert system.findtext("image[@name='avatar2']/visible") == "false"
+    assert system.findtext("image[@name='BG_snapLegacy']/zIndex") == "14"
     (roms / "theme.xml").write_text("<theme><!-- personal --></theme>")
     assert not install_logo(root, roms, cfg, (themes,))
     assert "personal" in (roms / "theme.xml").read_text()

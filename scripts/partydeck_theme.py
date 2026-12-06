@@ -43,7 +43,8 @@ def logo_elements(source):
             for image in view.findall("image"):
                 names = re.split(r"[\s,]+", image.get("name", ""))
                 asset = expand(image.findtext("path", "")).lower()
-                windows_asset = (Path(asset).stem in {"windows", "windows-logo", "windows_logo"}
+                windows_asset = (Path(asset).stem in {"windows-logo", "windows_logo"}
+                                 or (Path(asset).stem == "windows" and Path(asset).parent.name in {"logo", "logos"})
                                  or ("windows/" in asset and "logo" in Path(asset).name))
                 for name in names:
                     normalized = re.sub(r"[^a-z0-9]", "", name.lower())
@@ -102,6 +103,20 @@ def install_logo(base, roms=PARTY_ROMS,
                 image = ET.SubElement(system, "image", name=layer, extra=extra,
                                       ifSubset="systembackground:snap legacy")
                 ET.SubElement(image, "path").text = str((art / filename).absolute())
+                if layer == "avatar":
+                    # One dimension lets ES derive the width from the PNG even
+                    # when the inherited Windows avatar has a fixed size.
+                    ET.SubElement(image, "size").text = "0 0.53"
+                    wave = art / "claptrap-wave.glsl"
+                    if wave.is_file():
+                        shader = ET.SubElement(image, "shader")
+                        ET.SubElement(shader, "path").text = str(wave.absolute())
+                else:
+                    # Above the scenery, below Snap Legacy's frame/mask (15).
+                    ET.SubElement(image, "zIndex", ifSubset="SystemView:wheel-animatics").text = "14"
+        saw = ET.SubElement(system, "image", name="avatar2", extra="static",
+                            ifSubset="systembackground:snap legacy")
+        ET.SubElement(saw, "visible").text = "false"
     ET.indent(root, space="  ")
     atomic_write(destination, ET.tostring(root, encoding="unicode") + "\n", 0o644)
     print("Logo Windows Party activé pour le thème " + theme_name)
