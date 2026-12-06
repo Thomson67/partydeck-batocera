@@ -173,6 +173,26 @@ def primary_monitor(output='auto'):
     return choose_output(discover_outputs(),output).rectangle
 
 
+def session_layout(desktop, count, split):
+    from partydeck_display import PLAYER_OUTPUT_KEYS, discover_outputs, choose_output
+    names = [desktop[key] for key in PLAYER_OUTPUT_KEYS[:count]]
+    if all(name == 'auto' for name in names):
+        return layout(primary_monitor(desktop['output']), count, split), [count] * count
+
+    outputs = discover_outputs()
+    fallback = choose_output(outputs, desktop['output']).rectangle
+    active = {output.name: output.rectangle for output in outputs if output.rectangle is not None}
+    screens = [active.get(name, fallback) for name in names]
+    boxes = []
+    sizes = []
+    for index, screen in enumerate(screens):
+        group_size = screens.count(screen)
+        slot = screens[:index].count(screen)
+        boxes.append(layout(screen, group_size, split)[slot])
+        sizes.append(group_size)
+    return boxes, sizes
+
+
 def reposition_windows(classes, boxes, *, mapped_only=False):
     complete=True
     for index, (window_class, rectangle) in enumerate(zip(classes, boxes), 1):
@@ -977,7 +997,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, dst=False, split=None, story_coop=None, bo2_settings=None,
-                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None):
+                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None):
+    screen_count = player_count if screen_count is None else screen_count
     _, _, width, height = rectangle
     bo2_resolution = None
     bo2_desktop = None
@@ -1012,9 +1033,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 )
                 render = 'standard'
                 # T6 crops its menus when the render target is portrait.
-                if player_count == 2 and split == 'horizontal' and settings['mode'] in PLUTONIUM_MODES:
+                if screen_count == 2 and split == 'horizontal' and settings['mode'] in PLUTONIUM_MODES:
                     render = settings['horizontal_render']
-                if adapter == BO1 and player_count == 2 and split in ('horizontal', 'vertical'):
+                if adapter == BO1 and screen_count == 2 and split in ('horizontal', 'vertical'):
                     bo1_fov = settings[f'{split}_fov']
                     if split == 'vertical' and settings['vertical_native']:
                         render = 'native'
@@ -1028,8 +1049,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                          p3=f'{width}x{height}').replace('Black Ops II', BLACK_OPS_TITLES[adapter]), flush=True)
             elif adapter == D2R:
                 d2r_display = d2r_options(profile.get(D2R))
-                narrow_vertical_tile = player_count == 2 and split == 'vertical' and width * 9 < height * 16
-                small_grid_tile = player_count > 2 and (width < 1280 or height < 720)
+                narrow_vertical_tile = screen_count == 2 and split == 'vertical' and width * 9 < height * 16
+                small_grid_tile = screen_count > 2 and (width < 1280 or height < 720)
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
@@ -1100,6 +1121,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         environment[DESKTOP_MODE] = bo2_desktop
     environment.pop('PARTYDECK_SESSION_TOKEN',None)
     environment['PARTYDECK_SESSION_PLAYERS']=str(player_count)
+    environment['PARTYDECK_SCREEN_PLAYERS'] = str(screen_count)
     environment['PARTYDECK_SESSION_SPLIT'] = split or ''
     if session_token is not None:environment['PARTYDECK_SESSION_TOKEN']=session_token
     environment.pop('PARTYDECK_L4D2_LAUNCH',None)
@@ -1117,7 +1139,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if d2r_display is not None:
         # Diablo II moves its controller cursor inside the nested display.
         environment.setdefault('gamescope_cursor_composite', '2')
-        if player_count == 2 and split == 'horizontal':
+        if screen_count == 2 and split == 'horizontal':
             environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
     if d2r:
         environment.update(PARTYDECK_D2R='manual', PARTYDECK_D2R_HOST=network.address(0))
@@ -1434,8 +1456,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     # input exclusively. All-pad sessions use ordinary SDL window focus.
     shared_keyboard_mouse = not any(d.category in {KEYBOARDS, MICE}
                                     for devices in players for d in devices)
-    monitor=primary_monitor(desktop['output'])
-    boxes = layout(monitor, len(players), split)
+    boxes, screen_counts = session_layout(desktop, len(players), split)
+    paired = 2 in screen_counts
     session_token=uuid.uuid4().hex
     started = time.time_ns()
     from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES,
@@ -1487,7 +1509,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         prepare_library(base)
         prepare_sdk(base,profile)
     elif (adapter == GOTY and len(players) > 1
-          and ((len(players) == 2 and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or goty_split_camera(profile[GOTY], len(players), split))):
+          and ((paired and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or (paired and goty_split_camera(profile[GOTY], 2, split)))):
         prepare_sdk(base, profile)
     elif party and len(players)>1 and adapter != GOTY:
         kind=ADAPTERS.get((profile or {}).get('adapter'))
@@ -1504,13 +1526,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 l4d2_launch=choose_l4d2_session(profile[kind],len(players))
                 if l4d2_launch is None:
                     return 0
-        if (kind == BL2 and len(players) == 2
+        if (kind == BL2 and paired
                 and ((split == 'horizontal' and profile[BL2]['horizontal_mode'] != 'game')
                      or (split == 'vertical' and any(w < h for _, _, w, h in boxes)))):
             prepare_sdk(base, profile, display_only=True)
         else:
             prepare_sdk(base,profile)
-    print(tr('Écran demandé : {p0} · zone active : {p1}',p0=desktop['output'],p1=monitor),flush=True)
+    print(tr('Écran demandé : {p0} · zone active : {p1}',p0=desktop['output'],p1=boxes),flush=True)
     print(f"Joueurs : {len(players)} | demande : {count} | entrées : {input_mode} | "
           f"partage : {split}", flush=True)
     if shared_keyboard_mouse:
@@ -1621,8 +1643,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         if d2r:
             print(tr('D2RLoader : lancez Multijoueur après avoir choisi votre personnage hors ligne. Adresse LAN de J1 : {p0}.',
                      p0=network.address(0)), flush=True)
-            if (len(players) == 2 and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
-                    and all(ultrawide_mode(w, h) for _, _, w, h in boxes)):
+            if (paired and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
+                    and any(n == 2 and ultrawide_mode(w, h) for n, (_, _, w, h) in zip(screen_counts, boxes))):
                 try:
                     prepare_ultrawide(base)
                     d2r_ultrawide = True
@@ -1692,8 +1714,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              session_token=session_token, player_count=len(players),
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
-                             split=split, story_coop=story_coop, bo2_settings=bo2_settings,
-                             d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide, nfsu2_ready=nfsu2_ready)
+                             screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
+                             d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready)
             processes.append(launch())
             if bo2_mode:
                 bo2_startup_deadline = time.monotonic() + 10
@@ -1834,7 +1856,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                 # window manager's centering policy.
                                 focus_window(window)
                                 seen_windows[index] = window
-                            if place_window(window, layout(monitor, len(players), split)[index]):
+                            if place_window(window, boxes[index]):
                                 del story_placement[index]
                                 print(tr('Story Co-op {p0} : fenêtre replacée après relance.', p0=states[index].parent.name.upper()), flush=True)
                     except (OSError, subprocess.SubprocessError):
@@ -1846,14 +1868,14 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 if d2r_ready is not None:
                     sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
                 try:
-                    current=primary_monitor(desktop['output'])
-                    if current!=monitor and reposition_windows(window_classes,layout(current,len(players),split)):
-                        monitor=current
+                    current, _ = session_layout(desktop, len(players), split)
+                    if current != boxes and reposition_windows(window_classes, current):
+                        boxes=current
                         print(tr('Écran reconnecté : fenêtres replacées sur {p0}.',p0=current),flush=True)
-                    elif current == monitor and len(players) > 1:
+                    elif current == boxes and len(players) > 1:
                         # SDL may remap a window on the same output and let the
                         # window manager reset its position or size.
-                        reposition_windows(window_classes, layout(monitor, len(players), split), mapped_only=True)
+                        reposition_windows(window_classes, boxes, mapped_only=True)
                 except (OSError,RuntimeError,subprocess.SubprocessError):
                     pass  # A dock can temporarily report no active outputs.
             time.sleep(0.1)

@@ -698,7 +698,8 @@ if __name__ == '__main__':
             executable = prepare(directory, Path(prefix), Path(player), Path(plugin), mode == 'automatic',
                                  Path(rom), ultrawide=ultrawide, display=display, lan=mode != 'display',
                                  wine_command=wine_command,
-                                 players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
+                                 players=int(os.environ.get('PARTYDECK_SCREEN_PLAYERS',
+                                                            os.environ.get('PARTYDECK_SESSION_PLAYERS', '1'))),
                                  horizontal=os.environ.get('PARTYDECK_D2R_HORIZONTAL') == '1')
         if executable:
             print(executable)

@@ -557,7 +557,8 @@ def install_hook(base, rom, player):
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
     if kind == BL2 and profile.get('adapter') == BL2:
         plan['host_name'] = settings['names'][plan['host_player'] - 1].strip()
-    if kind == BL2 and session['count'] == 2 and profile.get('adapter') == BL2:
+    screen_count = int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', session['count']))
+    if kind == BL2 and screen_count == 2 and profile.get('adapter') == BL2:
         split = os.environ.get('PARTYDECK_SESSION_SPLIT')
         width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
         height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
@@ -575,17 +576,17 @@ def install_hook(base, rom, player):
         plan['pc_content'] = str(rom.resolve())
     if kind == GOTY:
         plan.update(automatic=private_matchmaking, private_matchmaking=private_matchmaking, language=language)
-        if session['count'] > 1 and profile.get('adapter') == GOTY:
+        if screen_count > 1 and profile.get('adapter') == GOTY:
             width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
             height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
             split = os.environ.get('PARTYDECK_SESSION_SPLIT')
-            camera = goty_split_camera(settings, session['count'], split)
-            if (session['count'] == 2 and split == 'horizontal'
+            camera = goty_split_camera(settings, screen_count, split)
+            if (screen_count == 2 and split == 'horizontal'
                     and 64 <= min(width, height) and max(width, height) <= 32768):
                 plan['horizontal_resolution'] = [width, height]
             elif 64 <= width < height <= 32768:
                 plan['portrait_resolution'] = [width, height]
-                if session['count'] == 2 and split == 'vertical':
+                if screen_count == 2 and split == 'vertical':
                     plan['two_player_portrait'] = True
                 if private_matchmaking and settings['weapon_fov_offset'] > 0:
                     camera['weapon_degrees'] = settings['weapon_fov_offset']
