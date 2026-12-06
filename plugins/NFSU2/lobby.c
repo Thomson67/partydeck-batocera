@@ -130,7 +130,9 @@ static BOOL host_ready(FILETIME *generation)
     return TRUE;
 }
 
-static void enter_guest_lan(void)
+/* The LAN menu callback may consume its five stack arguments. Restore the
+ * caller's stack from a frame pointer across this game/UI boundary. */
+static void __attribute__((noinline, force_align_arg_pointer)) enter_guest_lan(void)
 {
     FILETIME generation;
     if (U32(GAME_FLOW) != 3 || U32(DIALOG) || !package_active("UI_Main.fng") ||
