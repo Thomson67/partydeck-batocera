@@ -20,7 +20,7 @@ Sur **Batocera x86_64**, fermez les jeux et le configurateur, puis collez cette
 ligne dans un terminal Batocera ou en SSH pour installer la version stable.
 
 ```bash
-curl -fsSL --retry 3 https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
 ```
 
 Cette même commande permet de passer d’une branche de test à la branche stable
