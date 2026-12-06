@@ -141,7 +141,7 @@ EN = {
     'Black Ops II {p0} : Plutonium LAN ({p1}, port {p2}).': 'Black Ops II {p0}: Plutonium LAN ({p1}, port {p2}).',
     'Sur J1, démarrez la partie personnalisée. Dans la console de J2, entrez {p0}.': 'On P1, start the custom game. On P2, enter {p0} in the console.',
     'Lancement d’origine': 'Original launch',
-    'Black Ops · Plutonium LAN': 'Black Ops · Plutonium LAN',
+    'COD Black Ops · Plutonium LAN': 'COD Black Ops · Plutonium LAN',
     'Borderlands GOTY Enhanced utilise la résolution verticale native et la visée du jeu.':
         'Borderlands GOTY Enhanced uses native portrait resolution and aiming.',
     'HUD Borderlands personnalisé détecté, placement du jeu conservé.': 'Custom Borderlands HUD detected, keeping its layout.',
@@ -189,7 +189,7 @@ EN = {
     'Plutonium : manifeste du client {p0} invalide.': 'Plutonium: invalid {p0} client manifest.',
     'Plutonium : téléchargement du client {p0} officiel.': 'Plutonium: downloading the official {p0} client.',
     'Plutonium : client {p0} r{p1} installé.': 'Plutonium: {p0} client r{p1} installed.',
-    'Black Ops II · LAN': 'Black Ops II · LAN',
+    'COD Black Ops II · LAN': 'COD Black Ops II · LAN',
     'Recherche des jeux…': 'Looking for games…',
     'Choisir le mode de jeu': 'Choose the game mode',
     'Réglages Plutonium LAN · choisissez le mode au lancement': 'Plutonium LAN settings · choose the mode at launch',

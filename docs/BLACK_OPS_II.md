@@ -2,7 +2,7 @@
 
 Vous pouvez utiliser une seule archive `.wsquashfs` avec `t6sp.exe` dans
 l’autorun de la campagne. Conservez `t6mp.exe`, `t6zm.exe` et les données du jeu
-dans le même dossier. Le profil **Black Ops II · LAN** accepte
+dans le même dossier. Le profil **COD Black Ops II · LAN** accepte
 également les jeux `.wine` et `.pc`.
 
 ## Plutonium T6 en LAN

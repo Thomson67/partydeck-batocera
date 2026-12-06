@@ -215,7 +215,8 @@ for language, multiplayer, original, horizontal, automatic in (
     }[language]
     assert lang.tr(BO2_MODES['plutonium-mp']) == f'{multiplayer} · Plutonium LAN'
     assert lang.tr(BO2_MODES['plutonium-zm']) == 'Zombies · Plutonium LAN'
-    assert next(game for game in COMMON if game.id == 'bo2').stem == 'Black Ops II · LAN'
+    assert next(game for game in COMMON if game.id == 'bo1').stem == 'COD Black Ops · Plutonium LAN'
+    assert next(game for game in COMMON if game.id == 'bo2').stem == 'COD Black Ops II · LAN'
 lang.set_language('fr')
 
 # Diablo II HUD fields and preset values use the active UI language.
