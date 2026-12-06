@@ -274,10 +274,15 @@ Les autres rejoignent ce serveur, puis l’un des joueurs crée le salon de cour
 Sur Batocera, PartyDeck utilise `iptables` dans le LAN privé pour corriger
 l’adresse de course des invités quand l’hôte du serveur crée aussi le salon.
 En LAN privé, les réglages de l’onglet **Réseau** s’appliquent à tous les joueurs.
+Activez **Héberger sur J1 et rejoindre automatiquement** pour que J1 crée et
+rejoigne son serveur en choisissant **Réseau local**. Les invités au menu
+principal ou dans la liste LAN rejoignent J1 sous leurs noms `J2` à `J4`.
+J1 entre sous le nom `J1`. Le choix de voiture et la création de course restent
+disponibles dans le salon.
 **Afficher tous les types de courses** élargit la liste aux courses publiques
 qui n’ont pas encore commencé. **Rafraîchir automatiquement la liste des salons**
 actualise la liste toutes les trois secondes pendant sa consultation.
-**Rejoindre automatiquement le serveur LAN** se déclenche quand un seul serveur
+Avec l’hébergement automatique désactivé, **Rejoindre automatiquement le serveur LAN** se déclenche quand un seul serveur
 de la session apparaît et saisit le nom du joueur (`J1` à `J4`).
 **Rejoindre le salon avec la voiture choisie** utilise la voiture active quand
 un seul salon est visible. Avec plusieurs serveurs ou salons, le joueur choisit.
@@ -417,9 +422,12 @@ one player creates the server and the others join it. Any player can then
 create the race lobby. On Batocera, PartyDeck uses `iptables` inside the
 private LAN to correct the guest race endpoint when the server host also
 creates the lobby. With private LAN enabled, the **Network** settings apply
-to all players. **Show all race types** lists public races that haven't started.
+to all players. Enable **Host on J1 and join automatically** to host and enter
+the server as `J1` when player 1 selects **LAN**. Guests at the main menu or
+LAN server list join J1 as `J2` through `J4`. Players can then select cars
+and create a race in the lobby. **Show all race types** lists public races that haven't started.
 **Automatically refresh the race lobby list** updates it every three seconds
-while a player browses it. **Automatically join the LAN server** enters the
+while a player browses it. With automatic hosting off, **Automatically join the LAN server** enters the
 player's name (`J1` to `J4`) when a single server from the session appears.
 **Join the race lobby with the selected car** uses the active car when only one
 lobby is visible. Players choose manually when several servers or lobbies are

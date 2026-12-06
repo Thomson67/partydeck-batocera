@@ -630,6 +630,9 @@ EN = {
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
     'Underground 2 {p0} : demande de liste élargie transmise au serveur.':
         'Underground 2 {p0}: expanded race search sent to the server.',
+    'Héberger sur J1 et rejoindre automatiquement': 'Host on J1 and join automatically',
+    'J1 choisit Réseau local · J2 à J4 le rejoignent depuis le menu principal.':
+        'J1 selects LAN · J2 to J4 join from the main menu.',
     'Afficher tous les types de courses': 'Show all race types',
     'Rafraîchir automatiquement la liste des salons': 'Automatically refresh the race lobby list',
     'Rejoindre automatiquement le serveur LAN': 'Automatically join the LAN server',

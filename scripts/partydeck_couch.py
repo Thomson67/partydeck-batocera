@@ -278,6 +278,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('hkmultiplayer.host.enemyHealth',tr('Multiplicateur de PV des ennemis'),list(HOST_CHOICES['enemyHealth']))]
     if adapter == nfsu2.ADAPTER and tab == 1:
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
+                (f'{nfsu2.PROFILE}.auto_lan', tr('Héberger sur J1 et rejoindre automatiquement'), [False, True]),
                 (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False]),
                 (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses'), [False, True]),
                 (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons'), [False, True]),
@@ -2311,6 +2312,8 @@ class App:
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
                     if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')
+                    elif self.model.data[nfsu2.PROFILE]['private_lan'] and self.model.data[nfsu2.PROFILE]['auto_lan']:
+                        subtitle = tr('J1 choisit Réseau local · J2 à J4 le rejoignent depuis le menu principal.')
                     else:
                         subtitle = (tr('Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.')
                                     if self.model.data[nfsu2.PROFILE]['private_lan'] else

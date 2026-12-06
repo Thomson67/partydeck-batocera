@@ -143,7 +143,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     for previous, refresh in [('manual', False), ('refresh', True), ('join', True)]:
         migrated = u2.validate(dict(lobby_assist=previous, host_create=True))
         assert migrated['lobby_refresh'] is refresh
-        assert not migrated['auto_join_server'] and not migrated['auto_join_race']
+        assert not migrated['auto_lan'] and not migrated['auto_join_server'] and not migrated['auto_join_race']
         assert set(migrated) == defaults(rom)[u2.PROFILE].keys()
     assert not u2.validate(dict(lobby_assist='join', lobby_refresh=False))['lobby_refresh']
     profile[u2.PROFILE].update(lobby_refresh=True, auto_join_server=True, auto_join_race=True)
@@ -161,6 +161,21 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert launch['lobby_peers'] == peers
         assert nfs.finish_launch(result, 1) == 1
 
+    # Opt-in host mode wins over the previous any-peer join option. Every
+    # guest receives J1 as its first peer, including in a four-player LAN.
+    profile[u2.PROFILE]['auto_lan'] = True
+    save_profile(base, rom, profile)
+    for slot, ip in slots:
+        peers = [address for address in addresses if address != ip]
+        with patch.dict(os.environ, {'PARTYDECK_PRIVATE_LAN_IP': ip, u2.LOBBY_PEERS: ','.join(peers)}), \
+                patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
+            result = nfs.install_hook(base, rom, base / slot)
+        launch = json.loads((base / slot / 'nfsu2-launch.json').read_text())
+        assert launch['lobby_flags'] == u2.AUTO_LAN | 5
+        assert launch['lobby_peers'] == peers
+        assert slot == 'j1' or launch['lobby_peers'][0] == addresses[0]
+        result.unlink()
+
     # The plugin is present only in the new private scripts view. Existing
     # assets and the Extra Options mount are still visible through it.
     (game / 'DINPUT8.DLL').touch()
@@ -174,9 +189,9 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     view.mkdir()
     with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
             patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
-        u2.configure_lobby(game, (prefix,), 7, 'j4', addresses[:3])
+        u2.configure_lobby(game, (prefix,), u2.AUTO_LAN | 5, 'j4', addresses[:3])
     assert (view / u2.LOBBY_PLUGIN).read_bytes() == compiled.read_bytes()
-    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'7\nJ4\n192.168.247.11\n192.168.247.12\n192.168.247.13\n'
+    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'D\nJ4\n192.168.247.11\n192.168.247.12\n192.168.247.13\n'
     assert not (scripts / u2.LOBBY_PLUGIN).exists()
     assert {tuple(call.args[0]) for call in run.call_args_list} == {
         ('mount', '--rbind', str(assets), str(view / assets.name)),
@@ -238,6 +253,30 @@ assert routing.targets == {0: '192.168.247.12', 2: '192.168.247.11'}
 assert '/br0/route_localnet' in network.command.call_args_list[0].args[1][-1]
 assert network.command.call_args_list[2].args[1][-1] == '192.168.247.12:3658'
 assert network.command.call_args_list[3].args[1][5:7] == ['-D', 'OUTPUT']
+
+# The same marker identifies a whole hosting session, including periods when
+# the first local client temporarily reconnects. A listening socket alone, or
+# J1 connected to a different player's server, must not invite guests.
+with TemporaryDirectory() as temp:
+    marker = Path(temp) / 'ready'
+    watching = u2.RaceRouting(network, host_marker=marker)
+    listening = tcp_table(('0.0.0.0', 9900, 0, '0A'))
+    def observe_host(table):
+        watching.next_poll = 0
+        with patch.object(u2, 'Path', return_value=Mock(read_text=Mock(side_effect=[table, tcp_table(), tcp_table()]))):
+            watching.poll()
+    observe_host(listening + '\n' + to_j2.splitlines()[1])
+    assert not marker.exists()
+    observe_host(listening + '\n' + local_server.splitlines()[1])
+    assert marker.is_file()
+    os.utime(marker, (1, 1))
+    observe_host(listening)
+    observe_host(listening + '\n' + local_server.splitlines()[1])
+    assert marker.stat().st_mtime == 1
+    observe_host(tcp_table())
+    assert not marker.exists()
+    observe_host(listening + '\n' + local_server.splitlines()[1])
+    assert marker.stat().st_mtime > 1
 
 routing = u2.RaceRouting(network)
 network.command.reset_mock()

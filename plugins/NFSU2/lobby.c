@@ -18,6 +18,12 @@
 #define NAME_RECORD     0x0083a9c4u
 #define CHOSEN_CAR      0x0083aab8u
 #define FE_SCREENS      0x008637b4u
+#define GAME_FLOW       0x008654a4u
+#define MAIN_PACKAGE    0x0078f530u
+#define OPEN_MAIN_LAN   0x004aede0u
+#define SEND_FE_MESSAGE 0x0055dda0u
+#define PAD_ACCEPT      0x0c407210u
+#define PAD_BUTTON1     0xc519bfc0u
 #define GAME_MODE       0x00850078u
 #define LAN_SETTINGS    0x00850080u
 #define LAN_HOST        0x008500c7u
@@ -40,7 +46,7 @@
 #define SWITCH_PACKAGE  0x00537980u
 #define ACCEPT_NAME     0x0054c7f0u
 
-enum { REFRESH_LIST = 1, JOIN_SERVER = 2, JOIN_RACE = 4 };
+enum { REFRESH_LIST = 1, JOIN_SERVER = 2, JOIN_RACE = 4, AUTO_LAN = 8 };
 enum { MAX_PEERS = 3 };
 
 #define U32(address) (*(volatile uint32_t *)(uintptr_t)(address))
@@ -58,6 +64,7 @@ static unsigned peer_count;
 static const char *selected_address;
 static DWORD last_tick, refreshed_at, name_requested_at;
 static BOOL selected_server, waiting_for_name;
+static FILETIME entered_host;
 static uint32_t visited_room = UINT32_MAX, requested_room = UINT32_MAX;
 static char requested_name[36];
 
@@ -91,10 +98,10 @@ static uint32_t find_screen(uint32_t vtable)
     return 0;
 }
 
+static BOOL package_active(const char *name);
+
 static const char *listed_server(uint32_t screen)
 {
-    if (pointer_at(screen + 0x904)) /* Discovery still in progress. */
-        return NULL;
     const char *address = NULL;
     uint32_t head = screen + 0x908;
     uint32_t node = pointer_at(head);
@@ -112,13 +119,37 @@ static const char *listed_server(uint32_t screen)
     return node && node != head ? NULL : address;
 }
 
+/* The launcher publishes a fresh marker when J1 is connected to its own
+ * server. Guests see this session's directory read-only inside Wine. */
+static BOOL host_ready(FILETIME *generation)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(L"Z:\\tmp\\partydeck-nfsu2-lan\\ready", GetFileExInfoStandard, &data))
+        return FALSE;
+    *generation = data.ftLastWriteTime;
+    return TRUE;
+}
+
+static void enter_guest_lan(void)
+{
+    FILETIME generation;
+    if (U32(GAME_FLOW) != 3 || U32(DIALOG) || !package_active("UI_Main.fng") ||
+        !host_ready(&generation) || CompareFileTime(&entered_host, &generation) == 0)
+        return;
+    /* Once per host session. Backing out leaves the guest at the menu. */
+    entered_host = generation;
+    ((void (__cdecl *)(uint32_t, uint32_t, int, int, int))OPEN_MAIN_LAN)(MAIN_PACKAGE, PAD_ACCEPT, 0, 0, 0);
+}
+
 static void join_server(DWORD now)
 {
+    BOOL automatic = (flags & AUTO_LAN) != 0;
+    BOOL hosting = automatic && player_name[1] == '1';
     if (waiting_for_name) {
         if (now - name_requested_at > 12000) {
             waiting_for_name = FALSE;
         } else if (!U32(DIALOG) && U8(NAME_ACTIVE) == 1 && find_screen(NAME_VTABLE) &&
-                   !lstrcmpA((const char *)LAN_ADDRESS, selected_address)) {
+                   (hosting || !lstrcmpA((const char *)LAN_ADDRESS, selected_address))) {
             uint32_t record = U32(NAME_RECORD);
             if (!pointer_at(record))
                 return;
@@ -129,22 +160,38 @@ static void join_server(DWORD now)
         }
         return;
     }
-    if (U32(LAN_STATE) != 2) {
-        selected_server = FALSE;
+    uint32_t screen = U32(LAN_STATE) == 2 ? find_screen(SERVER_VTABLE) : 0;
+    if (!screen) {
+        if (!automatic)
+            selected_server = FALSE;
         return;
     }
-    uint32_t screen = find_screen(SERVER_VTABLE);
-    if (!screen) {
-        selected_server = FALSE;
-    } else if (!selected_server && !U32(DIALOG) && (selected_address = listed_server(screen))) {
-        selected_server = waiting_for_name = TRUE;
-        name_requested_at = now;
+    if (U32(DIALOG) || pointer_at(screen + 0x904)) /* Server discovery still in progress. */
+        return;
+    if (automatic && !hosting) {
+        FILETIME generation;
+        if (!host_ready(&generation) || (selected_server && CompareFileTime(&entered_host, &generation) == 0))
+            return;
+        entered_host = generation;
+    } else if (selected_server) {
+        return;
+    }
+    if (hosting) {
+        ((void (__cdecl *)(uint32_t, uint32_t))SEND_FE_MESSAGE)(PAD_BUTTON1, SERVER_PACKAGE);
+        report("PartyDeck NFSU2: hosting the LAN server as J1.\n");
+    } else {
+        /* For automatic hosting, the launcher puts J1 first for every guest. */
+        selected_address = automatic ? peers[0].address : listed_server(screen);
+        if (!selected_address)
+            return;
         U8(LAN_HOST) = 0;
         U16(LAN_PORT) = 9900;
         lstrcpyA((char *)LAN_ADDRESS, selected_address);
         ((void (__cdecl *)(uint32_t, uint32_t, uint32_t))SWITCH_PACKAGE)(SERVER_PACKAGE, NAME_PACKAGE, 0);
         report("PartyDeck NFSU2: selecting the LAN server.\n");
     }
+    selected_server = waiting_for_name = TRUE;
+    name_requested_at = now;
 }
 
 static BOOL package_active(const char *name)
@@ -255,19 +302,21 @@ static void browse(DWORD now)
 
 static void __attribute__((used, noinline)) frame(void)
 {
+    DWORD now = GetTickCount();
+    if (now - last_tick < 200)
+        return;
+    last_tick = now;
     if (U32(GAME_MODE) != 0x200) {
         selected_server = waiting_for_name = FALSE;
         visited_room = requested_room = UINT32_MAX;
+        if ((flags & AUTO_LAN) && player_name[1] != '1')
+            enter_guest_lan();
         return;
     }
-    DWORD now = GetTickCount();
-    if (now - last_tick >= 200) {
-        last_tick = now;
-        if (flags & JOIN_SERVER)
-            join_server(now);
-        if (flags & (REFRESH_LIST | JOIN_RACE))
-            browse(now);
-    }
+    if (flags & (JOIN_SERVER | AUTO_LAN))
+        join_server(now);
+    if (flags & (REFRESH_LIST | JOIN_RACE))
+        browse(now);
 }
 
 /* The original call targets a single RET. Preserve its lack of side effects
@@ -341,13 +390,18 @@ static BOOL load_settings(HMODULE self)
     DWORD size = 0;
     BOOL ok = ReadFile(file, line, sizeof(line), &size, NULL);
     CloseHandle(file);
-    if (!ok || size <= 5 || size >= sizeof(line) || line[0] < '1' || line[0] > '7' ||
+    if (!ok || size <= 5 || size >= sizeof(line) ||
         line[1] != '\n' || line[2] != 'J' || line[3] < '1' || line[3] > '4' ||
         line[4] != '\n' || line[size - 1] != '\n')
         return FALSE;
     player_name[0] = line[2];
     player_name[1] = line[3];
-    flags = line[0] - '0';
+    if (line[0] >= '1' && line[0] <= '9')
+        flags = line[0] - '0';
+    else if (line[0] >= 'A' && line[0] <= 'F')
+        flags = line[0] - 'A' + 10;
+    else
+        return FALSE;
     for (char *address = line + 5; address < line + size;) {
         char *end = address;
         while (*end != '\n')
@@ -362,7 +416,7 @@ static BOOL load_settings(HMODULE self)
         peers[peer_count++].ip = ip;
         address = end + 1;
     }
-    return TRUE;
+    return peer_count != 0;
 }
 
 static void init(HMODULE self)

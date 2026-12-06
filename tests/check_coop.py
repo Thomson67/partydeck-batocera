@@ -516,6 +516,29 @@ with (tempfile.TemporaryDirectory() as temp,
         assert command[command.index('-w') + 1] == env['PARTYDECK_PLAYER_WIDTH'] == '960'
         assert command[command.index('-h') + 1] == env['PARTYDECK_PLAYER_HEIGHT'] == '1080'
 
+# NFSU2 guests see J1 first and share only this session's read-only host status.
+with (patch.object(coop.subprocess, 'Popen') as popen,
+      patch.object(coop, 'sandbox_arguments', side_effect=lambda *a, **k: []),
+      patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
+      patch('partydeck_profiles.read_profile', return_value={'adapter': 'nfsu2-lan'})):
+    network = Mock(count=4)
+    network.address.side_effect = lambda index: f'192.0.2.{index + 1}'
+    network.child_prefix.return_value = []
+    marker_dir = base / 'session-status'
+    for index in range(4):
+        player = base / f'j{index + 1}'
+        coop.start_player(base, player, game, game, [], (0, 0, 960, 540), player.name,
+                          saves=base/'saves', network=network, network_index=index,
+                          player_count=4, nfsu2_ready=marker_dir)
+        command = popen.call_args.args[0]
+        peers = command[command.index(coop.NFSU2_LOBBY_PEERS) + 1].split(',')
+        assert peers == [network.address(n) for n in range(4) if n != index]
+        if index:
+            pos = command.index(str(coop.NFSU2_HOST_STATUS))
+            assert command[pos-2:pos] == ['--ro-bind', str(marker_dir)]
+        else:
+            assert str(coop.NFSU2_HOST_STATUS) not in command
+
 # Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}
 with (patch.object(coop.subprocess, 'Popen') as popen,

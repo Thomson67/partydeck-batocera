@@ -27,7 +27,7 @@ from partydeck_borderlands2 import BL2, GOTY, goty_split_camera
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
-from partydeck_nfsu2 import ADAPTER as NFSU2, LOBBY_PEERS as NFSU2_LOBBY_PEERS
+from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -754,6 +754,9 @@ def _run_wine(original, target, player, saves=None):
                 from partydeck_d2rloader import readiness_dir
                 ready = readiness_dir(player, os.environ['PARTYDECK_SESSION_TOKEN'])
                 environment['env'] = pressure_vessel_environment([ready], environment.get('env'), writable=False)
+            if naming_game == 'nfsu2' and NFSU2_HOST_STATUS.is_dir():
+                environment['env'] = pressure_vessel_environment(
+                    [NFSU2_HOST_STATUS], environment.get('env'), writable=False)
             status = run_native_wine(original, environment, watch_umu=bool(views) or
                                      os.environ.get('PARTYDECK_TRACK_RUNNER') == '1')
             if goldberg_result is not None:
@@ -974,7 +977,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, dst=False, split=None, story_coop=None, bo2_settings=None,
-                 d2r=False, d2r_ready=None, d2r_ultrawide=False):
+                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None):
     _, _, width, height = rectangle
     bo2_resolution = None
     bo2_desktop = None
@@ -1057,6 +1060,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if together_enabled(profile, player_count):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == NFSU2:
+            if nfsu2_ready is not None and network_index != 0:
+                sandbox.extend(['--ro-bind', str(nfsu2_ready), str(NFSU2_HOST_STATUS)])
+            # Slot order puts J1 first for every guest.
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
         elif adapter == GOTY and profile[GOTY]['private_matchmaking']:
@@ -1540,6 +1546,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     network=None
     race_routing = None
     nfsu2_lobby_search = None
+    nfsu2_ready = None
     celeste_processes=[]
     story_server=None
     story_settings = None
@@ -1597,7 +1604,12 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             native_u2 = adapter == NFSU2
             if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting
-                race_routing = RaceRouting(network, game='Most Wanted' if mw_together else 'Underground 2')
+                if native_u2 and profile['nfsu2']['auto_lan']:
+                    nfsu2_ready = base / 'runtime' / game_id / f'nfsu2-lan-{session_token}'
+                    nfsu2_ready.mkdir()
+                    race_routing = RaceRouting(network, host_marker=nfsu2_ready / 'ready')
+                else:
+                    race_routing = RaceRouting(network, game='Most Wanted' if mw_together else 'Underground 2')
             if native_u2 and profile['nfsu2']['all_race_types']:
                 from partydeck_nfsu2_lobby import LobbySearchRelay
                 nfsu2_lobby_search = LobbySearchRelay(network)
@@ -1681,7 +1693,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              split=split, story_coop=story_coop, bo2_settings=bo2_settings,
-                             d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide)
+                             d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide, nfsu2_ready=nfsu2_ready)
             processes.append(launch())
             if bo2_mode:
                 bo2_startup_deadline = time.monotonic() + 10
@@ -1933,7 +1945,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         automatic_path(path.parent, session_token, kind).unlink(missing_ok=True)
                 if dst:
                     (path.parent/'dst-scripts.zip').unlink(missing_ok=True)
-            for ready in (dst_ready, d2r_ready):
+            for ready in (dst_ready, d2r_ready, nfsu2_ready):
                 if ready is None:
                     continue
                 try:

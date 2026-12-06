@@ -21,6 +21,10 @@ PORT = 9900
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
 LOBBY_PEERS = 'PARTYDECK_NFSU2_LOBBY_PEERS'
+HOST_STATUS = Path('/tmp/partydeck-nfsu2-lan')
+AUTO_LAN = 8
+
+
 def matches(rom):
     return bool(re.search(r'(?<![a-z0-9])(?:underground[\s_.-]*2|nfsu2)(?![a-z0-9])',
                           rom.stem.casefold()))
@@ -29,7 +33,7 @@ def matches(rom):
 def defaults():
     return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
             'controller_enter': True, 'all_race_types': False,
-            'lobby_refresh': False, 'auto_join_server': False, 'auto_join_race': False}
+            'lobby_refresh': False, 'auto_lan': False, 'auto_join_server': False, 'auto_join_race': False}
 
 
 def validate(settings):
@@ -47,8 +51,8 @@ def lobby_flags(settings, player):
     """Match the flags understood by the LAN menu ASI module."""
     if player not in ('j1', 'j2', 'j3', 'j4'):
         return 0
-    return (int(settings['lobby_refresh']) | int(settings['auto_join_server']) << 1
-            | int(settings['auto_join_race']) << 2)
+    server = AUTO_LAN if settings['auto_lan'] else int(settings['auto_join_server']) << 1
+    return server | int(settings['lobby_refresh']) | int(settings['auto_join_race']) << 2
 
 
 def extra_options(settings, player):
@@ -83,9 +87,10 @@ def connected_lan_servers(tcp):
 class RaceRouting:
     """Redirect the guest's loopback race endpoint to its current LAN server."""
 
-    def __init__(self, network, *, game='Underground 2'):
+    def __init__(self, network, *, game='Underground 2', host_marker=None):
         self.network = network
         self.game = game
+        self.host_marker = host_marker
         self.addresses = tuple(network.address(index) for index in range(network.count))
         self.private_addresses = frozenset(self.addresses)
         self.targets = {}
@@ -139,6 +144,15 @@ class RaceRouting:
             try:
                 tcp = Path(f'/proc/{holder.pid}/net/tcp').read_text()
                 connections = connected_lan_servers(tcp)
+                if index == 0 and self.host_marker is not None:
+                    # Arm only once J1 is a client of its own running server. Keep
+                    # the same marker across lobby reconnects while it listens.
+                    listening = any(row[1].endswith(f':{PORT:04X}') and row[3] == '0A'
+                                    for row in (line.split() for line in tcp.splitlines()[1:]))
+                    if not listening:
+                        self.host_marker.unlink(missing_ok=True)
+                    elif connections & {'127.0.0.1', self.addresses[0]} and not self.host_marker.exists():
+                        self.host_marker.touch()
                 peers = (connections & self.private_addresses) - {self.addresses[index]}
                 if len(peers) == 1:
                     self.set_target(index, peers.pop())
@@ -152,7 +166,7 @@ class RaceRouting:
 
 
 def configure_lobby(directory, allowed, flags, player, peers):
-    settings = [str(flags), player.upper(), *(str(IPv4Address(peer)) for peer in peers)]
+    settings = [format(flags, 'X'), player.upper(), *(str(IPv4Address(peer)) for peer in peers)]
     scripts = safe_path(child(directory, 'scripts'), allowed)
     plugin = Path(__file__).resolve().parent / 'plugins' / LOBBY_PLUGIN
     config = Path(LOBBY_PLUGIN).with_suffix('.cfg').name
