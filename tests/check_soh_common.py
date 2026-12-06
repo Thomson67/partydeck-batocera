@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory() as folder:
                                           for layer in ("shadow_figurine", "figurine")) +
                   '</container></itemTemplate></carousel></view></theme>')
     layout.write_text(layout_xml)
+    collector = themes / "custom/config/gamelist/collector.xml"
+    collector.parent.mkdir()
+    collector.touch()
     layouts = ET.parse(included)
     horizontal = ET.SubElement(layouts.getroot(), "view", name="system", ifSubset="SystemView:horizontal")
     image = ET.SubElement(horizontal, "image", name="Color Logos", extra="static")
@@ -114,6 +117,13 @@ with tempfile.TemporaryDirectory() as folder:
     for layer in ("background-smooth", "randomImage", "partydeck_salon"):
         assert system.findtext(f"image[@name='{layer}']/path") == str(art / "background.jpg")
     assert system.find("image[@name='background-smooth']").get("ifSubset") == "systembackground:smooth wallpaper"
+    salon = str(art / "background.jpg")
+    game_views = theme.find("view[@name='detailed, grid, gamecarousel']")
+    game_art = game_views.find("image[@name='background-art']")
+    assert game_art.findtext("default") == salon
+    assert [(p.get("ifSubset"), p.text) for p in game_art.findall("path")] == [("backgroundDisplay:legacy", salon)]
+    for selector in ("view[@name='gamecarousel']", "customView[@name='collector']"):
+        assert theme.findtext(f"{selector}/image[@name='background-default-fanart']/path") == salon
     layout_updated = layout.read_text()
     for path in ET.fromstring(layout_updated).findall(".//itemTemplate/container/image/path"):
         assert "{system:name}" in path.text and FIGURINE_PATH in path.text

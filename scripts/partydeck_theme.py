@@ -132,6 +132,20 @@ def install_logo(base, roms=PARTY_ROMS,
                     ET.SubElement(image, "zIndex", ifSubset="SystemView:wheel-animatics").text = "14"
         background = art / "background.jpg"
         if background.is_file():
+            # Gamelists have their own artwork; ES applies the native default
+            # when the selected game's fanart is empty or its file is missing.
+            game_views = ET.SubElement(root, "view", name="detailed, grid, gamecarousel")
+            game_art = ET.SubElement(game_views, "image", name="background-art")
+            ET.SubElement(game_art, "default").text = str(background.absolute())
+            ET.SubElement(game_art, "path", ifSubset="backgroundDisplay:legacy").text = str(background.absolute())
+            # Collector and the carousel can also frame the missing fanart
+            # inside a room. The inherited visibility rule selects this layer.
+            for tag, scope in (("view", "gamecarousel"), ("customView", "collector")):
+                if tag == "customView" and not (selected / "config/gamelist/collector.xml").is_file():
+                    continue
+                room_view = ET.SubElement(root, tag, name=scope)
+                room = ET.SubElement(room_view, "image", name="background-default-fanart")
+                ET.SubElement(room, "path").text = str(background.absolute())
             for subset, layer in (("smooth wallpaper", "background-smooth"),
                                   ("random box|random video + fanart", "randomImage")):
                 image = ET.SubElement(system, "image", name=layer, extra="true",
