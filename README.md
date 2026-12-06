@@ -16,18 +16,16 @@ Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucle
 
 ## Installation
 
-Sur Batocera x86_64, fermez les jeux et le configurateur avant l’installation.
-La commande installe l’intégration depuis la branche `main`.
+Sur **Batocera x86_64**, fermez les jeux et le configurateur, puis collez cette
+ligne dans un terminal Batocera ou en SSH pour installer la version stable.
 
 ```bash
-(
-  fichier=$(mktemp /tmp/windows-party-install.XXXXXX) || exit 1
-  trap 'rm -f -- "$fichier"' EXIT
-  curl --http1.1 --retry 5 --retry-all-errors --retry-delay 2 -fsSL \
-    https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh \
-    -o "$fichier" && bash "$fichier"
-)
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
 ```
+
+Cette même commande permet de passer d’une branche de test à la branche stable
+`main` en conservant la bibliothèque, les profils et les sauvegardes. Les mises
+à jour suivantes suivront `main`.
 
 Après installation, redémarrez EmulationStation. Le système **Windows Party**
 contient le configurateur et les jeux ajoutés. Lors d’une mise à jour,
