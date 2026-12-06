@@ -66,14 +66,7 @@ startup, PartyDeck restarts the affected player's instance once.
 
 ## Utilisation
 
-PartyDeck propose l'hébergement et la connexion automatiques pour
-SM64CoopDX et Left 4 Dead 2, ainsi qu'un compagnon SDK privé pour le LAN de
-Borderlands 2. Le joueur hôte et le port sont configurables ; les profils
-peuvent revenir au mode manuel. Voir [Connexions automatiques](docs/AUTOMATIC_SESSIONS.md).
-
-**English:** Profiles support automatic SM64CoopDX/L4D2 sessions and a
-private SDK LAN companion for Borderlands 2, with selectable host/port and
-manual fallback.
+Ouvrez **Configurer Windows Party** dans EmulationStation pour ajouter votre jeu, choisir le nombre de joueurs et régler le partage d’écran.
 
 ```bash
 /userdata/system/windows-party/windows-party verifier
@@ -81,59 +74,6 @@ manual fallback.
 /userdata/system/windows-party/windows-party ajouter \
   "/userdata/roms/windows/Mon jeu.wsquashfs" 2 horizontal auto
 ```
-
-### CelesteNet en LAN
-
-Préparez la version Windows de Celeste avec **Everest** et le **client
-CelesteNet**. Lancez d’abord le jeu en solo pour vérifier que le mod apparaît.
-Dans Windows Party, ouvrez **Session → Profil du jeu → Celeste / CelesteNet**
-ou sélectionnez Celeste dans **Ajouter → Depuis le catalogue**, puis choisissez
-de deux à quatre joueurs. Le premier lancement télécharge le
-serveur officiel et, si nécessaire, le runtime .NET Linux. Les lancements
-suivants réutilisent ces fichiers.
-
-PartyDeck lance le serveur dans un réseau privé partagé. En multijoueur, la
-connexion automatique via la console debug d’Everest et la musique sur J1
-uniquement sont activées par défaut. Les autres joueurs gardent leurs
-bruitages. L’onglet **Options** permet de modifier ces choix, de régler la
-langue et d’ignorer les mises à jour de mods au démarrage. En connexion
-manuelle, sélectionnez **Se connecter localement** dans les options CelesteNet
-sur chaque joueur, puis choisissez le même chapitre.
-L’onglet **Joueurs** permet de choisir un nom CelesteNet et un skin par joueur.
-Les skins détectés proviennent des mods installés dans `Mods` et déclarés
-compatibles avec Skin Mod Helper Plus. Pour un jeu `.wsquashfs`, lancez
-d’abord une session multijoueur, puis rouvrez le configurateur pour afficher
-les choix.
-Le journal du serveur se trouve dans `runtime/<jeu>/celestenet/server.log`.
-
-**English:** PartyDeck starts a server in a shared private network.
-Automatic connection via Everest’s debug console and **Music on player 1
-only** are enabled by default in multiplayer. Other players keep their sound
-effects. Use **Options** to change these settings, set the game language, or
-skip mod updates at startup. For a manual connection, select **Connect
-Locally** in CelesteNet on each player and choose the same chapter.
-Use the **Players** tab to set each player’s CelesteNet name and choose an
-installed Skin Mod Helper Plus player skin. For a `.wsquashfs` game, start one
-multiplayer session and then reopen the configurator to display the choices.
-
-Pour les variantes d’affichage, conservez les DLL 16:9 à côté de
-`Celeste.exe`. Dans chaque dossier de variante, placez la paire
-`Celeste.dll` et `MMHOOK_Celeste.dll` produite en installant la même
-version d’Everest sur une copie patchée, ainsi que `normal.sha256` contenant
-l’empreinte SHA-256 du `Celeste.dll` 16:9 à la racine du jeu.
-
-| Vue par joueur | Dossier de variante |
-| --- | --- |
-| 32:9, 1920 × 540 en split horizontal Full HD | `PartyDeck-32x9` |
-| 8:9, 960 × 1080 en split vertical Full HD | `PartyDeck-8x9` |
-
-PartyDeck choisit selon le ratio de chaque vue multijoueur. Les autres vues
-utilisent les DLL standard, notamment le 2×2 sur un écran 16:9.
-
-**English:** Keep the 16:9 DLLs beside `Celeste.exe`. Use `PartyDeck-32x9`
-or `PartyDeck-8x9` for each matching DLL pair, built with the same Everest
-version. In each folder put a `normal.sha256` with the SHA-256 of the root
-16:9 `Celeste.dll`. PartyDeck selects the variant by each player's viewport.
 
 La bibliothèque affiche uniquement les jeux ajoutés ; une nouvelle installation
 commence avec une liste vide. **Inser / Select → Ajouter** propose deux choix :
@@ -175,12 +115,6 @@ Les couches Vulkan 32/64 bits de la toolbox sont déclarées dans des manifestes
 propres à chaque joueur, également exposés au runtime UMU. Auto sans réglage
 de profil conserve le fonctionnement Windows/toolbox existant.
 
-Dans Most Wanted, **LB + RB** (PlayStation : **L1 + R1**) efface le texte initial **NOM / NAME** du champ actif,
-saisit **J1**, **J2**, **J3** ou **J4** selon l’instance, puis valide avec **Entrée**.
-À utiliser dans le champ de nom de sauvegarde ou de serveur. Une seule séquence
-est envoyée jusqu’au relâchement ; ce raccourci est désactivable dans le profil
-Most Wanted.
-
 **Paramètres**, en bas de la bibliothèque, propose le choix global de l’écran et
 du GPU. Le GPU du jeu sur Automatique hérite de ce choix. Un écran indisponible
 entraîne un repli sur un écran actif ; la préférence reste conservée. Le
@@ -200,92 +134,22 @@ Les contrôles virtuels clavier/souris de la Wine Toolbox installée sont
 réutilisés lorsqu’ils sont activés : HK+Select pour le clavier, HK+L3 pour la
 souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
-## Profils de jeux
+## Jeux du catalogue
 
-- **Borderlands 2** : affichage adapté, préréglages graphiques, VSync et PhysX. L’onglet **Joueurs** permet de choisir la langue du jeu et les noms des joueurs.
-- **Borderlands GOTY Enhanced** propose le [LAN automatique](docs/AUTOMATIC_SESSIONS.md#borderlands-goty-enhanced). Dans **Joueurs**, choisissez qui héberge la campagne. Chaque invité choisit son personnage dans son propre salon et rejoint l’hôte dès qu’il peut se déplacer.
-- **SM64CoopDX** : graphismes, caméra, langue, noms et volumes.
-- **Left 4 Dead 2 / Goldberg** : identités distinctes et persistantes, contrôles,
-  langue et affichage. Les fichiers de langue doivent être présents dans le jeu.
-- **Most Wanted 2005** : courses LAN, campagne Together et adaptation des mods déjà présents.
-- **Need for Speed Underground 2** : profil LAN privé pour 2 à 4 joueurs.
-- **Hollow Knight** : [HKMultiplayer](docs/HOLLOW_KNIGHT_HKMULTIPLAYER.md), avec connexion automatique et affichage adapté.
-- **Black Ops et Black Ops II** : modes multijoueur et Zombies via Plutonium en LAN.
-  Voir le [guide Black Ops II](docs/BLACK_OPS_II.md).
-- **Celeste** : serveur CelesteNet local, connexion et réglages par joueur.
-- **Don't Starve Together** : mondes LAN, reconnexion et options d’affichage.
-- **Ship of Harkinian (Zelda OoT)** : [Story Co-op](docs/OCARINA_STORY_COOP.md), campagne partagée et caméra libre.
-- **Diablo II: Resurrected** : D2RLoader en LAN, interface adaptée au partage et raccourci de zoom.
-- **Standard** : lancement multiple et placement, sans options propres à un
-  autre jeu. La compatibilité multi-instance dépend du jeu.
+- Borderlands GOTY Enhanced et Borderlands 2
+- Call of Duty Black Ops et Black Ops II
+- Celeste
+- Diablo II: Resurrected
+- Don’t Starve Together
+- Hollow Knight
+- Left 4 Dead 2
+- Need for Speed Most Wanted (2005) et Underground 2
+- Ship of Harkinian (Zelda OoT)
+- SM64CoopDX
 
-### Most Wanted 2005 – LAN + Together
+Pour un jeu absent du catalogue, choisissez le profil **Standard**. La compatibilité avec plusieurs instances dépend du jeu.
 
-Dans le profil **NFS Most Wanted 2005 · LAN + Together**, sélectionnez **Joueurs → 1**
-dans **Session** pour jouer en solo en plein écran avec la bouteille et les
-sauvegardes de J1. PartyDeck prépare Together et le LAN privé pour les sessions
-de 2 à 4 joueurs. Pour ces sessions, utilisez le jeu PC en version 1.3 et gardez
-`server.cfg` et `server.dll` à côté de `speed.exe`. Chaque instance reçoit une IP
-privée et utilise le port LAN `9900`. Ce réseau est isolé du réseau extérieur.
-
-- **Courses LAN**. Dans le menu **LAN** du jeu, un joueur crée le serveur et le salon.
-  Les autres joueurs rejoignent le serveur, puis le salon.
-- **Campagne Together**. Dans le menu **Together** du jeu, J1 démarre l’hôte et
-  les autres joueurs se connectent. Chacun crée ou charge sa carrière.
-  Pour jouer le prologue ensemble, créez une nouvelle carrière sur chaque écran.
-
-**Session** regroupe les réglages d’écran partagé. **Courses LAN** permet de
-régler la fréquence du serveur et d’activer l’hébergement et la jonction
-automatiques. En choisissant **LAN** dans le jeu, J1 crée le serveur, J2 attend
-que celui de J1 soit le seul ouvert, puis le jeu reçoit les noms J1 et J2.
-Le choix du salon et de la voiture reste manuel. **Campagne Together** contient les réglages
-du mod et du prologue. **Options** regroupe le déblocage des contenus, la musique
-sur J1 et le raccourci de saisie du nom. Le déblocage s’applique à tous les joueurs
-et exige `NFSMWExtraOptions.asi` et `NFSMWExtraOptionsSettings.ini` dans `scripts`.
-
-PartyDeck prépare [Together 1.10.9](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.9)
-et Ultimate ASI Loader au premier lancement multijoueur. Il réutilise le mod et le chargeur
-`dinput8.dll` fournis par le jeu lorsqu’ils sont présents.
-
-Avec Widescreen Fix ou FusionFix installé, PartyDeck règle la résolution au
-lancement sur la zone réservée à chaque joueur, dès la première création de
-sa bouteille. Sur un écran 1920 × 1080, le partage vertical donne 960 × 1080
-par joueur. Le mode correspondant doit être disponible sur l’écran virtuel
-pour les versions récentes du correctif.
-
-Le mécanisme `partydeck_private_lan.PrivateLAN` est commun et réutilisable.
-L’activation est explicitement autorisée par profil dans `PRIVATE_LAN_PROFILES`.
-L’autovérification réseau peut être lancée indépendamment d’un jeu :
-
-```bash
-python3 /userdata/system/windows-party/partydeck_private_lan.py verifier 2
-```
-
-### Need for Speed Underground 2
-
-Sélectionnez **NFS Underground 2 · LAN privé** dans le catalogue, puis associez
-votre jeu Windows (`.wine`, `.pc` ou `.wsquashfs`). Le jeu doit avoir
-`speed2.exe`, `server.cfg` et `server.dll` dans le dossier de l’exécutable.
-À partir de deux joueurs, PartyDeck prépare une adresse privée par instance
-et un port commun. Dans le menu **LAN** du jeu, un joueur crée le serveur.
-Les autres rejoignent ce serveur, puis l’un des joueurs crée le salon de course.
-Sur Batocera, PartyDeck utilise `iptables` dans le LAN privé pour corriger
-l’adresse de course des invités quand l’hôte du serveur crée aussi le salon.
-En LAN privé, les réglages de l’onglet **Réseau** s’appliquent à tous les joueurs.
-Activez **Héberger sur J1 et rejoindre automatiquement** pour que J1 crée et
-rejoigne son serveur en choisissant **Réseau local**. Les invités au menu
-principal ou dans la liste LAN rejoignent J1 sous leurs noms `J2` à `J4`.
-J1 entre sous le nom `J1`. Le choix de voiture et la création de course restent
-disponibles dans le salon.
-**Afficher tous les types de courses** élargit la liste aux courses publiques
-qui n’ont pas encore commencé. **Rafraîchir automatiquement la liste des salons**
-actualise la liste toutes les trois secondes pendant sa consultation.
-Avec l’hébergement automatique désactivé, **Rejoindre automatiquement le serveur LAN** se déclenche quand un seul serveur
-de la session apparaît et saisit le nom du joueur (`J1` à `J4`).
-**Rejoindre le salon avec la voiture choisie** utilise la voiture active quand
-un seul salon est visible. Avec plusieurs serveurs ou salons, le joueur choisit.
-Ces automatismes utilisent le chargeur ASI et l’exécutable PC 1.2 compatible.
-**LB + RB / L1 + R1** saisit le nom du joueur et le valide.
+[Guides des profils et des connexions automatiques](docs/)
 
 ## Dossiers et migration
 
@@ -370,67 +234,12 @@ on the MangoHud layers available in Batocera.
 Toolbox 32/64-bit Vulkan layers use player-local manifests also exposed to UMU.
 Auto with no profile selection retains the existing Windows/toolbox behavior.
 
-For Most Wanted only, **LB + RB** (**L1 + R1** on PlayStation) clears the initial
-**NOM / NAME** text from the active name field, types **J1**, **J2**, **J3** or **J4** for that instance, then sends
-**Enter**. Use it with the save/server name field active. One sequence is sent
-per chord press; the shortcut can be disabled in the profile.
-
 Install with the command above. The canonical entry point is
 `/userdata/system/windows-party/windows-party`. Open **Configure Windows Party**
 from ES. **Settings** below the library selects the global display/GPU; per-game
 Automatic inherits the global GPU. Output disconnects fall back to an active
 screen while retaining the preference. Existing running windows are repositioned
 when output geometry changes. Internal game resolution changes on the next launch.
-
-In the **NFS Most Wanted 2005 · LAN + Together** profile, select **Players → 1**
-under **Session** to play solo in fullscreen with player 1's bottle and saves.
-PartyDeck prepares Together and the private LAN for sessions with 2 to 4 players.
-These sessions require PC version 1.3 with `server.cfg` and `server.dll` next to
-`speed.exe`. Each instance gets a private IP and uses LAN port `9900`.
-
-- In the game's **LAN** menu, one player creates the server and lobby. The
-  others join the server, then the lobby.
-- In the game's **Together** menu, P1 starts the host and the other players
-  connect. Each player creates or loads a career. Start a new career on each
-  screen to play the prologue together.
-
-**Session** contains the split-screen settings. **LAN races** contains the
-server throttle and optional automatic hosting and joining. On selecting **LAN**
-in the game, P1 creates the server and P2 waits for P1 to be the only host.
-PartyDeck enters both player names. Players still choose the lobby and car.
-**Together campaign** contains the mod and prologue settings.
-**Options** contains content unlocking, music on player 1 and the name shortcut.
-Unlocking applies to all players and requires `NFSMWExtraOptions.asi` and
-`NFSMWExtraOptionsSettings.ini` in `scripts`.
-
-PartyDeck prepares [Together 1.10.9](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.10.9)
-and Ultimate ASI Loader on the first multiplayer launch and reuses an existing Together
-installation or `dinput8.dll` loader supplied with the game.
-
-With Widescreen Fix or FusionFix installed, PartyDeck sets the game resolution
-to each player's region at launch, including in a new bottle. With a 1920 × 1080
-display, vertical split allocates 960 × 1080 to each player. Recent versions of
-the fix require the corresponding mode to be available on the virtual display.
-
-For **Need for Speed Underground 2**, link your Windows game (`.wine`, `.pc`
-or `.wsquashfs`) to **NFS Underground 2 · private LAN** in the catalogue. Keep
-`server.cfg` and `server.dll` next to `speed2.exe`. PartyDeck assigns a private
-address to each instance and uses a common port. In the game's **LAN** menu,
-one player creates the server and the others join it. Any player can then
-create the race lobby. On Batocera, PartyDeck uses `iptables` inside the
-private LAN to correct the guest race endpoint when the server host also
-creates the lobby. With private LAN enabled, the **Network** settings apply
-to all players. Enable **Host on J1 and join automatically** to host and enter
-the server as `J1` when player 1 selects **LAN**. Guests at the main menu or
-LAN server list join J1 as `J2` through `J4`. Players can then select cars
-and create a race in the lobby. **Show all race types** lists public races that haven't started.
-**Automatically refresh the race lobby list** updates it every three seconds
-while a player browses it. With automatic hosting off, **Automatically join the LAN server** enters the
-player's name (`J1` to `J4`) when a single server from the session appears.
-**Join the race lobby with the selected car** uses the active car when only one
-lobby is visible. Players choose manually when several servers or lobbies are
-listed. These automatic actions use the game's ASI loader and compatible 1.2 PC
-executable. **LB + RB / L1 + R1** enters and confirms the player's name.
 
 Migration renames the previous installation, preserves profiles/saves, rewrites
 recognised generated launchers and archives old exploratory data. Compatibility
