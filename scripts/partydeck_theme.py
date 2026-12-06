@@ -104,7 +104,10 @@ def install_logo(base, roms=PARTY_ROMS,
     for scope, elements in logo_elements(source).items():
         view = ET.SubElement(root, "view", name=scope)
         for name, attributes in elements.items():
-            image = ET.SubElement(view, "image", name=name, **attributes)
+            # ES inherits "extra" from the active system layout. Repeating it
+            # here would create drawable logos belonging to inactive subsets.
+            image = ET.SubElement(view, "image", name=name,
+                                  **({} if scope == "system" else attributes))
             ET.SubElement(image, "path").text = str(logo.absolute())
             ET.SubElement(image, "color").text = "FFFFFFFF"
     if (selected / "config/system/systembackground/snaplegacy.xml").is_file():
@@ -146,6 +149,10 @@ def install_logo(base, roms=PARTY_ROMS,
                                   ifSubset=video_mode)
             ET.SubElement(video, "visible").text = "false"
         layout = selected / FIGURINES_LAYOUT
+        if layout.is_file():
+            # Figurines already labels each pedestal inside the carousel.
+            heading = ET.SubElement(system, "image", name="color_Logos", ifSubset="SystemView:figurines")
+            ET.SubElement(heading, "visible").text = "false"
         if layout.is_file() and (art / "figurines/windows-party.png").is_file():
             # Preserve the theme's layout, including comments, BOM and CRLF.
             original = layout.read_bytes().decode("utf-8")

@@ -88,6 +88,11 @@ with tempfile.TemporaryDirectory() as folder:
                                           for layer in ("shadow_figurine", "figurine")) +
                   '</container></itemTemplate></carousel></view></theme>')
     layout.write_text(layout_xml)
+    layouts = ET.parse(included)
+    horizontal = ET.SubElement(layouts.getroot(), "view", name="system", ifSubset="SystemView:horizontal")
+    image = ET.SubElement(horizontal, "image", name="Color Logos", extra="static")
+    ET.SubElement(image, "path").text = "./art/logos/${system.theme}.png"
+    layouts.write(included)
     assert install_logo(root, roms, cfg, (themes,))
     theme = ET.parse(roms / "theme.xml")
     for layer, filename in (("BG_snapLegacy", "background.jpg"), ("avatar", "avatar.png")):
@@ -95,6 +100,13 @@ with tempfile.TemporaryDirectory() as folder:
         assert image.get("ifSubset") == "systembackground:snap legacy"
         assert image.findtext("path") == str(art / filename)
     system = theme.find("view[@name='system']")
+    for layer in ("Color", "Logos"):
+        image = system.find(f"image[@name='{layer}']")
+        assert image.findtext("path") == str(assets / "windows-party.png")
+        assert "extra" not in image.attrib
+    heading = system.find("image[@name='color_Logos'][@ifSubset='SystemView:figurines']")
+    assert heading.findtext("visible") == "false"
+    assert system.findtext("image[@name='logo']/path") == str(assets / "windows-party.png")
     assert system.findtext("image[@name='avatar']/size") == "0 0.53"
     assert system.findtext("image[@name='avatar']/shader/path") == str(art / "claptrap-wave.glsl")
     assert system.findtext("image[@name='avatar2']/visible") == "false"
