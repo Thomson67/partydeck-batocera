@@ -293,14 +293,8 @@ with tempfile.TemporaryDirectory() as folder:
     blplan=dict(plan,kind='borderlands2')
     with patch.object(auto,'SDK_SHA256',hashlib.sha256(archive.read_bytes()).hexdigest()):
         auto.prepare_game(game,prefix,blplan)
-        assert not (game/'Binaries/Win32/ddraw.dll').exists()
-        auto_lan_marker=player.parent/'bl2-auto-lan.mode'
-        auto_lan_marker.touch()
-        auto.prepare_game(game,prefix,blplan)
-        # Old experimental markers must not change the normal host launch.
-        assert not (player/'autoconnect-sdk-ready').exists()
-        assert not (game/'Binaries/Win32/ddraw.dll').exists()
-        auto_lan_marker.unlink()
+        assert (player/'autoconnect-sdk-ready').exists()
+        assert json.loads((game/'sdk_mods/partydeck_session.json').read_text())['automatic']
         auto.prepare_game(game,prefix,dict(blplan,host_player=2))
         assert (player/'autoconnect-sdk-ready').exists()
         assert (game/'Binaries/Win32/ddraw.dll').read_bytes()==b'LOADER'
@@ -340,19 +334,53 @@ with tempfile.TemporaryDirectory() as folder:
     config_path.write_text(json.dumps(cfg))
     mod=Mock()
     local_pc=Mock(WorldInfo=SimpleNamespace(NetMode=0))
-    hook=Mock(side_effect=lambda path:lambda callback:callback)
-    sdk=SimpleNamespace(build_mod=Mock(return_value=mod),get_pc=lambda:local_pc,hook=hook)
+    registered = {}
+    def register(name, timing=None):
+        def bind(callback):
+            registered[name] = callback
+            return callback
+        return bind
+    sdk=SimpleNamespace(build_mod=Mock(return_value=mod),get_pc=lambda:local_pc,hook=register)
+    wrap = Mock()
     with patch.object(bl2_session,'__file__',str(module_path)),patch.dict(sys.modules,{
-            'mods_base':sdk,'unrealsdk':SimpleNamespace(logging=Mock())}):
-        bl2_session.load()
-        mod.enable.assert_called_once_with()
-        hook.assert_called_once_with('Engine.PlayerController:PlayerTick')
-        callback,=sdk.build_mod.call_args.kwargs['hooks']
-        callback(Mock(),None,None,None)
-        local_pc.ClientTravel.assert_not_called()
-        callback(local_pc,None,None,None)
-        local_pc.ClientTravel.assert_called_once_with('192.168.1.141:7777',0,False)
-        local_pc.AttemptNetworkTransition.assert_not_called()
+            'mods_base':sdk,'unrealsdk':SimpleNamespace(logging=Mock()),
+            'unrealsdk.hooks':SimpleNamespace(Type=SimpleNamespace(PRE='pre',POST_UNCONDITIONAL='post')),
+            'unrealsdk.unreal':SimpleNamespace(WeakPointer=lambda obj:lambda:obj, WrappedStruct=wrap)}):
+        for index in (0,1):
+            registered.clear()
+            mod.reset_mock()
+            config_path.write_text(json.dumps(dict(cfg,index=index,host_name='Alice')))
+            clock_now = [0]
+            frontend_class = bl2_session.LanFrontend
+            with patch.object(bl2_session, 'LanFrontend', side_effect=lambda *args, **kw:
+                              frontend_class(*args, **kw, now=lambda: clock_now[0])):
+                bl2_session.load()
+            mod.enable.assert_called_once_with()
+            menu = Mock()
+            registered['WillowGame.FrontendGFxMovie:Start'](menu,None,None,None)
+            tick = registered['Engine.PlayerController:PlayerTick']
+            clock_now[0] = 2
+            tick(local_pc,None,None,None)
+            local_pc.AttemptNetworkTransition.assert_called_with(1,2,True)
+            clock_now[0] = 4
+            tick(local_pc,None,None,None)
+            selection = registered.get('WillowGame.LANServerBrowserGFxMovie:OnFindGamesComplete')
+            if index:
+                menu.ShowLanBrowser.assert_called_once_with()
+                browser = Mock(bSearchingForGames=False, IncompatibleGameVersionsServerIndex=-1)
+                for names in (['Other'], ['Alice', 'Alice']):
+                    browser.SortedResults = [SimpleNamespace(Name=name) for name in names]
+                    selection(browser, SimpleNamespace(bWasSuccessful=True), None, None)
+                browser.HandleServerBrowserItemClick.assert_not_called()
+                browser.SortedResults = [SimpleNamespace(Name='Other'), SimpleNamespace(Name='Alice')]
+                for _ in range(2):
+                    selection(browser, SimpleNamespace(bWasSuccessful=True), None, None)
+                wrap.assert_called_once_with(browser.HandleServerBrowserItemClick.func,ServerIndex=1)
+                browser.HandleServerBrowserItemClick.assert_called_once_with(wrap.return_value)
+            else:
+                assert selection is None
+                menu.ShowLanBrowser.assert_not_called()
+            local_pc.ClientTravel.assert_not_called()
         mod.reset_mock()
         config_path.write_text('{"automatic":false}')
         bl2_session.load()

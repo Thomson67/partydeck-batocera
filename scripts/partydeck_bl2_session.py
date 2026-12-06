@@ -11,6 +11,32 @@ from uuid import uuid4
 TRAVEL_ABSOLUTE = 0
 NET_STANDALONE, NET_LISTEN_SERVER, NET_CLIENT = 0, 2, 3
 GOTY = 'borderlands-goty'
+class NativeJoin:
+    """Select a uniquely matching row in the game's own LAN browser once."""
+    def __init__(self, config, host_name, wrap, log):
+        self.config=config
+        self.host_name=host_name.casefold()
+        self.wrap=wrap
+        self.log=log
+        self.attempted=False
+
+    def select(self, browser):
+        if self.attempted or not self.host_name or browser.bSearchingForGames:return
+        if not ready_host(self.config):return
+        matches=[index for index,result in enumerate(browser.SortedResults)
+                 if str(result.Name).strip().casefold()==self.host_name]
+        if len(matches)!=1:return
+        index=matches[0]
+        if index==browser.IncompatibleGameVersionsServerIndex:return
+        click=browser.HandleServerBrowserItemClick
+        # Use the SDK's initialized argument struct for the UI platform fields.
+        # No native search result or session pointer is constructed by PartyDeck.
+        args=self.wrap(click.func,ServerIndex=index)
+        self.attempted=True
+        self.log(f'Native LAN: selecting row {index} for {self.host_name}.')
+        click(args)
+
+
 def ready_host(config):
     try:ready=json.loads(Path(config['host_marker']).read_text())
     except (KeyError,OSError,ValueError):return None
@@ -33,6 +59,56 @@ def join_endpoint(config):
     if config.get('kind') == GOTY and str(address) != config.get('host_address'):
         return None
     return str(address), ready.get('campaign')
+
+
+class LanFrontend:
+    def __init__(self, config, log, now=time.monotonic, *, weak):
+        self.config=config
+        self.log=log
+        self.now=now
+        self.weak=weak
+        self.frontend=None
+        self.menu_world=None
+        self.requested=False
+        self.browser_opened=False
+        self.next_check=0
+        self.reported_missing_menu=False
+
+    def menu_started(self, frontend):
+        self.frontend=frontend
+        self.reported_missing_menu=False
+        # Defer until the game's front-end Start call has returned.
+        self.next_check=self.now()+0.5
+        if not self.requested:
+            self.log('Main menu Start detected; LAN request queued.')
+
+    def tick(self, pc, can_join):
+        if self.frontend is None or pc is None or self.browser_opened:return
+        now=self.now()
+        if now<self.next_check:return
+        self.next_check=now+1
+        menu=self.frontend()
+        if menu is None:
+            if not self.reported_missing_menu:
+                self.reported_missing_menu=True
+                self.log('Main menu object is no longer available.')
+            return
+        world=pc.WorldInfo
+        if world is None:return
+        if not self.requested:
+            # Run after the front-end is initialized, outside its Start hook.
+            self.menu_world=self.weak(world)
+            self.requested=True
+            self.log(f'Requesting LAN from the main menu (NetMode={int(world.NetMode)}).')
+            pc.AttemptNetworkTransition(1,2,True)
+            self.log('Native LAN mode requested from the main menu.')
+            return
+        # A LAN front-end can already have a local listen lobby. Match the
+        # world seen at menu initialization instead of requiring standalone.
+        if not can_join or self.menu_world()!=world or not ready_host(self.config):return
+        self.browser_opened=True
+        self.log(f'Host UDP endpoint verified; opening the native LAN browser (NetMode={int(world.NetMode)}).')
+        menu.ShowLanBrowser()
 
 
 def goty_can_move(pc):
@@ -1118,6 +1194,36 @@ def load():
                 session.guest_menu.selected()
 
             argument_hooks.extend((choose_lobby_entry, character_selected))
+    lan = None
+    if config.get('kind') == 'borderlands2' and config.get('automatic'):
+        from unrealsdk.hooks import Type
+        from unrealsdk.unreal import WeakPointer, WrappedStruct
+        lan=LanFrontend(config,log,weak=WeakPointer)
+
+        native_join = None
+        if config['index'] + 1 != config['host_player']:
+            host_name = config.get('host_name') or f"j{config['host_player']}"
+            native_join = NativeJoin(config, host_name, WrappedStruct, log)
+
+            @hook('WillowGame.LANServerBrowserGFxMovie:OnFindGamesComplete', Type.POST_UNCONDITIONAL)
+            def select_host(obj, args, ret, func):
+                if args.bWasSuccessful:
+                    native_join.select(obj)
+
+            argument_hooks.append(select_host)
+
+        @hook('WillowGame.FrontendGFxMovie:Start',Type.PRE)
+        def frontend(obj,args,ret,func):
+            try:
+                lan.menu_started(WeakPointer(obj))
+            except Exception as error:
+                log(f'Main menu hook: {type(error).__name__}: {error}')
+
+        @hook('WillowGame.LANServerBrowserGFxMovie:extLANServerBrowserOnLoad',Type.POST_UNCONDITIONAL)
+        def browser_loaded(obj,args,ret,func):
+            lan.browser_opened=True
+
+        argument_hooks.extend((frontend,browser_loaded))
     goty_host = None
     if goty and config.get('automatic') and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
@@ -1302,6 +1408,8 @@ def load():
                         log(f'{video.label} display: {error}')
                 if goty_host is not None:
                     goty_host.tick(pc,pc.WorldInfo)
+                elif lan is not None:
+                    lan.tick(pc, native_join is not None)
                 else:
                     session.tick(pc,pc.WorldInfo)
                 if guest_hud is not None:

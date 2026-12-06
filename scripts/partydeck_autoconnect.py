@@ -360,8 +360,7 @@ def prepare_game(directory, prefix, plan):
     host=plan['index']+1==plan['host_player']
     bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution'))
     if willow:
-        use_sdk=plan['automatic'] and (kind == GOTY or not host)
-        if configure_sdk(directory,player,dict(plan,automatic=use_sdk),allowed):
+        if configure_sdk(directory,player,plan,allowed):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
         elif kind == GOTY and plan.get('private_matchmaking'):
             raise RuntimeError(tr('Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.'))
@@ -529,7 +528,7 @@ def configure_sdk(directory,player,plan,allowed):
     if kind == GOTY:
         print(tr('Borderlands GOTY Enhanced : chaque joueur charge son personnage en campagne hors ligne avant la connexion.'),flush=True)
     else:
-        print(tr('Borderlands 2 : connexion automatique prête. Sélectionnez Réseau local dans le jeu.'),flush=True)
+        print(tr('Borderlands 2 : mode LAN natif prêt. Continuez la partie sur l’hôte.'),flush=True)
     return True
 
 
@@ -556,6 +555,8 @@ def install_hook(base, rom, player):
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
+    if kind == BL2 and profile.get('adapter') == BL2:
+        plan['host_name'] = settings['names'][plan['host_player'] - 1].strip()
     if kind == BL2 and session['count'] == 2 and profile.get('adapter') == BL2:
         split = os.environ.get('PARTYDECK_SESSION_SPLIT')
         width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))

@@ -103,7 +103,7 @@ EN = {
     'Borderlands 2 : adresse IPv4 LAN introuvable. Utilisez le LAN manuel.': 'Borderlands 2: could not find a LAN IPv4 address. Use manual LAN.',
     '{p0} : {p1} existant conservé. Connexion automatique indisponible.': '{p0}: existing {p1} preserved. Automatic join unavailable.',
     '{p0} : SDK existant conservé. Connexion automatique indisponible.': '{p0}: existing SDK preserved. Automatic join unavailable.',
-    'Borderlands 2 : connexion automatique prête. Sélectionnez Réseau local dans le jeu.': 'Borderlands 2: automatic join ready. Select LAN in the game.',
+    'Borderlands 2 : mode LAN natif prêt. Continuez la partie sur l’hôte.': 'Borderlands 2: native LAN ready. Continue the game on the host.',
     'BorderlandsGOTY.exe introuvable dans Binaries/Win64. Le LAN automatique exige l’édition Enhanced.': 'BorderlandsGOTY.exe was not found in Binaries/Win64. Automatic LAN requires the Enhanced edition.',
     'Borderlands GOTY Enhanced : chaque joueur charge son personnage en campagne hors ligne avant la connexion.': 'Borderlands GOTY Enhanced: each player loads their character in an offline campaign before joining.',
     'Borderlands GOTY Enhanced : configuration privée incomplète retirée pour régénération : {p0}': 'Borderlands GOTY Enhanced: removed an incomplete private configuration so the game can regenerate it: {p0}',
