@@ -1,5 +1,7 @@
 # Windows Party pour Batocera
 
+[Français](README.md) · [English](README.en.md)
+
 Lancer plusieurs instances d’un jeu Windows sur un seul PC, avec des contrôles
 attribués à chaque joueur et des fenêtres disposées en écran partagé.
 
@@ -42,27 +44,15 @@ Fermez les jeux avant de lancer une mise à jour.
 /userdata/system/windows-party/windows-party mettre-a-jour
 ```
 
-**English:** Close all games before updating. **Settings → Update PartyDeck** follows
-the Git branch used to install the Batocera integration. **Update Runtime** checks
-and installs the official PartyDeck AppImage.
-
 Au démarrage de chaque Gamescope, PartyDeck vise une limite de 65 536 fichiers
 ouverts. Si le plafond hérité est inférieur, PartyDeck le relève dans le processus
 du joueur quand le noyau l’autorise. Les limites effectives figurent dans
 `gamescope.log`.
 
-Each Gamescope child targets an open-file limit of 65,536. PartyDeck raises a
-lower inherited hard limit in the child if the kernel permits it. The effective
-limits appear in `gamescope.log`.
-
 Le correctif de fuite des buffers de curseur Xwayland s’applique à tous les jeux
 sur les versions compatibles de Gamescope et wlroots. Sous Xorg, si Gamescope
 recrée son affichage en boucle au démarrage, PartyDeck relance une fois
 l’instance du joueur concerné.
-
-The Xwayland cursor buffer leak fix applies to all games on compatible Gamescope
-and wlroots builds. On Xorg, if Gamescope repeatedly recreates its display at
-startup, PartyDeck restarts the affected player's instance once.
 
 ## Utilisation
 
@@ -90,14 +80,6 @@ Stockage, comme à l’écran. **Start / Options** lance directement le jeu
 sélectionné (**F5** au clavier). **Select / Share / Create** ouvre le menu
 d’ajout. Le raccourci **HK + Start** reste réservé à la fermeture.
 
-**English:** A fresh personal library is empty. Insert/Select → Add offers
-**From the catalogue** (predefined profile) or **Manually** (blank standard
-profile). Save to create the Windows Party entry; existing entries are kept.
-The layout fills the screen, long titles use smaller type/two lines, and the
-selected game’s existing Batocera cover is displayed above the list at upper left.
-The title banner begins above the settings pane to its right. Navigation
-follows games → Settings → Storage. Start/Options launches the selected game
-(F5 on keyboard); Select/Share/Create opens Add. HK+Start still exits.
 Les sources restent dans `/userdata/roms/windows` ; les entrées Windows Party
 sont de petits lanceurs. Les médias de scraping du jeu original sont réutilisés.
 Le runner peut être choisi dans les options ES de Windows Party ; Auto reprend
@@ -174,8 +156,6 @@ L’ancien dossier est conservé pour permettre un retour à la version précéd
 La [mutualisation Windows](docs/SHARED_BOTTLES.fr.md) conserve les données des préfixes
 par joueur. Le bilan Stockage distingue les bottles des sauvegardes.
 
-**English:** Technical bottles live in `system/wine-bottles/windows-party`. Identical Windows files use shared read-only layers with private writes. Externalized saves live in `saves/windows-party`.
-
 L’ancienne installation est déplacée vers le nouveau dossier. Les profils,
 paramètres, sauvegardes et fichiers utilisateur sont conservés. Les lanceurs
 reconnus sont réécrits vers la commande `windows-party`. Les essais exploratoires
@@ -205,47 +185,10 @@ installé. L’absence de route par défaut permet à UMU 1.4.4 de reconnaître 
 mode hors ligne. Le vérificateur du LAN contrôle aussi ce comportement avant
 les échanges UDP entre joueurs.
 
-**English:** Main launch logs are in `logs/partydeck-*`, per-player UMU logs in
-`runtime/<game>/jN/umu-logs/runner-*.log`, and enabled Proton logs in the adjacent
-`proton-logs/`. Private LAN is offline, so required UMU/Steam runtimes must be
-installed beforehand. Having no default route lets UMU 1.4.4 detect offline mode;
-the private LAN verifier checks this before its same-port UDP exchanges.
-
 ## Développement
 
 Les tests de régression sont disponibles dans le dépôt Git. Les archives de
 distribution excluent les tests et les notes de développement.
-
-## English
-
-Windows Party runs one to four Windows game instances on a single Batocera PC.
-It supports `.wine`, `.pc` and `.wsquashfs`, controller-first configuration,
-a virtual keyboard, per-game adapters, separate player saves and shared-screen
-window placement on Xorg/Wayland. Game ROMs and scraped media are reused.
-ES system and per-game options include **Enable HIDRAW** (Auto / Enabled /
-Disabled). Auto inherits the original Windows game's setting. Each instance
-retains access only to its assigned controllers.
-**MangoHud** has the same Auto / Enabled / Disabled choices. Auto retains the
-Windows/toolbox setting; explicit choices apply to each player's game. The
-installed UWT MangoHud runtime is reused. Without it, Vulkan support depends
-on the MangoHud layers available in Batocera.
-**MangoHud profile** offers **Standard** (default when explicitly enabled),
-**Minimal** (FPS) and **Detailed** (CPU/GPU, temperatures, RAM/VRAM, frametimes).
-Toolbox 32/64-bit Vulkan layers use player-local manifests also exposed to UMU.
-Auto with no profile selection retains the existing Windows/toolbox behavior.
-
-Install with the command above. The canonical entry point is
-`/userdata/system/windows-party/windows-party`. Open **Configure Windows Party**
-from ES. **Settings** below the library selects the global display/GPU; per-game
-Automatic inherits the global GPU. Output disconnects fall back to an active
-screen while retaining the preference. Existing running windows are repositioned
-when output geometry changes. Internal game resolution changes on the next launch.
-
-Migration renames the previous installation, preserves profiles/saves, rewrites
-recognised generated launchers and archives old exploratory data. Compatibility
-links preserve absolute paths inside existing Wine prefixes. Regression tests
-remain in the source repository. No game, mod or Nucleus save binaries are
-redistributed.
 
 ## Désinstaller Windows Party
 
@@ -265,14 +208,3 @@ Les fichiers personnalisés non reconnus restent en place et sont signalés.
 Les jeux Windows sources, les runners partagés et les autres outils Batocera
 ne sont pas supprimés. Une session active ou un montage encore présent bloque
 la désinstallation. Aucune désinstallation n’est exécutée lors de la mise à jour.
-
-**English:** Settings → Uninstall Windows Party shows a confirmation (Cancel
-selected by default), then a responsive progress screen. It removes the app,
-caches, profiles, generated launchers and its ES system. Saves are retained;
-private prefixes, identities and legacy game data are preserved under
-`saves/windows-party/.uninstall-preserved` before deletion. Reinstall restores
-persistent player state, not the old application/profiles; other recovery
-archives remain available. Unrecognized personal files are retained and
-reported. Source games and shared tools remain untouched. Active sessions and
-mounts block the operation. Restart EmulationStation afterwards. Updating the
-application does not execute an uninstall.
