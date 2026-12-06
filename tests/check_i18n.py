@@ -194,7 +194,7 @@ for language, multiplayer, original, horizontal, automatic in (
     assert lang.tr('METTRE À JOUR LE RUNTIME') == ('METTRE À JOUR LE RUNTIME' if language == 'fr' else 'UPDATE RUNTIME')
     assert lang.tr('Recherche des jeux…') == ('Recherche des jeux…' if language == 'fr' else 'Looking for games…')
     assert lang.tr('Choisir le mode de jeu') == ('Choisir le mode de jeu' if language == 'fr' else 'Choose the game mode')
-    assert label_value('adapter', 'ocarina-story-coop') == 'Ocarina of Time · Story Co-op'
+    assert label_value('adapter', 'ocarina-story-coop') == 'Ship of Harkinian (Zelda OoT)'
     assert 'ocarina-story-coop' in dict((key, values) for key, _, values in fields(0, 'ocarina-story-coop'))['adapter']
     assert label_value('bo2.horizontal_render', 'native') == {
         'fr': 'Résolution de chaque moitié', 'en': 'Match each half of the screen'}[language]

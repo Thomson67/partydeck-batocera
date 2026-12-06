@@ -20,7 +20,7 @@ from partydeck_soh_camera import (CAMERA_AXES, DEFAULT_DISTANCE, DISTANCE_MODES,
 import partydeck_story_skins as skins
 
 ADAPTER = 'ocarina-story-coop'
-LABEL = 'Ocarina of Time · Story Co-op'
+LABEL = 'Ship of Harkinian (Zelda OoT)'
 VERSION = 'v1.0.5'
 PORT = 21050
 CONSUMABLES = {'rupees': 'Partager les rubis', 'ammo': 'Partager les munitions', 'healing': 'Partager les PV'}

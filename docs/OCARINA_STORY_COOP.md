@@ -7,8 +7,7 @@ le serveur Linux du mod avec votre fichier de jeu local.
 ## Préparer le jeu
 
 Si Story Co-op 1.0.5 démarre déjà en solo, ajoutez votre `.wine` ou
-votre `.wsquashfs` existant et sélectionnez le profil **Ocarina of Time ·
-Story Co-op**. PartyDeck lit le dossier indiqué par `DIR` dans `autorun.cmd`.
+votre `.wsquashfs` existant et sélectionnez le profil **Ship of Harkinian (Zelda OoT)**. PartyDeck lit le dossier indiqué par `DIR` dans `autorun.cmd`.
 Si le serveur Linux manque, PartyDeck le télécharge et le vérifie au premier
 lancement, puis le conserve pour les prochaines sessions.
 
@@ -39,7 +38,7 @@ le serveur dans l’archive. Ajoutez ensuite le `.wsquashfs` à Windows Party.
 ## Jouer
 
 Après avoir actualisé la liste des jeux dans EmulationStation, ouvrez l’entrée
-dans **Windows Party**. Le profil **Ocarina of Time · Story Co-op** détecte
+dans **Windows Party**. Le profil **Ship of Harkinian (Zelda OoT)** détecte
 ce nom. Il est aussi sélectionnable dans **Session → Profil du jeu**.
 Choisissez de deux à quatre joueurs.
 

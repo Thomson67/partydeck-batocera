@@ -321,7 +321,7 @@ EN = {
     'Black Ops II : aucun client LAN reconnu dans le dossier du jeu.': 'Black Ops II: no recognized LAN client in the game directory.',
     'Créez une partie personnalisée sur J1, puis rejoignez-la depuis les autres instances.': 'Create a custom game on P1, then join from the other instances.',
     'Mode de jeu': 'Game mode',
-    'Ocarina of Time · Story Co-op': 'Ocarina of Time · Story Co-op',
+    'Ship of Harkinian (Zelda OoT)': 'Ship of Harkinian (Zelda OoT)',
     'Archive Story Co-op invalide ({p0}).': 'Invalid Story Co-op archive ({p0}).',
     'Fournissez une ROM .z64 compatible ou un fichier oot.o2r / oot-mq.o2r.':
         'Provide a supported .z64 ROM or an oot.o2r / oot-mq.o2r file.',

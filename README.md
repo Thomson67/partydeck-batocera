@@ -216,7 +216,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
   Voir le [guide Black Ops II](docs/BLACK_OPS_II.md).
 - **Celeste** : serveur CelesteNet local, connexion et réglages par joueur.
 - **Don't Starve Together** : mondes LAN, reconnexion et options d’affichage.
-- **Ocarina of Time** : [Story Co-op](docs/OCARINA_STORY_COOP.md), campagne partagée et caméra libre.
+- **Ship of Harkinian (Zelda OoT)** : [Story Co-op](docs/OCARINA_STORY_COOP.md), campagne partagée et caméra libre.
 - **Diablo II: Resurrected** : D2RLoader en LAN, interface adaptée au partage et raccourci de zoom.
 - **Standard** : lancement multiple et placement, sans options propres à un
   autre jeu. La compatibilité multi-instance dépend du jeu.
