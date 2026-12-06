@@ -360,9 +360,8 @@ def prepare_game(directory, prefix, plan):
     host=plan['index']+1==plan['host_player']
     bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution'))
     if willow:
-        auto_lan=kind == BL2 and plan['automatic'] and (player.parent/'bl2-auto-lan.mode').is_file()
-        use_sdk=plan['automatic'] and (kind == GOTY or not host or auto_lan)
-        if configure_sdk(directory,player,dict(plan,automatic=use_sdk,auto_lan=auto_lan),allowed):
+        use_sdk=plan['automatic'] and (kind == GOTY or not host)
+        if configure_sdk(directory,player,dict(plan,automatic=use_sdk),allowed):
             write_bytes(player/'autoconnect-sdk-ready',b'1')
         elif kind == GOTY and plan.get('private_matchmaking'):
             raise RuntimeError(tr('Le SDK de Borderlands GOTY Enhanced est requis pour la connexion LAN automatique.'))

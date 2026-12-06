@@ -11,6 +11,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from partydeck_couch import Model,App
 from partydeck_catalog import CommonGame,COMMON,unlinked
 import partydeck_profiles as profiles
+import partydeck_borderlands2 as borderlands
 
 
 def launcher(base,rom,roms):
@@ -144,7 +145,8 @@ with tempfile.TemporaryDirectory() as folder:
     saved=profiles.read_profile(base,game)['borderlands2']
     assert saved['game_language'] == 'FRA'
     assert saved['vsync']=='off' and saved['names'][0]=='Alice'
-    assert set(app.model.data['borderlands2'])=={'preset','vsync','physx','names','automatic','host_player','port','game_language'}
+    assert set(saved) == set(borderlands.defaults())
+    assert saved == app.model.data['borderlands2']
     app.draw()
     app.row=len(app.current_fields())+2;app.action('ok')
     assert app.removal and app.removal['common'] and app.help_context()=='remove'

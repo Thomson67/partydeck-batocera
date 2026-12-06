@@ -297,9 +297,9 @@ with tempfile.TemporaryDirectory() as folder:
         auto_lan_marker=player.parent/'bl2-auto-lan.mode'
         auto_lan_marker.touch()
         auto.prepare_game(game,prefix,blplan)
-        host_plan=json.loads((game/'sdk_mods/partydeck_session.json').read_text())
-        assert host_plan['automatic'] and host_plan['auto_lan']
-        assert (player/'autoconnect-sdk-ready').exists()
+        # Old experimental markers must not change the normal host launch.
+        assert not (player/'autoconnect-sdk-ready').exists()
+        assert not (game/'Binaries/Win32/ddraw.dll').exists()
         auto_lan_marker.unlink()
         auto.prepare_game(game,prefix,dict(blplan,host_player=2))
         assert (player/'autoconnect-sdk-ready').exists()
@@ -1040,94 +1040,6 @@ with tempfile.TemporaryDirectory() as folder:
                     'Automatic join attempt 1: ClientTravel 192.168.1.141:7777.',
                     'Entered client mode.', 'Left client mode.']
     host.close();assert not path.exists()
-    trigger=player/'bl2-native-trace.start'
-    toggles=[]
-    trace=bl2_session.NativeTrace(trigger,toggles.append,events.append,now=lambda:clock[0])
-    trace.tick();assert toggles==[]
-    trigger.touch()
-    trace.tick();assert toggles==[True] and not trigger.exists()
-    clock[0]+=14
-    trace.tick();assert toggles==[True]
-    clock[0]+=1
-    trace.tick();assert toggles==[True,False]
-    # Native discovery/join calls are observed without changing their arguments.
-    args=SimpleNamespace(SessionName='Game',URL='192.168.1.141:7777?Name=Player',
-                         PlatformData=123456,UserIndex=0)
-    args._type=SimpleNamespace(_properties=lambda: [SimpleNamespace(Name=name)
-                                                   for name in ('SessionName','URL','PlatformData','UserIndex')])
-    records=[]
-    observers=bl2_session.native_argument_hooks(lambda name,post: lambda callback:callback,
-                                               'POST',records.append)
-    observers[-1](None,args,True,None)
-    assert records==[dict(call='Engine.PlayerController:ClientTravel',result=True,
-                         params=dict(SessionName='Game',URL='192.168.1.141:7777',UserIndex=0))]
-    registered={}
-    def register(name,timing):
-        def bind(callback):
-            registered[name]=(timing,callback)
-            return callback
-        return bind
-    bl2_session.native_argument_hooks(register,'POST',records.append,pre='PRE')
-    timing,click=registered[bl2_session.SERVER_BROWSER+'HandleServerBrowserItemClick']
-    browser=SimpleNamespace(SortedResults=[SimpleNamespace(
-        GameSettings=SimpleNamespace(OwningPlayerName='j1'),PlatformData=123456)])
-    click(browser,args,None,None)
-    assert timing=='PRE' and records[-1]['result_count']==1
-    assert records[-1]['results']==[dict(GameSettings=dict(OwningPlayerName='j1'))]
-
-    # Do not click a different or duplicate host, or trust a previous launch.
-    marker=player/'native-ready.json'
-    native_config=dict(token=cfg['token'],port=7777,host_marker=str(marker))
-    click=Mock(func=object())
-    wrapped=object()
-    wrap=Mock(return_value=wrapped)
-    native=bl2_session.NativeJoin(native_config,'J1',wrap,events.append)
-    j1=SimpleNamespace(Name='j1')
-    browser=SimpleNamespace(bSearchingForGames=False,SortedResults=[j1],
-                            IncompatibleGameVersionsServerIndex=-1,HandleServerBrowserItemClick=click)
-    native.select(browser)
-    marker.write_text(json.dumps(dict(token='b'*32,ready=True,port=7777)))
-    native.select(browser)
-    marker.write_text(json.dumps(dict(token=native_config['token'],ready=True,port=7777)))
-    for rows in ([SimpleNamespace(Name='other')],[j1,j1]):
-        browser.SortedResults=rows
-        native.select(browser)
-    click.assert_not_called()
-    browser.SortedResults=[SimpleNamespace(Name='other'),j1]
-    native.select(browser)
-    native.select(browser)
-    wrap.assert_called_once_with(click.func,ServerIndex=1)
-    click.assert_called_once_with(wrapped)
-    local_pc=Mock(WorldInfo=SimpleNamespace(NetMode=0))
-    menu=Mock()
-    boot=bl2_session.LanFrontend(native_config,events.append,now=lambda:clock[0],
-                                 weak=lambda obj:lambda:obj)
-    boot.tick(local_pc,True)
-    local_pc.AttemptNetworkTransition.assert_not_called()
-    boot.menu_started(lambda:menu)
-    boot.tick(local_pc,True)
-    local_pc.AttemptNetworkTransition.assert_not_called()
-    clock[0]+=0.5
-    local_pc.WorldInfo.NetMode=2
-    boot.tick(local_pc,True)
-    local_pc.AttemptNetworkTransition.assert_called_once_with(1,2,True)
-    assert events[-1]=='Native LAN mode requested from the main menu.'
-    menu.ShowLanBrowser.assert_not_called()
-    original_world=local_pc.WorldInfo
-    local_pc.WorldInfo=SimpleNamespace(NetMode=0)
-    clock[0]+=1
-    boot.tick(local_pc,True)
-    menu.ShowLanBrowser.assert_not_called()
-    local_pc.WorldInfo=original_world
-    clock[0]+=1
-    boot.tick(local_pc,False)
-    menu.ShowLanBrowser.assert_not_called()
-    clock[0]+=1
-    boot.tick(local_pc,True)
-    boot.tick(local_pc,True)
-    menu.ShowLanBrowser.assert_called_once_with()
-    trace.tick();assert toggles==[True,False]
-
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     player = root/'runtime/j3'

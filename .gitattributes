@@ -2,3 +2,4 @@
 /tests export-ignore
 /docs/development export-ignore
 /plugins/NativeWide/tests export-ignore
+/scripts/reparer-borderlands-partydeck.py export-ignore

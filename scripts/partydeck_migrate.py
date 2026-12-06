@@ -157,7 +157,7 @@ def retire_hkmp_copies(base, checksum):
                         path.rename(backup)
 
 
-def retire_goty_traces(base):
+def retire_borderlands_traces(base):
     names = ('logs/borderlands-goty-exceptions.log', 'logs/borderlands-goty-standard-exceptions.log',
              'borderlands-goty-hip-aim.json', 'borderlands-goty-hip-aim.tmp', 'borderlands-goty-lan.log')
     old_tools = {
@@ -170,8 +170,14 @@ def retire_goty_traces(base):
             if not re.fullmatch('[0-9a-f]{16}', game.name):
                 continue
             runtime = game if game.parent.name == 'runtime' else game/'runtime'
+            if game.parent.name == 'runtime':
+                candidates.append(runtime/'bl2-auto-lan.mode')
             for player in runtime.glob('j[1-4]'):
                 candidates.extend(player/name for name in names)
+                if game.parent.name == 'runtime':
+                    candidates.extend(player/name for name in (
+                        'bl2-affichage.txt', 'bl2-native-trace.mode', 'bl2-native-trace.start',
+                        'bl2-native-join.host', 'bl2-native-lan.log', 'bl2-native-args.log'))
     candidates = [path for path in candidates if path.is_file() and path.resolve() == path]
     if not candidates:
         return
@@ -226,7 +232,7 @@ def finalize(base,legacy,roms,ports):
             old.rename(runtime)
             old.symlink_to('runtime',target_is_directory=True)
         try:
-            retire_goty_traces(base)
+            retire_borderlands_traces(base)
         except (OSError, RuntimeError) as error:
             print(tr('Nettoyage différé : {p0}', p0=error), file=sys.stderr, flush=True)
         old_lock=base/'test.lock'

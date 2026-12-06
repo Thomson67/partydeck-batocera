@@ -11,135 +11,6 @@ from uuid import uuid4
 TRAVEL_ABSOLUTE = 0
 NET_STANDALONE, NET_LISTEN_SERVER, NET_CLIENT = 0, 2, 3
 GOTY = 'borderlands-goty'
-SERVER_BROWSER = 'WillowGame.LANServerBrowserGFxMovie:'
-FRONTEND = 'WillowGame.FrontendGFxMovie:'
-RESULT_FIELDS = ('Name','Game','GameSettings','SearchResult','GameSearchResult','OwningPlayerName',
-                 'ServerName','HostName','ServerIndex','ResultIndex','SearchResultIndex','PingInMs')
-NATIVE_LAN_CALLS = (
-    FRONTEND+'ShowLanBrowser',
-    SERVER_BROWSER+'extLANServerBrowserOnLoad',
-    'WillowGame.LANServerBrowserGFxMovie:FindGames',
-    'IpDrv.OnlineGameInterfaceImpl:FindOnlineGames',
-    'WillowGame.LANServerBrowserGFxMovie:OnFindGamesComplete',
-    SERVER_BROWSER+'PopulateSearchResults',
-    SERVER_BROWSER+'HandleServerBrowserItemClick',
-    'WillowGame.LANServerBrowserGFxMovie:JoinMatchmakingSession',
-    'IpDrv.OnlineGameInterfaceImpl:JoinOnlineGame',
-    'WillowGame.LANServerBrowserGFxMovie:OnJoinMatchComplete',
-    'OnlineSubsystemSteamworks.OnlineGameInterfaceSteamworks:GetResolvedConnectString',
-    'Engine.PlayerController:ClientTravel',
-)
-
-
-def describe_params(params, depth=1):
-    """Read reflected values without interpreting native session pointers."""
-    fields={}
-    for prop in params._type._properties():
-        name=str(prop.Name)
-        if name.casefold() in {'platformdata','returnvalue'}:continue
-        try:
-            value=getattr(params,name)
-            if isinstance(value,str):
-                fields[name]=value.split('?',1)[0][:120]
-            elif value is None or isinstance(value,(bool,int,float)):
-                fields[name]=value
-            elif depth and hasattr(value,'_type'):
-                fields[name]=describe_params(value,depth-1)
-            else:
-                fields[name]=type(value).__name__
-        except Exception as error:
-            fields[name]=type(error).__name__
-    return fields
-
-
-def describe_search_result(result, depth=2):
-    if result is None or isinstance(result,(bool,int,float)):return result
-    if isinstance(result,str):return result[:120]
-    if not depth:return type(result).__name__
-    fields={}
-    for field in RESULT_FIELDS:
-        try:value=getattr(result,field)
-        except AttributeError:continue
-        fields[field]=describe_search_result(value,depth-1)
-    return fields or dict(type=type(result).__name__, fields=[
-        key for key in dir(result) if not key.startswith('_')][:40])
-
-
-def native_argument_hooks(register, post, record, pre=None, on_results=None):
-    hooks=[]
-    for name in NATIVE_LAN_CALLS:
-        def capture(obj,args,ret,func,*,name=name):
-            try:
-                data=dict(call=name,params=describe_params(args),
-                          result=ret if isinstance(ret,(bool,int,float)) else None)
-                if name in (SERVER_BROWSER+'OnFindGamesComplete',
-                            SERVER_BROWSER+'HandleServerBrowserItemClick'):
-                    data['browser_members']=[field for field in dir(obj) if
-                        re.search(r'find|search|server|selected|results|session',field,re.I)][:50]
-                    results=obj.SortedResults
-                    data['result_count']=len(results)
-                    data['results']=[describe_search_result(results[index])
-                                     for index in range(min(len(results),8))]
-                record(data)
-                if on_results is not None and name==SERVER_BROWSER+'OnFindGamesComplete' and args.bWasSuccessful:
-                    on_results(obj)
-            except Exception as error:
-                record(dict(call=name,error=type(error).__name__))
-        timing=pre if pre is not None and name==SERVER_BROWSER+'HandleServerBrowserItemClick' else post
-        hooks.append(register(name,timing)(capture))
-    return hooks
-
-
-class NativeJoin:
-    """Select a uniquely matching row in the game's own LAN browser once."""
-    def __init__(self, config, host_name, wrap, log):
-        self.config=config
-        self.host_name=host_name.casefold()
-        self.wrap=wrap
-        self.log=log
-        self.attempted=False
-
-    def select(self, browser):
-        if self.attempted or not self.host_name or browser.bSearchingForGames:return
-        if not ready_host(self.config):return
-        matches=[index for index,result in enumerate(browser.SortedResults)
-                 if str(result.Name).strip().casefold()==self.host_name]
-        if len(matches)!=1:return
-        index=matches[0]
-        if index==browser.IncompatibleGameVersionsServerIndex:return
-        click=browser.HandleServerBrowserItemClick
-        # Use the SDK's initialized argument struct for the UI platform fields.
-        # No native search result or session pointer is constructed by PartyDeck.
-        args=self.wrap(click.func,ServerIndex=index)
-        self.attempted=True
-        self.log(f'Native LAN: selecting row {index} for {self.host_name}.')
-        click(args)
-
-
-class NativeTrace:
-    """Record one explicitly requested pass through the native LAN menus."""
-    def __init__(self, trigger, toggle, log, now=time.monotonic):
-        self.trigger=trigger
-        self.toggle=toggle
-        self.log=log
-        self.now=now
-        self.deadline=None
-        self.done=False
-
-    def tick(self):
-        if self.done:return
-        if self.deadline is None:
-            if not self.trigger.exists():return
-            self.trigger.unlink()
-            self.toggle(True)
-            self.deadline=self.now()+15
-            self.log('Native LAN trace started (15 seconds).')
-        elif self.now()>=self.deadline:
-            self.toggle(False)
-            self.done=True
-            self.log('Native LAN trace finished.')
-
-
 def ready_host(config):
     try:ready=json.loads(Path(config['host_marker']).read_text())
     except (KeyError,OSError,ValueError):return None
@@ -162,56 +33,6 @@ def join_endpoint(config):
     if config.get('kind') == GOTY and str(address) != config.get('host_address'):
         return None
     return str(address), ready.get('campaign')
-
-
-class LanFrontend:
-    def __init__(self, config, log, now=time.monotonic, *, weak):
-        self.config=config
-        self.log=log
-        self.now=now
-        self.weak=weak
-        self.frontend=None
-        self.menu_world=None
-        self.requested=False
-        self.browser_opened=False
-        self.next_check=0
-        self.reported_missing_menu=False
-
-    def menu_started(self, frontend):
-        self.frontend=frontend
-        self.reported_missing_menu=False
-        # Defer until the game's front-end Start call has returned.
-        self.next_check=self.now()+0.5
-        if not self.requested:
-            self.log('Main menu Start detected; LAN request queued.')
-
-    def tick(self, pc, can_join):
-        if self.frontend is None or pc is None or self.browser_opened:return
-        now=self.now()
-        if now<self.next_check:return
-        self.next_check=now+1
-        menu=self.frontend()
-        if menu is None:
-            if not self.reported_missing_menu:
-                self.reported_missing_menu=True
-                self.log('Main menu object is no longer available.')
-            return
-        world=pc.WorldInfo
-        if world is None:return
-        if not self.requested:
-            # Run after the front-end is initialized, outside its Start hook.
-            self.menu_world=self.weak(world)
-            self.requested=True
-            self.log(f'Requesting LAN from the main menu (NetMode={int(world.NetMode)}).')
-            pc.AttemptNetworkTransition(1,2,True)
-            self.log('Native LAN mode requested from the main menu.')
-            return
-        # A LAN front-end can already have a local listen lobby. Match the
-        # world seen at menu initialization instead of requiring standalone.
-        if not can_join or self.menu_world()!=world or not ready_host(self.config):return
-        self.browser_opened=True
-        self.log(f'Host UDP endpoint verified; opening the native LAN browser (NetMode={int(world.NetMode)}).')
-        menu.ShowLanBrowser()
 
 
 def goty_can_move(pc):
@@ -1145,8 +966,6 @@ def load():
             logging.error(f'Windows Party LAN log: {error}')
 
     session=Session(config,log=log)
-    native_trace=None
-    native_join=None
     argument_hooks=[]
     video = None
     if display_size:
@@ -1294,61 +1113,6 @@ def load():
                 session.guest_menu.selected()
 
             argument_hooks.extend((choose_lobby_entry, character_selected))
-    auto_lan=config.get('automatic') and config.get('auto_lan')
-    if auto_lan:
-        from unrealsdk.hooks import Type
-        from unrealsdk.unreal import WeakPointer
-        lan=LanFrontend(config,log,weak=WeakPointer)
-
-        @hook(FRONTEND+'Start',Type.PRE)
-        def frontend(obj,args,ret,func):
-            try:
-                lan.menu_started(WeakPointer(obj))
-            except Exception as error:
-                log(f'Main menu hook: {type(error).__name__}: {error}')
-
-        @hook(SERVER_BROWSER+'extLANServerBrowserOnLoad',Type.POST_UNCONDITIONAL)
-        def browser_loaded(obj,args,ret,func):
-            lan.browser_opened=True
-
-        argument_hooks.extend((frontend,browser_loaded))
-    if not goty and trace is not None and trace.with_name('bl2-native-trace.mode').is_file():
-        from unrealsdk.hooks import Type, log_all_calls
-        trigger=trace.with_name('bl2-native-trace.start')
-        trigger.unlink(missing_ok=True)
-        native_log=config_path.parent.parent/'Binaries'/'Win32'/'Plugins'/'unrealsdk.calls.tsv'
-        summary=trace.with_name('bl2-native-lan.log')
-        summary.unlink(missing_ok=True)
-        arguments=trace.with_name('bl2-native-args.log')
-        arguments.unlink(missing_ok=True)
-        host_file=trace.with_name('bl2-native-join.host')
-        if host_file.is_file():
-            from unrealsdk.unreal import WrappedStruct
-            native_join=NativeJoin(config,host_file.read_text(encoding='utf-8').strip(),WrappedStruct,log)
-
-        def record_args(data):
-            try:
-                with arguments.open('a',encoding='utf-8') as stream:
-                    stream.write(json.dumps(data)+'\n')
-            except OSError as error:
-                logging.error(f'Windows Party LAN argument trace: {error}')
-
-        argument_hooks.extend(native_argument_hooks(hook,Type.POST_UNCONDITIONAL,record_args,pre=Type.PRE,
-                                                    on_results=native_join.select if native_join else None))
-
-        def record(enabled):
-            log_all_calls(enabled)
-            if enabled:return
-            relevant=re.compile(r'find.*(game|session)|join|matchmak|lanbeacon|connect|travel',re.I)
-            with native_log.open(errors='replace') as source, summary.open('w',encoding='utf-8') as out:
-                seen=set()
-                for line in source:
-                    fields=line.split('\t',2)
-                    if len(fields)<2 or not relevant.search(fields[1]) or fields[1] in seen:continue
-                    seen.add(fields[1])
-                    print(fields[1],file=out)
-
-        native_trace=NativeTrace(trigger,record,log)
     goty_host = None
     if goty and config.get('automatic') and trace is not None and config['index']+1==config['host_player']:
         goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
@@ -1515,29 +1279,10 @@ def load():
                     if viewport is None:
                         display_at = now + 2
                         return
-                    width, height = bl2_size
-                    message = f'PartyDeck BL2: viewport {viewport[0]}x{viewport[1]}, target {width}x{height}'
-                    logging.info(message)
-                    player_dir = Path(('Z:' if os.name == 'nt' else '') + config['player'])
-                    try:
-                        (player_dir / 'bl2-affichage.txt').write_text(message + '\n', encoding='utf-8')
-                    except OSError as error:
-                        logging.error(f'PartyDeck BL2: {error}')
                     # The first menu or HUD may already be open when the SDK loads.
                     for movie in find_all('WillowGFxMovie3D', exact=False):
                         if movie.bMovieIsOpen:
                             split_ui.fit(movie)
-            if auto_lan:
-                pc=get_pc()
-                if pc is not None and pc==obj:
-                    lan.tick(pc,native_join is not None)
-            if native_trace is not None:
-                native_trace.tick()
-                return
-            if auto_lan:
-                # This experiment uses native browser selection only. Without
-                # the trace/host-name flags the join remains manual.
-                return
             pc=get_pc()
             if pc is not None and pc==obj and pc.WorldInfo is not None:
                 if initial_world_fov and getattr(pc, 'ProfileSettings', None) is not None:
@@ -1574,11 +1319,6 @@ def load():
         log(f'J{config["index"]+1}; host J{config["host_player"]}; port {config["port"]}.',reset=True)
         mod.enable()
         log('LAN module enabled.')
-        if native_trace is not None:
-            log('Native LAN trace armed. Direct ClientTravel disabled for this launch.')
-            log('Recording native LAN parameters without a trigger.')
-            if native_join is not None:
-                log(f'Native LAN selection armed for {native_join.host_name}.')
         logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
     elif display_size or camera or bl2_size or bl2_horizontal:
         mod.enable()

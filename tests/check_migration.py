@@ -88,7 +88,7 @@ import json
 from unittest.mock import patch
 import partydeck_bottles as bottles
 import partydeck_storage as storage
-from partydeck_migrate import retire_goty_traces, retire_hkmp_copies
+from partydeck_migrate import retire_borderlands_traces, retire_hkmp_copies
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
@@ -106,6 +106,9 @@ with tempfile.TemporaryDirectory() as folder:
             retired.extend((logs.parent/'borderlands-goty-hip-aim.json', logs.parent/'borderlands-goty-hip-aim.tmp'))
             kept.extend((logs/'other.log', logs.parent/'borderlands-goty-lan.log',
                          logs.parent/'borderlands-goty-native-portrait-window-mode'))
+    retired[:0] = [normal/'bl2-auto-lan.mode', normal/'j1'/'bl2-affichage.txt',
+                   normal/'j2'/'bl2-native-trace.mode', normal/'j3'/'bl2-native-args.log']
+    kept.append(normal/'j2'/'bl2-lan.log')
     retired.insert(0, base/'runtime'/'fedcba0987654321'/'j1'/'borderlands-goty-hip-aim.json')
     kept.extend((base/'runtime'/'custom'/'j1'/'borderlands-goty-hip-aim.json',
                  test.parent/'saves'/'Save0001.sav'))
@@ -123,10 +126,10 @@ with tempfile.TemporaryDirectory() as folder:
     linked.unlink()
     linked.symlink_to(kept[-1])
     with opened.open('rb'), patch.object(storage, 'mounted_paths', return_value={mounted}):
-        retire_goty_traces(base)
+        retire_borderlands_traces(base)
         assert not repair.exists() and not old_log.exists()
         repair.write_text('custom repair')
-        retire_goty_traces(base)
+        retire_borderlands_traces(base)
     assert repair.read_text() == 'custom repair' and hardlinked.exists()
     assert all(not path.exists() for path in retired[:-3])
     assert linked.is_symlink() and all(path.read_bytes() == b'keep or retire' for path in kept + [opened,mounted])
