@@ -82,7 +82,7 @@ def install_logo(base, roms=PARTY_ROMS,
         print("Thème local Windows Party personnalisé conservé ; logo disponible dans " + str(logo))
         return False
     # EmulationStation checks ROM/theme.xml before the current theme set. Include
-    # the existing Windows layout, overriding just this system's logo image.
+    # the existing Windows layout, overriding artwork only for Windows Party.
     root = ET.Element("theme")
     root.append(ET.Comment(" " + MARKER + " "))
     ET.SubElement(root, "formatVersion").text = "7"
@@ -93,6 +93,15 @@ def install_logo(base, roms=PARTY_ROMS,
             image = ET.SubElement(view, "image", name=name, **attributes)
             ET.SubElement(image, "path").text = str(logo.absolute())
             ET.SubElement(image, "color").text = "FFFFFFFF"
+    if (selected / "config/system/systembackground/snaplegacy.xml").is_file():
+        art = base / "assets" / "animatics"
+        system = root.find("view[@name='system']")
+        for layer, filename, extra in (("BG_snapLegacy", "background.jpg", "true"),
+                                       ("avatar", "avatar.png", "static")):
+            if (art / filename).is_file():
+                image = ET.SubElement(system, "image", name=layer, extra=extra,
+                                      ifSubset="systembackground:snap legacy")
+                ET.SubElement(image, "path").text = str((art / filename).absolute())
     ET.indent(root, space="  ")
     atomic_write(destination, ET.tostring(root, encoding="unicode") + "\n", 0o644)
     print("Logo Windows Party activé pour le thème " + theme_name)

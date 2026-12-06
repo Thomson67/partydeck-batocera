@@ -71,6 +71,20 @@ with tempfile.TemporaryDirectory() as folder:
         assert element.findtext("path") == str(assets / "windows-party.png")
         assert theme.find(f"view[@name='{view}']/image[@name='publisher']") is None
     assert "logo" in logo_elements(native)["system"]
+    assert theme.find(".//image[@name='avatar']") is None
+    variant = themes / "custom/config/system/systembackground/snaplegacy.xml"
+    variant.parent.mkdir(parents=True)
+    variant.touch()
+    art = assets / "animatics"
+    art.mkdir()
+    for filename in ("background.jpg", "avatar.png"):
+        (art / filename).touch()
+    assert install_logo(root, roms, cfg, (themes,))
+    theme = ET.parse(roms / "theme.xml")
+    for layer, filename in (("BG_snapLegacy", "background.jpg"), ("avatar", "avatar.png")):
+        image = theme.find(f"view[@name='system']/image[@name='{layer}']")
+        assert image.get("ifSubset") == "systembackground:snap legacy"
+        assert image.findtext("path") == str(art / filename)
     (roms / "theme.xml").write_text("<theme><!-- personal --></theme>")
     assert not install_logo(root, roms, cfg, (themes,))
     assert "personal" in (roms / "theme.xml").read_text()
