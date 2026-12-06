@@ -47,8 +47,8 @@ Dans ce cas, un message dans le journal explique que le LAN reste manuel.
 Notre option ne remplace pas les DLL d'autres mods. Le mode manuel ou un
 lancement à un seul joueur désactive le compagnon de cette copie privée.
 
-La connexion est limitée à six tentatives espacées de vingt secondes, après
-le signal de disponibilité de l'hôte. Une sortie volontaire après connexion
+Chaque client lance une seule connexion automatique par lancement, après le signal de disponibilité de l’hôte.
+Si le jeu signale un échec, le joueur peut réessayer depuis le menu Réseau local. Une sortie volontaire après connexion
 ne force pas le joueur à revenir dans la partie. Un nouvel identifiant de
 session empêche de reprendre un ancien signal de disponibilité.
 
@@ -138,7 +138,7 @@ Borderlands 2 enables the pinned, checksum-verified Willow2 SDK v3.8 in
 clients' private overlays. Each player selects LAN in the game. The host selects
 a character and continues the game without the PartyDeck SDK module.
 Clients wait for the host to own the configured UDP port and attempt direct
-travel to the PC's LAN address up to six times. Existing incompatible loaders/SDK files are preserved, with
+travel to the PC's LAN address once per launch. If the game reports a failure, the player can retry from the LAN menu. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
 Under **Players → Game language**, select an installed language for all instances in manual or automatic mode. **Keep current** uses the game’s usual language.
 

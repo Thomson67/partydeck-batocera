@@ -334,9 +334,14 @@ class Session:
             if goty:
                 self.log('Guest has a pawn on the map and movement is enabled.')
             return
+        # BL2 can remain standalone while a network connection is pending.
+        # NetMode alone cannot justify starting a second ClientTravel.
+        if not goty and self.attempts:return
         if now<self.next_tick:return
         self.next_tick=now+1
         if not goty:
+            if getattr(world, 'NextURL', ''):
+                return
             endpoint = join_endpoint(c)
         if endpoint is None:return
         host_address, _ = endpoint

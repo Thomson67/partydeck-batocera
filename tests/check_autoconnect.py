@@ -1028,13 +1028,20 @@ with tempfile.TemporaryDirectory() as folder:
     clock[0]=1
     events=[]
     client=Session(dict(cfg,index=1),now=lambda:clock[0],log=events.append);client_pc=Mock()
+    client.tick(client_pc,SimpleNamespace(NetMode=0, NextURL='menu-transition'))
+    client_pc.ClientTravel.assert_not_called()
+    clock[0]+=1
     client.tick(client_pc,SimpleNamespace(NetMode=0))
     client_pc.ClientTravel.assert_called_once_with('192.168.1.141:7777',0,False)
     client_pc.ConsoleCommand.assert_not_called()
-    # Joining and leaving can both happen inside the 20-second retry delay.
-    # The still-ready host must not pull the client back into the game.
-    clock[0]=2;client.tick(client_pc,SimpleNamespace(NetMode=3))
-    clock[0]=21;client.tick(client_pc,SimpleNamespace(NetMode=0))
+    # A slow join can stay standalone beyond the old retry interval.
+    for elapsed in (20, 40, 120):
+        clock[0] = 2 + elapsed
+        client.tick(client_pc, SimpleNamespace(NetMode=0))
+    assert client_pc.ClientTravel.call_count == 1
+    client.tick(client_pc, SimpleNamespace(NetMode=3))
+    clock[0]+=1
+    client.tick(client_pc, SimpleNamespace(NetMode=0))
     assert client_pc.ClientTravel.call_count==1 # No forced rejoin after leaving.
     assert events==['Host UDP endpoint verified: 192.168.1.141:7777.',
                     'Automatic join attempt 1: ClientTravel 192.168.1.141:7777.',
