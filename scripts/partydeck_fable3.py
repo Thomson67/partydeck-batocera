@@ -99,9 +99,12 @@ def initial_video_options(width, height):
     return f'<VideoOptions>{values}</VideoOptions>'.encode('utf-8')
 
 
-def apply_video_resolution(prefix, player, width, height):
+def apply_video_resolution(prefix, player, width, height, private_roots=()):
     """Update the game's own generated settings in the active player's Wine views."""
     allowed = tuple(path.resolve() for path in (prefix, player, *PRIVATE_BINDS))
+    # These are the backing directories of this player's private bind mounts.
+    # An absolute link in a bottle can name the backing directory directly.
+    allowed += tuple(path for path in private_roots if path.is_absolute() and path.resolve() == path)
     prefixes = [prefix]
     for folder in ('materialized-prefixes', 'compatdata', 'merged-prefixes'):
         root = player / 'umu-private' / folder
@@ -124,7 +127,12 @@ def apply_video_resolution(prefix, player, width, height):
                        for root in roots]
             existing = [path for path in targets if path.is_file()]
             for path in existing or targets[:1]:
-                files.add(safe_path(path, allowed))
+                resolved = path.resolve()
+                if any(resolved.is_relative_to(root) for root in allowed):
+                    files.add(resolved)
+                else:
+                    print(tr('Fable III : chemin vidéo ignoré hors du dossier du joueur ({p0}).',
+                             p0=resolved), flush=True)
 
     applied = 0
     for path in sorted(files):
@@ -149,7 +157,7 @@ def apply_video_resolution(prefix, player, width, height):
     return applied
 
 
-def prepare_game(directory, prefix, original, archive, player, peer, width, height):
+def prepare_game(directory, prefix, original, archive, player, peer, width, height, private_roots=()):
     player = regular_directory(player)
     directory = directory.resolve(strict=True)
     allowed = (prefix.resolve(), player, *(path.resolve() for path in PRIVATE_BINDS))
@@ -206,15 +214,22 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
     subprocess.run(['mount', '-t', 'overlay', '-o',
                     f'lowerdir={directory},upperdir={upper},workdir={work}',
                     'overlay', str(directory)], check=True)
-    if apply_video_resolution(prefix, player, width, height):
+    try:
+        applied = apply_video_resolution(prefix, player, width, height, private_roots)
+    except (OSError, ValueError, RuntimeError) as error:
+        # Video settings are optional. A read-only or broken profile must not
+        # prevent the verified co-op installation above from starting the game.
+        print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
+        applied = 0
+    if applied:
         print(f'Fable III {player.name.upper()} · VideoOptions.xml · {width}x{height}', flush=True)
     else:
-        print(tr('Fable III : relancez la session après avoir enregistré les options vidéo une première fois.'), flush=True)
+        print(tr('Fable III : lancement avec les options vidéo du jeu.'), flush=True)
     print(tr('Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.',
              p0=player.name.upper(), p1=peer), flush=True)
 
 
-def install_hook(base, original, player):
+def install_hook(base, original, player, bottle_prefixes, windows_saves):
     from partydeck_anchor import instrument_native
     from partydeck_profiles import atomic_write
 
@@ -222,7 +237,8 @@ def install_hook(base, original, player):
     if not binary:
         raise RuntimeError(tr('batocera-wine introuvable.'))
     binary = Path(binary).resolve()
-    hook = [sys.executable, str(base / 'partydeck_fable3.py'), str(original), str(archive_path(base))]
+    hook = [sys.executable, str(base / 'partydeck_fable3.py'), str(original), str(archive_path(base)),
+            str(bottle_prefixes), str(windows_saves)]
     replacement = player / 'batocera-wine-fable3'
     # A mount does not update the calling shell's current directory handle.
     # Re-enter the game directory before the native launcher starts Wine.
@@ -240,12 +256,12 @@ def install_hook(base, original, player):
 
 if __name__ == '__main__':
     try:
-        original, archive, directory, prefix = map(Path, sys.argv[1:])
+        original, archive, bottles, saves, directory, prefix = map(Path, sys.argv[1:])
         player = Path(os.environ['PARTYDECK_PRIVATE_PLAYER'])
         peer = IPv4Address(os.environ[PEER])
         width = int(os.environ['PARTYDECK_PLAYER_WIDTH'])
         height = int(os.environ['PARTYDECK_PLAYER_HEIGHT'])
-        prepare_game(directory, prefix, original, archive, player, peer, width, height)
+        prepare_game(directory, prefix, original, archive, player, peer, width, height, (bottles, saves))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr, flush=True)
         sys.exit(1)

@@ -743,7 +743,8 @@ def _run_wine(original, target, player, saves=None):
         from partydeck_autoconnect import install_hook as install_autoconnect
         install_autoconnect(Path(__file__).resolve().parent, original, player)
         if os.environ.get(fable3.PEER):
-            fable3.install_hook(Path(__file__).resolve().parent, original, player)
+            fable3.install_hook(Path(__file__).resolve().parent, original, player,
+                                location(player) / "prefixes", saves / "windows")
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment

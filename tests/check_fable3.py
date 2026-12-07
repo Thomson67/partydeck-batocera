@@ -82,6 +82,14 @@ with tempfile.TemporaryDirectory() as temporary:
             fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
             assert ini.read_text() == 'persisted profile'
             assert friends.read_text() == 'persisted friends'
+        users = prefix / 'drive_c/users'
+        users.mkdir(parents=True)
+        with tempfile.TemporaryDirectory(dir=users) as profile:
+            roaming = Path(profile) / 'AppData/Roaming'
+            roaming.mkdir(parents=True)
+            with patch.object(fable3, 'write_bytes', side_effect=PermissionError('read-only video settings')) as write:
+                fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
+            assert write.call_args.args[0] == roaming / 'Lionhead Studios/Fable 3/VideoOptions.xml'
 
     video = Path('drive_c/users/steamuser/AppData/Roaming/Lionhead Studios/Fable 3/VideoOptions.xml')
     xml = ('<Settings><ScreenResolutionX type="int">800</ScreenResolutionX>'
@@ -115,6 +123,22 @@ with tempfile.TemporaryDirectory() as temporary:
     first = root_video.read_bytes()
     assert fable3.apply_video_resolution(fresh, base / 'j1', 960, 1080) == 1
     assert root_video.read_bytes() == first.replace(b'1920', b'960').replace(b'540', b'1080')
+
+    # The prefix may link directly to the player's backing store. One bad
+    # link (including another player's saves) must not cancel a valid target.
+    linked = base / 'linked-prefix/drive_c/users'
+    owned = base / 'party-saves/j1/windows'
+    foreign = base / 'party-saves/j2/windows'
+    for name, dest in (('root', owned), ('other', foreign)):
+        dest.mkdir(parents=True)
+        appdata = linked / name / 'AppData'
+        appdata.mkdir(parents=True)
+        (appdata / 'Roaming').symlink_to(dest, target_is_directory=True)
+    linked_prefix = linked.parents[1]
+    assert fable3.apply_video_resolution(linked_prefix, base / 'j1', 1920, 540, (owned,)) == 1
+    assert (owned / 'Lionhead Studios/Fable 3/VideoOptions.xml').is_file()
+    assert not list(foreign.iterdir())
+    assert fable3.apply_video_resolution(linked_prefix, base / 'j1', 960, 1080) == 0
 
     assert (game / 'XLIVE.DLL').read_bytes() == b'original'
     assert (game / 'XLiveLessNess' / 'friends.ini').read_bytes() == b'solo friends'
