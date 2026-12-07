@@ -594,7 +594,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
         assert env['PARTYDECK_D2R_ZOOM'] == '4'
     assert 'gamescope_cursor_composite' not in os.environ
 
-# Fable must keep the actual slot dimensions when its options menu resets the window.
+# A mode change must not make Gamescope resize Fable's new window a second time.
 with (patch.object(coop.subprocess, 'Popen') as popen,
       patch.object(coop, 'sandbox_arguments', return_value=[]),
       patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
@@ -613,11 +613,13 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
             assert args[args.index('-w') + 1] == str(box[2])
             assert args[args.index('-h') + 1] == str(box[3])
             assert args[args.index(coop.fable3.SPLIT_WINDOW) + 1] == str(int(screen_count == 2))
-            assert ('--force-windows-fullscreen' in args) == (screen_count == 2)
-            if screen_count == 2:
+            assert '--force-windows-fullscreen' not in args
+            assert ('-S' in args) == (screen_count == 2)
+            if '-S' in args:
+                assert args[args.index('-S') + 1] == 'fit'
+            if screen_count == 2 and split == 'horizontal':
                 config = args[args.index('DXVK_CONFIG') + 1]
-                assert config.startswith('dxvk.hud = fps;')
-                assert f'd3d9.forceAspectRatio = {box[2]}:{box[3]}' in config
+                assert config == f'dxvk.hud = fps;d3d9.forceAspectRatio = {box[2]}:{box[3]}'
             else:
                 assert 'DXVK_CONFIG' not in args
 

@@ -1139,10 +1139,12 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         split_window = screen_count == 2 and split in ('horizontal', 'vertical')
         sandbox.extend(['--setenv', fable3.SPLIT_WINDOW, '1' if split_window else '0'])
         if split_window:
-            args.append('--force-windows-fullscreen')
-            # Fable enumerates modes again on Apply, even for an unrelated option.
-            modes = (f'd3d9.forceAspectRatio = {width}:{height}; '
-                     'd3d9.modeCountCompatibility = True')
+            # Fable recreates its window on Apply. Fit each new surface instead
+            # of sending it a second, conflicting X11 resize request.
+            args.extend(['-S', 'fit'])
+        if split_window and split == 'horizontal':
+            # Preserve the wide aspect on Apply but allow other modes with it.
+            modes = f'd3d9.forceAspectRatio = {width}:{height}'
             config = os.environ.get('DXVK_CONFIG', '')
             sandbox.extend(['--setenv', 'DXVK_CONFIG', ';'.join(filter(None, (config, modes)))])
         sandbox.extend(['--setenv', fable3.VSYNC, '1' if profile[fable3.ADAPTER]['vsync'] else '0'])

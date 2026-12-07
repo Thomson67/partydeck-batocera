@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import struct
 import tempfile
+import zlib
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
@@ -13,8 +14,36 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import partydeck_fable3 as fable3
+import partydeck_fable3_display as display
 from partydeck_catalog import recipe_for
 from partydeck_profiles import defaults, private_lan_enabled, validate
+
+# Both the portrait camera and the user's font size live in one archive. A
+# second replacement must retain the first index entry when both are enabled.
+fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
+contract = b'function self:onInitialize( )\r\n GUI:Initialize()\r\nend'
+index = bytearray(struct.pack('>2I', 0, 3))
+packed = b''
+for key, contents in enumerate((fonts, contract, b'unrelated screen')):
+    compressed = zlib.compress(contents)
+    index.extend(struct.pack('>6I', key, len(packed), len(contents), len(compressed), 1, len(contents)))
+    packed += compressed
+page = zlib.compress(index)
+header = struct.pack('>I5xII', 17 + len(page), len(page), len(index)) + page
+with (patch.dict(display.BANKS, guiscripts=(hashlib.sha256(header).hexdigest(), 8, hashlib.sha256(fonts).hexdigest())),
+      patch.object(display, 'UI_CONTRACT', (32, hashlib.sha256(contract).hexdigest()))):
+    for scale, portrait in ((100, True), (125, True), (125, False)):
+        new_header, new_data = display.patched_bank('guiscripts', header, packed, scale, portrait)
+        new_index = zlib.decompressobj().decompress(new_header[17:])
+        resources = []
+        for offset in (8, 32, 56):
+            start, length, size = struct.unpack_from('>3I', new_index, offset + 4)
+            resource = zlib.decompressobj().decompress(new_data[start:start+size])
+            assert len(resource) == length
+            resources.append(resource)
+        assert resources[0] == (fonts if scale == 100 else fonts.replace(b'20', b'25'))
+        assert (b'fitPortraitInterface(self)' in resources[1]) == portrait
+        assert resources[2] == b'unrelated screen'
 
 with tempfile.TemporaryDirectory() as temporary:
     base = Path(temporary)
