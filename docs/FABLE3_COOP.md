@@ -1,0 +1,40 @@
+# Fable III en coop sur Batocera
+
+L’adaptateur expérimental **Fable III · coop LAN** utilise
+[Fable III Co-op v2.5.1](https://github.com/LunalFresh/Fable3-Coop/releases/tag/v2.5.1).
+Le jeu doit déjà fonctionner dans Batocera avec son lanceur d’origine
+`FableLauncher.exe`. Le mod requiert **Fable3.exe 1.1.1.3 (Patch 2)** avec
+l’empreinte SHA-256 suivante.
+
+```text
+aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42
+```
+
+1. Sélectionnez **Fable III · coop LAN** dans les profils communs et associez
+   votre installation `.wine`, `.pc` ou `.wsquashfs`. Choisissez deux joueurs.
+2. Lancez le jeu. PartyDeck télécharge le mod officiel au premier lancement
+   à deux et vérifie l’empreinte de l’archive. Chaque instance reçoit le mod,
+   une identité distincte et l’adresse du partenaire dans son LAN privé.
+3. Depuis chaque lanceur Fable III, démarrez le jeu et chargez un personnage.
+   Dans le Sanctuaire de J2, ouvrez **Friends and Invitations**, sélectionnez
+   **PartyDeck J1** et choisissez **Join** quand J1 peut être rejoint. Vous
+   pouvez aussi envoyer une invitation depuis J1.
+
+Les identités **PartyDeck J1** et **PartyDeck J2** ont leurs propres
+sauvegardes. Une partie solo existante peut nécessiter l’import de sauvegarde
+décrit dans la [documentation du mod](https://github.com/LunalFresh/Fable3-Coop/blob/v2.5.1/docs/INSTALLATION.md).
+Les tests en jeu publiés par l’auteur ont été effectués sous Windows 11.
+Le lancement des deux parties et la jonction restent à valider sous Wine/Batocera.
+
+## English
+
+Select **Fable III · LAN co-op** in the common profiles, link your existing
+installation and select two players. Use the original **FableLauncher.exe**
+and the exact Patch 2 game executable checked above. PartyDeck downloads the
+verified v2.5.1 mod for two-player sessions and gives each player a private
+network address, a separate identity and a preconfigured friend.
+
+Launch and load a character in both instances. In Player 2's Sanctuary,
+open **Friends and Invitations**, select **PartyDeck J1**, then **Join**
+when the host is joinable. The upstream mod was tested on Windows 11.
+The full Wine/Batocera game launch and join still need a live test.

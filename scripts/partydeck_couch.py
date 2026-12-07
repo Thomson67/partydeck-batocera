@@ -41,6 +41,7 @@ from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
 from partydeck_nfsmw import LANGUAGES as MW_LANGUAGES, defaults as mw_defaults
+import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
 from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
@@ -155,13 +156,14 @@ EN_KEYS = [list('qwertyuiop'), list('asdfghjkl'), list('zxcvbnm012'),
 
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if tab == 0:
-        return [('players', tr('Joueurs'), ['auto', '1', '2', '3', '4']),
+        players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
+        return [('players', tr('Joueurs'), players),
                 ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
                 ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R])]
+                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER])]
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -460,6 +462,8 @@ def label_value(key, value):
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
     if key == 'adapter':
+        if value == fable3.ADAPTER:
+            return tr(fable3.LABEL)
         if value == D2R:
             return D2R_LABEL
         if value == STORY_COOP:

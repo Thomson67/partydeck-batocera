@@ -1,0 +1,180 @@
+"""Install the verified Fable III co-op runtime into a player's private game view."""
+import hashlib
+from io import BytesIO
+from ipaddress import IPv4Address
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+from partydeck_borderlands2 import PRIVATE_BINDS, child, safe_path, write_bytes
+from partydeck_bottles import regular_directory
+from partydeck_i18n import tr
+
+ADAPTER = 'fable3-coop'
+LABEL = 'Fable III · coop LAN'
+PEER = 'PARTYDECK_FABLE3_PEER'
+RELEASE = 'Fable3-Coop-v2.5.1'
+URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
+ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb'
+GAME_HASH = 'aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42'
+ARCHIVE_LIMIT = 4 * 1024**2
+PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
+NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
+
+
+def matches(rom):
+    return bool(re.search(r'(?<![a-z0-9])fable[\s_.-]*(?:iii|3)(?![a-z0-9])', rom.stem, re.I))
+
+
+def verified(contents):
+    return hashlib.sha256(contents).hexdigest() == ARCHIVE_HASH
+
+
+def archive_path(base):
+    return base / 'dependencies' / f'{RELEASE}.zip'
+
+
+def prepare_dependency(base):
+    path = archive_path(base)
+    regular_directory(path.parent)
+    if path.is_file() and not path.is_symlink():
+        with path.open('rb') as stream:
+            if verified(stream.read(ARCHIVE_LIMIT + 1)):
+                return
+    print(tr('Fable III : téléchargement du mod coop v2.5.1.'), flush=True)
+    with urlopen(URL, timeout=45) as response:
+        contents = response.read(ARCHIVE_LIMIT + 1)
+    if not verified(contents):
+        raise ValueError(tr('Fable III : empreinte du mod coop v2.5.1 invalide.'))
+    write_bytes(path, contents)
+
+
+def config(name):
+    lines = (
+        '[XLLN-Config-Version:1.6.1.1]',
+        'xlln_debug_log_level = 0x0000c73e',
+        'xlive_hotkey_id_guide = 0x0024',
+        'xlive_fps_limit = 60',
+        'xlln_network_instance_base_port = 39000',
+        'xlln_network_instance_port = 39001',
+        'xlive_net_disable = 0',
+        'xlive_xhv_engine_enabled = 1',
+        'xlive_xhv_engine_voice_encoded_bitrate = 2400',
+        'xlive_ignore_title_network_adapter = 1',
+        'xlive_broadcast_address =',
+        f'xlive_username_p1 = {name}',
+        'xlive_user_live_enabled_p1 = 1',
+        'xlive_user_online_enabled_p1 = 1',
+        'xlive_user_auto_login_p1 = 1',
+        'xlive_user_auto_login_p2 = 0',
+        'xlive_user_auto_login_p3 = 0',
+        'xlive_user_auto_login_p4 = 0',
+    )
+    return ('\r\n'.join(lines) + '\r\n').encode('ascii')
+
+
+def check_regular(path):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(tr('Fable III : fichier privé invalide ({p0}).', p0=path))
+
+
+def prepare_game(directory, prefix, original, archive, player, peer):
+    player = regular_directory(player)
+    directory = directory.resolve(strict=True)
+    allowed = (prefix.resolve(), player, *(path.resolve() for path in PRIVATE_BINDS))
+    if original.suffix.lower() in ('.pc', '.wine'):
+        # The native launcher runs after PartyDeck has overlaid this directory.
+        allowed += (original.resolve(),)
+    safe_path(directory, allowed)
+    executable = safe_path(child(directory, 'Fable3.exe'), allowed)
+    if not executable.is_file():
+        raise ValueError(tr('Fable III : Fable3.exe introuvable dans {p0}.', p0=directory))
+    with executable.open('rb') as stream:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != GAME_HASH:
+            raise ValueError(tr('Fable III : le mod coop exige Fable3.exe 1.1.1.3 (Patch 2), empreinte {p0}.',
+                                p0=GAME_HASH))
+    if not safe_path(child(directory, 'FableLauncher.exe'), allowed).is_file():
+        raise ValueError(tr('Fable III : FableLauncher.exe introuvable dans {p0}.', p0=directory))
+    with archive.open('rb') as stream:
+        contents = stream.read(ARCHIVE_LIMIT + 1)
+    if not verified(contents):
+        raise ValueError(tr('Fable III : empreinte du mod coop v2.5.1 invalide.'))
+
+    # The upper is specific to co-op. The vanilla ROM and the usual player
+    # overlay stay visible as the lower layer and receive no mod writes.
+    area = regular_directory(player / ADAPTER)
+    upper = regular_directory(area / 'upper')
+    work = regular_directory(area / 'work')
+    if any(re.search(r'[,\\:\n\r]', str(path)) for path in (directory, upper, work)):
+        raise ValueError(tr('Fable III : chemin incompatible avec la vue privée.'))
+    # Match the ROM's path spelling while writing only to the co-op upper.
+    xlln = child(directory, 'XLiveLessNess')
+    modules = child(xlln, 'modules')
+    private_xlln = regular_directory(upper / xlln.name)
+    private_modules = regular_directory(private_xlln / modules.name)
+    destinations = (upper / child(directory, 'xlive.dll').name,
+                    private_modules / child(modules, 'xlln-fable-3.dll').name)
+    with ZipFile(BytesIO(contents)) as package:
+        for relative, destination in zip(PAYLOAD, destinations):
+            data = package.read(f'{RELEASE}/payload/{relative}')
+            check_regular(destination)
+            if not destination.is_file() or destination.read_bytes() != data:
+                write_bytes(destination, data)
+
+    config_path = child(private_xlln, child(xlln, 'xlln-config-1.ini').name)
+    check_regular(config_path)
+    if not config_path.is_file():
+        write_bytes(config_path, config(NAMES[player.name]))
+    friends_path = child(private_xlln, child(xlln, 'friends.ini').name)
+    check_regular(friends_path)
+    if not friends_path.is_file():
+        name = NAMES['j2' if player.name == 'j1' else 'j1']
+        friends = f'[Friends]\r\nCount=1\r\n[Friend0]\r\nIP={peer}\r\nName={name}\r\nRelationship=0\r\n'
+        write_bytes(friends_path, friends.encode('ascii'))
+
+    subprocess.run(['mount', '-t', 'overlay', '-o',
+                    f'lowerdir={directory},upperdir={upper},workdir={work}',
+                    'overlay', str(directory)], check=True)
+    print(tr('Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.',
+             p0=player.name.upper(), p1=peer), flush=True)
+
+
+def install_hook(base, original, player):
+    from partydeck_anchor import instrument_native
+    from partydeck_profiles import atomic_write
+
+    binary = shutil.which('batocera-wine')
+    if not binary:
+        raise RuntimeError(tr('batocera-wine introuvable.'))
+    binary = Path(binary).resolve()
+    hook = [sys.executable, str(base / 'partydeck_fable3.py'), str(original), str(archive_path(base))]
+    replacement = player / 'batocera-wine-fable3'
+    # A mount does not update the calling shell's current directory handle.
+    # Re-enter the game directory before the native launcher starts Wine.
+    function = ('partydeck_fable3_prepare() {\n'
+                f'    {shlex.join(hook)} "$@" && cd -- "$1"\n'
+                '}\n')
+    lines = binary.read_text().splitlines(keepends=True)
+    source = lines[0] + function + ''.join(lines[1:])
+    source = instrument_native(source, ['partydeck_fable3_prepare'],
+                               prefix_argument=True, dll_override='xlive=n,b')
+    atomic_write(replacement, source, 0o755)
+    subprocess.run(['bash', '-n', str(replacement)], check=True)
+    subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)
+
+
+if __name__ == '__main__':
+    try:
+        original, archive, directory, prefix = map(Path, sys.argv[1:])
+        player = Path(os.environ['PARTYDECK_PRIVATE_PLAYER'])
+        peer = IPv4Address(os.environ[PEER])
+        prepare_game(directory, prefix, original, archive, player, peer)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr, flush=True)
+        sys.exit(1)

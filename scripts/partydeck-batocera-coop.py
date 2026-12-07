@@ -27,6 +27,7 @@ from partydeck_borderlands2 import BL2, GOTY, goty_split_camera
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
+import partydeck_fable3 as fable3
 from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
 
@@ -741,6 +742,8 @@ def _run_wine(original, target, player, saves=None):
             install_dst(Path(__file__).resolve().parent, player, original)
         from partydeck_autoconnect import install_hook as install_autoconnect
         install_autoconnect(Path(__file__).resolve().parent, original, player)
+        if os.environ.get(fable3.PEER):
+            fable3.install_hook(Path(__file__).resolve().parent, original, player)
     # All UMU distributions receive cheap COW views: native Wine resolves the
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
@@ -1080,6 +1083,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
         if together_enabled(profile, player_count):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
+        if adapter == fable3.ADAPTER:
+            sandbox.extend(['--setenv', fable3.PEER, network.address(1 - network_index)])
         if adapter == NFSU2:
             if nfsu2_ready is not None and network_index != 0:
                 sandbox.extend(['--ro-bind', str(nfsu2_ready), str(NFSU2_HOST_STATUS)])
@@ -1106,6 +1111,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
+    environment.pop(fable3.PEER, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
     environment.pop(T5_FOV_OVERRIDE, None)
@@ -1444,7 +1450,15 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         input_mode = "auto"
     elif adapter == 'nfsmw-lan' and count == '1' and input_mode == 'clavier-j2':
         input_mode = 'clavier-j1'
+    if adapter == fable3.ADAPTER and count in ('3', '4'):
+        raise ValueError(tr('Fable III : le mod coop est limité à deux joueurs.'))
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
+    if adapter == fable3.ADAPTER:
+        players = players[:2]
+        if len(players) == 2:
+            if os.environ.get('PARTYDECK_PRIVATE_LAN') == '0':
+                raise ValueError(tr('Fable III : le coop local exige le LAN privé de PartyDeck.'))
+            fable3.prepare_dependency(base)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
@@ -1611,6 +1625,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         elif requested=='0':use_private=False
         if adapter == 'nfsmw-lan':
             use_private = mw_together
+        elif adapter == fable3.ADAPTER:
+            use_private = len(players) == 2
         elif shared_lan or dst or goty_matchmaking:
             use_private=True
         if use_private:
@@ -1623,6 +1639,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 willow_host = WillowHost(base/'runtime'/game_id/f'j{host_number}', port, session_token,
                                          network.address(host_index), GOTY,
                                          udp_table=Path(f'/proc/{network.holders[host_index].pid}/net/udp'))
+            if adapter == fable3.ADAPTER:
+                print(tr('Fable III : chargez une sauvegarde par joueur puis rejoignez via le Sanctuaire. IP de J1 : {p0}.',
+                         p0=network.address(0)), flush=True)
             native_u2 = adapter == NFSU2
             if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting

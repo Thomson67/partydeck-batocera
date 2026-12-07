@@ -621,6 +621,21 @@ EN = {
     'Most Wanted : cinématique de langue manquante pour Fusion Fix (MOVIES/{p0}).':
         'Most Wanted: missing language movie for Fusion Fix (MOVIES/{p0}).',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
+    'Fable III · coop LAN': 'Fable III · LAN co-op',
+    'Fable III : téléchargement du mod coop v2.5.1.': 'Fable III: downloading the v2.5.1 co-op mod.',
+    'Fable III : empreinte du mod coop v2.5.1 invalide.': 'Fable III: invalid v2.5.1 co-op mod checksum.',
+    'Fable III : Fable3.exe introuvable dans {p0}.': 'Fable III: Fable3.exe not found in {p0}.',
+    'Fable III : le mod coop exige Fable3.exe 1.1.1.3 (Patch 2), empreinte {p0}.':
+        'Fable III: the co-op mod requires Fable3.exe 1.1.1.3 (Patch 2), checksum {p0}.',
+    'Fable III : FableLauncher.exe introuvable dans {p0}.': 'Fable III: FableLauncher.exe not found in {p0}.',
+    'Fable III : fichier privé invalide ({p0}).': 'Fable III: invalid private file ({p0}).',
+    'Fable III : chemin incompatible avec la vue privée.': 'Fable III: path incompatible with the private game view.',
+    'Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.':
+        'Fable III {p0}: v2.5.1 co-op mod ready, LAN partner {p1}.',
+    'Fable III : le mod coop est limité à deux joueurs.': 'Fable III: the co-op mod supports only two players.',
+    'Fable III : le coop local exige le LAN privé de PartyDeck.': 'Fable III: local co-op requires the PartyDeck private LAN.',
+    'Fable III : chargez une sauvegarde par joueur puis rejoignez via le Sanctuaire. IP de J1 : {p0}.':
+        'Fable III: load a save for each player, then join from the Sanctuary. Player 1 IP: {p0}.',
     'NFS Underground 2 · LAN privé': 'NFS Underground 2 · private LAN',
     'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':
         'Underground 2 · One player creates the LAN server, then the other players join.',

@@ -13,6 +13,7 @@ from partydeck_hkmultiplayer import matches as matches_multi
 from partydeck_i18n import tr
 from partydeck_l4d2 import matches as matches_l4d2
 from partydeck_nfsmw import matches as matches_mw
+import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_sm64coopdx import matches as matches_sm64
 from partydeck_story_coop import ADAPTER as STORY_COOP, LABEL as STORY_LABEL, matches as matches_story_coop
@@ -42,6 +43,7 @@ COMMON = (CommonGame(BL2, 'Borderlands 2 · profil commun', BL2),
           CommonGame('ocarina-story-coop', STORY_LABEL, STORY_COOP),
           CommonGame(D2R, D2R_LABEL, D2R),
           CommonGame(nfsu2.PROFILE, nfsu2.LABEL, nfsu2.ADAPTER),
+          CommonGame(fable3.ADAPTER, fable3.LABEL, fable3.ADAPTER),
           CommonGame(GOTY, 'Borderlands GOTY Enhanced · profil commun', GOTY))
 
 
@@ -57,7 +59,7 @@ MATCHERS = {
     D2R: matches_d2r, nfsu2.PROFILE: nfsu2.matches, 'dst': matches_dst,
     'hkmultiplayer': matches_multi, 'celestenet': matches_celeste,
     BL2: matches_bl2, GOTY: matches_goty, 'sm64coopdx': matches_sm64,
-    'l4d2': matches_l4d2, 'nfsmw': matches_mw,
+    'l4d2': matches_l4d2, 'nfsmw': matches_mw, fable3.ADAPTER: fable3.matches,
 }
 
 

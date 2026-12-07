@@ -25,6 +25,7 @@ from partydeck_dst import ADAPTER as DST, defaults as dst_defaults, matches as m
 from partydeck_story_coop import (ADAPTER as STORY_COOP, defaults as story_defaults,
                                  matches as matches_story_coop, validate as validate_story)
 from partydeck_migrate import MEDIA_FIELDS, PARTY_ROMS
+import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -33,7 +34,8 @@ MARKER = "# Entrée gérée par PartyDeck Wine"
 
 # Capability opt-in belongs to game profiles, never to the generic namespace
 # implementation. Additional adapters can reuse PrivateLAN after validation.
-PRIVATE_LAN_PROFILES = {'nfsmw-lan': 'nfsmw', nfsu2.ADAPTER: nfsu2.PROFILE, BO2: 'bo2', BO1: 'bo1', D2R: D2R}
+PRIVATE_LAN_PROFILES = {'nfsmw-lan': 'nfsmw', nfsu2.ADAPTER: nfsu2.PROFILE, BO2: 'bo2', BO1: 'bo1', D2R: D2R,
+                        fable3.ADAPTER: fable3.ADAPTER}
 
 
 def private_lan_enabled(profile,count):
@@ -82,6 +84,8 @@ def defaults(rom):
         data.update(adapter=D2R, **{D2R: d2r_defaults()})
     if matches_story_coop(rom):
         data.update(adapter=STORY_COOP, **{STORY_COOP: story_defaults()})
+    if fable3.matches(rom):
+        data.update(adapter=fable3.ADAPTER, players='2')
     return data
 
 
@@ -102,7 +106,7 @@ def validate(data, rom):
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
     adapter = data.get("adapter", "standard")
-    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R):
+    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
     if adapter in (BL2, GOTY):
         data[adapter] = validate_willow(data.get(adapter), adapter)
