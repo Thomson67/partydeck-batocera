@@ -28,8 +28,9 @@ Le lancement des deux parties et la jonction restent à valider sous Wine/Batoce
 
 En coop, PartyDeck règle la résolution du jeu sur la taille de chaque fenêtre.
 Sur un écran Full HD, cela donne **1920 × 540** en partage horizontal et
-**960 × 1080** en vertical. Si le jeu n’a pas encore créé `VideoOptions.xml`,
-enregistrez une fois les options vidéo dans chaque instance puis relancez la session.
+**960 × 1080** en vertical. Au premier lancement, PartyDeck crée le fichier vidéo de chaque joueur
+à partir des valeurs initiales de l’utilitaire du jeu. Aux lancements suivants, il
+actualise la largeur et la hauteur dans le fichier existant.
 
 ## English
 
@@ -46,5 +47,6 @@ The full Wine/Batocera game launch and join still need a live test.
 
 In co-op, PartyDeck sets the game resolution to each player's window size.
 On a Full HD display this is **1920 × 540** for top/bottom and **960 × 1080**
-for side-by-side. If the game has yet to create `VideoOptions.xml`, save the
-video settings once in each instance and relaunch the session.
+for side-by-side. On first launch, PartyDeck creates each player's video settings with the
+game utility's initial values. On subsequent launches it updates the width
+and height in the existing file.

@@ -84,6 +84,21 @@ def check_regular(path):
         raise ValueError(tr('Fable III : fichier privé invalide ({p0}).', p0=path))
 
 
+def initial_video_options(width, height):
+    # PCVideoOptionsApplet 1.0 uses this v3 schema for a new player.
+    fields = [
+        ('Version', 'uint', 3), ('AdapterOrdinal', 'uint', 0),
+        ('ScreenResolutionX', 'int', width), ('ScreenResolutionY', 'int', height),
+        ('Fullscreen', 'bool', 'True'), ('VSync', 'bool', 'True'),
+    ]
+    for name in ('TextureDetail', 'ModelDetail', 'WaterDetail', 'ShadowDetail',
+                 'EffectsDetail', 'EnvironmentDetail', 'TreeDetail', 'DrawDistance'):
+        fields.append((name, 'int', 2))
+    fields.append(('Calibrated', 'bool', 'True'))
+    values = ''.join(f'<{name} type="{kind}">{value}</{name}>' for name, kind, value in fields)
+    return f'<VideoOptions>{values}</VideoOptions>'.encode('utf-8')
+
+
 def apply_video_resolution(prefix, player, width, height):
     """Update the game's own generated settings in the active player's Wine views."""
     allowed = tuple(path.resolve() for path in (prefix, player, *PRIVATE_BINDS))
@@ -100,15 +115,23 @@ def apply_video_resolution(prefix, player, width, height):
         if not users.is_dir():
             continue
         for user in users.iterdir():
-            if user.name.casefold() in ('public', 'default', 'default user', 'all users'):
+            if not user.is_dir() or user.name.casefold() in ('public', 'default', 'default user', 'all users'):
                 continue
-            for roaming in (child(child(user, 'AppData'), 'Roaming'), child(user, 'Application Data')):
-                path = child(child(child(roaming, 'Lionhead Studios'), 'Fable 3'), 'VideoOptions.xml')
-                if path.is_file():
-                    files.add(safe_path(path, allowed))
+            roaming = child(child(user, 'AppData'), 'Roaming')
+            legacy = child(user, 'Application Data')
+            roots = (roaming, legacy) if roaming.is_dir() or not legacy.is_dir() else (legacy, roaming)
+            targets = [child(child(child(root, 'Lionhead Studios'), 'Fable 3'), 'VideoOptions.xml')
+                       for root in roots]
+            existing = [path for path in targets if path.is_file()]
+            for path in existing or targets[:1]:
+                files.add(safe_path(path, allowed))
 
     applied = 0
-    for path in files:
+    for path in sorted(files):
+        if not path.exists():
+            write_bytes(path, initial_video_options(width, height))
+            applied += 1
+            continue
         before = path.read_bytes()
         text, encoding = decode(before)
         # Preserve the other graphics options, comments and XML layout.

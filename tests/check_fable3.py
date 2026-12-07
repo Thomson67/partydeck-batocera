@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,23 @@ with tempfile.TemporaryDirectory() as temporary:
     (prefix / video).write_text(xml.replace('ScreenResolutionY', 'Missing'))
     assert fable3.apply_video_resolution(prefix, player, 1280, 720) == 1
     assert (prefix / video).read_text() == xml.replace('ScreenResolutionY', 'Missing')
+
+    # Observed on Batocera: a valid root user and Roaming directory, but the
+    # game's per-user video file has never been generated in this prefix.
+    fresh = base / 'clean-prefix'
+    root_video = fresh / str(video).replace('/steamuser/', '/root/')
+    roaming = root_video.parents[2]
+    roaming.mkdir(parents=True)
+    (fresh / 'drive_c/users/Public').mkdir()
+    assert fable3.apply_video_resolution(fresh, base / 'j1', 1920, 540) == 1
+    doc = ET.parse(root_video).getroot()
+    assert doc.tag == 'VideoOptions' and doc.findtext('Version') == '3'
+    assert doc.findtext('ScreenResolutionX') == '1920' and doc.findtext('ScreenResolutionY') == '540'
+    assert doc.findtext('Calibrated') == 'True' and doc.findtext('TextureDetail') == '2'
+    assert not list((fresh / 'drive_c/users/Public').iterdir())
+    first = root_video.read_bytes()
+    assert fable3.apply_video_resolution(fresh, base / 'j1', 960, 1080) == 1
+    assert root_video.read_bytes() == first.replace(b'1920', b'960').replace(b'540', b'1080')
 
     assert (game / 'XLIVE.DLL').read_bytes() == b'original'
     assert (game / 'XLiveLessNess' / 'friends.ini').read_bytes() == b'solo friends'
