@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as temporary:
     peer = IPv4Address('192.168.247.12')
     with patch.object(fable3.subprocess, 'run') as mount:
         try:
-            fable3.prepare_game(game, prefix, rom, archive, player, peer)
+            fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
         except ValueError as error:
             assert fable3.GAME_HASH in str(error)
         else:
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as temporary:
     digest = hashlib.sha256((game / 'FABLE3.EXE').read_bytes()).hexdigest()
     with patch.object(fable3, 'GAME_HASH', digest), patch.object(fable3.subprocess, 'run'):
         try:
-            fable3.prepare_game(game, prefix, rom, archive, player, peer)
+            fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
         except ValueError:
             pass
         else:
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as temporary:
             player = base / f'j{index}'
             other = 3 - index
             peer = IPv4Address(f'192.168.247.{10 + other}')
-            fable3.prepare_game(game, prefix, rom, archive, player, peer)
+            fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
             upper = player / fable3.ADAPTER / 'upper'
             xlln = upper / 'XLiveLessNess'
             assert (upper / 'XLIVE.DLL').read_bytes() == b'payload 0'
@@ -78,9 +78,25 @@ with tempfile.TemporaryDirectory() as temporary:
                  'overlay', str(game)], check=True)
             ini.write_text('persisted profile')
             friends.write_text('persisted friends')
-            fable3.prepare_game(game, prefix, rom, archive, player, peer)
+            fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
             assert ini.read_text() == 'persisted profile'
             assert friends.read_text() == 'persisted friends'
+
+    video = Path('drive_c/users/steamuser/AppData/Roaming/Lionhead Studios/Fable 3/VideoOptions.xml')
+    xml = ('<Settings><ScreenResolutionX type="int">800</ScreenResolutionX>'
+           '<ScreenResolutionY type="int">600</ScreenResolutionY><VSync>True</VSync></Settings>')
+    other_prefix = player / 'umu-private/compatdata/fable/pfx'
+    for location in (prefix, other_prefix):
+        (location / video).parent.mkdir(parents=True)
+        (location / video).write_text(xml, encoding='utf-16')
+    for width, height in ((1920, 540), (960, 1080), (1920, 1080)):
+        assert fable3.apply_video_resolution(prefix, player, width, height) == 2
+        for location in (prefix, other_prefix):
+            assert (location / video).read_text(encoding='utf-16') == (
+                xml.replace('800', str(width)).replace('600', str(height)))
+    (prefix / video).write_text(xml.replace('ScreenResolutionY', 'Missing'))
+    assert fable3.apply_video_resolution(prefix, player, 1280, 720) == 1
+    assert (prefix / video).read_text() == xml.replace('ScreenResolutionY', 'Missing')
 
     assert (game / 'XLIVE.DLL').read_bytes() == b'original'
     assert (game / 'XLiveLessNess' / 'friends.ini').read_bytes() == b'solo friends'

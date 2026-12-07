@@ -621,6 +621,8 @@ EN = {
     'Most Wanted : cinématique de langue manquante pour Fusion Fix (MOVIES/{p0}).':
         'Most Wanted: missing language movie for Fusion Fix (MOVIES/{p0}).',
     'Contexte privé Most Wanted invalide.':'Invalid private Most Wanted context.',
+    'Fable III : relancez la session après avoir enregistré les options vidéo une première fois.':
+        'Fable III: relaunch the session after saving the video settings once.',
     'Fable III · coop LAN': 'Fable III · LAN co-op',
     'Fable III : téléchargement du mod coop v2.5.1.': 'Fable III: downloading the v2.5.1 co-op mod.',
     'Fable III : empreinte du mod coop v2.5.1 invalide.': 'Fable III: invalid v2.5.1 co-op mod checksum.',

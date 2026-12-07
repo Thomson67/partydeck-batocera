@@ -12,7 +12,7 @@ import sys
 from urllib.request import urlopen
 from zipfile import ZipFile
 
-from partydeck_borderlands2 import PRIVATE_BINDS, child, safe_path, write_bytes
+from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
 from partydeck_i18n import tr
 
@@ -84,7 +84,49 @@ def check_regular(path):
         raise ValueError(tr('Fable III : fichier privé invalide ({p0}).', p0=path))
 
 
-def prepare_game(directory, prefix, original, archive, player, peer):
+def apply_video_resolution(prefix, player, width, height):
+    """Update the game's own generated settings in the active player's Wine views."""
+    allowed = tuple(path.resolve() for path in (prefix, player, *PRIVATE_BINDS))
+    prefixes = [prefix]
+    for folder in ('materialized-prefixes', 'compatdata', 'merged-prefixes'):
+        root = player / 'umu-private' / folder
+        if root.is_dir():
+            for path in root.iterdir():
+                prefixes.extend((path, path / 'pfx'))
+
+    files = set()
+    for candidate in prefixes:
+        users = child(child(candidate, 'drive_c'), 'users')
+        if not users.is_dir():
+            continue
+        for user in users.iterdir():
+            if user.name.casefold() in ('public', 'default', 'default user', 'all users'):
+                continue
+            for roaming in (child(child(user, 'AppData'), 'Roaming'), child(user, 'Application Data')):
+                path = child(child(child(roaming, 'Lionhead Studios'), 'Fable 3'), 'VideoOptions.xml')
+                if path.is_file():
+                    files.add(safe_path(path, allowed))
+
+    applied = 0
+    for path in files:
+        before = path.read_bytes()
+        text, encoding = decode(before)
+        # Preserve the other graphics options, comments and XML layout.
+        for axis, value in (('X', width), ('Y', height)):
+            tag = f'ScreenResolution{axis}'
+            pattern = rf'(<{tag}\b[^>]*>\s*)[0-9]+(\s*</{tag}>)'
+            text, count = re.subn(pattern, lambda m: f'{m[1]}{value}{m[2]}', text)
+            if count != 1:
+                break
+        else:
+            after = text.encode(encoding)
+            if after != before:
+                write_bytes(path, after)
+            applied += 1
+    return applied
+
+
+def prepare_game(directory, prefix, original, archive, player, peer, width, height):
     player = regular_directory(player)
     directory = directory.resolve(strict=True)
     allowed = (prefix.resolve(), player, *(path.resolve() for path in PRIVATE_BINDS))
@@ -141,6 +183,10 @@ def prepare_game(directory, prefix, original, archive, player, peer):
     subprocess.run(['mount', '-t', 'overlay', '-o',
                     f'lowerdir={directory},upperdir={upper},workdir={work}',
                     'overlay', str(directory)], check=True)
+    if apply_video_resolution(prefix, player, width, height):
+        print(f'Fable III {player.name.upper()} · VideoOptions.xml · {width}x{height}', flush=True)
+    else:
+        print(tr('Fable III : relancez la session après avoir enregistré les options vidéo une première fois.'), flush=True)
     print(tr('Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.',
              p0=player.name.upper(), p1=peer), flush=True)
 
@@ -174,7 +220,9 @@ if __name__ == '__main__':
         original, archive, directory, prefix = map(Path, sys.argv[1:])
         player = Path(os.environ['PARTYDECK_PRIVATE_PLAYER'])
         peer = IPv4Address(os.environ[PEER])
-        prepare_game(directory, prefix, original, archive, player, peer)
+        width = int(os.environ['PARTYDECK_PLAYER_WIDTH'])
+        height = int(os.environ['PARTYDECK_PLAYER_HEIGHT'])
+        prepare_game(directory, prefix, original, archive, player, peer, width, height)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr, flush=True)
         sys.exit(1)

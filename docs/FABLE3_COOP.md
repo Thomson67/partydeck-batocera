@@ -26,6 +26,11 @@ décrit dans la [documentation du mod](https://github.com/LunalFresh/Fable3-Coop
 Les tests en jeu publiés par l’auteur ont été effectués sous Windows 11.
 Le lancement des deux parties et la jonction restent à valider sous Wine/Batocera.
 
+En coop, PartyDeck règle la résolution du jeu sur la taille de chaque fenêtre.
+Sur un écran Full HD, cela donne **1920 × 540** en partage horizontal et
+**960 × 1080** en vertical. Si le jeu n’a pas encore créé `VideoOptions.xml`,
+enregistrez une fois les options vidéo dans chaque instance puis relancez la session.
+
 ## English
 
 Select **Fable III · LAN co-op** in the common profiles, link your existing
@@ -38,3 +43,8 @@ Launch and load a character in both instances. In Player 2's Sanctuary,
 open **Friends and Invitations**, select **PartyDeck J1**, then **Join**
 when the host is joinable. The upstream mod was tested on Windows 11.
 The full Wine/Batocera game launch and join still need a live test.
+
+In co-op, PartyDeck sets the game resolution to each player's window size.
+On a Full HD display this is **1920 × 540** for top/bottom and **960 × 1080**
+for side-by-side. If the game has yet to create `VideoOptions.xml`, save the
+video settings once in each instance and relaunch the session.
