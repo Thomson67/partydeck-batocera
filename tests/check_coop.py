@@ -674,3 +674,38 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
                           saves=base/'saves', player_count=2, split='horizontal')
         env = popen.call_args.kwargs['env']
         assert PUBLISH_DISPLAY not in env
+
+# A requested Fable exit is sent only to a running player's private X server.
+with tempfile.TemporaryDirectory() as temp:
+    folder = Path(temp)
+    states = [folder / f'j{index}.json' for index in range(1, 4)]
+    for state, screen in zip(states, (':0', ':3', ':4')):
+        state.with_suffix('.display').write_text('{"DISPLAY":"' + screen + '"}')
+    processes = [Mock(), Mock(), Mock()]
+    processes[0].poll.return_value = None
+    processes[1].poll.side_effect = [None, 0]
+    processes[2].poll.return_value = 0
+    with patch.dict(os.environ, DISPLAY=':0'), patch.object(coop.subprocess, 'run') as close:
+        close.return_value.returncode = 0
+        coop.close_fable_players(processes, states)
+        close.assert_called_once()
+        assert close.call_args.kwargs['env']['DISPLAY'] == ':3'
+        assert close.call_args.args[0][-1] == '_close-fable-window'
+
+with patch.object(coop.subprocess, 'run') as search, patch.object(coop, 'x11_client_library') as library:
+    search.return_value.returncode = 0
+    search.return_value.stdout = '42\n'
+    lib = library.return_value
+    lib.XOpenDisplay.return_value = 1
+    lib.XInternAtom.side_effect = [23, 24]
+    def receive(display, window, propagate, mask, event):
+        message = event._obj.message
+        assert window == message.window == 42 and message.type == 33 and message.format == 32
+        assert message.message_type == 23 and message.data[0] == 24 and mask == 0
+        return 1
+    lib.XSendEvent.side_effect = receive
+    assert coop.close_fable_window() == 0
+    lib.XCloseDisplay.assert_called_once_with(1)
+    search.return_value.stdout = '42\n43\n'
+    assert coop.close_fable_window() == 1
+    lib.XSendEvent.assert_called_once()

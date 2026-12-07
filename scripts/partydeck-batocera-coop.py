@@ -225,7 +225,7 @@ class XEvent(C.Union):
     _fields_ = [("message", ClientMessage), ("pad", C.c_long * 24)]
 
 
-def remove_fullscreen(window):
+def x11_client_library():
     x11 = C.CDLL("libX11.so.6")
     x11.XOpenDisplay.argtypes = [C.c_char_p]
     x11.XOpenDisplay.restype = C.c_void_p
@@ -235,6 +235,11 @@ def remove_fullscreen(window):
     x11.XInternAtom.restype = C.c_ulong
     x11.XSendEvent.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_long, C.POINTER(XEvent)]
     x11.XCloseDisplay.argtypes = [C.c_void_p]
+    return x11
+
+
+def remove_fullscreen(window):
+    x11 = x11_client_library()
     display = x11.XOpenDisplay(None)
     if not display:
         raise RuntimeError("Impossible d’ouvrir l’affichage X11.")
@@ -543,18 +548,25 @@ def await_nested_display(state, command):
     return 1
 
 
+def nested_x_environment(state):
+    display = json.loads(state.with_suffix('.display').read_text())
+    screen = display.get('DISPLAY') if isinstance(display, dict) else None
+    outer = os.environ.get('DISPLAY', '')
+    if (not isinstance(screen, str) or not re.fullmatch(r':[0-9]+(?:\.[0-9]+)?', screen)
+            or screen.split('.')[0] == outer.split('.')[0]):
+        return None
+    env = dict(os.environ, DISPLAY=screen)
+    env.pop('XAUTHORITY', None)
+    if isinstance(display.get('XAUTHORITY'), str) and display['XAUTHORITY']:
+        env['XAUTHORITY'] = display['XAUTHORITY']
+    return env
+
+
 def story_window(state, *, reveal=False):
     try:
-        display = json.loads(state.with_suffix('.display').read_text())
-        screen = display.get('DISPLAY') if isinstance(display, dict) else None
-        outer = os.environ.get('DISPLAY', '')
-        if (not isinstance(screen, str) or not re.fullmatch(r':[0-9]+(?:\.[0-9]+)?', screen)
-                or screen.split('.')[0] == outer.split('.')[0]):
+        env = nested_x_environment(state)
+        if env is None:
             return None
-        env = dict(os.environ, DISPLAY=screen)
-        env.pop('XAUTHORITY', None)
-        if isinstance(display.get('XAUTHORITY'), str) and display['XAUTHORITY']:
-            env['XAUTHORITY'] = display['XAUTHORITY']
         command = ['xdotool', 'search']
         if not reveal:
             command.append('--onlyvisible')
@@ -576,6 +588,55 @@ def story_window(state, *, reveal=False):
         return result.returncode == 0
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def close_fable_window():
+    # Runs on a single nested X server. Wine maps WM_DELETE_WINDOW to WM_CLOSE.
+    for field, pattern in (('--name', r'^Fable (III|3)$'), ('--class', r'^Fable3(\.exe)?$')):
+        query = subprocess.run(['xdotool', 'search', '--onlyvisible', field, pattern],
+                               capture_output=True, text=True, timeout=1)
+        ids = query.stdout.split()
+        if query.returncode == 0 and len(ids) == 1 and ids[0].isdecimal():
+            break
+    else:
+        return 1
+    window = int(ids[0])
+    x11 = x11_client_library()
+    display = x11.XOpenDisplay(None)
+    if not display:
+        return 1
+    try:
+        protocols = x11.XInternAtom(display, b'WM_PROTOCOLS', 1)
+        close = x11.XInternAtom(display, b'WM_DELETE_WINDOW', 1)
+        if not protocols or not close:
+            return 1
+        event = XEvent()
+        event.message = ClientMessage(33, 0, 1, display, window, protocols, 32,
+                                      (C.c_long * 5)(close, 0, 0, 0, 0))
+        return 0 if x11.XSendEvent(display, window, 0, 0, C.byref(event)) else 1
+    finally:
+        x11.XCloseDisplay(display)
+
+
+def close_fable_players(processes, states):
+    pending = []
+    for process, state in zip(processes, states):
+        if process.poll() is not None or read_wine_exit(state) is not None:
+            continue
+        try:
+            env = nested_x_environment(state)
+            if env is None:
+                continue
+            result = subprocess.run([sys.executable, __file__, '_close-fable-window'],
+                                    env=env, timeout=3, stderr=subprocess.DEVNULL)
+            if result.returncode == 0:
+                pending.append((process, state))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline and any(
+            process.poll() is None and read_wine_exit(state) is None for process, state in pending):
+        time.sleep(.1)
 
 
 class StoryStartup:
@@ -1903,6 +1964,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     pass  # A dock can temporarily report no active outputs.
             time.sleep(0.1)
     except SessionStopped as stopped:
+        if adapter == fable3.ADAPTER:
+            close_fable_players(processes, states)
         print(tr('Fermeture de la session demandée (signal {p0}).',p0=stopped.args[0]),flush=True)
         return 0
     finally:
@@ -2003,6 +2066,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
 
 
 def main():
+    if sys.argv[1:] == ["_close-fable-window"]:
+        return close_fable_window()
     if len(sys.argv) > 2 and sys.argv[1] == "_gamescope":
         run_compositor(sys.argv[2:])
         return 0
