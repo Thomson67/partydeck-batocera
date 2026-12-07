@@ -18,123 +18,93 @@ import partydeck_fable3_display as display
 from partydeck_catalog import recipe_for
 from partydeck_profiles import defaults, private_lan_enabled, validate
 
-# Joining another world recreates Gameface screens. In portrait, the stock
-# UI lifecycle must be preserved even when the player enlarges the HUD text.
-with (patch.dict(os.environ, {fable3.SPLIT_WINDOW: '1', 'PARTYDECK_SESSION_SPLIT': 'vertical'}),
-      patch.object(display.subprocess, 'run') as mount):
+# Game defaults bypass both camera archives. Explicit 65° is a real override
+# because the native sprint and interaction profiles start at other angles.
+with patch.object(display.subprocess, 'run') as mount:
     display.mount_display(Path('/unused'), 0, 100)
     mount.assert_not_called()
-# Model the supported Patch 2 root pool and camera constructors without game data.
-with patch.object(display.subprocess, 'run') as mount:
-    display.mount_display(Path('/unused'), 65, 100)
-    mount.assert_not_called()
+assert display.portrait_scale(960, 1080, True) == 0.48
+assert display.portrait_scale(960, 1080, False) == display.portrait_scale(1920, 540, True) == 1
 
-
-def camera_string(value):
-    return b'\x04' + struct.pack('<I', len(value) + 1) + value + b'\0'
-
-
-def read_constants(page, offset):
-    count, = struct.unpack_from('<I', page, offset)
-    offset += 4
-    values = []
-    for _ in range(count):
-        tag = page[offset]
-        offset += 1
-        if tag == 4:
-            size, = struct.unpack_from('<I', page, offset)
-            offset += 4
-            values.append(page[offset:offset+size-1])
-            offset += size
-        else:
-            assert tag == 3
-            values.append(struct.unpack_from('<f', page, offset)[0])
-            offset += 4
-    return values, offset
-
-
-writes = (271, 286, 434, 449, 464, 479)
-special = (301, 317, 414, 494, 524, 539)
-code = [0] * 942
-code[:3] = [0x0c000100, 0x10010200, 0x32000302]
-for i in writes + special:
-    code[i] = 0x1f2da001
-constants = [camera_string(b'unrelated')] * 326
-for i, number in ((14, 50), (77, 100), (151, 45), (160, 65), (190, 75), (193, 90), (213, 95)):
-    constants[i] = struct.pack('<Bf', 3, number)
-constants[3] = camera_string(b'StringAndCageCamera')
-constants[-1] = camera_string(b'EnableMouseControl')
-tail = b'child functions and debug data'
-first_page = (struct.pack('<943I', len(code), *code) + struct.pack('<I', len(constants))
-              + b''.join(constants) + tail)
-first_slot = zlib.compress(first_page).ljust(32768, b'\0')
-second_page = b'camera frame update'
-second_slot = zlib.compress(second_page)
-camera_data = b'head' + first_slot + second_slot + b'tail'
-index = struct.pack('>9I', 0, 1, 123, 4, len(first_page)+len(second_page),
-                    len(first_slot)+len(second_slot), 2, len(first_page), len(second_page))
-compressed_index = zlib.compress(index)
-header = struct.pack('>IIBII', 17 + len(compressed_index), 4, 1, len(compressed_index), len(index)) + compressed_index
-fingerprints = hashlib.sha256(header).hexdigest(), 8, hashlib.sha256(first_page).hexdigest()
-with patch.dict(display.BANKS, gamescripts=fingerprints):
+# Small compiled-function fixture with a state write and a render-angle load.
+# The call still takes the original camera handle and argument register.
+stock = (0x1e060100, 0x1603, 0x4060101)
+code = struct.pack('<3I', *stock)
+pool = struct.pack('<IBf', 1, 3, 65)
+raw = code + pool + b'child functions'
+function = ((0, 0), len(code), len(code)+len(pool), tuple(enumerate(stock[:2])))
+with patch.dict(display.CAMERA_FUNCTIONS, base=(function,)):
     for angle in display.FOV[1:]:
-        h, data = display.patched_bank('gamescripts', header, camera_data, angle)
-        assert len(data) == len(camera_data)
-        assert data[:4] == b'head' and data[32772:] == camera_data[32772:]
-        decoded = zlib.decompressobj().decompress(data[4:32772])
-        new_index = zlib.decompressobj().decompress(h[17:])
-        assert struct.unpack('>9I', new_index) == (0, 1, 123, 4, len(decoded)+len(second_page),
-                                                   len(first_slot)+len(second_slot), 2, len(decoded), len(second_page))
-        pool, end = read_constants(decoded, 4 + len(code)*4)
-        instructions = struct.unpack_from('<942I', decoded, 4)
-        constructor = instructions[2]
-        assert constructor & 0xfe0000ff == 0x32000002
-        assert pool[(constructor >> 8) & 0x1ffff] == b'StringAndCageCamera'
-        for i in writes + special:
-            w = instructions[i]
-            assert w & ~0xff00 == 0x1f2d0001
-            assert pool[(w >> 8) & 255] == (angle if i in writes else 65)
-        assert decoded[end:] == tail
-        if angle == 65:
-            assert h == header and data == camera_data
-        else:
-            trailer = b'\x03\x00' + struct.pack('>I', zlib.adler32(decoded))
-            assert zlib.decompress(data[4:32772] + trailer) == decoded
+        assert display.camera_fov(raw, 'base', angle, False) == (
+            struct.pack('<3IIBfBf', 0x1e070100, 0x32000103, stock[2], 2, 3, 65, 3, angle) + b'child functions')
+    try:
+        display.camera_fov(bytes(4) + raw[4:], 'base', 100, True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('unrecognized camera code accepted')
 
-# Both player instances use this mount path. Missing literals grow the
-# uncompressed root, so those banks also need the updated index.
-with tempfile.TemporaryDirectory() as temporary, patch.dict(
-        display.BANKS, gamescripts=fingerprints, gamescripts_r=fingerprints):
+
+def fixture_bank(entries):
+    index = bytearray(struct.pack('>2I', 0, len(entries)))
+    data = b''
+    for key, contents in enumerate(entries):
+        chunk = zlib.compress(contents)
+        index.extend(struct.pack('>6I', key, len(data), len(contents), len(chunk), 1, len(contents)))
+        data += chunk
+    page = zlib.compress(index)
+    return struct.pack('>I5xII', 17 + len(page), len(page), len(index)) + page, data
+
+
+def entry(header, data, i):
+    index = zlib.decompressobj().decompress(header[17:])
+    offset, length, size, blocks, page_length = struct.unpack_from('>5I', index, 12 + 24*i)
+    raw = zlib.decompressobj().decompress(data[offset:offset+size])
+    assert blocks == 1 and len(raw) == length == page_length
+    return raw
+
+
+fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
+contract = b'function self:onInitialize( )\r\n GUI:Initialize()\r\nend'
+header, packed = fixture_bank((fonts, contract, b'unrelated screen'))
+def digest(blob):
+    return hashlib.sha256(blob).hexdigest()
+
+
+original_update = b'function self:onUpdate() end'
+with (patch.dict(display.BANKS, guiscripts=digest(header)),
+      patch.object(display, 'HUD_FONTS', ('fonts', 8, digest(fonts))),
+      patch.object(display, 'UI_CONTRACT', ('interface', 32, digest(contract)))):
+    for zoom, factor in ((100, 1), (125, 1), (100, 0.48), (125, 0.48)):
+        h, d = display.patched_bank('guiscripts', header, packed, zoom, factor)
+        assert d[:len(packed)] == packed and entry(h, d, 2) == b'unrelated screen'
+        assert entry(h, d, 0) == (fonts if zoom == 100 else fonts.replace(b'20', b'25'))
+        script = entry(h, d, 1)
+        if factor == 1:
+            assert script == contract
+        else:
+            assert b'local factor = 0.48' in script and script.count(b'GUI:Initialize()') == 1
+            assert b'onUpdate' not in script
+            assert display.fit_interface(contract + original_update, factor).endswith(original_update)
+
+camera_header, camera_data = fixture_bank((raw,))
+camera_record = (('base', 8, digest(raw)),)
+with (tempfile.TemporaryDirectory() as temporary,
+      patch.dict(display.BANKS, gamescripts=digest(camera_header), gamescripts_r=digest(camera_header)),
+      patch.dict(display.CAMERA_ENTRIES, gamescripts=camera_record, gamescripts_r=camera_record),
+      patch.dict(display.CAMERA_FUNCTIONS, base=(function,))):
     directory = Path(temporary)
     root = directory / 'data'
     root.mkdir()
     for name in ('gamescripts', 'gamescripts_r'):
-        (root / (name + '.bnk')).write_bytes(header)
+        (root / (name + '.bnk')).write_bytes(camera_header)
         (root / (name + '.bnk.dat')).write_bytes(camera_data)
-    for angle, suffixes in ((80, ('.bnk', '.bnk.dat')), (100, ('.bnk.dat',))):
+    for angle in (65, 100):
         with patch.object(display.subprocess, 'run') as mount:
             display.mount_display(directory, angle, 100)
             assert [Path(call.args[0][-1]).name for call in mount.call_args_list] == [
-                name + suffix for name in ('gamescripts', 'gamescripts_r') for suffix in suffixes
+                name + suffix for name in ('gamescripts', 'gamescripts_r') for suffix in ('.bnk', '.bnk.dat')
             ]
-
-fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
-contract = b'function self:onInitialize( )\r\n GUI:Initialize()\r\nend'
-index = bytearray(struct.pack('>2I', 0, 3))
-packed = b''
-for key, contents in enumerate((fonts, contract, b'unrelated screen')):
-    compressed = zlib.compress(contents)
-    index.extend(struct.pack('>6I', key, len(packed), len(contents), len(compressed), 1, len(contents)))
-    packed += compressed
-page = zlib.compress(index)
-header = struct.pack('>I5xII', 17 + len(page), len(page), len(index)) + page
-with patch.dict(display.BANKS, guiscripts=(hashlib.sha256(header).hexdigest(), 8, hashlib.sha256(fonts).hexdigest())):
-    new_header, new_data = display.patched_bank('guiscripts', header, packed, 125)
-    new_index = zlib.decompressobj().decompress(new_header[17:])
-    assert new_index[32:] == index[32:] and new_data[:len(packed)] == packed
-    start, length, size = struct.unpack_from('>3I', new_index, 12)
-    enlarged = zlib.decompressobj().decompress(new_data[start:start+size])
-    assert len(enlarged) == length and enlarged == fonts.replace(b'20', b'25')
 
 with tempfile.TemporaryDirectory() as temporary:
     base = Path(temporary)

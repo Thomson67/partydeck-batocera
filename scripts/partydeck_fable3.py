@@ -18,7 +18,7 @@ from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
-from partydeck_fable3_display import FOV, TEXT_SCALE, mount_display
+from partydeck_fable3_display import FOV, TEXT_SCALE, mount_display, portrait_scale
 from partydeck_i18n import tr
 
 ADAPTER = 'fable3-coop'
@@ -444,8 +444,10 @@ if __name__ == '__main__':
         else:
             configure_video(prefix, player, width, height, (bottles, saves), vsync)
         try:
+            vertical = (os.environ.get(SPLIT_WINDOW) == '1'
+                        and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
             mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')))
+                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')), portrait_scale(width, height, vertical))
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

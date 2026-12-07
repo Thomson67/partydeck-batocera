@@ -11,73 +11,108 @@ from partydeck_borderlands2 import child
 
 FOV = (0, *range(45, 101, 5))
 TEXT_SCALE = (100, 110, 125, 140, 150)
-# Index fingerprint, record position and SHA-256 of the unpacked target block.
-# The camera defaults are in the first block of StringAndCageCamera.lua.
+# Index and decompressed resource fingerprints for the two Patch 2 builds.
 BANKS = {
-    'gamescripts': ('97904d195e26ffc7ba3c67cad519d73cc545a06cfb35f5bd77089f9bab7b0f34',
-                    7160, '029b419f5fb9438cf82d129c3a7b35cfaf1baccbd394b18df22f94db16a7e627'),
-    'gamescripts_r': ('cbbe5efdfd0ec9ff20af530e020691439c93fc4a5240e88b27416314d9eb9b75',
-                      7160, '20a1d698742e0bd5beddf5f0bdda5d80703bfb67ff50d80aa0b8312dc5b3664a'),
-    'guiscripts': ('df9f45c70ce9ea642d946e52d27cd26fc203202f215899526f590e035e295d7a',
-                   1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf90c021af449450'),
+    'gamescripts': '97904d195e26ffc7ba3c67cad519d73cc545a06cfb35f5bd77089f9bab7b0f34',
+    'gamescripts_r': 'cbbe5efdfd0ec9ff20af530e020691439c93fc4a5240e88b27416314d9eb9b75',
+    'guiscripts': 'df9f45c70ce9ea642d946e52d27cd26fc203202f215899526f590e035e295d7a',
+}
+# The camera base handles gameplay, first person and directed cameras. The
+# debug setter and the Aurora sequence also call Camera.SetFOV directly.
+CAMERA_ENTRIES = {
+    'gamescripts': (
+        ('base', 6680, '6c56254bb4369fb28b404018bd6ec89ae2495c6e79a269a3ed2a7c422fed6a7f'),
+        ('debug', 4256, 'f7bc666cc7194720afa37acd07a3d84c129af71334e160f0bb2f825b8bf52b5e'),
+        ('aurora', 15300, 'b9ad8dfc36cf0be8b04e9758091592d6d99008010e15b08cba6577767b16859c'),
+    ),
+    'gamescripts_r': (
+        ('base', 6680, '0f0a4f2ebdb5aaa2d39f0d413fce1dce695b07d29060f9635d50f944cd65d5dc'),
+        ('debug', 4256, 'b6dbf2a09d9a1f53c070a99f4350c4f539e1b9f1b7f43f486b79e2854f95d981'),
+        ('aurora', 14472, '70ea59c0f81960de7b1f3feb4b305158ce2854b41238b3fbc485c4cdc115949f'),
+    ),
+}
+HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf90c021af449450')
+UI_CONTRACT = ('interface', 2840, 'efbf4cd168859e0b932f12c8a5785d172074cd536a20da7af291868c2bab3346')
+
+# Per function: code start (debug, release), constant count and end offsets
+# relative to code, followed by (instruction number, stock instruction).
+CAMERA_FUNCTIONS = {
+    'base': (
+        ((4416, 2723), 24, 70, ((0, 0x1e000100),)),  # SetDesiredFOV
+        ((6378, 3532), 28, 97, ((0, 0x1e000100), (5, 0x1e060100))),  # SetFOV
+        ((12247, 6621), 568, 1413, ((111, 0x00001e03),)),  # FrameUpdate
+        ((15177, 8457), 368, 1001, ((61, 0x00001603),)),  # PureFrameUpdate
+    ),
+    'debug': (((15907, 8688), 44, 127, ((8, 0x0e000003),)),),
+    'aurora': (((65335, 40840), 1408, 2311, ((251, 0x0e020004),)),),
 }
 
 
-# Interior/exterior exploration and ordinary combat (controller and mouse).
-# Special cameras such as hand-holding, vaulting and boss encounters retain
-# their native profiles during scripted transitions.
-GAMEPLAY_FOV_WRITES = (271, 286, 434, 449, 464, 479)
-
-
-def gameplay_camera(original, value):
-    # The two verified Patch 2 builds share the same root instructions and
-    # constants. The shared 65-degree literal also drives ten other profiles.
-    root = struct.pack('<3I', 942, 0x0c000100, 0x10010200)
-    if value not in FOV[1:] or original.count(root) != 1:
-        raise ValueError('SACCamera root')
-    code = original.index(root) + 4
-    pool = code + 942 * 4
+def camera_fov(original, kind, value, release):
+    if value not in FOV[1:]:
+        raise ValueError('Fable III FOV')
     updated = bytearray(original)
-    # Use existing literal slots whenever possible (100 degrees is K77).
-    slot = {45: 151, 50: 14, 65: 160, 75: 190, 90: 193, 95: 213, 100: 77}.get(value)
-    if slot is None:
-        # SETFIELD can only address K0..K255. Move the class-name string K3
-        # to K326. Its sole consumer is a LOADK with a full-width index.
-        def string_record(name):
-            return b'\x04' + struct.pack('<I', len(name) + 1) + name + b'\0'
-
-        class_name = string_record(b'StringAndCageCamera')
-        last = string_record(b'EnableMouseControl')
-        if (struct.unpack_from('<I', original, pool)[0] != 326
-                or struct.unpack_from('<I', original, code + 8)[0] != 0x32000302):
-            raise ValueError('SACCamera constants')
-        start = original.index(class_name, pool + 4)
-        end = original.index(last, start) + len(last)
-        updated[end:end] = class_name
-        updated[start:start + len(class_name)] = b'\x03' + struct.pack('<f', value)
-        struct.pack_into('<I', updated, pool, 327)
-        struct.pack_into('<I', updated, code + 8, 0x32000002 | (326 << 8))
-        slot = 3
-
-    for instruction in GAMEPLAY_FOV_WRITES:
-        offset = code + 4 * instruction
-        if struct.unpack_from('<I', original, offset)[0] != 0x1f2da001:
-            raise ValueError('SACCamera gameplay FOV')
-        struct.pack_into('<I', updated, offset, 0x1f2d0001 | (slot << 8))
-    return updated
+    # Insert from the last function backwards to retain the original offsets.
+    for starts, count_at, end_at, writes in reversed(CAMERA_FUNCTIONS[kind]):
+        code = starts[int(release)]
+        slot, = struct.unpack_from('<I', original, code + count_at)
+        if slot >= 256:
+            raise ValueError('Fable III camera constant')
+        for instruction, stock in writes:
+            offset = code + 4 * instruction
+            if struct.unpack_from('<I', original, offset)[0] != stock:
+                raise ValueError('Fable III camera instruction')
+            if stock >> 25 == 15:  # SETFIELD: replace the source with a literal.
+                word = (stock & ~0x1ff00) | ((256 + slot) << 8)
+            else:  # LOADK in the existing FOV argument register.
+                word = 0x32000000 | (slot << 8) | (stock & 255)
+            struct.pack_into('<I', updated, offset, word)
+        struct.pack_into('<I', updated, code + count_at, slot + 1)
+        updated[code + end_at:code + end_at] = struct.pack('<Bf', 3, value)
+    return bytes(updated)
 
 
-def camera_page(updated, capacity):
-    encoder = zlib.compressobj(9, memLevel=9)
-    page = encoder.compress(updated) + encoder.flush(zlib.Z_SYNC_FLUSH)
-    spare = capacity - len(page)
-    # Complete, byte-aligned deflate blocks with no output. The six-byte form
-    # adds a fixed-Huffman end-of-block before the empty stored block.
-    sixes = spare % 5
-    if spare < 6 * sixes:
-        raise ValueError('SACCamera compressed page size')
-    return (page + b'\x02\x00\x00\x00\xff\xff' * sixes
-            + b'\x00\x00\x00\xff\xff' * ((spare - 6 * sixes) // 5))
+def portrait_scale(width, height, vertical_split):
+    if vertical_split and 0 < width < height:
+        # Fit a 1280x720 Gameface presentation with a small lateral margin.
+        return 0.96 * width / height * 720 / 1280
+    return 1.0
+
+
+def fit_interface(original, scale):
+    initialize = b'GUI:Initialize()'
+    if original.count(initialize) != 1 or not 0 < scale < 1:
+        raise ValueError('UIContract')
+    # Each Gameface presentation owns its cameras. Adjust them once after the
+    # native layout is ready; never replace the update callback or retain a
+    # camera from a previous world. Use the actual player viewport dimensions.
+    fit = b"""
+    if not self.partyDeckPortraitFitted then
+        local factor = FACTOR
+        local function fitCamera(camera)
+            if getAttribute(camera, 'orthographic') then
+                local x = getAttribute(camera, 'scale.x')
+                local y = getAttribute(camera, 'scale.y')
+                if type(x) == 'number' and type(y) == 'number' then
+                    setAttribute(camera, 'scale.x', x / factor)
+                    setAttribute(camera, 'scale.y', y / factor)
+                end
+            else
+                local angle = getAttribute(camera, 'fov')
+                if type(angle) == 'number' and angle > 0 and angle < 180 then
+                    local tangent = math.tan(angle * math.pi / 360)
+                    setAttribute(camera, 'fov', math.atan(tangent / factor) * 360 / math.pi)
+                end
+            end
+        end
+        local cameras = self:GetDescendantObjectsOfType(getElement('Scene'), 'camera')
+        for _, camera in ipairs(cameras) do pcall(fitCamera, camera) end
+        self.partyDeckPortraitFitted = #cameras > 0
+    end
+"""
+    # Isolate a presentation lacking an optional projection property.
+    hook = b'\r\n    pcall(function()' + fit.replace(b'FACTOR', format(scale, '.10g').encode()) + b'    end)\r\n'
+    return original.replace(initialize, initialize + hook)
 
 
 def scale_fonts(original, value):
@@ -89,10 +124,17 @@ def scale_fonts(original, value):
     return result
 
 
-def patched_bank(name, header, data, value):
-    fingerprint, record, block_hash = BANKS[name]
-    if hashlib.sha256(header).hexdigest() != fingerprint:
+def patched_bank(name, header, data, value, ui_scale=1.0):
+    if hashlib.sha256(header).hexdigest() != BANKS[name]:
         raise ValueError(name + '.bnk')
+    if name == 'guiscripts':
+        entries = [HUD_FONTS] if value != 100 else []
+        if ui_scale != 1.0:
+            entries.append(UI_CONTRACT)
+    else:
+        entries = CAMERA_ENTRIES[name] if value else ()
+    if not entries:
+        return header, data
     # One streaming zlib context spans the framed 64 KiB index pages.
     decoder = zlib.decompressobj()
     index = bytearray()
@@ -106,39 +148,29 @@ def patched_bank(name, header, data, value):
         index.extend(page)
         position += size
 
-    offset, length, packed, blocks = struct.unpack_from('>4I', index, record+4)
-    if not blocks or offset + packed > len(data):
-        raise ValueError(name + '.bnk.dat')
-    camera = name != 'guiscripts'
-    start = offset if camera else offset + (blocks-1)*32768
-    end = offset + min(32768, packed) if camera else offset + packed
-    original = zlib.decompressobj().decompress(data[start:end], 131073)
-    if hashlib.sha256(original).hexdigest() != block_hash:
-        raise ValueError(name + '.bnk.dat')
-    if camera:
-        if value == 65:
-            return header, data
-        updated = gameplay_camera(original, value)
-        page = camera_page(updated, end - start)
-        result = data[:start] + page + data[end:]
-        growth = len(updated) - len(original)
-        if not growth:
-            return header, result
-        # The compressed slots and subsequent pages stay at their old offsets.
-        struct.pack_into('>I', index, record+8, length + growth)
-        struct.pack_into('>I', index, record+20, len(updated))
-    else:
-        updated = scale_fonts(original, value)
+    result = bytearray(data)
+    for kind, record, digest in entries:
+        offset, length, packed, blocks = struct.unpack_from('>4I', index, record+4)
+        if blocks != 1 or packed > 32768 or offset + packed > len(data):
+            raise ValueError(name + '.bnk.dat')
+        original = zlib.decompressobj().decompress(data[offset:offset+packed], length+1)
+        if len(original) != length or hashlib.sha256(original).hexdigest() != digest:
+            raise ValueError(name + '.bnk.dat')
+        if kind == 'interface':
+            updated = fit_interface(original, ui_scale)
+        elif kind == 'fonts':
+            updated = scale_fonts(original, value)
+        else:
+            updated = camera_fov(original, kind, value, name == 'gamescripts_r')
         compressor = zlib.compressobj(9)
         chunk = compressor.compress(updated) + compressor.flush(zlib.Z_SYNC_FLUSH)
         if len(chunk) > 32768:
             raise ValueError(name + ' (32 KiB)')
-        # Append a replacement entry; every other entry retains its original offset.
-        new_offset = (len(data)+15) & ~15
-        replacement = data[offset:start] + chunk
-        struct.pack_into('>3I', index, record+4, new_offset, length+len(updated)-len(original), len(replacement))
-        struct.pack_into('>I', index, record+20+4*(blocks-1), len(updated))
-        result = data.ljust(new_offset, b'\0') + replacement
+        # Append each complete replacement with its actual compressed length.
+        # All unrelated assets retain their disk offsets.
+        result.extend(bytes(-len(result) % 16))
+        struct.pack_into('>5I', index, record+4, len(result), len(updated), len(chunk), 1, len(updated))
+        result.extend(chunk)
     rebuilt = bytearray(header[:9])
     encoder = zlib.compressobj(9)
     for position in range(0, len(index), 65536):
@@ -146,14 +178,14 @@ def patched_bank(name, header, data, value):
         packed_page = encoder.compress(page) + encoder.flush(zlib.Z_FULL_FLUSH)
         rebuilt.extend(struct.pack('>2I', len(packed_page), len(page)) + packed_page)
     struct.pack_into('>I', rebuilt, 0, len(rebuilt))
-    return bytes(rebuilt), result
+    return bytes(rebuilt), bytes(result)
 
 
-def mount_display(directory, fov, text_scale):
+def mount_display(directory, fov, text_scale, ui_scale=1.0):
     selected = {}
-    if fov not in (0, 65):
+    if fov:
         selected.update(gamescripts=fov, gamescripts_r=fov)
-    if text_scale != 100:
+    if text_scale != 100 or ui_scale != 1.0:
         selected['guiscripts'] = text_scale
     if not selected:
         return
@@ -166,7 +198,7 @@ def mount_display(directory, fov, text_scale):
                 if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
                     raise ValueError(path.name)
             header = paths[0].read_bytes()
-            contents = patched_bank(name, header, paths[1].read_bytes(), value)
+            contents = patched_bank(name, header, paths[1].read_bytes(), value, ui_scale)
             for path, blob in zip(paths, contents):
                 if path == paths[0] and blob == header:
                     continue
