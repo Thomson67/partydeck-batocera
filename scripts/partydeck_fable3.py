@@ -25,6 +25,7 @@ ADAPTER = 'fable3-coop'
 LABEL = 'Fable III · coop LAN'
 PEER = 'PARTYDECK_FABLE3_PEER'
 VSYNC = 'PARTYDECK_FABLE3_VSYNC'
+SPLIT_WINDOW = 'PARTYDECK_FABLE3_SPLIT_WINDOW'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
 MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
 JOIN_MODULE = 'partydeck-fable3-join.dll'
@@ -202,6 +203,34 @@ def bind_saved_hero(prefix, player, bottle_prefixes, windows_saves, config_path)
         print(f'Fable III {player.name.upper()} · Saved Games · {source}', flush=True)
 
 
+def split_fullscreen_setting(text, path, split_window):
+    # Keep the original value alongside this player's private XML across restarts.
+    saved = path.with_name('.partydeck-fullscreen')
+    check_regular(saved)
+    if not split_window and not saved.exists():
+        return text
+    pattern = r'(<Fullscreen\b[^>]*>\s*)(true|false|1|0)(\s*</Fullscreen>)'
+    match = re.search(pattern, text, re.I)
+    if split_window:
+        if match:
+            if match[2].lower() in ('false', '0'):
+                return text
+            if not saved.exists():
+                write_bytes(saved, match[2].encode('ascii'))
+            return text[:match.start(2)] + 'False' + text[match.end(2):]
+        if '</VideoOptions>' in text and not re.search(r'<Fullscreen\b', text, re.I):
+            if not saved.exists():
+                write_bytes(saved, b'missing')
+            return text.replace('</VideoOptions>', '<Fullscreen type="bool">False</Fullscreen></VideoOptions>', 1)
+    elif match and match[2].lower() in ('false', '0'):
+        original = saved.read_bytes()
+        if original == b'missing':
+            return text[:match.start()] + text[match.end():]
+        if original.lower() in (b'true', b'1'):
+            return text[:match.start(2)] + original.decode('ascii') + text[match.end(2):]
+    return text
+
+
 def apply_video_resolution(prefix, player, width, height, private_roots=(), vsync=False):
     """Update the game's own generated settings in the active player's Wine views."""
     allowed = tuple(path.resolve() for path in (prefix, player, *PRIVATE_BINDS))
@@ -225,13 +254,10 @@ def apply_video_resolution(prefix, player, width, height, private_roots=(), vsyn
                          p0=resolved), flush=True)
 
     applied = 0
+    split_window = os.environ.get(SPLIT_WINDOW) == '1'
     for path in sorted(files):
-        if not path.exists():
-            write_bytes(path, initial_video_options(width, height, vsync))
-            applied += 1
-            continue
-        before = path.read_bytes()
-        text, encoding = decode(before)
+        before = path.read_bytes() if path.exists() else None
+        text, encoding = decode(before if before is not None else initial_video_options(width, height, vsync))
         # Preserve the other graphics options, comments and XML layout.
         for axis, value in (('X', width), ('Y', height)):
             tag = f'ScreenResolution{axis}'
@@ -244,9 +270,12 @@ def apply_video_resolution(prefix, player, width, height, private_roots=(), vsyn
                                   lambda m: f'{m[1]}{vsync}{m[2]}', text, flags=re.I)
             if not count and not re.search(r'<VSync\b', text, re.I):
                 text = text.replace('</VideoOptions>', f'<VSync type="bool">{vsync}</VSync></VideoOptions>', 1)
+            text = split_fullscreen_setting(text, path, split_window)
             after = text.encode(encoding)
             if after != before:
                 write_bytes(path, after)
+            if not split_window:
+                path.with_name('.partydeck-fullscreen').unlink(missing_ok=True)
             applied += 1
     return applied
 
@@ -393,7 +422,8 @@ def install_hook(base, original, player, bottle_prefixes, windows_saves):
     lines = binary.read_text().splitlines(keepends=True)
     source = lines[0] + function + ''.join(lines[1:])
     source = instrument_native(source, ['partydeck_fable3_prepare'],
-                               prefix_argument=True, dll_override='xlive=n,b' if os.environ.get(PEER) else None)
+                               prefix_argument=True, dll_override='xlive=n,b' if os.environ.get(PEER) else None,
+                               native_display=os.environ.get(SPLIT_WINDOW) == '1')
     atomic_write(replacement, source, 0o755)
     subprocess.run(['bash', '-n', str(replacement)], check=True)
     subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)

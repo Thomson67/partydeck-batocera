@@ -1136,6 +1136,15 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     helper = str(Path(__file__).resolve())
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
     if adapter == fable3.ADAPTER:
+        split_window = screen_count == 2 and split in ('horizontal', 'vertical')
+        sandbox.extend(['--setenv', fable3.SPLIT_WINDOW, '1' if split_window else '0'])
+        if split_window:
+            args.append('--force-windows-fullscreen')
+            # Fable enumerates modes again on Apply, even for an unrelated option.
+            modes = (f'd3d9.forceAspectRatio = {width}:{height}; '
+                     'd3d9.modeCountCompatibility = True')
+            config = os.environ.get('DXVK_CONFIG', '')
+            sandbox.extend(['--setenv', 'DXVK_CONFIG', ';'.join(filter(None, (config, modes)))])
         sandbox.extend(['--setenv', fable3.VSYNC, '1' if profile[fable3.ADAPTER]['vsync'] else '0'])
         for key in fable3.DISPLAY_OPTIONS:
             sandbox.extend(['--setenv', 'PARTYDECK_FABLE3_' + key.upper(), str(profile[fable3.ADAPTER][key])])

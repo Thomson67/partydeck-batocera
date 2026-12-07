@@ -154,6 +154,25 @@ with tempfile.TemporaryDirectory() as temporary:
     assert fable3.apply_video_resolution(fresh, base / 'j1', 960, 1080) == 1
     assert root_video.read_bytes() == first.replace(b'1920', b'960').replace(b'540', b'1080').replace(b'>True</VSync>', b'>False</VSync>')
 
+    # Keep the original preference and other menu edits across layout switches.
+    for previous in ('True', '0', None):
+        contents = first.decode().replace('>True</Fullscreen>', f'>{previous}</Fullscreen>')
+        if previous is None:
+            contents = contents.replace('<Fullscreen type="bool">None</Fullscreen>', '')
+        root_video.write_text(contents, encoding='utf-16')
+        with patch.dict(os.environ, {fable3.SPLIT_WINDOW: '1'}):
+            for width, height in ((960, 1080), (1920, 540)):
+                fable3.apply_video_resolution(fresh, player, width, height)
+                doc = ET.parse(root_video).getroot()
+                assert doc.findtext('Fullscreen') in ('False', '0')
+                assert (doc.findtext('ScreenResolutionX'), doc.findtext('ScreenResolutionY')) == (str(width), str(height))
+                changed = root_video.read_text(encoding='utf-16').replace('>2</WaterDetail>', '>1</WaterDetail>')
+                root_video.write_text(changed, encoding='utf-16')
+        fable3.apply_video_resolution(fresh, player, 1920, 1080)
+        doc = ET.parse(root_video).getroot()
+        assert doc.findtext('Fullscreen') == previous and doc.findtext('WaterDetail') == '1'
+        assert not root_video.with_name('.partydeck-fullscreen').exists()
+
     # The prefix may link directly to the player's backing store. One bad
     # link (including another player's saves) must not cancel a valid target.
     linked = base / 'linked-prefix/drive_c/users'
