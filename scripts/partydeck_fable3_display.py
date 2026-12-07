@@ -8,6 +8,7 @@ import tempfile
 import zlib
 
 from partydeck_borderlands2 import child
+from partydeck_i18n import tr
 
 FOV = (0, *range(45, 101, 5))
 TEXT_SCALE = (100, 110, 125, 140, 150)
@@ -32,14 +33,14 @@ CAMERA_ENTRIES = {
     ),
 }
 HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf90c021af449450')
-UI_CONTRACT = ('interface', 2840, 'efbf4cd168859e0b932f12c8a5785d172074cd536a20da7af291868c2bab3346')
+BANK_PAGE = 32768
 
 # Per function: code start (debug, release), constant count and end offsets
 # relative to code, followed by (instruction number, stock instruction).
 CAMERA_FUNCTIONS = {
     'base': (
-        ((4416, 2723), 24, 70, ((0, 0x1e000100),)),  # SetDesiredFOV
-        ((6378, 3532), 28, 97, ((0, 0x1e000100), (5, 0x1e060100))),  # SetFOV
+        # Override the angle passed to the renderer. The camera controller
+        # still stores the game's current/desired values through world changes.
         ((12247, 6621), 568, 1413, ((111, 0x00001e03),)),  # FrameUpdate
         ((15177, 8457), 368, 1001, ((61, 0x00001603),)),  # PureFrameUpdate
     ),
@@ -62,10 +63,8 @@ def camera_fov(original, kind, value, release):
             offset = code + 4 * instruction
             if struct.unpack_from('<I', original, offset)[0] != stock:
                 raise ValueError('Fable III camera instruction')
-            if stock >> 25 == 15:  # SETFIELD: replace the source with a literal.
-                word = (stock & ~0x1ff00) | ((256 + slot) << 8)
-            else:  # LOADK in the existing FOV argument register.
-                word = 0x32000000 | (slot << 8) | (stock & 255)
+            # LOADK in the existing FOV argument register.
+            word = 0x32000000 | (slot << 8) | (stock & 255)
             struct.pack_into('<I', updated, offset, word)
         struct.pack_into('<I', updated, code + count_at, slot + 1)
         updated[code + end_at:code + end_at] = struct.pack('<Bf', 3, value)
@@ -79,40 +78,60 @@ def portrait_scale(width, height, vertical_split):
     return 1.0
 
 
-def fit_interface(original, scale):
-    initialize = b'GUI:Initialize()'
-    if original.count(initialize) != 1 or not 0 < scale < 1:
-        raise ValueError('UIContract')
-    # Each Gameface presentation owns its cameras. Adjust them once after the
-    # native layout is ready; never replace the update callback or retain a
-    # camera from a previous world. Use the actual player viewport dimensions.
-    fit = b"""
-    if not self.partyDeckPortraitFitted then
-        local factor = FACTOR
-        local function fitCamera(camera)
-            if getAttribute(camera, 'orthographic') then
-                local x = getAttribute(camera, 'scale.x')
-                local y = getAttribute(camera, 'scale.y')
-                if type(x) == 'number' and type(y) == 'number' then
-                    setAttribute(camera, 'scale.x', x / factor)
-                    setAttribute(camera, 'scale.y', y / factor)
-                end
-            else
-                local angle = getAttribute(camera, 'fov')
-                if type(angle) == 'number' and angle > 0 and angle < 180 then
-                    local tangent = math.tan(angle * math.pi / 360)
-                    setAttribute(camera, 'fov', math.atan(tangent / factor) * 360 / math.pi)
-                end
-            end
-        end
-        local cameras = self:GetDescendantObjectsOfType(getElement('Scene'), 'camera')
-        for _, camera in ipairs(cameras) do pcall(fitCamera, camera) end
-        self.partyDeckPortraitFitted = #cameras > 0
-    end
-"""
-    # Isolate a presentation lacking an optional projection property.
-    hook = b'\r\n    pcall(function()' + fit.replace(b'FACTOR', format(scale, '.10g').encode()) + b'    end)\r\n'
-    return original.replace(initialize, initialize + hook)
+def fit_presentations(index, data, result, scale):
+    """Adjust the authored canvas of Gameface presentations before the game loads them."""
+    if not 0 < scale < 1:
+        raise ValueError('Gameface scale')
+    count, = struct.unpack_from('>I', index, 4)
+    records = []
+    pos = 8
+    for _ in range(count):
+        records.append(pos)
+        blocks, = struct.unpack_from('>I', index, pos + 16)
+        pos += 20 + 4 * blocks
+
+    # Each file record has a matching name in the index's trailing directory.
+    for record in records:
+        name_size, = struct.unpack_from('>I', index, pos)
+        name = index[pos + 4:pos + 4 + name_size]
+        pos += 4 + name_size + 28
+        if not name.endswith(b'.bgf\0'):
+            continue
+        offset, _, packed, blocks, page_length = struct.unpack_from('>5I', index, record + 4)
+        capacity = min(packed, BANK_PAGE)
+        if not blocks or offset + packed > len(data) or page_length < 26:
+            raise ValueError('Gameface bank entry')
+        page = bytearray(zlib.decompressobj().decompress(data[offset:offset+capacity], page_length+1))
+        if len(page) != page_length or page[6:14] != b'AnarkBGF' or page[0] not in (0, 1):
+            raise ValueError('Gameface presentation header')
+        endian = '>' if page[0] else '<'
+        width, height = struct.unpack_from(endian + '2H', page, 22)
+        if (width, height) not in ((1280, 720), (800, 450)):
+            raise ValueError('Gameface canvas')
+        # All stock canvases are 16:9. Retain their width and place additional
+        # logical space above and below the same centred, undistorted artwork.
+        struct.pack_into(endian + 'H', page, 24, min(65535, round(height / scale)))
+        encoder = zlib.compressobj(9, memLevel=7)
+        chunk = encoder.compress(page) + encoder.flush(zlib.Z_SYNC_FLUSH)
+        if len(chunk) > BANK_PAGE:
+            raise ValueError('Gameface compressed page')
+        if blocks > 1:
+            # Pages start independent DEFLATE streams at fixed 32 KiB offsets.
+            # Fill the first slot with empty blocks, leaving later pages intact.
+            spare = BANK_PAGE - len(chunk)
+            sixes = spare % 5
+            if spare < 6 * sixes:
+                raise ValueError('Gameface compressed page padding')
+            chunk += b'\x02\x00\x00\x00\xff\xff' * sixes
+            chunk += b'\x00\x00\x00\xff\xff' * ((spare - 6 * sixes) // 5)
+            result[offset:offset+BANK_PAGE] = chunk
+        else:
+            if len(chunk) > capacity:
+                result.extend(bytes(-len(result) % 16))
+                offset = len(result)
+            result[offset:offset+len(chunk)] = chunk
+            struct.pack_into('>I', index, record + 4, offset)
+            struct.pack_into('>I', index, record + 12, len(chunk))
 
 
 def scale_fonts(original, value):
@@ -129,11 +148,10 @@ def patched_bank(name, header, data, value, ui_scale=1.0):
         raise ValueError(name + '.bnk')
     if name == 'guiscripts':
         entries = [HUD_FONTS] if value != 100 else []
-        if ui_scale != 1.0:
-            entries.append(UI_CONTRACT)
     else:
         entries = CAMERA_ENTRIES[name] if value else ()
-    if not entries:
+    portrait = name == 'guiscripts' and ui_scale != 1.0
+    if not entries and not portrait:
         return header, data
     # One streaming zlib context spans the framed 64 KiB index pages.
     decoder = zlib.decompressobj()
@@ -149,6 +167,8 @@ def patched_bank(name, header, data, value, ui_scale=1.0):
         position += size
 
     result = bytearray(data)
+    if portrait:
+        fit_presentations(index, data, result, ui_scale)
     for kind, record, digest in entries:
         offset, length, packed, blocks = struct.unpack_from('>4I', index, record+4)
         if blocks != 1 or packed > 32768 or offset + packed > len(data):
@@ -156,9 +176,7 @@ def patched_bank(name, header, data, value, ui_scale=1.0):
         original = zlib.decompressobj().decompress(data[offset:offset+packed], length+1)
         if len(original) != length or hashlib.sha256(original).hexdigest() != digest:
             raise ValueError(name + '.bnk.dat')
-        if kind == 'interface':
-            updated = fit_interface(original, ui_scale)
-        elif kind == 'fonts':
+        if kind == 'fonts':
             updated = scale_fonts(original, value)
         else:
             updated = camera_fov(original, kind, value, name == 'gamescripts_r')
@@ -182,13 +200,22 @@ def patched_bank(name, header, data, value, ui_scale=1.0):
 
 
 def mount_display(directory, fov, text_scale, ui_scale=1.0):
-    selected = {}
+    # Keep both camera builds in one transaction. An unavailable camera bank
+    # must not disable the portrait HUD, or vice versa.
+    groups = []
     if fov:
-        selected.update(gamescripts=fov, gamescripts_r=fov)
+        groups.append({'gamescripts': fov, 'gamescripts_r': fov})
     if text_scale != 100 or ui_scale != 1.0:
-        selected['guiscripts'] = text_scale
-    if not selected:
-        return
+        groups.append({'guiscripts': text_scale})
+    for banks in groups:
+        try:
+            mount_banks(directory, banks, ui_scale)
+        except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
+            print(tr('Fable III : archive {p0} ignorée ({p1}).',
+                     p0=', '.join(banks), p1=error), flush=True)
+
+
+def mount_banks(directory, selected, ui_scale):
     root = child(directory, 'data')
     mounts = []
     with tempfile.TemporaryDirectory(prefix='fable-display-') as tmp:

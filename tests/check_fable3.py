@@ -32,13 +32,13 @@ stock = (0x1e060100, 0x1603, 0x4060101)
 code = struct.pack('<3I', *stock)
 pool = struct.pack('<IBf', 1, 3, 65)
 raw = code + pool + b'child functions'
-function = ((0, 0), len(code), len(code)+len(pool), tuple(enumerate(stock[:2])))
+function = ((0, 0), len(code), len(code)+len(pool), ((1, stock[1]),))
 with patch.dict(display.CAMERA_FUNCTIONS, base=(function,)):
     for angle in display.FOV[1:]:
         assert display.camera_fov(raw, 'base', angle, False) == (
-            struct.pack('<3IIBfBf', 0x1e070100, 0x32000103, stock[2], 2, 3, 65, 3, angle) + b'child functions')
+            struct.pack('<3IIBfBf', stock[0], 0x32000103, stock[2], 2, 3, 65, 3, angle) + b'child functions')
     try:
-        display.camera_fov(bytes(4) + raw[4:], 'base', 100, True)
+        display.camera_fov(raw[:4] + bytes(4) + raw[8:], 'base', 100, True)
     except ValueError:
         pass
     else:
@@ -47,47 +47,64 @@ with patch.dict(display.CAMERA_FUNCTIONS, base=(function,)):
 
 def fixture_bank(entries):
     index = bytearray(struct.pack('>2I', 0, len(entries)))
-    data = b''
-    for key, contents in enumerate(entries):
-        chunk = zlib.compress(contents)
-        index.extend(struct.pack('>6I', key, len(data), len(contents), len(chunk), 1, len(contents)))
-        data += chunk
+    data = bytearray()
+    for key, (name, pages) in enumerate(entries):
+        packed = [zlib.compress(page) for page in pages]
+        blob = b''.join(chunk.ljust(display.BANK_PAGE, b'\0') for chunk in packed[:-1]) + packed[-1]
+        sizes = tuple(map(len, pages))
+        index.extend(struct.pack('>5I', key, len(data), sum(sizes), len(blob), len(pages)))
+        index.extend(struct.pack('>' + 'I'*len(pages), *sizes))
+        data.extend(blob)
+    for name, _ in entries:
+        name = name.encode() + b'\0'
+        index.extend(struct.pack('>I', len(name)) + name + bytes(28))
     page = zlib.compress(index)
-    return struct.pack('>I5xII', 17 + len(page), len(page), len(index)) + page, data
+    return struct.pack('>I5xII', 17 + len(page), len(page), len(index)) + page, bytes(data)
 
 
-def entry(header, data, i):
+def bank_entries(header, data):
     index = zlib.decompressobj().decompress(header[17:])
-    offset, length, size, blocks, page_length = struct.unpack_from('>5I', index, 12 + 24*i)
-    raw = zlib.decompressobj().decompress(data[offset:offset+size])
-    assert blocks == 1 and len(raw) == length == page_length
-    return raw
+    pos = 8
+    entries = []
+    for _ in range(struct.unpack_from('>I', index, 4)[0]):
+        offset, length, size, blocks = struct.unpack_from('>4I', index, pos + 4)
+        contents = data[offset:offset+size]
+        pages = [zlib.decompressobj().decompress(contents[j:j+display.BANK_PAGE])
+                 for j in range(0, size, display.BANK_PAGE)]
+        assert tuple(map(len, pages)) == struct.unpack_from('>' + 'I'*blocks, index, pos + 20)
+        assert length == sum(map(len, pages))
+        entries.append(b''.join(pages))
+        pos += 20 + 4 * blocks
+    return entries
 
 
-fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
-contract = b'function self:onInitialize( )\r\n GUI:Initialize()\r\nend'
-header, packed = fixture_bank((fonts, contract, b'unrelated screen'))
 def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
-original_update = b'function self:onUpdate() end'
+def presentation(endian, width, height):
+    flag = 1 if endian == '>' else 0
+    return bytes([flag, 4]) + struct.pack(endian + 'I', 26) + b'AnarkBGF' + struct.pack(endian + '2I2H', 3, 0, width, height)
+
+
+fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
+contract = b'function self:onInitialize() GUI:Initialize() end'
+tail = b'text and icons on the second page'
+screens = (('hud.fac', (fonts,)), ('hud.bgf', (presentation('>', 1280, 720), tail)),
+           ('options.bgf', (presentation('<', 800, 450),)), ('uicontract.lua', (contract,)))
+header, packed = fixture_bank(screens)
+
 with (patch.dict(display.BANKS, guiscripts=digest(header)),
-      patch.object(display, 'HUD_FONTS', ('fonts', 8, digest(fonts))),
-      patch.object(display, 'UI_CONTRACT', ('interface', 32, digest(contract)))):
+      patch.object(display, 'HUD_FONTS', ('fonts', 8, digest(fonts)))):
     for zoom, factor in ((100, 1), (125, 1), (100, 0.48), (125, 0.48)):
         h, d = display.patched_bank('guiscripts', header, packed, zoom, factor)
-        assert d[:len(packed)] == packed and entry(h, d, 2) == b'unrelated screen'
-        assert entry(h, d, 0) == (fonts if zoom == 100 else fonts.replace(b'20', b'25'))
-        script = entry(h, d, 1)
-        if factor == 1:
-            assert script == contract
-        else:
-            assert b'local factor = 0.48' in script and script.count(b'GUI:Initialize()') == 1
-            assert b'onUpdate' not in script
-            assert display.fit_interface(contract + original_update, factor).endswith(original_update)
+        updated_fonts, hud, options, updated_script = bank_entries(h, d)
+        assert updated_fonts == (fonts if zoom == 100 else fonts.replace(b'20', b'25'))
+        assert hud == presentation('>', 1280, round(720 / factor)) + tail
+        assert options == presentation('<', 800, round(450 / factor))
+        assert updated_script == contract
 
-camera_header, camera_data = fixture_bank((raw,))
+camera_header, camera_data = fixture_bank((('camera.lua', (raw,)),))
 camera_record = (('base', 8, digest(raw)),)
 with (tempfile.TemporaryDirectory() as temporary,
       patch.dict(display.BANKS, gamescripts=digest(camera_header), gamescripts_r=digest(camera_header)),
@@ -105,6 +122,19 @@ with (tempfile.TemporaryDirectory() as temporary,
             assert [Path(call.args[0][-1]).name for call in mount.call_args_list] == [
                 name + suffix for name in ('gamescripts', 'gamescripts_r') for suffix in ('.bnk', '.bnk.dat')
             ]
+
+# A camera error must leave the HUD available even with automatic joining off.
+for join in ('', 'j2'):
+    for failed in ('gamescripts', 'guiscripts'):
+        attempts = []
+        def record_group(directory, banks, scale):
+            attempts.append(tuple(banks))
+            if failed in banks:
+                raise ValueError(failed)
+        with (patch.dict(os.environ, {fable3.AUTOJOIN: join}),
+              patch.object(display, 'mount_banks', side_effect=record_group)):
+            display.mount_display(Path('/unused'), 100, 125, 0.48)
+        assert attempts == [('gamescripts', 'gamescripts_r'), ('guiscripts',)]
 
 with tempfile.TemporaryDirectory() as temporary:
     base = Path(temporary)
