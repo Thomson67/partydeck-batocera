@@ -24,6 +24,33 @@ with (patch.dict(os.environ, {fable3.SPLIT_WINDOW: '1', 'PARTYDECK_SESSION_SPLIT
       patch.object(display.subprocess, 'run') as mount):
     display.mount_display(Path('/unused'), 0, 100)
     mount.assert_not_called()
+# Only the base zoom number may change in a camera script. Preserve every
+# instruction, the second compressed page and the original archive offsets.
+with patch.object(display.subprocess, 'run') as mount:
+    display.mount_display(Path('/unused'), 65, 100)
+    mount.assert_not_called()
+angle_prefix = b'camera constants\x03'
+angle_suffix = b'\x04\x0c\x00\x00\x00TrackAmount\x00camera instructions'
+first_page = angle_prefix + struct.pack('<f', 65) + angle_suffix
+first_slot = zlib.compress(first_page).ljust(32768, b'\0')
+second_page = b'camera frame update'
+second_slot = zlib.compress(second_page)
+camera_data = b'head' + first_slot + second_slot + b'tail'
+index = struct.pack('>9I', 0, 1, 123, 4, len(first_page)+len(second_page),
+                    len(first_slot)+len(second_slot), 2, len(first_page), len(second_page))
+compressed_index = zlib.compress(index)
+header = struct.pack('>IIBII', 17 + len(compressed_index), 4, 1, len(compressed_index), len(index)) + compressed_index
+fingerprints = hashlib.sha256(header).hexdigest(), 8, hashlib.sha256(first_page).hexdigest()
+with patch.dict(display.BANKS, gamescripts=fingerprints):
+    for angle in display.FOV[1:]:
+        h, data = display.patched_bank('gamescripts', header, camera_data, angle)
+        assert h == header and len(data) == len(camera_data)
+        assert data[:4] == b'head' and data[32772:] == camera_data[32772:]
+        decoded = zlib.decompressobj().decompress(data[4:32772])
+        assert decoded == angle_prefix + struct.pack('<f', angle) + angle_suffix
+        if angle == 65:
+            assert data == camera_data
+
 fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
 contract = b'function self:onInitialize( )\r\n GUI:Initialize()\r\nend'
 index = bytearray(struct.pack('>2I', 0, 3))
