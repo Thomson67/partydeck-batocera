@@ -23,25 +23,61 @@ BANKS = {
 }
 
 
-def camera_page(original, value, capacity):
-    # This numeric constant belongs to the base 65° zoom profiles. The native
-    # camera still chooses a profile and handles transitions and co-op itself.
-    marker = b'\x03' + struct.pack('<f', 65) + b'\x04\x0c\x00\x00\x00TrackAmount\x00'
-    if value not in FOV[1:] or original.count(marker) != 1:
-        raise ValueError('SACCamera FOV')
-    offset = original.index(marker) + 1
-    updated = bytearray(original)
-    struct.pack_into('<f', updated, offset, value)
+# Interior/exterior exploration and ordinary combat (controller and mouse).
+# Special cameras such as hand-holding, vaulting and boss encounters retain
+# their native profiles during scripted transitions.
+GAMEPLAY_FOV_WRITES = (271, 286, 434, 449, 464, 479)
 
-    encoder = zlib.compressobj(9)
+
+def gameplay_camera(original, value):
+    # The two verified Patch 2 builds share the same root instructions and
+    # constants. The shared 65-degree literal also drives ten other profiles.
+    root = struct.pack('<3I', 942, 0x0c000100, 0x10010200)
+    if value not in FOV[1:] or original.count(root) != 1:
+        raise ValueError('SACCamera root')
+    code = original.index(root) + 4
+    pool = code + 942 * 4
+    updated = bytearray(original)
+    # Use existing literal slots whenever possible (100 degrees is K77).
+    slot = {45: 151, 50: 14, 65: 160, 75: 190, 90: 193, 95: 213, 100: 77}.get(value)
+    if slot is None:
+        # SETFIELD can only address K0..K255. Move the class-name string K3
+        # to K326. Its sole consumer is a LOADK with a full-width index.
+        def string_record(name):
+            return b'\x04' + struct.pack('<I', len(name) + 1) + name + b'\0'
+
+        class_name = string_record(b'StringAndCageCamera')
+        last = string_record(b'EnableMouseControl')
+        if (struct.unpack_from('<I', original, pool)[0] != 326
+                or struct.unpack_from('<I', original, code + 8)[0] != 0x32000302):
+            raise ValueError('SACCamera constants')
+        start = original.index(class_name, pool + 4)
+        end = original.index(last, start) + len(last)
+        updated[end:end] = class_name
+        updated[start:start + len(class_name)] = b'\x03' + struct.pack('<f', value)
+        struct.pack_into('<I', updated, pool, 327)
+        struct.pack_into('<I', updated, code + 8, 0x32000002 | (326 << 8))
+        slot = 3
+
+    for instruction in GAMEPLAY_FOV_WRITES:
+        offset = code + 4 * instruction
+        if struct.unpack_from('<I', original, offset)[0] != 0x1f2da001:
+            raise ValueError('SACCamera gameplay FOV')
+        struct.pack_into('<I', updated, offset, 0x1f2d0001 | (slot << 8))
+    return updated
+
+
+def camera_page(updated, capacity):
+    encoder = zlib.compressobj(9, memLevel=9)
     page = encoder.compress(updated) + encoder.flush(zlib.Z_SYNC_FLUSH)
     spare = capacity - len(page)
-    if spare < 0:
+    # Complete, byte-aligned deflate blocks with no output. The six-byte form
+    # adds a fixed-Huffman end-of-block before the empty stored block.
+    sixes = spare % 5
+    if spare < 6 * sixes:
         raise ValueError('SACCamera compressed page size')
-    # Preserve the fixed disk slot and the game's open deflate stream. After
-    # SYNC_FLUSH, empty stored blocks (or their prefix) produce no more output.
-    empty = b'\x00\x00\x00\xff\xff'
-    return page + (empty * ((spare + 4) // 5))[:spare]
+    return (page + b'\x02\x00\x00\x00\xff\xff' * sixes
+            + b'\x00\x00\x00\xff\xff' * ((spare - 6 * sixes) // 5))
 
 
 def scale_fonts(original, value):
@@ -82,19 +118,27 @@ def patched_bank(name, header, data, value):
     if camera:
         if value == 65:
             return header, data
-        page = camera_page(original, value, end - start)
-        return header, data[:start] + page + data[end:]
-
-    updated = scale_fonts(original, value)
-    compressor = zlib.compressobj(9)
-    chunk = compressor.compress(updated) + compressor.flush(zlib.Z_SYNC_FLUSH)
-    if len(chunk) > 32768:
-        raise ValueError(name + ' (32 KiB)')
-    # Append a replacement entry; every other entry retains its original offset.
-    new_offset = (len(data)+15) & ~15
-    replacement = data[offset:start] + chunk
-    struct.pack_into('>3I', index, record+4, new_offset, length+len(updated)-len(original), len(replacement))
-    struct.pack_into('>I', index, record+20+4*(blocks-1), len(updated))
+        updated = gameplay_camera(original, value)
+        page = camera_page(updated, end - start)
+        result = data[:start] + page + data[end:]
+        growth = len(updated) - len(original)
+        if not growth:
+            return header, result
+        # The compressed slots and subsequent pages stay at their old offsets.
+        struct.pack_into('>I', index, record+8, length + growth)
+        struct.pack_into('>I', index, record+20, len(updated))
+    else:
+        updated = scale_fonts(original, value)
+        compressor = zlib.compressobj(9)
+        chunk = compressor.compress(updated) + compressor.flush(zlib.Z_SYNC_FLUSH)
+        if len(chunk) > 32768:
+            raise ValueError(name + ' (32 KiB)')
+        # Append a replacement entry; every other entry retains its original offset.
+        new_offset = (len(data)+15) & ~15
+        replacement = data[offset:start] + chunk
+        struct.pack_into('>3I', index, record+4, new_offset, length+len(updated)-len(original), len(replacement))
+        struct.pack_into('>I', index, record+20+4*(blocks-1), len(updated))
+        result = data.ljust(new_offset, b'\0') + replacement
     rebuilt = bytearray(header[:9])
     encoder = zlib.compressobj(9)
     for position in range(0, len(index), 65536):
@@ -102,7 +146,7 @@ def patched_bank(name, header, data, value):
         packed_page = encoder.compress(page) + encoder.flush(zlib.Z_FULL_FLUSH)
         rebuilt.extend(struct.pack('>2I', len(packed_page), len(page)) + packed_page)
     struct.pack_into('>I', rebuilt, 0, len(rebuilt))
-    return bytes(rebuilt), data.ljust(new_offset, b'\0') + replacement
+    return bytes(rebuilt), result
 
 
 def mount_display(directory, fov, text_scale):
@@ -121,9 +165,10 @@ def mount_display(directory, fov, text_scale):
             for path, limit in zip(paths, (65536, 8*1024**2)):
                 if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
                     raise ValueError(path.name)
-            contents = patched_bank(name, paths[0].read_bytes(), paths[1].read_bytes(), value)
+            header = paths[0].read_bytes()
+            contents = patched_bank(name, header, paths[1].read_bytes(), value)
             for path, blob in zip(paths, contents):
-                if name != 'guiscripts' and path == paths[0]:
+                if path == paths[0] and blob == header:
                     continue
                 source = Path(tmp) / path.name
                 source.write_bytes(blob)

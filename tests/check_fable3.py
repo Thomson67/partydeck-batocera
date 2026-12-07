@@ -24,14 +24,49 @@ with (patch.dict(os.environ, {fable3.SPLIT_WINDOW: '1', 'PARTYDECK_SESSION_SPLIT
       patch.object(display.subprocess, 'run') as mount):
     display.mount_display(Path('/unused'), 0, 100)
     mount.assert_not_called()
-# Only the base zoom number may change in a camera script. Preserve every
-# instruction, the second compressed page and the original archive offsets.
+# Model the supported Patch 2 root pool and camera constructors without game data.
 with patch.object(display.subprocess, 'run') as mount:
     display.mount_display(Path('/unused'), 65, 100)
     mount.assert_not_called()
-angle_prefix = b'camera constants\x03'
-angle_suffix = b'\x04\x0c\x00\x00\x00TrackAmount\x00camera instructions'
-first_page = angle_prefix + struct.pack('<f', 65) + angle_suffix
+
+
+def camera_string(value):
+    return b'\x04' + struct.pack('<I', len(value) + 1) + value + b'\0'
+
+
+def read_constants(page, offset):
+    count, = struct.unpack_from('<I', page, offset)
+    offset += 4
+    values = []
+    for _ in range(count):
+        tag = page[offset]
+        offset += 1
+        if tag == 4:
+            size, = struct.unpack_from('<I', page, offset)
+            offset += 4
+            values.append(page[offset:offset+size-1])
+            offset += size
+        else:
+            assert tag == 3
+            values.append(struct.unpack_from('<f', page, offset)[0])
+            offset += 4
+    return values, offset
+
+
+writes = (271, 286, 434, 449, 464, 479)
+special = (301, 317, 414, 494, 524, 539)
+code = [0] * 942
+code[:3] = [0x0c000100, 0x10010200, 0x32000302]
+for i in writes + special:
+    code[i] = 0x1f2da001
+constants = [camera_string(b'unrelated')] * 326
+for i, number in ((14, 50), (77, 100), (151, 45), (160, 65), (190, 75), (193, 90), (213, 95)):
+    constants[i] = struct.pack('<Bf', 3, number)
+constants[3] = camera_string(b'StringAndCageCamera')
+constants[-1] = camera_string(b'EnableMouseControl')
+tail = b'child functions and debug data'
+first_page = (struct.pack('<943I', len(code), *code) + struct.pack('<I', len(constants))
+              + b''.join(constants) + tail)
 first_slot = zlib.compress(first_page).ljust(32768, b'\0')
 second_page = b'camera frame update'
 second_slot = zlib.compress(second_page)
@@ -44,12 +79,44 @@ fingerprints = hashlib.sha256(header).hexdigest(), 8, hashlib.sha256(first_page)
 with patch.dict(display.BANKS, gamescripts=fingerprints):
     for angle in display.FOV[1:]:
         h, data = display.patched_bank('gamescripts', header, camera_data, angle)
-        assert h == header and len(data) == len(camera_data)
+        assert len(data) == len(camera_data)
         assert data[:4] == b'head' and data[32772:] == camera_data[32772:]
         decoded = zlib.decompressobj().decompress(data[4:32772])
-        assert decoded == angle_prefix + struct.pack('<f', angle) + angle_suffix
+        new_index = zlib.decompressobj().decompress(h[17:])
+        assert struct.unpack('>9I', new_index) == (0, 1, 123, 4, len(decoded)+len(second_page),
+                                                   len(first_slot)+len(second_slot), 2, len(decoded), len(second_page))
+        pool, end = read_constants(decoded, 4 + len(code)*4)
+        instructions = struct.unpack_from('<942I', decoded, 4)
+        constructor = instructions[2]
+        assert constructor & 0xfe0000ff == 0x32000002
+        assert pool[(constructor >> 8) & 0x1ffff] == b'StringAndCageCamera'
+        for i in writes + special:
+            w = instructions[i]
+            assert w & ~0xff00 == 0x1f2d0001
+            assert pool[(w >> 8) & 255] == (angle if i in writes else 65)
+        assert decoded[end:] == tail
         if angle == 65:
-            assert data == camera_data
+            assert h == header and data == camera_data
+        else:
+            trailer = b'\x03\x00' + struct.pack('>I', zlib.adler32(decoded))
+            assert zlib.decompress(data[4:32772] + trailer) == decoded
+
+# Both player instances use this mount path. Missing literals grow the
+# uncompressed root, so those banks also need the updated index.
+with tempfile.TemporaryDirectory() as temporary, patch.dict(
+        display.BANKS, gamescripts=fingerprints, gamescripts_r=fingerprints):
+    directory = Path(temporary)
+    root = directory / 'data'
+    root.mkdir()
+    for name in ('gamescripts', 'gamescripts_r'):
+        (root / (name + '.bnk')).write_bytes(header)
+        (root / (name + '.bnk.dat')).write_bytes(camera_data)
+    for angle, suffixes in ((80, ('.bnk', '.bnk.dat')), (100, ('.bnk.dat',))):
+        with patch.object(display.subprocess, 'run') as mount:
+            display.mount_display(directory, angle, 100)
+            assert [Path(call.args[0][-1]).name for call in mount.call_args_list] == [
+                name + suffix for name in ('gamescripts', 'gamescripts_r') for suffix in suffixes
+            ]
 
 fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
 contract = b'function self:onInitialize( )\r\n GUI:Initialize()\r\nend'
