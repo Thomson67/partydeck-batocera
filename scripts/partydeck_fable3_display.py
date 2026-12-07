@@ -9,7 +9,7 @@ import zlib
 
 from partydeck_borderlands2 import child
 
-FOV = (0, 65, 70, 75, 80, 85, 90, 95, 100)
+FOV = (0, *range(45, 101, 5))
 TEXT_SCALE = (100, 110, 125, 140, 150)
 # Index fingerprint, record position and SHA-256 of the unpacked last block.
 # Both script builds contain SACCamera:FrameUpdate. The GUI entry is hud.fac.
