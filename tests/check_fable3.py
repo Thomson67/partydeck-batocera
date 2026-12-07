@@ -224,6 +224,26 @@ with tempfile.TemporaryDirectory() as temporary:
     fable3.clear_requested_exit_markers(prefixes.parent, player, 2_000_000_000)
     assert not markers[0].exists() and all(p.exists() for p in markers[1:])
 
+    # HK+Start can end the launcher before it reaches its final cleanup.
+    # A previous run's empty marker must also be cleared from the mounted view.
+    active = base / 'mounted-prefix'
+    active.symlink_to(prefix, target_is_directory=True)
+    mounted_marker = (active / video).with_name('abnormal_shutdown.tmp')
+    mounted_marker.touch()
+    os.utime(mounted_marker, (1, 1))
+    other_player = base / 'unrelated-player'
+    outside = other_player / 'Lionhead Studios/Fable 3/abnormal_shutdown.tmp'
+    outside.parent.mkdir(parents=True)
+    outside.touch()
+    redirect = active / 'drive_c/users/redirect/AppData/Roaming'
+    redirect.parent.mkdir(parents=True)
+    redirect.symlink_to(other_player, target_is_directory=True)
+    for _ in range(2):
+        fable3.clear_shutdown_markers(prefixes, player, active_prefix=active)
+    assert not markers[1].exists() and not mounted_marker.exists()
+    assert markers[2].read_bytes() == b'other contents' and markers[3].is_symlink()
+    assert outside.exists()
+
     assert (game / 'XLIVE.DLL').read_bytes() == b'original'
     assert (game / 'XLiveLessNess' / 'friends.ini').read_bytes() == b'solo friends'
     assert not (game / 'XLiveLessNess' / 'xlln-config-1.ini').exists()

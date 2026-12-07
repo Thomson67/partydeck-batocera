@@ -340,20 +340,35 @@ def configure_video(prefix, player, width, height, private_roots, vsync):
 
 
 def clear_requested_exit_markers(bottle, player, started_ns):
-    """Wine has exited. Only clear this session's empty Fable startup sentinel."""
+    clear_shutdown_markers(bottle / 'prefixes', player, started_ns=started_ns)
+
+
+def clear_shutdown_markers(bottle_prefixes, player, *, active_prefix=None, started_ns=None):
+    """Check the private backing stores and, before Wine starts, its actual game view."""
     suffix = 'drive_c/users/*/AppData/Roaming/Lionhead Studios/Fable 3/abnormal_shutdown.tmp'
-    for root, pattern in ((bottle / 'prefixes', '*/*/'),
-                          (player / 'umu-private/materialized-prefixes', '*/'),
-                          (player / 'umu-private/merged-prefixes', '*/'),
-                          (player / 'umu-private/compatdata', '*/pfx/')):
+    roots = [(bottle_prefixes, '*/*/'),
+             (player / 'umu-private/materialized-prefixes', '*/'),
+             (player / 'umu-private/merged-prefixes', '*/'),
+             (player / 'umu-private/compatdata', '*/pfx/')]
+    if active_prefix is not None:
+        # Batocera also mounts the prefix below /var/run, a link to /run.
+        roots.append((active_prefix.resolve(), ''))
+    for root, pattern in roots:
         if root.resolve() != root:
             continue
         for path in root.glob(pattern + suffix):
-            if path.resolve() != path:
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
                 continue
-            info = path.lstat()
-            if stat.S_ISREG(info.st_mode) and info.st_size == 0 and info.st_mtime_ns >= started_ns:
+            try:
+                info = path.lstat()
+                if not stat.S_ISREG(info.st_mode) or info.st_size:
+                    continue
+                if started_ns is not None and info.st_mtime_ns < started_ns:
+                    continue
                 path.unlink(missing_ok=True)
+            except OSError as error:
+                print(tr('Fable III : nettoyage du témoin d’arrêt impossible ({p0}).',
+                         p0=error), flush=True)
 
 
 def install_hook(base, original, player, bottle_prefixes, windows_saves):
@@ -389,6 +404,7 @@ if __name__ == '__main__':
         vsync = os.environ.get(VSYNC) == '1'
         width = int(os.environ['PARTYDECK_PLAYER_WIDTH'])
         height = int(os.environ['PARTYDECK_PLAYER_HEIGHT'])
+        clear_shutdown_markers(bottles, player, active_prefix=prefix)
         if peer:
             prepare_game(directory, prefix, original, archive, player, IPv4Address(peer),
                          width, height, (bottles, saves), vsync)
