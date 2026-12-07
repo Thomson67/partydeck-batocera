@@ -22,6 +22,8 @@ ADAPTER = 'fable3-coop'
 LABEL = 'Fable III · coop LAN'
 PEER = 'PARTYDECK_FABLE3_PEER'
 VSYNC = 'PARTYDECK_FABLE3_VSYNC'
+AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
+JOIN_MODULE = 'partydeck-fable3-join.dll'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
 ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb'
@@ -239,6 +241,15 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
             check_regular(destination)
             if not destination.is_file() or destination.read_bytes() != data:
                 write_bytes(destination, data)
+
+    join_module = private_modules / JOIN_MODULE
+    check_regular(join_module)
+    if os.environ.get(AUTOJOIN) == player.name:
+        content = (Path(__file__).resolve().parent / 'plugins' / JOIN_MODULE).read_bytes()
+        if not join_module.is_file() or join_module.read_bytes() != content:
+            write_bytes(join_module, content)
+    elif join_module.exists():
+        join_module.unlink()
 
     config_path = child(private_xlln, child(xlln, 'xlln-config-1.ini').name)
     check_regular(config_path)

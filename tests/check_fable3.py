@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory() as temporary:
     assert recipe_for(rom).adapter == fable3.ADAPTER
     del data[fable3.ADAPTER]
     assert validate(data, rom)[fable3.ADAPTER]['vsync'] is False
+    assert data[fable3.ADAPTER]['auto_join'] is True
+    data[fable3.ADAPTER]['auto_join'] = False
+    assert validate(data, rom)[fable3.ADAPTER]['auto_join'] is False
     data[fable3.ADAPTER]['vsync'] = True
     assert validate(data, rom)[fable3.ADAPTER]['vsync'] is True
 
@@ -82,9 +85,15 @@ with tempfile.TemporaryDirectory() as temporary:
                 ['mount', '-t', 'overlay', '-o',
                  f'lowerdir={game},upperdir={upper},workdir={upper.parent / "work"}',
                  'overlay', str(game)], check=True)
+            with patch.dict(os.environ, {fable3.AUTOJOIN: player.name}):
+                with patch.object(fable3, '__file__', str(ROOT / 'partydeck_fable3.py')):
+                    fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
+            module = xlln / 'modules' / fable3.JOIN_MODULE
+            assert module.read_bytes() == (ROOT / 'plugins' / fable3.JOIN_MODULE).read_bytes()
             ini.write_text('persisted profile')
             friends.write_text('persisted friends')
             fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
+            assert not module.exists()
             assert ini.read_text() == 'persisted profile'
             assert friends.read_text() == 'persisted friends'
         users = prefix / 'drive_c/users'

@@ -157,13 +157,16 @@ EN_KEYS = [list('qwertyuiop'), list('asdfghjkl'), list('zxcvbnm012'),
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if tab == 0:
         players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
-        return [('players', tr('Joueurs'), players),
+        options = [('players', tr('Joueurs'), players),
                 ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
                 ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER])]
+        if adapter == fable3.ADAPTER:
+            options.append((f'{adapter}.auto_join', tr('Rejoindre automatiquement la partie de J1'), [True, False]))
+        return options
     if adapter == fable3.ADAPTER:
         return [(f'{adapter}.vsync', tr('VSync'), [False, True])] if tab == 3 else []
     if adapter == D2R:
@@ -615,7 +618,7 @@ class Model:
         self.data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
         self.data.setdefault('hkmultiplayer',multi_defaults())
         self.data.setdefault('celestenet',celeste_defaults())
-        self.data.setdefault(fable3.ADAPTER, {'vsync': False})
+        self.data.setdefault(fable3.ADAPTER, {'vsync': False}).setdefault('auto_join', True)
         self.data.setdefault('dst', dst_defaults())
         self.data.setdefault('bo1', bo2_defaults(rom, BO1))
         self.data.setdefault('bo2', bo2_defaults(rom))

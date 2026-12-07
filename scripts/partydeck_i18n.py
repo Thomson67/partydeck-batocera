@@ -625,6 +625,8 @@ EN = {
         'Fable III: skipping video settings outside the player directory ({p0}).',
     'Fable III : réglage vidéo ignoré ({p0}).': 'Fable III: skipping video settings ({p0}).',
     'Fable III : lancement avec les options vidéo du jeu.': 'Fable III: starting with the game’s video settings.',
+    'Fable III : chargez les deux héros. J2 rejoindra J1 dès que leurs mondes seront disponibles.':
+        'Fable III: load both heroes. P2 will join P1 when both worlds become available.',
     'Fable III · coop LAN': 'Fable III · LAN co-op',
     'Fable III : téléchargement du mod coop v2.5.1.': 'Fable III: downloading the v2.5.1 co-op mod.',
     'Fable III : empreinte du mod coop v2.5.1 invalide.': 'Fable III: invalid v2.5.1 co-op mod checksum.',

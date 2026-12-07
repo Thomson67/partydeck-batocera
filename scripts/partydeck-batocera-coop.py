@@ -1149,6 +1149,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == fable3.ADAPTER:
             sandbox.extend(['--setenv', fable3.PEER, network.address(1 - network_index)])
+            if profile[fable3.ADAPTER]['auto_join']:
+                sandbox.extend(['--setenv', fable3.AUTOJOIN, player.name])
         if adapter == NFSU2:
             if nfsu2_ready is not None and network_index != 0:
                 sandbox.extend(['--ro-bind', str(nfsu2_ready), str(NFSU2_HOST_STATUS)])
@@ -1175,6 +1177,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
+    environment.pop(fable3.AUTOJOIN, None)
     environment.pop(fable3.PEER, None)
     environment.pop(fable3.VSYNC, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
@@ -1705,7 +1708,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 willow_host = WillowHost(base/'runtime'/game_id/f'j{host_number}', port, session_token,
                                          network.address(host_index), GOTY,
                                          udp_table=Path(f'/proc/{network.holders[host_index].pid}/net/udp'))
-            if adapter == fable3.ADAPTER:
+            if adapter == fable3.ADAPTER and profile[fable3.ADAPTER]['auto_join']:
+                print(tr('Fable III : chargez les deux héros. J2 rejoindra J1 dès que leurs mondes seront disponibles.'), flush=True)
+            elif adapter == fable3.ADAPTER:
                 print(tr('Fable III : chargez une sauvegarde par joueur puis rejoignez via le Sanctuaire. IP de J1 : {p0}.',
                          p0=network.address(0)), flush=True)
             native_u2 = adapter == NFSU2

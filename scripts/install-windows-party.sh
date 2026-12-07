@@ -369,7 +369,7 @@ if [[ ${1:-verifier} == installer ]]; then
         assets/animatics/claptrap-wave.glsl assets/animatics/figurines/windows-party.png
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
-        plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsmw-launch.asi
+        plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsmw-launch.asi plugins/partydeck-fable3-join.dll
         plugins/GamescopeCursorRelease/cursor-release.so
         plugins/BorderlandsGOTY/unrealsdk.dll.gz plugins/BorderlandsGOTY/pyunrealsdk.dll.gz
     )

@@ -1,0 +1,3 @@
+EXPORTS
+    XLLNModulePostInit=XLLNModulePostInit@0 @41101
+    XLLNModulePreUninit=XLLNModulePreUninit@0 @41102
