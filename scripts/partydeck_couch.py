@@ -170,7 +170,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if adapter == fable3.ADAPTER:
         return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
                 (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
-                (f'{adapter}.fov', tr('Champ de vision en exploration'), list(fable3.FOV)),
+                (f'{adapter}.fov', tr('Champ de vision'), list(fable3.FOV)),
                 (f'{adapter}.text_scale', tr('Taille des textes du HUD'), list(fable3.TEXT_SCALE))] if tab == 3 else []
     if adapter == D2R:
         if tab == 1:
