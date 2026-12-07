@@ -444,10 +444,8 @@ if __name__ == '__main__':
         else:
             configure_video(prefix, player, width, height, (bottles, saves), vsync)
         try:
-            portrait = (os.environ.get(SPLIT_WINDOW) == '1'
-                        and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical' and width < height)
             mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')), portrait)
+                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')))
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
