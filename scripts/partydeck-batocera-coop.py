@@ -742,7 +742,7 @@ def _run_wine(original, target, player, saves=None):
             install_dst(Path(__file__).resolve().parent, player, original)
         from partydeck_autoconnect import install_hook as install_autoconnect
         install_autoconnect(Path(__file__).resolve().parent, original, player)
-        if os.environ.get(fable3.PEER):
+        if fable3.VSYNC in os.environ:
             fable3.install_hook(Path(__file__).resolve().parent, original, player,
                                 location(player) / "prefixes", saves / "windows")
     # All UMU distributions receive cheap COW views: native Wine resolves the
@@ -1074,6 +1074,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
     helper = str(Path(__file__).resolve())
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
+    if adapter == fable3.ADAPTER:
+        sandbox.extend(['--setenv', fable3.VSYNC, '1' if profile[fable3.ADAPTER]['vsync'] else '0'])
     if dst:
         from partydeck_dst import readiness_dir
         ready = str(readiness_dir(player, session_token))
@@ -1113,6 +1115,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(fable3.PEER, None)
+    environment.pop(fable3.VSYNC, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
     environment.pop(T5_FOV_OVERRIDE, None)

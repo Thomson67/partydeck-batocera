@@ -21,6 +21,10 @@ with tempfile.TemporaryDirectory() as temporary:
     assert data['players'] == '2' and data['adapter'] == fable3.ADAPTER
     assert private_lan_enabled(data, 2) and not private_lan_enabled(data, 1)
     assert recipe_for(rom).adapter == fable3.ADAPTER
+    del data[fable3.ADAPTER]
+    assert validate(data, rom)[fable3.ADAPTER]['vsync'] is False
+    data[fable3.ADAPTER]['vsync'] = True
+    assert validate(data, rom)[fable3.ADAPTER]['vsync'] is True
 
     prefix = base / 'prefix'
     game = prefix / 'game'
@@ -102,7 +106,7 @@ with tempfile.TemporaryDirectory() as temporary:
         assert fable3.apply_video_resolution(prefix, player, width, height) == 2
         for location in (prefix, other_prefix):
             assert (location / video).read_text(encoding='utf-16') == (
-                xml.replace('800', str(width)).replace('600', str(height)))
+                xml.replace('800', str(width)).replace('600', str(height)).replace('True', 'False'))
     (prefix / video).write_text(xml.replace('ScreenResolutionY', 'Missing'))
     assert fable3.apply_video_resolution(prefix, player, 1280, 720) == 1
     assert (prefix / video).read_text() == xml.replace('ScreenResolutionY', 'Missing')
@@ -120,9 +124,12 @@ with tempfile.TemporaryDirectory() as temporary:
     assert doc.findtext('ScreenResolutionX') == '1920' and doc.findtext('ScreenResolutionY') == '540'
     assert doc.findtext('Calibrated') == 'True' and doc.findtext('TextureDetail') == '2'
     assert not list((fresh / 'drive_c/users/Public').iterdir())
+    assert doc.findtext('VSync') == 'False'
+    assert fable3.apply_video_resolution(fresh, base / 'j1', 1920, 540, vsync=True) == 1
+    assert ET.parse(root_video).getroot().findtext('VSync') == 'True'
     first = root_video.read_bytes()
     assert fable3.apply_video_resolution(fresh, base / 'j1', 960, 1080) == 1
-    assert root_video.read_bytes() == first.replace(b'1920', b'960').replace(b'540', b'1080')
+    assert root_video.read_bytes() == first.replace(b'1920', b'960').replace(b'540', b'1080').replace(b'>True</VSync>', b'>False</VSync>')
 
     # The prefix may link directly to the player's backing store. One bad
     # link (including another player's saves) must not cancel a valid target.
@@ -139,6 +146,27 @@ with tempfile.TemporaryDirectory() as temporary:
     assert (owned / 'Lionhead Studios/Fable 3/VideoOptions.xml').is_file()
     assert not list(foreign.iterdir())
     assert fable3.apply_video_resolution(linked_prefix, base / 'j1', 960, 1080) == 0
+
+    for index, profile_id in enumerate(('9000083D5CB15', '900001ADC9AAF'), start=1):
+        slot = base / f'j{index}'
+        saves = base / 'windows-party/Fable III' / slot.name / 'windows'
+        source = saves / 'Fable 3' / profile_id
+        source.mkdir(parents=True)
+        hero = 'hero1autosave_mainsave.bin'
+        (source / hero).write_bytes(b'original hero')
+        bottle = base / 'bottles' / slot.name
+        active = bottle / 'wine-proton'
+        target = active / 'drive_c/users/steamuser/Saved Games/Lionhead Studios/Fable 3' / profile_id
+        target.mkdir(parents=True)
+        (target / hero).write_bytes(b'new hero')
+        cfg = slot / 'xlln-config-1.ini'
+        cfg.write_bytes(fable3.config(fable3.NAMES[slot.name]))
+        with patch.object(fable3.subprocess, 'run') as mount:
+            fable3.bind_saved_hero(active, slot, bottle, saves, cfg)
+            mount.assert_any_call(['mount', '--bind', str(source), str(target)], check=True)
+            assert all(call.args[0][2] == str(source) for call in mount.call_args_list)
+        assert (source / hero).read_bytes() == b'original hero'
+        assert (target / hero).read_bytes() == b'new hero'
 
     assert (game / 'XLIVE.DLL').read_bytes() == b'original'
     assert (game / 'XLiveLessNess' / 'friends.ini').read_bytes() == b'solo friends'

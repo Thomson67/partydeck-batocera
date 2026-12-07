@@ -85,7 +85,7 @@ def defaults(rom):
     if matches_story_coop(rom):
         data.update(adapter=STORY_COOP, **{STORY_COOP: story_defaults()})
     if fable3.matches(rom):
-        data.update(adapter=fable3.ADAPTER, players='2')
+        data.update(adapter=fable3.ADAPTER, players='2', **{fable3.ADAPTER: {'vsync': False}})
     return data
 
 
@@ -108,6 +108,10 @@ def validate(data, rom):
     adapter = data.get("adapter", "standard")
     if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
+    if adapter == fable3.ADAPTER:
+        settings = data.setdefault(adapter, {})
+        if not isinstance(settings, dict) or type(settings.setdefault('vsync', False)) is not bool:
+            raise ValueError(tr('Profil Windows Party invalide pour {p0}', p0=rom))
     if adapter in (BL2, GOTY):
         data[adapter] = validate_willow(data.get(adapter), adapter)
     if data.get('adapter') == 'sm64coopdx':

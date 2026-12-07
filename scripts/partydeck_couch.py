@@ -164,6 +164,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER])]
+    if adapter == fable3.ADAPTER:
+        return [(f'{adapter}.vsync', tr('VSync'), [False, True])] if tab == 3 else []
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -613,6 +615,7 @@ class Model:
         self.data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
         self.data.setdefault('hkmultiplayer',multi_defaults())
         self.data.setdefault('celestenet',celeste_defaults())
+        self.data.setdefault(fable3.ADAPTER, {'vsync': False})
         self.data.setdefault('dst', dst_defaults())
         self.data.setdefault('bo1', bo2_defaults(rom, BO1))
         self.data.setdefault('bo2', bo2_defaults(rom))
@@ -647,6 +650,7 @@ class Model:
         if stored.get('adapter') != nfsu2.ADAPTER:stored.pop(nfsu2.PROFILE, None)
         if stored.get('adapter') != 'hollowknight-hkmultiplayer':stored.pop('hkmultiplayer',None)
         if stored.get('adapter') != 'celestenet':stored.pop('celestenet', None)
+        if stored.get('adapter') != fable3.ADAPTER:stored.pop(fable3.ADAPTER, None)
         if stored.get('adapter') != DST:stored.pop('dst', None)
         if stored.get('adapter') != BO1:stored.pop('bo1', None)
         if stored.get('adapter') != BO2:stored.pop('bo2', None)
@@ -1143,6 +1147,7 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
+        if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'hollowknight-hkmultiplayer':return (0,1,2,3)

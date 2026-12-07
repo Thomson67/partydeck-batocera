@@ -11,6 +11,7 @@ import subprocess
 import sys
 from urllib.request import urlopen
 from zipfile import ZipFile
+from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
@@ -19,6 +20,7 @@ from partydeck_i18n import tr
 ADAPTER = 'fable3-coop'
 LABEL = 'Fable III · coop LAN'
 PEER = 'PARTYDECK_FABLE3_PEER'
+VSYNC = 'PARTYDECK_FABLE3_VSYNC'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
 ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb'
@@ -84,12 +86,12 @@ def check_regular(path):
         raise ValueError(tr('Fable III : fichier privé invalide ({p0}).', p0=path))
 
 
-def initial_video_options(width, height):
+def initial_video_options(width, height, vsync=False):
     # PCVideoOptionsApplet 1.0 uses this v3 schema for a new player.
     fields = [
         ('Version', 'uint', 3), ('AdapterOrdinal', 'uint', 0),
         ('ScreenResolutionX', 'int', width), ('ScreenResolutionY', 'int', height),
-        ('Fullscreen', 'bool', 'True'), ('VSync', 'bool', 'True'),
+        ('Fullscreen', 'bool', 'True'), ('VSync', 'bool', str(vsync)),
     ]
     for name in ('TextureDetail', 'ModelDetail', 'WaterDetail', 'ShadowDetail',
                  'EffectsDetail', 'EnvironmentDetail', 'TreeDetail', 'DrawDistance'):
@@ -99,12 +101,7 @@ def initial_video_options(width, height):
     return f'<VideoOptions>{values}</VideoOptions>'.encode('utf-8')
 
 
-def apply_video_resolution(prefix, player, width, height, private_roots=()):
-    """Update the game's own generated settings in the active player's Wine views."""
-    allowed = tuple(path.resolve() for path in (prefix, player, *PRIVATE_BINDS))
-    # These are the backing directories of this player's private bind mounts.
-    # An absolute link in a bottle can name the backing directory directly.
-    allowed += tuple(path for path in private_roots if path.is_absolute() and path.resolve() == path)
+def wine_users(prefix, player):
     prefixes = [prefix]
     for folder in ('materialized-prefixes', 'compatdata', 'merged-prefixes'):
         root = player / 'umu-private' / folder
@@ -112,7 +109,6 @@ def apply_video_resolution(prefix, player, width, height, private_roots=()):
             for path in root.iterdir():
                 prefixes.extend((path, path / 'pfx'))
 
-    files = set()
     for candidate in prefixes:
         users = child(child(candidate, 'drive_c'), 'users')
         if not users.is_dir():
@@ -120,24 +116,63 @@ def apply_video_resolution(prefix, player, width, height, private_roots=()):
         for user in users.iterdir():
             if not user.is_dir() or user.name.casefold() in ('public', 'default', 'default user', 'all users'):
                 continue
-            roaming = child(child(user, 'AppData'), 'Roaming')
-            legacy = child(user, 'Application Data')
-            roots = (roaming, legacy) if roaming.is_dir() or not legacy.is_dir() else (legacy, roaming)
-            targets = [child(child(child(root, 'Lionhead Studios'), 'Fable 3'), 'VideoOptions.xml')
-                       for root in roots]
-            existing = [path for path in targets if path.is_file()]
-            for path in existing or targets[:1]:
-                resolved = path.resolve()
-                if any(resolved.is_relative_to(root) for root in allowed):
-                    files.add(resolved)
-                else:
-                    print(tr('Fable III : chemin vidéo ignoré hors du dossier du joueur ({p0}).',
-                             p0=resolved), flush=True)
+            yield user
+
+
+def bind_saved_hero(prefix, player, bottle_prefixes, windows_saves, config_path):
+    # v2.5.1 Profile-Id.ps1 derives the online save identity from the exact username.
+    match = re.search(r'^\s*xlive_username_p1\s*=\s*([A-Za-z0-9][A-Za-z0-9 _-]{0,14})[ \t]*$',
+                      config_path.read_text(encoding='utf-8-sig', errors='replace'), re.M)
+    if not match:
+        return
+    profile_id = f'{0x9000000000000 + crc32(match[1].strip().encode("ascii")):X}'
+    source = child(child(windows_saves, 'Fable 3'), profile_id)
+    if source.resolve() != source or not any(p.is_file() and not p.is_symlink()
+                                              for p in source.glob('*mainsave.bin')):
+        return
+    allowed = tuple(p.resolve() for p in (prefix, player, *PRIVATE_BINDS))
+    if bottle_prefixes.resolve() == bottle_prefixes:
+        allowed += (bottle_prefixes,)
+    for user in wine_users(prefix, player):
+        target = user
+        for component in ('Saved Games', 'Lionhead Studios', 'Fable 3', profile_id):
+            target = child(target, component)
+        target = target.resolve()
+        if target.is_dir() and source.samefile(target):
+            continue
+        if not any(target.is_relative_to(root) for root in allowed):
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['mount', '--bind', str(source), str(target)], check=True)
+        print(f'Fable III {player.name.upper()} · Saved Games · {source}', flush=True)
+
+
+def apply_video_resolution(prefix, player, width, height, private_roots=(), vsync=False):
+    """Update the game's own generated settings in the active player's Wine views."""
+    allowed = tuple(path.resolve() for path in (prefix, player, *PRIVATE_BINDS))
+    # These are the backing directories of this player's private bind mounts.
+    # An absolute link in a bottle can name the backing directory directly.
+    allowed += tuple(path for path in private_roots if path.is_absolute() and path.resolve() == path)
+    files = set()
+    for user in wine_users(prefix, player):
+        roaming = child(child(user, 'AppData'), 'Roaming')
+        legacy = child(user, 'Application Data')
+        roots = (roaming, legacy) if roaming.is_dir() or not legacy.is_dir() else (legacy, roaming)
+        targets = [child(child(child(root, 'Lionhead Studios'), 'Fable 3'), 'VideoOptions.xml')
+                   for root in roots]
+        existing = [path for path in targets if path.is_file()]
+        for path in existing or targets[:1]:
+            resolved = path.resolve()
+            if any(resolved.is_relative_to(root) for root in allowed):
+                files.add(resolved)
+            else:
+                print(tr('Fable III : chemin vidéo ignoré hors du dossier du joueur ({p0}).',
+                         p0=resolved), flush=True)
 
     applied = 0
     for path in sorted(files):
         if not path.exists():
-            write_bytes(path, initial_video_options(width, height))
+            write_bytes(path, initial_video_options(width, height, vsync))
             applied += 1
             continue
         before = path.read_bytes()
@@ -150,6 +185,10 @@ def apply_video_resolution(prefix, player, width, height, private_roots=()):
             if count != 1:
                 break
         else:
+            text, count = re.subn(r'(<VSync\b[^>]*>\s*)(?:true|false|0|1)(\s*</VSync>)',
+                                  lambda m: f'{m[1]}{vsync}{m[2]}', text, flags=re.I)
+            if not count and not re.search(r'<VSync\b', text, re.I):
+                text = text.replace('</VideoOptions>', f'<VSync type="bool">{vsync}</VSync></VideoOptions>', 1)
             after = text.encode(encoding)
             if after != before:
                 write_bytes(path, after)
@@ -157,7 +196,7 @@ def apply_video_resolution(prefix, player, width, height, private_roots=()):
     return applied
 
 
-def prepare_game(directory, prefix, original, archive, player, peer, width, height, private_roots=()):
+def prepare_game(directory, prefix, original, archive, player, peer, width, height, private_roots=(), vsync=False):
     player = regular_directory(player)
     directory = directory.resolve(strict=True)
     allowed = (prefix.resolve(), player, *(path.resolve() for path in PRIVATE_BINDS))
@@ -214,8 +253,16 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
     subprocess.run(['mount', '-t', 'overlay', '-o',
                     f'lowerdir={directory},upperdir={upper},workdir={work}',
                     'overlay', str(directory)], check=True)
+    if private_roots:
+        bind_saved_hero(prefix, player, *private_roots, config_path)
+    configure_video(prefix, player, width, height, private_roots, vsync)
+    print(tr('Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.',
+             p0=player.name.upper(), p1=peer), flush=True)
+
+
+def configure_video(prefix, player, width, height, private_roots, vsync):
     try:
-        applied = apply_video_resolution(prefix, player, width, height, private_roots)
+        applied = apply_video_resolution(prefix, player, width, height, private_roots, vsync)
     except (OSError, ValueError, RuntimeError) as error:
         # Video settings are optional. A read-only or broken profile must not
         # prevent the verified co-op installation above from starting the game.
@@ -225,8 +272,6 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
         print(f'Fable III {player.name.upper()} · VideoOptions.xml · {width}x{height}', flush=True)
     else:
         print(tr('Fable III : lancement avec les options vidéo du jeu.'), flush=True)
-    print(tr('Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.',
-             p0=player.name.upper(), p1=peer), flush=True)
 
 
 def install_hook(base, original, player, bottle_prefixes, windows_saves):
@@ -248,7 +293,7 @@ def install_hook(base, original, player, bottle_prefixes, windows_saves):
     lines = binary.read_text().splitlines(keepends=True)
     source = lines[0] + function + ''.join(lines[1:])
     source = instrument_native(source, ['partydeck_fable3_prepare'],
-                               prefix_argument=True, dll_override='xlive=n,b')
+                               prefix_argument=True, dll_override='xlive=n,b' if os.environ.get(PEER) else None)
     atomic_write(replacement, source, 0o755)
     subprocess.run(['bash', '-n', str(replacement)], check=True)
     subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)
@@ -258,10 +303,15 @@ if __name__ == '__main__':
     try:
         original, archive, bottles, saves, directory, prefix = map(Path, sys.argv[1:])
         player = Path(os.environ['PARTYDECK_PRIVATE_PLAYER'])
-        peer = IPv4Address(os.environ[PEER])
+        peer = os.environ.get(PEER)
+        vsync = os.environ.get(VSYNC) == '1'
         width = int(os.environ['PARTYDECK_PLAYER_WIDTH'])
         height = int(os.environ['PARTYDECK_PLAYER_HEIGHT'])
-        prepare_game(directory, prefix, original, archive, player, peer, width, height, (bottles, saves))
+        if peer:
+            prepare_game(directory, prefix, original, archive, player, IPv4Address(peer),
+                         width, height, (bottles, saves), vsync)
+        else:
+            configure_video(prefix, player, width, height, (bottles, saves), vsync)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr, flush=True)
         sys.exit(1)
