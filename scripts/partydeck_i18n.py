@@ -624,6 +624,9 @@ EN = {
     'Fable III : chemin vidéo ignoré hors du dossier du joueur ({p0}).':
         'Fable III: skipping video settings outside the player directory ({p0}).',
     'Fable III : nettoyage du témoin d’arrêt impossible ({p0}).': 'Fable III: could not clear the shutdown marker ({p0}).',
+    'Fable III : réglages de caméra et de texte ignorés ({p0}).': 'Fable III: skipping camera and text settings ({p0}).',
+    'Champ de vision en exploration': 'Exploration field of view',
+    'Taille des textes du HUD': 'HUD text size',
     'Fable III : réglage vidéo ignoré ({p0}).': 'Fable III: skipping video settings ({p0}).',
     'Fable III : lancement avec les options vidéo du jeu.': 'Fable III: starting with the game’s video settings.',
     'Fable III : chargez les deux héros. J2 rejoindra J1 dès que leurs mondes seront disponibles.':

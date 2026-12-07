@@ -613,7 +613,9 @@ for language in ('fr','en'):
     join = fields(0, 'fable3-coop')[-1]
     assert join == ('fable3-coop.auto_join', 'Rejoindre automatiquement la partie de J1' if language == 'fr' else 'Automatically join P1’s match', [True, False])
     assert fields(3, 'fable3-coop') == [('fable3-coop.vsync', 'VSync', [False, True]),
-        ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True])]
+        ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True]),
+        ('fable3-coop.fov', 'Champ de vision en exploration' if language == 'fr' else 'Exploration field of view', [0, *range(65, 101, 5)]),
+        ('fable3-coop.text_scale', 'Taille des textes du HUD' if language == 'fr' else 'HUD text size', [100, 110, 125, 140, 150])]
     assert label_value('fable3-coop.vsync', False) == ('Désactivé' if language == 'fr' else 'Disabled')
     assert lang.tr('Écran de J{n}', n=2) == ('Écran de J2' if language=='fr' else 'Player 2 display')
     assert lang.tr('Écran des jeux')==('Écran des jeux' if language=='fr' else 'Game display')

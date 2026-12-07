@@ -1137,6 +1137,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
     if adapter == fable3.ADAPTER:
         sandbox.extend(['--setenv', fable3.VSYNC, '1' if profile[fable3.ADAPTER]['vsync'] else '0'])
+        for key in fable3.DISPLAY_OPTIONS:
+            sandbox.extend(['--setenv', 'PARTYDECK_FABLE3_' + key.upper(), str(profile[fable3.ADAPTER][key])])
     if dst:
         from partydeck_dst import readiness_dir
         ready = str(readiness_dir(player, session_token))

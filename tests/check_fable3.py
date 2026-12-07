@@ -28,6 +28,18 @@ with tempfile.TemporaryDirectory() as temporary:
     assert data[fable3.ADAPTER]['auto_join'] is True
     data[fable3.ADAPTER]['auto_join'] = False
     assert validate(data, rom)[fable3.ADAPTER]['auto_join'] is False
+    assert data[fable3.ADAPTER]['fov'] == 0 and data[fable3.ADAPTER]['text_scale'] == 100
+    data[fable3.ADAPTER].update(fov=80, text_scale=125)
+    assert validate(data, rom)[fable3.ADAPTER]['text_scale'] == 125
+    for bad in (True, '80', 180):
+        data[fable3.ADAPTER]['fov'] = bad
+        try:
+            validate(data, rom)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('unsupported camera angle accepted')
+    data[fable3.ADAPTER]['fov'] = 80
     data[fable3.ADAPTER]['vsync'] = True
     assert validate(data, rom)[fable3.ADAPTER]['vsync'] is True
 

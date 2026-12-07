@@ -11,12 +11,14 @@ import struct
 import shutil
 import subprocess
 import sys
+import zlib
 from urllib.request import urlopen
 from zipfile import ZipFile
 from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
+from partydeck_fable3_display import FOV, TEXT_SCALE, mount_display
 from partydeck_i18n import tr
 
 ADAPTER = 'fable3-coop'
@@ -33,7 +35,8 @@ GAME_HASH = 'aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42'
 ARCHIVE_LIMIT = 4 * 1024**2
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
-DEFAULTS = {'vsync': False, 'auto_join': True, 'music_j1_only': False}
+DISPLAY_OPTIONS = {'fov': FOV, 'text_scale': TEXT_SCALE}
+DEFAULTS = {'vsync': False, 'auto_join': True, 'music_j1_only': False, 'fov': 0, 'text_scale': 100}
 
 
 def matches(rom):
@@ -410,6 +413,11 @@ if __name__ == '__main__':
                          width, height, (bottles, saves), vsync)
         else:
             configure_video(prefix, player, width, height, (bottles, saves), vsync)
+        try:
+            mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
+                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')))
+        except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
+            print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr, flush=True)
         sys.exit(1)

@@ -110,9 +110,12 @@ def validate(data, rom):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
     if adapter == fable3.ADAPTER:
         settings = data.setdefault(adapter, {})
-        if not isinstance(settings, dict) or any(type(settings.setdefault(key, value)) is not bool
-                                                  for key, value in fable3.DEFAULTS.items()):
+        if not isinstance(settings, dict):
             raise ValueError(tr('Profil Windows Party invalide pour {p0}', p0=rom))
+        for key, default in fable3.DEFAULTS.items():
+            value = settings.setdefault(key, default)
+            if type(value) is not type(default) or (key in fable3.DISPLAY_OPTIONS and value not in fable3.DISPLAY_OPTIONS[key]):
+                raise ValueError(tr('Profil Windows Party invalide pour {p0}', p0=rom))
     if adapter in (BL2, GOTY):
         data[adapter] = validate_willow(data.get(adapter), adapter)
     if data.get('adapter') == 'sm64coopdx':

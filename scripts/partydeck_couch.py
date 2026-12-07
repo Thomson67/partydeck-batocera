@@ -169,7 +169,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return options
     if adapter == fable3.ADAPTER:
         return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
-                (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True])] if tab == 3 else []
+                (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
+                (f'{adapter}.fov', tr('Champ de vision en exploration'), list(fable3.FOV)),
+                (f'{adapter}.text_scale', tr('Taille des textes du HUD'), list(fable3.TEXT_SCALE))] if tab == 3 else []
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -463,7 +465,9 @@ def label_value(key, value):
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
-    if key in ('bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
+    if key == 'fable3-coop.text_scale':
+        return f'{value} %'
+    if key in ('fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
