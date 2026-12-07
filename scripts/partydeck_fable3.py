@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shlex
 import stat
+import struct
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,7 @@ LABEL = 'Fable III · coop LAN'
 PEER = 'PARTYDECK_FABLE3_PEER'
 VSYNC = 'PARTYDECK_FABLE3_VSYNC'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
+MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
 JOIN_MODULE = 'partydeck-fable3-join.dll'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
@@ -31,6 +33,7 @@ GAME_HASH = 'aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42'
 ARCHIVE_LIMIT = 4 * 1024**2
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
+DEFAULTS = {'vsync': False, 'auto_join': True, 'music_j1_only': False}
 
 
 def matches(rom):
@@ -122,13 +125,59 @@ def wine_users(prefix, player):
             yield user
 
 
-def bind_saved_hero(prefix, player, bottle_prefixes, windows_saves, config_path):
-    # v2.5.1 Profile-Id.ps1 derives the online save identity from the exact username.
+def profile_name(config_path):
     match = re.search(r'^\s*xlive_username_p1\s*=\s*([A-Za-z0-9][A-Za-z0-9 _-]{0,14})[ \t]*$',
                       config_path.read_text(encoding='utf-8-sig', errors='replace'), re.M)
-    if not match:
+    return match[1].strip() if match else None
+
+
+def configure_guest_music(player, xlln, config_path, mute):
+    if player.name != 'j2':
         return
-    profile_id = f'{0x9000000000000 + crc32(match[1].strip().encode("ascii")):X}'
+    name = profile_name(config_path)
+    if not name:
+        return
+    directory = xlln
+    for component in ('profile', 'title', '4D53090A', name):
+        directory = child(directory, component)
+        if directory.is_symlink() or not directory.is_dir():
+            return
+    settings = child(directory, '63E83FFF.dat')
+    backup = directory / '.partydeck-music-volume'
+    check_regular(settings)
+    check_regular(backup)
+    if not settings.is_file() or settings.stat().st_size != 112:
+        return
+
+    # Patch 2's title profile stores the music slider as a little-endian float
+    # at byte 32. Adjacent mixer values and the rest of the profile are separate.
+    contents = settings.read_bytes()
+    if len(contents) != 112:
+        return
+    volume = contents[32:36]
+    if not 0 <= struct.unpack('<f', volume)[0] <= 1:
+        return
+    silent = bytes(4)
+    if mute:
+        if volume == silent:
+            return
+        write_bytes(backup, volume)
+        write_bytes(settings, contents[:32] + silent + contents[36:])
+    elif backup.is_file():
+        saved = backup.read_bytes()
+        if len(saved) != 4 or not 0 <= struct.unpack('<f', saved)[0] <= 1:
+            return
+        if volume == silent:
+            write_bytes(settings, contents[:32] + saved + contents[36:])
+        backup.unlink()
+
+
+def bind_saved_hero(prefix, player, bottle_prefixes, windows_saves, config_path):
+    # v2.5.1 Profile-Id.ps1 derives the online save identity from the exact username.
+    name = profile_name(config_path)
+    if not name:
+        return
+    profile_id = f'{0x9000000000000 + crc32(name.encode("ascii")):X}'
     source = child(child(windows_saves, 'Fable 3'), profile_id)
     if source.resolve() != source or not any(p.is_file() and not p.is_symlink()
                                               for p in source.glob('*mainsave.bin')):
@@ -255,6 +304,10 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
     check_regular(config_path)
     if not config_path.is_file():
         write_bytes(config_path, config(NAMES[player.name]))
+    try:
+        configure_guest_music(player, private_xlln, config_path, os.environ.get(MUTE_MUSIC) == '1')
+    except (OSError, ValueError) as error:
+        print(tr('Fable III : réglage de la musique de J2 ignoré ({p0}).', p0=error), flush=True)
     friends_path = child(private_xlln, child(xlln, 'friends.ini').name)
     check_regular(friends_path)
     if not friends_path.is_file():

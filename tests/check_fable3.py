@@ -4,6 +4,7 @@ import os
 from ipaddress import IPv4Address
 from pathlib import Path
 import sys
+import struct
 import tempfile
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -178,6 +179,36 @@ with tempfile.TemporaryDirectory() as temporary:
         assert (source / hero).read_bytes() == b'original hero'
         assert (target / hero).read_bytes() == b'new hero'
 
+    # Observed in the two XLLN title blobs: only bytes 32..35 in the
+    # 112-byte profile are the music slider. Other settings change on exit.
+    xlln = base / 'private-xlln'
+    prefs = xlln / 'profile/title/4D53090A/PartyDeck J2'
+    prefs.mkdir(parents=True)
+    cfg = xlln / 'xlln-config-1.ini'
+    cfg.write_bytes(fable3.config('PartyDeck J2'))
+    settings = prefs / '63E83FFF.dat'
+    original = bytes(range(32)) + struct.pack('<f', .975) + bytes(range(76))
+    settings.write_bytes(original)
+    fable3.configure_guest_music(base / 'j1', xlln, cfg, True)
+    assert settings.read_bytes() == original
+    for _ in range(2):
+        fable3.configure_guest_music(base / 'j2', xlln, cfg, True)
+        assert settings.read_bytes() == original[:32] + bytes(4) + original[36:]
+    settings.write_bytes(settings.read_bytes()[:-1] + b'x')
+    fable3.configure_guest_music(base / 'j2', xlln, cfg, False)
+    assert settings.read_bytes() == original[:-1] + b'x'
+    assert not (prefs / '.partydeck-music-volume').exists()
+    fable3.configure_guest_music(base / 'j2', xlln, cfg, True)
+    user_choice = original[:32] + struct.pack('<f', .4) + original[36:]
+    settings.write_bytes(user_choice)
+    fable3.configure_guest_music(base / 'j2', xlln, cfg, False)
+    assert settings.read_bytes() == user_choice
+    settings.write_bytes(b'unknown profile')
+    fable3.configure_guest_music(base / 'j2', xlln, cfg, True)
+    assert settings.read_bytes() == b'unknown profile'
+    settings.unlink()
+    fable3.configure_guest_music(base / 'j2', xlln, cfg, True)
+    assert not settings.exists()
     prefixes = base / 'marker-bottle' / 'prefixes'
     relative = 'Fable III.wsquashfs.wine/drive_c/users/steamuser/AppData/Roaming/Lionhead Studios/Fable 3'
     markers = []

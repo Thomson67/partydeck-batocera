@@ -168,7 +168,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
             options.append((f'{adapter}.auto_join', tr('Rejoindre automatiquement la partie de J1'), [True, False]))
         return options
     if adapter == fable3.ADAPTER:
-        return [(f'{adapter}.vsync', tr('VSync'), [False, True])] if tab == 3 else []
+        return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
+                (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True])] if tab == 3 else []
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -618,7 +619,9 @@ class Model:
         self.data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
         self.data.setdefault('hkmultiplayer',multi_defaults())
         self.data.setdefault('celestenet',celeste_defaults())
-        self.data.setdefault(fable3.ADAPTER, {'vsync': False}).setdefault('auto_join', True)
+        fable = self.data.setdefault(fable3.ADAPTER, {})
+        for key, value in fable3.DEFAULTS.items():
+            fable.setdefault(key, value)
         self.data.setdefault('dst', dst_defaults())
         self.data.setdefault('bo1', bo2_defaults(rom, BO1))
         self.data.setdefault('bo2', bo2_defaults(rom))

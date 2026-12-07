@@ -1149,6 +1149,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == fable3.ADAPTER:
             sandbox.extend(['--setenv', fable3.PEER, network.address(1 - network_index)])
+            if player.name == 'j2' and profile[fable3.ADAPTER]['music_j1_only']:
+                sandbox.extend(['--setenv', fable3.MUTE_MUSIC, '1'])
             if profile[fable3.ADAPTER]['auto_join']:
                 sandbox.extend(['--setenv', fable3.AUTOJOIN, player.name])
         if adapter == NFSU2:
@@ -1177,6 +1179,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
+    environment.pop(fable3.MUTE_MUSIC, None)
     environment.pop(fable3.AUTOJOIN, None)
     environment.pop(fable3.PEER, None)
     environment.pop(fable3.VSYNC, None)
