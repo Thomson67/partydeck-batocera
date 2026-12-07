@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import shutil
 import subprocess
 import sys
@@ -272,6 +273,23 @@ def configure_video(prefix, player, width, height, private_roots, vsync):
         print(f'Fable III {player.name.upper()} · VideoOptions.xml · {width}x{height}', flush=True)
     else:
         print(tr('Fable III : lancement avec les options vidéo du jeu.'), flush=True)
+
+
+def clear_requested_exit_markers(bottle, player, started_ns):
+    """Wine has exited. Only clear this session's empty Fable startup sentinel."""
+    suffix = 'drive_c/users/*/AppData/Roaming/Lionhead Studios/Fable 3/abnormal_shutdown.tmp'
+    for root, pattern in ((bottle / 'prefixes', '*/*/'),
+                          (player / 'umu-private/materialized-prefixes', '*/'),
+                          (player / 'umu-private/merged-prefixes', '*/'),
+                          (player / 'umu-private/compatdata', '*/pfx/')):
+        if root.resolve() != root:
+            continue
+        for path in root.glob(pattern + suffix):
+            if path.resolve() != path:
+                continue
+            info = path.lstat()
+            if stat.S_ISREG(info.st_mode) and info.st_size == 0 and info.st_mtime_ns >= started_ns:
+                path.unlink(missing_ok=True)
 
 
 def install_hook(base, original, player, bottle_prefixes, windows_saves):

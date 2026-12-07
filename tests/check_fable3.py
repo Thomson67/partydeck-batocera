@@ -1,5 +1,6 @@
 """Verify the Fable III profile and private mod staging without a copy of the game."""
 import hashlib
+import os
 from ipaddress import IPv4Address
 from pathlib import Path
 import sys
@@ -167,6 +168,21 @@ with tempfile.TemporaryDirectory() as temporary:
             assert all(call.args[0][2] == str(source) for call in mount.call_args_list)
         assert (source / hero).read_bytes() == b'original hero'
         assert (target / hero).read_bytes() == b'new hero'
+
+    prefixes = base / 'marker-bottle' / 'prefixes'
+    relative = 'Fable III.wsquashfs.wine/drive_c/users/steamuser/AppData/Roaming/Lionhead Studios/Fable 3'
+    markers = []
+    for runner in ('wine-proton', 'other-runner', 'nonempty', 'linked'):
+        marker = prefixes / runner / relative / 'abnormal_shutdown.tmp'
+        marker.parent.mkdir(parents=True)
+        markers.append(marker)
+    markers[0].touch()
+    markers[1].touch()
+    os.utime(markers[1], (1, 1))
+    markers[2].write_bytes(b'other contents')
+    markers[3].symlink_to(markers[2])
+    fable3.clear_requested_exit_markers(prefixes.parent, player, 2_000_000_000)
+    assert not markers[0].exists() and all(p.exists() for p in markers[1:])
 
     assert (game / 'XLIVE.DLL').read_bytes() == b'original'
     assert (game / 'XLiveLessNess' / 'friends.ini').read_bytes() == b'solo friends'

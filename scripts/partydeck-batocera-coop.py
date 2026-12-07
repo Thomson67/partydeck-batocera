@@ -1639,6 +1639,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         (base / ('runtime' if party else 'coop') / game_id / f'j{index}').mkdir(parents=True,exist_ok=True)
     save_name = f"{original.stem[:90]} [{game_id[:10]}]"
     processes, states, launchers = [], [], []
+    fable_requested_exits = set()
     bottle_players=[]
     d2r_clones = {}
     from partydeck_umu import clean_shared_steam_runtimes, prepare_shared_steam_runtimes
@@ -1965,6 +1966,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             time.sleep(0.1)
     except SessionStopped as stopped:
         if adapter == fable3.ADAPTER:
+            fable_requested_exits = {state.parent for process, state in zip(processes, states)
+                                     if process.poll() is None and read_wine_exit(state) is None}
             close_fable_players(processes, states)
         print(tr('Fermeture de la session demandée (signal {p0}).',p0=stopped.args[0]),flush=True)
         return 0
@@ -2018,6 +2021,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     ensure_idle(base)
                     for player,saves in bottle_players:
                         area = prepare(player,saves,original,target)
+                        if player in fable_requested_exits:
+                            fable3.clear_requested_exit_markers(area, player, started)
                         freed = prune_inherited_dependencies(area,target)
                         if freed:
                             print(f"UMU {player.name.upper()}: inherited dependency bytes removed={freed}", flush=True)
