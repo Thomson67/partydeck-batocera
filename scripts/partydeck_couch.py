@@ -174,8 +174,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
                 (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
                 (f'{adapter}.fov', tr('Champ de vision'), list(fable3.FOV)),
-                (f'{adapter}.text_scale', tr('Taille des textes du HUD'), list(fable3.TEXT_SCALE)),
-                (f'{adapter}.portrait_menu_scale', tr('Taille des menus (vertical)'),
+                (f'{adapter}.text_scale', tr('Taille des textes de l’interface'), list(fable3.TEXT_SCALE)),
+                (f'{adapter}.portrait_menu_scale', tr('Taille des menus et du HUD (vertical)'),
                  list(fable3.DISPLAY_OPTIONS['portrait_menu_scale']))] if tab == 3 else []
     if adapter == D2R:
         if tab == 1:

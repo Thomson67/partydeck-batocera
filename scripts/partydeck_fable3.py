@@ -18,7 +18,7 @@ from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
-from partydeck_fable3_display import FOV, GAME_HASH, TEXT_SCALE, mount_display, mount_game_image, portrait_scale
+from partydeck_fable3_display import FOV, GAME_HASH, PORTRAIT_MENU_SCALE, TEXT_SCALE, mount_display, mount_game_image, portrait_scale
 from partydeck_i18n import tr
 
 ADAPTER = 'fable3-coop'
@@ -36,7 +36,7 @@ ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb
 ARCHIVE_LIMIT = 4 * 1024**2
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
-DISPLAY_OPTIONS = {'fov': FOV, 'text_scale': TEXT_SCALE, 'portrait_menu_scale': (100, 120)}
+DISPLAY_OPTIONS = {'fov': FOV, 'text_scale': TEXT_SCALE, 'portrait_menu_scale': PORTRAIT_MENU_SCALE}
 CHOICES = {**DISPLAY_OPTIONS, 'host_player': (1, 2)}
 DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': False, 'fov': 0, 'text_scale': 100,
             'portrait_menu_scale': 120, 'host_player': 1}
@@ -449,15 +449,20 @@ if __name__ == '__main__':
                     and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
         scale = portrait_scale(width, height, vertical)
         menu_scale = 0
+        fallback_hud_scale = 100
         try:
-            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1')
+            text_scale = int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100'))
+            desired_menu = int(os.environ.get('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE', '120')) if scale != 1 else 100
+            fallback_hud_scale = text_scale if text_scale in TEXT_SCALE else 100
+            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1', text_scale, desired_menu)
+            fallback_hud_scale = 100
             if scale != 1:
-                menu_scale = int(os.environ.get('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE', '120'))
+                menu_scale = desired_menu
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
         try:
             mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')), menu_scale)
+                          fallback_hud_scale, menu_scale)
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

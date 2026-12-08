@@ -88,8 +88,9 @@ def digest(blob):
 with tempfile.TemporaryDirectory() as temporary:
     root = Path(temporary)
     exe = root / 'FABLE3.EXE'
-    original = bytearray(128)
-    struct.pack_into('<fIII', original, 0, 10.2, 0x112, 0, 0x1bf97dc)
+    original = bytearray(208)
+    struct.pack_into('<fII', original, 0, 10.2, 0x112, 0x1bf97dc)
+    struct.pack_into('<5I', original, 152, 0x1b3791c, 0x1b37914, 0x1b37974, 0x1d9e200, 0x1d9e200)
     original[110:112] = bytes.fromhex('72 05')
     stock_size = display.KEYCAP_POINT_SIZE
     for pos in (32, 40):
@@ -107,16 +108,26 @@ with tempfile.TemporaryDirectory() as temporary:
         assert staged.is_relative_to(player) and os.access(staged, os.X_OK)
         contents = staged.read_bytes()
         expected = original.copy()
+        if scale != 1 or zoom != 100:
+            struct.pack_into('<I', expected, 4, 0x114 + 24)
+        if zoom != 100:
+            struct.pack_into('<f', expected, 144, 4/3 * min(zoom/100, 150/menu_pct))
+            struct.pack_into('<2I', expected, 164, 0x5688, 0x5688)
         if scale != 1:
-            angle, size = struct.unpack_from('<fI', contents)
-            operand, glyph_unit = struct.unpack_from('<If', contents, 12)
+            angle, = struct.unpack_from('<f', contents)
+            glyph_unit, = struct.unpack_from('<f', contents, 128)
             projection = math.tan(math.radians(10.2 / 2)) / math.tan(math.radians(angle / 2))
             assert math.isclose(1280 * height / 720 * projection, 0.96 * width, rel_tol=1e-6)
             assert math.isclose(height * glyph_unit, height / 720 * projection, rel_tol=1e-6)
-            assert size == 0x11c and operand == 0x5678
-            expected[:20] = contents[:20]
+            struct.pack_into('<f', expected, 0, angle)
+            struct.pack_into('<I', expected, 8, 0x5678)
+            struct.pack_into('<f', expected, 128, glyph_unit)
+            struct.pack_into('<2f', expected, 136, 16*scale, 32*scale)
+            struct.pack_into('<f', expected, 148, 128/3*scale)
+            struct.pack_into('<3I', expected, 152, 0x5680, 0x5684, 0x568c)
             margin = round(12*scale)
-            struct.pack_into('<fI', expected, 20, margin, 0x567c)
+            struct.pack_into('<f', expected, 132, margin)
+            struct.pack_into('<I', expected, 24, 0x567c)
             struct.pack_into('4B', expected, 28, round(6*scale), margin, margin, margin)
             for pos in (32, 40):
                 assert contents[pos] == 0xe8 and pos + 5 + struct.unpack_from('<i', contents, pos+1)[0] == 64
@@ -128,19 +139,23 @@ with tempfile.TemporaryDirectory() as temporary:
             expected[110:112] = bytes.fromhex('90 90')
         assert contents == expected
     with (patch.multiple(display, GAME_HASH=digest(original), GUI_LENS_OFFSET=0,
-                         RDATA_SIZE_OFFSET=4, RDATA_SIZE=0x112, GLYPH_SCALE_OFFSET=16,
-                         GLYPH_OPERAND_OFFSET=12, GLYPH_SCALE_ADDRESS=0x5678,
+                         RDATA_SIZE_OFFSET=4, RDATA_SIZE=0x112, GLYPH_SCALE_OFFSET=128,
+                         GLYPH_OPERAND_OFFSET=8, GLYPH_SCALE_ADDRESS=0x5678,
                          KEYCAP_SIZE_SITES=(32, 40), KEYCAP_SIZE_ROUTINE=64,
                          KEYCAP_MARGIN_OPERAND=24, KEYCAP_MARGIN_BYTES=((28, 6), (29, 12), (30, 12), (31, 12)),
-                         STARTUP_PLAY_NEXT_OFFSET=110),
+                         SPLASH_MEASURE_OPERANDS=(152,), SPLASH_CAP_OPERANDS=(156,), SPLASH_NARROW_MARGIN=160,
+                         FONT_PIXEL_OPERANDS=(164, 168), STARTUP_PLAY_NEXT_OFFSET=110),
           patch.object(display.subprocess, 'run', side_effect=check_staged) as mounted):
         for width, height in ((960, 1080), (720, 1080), (1080, 1440), (1920, 540)):
             scale = display.portrait_scale(width, height, True)
             for skip in (True, False):
-                mounted.reset_mock()
-                display.mount_game_image(root, player, scale, skip)
-                assert mounted.call_count == int(scale != 1 or skip)
-                assert exe.read_bytes() == original and not list(player.iterdir())
+                for zoom in display.TEXT_SCALE:
+                    for menu_pct in (display.PORTRAIT_MENU_SCALE if scale != 1 else (100,)):
+                        mounted.reset_mock()
+                        display.mount_game_image(root, player, scale, skip, zoom, menu_pct)
+                        assert mounted.call_count == int(scale != 1 or skip or zoom != 100)
+                        assert exe.read_bytes() == original and not list(player.iterdir())
+        mounted.reset_mock()
         exe.write_bytes(original + b'other build')
         for scale, skip in ((0.48, False), (1, True)):
             try:
@@ -167,35 +182,109 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
 # scenes. A multi-page resource must keep all subsequent page boundaries.
 resources = []
 for kind, layout in display.PORTRAIT_TRANSFORMS.items():
-    first = bytearray(max(offset for offset, _ in layout) + 4)
+    scene, extension = kind.split('.')
+    widgets = display.HUD_WIDGETS.get(scene, ())
+    widget_positions = []
+    for index, position, *_ in widgets:
+        base = 0x30 + index * 0x60
+        widget_positions += ([position+48, position+56] if extension == 'bgf' else [base+36, base+40])
+    last = max([pos for pos, _ in layout] + widget_positions)
+    first = bytearray(last + 4)
+    for position in widget_positions:
+        struct.pack_into('>f', first, position, 1)
     for offset, stock in layout:
         struct.pack_into('>f', first, offset, stock)
-    pages = (bytes(first), b'next page') if kind.endswith('.bgf') else (bytes(first),)
+    if extension == 'bgf':
+        point = display.POINT_SIZE + struct.pack('>f', 16) + display.TEXT_RED
+        # The point-size property crosses the compression page boundary.
+        count = display.MENU_FONT_COUNTS[scene]
+        pages = (bytes(first) + point[:5], point[5:] + point * (count-1))
+    else:
+        pages = (bytes(first),)
     resources.append((kind, pages))
-resources.append(('options.fac', (fonts[:len(fonts)//105] * 245,)))
+for scene, count in display.MENU_FONT_COUNTS.items():
+    resources.append((scene + '.fac', (fonts[:len(fonts)//105] * count,)))
 header, data = fixture_bank(resources)
 records = []
 record = 8
 for kind, pages in resources:
-    records.append((kind, record, digest(pages[0])))
+    records.append((kind, record, digest(b''.join(pages))))
     record += 20 + 4*len(pages)
 with (patch.dict(display.BANKS, guiscripts=digest(header)),
       patch.object(display, 'PORTRAIT_TARGETS', records[:2]),
       patch.object(display, 'PORTRAIT_OPTIONS', records[2:])):
-    for size in (0, 100, 120):
+    for size in (0, *display.PORTRAIT_MENU_SCALE):
         changed = bank_entries(*display.patched_bank('guiscripts', header, data, 100, size))
         for (kind, pages), actual in zip(resources, changed):
-            expected = bytearray(b''.join(pages))
-            if size and kind.startswith('hud.'):
-                for offset, _ in display.PORTRAIT_TRANSFORMS[kind]:
-                    struct.pack_into('>f', expected, offset, -8192.0)
-            if size == 120 and kind.startswith('options.'):
-                if kind.endswith('.fac'):
-                    expected = expected.replace(b'20', b'24')
-                else:
-                    for offset, _ in display.PORTRAIT_TRANSFORMS[kind]:
-                        struct.pack_into('>f', expected, offset, 1.2)
-            assert actual == expected, kind
+            scene, extension = kind.split('.')
+            original = b''.join(pages)
+            if not size or (size == 100 and kind not in ('hud.bgf', 'hud.bsg')):
+                assert actual == original, kind
+                continue
+            if extension == 'fac':
+                points = (20 * size + 50) // 100
+                assert actual == original.replace(b'20', str(points).encode()), kind
+                continue
+            for offset, _ in display.PORTRAIT_TRANSFORMS[kind]:
+                expected = -8192.0 if scene == 'hud' else size / 100
+                assert math.isclose(struct.unpack_from('>f', actual, offset)[0], expected, rel_tol=1e-6)
+            if extension == 'bgf':
+                points = (16 * size + 50) // 100
+                assert actual.count(display.POINT_SIZE + struct.pack('>f', points) + display.TEXT_RED) == display.MENU_FONT_COUNTS[scene]
+            if size > 100:
+                for index, position, x, y, left, right, bottom, top in display.HUD_WIDGETS.get(scene, ()):
+                    base = 0x30 + index * 0x60
+                    offsets = ((position, position+8, position+48, position+56) if extension == 'bgf'
+                               else (base+12, base+16, base+36, base+40))
+                    dx, dy, sx, sy = [struct.unpack_from('>f', actual, offset)[0] for offset in offsets]
+                    assert 0 < sx <= size/100 + 1e-6 and sx == sy
+                    assert -640 <= x + dx + left*sx <= x + dx + right*sx <= 640
+                    assert -640 <= y + dy + bottom*sy <= y + dy + top*sy <= 640
+
+# At 140% an offset background can exceed the viewport while its contents
+# still fit. Shorten only the overflowing dimension in both scene formats.
+tree = bytearray(48 + 2*96)
+struct.pack_into('>I', tree, 36, 2)
+struct.pack_into('>iIB', tree, 48, -1, 1, 1)
+struct.pack_into('>2f', tree, 48+36, 1, 1)
+mesh = 48+96
+struct.pack_into('>iIB', tree, mesh, 0, 7, 2)
+struct.pack_into('>f', tree, mesh+12, 12)
+struct.pack_into('>2f', tree, mesh+36, 1, 1)
+struct.pack_into('>6f', tree, mesh+60, -512, -128, 0, 512, 128, 0)
+assert not display.menu_frame_limits(tree, 1.2)
+limits = display.menu_frame_limits(tree, 1.4)
+assert list(limits) == [7]
+props = [(0x9c65440c, 1.), (0x9c66444b, 1.)] + [(i, 0.) for i in range(8)]
+authored = bytearray(struct.pack('>IBBI', 7, 1, 1, len(props)))
+authored.extend(b''.join(struct.pack('>If', key, value) for key, value in props))
+display.fit_menu_frames(authored, 'bgf', limits)
+display.fit_menu_frames(tree, 'bsg', limits)
+sx, sy = struct.unpack_from('>2f', tree, mesh+36)
+assert sx == struct.unpack_from('>f', authored, 14)[0] < 1 and sy == struct.unpack_from('>f', authored, 22)[0] == 1
+for width, height in ((960, 1080), (600, 800), (720, 721)):
+    px = height / 720 * display.portrait_scale(width, height, True)
+    assert (12 + 512*sx) * 1.4 * px < width/2 and 128 * 1.4 * px < height/2
+
+# A left-aligned text field close to the right edge has less available
+# width than a right-aligned one at the same pivot. Both scene formats
+# must pass the same width to the game's word wrapping code.
+struct.pack_into('>B', tree, mesh+8, 5)
+struct.pack_into('>f', tree, mesh+12, 400)
+struct.pack_into('>2f', tree, mesh+36, 1.4, 1.4)
+widths = display.text_width_limits(tree)
+assert 0 < widths[7][0] < widths[7][1] < widths[7][2]
+assert 400 + widths[7][0]*1.4*1280 <= 638
+keys = [(0x996b7105, struct.pack('>f', 0.75)), (0x88ba002a, bytes(4)), (0x2134b04c, bytes(4))]
+keys.extend((i, bytes(4)) for i in range(32-len(keys)))
+text_node = bytearray(struct.pack('>IBBI', 7, 4, 1, len(keys)))
+text_node.extend(b''.join(struct.pack('>I', key)+value for key, value in keys))
+display.bound_text_boxes(text_node, widths)
+assert struct.unpack_from('>f', text_node, 14)[0] == widths[7][0]
+assert struct.unpack_from('>I', text_node, 30)[0] == 1
+text_record = b'TEXT\r\n7\r\nTEST\r\n0\r\n16\r\n0.75\r\n0.25\r\n0\r\n1\r\n2\r\n'
+lines = display.scale_fonts(text_record, 140, 1, widths).splitlines()
+assert lines[4] == b'22' and math.isclose(float(lines[5]), widths[7][0], abs_tol=1e-6)
 
 camera_header, camera_data = fixture_bank((('camera.lua', (raw,)),))
 camera_record = (('base', 8, digest(raw)),)
@@ -246,6 +335,8 @@ with tempfile.TemporaryDirectory() as temporary:
     assert data[fable3.ADAPTER]['portrait_menu_scale'] == 120
     data[fable3.ADAPTER]['host_player'] = 2
     assert validate(data, rom)[fable3.ADAPTER]['host_player'] == 2
+    data[fable3.ADAPTER]['portrait_menu_scale'] = 140
+    assert validate(data, rom)[fable3.ADAPTER]['portrait_menu_scale'] == 140
     for key, bad in (('host_player', 3), ('host_player', True), ('portrait_menu_scale', 130)):
         saved = data[fable3.ADAPTER][key]
         data[fable3.ADAPTER][key] = bad

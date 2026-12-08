@@ -623,8 +623,8 @@ for language in ('fr','en'):
     assert fields(3, 'fable3-coop') == [('fable3-coop.vsync', 'VSync', [False, True]),
         ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True]),
         ('fable3-coop.fov', 'Champ de vision' if language == 'fr' else 'Field of view', [0, *range(45, 101, 5)]),
-        ('fable3-coop.text_scale', 'Taille des textes du HUD' if language == 'fr' else 'HUD text size', [100, 110, 125, 140, 150]),
-        ('fable3-coop.portrait_menu_scale', 'Taille des menus (vertical)' if language == 'fr' else 'Menu size (vertical)', [100, 120])]
+        ('fable3-coop.text_scale', 'Taille des textes de l’interface' if language == 'fr' else 'Interface text size', [100, 110, 125, 140, 150]),
+        ('fable3-coop.portrait_menu_scale', 'Taille des menus et du HUD (vertical)' if language == 'fr' else 'Menu and HUD size (vertical)', [100, 120, 140])]
     assert label_value('fable3-coop.portrait_menu_scale', 120) == '120 %'
     assert label_value('fable3-coop.vsync', False) == ('Désactivé' if language == 'fr' else 'Disabled')
     assert lang.tr('Écran de J{n}', n=2) == ('Écran de J2' if language=='fr' else 'Player 2 display')

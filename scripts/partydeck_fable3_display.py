@@ -13,6 +13,7 @@ from partydeck_borderlands2 import child
 from partydeck_i18n import tr
 
 FOV = (0, *range(45, 101, 5))
+PORTRAIT_MENU_SCALE = (100, 120, 140)
 TEXT_SCALE = (100, 110, 125, 140, 150)
 # Index and decompressed resource fingerprints for the two Patch 2 builds.
 BANKS = {
@@ -36,23 +37,43 @@ CAMERA_ENTRIES = {
 }
 HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf90c021af449450')
 # Gameface ships authored transforms (BGF) and their compiled scene (BSG).
-# A fingerprint covers the complete first page containing each transform.
+# Verify the complete scene before editing a transform or a text box.
 PORTRAIT_TARGETS = (
-    ('hud.bgf', 992, 'fa15a8db62e1b1c73efea093381678d9f82da83a82bc212af4aa821ee1ebdd4c'),
+    ('hud.bgf', 992, 'df922096d23cb31a387e045b21782fddb25baa1f947fe5d2eb62136e6bef54e4'),
     ('hud.bsg', 1020, '2c960e533244df0e5021c99d8e426a940f7fa3e934ab5db4d7070fc172458d53'),
 )
 PORTRAIT_OPTIONS = (
-    ('options.bgf', 1964, '7399c831ec106f275c29a7336efe0259dd71ce7c47bd5bcf5f33abaaf6e20e7b'),
+    ('hud.fac', *HUD_FONTS[1:]),
+    ('interactionmode.bgf', 1140, '2047db1bdc28ed103600dd0460081d3c2cd76e359ffa64dc72c478c102227de4'),
+    ('interactionmode.bsg', 1172, 'bc6d231a1fb5b382a695d525fbb338d276b548aee731d16ef83bff51c575390b'),
+    ('interactionmode.fac', 1196, '7965c5278614648a51cb286608fbc653ff43b495fca7ea10009954f535919918'),
+    ('options.bgf', 1964, '1308baa629d90a115a8e3123c068149d1b2d7f4b50d2b9cf7602b257fe672be1'),
     ('options.bsg', 1996, '666dcb3cf97164f55dfbf0fa810c4623e085e314d80efa0ce4b1892ad8359a48'),
     ('options.fac', 2020, 'ec7854a41f735b67db1e55d466c82c5cde78e8176a83c0f29a17be6ad1904c2a'),
+    ('querybox.bgf', 2260, '924b2eeb7f7100314058cd9475c885fc712d8bf61e8eac393f6d90054285df16'),
+    ('querybox.bsg', 2284, 'b8270c0ff24c57ca487bc5af09a8ecc9db1f8080786b26d2e635f2dcf4a02d59'),
+    ('querybox.fac', 2308, '9136ca40d70b190b59a709020fdb06b0e28f882ebc0414fd5f6526eeacb91b7a'),
+    ('messageboxmulti.bgf', 1436, 'f068fa18d90d8e812d7ea433eacb9347474a41c65556cff5c5f77d1e2ae78a51'),
+    ('messageboxmulti.bsg', 1460, '87134e2754fc81f743259dd4d3a49940659e9ab95147b9fcd4ce20e00471ac25'),
+    ('messageboxmulti.fac', 1484, '2993dbb4c863691209fcf725987338be6000d39d222280f577952fe0b5dc3c2c'),
 )
+MENU_FONT_COUNTS = {'hud': 105, 'interactionmode': 212, 'options': 245, 'querybox': 7, 'messageboxmulti': 6}
+# Authored text.pointsize and the following text colour property (big-endian).
+POINT_SIZE = bytes.fromhex('9c f2 c8 1f')
+TEXT_RED = bytes.fromhex('1c e9 f1 86')
 PORTRAIT_TRANSFORMS = {
     # Y of the two inactive target markers (hero and henchman).
     'hud.bgf': ((0x12013, -418.), (0x136ae, -417.)),
     'hud.bsg': ((0x4480, -418.), (0x4d20, -417.)),
+    'interactionmode.bgf': (),
+    'interactionmode.bsg': (),
     # Local X/Y scale of Scene.Layer.Options.
     'options.bgf': ((0xfe1e, 1.), (0xfe26, 1.)),
     'options.bsg': ((0x1d4, 1.), (0x1d8, 1.)),
+    'querybox.bgf': ((0x1040, 1.), (0x1048, 1.), (0x3382, 1.), (0x338a, 1.)),
+    'querybox.bsg': ((0x1d4, 1.), (0x1d8, 1.), (0x1074, 1.), (0x1078, 1.)),
+    'messageboxmulti.bgf': ((0x1a67, 1.), (0x1a6f, 1.)),
+    'messageboxmulti.bsg': ((0x1d4, 1.), (0x1d8, 1.)),
 }
 # Patch 2's Gameface render engine reads this vertical lens angle (degrees)
 # from .rdata. Its projection multiplies tan(angle / 2) by the viewport
@@ -80,6 +101,19 @@ KEYCAP_SIZE_ROUTINE = 0xf5b3c5
 # by an existing, relocatable absolute operand. The other widths are immediates.
 KEYCAP_MARGIN_OPERAND = 0xfa8184
 KEYCAP_MARGIN_BYTES = ((0xfa811d, 6), (0xfa8131, 12), (0xfa825a, 12), (0xfa83c5, 12))
+# The native splash lays out StartKey separately from inline Gameface keys.
+# Keep the draw point size. Scale its two string measurements, padding, caps
+# and registered button rectangle together to match the portrait glyph pass.
+SPLASH_MEASURE_OPERANDS = (0xad0846, 0xad0870, 0xad0932, 0xad0988)
+SPLASH_CAP_OPERANDS = (0xad06f1, 0xad08fa, 0xad0997, 0xad0ab4, 0xad0b08)
+SPLASH_NARROW_MARGIN = 0xad072d
+# Point-to-pixel operands in the font measurement, line layout and Gameface
+# glyph routines. The original 4/3 float is also used outside text rendering.
+FONT_PIXEL_OPERANDS = (
+    0x14e89a9, 0x14e8aaf, 0x14e9a6d, 0x14e9b36, 0x14e9b56, 0x14e9b76,
+    0x14e9c2a, 0x14e9c51, 0x14e9dd2, 0x158927c, 0x15897ec, 0x15899a9,
+    0x1611b84, 0x1612047, 0x16125d1, 0x162cc11, 0x162d044,
+)
 # The startup playlist contains microsoft_logo.bik and lionhead_logo.bik.
 # Falling through the play-next test takes its normal end-of-list path.
 STARTUP_PLAY_NEXT_OFFSET = 0x31e4d0
@@ -153,8 +187,17 @@ def scale_keycaps(image, scale):
         replace_image_bytes(image, position, bytes([stock]), bytes([max(1, round(stock * scale))]))
 
 
-def mount_game_image(directory, player, scale, skip_intro):
-    if scale == 1 and not skip_intro:
+def font_operand(image, slot, value, stock_address, sites):
+    replace_image_bytes(image, GLYPH_SCALE_OFFSET + slot, bytes(4), struct.pack('<f', value))
+    for site in sites:
+        replace_image_bytes(image, site, struct.pack('<I', stock_address),
+                            struct.pack('<I', GLYPH_SCALE_ADDRESS + slot))
+
+
+def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_scale=100):
+    if text_scale not in TEXT_SCALE or menu_scale not in PORTRAIT_MENU_SCALE:
+        raise ValueError('Gameface text scale')
+    if scale == 1 and not skip_intro and text_scale == 100:
         return
     if not 0 < scale <= 1:
         raise ValueError('Gameface scale')
@@ -170,17 +213,26 @@ def mount_game_image(directory, player, scale, skip_intro):
             image.seek(0)
             if hashlib.file_digest(image, 'sha256').hexdigest() != GAME_HASH:
                 raise ValueError(game.name + ' (Patch 2)')
+            if scale != 1 or text_scale != 100:
+                aligned_end = (RDATA_SIZE + 3) // 4 * 4
+                replace_image_bytes(image, RDATA_SIZE_OFFSET, struct.pack('<I', RDATA_SIZE),
+                                    struct.pack('<I', aligned_end + 24))
+            if text_scale != 100:
+                # Scene points already include the menu zoom. Reserve the same
+                # maximum glyph budget when both accessibility sliders are raised.
+                extra = min(text_scale / 100, max(TEXT_SCALE) / menu_scale)
+                font_operand(image, 16, (4 / 3) * extra, 0x1d9e200, FONT_PIXEL_OPERANDS)
             if scale != 1:
                 angle = 2 * math.atan(math.tan(math.radians(GUI_LENS / 2)) / scale)
                 replace_image_bytes(image, GUI_LENS_OFFSET, struct.pack('<f', GUI_LENS),
                                     struct.pack('<f', math.degrees(angle)))
-                aligned_end = (RDATA_SIZE + 3) // 4 * 4
-                replace_image_bytes(image, RDATA_SIZE_OFFSET, struct.pack('<I', RDATA_SIZE),
-                                    struct.pack('<I', aligned_end + 8))
                 replace_image_bytes(image, GLYPH_SCALE_OFFSET, bytes(4), struct.pack('<f', scale / 720))
                 replace_image_bytes(image, GLYPH_OPERAND_OFFSET, struct.pack('<I', 0x1bf97dc),
                                     struct.pack('<I', GLYPH_SCALE_ADDRESS))
                 scale_keycaps(image, scale)
+                font_operand(image, 8, 16 * scale, 0x1b3791c, SPLASH_MEASURE_OPERANDS)
+                font_operand(image, 12, 32 * scale, 0x1b37914, SPLASH_CAP_OPERANDS)
+                font_operand(image, 20, (128 / 3) * scale, 0x1b37974, (SPLASH_NARROW_MARGIN,))
             if skip_intro:
                 replace_image_bytes(image, STARTUP_PLAY_NEXT_OFFSET, b'\x72\x05', b'\x90\x90')
         staged.chmod(0o555)
@@ -189,32 +241,251 @@ def mount_game_image(directory, player, scale, skip_intro):
         print(f'Fable III {player.name.upper()} · Gameface · {scale:.0%}', flush=True)
 
 
-def scale_fonts(original, value, expected=105):
-    # The fifth line of each TEXT record is its point size.
-    pattern = rb'(?m)^(TEXT\r\n\d+\r\n[^\r\n]*\r\n[01]\r\n)(\d+)(?=\r\n)'
-    result, count = re.subn(pattern, lambda m: m[1] + str((int(m[2])*value+50)//100).encode(), original)
+def scale_fonts(original, value, expected=105, text_bounds=None):
+    # FAC TEXT records store ID, string, type, points, width, height, then
+    # horizontal alignment. Width is a fraction of the design canvas.
+    pattern = (rb'(?m)^TEXT\r\n(\d+)\r\n[^\r\n]*\r\n[01]\r\n'
+               rb'(\d+)(?:\r\n([.\d]+)\r\n[.\d]+\r\n([012])(?=\r\n))?')
+
+    def replace(match):
+        points = str((int(match[2])*value + 50)//100).encode()
+        record = match[0]
+        if text_bounds and match[3] and int(match[1]) in text_bounds:
+            width = float(match[3])
+            limit = text_bounds[int(match[1])][int(match[4])]
+            if width > limit:
+                lo, hi = match.span(3)
+                record = record[:lo-match.start()] + f'{limit:.6f}'.encode() + record[hi-match.start():]
+        lo, hi = match.span(2)
+        return record[:lo-match.start()] + points + record[hi-match.start():]
+
+    result, count = re.subn(pattern, replace, original)
     if count != expected:
         raise ValueError('Gameface TEXT')
     return result
 
 
-def portrait_scene(original, kind, menu_scale):
+# BSG node index, BGF position.x offset, absolute pivot and the edges of the
+# widget relative to that pivot. Do not zoom the entire HUD layer: it also
+# contains the camera, projected world markers and full-width tutorial bars.
+# Animated alerts parked off-screen at rest keep their native placement.
+HUD_WIDGETS = {
+    'hud': (
+        (237, 0x1556a, 17, 0, -30, 652, -284, 0),        # corner notification
+        (293, 0x184cd, 0, 0, -82, 82, -287, 0),           # look-at prompts
+        (298, 0x189e1, 0, 0, -82, 82, -287, 0),
+        (316, 0x1993f, 0, 0, -100, 100, -69, 313),       # abilities
+        (327, 0x1a545, -190, 0, -520, -220, -321, 41),   # objective list
+        (364, 0x1c690, 0, -35, -392, -136, 110, 142),    # received item
+        (371, 0x1ce64, -12, 3, -555, 3, -402, 5),        # directional pad
+        (509, 0x25430, 0, -54, -256, 256, -252, -203),   # relationship
+        (536, 0x26f9c, 0, -309, -256, 256, -16, 16),     # target name
+        (541, 0x2741f, 0, 0, -446, 446, -330, -266),     # judgement
+        (609, 0x2be96, -409, 164, -16, 64, -16, 16),     # followers
+        (670, 0x2fb16, -387, 208, -75, 75, -91, 91),
+        (749, 0x348a5, 345, -52, -59, 53, -265, -185),   # combat
+    ),
+    'interactionmode': (
+        (11, 0xee05, -441, -217, -125, 280, -131, 75),   # interaction list
+        (60, 0x11cad, 364, -195, -117, 156, -331, -167),
+        (119, 0x155de, -1, -255, -261, 251, -129, 151),
+        (446, 0x2c7e7, 19, -19, -538, 512, -256, 256),   # ruler panel
+        (580, 0x35465, 119, 31, -512, 512, -542, 482),   # weapon panel
+        (982, 0x4e9b8, 0, 400, -365, 365, -36, 36),      # crowd interest
+        (1000, 0x4fc56, 300, 510, -16, 86, -188, 75),
+        (1014, 0x5099d, 0, 400, -256, 256, -16, 88),
+        (1050, 0x52a12, 0, 400, -256, 256, -16, 129),
+        (1086, 0x54a7f, 0, 400, -16, 126, -36, 105),
+        (1168, 0x59ba2, 0, -264, -512, 512, -64, 135),
+    ),
+}
+
+
+def fit_widget(zoom, x, y, left, right, bottom, top):
+    # The 1280-unit square fits any portrait tile with the margin reserved
+    # by portrait_scale. Move an edge widget inward before reducing its zoom.
+    half = 638  # also allow for rounding of the asset coordinates above
+    zoom = min(zoom, 2 * half / (right - left), 2 * half / (top - bottom))
+    fitted_x = min(max(x, -half - left * zoom), half - right * zoom)
+    fitted_y = min(max(y, -half - bottom * zoom), half - top * zoom)
+    return fitted_x - x, fitted_y - y, zoom
+
+
+def fit_hud_widgets(updated, scene, extension, menu_scale):
+    if scene == 'hud':
+        # The tutorial and subtitle bars already span the tile. Give bigger
+        # type and wrapped lines extra height without widening either bar.
+        for index, bgf_position in ((286, 0x17eed), (687, 0x30c93)):
+            sy_at = bgf_position+56 if extension == 'bgf' else 0x30+index*0x60+40
+            sy, = struct.unpack_from('>f', updated, sy_at)
+            struct.pack_into('>f', updated, sy_at, sy * menu_scale/100)
+    for index, position, *bounds in HUD_WIDGETS.get(scene, ()):
+        dx, dy, zoom = fit_widget(menu_scale / 100, *bounds)
+        if extension == 'bgf':
+            offsets = (position, position + 8, position + 48, position + 56)
+        else:
+            base = 0x30 + index * 0x60
+            offsets = (base + 12, base + 16, base + 36, base + 40)
+        x, y, sx, sy = [struct.unpack_from('>f', updated, off)[0] for off in offsets]
+        for off, value in zip(offsets, (x + dx, y + dy, sx * zoom, sy * zoom)):
+            struct.pack_into('>f', updated, off, value)
+
+
+def scene_nodes(scene):
+    """Yield the planar world transform of each compiled Gameface object."""
+    tree = []
+    count, = struct.unpack_from('>I', scene, 36)
+    for index in range(count):
+        base = 0x30 + index * 0x60
+        parent, object_id, kind = struct.unpack_from('>iIB', scene, base)
+        x, y = struct.unpack_from('>2f', scene, base+12)
+        angle, sx, sy = struct.unpack_from('>3f', scene, base+32)
+        # Propagate the planar transform through nested groups and rotated icons.
+        a, b, c, d, px, py = tree[parent] if parent >= 0 else (1, 0, 0, 1, 0, 0)
+        px, py = px + a*x + c*y, py + b*x + d*y
+        co, si = math.cos(angle), math.sin(angle)
+        ax, ay = sx*(a*co+c*si), sx*(b*co+d*si)
+        bx, by = sy*(c*co-a*si), sy*(d*co-b*si)
+        tree.append((ax, ay, bx, by, px, py))
+        yield base, object_id, kind, tree[-1]
+
+
+def menu_frame_limits(scene, zoom):
+    # Adjust only quads reaching a viewport edge. Controls keep their zoom.
+    changes = {}
+    for base, object_id, kind, transform in scene_nodes(scene):
+        ax, ay, bx, by, px, py = transform
+        sx, sy = struct.unpack_from('>2f', scene, base+36)
+        if kind != 2:
+            continue
+        x1, y1, _, x2, y2, _ = struct.unpack_from('>6f', scene, base+60)
+        # Keep the original pivot. A symmetric envelope also covers mirrored
+        # quads and backgrounds whose light or shadow is offset from centre.
+        edge = 638 / zoom
+        if abs(px) >= edge or abs(py) >= edge:
+            continue  # animated off-stage objects keep their native placement
+        half_x = max(abs(x1), abs(x2))
+        half_y = max(abs(y1), abs(y2))
+        width, height = abs(ax)*half_x + abs(bx)*half_y, abs(ay)*half_x + abs(by)*half_y
+        fit_x = min(1., (edge-abs(px))/width) if width else 1.
+        fit_y = min(1., (edge-abs(py))/height) if height else 1.
+        if fit_x < 1 or fit_y < 1:
+            if abs(ay) + abs(bx) > 0.0001:
+                fit_x = fit_y = min(fit_x, fit_y)
+            changes[object_id] = (base + 36, sx*fit_x, sy*fit_y)
+    return changes
+
+
+def fit_menu_frames(updated, extension, changes):
+    for object_id, (offset, sx, sy) in changes.items():
+        if extension == 'bsg':
+            struct.pack_into('>2f', updated, offset, sx, sy)
+            continue
+        # Mesh identifier, BGF kind and number of key/value properties.
+        prefix = struct.pack('>IBB', object_id, 1, 1)
+        for match in re.finditer(re.escape(prefix), updated):
+            start = match.end()
+            count, = struct.unpack_from('>I', updated, start)
+            if not 10 <= count <= 32:
+                continue
+            props = {key: start+8+j*8 for j, (key, _) in enumerate(
+                struct.iter_unpack('>2I', updated[start+4:start+4+8*count]))}
+            if 0x9c65440c in props and 0x9c66444b in props:
+                struct.pack_into('>f', updated, props[0x9c65440c], sx)
+                struct.pack_into('>f', updated, props[0x9c66444b], sy)
+                break
+        else:
+            raise ValueError('Gameface menu mesh')
+
+
+def text_width_limits(compiled):
+    limits = {}
+    for _, object_id, kind, transform in scene_nodes(compiled):
+        if kind != 5:
+            continue
+        ax, ay, _, _, x, y = transform
+        if abs(x) >= 638 or abs(y) >= 638:
+            continue  # inactive world markers and animated alerts
+        unit = 1280 * max(1., math.hypot(ax, ay))
+        left, right = 638 + x, 638 - x
+        widths = (right/unit, 2*min(left, right)/unit, left/unit)
+        # Round inward on the same grid in both scene formats.
+        limits[object_id] = tuple(math.floor(w*256)/256 if w >= 1/256 else w for w in widths)
+    return limits
+
+
+def bound_text_boxes(updated, text_bounds):
+    # Update the authored version of the same text width and enable wrapping
+    # where a cell has to be narrowed. Localised text is measured by the game.
+    for match in re.finditer(rb'(.{4})\x04\x01\0\0\0([\x20-\x50])', updated, re.DOTALL):
+        object_id = int.from_bytes(match[1], 'big')
+        if object_id not in text_bounds:
+            continue
+        pos = match.end()
+        props = {key: pos + 8*i + 4 for i, (key, _) in enumerate(
+            struct.iter_unpack('>2I', updated[pos:pos+8*match[2][0]]))}
+        if 0x996b7105 not in props or 0x88ba002a not in props or 0x2134b04c not in props:
+            continue
+        alignment, = struct.unpack_from('>I', updated, props[0x88ba002a])
+        width, = struct.unpack_from('>f', updated, props[0x996b7105])
+        limit = text_bounds[object_id][alignment]
+        if width > limit:
+            struct.pack_into('>f', updated, props[0x996b7105], limit)
+            struct.pack_into('>I', updated, props[0x2134b04c], 1)
+
+
+def portrait_scene(original, kind, menu_scale, frames=None, text_bounds=None):
     updated = bytearray(original)
     for position, stock in PORTRAIT_TRANSFORMS[kind]:
         if struct.unpack_from('>f', original, position)[0] != stock:
             raise ValueError(kind)
         value = -8192.0 if kind.startswith('hud.') else menu_scale / 100
         struct.pack_into('>f', updated, position, value)
+    scene, extension = kind.split('.')
+    if menu_scale > 100:
+        fit_hud_widgets(updated, scene, extension, menu_scale)
+        if frames:
+            fit_menu_frames(updated, extension, frames)
+    if menu_scale > 100 and extension == 'bgf' and scene in MENU_FONT_COUNTS:
+        count = 0
+        for match in re.finditer(POINT_SIZE, original):
+            offset = match.end()
+            if original[offset+4:offset+8] != TEXT_RED:
+                raise ValueError(kind + ' point size')
+            points, = struct.unpack_from('>f', original, offset)
+            struct.pack_into('>f', updated, offset, (points * menu_scale + 50) // 100)
+            count += 1
+        if text_bounds:
+            bound_text_boxes(updated, text_bounds)
+        if count != MENU_FONT_COUNTS[scene]:
+            raise ValueError(kind + ' text records')
     return updated
+
+
+def pack_page(page, fixed_size):
+    encoder = zlib.compressobj(9)
+    chunk = encoder.compress(page) + encoder.flush(zlib.Z_SYNC_FLUSH)
+    spare = 32768 - len(chunk)
+    if spare < 0:
+        raise ValueError('Fable III (32 KiB)')
+    if fixed_size:
+        # Non-final pages start at fixed physical boundaries. Pad their
+        # sync-flush with empty DEFLATE blocks, as in the original archive.
+        sixes = spare % 5
+        if spare < 6 * sixes:
+            raise ValueError('Fable III (32 KiB)')
+        chunk += bytes.fromhex('02000000ffff') * sixes
+        chunk += bytes.fromhex('000000ffff') * ((spare - 6*sixes) // 5)
+    return chunk
 
 
 def patched_bank(name, header, data, value, menu_scale=0):
     if hashlib.sha256(header).hexdigest() != BANKS[name]:
         raise ValueError(name + '.bnk')
     if name == 'guiscripts':
-        if value not in TEXT_SCALE or menu_scale not in (0, 100, 120):
+        if value not in TEXT_SCALE or menu_scale not in (0, *PORTRAIT_MENU_SCALE):
             raise ValueError('Gameface scale')
-        entries = [HUD_FONTS] if value != 100 else []
+        entries = [HUD_FONTS] if value != 100 and not menu_scale else []
         if menu_scale:
             entries.extend(PORTRAIT_TARGETS)
         if menu_scale > 100:
@@ -237,43 +508,80 @@ def patched_bank(name, header, data, value, menu_scale=0):
         position += size
 
     result = bytearray(data)
+    # Compiled meshes supply the local bounds for both scene formats.
+    frames = {}
+    text_bounds = {}
+    for kind, record, digest in entries:
+        if menu_scale <= 100 or not kind.endswith('.bsg'):
+            continue
+        offset, length, packed, blocks = struct.unpack_from('>4I', index, record+4)
+        if blocks != 1 or length > 256*1024 or offset + packed > len(data):
+            raise ValueError(kind)
+        scene = zlib.decompressobj().decompress(data[offset:offset+packed], length+1)
+        if len(scene) != length or hashlib.sha256(scene).hexdigest() != digest:
+            raise ValueError(kind)
+        scene_name = kind.split('.')[0]
+        if scene_name not in HUD_WIDGETS:
+            frames[scene_name] = menu_frame_limits(scene, menu_scale/100)
+        layout = portrait_scene(scene, kind, menu_scale, frames.get(scene_name))
+        text_bounds[scene_name] = text_width_limits(layout)
     for kind, record, digest in entries:
         offset, length, packed, blocks, page_length = struct.unpack_from('>5I', index, record+4)
         if not (blocks and (blocks - 1)*32768 < packed <= blocks*32768
                 and offset + packed <= len(data) and 0 < page_length <= length):
             raise ValueError(name + '.bnk.dat')
-        first = data[offset:offset + min(packed, 32768)]
-        original = zlib.decompressobj().decompress(first, page_length+1)
-        if len(original) != page_length or hashlib.sha256(original).hexdigest() != digest:
+        chunks = [data[start:min(start+32768, offset+packed)]
+                  for start in range(offset, offset+packed, 32768)]
+        sizes = struct.unpack_from('>' + 'I'*blocks, index, record+20)
+        if sum(sizes) != length:
+            raise ValueError(name + '.bnk')
+        # Menu point sizes also occur on later pages. Verify the complete
+        # scene, including properties that straddle a compression boundary.
+        whole_scene = kind.endswith('.bgf') and kind.split('.')[0] in MENU_FONT_COUNTS
+        count = blocks if whole_scene else 1
+        pages = [zlib.decompressobj().decompress(chunk, size+1)
+                 for chunk, size in zip(chunks[:count], sizes)]
+        original = b''.join(pages)
+        if (tuple(map(len, pages)) != sizes[:count]
+                or hashlib.sha256(original).hexdigest() != digest):
             raise ValueError(name + '.bnk.dat')
         if kind == 'fonts':
             updated = scale_fonts(original, value)
-        elif kind == 'options.fac':
-            updated = scale_fonts(original, menu_scale, expected=245)
+        elif kind.endswith('.fac'):
+            scene_name = kind.split('.')[0]
+            updated = scale_fonts(original, menu_scale, MENU_FONT_COUNTS[scene_name], text_bounds.get(scene_name))
         elif kind in PORTRAIT_TRANSFORMS:
-            updated = portrait_scene(original, kind, menu_scale)
+            scene_name = kind.split('.')[0]
+            updated = portrait_scene(original, kind, menu_scale, frames.get(scene_name), text_bounds.get(scene_name))
         else:
             updated = camera_fov(original, kind, value, name == 'gamescripts_r')
-        compressor = zlib.compressobj(9)
-        chunk = compressor.compress(updated) + compressor.flush(zlib.Z_SYNC_FLUSH)
-        if len(chunk) > 32768:
-            raise ValueError(name + ' (32 KiB)')
-        if blocks > 1:
-            # Keep the original continuation pages at their fixed boundaries.
-            # Empty DEFLATE blocks fill the remainder of the first sync flush.
-            spare = 32768 - len(chunk)
-            sixes = spare % 5
-            if len(updated) != page_length or spare < 6*sixes:
-                raise ValueError(name + ' (32 KiB)')
-            chunk += bytes.fromhex('02000000ffff') * sixes
-            chunk += bytes.fromhex('000000ffff') * ((spare - 6*sixes) // 5)
-            result[offset:offset+32768] = chunk
-            continue
-        # Append each complete replacement with its actual compressed length.
-        # All unrelated assets retain their disk offsets.
+        if blocks == 1:
+            chunks[0] = pack_page(updated, False)
+            struct.pack_into('>I', index, record+20, len(updated))
+            length = len(updated)
+        else:
+            if len(updated) != len(original):
+                raise ValueError(name + ' (page size)')
+            cursor = 0
+            for number, page in enumerate(pages):
+                end = sum(sizes[:number+1])
+                fixed_size = number < blocks-1
+                if updated[cursor:end] != page:
+                    while True:
+                        try:
+                            chunks[number] = pack_page(updated[cursor:end], fixed_size)
+                            break
+                        except ValueError:
+                            # A wider range of font widths can make a full
+                            # scene page less compressible than the original.
+                            if not whole_scene or not fixed_size or end-cursor <= 1024:
+                                raise
+                            end -= 1024
+                struct.pack_into('>I', index, record+20+4*number, end-cursor)
+                cursor = end
         result.extend(bytes(-len(result) % 16))
-        struct.pack_into('>5I', index, record+4, len(result), len(updated), len(chunk), 1, len(updated))
-        result.extend(chunk)
+        struct.pack_into('>3I', index, record+4, len(result), length, sum(map(len, chunks)))
+        result.extend(b''.join(chunks))
     rebuilt = bytearray(header[:9])
     encoder = zlib.compressobj(9)
     for position in range(0, len(index), 65536):

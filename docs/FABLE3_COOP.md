@@ -30,7 +30,10 @@ En coop, PartyDeck règle la résolution du jeu sur la taille de chaque fenêtre
 Sur un écran Full HD, cela donne **1920 × 540** en partage horizontal et
 **960 × 1080** en vertical. Au premier lancement, PartyDeck crée le fichier vidéo de chaque joueur
 à partir des valeurs initiales de l’utilitaire du jeu. Aux lancements suivants, il
-actualise la largeur et la hauteur dans le fichier existant. En vertical, **Image & son → Taille des menus (vertical)** propose 100 % et 120 % (valeur par défaut).
+actualise la largeur et la hauteur dans le fichier existant. En vertical, **Image & son → Taille des menus et du HUD (vertical)** propose 100 %, 120 % (valeur par défaut) et 140 %. Les textes des menus et du HUD
+suivent cette taille. PartyDeck limite la largeur des cadres et des zones de texte à la place disponible
+dans la fenêtre de chaque joueur. Le réglage **Taille des textes de l’interface** permet un agrandissement
+supplémentaire, avec un maximum combiné de 150 % en vertical.
 
 ## English
 
@@ -50,4 +53,6 @@ In co-op, PartyDeck sets the game resolution to each player's window size.
 On a Full HD display this is **1920 × 540** for top/bottom and **960 × 1080**
 for side-by-side. On first launch, PartyDeck creates each player's video settings with the
 game utility's initial values. On subsequent launches it updates the width
-and height in the existing file. For side-by-side play, **Graphics & audio → Menu size (vertical)** offers 100% and 120% (default).
+and height in the existing file. For side-by-side play, **Graphics & audio → Menu and HUD size (vertical)** offers 100%, 120% (default) and 140%. Menu and HUD text follows the selected size.
+PartyDeck limits frames and text boxes to the space available in each player's viewport.
+**Interface text size** offers additional magnification up to a combined 150% in portrait.
