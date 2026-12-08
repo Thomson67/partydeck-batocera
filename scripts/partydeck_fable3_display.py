@@ -560,24 +560,28 @@ def fit_dialogue_rows(data, extension):
     adjust(12, 0xef33, 40, scale=DIALOGUE_ROW_HEIGHT)
     for index, position in ((14, 0xf07c), (16, 0xf2c5), (22, 0xf88e), (29, 0xff6d)):
         adjust(index, position+0x80, 40, scale=1/DIALOGUE_ROW_HEIGHT)
-    # Stock authored and compiled offsets differ on the outgoing title and
-    # mask. Give both the same final left margin and clipping rectangle.
-    title_xy = (0xf07c, 0xf084) if extension == 'bgf' else (0x30+14*96+12, 0x30+14*96+16)
-    for offset, value in zip(title_xy, (-70., 3.)):
-        struct.pack_into('>f', data, offset, value)
+    # ButtonMask is anchored at the left edge of its 100-unit quad. Its
+    # authored position places that edge; the compiled +50 compensates the
+    # -50 mesh pivot. Moving either as a centred quad clips the first words.
+    # The outgoing Title has the same two-stage placement (pivot -37).
     if extension == 'bgf':
-        struct.pack_into('>f', data, 0x10575, 50.)
-        struct.pack_into('>f', data, 0x1057d, 0.)
+        struct.pack_into('>f', data, 0xf07c, -107.)  # -107 + 37 = -70, like Button1
+        struct.pack_into('>f', data, 0xf084, 3.)
+        struct.pack_into('>f', data, 0x10575, -48.)  # before all three row backings
+        # Apply the Buttons group's vertical stretch about its original y=-10.
+        adjust(35, 0x1057d, 16, scale=DIALOGUE_ROW_HEIGHT,
+               add=-18 + 10*(DIALOGUE_ROW_HEIGHT-1))
+    adjust(35, 0x105a5, 36, add=2.08)  # grow to the right from the left anchor
+    adjust(35, 0x105ad, 40, scale=DIALOGUE_ROW_HEIGHT)
     for index, position, extra in ((18, 0xf4a1, 160), (20, 0xf671, 160),
                                    (24, 0xfa6a, 160), (25, 0xfb88, 160), (27, 0xfd50, 160),
                                    (31, 0x10151, 160), (32, 0x1027f, 160), (34, 0x10447, 160),
-                                   (35, 0x10575, 208), (37, 0x10735, 208)):
+                                   (37, 0x10735, 208)):
         adjust(index, position, 12, add=extra/2)
         adjust(index, position+48, 36, add=extra/100)
-    # Grow the common mask and scroll hit region downwards from their top edges.
-    for index, position, half_height in ((35, 0x10575, 75), (37, 0x10735, 55)):
-        adjust(index, position+8, 16, add=-half_height*(DIALOGUE_ROW_HEIGHT-1))
-        adjust(index, position+56, 40, scale=DIALOGUE_ROW_HEIGHT)
+    # The scroll hit region uses an ordinary centred quad.
+    adjust(37, 0x1073d, 16, add=-55*(DIALOGUE_ROW_HEIGHT-1))
+    adjust(37, 0x1076d, 40, scale=DIALOGUE_ROW_HEIGHT)
     if extension == 'bgf':
         for width_at in DIALOGUE_TITLES.values():
             struct.pack_into('>f', data, width_at, DIALOGUE_WIDTH)

@@ -296,6 +296,37 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
                     if scene == 'hud' and index == 536:
                         assert y + dy + bottom*sy >= gauge_top + 8*sy - 1e-4
 
+# Dialogue masks are authored at their left edge. The compiled mask and
+# the outgoing title store pivot compensation, separately from placement.
+authored = bytearray(0x10800)
+compiled = bytearray(0x30 + 38 * 0x60)
+mask = 0x30 + 35 * 0x60
+outgoing = 0x30 + 14 * 0x60
+for offset, value in ((0x1055d, -50.), (0x10575, -12.), (0x1057d, -71.),
+                      (0x105a5, 3.5), (0x105ad, 1.5), (0xf07c, -67.), (0xf084, 2.)):
+    struct.pack_into('>f', authored, offset, value)
+struct.pack_into('>2f', compiled, mask+12, 50., 0.)
+struct.pack_into('>2f', compiled, mask+36, 3.5, 1.5)
+struct.pack_into('>2f', compiled, outgoing+12, 37., 0.)
+display.fit_dialogue_rows(authored, 'bgf')
+display.fit_dialogue_rows(compiled, 'bsg')
+assert struct.unpack_from('>2f', compiled, mask+12) == (50., 0.)
+assert struct.unpack_from('>2f', compiled, outgoing+12) == (37., 0.)
+assert struct.unpack_from('>f', authored, 0xf07c)[0] + 37 == -70.
+pivot, = struct.unpack_from('>f', authored, 0x1055d)
+mask_x, = struct.unpack_from('>f', authored, 0x10575)
+mask_y, = struct.unpack_from('>f', authored, 0x1057d)
+sx, sy = struct.unpack_from('>2f', compiled, mask+36)
+assert sx == struct.unpack_from('>f', authored, 0x105a5)[0]
+assert sy == struct.unpack_from('>f', authored, 0x105ad)[0]
+left, right = mask_x + (-50-pivot)*sx, mask_x + (50-pivot)*sx
+# Button1/2/3 local title starts (including the Buttons and button pivots).
+for start in (73-43+67-70, 73-42+67-70, 73-30+67-77):
+    assert left < start and start + 320 < right
+# Top and bottom rows keep their full button height inside the scroll mask.
+assert mask_y - 50*sy <= -28 + (-107-16)*1.75
+assert mask_y + 50*sy >= -28 + (-37+16)*1.75
+
 # At 140% an offset background can exceed the viewport while its contents
 # still fit. Shorten only the overflowing dimension in both scene formats.
 tree = bytearray(48 + 2*96)
