@@ -631,7 +631,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     network.child_prefix.return_value = []
     for host in (1, 2):
         for automatic in (False, True):
-            fable_settings.update(host_player=host, auto_join=automatic, music_j1_only=True)
+            fable_settings.update(host_player=host, auto_join=automatic, music_j1_only=True, nearby_voice=True)
             for index in (0, 1):
                 slot = f'j{index + 1}'
                 coop.start_player(base, base/slot, game, game, [], (0, 0, 960, 1080), slot,
@@ -641,6 +641,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
                 assert args[args.index(coop.fable3.PEER) + 1] == network.address(1-index)
                 assert args[args.index('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE') + 1] == '120'
                 assert (coop.fable3.MUTE_MUSIC in args) == (index == 1)
+                assert (coop.fable3.NEARBY_VOICE in args) == (index == 1)
                 assert (coop.fable3.AUTOJOIN in args) == automatic
                 if automatic:
                     assert args[args.index(coop.fable3.AUTOJOIN) + 1] == ('j1' if index+1 == host else 'j2')

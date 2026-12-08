@@ -1165,6 +1165,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             sandbox.extend(['--setenv', fable3.PEER, network.address(1 - network_index)])
             if player.name == 'j2' and profile[fable3.ADAPTER]['music_j1_only']:
                 sandbox.extend(['--setenv', fable3.MUTE_MUSIC, '1'])
+            if player.name == 'j2' and profile[fable3.ADAPTER]['nearby_voice']:
+                sandbox.extend(['--setenv', fable3.NEARBY_VOICE, '1'])
             if profile[fable3.ADAPTER]['auto_join']:
                 # The v1 join module uses j1 for the inviter and j2 for the invitee.
                 host_slot = profile[fable3.ADAPTER]['host_player']
@@ -1197,6 +1199,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(fable3.MUTE_MUSIC, None)
+    environment.pop(fable3.NEARBY_VOICE, None)
     environment.pop(fable3.AUTOJOIN, None)
     environment.pop(fable3.PEER, None)
     environment.pop(fable3.VSYNC, None)

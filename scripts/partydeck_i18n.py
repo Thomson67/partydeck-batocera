@@ -820,6 +820,7 @@ EN = {
     'Objets et progression partagés':'Sync items and progress', 'Nom':'Name', 'Équipe':'Team',
     'J{p0} · {p1}':'Player {p0} · {p1}', 'Joueur{p0}':'Player{p0}',
     'Résolution interne':'Internal resolution', 'Anti-aliasing MSAA':'MSAA anti-aliasing',
+    'Atténuer les voix de J2 près de J1': 'Lower P2 voices near P1',
     'VSync':'VSync', 'Filtre des textures':'Texture filtering', 'Musique uniquement pour J1':'Music on player 1 only',
     'Volume général':'Master volume', 'Musique principale':'Main music', 'Musique secondaire':'Secondary music',
     'Fanfares':'Fanfares', 'Bruitages et voix':'Sound effects and voices',

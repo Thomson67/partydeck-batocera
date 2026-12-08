@@ -24,6 +24,9 @@ from partydeck_profiles import defaults, private_lan_enabled, validate
 with patch.object(display.subprocess, 'run') as mount:
     display.mount_display(Path('/unused'), 0, 100)
     mount.assert_not_called()
+with patch.object(display, 'mount_banks') as mount:
+    display.mount_display(Path('/unused'), 0, 100, nearby_voice=True)
+    mount.assert_called_once_with(Path('/unused'), {'gamescripts': 0, 'gamescripts_r': 0}, 0, True)
 assert display.portrait_scale(960, 1080, True) == 0.48
 assert display.portrait_scale(960, 1080, False) == display.portrait_scale(1920, 540, True) == 1
 
@@ -318,8 +321,8 @@ with (tempfile.TemporaryDirectory() as temporary,
 for join in ('', 'j2'):
     for failed in ('gamescripts', 'guiscripts'):
         attempts = []
-        def record_group(directory, banks, menu_scale):
-            assert menu_scale == 120
+        def record_group(directory, banks, menu_scale, nearby_voice):
+            assert menu_scale == 120 and not nearby_voice
             attempts.append(tuple(banks))
             if failed in banks:
                 raise ValueError(failed)
@@ -344,6 +347,10 @@ with tempfile.TemporaryDirectory() as temporary:
     assert data[fable3.ADAPTER]['portrait_menu_scale'] == 120
     data[fable3.ADAPTER]['host_player'] = 2
     assert validate(data, rom)[fable3.ADAPTER]['host_player'] == 2
+    del data[fable3.ADAPTER]['nearby_voice']
+    assert validate(data, rom)[fable3.ADAPTER]['nearby_voice'] is False
+    data[fable3.ADAPTER]['nearby_voice'] = True
+    assert validate(data, rom)[fable3.ADAPTER]['nearby_voice'] is True
     data[fable3.ADAPTER]['portrait_menu_scale'] = 140
     assert validate(data, rom)[fable3.ADAPTER]['portrait_menu_scale'] == 140
     for key, bad in (('host_player', 3), ('host_player', True), ('portrait_menu_scale', 130)):

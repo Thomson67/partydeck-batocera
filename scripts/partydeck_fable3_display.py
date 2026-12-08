@@ -11,6 +11,7 @@ import zlib
 
 from partydeck_borderlands2 import child
 from partydeck_i18n import tr
+import partydeck_fable3_speech as speech
 
 FOV = (0, *range(45, 101, 5))
 PORTRAIT_MENU_SCALE = (100, 120, 140)
@@ -201,10 +202,10 @@ def font_operand(image, slot, value, stock_address, sites):
                             struct.pack('<I', GLYPH_SCALE_ADDRESS + slot))
 
 
-def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_scale=100):
+def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_scale=100, nearby_voice=False):
     if text_scale not in TEXT_SCALE or menu_scale not in PORTRAIT_MENU_SCALE:
         raise ValueError('Gameface text scale')
-    if scale == 1 and not skip_intro and text_scale == 100:
+    if scale == 1 and not skip_intro and text_scale == 100 and not nearby_voice:
         return
     if not 0 < scale <= 1:
         raise ValueError('Gameface scale')
@@ -247,6 +248,8 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
                     slot = 24 + 8 * index
                     font_operand(image, slot, visible, address, measure)
                     font_operand(image, slot + 4, visible / scale, address, draw)
+            if nearby_voice:
+                speech.patch_mixer(image, replace_image_bytes)
             if skip_intro:
                 replace_image_bytes(image, STARTUP_PLAY_NEXT_OFFSET, b'\x72\x05', b'\x90\x90')
         staged.chmod(0o555)
@@ -493,7 +496,7 @@ def pack_page(page, fixed_size):
     return chunk
 
 
-def patched_bank(name, header, data, value, menu_scale=0):
+def patched_bank(name, header, data, value, menu_scale=0, nearby_voice=False):
     if hashlib.sha256(header).hexdigest() != BANKS[name]:
         raise ValueError(name + '.bnk')
     if name == 'guiscripts':
@@ -505,7 +508,9 @@ def patched_bank(name, header, data, value, menu_scale=0):
         if menu_scale > 100:
             entries.extend(PORTRAIT_OPTIONS)
     else:
-        entries = CAMERA_ENTRIES[name] if value else ()
+        entries = list(CAMERA_ENTRIES[name]) if value else []
+        if nearby_voice:
+            entries.append(speech.MANAGERS[name])
     if not entries:
         return header, data
     # One streaming zlib context spans the framed 64 KiB index pages.
@@ -559,7 +564,9 @@ def patched_bank(name, header, data, value, menu_scale=0):
         if (tuple(map(len, pages)) != sizes[:count]
                 or hashlib.sha256(original).hexdigest() != digest):
             raise ValueError(name + '.bnk.dat')
-        if kind == 'fonts':
+        if kind == 'nearby-speech':
+            updated = speech.script_manager(original, name == 'gamescripts_r')
+        elif kind == 'fonts':
             updated = scale_fonts(original, value)
         elif kind.endswith('.fac'):
             scene_name = kind.split('.')[0]
@@ -606,23 +613,23 @@ def patched_bank(name, header, data, value, menu_scale=0):
     return bytes(rebuilt), bytes(result)
 
 
-def mount_display(directory, fov, text_scale, menu_scale=0):
+def mount_display(directory, fov, text_scale, menu_scale=0, nearby_voice=False):
     # Keep both camera builds in one transaction. An unavailable camera bank
     # must not disable custom fonts, or vice versa.
     groups = []
-    if fov:
+    if fov or nearby_voice:
         groups.append({'gamescripts': fov, 'gamescripts_r': fov})
     if text_scale != 100 or menu_scale:
         groups.append({'guiscripts': text_scale})
     for banks in groups:
         try:
-            mount_banks(directory, banks, menu_scale)
+            mount_banks(directory, banks, menu_scale, nearby_voice)
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : archive {p0} ignorée ({p1}).',
                      p0=', '.join(banks), p1=error), flush=True)
 
 
-def mount_banks(directory, selected, menu_scale=0):
+def mount_banks(directory, selected, menu_scale=0, nearby_voice=False):
     root = child(directory, 'data')
     mounts = []
     with tempfile.TemporaryDirectory(prefix='fable-display-') as tmp:
@@ -632,7 +639,7 @@ def mount_banks(directory, selected, menu_scale=0):
                 if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
                     raise ValueError(path.name)
             header = paths[0].read_bytes()
-            contents = patched_bank(name, header, paths[1].read_bytes(), value, menu_scale)
+            contents = patched_bank(name, header, paths[1].read_bytes(), value, menu_scale, nearby_voice)
             for path, blob in zip(paths, contents):
                 if path == paths[0] and blob == header:
                     continue

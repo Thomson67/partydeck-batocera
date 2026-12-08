@@ -29,6 +29,7 @@ SKIP_INTRO = 'PARTYDECK_FABLE3_SKIP_INTRO'
 SPLIT_WINDOW = 'PARTYDECK_FABLE3_SPLIT_WINDOW'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
 MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
+NEARBY_VOICE = 'PARTYDECK_FABLE3_NEARBY_VOICE'
 JOIN_MODULE = 'partydeck-fable3-join.dll'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
@@ -39,7 +40,7 @@ NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
 DISPLAY_OPTIONS = {'fov': FOV, 'text_scale': TEXT_SCALE, 'portrait_menu_scale': PORTRAIT_MENU_SCALE}
 CHOICES = {**DISPLAY_OPTIONS, 'host_player': (1, 2)}
 DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': False, 'fov': 0, 'text_scale': 100,
-            'portrait_menu_scale': 120, 'host_player': 1}
+            'portrait_menu_scale': 120, 'host_player': 1, 'nearby_voice': False}
 
 
 def matches(rom):
@@ -448,21 +449,23 @@ if __name__ == '__main__':
         vertical = (os.environ.get(SPLIT_WINDOW) == '1'
                     and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
         scale = portrait_scale(width, height, vertical)
+        nearby_voice = bool(peer and player.name == 'j2' and os.environ.get(NEARBY_VOICE) == '1')
         menu_scale = 0
         fallback_hud_scale = 100
         try:
             text_scale = int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100'))
             desired_menu = int(os.environ.get('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE', '120')) if scale != 1 else 100
             fallback_hud_scale = text_scale if text_scale in TEXT_SCALE else 100
-            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1', text_scale, desired_menu)
+            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1', text_scale, desired_menu, nearby_voice)
             fallback_hud_scale = 100
             if scale != 1:
                 menu_scale = desired_menu
         except (OSError, ValueError, subprocess.SubprocessError) as error:
+            nearby_voice = False
             print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
         try:
             mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          fallback_hud_scale, menu_scale)
+                          fallback_hud_scale, menu_scale, nearby_voice)
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

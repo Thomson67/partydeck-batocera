@@ -35,6 +35,8 @@ suivent cette taille. PartyDeck limite la largeur des cadres et des zones de tex
 dans la fenêtre de chaque joueur. Le réglage **Taille des textes de l’interface** permet un agrandissement
 supplémentaire, avec un maximum combiné de 150 % en vertical.
 
+Dans **Image & son**, activez **Atténuer les voix de J2 près de J1** si vous jouez sur les mêmes enceintes. Les voix de J2 passent à 12,5 % de leur volume habituel jusqu’à 6 unités de distance entre les héros, puis remontent progressivement à 100 % à 18 unités. Le choix de l’hôte et le mode de jonction sont indépendants de ce réglage.
+
 ## English
 
 Select **Fable III · LAN co-op** in the common profiles, link your existing
@@ -56,3 +58,5 @@ game utility's initial values. On subsequent launches it updates the width
 and height in the existing file. For side-by-side play, **Graphics & audio → Menu and HUD size (vertical)** offers 100%, 120% (default) and 140%. Menu and HUD text follows the selected size.
 PartyDeck limits frames and text boxes to the space available in each player's viewport.
 **Interface text size** offers additional magnification up to a combined 150% in portrait.
+
+For shared speakers, enable **Lower P2 voices near P1** in **Graphics & audio**. P2 dialogue plays at 12.5% of its usual level within 6 game units and rises smoothly to full level at 18 units. This works with either host and join mode.
