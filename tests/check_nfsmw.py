@@ -246,7 +246,13 @@ with tempfile.TemporaryDirectory() as temp:
         'scripts\\MWTogether.default.ini': b'[Network]\nPort=1\n[Coop]\nSharedPursuits=0\nStreamAroundPeer=0\n',
     })
     loader, loader_zip = package(mw.ASI_LOADER, {'dinput8.dll': b'ASI LOADER'})
+    real_run = subprocess.run
+    def run_without_bind(command, **kwargs):
+        if command[:2] == ['mount', '--bind']:
+            return subprocess.CompletedProcess(command, 0)
+        return real_run(command, **kwargs)
     with (patch.object(mw, 'TOGETHER_ASSETS', mod), patch.object(mw, 'ASI_LOADER', loader),
+          patch.object(mw.subprocess, 'run', side_effect=run_without_bind),
           patch.object(mw.nfsu2, 'mount_private_scripts') as mount_startup):
         with patch.object(mw, 'urlopen', side_effect=[io.BytesIO(mod_zip), io.BytesIO(loader_zip)]) as fetch:
             mw.prepare_together(base)
@@ -271,8 +277,13 @@ with tempfile.TemporaryDirectory() as temp:
             extra_plugin.touch()
             if index == 1:
                 ini.write_text('[Network]\nAutoConnect=0\n[Start]\nLastProfile=Existing career\n[Debug]\nPerf=1\n')
-                (scripts / 'MWTogether.asi').write_bytes(b'USER ASI')
+                (scripts / 'MWTOGETHER.ASI').write_bytes(b'USER ASI')
+                (scripts / mw.LEGACY_TOGETHER_PLUGIN).write_bytes(b'OLD PARTYDECK ASI')
+                (scripts / 'MWTogether-logo.dds').write_bytes(b'OLD LOGO')
                 (game / 'DINPUT8.dll').write_bytes(b'USER LOADER')
+            elif index == 0:
+                # An older default template is not an existing player preference.
+                (scripts / 'MWTogether.default.ini').write_bytes(b'[Coop]\nSharedPursuits=1\n')
             host = '192.168.247.11'
             with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=f'192.168.247.{11 + index}',
                             PARTYDECK_SESSION_PLAYERS='4', PARTYDECK_PLAYER_WIDTH='1920',
@@ -321,8 +332,17 @@ with tempfile.TemporaryDirectory() as temp:
                 (scripts / 'NFSMostWanted.FusionFix.cfg').write_text('[MAIN]\nPortableSettings = 1 ; portable\n')
                 documents.mkdir(parents=True)
             mw.apply_config(game, prefix, payload, private_binds=(), base=base)
-            assert mount_startup.call_args.args == (scripts, {mw.STARTUP_PLUGIN: b'LAUNCH ASI',
-                                                             mw.STARTUP_CONFIG: b'[MostWanted]\nHostLAN=0\n'})
+            mounted_scripts, mounted_files = mount_startup.call_args.args
+            assert mounted_scripts == scripts
+            assert mounted_files[mw.STARTUP_PLUGIN] == b'LAUNCH ASI'
+            assert mounted_files[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\n'
+            assert mounted_files['MWTogether.asi'] == b'ASI'
+            assert mounted_files['MWTogether-logo.dds'] == b'LOGO'
+            assert 'SharedPursuits=0' in mounted_files['MWTogether.default.ini'].decode()
+            omitted = mount_startup.call_args.kwargs['omit']
+            visible = [p.name for p in scripts.iterdir() if p.name not in omitted] + list(mounted_files)
+            assert [name for name in visible if name.casefold() in
+                    ('mwtogether.asi', mw.LEGACY_TOGETHER_PLUGIN)] == ['MWTogether.asi']
             assert payload['host'] == host and payload['lan_host'] == local_ip
             server = (game / 'server.cfg').read_text()
             native, section = server.split('[SERVER]\n')
@@ -394,17 +414,20 @@ with tempfile.TemporaryDirectory() as temp:
             if index == 1:
                 assert 'LastProfile=Existing career\n' in text
                 assert '[Debug]\nPerf=1\n' in text
-                assert (scripts / 'MWTogether.asi').read_bytes() == b'USER ASI'
+                assert (scripts / 'MWTOGETHER.ASI').read_bytes() == b'USER ASI'
+                assert (scripts / 'MWTogether-logo.dds').read_bytes() == b'OLD LOGO'
                 original_loader = game / 'DINPUT8.dll'
                 assert original_loader.read_bytes() == b'USER LOADER'
                 legacy_loader = payload | {'settings': payload['settings'] | {'together_asi_loader': 'recommended'}}
                 with patch.object(mw.subprocess, 'run') as mount:
                     mw.apply_config(game, prefix, legacy_loader, private_binds=(), base=base)
-                mount.assert_not_called()
+                mount.assert_called_once_with(['mount', '--bind', str(player / 'nfsmw-dinput8.dll'),
+                                               str(original_loader)], check=True)
+                assert (player / 'nfsmw-dinput8.dll').read_bytes() == b'ASI LOADER'
                 assert original_loader.read_bytes() == b'USER LOADER'
             else:
                 assert 'SharedPursuits=0\n' in text
-                assert (scripts / mw.TOGETHER_PLUGIN).read_bytes() == b'ASI'
+                assert not (scripts / 'MWTogether.asi').exists()
                 assert (game / 'dinput8.dll').read_bytes() == b'ASI LOADER'
             assert any(p.read_bytes() == solo for p in (player / 'nfsmw-before').glob('*.bak'))
             snapshots = {p: p.read_bytes() for p in (game / 'server.cfg', ini, extra)}
@@ -473,6 +496,8 @@ with tempfile.TemporaryDirectory() as temp:
                 header = b'[LANGUAGE]\r\nLanguage = \r\n'
                 wide.write_bytes(header + legacy + comment + b'\r\n' + wide.read_bytes())
             def import_french(command, **kwargs):
+                if command[:2] == ['mount', '--bind']:
+                    return run_without_bind(command, **kwargs)
                 request = Path(command[3].removeprefix('//?/unix')).read_text(encoding='utf-16')
                 assert '"Language"="French"' in request
                 assert ('"g_RacingResolution"=dword:83c00438' in request) == (index == 2)
@@ -480,7 +505,7 @@ with tempfile.TemporaryDirectory() as temp:
 
             with patch.object(mw.subprocess, 'run', side_effect=import_french) as imported:
                 mw.apply_config(game, prefix, french, private_binds=(), base=base, wine=str(wine))
-                imported.assert_called_once()
+                assert sum(call.args[0][:3] == [str(wine), 'reg', 'import'] for call in imported.call_args_list) == 1
             mw.apply_config(game, prefix, french, private_binds=(), base=base)
             assert b'"Language"="French"\n' in registry.read_bytes()
             language_config = fusion_config if index == 3 else wide
@@ -497,17 +522,30 @@ with tempfile.TemporaryDirectory() as temp:
                 assert 'Language=French\n' in settings.read_text()
                 assert 'g_RacingResolution=2210399288\n' in settings.read_text()
 
-            if index == 0:
+            if index in (0, 1):
                 # The same bottle can alternate between multiplayer and solo.
+                old_alias = scripts / mw.LEGACY_TOGETHER_PLUGIN
+                if index == 0:
+                    old_alias.write_bytes(b'LEGACY')
+                    (player / 'nfsmw-together.asi.sha256').write_text(hashlib.sha256(b'LEGACY').hexdigest())
                 private_files = {p: p.read_bytes() for p in (game / 'server.cfg', game / 'server.dll', ini)}
-                solo_payload = payload | {'count': 1, 'host': None, 'lan_host': None,
+                solo_payload = payload | {'index': 0, 'count': 1, 'host': None, 'lan_host': None,
                                           'width': 1920, 'height': 1080}
-                mw.apply_config(game, prefix, solo_payload, private_binds=(), base=base)
-                assert not (scripts / mw.TOGETHER_PLUGIN).exists()
+                mount_startup.reset_mock()
+                with patch.object(mw.subprocess, 'run') as mount_loader:
+                    mw.apply_config(game, prefix, solo_payload, private_binds=(), base=base)
+                mount_loader.assert_not_called()
+                mount_startup.assert_not_called()
+                if index == 1:
+                    assert (scripts / 'MWTOGETHER.ASI').read_bytes() == b'USER ASI'
+                    assert old_alias.read_bytes() == b'OLD PARTYDECK ASI'
+                    assert original_loader.read_bytes() == b'USER LOADER'
+                else:
+                    assert not old_alias.exists()
                 assert all(p.read_bytes() == before for p, before in private_files.items())
                 assert 'ResX=1920\nResY=1080\n' in wide.read_text()
                 mw.apply_config(game, prefix, payload, private_binds=(), base=base)
-                assert (scripts / mw.TOGETHER_PLUGIN).read_bytes() == b'ASI'
+                assert mount_startup.call_args.args[1]['MWTogether.asi'] == b'ASI'
 
             launch = player / 'nfsmw-launch.json'
             env = dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_NFSMW_TOGETHER_HOST=host,

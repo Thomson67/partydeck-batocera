@@ -10,3 +10,6 @@
   file paths, user-provided player names, room IDs or save contents.
 - Verify new game options in both languages. Preserve the existing French
   regression tests and extend `tests/check_i18n.py` when adding a UI surface.
+- When a mod provides LAN support, let PartyDeck provision its version and
+  give that copy priority in multiplayer sessions. Keep the original game
+  files and each player's settings and saves available across mod updates.

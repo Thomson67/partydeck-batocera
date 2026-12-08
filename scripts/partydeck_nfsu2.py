@@ -181,8 +181,8 @@ def configure_lobby(directory, allowed, flags, player, peers):
 
 
 def mount_private_scripts(scripts, files, *, omit=()):
-    if any(path.name not in omit and os.path.lexists(path)
-           for path in (child(scripts, name) for name in files)):
+    names = {name.casefold() for name in files}
+    if any(path.name not in omit and path.name.casefold() in names for path in scripts.iterdir()):
         raise ValueError(tr('Un module PartyDeck de salons est déjà présent dans scripts.'))
     view = Path(mkdtemp(prefix='partydeck-nfs-scripts-', dir='/tmp'))
     for source in scripts.iterdir():

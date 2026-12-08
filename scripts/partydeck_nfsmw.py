@@ -18,7 +18,7 @@ import partydeck_nfsu2 as nfsu2
 TOGETHER_VERSION = '1.13.0'
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
-TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
+LEGACY_TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
 STARTUP_PLUGIN = 'partydeck-nfsmw-launch.asi'
 STARTUP_CONFIG = 'partydeck-nfsmw-launch.ini'
 WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad1f570dd1'
@@ -114,11 +114,16 @@ def prepare_together(base):
 
 def configure_asi_loader(directory, player, base):
     loader = safe_path(child(directory, 'dinput8.dll'), (directory,))
-    if loader.is_file():
-        print(tr('Together {p0} · chargeur ASI du jeu', p0=player.name.upper()), flush=True)
-        return
     with together_archive(base, ASI_LOADER) as archive:
-        write_bytes(loader, archive.read('dinput8.dll'))
+        binary = archive.read('dinput8.dll')
+    if not loader.exists():
+        # This is the player's writable game view.
+        write_bytes(loader, binary)
+    elif loader.read_bytes() != binary:
+        # Cover the game's proxy only inside this player's mount namespace.
+        private = safe_path(player / 'nfsmw-dinput8.dll', (player,))
+        write_bytes(private, binary)
+        subprocess.run(['mount', '--bind', str(private), str(loader)], check=True)
     print(tr('Together {p0} · Ultimate ASI Loader x86 {p1}',
              p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
 
@@ -131,18 +136,11 @@ def configure_together(directory, scripts, player, payload, base):
     if not safe_path(child(directory, 'speed.exe'), (directory,)).is_file():
         raise ValueError(tr('Together exige speed.exe de Most Wanted 2005 sur PC (v1.3).'))
 
-    # Files in this game view belong to the player's bottle. Use a distinct ASI
-    # name so an existing game-provided installation takes precedence.
     ini = safe_path(child(scripts, 'MWTogether.ini'), (scripts,))
-    logo = safe_path(child(scripts, 'MWTogether-logo.dds'), (scripts,))
-    own_plugin = safe_path(child(scripts, TOGETHER_PLUGIN), (scripts,))
-    installed = safe_path(child(scripts, 'MWTogether.asi'), (scripts,))
     with together_archive(base, TOGETHER_ASSETS) as archive:
         assets = {name: archive.read(f'scripts\\{name}') for name in
                   ('MWTogether.asi', 'MWTogether.default.ini', 'MWTogether-logo.dds')}
-    template = safe_path(child(scripts, 'MWTogether.default.ini'), (scripts,))
-    original = next((path.read_bytes() for path in (ini, template) if path.is_file()),
-                    assets['MWTogether.default.ini'])
+    original = ini.read_bytes() if ini.is_file() else assets['MWTogether.default.ini']
     text, codec = decode(original)
     network = dict(Mode='host' if index == 0 else 'client', HostIP=host, ClientIP='',
                    Port=TOGETHER_PORT, AutoConnect=1,
@@ -153,22 +151,11 @@ def configure_together(directory, scripts, player, payload, base):
         changes['Coop'] = {'StreamAroundPeer': int(peer_stream == 'on')}
     prepared = patch_ini(text, changes).encode(codec)
     configure_asi_loader(directory, player, base)
-    if not logo.is_file():
-        write_bytes(logo, assets['MWTogether-logo.dds'])
     if not ini.is_file() or ini.read_bytes() != prepared:
         write_bytes(ini, prepared)
-    if installed.is_file():
-        disable_together(scripts, player)
-        version = tr('mod fourni par le jeu')
-    else:
-        binary = assets['MWTogether.asi']
-        write_bytes(player / 'nfsmw-together.asi.sha256',
-                    hashlib.sha256(binary).hexdigest().encode('ascii'))
-        if not own_plugin.is_file() or own_plugin.read_bytes() != binary:
-            write_bytes(own_plugin, binary)
-        version = f'v{TOGETHER_VERSION}'
     print(tr('Together J{p0} · {p1} · hôte {p2}, port UDP {p3}, {p4} joueurs.',
-             p0=index + 1, p1=version, p2=host, p3=TOGETHER_PORT, p4=count), flush=True)
+             p0=index + 1, p1=f'v{TOGETHER_VERSION}', p2=host, p3=TOGETHER_PORT, p4=count), flush=True)
+    return assets
 
 
 def disable_together(scripts, player):
@@ -176,7 +163,7 @@ def disable_together(scripts, player):
     # Keep the mod's private configuration, progression and diagnostic log.
     stamp = player / 'nfsmw-together.asi.sha256'
     if stamp.is_file():
-        plugin = child(scripts, TOGETHER_PLUGIN)
+        plugin = child(scripts, LEGACY_TOGETHER_PLUGIN)
         if (plugin.is_file() and not plugin.is_symlink()
                 and hashlib.sha256(plugin.read_bytes()).hexdigest() == stamp.read_text()):
             plugin.unlink()
@@ -313,7 +300,7 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
             stage(registry, before, after)
 
 
-def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *, private_lan=True):
+def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *, private_lan=True, together_assets=None):
     widescreen = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
     fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
     fix_mode = (not fusion.exists() and widescreen.is_file()
@@ -324,7 +311,7 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
     config = f'[MostWanted]\nHostLAN={int(host)}\n'
     if fix_mode:
         config += f'Width={width}\nHeight={height}\n'
-    files = {STARTUP_PLUGIN: (base / 'plugins' / STARTUP_PLUGIN).read_bytes(),
+    files = {**(together_assets or {}), STARTUP_PLUGIN: (base / 'plugins' / STARTUP_PLUGIN).read_bytes(),
              STARTUP_CONFIG: config.encode('ascii')}
     omit = set()
     if fix_mode and private_lan and width * 3 < height * 4:
@@ -347,6 +334,12 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
         # Both ASIs position the same groups. Use Widescreen Fix's positions
         # in this view and keep the original scripts for other layouts.
         omit.update((ini.name, child(scripts, 'NFSMWHUDAdapter.asi').name))
+    # Keep one Together binary under its official name in the session, even
+    # when an older installation contains both the official and legacy names.
+    replaced = {name.casefold() for name in files}
+    if together_assets:
+        replaced.add(LEGACY_TOGETHER_PLUGIN.casefold())
+    omit.update(path.name for path in scripts.iterdir() if path.name.casefold() in replaced)
     nfsu2.mount_private_scripts(scripts, files, omit=omit)
 
 
@@ -417,11 +410,12 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     for path,before,after,backup in edits:
         if before!=after and path.exists() and not backup.exists():write_bytes(backup,before)
     base = base or Path(__file__).resolve().parent
+    together_assets = None
     if multiplayer:
         for name in ('NFSMWExtraOptions.asi','NFSMWHUDAdapter.asi'):
             if not safe_path(child(scripts,name),allowed).is_file():
                 print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
-        configure_together(directory, scripts, player, payload, base)
+        together_assets = configure_together(directory, scripts, player, payload, base)
         # Use a private copy of the LAN library with unchanged contents.
         write_bytes(dll,dll.read_bytes())
     else:
@@ -429,7 +423,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
     configure_startup(scripts, base, allowed, index, options['auto_lan'], width, height,
-                      private_lan=multiplayer)
+                      private_lan=multiplayer, together_assets=together_assets)
     print(tr('Most Wanted J{p0} · écran joueur {p1} × {p2}.', p0=index + 1, p1=width, p2=height), flush=True)
     if multiplayer:
         print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)
