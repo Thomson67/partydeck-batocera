@@ -37,7 +37,7 @@ supplémentaire, avec un maximum combiné de 150 % en vertical.
 
 En partage vertical ou horizontal, les vidéos plein écran conservent leurs proportions. PartyDeck centre chaque vidéo dans la fenêtre du joueur.
 
-Dans **Image & son**, activez **Atténuer les voix de J2 près de J1** si vous jouez sur les mêmes enceintes. J1 diffuse seul les voix quand les héros sont à 12 unités de distance ou moins. Entre 12 et 18 unités, le volume des voix de J2 remonte progressivement. Si le jeu signale que les deux héros participent à une scène au premier plan, J1 en diffuse seul les voix, quelle que soit la distance. Pour une vidéo préenregistrée, J2 garde sa bande-son jusqu’à ce que J1 lise simultanément la même vidéo avec le son activé. Si J1 la passe, la met en pause ou cesse de la lire, J2 reprend le son. Ce réglage fonctionne quel que soit le joueur hôte.
+Sur des enceintes communes, activez **Image & son → Atténuer les voix en double chez l’invité**. L’hôte choisi garde ses voix au volume du jeu. Lorsque les héros sont proches, les voix de l’invité restent coupées jusqu’à 16 unités de jeu, puis retrouvent progressivement leur volume entre 16 et 24 unités. Une scène partagée, une consigne identique du Sceau de la Guilde ou la lecture simultanée de la même vidéo peuvent atténuer la copie de l’invité même à grande distance. Une consigne du Sceau propre à l’invité reste audible. Si l’hôte passe ou met en pause la vidéo, l’invité en reprend le son.
 
 ## English
 
@@ -63,4 +63,4 @@ PartyDeck limits frames and text boxes to the space available in each player's v
 
 In either split orientation, fullscreen videos retain their aspect ratio and are centered in each player's viewport.
 
-For shared speakers, enable **Lower P2 voices near P1** in **Graphics & audio**. Only P1 plays dialogue when the heroes are within 12 game units. P2 voice volume returns gradually to full between 12 and 18 units. If the game marks both heroes as participating in a foreground cutscene, only P1 plays its dialogue regardless of distance. For prerecorded movies, P2 keeps the soundtrack unless P1 is playing the same movie with sound enabled. If P1 skips, pauses or stops the movie, P2 resumes audio. Either player can host.
+For shared speakers, enable **Graphics & audio → Reduce duplicate dialogue on the guest**. The selected host keeps the game’s voice volume. The guest’s voices stay muted within 16 game units and gradually return to full volume between 16 and 24 units. Shared foreground scenes, matching Guild Seal lines and simultaneous playback of the same movie can suppress the guest’s copy even at a distance. Guild Seal lines heard only by the guest stay audible. If the host skips or pauses a movie, the guest resumes its soundtrack.

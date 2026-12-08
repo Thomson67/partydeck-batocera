@@ -622,7 +622,7 @@ for language in ('fr','en'):
     assert join == ('fable3-coop.auto_join', 'Rejoindre automatiquement l’hôte' if language == 'fr' else 'Automatically join the host', [True, False])
     assert fields(3, 'fable3-coop') == [('fable3-coop.vsync', 'VSync', [False, True]),
         ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True]),
-        ('fable3-coop.nearby_voice', 'Atténuer les voix de J2 près de J1' if language == 'fr' else 'Lower P2 voices near P1', [False, True]),
+        ('fable3-coop.nearby_voice', 'Atténuer les voix en double chez l’invité' if language == 'fr' else 'Reduce duplicate dialogue on the guest', [False, True]),
         ('fable3-coop.fov', 'Champ de vision' if language == 'fr' else 'Field of view', [0, *range(45, 101, 5)]),
         ('fable3-coop.text_scale', 'Taille des textes de l’interface' if language == 'fr' else 'Interface text size', [100, 110, 125, 140, 150]),
         ('fable3-coop.portrait_menu_scale', 'Taille des menus et du HUD (vertical)' if language == 'fr' else 'Menu and HUD size (vertical)', [100, 120, 140])]

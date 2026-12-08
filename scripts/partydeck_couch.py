@@ -173,7 +173,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     (f'{adapter}.auto_join', tr('Rejoindre automatiquement l’hôte'), [True, False])]
         return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
                 (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
-                (f'{adapter}.nearby_voice', tr('Atténuer les voix de J2 près de J1'), [False, True]),
+                (f'{adapter}.nearby_voice', tr('Atténuer les voix en double chez l’invité'), [False, True]),
                 (f'{adapter}.fov', tr('Champ de vision'), list(fable3.FOV)),
                 (f'{adapter}.text_scale', tr('Taille des textes de l’interface'), list(fable3.TEXT_SCALE)),
                 (f'{adapter}.portrait_menu_scale', tr('Taille des menus et du HUD (vertical)'),

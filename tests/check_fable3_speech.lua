@@ -25,12 +25,16 @@ sample(1)
 assert(#writes == 0)
 live = true
 sample(0)
-distance = 12
+distance = 16
 sample(0)
 assert(#writes == 1)
-distance = 15
-sample(0.5)
 distance = 18
+sample(0.15625)
+distance = 20
+sample(0.5)
+distance = 22
+sample(0.84375)
+distance = 24
 sample(1)
 
 -- A distant player hearing their own scene keeps the normal voice level.
@@ -54,3 +58,83 @@ sample(0)
 GetRemoteHero = function() error("world unloading") end
 sample(1)
 print("Fable III: nearby dialogue, shared and individual scenes, separation and disconnect verified.")
+
+-- Two isolated game states share only the status file. Either physical slot
+-- can be the host; the other instance alone applies the mixer gain.
+local filename = os.tmpname()
+local state = assert(io.open(filename, "wb"))
+state:write(string.rep("\0", 32))
+state:close()
+local file = assert(io.open("scripts/fable3-nearby-speech.lua"))
+local source = file:read("*a")
+file:close()
+local function instance(publisher)
+    local self = {gain = 1, writes = 0, live = true}
+    local env = setmetatable({
+        GeneralScriptManager = {Update = function() return "stock" end},
+        Network = {IsInMultiplayer = function() return self.live end, IsInLiveGame = function() return false end},
+        GetLocalHero = function() return localHero end,
+        GetRemoteHero = function() return nil end,
+        GuildMessageManager = {
+            IsAnyGuildDialogueBeingPlayed = function() return self.line ~= nil end,
+            PartyDeckLine = function() return self.line[1], self.line[2] end
+        },
+        Sound = {SetSoundEffectVolume = function(gain)
+            assert(not publisher, "host voice gain changed")
+            self.gain, self.writes = gain, self.writes + 1
+        end},
+        io = {open = function(path, mode)
+            assert(path == "pdguild.dat" and mode == (publisher and "r+b" or "rb"))
+            self.file = assert(io.open(filename, mode))
+            return self.file
+        end}
+    }, {__index = _G})
+    local code = "local partydeckSpeechPublisher = " .. tostring(publisher) .. "\n" .. source
+    if setfenv then setfenv(assert(loadstring(code)), env)() else assert(load(code, "speech", "t", env))() end
+    function self:step()
+        for _ = 1, 6 do assert(env.GeneralScriptManager.Update() == "stock") end
+    end
+    return self
+end
+local host, guest = instance(true), instance(false)
+local jasper, theresa = {0xffff, 0xf123}, {0xffff, 0xf124}
+local function pair(expected)
+    host:step()
+    guest:step()
+    assert(host.gain == 1 and host.writes == 0 and guest.gain == expected)
+end
+guest.line = jasper
+pair(1)
+host.line = jasper
+pair(0)
+host.line = nil
+pair(0) -- do not replay the tail of the same line
+guest.line = theresa
+pair(1)
+host.line = theresa
+pair(0)
+host.line, guest.line = nil, nil
+pair(1)
+host.line = jasper
+pair(1)
+guest.line = theresa
+pair(1)
+pair(1) -- different low bits of the same high-bit tag
+guest.line = jasper
+pair(0)
+for _ = 1, 12 do guest:step() end
+assert(guest.gain == 1) -- host paused or gone
+pair(0)
+guest.live = false
+pair(1)
+guest.live = true
+pair(1)
+pair(0)
+assert(host.file:seek("set", 0))
+assert(host.file:write("1111fffff1232222fffff123"))
+guest:step()
+assert(guest.gain == 1)
+host.file:close()
+guest.file:close()
+os.remove(filename)
+print("Fable III: shared Guild Seal messages, guest-only lines, host priority and stale status verified.")

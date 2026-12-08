@@ -18,6 +18,7 @@ from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
+from partydeck_fable3_speech import MOVIE_ROLE
 from partydeck_fable3_display import FOV, GAME_HASH, PORTRAIT_MENU_SCALE, TEXT_SCALE, mount_display, mount_game_image, portrait_scale
 from partydeck_i18n import tr
 
@@ -30,7 +31,6 @@ SPLIT_WINDOW = 'PARTYDECK_FABLE3_SPLIT_WINDOW'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
 MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
 NEARBY_VOICE = 'PARTYDECK_FABLE3_NEARBY_VOICE'
-MOVIE_ROLE = 'PARTYDECK_FABLE3_MOVIE_ROLE'
 JOIN_MODULE = 'partydeck-fable3-join.dll'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
@@ -285,7 +285,7 @@ def apply_video_resolution(prefix, player, width, height, private_roots=(), vsyn
 
 
 def prepare_movie_audio(directory, player):
-    if os.environ.get(MOVIE_ROLE) != player.name:
+    if os.environ.get(MOVIE_ROLE) not in ('j1', 'j2'):
         return False
     shared = player / 'fable3-movie.state'
     check_regular(shared)
@@ -294,13 +294,19 @@ def prepare_movie_audio(directory, player):
     # The game's private overlay is already mounted. Wine opens the mapping
     # beside the decoder adapter, even in a runner without a Z: drive.
     dll, state = (directory / name for name in ('pdmovie.dll', 'pdmovie.dat'))
-    for path in (dll, state):
+    guild = player / 'fable3-guild.state'
+    check_regular(guild)
+    if guild.stat().st_size != 32:
+        return False
+    guild_target = directory / 'pdguild.dat'
+    for path in (dll, state, guild_target):
         check_regular(path)
         if not path.exists():
             path.touch(exist_ok=False)
     bundled = Path(__file__).resolve().parent / 'plugins' / dll.name
     subprocess.run(['mount', '--bind', str(bundled), str(dll)], check=True)
     subprocess.run(['mount', '--bind', str(shared), str(state)], check=True)
+    subprocess.run(['mount', '--bind', str(guild), str(guild_target)], check=True)
     return True
 
 
@@ -481,7 +487,8 @@ if __name__ == '__main__':
         split_window = os.environ.get(SPLIT_WINDOW) == '1'
         vertical = split_window and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
         scale = portrait_scale(width, height, vertical)
-        nearby_voice = bool(peer and player.name == 'j2' and os.environ.get(NEARBY_VOICE) == '1')
+        nearby_voice = bool(peer and os.environ.get(NEARBY_VOICE) == '1')
+        guild_publisher = movie_audio and os.environ.get(MOVIE_ROLE) == 'j1'
         menu_scale = 0
         fallback_hud_scale = 100
         try:
@@ -495,11 +502,11 @@ if __name__ == '__main__':
             if scale != 1:
                 menu_scale = desired_menu
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            nearby_voice = False
+            nearby_voice = guild_publisher = False
             print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
         try:
             mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          fallback_hud_scale, menu_scale, nearby_voice)
+                          fallback_hud_scale, menu_scale, nearby_voice or guild_publisher)
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

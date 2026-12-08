@@ -1,6 +1,9 @@
 """Proximity gain for the local Fable III Patch 2 dialogue mix."""
 from pathlib import Path
+import os
 import struct
+
+MOVIE_ROLE = 'PARTYDECK_FABLE3_MOVIE_ROLE'
 
 MANAGERS = {
     'gamescripts': ('nearby-speech', 11176, 'b53c156032df6444d1f31704a7e08d5b0d75c17f582ca9d8f494c10b441a3f55'),
@@ -22,6 +25,8 @@ def script_manager(original, release):
             or struct.unpack_from('<I', original, count_at)[0] != 14):
         raise ValueError('Fable III script manager')
     script = Path(__file__).with_name('fable3-nearby-speech.lua').read_bytes()
+    publisher = b'true' if os.environ.get(MOVIE_ROLE) == 'j1' else b'false'
+    script = b'local partydeckSpeechPublisher = ' + publisher + b'\n' + script
     strings = b''.join(struct.pack('<BI', 4, len(s)+1) + s + b'\0' for s in (b'pcall', b'loadstring', script))
     # pcall(loadstring, source) leaves the compiled function in R2; pcall(R2)
     # runs it. R1..R3 are dead before the game's SetGeneralScriptManager call.
@@ -44,6 +49,23 @@ def script_manager(original, release):
 
 def relative_call(site, target, opcode=0xe8):
     return bytes([opcode]) + struct.pack('<i', target - (site+5))
+
+
+def patch_guild_reader(image, replace):
+    # Build of plugins/Fable3/guild-line.S. The executable .orpc section has
+    # 160 unused bytes from offset 0x160 to its next file boundary. The stock
+    # message field setter leaves the Guild table on the Lua stack here.
+    reader = bytes.fromhex(
+        'e8000000005b8b461c8938c740040200000083461c086a018d834a0000005056e88b91b2fe83'
+        'c40c8d9b8c00000053568d4c2414e8a783bafe536afe56e82e3593fe83c40c836e1c085be9d4'
+        '0e10ff8b5424048b42208b40f88b480c8b41080fb7c8c1e810f30f2ac0f30f2ac98b421cf30f'
+        '1100c7400403000000f30f114808c7400c0300000083421c10b802000000c350617274794465'
+        '636b4c696e6500'
+    )
+    replace(image, 0x268, struct.pack('<I', 0x156), struct.pack('<I', 0x160 + len(reader)))
+    replace(image, 0x16d3160, bytes(len(reader)), reader)
+    replace(image, 0x7d447e, bytes.fromhex('83 46 1c f8 5b'),
+            relative_call(0xbd507e, 0x1ad4160, 0xe9))
 
 
 def patch_mixer(image, replace):

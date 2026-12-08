@@ -306,6 +306,7 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
             if coop:
                 skip_invalid_offer_text(image)
             if movie_audio:
+                speech.patch_guild_reader(image, replace_image_bytes)
                 replace_image_bytes(image, 0x187e7b2, b'binkw32.dll\0', b'pdmovie.dll\0')
             if split_movies:
                 fit_fullscreen_movies(image)

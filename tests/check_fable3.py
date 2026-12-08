@@ -30,6 +30,20 @@ with patch.object(display, 'mount_banks') as mount:
 assert display.portrait_scale(960, 1080, True) == 0.48
 assert display.portrait_scale(960, 1080, False) == display.portrait_scale(1920, 540, True) == 1
 
+# Physical J2 can publish and physical J1 can consume the private audio state.
+with tempfile.TemporaryDirectory() as tmp:
+    for slot, role in (('j2', 'j1'), ('j1', 'j2')):
+        player = Path(tmp) / slot
+        game = player / 'game'
+        game.mkdir(parents=True)
+        for name, size in (('movie', 128), ('guild', 32)):
+            (player / f'fable3-{name}.state').write_bytes(bytes(size))
+        with patch.dict(os.environ, {fable3.MOVIE_ROLE: role}), patch.object(fable3.subprocess, 'run') as mount:
+            assert fable3.prepare_movie_audio(game, player)
+            pairs = [(call.args[0][-2], call.args[0][-1]) for call in mount.call_args_list]
+            for name in ('movie', 'guild'):
+                assert (str(player / f'fable3-{name}.state'), str(game / f'pd{name}.dat')) in pairs
+
 # Small compiled-function fixture with a state write and a render-angle load.
 # The call still takes the original camera handle and argument register.
 stock = (0x1e060100, 0x1603, 0x4060101)

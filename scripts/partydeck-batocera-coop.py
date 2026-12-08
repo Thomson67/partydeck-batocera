@@ -1062,7 +1062,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, dst=False, split=None, story_coop=None, bo2_settings=None,
-                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, movie_state=None):
+                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None):
     screen_count = player_count if screen_count is None else screen_count
     _, _, width, height = rectangle
     bo2_resolution = None
@@ -1165,16 +1165,19 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             sandbox.extend(['--setenv', fable3.PEER, network.address(1 - network_index)])
             if player.name == 'j2' and profile[fable3.ADAPTER]['music_j1_only']:
                 sandbox.extend(['--setenv', fable3.MUTE_MUSIC, '1'])
-            if movie_state is not None:
-                sandbox.extend(['--bind' if player.name == 'j1' else '--ro-bind',
-                                str(movie_state), str(player / 'fable3-movie.state'),
-                                '--setenv', fable3.MOVIE_ROLE, player.name])
-            if player.name == 'j2' and profile[fable3.ADAPTER]['nearby_voice']:
+            # Both adapters use j1 for the host role and j2 for the guest role.
+            # The physical slot still selects the save, controller and music.
+            host_slot = profile[fable3.ADAPTER]['host_player']
+            is_host = player.name == f'j{host_slot}'
+            role = 'j1' if is_host else 'j2'
+            if audio_state is not None:
+                for name in ('movie', 'guild'):
+                    sandbox.extend(['--bind' if is_host else '--ro-bind',
+                                    str(Path(audio_state) / name), str(player / f'fable3-{name}.state')])
+                sandbox.extend(['--setenv', fable3.MOVIE_ROLE, role])
+            if not is_host and profile[fable3.ADAPTER]['nearby_voice']:
                 sandbox.extend(['--setenv', fable3.NEARBY_VOICE, '1'])
             if profile[fable3.ADAPTER]['auto_join']:
-                # The v1 join module uses j1 for the inviter and j2 for the invitee.
-                host_slot = profile[fable3.ADAPTER]['host_player']
-                role = 'j1' if player.name == f'j{host_slot}' else 'j2'
                 sandbox.extend(['--setenv', fable3.AUTOJOIN, role])
         if adapter == NFSU2:
             if nfsu2_ready is not None and network_index != 0:
@@ -1693,7 +1696,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     window_classes = [f"partydeck-coop-{os.getpid()}-j{i}" for i in range(1, len(players) + 1)]
     handlers = {signum:signal.signal(signum,handle_exit) for signum in SIGNALS}
     hotkey = SessionHotkey()
-    movie_state = None
+    audio_state = None
     dst_ready = None
     d2r_ready = None
     d2r_ultrawide = False
@@ -1793,8 +1796,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             dst_ready = readiness_dir(base/'runtime'/game_id/'j1', session_token)
             dst_ready.mkdir(parents=True, exist_ok=False)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
-            movie_state = tempfile.NamedTemporaryFile(prefix='partydeck-fable3-movie-')
-            movie_state.truncate(128)  # eight shared playback slots, newly zeroed each launch
+            audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
+            for name, size in (('movie', 128), ('guild', 32)):
+                (Path(audio_state.name) / name).write_bytes(bytes(size))
         hotkey.start()
         bo2_startup_deadline = 0
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
@@ -1843,7 +1847,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
                              d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
-                             movie_state=movie_state.name if movie_state else None)
+                             audio_state=audio_state.name if audio_state else None)
             processes.append(launch())
             if bo2_mode:
                 bo2_startup_deadline = time.monotonic() + 10
@@ -2101,8 +2105,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         automatic_path(path.parent, session_token, kind).unlink(missing_ok=True)
                 if dst:
                     (path.parent/'dst-scripts.zip').unlink(missing_ok=True)
-            if movie_state is not None:
-                movie_state.close()
+            if audio_state is not None:
+                audio_state.cleanup()
             for ready in (dst_ready, d2r_ready, nfsu2_ready):
                 if ready is None:
                     continue
