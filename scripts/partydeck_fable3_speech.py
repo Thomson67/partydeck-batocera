@@ -68,6 +68,22 @@ def patch_guild_reader(image, replace):
             relative_call(0xbd507e, 0x1ad4160, 0xe9))
 
 
+def patch_shop_reader(image, replace):
+    # Two vacant .text alignment gaps; all references in shop-line.S are relative.
+    body = bytes.fromhex(
+        'e87aa8d90031c08379340074138b4110807c2408007406c1e810c208000fb7c0c20800e848a8d900'
+        '50617274794465636b4c696e6548616c6600'
+    )
+    replace(image, 0x511e43, b'\xcc' * len(body), body)
+    body = bytes.fromhex(
+        '5589e5506affe9b35726ff8d4dfce8054a35006a00e9815726ff50ff750cff7508e8924a13ff83c4'
+        '148d4dfce847403500c9e9814a13ff'
+    )
+    replace(image, 0x12ac6a8, b'\xcc' * len(body), body)
+    site = 0x7dc839
+    replace(image, site - 0x400c00, relative_call(site, 0x7e1d60), relative_call(site, 0x16ad2a8))
+
+
 def patch_mixer(image, replace):
     # Patch 2's Sound.SetSoundEffectVolume scalar defaults to unity and its
     # stock setter has no readers. Use it as a third, transient factor AFTER

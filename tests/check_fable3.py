@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
         player = Path(tmp) / slot
         game = player / 'game'
         game.mkdir(parents=True)
-        for name, size in (('movie', 128), ('guild', 32)):
+        for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
             (player / f'fable3-{name}.state').write_bytes(bytes(size))
         with patch.dict(os.environ, {fable3.MOVIE_ROLE: role}), patch.object(fable3.subprocess, 'run') as mount:
             assert fable3.prepare_movie_audio(game, player)
@@ -245,7 +245,8 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
       patch.object(display, 'PORTRAIT_TARGETS', records[:2]),
       patch.object(display, 'PORTRAIT_OPTIONS', records[2:])):
     for size in (0, *display.PORTRAIT_MENU_SCALE):
-        changed = bank_entries(*display.patched_bank('guiscripts', header, data, 100, size))
+        text = 125 if size == 120 else 100
+        changed = bank_entries(*display.patched_bank('guiscripts', header, data, text, size))
         for (kind, pages), actual in zip(resources, changed):
             scene, extension = kind.split('.')
             original = b''.join(pages)
@@ -271,6 +272,10 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
                     assert 0 < sx <= size/100 + 1e-6 and sx == sy
                     assert -640 <= x + dx + left*sx <= x + dx + right*sx <= 640
                     assert -640 <= y + dy + bottom*sy <= y + dy + top*sy <= 640
+                    if scene == 'hud' and index == 509:
+                        gauge_top = y + dy - 204 * sy
+                    if scene == 'hud' and index == 536:
+                        assert y + dy + bottom*sy >= gauge_top + 8*sy - 1e-4
 
 # At 140% an offset background can exceed the viewport while its contents
 # still fit. Shorten only the overflowing dimension in both scene formats.

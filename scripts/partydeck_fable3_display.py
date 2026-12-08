@@ -307,6 +307,7 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
                 skip_invalid_offer_text(image)
             if movie_audio:
                 speech.patch_guild_reader(image, replace_image_bytes)
+                speech.patch_shop_reader(image, replace_image_bytes)
                 replace_image_bytes(image, 0x187e7b2, b'binkw32.dll\0', b'pdmovie.dll\0')
             if split_movies:
                 fit_fullscreen_movies(image)
@@ -398,8 +399,18 @@ def fit_hud_widgets(updated, scene, extension, menu_scale):
             sy_at = bgf_position+56 if extension == 'bgf' else 0x30+index*0x60+40
             sy, = struct.unpack_from('>f', updated, sy_at)
             struct.pack_into('>f', updated, sy_at, sy * menu_scale/100)
+    gauge_top = None
     for index, position, *bounds in HUD_WIDGETS.get(scene, ()):
         dx, dy, zoom = fit_widget(menu_scale / 100, *bounds)
+        if scene == 'hud' and index == 509:
+            # The slider is 220 units below the relationship pivot and its
+            # artwork extends 16 units above its centre.
+            gauge_top = bounds[1] + dy + (-220 + 16) * zoom
+        if scene == 'hud' and index == 536:
+            # SingleBox has its own pivot. Keep the whole nameplate above the
+            # slider, with an 8-unit gutter; the disposition stays underneath.
+            name_bottom = bounds[1] + dy + bounds[4] * zoom
+            dy += max(0, gauge_top + 8 * zoom - name_bottom)
         if extension == 'bgf':
             offsets = (position, position + 8, position + 48, position + 56)
         else:

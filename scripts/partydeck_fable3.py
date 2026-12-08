@@ -284,6 +284,9 @@ def apply_video_resolution(prefix, player, width, height, private_roots=(), vsyn
     return applied
 
 
+SPEECH_STATE_SIZE = 512  # Two matching records written by fable3-nearby-speech.lua.
+
+
 def prepare_movie_audio(directory, player):
     if os.environ.get(MOVIE_ROLE) not in ('j1', 'j2'):
         return False
@@ -296,7 +299,7 @@ def prepare_movie_audio(directory, player):
     dll, state = (directory / name for name in ('pdmovie.dll', 'pdmovie.dat'))
     guild = player / 'fable3-guild.state'
     check_regular(guild)
-    if guild.stat().st_size != 32:
+    if guild.stat().st_size != SPEECH_STATE_SIZE:
         return False
     guild_target = directory / 'pdguild.dat'
     for path in (dll, state, guild_target):

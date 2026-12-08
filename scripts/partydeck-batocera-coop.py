@@ -1797,7 +1797,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             dst_ready.mkdir(parents=True, exist_ok=False)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
-            for name, size in (('movie', 128), ('guild', 32)):
+            for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
                 (Path(audio_state.name) / name).write_bytes(bytes(size))
         hotkey.start()
         bo2_startup_deadline = 0

@@ -63,18 +63,33 @@ print("Fable III: nearby dialogue, shared and individual scenes, separation and 
 -- can be the host; the other instance alone applies the mixer gain.
 local filename = os.tmpname()
 local state = assert(io.open(filename, "wb"))
-state:write(string.rep("\0", 32))
+state:write(string.rep("\0", 512))
 state:close()
 local file = assert(io.open("scripts/fable3-nearby-speech.lua"))
 local source = file:read("*a")
 file:close()
 local function instance(publisher)
-    local self = {gain = 1, writes = 0, live = true}
+    local sellers = {
+        {uid = "stall-1", IsAlive = function() return true end},
+        {uid = "shop-2", IsAlive = function() return true end}
+    }
+    local self = {gain = 1, writes = 0, live = true, sellers = sellers}
     local env = setmetatable({
         GeneralScriptManager = {Update = function() return "stock" end},
         Network = {IsInMultiplayer = function() return self.live end, IsInLiveGame = function() return false end},
         GetLocalHero = function() return localHero end,
         GetRemoteHero = function() return nil end,
+        GUI = {GetEntityUIDAsString = function(actor) return actor.uid end},
+        SearchTools = {
+            StartNewSearch = function(kind) assert(kind == "creature"); return {} end,
+            FilterWithEC = function(search, ec) assert(ec == "merchant"); search.filtered = true end,
+            GetSearchResults = function(search) assert(search.filtered); return sellers end
+        },
+        Shopkeeper = {GetECType = function() return "merchant" end, IsAvailable = function() return true end},
+        Talk = {
+            IsAvailable = function() return true end,
+            PartyDeckLineHalf = function(actor, _, high) return actor.line and actor.line[high and 1 or 2] or 0 end
+        },
         GuildMessageManager = {
             IsAnyGuildDialogueBeingPlayed = function() return self.line ~= nil end,
             PartyDeckLine = function() return self.line[1], self.line[2] end
@@ -130,6 +145,28 @@ pair(1)
 guest.live = true
 pair(1)
 pair(0)
+host.line, guest.line = nil, nil
+host.sellers[1].line = jasper
+guest.sellers[2].line = jasper
+pair(1) -- same words, different sellers
+guest.sellers[2].line = nil
+guest.sellers[1].line = theresa
+pair(1) -- same seller, different recording
+guest.sellers[1].line = jasper
+pair(0) -- same actor and recording even without remote hero coordinates
+guest.sellers[2].line = theresa
+pair(1) -- keep the second, guest-only seller audible
+host.sellers[1].line, guest.sellers[2].line = nil, nil
+pair(0) -- the guest is finishing the line the host already played
+guest.sellers[1].line = nil
+pair(1)
+guest.sellers[1].line = jasper
+pair(1) -- a new, guest-only occurrence of the same line
+host.sellers[1].line = jasper
+pair(0)
+for _ = 1, 12 do guest:step() end
+assert(guest.gain == 1)
+pair(0)
 assert(host.file:seek("set", 0))
 assert(host.file:write("1111fffff1232222fffff123"))
 guest:step()
@@ -137,4 +174,4 @@ assert(guest.gain == 1)
 host.file:close()
 guest.file:close()
 os.remove(filename)
-print("Fable III: shared Guild Seal messages, guest-only lines, host priority and stale status verified.")
+print("Fable III: shared Guild Seal and merchant lines, guest-only voices, host priority and stale status verified.")
