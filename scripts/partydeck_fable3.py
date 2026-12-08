@@ -419,8 +419,14 @@ def install_hook(base, original, player, bottle_prefixes, windows_saves):
     replacement = player / 'batocera-wine-fable3'
     # A mount does not update the calling shell's current directory handle.
     # Re-enter the game directory before the native launcher starts Wine.
+    # Batocera waits for wineserver after this game subshell. Its final status
+    # can be zero even when the Wine command that started Fable failed.
     function = ('partydeck_fable3_prepare() {\n'
-                f'    {shlex.join(hook)} "$@" && cd -- "$1"\n'
+                f'    {shlex.join(hook)} "$@" && cd -- "$1" || return $?\n'
+                '    if [[ -n ${PARTYDECK_FABLE3_PEER:-} ]]; then\n'
+                '        if [[ ${WINEDEBUG:-} == -all ]]; then export WINEDEBUG="-all,err+seh,err+virtual"; fi\n'
+                '        trap \'printf "Fable III [%s] Wine command exit=%d\\n" "${PARTYDECK_PRIVATE_PLAYER##*/}" "$?" >&2\' EXIT\n'
+                '    fi\n'
                 '}\n')
     lines = binary.read_text().splitlines(keepends=True)
     source = lines[0] + function + ''.join(lines[1:])
