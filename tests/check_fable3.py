@@ -193,6 +193,11 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
 # The menu root and inactive reticles occur in both authored and compiled
 # scenes. A multi-page resource must keep all subsequent page boundaries.
 resources = []
+# Location and enemy introductions use one centred, wrapping label. Its
+# authored style and runtime font must scale without zooming the scene.
+assert {name for name, *_ in display.PORTRAIT_OPTIONS if name.startswith('intermissionbox.')} == {
+    'intermissionbox.bgf', 'intermissionbox.fac'}
+assert display.MENU_FONT_COUNTS['intermissionbox'] == 1
 for kind, layout in display.PORTRAIT_TRANSFORMS.items():
     scene, extension = kind.split('.')
     widgets = display.HUD_WIDGETS.get(scene, ())
@@ -200,7 +205,7 @@ for kind, layout in display.PORTRAIT_TRANSFORMS.items():
     for index, position, *_ in widgets:
         base = 0x30 + index * 0x60
         widget_positions += ([position+48, position+56] if extension == 'bgf' else [base+36, base+40])
-    last = max([pos for pos, _ in layout] + widget_positions)
+    last = max([pos for pos, _ in layout] + widget_positions, default=0)
     first = bytearray(last + 4)
     for position in widget_positions:
         struct.pack_into('>f', first, position, 1)

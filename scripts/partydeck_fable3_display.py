@@ -48,6 +48,10 @@ PORTRAIT_OPTIONS = (
     ('interactionmode.bgf', 1140, '2047db1bdc28ed103600dd0460081d3c2cd76e359ffa64dc72c478c102227de4'),
     ('interactionmode.bsg', 1172, 'bc6d231a1fb5b382a695d525fbb338d276b548aee731d16ef83bff51c575390b'),
     ('interactionmode.fac', 1196, '7965c5278614648a51cb286608fbc653ff43b495fca7ea10009954f535919918'),
+    # DisplayIntermissionScreenWithLifetime uses this centred caption for
+    # both place names and creature introductions. Only its text style changes.
+    ('intermissionbox.bgf', 1220, 'ce3eba565fb563500506ce46b830486bdbabdbdaa83a6ece807043f0e531d437'),
+    ('intermissionbox.fac', 1268, 'c85da4209f3b47ab0cdbe2da58a75a568abd484664e6de3e3d20ee1edd7392dd'),
     ('options.bgf', 1964, '1308baa629d90a115a8e3123c068149d1b2d7f4b50d2b9cf7602b257fe672be1'),
     ('options.bsg', 1996, '666dcb3cf97164f55dfbf0fa810c4623e085e314d80efa0ce4b1892ad8359a48'),
     ('options.fac', 2020, 'ec7854a41f735b67db1e55d466c82c5cde78e8176a83c0f29a17be6ad1904c2a'),
@@ -58,7 +62,8 @@ PORTRAIT_OPTIONS = (
     ('messageboxmulti.bsg', 1460, '87134e2754fc81f743259dd4d3a49940659e9ab95147b9fcd4ce20e00471ac25'),
     ('messageboxmulti.fac', 1484, '2993dbb4c863691209fcf725987338be6000d39d222280f577952fe0b5dc3c2c'),
 )
-MENU_FONT_COUNTS = {'hud': 105, 'interactionmode': 212, 'options': 245, 'querybox': 7, 'messageboxmulti': 6}
+MENU_FONT_COUNTS = {'hud': 105, 'interactionmode': 212, 'intermissionbox': 1,
+                    'options': 245, 'querybox': 7, 'messageboxmulti': 6}
 # Authored text.pointsize and the following text colour property (big-endian).
 POINT_SIZE = bytes.fromhex('9c f2 c8 1f')
 TEXT_RED = bytes.fromhex('1c e9 f1 86')
@@ -68,6 +73,7 @@ PORTRAIT_TRANSFORMS = {
     'hud.bsg': ((0x4480, -418.), (0x4d20, -417.)),
     'interactionmode.bgf': (),
     'interactionmode.bsg': (),
+    'intermissionbox.bgf': (),
     # Local X/Y scale of Scene.Layer.Options.
     'options.bgf': ((0xfe1e, 1.), (0xfe26, 1.)),
     'options.bsg': ((0x1d4, 1.), (0x1d8, 1.)),
