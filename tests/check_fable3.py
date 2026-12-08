@@ -1,5 +1,6 @@
 """Verify the Fable III profile and private mod staging without a copy of the game."""
 import hashlib
+import math
 import os
 from ipaddress import IPv4Address
 from pathlib import Path
@@ -50,7 +51,7 @@ def fixture_bank(entries):
     data = bytearray()
     for key, (name, pages) in enumerate(entries):
         packed = [zlib.compress(page) for page in pages]
-        blob = b''.join(chunk.ljust(display.BANK_PAGE, b'\0') for chunk in packed[:-1]) + packed[-1]
+        blob = b''.join(chunk.ljust(32768, b'\0') for chunk in packed[:-1]) + packed[-1]
         sizes = tuple(map(len, pages))
         index.extend(struct.pack('>5I', key, len(data), sum(sizes), len(blob), len(pages)))
         index.extend(struct.pack('>' + 'I'*len(pages), *sizes))
@@ -69,8 +70,8 @@ def bank_entries(header, data):
     for _ in range(struct.unpack_from('>I', index, 4)[0]):
         offset, length, size, blocks = struct.unpack_from('>4I', index, pos + 4)
         contents = data[offset:offset+size]
-        pages = [zlib.decompressobj().decompress(contents[j:j+display.BANK_PAGE])
-                 for j in range(0, size, display.BANK_PAGE)]
+        pages = [zlib.decompressobj().decompress(contents[j:j+32768])
+                 for j in range(0, size, 32768)]
         assert tuple(map(len, pages)) == struct.unpack_from('>' + 'I'*blocks, index, pos + 20)
         assert length == sum(map(len, pages))
         entries.append(b''.join(pages))
@@ -82,27 +83,51 @@ def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
-def presentation(endian, width, height):
-    flag = 1 if endian == '>' else 0
-    return bytes([flag, 4]) + struct.pack(endian + 'I', 26) + b'AnarkBGF' + struct.pack(endian + '2I2H', 3, 0, width, height)
-
+# The game projects authored UI with tan(vertical lens / 2). Verify that the
+# chosen portrait lens fits the full authored width, and changes only its float.
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    original = b'prefix' + struct.pack('<f', 10.2) + b'suffix'
+    exe = root / 'FABLE3.EXE'
+    exe.write_bytes(original)
+    player = root / 'j1'
+    player.mkdir()
+    def check_staged(args, *, check):
+        command, bind, source, target = args
+        staged = Path(source)
+        assert [command, bind, Path(target), check] == ['mount', '--bind', exe, True]
+        assert staged.is_relative_to(player) and os.access(staged, os.X_OK)
+        contents = staged.read_bytes()
+        assert contents[:6] == original[:6] and contents[10:] == original[10:]
+        angle, = struct.unpack_from('<f', contents, 6)
+        projection = math.tan(math.radians(10.2 / 2)) / math.tan(math.radians(angle / 2))
+        assert math.isclose(1280 * height / 720 * projection, 0.96 * width, rel_tol=1e-6)
+    with (patch.object(display, 'GAME_HASH', digest(original)),
+          patch.object(display, 'GUI_LENS_OFFSET', 6),
+          patch.object(display.subprocess, 'run', side_effect=check_staged) as mounted):
+        for width, height in ((960, 1080), (720, 1080), (1080, 1440)):
+            display.mount_portrait_ui(root, player, display.portrait_scale(width, height, True))
+            assert exe.read_bytes() == original and not list(player.iterdir())
+        display.mount_portrait_ui(root, player, 1)
+        exe.write_bytes(original + b'other build')
+        try:
+            display.mount_portrait_ui(root, player, 0.48)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('unsupported executable accepted')
+        assert mounted.call_count == 3 and not list(player.iterdir())
 
 fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
-contract = b'function self:onInitialize() GUI:Initialize() end'
-tail = b'text and icons on the second page'
-screens = (('hud.fac', (fonts,)), ('hud.bgf', (presentation('>', 1280, 720), tail)),
-           ('options.bgf', (presentation('<', 800, 450),)), ('uicontract.lua', (contract,)))
-header, packed = fixture_bank(screens)
-
+screen = b'original menu presentation'
+header, packed = fixture_bank((('hud.fac', (fonts,)), ('options.bgf', (screen,))))
 with (patch.dict(display.BANKS, guiscripts=digest(header)),
       patch.object(display, 'HUD_FONTS', ('fonts', 8, digest(fonts)))):
-    for zoom, factor in ((100, 1), (125, 1), (100, 0.48), (125, 0.48)):
-        h, d = display.patched_bank('guiscripts', header, packed, zoom, factor)
-        updated_fonts, hud, options, updated_script = bank_entries(h, d)
+    for zoom in (100, 125):
+        h, d = display.patched_bank('guiscripts', header, packed, zoom)
+        updated_fonts, options = bank_entries(h, d)
         assert updated_fonts == (fonts if zoom == 100 else fonts.replace(b'20', b'25'))
-        assert hud == presentation('>', 1280, round(720 / factor)) + tail
-        assert options == presentation('<', 800, round(450 / factor))
-        assert updated_script == contract
+        assert options == screen
 
 camera_header, camera_data = fixture_bank((('camera.lua', (raw,)),))
 camera_record = (('base', 8, digest(raw)),)
@@ -127,13 +152,13 @@ with (tempfile.TemporaryDirectory() as temporary,
 for join in ('', 'j2'):
     for failed in ('gamescripts', 'guiscripts'):
         attempts = []
-        def record_group(directory, banks, scale):
+        def record_group(directory, banks):
             attempts.append(tuple(banks))
             if failed in banks:
                 raise ValueError(failed)
         with (patch.dict(os.environ, {fable3.AUTOJOIN: join}),
               patch.object(display, 'mount_banks', side_effect=record_group)):
-            display.mount_display(Path('/unused'), 100, 125, 0.48)
+            display.mount_display(Path('/unused'), 100, 125)
         assert attempts == [('gamescripts', 'gamescripts_r'), ('guiscripts',)]
 
 with tempfile.TemporaryDirectory() as temporary:

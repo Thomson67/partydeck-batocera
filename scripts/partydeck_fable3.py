@@ -18,7 +18,7 @@ from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
-from partydeck_fable3_display import FOV, TEXT_SCALE, mount_display, portrait_scale
+from partydeck_fable3_display import FOV, GAME_HASH, TEXT_SCALE, mount_display, mount_portrait_ui, portrait_scale
 from partydeck_i18n import tr
 
 ADAPTER = 'fable3-coop'
@@ -32,7 +32,6 @@ JOIN_MODULE = 'partydeck-fable3-join.dll'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
 ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb'
-GAME_HASH = 'aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42'
 ARCHIVE_LIMIT = 4 * 1024**2
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
@@ -443,11 +442,15 @@ if __name__ == '__main__':
                          width, height, (bottles, saves), vsync)
         else:
             configure_video(prefix, player, width, height, (bottles, saves), vsync)
+        vertical = (os.environ.get(SPLIT_WINDOW) == '1'
+                    and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
         try:
-            vertical = (os.environ.get(SPLIT_WINDOW) == '1'
-                        and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
+            mount_portrait_ui(directory, player, portrait_scale(width, height, vertical))
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
+        try:
             mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')), portrait_scale(width, height, vertical))
+                          int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100')))
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

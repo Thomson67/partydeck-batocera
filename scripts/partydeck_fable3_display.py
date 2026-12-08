@@ -1,7 +1,9 @@
 """Private Fable III Patch 2 camera and HUD resources, built from the installed game."""
 import hashlib
+import math
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -33,7 +35,12 @@ CAMERA_ENTRIES = {
     ),
 }
 HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf90c021af449450')
-BANK_PAGE = 32768
+# Patch 2's Gameface render engine reads this vertical lens angle (degrees)
+# from .rdata. Its projection multiplies tan(angle / 2) by the viewport
+# aspect for the horizontal extent. The world camera has a separate lens.
+GAME_HASH = 'aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42'
+GUI_LENS_OFFSET = 0x1729e34
+GUI_LENS = 10.2
 
 # Per function: code start (debug, release), constant count and end offsets
 # relative to code, followed by (instruction number, stock instruction).
@@ -78,60 +85,32 @@ def portrait_scale(width, height, vertical_split):
     return 1.0
 
 
-def fit_presentations(index, data, result, scale):
-    """Adjust the authored canvas of Gameface presentations before the game loads them."""
+def mount_portrait_ui(directory, player, scale):
+    if scale == 1:
+        return
     if not 0 < scale < 1:
         raise ValueError('Gameface scale')
-    count, = struct.unpack_from('>I', index, 4)
-    records = []
-    pos = 8
-    for _ in range(count):
-        records.append(pos)
-        blocks, = struct.unpack_from('>I', index, pos + 16)
-        pos += 20 + 4 * blocks
-
-    # Each file record has a matching name in the index's trailing directory.
-    for record in records:
-        name_size, = struct.unpack_from('>I', index, pos)
-        name = index[pos + 4:pos + 4 + name_size]
-        pos += 4 + name_size + 28
-        if not name.endswith(b'.bgf\0'):
-            continue
-        offset, _, packed, blocks, page_length = struct.unpack_from('>5I', index, record + 4)
-        capacity = min(packed, BANK_PAGE)
-        if not blocks or offset + packed > len(data) or page_length < 26:
-            raise ValueError('Gameface bank entry')
-        page = bytearray(zlib.decompressobj().decompress(data[offset:offset+capacity], page_length+1))
-        if len(page) != page_length or page[6:14] != b'AnarkBGF' or page[0] not in (0, 1):
-            raise ValueError('Gameface presentation header')
-        endian = '>' if page[0] else '<'
-        width, height = struct.unpack_from(endian + '2H', page, 22)
-        if (width, height) not in ((1280, 720), (800, 450)):
-            raise ValueError('Gameface canvas')
-        # All stock canvases are 16:9. Retain their width and place additional
-        # logical space above and below the same centred, undistorted artwork.
-        struct.pack_into(endian + 'H', page, 24, min(65535, round(height / scale)))
-        encoder = zlib.compressobj(9, memLevel=7)
-        chunk = encoder.compress(page) + encoder.flush(zlib.Z_SYNC_FLUSH)
-        if len(chunk) > BANK_PAGE:
-            raise ValueError('Gameface compressed page')
-        if blocks > 1:
-            # Pages start independent DEFLATE streams at fixed 32 KiB offsets.
-            # Fill the first slot with empty blocks, leaving later pages intact.
-            spare = BANK_PAGE - len(chunk)
-            sixes = spare % 5
-            if spare < 6 * sixes:
-                raise ValueError('Gameface compressed page padding')
-            chunk += b'\x02\x00\x00\x00\xff\xff' * sixes
-            chunk += b'\x00\x00\x00\xff\xff' * ((spare - 6 * sixes) // 5)
-            result[offset:offset+BANK_PAGE] = chunk
-        else:
-            if len(chunk) > capacity:
-                result.extend(bytes(-len(result) % 16))
-                offset = len(result)
-            result[offset:offset+len(chunk)] = chunk
-            struct.pack_into('>I', index, record + 4, offset)
-            struct.pack_into('>I', index, record + 12, len(chunk))
+    game = child(directory, 'Fable3.exe')
+    if game.is_symlink() or not game.is_file() or game.stat().st_size > 32 * 1024**2:
+        raise ValueError(game.name)
+    # Put the image on the player's executable filesystem. Once the mount is
+    # established it holds the file until the private launch namespace exits.
+    with tempfile.TemporaryDirectory(prefix='fable-ui-', dir=player) as tmp:
+        staged = Path(tmp) / game.name
+        with game.open('rb') as original, staged.open('w+b') as image:
+            shutil.copyfileobj(original, image)
+            image.seek(0)
+            if hashlib.file_digest(image, 'sha256').hexdigest() != GAME_HASH:
+                raise ValueError(game.name + ' (Patch 2)')
+            image.seek(GUI_LENS_OFFSET)
+            if image.read(4) != struct.pack('<f', GUI_LENS):
+                raise ValueError('Gameface projection')
+            angle = 2 * math.atan(math.tan(math.radians(GUI_LENS / 2)) / scale)
+            image.seek(GUI_LENS_OFFSET)
+            image.write(struct.pack('<f', math.degrees(angle)))
+        staged.chmod(0o555)
+        subprocess.run(['mount', '--bind', str(staged), str(game)], check=True)
+    print(f'Fable III {player.name.upper()} · Gameface · {scale:.0%}', flush=True)
 
 
 def scale_fonts(original, value):
@@ -143,15 +122,14 @@ def scale_fonts(original, value):
     return result
 
 
-def patched_bank(name, header, data, value, ui_scale=1.0):
+def patched_bank(name, header, data, value):
     if hashlib.sha256(header).hexdigest() != BANKS[name]:
         raise ValueError(name + '.bnk')
     if name == 'guiscripts':
         entries = [HUD_FONTS] if value != 100 else []
     else:
         entries = CAMERA_ENTRIES[name] if value else ()
-    portrait = name == 'guiscripts' and ui_scale != 1.0
-    if not entries and not portrait:
+    if not entries:
         return header, data
     # One streaming zlib context spans the framed 64 KiB index pages.
     decoder = zlib.decompressobj()
@@ -167,8 +145,6 @@ def patched_bank(name, header, data, value, ui_scale=1.0):
         position += size
 
     result = bytearray(data)
-    if portrait:
-        fit_presentations(index, data, result, ui_scale)
     for kind, record, digest in entries:
         offset, length, packed, blocks = struct.unpack_from('>4I', index, record+4)
         if blocks != 1 or packed > 32768 or offset + packed > len(data):
@@ -199,23 +175,23 @@ def patched_bank(name, header, data, value, ui_scale=1.0):
     return bytes(rebuilt), bytes(result)
 
 
-def mount_display(directory, fov, text_scale, ui_scale=1.0):
+def mount_display(directory, fov, text_scale):
     # Keep both camera builds in one transaction. An unavailable camera bank
-    # must not disable the portrait HUD, or vice versa.
+    # must not disable custom fonts, or vice versa.
     groups = []
     if fov:
         groups.append({'gamescripts': fov, 'gamescripts_r': fov})
-    if text_scale != 100 or ui_scale != 1.0:
+    if text_scale != 100:
         groups.append({'guiscripts': text_scale})
     for banks in groups:
         try:
-            mount_banks(directory, banks, ui_scale)
+            mount_banks(directory, banks)
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : archive {p0} ignorée ({p1}).',
                      p0=', '.join(banks), p1=error), flush=True)
 
 
-def mount_banks(directory, selected, ui_scale):
+def mount_banks(directory, selected):
     root = child(directory, 'data')
     mounts = []
     with tempfile.TemporaryDirectory(prefix='fable-display-') as tmp:
@@ -225,7 +201,7 @@ def mount_banks(directory, selected, ui_scale):
                 if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
                     raise ValueError(path.name)
             header = paths[0].read_bytes()
-            contents = patched_bank(name, header, paths[1].read_bytes(), value, ui_scale)
+            contents = patched_bank(name, header, paths[1].read_bytes(), value)
             for path, blob in zip(paths, contents):
                 if path == paths[0] and blob == header:
                     continue
