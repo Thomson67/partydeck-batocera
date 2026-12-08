@@ -595,23 +595,26 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     assert 'gamescope_cursor_composite' not in os.environ
 
 # A mode change must not make Gamescope resize Fable's new window a second time.
+fable_settings = coop.fable3.DEFAULTS.copy()
 with (patch.object(coop.subprocess, 'Popen') as popen,
       patch.object(coop, 'sandbox_arguments', return_value=[]),
       patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
       patch('partydeck_profiles.read_profile', return_value={
-          'adapter': coop.fable3.ADAPTER, coop.fable3.ADAPTER: coop.fable3.DEFAULTS}),
+          'adapter': coop.fable3.ADAPTER, coop.fable3.ADAPTER: fable_settings}),
       patch.dict(os.environ, {'DXVK_CONFIG': 'dxvk.hud = fps'})):
     for split, screen_count, box in (
         ('vertical', 2, (0, 0, 960, 1080)),
         ('horizontal', 2, (0, 540, 1920, 540)),
         ('horizontal', 1, (1920, 0, 1920, 1080)),
     ):
+        fable_settings['skip_intro'] = screen_count == 2
         for slot in ('j1', 'j2'):
             coop.start_player(base, base/slot, game, game, [], box, slot,
                               saves=base/'saves', player_count=2, screen_count=screen_count, split=split)
             args = popen.call_args.args[0]
             assert args[args.index('-w') + 1] == str(box[2])
             assert args[args.index('-h') + 1] == str(box[3])
+            assert args[args.index(coop.fable3.SKIP_INTRO) + 1] == str(int(fable_settings['skip_intro']))
             assert args[args.index(coop.fable3.SPLIT_WINDOW) + 1] == str(int(screen_count == 2))
             assert '--force-windows-fullscreen' not in args
             assert ('-S' in args) == (screen_count == 2)

@@ -1148,6 +1148,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             config = os.environ.get('DXVK_CONFIG', '')
             sandbox.extend(['--setenv', 'DXVK_CONFIG', ';'.join(filter(None, (config, modes)))])
         sandbox.extend(['--setenv', fable3.VSYNC, '1' if profile[fable3.ADAPTER]['vsync'] else '0'])
+        sandbox.extend(['--setenv', fable3.SKIP_INTRO, '1' if profile[fable3.ADAPTER]['skip_intro'] else '0'])
         for key in fable3.DISPLAY_OPTIONS:
             sandbox.extend(['--setenv', 'PARTYDECK_FABLE3_' + key.upper(), str(profile[fable3.ADAPTER][key])])
     if dst:
@@ -1196,6 +1197,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(fable3.AUTOJOIN, None)
     environment.pop(fable3.PEER, None)
     environment.pop(fable3.VSYNC, None)
+    environment.pop(fable3.SKIP_INTRO, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
     environment.pop(T5_FOV_OVERRIDE, None)

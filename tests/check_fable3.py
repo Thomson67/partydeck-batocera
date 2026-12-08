@@ -83,12 +83,14 @@ def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
-# The game projects authored UI with tan(vertical lens / 2). Verify that the
-# chosen portrait lens fits the full authored width, and changes only its float.
+# Gameface projects run origins and rasterizes glyphs separately. Both must
+# produce the same pixel scale, including when a second line has a new origin.
 with tempfile.TemporaryDirectory() as temporary:
     root = Path(temporary)
-    original = b'prefix' + struct.pack('<f', 10.2) + b'suffix'
     exe = root / 'FABLE3.EXE'
+    original = bytearray(32)
+    struct.pack_into('<fIII', original, 0, 10.2, 0x112, 0, 0x1bf97dc)
+    original[16:18] = bytes.fromhex('72 05')
     exe.write_bytes(original)
     player = root / 'j1'
     player.mkdir()
@@ -98,25 +100,39 @@ with tempfile.TemporaryDirectory() as temporary:
         assert [command, bind, Path(target), check] == ['mount', '--bind', exe, True]
         assert staged.is_relative_to(player) and os.access(staged, os.X_OK)
         contents = staged.read_bytes()
-        assert contents[:6] == original[:6] and contents[10:] == original[10:]
-        angle, = struct.unpack_from('<f', contents, 6)
-        projection = math.tan(math.radians(10.2 / 2)) / math.tan(math.radians(angle / 2))
-        assert math.isclose(1280 * height / 720 * projection, 0.96 * width, rel_tol=1e-6)
-    with (patch.object(display, 'GAME_HASH', digest(original)),
-          patch.object(display, 'GUI_LENS_OFFSET', 6),
+        expected = original.copy()
+        if scale != 1:
+            angle, size, glyph_unit, operand = struct.unpack_from('<fIfI', contents)
+            projection = math.tan(math.radians(10.2 / 2)) / math.tan(math.radians(angle / 2))
+            assert math.isclose(1280 * height / 720 * projection, 0.96 * width, rel_tol=1e-6)
+            assert math.isclose(height * glyph_unit, height / 720 * projection, rel_tol=1e-6)
+            assert size == 0x118 and operand == 0x5678
+            expected[:16] = contents[:16]
+        if skip:
+            expected[16:18] = bytes.fromhex('90 90')
+        assert contents == expected
+    with (patch.multiple(display, GAME_HASH=digest(original), GUI_LENS_OFFSET=0,
+                         RDATA_SIZE_OFFSET=4, RDATA_SIZE=0x112, GLYPH_SCALE_OFFSET=8,
+                         GLYPH_OPERAND_OFFSET=12, GLYPH_SCALE_ADDRESS=0x5678,
+                         STARTUP_PLAY_NEXT_OFFSET=16),
           patch.object(display.subprocess, 'run', side_effect=check_staged) as mounted):
-        for width, height in ((960, 1080), (720, 1080), (1080, 1440)):
-            display.mount_portrait_ui(root, player, display.portrait_scale(width, height, True))
-            assert exe.read_bytes() == original and not list(player.iterdir())
-        display.mount_portrait_ui(root, player, 1)
+        for width, height in ((960, 1080), (720, 1080), (1080, 1440), (1920, 540)):
+            scale = display.portrait_scale(width, height, True)
+            for skip in (True, False):
+                mounted.reset_mock()
+                display.mount_game_image(root, player, scale, skip)
+                assert mounted.call_count == int(scale != 1 or skip)
+                assert exe.read_bytes() == original and not list(player.iterdir())
         exe.write_bytes(original + b'other build')
-        try:
-            display.mount_portrait_ui(root, player, 0.48)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError('unsupported executable accepted')
-        assert mounted.call_count == 3 and not list(player.iterdir())
+        for scale, skip in ((0.48, False), (1, True)):
+            try:
+                display.mount_game_image(root, player, scale, skip)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError('unsupported executable accepted')
+        mounted.assert_not_called()
+        assert not list(player.iterdir())
 
 fonts = b'TEXT\r\n1\r\nfont\r\n0\r\n20\r\n' * 105
 screen = b'original menu presentation'
@@ -170,6 +186,9 @@ with tempfile.TemporaryDirectory() as temporary:
     assert recipe_for(rom).adapter == fable3.ADAPTER
     del data[fable3.ADAPTER]
     assert validate(data, rom)[fable3.ADAPTER]['vsync'] is False
+    assert data[fable3.ADAPTER]['skip_intro'] is False
+    data[fable3.ADAPTER]['skip_intro'] = True
+    assert validate(data, rom)[fable3.ADAPTER]['skip_intro'] is True
     assert data[fable3.ADAPTER]['auto_join'] is True
     data[fable3.ADAPTER]['auto_join'] = False
     assert validate(data, rom)[fable3.ADAPTER]['auto_join'] is False

@@ -18,13 +18,14 @@ from zlib import crc32
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
-from partydeck_fable3_display import FOV, GAME_HASH, TEXT_SCALE, mount_display, mount_portrait_ui, portrait_scale
+from partydeck_fable3_display import FOV, GAME_HASH, TEXT_SCALE, mount_display, mount_game_image, portrait_scale
 from partydeck_i18n import tr
 
 ADAPTER = 'fable3-coop'
 LABEL = 'Fable III · coop LAN'
 PEER = 'PARTYDECK_FABLE3_PEER'
 VSYNC = 'PARTYDECK_FABLE3_VSYNC'
+SKIP_INTRO = 'PARTYDECK_FABLE3_SKIP_INTRO'
 SPLIT_WINDOW = 'PARTYDECK_FABLE3_SPLIT_WINDOW'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
 MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
@@ -36,7 +37,7 @@ ARCHIVE_LIMIT = 4 * 1024**2
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
 DISPLAY_OPTIONS = {'fov': FOV, 'text_scale': TEXT_SCALE}
-DEFAULTS = {'vsync': False, 'auto_join': True, 'music_j1_only': False, 'fov': 0, 'text_scale': 100}
+DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': False, 'fov': 0, 'text_scale': 100}
 
 
 def matches(rom):
@@ -445,7 +446,8 @@ if __name__ == '__main__':
         vertical = (os.environ.get(SPLIT_WINDOW) == '1'
                     and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
         try:
-            mount_portrait_ui(directory, player, portrait_scale(width, height, vertical))
+            mount_game_image(directory, player, portrait_scale(width, height, vertical),
+                             os.environ.get(SKIP_INTRO) == '1')
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
         try:

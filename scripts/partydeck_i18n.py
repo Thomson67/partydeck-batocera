@@ -195,6 +195,7 @@ EN = {
     'Réglages Plutonium LAN · choisissez le mode au lancement': 'Plutonium LAN settings · choose the mode at launch',
     'Sélecteur Black Ops II indisponible. Mode du profil utilisé.':
         'Black Ops II mode selector unavailable. Using the profile’s mode.',
+    'Passer les logos au démarrage': 'Skip startup logos',
     'Rejoindre automatiquement la partie de J1': 'Automatically join P1’s match',
     'Hébergement et jonction LAN automatiques': 'Automatic LAN hosting and joining',
     'Ultrawide en partage horizontal à deux': 'Ultrawide for two players in horizontal split',

@@ -610,7 +610,8 @@ for language in ('fr','en'):
     assert lang.tr('PARAMÈTRES')==('PARAMÈTRES' if language=='fr' else 'SETTINGS')
     assert lang.tr('Écrans des joueurs') == ('Écrans des joueurs' if language=='fr' else 'Player displays')
     assert lang.tr('Fable III · coop LAN') == ('Fable III · coop LAN' if language == 'fr' else 'Fable III · LAN co-op')
-    join = fields(0, 'fable3-coop')[-1]
+    intro, join = fields(0, 'fable3-coop')[-2:]
+    assert intro == ('fable3-coop.skip_intro', 'Passer les logos au démarrage' if language == 'fr' else 'Skip startup logos', [False, True])
     assert join == ('fable3-coop.auto_join', 'Rejoindre automatiquement la partie de J1' if language == 'fr' else 'Automatically join P1’s match', [True, False])
     assert fields(3, 'fable3-coop') == [('fable3-coop.vsync', 'VSync', [False, True]),
         ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True]),

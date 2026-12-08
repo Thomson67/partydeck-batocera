@@ -165,6 +165,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER])]
         if adapter == fable3.ADAPTER:
+            options.append((f'{adapter}.skip_intro', tr('Passer les logos au démarrage'), [False, True]))
             options.append((f'{adapter}.auto_join', tr('Rejoindre automatiquement la partie de J1'), [True, False]))
         return options
     if adapter == fable3.ADAPTER:

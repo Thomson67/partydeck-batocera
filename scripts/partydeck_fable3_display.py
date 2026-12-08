@@ -41,6 +41,18 @@ HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf9
 GAME_HASH = 'aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42'
 GUI_LENS_OFFSET = 0x1729e34
 GUI_LENS = 10.2
+# The GUI text primitive positions each run with the projection above, then
+# sizes and advances its glyphs in pixels using viewport_height / 720.
+# Other renderers use the same 1/720 constant. Give only this operand its
+# own aligned float at the end of .rdata, keeping its existing PE relocation.
+RDATA_SIZE_OFFSET = 0x290
+RDATA_SIZE = 0x1ad8d2
+GLYPH_SCALE_OFFSET = 0x1880ad4
+GLYPH_SCALE_ADDRESS = 0x1c828d4
+GLYPH_OPERAND_OFFSET = 0x15890b6
+# The startup playlist contains microsoft_logo.bik and lionhead_logo.bik.
+# Falling through the play-next test takes its normal end-of-list path.
+STARTUP_PLAY_NEXT_OFFSET = 0x31e4d0
 
 # Per function: code start (debug, release), constant count and end offsets
 # relative to code, followed by (instruction number, stock instruction).
@@ -85,32 +97,47 @@ def portrait_scale(width, height, vertical_split):
     return 1.0
 
 
-def mount_portrait_ui(directory, player, scale):
-    if scale == 1:
+def replace_image_bytes(image, offset, stock, replacement):
+    image.seek(offset)
+    if image.read(len(stock)) != stock:
+        raise ValueError(f'Fable III Patch 2 (0x{offset:x})')
+    image.seek(offset)
+    image.write(replacement)
+
+
+def mount_game_image(directory, player, scale, skip_intro):
+    if scale == 1 and not skip_intro:
         return
-    if not 0 < scale < 1:
+    if not 0 < scale <= 1:
         raise ValueError('Gameface scale')
     game = child(directory, 'Fable3.exe')
     if game.is_symlink() or not game.is_file() or game.stat().st_size > 32 * 1024**2:
         raise ValueError(game.name)
     # Put the image on the player's executable filesystem. Once the mount is
     # established it holds the file until the private launch namespace exits.
-    with tempfile.TemporaryDirectory(prefix='fable-ui-', dir=player) as tmp:
+    with tempfile.TemporaryDirectory(prefix='fable-image-', dir=player) as tmp:
         staged = Path(tmp) / game.name
         with game.open('rb') as original, staged.open('w+b') as image:
             shutil.copyfileobj(original, image)
             image.seek(0)
             if hashlib.file_digest(image, 'sha256').hexdigest() != GAME_HASH:
                 raise ValueError(game.name + ' (Patch 2)')
-            image.seek(GUI_LENS_OFFSET)
-            if image.read(4) != struct.pack('<f', GUI_LENS):
-                raise ValueError('Gameface projection')
-            angle = 2 * math.atan(math.tan(math.radians(GUI_LENS / 2)) / scale)
-            image.seek(GUI_LENS_OFFSET)
-            image.write(struct.pack('<f', math.degrees(angle)))
+            if scale != 1:
+                angle = 2 * math.atan(math.tan(math.radians(GUI_LENS / 2)) / scale)
+                replace_image_bytes(image, GUI_LENS_OFFSET, struct.pack('<f', GUI_LENS),
+                                    struct.pack('<f', math.degrees(angle)))
+                aligned_end = (RDATA_SIZE + 3) // 4 * 4
+                replace_image_bytes(image, RDATA_SIZE_OFFSET, struct.pack('<I', RDATA_SIZE),
+                                    struct.pack('<I', aligned_end + 4))
+                replace_image_bytes(image, GLYPH_SCALE_OFFSET, bytes(4), struct.pack('<f', scale / 720))
+                replace_image_bytes(image, GLYPH_OPERAND_OFFSET, struct.pack('<I', 0x1bf97dc),
+                                    struct.pack('<I', GLYPH_SCALE_ADDRESS))
+            if skip_intro:
+                replace_image_bytes(image, STARTUP_PLAY_NEXT_OFFSET, b'\x72\x05', b'\x90\x90')
         staged.chmod(0o555)
         subprocess.run(['mount', '--bind', str(staged), str(game)], check=True)
-    print(f'Fable III {player.name.upper()} · Gameface · {scale:.0%}', flush=True)
+    if scale != 1:
+        print(f'Fable III {player.name.upper()} · Gameface · {scale:.0%}', flush=True)
 
 
 def scale_fonts(original, value):
