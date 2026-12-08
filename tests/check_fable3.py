@@ -88,9 +88,15 @@ def digest(blob):
 with tempfile.TemporaryDirectory() as temporary:
     root = Path(temporary)
     exe = root / 'FABLE3.EXE'
-    original = bytearray(32)
+    original = bytearray(128)
     struct.pack_into('<fIII', original, 0, 10.2, 0x112, 0, 0x1bf97dc)
-    original[16:18] = bytes.fromhex('72 05')
+    original[110:112] = bytes.fromhex('72 05')
+    stock_size = display.KEYCAP_POINT_SIZE
+    for pos in (32, 40):
+        original[pos:pos+len(stock_size)] = stock_size
+    original[64:96] = b'\xcc' * 32
+    struct.pack_into('<I', original, 24, 0x1b683dc)
+    original[28:32] = bytes([6, 12, 12, 12])
     exe.write_bytes(original)
     player = root / 'j1'
     player.mkdir()
@@ -102,19 +108,31 @@ with tempfile.TemporaryDirectory() as temporary:
         contents = staged.read_bytes()
         expected = original.copy()
         if scale != 1:
-            angle, size, glyph_unit, operand = struct.unpack_from('<fIfI', contents)
+            angle, size = struct.unpack_from('<fI', contents)
+            operand, glyph_unit = struct.unpack_from('<If', contents, 12)
             projection = math.tan(math.radians(10.2 / 2)) / math.tan(math.radians(angle / 2))
             assert math.isclose(1280 * height / 720 * projection, 0.96 * width, rel_tol=1e-6)
             assert math.isclose(height * glyph_unit, height / 720 * projection, rel_tol=1e-6)
-            assert size == 0x118 and operand == 0x5678
-            expected[:16] = contents[:16]
+            assert size == 0x11c and operand == 0x5678
+            expected[:20] = contents[:20]
+            margin = round(12*scale)
+            struct.pack_into('<fI', expected, 20, margin, 0x567c)
+            struct.pack_into('4B', expected, 28, round(6*scale), margin, margin, margin)
+            for pos in (32, 40):
+                assert contents[pos] == 0xe8 and pos + 5 + struct.unpack_from('<i', contents, pos+1)[0] == 64
+                assert contents[pos+5:pos+8] == b'\x90' * 3
+                expected[pos:pos+8] = contents[pos:pos+8]
+            routine = stock_size + b'\x68' + struct.pack('<f', scale) + bytes.fromhex('f30f590424 8d642404 c3')
+            expected[64:64+len(routine)] = routine
         if skip:
-            expected[16:18] = bytes.fromhex('90 90')
+            expected[110:112] = bytes.fromhex('90 90')
         assert contents == expected
     with (patch.multiple(display, GAME_HASH=digest(original), GUI_LENS_OFFSET=0,
-                         RDATA_SIZE_OFFSET=4, RDATA_SIZE=0x112, GLYPH_SCALE_OFFSET=8,
+                         RDATA_SIZE_OFFSET=4, RDATA_SIZE=0x112, GLYPH_SCALE_OFFSET=16,
                          GLYPH_OPERAND_OFFSET=12, GLYPH_SCALE_ADDRESS=0x5678,
-                         STARTUP_PLAY_NEXT_OFFSET=16),
+                         KEYCAP_SIZE_SITES=(32, 40), KEYCAP_SIZE_ROUTINE=64,
+                         KEYCAP_MARGIN_OPERAND=24, KEYCAP_MARGIN_BYTES=((28, 6), (29, 12), (30, 12), (31, 12)),
+                         STARTUP_PLAY_NEXT_OFFSET=110),
           patch.object(display.subprocess, 'run', side_effect=check_staged) as mounted):
         for width, height in ((960, 1080), (720, 1080), (1080, 1440), (1920, 540)):
             scale = display.portrait_scale(width, height, True)
@@ -145,6 +163,40 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
         assert updated_fonts == (fonts if zoom == 100 else fonts.replace(b'20', b'25'))
         assert options == screen
 
+# The menu root and inactive reticles occur in both authored and compiled
+# scenes. A multi-page resource must keep all subsequent page boundaries.
+resources = []
+for kind, layout in display.PORTRAIT_TRANSFORMS.items():
+    first = bytearray(max(offset for offset, _ in layout) + 4)
+    for offset, stock in layout:
+        struct.pack_into('>f', first, offset, stock)
+    pages = (bytes(first), b'next page') if kind.endswith('.bgf') else (bytes(first),)
+    resources.append((kind, pages))
+resources.append(('options.fac', (fonts[:len(fonts)//105] * 245,)))
+header, data = fixture_bank(resources)
+records = []
+record = 8
+for kind, pages in resources:
+    records.append((kind, record, digest(pages[0])))
+    record += 20 + 4*len(pages)
+with (patch.dict(display.BANKS, guiscripts=digest(header)),
+      patch.object(display, 'PORTRAIT_TARGETS', records[:2]),
+      patch.object(display, 'PORTRAIT_OPTIONS', records[2:])):
+    for size in (0, 100, 120):
+        changed = bank_entries(*display.patched_bank('guiscripts', header, data, 100, size))
+        for (kind, pages), actual in zip(resources, changed):
+            expected = bytearray(b''.join(pages))
+            if size and kind.startswith('hud.'):
+                for offset, _ in display.PORTRAIT_TRANSFORMS[kind]:
+                    struct.pack_into('>f', expected, offset, -8192.0)
+            if size == 120 and kind.startswith('options.'):
+                if kind.endswith('.fac'):
+                    expected = expected.replace(b'20', b'24')
+                else:
+                    for offset, _ in display.PORTRAIT_TRANSFORMS[kind]:
+                        struct.pack_into('>f', expected, offset, 1.2)
+            assert actual == expected, kind
+
 camera_header, camera_data = fixture_bank((('camera.lua', (raw,)),))
 camera_record = (('base', 8, digest(raw)),)
 with (tempfile.TemporaryDirectory() as temporary,
@@ -168,13 +220,14 @@ with (tempfile.TemporaryDirectory() as temporary,
 for join in ('', 'j2'):
     for failed in ('gamescripts', 'guiscripts'):
         attempts = []
-        def record_group(directory, banks):
+        def record_group(directory, banks, menu_scale):
+            assert menu_scale == 120
             attempts.append(tuple(banks))
             if failed in banks:
                 raise ValueError(failed)
         with (patch.dict(os.environ, {fable3.AUTOJOIN: join}),
               patch.object(display, 'mount_banks', side_effect=record_group)):
-            display.mount_display(Path('/unused'), 100, 125)
+            display.mount_display(Path('/unused'), 100, 125, 120)
         assert attempts == [('gamescripts', 'gamescripts_r'), ('guiscripts',)]
 
 with tempfile.TemporaryDirectory() as temporary:
@@ -189,6 +242,20 @@ with tempfile.TemporaryDirectory() as temporary:
     assert data[fable3.ADAPTER]['skip_intro'] is False
     data[fable3.ADAPTER]['skip_intro'] = True
     assert validate(data, rom)[fable3.ADAPTER]['skip_intro'] is True
+    assert data[fable3.ADAPTER]['host_player'] == 1
+    assert data[fable3.ADAPTER]['portrait_menu_scale'] == 120
+    data[fable3.ADAPTER]['host_player'] = 2
+    assert validate(data, rom)[fable3.ADAPTER]['host_player'] == 2
+    for key, bad in (('host_player', 3), ('host_player', True), ('portrait_menu_scale', 130)):
+        saved = data[fable3.ADAPTER][key]
+        data[fable3.ADAPTER][key] = bad
+        try:
+            validate(data, rom)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError((key, bad))
+        data[fable3.ADAPTER][key] = saved
     assert data[fable3.ADAPTER]['auto_join'] is True
     data[fable3.ADAPTER]['auto_join'] = False
     assert validate(data, rom)[fable3.ADAPTER]['auto_join'] is False
@@ -262,7 +329,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 ['mount', '-t', 'overlay', '-o',
                  f'lowerdir={game},upperdir={upper},workdir={upper.parent / "work"}',
                  'overlay', str(game)], check=True)
-            with patch.dict(os.environ, {fable3.AUTOJOIN: player.name}):
+            with patch.dict(os.environ, {fable3.AUTOJOIN: f'j{other}'}):
                 with patch.object(fable3, '__file__', str(ROOT / 'partydeck_fable3.py')):
                     fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
             module = xlln / 'modules' / fable3.JOIN_MODULE

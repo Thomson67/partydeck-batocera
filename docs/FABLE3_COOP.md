@@ -15,22 +15,22 @@ aac98798e77ca32282d663af54fc185c3b5256b5317ed8568d7f12a0ef42da42
 2. Lancez le jeu. PartyDeck télécharge le mod officiel au premier lancement
    à deux et vérifie l’empreinte de l’archive. Chaque instance reçoit le mod,
    une identité distincte et l’adresse du partenaire dans son LAN privé.
-3. Depuis chaque lanceur Fable III, démarrez le jeu et chargez un personnage.
-   Dans le Sanctuaire de J2, ouvrez **Friends and Invitations**, sélectionnez
-   **PartyDeck J1** et choisissez **Join** quand J1 peut être rejoint. Vous
-   pouvez aussi envoyer une invitation depuis J1.
+3. Dans **Options**, choisissez le **Joueur hôte** (J1 par défaut). Vous pouvez aussi
+   passer les logos au démarrage et activer ou désactiver la jonction automatique.
+4. Chargez un héros dans chaque instance. Avec la jonction automatique, l’autre joueur
+   rejoint le monde de l’hôte. En mode manuel, ouvrez **Friends and Invitations**
+   depuis le Sanctuaire de l’invité, sélectionnez l’hôte, puis **Join**.
 
 Les identités **PartyDeck J1** et **PartyDeck J2** ont leurs propres
 sauvegardes. Une partie solo existante peut nécessiter l’import de sauvegarde
 décrit dans la [documentation du mod](https://github.com/LunalFresh/Fable3-Coop/blob/v2.5.1/docs/INSTALLATION.md).
 Les tests en jeu publiés par l’auteur ont été effectués sous Windows 11.
-Le lancement des deux parties et la jonction restent à valider sous Wine/Batocera.
 
 En coop, PartyDeck règle la résolution du jeu sur la taille de chaque fenêtre.
 Sur un écran Full HD, cela donne **1920 × 540** en partage horizontal et
 **960 × 1080** en vertical. Au premier lancement, PartyDeck crée le fichier vidéo de chaque joueur
 à partir des valeurs initiales de l’utilitaire du jeu. Aux lancements suivants, il
-actualise la largeur et la hauteur dans le fichier existant.
+actualise la largeur et la hauteur dans le fichier existant. En vertical, **Image & son → Taille des menus (vertical)** propose 100 % et 120 % (valeur par défaut).
 
 ## English
 
@@ -40,13 +40,14 @@ and the exact Patch 2 game executable checked above. PartyDeck downloads the
 verified v2.5.1 mod for two-player sessions and gives each player a private
 network address, a separate identity and a preconfigured friend.
 
-Launch and load a character in both instances. In Player 2's Sanctuary,
-open **Friends and Invitations**, select **PartyDeck J1**, then **Join**
-when the host is joinable. The upstream mod was tested on Windows 11.
-The full Wine/Batocera game launch and join still need a live test.
+In **Options**, choose the **Host player** (P1 by default). You can also skip the
+startup logos and toggle automatic joining. Load a hero on each instance. With
+automatic joining enabled, the guest enters the host’s world. To join manually,
+open **Friends and Invitations** in the guest’s Sanctuary, select the host and
+choose **Join**. Each slot keeps its own hero when you switch hosts.
 
 In co-op, PartyDeck sets the game resolution to each player's window size.
 On a Full HD display this is **1920 × 540** for top/bottom and **960 × 1080**
 for side-by-side. On first launch, PartyDeck creates each player's video settings with the
 game utility's initial values. On subsequent launches it updates the width
-and height in the existing file.
+and height in the existing file. For side-by-side play, **Graphics & audio → Menu size (vertical)** offers 100% and 120% (default).

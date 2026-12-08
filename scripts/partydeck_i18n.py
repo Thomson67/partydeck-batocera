@@ -627,11 +627,14 @@ EN = {
     'Fable III : nettoyage du témoin d’arrêt impossible ({p0}).': 'Fable III: could not clear the shutdown marker ({p0}).',
     'Fable III : archive {p0} ignorée ({p1}).': 'Fable III: skipping {p0} ({p1}).',
     'Fable III : réglages de caméra et de texte ignorés ({p0}).': 'Fable III: skipping camera and text settings ({p0}).',
+    'Rejoindre automatiquement l’hôte': 'Automatically join the host',
+    'Taille des menus (vertical)': 'Menu size (vertical)',
+    'J{p0}': 'P{p0}',
+    'Fable III : chargez les deux héros. J{guest} rejoindra le monde de J{host}.': 'Fable III: load both heroes. P{guest} will join P{host}’s world.',
+    'Fable III : depuis le Sanctuaire de J{guest}, rejoignez J{host} ({ip}).': 'Fable III: from P{guest}’s Sanctuary, join P{host} ({ip}).',
     'Taille des textes du HUD': 'HUD text size',
     'Fable III : réglage vidéo ignoré ({p0}).': 'Fable III: skipping video settings ({p0}).',
     'Fable III : lancement avec les options vidéo du jeu.': 'Fable III: starting with the game’s video settings.',
-    'Fable III : chargez les deux héros. J2 rejoindra J1 dès que leurs mondes seront disponibles.':
-        'Fable III: load both heroes. P2 will join P1 when both worlds become available.',
     'Fable III : réglage de la musique de J2 ignoré ({p0}).': 'Fable III: skipping P2 music setting ({p0}).',
     'Fable III · coop LAN': 'Fable III · LAN co-op',
     'Fable III : téléchargement du mod coop v2.5.1.': 'Fable III: downloading the v2.5.1 co-op mod.',
@@ -646,8 +649,6 @@ EN = {
         'Fable III {p0}: v2.5.1 co-op mod ready, LAN partner {p1}.',
     'Fable III : le mod coop est limité à deux joueurs.': 'Fable III: the co-op mod supports only two players.',
     'Fable III : le coop local exige le LAN privé de PartyDeck.': 'Fable III: local co-op requires the PartyDeck private LAN.',
-    'Fable III : chargez une sauvegarde par joueur puis rejoignez via le Sanctuaire. IP de J1 : {p0}.':
-        'Fable III: load a save for each player, then join from the Sanctuary. Player 1 IP: {p0}.',
     'NFS Underground 2 · LAN privé': 'NFS Underground 2 · private LAN',
     'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':
         'Underground 2 · One player creates the LAN server, then the other players join.',

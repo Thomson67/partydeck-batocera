@@ -626,6 +626,25 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
             else:
                 assert 'DXVK_CONFIG' not in args
 
+    network = Mock()
+    network.address.side_effect = lambda index: ('host-net-a', 'host-net-b')[index]
+    network.child_prefix.return_value = []
+    for host in (1, 2):
+        for automatic in (False, True):
+            fable_settings.update(host_player=host, auto_join=automatic, music_j1_only=True)
+            for index in (0, 1):
+                slot = f'j{index + 1}'
+                coop.start_player(base, base/slot, game, game, [], (0, 0, 960, 1080), slot,
+                                  saves=base/'saves', player_count=2, screen_count=2, split='vertical',
+                                  network=network, network_index=index)
+                args = popen.call_args.args[0]
+                assert args[args.index(coop.fable3.PEER) + 1] == network.address(1-index)
+                assert args[args.index('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE') + 1] == '120'
+                assert (coop.fable3.MUTE_MUSIC in args) == (index == 1)
+                assert (coop.fable3.AUTOJOIN in args) == automatic
+                if automatic:
+                    assert args[args.index(coop.fable3.AUTOJOIN) + 1] == ('j1' if index+1 == host else 'j2')
+
 # T6 requires a larger desktop mode even when rendering at the native slot size.
 settings = dict(mode='plutonium-mp', horizontal_render='native', automatic_join=True, open_custom_lobby=False)
 with (patch.object(coop.subprocess, 'Popen') as popen,

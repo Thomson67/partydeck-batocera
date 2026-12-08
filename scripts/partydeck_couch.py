@@ -165,15 +165,18 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER])]
-        if adapter == fable3.ADAPTER:
-            options.append((f'{adapter}.skip_intro', tr('Passer les logos au démarrage'), [False, True]))
-            options.append((f'{adapter}.auto_join', tr('Rejoindre automatiquement la partie de J1'), [True, False]))
         return options
     if adapter == fable3.ADAPTER:
+        if tab == 1:
+            return [(f'{adapter}.skip_intro', tr('Passer les logos au démarrage'), [False, True]),
+                    (f'{adapter}.host_player', tr('Joueur hôte'), list(fable3.CHOICES['host_player'])),
+                    (f'{adapter}.auto_join', tr('Rejoindre automatiquement l’hôte'), [True, False])]
         return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
                 (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
                 (f'{adapter}.fov', tr('Champ de vision'), list(fable3.FOV)),
-                (f'{adapter}.text_scale', tr('Taille des textes du HUD'), list(fable3.TEXT_SCALE))] if tab == 3 else []
+                (f'{adapter}.text_scale', tr('Taille des textes du HUD'), list(fable3.TEXT_SCALE)),
+                (f'{adapter}.portrait_menu_scale', tr('Taille des menus (vertical)'),
+                 list(fable3.DISPLAY_OPTIONS['portrait_menu_scale']))] if tab == 3 else []
     if adapter == D2R:
         if tab == 1:
             return [(f'{D2R}.automatic', tr('Hébergement et jonction LAN automatiques'), [True, False]),
@@ -467,7 +470,9 @@ def label_value(key, value):
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
-    if key == 'fable3-coop.text_scale':
+    if key == 'fable3-coop.host_player':
+        return tr('J{p0}', p0=value)
+    if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
     if key in ('fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
@@ -1159,7 +1164,7 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
-        if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,3)
+        if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'hollowknight-hkmultiplayer':return (0,1,2,3)
@@ -2314,6 +2319,8 @@ class App:
                     title=tr(('Session','Réseau','Options')[i])
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Courses LAN','Campagne Together','Options')[i])
+                elif self.model.data.get('adapter') == fable3.ADAPTER:
+                    title = tr({0: 'Session', 1: 'Options', 3: 'Image & son'}[i])
                 elif self.model.data.get('adapter') == BO1:
                     title = tr(BO1_TABS[i])
                 elif self.model.data.get('adapter') == BO2:

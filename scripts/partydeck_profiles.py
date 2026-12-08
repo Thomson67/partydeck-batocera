@@ -114,7 +114,7 @@ def validate(data, rom):
             raise ValueError(tr('Profil Windows Party invalide pour {p0}', p0=rom))
         for key, default in fable3.DEFAULTS.items():
             value = settings.setdefault(key, default)
-            if type(value) is not type(default) or (key in fable3.DISPLAY_OPTIONS and value not in fable3.DISPLAY_OPTIONS[key]):
+            if type(value) is not type(default) or (key in fable3.CHOICES and value not in fable3.CHOICES[key]):
                 raise ValueError(tr('Profil Windows Party invalide pour {p0}', p0=rom))
     if adapter in (BL2, GOTY):
         data[adapter] = validate_willow(data.get(adapter), adapter)

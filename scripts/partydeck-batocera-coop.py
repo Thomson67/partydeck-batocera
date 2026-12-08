@@ -1166,7 +1166,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             if player.name == 'j2' and profile[fable3.ADAPTER]['music_j1_only']:
                 sandbox.extend(['--setenv', fable3.MUTE_MUSIC, '1'])
             if profile[fable3.ADAPTER]['auto_join']:
-                sandbox.extend(['--setenv', fable3.AUTOJOIN, player.name])
+                # The v1 join module uses j1 for the inviter and j2 for the invitee.
+                host_slot = profile[fable3.ADAPTER]['host_player']
+                role = 'j1' if player.name == f'j{host_slot}' else 'j2'
+                sandbox.extend(['--setenv', fable3.AUTOJOIN, role])
         if adapter == NFSU2:
             if nfsu2_ready is not None and network_index != 0:
                 sandbox.extend(['--ro-bind', str(nfsu2_ready), str(NFSU2_HOST_STATUS)])
@@ -1726,11 +1729,15 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 willow_host = WillowHost(base/'runtime'/game_id/f'j{host_number}', port, session_token,
                                          network.address(host_index), GOTY,
                                          udp_table=Path(f'/proc/{network.holders[host_index].pid}/net/udp'))
-            if adapter == fable3.ADAPTER and profile[fable3.ADAPTER]['auto_join']:
-                print(tr('Fable III : chargez les deux héros. J2 rejoindra J1 dès que leurs mondes seront disponibles.'), flush=True)
-            elif adapter == fable3.ADAPTER:
-                print(tr('Fable III : chargez une sauvegarde par joueur puis rejoignez via le Sanctuaire. IP de J1 : {p0}.',
-                         p0=network.address(0)), flush=True)
+            if adapter == fable3.ADAPTER:
+                host = profile[fable3.ADAPTER]['host_player']
+                guest = 3 - host
+                if profile[fable3.ADAPTER]['auto_join']:
+                    print(tr('Fable III : chargez les deux héros. J{guest} rejoindra le monde de J{host}.',
+                             guest=guest, host=host), flush=True)
+                else:
+                    print(tr('Fable III : depuis le Sanctuaire de J{guest}, rejoignez J{host} ({ip}).',
+                             guest=guest, host=host, ip=network.address(host - 1)), flush=True)
             native_u2 = adapter == NFSU2
             if mw_together or native_u2:
                 from partydeck_nfsu2 import RaceRouting

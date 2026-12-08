@@ -35,6 +35,25 @@ CAMERA_ENTRIES = {
     ),
 }
 HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf90c021af449450')
+# Gameface ships authored transforms (BGF) and their compiled scene (BSG).
+# A fingerprint covers the complete first page containing each transform.
+PORTRAIT_TARGETS = (
+    ('hud.bgf', 992, 'fa15a8db62e1b1c73efea093381678d9f82da83a82bc212af4aa821ee1ebdd4c'),
+    ('hud.bsg', 1020, '2c960e533244df0e5021c99d8e426a940f7fa3e934ab5db4d7070fc172458d53'),
+)
+PORTRAIT_OPTIONS = (
+    ('options.bgf', 1964, '7399c831ec106f275c29a7336efe0259dd71ce7c47bd5bcf5f33abaaf6e20e7b'),
+    ('options.bsg', 1996, '666dcb3cf97164f55dfbf0fa810c4623e085e314d80efa0ce4b1892ad8359a48'),
+    ('options.fac', 2020, 'ec7854a41f735b67db1e55d466c82c5cde78e8176a83c0f29a17be6ad1904c2a'),
+)
+PORTRAIT_TRANSFORMS = {
+    # Y of the two inactive target markers (hero and henchman).
+    'hud.bgf': ((0x12013, -418.), (0x136ae, -417.)),
+    'hud.bsg': ((0x4480, -418.), (0x4d20, -417.)),
+    # Local X/Y scale of Scene.Layer.Options.
+    'options.bgf': ((0xfe1e, 1.), (0xfe26, 1.)),
+    'options.bsg': ((0x1d4, 1.), (0x1d8, 1.)),
+}
 # Patch 2's Gameface render engine reads this vertical lens angle (degrees)
 # from .rdata. Its projection multiplies tan(angle / 2) by the viewport
 # aspect for the horizontal extent. The world camera has a separate lens.
@@ -50,6 +69,17 @@ RDATA_SIZE = 0x1ad8d2
 GLYPH_SCALE_OFFSET = 0x1880ad4
 GLYPH_SCALE_ADDRESS = 0x1c828d4
 GLYPH_OPERAND_OFFSET = 0x15890b6
+# Inline keyboard captions (RETURN, ESC, etc.) have two separate measurements:
+# the three-piece frame, then the centred caption. Both read the point size
+# from the same Gameface text style. This Patch 2-only arithmetic routine
+# fits in alignment padding following a return within the original .text.
+KEYCAP_POINT_SIZE = bytes.fromhex('f3 0f 2a 86 b4 00 00 00')  # cvtsi2ss xmm0,[esi+0xb4]
+KEYCAP_SIZE_SITES = (0xfa80db, 0xfa852c)
+KEYCAP_SIZE_ROUTINE = 0xf5b3c5
+# Cap width is also used as vertical padding. The float below is referenced
+# by an existing, relocatable absolute operand. The other widths are immediates.
+KEYCAP_MARGIN_OPERAND = 0xfa8184
+KEYCAP_MARGIN_BYTES = ((0xfa811d, 6), (0xfa8131, 12), (0xfa825a, 12), (0xfa83c5, 12))
 # The startup playlist contains microsoft_logo.bik and lionhead_logo.bik.
 # Falling through the play-next test takes its normal end-of-list path.
 STARTUP_PLAY_NEXT_OFFSET = 0x31e4d0
@@ -105,6 +135,24 @@ def replace_image_bytes(image, offset, stock, replacement):
     image.write(replacement)
 
 
+def scale_keycaps(image, scale):
+    # Return the style's original point size multiplied by the portrait
+    # factor. Preserve general registers and flags in both measurement paths.
+    routine = (KEYCAP_POINT_SIZE + b'\x68' + struct.pack('<f', scale)
+               + bytes.fromhex('f3 0f 59 04 24 8d 64 24 04 c3'))  # mulss xmm0,[esp]; lea esp,[esp+4]; ret
+    replace_image_bytes(image, KEYCAP_SIZE_ROUTINE, b'\xcc' * len(routine), routine)
+    for position in KEYCAP_SIZE_SITES:
+        relative = KEYCAP_SIZE_ROUTINE - (position + 5)
+        replace_image_bytes(image, position, KEYCAP_POINT_SIZE,
+                            b'\xe8' + struct.pack('<i', relative) + b'\x90' * 3)
+    margin = max(1, round(12 * scale))
+    replace_image_bytes(image, GLYPH_SCALE_OFFSET + 4, bytes(4), struct.pack('<f', margin))
+    replace_image_bytes(image, KEYCAP_MARGIN_OPERAND, struct.pack('<I', 0x1b683dc),
+                        struct.pack('<I', GLYPH_SCALE_ADDRESS + 4))
+    for position, stock in KEYCAP_MARGIN_BYTES:
+        replace_image_bytes(image, position, bytes([stock]), bytes([max(1, round(stock * scale))]))
+
+
 def mount_game_image(directory, player, scale, skip_intro):
     if scale == 1 and not skip_intro:
         return
@@ -128,10 +176,11 @@ def mount_game_image(directory, player, scale, skip_intro):
                                     struct.pack('<f', math.degrees(angle)))
                 aligned_end = (RDATA_SIZE + 3) // 4 * 4
                 replace_image_bytes(image, RDATA_SIZE_OFFSET, struct.pack('<I', RDATA_SIZE),
-                                    struct.pack('<I', aligned_end + 4))
+                                    struct.pack('<I', aligned_end + 8))
                 replace_image_bytes(image, GLYPH_SCALE_OFFSET, bytes(4), struct.pack('<f', scale / 720))
                 replace_image_bytes(image, GLYPH_OPERAND_OFFSET, struct.pack('<I', 0x1bf97dc),
                                     struct.pack('<I', GLYPH_SCALE_ADDRESS))
+                scale_keycaps(image, scale)
             if skip_intro:
                 replace_image_bytes(image, STARTUP_PLAY_NEXT_OFFSET, b'\x72\x05', b'\x90\x90')
         staged.chmod(0o555)
@@ -140,20 +189,36 @@ def mount_game_image(directory, player, scale, skip_intro):
         print(f'Fable III {player.name.upper()} · Gameface · {scale:.0%}', flush=True)
 
 
-def scale_fonts(original, value):
+def scale_fonts(original, value, expected=105):
     # The fifth line of each TEXT record is its point size.
     pattern = rb'(?m)^(TEXT\r\n\d+\r\n[^\r\n]*\r\n[01]\r\n)(\d+)(?=\r\n)'
     result, count = re.subn(pattern, lambda m: m[1] + str((int(m[2])*value+50)//100).encode(), original)
-    if count != 105 or value not in TEXT_SCALE:
-        raise ValueError('hud.fac')
+    if count != expected:
+        raise ValueError('Gameface TEXT')
     return result
 
 
-def patched_bank(name, header, data, value):
+def portrait_scene(original, kind, menu_scale):
+    updated = bytearray(original)
+    for position, stock in PORTRAIT_TRANSFORMS[kind]:
+        if struct.unpack_from('>f', original, position)[0] != stock:
+            raise ValueError(kind)
+        value = -8192.0 if kind.startswith('hud.') else menu_scale / 100
+        struct.pack_into('>f', updated, position, value)
+    return updated
+
+
+def patched_bank(name, header, data, value, menu_scale=0):
     if hashlib.sha256(header).hexdigest() != BANKS[name]:
         raise ValueError(name + '.bnk')
     if name == 'guiscripts':
+        if value not in TEXT_SCALE or menu_scale not in (0, 100, 120):
+            raise ValueError('Gameface scale')
         entries = [HUD_FONTS] if value != 100 else []
+        if menu_scale:
+            entries.extend(PORTRAIT_TARGETS)
+        if menu_scale > 100:
+            entries.extend(PORTRAIT_OPTIONS)
     else:
         entries = CAMERA_ENTRIES[name] if value else ()
     if not entries:
@@ -173,20 +238,37 @@ def patched_bank(name, header, data, value):
 
     result = bytearray(data)
     for kind, record, digest in entries:
-        offset, length, packed, blocks = struct.unpack_from('>4I', index, record+4)
-        if blocks != 1 or packed > 32768 or offset + packed > len(data):
+        offset, length, packed, blocks, page_length = struct.unpack_from('>5I', index, record+4)
+        if not (blocks and (blocks - 1)*32768 < packed <= blocks*32768
+                and offset + packed <= len(data) and 0 < page_length <= length):
             raise ValueError(name + '.bnk.dat')
-        original = zlib.decompressobj().decompress(data[offset:offset+packed], length+1)
-        if len(original) != length or hashlib.sha256(original).hexdigest() != digest:
+        first = data[offset:offset + min(packed, 32768)]
+        original = zlib.decompressobj().decompress(first, page_length+1)
+        if len(original) != page_length or hashlib.sha256(original).hexdigest() != digest:
             raise ValueError(name + '.bnk.dat')
         if kind == 'fonts':
             updated = scale_fonts(original, value)
+        elif kind == 'options.fac':
+            updated = scale_fonts(original, menu_scale, expected=245)
+        elif kind in PORTRAIT_TRANSFORMS:
+            updated = portrait_scene(original, kind, menu_scale)
         else:
             updated = camera_fov(original, kind, value, name == 'gamescripts_r')
         compressor = zlib.compressobj(9)
         chunk = compressor.compress(updated) + compressor.flush(zlib.Z_SYNC_FLUSH)
         if len(chunk) > 32768:
             raise ValueError(name + ' (32 KiB)')
+        if blocks > 1:
+            # Keep the original continuation pages at their fixed boundaries.
+            # Empty DEFLATE blocks fill the remainder of the first sync flush.
+            spare = 32768 - len(chunk)
+            sixes = spare % 5
+            if len(updated) != page_length or spare < 6*sixes:
+                raise ValueError(name + ' (32 KiB)')
+            chunk += bytes.fromhex('02000000ffff') * sixes
+            chunk += bytes.fromhex('000000ffff') * ((spare - 6*sixes) // 5)
+            result[offset:offset+32768] = chunk
+            continue
         # Append each complete replacement with its actual compressed length.
         # All unrelated assets retain their disk offsets.
         result.extend(bytes(-len(result) % 16))
@@ -202,23 +284,23 @@ def patched_bank(name, header, data, value):
     return bytes(rebuilt), bytes(result)
 
 
-def mount_display(directory, fov, text_scale):
+def mount_display(directory, fov, text_scale, menu_scale=0):
     # Keep both camera builds in one transaction. An unavailable camera bank
     # must not disable custom fonts, or vice versa.
     groups = []
     if fov:
         groups.append({'gamescripts': fov, 'gamescripts_r': fov})
-    if text_scale != 100:
+    if text_scale != 100 or menu_scale:
         groups.append({'guiscripts': text_scale})
     for banks in groups:
         try:
-            mount_banks(directory, banks)
+            mount_banks(directory, banks, menu_scale)
         except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
             print(tr('Fable III : archive {p0} ignorée ({p1}).',
                      p0=', '.join(banks), p1=error), flush=True)
 
 
-def mount_banks(directory, selected):
+def mount_banks(directory, selected, menu_scale=0):
     root = child(directory, 'data')
     mounts = []
     with tempfile.TemporaryDirectory(prefix='fable-display-') as tmp:
@@ -228,7 +310,7 @@ def mount_banks(directory, selected):
                 if not path.is_file() or path.is_symlink() or path.stat().st_size > limit:
                     raise ValueError(path.name)
             header = paths[0].read_bytes()
-            contents = patched_bank(name, header, paths[1].read_bytes(), value)
+            contents = patched_bank(name, header, paths[1].read_bytes(), value, menu_scale)
             for path, blob in zip(paths, contents):
                 if path == paths[0] and blob == header:
                     continue

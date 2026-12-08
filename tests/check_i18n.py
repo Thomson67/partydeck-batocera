@@ -612,13 +612,20 @@ for language in ('fr','en'):
     assert lang.tr('PARAMÈTRES')==('PARAMÈTRES' if language=='fr' else 'SETTINGS')
     assert lang.tr('Écrans des joueurs') == ('Écrans des joueurs' if language=='fr' else 'Player displays')
     assert lang.tr('Fable III · coop LAN') == ('Fable III · coop LAN' if language == 'fr' else 'Fable III · LAN co-op')
-    intro, join = fields(0, 'fable3-coop')[-2:]
+    assert not any(key.startswith('fable3-coop.') for key, _, _ in fields(0, 'fable3-coop'))
+    fable_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'fable3-coop'}))
+    assert App.available_tabs(fable_app) == (0, 1, 3)
+    intro, host, join = fields(1, 'fable3-coop')
+    assert host == ('fable3-coop.host_player', 'Joueur hôte' if language == 'fr' else 'Host player', [1, 2])
+    assert label_value(host[0], 2) == ('J2' if language == 'fr' else 'P2')
     assert intro == ('fable3-coop.skip_intro', 'Passer les logos au démarrage' if language == 'fr' else 'Skip startup logos', [False, True])
-    assert join == ('fable3-coop.auto_join', 'Rejoindre automatiquement la partie de J1' if language == 'fr' else 'Automatically join P1’s match', [True, False])
+    assert join == ('fable3-coop.auto_join', 'Rejoindre automatiquement l’hôte' if language == 'fr' else 'Automatically join the host', [True, False])
     assert fields(3, 'fable3-coop') == [('fable3-coop.vsync', 'VSync', [False, True]),
         ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True]),
         ('fable3-coop.fov', 'Champ de vision' if language == 'fr' else 'Field of view', [0, *range(45, 101, 5)]),
-        ('fable3-coop.text_scale', 'Taille des textes du HUD' if language == 'fr' else 'HUD text size', [100, 110, 125, 140, 150])]
+        ('fable3-coop.text_scale', 'Taille des textes du HUD' if language == 'fr' else 'HUD text size', [100, 110, 125, 140, 150]),
+        ('fable3-coop.portrait_menu_scale', 'Taille des menus (vertical)' if language == 'fr' else 'Menu size (vertical)', [100, 120])]
+    assert label_value('fable3-coop.portrait_menu_scale', 120) == '120 %'
     assert label_value('fable3-coop.vsync', False) == ('Désactivé' if language == 'fr' else 'Disabled')
     assert lang.tr('Écran de J{n}', n=2) == ('Écran de J2' if language=='fr' else 'Player 2 display')
     assert lang.tr('Écran des jeux')==('Écran des jeux' if language=='fr' else 'Game display')
