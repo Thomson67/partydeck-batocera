@@ -15,7 +15,7 @@ from partydeck_l4d2 import safe_path, value
 import partydeck_nfsu2 as nfsu2
 
 
-TOGETHER_VERSION = '1.10.9'
+TOGETHER_VERSION = '1.13.0'
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
@@ -41,7 +41,7 @@ LANGUAGES = {
 ASI_LOADER_VERSION = '10.0.4'
 TOGETHER_ASSETS = ('MWTogether.zip',
                    f'https://github.com/StCost/nfs-most-wanted-together/releases/download/v{TOGETHER_VERSION}/MWTogether.zip',
-                   '53ea85a2ddfe9967c56a4c18fdeb443c26a9d591e72b49c79a13d11770567dca', 518593)
+                   '7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0', 526943)
 ASI_LOADER = ('Ultimate-ASI-Loader-NoPDB.zip',
               f'https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v{ASI_LOADER_VERSION}/Ultimate-ASI-Loader-NoPDB.zip',
               'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6', 1098902)
