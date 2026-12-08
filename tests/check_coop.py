@@ -636,10 +636,14 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
                 slot = f'j{index + 1}'
                 coop.start_player(base, base/slot, game, game, [], (0, 0, 960, 1080), slot,
                                   saves=base/'saves', player_count=2, screen_count=2, split='vertical',
-                                  network=network, network_index=index)
+                                  network=network, network_index=index, movie_state=base/'movie-state')
                 args = popen.call_args.args[0]
                 assert args[args.index(coop.fable3.PEER) + 1] == network.address(1-index)
                 assert args[args.index('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE') + 1] == '120'
+                assert args[args.index(coop.fable3.MOVIE_ROLE) + 1] == slot
+                state = args.index(str(base/'movie-state'))
+                assert args[state-1] == ('--bind' if index == 0 else '--ro-bind')
+                assert args[state+1] == str(base/slot/'fable3-movie.state')
                 assert (coop.fable3.MUTE_MUSIC in args) == (index == 1)
                 assert (coop.fable3.NEARBY_VOICE in args) == (index == 1)
                 assert (coop.fable3.AUTOJOIN in args) == automatic

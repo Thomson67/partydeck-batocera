@@ -35,7 +35,9 @@ suivent cette taille. PartyDeck limite la largeur des cadres et des zones de tex
 dans la fenêtre de chaque joueur. Le réglage **Taille des textes de l’interface** permet un agrandissement
 supplémentaire, avec un maximum combiné de 150 % en vertical.
 
-Dans **Image & son**, activez **Atténuer les voix de J2 près de J1** si vous jouez sur les mêmes enceintes. Les voix de J2 passent à 12,5 % de leur volume habituel jusqu’à 6 unités de distance entre les héros, puis remontent progressivement à 100 % à 18 unités. Le choix de l’hôte et le mode de jonction sont indépendants de ce réglage.
+En partage vertical ou horizontal, les vidéos plein écran conservent leurs proportions. PartyDeck centre chaque vidéo dans la fenêtre du joueur.
+
+Dans **Image & son**, activez **Atténuer les voix de J2 près de J1** si vous jouez sur les mêmes enceintes. J1 diffuse seul les voix quand les héros sont à 12 unités de distance ou moins. Entre 12 et 18 unités, le volume des voix de J2 remonte progressivement. Si le jeu signale que les deux héros participent à une scène au premier plan, J1 en diffuse seul les voix, quelle que soit la distance. Pour une vidéo préenregistrée, J2 garde sa bande-son jusqu’à ce que J1 lise simultanément la même vidéo avec le son activé. Si J1 la passe, la met en pause ou cesse de la lire, J2 reprend le son. Ce réglage fonctionne quel que soit le joueur hôte.
 
 ## English
 
@@ -59,4 +61,6 @@ and height in the existing file. For side-by-side play, **Graphics & audio → M
 PartyDeck limits frames and text boxes to the space available in each player's viewport.
 **Interface text size** offers additional magnification up to a combined 150% in portrait.
 
-For shared speakers, enable **Lower P2 voices near P1** in **Graphics & audio**. P2 dialogue plays at 12.5% of its usual level within 6 game units and rises smoothly to full level at 18 units. This works with either host and join mode.
+In either split orientation, fullscreen videos retain their aspect ratio and are centered in each player's viewport.
+
+For shared speakers, enable **Lower P2 voices near P1** in **Graphics & audio**. Only P1 plays dialogue when the heroes are within 12 game units. P2 voice volume returns gradually to full between 12 and 18 units. If the game marks both heroes as participating in a foreground cutscene, only P1 plays its dialogue regardless of distance. For prerecorded movies, P2 keeps the soundtrack unless P1 is playing the same movie with sound enabled. If P1 skips, pauses or stops the movie, P2 resumes audio. Either player can host.

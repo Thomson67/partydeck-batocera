@@ -10,38 +10,47 @@ GetDistanceBetweenEntities = function(a, b)
     assert(a == localHero and b == remoteHero and alive)
     return distance
 end
+Player = {IsCutsceneInEffect = function(hero) return hero.inScene end}
 Sound = {SetSoundEffectVolume = function(gain) table.insert(writes, gain) end}
 GeneralScriptManager = {Update = function(arg) updates = updates + 1; return arg end}
 dofile("scripts/fable3-nearby-speech.lua")
-local function sample()
+
+local function sample(expected)
+    local previous = updates
     for _ = 1, 6 do assert(GeneralScriptManager.Update("stock") == "stock") end
+    assert(updates == previous + 6)
+    assert((writes[#writes] or 1) == expected)
 end
-sample()
+sample(1)
 assert(#writes == 0)
 live = true
-sample()
-assert(writes[1] == 0.125)
-sample()
-assert(#writes == 1)
+sample(0)
 distance = 12
-sample()
-assert(writes[2] == 0.5625)
+sample(0)
+assert(#writes == 1)
+distance = 15
+sample(0.5)
 distance = 18
-sample()
-assert(writes[3] == 1)
-distance = 5
-sample()
+sample(1)
+
+-- A distant player hearing their own scene keeps the normal voice level.
+localHero.inScene = true
+sample(1)
+remoteHero.inScene = true
+sample(0)
+localHero.inScene = false
+sample(1)
+remoteHero.inScene = false
+distance = 3
+sample(0)
 alive = false
-sample()
-assert(writes[4] == 0.125 and writes[5] == 1)
+sample(1)
 alive = true
-sample()
+sample(0)
 live = false
-sample()
-assert(writes[6] == 0.125 and writes[7] == 1)
+sample(1)
 live = true
-sample()
+sample(0)
 GetRemoteHero = function() error("world unloading") end
-sample()
-assert(writes[8] == 0.125 and writes[9] == 1 and updates == 66)
-print("Fable III: near, transition, far, disconnect and world unload restored the dialogue gain.")
+sample(1)
+print("Fable III: nearby dialogue, shared and individual scenes, separation and disconnect verified.")

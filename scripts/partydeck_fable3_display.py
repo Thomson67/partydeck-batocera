@@ -202,10 +202,59 @@ def font_operand(image, slot, value, stock_address, sites):
                             struct.pack('<I', GLYPH_SCALE_ADDRESS + slot))
 
 
-def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_scale=100, nearby_voice=False):
+# Built from plugins/Fable3/movie-fit.S. Only the three fullscreen Bink
+# callers use this routine. Movies rendered onto world surfaces keep their UVs.
+MOVIE_FIT_CODE = bytes.fromhex(
+    '60 8b 71 28 85 f6 74 71 8b 2e 8b 76 04 85 ed 7e 68 85 f6 7e 64 8b 7c 24 '
+    '24 83 ec 08 54 e8 41 c7 e1 ff 83 c4 04 5b 59 85 db 7e 4e 85 c9 7e 4a 89 '
+    'd8 f7 e6 39 ea 73 22 f7 f5 39 c8 77 1c 85 c0 75 01 40 29 c1 d1 e9 c7 07 '
+    '00 00 00 00 89 4f 04 89 5f 08 01 c1 89 4f 0c eb 20 89 c8 f7 e5 f7 f6 85 '
+    'c0 75 01 40 29 c3 d1 eb 89 1f c7 47 04 00 00 00 00 01 c3 89 5f 08 89 4f '
+    '0c 61 e9 b4 af f0 ff '
+)
+
+
+def fit_fullscreen_movies(image):
+    # The original .text has 163 unused bytes before the next section.
+    # All branches are PC-relative so the image can be rebased by Wine.
+    text_size = 0x16d2b5d
+    code_offset = 0x400 + text_size
+    replace_image_bytes(image, 0x240, struct.pack('<I', text_size),
+                        struct.pack('<I', text_size + len(MOVIE_FIT_CODE)))
+    replace_image_bytes(image, code_offset, bytes(len(MOVIE_FIT_CODE)), MOVIE_FIT_CODE)
+    set_rect = 0x19deb90 - 0x400c00
+    for site_va in (0x67da75, 0x7319e0, 0x731b00):
+        site = site_va - 0x400c00
+        replace_image_bytes(image, site, speech.relative_call(site, set_rect),
+                            speech.relative_call(site, code_offset))
+
+
+def skip_invalid_offer_text(image):
+    # Patch 2 copies three length/pointer pairs from Marketplace results.
+    # Older LAN providers can return a non-empty name with a low, invalid
+    # address. Take the existing "skip this offer" path before the copy.
+    site, stock_lookup, guard = 0xf59eda, 0xf59bd0, 0x3f9e35
+    code = bytearray()
+    invalid_jumps = []
+    for length, pointer in ((0x10, 0x14), (0x40, 0x44), (0x54, 0x58)):
+        code += bytes((0x83, 0x7e, length, 0, 0x74, 9))  # empty field is valid
+        code += bytes((0x81, 0x7e, pointer)) + struct.pack('<I', 0x10000)
+        code += bytes((0x72, 0))  # unsigned address below the first user page
+        invalid_jumps.append(len(code) - 1)
+    code += speech.relative_call(guard + len(code), stock_lookup, 0xe9)
+    for position in invalid_jumps:
+        code[position] = len(code) - position - 1
+    code += bytes.fromhex('b0 01 c2 08 00')  # AL=true, same callee stack cleanup
+    replace_image_bytes(image, guard, b'\xcc' * len(code), code)
+    replace_image_bytes(image, site, speech.relative_call(site, stock_lookup),
+                        speech.relative_call(site, guard))
+
+
+def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_scale=100, nearby_voice=False,
+                     split_movies=False, coop=False, movie_audio=False):
     if text_scale not in TEXT_SCALE or menu_scale not in PORTRAIT_MENU_SCALE:
         raise ValueError('Gameface text scale')
-    if scale == 1 and not skip_intro and text_scale == 100 and not nearby_voice:
+    if scale == 1 and not skip_intro and text_scale == 100 and not nearby_voice and not split_movies and not coop and not movie_audio:
         return
     if not 0 < scale <= 1:
         raise ValueError('Gameface scale')
@@ -248,6 +297,12 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
                     slot = 24 + 8 * index
                     font_operand(image, slot, visible, address, measure)
                     font_operand(image, slot + 4, visible / scale, address, draw)
+            if coop:
+                skip_invalid_offer_text(image)
+            if movie_audio:
+                replace_image_bytes(image, 0x187e7b2, b'binkw32.dll\0', b'pdmovie.dll\0')
+            if split_movies:
+                fit_fullscreen_movies(image)
             if nearby_voice:
                 speech.patch_mixer(image, replace_image_bytes)
             if skip_intro:

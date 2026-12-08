@@ -9,3 +9,12 @@ i686-w64-mingw32-clang -std=c11 -O2 -Wall -Wextra -Werror -shared -s \
   -Wl,--no-insert-timestamp plugins/Fable3/join.c plugins/Fable3/join.def \
   -luser32 -o plugins/partydeck-fable3-join.dll
 ```
+
+The optional shared-speaker adapter forwards the game’s movie calls to its
+installed Bink decoder. Build it from the repository root with LLVM-MinGW.
+
+```sh
+i686-w64-mingw32-clang -std=c11 -O2 -Wall -Wextra -Werror -shared -s \
+  -Wl,--no-insert-timestamp plugins/Fable3/movie-audio.c plugins/Fable3/movie-audio.def \
+  -o plugins/pdmovie.dll
+```

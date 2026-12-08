@@ -30,6 +30,7 @@ SPLIT_WINDOW = 'PARTYDECK_FABLE3_SPLIT_WINDOW'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
 MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
 NEARBY_VOICE = 'PARTYDECK_FABLE3_NEARBY_VOICE'
+MOVIE_ROLE = 'PARTYDECK_FABLE3_MOVIE_ROLE'
 JOIN_MODULE = 'partydeck-fable3-join.dll'
 RELEASE = 'Fable3-Coop-v2.5.1'
 URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
@@ -283,6 +284,26 @@ def apply_video_resolution(prefix, player, width, height, private_roots=(), vsyn
     return applied
 
 
+def prepare_movie_audio(directory, player):
+    if os.environ.get(MOVIE_ROLE) != player.name:
+        return False
+    shared = player / 'fable3-movie.state'
+    check_regular(shared)
+    if shared.stat().st_size != 128:
+        return False
+    # The game's private overlay is already mounted. Wine opens the mapping
+    # beside the decoder adapter, even in a runner without a Z: drive.
+    dll, state = (directory / name for name in ('pdmovie.dll', 'pdmovie.dat'))
+    for path in (dll, state):
+        check_regular(path)
+        if not path.exists():
+            path.touch(exist_ok=False)
+    bundled = Path(__file__).resolve().parent / 'plugins' / dll.name
+    subprocess.run(['mount', '--bind', str(bundled), str(dll)], check=True)
+    subprocess.run(['mount', '--bind', str(shared), str(state)], check=True)
+    return True
+
+
 def prepare_game(directory, prefix, original, archive, player, peer, width, height, private_roots=(), vsync=False):
     player = regular_directory(player)
     directory = directory.resolve(strict=True)
@@ -447,13 +468,18 @@ if __name__ == '__main__':
         width = int(os.environ['PARTYDECK_PLAYER_WIDTH'])
         height = int(os.environ['PARTYDECK_PLAYER_HEIGHT'])
         clear_shutdown_markers(bottles, player, active_prefix=prefix)
+        movie_audio = False
         if peer:
             prepare_game(directory, prefix, original, archive, player, IPv4Address(peer),
                          width, height, (bottles, saves), vsync)
+            try:
+                movie_audio = prepare_movie_audio(directory, player)
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(tr('Fable III : son des vidéos indépendant ({p0}).', p0=error), flush=True)
         else:
             configure_video(prefix, player, width, height, (bottles, saves), vsync)
-        vertical = (os.environ.get(SPLIT_WINDOW) == '1'
-                    and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
+        split_window = os.environ.get(SPLIT_WINDOW) == '1'
+        vertical = split_window and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
         scale = portrait_scale(width, height, vertical)
         nearby_voice = bool(peer and player.name == 'j2' and os.environ.get(NEARBY_VOICE) == '1')
         menu_scale = 0
@@ -462,7 +488,9 @@ if __name__ == '__main__':
             text_scale = int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100'))
             desired_menu = int(os.environ.get('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE', '120')) if scale != 1 else 100
             fallback_hud_scale = text_scale if text_scale in TEXT_SCALE else 100
-            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1', text_scale, desired_menu, nearby_voice)
+            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1',
+                             text_scale, desired_menu, nearby_voice, split_movies=split_window, coop=bool(peer),
+                             movie_audio=movie_audio)
             fallback_hud_scale = 100
             if scale != 1:
                 menu_scale = desired_menu

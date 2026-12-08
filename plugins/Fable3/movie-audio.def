@@ -1,0 +1,18 @@
+LIBRARY pdmovie.dll
+EXPORTS
+    "_BinkOpen@8"=movie_open@8
+    "_BinkClose@4"=movie_close@4
+    "_BinkDoFrame@4"=movie_frame@4
+    "_BinkPause@8"=movie_pause@8
+    "_BinkSetSoundOnOff@8"=movie_sound@8
+    "_BinkNextFrame@4"="binkw32._BinkNextFrame@4"
+    "_BinkOpenXAudio2@4"="binkw32._BinkOpenXAudio2@4"
+    "_BinkSetSoundSystem@8"="binkw32._BinkSetSoundSystem@8"
+    "_BinkSetSpeakerVolumes@20"="binkw32._BinkSetSpeakerVolumes@20"
+    "_BinkRegisterFrameBuffers@8"="binkw32._BinkRegisterFrameBuffers@8"
+    "_BinkWait@4"="binkw32._BinkWait@4"
+    "_BinkShouldSkip@4"="binkw32._BinkShouldSkip@4"
+    "_BinkSetSoundTrack@8"="binkw32._BinkSetSoundTrack@8"
+    "_BinkSetVolume@12"="binkw32._BinkSetVolume@12"
+    "_BinkGoto@12"="binkw32._BinkGoto@12"
+    "_BinkGetFrameBuffersInfo@8"="binkw32._BinkGetFrameBuffersInfo@8"
