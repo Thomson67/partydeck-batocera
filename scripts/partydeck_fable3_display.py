@@ -107,6 +107,13 @@ KEYCAP_MARGIN_BYTES = ((0xfa811d, 6), (0xfa8131, 12), (0xfa825a, 12), (0xfa83c5,
 SPLASH_MEASURE_OPERANDS = (0xad0846, 0xad0870, 0xad0932, 0xad0988)
 SPLASH_CAP_OPERANDS = (0xad06f1, 0xad08fa, 0xad0997, 0xad0ab4, 0xad0b08)
 SPLASH_NARROW_MARGIN = 0xad072d
+# CWorldIcon3D and its expression variant measure captions outside Gameface,
+# then submit their text to its glyph pass. Each tuple lists the stock float
+# address, stock and portrait points, and the separate measure/draw operands.
+WORLD_CAPTIONS = (
+    (0x1b63a60, 14, 20, (0xf40bb7, 0xf4143e, 0xf41a98), (0xf42b6d, 0xf430ef)),
+    (0x1b63a58, 16, 22, (0xf40bdd, 0xf40c6f), (0xf4325e,)),
+)
 # Point-to-pixel operands in the font measurement, line layout and Gameface
 # glyph routines. The original 4/3 float is also used outside text rendering.
 FONT_PIXEL_OPERANDS = (
@@ -216,7 +223,7 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
             if scale != 1 or text_scale != 100:
                 aligned_end = (RDATA_SIZE + 3) // 4 * 4
                 replace_image_bytes(image, RDATA_SIZE_OFFSET, struct.pack('<I', RDATA_SIZE),
-                                    struct.pack('<I', aligned_end + 24))
+                                    struct.pack('<I', aligned_end + (40 if scale != 1 else 24)))
             if text_scale != 100:
                 # Scene points already include the menu zoom. Reserve the same
                 # maximum glyph budget when both accessibility sliders are raised.
@@ -233,6 +240,13 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
                 font_operand(image, 8, 16 * scale, 0x1b3791c, SPLASH_MEASURE_OPERANDS)
                 font_operand(image, 12, 32 * scale, 0x1b37914, SPLASH_CAP_OPERANDS)
                 font_operand(image, 20, (128 / 3) * scale, 0x1b37974, (SPLASH_NARROW_MARGIN,))
+                for index, (address, stock, points, measure, draw) in enumerate(WORLD_CAPTIONS):
+                    # Retain the game's frame-width budget and use the rendered
+                    # width for centring both boxed and floating interactions.
+                    visible = min(points * menu_scale / 100 * scale, stock)
+                    slot = 24 + 8 * index
+                    font_operand(image, slot, visible, address, measure)
+                    font_operand(image, slot + 4, visible / scale, address, draw)
             if skip_intro:
                 replace_image_bytes(image, STARTUP_PLAY_NEXT_OFFSET, b'\x72\x05', b'\x90\x90')
         staged.chmod(0o555)

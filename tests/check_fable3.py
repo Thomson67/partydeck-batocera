@@ -88,9 +88,10 @@ def digest(blob):
 with tempfile.TemporaryDirectory() as temporary:
     root = Path(temporary)
     exe = root / 'FABLE3.EXE'
-    original = bytearray(208)
+    original = bytearray(240)
     struct.pack_into('<fII', original, 0, 10.2, 0x112, 0x1bf97dc)
-    struct.pack_into('<5I', original, 152, 0x1b3791c, 0x1b37914, 0x1b37974, 0x1d9e200, 0x1d9e200)
+    struct.pack_into('<5I', original, 180, 0x1b3791c, 0x1b37914, 0x1b37974, 0x1d9e200, 0x1d9e200)
+    struct.pack_into('<8I', original, 208, *([0x1b63a60] * 5 + [0x1b63a58] * 3))
     original[110:112] = bytes.fromhex('72 05')
     stock_size = display.KEYCAP_POINT_SIZE
     for pos in (32, 40):
@@ -109,10 +110,10 @@ with tempfile.TemporaryDirectory() as temporary:
         contents = staged.read_bytes()
         expected = original.copy()
         if scale != 1 or zoom != 100:
-            struct.pack_into('<I', expected, 4, 0x114 + 24)
+            struct.pack_into('<I', expected, 4, 0x114 + (40 if scale != 1 else 24))
         if zoom != 100:
             struct.pack_into('<f', expected, 144, 4/3 * min(zoom/100, 150/menu_pct))
-            struct.pack_into('<2I', expected, 164, 0x5688, 0x5688)
+            struct.pack_into('<2I', expected, 192, 0x5688, 0x5688)
         if scale != 1:
             angle, = struct.unpack_from('<f', contents)
             glyph_unit, = struct.unpack_from('<f', contents, 128)
@@ -124,7 +125,13 @@ with tempfile.TemporaryDirectory() as temporary:
             struct.pack_into('<f', expected, 128, glyph_unit)
             struct.pack_into('<2f', expected, 136, 16*scale, 32*scale)
             struct.pack_into('<f', expected, 148, 128/3*scale)
-            struct.pack_into('<3I', expected, 152, 0x5680, 0x5684, 0x568c)
+            struct.pack_into('<3I', expected, 180, 0x5680, 0x5684, 0x568c)
+            for slot, stock, base in ((152, 14, 20), (160, 16, 22)):
+                measure, draw = struct.unpack_from('<2f', contents, slot)
+                assert math.isclose(draw, min(base * menu_pct / 100, stock / scale), rel_tol=1e-6)
+                assert math.isclose(draw * scale, measure, rel_tol=1e-6) and measure <= stock
+                struct.pack_into('<2f', expected, slot, measure, draw)
+            struct.pack_into('<8I', expected, 208, *([0x5690] * 3 + [0x5694] * 2 + [0x5698] * 2 + [0x569c]))
             margin = round(12*scale)
             struct.pack_into('<f', expected, 132, margin)
             struct.pack_into('<I', expected, 24, 0x567c)
@@ -143,8 +150,10 @@ with tempfile.TemporaryDirectory() as temporary:
                          GLYPH_OPERAND_OFFSET=8, GLYPH_SCALE_ADDRESS=0x5678,
                          KEYCAP_SIZE_SITES=(32, 40), KEYCAP_SIZE_ROUTINE=64,
                          KEYCAP_MARGIN_OPERAND=24, KEYCAP_MARGIN_BYTES=((28, 6), (29, 12), (30, 12), (31, 12)),
-                         SPLASH_MEASURE_OPERANDS=(152,), SPLASH_CAP_OPERANDS=(156,), SPLASH_NARROW_MARGIN=160,
-                         FONT_PIXEL_OPERANDS=(164, 168), STARTUP_PLAY_NEXT_OFFSET=110),
+                         SPLASH_MEASURE_OPERANDS=(180,), SPLASH_CAP_OPERANDS=(184,), SPLASH_NARROW_MARGIN=188,
+                         WORLD_CAPTIONS=((0x1b63a60, 14, 20, (208, 212, 216), (220, 224)),
+                                         (0x1b63a58, 16, 22, (228, 232), (236,))),
+                         FONT_PIXEL_OPERANDS=(192, 196), STARTUP_PLAY_NEXT_OFFSET=110),
           patch.object(display.subprocess, 'run', side_effect=check_staged) as mounted):
         for width, height in ((960, 1080), (720, 1080), (1080, 1440), (1920, 540)):
             scale = display.portrait_scale(width, height, True)
