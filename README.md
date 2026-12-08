@@ -34,7 +34,13 @@ contient le configurateur et les jeux ajoutés. Lors d’une mise à jour,
 l’installateur migre les lanceurs et les métadonnées du catalogue existant
 vers le nouveau chemin et conserve l’ancien dossier en secours.
 
-**Paramètres → Mettre à jour PartyDeck** récupère les dernières modifications de
+À l’ouverture du configurateur ou au lancement d’un jeu Windows Party,
+PartyDeck vérifie la branche installée. Si une mise à jour est disponible,
+il l’installe avant de poursuivre le lancement. Hors connexion, la version
+installée démarre. Vous pouvez désactiver cette vérification dans
+**Paramètres → Mise à jour automatique de PartyDeck**.
+
+**Paramètres → Mettre à jour PartyDeck** permet aussi de récupérer manuellement les dernières modifications de
 la branche Git utilisée à l’installation. **Mettre à jour le runtime** installe
 l’AppImage officielle et vérifie son SHA-256 et ses composants avant activation.
 Fermez les jeux avant de lancer une mise à jour.

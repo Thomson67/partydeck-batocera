@@ -77,7 +77,8 @@ STORAGE_ACTIONS = (('clean', 'NETTOYER'), ('purge', 'VIDER LES CACHES'), ('scan'
 STORAGE_GAME_ROW = len(STORAGE_OPTIONS) + len(STORAGE_ACTIONS)
 DISPLAY_MENU = 'Écrans des joueurs'
 DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
-DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', 'METTRE À JOUR PARTYDECK',
+AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
+DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
                   'METTRE À JOUR LE RUNTIME', 'DÉSINSTALLER WINDOWS PARTY')
 
 
@@ -1473,8 +1474,13 @@ class App:
             if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
                 return
-            key = row if row in PLAYER_OUTPUT_KEYS else ('output' if row == 'Écran des jeux' else 'gpu')
-            values=output_choices(self.desktop_outputs,self.desktop_config[key]) if key != 'gpu' else ['auto','system','nvidia']
+            if row == AUTO_UPDATE:
+                key, values = 'auto_update', [False, True]
+            elif row == 'GPU par défaut':
+                key, values = 'gpu', ['auto','system','nvidia']
+            else:
+                key = row if row in PLAYER_OUTPUT_KEYS else 'output'
+                values = output_choices(self.desktop_outputs,self.desktop_config[key])
             value=values[(values.index(self.desktop_config[key])+(-1 if action=='left' else 1))%len(values)]
             candidate=dict(self.desktop_config,**{key:value})
             try:
@@ -1497,6 +1503,9 @@ class App:
             self.text(label,430,y,24,width=925)
             if title == DISPLAY_MENU:
                 self.text('›',1350,y,24)
+            if title == AUTO_UPDATE:
+                value = label_value('auto_update', self.desktop_config['auto_update'])
+                self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if player_output:
                 name = self.desktop_config[title]
                 value = tr('Écran des jeux') if name == 'auto' else output_label(self.desktop_outputs, name)

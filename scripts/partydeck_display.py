@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 from partydeck_i18n import tr
 
 PLAYER_OUTPUT_KEYS = tuple(f'output_j{n}' for n in range(1, 5))
-DEFAULTS = dict(version=1, output='auto', gpu='auto', **dict.fromkeys(PLAYER_OUTPUT_KEYS, 'auto'))
+DEFAULTS = dict(version=1, output='auto', gpu='auto', auto_update=True, **dict.fromkeys(PLAYER_OUTPUT_KEYS, 'auto'))
 
 
 def settings(base):
@@ -24,6 +24,7 @@ def validate(data):
     if not isinstance(data,dict):raise ValueError(tr('Réglages écran/GPU invalides.'))
     result={key:data.get(key,value) for key,value in DEFAULTS.items()}
     if (type(result['version']) is not int or result['version']!=1 or result['gpu'] not in ('auto','system','nvidia')
+            or type(result['auto_update']) is not bool
             or any(not isinstance(name, str) or not name or len(name) > 128
                    or any(c in name for c in '\0\r\n')
                    for name in (result[key] for key in ('output', *PLAYER_OUTPUT_KEYS)))):

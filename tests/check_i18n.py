@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_i18n as lang
-from partydeck_couch import App,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
+from partydeck_couch import App,AUTO_UPDATE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
 from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
 from partydeck_anchor import graphics_defaults
 from partydeck_story_coop import defaults as story_defaults
@@ -21,6 +21,8 @@ for language, title, restart in (
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
     assert lang.tr('METTRE À JOUR PARTYDECK') == title
+    assert lang.tr(AUTO_UPDATE) == ('Mise à jour automatique de PartyDeck' if language == 'fr' else 'Automatic PartyDeck updates')
+    assert lang.tr('Mise à jour de PartyDeck en cours…') == ('Mise à jour de PartyDeck en cours…' if language == 'fr' else 'Updating PartyDeck…')
     assert context_hints('update-running', 'keyboard') == []
     assert dict(context_hints('update-done', 'keyboard'))['ok'] == restart
 

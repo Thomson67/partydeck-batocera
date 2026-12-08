@@ -85,13 +85,13 @@ with tempfile.TemporaryDirectory() as directory:
     assert not (layout.base/'cache').exists() and not (layout.base/'profiles').exists()
     assert not (layout.bottles/'objects').exists()
 
-for failure in ('lock','mount','badxml','redirect'):
+for failure in ('session.lock','startup-update.lock','mount','badxml','redirect'):
     with tempfile.TemporaryDirectory() as directory:
         layout,original=fixture(directory)
         lock=None
         try:
-            if failure=='lock':
-                lock=(layout.base/'session.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if failure.endswith('.lock'):
+                lock=(layout.base/failure).open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             if failure=='badxml':(layout.config/'es_systems.cfg').write_text('<broken')
             if failure=='redirect':
                 (layout.roms/'gamelist.xml').unlink();(layout.roms/'gamelist.xml').symlink_to(original)

@@ -187,7 +187,7 @@ def execute(layout=Layout()):
         for root in (layout.base, layout.legacy):
             if not root.is_dir() or root.is_symlink(): continue
             _plain(root)
-            for name in ('session.lock', 'storage.lock', 'test.lock'):
+            for name in ('startup-update.lock', 'session.lock', 'storage.lock', 'test.lock'):
                 path = root / name
                 if path.is_symlink() and path.resolve() != root / 'session.lock': _plain(path)
                 stream = locks.enter_context(path.open('a'))

@@ -293,6 +293,20 @@ if [[ ${1:-verifier} == installer ]]; then
 fi
 mkdir -p "$base/releases" "$base/logs" "$base/cache" ||
     die 'Dossiers PartyDeck inaccessibles. Vérifiez l’espace libre et les droits sur /userdata.'
+case "$launch_action" in
+    configurer|profil|party|coop)
+        if [[ ${PARTYDECK_STARTUP_CHECKED:-0} != 1 && -s $base/install-source && -x $base/partydeck-install.sh ]]; then
+            # A profile can launch another copy of this script for the game.
+            export PARTYDECK_STARTUP_CHECKED=1
+            before=$(<"$base/install-source")
+            "$base/partydeck-install.sh" --auto-update "$base" ||
+                printf 'Mise à jour différée / Update postponed.\n' >&2
+            if [[ $(<"$base/install-source") != "$before" ]]; then
+                exec "$launcher" "$@"
+            fi
+        fi
+        ;;
+esac
 if [[ ${1:-verifier} == configurer || ${1:-verifier} == profil ]]; then
     [[ -f $profiles_helper ]] || die 'Réinstallez Windows Party pour restaurer le gestionnaire de profils.'
     mode=$1

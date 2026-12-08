@@ -965,6 +965,8 @@ EN = {
 
 EN.update({
     'METTRE À JOUR PARTYDECK': 'UPDATE PARTYDECK',
+    'Mise à jour automatique de PartyDeck': 'Automatic PartyDeck updates',
+    'Mise à jour de PartyDeck en cours…': 'Updating PartyDeck…',
     'METTRE À JOUR LE RUNTIME': 'UPDATE RUNTIME',
     'Release officielle · {p0}': 'Official release · {p0}',
     'version intégrée': 'bundled version',

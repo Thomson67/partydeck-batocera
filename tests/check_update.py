@@ -12,7 +12,8 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from partydeck_couch import App, DESKTOP_TITLES, update_installation
+from partydeck_couch import App, AUTO_UPDATE, DESKTOP_TITLES, update_installation
+from partydeck_display import settings as desktop_settings
 
 
 os.environ.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
@@ -54,6 +55,9 @@ test "$PARTYDECK_INSTALL_UPDATING" = 1
 test "$PARTYDECK_INSTALL_EXPECTED_COMMIT" = "$MOCK_PREVIOUS_COMMIT"
 printf '%s\\n%s\\n' "$PARTYDECK_INSTALL_REVISION" "$PARTYDECK_INSTALL_COMMIT" > "$MOCK_BASE/install-source"
 echo installed >> "$MOCK_BASE/installer-runs"
+if [ -f "$MOCK_BASE/next-launcher" ]; then
+    mv "$MOCK_BASE/next-launcher" "$MOCK_BASE/windows-party"
+fi
 '''
         entry.size = len(content)
         bundle.addfile(entry, io.BytesIO(content))
@@ -131,6 +135,14 @@ exit 2
     assert settings.update_future.result(timeout=10) is False  # The Git channel is already current.
     settings.draw()
     assert not settings.update_ready
+    settings.desktop_row = DESKTOP_TITLES.index(AUTO_UPDATE)
+    assert settings.desktop_config['auto_update'] is True
+    settings.action('left')
+    assert desktop_settings(base)['auto_update'] is False
+    settings.open_desktop()
+    settings.desktop_row = DESKTOP_TITLES.index(AUTO_UPDATE)
+    settings.action('ok')
+    assert desktop_settings(base)['auto_update'] is True
     settings.storage_pool.shutdown()
     settings.pg.quit()
     assert runtime_marker.read_text() == f'{official}\n'
@@ -159,4 +171,70 @@ exit 2
     assert runtime_marker.read_text() == f'{official}\n'
     assert not (base / 'releases/v9.0.0').exists()
 
-print('Update: official runtime installation, branch updates, lock, controller restart and failed download verified.')
+    # Exercise the installed launcher, keeping the mock network independent
+    # of the real GitHub head and the user's network connection.
+    for module in ('partydeck_display.py', 'partydeck_i18n.py'):
+        shutil.copyfile(repo / 'scripts' / module, base / module)
+    (base / 'partydeck_profiles.py').write_text(
+        'import json, os, sys\nprint(json.dumps([os.getenv("MOCK_NEW_LAUNCHER"), *sys.argv[1:]]))\n')
+    calls = base / 'downloads'
+    (tools / 'curl').write_text('''#!/bin/bash
+set -eu
+for arg in "$@"; do
+    case "$arg" in
+        https://*/commits[?]*)
+            echo "$arg" >> "$MOCK_BASE/downloads"
+            [[ ${FAIL_PROBE:-0} == 0 ]] || exit 28
+            echo "$MOCK_HEAD_JSON"
+            exit ;;
+        https://*/tarball/*)
+            echo "$arg" >> "$MOCK_BASE/downloads"
+            [[ ${FAIL_DOWNLOAD:-0} == 0 ]] || exit 44
+            cp "$MOCK_ARCHIVE" "${@: -1}"
+            exit ;;
+    esac
+done
+exit 2
+''')
+    api = 'https://api.github.com/repos/Thomson67/partydeck-batocera'
+    probe = f'{api}/commits?sha=test%2Fnfsmw-together&per_page=1'
+    archive_url = f'{api}/tarball/{new}'
+    rom = str(root / 'Game with spaces.wsquashfs')
+
+    def startup(*args, expected_calls, expected_launcher=None, **extra_env):
+        calls.write_text('')
+        env = {**os.environ, 'MOCK_HEAD_JSON': json.dumps([{'sha': new}]), **extra_env}
+        result = subprocess.run([str(launcher), *args], env=env, text=True,
+                                capture_output=True, check=True, timeout=10)
+        assert calls.read_text().splitlines() == expected_calls, result.stderr
+        assert json.loads(result.stdout.splitlines()[-1]) == [expected_launcher, args[0], str(base), *args[1:]]
+
+    (base / 'desktop.json').write_text('{"gpu":"system","version":1}')
+    startup('profil', rom, expected_calls=[probe])
+    source.write_text(f'{revision}\n{old}\n')
+    with (base / 'session.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        startup('configurer', expected_calls=[])
+    (base / 'desktop.json').write_text('{"auto_update":false}')
+    startup('configurer', expected_calls=[])
+    (base / 'desktop.json').unlink()
+    startup('configurer', FAIL_PROBE='1', expected_calls=[probe])
+    startup('configurer', MOCK_HEAD_JSON='[]', expected_calls=[probe])
+    startup('configurer', FAIL_DOWNLOAD='1', expected_calls=[probe, archive_url])
+    wrong = '3' * 40
+    startup('configurer', MOCK_HEAD_JSON=json.dumps([{'sha': wrong}]),
+            expected_calls=[probe, f'{api}/tarball/{wrong}'])
+    assert source.read_text() == f'{revision}\n{old}\n'
+    assert (base / 'installer-runs').read_text() == 'installed\n'
+    next_launcher = base / 'next-launcher'
+    next_launcher.write_text(launcher.read_text().replace('set -euo pipefail', 'set -euo pipefail\nexport MOCK_NEW_LAUNCHER=yes', 1))
+    next_launcher.chmod(0o755)
+    startup('profil', rom, expected_calls=[probe, archive_url], expected_launcher='yes')
+    assert source.read_text() == f'{revision}\n{new}\n'
+    assert (base / 'installer-runs').read_text() == 'installed\ninstalled\n'
+    source.write_text(f'{new}\n{new}\n')
+    startup('configurer', expected_calls=[], expected_launcher='yes')
+    assert profile.read_text() == '{"player":"J1"}\n'
+    assert runtime_marker.read_text() == f'{official}\n'
+
+print('Update: runtime, manual and automatic branch updates, startup handoff, preferences, locks and offline launches verified.')
