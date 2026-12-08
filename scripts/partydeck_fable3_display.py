@@ -42,12 +42,12 @@ HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf9
 PORTRAIT_TARGETS = (
     ('hud.bgf', 992, 'df922096d23cb31a387e045b21782fddb25baa1f947fe5d2eb62136e6bef54e4'),
     ('hud.bsg', 1020, '2c960e533244df0e5021c99d8e426a940f7fa3e934ab5db4d7070fc172458d53'),
-)
-PORTRAIT_OPTIONS = (
-    ('hud.fac', *HUD_FONTS[1:]),
     ('interactionmode.bgf', 1140, '2047db1bdc28ed103600dd0460081d3c2cd76e359ffa64dc72c478c102227de4'),
     ('interactionmode.bsg', 1172, 'bc6d231a1fb5b382a695d525fbb338d276b548aee731d16ef83bff51c575390b'),
     ('interactionmode.fac', 1196, '7965c5278614648a51cb286608fbc653ff43b495fca7ea10009954f535919918'),
+)
+PORTRAIT_OPTIONS = (
+    ('hud.fac', *HUD_FONTS[1:]),
     # DisplayIntermissionScreenWithLifetime uses this centred caption for
     # both place names and creature introductions. Only its text style changes.
     ('intermissionbox.bgf', 1220, 'ce3eba565fb563500506ce46b830486bdbabdbdaa83a6ece807043f0e531d437'),
@@ -366,7 +366,7 @@ HUD_WIDGETS = {
         (749, 0x348a5, 345, -52, -59, 53, -265, -185),   # combat
     ),
     'interactionmode': (
-        (11, 0xee05, -441, -217, -125, 280, -131, 75),   # interaction list
+        (11, 0xee05, -441, -217, -125, 488, -240, 75),   # interaction list
         (60, 0x11cad, 364, -195, -117, 156, -331, -167),
         (119, 0x155de, -1, -255, -261, 251, -129, 151),
         (446, 0x2c7e7, 19, -19, -538, 512, -256, 256),   # ruler panel
@@ -524,6 +524,68 @@ def bound_text_boxes(updated, text_bounds):
             struct.pack_into('>I', updated, props[0x2134b04c], 1)
 
 
+# LowerElements.InteractionMenuScrollableList reuses three Title fields and
+# a fourth while scrolling. The stock single-line fields abbreviate at 160
+# design pixels (200 on the outgoing row), even on a wide enough viewport.
+DIALOGUE_TITLES = {19: 0xf01c, 21: 0xf265, 39: 0xf82e, 60: 0xff0d}  # BGF boxwidth
+DIALOGUE_WIDTH = 320 / 1280
+DIALOGUE_ROW_HEIGHT = 1.75
+
+
+def wrap_dialogue_fonts(data):
+    pattern = (rb'(?m)^TEXT\r\n(\d+)\r\n[^\r\n]*\r\n'
+               rb'([01])\r\n(\d+)\r\n[.\d]+\r\n([.\d]+)\r\n[012](?=\r\n)')
+
+    def replace(match):
+        if int(match[1]) not in DIALOGUE_TITLES:
+            return match[0]
+        # All rows start at the same left margin, including the outgoing one.
+        return (match[0][:match.start(2)-match.start()] + b'1\r\n' + match[3] +
+                f'\r\n{DIALOGUE_WIDTH}\r\n'.encode() + match[4] + b'\r\n0')
+
+    return re.sub(pattern, replace, data)
+
+
+def fit_dialogue_rows(data, extension):
+    # Stock row meshes and click regions are 100 units wide before scaling.
+    # Extend them towards Quit, keeping the original left edge and a gutter.
+    def adjust(index, bgf_offset, bsg_field, *, add=0., scale=1.):
+        offset = bgf_offset if extension == 'bgf' else 0x30 + index*0x60 + bsg_field
+        old, = struct.unpack_from('>f', data, offset)
+        struct.pack_into('>f', data, offset, old*scale + add)
+
+    # Increase row spacing and the height of the artwork together. Keep the
+    # native text aspect and give the Select prompt some room above row one.
+    adjust(12, 0xef03, 16, add=-18)
+    adjust(12, 0xef33, 40, scale=DIALOGUE_ROW_HEIGHT)
+    for index, position in ((14, 0xf07c), (16, 0xf2c5), (22, 0xf88e), (29, 0xff6d)):
+        adjust(index, position+0x80, 40, scale=1/DIALOGUE_ROW_HEIGHT)
+    # Stock authored and compiled offsets differ on the outgoing title and
+    # mask. Give both the same final left margin and clipping rectangle.
+    title_xy = (0xf07c, 0xf084) if extension == 'bgf' else (0x30+14*96+12, 0x30+14*96+16)
+    for offset, value in zip(title_xy, (-70., 3.)):
+        struct.pack_into('>f', data, offset, value)
+    if extension == 'bgf':
+        struct.pack_into('>f', data, 0x10575, 50.)
+        struct.pack_into('>f', data, 0x1057d, 0.)
+    for index, position, extra in ((18, 0xf4a1, 160), (20, 0xf671, 160),
+                                   (24, 0xfa6a, 160), (25, 0xfb88, 160), (27, 0xfd50, 160),
+                                   (31, 0x10151, 160), (32, 0x1027f, 160), (34, 0x10447, 160),
+                                   (35, 0x10575, 208), (37, 0x10735, 208)):
+        adjust(index, position, 12, add=extra/2)
+        adjust(index, position+48, 36, add=extra/100)
+    # Grow the common mask and scroll hit region downwards from their top edges.
+    for index, position, half_height in ((35, 0x10575, 75), (37, 0x10735, 55)):
+        adjust(index, position+8, 16, add=-half_height*(DIALOGUE_ROW_HEIGHT-1))
+        adjust(index, position+56, 40, scale=DIALOGUE_ROW_HEIGHT)
+    if extension == 'bgf':
+        for width_at in DIALOGUE_TITLES.values():
+            struct.pack_into('>f', data, width_at, DIALOGUE_WIDTH)
+            struct.pack_into('>I', data, width_at+0x18, 0)    # left alignment
+            struct.pack_into('>I', data, width_at+0x120, 1)   # paragraph mode
+            struct.pack_into('>I', data, width_at+0x170, 0)   # truncate
+
+
 def portrait_scene(original, kind, menu_scale, frames=None, text_bounds=None):
     updated = bytearray(original)
     for position, stock in PORTRAIT_TRANSFORMS[kind]:
@@ -532,6 +594,8 @@ def portrait_scene(original, kind, menu_scale, frames=None, text_bounds=None):
         value = -8192.0 if kind.startswith('hud.') else menu_scale / 100
         struct.pack_into('>f', updated, position, value)
     scene, extension = kind.split('.')
+    if scene == 'interactionmode':
+        fit_dialogue_rows(updated, extension)
     if menu_scale > 100:
         fit_hud_widgets(updated, scene, extension, menu_scale)
         if frames:
@@ -644,6 +708,8 @@ def patched_bank(name, header, data, value, menu_scale=0, nearby_voice=False):
         elif kind.endswith('.fac'):
             scene_name = kind.split('.')[0]
             updated = scale_fonts(original, menu_scale, MENU_FONT_COUNTS[scene_name], text_bounds.get(scene_name))
+            if scene_name == 'interactionmode':
+                updated = wrap_dialogue_fonts(updated)
         elif kind in PORTRAIT_TRANSFORMS:
             scene_name = kind.split('.')[0]
             updated = portrait_scene(original, kind, menu_scale, frames.get(scene_name), text_bounds.get(scene_name))

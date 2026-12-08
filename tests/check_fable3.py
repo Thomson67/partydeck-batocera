@@ -233,29 +233,43 @@ for kind, layout in display.PORTRAIT_TRANSFORMS.items():
     else:
         pages = (bytes(first),)
     resources.append((kind, pages))
+topic_font = b'TEXT\r\n%d\r\nTOPIC\r\n0\r\n20\r\n0.75\r\n0.25\r\n2\r\n1\r\n'
 for scene, count in display.MENU_FONT_COUNTS.items():
-    resources.append((scene + '.fac', (fonts[:len(fonts)//105] * count,)))
+    text = fonts[:len(fonts)//105] * count
+    if scene == 'interactionmode':
+        text = b''.join(topic_font % i for i in range(1, count+1))
+    resources.append((scene + '.fac', (text,)))
 header, data = fixture_bank(resources)
 records = []
 record = 8
 for kind, pages in resources:
     records.append((kind, record, digest(b''.join(pages))))
     record += 20 + 4*len(pages)
+targets = {name for name, *_ in display.PORTRAIT_TARGETS}
 with (patch.dict(display.BANKS, guiscripts=digest(header)),
-      patch.object(display, 'PORTRAIT_TARGETS', records[:2]),
-      patch.object(display, 'PORTRAIT_OPTIONS', records[2:])):
+      patch.object(display, 'PORTRAIT_TARGETS', [r for r in records if r[0] in targets]),
+      patch.object(display, 'PORTRAIT_OPTIONS', [r for r in records if r[0] not in targets])):
     for size in (0, *display.PORTRAIT_MENU_SCALE):
         text = 125 if size == 120 else 100
         changed = bank_entries(*display.patched_bank('guiscripts', header, data, text, size))
         for (kind, pages), actual in zip(resources, changed):
             scene, extension = kind.split('.')
             original = b''.join(pages)
-            if not size or (size == 100 and kind not in ('hud.bgf', 'hud.bsg')):
+            if not size or (size == 100 and kind not in targets):
                 assert actual == original, kind
                 continue
             if extension == 'fac':
                 points = (20 * size + 50) // 100
-                assert actual == original.replace(b'20', str(points).encode()), kind
+                if scene == 'interactionmode':
+                    rows = actual.split(b'TEXT\r\n')[1:]
+                    assert len(rows) == display.MENU_FONT_COUNTS[scene]
+                    for row in rows:
+                        oid, _, mode, font, width, _, align, _ = row.splitlines()
+                        assert int(font) == points
+                        expected = (b'1', b'0.25', b'0') if int(oid) in (19, 21, 39, 60) else (b'0', b'0.75', b'2')
+                        assert (mode, width, align) == expected
+                else:
+                    assert actual == original.replace(b'20', str(points).encode()), kind
                 continue
             for offset, _ in display.PORTRAIT_TRANSFORMS[kind]:
                 expected = -8192.0 if scene == 'hud' else size / 100
@@ -263,6 +277,11 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
             if extension == 'bgf':
                 points = (16 * size + 50) // 100
                 assert actual.count(display.POINT_SIZE + struct.pack('>f', points) + display.TEXT_RED) == display.MENU_FONT_COUNTS[scene]
+            if scene == 'interactionmode' and extension == 'bgf':
+                for width_at in display.DIALOGUE_TITLES.values():
+                    assert struct.unpack_from('>f', actual, width_at)[0] == 0.25
+                    assert struct.unpack_from('>I', actual, width_at+0x120)[0] == 1
+                    assert struct.unpack_from('>I', actual, width_at+0x170)[0] == 0
             if size > 100:
                 for index, position, x, y, left, right, bottom, top in display.HUD_WIDGETS.get(scene, ()):
                     base = 0x30 + index * 0x60
