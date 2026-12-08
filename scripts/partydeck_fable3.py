@@ -284,7 +284,7 @@ def apply_video_resolution(prefix, player, width, height, private_roots=(), vsyn
     return applied
 
 
-SPEECH_STATE_SIZE = 512  # Two matching records written by fable3-nearby-speech.lua.
+SPEECH_STATE_SIZE = 2048  # Two matching records written by fable3-nearby-speech.lua.
 
 
 def prepare_movie_audio(directory, player):

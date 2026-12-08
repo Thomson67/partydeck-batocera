@@ -10,37 +10,58 @@ local function guildLine()
     end
 end
 
--- Compare the resolved spoken line, since two sellers can choose different
--- recordings from the same hawking group. Cache the cast, never its playback.
-local merchants, refresh, matchedShop = {}, 0, {}
+-- Only the host needs shop AI. A replicated voice on the guest can have
+-- Talk without Shopkeeper, and a different process-local entity identifier.
+local speakers, refresh, matchedShop = {}, 0, {}
+-- Read the playback handle directly: a network replica need not be running
+-- the local talking animation. One despawn during enumeration must not
+-- discard the other speakers' reports.
+local function activeVoice(actor)
+    if not actor:IsAlive() then return end
+    local high = Talk.PartyDeckLineHalf(actor, "SPEECH", true)
+    local low = Talk.PartyDeckLineHalf(actor, "SPEECH", false)
+    if high == 0 and low == 0 then return end
+    local uid = GUI.GetEntityUIDAsString(actor)
+    if type(uid) ~= "string" or #uid > 64 or uid:find("[/|%c]") then uid = "" end
+    local pos = actor:GetPosition()
+    return {actor=actor, uid=uid, line=string.format("%04x%04x", high, low),
+            x=math.floor(pos:GetX()), y=math.floor(pos:GetY()), z=math.floor(pos:GetZ())}
+end
+
 local function shopLines()
-    if not Talk or not Talk.PartyDeckLineHalf or not Shopkeeper then return {} end
+    if not Talk or not Talk.PartyDeckLineHalf then return {} end
     if refresh == 0 then
+        local component = partydeckSpeechPublisher and Shopkeeper or Talk
         local search = SearchTools.StartNewSearch("creature")
-        if Shopkeeper.GetECType then SearchTools.FilterWithEC(search, Shopkeeper.GetECType()) end
+        if component.GetECType then SearchTools.FilterWithEC(search, component.GetECType()) end
         local found = {}
         for _, actor in pairs(SearchTools.GetSearchResults(search)) do
-            if actor:IsAlive() and Shopkeeper.IsAvailable(actor) and Talk.IsAvailable(actor) then
+            if actor:IsAlive() and Talk.IsAvailable(actor) and
+               (not partydeckSpeechPublisher or Shopkeeper.IsAvailable(actor)) then
                 found[#found+1] = actor
             end
         end
-        merchants = found
+        speakers = found
     end
-    refresh = (refresh + 1) % 8
+    refresh = (refresh + 1) % 16
     local lines = {}
-    for _, actor in ipairs(merchants) do
-        if actor:IsAlive() then
-            local high = Talk.PartyDeckLineHalf(actor, "SPEECH", true)
-            local low = Talk.PartyDeckLineHalf(actor, "SPEECH", false)
-            if high ~= 0 or low ~= 0 then
-                local uid = GUI.GetEntityUIDAsString(actor)
-                if type(uid) == "string" and #uid > 0 and #uid <= 64 and not uid:find("[|%c]") then
-                    lines[#lines+1] = uid .. "/" .. string.format("%04x%04x", high, low)
-                end
-            end
-        end
+    for _, actor in ipairs(speakers) do
+        local ok, voice = pcall(activeVoice, actor)
+        if ok and voice then lines[#lines+1] = voice end
     end
     return lines
+end
+
+local function sameShopLine(voice, packet)
+    for uid, line, x, y, z in packet:gmatch("|([^/|]*)/(%x+)/(-?%d+),(-?%d+),(-?%d+)") do
+        if voice.line == line then
+            if voice.uid ~= "" and voice.uid == uid then return true end
+            -- Allow one quantization cell or a small network correction at the stall.
+            local dx, dy, dz = voice.x-tonumber(x), voice.y-tonumber(y), voice.z-tonumber(z)
+            if dx*dx + dy*dy + dz*dz <= 4 then return true end
+        end
+    end
+    return false
 end
 
 local function stateFile()
@@ -51,7 +72,7 @@ local function stateFile()
     return state
 end
 
-local recordBytes = 256
+local recordBytes, staleLimit = 1024, 20
 
 local function publishLine()
     if not Network.IsInMultiplayer() and not Network.IsInLiveGame() then return end
@@ -60,10 +81,11 @@ local function publishLine()
     if not f then return end
     sequence = (sequence + 1) % 65536
     local packet = string.format("%04x%s|", sequence, line or "00000000")
-    -- Reserve two 256-byte copies in the session file. Only append complete keys.
+    -- Only append complete reports; both copies must describe the same update.
     local ok, lines = pcall(shopLines)
     if ok then
-        for _, key in ipairs(lines) do
+        for _, voice in ipairs(lines) do
+            local key = string.format("%s/%s/%d,%d,%d", voice.uid, voice.line, voice.x, voice.y, voice.z)
             if #packet + #key + 1 <= recordBytes then packet = packet .. key .. "|" end
         end
     end
@@ -82,13 +104,13 @@ local function hostLine()
     end
     -- Wait for the first heartbeat so a stopped host cannot mute a guest.
     if not lastPacket then
-        lastPacket, stale = packet, 10
+        lastPacket, stale = packet, staleLimit
     elseif packet == lastPacket then
-        stale = math.min(stale + 1, 10)
+        stale = math.min(stale + 1, staleLimit)
     else
         lastPacket, stale = packet, 0
     end
-    if stale < 10 then return packet:sub(5,12), packet:sub(13,recordBytes) end
+    if stale < staleLimit then return packet:sub(5,12), packet:sub(13,recordBytes) end
 end
 
 local function bothInScene(hero, partner)
@@ -97,7 +119,7 @@ end
 
 local function dialogueGain()
     if not Network.IsInMultiplayer() and not Network.IsInLiveGame() then
-        matched, lastPacket, merchants, refresh, matchedShop = nil, nil, {}, 0, {}
+        matched, lastPacket, speakers, refresh, matchedShop = nil, nil, {}, 0, {}
         return 1
     end
     -- Sample the host even between lines so the next shared line can be
@@ -111,23 +133,24 @@ local function dialogueGain()
         -- A slightly later guest should not replay the tail of a shared line.
         return matched == line and 0 or 1
     end
-    local active, shop = pcall(shopLines)
-    local current = {}
-    local allShared = active and #shop > 0 and hostShop ~= nil
-    if active and hostShop then
-        for _, key in ipairs(shop) do
-            if matchedShop[key] or hostShop:find("|" .. key .. "|", 1, true) then
-                current[key] = true
-            else
-                allShared = false
+    if ok and hostShop and (hostShop:find("/", 1, true) or next(matchedShop)) then
+        local active, voices = pcall(shopLines)
+        local current = {}
+        if active then
+            for _, voice in ipairs(voices) do
+                local id = voice.uid ~= "" and voice.uid or voice.actor
+                if matchedShop[id] == voice.line or sameShopLine(voice, hostShop) then
+                    current[id] = voice.line
+                end
             end
         end
+        matchedShop = current
+        if next(current) then return 0 end
+    else
+        matchedShop, refresh = {}, 0
     end
-    matchedShop = current
-    if allShared then return 0 end
-    -- Keeping a guest-only merchant audible also protects simultaneous,
-    -- different sellers when the players are near one another.
-    if active and #shop > 0 then return 1 end
+    -- An absent report or an unrelated speaker must not cancel the gain
+    -- for players standing together. At a distance an independent voice plays normally.
     local hero, partner = GetLocalHero(), GetRemoteHero()
     if not hero or not partner or not hero:IsAlive() or not partner:IsAlive() then
         return 1
@@ -162,6 +185,6 @@ GeneralScriptManager.Update = function(...)
             if pcall(setGain, gain) then applied = gain end
         end
     end
-    ticks = (ticks + 1) % 6
+    ticks = (ticks + 1) % 3
     return update(...)
 end

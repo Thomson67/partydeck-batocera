@@ -63,7 +63,7 @@ print("Fable III: nearby dialogue, shared and individual scenes, separation and 
 -- can be the host; the other instance alone applies the mixer gain.
 local filename = os.tmpname()
 local state = assert(io.open(filename, "wb"))
-state:write(string.rep("\0", 512))
+state:write(string.rep("\0", 2048))
 state:close()
 local file = assert(io.open("scripts/fable3-nearby-speech.lua"))
 local source = file:read("*a")
@@ -73,20 +73,29 @@ local function instance(publisher)
         {uid = "stall-1", IsAlive = function() return true end},
         {uid = "shop-2", IsAlive = function() return true end}
     }
+    for i, seller in ipairs(sellers) do
+        seller.x, seller.y = i*10, -5
+        function seller:GetPosition()
+            return {GetX=function() return self.x end, GetY=function() return self.y end, GetZ=function() return 0 end}
+        end
+    end
     local self = {gain = 1, writes = 0, live = true, sellers = sellers}
     local env = setmetatable({
         GeneralScriptManager = {Update = function() return "stock" end},
         Network = {IsInMultiplayer = function() return self.live end, IsInLiveGame = function() return false end},
         GetLocalHero = function() return localHero end,
-        GetRemoteHero = function() return nil end,
+        GetRemoteHero = function() if self.distance then return remoteHero end end,
+        GetDistanceBetweenEntities = function() return self.distance end,
         GUI = {GetEntityUIDAsString = function(actor) return actor.uid end},
         SearchTools = {
             StartNewSearch = function(kind) assert(kind == "creature"); return {} end,
-            FilterWithEC = function(search, ec) assert(ec == "merchant"); search.filtered = true end,
+            FilterWithEC = function(search, ec) assert(ec == (publisher and "merchant" or "speaker")); search.filtered = true end,
             GetSearchResults = function(search) assert(search.filtered); return sellers end
         },
-        Shopkeeper = {GetECType = function() return "merchant" end, IsAvailable = function() return true end},
+        Shopkeeper = {GetECType = function() return "merchant" end, IsAvailable = function() return publisher end},
         Talk = {
+            GetECType = function() return "speaker" end,
+            IsTalking = function(actor) return publisher and actor.line ~= nil end,
             IsAvailable = function() return true end,
             PartyDeckLineHalf = function(actor, _, high) return actor.line and actor.line[high and 1 or 2] or 0 end
         },
@@ -106,8 +115,8 @@ local function instance(publisher)
     }, {__index = _G})
     local code = "local partydeckSpeechPublisher = " .. tostring(publisher) .. "\n" .. source
     if setfenv then setfenv(assert(loadstring(code)), env)() else assert(load(code, "speech", "t", env))() end
-    function self:step()
-        for _ = 1, 6 do assert(env.GeneralScriptManager.Update() == "stock") end
+    function self:step(frames)
+        for _ = 1, frames or 6 do assert(env.GeneralScriptManager.Update() == "stock") end
     end
     return self
 end
@@ -155,7 +164,7 @@ pair(1) -- same seller, different recording
 guest.sellers[1].line = jasper
 pair(0) -- same actor and recording even without remote hero coordinates
 guest.sellers[2].line = theresa
-pair(1) -- keep the second, guest-only seller audible
+pair(0) -- an unrelated speaker cannot reopen the shared voice during its line
 host.sellers[1].line, guest.sellers[2].line = nil, nil
 pair(0) -- the guest is finishing the line the host already played
 guest.sellers[1].line = nil
@@ -164,6 +173,34 @@ guest.sellers[1].line = jasper
 pair(1) -- a new, guest-only occurrence of the same line
 host.sellers[1].line = jasper
 pair(0)
+-- Guest replicas at the same stall can lack both the shop AI and a common UID.
+guest.sellers[1].uid, guest.sellers[1].x = "replica", host.sellers[1].x + 1
+guest.distance = 70
+pair(0)
+guest.sellers[1].line = nil
+pair(1)
+guest.sellers[1].line, guest.sellers[1].x = jasper, 30
+pair(1) -- another stall with the same recording
+-- A despawning speaker must not hide a different vendor's short call.
+local getPosition = guest.sellers[1].GetPosition
+guest.sellers[1].GetPosition = function() error("actor unloaded") end
+host.sellers[2].line, guest.sellers[2].line = theresa, theresa
+host:step(3)
+guest:step(3)
+assert(guest.gain == 0 and host.writes == 0)
+host.sellers[2].line, guest.sellers[2].line = nil, nil
+guest.sellers[1].GetPosition = getPosition
+pair(1)
+host.sellers[1].line = nil
+guest.distance = 2
+pair(0) -- an unmatched merchant cannot bypass near-player attenuation
+guest.distance = 20
+pair(0.5)
+guest.distance = 70
+pair(1)
+host.sellers[1].line, guest.sellers[1].uid = jasper, ""
+guest.sellers[1].x = host.sellers[1].x
+pair(0) -- guest has no serializable actor ID
 for _ = 1, 12 do guest:step() end
 assert(guest.gain == 1)
 pair(0)
