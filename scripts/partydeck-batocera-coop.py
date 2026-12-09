@@ -1149,8 +1149,15 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             sandbox.extend(['--setenv', 'DXVK_CONFIG', ';'.join(filter(None, (config, modes)))])
         sandbox.extend(['--setenv', fable3.VSYNC, '1' if profile[fable3.ADAPTER]['vsync'] else '0'])
         sandbox.extend(['--setenv', fable3.SKIP_INTRO, '1' if profile[fable3.ADAPTER]['skip_intro'] else '0'])
+        settings = profile[fable3.ADAPTER]
+        sandbox.extend(['--setenv', fable3.LANGUAGE, settings['language']])
         for key in fable3.DISPLAY_OPTIONS:
-            sandbox.extend(['--setenv', 'PARTYDECK_FABLE3_' + key.upper(), str(profile[fable3.ADAPTER][key])])
+            value = settings[key]
+            if key == 'fov' and value == -1:
+                value = {'vertical': 80, 'horizontal': 50}[split] if split_window else 0
+            elif key == 'text_scale' and value == 0:
+                value = 125 if split_window else 100
+            sandbox.extend(['--setenv', 'PARTYDECK_FABLE3_' + key.upper(), str(value)])
     if dst:
         from partydeck_dst import readiness_dir
         ready = str(readiness_dir(player, session_token))
@@ -1211,6 +1218,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(fable3.AUTOJOIN, None)
     environment.pop(fable3.PEER, None)
     environment.pop(fable3.VSYNC, None)
+    environment.pop(fable3.LANGUAGE, None)
     environment.pop(fable3.SKIP_INTRO, None)
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)

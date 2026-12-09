@@ -168,14 +168,15 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return options
     if adapter == fable3.ADAPTER:
         if tab == 1:
-            return [(f'{adapter}.skip_intro', tr('Passer les logos au démarrage'), [False, True]),
+            return [(f'{adapter}.language', tr('Langue du jeu'), list(fable3.LANGUAGES)),
+                    (f'{adapter}.skip_intro', tr('Passer les logos au démarrage'), [False, True]),
                     (f'{adapter}.host_player', tr('Joueur hôte'), list(fable3.CHOICES['host_player'])),
                     (f'{adapter}.auto_join', tr('Rejoindre automatiquement l’hôte'), [True, False])]
         return [(f'{adapter}.vsync', tr('VSync'), [False, True]),
                 (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
                 (f'{adapter}.nearby_voice', tr('Atténuer les voix en double chez l’invité'), [False, True]),
-                (f'{adapter}.fov', tr('Champ de vision'), list(fable3.FOV)),
-                (f'{adapter}.text_scale', tr('Taille des textes de l’interface'), list(fable3.TEXT_SCALE)),
+                (f'{adapter}.fov', tr('Champ de vision'), list(fable3.DISPLAY_OPTIONS['fov'])),
+                (f'{adapter}.text_scale', tr('Taille des textes de l’interface'), list(fable3.DISPLAY_OPTIONS['text_scale'])),
                 (f'{adapter}.portrait_menu_scale', tr('Taille des menus et du HUD (vertical)'),
                  list(fable3.DISPLAY_OPTIONS['portrait_menu_scale']))] if tab == 3 else []
     if adapter == D2R:
@@ -471,6 +472,12 @@ def label_value(key, value):
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
+    if key == 'fable3-coop.language':
+        return tr(fable3.LANGUAGES[value])
+    if key == 'fable3-coop.text_scale' and value == 0:
+        return tr('Automatique (125 % en écran partagé)')
+    if key == 'fable3-coop.fov' and value == -1:
+        return tr('Auto (50° horizontal / 80° vertical)')
     if key == 'fable3-coop.host_player':
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):

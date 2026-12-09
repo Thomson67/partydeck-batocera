@@ -615,7 +615,14 @@ for language in ('fr','en'):
     assert not any(key.startswith('fable3-coop.') for key, _, _ in fields(0, 'fable3-coop'))
     fable_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'fable3-coop'}))
     assert App.available_tabs(fable_app) == (0, 1, 3)
-    intro, host, join = fields(1, 'fable3-coop')
+    game_language, intro, host, join = fields(1, 'fable3-coop')
+    key, label, choices = game_language
+    assert key == 'fable3-coop.language' and label == ('Langue du jeu' if language == 'fr' else 'Game language')
+    assert set(choices) >= {'auto', 'fr-fr', 'en-uk', 'es-es', 'de-de', 'it-it'}
+    assert label_value(key, 'auto') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+    assert label_value(key, 'fr-fr') == ('Français' if language == 'fr' else 'French')
+    for choice in choices[1:]:
+        assert label_value(key, choice) != choice
     assert host == ('fable3-coop.host_player', 'Joueur hôte' if language == 'fr' else 'Host player', [1, 2])
     assert label_value(host[0], 2) == ('J2' if language == 'fr' else 'P2')
     assert intro == ('fable3-coop.skip_intro', 'Passer les logos au démarrage' if language == 'fr' else 'Skip startup logos', [False, True])
@@ -623,9 +630,12 @@ for language in ('fr','en'):
     assert fields(3, 'fable3-coop') == [('fable3-coop.vsync', 'VSync', [False, True]),
         ('fable3-coop.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only', [False, True]),
         ('fable3-coop.nearby_voice', 'Atténuer les voix en double chez l’invité' if language == 'fr' else 'Reduce duplicate dialogue on the guest', [False, True]),
-        ('fable3-coop.fov', 'Champ de vision' if language == 'fr' else 'Field of view', [0, *range(45, 101, 5)]),
-        ('fable3-coop.text_scale', 'Taille des textes de l’interface' if language == 'fr' else 'Interface text size', [100, 110, 125, 140, 150]),
+        ('fable3-coop.fov', 'Champ de vision' if language == 'fr' else 'Field of view', [-1, 0, *range(45, 101, 5)]),
+        ('fable3-coop.text_scale', 'Taille des textes de l’interface' if language == 'fr' else 'Interface text size', [0, 100, 110, 125, 140, 150]),
         ('fable3-coop.portrait_menu_scale', 'Taille des menus et du HUD (vertical)' if language == 'fr' else 'Menu and HUD size (vertical)', [100, 120, 140])]
+    assert label_value('fable3-coop.fov', -1) == 'Auto (50° horizontal / 80° vertical)'
+    assert label_value('fable3-coop.fov', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+    assert label_value('fable3-coop.text_scale', 0) == ('Automatique (125 % en écran partagé)' if language == 'fr' else 'Automatic (125% in split screen)')
     assert label_value('fable3-coop.portrait_menu_scale', 120) == '120 %'
     assert label_value('fable3-coop.vsync', False) == ('Désactivé' if language == 'fr' else 'Disabled')
     assert lang.tr('Écran de J{n}', n=2) == ('Écran de J2' if language=='fr' else 'Player 2 display')

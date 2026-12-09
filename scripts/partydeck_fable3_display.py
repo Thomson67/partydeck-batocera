@@ -16,6 +16,12 @@ import partydeck_fable3_speech as speech
 FOV = (0, *range(45, 101, 5))
 PORTRAIT_MENU_SCALE = (100, 120, 140)
 TEXT_SCALE = (100, 110, 125, 140, 150)
+LANGUAGES = {
+    'auto': 'Réglage du jeu', 'fr-fr': 'Français', 'en-uk': 'Anglais', 'de-de': 'Allemand',
+    'es-es': 'Espagnol', 'it-it': 'Italien', 'cs-cz': 'Tchèque', 'hu-hu': 'Hongrois',
+    'ko-kr': 'Coréen', 'pl-pl': 'Polonais', 'ru-ru': 'Russe', 'zh-cht': 'Chinois traditionnel',
+    'ja-jp': 'Japonais',
+}
 # Index and decompressed resource fingerprints for the two Patch 2 builds.
 BANKS = {
     'gamescripts': '97904d195e26ffc7ba3c67cad519d73cc545a06cfb35f5bd77089f9bab7b0f34',
@@ -257,11 +263,30 @@ def skip_invalid_offer_text(image):
                         speech.relative_call(site, guard))
 
 
+def set_game_language(image, language):
+    # Patch 2's language selector passes the same culture to XLip for all seven
+    # asset groups. Both startup and profile sign-in call it. Populate its local
+    # culture buffer directly and retain the game's per-component fallbacks.
+    culture = (language.encode('ascii') + b'\0').ljust(8, b'\0')
+    stock = bytes.fromhex('e8 6e762e01 50 8d8424 a1000000 6a55 50 e8 35abe000 83c40c')
+    # lea eax,[esp+0x9d]; mov [eax],first4; mov [eax+4],last4
+    write = bytes.fromhex('8d8424 9d000000 c700') + culture[:4] + bytes.fromhex('c74004') + culture[4:]
+    replace_image_bytes(image, 0x3189ad, stock, write.ljust(len(stock), b'\x90'))
+
+
 def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_scale=100, nearby_voice=False,
-                     split_movies=False, coop=False, movie_audio=False):
+                     split_movies=False, coop=False, movie_audio=False, language='auto'):
     if text_scale not in TEXT_SCALE or menu_scale not in PORTRAIT_MENU_SCALE:
         raise ValueError('Gameface text scale')
-    if scale == 1 and not skip_intro and text_scale == 100 and not nearby_voice and not split_movies and not coop and not movie_audio:
+    if language not in LANGUAGES:
+        raise ValueError(language)
+    if language != 'auto':
+        pack = child(child(child(directory, 'data'), 'language'), language)
+        if not child(child(pack, 'text'), 'book.babel').is_file():
+            print(tr('Fable III : pack {code} absent, langue du jeu conservée.', code=language), flush=True)
+            language = 'auto'
+    if (scale == 1 and not skip_intro and text_scale == 100 and not nearby_voice
+            and not split_movies and not coop and not movie_audio and language == 'auto'):
         return
     if not 0 < scale <= 1:
         raise ValueError('Gameface scale')
@@ -277,6 +302,8 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
             image.seek(0)
             if hashlib.file_digest(image, 'sha256').hexdigest() != GAME_HASH:
                 raise ValueError(game.name + ' (Patch 2)')
+            if language != 'auto':
+                set_game_language(image, language)
             if scale != 1 or text_scale != 100:
                 aligned_end = (RDATA_SIZE + 3) // 4 * 4
                 replace_image_bytes(image, RDATA_SIZE_OFFSET, struct.pack('<I', RDATA_SIZE),

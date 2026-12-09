@@ -19,13 +19,14 @@ from zlib import crc32
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, safe_path, write_bytes
 from partydeck_bottles import regular_directory
 from partydeck_fable3_speech import MOVIE_ROLE
-from partydeck_fable3_display import FOV, GAME_HASH, PORTRAIT_MENU_SCALE, TEXT_SCALE, mount_display, mount_game_image, portrait_scale
+from partydeck_fable3_display import FOV, GAME_HASH, LANGUAGES, PORTRAIT_MENU_SCALE, TEXT_SCALE, mount_display, mount_game_image, portrait_scale
 from partydeck_i18n import tr
 
 ADAPTER = 'fable3-coop'
 LABEL = 'Fable III · coop LAN'
 PEER = 'PARTYDECK_FABLE3_PEER'
 VSYNC = 'PARTYDECK_FABLE3_VSYNC'
+LANGUAGE = 'PARTYDECK_FABLE3_LANGUAGE'
 SKIP_INTRO = 'PARTYDECK_FABLE3_SKIP_INTRO'
 SPLIT_WINDOW = 'PARTYDECK_FABLE3_SPLIT_WINDOW'
 AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
@@ -38,10 +39,10 @@ ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb
 ARCHIVE_LIMIT = 4 * 1024**2
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
-DISPLAY_OPTIONS = {'fov': FOV, 'text_scale': TEXT_SCALE, 'portrait_menu_scale': PORTRAIT_MENU_SCALE}
-CHOICES = {**DISPLAY_OPTIONS, 'host_player': (1, 2)}
-DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': False, 'fov': 0, 'text_scale': 100,
-            'portrait_menu_scale': 120, 'host_player': 1, 'nearby_voice': False}
+DISPLAY_OPTIONS = {'fov': (-1, *FOV), 'text_scale': (0, *TEXT_SCALE), 'portrait_menu_scale': PORTRAIT_MENU_SCALE}
+CHOICES = {**DISPLAY_OPTIONS, 'host_player': (1, 2), 'language': tuple(LANGUAGES)}
+DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': False, 'fov': -1, 'text_scale': 0,
+            'portrait_menu_scale': 120, 'host_player': 1, 'nearby_voice': True, 'language': 'auto'}
 
 
 def matches(rom):
@@ -507,7 +508,7 @@ if __name__ == '__main__':
             fallback_hud_scale = text_scale if text_scale in TEXT_SCALE else 100
             mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1',
                              text_scale, desired_menu, nearby_voice, split_movies=split_window, coop=bool(peer),
-                             movie_audio=movie_audio)
+                             movie_audio=movie_audio, language=os.environ.get(LANGUAGE, 'auto'))
             fallback_hud_scale = 100
             if scale != 1:
                 menu_scale = desired_menu

@@ -100,6 +100,39 @@ def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
+# Language selection also works before joining a session and with no display overrides.
+with tempfile.TemporaryDirectory() as temporary:
+    root = Path(temporary)
+    player = root / 'j2'
+    player.mkdir()
+    game = root / 'Fable3.exe'
+    offset = 0x3189ad
+    stock = bytes.fromhex('e8 6e762e01 50 8d8424 a1000000 6a55 50 e8 35abe000 83c40c')
+    original = bytes(offset) + stock + b'end'
+    game.write_bytes(original)
+    def check_language(args, *, check):
+        staged = Path(args[2])
+        assert args[:2] == ['mount', '--bind'] and Path(args[3]) == game and check
+        assert staged.is_relative_to(player)
+        data = staged.read_bytes()
+        assert data[:offset] == original[:offset] and data[offset + len(stock):] == b'end'
+        block = data[offset:offset + len(stock)]
+        assert block[:9] == bytes.fromhex('8d8424 9d000000 c700') and block[13:16] == bytes.fromhex('c74004')
+        assert (block[9:13] + block[16:20]).split(b'\0', 1)[0].decode('ascii') == language
+    with (patch.object(display, 'GAME_HASH', digest(original)),
+          patch.object(display.subprocess, 'run', side_effect=check_language) as mount):
+        for language in ('auto', 'fr-fr'):
+            display.mount_game_image(root, player, 1, False, language=language)
+        mount.assert_not_called()
+        for language in ('fr-fr', 'zh-cht'):
+            pack = root / 'Data' / 'Language' / language.upper() / 'Text'
+            pack.mkdir(parents=True)
+            (pack / 'Book.Babel').write_bytes(b'localized text')
+            display.mount_game_image(root, player, 1, False, language=language)
+        assert mount.call_count == 2 and game.read_bytes() == original
+        display.mount_game_image(root, player, 1, False, language='auto')
+        assert mount.call_count == 2
+
 # Gameface projects run origins and rasterizes glyphs separately. Both must
 # produce the same pixel scale, including when a second line has a new origin.
 with tempfile.TemporaryDirectory() as temporary:
@@ -434,12 +467,15 @@ with tempfile.TemporaryDirectory() as temporary:
     data[fable3.ADAPTER]['host_player'] = 2
     assert validate(data, rom)[fable3.ADAPTER]['host_player'] == 2
     del data[fable3.ADAPTER]['nearby_voice']
-    assert validate(data, rom)[fable3.ADAPTER]['nearby_voice'] is False
-    data[fable3.ADAPTER]['nearby_voice'] = True
     assert validate(data, rom)[fable3.ADAPTER]['nearby_voice'] is True
+    data[fable3.ADAPTER]['nearby_voice'] = False
+    assert validate(data, rom)[fable3.ADAPTER]['nearby_voice'] is False
+    assert data[fable3.ADAPTER]['language'] == 'auto'
+    data[fable3.ADAPTER]['language'] = 'fr-fr'
+    assert validate(data, rom)[fable3.ADAPTER]['language'] == 'fr-fr'
     data[fable3.ADAPTER]['portrait_menu_scale'] = 140
     assert validate(data, rom)[fable3.ADAPTER]['portrait_menu_scale'] == 140
-    for key, bad in (('host_player', 3), ('host_player', True), ('portrait_menu_scale', 130)):
+    for key, bad in (('host_player', 3), ('host_player', True), ('portrait_menu_scale', 130), ('language', 'unknown')):
         saved = data[fable3.ADAPTER][key]
         data[fable3.ADAPTER][key] = bad
         try:
@@ -452,7 +488,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert data[fable3.ADAPTER]['auto_join'] is True
     data[fable3.ADAPTER]['auto_join'] = False
     assert validate(data, rom)[fable3.ADAPTER]['auto_join'] is False
-    assert data[fable3.ADAPTER]['fov'] == 0 and data[fable3.ADAPTER]['text_scale'] == 100
+    assert data[fable3.ADAPTER]['fov'] == -1 and data[fable3.ADAPTER]['text_scale'] == 0
     data[fable3.ADAPTER].update(fov=80, text_scale=125)
     assert validate(data, rom)[fable3.ADAPTER]['text_scale'] == 125
     for bad in (True, '80', 180):

@@ -602,10 +602,11 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
       patch('partydeck_profiles.read_profile', return_value={
           'adapter': coop.fable3.ADAPTER, coop.fable3.ADAPTER: fable_settings}),
       patch.dict(os.environ, {'DXVK_CONFIG': 'dxvk.hud = fps'})):
-    for split, screen_count, box in (
-        ('vertical', 2, (0, 0, 960, 1080)),
-        ('horizontal', 2, (0, 540, 1920, 540)),
-        ('horizontal', 1, (1920, 0, 1920, 1080)),
+    for split, screen_count, box, fov, text_scale in (
+        ('vertical', 2, (0, 0, 960, 1080), 80, 125),
+        ('horizontal', 2, (0, 540, 1920, 540), 50, 125),
+        ('horizontal', 1, (1920, 0, 1920, 1080), 0, 100),
+        ('vertical', 1, (0, 0, 1920, 1080), 0, 100),
     ):
         fable_settings['skip_intro'] = screen_count == 2
         for slot in ('j1', 'j2'):
@@ -616,6 +617,9 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
             assert args[args.index('-h') + 1] == str(box[3])
             assert args[args.index(coop.fable3.SKIP_INTRO) + 1] == str(int(fable_settings['skip_intro']))
             assert args[args.index(coop.fable3.SPLIT_WINDOW) + 1] == str(int(screen_count == 2))
+            assert args[args.index('PARTYDECK_FABLE3_FOV') + 1] == str(fov)
+            assert args[args.index('PARTYDECK_FABLE3_TEXT_SCALE') + 1] == str(text_scale)
+            assert args[args.index(coop.fable3.LANGUAGE) + 1] == 'auto'
             assert '--force-windows-fullscreen' not in args
             assert ('-S' in args) == (screen_count == 2)
             if '-S' in args:
@@ -631,7 +635,8 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     network.child_prefix.return_value = []
     for host in (1, 2):
         for automatic in (False, True):
-            fable_settings.update(host_player=host, auto_join=automatic, music_j1_only=True, nearby_voice=True)
+            fable_settings.update(host_player=host, auto_join=automatic, music_j1_only=True,
+                                  language='fr-fr', fov=0, text_scale=100)
             for index in (0, 1):
                 slot = f'j{index + 1}'
                 coop.start_player(base, base/slot, game, game, [], (0, 0, 960, 1080), slot,
@@ -639,6 +644,9 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
                                   network=network, network_index=index, audio_state=base/'audio-state')
                 args = popen.call_args.args[0]
                 assert args[args.index(coop.fable3.PEER) + 1] == network.address(1-index)
+                assert args[args.index(coop.fable3.LANGUAGE) + 1] == 'fr-fr'
+                assert args[args.index('PARTYDECK_FABLE3_FOV') + 1] == '0'
+                assert args[args.index('PARTYDECK_FABLE3_TEXT_SCALE') + 1] == '100'
                 assert args[args.index('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE') + 1] == '120'
                 is_host = index + 1 == host
                 assert args[args.index(coop.fable3.MOVIE_ROLE) + 1] == ('j1' if is_host else 'j2')
