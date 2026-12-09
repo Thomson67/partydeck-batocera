@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 import zlib
-from urllib.request import urlopen
+from partydeck_dependencies import FABLE, cached
 from zipfile import ZipFile
 from zlib import crc32
 
@@ -33,10 +33,9 @@ AUTOJOIN = 'PARTYDECK_FABLE3_AUTOJOIN'
 MUTE_MUSIC = 'PARTYDECK_FABLE3_MUTE_MUSIC'
 NEARBY_VOICE = 'PARTYDECK_FABLE3_NEARBY_VOICE'
 JOIN_MODULE = 'partydeck-fable3-join.dll'
-RELEASE = 'Fable3-Coop-v2.5.1'
-URL = f'https://github.com/LunalFresh/Fable3-Coop/releases/download/v2.5.1/{RELEASE}.zip'
-ARCHIVE_HASH = 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb'
-ARCHIVE_LIMIT = 4 * 1024**2
+RELEASE = Path(FABLE.filename).stem
+ARCHIVE_HASH = FABLE.sha256
+ARCHIVE_LIMIT = FABLE.size
 PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
 DISPLAY_OPTIONS = {'fov': (-1, *FOV), 'text_scale': (0, *TEXT_SCALE), 'portrait_menu_scale': PORTRAIT_MENU_SCALE}
@@ -54,22 +53,11 @@ def verified(contents):
 
 
 def archive_path(base):
-    return base / 'dependencies' / f'{RELEASE}.zip'
+    return FABLE.path(base)
 
 
 def prepare_dependency(base):
-    path = archive_path(base)
-    regular_directory(path.parent)
-    if path.is_file() and not path.is_symlink():
-        with path.open('rb') as stream:
-            if verified(stream.read(ARCHIVE_LIMIT + 1)):
-                return
-    print(tr('Fable III : téléchargement du mod coop v2.5.1.'), flush=True)
-    with urlopen(URL, timeout=45) as response:
-        contents = response.read(ARCHIVE_LIMIT + 1)
-    if not verified(contents):
-        raise ValueError(tr('Fable III : empreinte du mod coop v2.5.1 invalide.'))
-    write_bytes(path, contents)
+    cached(base, FABLE, fetch=True)
 
 
 def config(name):

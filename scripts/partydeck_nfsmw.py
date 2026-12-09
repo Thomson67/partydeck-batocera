@@ -7,7 +7,7 @@ from partydeck_i18n import tr
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
 from partydeck_display import import_wine_registry, native_mode_registry, native_mode_sections, patch_wine_setting
-from urllib.request import urlopen
+from partydeck_dependencies import TOGETHER as TOGETHER_ASSETS, LOADER as ASI_LOADER, cached
 from zipfile import ZipFile
 import ipaddress,json,os,re,shutil,subprocess,sys,uuid,hashlib
 from partydeck_borderlands2 import child,decode,patch_ini,write_bytes,PRIVATE_BINDS
@@ -15,7 +15,7 @@ from partydeck_l4d2 import safe_path, value
 import partydeck_nfsu2 as nfsu2
 
 
-TOGETHER_VERSION = '1.13.0'
+TOGETHER_VERSION = TOGETHER_ASSETS.version
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 LEGACY_TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
@@ -38,13 +38,7 @@ LANGUAGES = {
     'polish': ('Polonais', 'Polish'),
     'russian': ('Russe', 'Russian'),
 }
-ASI_LOADER_VERSION = '10.0.4'
-TOGETHER_ASSETS = ('MWTogether.zip',
-                   f'https://github.com/StCost/nfs-most-wanted-together/releases/download/v{TOGETHER_VERSION}/MWTogether.zip',
-                   '7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0', 526943)
-ASI_LOADER = ('Ultimate-ASI-Loader-NoPDB.zip',
-              f'https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v{ASI_LOADER_VERSION}/Ultimate-ASI-Loader-NoPDB.zip',
-              'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6', 1098902)
+ASI_LOADER_VERSION = ASI_LOADER.version
 
 
 def matches(rom):
@@ -87,23 +81,7 @@ def address(setting):
 
 
 def together_archive(base, asset, *, fetch=False):
-    name, url, digest, size = asset
-    cache = base / 'dependencies' / 'nfsmw-together' / TOGETHER_VERSION / name
-    try:
-        with cache.open('rb') as stream:
-            data = stream.read(size + 1)
-    except FileNotFoundError:
-        data = b''
-    if hashlib.sha256(data).hexdigest() != digest:
-        if not fetch:
-            raise ValueError(tr('Together : archive locale manquante ou invalide ({p0}).', p0=name))
-        print(tr('Together : téléchargement de {p0}.', p0=name), flush=True)
-        with urlopen(url, timeout=30) as response:
-            data = response.read(size + 1)
-        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(tr('Together : archive téléchargée invalide ({p0}).', p0=name))
-        write_bytes(cache, data)
-    return ZipFile(BytesIO(data))
+    return ZipFile(BytesIO(cached(base, asset, fetch=fetch)))
 
 
 def prepare_together(base):

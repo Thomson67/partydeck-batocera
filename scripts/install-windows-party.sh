@@ -77,6 +77,8 @@ Windows Party — Batocera
   windows-party ajouter "/chemin/Jeu.wine" [auto|1|2|3|4] [horizontal|vertical] [auto|clavier-j1|clavier-j2]
   windows-party preparer-ocarina "/chemin/oot.o2r" "/chemin/Ocarina Story Co-op.wsquashfs"
   windows-party profil "/chemin/Jeu.wsquashfs"
+  windows-party dependances exporter "/chemin/pack.zip" [fable3 nfsmw]
+  windows-party dependances importer "/chemin/pack.zip"
   windows-party stockage [bilan|nettoyer|purger-caches|reglages]
 Formats : .wine, .pc, .wsquashfs
 HELP
@@ -276,6 +278,7 @@ case "${1:-verifier}" in
     profil) [[ $# -eq 2 ]] || { usage; exit 2; } ;;
     preparer-ocarina) [[ $# -eq 3 ]] || { usage; exit 2; } ;;
     installer|verifier|mettre-a-jour|mettre-a-jour-batocera) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
+    dependances) shift; exec python3 "$base/partydeck_dependencies.py" "$base" "$@" ;;
     stockage) [[ $# -le 2 ]] || { usage; exit 2; } ;;
     coop|preparer-coop|party|ajouter) [[ $# -ge 2 && $# -le 5 ]] || { usage; exit 2; } ;;
     *) usage; exit 2 ;;
@@ -368,6 +371,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_bl2_session.py partydeck_bo2.py partydeck_borderlands2.py
         partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py
+        partydeck_dependencies.py Ultimate-ASI-Loader-LICENSE.txt
         partydeck_display.py partydeck_dst.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_goty_hud.py partydeck_goty_lobby.py
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py

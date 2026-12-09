@@ -37,6 +37,19 @@ Close all games before a manual update. **Settings → Update PartyDeck** update
 
 Each Gamescope instance requests an open-file limit of 65,536. PartyDeck raises a lower inherited limit if the kernel permits it. The effective limits appear in `gamescope.log`. Compatible Gamescope and wlroots builds use the Xwayland cursor buffer leak fix. On Xorg, if Gamescope repeatedly recreates its display at startup, PartyDeck restarts the affected player’s instance once.
 
+## Offline mods
+
+For Fable III and NFS Most Wanted Together, PartyDeck checks the local archives first. If an archive is missing or damaged, it tries the PartyDeck mirror and then the original source. Each version is pinned by file size and SHA-256.
+
+To prepare both profiles on a connected PC and populate the cache on another PC that already runs PartyDeck, use the commands below. Adjust the path to your USB drive.
+
+```bash
+/userdata/system/windows-party/windows-party dependances exporter "/media/USB/partydeck-mods.zip"
+/userdata/system/windows-party/windows-party dependances importer "/media/USB/partydeck-mods.zip"
+```
+
+To export one profile, append `fable3` or `nfsmw` to the export command. The pack includes the mods and their notices. Both installations need a compatible catalogue. The destination PC also needs Batocera, Wine, PartyDeck and the games installed.
+
 ## Getting started
 
 Open **Configure Windows Party** in EmulationStation. A new library starts empty. Press **Insert / Select → Add** and choose **From the catalogue** for a predefined profile or **Manually** for a standard profile. Select your game, set the player count and split-screen layout, then save to create its Windows Party entry.

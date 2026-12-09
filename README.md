@@ -60,6 +60,19 @@ sur les versions compatibles de Gamescope et wlroots. Sous Xorg, si Gamescope
 recrée son affichage en boucle au démarrage, PartyDeck relance une fois
 l’instance du joueur concerné.
 
+## Mods hors ligne
+
+Pour Fable III et NFS Most Wanted Together, PartyDeck vérifie d’abord les archives locales. Si une archive manque ou est endommagée, il essaie le miroir de PartyDeck puis la source d’origine. Chaque version est identifiée par sa taille et son empreinte SHA-256.
+
+Pour préparer les deux profils sur un PC connecté, puis remplir le cache d’un autre PC déjà équipé de PartyDeck, utilisez les commandes suivantes. Adaptez le chemin au point de montage de votre clé USB.
+
+```bash
+/userdata/system/windows-party/windows-party dependances exporter "/media/USB/partydeck-mods.zip"
+/userdata/system/windows-party/windows-party dependances importer "/media/USB/partydeck-mods.zip"
+```
+
+Pour exporter un seul profil, ajoutez `fable3` ou `nfsmw` à la commande d’export. Le pack contient les mods et leurs notices. Les deux installations doivent utiliser un catalogue compatible. Batocera, Wine, PartyDeck et les jeux doivent déjà être installés sur le PC de destination.
+
 ## Utilisation
 
 Ouvrez **Configurer Windows Party** dans EmulationStation pour ajouter votre jeu, choisir le nombre de joueurs et régler le partage d’écran.

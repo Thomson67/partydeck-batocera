@@ -62,6 +62,12 @@ def get_language():
 
 
 EN = {
+    'Archive invalide : {p0}': 'Invalid archive: {p0}',
+    'Archive locale absente ou invalide : {p0}': 'Missing or invalid cached archive: {p0}',
+    'Téléchargement de {p0}': 'Downloading {p0}',
+    'Sélection de profils invalide.': 'Invalid profile selection.',
+    'Pack incompatible ou incomplet.': 'Incompatible or incomplete pack.',
+    'Pack vérifié : {p0}': 'Pack verified: {p0}',
     'Celeste · CelesteNet en LAN': 'Celeste · CelesteNet LAN',
     'CelesteNet · noms et skins des joueurs': 'CelesteNet · player names and skins',
     'Madeline standard': 'Default Madeline',

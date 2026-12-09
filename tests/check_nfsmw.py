@@ -232,13 +232,16 @@ with tempfile.TemporaryDirectory() as temp:
         mount.assert_any_call(['mount', '--bind', str(fix), str(private_scripts / fix.name)], check=True)
         assert mount.call_args.args[0] == ['mount', '--rbind', str(private_scripts), str(scripts)]
 
+    from dataclasses import replace
+    import partydeck_dependencies
+
     def package(asset, files):
         buffer = io.BytesIO()
         with ZipFile(buffer, 'w') as archive:
             for name, content in files.items():
                 archive.writestr(name, content)
         data = buffer.getvalue()
-        return (asset[0], asset[1], hashlib.sha256(data).hexdigest(), len(data)), data
+        return replace(asset, sha256=hashlib.sha256(data).hexdigest(), size=len(data)), data
 
     mod, mod_zip = package(mw.TOGETHER_ASSETS, {
         'scripts\\MWTogether.asi': b'ASI',
@@ -254,7 +257,7 @@ with tempfile.TemporaryDirectory() as temp:
     with (patch.object(mw, 'TOGETHER_ASSETS', mod), patch.object(mw, 'ASI_LOADER', loader),
           patch.object(mw.subprocess, 'run', side_effect=run_without_bind),
           patch.object(mw.nfsu2, 'mount_private_scripts') as mount_startup):
-        with patch.object(mw, 'urlopen', side_effect=[io.BytesIO(mod_zip), io.BytesIO(loader_zip)]) as fetch:
+        with patch.object(partydeck_dependencies, 'urlopen', side_effect=[io.BytesIO(mod_zip), io.BytesIO(loader_zip)]) as fetch:
             mw.prepare_together(base)
             mw.prepare_together(base)
             assert fetch.call_count == 2
