@@ -60,13 +60,15 @@
     "profile": "ocarina",
     "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-windows.zip",
     "size": 24283103,
-    "sha256": "0e5bd2ddaf61bf1707ae8ee23c396c272733bfd7478fbfc8add35957c64f8742"
+    "sha256": "0e5bd2ddaf61bf1707ae8ee23c396c272733bfd7478fbfc8add35957c64f8742",
+    "mirror": "ocarina-story-coop-v1.0.5-windows/OcarinaStoryCoop-v1.0.5-windows.zip"
   },
   "OcarinaStoryCoop-v1.0.5-linux.tar.gz": {
     "profile": "ocarina",
     "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-linux.tar.gz",
     "size": 30222967,
-    "sha256": "4a305e237487d628be52afcc3e554ad4b5551bdfc0442ece6f8d05f8b36ace60"
+    "sha256": "4a305e237487d628be52afcc3e554ad4b5551bdfc0442ece6f8d05f8b36ace60",
+    "mirror": "ocarina-story-coop-v1.0.5-linux/OcarinaStoryCoop-v1.0.5-linux.tar.gz"
   },
   "skinconv.py": {
     "profile": "ocarina",
