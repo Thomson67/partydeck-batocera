@@ -39,16 +39,16 @@ Each Gamescope instance requests an open-file limit of 65,536. PartyDeck raises 
 
 ## Offline mods
 
-For Fable III and NFS Most Wanted Together, PartyDeck checks the local archives first. If an archive is missing or damaged, it tries the PartyDeck mirror and then the original source. Each version is pinned by file size and SHA-256.
+PartyDeck caches catalogue packages and verifies their size and SHA-256. `dependances auditer` lists recognizable mod filenames in Windows games and their archives. `dependances verifier-maj` compares pinned releases with the projects tracked upstream. A PartyDeck branch update can then ship a tested selection.
 
-To prepare both profiles on a connected PC and populate the cache on another PC that already runs PartyDeck, use the commands below. Adjust the path to your USB drive.
+To take resources to another PC running PartyDeck, adjust the path to your USB drive.
 
 ```bash
 /userdata/system/windows-party/windows-party dependances exporter "/media/USB/partydeck-mods.zip"
 /userdata/system/windows-party/windows-party dependances importer "/media/USB/partydeck-mods.zip"
 ```
 
-To export one profile, append `fable3` or `nfsmw` to the export command. The pack includes the mods and their notices. Both installations need a compatible catalogue. The destination PC also needs Batocera, Wine, PartyDeck and the games installed.
+Use `dependances lister` to see the available groups. Append group names to the export command for a smaller pack, or use `dependances preparer PROFILE` to populate the local cache only. Both installations need a compatible catalogue. Prepare the games, runners and their Steam/Mono runtimes separately. Settings and saves stay in each player's directories.
 
 ## Getting started
 

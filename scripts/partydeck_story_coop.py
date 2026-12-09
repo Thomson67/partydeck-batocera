@@ -13,6 +13,7 @@ import tempfile
 import time
 import zipfile
 
+from partydeck_dependencies import package as resource_package
 from partydeck_anchor import apply_graphics, config_path, graphics_defaults, validate_config, validate_graphics, VOLUME_FIELDS
 from partydeck_i18n import tr
 from partydeck_soh_camera import (CAMERA_AXES, DEFAULT_DISTANCE, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE,
@@ -186,10 +187,7 @@ def digest(path):
 
 
 def download(directory, name, checksum):
-    archive = directory / name
-    subprocess.run(['curl', '-fLsS', '--proto', '=https', '--retry', '2',
-                    '--connect-timeout', '15', '--max-time', '180',
-                    RELEASE + name, '-o', str(archive)], check=True)
+    archive = resource_package(name)
     if digest(archive) != checksum:
         raise ValueError(tr('Archive Story Co-op invalide ({p0}).', p0=name))
     return archive

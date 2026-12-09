@@ -5,13 +5,13 @@ import hashlib
 from http.client import HTTPException
 import json
 import os
+import sys
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile, ZIP_STORED
 
 from partydeck_bottles import regular_directory
-from partydeck_borderlands2 import write_bytes
 from partydeck_i18n import tr
 
 
@@ -31,11 +31,16 @@ class Asset:
     size: int
     sha256: str
 
+    origin: str = ''
+    fallback: str = ''
+
     @property
     def tag(self):
         return f'{self.repo.split("/")[-1]}-v{self.version}'
 
     def urls(self):
+        if self.origin:
+            return tuple(filter(None, (self.origin, self.fallback)))
         project = self.repo.split('/')[1]
         return (f'{MIRROR}/{self.tag}/{self.filename}',
                 f'{SNAPSHOT}/{project}/{self.version}/{self.filename}',
@@ -51,40 +56,82 @@ TOGETHER = Asset('nfsmw', 'StCost/nfs-most-wanted-together', '1.13.0', 'MWTogeth
                  'nfsmw-together/1.13.0', 526943, '7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0')
 LOADER = Asset('nfsmw', 'ThirteenAG/Ultimate-ASI-Loader', '10.0.4', 'Ultimate-ASI-Loader-NoPDB.zip',
                'nfsmw-together/1.13.0', 1098902, 'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6')
-CATALOG = (FABLE, TOGETHER, LOADER)
+BASE = Path('/userdata/system/windows-party')
 
 
-def validate(asset, data):
-    if len(data) != asset.size or hashlib.sha256(data).hexdigest() != asset.sha256:
+def plutonium_lock():
+    return json.loads(Path(__file__).with_name('partydeck-plutonium-lock.json').read_text())
+
+
+def read_resources():
+    resources = {}
+    for key, row in json.loads(Path(__file__).with_name('partydeck-resources.json').read_text()).items():
+        cache = Path(row.get('cache', f"packages/{row['sha256']}/{key}"))
+        resources[key] = Asset(row['profile'], '', '', cache.name, str(cache.parent), row['size'],
+                               row['sha256'], row['url'], row.get('fallback', ''))
+    lock = plutonium_lock()
+    plutonium_lock_url = lock['baseUrl']
+    for row in lock['files']:
+        key = row['hash']
+        resources[key] = Asset('plutonium', '', '', key, 'plutonium-files', row['size'],
+                               row['sha256'], plutonium_lock_url + key)
+    return resources
+
+
+RESOURCES = read_resources()
+CATALOG = (FABLE, TOGETHER, LOADER, *RESOURCES.values())
+
+
+def package(name, base=None):
+    return ensure(BASE if base is None else base, RESOURCES[name])
+
+
+def checked_stream(asset, source, target=None):
+    digest = hashlib.sha256()
+    remaining = asset.size
+    while remaining:
+        block = source.read(min(remaining, 1024 * 1024))
+        if not block:
+            break
+        remaining -= len(block)
+        digest.update(block)
+        if target is not None:
+            target.write(block)
+    if remaining or source.read(1) or digest.hexdigest() != asset.sha256:
         raise ValueError(tr('Archive invalide : {p0}', p0=asset.filename))
 
 
-def cached(base, asset, fetch=False):
+def ensure(base, asset, fetch=True):
     path = asset.path(base)
     regular_directory(path.parent)
     if path.is_file() and not path.is_symlink():
-        with path.open('rb') as stream:
-            data = stream.read(asset.size + 1)
         try:
-            validate(asset, data)
-            return data
+            with path.open('rb') as stream:
+                checked_stream(asset, stream)
+            return path
         except ValueError:
             pass
     if not fetch:
         raise ValueError(tr('Archive locale absente ou invalide : {p0}', p0=asset.filename))
     errors = []
     for url in asset.urls():
-        print(tr('Téléchargement de {p0}', p0=url), flush=True)
+        print(tr('Téléchargement de {p0}', p0=url), flush=True, file=sys.stderr)
+        with NamedTemporaryFile(dir=path.parent, delete=False) as stage:
+            temporary = Path(stage.name)
         try:
-            with urlopen(url, timeout=30) as response:
-                data = response.read(asset.size + 1)
-            validate(asset, data)
+            with urlopen(url, timeout=40) as response, temporary.open('wb') as out:
+                checked_stream(asset, response, out)
+            os.replace(temporary, path)
+            return path
         except (OSError, HTTPException, ValueError) as error:
             errors.append(f'{url}: {error}')
-            continue
-        write_bytes(path, data)
-        return data
+        finally:
+            temporary.unlink(missing_ok=True)
     raise OSError('\n'.join(errors))
+
+
+def cached(base, asset, fetch=False):
+    return ensure(base, asset, fetch).read_bytes()
 
 
 def selection(profiles):
@@ -110,7 +157,7 @@ def export_pack(base, target, profiles):
             if LOADER in assets:
                 pack.write(Path(__file__).with_name(NOTICE), NOTICE)
             for asset in assets:
-                pack.writestr(asset.filename, cached(base, asset, fetch=True))
+                pack.write(ensure(base, asset), asset.filename)
         # Reserve the name without replacing an existing backup, including on FAT/exFAT.
         with target.open('xb'):
             pass
@@ -125,9 +172,11 @@ def export_pack(base, target, profiles):
 
 def import_pack(base, source):
     invalid = tr('Pack incompatible ou incomplet.')
-    with ZipFile(source) as pack:
+    parent = next(path for path in (base, *base.parents) if path.is_dir())
+    regular_directory(parent)
+    with TemporaryDirectory(dir=parent, prefix='.import-') as stage, ZipFile(source) as pack:
         index = pack.getinfo('manifest.json')
-        if index.file_size > 8192:
+        if index.file_size > 262144:
             raise ValueError(invalid)
         descriptor = json.loads(pack.read(index))
         if not isinstance(descriptor, dict) or not isinstance(descriptor.get('profiles'), list):
@@ -151,12 +200,13 @@ def import_pack(base, source):
         for asset in assets:
             if pack.getinfo(asset.filename).file_size != asset.size:
                 raise ValueError(invalid)
-            data = pack.read(asset.filename)
-            validate(asset, data)
-            checked.append((asset.path(base), data))
-    for path, data in checked:
-        regular_directory(path.parent)
-        write_bytes(path, data)
+            temporary = Path(stage) / asset.filename
+            with pack.open(asset.filename) as src, temporary.open('xb') as out:
+                checked_stream(asset, src, out)
+            checked.append((asset.path(base), temporary))
+        for path, temporary in checked:
+            regular_directory(path.parent)
+            os.replace(temporary, path)
 
 
 def main():
@@ -165,10 +215,32 @@ def main():
     actions = parser.add_subparsers(dest='action', required=True)
     export = actions.add_parser('exporter')
     export.add_argument('archive', type=Path)
-    export.add_argument('profiles', nargs='*', metavar='fable3|nfsmw')
+    export.add_argument('profiles', nargs='*', metavar='PROFIL')
+    actions.add_parser('auditer').add_argument('source', nargs='?', type=Path, default=Path('/userdata/roms/windows'))
+    actions.add_parser('lister')
+    actions.add_parser('fichier').add_argument('nom')
+    actions.add_parser('verifier-maj')
+    actions.add_parser('preparer').add_argument('profiles', nargs='+')
     actions.add_parser('importer').add_argument('archive', type=Path)
     args = parser.parse_args()
     try:
+        if args.action == 'auditer':
+            from partydeck_mod_inventory import audit
+            audit(args.source)
+            return
+        if args.action == 'fichier':
+            print(package(args.nom, args.base))
+            return
+        if args.action == 'lister':
+            print(' '.join(sorted({a.profile for a in CATALOG})))
+            return
+        if args.action == 'verifier-maj':
+            from partydeck_dependency_updates import report
+            raise SystemExit(report(args.base))
+        if args.action == 'preparer':
+            for asset in selection(args.profiles):
+                ensure(args.base, asset)
+            return
         if args.action == 'exporter':
             export_pack(args.base, args.archive, args.profiles or sorted({a.profile for a in CATALOG}))
         else:

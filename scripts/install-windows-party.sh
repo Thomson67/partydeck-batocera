@@ -77,11 +77,25 @@ Windows Party — Batocera
   windows-party ajouter "/chemin/Jeu.wine" [auto|1|2|3|4] [horizontal|vertical] [auto|clavier-j1|clavier-j2]
   windows-party preparer-ocarina "/chemin/oot.o2r" "/chemin/Ocarina Story Co-op.wsquashfs"
   windows-party profil "/chemin/Jeu.wsquashfs"
-  windows-party dependances exporter "/chemin/pack.zip" [fable3 nfsmw]
+  windows-party dependances exporter "/chemin/pack.zip" [PROFIL ...]
+  windows-party dependances auditer [DOSSIER_OU_JEU]
+  windows-party dependances lister | verifier-maj
+  windows-party dependances preparer PROFIL [PROFIL ...]
   windows-party dependances importer "/chemin/pack.zip"
   windows-party stockage [bilan|nettoyer|purger-caches|reglages]
 Formats : .wine, .pc, .wsquashfs
 HELP
+}
+
+resource_copy() {
+    local source_dir tool archive
+    source_dir="$(dirname -- "${BASH_SOURCE[0]}")"
+    tool="$source_dir/partydeck_dependencies.py"
+    if [[ -f $tool && -f $source_dir/partydeck-resources.json ]]; then
+        archive=$(python3 "$tool" "$base" fichier "$1") && cp -- "$archive" "$2"
+    else
+        return 1
+    fi
 }
 
 install_portable_xwayland() {
@@ -94,7 +108,7 @@ install_portable_xwayland() {
     # PartyDeck's pinned AppImage provides glibc, Mesa and the Wayland libraries.
     while read -r checksum path; do
         package="${path##*/}"
-        curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 \
+        resource_copy "$package" "$staging/$package" || curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 \
             --proto '=https' "https://deb.debian.org/debian/$path" --output "$staging/$package" ||
             die "Téléchargement de $package impossible."
         (cd "$staging" && printf '%s  %s\n' "$checksum" "$package" | sha256sum -c -) ||
@@ -180,7 +194,7 @@ prepare_batocera_umu() (
 
     staging=$(mktemp -d "$bin/.umu-batocera-XXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
-    curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 \
+    resource_copy umu-root-runner.py "$staging/umu-root-runner.py" || curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 \
         --proto '=https' "$bridge_url" --output "$staging/umu-root-runner.py" ||
         die 'Téléchargement du pont UMU pour Batocera impossible.'
     (cd "$staging" && printf '%s  %s\n' "$bridge_checksum" umu-root-runner.py | sha256sum -c -) ||
@@ -213,7 +227,7 @@ WRAPPER
 
 extract_runtime() {
     local target=$1 tag=$2 digest=$3 package="partydeck-$2-anylinux-x86_64.AppImage"
-    curl --fail --show-error --location --retry 2 --connect-timeout 15 --max-time 300 --proto '=https' \
+    { [[ $tag == "$bundled_version" ]] && resource_copy "$package" "$target/$package"; } || curl --fail --show-error --location --retry 2 --connect-timeout 15 --max-time 300 --proto '=https' \
         "https://github.com/partydeck/partydeck/releases/download/$tag/$package" \
         --output "$target/$package"
     (cd "$target" && printf '%s  %s\n' "$digest" "$package" | sha256sum -c -)
@@ -371,7 +385,8 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_bl2_session.py partydeck_bo2.py partydeck_borderlands2.py
         partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py
-        partydeck_dependencies.py Ultimate-ASI-Loader-LICENSE.txt
+        partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
+        partydeck-resources.json partydeck-plutonium-lock.json Ultimate-ASI-Loader-LICENSE.txt
         partydeck_display.py partydeck_dst.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_goty_hud.py partydeck_goty_lobby.py
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py

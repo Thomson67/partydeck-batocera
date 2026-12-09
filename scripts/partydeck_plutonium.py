@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,7 @@ def client_path(base, mode):
     manual = base / 'plutonium'
     cached = base / 'dependencies' / f'plutonium-{str(mode)[:2]}' / 'client'
     required = (f'bin/{BOOTSTRAPPER}', f'games/{mode}.exe')
-    for root in (manual, cached):
+    for root in (cached, manual):
         if all((root / path).is_file() for path in required):
             return root
     return None
@@ -85,19 +86,41 @@ def download_file(base_url, directory, entry):
 
 
 def prepare(base, mode):
-    available = client_path(base, mode)
-    if available is not None:
-        return available
+    from partydeck_dependencies import RESOURCES, ensure, plutonium_lock
+
     family = mode[:2]
     root = base / 'dependencies' / f'plutonium-{family}'
+    lockfile = plutonium_lock()
+    games = {f'games/{game}.exe' for game in GAMES[family]}
+    records = [row for row in lockfile['files']
+               if row['name'].startswith(('bin/', f'storage/{family}/', 'storage/demonware/'))
+               or row['name'] in games]
+    offline = all(RESOURCES[row['hash']].path(base).is_file() for row in records)
+    marker = root / 'client' / '.partydeck-lock'
+    revision_id = str(lockfile['revision'])
+
+    def ready():
+        current = client_path(base, mode)
+        if current and (not offline or (current == marker.parent and marker.is_file()
+                                        and marker.read_text() == revision_id)):
+            return current
+        return None
+
+    available = ready()
+    if available is not None:
+        return available
     root.mkdir(parents=True, exist_ok=True)
     with (root / 'install.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        available = client_path(base, mode)
+        available = ready()
         if available is not None:
             return available
-        print(tr('Plutonium : téléchargement du client {p0} officiel.', p0=family.upper()), flush=True)
-        revision, cdn, files = manifest_files(family)
+        if offline:
+            revision = lockfile['revision']
+            files = [(row['name'], row['size'], row['hash']) for row in records]
+        else:
+            print(tr('Plutonium : téléchargement du client {p0} officiel.', p0=family.upper()), flush=True)
+            revision, cdn, files = manifest_files(family)
         with tempfile.TemporaryDirectory(dir=root, prefix='.download-') as temporary:
             staging = Path(temporary)
             client = staging / 'client'
@@ -105,10 +128,15 @@ def prepare(base, mode):
             previous = staging / 'previous'
             for name, _, _ in files:
                 (client / name).parent.mkdir(parents=True, exist_ok=True)
-            with ThreadPoolExecutor(max_workers=5) as workers:
-                tasks = [workers.submit(download_file, cdn, client, entry) for entry in files]
-                for task in tasks:
-                    task.result()
+            if offline:
+                for name, _, digest in files:
+                    shutil.copyfile(ensure(base, RESOURCES[digest], fetch=False), client / name)
+                (client / marker.name).write_text(revision_id)
+            else:
+                with ThreadPoolExecutor(max_workers=5) as workers:
+                    tasks = [workers.submit(download_file, cdn, client, entry) for entry in files]
+                    for task in tasks:
+                        task.result()
             if target.exists() or target.is_symlink():
                 target.rename(previous)
             try:

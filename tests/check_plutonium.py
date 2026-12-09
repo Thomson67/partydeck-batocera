@@ -80,6 +80,8 @@ with TemporaryDirectory() as root:
         (manual / 'games').mkdir()
         (manual / 'bin' / pluto.BOOTSTRAPPER).touch()
         (manual / 'games/t6mp.exe').touch()
+        assert pluto.prepare(base, 't6mp') == client
+        (client / 'games/t6mp.exe').unlink()
         assert pluto.prepare(base, 't6mp') == manual
         assert pluto.prepare(base, 't6zm') == client
 
@@ -92,4 +94,4 @@ with TemporaryDirectory() as root:
         else:
             raise AssertionError('A path outside the client was accepted')
 
-print('Plutonium: official-file selection, hash verification, background prefetch and manual override verified.')
+print('Plutonium: official-file selection, hash verification, background prefetch and managed client priority verified.')

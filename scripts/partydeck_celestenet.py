@@ -12,11 +12,11 @@ import sys
 import tarfile
 import tempfile
 import time
-import urllib.request
 from urllib.parse import urlencode
 import zipfile
 import xml.etree.ElementTree as ET
 
+from partydeck_dependencies import package as resource_package
 from partydeck_borderlands2 import PRIVATE_BINDS, child, safe_path, write_bytes
 from partydeck_i18n import tr
 
@@ -30,12 +30,8 @@ LANGUAGES = {
     'japanese': 'Japonais', 'korean': 'Coréen', 'russian': 'Russe',
 }
 VARIANT_ASSEMBLIES = ('Celeste.dll', 'MMHOOK_Celeste.dll')
-SERVER_URL = ('https://github.com/0x0ade/CelesteNet/releases/download/v2.4.1-server/'
-              'CelesteNet.Server-2024-09-23_fixed.zip')
-SERVER_SHA256 = 'adad07a6f6aa3bd9b1c954daf6bf870802ff483afadb9fc22cc420f543b5ff4b'
-RUNTIME_URL = 'https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.15/dotnet-runtime-10.0.15-linux-x64.tar.gz'
-RUNTIME_SHA512 = ('a90177d75bc891f71aa814dde3bcf76a356f5a506824669f1891754457954a3d13b'
-                  '72f3ca04c98fa0fe588514a5a781f8a87b17930ee802105c14f9edb28318a')
+SERVER_ARCHIVE = 'CelesteNet.Server-2024-09-23_fixed.zip'
+RUNTIME_ARCHIVE = 'dotnet-runtime-10.0.15-linux-x64.tar.gz'
 
 
 def matches(rom):
@@ -80,14 +76,6 @@ def viewport_variant(width, height):
     return None
 
 
-def download(path, url, algorithm, digest):
-    with urllib.request.urlopen(url,timeout=30) as response, path.open('wb') as output:
-        shutil.copyfileobj(response,output)
-    with path.open('rb') as archive:
-        if hashlib.file_digest(archive,algorithm).hexdigest() != digest:
-            raise ValueError(tr('CelesteNet : empreinte de téléchargement invalide.'))
-
-
 def prepare_dependencies(base):
     root = base/'dependencies'/'celestenet'
     runtime = root/'dotnet'/'dotnet'
@@ -100,8 +88,7 @@ def prepare_dependencies(base):
     with tempfile.TemporaryDirectory(dir=root,prefix='.install-') as staging:
         staging = Path(staging)
         if not dotnet:
-            archive = staging/'dotnet.tar.gz'
-            download(archive,RUNTIME_URL,'sha512',RUNTIME_SHA512)
+            archive = resource_package(RUNTIME_ARCHIVE, base)
             unpacked = staging/'dotnet'
             unpacked.mkdir()
             with tarfile.open(archive) as package:
@@ -109,8 +96,7 @@ def prepare_dependencies(base):
             unpacked.rename(runtime.parent)
             dotnet = str(runtime)
         if not server.is_file():
-            archive = staging/'server.zip'
-            download(archive,SERVER_URL,'sha256',SERVER_SHA256)
+            archive = resource_package(SERVER_ARCHIVE, base)
             with zipfile.ZipFile(archive) as package:
                 package.extractall(staging)
             (staging/'net7.0').rename(server.parent)
@@ -358,6 +344,8 @@ def configure_client(directory, prefix, player, options, lan=False):
     if not child(directory,'Celeste.exe').is_file() or not child(directory,'Mods').is_dir():
         raise ValueError(tr('CelesteNet : lancez un Celeste.exe équipé d’Everest et de CelesteNet.'))
     if lan:
+        from partydeck_managed_mods import celeste
+        celeste(player, safe_path(child(directory, 'Mods'), allowed))
         configure_viewport_variant(directory, allowed, player.name,
                                    int(os.environ.get('PARTYDECK_PLAYER_WIDTH', '0')),
                                    int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', '0')))

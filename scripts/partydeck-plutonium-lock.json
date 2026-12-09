@@ -1,0 +1,456 @@
+{
+  "revision": 5369,
+  "baseUrl": "https://cdn.plutoniummod.com/updater/prod/files/",
+  "files": [
+    {
+      "name": "bin/VibeCheck.exe",
+      "size": 6815480,
+      "hash": "34dd74dc967addb4b84deb3585ed3151dc33c762",
+      "sha256": "4b053f45887ed35e584b3ddc4c44baa1533372161b96deaaa2c3c1ea6fce7f2b"
+    },
+    {
+      "name": "bin/discord_game_sdk.dll",
+      "size": 3154744,
+      "hash": "62cd6f527be6c82e1c1669fde807a4b34774691b",
+      "sha256": "d8e7d9feb3de8482b186ae44fd1c9abb41fe2b3b3d2c7cd3a4d742ebbad30cdf"
+    },
+    {
+      "name": "bin/plutonium-bootstrapper-win32.exe",
+      "size": 19154736,
+      "hash": "5069ed9da1b7948d90a3dc442956dafd63f728e4",
+      "sha256": "684e8844ec6a7451e13a68afcf12a23436404a63ed6f1b4099cf3329205c257c"
+    },
+    {
+      "name": "bin/plutonium-launcher-win32.exe",
+      "size": 11214128,
+      "hash": "b470dcdca4f29d5a1e9f67717f64b5e4de067e07",
+      "sha256": "04c89aa1cc1ff85edd1463e3234214b9737784d9f28957edeefbcfd96c8e8ec1"
+    },
+    {
+      "name": "bin/steam_api64.dll",
+      "size": 298856,
+      "hash": "40d0ae44e090db49b2309fb152fbd3e11124a376",
+      "sha256": "a44e5537939ae4eebc69000589aa9b2437a667813a1657cc779198bae9b815a9"
+    },
+    {
+      "name": "games/t5mp.exe",
+      "size": 8583832,
+      "hash": "27fcf68d62138c0775d46661f95dde0d60721762",
+      "sha256": "6a544494722aaf90ae241d687fca0aebd73f97f0d79412d0f8c311f6c369c3fb"
+    },
+    {
+      "name": "games/t5sp.exe",
+      "size": 8099928,
+      "hash": "154fdeece89a2fcefd4da13a43f16dd94b709dd9",
+      "sha256": "f968ce5b7d53e753ca320499ee21cb9583f8b1d0fa64928e3496b66bd278230a"
+    },
+    {
+      "name": "games/t6mp.exe",
+      "size": 13263640,
+      "hash": "f101e28c3a18ce1ffe37a40d23cd04f7f57925d3",
+      "sha256": "770318175f0161aa7a1ff0f9a5530336836a99e72900d7608a63973e56004adf"
+    },
+    {
+      "name": "games/t6zm.exe",
+      "size": 13090072,
+      "hash": "8be38c2acd6f084badbb953214079f3c5176910b",
+      "sha256": "2aff340f22f0c68bf46511c7bbc6167e4bb84524817f54cae08e8f60e6f9afc3"
+    },
+    {
+      "name": "storage/demonware/18301/pub/online_tu14_mp_english.wad",
+      "size": 24524,
+      "hash": "f06e0065173d2a7492402cf7800e6899cd28c681",
+      "sha256": "dfa65b0a9094eb642dde40216e2669ed21098ed048a324964c6ad04a7493b2d4"
+    },
+    {
+      "name": "storage/demonware/18301/pub/online_tu14_sp_english.wad",
+      "size": 3512,
+      "hash": "bf9e767a4e34d595752b07bcf33c9c34c7cdf236",
+      "sha256": "5f7fbfe4b9c40538ab56b49871b38320e37bfd5cc3e490e0dd044df6078855e1"
+    },
+    {
+      "name": "storage/demonware/18397/pub/ffotd_tu17_mp_147.ff.00",
+      "size": 43600,
+      "hash": "7e4ddfcc8bdaa10e8edccc4bd7e641f8d1637fca",
+      "sha256": "aa870c574560754851005f2bc92e3a5de71db3f2f7c19f5db47d5241229e54d8"
+    },
+    {
+      "name": "storage/demonware/18397/pub/ffotd_tu17_zm_147.ff.00",
+      "size": 63016,
+      "hash": "ce132cdb870e514380c82b7901e3db70a68005b0",
+      "sha256": "72897e6c440170c25155fcaadf23ebba9ef0fbad1677682702c2327a38d0b469"
+    },
+    {
+      "name": "storage/demonware/18397/pub/ffotd_tu17_zm_147.ff.01",
+      "size": 8824,
+      "hash": "90638b568eedc31d154afe4f1f31b298654e3f46",
+      "sha256": "68115b2e7446eb0b7f88458c00350b116b6142b4291e27eca96e4d599849fffb"
+    },
+    {
+      "name": "storage/demonware/18397/pub/largeheatmap.raw",
+      "size": 9931,
+      "hash": "7eae1a4198028ac4780f285219ef5e541a8148a5",
+      "sha256": "ef2a60edcbd2061168cabe022fa258439232d02d5619857fa47326e5a015a8fe"
+    },
+    {
+      "name": "storage/demonware/18397/pub/lsssk0",
+      "size": 32768,
+      "hash": "c97b016517df6643f652aeb4d3e7a7af4f479ac8",
+      "sha256": "b1f11aba643bcacaf6e59e9e4309ceab7315543ead3fa3a3ad0555c0fdd73df6"
+    },
+    {
+      "name": "storage/demonware/18397/pub/lsssk1",
+      "size": 59,
+      "hash": "499e689939ff79c84ef8f2e672a6b69c416edb9a",
+      "sha256": "95eaf05addf877327991996f041d8086e158ad20043f29b00664cc35bdbe6789"
+    },
+    {
+      "name": "storage/demonware/18397/pub/online_tu17_mp.wad",
+      "size": 56408,
+      "hash": "806a59d28189a5cc0292851a6e2786de8044da59",
+      "sha256": "a009122c6937572ef3d6a7b7fe93fab07ce7f516ce86f8b11a3e6a941e1dfe16"
+    },
+    {
+      "name": "storage/demonware/18397/pub/online_tu17_zm.wad",
+      "size": 19288,
+      "hash": "3b57d3210cb7da6beb3c60238d6aed6cbb388d34",
+      "sha256": "dcd949e3871e87e37758d2910f3af5e7b59a9d3e7af0c418b9f5bea4138ce105"
+    },
+    {
+      "name": "storage/demonware/18409/pub/heatmap.raw",
+      "size": 91,
+      "hash": "79a022824d36aa7e8d1666bdc4e8c0698a09afa1",
+      "sha256": "04489d5646f76a37cbb6c193fe3b2a9f205284978a33795b06458b0f16e15903"
+    },
+    {
+      "name": "storage/demonware/18409/pub/iotd-english.jpg",
+      "size": 31304,
+      "hash": "9718931b6171dbce0c5762ea89b713042f75d3db",
+      "sha256": "1f8fdcb850752c01bff7a8a549225992c80cf7f6d162df0dcee8b359ab15a161"
+    },
+    {
+      "name": "storage/demonware/18409/pub/iotd-english.txt",
+      "size": 25,
+      "hash": "1845bec139deca6b730531b0356be39fce9300a0",
+      "sha256": "0c44b0c850ce60c6447b005429111c14a000770895e804c485887e35105e325d"
+    },
+    {
+      "name": "storage/demonware/18409/pub/motd-english.txt",
+      "size": 25,
+      "hash": "1845bec139deca6b730531b0356be39fce9300a0",
+      "sha256": "0c44b0c850ce60c6447b005429111c14a000770895e804c485887e35105e325d"
+    },
+    {
+      "name": "storage/demonware/18409/pub/online_mp.img",
+      "size": 10240,
+      "hash": "0e60a52920c749b7e4eea392e7517ed125170d67",
+      "sha256": "dd3496f927a2ffacd4d461c7d0a11255db1a283b976d45d08b05a258cdab3b40"
+    },
+    {
+      "name": "storage/demonware/18409/pub/online_tu14_mp_english.wad",
+      "size": 24633,
+      "hash": "f0d8dbd04be65007dbf44a72f5f56f82650bd363",
+      "sha256": "aef02a44f06705387416a434f16ce04aa2dca90b35160fba9df18dbed7cb8fa2"
+    },
+    {
+      "name": "storage/demonware/18409/pub/playlists_tu21.aggr",
+      "size": 15810,
+      "hash": "59636b39dcbe80fae7e7c95e68da9898f0d3e036",
+      "sha256": "3e98d4c34ef5c22b34e2580fe301b9fe613dc80ae4eb231e2dc61c0d7fbb6fa2"
+    },
+    {
+      "name": "storage/demonware/18409/pub/social_tu21.cfg",
+      "size": 1557,
+      "hash": "cb875922c58dcd9576787bd95fafa623baeb4416",
+      "sha256": "70598b78759cbb67af589f16b4bfb67b361fc2c3f60d7f42482a72698cca11e9"
+    },
+    {
+      "name": "storage/t5/plutonium/dvar_descriptions.json",
+      "size": 127733,
+      "hash": "4abb6eb2ada134359fe9e6fb195a8a32931a3de7",
+      "sha256": "98df6e0a541409a6e4471956384c4f661516e85e65667342334e3bc51afbf1ae"
+    },
+    {
+      "name": "storage/t5/raw/scripts/mp/mp_spawn_fix.gsc",
+      "size": 6987,
+      "hash": "7d9432adf27f5aaeb86190befc973885efd45ada",
+      "sha256": "60cc231d8e950d95048dfddee3f808fc1cfe5da3987cb41e17d04d8b514bc905"
+    },
+    {
+      "name": "storage/t5/raw/scripts/sp/zm_spawn_fix.gsc",
+      "size": 28054,
+      "hash": "9b93ffc0f4fa1c988fb53f5657305cd72f5df165",
+      "sha256": "5b007a53dcf85b654396f407d95335eaf39599528350438c5abef8a475ba518c"
+    },
+    {
+      "name": "storage/t5/zone/en_plutonium_mp.ff",
+      "size": 1216,
+      "hash": "1beeef6c6186a4d0fb4cde3e8d5b0c1e4a98b8eb",
+      "sha256": "2a2bb7a4b0f49ed3dbc34409390047b5c047cb430c107ce03d30d2cd1570579d"
+    },
+    {
+      "name": "storage/t5/zone/en_plutonium_ui.ff",
+      "size": 1216,
+      "hash": "1beeef6c6186a4d0fb4cde3e8d5b0c1e4a98b8eb",
+      "sha256": "2a2bb7a4b0f49ed3dbc34409390047b5c047cb430c107ce03d30d2cd1570579d"
+    },
+    {
+      "name": "storage/t5/zone/fr_plutonium_mp.ff",
+      "size": 1312,
+      "hash": "2f9f63b86424819b8746afe3e476bd9fa75bba55",
+      "sha256": "f680eea13e9d2d37f7063b30bcb513e1eafcc00907a429ceb84394f5f9fb448b"
+    },
+    {
+      "name": "storage/t5/zone/fr_plutonium_ui.ff",
+      "size": 1312,
+      "hash": "2f9f63b86424819b8746afe3e476bd9fa75bba55",
+      "sha256": "f680eea13e9d2d37f7063b30bcb513e1eafcc00907a429ceb84394f5f9fb448b"
+    },
+    {
+      "name": "storage/t5/zone/ge_plutonium_mp.ff",
+      "size": 1152,
+      "hash": "875ac1494406bb7df9b3dff2c7e4df41cd1d3160",
+      "sha256": "5229c8012cd8ae686286493c9c6e94b5ff68b4e8e6ab6739f08bf6bea441b08d"
+    },
+    {
+      "name": "storage/t5/zone/ge_plutonium_ui.ff",
+      "size": 1152,
+      "hash": "875ac1494406bb7df9b3dff2c7e4df41cd1d3160",
+      "sha256": "5229c8012cd8ae686286493c9c6e94b5ff68b4e8e6ab6739f08bf6bea441b08d"
+    },
+    {
+      "name": "storage/t5/zone/it_plutonium_mp.ff",
+      "size": 1376,
+      "hash": "b1d32fc70a89bf13a4e7ba477028b2309c5fd12d",
+      "sha256": "cd99fb03b7b26d69956aea763ac24269d51bb42b4a2d98b0c0916a4f08973ae4"
+    },
+    {
+      "name": "storage/t5/zone/it_plutonium_ui.ff",
+      "size": 1376,
+      "hash": "b1d32fc70a89bf13a4e7ba477028b2309c5fd12d",
+      "sha256": "cd99fb03b7b26d69956aea763ac24269d51bb42b4a2d98b0c0916a4f08973ae4"
+    },
+    {
+      "name": "storage/t5/zone/ja_plutonium_mp.ff",
+      "size": 1280,
+      "hash": "7079458be4d2fb09dac1a89c2c9f0187bd3771b0",
+      "sha256": "9c62f3ee9b72c8abbca0ed7541a9e930d424d43a2e469fec6d4b67628d27c1a5"
+    },
+    {
+      "name": "storage/t5/zone/ja_plutonium_ui.ff",
+      "size": 1280,
+      "hash": "7079458be4d2fb09dac1a89c2c9f0187bd3771b0",
+      "sha256": "9c62f3ee9b72c8abbca0ed7541a9e930d424d43a2e469fec6d4b67628d27c1a5"
+    },
+    {
+      "name": "storage/t5/zone/plutonium_mp.ff",
+      "size": 63968,
+      "hash": "8ebbdb858b3ee3a747d330f7bec46e110a6c6eb9",
+      "sha256": "8c1364bc65008eabbb164aceaf2cecdf3439f05c003dd1381c5eed6787ece796"
+    },
+    {
+      "name": "storage/t5/zone/plutonium_ui.ff",
+      "size": 146240,
+      "hash": "421b6dc6971bae39389f58732638927842738d4c",
+      "sha256": "0f2e980d2f0dece9655d6c253acde3a7ffcbd134e19abba7e88ae4589b285b3d"
+    },
+    {
+      "name": "storage/t5/zone/plutonium_ui_mp.ff",
+      "size": 14144,
+      "hash": "862609d2c78b9ea98377fd8c096a358d17be73db",
+      "sha256": "b3883c25db68177b294543263ff09206cc035ec920ca228ec29fc322063a5951"
+    },
+    {
+      "name": "storage/t5/zone/po_plutonium_mp.ff",
+      "size": 1312,
+      "hash": "53cc53beeb3a2a3343cfa65d7d16df5582058f68",
+      "sha256": "e432d7b97fed37a66f00d6639dbc83518854c800751b38860e923ebebc6fd1ca"
+    },
+    {
+      "name": "storage/t5/zone/po_plutonium_ui.ff",
+      "size": 1312,
+      "hash": "53cc53beeb3a2a3343cfa65d7d16df5582058f68",
+      "sha256": "e432d7b97fed37a66f00d6639dbc83518854c800751b38860e923ebebc6fd1ca"
+    },
+    {
+      "name": "storage/t5/zone/ru_plutonium_mp.ff",
+      "size": 1408,
+      "hash": "4f579ca824928b9d3894c22bbd9e66225cd1ead4",
+      "sha256": "2498ac1e1151b00c56508f76b1d23f139a300fba2da9ce14284ab064bb25fccc"
+    },
+    {
+      "name": "storage/t5/zone/ru_plutonium_ui.ff",
+      "size": 1408,
+      "hash": "4f579ca824928b9d3894c22bbd9e66225cd1ead4",
+      "sha256": "2498ac1e1151b00c56508f76b1d23f139a300fba2da9ce14284ab064bb25fccc"
+    },
+    {
+      "name": "storage/t5/zone/sp_plutonium_mp.ff",
+      "size": 1312,
+      "hash": "a9512c25d6380d1822945c387745d12c3bdde372",
+      "sha256": "78d24acb11834da0c08f78a6b571ca7be51f13abf405a31c35ea8f5fbc94ee57"
+    },
+    {
+      "name": "storage/t5/zone/sp_plutonium_ui.ff",
+      "size": 1312,
+      "hash": "a9512c25d6380d1822945c387745d12c3bdde372",
+      "sha256": "78d24acb11834da0c08f78a6b571ca7be51f13abf405a31c35ea8f5fbc94ee57"
+    },
+    {
+      "name": "storage/t6/plutonium/dvar_descriptions.json",
+      "size": 207873,
+      "hash": "afec8a120904f8f8774ea776d1253d63c99fbc7b",
+      "sha256": "8810552ee12078b7739d071b3de3136284c9121f945e86279c9a82b96f9865dc"
+    },
+    {
+      "name": "storage/t6/plutonium/soundaliaslists",
+      "size": 1057805,
+      "hash": "3139709b088e61fd210e1e0d83de719942c2207d",
+      "sha256": "6aecf2445c96b7570aba67d78c4945d9b568e33014fd4b5e6d5528110462e493"
+    },
+    {
+      "name": "storage/t6/plutonium/unlockstats_mp",
+      "size": 50176,
+      "hash": "cbad7a4c0e00aed4924d70cd0b0212c966d72cf4",
+      "sha256": "9a96f9d8a0633f9ebba78ea7fe2c913f0c881f3d650e338c4d91421da0961ea0"
+    },
+    {
+      "name": "storage/t6/plutonium/unlockstats_zm",
+      "size": 50176,
+      "hash": "b120b39e677eab9e8987468323fe3c19bb0dc1e4",
+      "sha256": "785ede1dade103de9d3e4e9ccfdcdcbff3e1aed5a2172698ceadc67b59d205f0"
+    },
+    {
+      "name": "storage/t6/raw/scripts/mp/ranked.gsc",
+      "size": 19347,
+      "hash": "c3fe078ddca7a60916b39e2c920cd98655cba1d0",
+      "sha256": "6a3135d8159e336b9c6075b2753f80cff904775f70b33f0758a84d05253c3b28"
+    },
+    {
+      "name": "storage/t6/raw/scripts/zm/ranked.gsc",
+      "size": 16704,
+      "hash": "328636a4b62c0516a7f57aad4b9cb4a562064adf",
+      "sha256": "d0bdcebc20f1bc172251a4842b0e921fb6a2e0f38a5bfc23d0ef663f946d50e2"
+    },
+    {
+      "name": "storage/t6/zone/en_plutonium_mp.ff",
+      "size": 2048,
+      "hash": "f3fe6dde925f31c9248215940c5d6162ff26aa1b",
+      "sha256": "44f84887a7bbdd8b0cbbe5f8d76235655bf64d290b4f6eb376f8341c8c395721"
+    },
+    {
+      "name": "storage/t6/zone/en_plutonium_zm.ff",
+      "size": 2048,
+      "hash": "f3fe6dde925f31c9248215940c5d6162ff26aa1b",
+      "sha256": "44f84887a7bbdd8b0cbbe5f8d76235655bf64d290b4f6eb376f8341c8c395721"
+    },
+    {
+      "name": "storage/t6/zone/ffotd_tu17_mp_147.ff",
+      "size": 43600,
+      "hash": "7e4ddfcc8bdaa10e8edccc4bd7e641f8d1637fca",
+      "sha256": "aa870c574560754851005f2bc92e3a5de71db3f2f7c19f5db47d5241229e54d8"
+    },
+    {
+      "name": "storage/t6/zone/ffotd_tu17_zm_147.ff",
+      "size": 71824,
+      "hash": "ea85be352df0b4d029c4e406ae8d6beec1dcf10c",
+      "sha256": "347ab6bd03af40fbe32bd0b7aa60c80671227b5ab25c6da7178f6e996a7b2e5f"
+    },
+    {
+      "name": "storage/t6/zone/fr_plutonium_mp.ff",
+      "size": 2368,
+      "hash": "01fa687fc61d20b88f75f2f1497c1effe59772f5",
+      "sha256": "5eb2ada7860866a6fc6e33c654beea3363ebf3c367eb00444e4fcf76c402a53d"
+    },
+    {
+      "name": "storage/t6/zone/fr_plutonium_zm.ff",
+      "size": 2368,
+      "hash": "01fa687fc61d20b88f75f2f1497c1effe59772f5",
+      "sha256": "5eb2ada7860866a6fc6e33c654beea3363ebf3c367eb00444e4fcf76c402a53d"
+    },
+    {
+      "name": "storage/t6/zone/ge_plutonium_mp.ff",
+      "size": 2304,
+      "hash": "744d0bd39b1eeb9bf1599cdf3363d3d88411ade3",
+      "sha256": "88aa6f1719c889460a4ea73509d0c31283cc7190ae545d620f01b6954910dde1"
+    },
+    {
+      "name": "storage/t6/zone/ge_plutonium_zm.ff",
+      "size": 2304,
+      "hash": "744d0bd39b1eeb9bf1599cdf3363d3d88411ade3",
+      "sha256": "88aa6f1719c889460a4ea73509d0c31283cc7190ae545d620f01b6954910dde1"
+    },
+    {
+      "name": "storage/t6/zone/it_plutonium_mp.ff",
+      "size": 2240,
+      "hash": "b74b77e6209ad25a73def7ff39bd601caf0b021d",
+      "sha256": "2afcbc4bfcf894962c48f831abdbdc2468fe3bcce30be37ec03853f17b28a193"
+    },
+    {
+      "name": "storage/t6/zone/it_plutonium_zm.ff",
+      "size": 2240,
+      "hash": "b74b77e6209ad25a73def7ff39bd601caf0b021d",
+      "sha256": "2afcbc4bfcf894962c48f831abdbdc2468fe3bcce30be37ec03853f17b28a193"
+    },
+    {
+      "name": "storage/t6/zone/ja_plutonium_mp.ff",
+      "size": 2432,
+      "hash": "491c004e03e148382356a187486a00c42e0298f9",
+      "sha256": "a02e95a00116d10b8a088cd8cab48cafbf2b982a6bb995a52cea568f06226d90"
+    },
+    {
+      "name": "storage/t6/zone/ja_plutonium_zm.ff",
+      "size": 2432,
+      "hash": "491c004e03e148382356a187486a00c42e0298f9",
+      "sha256": "a02e95a00116d10b8a088cd8cab48cafbf2b982a6bb995a52cea568f06226d90"
+    },
+    {
+      "name": "storage/t6/zone/plutonium_mp.ff",
+      "size": 83136,
+      "hash": "80304f34eaec77f02862e41e51e39d6898e1fb50",
+      "sha256": "771b36d5446660806f14c031f3cc517d4b95c6489d8925dcb7bb12c80ab08311"
+    },
+    {
+      "name": "storage/t6/zone/plutonium_zm.ff",
+      "size": 93696,
+      "hash": "8cce11aca8bd9a8599787141fd67b5fc7d0eaa0b",
+      "sha256": "75080ace75c0250a646facfe7be577441570fa45d8f764a333c10571de0708e3"
+    },
+    {
+      "name": "storage/t6/zone/po_plutonium_mp.ff",
+      "size": 2432,
+      "hash": "3f44d9922ab5dfa488e90e68943879649b4c2ef9",
+      "sha256": "33649817d884bbea576568cffbbf3473f554e01cd730d785d0626a867a60c016"
+    },
+    {
+      "name": "storage/t6/zone/po_plutonium_zm.ff",
+      "size": 2432,
+      "hash": "3f44d9922ab5dfa488e90e68943879649b4c2ef9",
+      "sha256": "33649817d884bbea576568cffbbf3473f554e01cd730d785d0626a867a60c016"
+    },
+    {
+      "name": "storage/t6/zone/ru_plutonium_mp.ff",
+      "size": 2816,
+      "hash": "d7d79f62de45374cfbe8e70ad09ad88d68d0cc07",
+      "sha256": "cf9de62cc6302cabb34104ddc9648ff40c188acda5efaba890cd0fdafc190f90"
+    },
+    {
+      "name": "storage/t6/zone/ru_plutonium_zm.ff",
+      "size": 2816,
+      "hash": "d7d79f62de45374cfbe8e70ad09ad88d68d0cc07",
+      "sha256": "cf9de62cc6302cabb34104ddc9648ff40c188acda5efaba890cd0fdafc190f90"
+    },
+    {
+      "name": "storage/t6/zone/sp_plutonium_mp.ff",
+      "size": 2240,
+      "hash": "e97c32859892ffec04045a0b56be605c7fe7c8cc",
+      "sha256": "7a4022fe30b6ed37a090c27b7ce100743f8e342a394ed4a03a75469fd6aa32b8"
+    },
+    {
+      "name": "storage/t6/zone/sp_plutonium_zm.ff",
+      "size": 2240,
+      "hash": "e97c32859892ffec04045a0b56be605c7fe7c8cc",
+      "sha256": "7a4022fe30b6ed37a090c27b7ce100743f8e342a394ed4a03a75469fd6aa32b8"
+    }
+  ]
+}

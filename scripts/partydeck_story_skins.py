@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 
+from partydeck_dependencies import package as resource_package
 from partydeck_anchor import config_path
 from partydeck_i18n import tr
 
@@ -72,9 +73,7 @@ def cache_skin(reference, cache):
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache) as temporary:
             archive = Path(temporary) / target.name
-            subprocess.run(['curl', '-fLsS', '--proto', '=http,https', '--proto-redir', '=http,https',
-                            '--connect-timeout', '5', '--max-time', '15', '--max-filesize', '8388608',
-                            RESOURCE_SERVER + target.name, '-o', str(archive)], check=True, timeout=17)
+            shutil.copyfile(resource_package(target.name), archive)
             if not valid_archive(archive, checksum):
                 raise ValueError(tr('Archive Story Co-op invalide ({p0}).', p0=target.name))
             archive.chmod(0o644)
@@ -150,8 +149,7 @@ def converter(cache):
             continue
         with tempfile.TemporaryDirectory(dir=tools) as temporary:
             download = Path(temporary) / name
-            subprocess.run(['curl', '-fLsS', '--proto', '=https', '--max-time', '15',
-                            CONVERTER_URL + name, '-o', str(download)], check=True, timeout=17)
+            shutil.copyfile(resource_package(name), download)
             if not valid_archive(download, checksum):
                 raise ValueError(tr('Archive Story Co-op invalide ({p0}).', p0=name))
             download.replace(target)

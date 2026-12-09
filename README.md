@@ -62,16 +62,16 @@ l’instance du joueur concerné.
 
 ## Mods hors ligne
 
-Pour Fable III et NFS Most Wanted Together, PartyDeck vérifie d’abord les archives locales. Si une archive manque ou est endommagée, il essaie le miroir de PartyDeck puis la source d’origine. Chaque version est identifiée par sa taille et son empreinte SHA-256.
+PartyDeck conserve les paquets du catalogue dans son cache avec une taille et une empreinte SHA-256 vérifiées. `dependances auditer` parcourt les noms de fichiers des jeux et de leurs archives Windows pour repérer les mods intégrés. `dependances verifier-maj` compare les versions du catalogue aux publications des projets suivis. Une nouvelle version de la branche PartyDeck peut ensuite distribuer une sélection testée.
 
-Pour préparer les deux profils sur un PC connecté, puis remplir le cache d’un autre PC déjà équipé de PartyDeck, utilisez les commandes suivantes. Adaptez le chemin au point de montage de votre clé USB.
+Pour emporter les ressources sur un autre PC déjà équipé de PartyDeck, adaptez le chemin au point de montage de votre clé USB.
 
 ```bash
 /userdata/system/windows-party/windows-party dependances exporter "/media/USB/partydeck-mods.zip"
 /userdata/system/windows-party/windows-party dependances importer "/media/USB/partydeck-mods.zip"
 ```
 
-Pour exporter un seul profil, ajoutez `fable3` ou `nfsmw` à la commande d’export. Le pack contient les mods et leurs notices. Les deux installations doivent utiliser un catalogue compatible. Batocera, Wine, PartyDeck et les jeux doivent déjà être installés sur le PC de destination.
+`dependances lister` affiche les groupes disponibles. Ajoutez leurs noms à la commande d’export pour limiter le pack, ou utilisez `dependances preparer PROFIL` pour remplir uniquement le cache local. Les deux installations doivent utiliser un catalogue compatible. Les jeux, les runners et leurs runtimes Steam/Mono sont à préparer séparément. Les réglages et sauvegardes restent dans leurs dossiers par joueur.
 
 ## Utilisation
 

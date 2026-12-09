@@ -1,0 +1,332 @@
+{
+  "willow2-sdk.zip": {
+    "profile": "borderlands2",
+    "url": "https://github.com/bl-sdk/willow2-mod-manager/releases/download/v3.8/willow2-sdk.zip",
+    "size": 12812753,
+    "sha256": "e1862ddb282cf845369c9ca1ca70ac180d6104cce25d8a133557fc74e157b4c7",
+    "cache": "willow2-sdk-v3.8.zip"
+  },
+  "bl1-enhanced-sdk.zip": {
+    "profile": "borderlands-goty",
+    "url": "https://github.com/bl-sdk/willow1-mod-manager/releases/download/v2.3/bl1-enhanced-sdk.zip",
+    "size": 30237149,
+    "sha256": "26f67146a47e5d0f88dd9ac1d346af353a55fe94970f85482d23ff47ddcab619",
+    "cache": "bl1-enhanced-sdk-v2.3.zip"
+  },
+  "emu-win-release-vs22.7z": {
+    "profile": "borderlands-goty",
+    "url": "https://github.com/Detanup01/gbe_fork/releases/download/release-2026_09_27/emu-win-release-vs22.7z",
+    "size": 13455496,
+    "sha256": "300186c34f49a9ea75b33ce2af299267cc1dad0225cf45e81a229578d4e11c85"
+  },
+  "7z2501-linux-x64.tar.xz": {
+    "profile": "borderlands-goty",
+    "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz",
+    "size": 1571044,
+    "sha256": "4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4"
+  },
+  "zombie_bots_4.0.zip": {
+    "profile": "bo2",
+    "url": "https://github.com/supergamer9787/Call-Of-Duty-Black-ops-2-Zombies-Plutonium-Bots-V4.0/releases/download/Release-4.0/zombie_bots_4.0.zip",
+    "size": 63488,
+    "sha256": "edc992ba95dd7d2ed9b7603a5f1aacc1a736c0a6e2226df66370f46738592afb",
+    "cache": "bo2-zombie-bots-4.0.zip"
+  },
+  "Ultrawide-1.3.5+rev.3-PyreFly.zip": {
+    "profile": "d2r",
+    "url": "https://github.com/Pyre-Flies/D2R-Mods/releases/download/ultrawide-1.3.5%2Brev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip",
+    "size": 2273420,
+    "sha256": "7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b",
+    "cache": "d2rloader-ultrawide-1.3.5-rev.3.zip"
+  },
+  "dotnet-runtime-10.0.15-linux-x64.tar.gz": {
+    "profile": "celeste",
+    "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.15/dotnet-runtime-10.0.15-linux-x64.tar.gz",
+    "size": 36659264,
+    "sha256": "6fd6f9029008e0985271f3bd285de9efe249e38438cd2ea431e3f8a5b2420815"
+  },
+  "CelesteNet.Server-2024-09-23_fixed.zip": {
+    "profile": "celeste",
+    "url": "https://github.com/0x0ade/CelesteNet/releases/download/v2.4.1-server/CelesteNet.Server-2024-09-23_fixed.zip",
+    "size": 25928768,
+    "sha256": "adad07a6f6aa3bd9b1c954daf6bf870802ff483afadb9fc22cc420f543b5ff4b"
+  },
+  "OcarinaStoryCoop-v1.0.5-windows.zip": {
+    "profile": "ocarina",
+    "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-windows.zip",
+    "size": 24283103,
+    "sha256": "0e5bd2ddaf61bf1707ae8ee23c396c272733bfd7478fbfc8add35957c64f8742"
+  },
+  "OcarinaStoryCoop-v1.0.5-linux.tar.gz": {
+    "profile": "ocarina",
+    "url": "https://github.com/cranebeaker/ocarina-coop/releases/download/v1.0.5/OcarinaStoryCoop-v1.0.5-linux.tar.gz",
+    "size": 30222967,
+    "sha256": "4a305e237487d628be52afcc3e554ad4b5551bdfc0442ece6f8d05f8b36ace60"
+  },
+  "skinconv.py": {
+    "profile": "ocarina",
+    "url": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/skinconv.py",
+    "size": 18289,
+    "sha256": "a77105231626dd2f37f3d2f90c7cb7e495c9d516c81821c2fb8a353fd07d6b89"
+  },
+  "mpq.py": {
+    "profile": "ocarina",
+    "url": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/mpq.py",
+    "size": 8359,
+    "sha256": "1be0747ae94b252c32421d0b9f41626eec9e5d7e9f3d86c1fca6816dea88074d"
+  },
+  "3DSLink.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/3DSLink.o2r",
+    "size": 518257,
+    "sha256": "bf55c92513bda48c021c7ceb9f3db0509aff6c82bfc5f6804f069d21b7edbd08"
+  },
+  "YoungLinkPants.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/YoungLinkPants.o2r",
+    "size": 143347,
+    "sha256": "7f0a58a3b8e3d656b8f98579e73065f616f32e1e8dceb4e7e4f05ffdf1e647c5"
+  },
+  "MMLink.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/MMLink.o2r",
+    "size": 504804,
+    "sha256": "1b9bc6e9adab9a34a9f1bb8c8912ed1267282c4e89cfac3f5d7c6273a9b680f7"
+  },
+  "FierceDeity.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/FierceDeity.o2r",
+    "size": 531316,
+    "sha256": "d351dcc640ebfcca3750d244e92940f2c1e539ac8ae12f9c7d3f1eaf23c0964b"
+  },
+  "amara64.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/amara64.o2r",
+    "size": 1278784,
+    "sha256": "790917e9d4b0d1f1d947ebcdb351abfce00dbe3ccf0e11854fd1c51bca3ef3ee"
+  },
+  "christmalon.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/christmalon.o2r",
+    "size": 1048213,
+    "sha256": "c98604a7d0c2d8e179e9cf3280d583e8575e8c6e4b90236a703855f9affede43"
+  },
+  "linkle.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/linkle.o2r",
+    "size": 395465,
+    "sha256": "6303a568fc7271c273020f877982d6ad29500c43e26f62a266e542975db5b4c2"
+  },
+  "Saria.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/Saria.o2r",
+    "size": 909128,
+    "sha256": "283d0c9b41c6b9eabbd8dcda746a95c893f4688dbd75d3ab48ae3e8c07914ec8"
+  },
+  "kris.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/kris.o2r",
+    "size": 551347,
+    "sha256": "22544cb5db91564966cb50b782f42f53adc89606af316d487a79efbebc038c18"
+  },
+  "malon1.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/malon1.o2r",
+    "size": 851938,
+    "sha256": "a338f57afbb72e85f3d64b28a3c847729d90cd7aa7950d05f8673f568cd2b684"
+  },
+  "mario.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/mario.o2r",
+    "size": 506842,
+    "sha256": "996d5e1fc057dcfe324ce21752ca94442a35ee61f313bac712660075c75b1eb5"
+  },
+  "turezi.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/turezi.o2r",
+    "size": 2215474,
+    "sha256": "6f2ff9ee3d34a8e6c0ee0578880f1ff78a4bb90bd75b74e1f8b24bf3775dc660"
+  },
+  "malon2.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/malon2.o2r",
+    "size": 2995219,
+    "sha256": "b8e0759f6e67b3c78bece4cde63a30b3032e8f7ee0efd4822b661da7eba2bf94"
+  },
+  "zelda.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/zelda.o2r",
+    "size": 486395,
+    "sha256": "6ffab39eac6047528bbedd9e84fafef57d974ffb1e02ccd12e620b2b7562ce59"
+  },
+  "MasterChief.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/MasterChief.o2r",
+    "size": 3192645,
+    "sha256": "7c3f52d870bbab6438283701f6a09467bc6cb791d94e9c261cf2671e63ae4ea9"
+  },
+  "3DSLinkNoHat.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/3DSLinkNoHat.o2r",
+    "size": 529751,
+    "sha256": "2e0dd7c41bce4ac510ceebc63038b35ecd8047aeb42953f89542ae253e123dbb"
+  },
+  "TPLink.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/TPLink.o2r",
+    "size": 215047,
+    "sha256": "6f9361a1a156fd4c51d43b569771840f272095aa1de60ca58dfcc15a0faf2fb1"
+  },
+  "BombchuGirl.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/BombchuGirl.o2r",
+    "size": 597353,
+    "sha256": "66b85bd8b301fa2626df1547ca7352cf7afd7b6ba4cee26854ccfb2729769ed5"
+  },
+  "Kafei.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/Kafei.o2r",
+    "size": 1108179,
+    "sha256": "7dbd93fc9f9ba48916bdecc9b7621dde74118098ce835685fdecc9d1b74b4449"
+  },
+  "Waluigi.o2r": {
+    "profile": "ocarina-skins",
+    "url": "http://awu.fks.mybluehost.me/Waluigi.o2r",
+    "size": 380999,
+    "sha256": "4061370146f1680752fda02e33c1e8d8fa291b7e195990472bca9e0d384391eb"
+  },
+  "libcom-err2_1.47.2-3+b12_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/e/e2fsprogs/libcom-err2_1.47.2-3+b12_amd64.deb",
+    "size": 25036,
+    "sha256": "bd43e020b8fed399db3eebf098111f10fba4c436fff99ccad72cc7e27c9764ec"
+  },
+  "libfreetype6_2.13.3+dfsg-1+deb13u1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/f/freetype/libfreetype6_2.13.3+dfsg-1+deb13u1_amd64.deb",
+    "size": 452308,
+    "sha256": "e4947f3291528f03d574f2b01d5c5fc45c58c47480f32888a5cdf0f231ab584e",
+    "fallback": "https://snapshot.debian.org/file/2602e72ebeb8d5aa36eb1cc60f1cabfbd7558f43"
+  },
+  "libkeyutils1_1.6.3-6_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/k/keyutils/libkeyutils1_1.6.3-6_amd64.deb",
+    "size": 9456,
+    "sha256": "0b11ad17be0300b63ad4eeb4c6450fed24d34b7b740f23e5363dcb29ee6d5eba"
+  },
+  "libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb",
+    "size": 138356,
+    "sha256": "30847c1fde4240567d7ed3aeab4f655dd591203758b857e85e824045aae70299"
+  },
+  "libk5crypto3_1.21.3-5+deb13u1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libk5crypto3_1.21.3-5+deb13u1_amd64.deb",
+    "size": 81152,
+    "sha256": "7da07ee674b47f1f0be7cc89317c25310086a1f1761217d0f72e6ae2c5a69b84"
+  },
+  "libkrb5-3_1.21.3-5+deb13u1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5-3_1.21.3-5+deb13u1_amd64.deb",
+    "size": 326056,
+    "sha256": "47d71d6a7f2e59b9bae5f89602397594805113b95889ad18fa703cd53abafc97"
+  },
+  "libkrb5support0_1.21.3-5+deb13u1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/k/krb5/libkrb5support0_1.21.3-5+deb13u1_amd64.deb",
+    "size": 33124,
+    "sha256": "3a0acd8b37955c0e102c756b52c97df2a31f67b96453c35dab70df218d309117"
+  },
+  "libei1_1.3.901-1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libe/libei/libei1_1.3.901-1_amd64.deb",
+    "size": 42516,
+    "sha256": "de3e735f2ecf97cdcd51251ec5c1f84d5ff0ce9f8f822dd7b345dc293af446f0"
+  },
+  "liboeffis1_1.3.901-1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libe/libei/liboeffis1_1.3.901-1_amd64.deb",
+    "size": 12468,
+    "sha256": "d61d40a3dfc0b7030854237c5445f6b9b469c6c3b53a2ff1f98dfa0ae0c7b3f1"
+  },
+  "libepoxy0_1.5.10-2_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libe/libepoxy/libepoxy0_1.5.10-2_amd64.deb",
+    "size": 192728,
+    "sha256": "4c4c8024f2175086de65bca9fdc3fbb967f2863ebf249d489c66d0c8103dd3a3"
+  },
+  "libfontenc1_1.1.8-1+b2_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libf/libfontenc/libfontenc1_1.1.8-1+b2_amd64.deb",
+    "size": 23328,
+    "sha256": "49f7330e1bbe3f48946fee5c07870df660374f9f77b378840d6edf1a3b3444cd"
+  },
+  "libgcrypt20_1.12.4-2_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libg/libgcrypt20/libgcrypt20_1.12.4-2_amd64.deb",
+    "size": 935536,
+    "sha256": "e2736abceb853d036da0eb0e9f93992dcd31636fe667ef3372d203f53fe30d9c"
+  },
+  "libgpg-error0_1.61-5_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error0_1.61-5_amd64.deb",
+    "size": 93060,
+    "sha256": "ef307016953fca2d257786cb323ad7c3b8b84fe9e17a64c9adeaae5d5a434d30"
+  },
+  "libpng16-16t64_1.6.48-1+deb13u5_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libp/libpng1.6/libpng16-16t64_1.6.48-1+deb13u5_amd64.deb",
+    "size": 283204,
+    "sha256": "2465b4e9fa85cff54dc10a6da3e64074d8d9292c86e4a8f989b809d6b158e97e",
+    "fallback": "https://snapshot.debian.org/file/565c5c9c0d5279036bff64da652ac5f3e0f38885"
+  },
+  "libtirpc3t64_1.3.6+ds-1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libt/libtirpc/libtirpc3t64_1.3.6+ds-1_amd64.deb",
+    "size": 83300,
+    "sha256": "ef4536c09bf5063554310e22d586ae90990100ba66d2fe7c35660e9e658913b6"
+  },
+  "libxcvt0_0.1.3-1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libx/libxcvt/libxcvt0_0.1.3-1_amd64.deb",
+    "size": 5432,
+    "sha256": "0faccb95f5d306fc30c8b128572b92ff97bf59c547f1f8a46b57e0b4c6dd045b"
+  },
+  "libxfont2_2.0.6-1+deb13u1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/libx/libxfont/libxfont2_2.0.6-1+deb13u1_amd64.deb",
+    "size": 132904,
+    "sha256": "79a7f56e4a0c7b1defa706c7b1f3076f7d80aaeea9de253b2a87406253319681"
+  },
+  "xwayland_24.1.15-1_amd64.deb": {
+    "profile": "installation",
+    "url": "https://deb.debian.org/debian/pool/main/x/xwayland/xwayland_24.1.15-1_amd64.deb",
+    "size": 993264,
+    "sha256": "312acac8172454463645ebaf574eb586b2a04a93d6c62349df7bf46ee3daf78d"
+  },
+  "partydeck-v0.8.7-e-anylinux-x86_64.AppImage": {
+    "profile": "installation",
+    "url": "https://github.com/partydeck/partydeck/releases/download/v0.8.7-e/partydeck-v0.8.7-e-anylinux-x86_64.AppImage",
+    "size": 70035393,
+    "sha256": "9a6df7a214f5320154bf5344a65431d118ded24917cc65a3d578280e82f42acd"
+  },
+  "umu-root-runner.py": {
+    "profile": "installation",
+    "url": "https://raw.githubusercontent.com/Thomson67/umu-runner-toolbox/2c541f40f62f40a8c8c58d6430cd5c1731711ce7/toolbox/overlay/umu-batocera/umu-root-runner.py",
+    "size": 10604,
+    "sha256": "12d6c194bea55b0ee723a45e9379e1551cd8f9d07a1ea84263613074b60f6239"
+  },
+  "celestenetclient_v2.4.0.zip": {
+    "profile": "celeste-client",
+    "url": "https://github.com/0x0ade/CelesteNet/releases/download/v2.4.0/celestenetclient_v2.4.0.zip",
+    "size": 522264,
+    "sha256": "5ea9097e3c91289c2fb5f3b786bdef9918009358cd8b2e95f7a18464c1504ef0"
+  },
+  "HKMultiplayer-0.36.2.zip": {
+    "profile": "hollowknight",
+    "url": "https://github.com/Yesid-Robayo/HKMultiplayerMOD/releases/download/v0.36.2/HKMultiplayer-0.36.2.zip",
+    "size": 8405392,
+    "sha256": "a760c206b4b9a0506947e263cdeb61c236f98d0a65d5a87c975ece76fad7a7ac"
+  }
+}

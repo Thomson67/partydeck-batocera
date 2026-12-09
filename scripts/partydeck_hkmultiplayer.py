@@ -107,6 +107,9 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
 
     managed = path(directory, 'hollow_knight_Data', 'Managed')
     mods = path(managed, 'Mods')
+    from partydeck_managed_mods import hollow_knight
+    if path(directory, 'hollow_knight.exe').is_file():
+        hollow_knight(player, managed, mods)
     if (not path(directory, 'hollow_knight.exe').is_file()
             or not path(mods, 'HKMultiplayer', 'HKMultiplayer.dll').is_file()):
         raise ValueError(tr('HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.36.2 et son API.'))

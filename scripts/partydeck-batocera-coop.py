@@ -1567,6 +1567,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if os.environ.get('PARTYDECK_PRIVATE_LAN') == '0':
                 raise ValueError(tr('Fable III : le coop local exige le LAN privé de PartyDeck.'))
             fable3.prepare_dependency(base)
+    from partydeck_managed_mods import prepare as prepare_managed_mod
+    prepare_managed_mod(base, adapter if party and len(players) > 1 else None)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')

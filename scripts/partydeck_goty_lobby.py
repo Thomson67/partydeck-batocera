@@ -1,6 +1,5 @@
 """Configure per-player Steam identities inside the private GOTY LAN."""
 import hashlib
-import io
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
@@ -9,17 +8,13 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-import urllib.request
 
+from partydeck_dependencies import package as resource_package
 from partydeck_bottles import regular_directory
 from partydeck_i18n import get_language, tr
 
 
 VERSION = 'release-2026_09_27'
-ARCHIVE_URL = f'https://github.com/Detanup01/gbe_fork/releases/download/{VERSION}/emu-win-release-vs22.7z'
-ARCHIVE_SHA256 = '300186c34f49a9ea75b33ce2af299267cc1dad0225cf45e81a229578d4e11c85'
-EXTRACTOR_URL = 'https://github.com/ip7z/7zip/releases/download/25.01/7z2501-linux-x64.tar.xz'
-EXTRACTOR_SHA256 = '4ca3b7c6f2f67866b92622818b58233dc70367be2f36b498eb0bdeaaa44b53f4'
 DLL = 'steam_api64.dll'
 DLL_SHA256 = '70d9826a402d3a78b0c07e9f7ea7c6832468a1113013f31ea570fccaa5445ea9'
 PEERS = 'PARTYDECK_GOTY_MATCH_PEERS'
@@ -32,14 +27,6 @@ def library(base):
     return base / 'dependencies' / ('goty-goldberg-' + VERSION) / DLL
 
 
-def download(url, digest, limit):
-    with urllib.request.urlopen(url, timeout=45) as stream:
-        contents = stream.read(limit + 1)
-    if len(contents) > limit or hashlib.sha256(contents).hexdigest() != digest:
-        raise ValueError(tr('Borderlands GOTY Enhanced : téléchargement invalide ({p0}).', p0=url))
-    return contents
-
-
 def prepare_library(base):
     target = library(base)
     regular_directory(target.parent)
@@ -50,13 +37,12 @@ def prepare_library(base):
     print(tr('Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.'), flush=True)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='.download-') as folder:
         work = Path(folder)
-        archive = work / 'goldberg.7z'
-        archive.write_bytes(download(ARCHIVE_URL, ARCHIVE_SHA256, 20 * 1024**2))
+        archive = resource_package('emu-win-release-vs22.7z', base)
         extractor = shutil.which('7zz') or shutil.which('7z')
         if extractor is None:
-            payload = download(EXTRACTOR_URL, EXTRACTOR_SHA256, 2 * 1024**2)
+            extractor_archive = resource_package('7z2501-linux-x64.tar.xz', base)
             executable = work / '7zz'
-            with tarfile.open(fileobj=io.BytesIO(payload), mode='r:xz') as package:
+            with tarfile.open(extractor_archive, mode='r:xz') as package:
                 with package.extractfile('7zz') as stream:
                     executable.write_bytes(stream.read())
             executable.chmod(0o700)
