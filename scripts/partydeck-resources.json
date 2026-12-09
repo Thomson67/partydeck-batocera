@@ -40,7 +40,8 @@
     "url": "https://github.com/Pyre-Flies/D2R-Mods/releases/download/ultrawide-1.3.5%2Brev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip",
     "size": 2273420,
     "sha256": "7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b",
-    "cache": "d2rloader-ultrawide-1.3.5-rev.3.zip"
+    "cache": "d2rloader-ultrawide-1.3.5-rev.3.zip",
+    "mirror": "d2r-ultrawide-1.3.5-rev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip"
   },
   "dotnet-runtime-10.0.15-linux-x64.tar.gz": {
     "profile": "celeste",
