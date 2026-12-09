@@ -1,0 +1,39 @@
+name: Conserver les archives de mods
+on:
+  push:
+    branches: [miroir/dependances]
+    paths: ['archives/catalogue.json', '.github/workflows/archiver-mods.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: partydeck-mod-archive
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Vérifier et archiver les versions du catalogue
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from urllib.request import urlopen
+          for item in json.loads(Path('archives/catalogue.json').read_text()):
+              repo, version, name = (item[k] for k in ('repository', 'version', 'file'))
+              dest = Path('archives') / repo.split('/')[1] / version / name
+              if dest.is_file():
+                  data = dest.read_bytes()
+              else:
+                  with urlopen(f'https://github.com/{repo}/releases/download/v{version}/{name}', timeout=60) as response:
+                      data = response.read(item['size'] + 1)
+              if len(data) != item['size'] or hashlib.sha256(data).hexdigest() != item['sha256']:
+                  raise SystemExit(f'Archive invalide : {name}')
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              if not dest.exists():
+                  dest.write_bytes(data)
+          PY
+          git add -- archives/
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Archive verified upstream mod packages'
+            git push origin HEAD:refs/heads/miroir/dependances
+          fi

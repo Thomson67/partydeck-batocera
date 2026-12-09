@@ -1,0 +1,26 @@
+[
+  {
+    "profile": "fable3",
+    "repository": "LunalFresh/Fable3-Coop",
+    "version": "2.5.1",
+    "file": "Fable3-Coop-v2.5.1.zip",
+    "size": 3444187,
+    "sha256": "a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb"
+  },
+  {
+    "profile": "nfsmw",
+    "repository": "StCost/nfs-most-wanted-together",
+    "version": "1.13.0",
+    "file": "MWTogether.zip",
+    "size": 526943,
+    "sha256": "7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0"
+  },
+  {
+    "profile": "nfsmw",
+    "repository": "ThirteenAG/Ultimate-ASI-Loader",
+    "version": "10.0.4",
+    "file": "Ultimate-ASI-Loader-NoPDB.zip",
+    "size": 1098902,
+    "sha256": "b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6"
+  }
+]
