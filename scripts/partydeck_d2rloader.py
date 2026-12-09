@@ -12,12 +12,13 @@ import subprocess
 import sys
 from tempfile import mkdtemp
 import tomllib
-from urllib.request import urlopen
 from uuid import uuid4
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from partydeck_borderlands2 import child, patch_ini, write_bytes
 from partydeck_bottles import private_windows_paths
+from partydeck_dependencies import RESOURCES, package
+from partydeck_managed_mods import activate, private_directory
 from partydeck_i18n import tr
 from partydeck_l4d2 import safe_path
 
@@ -29,10 +30,13 @@ PLUGIN = 'd2rl-partydeck-lan.dll'
 CORE_131 = '2a868d013d2e0830bd2d9e04b918b19e46a73cf726c833e70d089b948fdeb5a2'
 ULTRAWIDE_PLUGIN = 'Ultrawide.dll'
 ULTRAWIDE_LOADER = '93021dad48533bcfca8a95c69a0cc00cdb9008a3ce6ceba1d04c7aca71985a10'
-ULTRAWIDE_RELEASE = ('https://github.com/Pyre-Flies/D2R-Mods/releases/download/'
-                     'ultrawide-1.3.5%2Brev.3/Ultrawide-1.3.5%2Brev.3-PyreFly.zip')
-ULTRAWIDE_SIZE = 2273420
-ULTRAWIDE_SHA256 = '7f8d57adca250c3f1badbdc7cc01b439ca86057faa6cf20aab404e3a6214363b'
+ULTRAWIDE_PACKAGE = 'Ultrawide-1.3.5+rev.3-PyreFly.zip'
+LOADER_ARCHIVE = 'D2RLoader-1.3.1-beta.zip'
+LOADER_FILES = {
+    'D2RLoader.exe': ULTRAWIDE_LOADER,
+    'D2RCore.dll': CORE_131,
+    'd2rloader.mpq': '1f02aa4e3179cb8a8417125160aa3ef18003ea81ee1a4f54e0a76fd3f22d933b',
+}
 RESOLUTION_SCALES = {str(scale): scale for scale in range(50, 201, 5)}
 TOGGLE_CHOICES = {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'}
 TOGGLE_VALUES = {'off': 0, 'on': 1}
@@ -185,21 +189,40 @@ def ultrawide_mode(width, height):
 
 
 def ultrawide_archive(base):
-    return base / 'dependencies' / 'd2rloader-ultrawide-1.3.5-rev.3.zip'
+    return RESOURCES[ULTRAWIDE_PACKAGE].path(base)
 
 
 def prepare_ultrawide(base):
-    archive = ultrawide_archive(base)
-    if archive.is_file() and archive.stat().st_size == ULTRAWIDE_SIZE:
-        with archive.open('rb') as source:
-            if hashlib.file_digest(source, 'sha256').hexdigest() == ULTRAWIDE_SHA256:
-                return
-    print(tr('Diablo II : téléchargement du plugin Ultrawide de PyreFly.'), flush=True)
-    with urlopen(ULTRAWIDE_RELEASE, timeout=20) as source:
-        data = source.read(ULTRAWIDE_SIZE + 1)
-    if len(data) != ULTRAWIDE_SIZE or hashlib.sha256(data).hexdigest() != ULTRAWIDE_SHA256:
-        raise ValueError('Invalid PyreFly Ultrawide archive')
-    write_bytes(archive, data)
+    package(ULTRAWIDE_PACKAGE, base)
+
+
+def mount_managed_loader(directory, player, archive):
+    # Only the three versioned runtime files belong to this overlay.
+    names = {name.casefold() for name in LOADER_FILES}
+    staged = Path(mkdtemp(prefix='partydeck-d2r-runtime-', dir='/tmp'))
+    try:
+        with ZipFile(archive) as release:
+            for name, digest in LOADER_FILES.items():
+                member = release.getinfo(name)
+                if member.file_size > 256 * 1024 * 1024:
+                    raise ValueError(f'Invalid D2RLoader file size: {name}')
+                source = staged / name
+                with release.open(member) as src, source.open('wb') as dst:
+                    shutil.copyfileobj(src, dst)
+                with source.open('rb') as src:
+                    if hashlib.file_digest(src, 'sha256').hexdigest() != digest:
+                        raise ValueError(f'Invalid D2RLoader 1.3.1-beta file: {name}')
+    except (KeyError, BadZipFile) as error:
+        raise ValueError(f'Invalid D2RLoader archive: {archive}') from error
+    omitted = {entry.name for entry in directory.iterdir() if entry.name.casefold() in names}
+    view = private_directory(player, 'd2rloader-runtime', directory, omitted)
+    # Large payloads live outside the size-limited directory view.
+    for name in LOADER_FILES:
+        source = staged / name
+        destination = view / name
+        destination.touch()
+        subprocess.run(['mount', '--bind', str(source), str(destination)], check=True)
+    activate(view, directory)
 
 
 def configure_ultrawide(loader_dir, path, hud, *, install=False):
@@ -537,6 +560,10 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
     launches_loader = 'd2rloader.exe' in wine_command.casefold()
+
+    managed = plugin_source.parent.parent / 'dependencies' / LOADER_ARCHIVE
+    if lan and managed.is_file() and path(directory, 'D2R.exe').is_file():
+        mount_managed_loader(directory, player, managed)
 
     loader = path(directory, 'D2RLoader.exe')
     core = path(directory, 'D2RCore.dll')
