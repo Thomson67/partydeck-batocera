@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from partydeck_dependencies import package as resource_package
+from partydeck_dependencies import Asset, MIRROR, RESOURCES, ensure, package as resource_package
 from partydeck_bottles import regular_directory
 from partydeck_i18n import get_language, tr
 
@@ -17,6 +17,8 @@ from partydeck_i18n import get_language, tr
 VERSION = 'release-2026_09_27'
 DLL = 'steam_api64.dll'
 DLL_SHA256 = '70d9826a402d3a78b0c07e9f7ea7c6832468a1113013f31ea570fccaa5445ea9'
+MIRRORED_DLL = Asset('borderlands-goty', '', '', DLL, 'goty-goldberg-' + VERSION,
+                     11431336, DLL_SHA256, MIRROR + '/goldberg-2026_09_27/' + DLL)
 PEERS = 'PARTYDECK_GOTY_MATCH_PEERS'
 HOST = 'PARTYDECK_GOTY_HOST'
 INTERFACE_VERSION = re.compile(
@@ -35,6 +37,13 @@ def prepare_library(base):
             if hashlib.file_digest(stream, 'sha256').hexdigest() == DLL_SHA256:
                 return
     print(tr('Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.'), flush=True)
+    # A previously imported full archive can still supply the DLL without network access.
+    if not RESOURCES['emu-win-release-vs22.7z'].path(base).is_file():
+        try:
+            ensure(base, MIRRORED_DLL)
+            return
+        except (ValueError, OSError) as exc:
+            print(exc, flush=True)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='.download-') as folder:
         work = Path(folder)
         archive = resource_package('emu-win-release-vs22.7z', base)

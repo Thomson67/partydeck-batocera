@@ -70,15 +70,17 @@
   },
   "skinconv.py": {
     "profile": "ocarina",
-    "url": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/skinconv.py",
+    "url": "https://raw.githubusercontent.com/Thomson67/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/skinconv.py",
     "size": 18289,
-    "sha256": "a77105231626dd2f37f3d2f90c7cb7e495c9d516c81821c2fb8a353fd07d6b89"
+    "sha256": "a77105231626dd2f37f3d2f90c7cb7e495c9d516c81821c2fb8a353fd07d6b89",
+    "fallback": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/skinconv.py"
   },
   "mpq.py": {
     "profile": "ocarina",
-    "url": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/mpq.py",
+    "url": "https://raw.githubusercontent.com/Thomson67/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/mpq.py",
     "size": 8359,
-    "sha256": "1be0747ae94b252c32421d0b9f41626eec9e5d7e9f3d86c1fca6816dea88074d"
+    "sha256": "1be0747ae94b252c32421d0b9f41626eec9e5d7e9f3d86c1fca6816dea88074d",
+    "fallback": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/mpq.py"
   },
   "3DSLink.o2r": {
     "profile": "ocarina-skins",
