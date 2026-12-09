@@ -40,6 +40,7 @@ HUD_FONTS = ('fonts', 1044, 'f2fa99ebb3075be85420b4178ff6b3f5e9a5b56985b8d6bdaf9
 # Gameface ships authored transforms (BGF) and their compiled scene (BSG).
 # Verify the complete scene before editing a transform or a text box.
 PORTRAIT_TARGETS = (
+    ('hud.lua', 1068, '1b2c79b57f92b67bfbda1b717587655805458cc3e135ae294beffa0b35505c93'),
     ('hud.bgf', 992, 'df922096d23cb31a387e045b21782fddb25baa1f947fe5d2eb62136e6bef54e4'),
     ('hud.bsg', 1020, '2c960e533244df0e5021c99d8e426a940f7fa3e934ab5db4d7070fc172458d53'),
     ('interactionmode.bgf', 1140, '2047db1bdc28ed103600dd0460081d3c2cd76e359ffa64dc72c478c102227de4'),
@@ -528,7 +529,10 @@ def bound_text_boxes(updated, text_bounds):
 # a fourth while scrolling. The stock single-line fields abbreviate at 160
 # design pixels (200 on the outgoing row), even on a wide enough viewport.
 DIALOGUE_TITLES = {19: 0xf01c, 21: 0xf265, 39: 0xf82e, 60: 0xff0d}  # BGF boxwidth
-DIALOGUE_WIDTH = 320 / 1280
+# The rounded cap is painted inside the button mesh. Reserve its inset at
+# the start of every line and keep the existing right edge for wrapping.
+DIALOGUE_TEXT_INSET = 32
+DIALOGUE_WIDTH = (320 - DIALOGUE_TEXT_INSET) / 1280
 DIALOGUE_ROW_HEIGHT = 1.75
 
 
@@ -560,12 +564,14 @@ def fit_dialogue_rows(data, extension):
     adjust(12, 0xef33, 40, scale=DIALOGUE_ROW_HEIGHT)
     for index, position in ((14, 0xf07c), (16, 0xf2c5), (22, 0xf88e), (29, 0xff6d)):
         adjust(index, position+0x80, 40, scale=1/DIALOGUE_ROW_HEIGHT)
+        if index != 14:
+            adjust(index, position, 12, add=DIALOGUE_TEXT_INSET)
     # ButtonMask is anchored at the left edge of its 100-unit quad. Its
     # authored position places that edge; the compiled +50 compensates the
     # -50 mesh pivot. Moving either as a centred quad clips the first words.
     # The outgoing Title has the same two-stage placement (pivot -37).
     if extension == 'bgf':
-        struct.pack_into('>f', data, 0xf07c, -107.)  # -107 + 37 = -70, like Button1
+        struct.pack_into('>f', data, 0xf07c, -107. + DIALOGUE_TEXT_INSET)
         struct.pack_into('>f', data, 0xf084, 3.)
         struct.pack_into('>f', data, 0x10575, -48.)  # before all three row backings
         # Apply the Buttons group's vertical stretch about its original y=-10.
@@ -707,6 +713,8 @@ def patched_bank(name, header, data, value, menu_scale=0, nearby_voice=False):
             raise ValueError(name + '.bnk.dat')
         if kind == 'nearby-speech':
             updated = speech.script_manager(original, name == 'gamescripts_r')
+        elif kind == 'hud.lua':
+            updated = original + b'\n' + Path(__file__).with_name('fable3-corner-panel.lua').read_bytes()
         elif kind == 'fonts':
             updated = scale_fonts(original, value)
         elif kind.endswith('.fac'):

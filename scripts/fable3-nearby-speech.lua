@@ -1,6 +1,7 @@
 -- Each session has a small shared file in both private game directories.
--- The selected host publishes its active Guild Seal and merchant lines. Only the guest changes gain.
+-- The selected host reports dialogue playback. Only the guest changes gain.
 local state, sequence, lastPacket, stale, matched = nil, 0, nil, 0, nil
+local matchedButler, cachedButler
 
 local function guildLine()
     if GuildMessageManager and GuildMessageManager.PartyDeckLine and
@@ -16,16 +17,50 @@ local speakers, refresh, matchedShop = {}, 0, {}
 -- Read the playback handle directly: a network replica need not be running
 -- the local talking animation. One despawn during enumeration must not
 -- discard the other speakers' reports.
-local function activeVoice(actor)
-    if not actor:IsAlive() then return end
+local function actorLine(actor)
     local high = Talk.PartyDeckLineHalf(actor, "SPEECH", true)
     local low = Talk.PartyDeckLineHalf(actor, "SPEECH", false)
-    if high == 0 and low == 0 then return end
+    if high ~= 0 or low ~= 0 then return string.format("%04x%04x", high, low) end
+end
+
+local function activeVoice(actor)
+    if not actor:IsAlive() then return end
+    local line = actorLine(actor)
+    if not line then return end
     local uid = GUI.GetEntityUIDAsString(actor)
     if type(uid) ~= "string" or #uid > 64 or uid:find("[/|%c]") then uid = "" end
     local pos = actor:GetPosition()
-    return {actor=actor, uid=uid, line=string.format("%04x%04x", high, low),
+    return {actor=actor, uid=uid, line=line,
             x=math.floor(pos:GetX()), y=math.floor(pos:GetY()), z=math.floor(pos:GetZ())}
+end
+
+-- GuildButlerTalkManager uses Talk on GUI_Butler in the Sanctuary and
+-- GuildMessageManager on the map. A visiting ghost may receive only the
+-- room's audio, without running a local butler quest or owning its Talk.
+local function sanctuaryRoom()
+    if not GameComponentSwitchManager or not GameComponentSwitchManager.IsGUIActive() then return end
+    local room = GUI_ScriptTable and GUI_ScriptTable.CurrentLocalGuiRoomName
+    if type(room) ~= "string" or #room == 0 or #room > 80 or room:find("[/|%c]") then return end
+    local owner = Guild.IsLocalHeroInLocalGUI()
+    if type(owner) == "boolean" then return (owner and "O" or "V") .. room end
+end
+
+local function butlerVoice()
+    if not GameComponentSwitchManager or not GameComponentSwitchManager.IsGUIActive() or
+       not GUILayers.IsLayerActive("Jasper") then cachedButler = nil; return end
+    local manager = ButlerSpeechManager
+    local actor = manager and manager.ButlerThread and manager.ButlerThread.Entity
+    if not actor or not actor:IsAlive() then
+        actor = cachedButler
+        if not actor or not actor:IsAlive() then
+            actor = manager and manager.TalkManager and manager.TalkManager:GetEntityWithName("GUI_Butler", "Creature")
+        end
+    end
+    cachedButler = actor
+    if actor and actor:IsAlive() and Talk.IsAvailable(actor) then
+        local line = Talk.PartyDeckLineHalf and actorLine(actor)
+        return line, line ~= nil or Talk.IsTalking(actor)
+    end
 end
 
 local function shopLines()
@@ -75,12 +110,23 @@ end
 local recordBytes, staleLimit = 1024, 20
 
 local function publishLine()
-    if not Network.IsInMultiplayer() and not Network.IsInLiveGame() then return end
+    if not Network.IsInMultiplayer() and not Network.IsInLiveGame() then
+        cachedButler = nil
+        return
+    end
     local line = guildLine()
     local f = stateFile()
     if not f then return end
     sequence = (sequence + 1) % 65536
     local packet = string.format("%04x%s|", sequence, line or "00000000")
+    local readButler, butler, speaking = pcall(butlerVoice)
+    if readButler and butler then packet = packet .. "J" .. butler .. "|" end
+    -- A visiting ghost can also hear the room owner's Guild Seal instruction
+    -- without receiving that playback handle on its own instance.
+    if line or (readButler and speaking) then
+        local ok, room = pcall(sanctuaryRoom)
+        if ok and room then packet = packet .. "S" .. room .. "|" end
+    end
     -- Only append complete reports; both copies must describe the same update.
     local ok, lines = pcall(shopLines)
     if ok then
@@ -119,20 +165,31 @@ end
 
 local function dialogueGain()
     if not Network.IsInMultiplayer() and not Network.IsInLiveGame() then
-        matched, lastPacket, speakers, refresh, matchedShop = nil, nil, {}, 0, {}
+        matched, matchedButler, cachedButler, lastPacket, speakers, refresh, matchedShop = nil, nil, nil, nil, {}, 0, {}
         return 1
     end
     -- Sample the host even between lines so the next shared line can be
     -- suppressed on its first update. Audio I/O failure leaves voices audible.
     local ok, host, hostShop = pcall(hostLine)
+    if not ok then host = nil end
     local line = guildLine()
-    if not ok or not host or matched ~= line then matched = nil end
-    if line then
+    local readButler, butler = pcall(butlerVoice)
+    if not readButler then butler = nil end
+    local hostButler = ok and hostShop and hostShop:match("|J(%x+)|")
+    if not host or matched ~= line then matched = nil end
+    if not host or matchedButler ~= butler then matchedButler = nil end
+    if line and (host == line or hostButler == line) then matched = line end
+    if butler and (host == butler or hostButler == butler) then matchedButler = butler end
+    if matched or matchedButler then
         matchedShop = {}
-        if host == line then matched = line end
-        -- A slightly later guest should not replay the tail of a shared line.
-        return matched == line and 0 or 1
+        return 0
     end
+    local hostRoom = ok and hostShop and hostShop:match("|S([OV][^/|]+)|")
+    if hostRoom and not line and not butler then
+        local found, room = pcall(sanctuaryRoom)
+        if found and room and room ~= hostRoom and room:sub(2) == hostRoom:sub(2) then return 0 end
+    end
+    if line or butler then matchedShop = {}; return 1 end
     if ok and hostShop and (hostShop:find("/", 1, true) or next(matchedShop)) then
         local active, voices = pcall(shopLines)
         local current = {}

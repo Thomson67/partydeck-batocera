@@ -206,7 +206,8 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
 
 # The menu root and inactive reticles occur in both authored and compiled
 # scenes. A multi-page resource must keep all subsequent page boundaries.
-resources = []
+hud_behavior = b'function self:onInitialize() end'
+resources = [('hud.lua', (hud_behavior,))]
 # Location and enemy introductions use one centred, wrapping label. Its
 # authored style and runtime font must scale without zooming the scene.
 assert {name for name, *_ in display.PORTRAIT_OPTIONS if name.startswith('intermissionbox.')} == {
@@ -258,6 +259,9 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
             if not size or (size == 100 and kind not in targets):
                 assert actual == original, kind
                 continue
+            if kind == 'hud.lua':
+                assert actual == original + b'\n' + (ROOT / 'scripts/fable3-corner-panel.lua').read_bytes()
+                continue
             if extension == 'fac':
                 points = (20 * size + 50) // 100
                 if scene == 'interactionmode':
@@ -266,7 +270,7 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
                     for row in rows:
                         oid, _, mode, font, width, _, align, _ = row.splitlines()
                         assert int(font) == points
-                        expected = (b'1', b'0.25', b'0') if int(oid) in (19, 21, 39, 60) else (b'0', b'0.75', b'2')
+                        expected = (b'1', b'0.225', b'0') if int(oid) in (19, 21, 39, 60) else (b'0', b'0.75', b'2')
                         assert (mode, width, align) == expected
                 else:
                     assert actual == original.replace(b'20', str(points).encode()), kind
@@ -279,7 +283,7 @@ with (patch.dict(display.BANKS, guiscripts=digest(header)),
                 assert actual.count(display.POINT_SIZE + struct.pack('>f', points) + display.TEXT_RED) == display.MENU_FONT_COUNTS[scene]
             if scene == 'interactionmode' and extension == 'bgf':
                 for width_at in display.DIALOGUE_TITLES.values():
-                    assert struct.unpack_from('>f', actual, width_at)[0] == 0.25
+                    assert math.isclose(struct.unpack_from('>f', actual, width_at)[0], 288 / 1280, rel_tol=1e-6)
                     assert struct.unpack_from('>I', actual, width_at+0x120)[0] == 1
                     assert struct.unpack_from('>I', actual, width_at+0x170)[0] == 0
             if size > 100:
@@ -308,11 +312,19 @@ for offset, value in ((0x1055d, -50.), (0x10575, -12.), (0x1057d, -71.),
 struct.pack_into('>2f', compiled, mask+12, 50., 0.)
 struct.pack_into('>2f', compiled, mask+36, 3.5, 1.5)
 struct.pack_into('>2f', compiled, outgoing+12, 37., 0.)
+titles = ((16, 0xf2c5, -77.), (22, 0xf88e, -70.), (29, 0xff6d, -70.))
+for index, offset, old_x in titles:
+    struct.pack_into('>f', authored, offset, old_x)
+    struct.pack_into('>f', compiled, 0x30 + index*0x60 + 12, old_x)
 display.fit_dialogue_rows(authored, 'bgf')
 display.fit_dialogue_rows(compiled, 'bsg')
 assert struct.unpack_from('>2f', compiled, mask+12) == (50., 0.)
 assert struct.unpack_from('>2f', compiled, outgoing+12) == (37., 0.)
-assert struct.unpack_from('>f', authored, 0xf07c)[0] + 37 == -70.
+assert struct.unpack_from('>f', authored, 0xf07c)[0] + 37 == -38.
+for index, offset, old_x in titles:
+    x, = struct.unpack_from('>f', authored, offset)
+    assert x == struct.unpack_from('>f', compiled, 0x30 + index*0x60 + 12)[0]
+    assert x == old_x + 32 and x + 288 == old_x + 320
 pivot, = struct.unpack_from('>f', authored, 0x1055d)
 mask_x, = struct.unpack_from('>f', authored, 0x10575)
 mask_y, = struct.unpack_from('>f', authored, 0x1057d)
@@ -321,8 +333,8 @@ assert sx == struct.unpack_from('>f', authored, 0x105a5)[0]
 assert sy == struct.unpack_from('>f', authored, 0x105ad)[0]
 left, right = mask_x + (-50-pivot)*sx, mask_x + (50-pivot)*sx
 # Button1/2/3 local title starts (including the Buttons and button pivots).
-for start in (73-43+67-70, 73-42+67-70, 73-30+67-77):
-    assert left < start and start + 320 < right
+for start in (73-43+67-38, 73-42+67-38, 73-30+67-45):
+    assert left < start and start + 288 < right
 # Top and bottom rows keep their full button height inside the scroll mask.
 assert mask_y - 50*sy <= -28 + (-107-16)*1.75
 assert mask_y + 50*sy >= -28 + (-37+16)*1.75

@@ -79,7 +79,12 @@ local function instance(publisher)
             return {GetX=function() return self.x end, GetY=function() return self.y end, GetZ=function() return 0 end}
         end
     end
-    local self = {gain = 1, writes = 0, live = true, sellers = sellers}
+    local self = {gain = 1, writes = 0, live = true, sellers = sellers, gui = {},
+                  butler = {IsAlive = function() return true end}}
+    local butlerManager = {TalkManager = {GetEntityWithName = function(_, name, kind)
+        assert(name == "GUI_Butler" and kind == "Creature")
+        return self.butler
+    end}}
     local env = setmetatable({
         GeneralScriptManager = {Update = function() return "stock" end},
         Network = {IsInMultiplayer = function() return self.live end, IsInLiveGame = function() return false end},
@@ -87,6 +92,11 @@ local function instance(publisher)
         GetRemoteHero = function() if self.distance then return remoteHero end end,
         GetDistanceBetweenEntities = function() return self.distance end,
         GUI = {GetEntityUIDAsString = function(actor) return actor.uid end},
+        GUI_ScriptTable = self.gui,
+        GameComponentSwitchManager = {IsGUIActive = function() return self.gui.CurrentLocalGuiRoomName ~= nil end},
+        GUILayers = {IsLayerActive = function(layer) assert(layer == "Jasper"); return self.hasJasper end},
+        Guild = {IsLocalHeroInLocalGUI = function() return self.owner end},
+        ButlerSpeechManager = butlerManager,
         SearchTools = {
             StartNewSearch = function(kind) assert(kind == "creature"); return {} end,
             FilterWithEC = function(search, ec) assert(ec == (publisher and "merchant" or "speaker")); search.filtered = true end,
@@ -95,7 +105,7 @@ local function instance(publisher)
         Shopkeeper = {GetECType = function() return "merchant" end, IsAvailable = function() return publisher end},
         Talk = {
             GetECType = function() return "speaker" end,
-            IsTalking = function(actor) return publisher and actor.line ~= nil end,
+            IsTalking = function(actor) return actor.talking or (publisher and actor.line ~= nil) end,
             IsAvailable = function() return true end,
             PartyDeckLineHalf = function(actor, _, high) return actor.line and actor.line[high and 1 or 2] or 0 end
         },
@@ -204,6 +214,43 @@ pair(0) -- guest has no serializable actor ID
 for _ = 1, 12 do guest:step() end
 assert(guest.gain == 1)
 pair(0)
+host.sellers[1].line, guest.sellers[1].line = nil, nil
+host.gui.CurrentLocalGuiRoomName, guest.gui.CurrentLocalGuiRoomName = "GUI_Room_SINGLE", "GUI_Room_SINGLE"
+host.owner, guest.owner, host.hasJasper, guest.hasJasper = true, false, true, true
+host.butler.line, guest.line = jasper, jasper
+pair(0) -- physical butler on the host, Guild Seal voice on the guest
+host.butler.line = nil
+pair(0)
+guest.line = nil
+pair(1)
+host.line, guest.butler.line = jasper, jasper
+pair(0) -- same line in the opposite playback paths
+host.line, guest.butler.line = nil, nil
+pair(1)
+host.butler.line, guest.butler.line = jasper, theresa
+pair(1) -- independent recordings
+guest.butler.line = jasper
+pair(0)
+host.butler.line, guest.butler.line = nil, nil
+pair(1)
+host.butler.talking, guest.hasJasper = true, false
+pair(0) -- guest ghost in the host's room has no local actor handle
+guest.gui.CurrentLocalGuiRoomName = "GUI_Armoury"
+pair(1)
+guest.gui.CurrentLocalGuiRoomName, guest.owner = "GUI_Room_SINGLE", true
+pair(1) -- two separate Sanctuaries with the same room name
+guest.owner, host.owner = true, false
+pair(0) -- network host visiting the other hero's Sanctuary
+guest.line = theresa
+pair(1)
+guest.line, host.butler.talking = nil, false
+pair(1)
+host.line = jasper
+pair(0) -- room voice relayed through the owner's seal, no handle on the ghost
+guest.hasJasper, guest.butler.line = true, theresa
+pair(1) -- positive evidence of an independent local butler recording
+host.line, guest.butler.line = nil, nil
+pair(1)
 assert(host.file:seek("set", 0))
 assert(host.file:write("1111fffff1232222fffff123"))
 guest:step()
@@ -211,4 +258,4 @@ assert(guest.gain == 1)
 host.file:close()
 guest.file:close()
 os.remove(filename)
-print("Fable III: shared Guild Seal and merchant lines, guest-only voices, host priority and stale status verified.")
+print("Fable III: shared Sanctuary, Guild Seal and merchant lines, guest-only voices, host priority and stale status verified.")
