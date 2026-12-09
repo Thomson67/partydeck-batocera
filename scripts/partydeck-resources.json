@@ -75,133 +75,155 @@
     "profile": "ocarina",
     "url": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/skinconv.py",
     "size": 18289,
-    "sha256": "a77105231626dd2f37f3d2f90c7cb7e495c9d516c81821c2fb8a353fd07d6b89"
+    "sha256": "a77105231626dd2f37f3d2f90c7cb7e495c9d516c81821c2fb8a353fd07d6b89",
+    "mirror": "soh-skinconv-a771052316/skinconv.py"
   },
   "mpq.py": {
     "profile": "ocarina",
     "url": "https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/mpq.py",
     "size": 8359,
-    "sha256": "1be0747ae94b252c32421d0b9f41626eec9e5d7e9f3d86c1fca6816dea88074d"
+    "sha256": "1be0747ae94b252c32421d0b9f41626eec9e5d7e9f3d86c1fca6816dea88074d",
+    "mirror": "soh-mpq-1be0747ae9/mpq.py"
   },
   "3DSLink.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/3DSLink.o2r",
     "size": 518257,
-    "sha256": "bf55c92513bda48c021c7ceb9f3db0509aff6c82bfc5f6804f069d21b7edbd08"
+    "sha256": "bf55c92513bda48c021c7ceb9f3db0509aff6c82bfc5f6804f069d21b7edbd08",
+    "mirror": "soh-3dslink-bf55c92513/3DSLink.o2r"
   },
   "YoungLinkPants.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/YoungLinkPants.o2r",
     "size": 143347,
-    "sha256": "7f0a58a3b8e3d656b8f98579e73065f616f32e1e8dceb4e7e4f05ffdf1e647c5"
+    "sha256": "7f0a58a3b8e3d656b8f98579e73065f616f32e1e8dceb4e7e4f05ffdf1e647c5",
+    "mirror": "soh-younglinkpants-7f0a58a3b8/YoungLinkPants.o2r"
   },
   "MMLink.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/MMLink.o2r",
     "size": 504804,
-    "sha256": "1b9bc6e9adab9a34a9f1bb8c8912ed1267282c4e89cfac3f5d7c6273a9b680f7"
+    "sha256": "1b9bc6e9adab9a34a9f1bb8c8912ed1267282c4e89cfac3f5d7c6273a9b680f7",
+    "mirror": "soh-mmlink-1b9bc6e9ad/MMLink.o2r"
   },
   "FierceDeity.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/FierceDeity.o2r",
     "size": 531316,
-    "sha256": "d351dcc640ebfcca3750d244e92940f2c1e539ac8ae12f9c7d3f1eaf23c0964b"
+    "sha256": "d351dcc640ebfcca3750d244e92940f2c1e539ac8ae12f9c7d3f1eaf23c0964b",
+    "mirror": "soh-fiercedeity-d351dcc640/FierceDeity.o2r"
   },
   "amara64.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/amara64.o2r",
     "size": 1278784,
-    "sha256": "790917e9d4b0d1f1d947ebcdb351abfce00dbe3ccf0e11854fd1c51bca3ef3ee"
+    "sha256": "790917e9d4b0d1f1d947ebcdb351abfce00dbe3ccf0e11854fd1c51bca3ef3ee",
+    "mirror": "soh-amara64-790917e9d4/amara64.o2r"
   },
   "christmalon.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/christmalon.o2r",
     "size": 1048213,
-    "sha256": "c98604a7d0c2d8e179e9cf3280d583e8575e8c6e4b90236a703855f9affede43"
+    "sha256": "c98604a7d0c2d8e179e9cf3280d583e8575e8c6e4b90236a703855f9affede43",
+    "mirror": "soh-christmalon-c98604a7d0/christmalon.o2r"
   },
   "linkle.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/linkle.o2r",
     "size": 395465,
-    "sha256": "6303a568fc7271c273020f877982d6ad29500c43e26f62a266e542975db5b4c2"
+    "sha256": "6303a568fc7271c273020f877982d6ad29500c43e26f62a266e542975db5b4c2",
+    "mirror": "soh-linkle-6303a568fc/linkle.o2r"
   },
   "Saria.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/Saria.o2r",
     "size": 909128,
-    "sha256": "283d0c9b41c6b9eabbd8dcda746a95c893f4688dbd75d3ab48ae3e8c07914ec8"
+    "sha256": "283d0c9b41c6b9eabbd8dcda746a95c893f4688dbd75d3ab48ae3e8c07914ec8",
+    "mirror": "soh-saria-283d0c9b41/Saria.o2r"
   },
   "kris.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/kris.o2r",
     "size": 551347,
-    "sha256": "22544cb5db91564966cb50b782f42f53adc89606af316d487a79efbebc038c18"
+    "sha256": "22544cb5db91564966cb50b782f42f53adc89606af316d487a79efbebc038c18",
+    "mirror": "soh-kris-22544cb5db/kris.o2r"
   },
   "malon1.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/malon1.o2r",
     "size": 851938,
-    "sha256": "a338f57afbb72e85f3d64b28a3c847729d90cd7aa7950d05f8673f568cd2b684"
+    "sha256": "a338f57afbb72e85f3d64b28a3c847729d90cd7aa7950d05f8673f568cd2b684",
+    "mirror": "soh-malon1-a338f57afb/malon1.o2r"
   },
   "mario.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/mario.o2r",
     "size": 506842,
-    "sha256": "996d5e1fc057dcfe324ce21752ca94442a35ee61f313bac712660075c75b1eb5"
+    "sha256": "996d5e1fc057dcfe324ce21752ca94442a35ee61f313bac712660075c75b1eb5",
+    "mirror": "soh-mario-996d5e1fc0/mario.o2r"
   },
   "turezi.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/turezi.o2r",
     "size": 2215474,
-    "sha256": "6f2ff9ee3d34a8e6c0ee0578880f1ff78a4bb90bd75b74e1f8b24bf3775dc660"
+    "sha256": "6f2ff9ee3d34a8e6c0ee0578880f1ff78a4bb90bd75b74e1f8b24bf3775dc660",
+    "mirror": "soh-turezi-6f2ff9ee3d/turezi.o2r"
   },
   "malon2.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/malon2.o2r",
     "size": 2995219,
-    "sha256": "b8e0759f6e67b3c78bece4cde63a30b3032e8f7ee0efd4822b661da7eba2bf94"
+    "sha256": "b8e0759f6e67b3c78bece4cde63a30b3032e8f7ee0efd4822b661da7eba2bf94",
+    "mirror": "soh-malon2-b8e0759f6e/malon2.o2r"
   },
   "zelda.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/zelda.o2r",
     "size": 486395,
-    "sha256": "6ffab39eac6047528bbedd9e84fafef57d974ffb1e02ccd12e620b2b7562ce59"
+    "sha256": "6ffab39eac6047528bbedd9e84fafef57d974ffb1e02ccd12e620b2b7562ce59",
+    "mirror": "soh-zelda-6ffab39eac/zelda.o2r"
   },
   "MasterChief.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/MasterChief.o2r",
     "size": 3192645,
-    "sha256": "7c3f52d870bbab6438283701f6a09467bc6cb791d94e9c261cf2671e63ae4ea9"
+    "sha256": "7c3f52d870bbab6438283701f6a09467bc6cb791d94e9c261cf2671e63ae4ea9",
+    "mirror": "soh-masterchief-7c3f52d870/MasterChief.o2r"
   },
   "3DSLinkNoHat.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/3DSLinkNoHat.o2r",
     "size": 529751,
-    "sha256": "2e0dd7c41bce4ac510ceebc63038b35ecd8047aeb42953f89542ae253e123dbb"
+    "sha256": "2e0dd7c41bce4ac510ceebc63038b35ecd8047aeb42953f89542ae253e123dbb",
+    "mirror": "soh-3dslinknohat-2e0dd7c41b/3DSLinkNoHat.o2r"
   },
   "TPLink.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/TPLink.o2r",
     "size": 215047,
-    "sha256": "6f9361a1a156fd4c51d43b569771840f272095aa1de60ca58dfcc15a0faf2fb1"
+    "sha256": "6f9361a1a156fd4c51d43b569771840f272095aa1de60ca58dfcc15a0faf2fb1",
+    "mirror": "soh-tplink-6f9361a1a1/TPLink.o2r"
   },
   "BombchuGirl.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/BombchuGirl.o2r",
     "size": 597353,
-    "sha256": "66b85bd8b301fa2626df1547ca7352cf7afd7b6ba4cee26854ccfb2729769ed5"
+    "sha256": "66b85bd8b301fa2626df1547ca7352cf7afd7b6ba4cee26854ccfb2729769ed5",
+    "mirror": "soh-bombchugirl-66b85bd8b3/BombchuGirl.o2r"
   },
   "Kafei.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/Kafei.o2r",
     "size": 1108179,
-    "sha256": "7dbd93fc9f9ba48916bdecc9b7621dde74118098ce835685fdecc9d1b74b4449"
+    "sha256": "7dbd93fc9f9ba48916bdecc9b7621dde74118098ce835685fdecc9d1b74b4449",
+    "mirror": "soh-kafei-7dbd93fc9f/Kafei.o2r"
   },
   "Waluigi.o2r": {
     "profile": "ocarina-skins",
     "url": "http://awu.fks.mybluehost.me/Waluigi.o2r",
     "size": 380999,
-    "sha256": "4061370146f1680752fda02e33c1e8d8fa291b7e195990472bca9e0d384391eb"
+    "sha256": "4061370146f1680752fda02e33c1e8d8fa291b7e195990472bca9e0d384391eb",
+    "mirror": "soh-waluigi-4061370146/Waluigi.o2r"
   },
   "libcom-err2_1.47.2-3+b12_amd64.deb": {
     "profile": "installation",
