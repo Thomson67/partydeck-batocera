@@ -356,10 +356,17 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
             if not destination.is_file() or destination.read_bytes() != data:
                 write_bytes(destination, data)
 
+    bundled = Path(__file__).resolve().parent / 'plugins'
+    adapter = upper / child(directory, 'pdnet.dll').name
+    check_regular(adapter)
+    content = (bundled / 'pdnet.dll').read_bytes()
+    if not adapter.is_file() or adapter.read_bytes() != content:
+        write_bytes(adapter, content)
+
     join_module = private_modules / JOIN_MODULE
     check_regular(join_module)
     if os.environ.get(AUTOJOIN) in ('j1', 'j2'):
-        content = (Path(__file__).resolve().parent / 'plugins' / JOIN_MODULE).read_bytes()
+        content = (bundled / JOIN_MODULE).read_bytes()
         if not join_module.is_file() or join_module.read_bytes() != content:
             write_bytes(join_module, content)
     elif join_module.exists():

@@ -503,6 +503,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
     with (patch.object(fable3, 'GAME_HASH', digest),
           patch.object(fable3, 'ARCHIVE_HASH', hashlib.sha256(archive.read_bytes()).hexdigest()),
+          patch.object(fable3, '__file__', str(ROOT / 'partydeck_fable3.py')),
           patch.object(fable3.subprocess, 'run') as mount):
         for index in (1, 2):
             player = base / f'j{index}'
@@ -522,9 +523,9 @@ with tempfile.TemporaryDirectory() as temporary:
                 ['mount', '-t', 'overlay', '-o',
                  f'lowerdir={game},upperdir={upper},workdir={upper.parent / "work"}',
                  'overlay', str(game)], check=True)
+            assert (upper / 'pdnet.dll').read_bytes() == (ROOT / 'plugins/pdnet.dll').read_bytes()
             with patch.dict(os.environ, {fable3.AUTOJOIN: f'j{other}'}):
-                with patch.object(fable3, '__file__', str(ROOT / 'partydeck_fable3.py')):
-                    fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
+                fable3.prepare_game(game, prefix, rom, archive, player, peer, 1920, 540)
             module = xlln / 'modules' / fable3.JOIN_MODULE
             assert module.read_bytes() == (ROOT / 'plugins' / fable3.JOIN_MODULE).read_bytes()
             ini.write_text('persisted profile')

@@ -306,6 +306,7 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
                     font_operand(image, slot + 4, visible / scale, address, draw)
             if coop:
                 skip_invalid_offer_text(image)
+                replace_image_bytes(image, 0x187e658, b'xlive.dll\0', b'pdnet.dll\0')
             if movie_audio:
                 speech.patch_guild_reader(image, replace_image_bytes)
                 speech.patch_shop_reader(image, replace_image_bytes)
