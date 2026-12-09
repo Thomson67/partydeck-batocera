@@ -18,7 +18,7 @@ from zipfile import BadZipFile, ZipFile
 from partydeck_borderlands2 import child, patch_ini, write_bytes
 from partydeck_bottles import private_windows_paths
 from partydeck_dependencies import RESOURCES, package
-from partydeck_managed_mods import activate, private_directory
+from partydeck_managed_mods import D2R_RUNTIME, ENV, activate, private_directory, verified
 from partydeck_i18n import tr
 from partydeck_l4d2 import safe_path
 
@@ -37,6 +37,13 @@ LOADER_FILES = {
     'D2RCore.dll': CORE_131,
     'd2rloader.mpq': '1f02aa4e3179cb8a8417125160aa3ef18003ea81ee1a4f54e0a76fd3f22d933b',
 }
+CORE_141 = '2d6a9b406ebc3d10f8e7e07e248406274c2fce5a04a0118a0e97f4ed14fd3ec9'
+FILES_141 = {
+    'D2RLoader.exe': 'd8d59687b0a10a477764362e76f14f417bbce6d837bdbbcf51d5488c2fb98330',
+    'D2RCore.dll': CORE_141,
+    'd2rloader.mpq': '899d6cec1791a97d94997203b4c20afb7b94194a9dc0f2c4540914710668e882',
+}
+ULTRAWIDE_141 = 'Ultrawide-1.4.0+rev.0-PyreFly.zip'
 RESOLUTION_SCALES = {str(scale): scale for scale in range(50, 201, 5)}
 TOGGLE_CHOICES = {'keep': 'Réglage du jeu', 'on': 'Activé', 'off': 'Désactivé'}
 TOGGLE_VALUES = {'off': 0, 'on': 1}
@@ -189,20 +196,24 @@ def ultrawide_mode(width, height):
 
 
 def ultrawide_archive(base):
-    return RESOURCES[ULTRAWIDE_PACKAGE].path(base)
+    return RESOURCES[ultrawide_package()].path(base)
+
+
+def ultrawide_package():
+    return ULTRAWIDE_141 if os.environ.get(ENV) == D2R_RUNTIME else ULTRAWIDE_PACKAGE
 
 
 def prepare_ultrawide(base):
-    package(ULTRAWIDE_PACKAGE, base)
+    package(ultrawide_package(), base)
 
 
-def mount_managed_loader(directory, player, archive):
+def mount_managed_loader(directory, player, archive, files=LOADER_FILES):
     # Only the three versioned runtime files belong to this overlay.
-    names = {name.casefold() for name in LOADER_FILES}
+    names = {name.casefold() for name in files}
     staged = Path(mkdtemp(prefix='partydeck-d2r-runtime-', dir='/tmp'))
     try:
         with ZipFile(archive) as release:
-            for name, digest in LOADER_FILES.items():
+            for name, digest in files.items():
                 member = release.getinfo(name)
                 if member.file_size > 256 * 1024 * 1024:
                     raise ValueError(f'Invalid D2RLoader file size: {name}')
@@ -211,13 +222,13 @@ def mount_managed_loader(directory, player, archive):
                     shutil.copyfileobj(src, dst)
                 with source.open('rb') as src:
                     if hashlib.file_digest(src, 'sha256').hexdigest() != digest:
-                        raise ValueError(f'Invalid D2RLoader 1.3.1-beta file: {name}')
+                        raise ValueError(f'Invalid D2RLoader runtime file: {name}')
     except (KeyError, BadZipFile) as error:
         raise ValueError(f'Invalid D2RLoader archive: {archive}') from error
     omitted = {entry.name for entry in directory.iterdir() if entry.name.casefold() in names}
     view = private_directory(player, 'd2rloader-runtime', directory, omitted)
     # Large payloads live outside the size-limited directory view.
-    for name in LOADER_FILES:
+    for name in files:
         source = staged / name
         destination = view / name
         destination.touch()
@@ -254,13 +265,20 @@ def install_ultrawide(loader_dir, path, plugins, archive, hud='keep'):
         for name in release.namelist():
             if Path(name).parent.as_posix() == 'd2rloader/data/hd/tc22sh' and name.endswith('.bin'):
                 shader = path(shaders, Path(name).name)
+                payload = release.read(name)
                 if not shader.exists():
-                    write_bytes(shader, release.read(name))
+                    write_bytes(shader, payload)
+                elif archive.name == ULTRAWIDE_141 and shader.read_bytes() != payload:
+                    replacement = Path(mkdtemp(prefix='partydeck-d2r-shader-', dir='/tmp')) / shader.name
+                    write_bytes(replacement, payload)
+                    subprocess.run(['mount', '--bind', str(replacement), str(shader)], check=True)
         binary = release.read(f'd2rloader/plugins/{ULTRAWIDE_PLUGIN}')
     # /tmp is private to this Wine instance. The mount disappears with the session.
     view = Path(mkdtemp(prefix='partydeck-ultrawide-', dir='/tmp'))
     plugins.mkdir(parents=True, exist_ok=True)
     for installed in plugins.iterdir():
+        if installed.name.casefold() == ULTRAWIDE_PLUGIN.casefold():
+            continue
         entry = view / installed.name
         if installed.is_symlink():
             entry.symlink_to(os.readlink(installed))
@@ -562,8 +580,16 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     launches_loader = 'd2rloader.exe' in wine_command.casefold()
 
     managed = plugin_source.parent.parent / 'dependencies' / LOADER_ARCHIVE
-    if lan and managed.is_file() and path(directory, 'D2R.exe').is_file():
-        mount_managed_loader(directory, player, managed)
+    if lan and path(directory, 'D2R.exe').is_file():
+        current = verified(player, D2R_RUNTIME)
+        if current is not None:
+            mount_managed_loader(directory, player, current, FILES_141)
+            if not settings.exists():
+                with ZipFile(current) as release:
+                    write_bytes(settings, release.read('d2rloader/config/d2rloader.toml'))
+            print('PartyDeck: D2RLoader 1.4.1-beta', file=sys.stderr, flush=True)
+        elif managed.is_file():
+            mount_managed_loader(directory, player, managed)
 
     loader = path(directory, 'D2RLoader.exe')
     core = path(directory, 'D2RCore.dll')
@@ -615,16 +641,18 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
 
     plugins = path(loader_dir, 'plugins')
     plugin = path(plugins, PLUGIN)
+    core_digest = None
     supported_core = False
     fine_zoom = display['fine_zoom']
     if automatic or fine_zoom or ultrawide is not None:
         with core.open('rb') as source:
-            supported_core = hashlib.file_digest(source, 'sha256').hexdigest() == CORE_131
+            core_digest = hashlib.file_digest(source, 'sha256').hexdigest()
+            supported_core = core_digest in (CORE_131, CORE_141)
     if automatic and not supported_core:
-        print(tr('D2RLoader : automatisation disponible avec la version 1.3.1-beta. Utilisez le menu LAN.'),
+        print(tr('D2RLoader : automatisation disponible avec la version 1.3.1-beta ou 1.4.1-beta. Utilisez le menu LAN.'),
               file=sys.stderr, flush=True)
     if fine_zoom and not supported_core:
-        print(tr('Diablo II : le zoom fin requiert D2RLoader 1.3.1-beta.'), file=sys.stderr, flush=True)
+        print(tr('Diablo II : le zoom fin requiert D2RLoader 1.3.1-beta ou 1.4.1-beta.'), file=sys.stderr, flush=True)
 
     if automatic and supported_core:
         address = str(ipaddress.IPv4Address(os.environ['PARTYDECK_D2R_HOST']))
@@ -646,7 +674,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     else:
         plugin.unlink(missing_ok=True)
     write_bytes(settings, updated.encode('utf-8'))
-    if path(plugins, ULTRAWIDE_PLUGIN).is_file():
+    if path(plugins, ULTRAWIDE_PLUGIN).is_file() and not (ultrawide and core_digest == CORE_141):
         try:
             configure_ultrawide(loader_dir, path, ultrawide_hud)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -655,8 +683,8 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     elif ultrawide is not None:
         # The native host fingerprint belongs to the executable shipped by D2RLoader.
         with loader.open('rb') as source:
-            supported_loader = hashlib.file_digest(source, 'sha256').hexdigest() == ULTRAWIDE_LOADER
-        if not (supported_core and supported_loader):
+            supported_loader = hashlib.file_digest(source, 'sha256').hexdigest() == (FILES_141['D2RLoader.exe'] if core_digest == CORE_141 else ULTRAWIDE_LOADER)
+        if not (supported_core and supported_loader) or ((core_digest == CORE_141) != (ultrawide.name == ULTRAWIDE_141)):
             print(tr('Diablo II : plugin Ultrawide incompatible avec ce D2RLoader.exe ou D2RCore.dll.'),
                   file=sys.stderr, flush=True)
         else:

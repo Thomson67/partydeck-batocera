@@ -10,7 +10,8 @@ from partydeck_borderlands2 import child
 
 HK = 'HKMultiplayer-PartyDeck-0.36.2.zip'
 CELESTE = 'celestenetclient_v2.4.0.zip'
-PACKAGES = {'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
+D2R_RUNTIME = 'D2RLoader-1.4.1-beta.zip'
+PACKAGES = {'d2rloader': D2R_RUNTIME, 'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
 ENV = 'PARTYDECK_MANAGED_MOD'
 
 

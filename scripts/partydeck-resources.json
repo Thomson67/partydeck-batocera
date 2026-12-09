@@ -362,5 +362,17 @@
     "url": "https://github.com/Thomson67/partydeck-dependencies/releases/download/HKMultiplayer-v0.36.2/HKMultiplayer-PartyDeck-0.36.2.zip",
     "sha256": "2ec20ade21e006632885886a93001f8d75383a74fff483d35187e23071f8f172",
     "size": 5560128
+  },
+  "D2RLoader-1.4.1-beta.zip": {
+    "profile": "d2r",
+    "url": "https://github.com/D2RLoader/D2RLoader/releases/download/v1.4.1-beta/D2RLoader-1.4.1-beta.zip",
+    "size": 47659910,
+    "sha256": "7c7bae39ca2be7a24afe8e968bbf6166c0e6c9152c9d68d8718988d9e4a3b03b"
+  },
+  "Ultrawide-1.4.0+rev.0-PyreFly.zip": {
+    "profile": "d2r",
+    "url": "https://github.com/Pyre-Flies/D2R-Mods/releases/download/release-2026.12.02.1/Ultrawide-1.4.0%2Brev.0-PyreFly.zip",
+    "size": 2279770,
+    "sha256": "b47e943efee2eeaa85e99fdf944eb1a2869011d2b1ce1f04b0d00c1f63cb8a90"
   }
 }

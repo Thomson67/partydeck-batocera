@@ -1,9 +1,14 @@
 # PartyDeck LAN for D2RLoader
 
-The plugin uses the UI services of D2RLoader 1.3.1-beta. It acts when a player
+The plugin uses the UI services of D2RLoader 1.3.1-beta and 1.4.1-beta. Both accept the plugin ABI 4. It acts when a player
 opens Multiplayer with their offline character. PartyDeck sets LAN Only and
 the Direct Join address in the player's private D2RLoader state. Guests wait
 for PartyDeck to observe the host's TCP listener.
+
+For multiplayer, PartyDeck downloads the pinned 1.4.1-beta runtime, checks the
+archive and mounts its executable, core and MPQ in each player's private game
+view. The original game archive can keep its older loader. The launcher logs
+`PartyDeck: D2RLoader 1.4.1-beta` when the external runtime is active.
 
 Fine zoom sets the game's camera level after `LocalPlayerReady`, including
 with manual LAN joining. Hold L3 and R3 for half a second to toggle between
