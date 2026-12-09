@@ -1,0 +1,74 @@
+name: Publier les dépendances vérifiées
+on:
+  push:
+    branches: [main]
+    paths: ['catalogue.json', 'licences/**', '.github/workflows/publier.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: partydeck-dependency-releases
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Archiver les versions validées
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from tempfile import TemporaryDirectory
+          from urllib.request import urlopen
+
+          def gh(*args):
+              return subprocess.check_output(['gh', *args], text=True)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def download(url, size):
+              with urlopen(url, timeout=60) as response:
+                  return response.read(size + 1)
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          for asset in json.loads(Path('catalogue.json').read_text()):
+              project, version, name = asset['repo'], asset['version'], asset['name']
+              tag = f'{project.split("/")[1]}-v{version}'
+              expected = asset['sha256']
+              origin = f'https://github.com/{project}/releases/download/v{version}/{name}'
+              notice = asset.get('notice')
+              # The API distinguishes missing releases from permission and network errors.
+              published = subprocess.run(['gh', 'release', 'view', tag, '-R', repo,
+                                          '--json', 'assets,isDraft'], capture_output=True, text=True)
+              if published.returncode == 0:
+                  release = json.loads(published.stdout)
+                  entries = {item['name']: item for item in release['assets']}
+                  if release['isDraft'] or name not in entries or 'SHA256SUMS' not in entries or (notice and notice not in entries):
+                      raise SystemExit(f'Incomplete release: {tag}')
+                  if digest(download(entries[name]['url'], asset['size'])) != expected:
+                      raise SystemExit(f'Published bytes differ: {tag}')
+                  continue
+              if 'release not found' not in published.stderr.lower() and '404' not in published.stderr:
+                  raise SystemExit(published.stderr)
+              with TemporaryDirectory() as tmp:
+                  folder = Path(tmp)
+                  binary = folder / name
+                  contents = download(asset.get('snapshot', origin), asset['size'])
+                  if len(contents) != asset['size'] or digest(contents) != expected:
+                      raise SystemExit(f'Unexpected bytes: {name}')
+                  binary.write_bytes(contents)
+                  attachments = [binary]
+                  if notice:
+                      attachments.append(Path('licences') / notice)
+                  checksums = folder / 'SHA256SUMS'
+                  checksums.write_text(''.join(f'{digest(f.read_bytes())}  {f.name}\n' for f in attachments))
+                  notes = f'Source: https://github.com/{project}/releases/tag/v{version}\n\nSHA-256: {expected}'
+                  gh('release', 'create', tag, '-R', repo, '--target', os.environ['GITHUB_SHA'],
+                     '--title', f'{project.split("/")[1]} v{version}', '--notes', notes,
+                     '--latest=false', *map(str, [*attachments, checksums]))
+          PY

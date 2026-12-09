@@ -1,0 +1,27 @@
+[
+  {
+    "repo": "LunalFresh/Fable3-Coop",
+    "version": "2.5.1",
+    "name": "Fable3-Coop-v2.5.1.zip",
+    "size": 3444187,
+    "sha256": "a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb",
+    "snapshot": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives/Fable3-Coop/2.5.1/Fable3-Coop-v2.5.1.zip"
+  },
+  {
+    "repo": "StCost/nfs-most-wanted-together",
+    "version": "1.13.0",
+    "name": "MWTogether.zip",
+    "size": 526943,
+    "sha256": "7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0",
+    "snapshot": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives/nfs-most-wanted-together/1.13.0/MWTogether.zip"
+  },
+  {
+    "repo": "ThirteenAG/Ultimate-ASI-Loader",
+    "version": "10.0.4",
+    "name": "Ultimate-ASI-Loader-NoPDB.zip",
+    "size": 1098902,
+    "sha256": "b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6",
+    "snapshot": "https://raw.githubusercontent.com/Thomson67/partydeck-batocera/bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives/Ultimate-ASI-Loader/10.0.4/Ultimate-ASI-Loader-NoPDB.zip",
+    "notice": "Ultimate-ASI-Loader-LICENSE.txt"
+  }
+]
