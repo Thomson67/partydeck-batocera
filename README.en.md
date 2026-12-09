@@ -129,3 +129,14 @@ Open **Settings → Uninstall Windows Party** in the configurator. The confirmat
 Saves remain in `/userdata/saves/windows-party`. Before cleanup, the uninstaller moves private prefixes, identities and legacy data that may contain progress into `.uninstall-preserved` under that directory. Reinstalling restores persistent player data. Other recovery archives stay available. Unrecognized custom files are kept and reported.
 
 Original Windows games, shared runners and other Batocera tools are preserved. An active session or a remaining mount blocks uninstallation. Updating Windows Party never triggers an uninstall.
+
+### Full PartyDeck backup
+
+In **Configure Windows Party → Windows Party Settings → PartyDeck backups**, create an archive or select one to restore from `/userdata/backups/partydeck/`. Close game sessions first. The command line also accepts paths on mounted USB drives or network shares.
+
+```bash
+/userdata/system/windows-party/windows-party sauvegarde exporter "/userdata/backups/partydeck/my-session.zip"
+/userdata/system/windows-party/windows-party sauvegarde importer "/userdata/backups/partydeck/my-session.zip"
+```
+
+The archive includes the PartyDeck installation (profiles, settings, runtime, mods, downloaded dependencies and caches), its EmulationStation library, private player prefixes and saves. On another machine, install PartyDeck first and provide external games and runners at the paths used by the profiles. Only restore trusted personal archives, since they contain the launcher and executables. Allow space for the extracted archive alongside the current installation. Replaced directories are kept beside their original locations with a `.before-import-…` suffix.

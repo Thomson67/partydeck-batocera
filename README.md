@@ -227,3 +227,14 @@ Les fichiers personnalisés non reconnus restent en place et sont signalés.
 Les jeux Windows sources, les runners partagés et les autres outils Batocera
 ne sont pas supprimés. Une session active ou un montage encore présent bloque
 la désinstallation. Aucune désinstallation n’est exécutée lors de la mise à jour.
+
+### Sauvegarde complète de PartyDeck
+
+Dans **Configurer Windows Party → Paramètres Windows Party → Sauvegardes PartyDeck**, créez une archive ou sélectionnez celle à restaurer dans `/userdata/backups/partydeck/`. Fermez les sessions de jeu avant l’opération. En terminal, le chemin peut aussi désigner une clé USB ou un partage monté.
+
+```bash
+/userdata/system/windows-party/windows-party sauvegarde exporter "/userdata/backups/partydeck/ma-session.zip"
+/userdata/system/windows-party/windows-party sauvegarde importer "/userdata/backups/partydeck/ma-session.zip"
+```
+
+L’archive contient l’installation PartyDeck (profils, réglages, runtime, mods, dépendances et caches locaux), sa bibliothèque EmulationStation, les préfixes privés des joueurs et leurs sauvegardes. Sur une autre machine, installez d’abord PartyDeck et rendez les jeux et runners externes disponibles aux chemins utilisés par les profils. Importez uniquement vos propres archives de confiance, car elles contiennent aussi le lanceur et des exécutables. Prévoyez la place de décompresser l’archive en plus de l’installation existante. Les dossiers remplacés sont conservés à côté de leur emplacement initial avec le suffixe `.before-import-…`.

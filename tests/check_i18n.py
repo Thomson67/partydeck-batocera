@@ -698,3 +698,8 @@ for language, label in (('fr','DÉSINSTALLER WINDOWS PARTY'),('en','UNINSTALL WI
     assert lang.tr('Conserve les sauvegardes et les préfixes contenant la progression.')==('Conserve les sauvegardes et les préfixes contenant la progression.' if language=='fr' else 'Keeps saves and prefixes containing player progress.')
     assert context_hints('uninstall-running','keyboard')==[]
 lang.set_language('fr')
+
+for language, expected in (('fr', 'Sauvegardes PartyDeck'), ('en', 'PartyDeck backups')):
+    lang.set_language(language)
+    assert lang.tr('Sauvegardes PartyDeck') == expected
+lang.set_language('fr')

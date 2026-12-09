@@ -62,6 +62,19 @@ def get_language():
 
 
 EN = {
+    'Sauvegardes PartyDeck': 'PartyDeck backups',
+    'Opération en cours…': 'Operation in progress…',
+    'Restaurer cette archive et redémarrer le configurateur ?': 'Restore this archive and restart the configurator?',
+    'Les anciens dossiers seront conservés. Validez ou revenez en arrière.': 'Previous folders will be kept. Confirm or go back.',
+    'Créer une sauvegarde complète': 'Create a full backup',
+    'Pour restaurer, choisissez votre archive ZIP dans la liste.': 'Select your ZIP archive from the list to restore it.',
+    'Archive créée : {p0}': 'Backup created: {p0}',
+    'Dossier PartyDeck redirigé ou invalide : {p0}': 'Invalid or redirected PartyDeck folder: {p0}',
+    'Dossier PartyDeck encore monté : {p0}': 'PartyDeck folder still mounted: {p0}',
+    'Placez l’archive en dehors des dossiers PartyDeck.': 'Choose an archive outside the PartyDeck folders.',
+    'Échec de la lecture de {p0}.': 'Could not read {p0}.',
+    'Archive PartyDeck invalide ou incompatible.': 'Invalid or incompatible PartyDeck archive.',
+    'Restauration terminée. Anciens dossiers conservés avec le suffixe {p0}.': 'Restore complete. Previous folders were kept with suffix {p0}.',
     'Archive invalide : {p0}': 'Invalid archive: {p0}',
     'Archive locale absente ou invalide : {p0}': 'Missing or invalid cached archive: {p0}',
     'Téléchargement de {p0}': 'Downloading {p0}',

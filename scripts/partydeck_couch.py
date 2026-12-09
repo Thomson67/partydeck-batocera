@@ -13,6 +13,8 @@ import sys
 import tempfile
 import textwrap
 import time
+import tarfile
+import zipfile
 import xml.etree.ElementTree as ET
 
 from partydeck_profiles import (defaults, read_profile, save_profile, profile_path,
@@ -51,6 +53,7 @@ from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
 from partydeck_sm64coopdx import (defaults as sm64_defaults, LANGUAGES as SM64_LANGUAGES,
                                   CHARACTERS as SM64_CHARACTERS, LANGUAGE_LABELS, DRAW_LABELS, BASE_VOLUMES as SM64_VOLUMES,
                                   VOLUME_FIELDS as SM64_VOLUME_FIELDS)
+from partydeck_backup import Layout, default_dir, export_archive, restore_archive
 from partydeck_storage import (settings as storage_settings, save_settings as save_storage_settings,
                                snapshot as storage_snapshot, clean as clean_storage, clean_game,
                                reset_l4d2_config, prepare_launch, human)
@@ -79,7 +82,7 @@ DISPLAY_MENU = 'Écrans des joueurs'
 DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
 AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
 DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
-                  'METTRE À JOUR LE RUNTIME', 'DÉSINSTALLER WINDOWS PARTY')
+                  'METTRE À JOUR LE RUNTIME', 'Sauvegardes PartyDeck', 'DÉSINSTALLER WINDOWS PARTY')
 
 
 def runtime_version(base):
@@ -1143,6 +1146,8 @@ class App:
         self.desktop_runtime = ''
         self.update_future = None
         self.update_ready = self.restart_requested = False
+        self.backup_rows = None
+        self.backup_confirm = False
         self.storage_open = False
         self.storage_row = self.storage_page = 0
         self.storage_result = None
@@ -1460,6 +1465,9 @@ class App:
         except (OSError,ValueError) as error:self.toast(str(error))
 
     def desktop_action(self,action):
+        if self.backup_rows is not None:
+            self.backup_action(action)
+            return
         rows = DISPLAY_ROWS if self.display_menu_open else DESKTOP_TITLES
         if action=='back':
             if self.display_menu_open:
@@ -1471,6 +1479,10 @@ class App:
             self.desktop_row=(self.desktop_row+(1 if action=='down' else -1))%len(rows)
         elif action in ('ok','left','right'):
             row = rows[self.desktop_row]
+            if row == 'Sauvegardes PartyDeck':
+                if action == 'ok':
+                    self.switch(self.open_backups)
+                return
             if row == DISPLAY_MENU:
                 if action == 'ok':
                     self.display_menu_open = True
@@ -1501,7 +1513,65 @@ class App:
                 self.desktop_config=candidate
             except (OSError,ValueError) as error:self.toast(str(error))
 
+    def open_backups(self):
+        try:
+            self.backup_rows = [None, *sorted(default_dir(Layout()).glob('*.zip'), reverse=True)]
+        except OSError as error:
+            self.toast(str(error))
+            return
+        self.backup_confirm = False
+        self.desktop_row = 0
+
+    def backup_action(self, action):
+        if self.storage_future is not None:
+            return
+        if action == 'back':
+            if self.backup_confirm:
+                self.backup_confirm = False
+            else:
+                self.backup_rows = None
+                self.desktop_row = DESKTOP_TITLES.index('Sauvegardes PartyDeck')
+        elif action in ('up', 'down') and not self.backup_confirm:
+            self.desktop_row = (self.desktop_row + (1 if action == 'down' else -1)) % len(self.backup_rows)
+        elif action == 'ok':
+            archive = self.backup_rows[self.desktop_row]
+            if archive and not self.backup_confirm:
+                self.backup_confirm = True
+                return
+            layout = Layout()
+            if archive is None:
+                archive = default_dir(layout) / time.strftime('PartyDeck-%Y%m%d-%H%M%S.zip')
+                task, operation = 'backup-export', export_archive
+            else:
+                task, operation = 'backup-import', restore_archive
+            if self.storage_pool is None:
+                self.storage_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='party-backup')
+            self.backup_confirm = False
+            self.storage_task = task
+            self.storage_future = self.storage_pool.submit(operation, layout, archive)
+
+    def draw_backups(self):
+        self.text(tr('Sauvegardes PartyDeck'),416,161,28,width=960)
+        self.text(str(default_dir(Layout())),418,215,20,width=950)
+        if self.storage_future is not None:
+            self.text(tr('Opération en cours…'),418,300,24,width=950)
+            return
+        if self.backup_confirm:
+            self.text(self.backup_rows[self.desktop_row].name,418,290,22,width=950)
+            self.text(tr('Restaurer cette archive et redémarrer le configurateur ?'),418,350,22,width=950)
+            self.text(tr('Les anciens dossiers seront conservés. Validez ou revenez en arrière.'),418,410,18,width=950)
+            return
+        first = max(0, self.desktop_row - 5)
+        for index, archive in enumerate(self.backup_rows[first:first+6], first):
+            y = 270 + (index-first)*65
+            self.box((410,y-8,986,58),(38,64,86) if self.desktop_row == index else (25,33,50))
+            self.text(archive.name if archive else tr('Créer une sauvegarde complète'),430,y,22,width=925)
+        self.text(tr('Pour restaurer, choisissez votre archive ZIP dans la liste.'),418,728,18,width=950)
+
     def draw_desktop(self):
+        if self.backup_rows is not None:
+            self.draw_backups()
+            return
         rows = DISPLAY_ROWS if self.display_menu_open else DESKTOP_TITLES
         heading = tr(DISPLAY_MENU) if self.display_menu_open else tr('PARAMÈTRES WINDOWS PARTY')
         self.text(heading,416,161,28,width=960)
@@ -1659,6 +1729,12 @@ class App:
                     self.launch_requested = not self.single
                     self.running = False
                 self.launch_pending = False
+            elif task == 'backup-export':
+                self.open_backups()
+                self.toast(tr('Archive créée : {p0}', p0=result.name))
+            elif task == 'backup-import':
+                self.restart_requested = True
+                self.running = False
             elif task == 'scan':
                 self.storage_result = result
                 games = len(result['games'])
@@ -1672,7 +1748,7 @@ class App:
             else:
                 self.toast(tr('{p0} libérés · {p1} erreurs · sauvegardes conservées', p0=human(result['freed']), p1=len(result['errors'])))
                 self.storage_job()
-        except (OSError, ValueError, RuntimeError) as error:
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, EOFError, KeyError, tarfile.TarError) as error:
             self.launch_pending = False
             if task == 'launch':
                 self.launch_error = str(error)
@@ -2007,6 +2083,9 @@ class App:
             self.toast(str(error))
 
     def action(self, action):
+        if self.storage_future is not None and self.storage_task in ('backup-export', 'backup-import'):
+            self.poll_storage()
+            return
         if self.update_future is not None:
             return
         if self.update_ready:

@@ -82,6 +82,8 @@ Windows Party — Batocera
   windows-party dependances lister | verifier-maj
   windows-party dependances preparer PROFIL [PROFIL ...]
   windows-party dependances importer "/chemin/pack.zip"
+  windows-party sauvegarde exporter "/chemin/partydeck.zip"
+  windows-party sauvegarde importer "/chemin/partydeck.zip"
   windows-party stockage [bilan|nettoyer|purger-caches|reglages]
 Formats : .wine, .pc, .wsquashfs
 HELP
@@ -292,6 +294,7 @@ case "${1:-verifier}" in
     profil) [[ $# -eq 2 ]] || { usage; exit 2; } ;;
     preparer-ocarina) [[ $# -eq 3 ]] || { usage; exit 2; } ;;
     installer|verifier|mettre-a-jour|mettre-a-jour-batocera) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
+    sauvegarde) shift; exec python3 "$base/partydeck_backup.py" "$@" ;;
     dependances) shift; exec python3 "$base/partydeck_dependencies.py" "$base" "$@" ;;
     stockage) [[ $# -le 2 ]] || { usage; exit 2; } ;;
     coop|preparer-coop|party|ajouter) [[ $# -ge 2 && $# -le 5 ]] || { usage; exit 2; } ;;
@@ -383,7 +386,7 @@ if [[ ${1:-verifier} == installer ]]; then
     modules=(
         partydeck-batocera-coop.py partydeck_anchor.py partydeck_autoconnect.py
         partydeck_bl2_session.py partydeck_bo2.py partydeck_borderlands2.py
-        partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
+        partydeck_backup.py partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
         partydeck-resources.json partydeck-plutonium-lock.json Ultimate-ASI-Loader-LICENSE.txt
