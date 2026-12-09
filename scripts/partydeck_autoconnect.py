@@ -63,25 +63,9 @@ def prepare_sdk(base, profile, *, display_only=False):
     kind = (profile or {}).get('adapter')
     if kind not in SDK_BINARIES or not (display_only or options(profile[kind], kind)['automatic']):
         return
-    import tempfile
-    import urllib.request
-    archive, digest, url = sdk_source(base, kind)
-    archive.parent.mkdir(exist_ok=True)
-    if archive.is_file() and hashlib.sha256(archive.read_bytes()).hexdigest()==digest:
-        return
-    print(tr('{p0} : préparation du SDK privé pour la partie.', p0=TITLES[kind]),flush=True)
-    fd,name = tempfile.mkstemp(dir=archive.parent,prefix='.willow-')
-    try:
-        with os.fdopen(fd,'wb') as stream, urllib.request.urlopen(url,timeout=45) as response:
-            total=0
-            while chunk:=response.read(1024*1024):
-                total+=len(chunk)
-                if total>32*1024*1024:raise ValueError(tr('Archive SDK {p0} invalide.', p0=TITLES[kind]))
-                stream.write(chunk)
-        if hashlib.sha256(Path(name).read_bytes()).hexdigest()!=digest:
-            raise ValueError(tr('Archive SDK {p0} invalide.', p0=TITLES[kind]))
-        os.replace(name,archive)
-    finally:Path(name).unlink(missing_ok=True)
+    from partydeck_dependencies import package
+    name = 'bl1-enhanced-sdk.zip' if kind == GOTY else 'willow2-sdk.zip'
+    package(name, base)
 
 
 def game_arguments(plan):

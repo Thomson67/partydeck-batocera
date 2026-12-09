@@ -8,7 +8,7 @@ from partydeck_bottles import regular_directory
 from partydeck_dependencies import RESOURCES, ensure
 from partydeck_borderlands2 import child
 
-HK = 'HKMultiplayer-0.36.2.zip'
+HK = 'HKMultiplayer-PartyDeck-0.36.2.zip'
 CELESTE = 'celestenetclient_v2.4.0.zip'
 PACKAGES = {'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
 ENV = 'PARTYDECK_MANAGED_MOD'

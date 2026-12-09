@@ -4,7 +4,7 @@ import json
 from urllib.parse import unquote
 from urllib.request import Request, urlopen
 
-from partydeck_dependencies import CATALOG, plutonium_lock
+from partydeck_dependencies import CATALOG, HK_LEGACY, HK_MOD, MIRROR, plutonium_lock
 
 
 def metadata(url):
@@ -16,7 +16,10 @@ def metadata(url):
 def projects():
     entries = {}
     for asset in CATALOG:
-        for url in reversed(asset.urls()):
+        upstream = HK_LEGACY if asset == HK_MOD else asset
+        for url in reversed(upstream.urls()):
+            if url.startswith(MIRROR + '/'):
+                continue
             if url.startswith('https://github.com/') and '/releases/download/' in url:
                 repo, rest = url.removeprefix('https://github.com/').split('/releases/download/')
                 tag, filename = unquote(rest).split('/', 1)

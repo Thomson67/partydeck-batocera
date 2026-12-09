@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import BadZipFile, ZipFile, ZIP_STORED
+from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_STORED
 
 from partydeck_bottles import regular_directory
 from partydeck_i18n import tr
@@ -33,6 +33,7 @@ class Asset:
 
     origin: str = ''
     fallback: str = ''
+    mirror: str = ''
 
     @property
     def tag(self):
@@ -40,7 +41,7 @@ class Asset:
 
     def urls(self):
         if self.origin:
-            return tuple(filter(None, (self.origin, self.fallback)))
+            return tuple(filter(None, (f'{MIRROR}/{self.mirror}' if self.mirror else '', self.origin, self.fallback)))
         project = self.repo.split('/')[1]
         return (f'{MIRROR}/{self.tag}/{self.filename}',
                 f'{SNAPSHOT}/{project}/{self.version}/{self.filename}',
@@ -68,7 +69,7 @@ def read_resources():
     for key, row in json.loads(Path(__file__).with_name('partydeck-resources.json').read_text()).items():
         cache = Path(row.get('cache', f"packages/{row['sha256']}/{key}"))
         resources[key] = Asset(row['profile'], '', '', cache.name, str(cache.parent), row['size'],
-                               row['sha256'], row['url'], row.get('fallback', ''))
+                               row['sha256'], row['url'], row.get('fallback', ''), row.get('mirror', ''))
     lock = plutonium_lock()
     plutonium_lock_url = lock['baseUrl']
     for row in lock['files']:
@@ -79,7 +80,25 @@ def read_resources():
 
 
 RESOURCES = read_resources()
-CATALOG = (FABLE, TOGETHER, LOADER, *RESOURCES.values())
+HK_LEGACY = RESOURCES['HKMultiplayer-0.36.2.zip']
+HK_MOD = RESOURCES['HKMultiplayer-PartyDeck-0.36.2.zip']
+CATALOG = (FABLE, TOGETHER, LOADER, *(a for a in RESOURCES.values() if a != HK_LEGACY))
+
+
+def convert_hk(original, destination):
+    prefix = 'HKMultiplayer-0.36.2/'
+    mod = prefix + 'files/hollow_knight_Data/Managed/Mods/HKMultiplayer/'
+    members = [mod + 'HKMultiplayer.dll', mod + 'BouncyCastle.Cryptography.dll',
+               prefix + 'LICENSE.txt', prefix + 'THIRD_PARTY_NOTICES.txt']
+    with ZipFile(original) as src, ZipFile(destination, 'w') as dst:
+        for member in members:
+            info = ZipInfo(member)
+            info.create_system = 3
+            info.external_attr = 0o644 << 16
+            dst.writestr(info, src.read(member))
+    with destination.open('rb') as stream:
+        checked_stream(HK_MOD, stream)
+
 
 
 def package(name, base=None):
@@ -113,8 +132,15 @@ def ensure(base, asset, fetch=True):
             pass
     if not fetch:
         raise ValueError(tr('Archive locale absente ou invalide : {p0}', p0=asset.filename))
+    urls = asset.urls()
+    if asset == HK_MOD and HK_LEGACY.path(base).is_file():
+        try:
+            ensure(base, HK_LEGACY, fetch=False)
+            urls = ()
+        except ValueError:
+            pass
     errors = []
-    for url in asset.urls():
+    for url in urls:
         print(tr('Téléchargement de {p0}', p0=url), flush=True, file=sys.stderr)
         with NamedTemporaryFile(dir=path.parent, delete=False) as stage:
             temporary = Path(stage.name)
@@ -125,6 +151,16 @@ def ensure(base, asset, fetch=True):
             return path
         except (OSError, HTTPException, ValueError) as error:
             errors.append(f'{url}: {error}')
+        finally:
+            temporary.unlink(missing_ok=True)
+    if asset == HK_MOD:
+        original = ensure(base, HK_LEGACY)
+        with NamedTemporaryFile(dir=path.parent, delete=False) as stage:
+            temporary = Path(stage.name)
+        try:
+            convert_hk(original, temporary)
+            os.replace(temporary, path)
+            return path
         finally:
             temporary.unlink(missing_ok=True)
     raise OSError('\n'.join(errors))
@@ -185,6 +221,8 @@ def import_pack(base, source):
         if not all(isinstance(p, str) for p in profiles):
             raise ValueError(invalid)
         assets = selection(profiles)
+        if HK_MOD in assets and descriptor != manifest(assets):
+            assets = [HK_LEGACY if a == HK_MOD else a for a in assets]
         if descriptor != manifest(assets):
             raise ValueError(invalid)
         expected = ['manifest.json', *(a.filename for a in assets)]
@@ -203,6 +241,10 @@ def import_pack(base, source):
             temporary = Path(stage) / asset.filename
             with pack.open(asset.filename) as src, temporary.open('xb') as out:
                 checked_stream(asset, src, out)
+            if asset == HK_LEGACY:
+                filtered = Path(stage) / HK_MOD.filename
+                convert_hk(temporary, filtered)
+                checked.append((HK_MOD.path(base), filtered))
             checked.append((asset.path(base), temporary))
         for path, temporary in checked:
             regular_directory(path.parent)
