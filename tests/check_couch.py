@@ -10,7 +10,7 @@ import sys
 import tempfile
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from partydeck_couch import App, D2R_RESTORE_DISPLAY, KEYS, Pads, get, put, fields, configure
+from partydeck_couch import App, DESKTOP_TITLES, D2R_RESTORE_DISPLAY, KEYS, Pads, get, put, fields, configure
 from partydeck_profiles import defaults, save_profile, read_profile
 from partydeck_borderlands2 import BL2_PORTRAIT_AUTO, validate as validate_willow
 
@@ -22,6 +22,25 @@ with tempfile.TemporaryDirectory() as directory:
         save_profile(base, rom, defaults(rom))
     app = App(base, windowed=True)
     app.single = False
+    with patch('partydeck_couch.default_dir', return_value=base/'backups'):
+        app.open_desktop()
+        app.desktop_row = DESKTOP_TITLES.index('Sauvegardes PartyDeck')
+        app.action('ok')
+        app.draw()
+        assert app.running and app.backup_rows == [None]
+        app.action('back')
+        archive = base/'backups'/'test.zip'
+        archive.parent.mkdir()
+        archive.touch()
+        app.action('ok')
+        app.action('down')
+        app.action('ok')
+        app.draw()
+        assert app.running and app.backup_confirm and app.storage_future is None
+        app.action('back')
+        app.action('back')
+        app.action('back')
+        assert app.running and not app.desktop_open
     assert not app.model.dirty()
     app.action('right')
     app.action('ok')

@@ -1090,7 +1090,7 @@ class App:
         pg.mouse.set_visible(False)
         self.panels = {}
         self.resize_layout(self.screen.get_size())
-        self.fonts = {s: pg.font.SysFont('DejaVu Sans', s) for s in (16, 20, 24, 28, 36)}
+        self.fonts = {s: pg.font.SysFont('DejaVu Sans', s) for s in (16, 18, 20, 22, 24, 28, 36)}
         self.render_text = lru_cache(maxsize=512)(self.render_label)
         self.clock = pg.time.Clock()
         self.model = Model(base, rom)
