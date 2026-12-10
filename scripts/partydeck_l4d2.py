@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import uuid
+import zlib
 
 from partydeck_borderlands2 import child, decode, patch_ini, write_bytes, PRIVATE_BINDS
 
@@ -345,16 +346,37 @@ def archived_hud(index):
     return None
 
 
+def hud_addon(layout):
+    """Build a single-file VPK with the HUD and its L4D2 addon metadata."""
+    info = (b'"AddonInfo"\n{\n"addonSteamAppID" "550"\n"addonTitle" "PartyDeck Portrait HUD"\n'
+            b'"addonversion" "1"\n"addonContent_Script" "1"\n}\n')
+    tree = bytearray()
+    body = bytearray()
+    for key, data in ((b'txt\0 \0addoninfo\0', info), (b'res\0scripts\0hudlayout\0', layout)):
+        tree.extend(key)
+        tree.extend(struct.pack('<IHHIIH', zlib.crc32(data), 0, 0x7fff, len(body), len(data), 0xffff))
+        tree.extend(b'\0\0')
+        body.extend(data)
+    tree.append(0)
+    return struct.pack('<III', 0x55aa1234, 1, len(tree)) + tree + body
+
+
 def portrait_hud(folder, payload, allowed):
     root = folder.parent
     target = safe_path(root/'update'/'scripts'/'hudlayout.res', allowed)
     marker = b'// PartyDeck L4D2 portrait HUD'
     if target.exists() and not target.read_bytes().startswith(marker + b'\n'):
         return
+    addon = safe_path(folder/'addons'/'partydeck_l4d2_portrait.vpk', allowed)
+    if addon.exists():
+        existing = archived_hud(addon)
+        if not existing or not existing.startswith(marker + b'\n'):
+            return
     split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
     width, height = dimensions(payload)
     if split != 'vertical' or width >= height:
         target.unlink(missing_ok=True)
+        addon.unlink(missing_ok=True)
         return
     if not (root/'update').is_dir():
         return
@@ -377,8 +399,10 @@ def portrait_hud(folder, payload, allowed):
         start = panel.start(1) + y.start(1)
         end = panel.start(1) + y.end(1)
         updated = marker + b'\n' + data[:start] + b'r' + str(int(y[1][1:]) + 72).encode() + data[end:]
-        if not target.exists() or target.read_bytes() != updated:
-            write_bytes(target, updated)
+        package = hud_addon(updated)
+        if not addon.exists() or addon.read_bytes() != package:
+            write_bytes(addon, package)
+        target.unlink(missing_ok=True)
         return
 
 
