@@ -47,7 +47,7 @@ import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
 from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
-                            LANGUAGES as L4D2_LANGUAGES, CAMPAIGNS, DIFFICULTIES,
+                            FOV_CHOICES as L4D2_FOV, LANGUAGES as L4D2_LANGUAGES, CAMPAIGNS, DIFFICULTIES,
                             ARENAS, ARENA_MODES, MUTATIONS, SESSION_MODES, mode_maps,
                             launch_options as l4d2_launch_options)
 from partydeck_sm64coopdx import (defaults as sm64_defaults, LANGUAGES as SM64_LANGUAGES,
@@ -327,6 +327,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if tab==2:
             return [('l4d2.language',tr('Langue du jeu'),list(L4D2_LANGUAGES)),
                     ('l4d2.gamepad',tr('Activer la manette en jeu'),[True,False]),
+                    ('l4d2.horizontal_fov',tr('Champ de vision en partage horizontal'),list(L4D2_FOV)),
+                    ('l4d2.vertical_fov',tr('Champ de vision en partage vertical'),list(L4D2_FOV)),
                     ('l4d2.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
                     ('l4d2.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     ('l4d2.port',tr('Port de la partie'),None)]
@@ -488,7 +490,7 @@ def label_value(key, value):
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
-    if key in ('fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'bo2.horizontal_fov', 'bo2.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
+    if key in ('l4d2.horizontal_fov', 'l4d2.vertical_fov', 'fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'bo2.horizontal_fov', 'bo2.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])

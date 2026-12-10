@@ -1123,6 +1123,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
             elif adapter in (BL2,GOTY,fable3.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
+                if adapter == 'l4d2-goldberg':
+                    args.extend(['--force-windows-fullscreen', '-S', 'fit'])
     if dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
     if celestenet:

@@ -99,8 +99,11 @@ def matches(rom):
     return bool(re.search(r'(?<![a-z0-9])(?:left[\s_-]*4[\s_-]*dead[\s_-]*(?:2|ii)|l4d2)(?![a-z0-9])',rom.stem.casefold()))
 
 
+FOV_CHOICES = (0, *range(75, 121, 5))
+
+
 def defaults():
-    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,
+    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,horizontal_fov=0,vertical_fov=0,
                 automatic=True,host_player=1,port=27015,campaign='menu',campaign_mode='coop')
 
 
@@ -134,7 +137,10 @@ def validate(options):
     startup=launch_options(options)
     if startup['campaign_mode'] not in CAMPAIGN_MODES:
         raise ValueError(tr('Mode de campagne Left 4 Dead 2 invalide.'))
-    return dict(names=list(names),language=language,gamepad=gamepad,
+    fov = {key: options.get(key, 0) for key in ('horizontal_fov', 'vertical_fov')}
+    if any(type(value) is not int or value not in FOV_CHOICES for value in fov.values()):
+        raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
+    return dict(names=list(names),language=language,gamepad=gamepad,**fov,
                 campaign=startup['campaign'],campaign_mode=startup['campaign_mode'],
                 **network_options(options,'l4d2'))
 
@@ -317,7 +323,11 @@ def game_edits(directory, player, payload, allowed):
             text,encoding=decode(before)
             commands=['joystick "'+str(int(options['gamepad']))+'"']
             if options['gamepad']:commands.append('+jlook')
-            if name=='autoexec.cfg':commands.append(f'mat_setvideomode {width} {height} 1')
+            if name=='autoexec.cfg':
+                commands.append(f'mat_setvideomode {width} {height} 1')
+                split = os.environ.get('PARTYDECK_SESSION_SPLIT')
+                if split in ('vertical', 'horizontal') and options[f'{split}_fov']:
+                    commands.append(f"fov_desired {options[f'{split}_fov']}")
             after=managed_cfg(text,commands).encode(encoding)
         backup=safe_path(player/'l4d2-settings-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'-'+name),(player,))
         edits.append((path,before,after,backup))
