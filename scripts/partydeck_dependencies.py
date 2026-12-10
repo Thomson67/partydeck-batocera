@@ -80,13 +80,13 @@ def read_resources():
 
 
 RESOURCES = read_resources()
-HK_LEGACY = RESOURCES['HKMultiplayer-0.36.2.zip']
-HK_MOD = RESOURCES['HKMultiplayer-PartyDeck-0.36.2.zip']
+HK_LEGACY = RESOURCES['HKMultiplayer-0.53.2.zip']
+HK_MOD = RESOURCES['HKMultiplayer-PartyDeck-0.53.2.zip']
 CATALOG = (FABLE, TOGETHER, LOADER, *(a for a in RESOURCES.values() if a != HK_LEGACY))
 
 
 def convert_hk(original, destination):
-    prefix = 'HKMultiplayer-0.36.2/'
+    prefix = 'HKMultiplayer-0.53.2/'
     mod = prefix + 'files/hollow_knight_Data/Managed/Mods/HKMultiplayer/'
     members = [mod + 'HKMultiplayer.dll', mod + 'BouncyCastle.Cryptography.dll',
                prefix + 'LICENSE.txt', prefix + 'THIRD_PARTY_NOTICES.txt']

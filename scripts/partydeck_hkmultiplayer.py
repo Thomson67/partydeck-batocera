@@ -1,4 +1,4 @@
-"""HKMultiplayerMOD 0.36.2: native API bridge in each player's existing COW view."""
+"""HKMultiplayerMOD 0.53.2: native API bridge in each player's existing COW view."""
 from partydeck_i18n import tr
 import json
 import os
@@ -112,7 +112,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         hollow_knight(player, managed, mods)
     if (not path(directory, 'hollow_knight.exe').is_file()
             or not path(mods, 'HKMultiplayer', 'HKMultiplayer.dll').is_file()):
-        raise ValueError(tr('HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.36.2 et son API.'))
+        raise ValueError(tr('HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.53.2 et son API.'))
     companion = Path(payload['plugin'])
     wide = Path(payload['wide_plugin'])
     if not companion.is_file() or (options['ultrawide'] and not wide.is_file()):

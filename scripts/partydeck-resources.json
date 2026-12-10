@@ -373,17 +373,17 @@
     "sha256": "5ea9097e3c91289c2fb5f3b786bdef9918009358cd8b2e95f7a18464c1504ef0",
     "mirror": "CelesteNet-client-v2.4.0/celestenetclient_v2.4.0.zip"
   },
-  "HKMultiplayer-0.36.2.zip": {
+  "HKMultiplayer-0.53.2.zip": {
     "profile": "hollowknight",
-    "url": "https://github.com/Yesid-Robayo/HKMultiplayerMOD/releases/download/v0.36.2/HKMultiplayer-0.36.2.zip",
-    "size": 8405392,
-    "sha256": "a760c206b4b9a0506947e263cdeb61c236f98d0a65d5a87c975ece76fad7a7ac"
+    "url": "https://github.com/Yesid-Robayo/HKMultiplayerMOD/releases/download/v0.53.2/HKMultiplayer-0.53.2.zip",
+    "size": 8679093,
+    "sha256": "40a2ba88721602675ce91531278eeaffbf7d66b3331ba7a664813fef61b1d0f9"
   },
-  "HKMultiplayer-PartyDeck-0.36.2.zip": {
+  "HKMultiplayer-PartyDeck-0.53.2.zip": {
     "profile": "hollowknight",
-    "url": "https://github.com/Thomson67/partydeck-dependencies/releases/download/HKMultiplayer-v0.36.2/HKMultiplayer-PartyDeck-0.36.2.zip",
-    "sha256": "2ec20ade21e006632885886a93001f8d75383a74fff483d35187e23071f8f172",
-    "size": 5560128
+    "url": "https://github.com/Thomson67/partydeck-dependencies/releases/download/HKMultiplayer-v0.53.2/HKMultiplayer-PartyDeck-0.53.2.zip",
+    "sha256": "b39820570a300b8ec11689626c749b18ed10e91374fce036e3bb507d3f39d177",
+    "size": 6205939
   },
   "D2RLoader-1.4.1-beta.zip": {
     "profile": "d2r",

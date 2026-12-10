@@ -3,7 +3,7 @@
 ## Français
 
 Profil pour **Hollow Knight Windows 1.5.12620**, l'API incluse avec
-**HKMultiplayerMOD 0.36.2**, et deux à quatre joueurs locaux. Le mod doit déjà
+**HKMultiplayerMOD 0.53.2**, et deux à quatre joueurs locaux. Le mod doit déjà
 fonctionner en solo. Ce profil est distinct de l'ancien HKMP 2.4.3.
 
 Choisir **Hollow Knight / HKMultiplayer** dans l'onglet Session, puis enregistrer.
@@ -53,7 +53,7 @@ sa propre reconnexion après une coupure réseau.
 ## English
 
 Profile for Hollow Knight Windows **1.5.12620** and the API supplied with
-**HKMultiplayerMOD 0.36.2**, for two to four local players. The mod must already
+**HKMultiplayerMOD 0.53.2**, for two to four local players. The mod must already
 work in solo. Select **Hollow Knight / HKMultiplayer** in Session and save.
 This is separate from the old HKMP adapter.
 

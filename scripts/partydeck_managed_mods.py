@@ -8,7 +8,7 @@ from partydeck_bottles import regular_directory
 from partydeck_dependencies import RESOURCES, ensure
 from partydeck_borderlands2 import child
 
-HK = 'HKMultiplayer-PartyDeck-0.36.2.zip'
+HK = 'HKMultiplayer-PartyDeck-0.53.2.zip'
 CELESTE = 'celestenetclient_v2.4.0.zip'
 D2R_RUNTIME = 'D2RLoader-1.4.1-beta.zip'
 D2R_WIDE_RUNTIME = 'D2RLoader-1.4.0-beta.zip'
@@ -81,7 +81,7 @@ def hollow_knight(player, managed, mods):
         raise ValueError(str(target))
     members = ('HKMultiplayer.dll', 'BouncyCastle.Cryptography.dll')
     with ZipFile(archive) as release:
-        data = {n: release.read('HKMultiplayer-0.36.2/files/hollow_knight_Data/Managed/Mods/HKMultiplayer/' + n)
+        data = {n: release.read('HKMultiplayer-0.53.2/files/hollow_knight_Data/Managed/Mods/HKMultiplayer/' + n)
                 for n in members}
     if target.is_dir():
         omitted = {entry.name for entry in target.iterdir() if entry.name.casefold() in

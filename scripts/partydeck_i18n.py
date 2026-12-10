@@ -503,7 +503,7 @@ EN = {
     'Gamescope : plafond de fichiers limité à {p0} ({p1}).': 'Gamescope file ceiling stayed at {p0} ({p1}).',
     'Réglages HKMultiplayer invalides.': 'Invalid HKMultiplayer settings.',
     'Code de session HKMultiplayer invalide.': 'Invalid HKMultiplayer session code.',
-    'HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.36.2 et son API.': 'HKMultiplayer.dll missing; install HKMultiplayerMOD 0.36.2 and its API.',
+    'HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.53.2 et son API.': 'HKMultiplayer.dll missing; install HKMultiplayerMOD 0.53.2 and its API.',
     'HKMultiplayer J{p0} : {p1}×{p2}, réseau automatique {p3}, entrée native désactivée {p4}.': 'HKMultiplayer P{p0}: {p1}×{p2}, automatic network {p3}, native input disabled {p4}.',
     'Hollow Knight · coop HKMultiplayer': 'Hollow Knight · HKMultiplayer co-op',
     'Port du serveur HKMultiplayer': 'HKMultiplayer server port',
@@ -1006,7 +1006,7 @@ EN.update({
 
     'Sélectionnez un jeu': 'Select a game',
 
-    'Hollow Knight · HKMultiplayer 0.36.2': 'Hollow Knight · HKMultiplayer 0.36.2',
+    'Hollow Knight · HKMultiplayer 0.53.2': 'Hollow Knight · HKMultiplayer 0.53.2',
 
     'Jaquette indisponible': 'Cover unavailable',
 

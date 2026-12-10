@@ -101,7 +101,7 @@ namespace WindowsParty.HKMultiplayer
             if (multiplayer == null) return false;
             Type mod = multiplayer.GetType("HKMultiplayer.HKMultiplayerMod", true);
             string version = (string)mod.GetField("Version", All).GetRawConstantValue();
-            if (version != "0.36.2") throw new NotSupportedException("Expected HKMultiplayer 0.36.2; found " + version);
+            if (version != "0.36.2" && version != "0.53.2") throw new NotSupportedException("Expected HKMultiplayer 0.36.2 or 0.53.2; found " + version);
             runnerType = multiplayer.GetType("HKMultiplayer.Game.MultiplayerRunner", true);
             runner = Get(runnerType, "Instance");
             if (runner == null) return false;
@@ -120,7 +120,13 @@ namespace WindowsParty.HKMultiplayer
             var worlds = ((IEnumerable)Call(storeType, "List")).Cast<object>().ToList();
             object world = options["World"] == "latest" ? worlds.FirstOrDefault()
                 : worlds.FirstOrDefault(w => string.Equals((string)Get(w, "Name"), options["WorldName"], StringComparison.Ordinal));
-            if (world == null) world = Call(storeType, "Create", options["WorldName"]);
+            if (world == null)
+            {
+                MethodInfo create = storeType.GetMethods(All).Single(m => m.Name == "Create");
+                object[] args = create.GetParameters().Select(p => p.Position == 0
+                    ? (object)options["WorldName"] : p.DefaultValue).ToArray();
+                world = create.Invoke(null, args);
+            }
             if (world == null) throw new InvalidOperationException("Could not create a coop world; all four world slots may be occupied.");
             info("Opening coop world: " + Get(world, "Name"));
             return world;
