@@ -292,10 +292,10 @@ def reclaim_d2r_archives(base, game_id):
         ensure_idle(base)
         data = json.loads((base/'profiles'/f'{game_id}.json').read_text())
         rom = Path(data['rom'])
-        if identity(rom)[0] != game_id or rom.suffix.casefold() != '.wine' or read_profile(base, rom)['adapter'] != ADAPTER:
+        if identity(rom)[0] != game_id or rom.suffix.casefold() not in ('.wine', '.wsquashfs') or read_profile(base, rom)['adapter'] != ADAPTER:
             raise ValueError(tr('Chemin de jeu Windows Party invalide.'))
         target = rom.resolve(strict=True)
-        return {f'j{i}': human(prune_d2r_archives(location(base/'runtime'/game_id/f'j{i}'), target))
+        return {f'j{i}': human(prune_d2r_archives(location(base/'runtime'/game_id/f'j{i}'), target, original=rom))
                 for i in range(1, 5)}
 
 

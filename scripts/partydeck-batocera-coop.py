@@ -2084,7 +2084,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         if freed:
                             print(f"UMU {player.name.upper()}: inherited dependency bytes removed={freed}", flush=True)
                         if d2r_profile:
-                            freed = prune_d2r_archives(area, target, prepared=d2r_clones.get(player))
+                            freed = prune_d2r_archives(area, target, prepared=d2r_clones.get(player), original=original)
                             if freed:
                                 print(tr('Diablo II {p0} : espace récupéré sur les copies d’archives identiques ({p1}).',
                                          p0=player.name.upper(), p1=human(freed)), flush=True)

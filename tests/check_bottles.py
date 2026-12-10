@@ -353,3 +353,35 @@ with tempfile.TemporaryDirectory() as folder:
     assert modified.read_bytes() == b'modified'
     assert (archives/'data.001').read_bytes() == b'original'
 print('Diablo II: reflink-only staging, mergerfs branch selection and safe archive cleanup verified.')
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    rom = root/'Game[Tkg].wsquashfs'
+    rom.touch()
+    area = root/'players'/rom.name/'j1'
+    upper = area/'prefixes/TKG-v41'/(rom.name + '.wine')
+    relative = Path('drive_c/Game/data/data')
+    lower = root/'lower'
+    data = lower/relative
+    data.mkdir(parents=True)
+    for name in ('data.000', 'data.001', 'data.002', 'config.idx'):
+        (data/name).write_bytes(b'original')
+    shutil.copytree(lower, upper)
+    changed = upper/relative/'data.001'
+    changed.write_bytes(b'modified')
+    shutil.copystat(data/changed.name, changed)
+    (data/'data.002').unlink()
+    def mock_mount(cmd, **kwargs):
+        mount = Path(cmd[-1])
+        if cmd[0] == 'mount':
+            assert cmd[-2] == str(rom) and 'ro' in cmd[4].split(',')
+            shutil.copytree(lower, mount, dirs_exist_ok=True)
+        else:
+            assert cmd[0] == 'umount'
+            shutil.rmtree(mount/'drive_c')
+    with patch.object(b.subprocess, 'run', side_effect=mock_mount), patch('partydeck_storage.umu_mounts', return_value=set()):
+        assert b.prune_d2r_archives(area, rom) > 0
+    assert not (upper/relative/'data.000').exists()
+    assert changed.read_bytes() == b'modified'
+    assert (upper/relative/'data.002').is_file() and (upper/relative/'config.idx').is_file()
+print('D2R wsquashfs: only verified identical CASC copy-ups reclaimed.')

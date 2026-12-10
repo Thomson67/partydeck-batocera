@@ -844,18 +844,56 @@ def stage_d2r_archives(area, target):
     return prepared
 
 
-def prune_d2r_archives(area, target, *, prepared=None):
+def prune_d2r_archives(area, target, *, prepared=None, original=None):
     """Recover private CASC copies after Diablo II closes its writable handles."""
+    rom = original or target
+    if rom.suffix.lower() == '.wsquashfs':
+        from partydeck_storage import mounted_paths, umu_mounts
+
+        if not target.is_file() or rom.resolve() != target:
+            return 0
+        prefixes = area/'prefixes'
+        if prefixes.resolve() != prefixes or not prefixes.is_dir():
+            return 0
+        mounts = mounted_paths()
+        if any(m == prefixes or prefixes in m.parents for m in mounts):
+            return 0
+        # A surviving namespace can still be using this player's bind-mounted prefixes.
+        if any(area.parts[-3:] == parent.parts[-3:] for mount in umu_mounts()
+               for parent in (mount, *mount.parents)):
+            return 0
+        uppers = [upper for upper in prefixes.glob('*/' + glob_escape(rom.name + '.wine'))
+                  if upper.resolve() == upper and upper.is_dir()]
+        if not uppers:
+            return 0
+        # Mount Batocera's actual immutable lower layer without extracting it.
+        lower = Path(tempfile.mkdtemp(prefix='partydeck-d2r-lower-'))
+        try:
+            subprocess.run(['mount', '-t', 'squashfs', '-o', 'loop,ro,nodev,nosuid,noexec',
+                            str(target), str(lower)], check=True)
+            try:
+                return sum(_prune_upper(upper, lower, (Path('drive_c'),), eligible=d2r_archive,
+                                        copy_up_origin=True) for upper in uppers)
+            finally:
+                subprocess.run(['umount', str(lower)], check=True)
+        finally:
+            # Never recursively remove a still-mounted tree if unmount fails.
+            if not os.path.ismount(lower):
+                lower.rmdir()
     return prune_inherited_files(area, target, (Path('drive_c'),), eligible=d2r_archive,
                                  copy_up_origin=True, prepared=prepared)
 
 
 def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=False, prepared=None):
-    from partydeck_storage import files, mounted_paths
-
     if target.suffix.lower() != '.wine' or not target.is_dir():
         return 0
-    upper = area/'content/upper'
+    return _prune_upper(area/'content/upper', target, roots, eligible=eligible,
+                        copy_up_origin=copy_up_origin, prepared=prepared)
+
+
+def _prune_upper(upper, target, roots, *, eligible, copy_up_origin, prepared=None):
+    from partydeck_storage import files, mounted_paths
+
     mounts = mounted_paths()
     if upper.resolve() != upper or any(m == upper or upper in m.parents for m in mounts):
         return 0
