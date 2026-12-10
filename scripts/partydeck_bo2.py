@@ -51,6 +51,10 @@ T6_ZOMBIE_BOT_SIZE = 63488
 T6_ZOMBIE_BOT_SCRIPTS = ('zm_bo2_bots.gsc', 'zm_bo2_bots_combat.gsc', 'zm_bo2_bots_damage.gsc',
                          'zm_bo2_bots_max_ammo_fillclipsize.gsc')
 T6_ZOMBIE_BOT_MARKER = '.partydeck-bo2-zombie-bots.json'
+T6_FOV_OVERRIDE = 'PARTYDECK_BO2_FOV'
+T6_FOV_CHOICES = (0, *range(65, 121, 5))
+T6_CONFIG_NAMES = {'plutonium_mp.cfg', 'plutonium_zm.cfg'}
+T6_FOV_LINE = re.compile(rb'^[ \t]*seta?[ \t]+"?cg_fov(?:_default|scale)?"?[ \t]+', re.I)
 T5_FOV_CHOICES = (0, *range(65, 111, 5))
 T5_CONFIG_NAMES = {'config.cfg', 'config_mp.cfg', 'conlzm.cfg'}
 T5_FOV_LINE = re.compile(rb'^[ \t]*seta?[ \t]+"?cg_fov(?:_default)?"?[ \t]+', re.I)
@@ -159,7 +163,7 @@ def defaults(rom=None, adapter=ADAPTER):
                 'horizontal_fov': 0, 'vertical_fov': 0,
                 'private_bots': 0, 'allies_bots': 0, 'axis_bots': 0, 'team_total_bots': 0, 'zombie_bots': 0}
     return {'mode': mode, 'horizontal_render': 'native', 'automatic_join': True, 'open_custom_lobby': False,
-            'language': 'keep', 'vertical_native': True, 'zombie_bots': 0}
+            'language': 'keep', 'horizontal_fov': 0, 'vertical_fov': 0, 'zombie_bots': 0}
 
 
 def validate(data, adapter=ADAPTER):
@@ -185,16 +189,17 @@ def validate(data, adapter=ADAPTER):
         raise ValueError(tr('Nombre de bots Zombies invalide.'))
     settings = {'mode': mode, 'horizontal_render': horizontal_render, 'automatic_join': automatic_join,
                 'open_custom_lobby': open_custom_lobby, 'language': language, 'zombie_bots': zombie_bots}
-    vertical_native = data.get('vertical_native', adapter == ADAPTER)
-    if type(vertical_native) is not bool:
-        raise ValueError(tr('Format vertical Black Ops invalide.'))
-    settings['vertical_native'] = vertical_native
+    choices = T5_FOV_CHOICES if adapter == BO1 else T6_FOV_CHOICES
+    for key in ('horizontal_fov', 'vertical_fov'):
+        fov = data.get(key, 0)
+        if type(fov) is not int or fov not in choices:
+            raise ValueError(tr('Champ de vision Black Ops invalide.'))
+        settings[key] = fov
     if adapter == BO1:
-        for key in ('horizontal_fov', 'vertical_fov'):
-            fov = data.get(key, 0)
-            if type(fov) is not int or fov not in T5_FOV_CHOICES:
-                raise ValueError(tr('Champ de vision Black Ops invalide.'))
-            settings[key] = fov
+        vertical_native = data.get('vertical_native', False)
+        if type(vertical_native) is not bool:
+            raise ValueError(tr('Format vertical Black Ops invalide.'))
+        settings['vertical_native'] = vertical_native
         for key, choices in (('private_bots', T5_BOT_COUNTS), ('allies_bots', T5_TEAM_BOT_COUNTS),
                              ('axis_bots', T5_TEAM_BOT_COUNTS), ('team_total_bots', T5_BOT_COUNTS)):
             count = data.get(key, 0)
@@ -387,17 +392,17 @@ def apply_language(game, mode, language):
         write_bytes(path, updated)
 
 
-def preserve_t5_fov(runtime, override):
+def preserve_fov(runtime, override, family, config_names, fov_line):
     # The game archives cg_fov_default. Save only the affected lines so the
     # next launch without an override keeps all other changes made in game.
-    snapshot = private_child(runtime, 'partydeck-t5-fov.json')
+    snapshot = private_child(runtime, f'partydeck-{family}-fov.json')
     if snapshot.is_file() == override:
         return
     configs = runtime
-    for folder in ('storage', 't5', 'players'):
+    for folder in ('storage', family, 'players'):
         configs = private_child(configs, folder)
     paths = {path.name.casefold(): private_child(configs, path.name)
-             for path in configs.iterdir() if path.name.casefold() in T5_CONFIG_NAMES} if configs.is_dir() else {}
+             for path in configs.iterdir() if path.name.casefold() in config_names} if configs.is_dir() else {}
     saved = {} if override else json.loads(snapshot.read_bytes())
     for name, path in paths.items():
         if not path.is_file():
@@ -405,9 +410,9 @@ def preserve_t5_fov(runtime, override):
         original = path.read_bytes()
         lines = original.splitlines(keepends=True)
         if override:
-            saved[name] = b''.join(line for line in lines if T5_FOV_LINE.match(line)).decode('latin-1')
+            saved[name] = b''.join(line for line in lines if fov_line.match(line)).decode('latin-1')
         else:
-            other_settings = b''.join(line for line in lines if not T5_FOV_LINE.match(line))
+            other_settings = b''.join(line for line in lines if not fov_line.match(line))
             fov_settings = saved.get(name, '').encode('latin-1')
             if fov_settings and other_settings and not other_settings.endswith(b'\n'):
                 other_settings += b'\n'
@@ -750,11 +755,17 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
         args += ['+set', 'gpad_enabled', '1']
         fov = os.environ.get(T5_FOV_OVERRIDE, '0')
         override_fov = fov in {str(value) for value in T5_FOV_CHOICES if value}
-        preserve_t5_fov(runtime, override_fov)
+        preserve_fov(runtime, override_fov, 't5', T5_CONFIG_NAMES, T5_FOV_LINE)
         if override_fov:
             args += ['+set', 'cg_fov', fov, '+set', 'cg_fov_default', fov]
         if language != 'keep':
             args += ['+set', 'loc_language', '1' if language == 'french' else '0']
+    if not t5:
+        fov = os.environ.get(T6_FOV_OVERRIDE, '0')
+        override_fov = fov in {str(value) for value in T6_FOV_CHOICES if value}
+        preserve_fov(runtime, override_fov, 't6', T6_CONFIG_NAMES, T6_FOV_LINE)
+        if override_fov:
+            args += ['+set', 'cg_fov_default', fov, '+set', 'cg_fov', fov, '+set', 'cg_fovScale', '1']
     if mode in ('t6zm', 't5sp') and player.name == 'j1':
         count = session_players
         if count in ('1', '2', '3', '4'):

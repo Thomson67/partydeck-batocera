@@ -687,14 +687,15 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     settings['horizontal_render'] = 'native'
     for mode in ('plutonium-mp', 'plutonium-zm'):
         settings['mode'] = mode
-        for native, w, h in ((True, '960', '1080'), (False, '1280', '720')):
-            settings['vertical_native'] = native
+        for native, w, h in ((True, '960', '1080'), (False, '960', '1080')):
+            settings.update(vertical_native=native, vertical_fov=105, horizontal_fov=75)
             coop.start_player(base, base/'j2', game, game, [], (960, 0, 960, 1080),
                               'bo2-j2', saves=base/'saves', player_count=2, split='vertical')
             args = popen.call_args.args[0]
             for option, size in (('-w', w), ('-h', h), ('-W', '960'), ('-H', '1080')):
                 assert args[args.index(option) + 1] == size
             env = popen.call_args.kwargs['env']
+            assert env['PARTYDECK_BO2_FOV'] == '105'
             assert env['PARTYDECK_BO2_RESOLUTION'] == env['PARTYDECK_BO2_DESKTOP_MODE'] == f'{w}x{h}'
 
     from partydeck_bo2 import PUBLISH_DISPLAY, SESSION_MODE
@@ -708,6 +709,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
                           f'bo2-{player}', saves=base/'saves', player_count=2, split='horizontal', network=network,
                           bo2_settings=session_settings)
         environment = popen.call_args.kwargs['env']
+        assert environment['PARTYDECK_BO2_FOV'] == '75'
         assert environment[SESSION_MODE] == 'plutonium-zm'
         assert (environment.get(PUBLISH_DISPLAY) == '1') is publish
 

@@ -47,7 +47,7 @@ with TemporaryDirectory() as folder:
         assert private_lan_enabled(data, 2)
         assert not private_lan_enabled(data, 1)
         assert data['bo2'] == {'mode': 'plutonium-mp', 'horizontal_render': 'native', 'automatic_join': True,
-                               'open_custom_lobby': False, 'language': 'keep', 'vertical_native': True, 'zombie_bots': 0}
+                               'open_custom_lobby': False, 'language': 'keep', 'horizontal_fov': 0, 'vertical_fov': 0, 'zombie_bots': 0}
         for old_mode in ('mp', 'zm', 'original'):
             data['bo2'] = {'mode': old_mode}
             path = profile_path(base, rom)
@@ -56,7 +56,7 @@ with TemporaryDirectory() as folder:
             expected_mode = old_mode if old_mode == 'original' else f'plutonium-{old_mode}'
             migrated = read_profile(base, rom)
             assert migrated['bo2'] == {'mode': expected_mode, 'horizontal_render': 'native', 'automatic_join': True,
-                                       'open_custom_lobby': False, 'language': 'keep', 'vertical_native': True, 'zombie_bots': 0}
+                                       'open_custom_lobby': False, 'language': 'keep', 'horizontal_fov': 0, 'vertical_fov': 0, 'zombie_bots': 0}
             save_profile(base, rom, migrated)
             assert json.loads(path.read_text())['bo2']['mode'] == expected_mode
         migrated['bo2'].update(mode='plutonium-mp', open_custom_lobby=True, automatic_join=False,
@@ -157,6 +157,11 @@ with TemporaryDirectory() as folder:
                     assert list(folder.iterdir()) == [customized]
                     assert customized.read_text() == 'player customization'
                 assert '+set zm_bots ' not in command
+
+                assert 'cg_fov' not in command
+                with patch.dict(os.environ, {bo2.T6_FOV_OVERRIDE: '120'}):
+                    _, wide = bo2.prepare(player, f'plutonium-{mode}', game, prefix, installed_client)
+                assert '+set cg_fov_default 120 +set cg_fov 120 +set cg_fovScale 1' in wide
 
     for mode, exe in bo2.T5_EXECUTABLES.items():
         player = base / mode / 'j1'

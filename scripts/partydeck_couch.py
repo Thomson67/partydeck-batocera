@@ -27,7 +27,7 @@ from partydeck_borderlands2 import (BL2, BL2_HORIZONTAL_CHOICES, BL2_LANGUAGES, 
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
 from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                            MODES as BO2_MODES, SELECTABLE_MODES, HORIZONTAL_RENDER, LANGUAGES as BO2_LANGUAGES,
-                           T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, defaults as bo2_defaults)
+                           T5_BOT_COUNTS, T5_TEAM_BOT_COUNTS, ZOMBIE_BOT_COUNTS, T5_FOV_CHOICES, T6_FOV_CHOICES, defaults as bo2_defaults)
 from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHOICES as D2R_DISPLAY,
                                 HUD_PROFILES as D2R_HUD_PROFILES, HUD_PRESETS as D2R_HUD_PRESETS, HUD_VALUES as D2R_HUD,
                                 LANGUAGES as D2R_LANGUAGES, LANGUAGE_FIELDS as D2R_LANGUAGE_FIELDS,
@@ -239,7 +239,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{section}.automatic_join', tr('Rejoindre automatiquement la partie de J1'), [True, False]),
                 (f'{section}.language', tr('Langue du jeu'), list(BO2_LANGUAGES))]
         if adapter == BO2:
-            rows.extend((horizontal, ('bo2.vertical_native', tr('Résolution native en vertical'), [True, False]),
+            rows.extend((horizontal,
+                         ('bo2.horizontal_fov', tr('Champ de vision en partage horizontal'), list(T6_FOV_CHOICES)),
+                         ('bo2.vertical_fov', tr('Champ de vision en partage vertical'), list(T6_FOV_CHOICES)),
                          ('bo2.zombie_bots', tr('Bots alliés · Zombies'), list(ZOMBIE_BOT_COUNTS))))
         return rows
     if adapter == STORY_COOP:
@@ -486,7 +488,7 @@ def label_value(key, value):
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
-    if key in ('fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
+    if key in ('fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'bo2.horizontal_fov', 'bo2.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])

@@ -1070,10 +1070,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     bo2_publish_display = False
     adapter = None
     profile = None
-    bo1_fov = 0
+    split_fov = 0
     from partydeck_bo2 import (BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
-                               T5_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
+                               T5_FOV_OVERRIDE, T6_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options
     from partydeck_nfsmw import TOGETHER_HOST, together_enabled
     d2r_display = None
@@ -1099,11 +1099,13 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 render = 'standard'
                 if screen_count == 2 and split == 'horizontal' and settings['mode'] in PLUTONIUM_MODES:
                     render = settings['horizontal_render']
-                if adapter == BO1 and screen_count == 2 and split in ('horizontal', 'vertical'):
-                    bo1_fov = settings[f'{split}_fov']
-                if (screen_count == 2 and split == 'vertical' and settings['vertical_native']
-                        and (adapter == BO1 or settings['mode'] in PLUTONIUM_MODES)):
-                    render = 'native'
+                if screen_count == 2 and split in ('horizontal', 'vertical'):
+                    if adapter == BO1 or settings['mode'] in PLUTONIUM_MODES:
+                        split_fov = settings.get(f'{split}_fov', 0)
+                    native_vertical = (settings['vertical_native'] if adapter == BO1
+                                       else settings['mode'] in PLUTONIUM_MODES)
+                    if split == 'vertical' and native_vertical:
+                        render = 'native'
                 render_width, render_height = render_size(width, height, horizontal_render=render)
                 desktop_width, desktop_height = desktop_size(render_width, render_height)
                 args.extend(['-w', str(desktop_width), '-h', str(desktop_height)])
@@ -1223,8 +1225,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_BO2_RESOLUTION', None)
     environment.pop(DESKTOP_MODE, None)
     environment.pop(T5_FOV_OVERRIDE, None)
-    if bo1_fov:
-        environment[T5_FOV_OVERRIDE] = str(bo1_fov)
+    environment.pop(T6_FOV_OVERRIDE, None)
+    if split_fov:
+        environment[T5_FOV_OVERRIDE if adapter == BO1 else T6_FOV_OVERRIDE] = str(split_fov)
     environment.pop(PUBLISH_DISPLAY, None)
     environment.pop(SESSION_MODE, None)
     if bo2_publish_display:
