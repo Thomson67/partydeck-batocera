@@ -47,7 +47,7 @@ with TemporaryDirectory() as folder:
         assert private_lan_enabled(data, 2)
         assert not private_lan_enabled(data, 1)
         assert data['bo2'] == {'mode': 'plutonium-mp', 'horizontal_render': 'native', 'automatic_join': True,
-                               'open_custom_lobby': False, 'language': 'keep', 'zombie_bots': 0}
+                               'open_custom_lobby': False, 'language': 'keep', 'vertical_native': True, 'zombie_bots': 0}
         for old_mode in ('mp', 'zm', 'original'):
             data['bo2'] = {'mode': old_mode}
             path = profile_path(base, rom)
@@ -56,7 +56,7 @@ with TemporaryDirectory() as folder:
             expected_mode = old_mode if old_mode == 'original' else f'plutonium-{old_mode}'
             migrated = read_profile(base, rom)
             assert migrated['bo2'] == {'mode': expected_mode, 'horizontal_render': 'native', 'automatic_join': True,
-                                       'open_custom_lobby': False, 'language': 'keep', 'zombie_bots': 0}
+                                       'open_custom_lobby': False, 'language': 'keep', 'vertical_native': True, 'zombie_bots': 0}
             save_profile(base, rom, migrated)
             assert json.loads(path.read_text())['bo2']['mode'] == expected_mode
         migrated['bo2'].update(mode='plutonium-mp', open_custom_lobby=True, automatic_join=False,

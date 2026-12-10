@@ -1097,13 +1097,13 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                          or (player.name == 'j1' and custom_lobby_enabled(settings, network is not None)))
                 )
                 render = 'standard'
-                # T6 crops its menus when the render target is portrait.
                 if screen_count == 2 and split == 'horizontal' and settings['mode'] in PLUTONIUM_MODES:
                     render = settings['horizontal_render']
                 if adapter == BO1 and screen_count == 2 and split in ('horizontal', 'vertical'):
                     bo1_fov = settings[f'{split}_fov']
-                    if split == 'vertical' and settings['vertical_native']:
-                        render = 'native'
+                if (screen_count == 2 and split == 'vertical' and settings['vertical_native']
+                        and (adapter == BO1 or settings['mode'] in PLUTONIUM_MODES)):
+                    render = 'native'
                 render_width, render_height = render_size(width, height, horizontal_render=render)
                 desktop_width, desktop_height = desktop_size(render_width, render_height)
                 args.extend(['-w', str(desktop_width), '-h', str(desktop_height)])

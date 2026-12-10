@@ -159,7 +159,7 @@ def defaults(rom=None, adapter=ADAPTER):
                 'horizontal_fov': 0, 'vertical_fov': 0,
                 'private_bots': 0, 'allies_bots': 0, 'axis_bots': 0, 'team_total_bots': 0, 'zombie_bots': 0}
     return {'mode': mode, 'horizontal_render': 'native', 'automatic_join': True, 'open_custom_lobby': False,
-            'language': 'keep', 'zombie_bots': 0}
+            'language': 'keep', 'vertical_native': True, 'zombie_bots': 0}
 
 
 def validate(data, adapter=ADAPTER):
@@ -185,11 +185,11 @@ def validate(data, adapter=ADAPTER):
         raise ValueError(tr('Nombre de bots Zombies invalide.'))
     settings = {'mode': mode, 'horizontal_render': horizontal_render, 'automatic_join': automatic_join,
                 'open_custom_lobby': open_custom_lobby, 'language': language, 'zombie_bots': zombie_bots}
+    vertical_native = data.get('vertical_native', adapter == ADAPTER)
+    if type(vertical_native) is not bool:
+        raise ValueError(tr('Format vertical Black Ops invalide.'))
+    settings['vertical_native'] = vertical_native
     if adapter == BO1:
-        vertical_native = data.get('vertical_native', False)
-        if type(vertical_native) is not bool:
-            raise ValueError(tr('Format vertical Black Ops invalide.'))
-        settings['vertical_native'] = vertical_native
         for key in ('horizontal_fov', 'vertical_fov'):
             fov = data.get(key, 0)
             if type(fov) is not int or fov not in T5_FOV_CHOICES:

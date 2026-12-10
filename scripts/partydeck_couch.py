@@ -239,7 +239,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{section}.automatic_join', tr('Rejoindre automatiquement la partie de J1'), [True, False]),
                 (f'{section}.language', tr('Langue du jeu'), list(BO2_LANGUAGES))]
         if adapter == BO2:
-            rows.extend((horizontal, ('bo2.zombie_bots', tr('Bots alliés · Zombies'), list(ZOMBIE_BOT_COUNTS))))
+            rows.extend((horizontal, ('bo2.vertical_native', tr('Résolution native en vertical'), [True, False]),
+                         ('bo2.zombie_bots', tr('Bots alliés · Zombies'), list(ZOMBIE_BOT_COUNTS))))
         return rows
     if adapter == STORY_COOP:
         if tab == 1:
