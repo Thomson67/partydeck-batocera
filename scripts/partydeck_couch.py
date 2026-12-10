@@ -271,11 +271,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                       for key, (_, _, label) in STORY_CAMERA_AXES.items()],
                     (f'{adapter}.remove_black_bars', tr('Supprimer les bandes noires en cinématique et en visée'),
                      list(STORY_SHARING_CHOICES))]
-        return [*soh_graphics_fields(adapter),
-                (f'{adapter}.vertical_hud_mode', tr('Interface en partage vertical'), list(STORY_HUD_PRESETS)),
-                (f'{adapter}.pause_scale', tr('Taille du menu pause en partage vertical'), list(MENU_SCALES)),
-                (f'{adapter}.button_scale', tr('Taille des boutons en partage vertical'), list(STORY_HUD_SCALES)),
-                (f'{adapter}.map_scale', tr('Taille de la mini-carte en partage vertical'), list(STORY_HUD_SCALES))]
+        return soh_graphics_fields(adapter)
     if adapter == 'celestenet':
         if tab == 2:
             rows = [(f'celestenet.names.{index}', tr('J{p0} · {p1}', p0=index + 1, p1=tr('Nom')), None)
@@ -417,6 +413,10 @@ def soh_graphics_fields(prefix):
             (f'{graphics}.msaa', tr('Anti-aliasing MSAA'), list(range(1, 9))),
             (f'{graphics}.vsync', tr('VSync'), [False, True]),
             (f'{graphics}.texture_filter', tr('Filtre des textures'), [0, 1, 2]),
+            (f'{prefix}.vertical_hud_mode', tr('Interface en partage vertical'), list(STORY_HUD_PRESETS)),
+            (f'{prefix}.pause_scale', tr('Taille du menu pause en partage vertical'), list(MENU_SCALES)),
+            (f'{prefix}.button_scale', tr('Taille des boutons en partage vertical'), list(STORY_HUD_SCALES)),
+            (f'{prefix}.map_scale', tr('Taille de la mini-carte en partage vertical'), list(STORY_HUD_SCALES)),
             (f'{graphics}.music_j1_only', tr('Musique uniquement pour J1'), [False, True]),
             *[(f'{graphics}.volumes.{key}', tr(label) + ' (%)', None) for key, label in VOLUME_FIELDS]]
 

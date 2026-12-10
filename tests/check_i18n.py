@@ -301,17 +301,18 @@ for language, automatic, skin, default_skin in (
         assert label_value(key, 'keep') == ('Conserver' if language == 'fr' else 'Keep current')
     visual = fields(3, 'ocarina-story-coop')
     assert len(visual) == 14
-    key, label, choices = visual[-4]
+    assert visual[8][0] == 'ocarina-story-coop.graphics.music_j1_only'
+    key, label, choices = visual[4]
     assert label == ('Interface en partage vertical' if language == 'fr' else 'Vertical split interface')
     assert [label_value(key, mode) for mode in choices] == (
         ['Par défaut (PartyDeck)', 'Personnalisé', 'Tailles d’origine du jeu'] if language == 'fr'
         else ['PartyDeck default', 'Custom', 'Original game sizes'])
-    for (field, label, sizes), expected in zip(visual[-2:], (
+    for (field, label, sizes), expected in zip(visual[6:8], (
             ('Taille des boutons en partage vertical', 'Button size in vertical split'),
             ('Taille de la mini-carte en partage vertical', 'Minimap size in vertical split'))):
         assert label == expected[language != 'fr'] and sizes == [100, 85, 75, 65, 55]
         assert label_value(field, 75) == '75 %'
-    key, label, choices = visual[-3]
+    key, label, choices = visual[5]
     assert label == ('Taille du menu pause en partage vertical' if language == 'fr' else 'Pause menu size in vertical split')
     assert choices == [0, 100, 75, 65, 55]
     assert label_value(key, 65) == '65 %'

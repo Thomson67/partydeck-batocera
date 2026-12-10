@@ -82,7 +82,10 @@ with tempfile.TemporaryDirectory() as directory:
     for i in range(4):
         app.tab = i
         app.draw()
-    app.tab, app.row = 3, 5
+    app.tab = 3
+    keys = [field[0] for field in app.current_fields()]
+    assert keys[keys.index('ocarina-story-coop.vertical_hud_mode') + 1] == 'ocarina-story-coop.graphics.music_j1_only'
+    app.row = keys.index('ocarina-story-coop.graphics.volumes.Master')
     # Sliders start from the common mix, clamp at both ends, and reset to JSON.
     assert app.volume('ocarina-story-coop.graphics.volumes.Master') == 40
     for _ in range(3):
