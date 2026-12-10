@@ -210,29 +210,27 @@ def prepare_ultrawide(base):
 def mount_managed_loader(directory, player, archive, files=LOADER_FILES):
     # Only the three versioned runtime files belong to this overlay.
     names = {name.casefold() for name in files}
-    staged = Path(mkdtemp(prefix='partydeck-d2r-runtime-', dir='/tmp'))
+    omitted = {entry.name for entry in directory.iterdir() if entry.name.casefold() in names}
     try:
         with ZipFile(archive) as release:
-            for name, digest in files.items():
-                member = release.getinfo(name)
+            members = {name: release.getinfo(name) for name in files}
+            for name, member in members.items():
                 if member.file_size > 256 * 1024 * 1024:
                     raise ValueError(f'Invalid D2RLoader file size: {name}')
-                source = staged / name
-                with release.open(member) as src, source.open('wb') as dst:
+            # Keep the loader and core as regular siblings on the same mount.
+            # Wine may identify individually bind-mounted files as reparse points.
+            total = sum(member.file_size for member in members.values())
+            view = private_directory(player, 'd2rloader-runtime', directory, omitted,
+                                     size_mib=64 + math.ceil(total / (1024 * 1024)))
+            for name, member in members.items():
+                source = view / name
+                with release.open(member) as src, source.open('xb') as dst:
                     shutil.copyfileobj(src, dst)
                 with source.open('rb') as src:
-                    if hashlib.file_digest(src, 'sha256').hexdigest() != digest:
+                    if hashlib.file_digest(src, 'sha256').hexdigest() != files[name]:
                         raise ValueError(f'Invalid D2RLoader runtime file: {name}')
     except (KeyError, BadZipFile) as error:
         raise ValueError(f'Invalid D2RLoader archive: {archive}') from error
-    omitted = {entry.name for entry in directory.iterdir() if entry.name.casefold() in names}
-    view = private_directory(player, 'd2rloader-runtime', directory, omitted)
-    # Large payloads live outside the size-limited directory view.
-    for name in files:
-        source = staged / name
-        destination = view / name
-        destination.touch()
-        subprocess.run(['mount', '--bind', str(source), str(destination)], check=True)
     activate(view, directory)
 
 
@@ -707,7 +705,7 @@ def instrument_native(source, hook):
     command = shlex.join(hook)
     prefix = command + ' "$PWD" "${WINEPOINT:-${GAMENAME}}" && '
     launcher = ('partydeck_d2r=$(' + prefix.removesuffix(' && ') + ' "$WINE_CMD") && '
-                'if [[ -n "$partydeck_d2r" ]]; then WINE_CMD="$partydeck_d2r"; fi && ')
+                'cd -- "$PWD" && if [[ -n "$partydeck_d2r" ]]; then WINE_CMD="$partydeck_d2r"; fi && ')
     return ''.join(line.replace(prefix, launcher).rstrip('\n') + ' || return $?\n'
                    if prefix in line else line for line in rewritten.splitlines(keepends=True))
 
