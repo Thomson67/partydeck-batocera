@@ -131,6 +131,9 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         if index == 1:
             (scripts / 'NFSU2HUDResizer.asi').touch()
             resizer.write_bytes(resizer_ui)
+            layout = scripts / 'NFSUnderground2.WidescreenFix.dat'
+            layout_data = b'Tachometer_Pos_1 142 195 119 0.0\r\nLeaderboard_Pos_1 257 -182 119 1.0\r\nMiniMap_Pos_1 -223 70 -109 0.0\r\nOther 1 2 3 4'
+            layout.write_bytes(layout_data)
         ini = scripts / u2.EXTRA_OPTIONS_INI
         settings = (b'[Hotkeys]\r\nUnlockAllThings = 116\r\n'
                     b'[Gameplay]\r\nUnlockAllThings = 0 // current status\r\n'
@@ -141,9 +144,11 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert done.returncode == 0, done.stderr
         private_ui = player / wide.name
         if index == 1:
-            assert (player / resizer.name).read_bytes() == resizer_ui.replace(b'0.92', b'0.666667')
+            assert (player / resizer.name).read_bytes() == resizer_ui.replace(b'0.92', b'0.600000')
+            assert layout.read_bytes() == layout_data
+            assert (player / layout.name).read_bytes() == layout_data.replace(b' 0.0', b' 105.00').replace(b' 1.0', b' -104.00')
             assert resizer.read_bytes() == resizer_ui
-            assert not private_ui.exists()
+            assert b'HUDWidescreenMode=1' in private_ui.read_bytes()
         elif index == 0:
             assert private_ui.read_bytes() == original_ui.replace(b'1.0', b'0.666667').replace(b'FitFE=1', b'FitFE=0')
         else:

@@ -202,6 +202,29 @@ def mount_private_scripts(scripts, files, *, omit=()):
     subprocess.run(['mount', '--rbind', str(view), str(scripts)], check=True)
 
 
+def portrait_layout(text):
+    # The first coordinate pair identifies the widget; the last pair moves it.
+    row = re.compile(r'^([ \t]*)(\S+)((?:[ \t]+[-+\d.]+){3}[ \t]+)([-+]?\d+(?:\.\d*)?)(?=[ \t\r\n#;]|$)', re.M)
+
+    def move(match):
+        name = match[2].casefold()
+        if name.startswith(('tachometer_pos_', 'n2o_pos_', 'minimap_')):
+            dy = 105
+        elif name.startswith('leaderboard_pos_'):
+            dy = -105
+        else:
+            return match[0]
+        return f'{match[1]}{match[2]}{match[3]}{float(match[4]) + dy:.2f}'
+
+    return row.sub(move, text)
+
+
+def bind_ui_file(source, player, text, codec):
+    private = safe_path(player / source.name, (player,))
+    write_bytes(private, text.encode(codec))
+    subprocess.run(['mount', '--bind', str(private), str(source)], check=True)
+
+
 def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     player = Path(payload['player']).resolve()
     allowed = tuple(path.resolve() for path in (prefix, player, *private_binds))
@@ -217,16 +240,25 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         if resizer.is_file() and resizer_ini.is_file():
             ini = resizer_ini
             key = 'HUDScale'
+            scale = format(payload['ui_scale'] * 0.9, '.6f')
             updates = {'GENERAL': {key: scale}}
+            layout = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.dat'), allowed)
+            if layout.is_file():
+                text, codec = decode(layout.read_bytes())
+                adjusted = portrait_layout(text)
+                if adjusted != text:
+                    bind_ui_file(layout, player, adjusted, codec)
+                    wide = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
+                    if wide.is_file():
+                        text, codec = decode(wide.read_bytes())
+                        bind_ui_file(wide, player, patch_ini(text, {'MAIN': {'HUDWidescreenMode': 1}}), codec)
         else:
             ini = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
             key = 'FEScale'
             updates = {'MAIN': {key: scale, 'AutoFitFE': 0}}
         if ini.is_file():
             text, codec = decode(ini.read_bytes())
-            private_ini = safe_path(player / ini.name, (player,))
-            write_bytes(private_ini, patch_ini(text, updates).encode(codec))
-            subprocess.run(['mount', '--bind', str(private_ini), str(ini)], check=True)
+            bind_ui_file(ini, player, patch_ini(text, updates), codec)
             print(f'Underground 2 {player.name.upper()} · {ini.name} · {key}={scale}', flush=True)
 
     changes = payload.get('extra_options')
