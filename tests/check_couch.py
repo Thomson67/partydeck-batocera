@@ -10,9 +10,16 @@ import sys
 import tempfile
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from partydeck_couch import camera_distance_step
 from partydeck_couch import App, DESKTOP_TITLES, D2R_RESTORE_DISPLAY, KEYS, Pads, get, put, fields, configure
 from partydeck_profiles import defaults, save_profile, read_profile
 from partydeck_borderlands2 import BL2_PORTRAIT_AUTO, validate as validate_willow
+
+assert [camera_distance_step(185, 'right', t) for t in (0, 0.8, 1.5, 2.5)] == [190, 195, 210, 235]
+assert camera_distance_step(187, 'left', 0) == 185
+assert camera_distance_step(187, 'right', 0) == 190
+assert camera_distance_step(880, 'right', 3) == 900
+assert camera_distance_step(120, 'left', 3) == 100
 
 with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)

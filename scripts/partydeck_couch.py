@@ -401,6 +401,16 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     return []
 
 
+def camera_distance_step(value, action, held_for):
+    increment = 5
+    for seconds, amount in ((0.8, 10), (1.5, 25), (2.5, 50)):
+        if held_for >= seconds:
+            increment = amount
+    if action == 'left':
+        return max(MIN_DISTANCE, ((value + 4) // 5) * 5 - increment)
+    return min(MAX_DISTANCE, (value // 5) * 5 + increment)
+
+
 def soh_graphics_fields(prefix):
     graphics = f'{prefix}.graphics'
     return [(f'{graphics}.internal_resolution', tr('Résolution interne'), [.5, .75, 1., 1.25, 1.5, 1.75, 2.]),
@@ -765,6 +775,7 @@ class Pads:
         self.raw = []
         self.family = 'xbox'
         self.timers = {}
+        self.pressed_at = {}
         try:
             from pygame._sdl2 import controller
             self.controllers = controller
@@ -869,6 +880,7 @@ class Pads:
             if action not in self.previous:
                 actions.append(action)
                 self.timers[action] = now + .35
+                self.pressed_at[action] = now
             elif (action in ('up','down','left','right') or (repeat_pages and action in ('prev','next'))) and now >= self.timers.get(action,now):
                 actions.append(action)
                 self.timers[action] = now + .12
@@ -2106,7 +2118,7 @@ class App:
             self.add_menu = 0
             self.toast(str(error))
 
-    def action(self, action):
+    def action(self, action, held_for=0):
         if self.storage_future is not None and self.storage_task in ('backup-export', 'backup-import'):
             self.poll_storage()
             return
@@ -2336,8 +2348,7 @@ class App:
                         put(self.model.data, key, max(0, min(100, self.volume(key) + (-5 if action == 'left' else 5))))
                 elif key == f'{STORY_COOP}.camera_distance':
                     # Move legacy values between steps to the next stop in the chosen direction.
-                    step = (value - 1) // 5 if action == 'left' else value // 5 + 1
-                    put(self.model.data, key, max(MIN_DISTANCE, min(MAX_DISTANCE, 5 * step)))
+                    put(self.model.data, key, camera_distance_step(value, action, held_for))
                 elif key.startswith(f'{STORY_COOP}.skins.') and action == 'ok':
                     self.edit(title, value, lambda text: put(self.model.data, key, text.strip()))
                 elif choices:
@@ -2678,7 +2689,7 @@ class App:
                         redraw = True
                 for action in self.pads.poll(repeat_pages=self.help_context()=='browser'):
                     self.input_mode = self.pads.family
-                    self.action(action)
+                    self.action(action, time.monotonic() - self.pads.pressed_at[action])
                     redraw = True
                 now = time.monotonic()
                 if self.notice_until and now >= self.notice_until:
