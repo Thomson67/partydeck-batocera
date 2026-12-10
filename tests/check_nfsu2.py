@@ -112,7 +112,9 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         # Extra Options also works without a private LAN or LAN server files.
         profile[u2.PROFILE]['unlock_content'] = True
         save_profile(base, rom, profile)
-        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=''), \
+        with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP='', PARTYDECK_SCREEN_PLAYERS='2',
+                        PARTYDECK_SESSION_SPLIT='vertical' if index < 2 else 'horizontal',
+                        PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080'), \
                 patch.object(nfs.shutil, 'which', return_value=str(native)), \
                 patch.object(nfs.subprocess, 'run'):
             result = nfs.install_hook(base, rom, player)
@@ -121,6 +123,9 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert ('Misc' in launch['extra_options']) == (index > 0)
         scripts = game / 'Scripts'
         scripts.mkdir()
+        wide = scripts / 'NFSUnderground2.WidescreenFix.ini'
+        original_ui = b'[MAIN]\r\nFEScale = 1.0\r\nAutoFitFE=1\r\nFixFOV=1\r\n'
+        wide.write_bytes(original_ui)
         ini = scripts / u2.EXTRA_OPTIONS_INI
         settings = (b'[Hotkeys]\r\nUnlockAllThings = 116\r\n'
                     b'[Gameplay]\r\nUnlockAllThings = 0 // current status\r\n'
@@ -129,6 +134,12 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         cfg.unlink()
         done = subprocess.run(command, env=env, capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
+        private_ui = player / wide.name
+        if index < 2:
+            assert private_ui.read_bytes() == original_ui.replace(b'1.0', b'0.666667').replace(b'FitFE=1', b'FitFE=0')
+        else:
+            assert not private_ui.exists()
+        assert wide.read_bytes() == original_ui
         edited = (player / u2.EXTRA_OPTIONS_INI).read_text()
         assert '[Gameplay]\nUnlockAllThings = 1\n' in edited
         assert '[Hotkeys]\nUnlockAllThings = 116\n' in edited
@@ -196,6 +207,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     assert {tuple(call.args[0]) for call in run.call_args_list} == {
         ('mount', '--rbind', str(assets), str(view / assets.name)),
         ('mount', '--bind', str(ini), str(view / ini.name)),
+        ('mount', '--bind', str(wide), str(view / wide.name)),
         ('mount', '--rbind', str(view), str(scripts)),
     }
 

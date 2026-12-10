@@ -418,12 +418,18 @@ def install_hook(base,rom,player):
     if adapter == nfsu2.ADAPTER:
         settings=profile[nfsu2.PROFILE]
         changes=nfsu2.extra_options(settings, player.name)
-        if not private_ip and not changes:return
+        width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', '0'))
+        height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', '0'))
+        portrait_ui = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+                       and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2'
+                       and width > 0 and height > 0 and width * 3 < height * 4)
+        if not private_ip and not changes and not portrait_ui:
+            return
         game=nfsu2.PROFILE
         lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip else 0
         lobby_peers=os.environ.get(nfsu2.LOBBY_PEERS) if lobby_flags else None
         config=dict(host=private_ip, extra_options=changes, lobby_peers=lobby_peers.split(',') if lobby_peers else [],
-                    lobby_flags=lobby_flags)
+                    lobby_flags=lobby_flags, ui_scale=3 * width / (4 * height) if portrait_ui else None)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
