@@ -129,13 +129,11 @@ def display_arguments(*, t5=False):
     width, height = map(int, resolution.split('x'))
     desktop_mode = os.environ.get(DESKTOP_MODE, resolution)
     custom_mode = resolution != desktop_mode or width * 9 != height * 16
-    # On a portrait tile, T6's auto aspect clips its widescreen lobby at both edges.
-    portrait_t6 = (not t5 and width < height
-                   and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
-                   and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2')
+    # T6 computes the aspect ratio from the active resolution. Use a window
+    # for custom modes inside Gamescope's borderless player viewport.
     args = ['+set', 'r_fullscreen', '0' if t5 or custom_mode else '2',
             '+set', 'r_mode', desktop_mode, '+set', 'r_customMode', resolution,
-            '+set', 'r_aspectRatio', 'wide 16:9' if portrait_t6 else 'auto']
+            '+set', 'r_aspectRatio', 'auto']
     if t5:
         args.extend(['+set', 'r_noborder', '1'])
     if t5 or custom_mode:
