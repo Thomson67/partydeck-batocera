@@ -580,6 +580,10 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     mounted_content = (rom,) if rom.suffix.casefold() == '.pc' else ()
     allowed = tuple(root.resolve() for root in (prefix, player, *mounted_content, *private_windows_paths(player)))
     directory = safe_path(directory, allowed)
+    wheel = os.environ.get('PARTYDECK_D2R_BLOCK_WHEEL')
+    if wheel and rom.suffix.lower() == '.wsquashfs':
+        from partydeck_d2r_blocks import mount_segments
+        mount_segments(directory, player, rom, Path(wheel))
 
     def path(parent, name):
         return safe_path(child(parent, name), allowed)

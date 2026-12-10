@@ -1061,7 +1061,7 @@ def start_compositor(command, environment, output, check_state):
 def start_player(app, player, original, target, devices, rectangle, window_class,
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
-                 track_runner=False, casc_seed=None, dst=False, split=None, story_coop=None, bo2_settings=None,
+                 track_runner=False, casc_seed=None, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None):
     screen_count = player_count if screen_count is None else screen_count
     _, _, width, height = rectangle
@@ -1265,6 +1265,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             environment.update(PARTYDECK_D2R='automatic',
                                PARTYDECK_D2R_READY='Z:' + str(d2r_ready / 'ready').replace('/', '\\'))
     environment.pop('PARTYDECK_D2R_CASC_SEED', None)
+    environment.pop('PARTYDECK_D2R_BLOCK_WHEEL', None)
+    if casc_blocks:
+        environment['PARTYDECK_D2R_BLOCK_WHEEL'] = str(casc_blocks)
     if casc_seed:
         environment['PARTYDECK_D2R_CASC_SEED'] = casc_seed
     environment.pop('PARTYDECK_STORY_COOP', None)
@@ -1691,6 +1694,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     bottle_players=[]
     d2r_clones = {}
     casc_seed = None
+    casc_blocks = None
     from partydeck_umu import clean_shared_steam_runtimes, prepare_shared_steam_runtimes
     shared_runtimes = ()
     virtual_watcher=None
@@ -1819,7 +1823,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         bo2_startup_deadline = 0
         if d2r_profile and original.suffix.lower() == '.wsquashfs':
             from partydeck_bottles import ROOT, build_d2r_casc_seed
-            if subprocess.check_output(['findmnt','-n','-o','FSTYPE','-T',str(ROOT)],text=True).strip() == 'btrfs':
+            if (base/'d2r-casc-blocks-test').is_file():
+                from partydeck_dependencies import package
+                from partydeck_d2r_blocks import WHEEL
+                casc_blocks = package(WHEEL, base)
+            elif subprocess.check_output(['findmnt','-n','-o','FSTYPE','-T',str(ROOT)],text=True).strip() == 'btrfs':
                 casc_seed = tempfile.TemporaryDirectory(prefix='.d2r-casc-', dir=ROOT)
                 build_d2r_casc_seed(target, Path(casc_seed.name))
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
@@ -1867,7 +1875,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
-                             casc_seed=casc_seed.name if casc_seed else None, d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
+                             casc_seed=casc_seed.name if casc_seed else None, casc_blocks=casc_blocks, d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
                              audio_state=audio_state.name if audio_state else None)
             processes.append(launch())
             if bo2_mode:
@@ -2096,7 +2104,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         freed = prune_inherited_dependencies(area,target)
                         if freed:
                             print(f"UMU {player.name.upper()}: inherited dependency bytes removed={freed}", flush=True)
-                        if d2r_profile:
+                        if d2r_profile and casc_blocks is None:
                             freed = prune_d2r_archives(area, target, prepared=d2r_clones.get(player), original=original)
                             if freed:
                                 print(tr('Diablo II {p0} : espace récupéré sur les copies d’archives identiques ({p1}).',

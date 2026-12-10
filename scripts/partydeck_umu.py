@@ -274,9 +274,13 @@ def prepare_game_mounts(player):
             targets.extend(target / path.relative_to(source) for path in sorted(bindings))
         if any(character in str(target) for target in targets for character in ':\n\r'):
             raise ValueError(tr('Montages de jeu UMU invalides.'))
-        if targets:
-            key = 'PRESSURE_VESSEL_FILESYSTEMS_RO'
-            os.environ[key] = pressure_vessel_environment(targets, writable=False)[key]
+        from partydeck_bottles import d2r_archive
+        writable = {path for path in targets if os.environ.get('PARTYDECK_D2R_BLOCK_WHEEL')
+                    and executable.name.casefold() == 'd2r.exe' and d2r_archive(path.relative_to(directory))}
+        for paths, rw in ((writable, True), (set(targets) - writable, False)):
+            if paths:
+                key = 'PRESSURE_VESSEL_FILESYSTEMS_RW' if rw else 'PRESSURE_VESSEL_FILESYSTEMS_RO'
+                os.environ[key] = pressure_vessel_environment(sorted(paths), writable=rw)[key]
     except (OSError, ValueError, subprocess.SubprocessError):
         unmount_variant(mounts)
         raise
