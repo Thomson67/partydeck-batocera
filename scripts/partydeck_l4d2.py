@@ -104,8 +104,11 @@ def matches(rom):
 FOV_CHOICES = (0, *range(75, 121, 5))
 
 
+HUD_SCALES = (70, 80, 90, 100)
+
+
 def defaults():
-    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,horizontal_fov=0,vertical_fov=0,
+    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,hud_scale=100,horizontal_fov=0,vertical_fov=0,
                 automatic=True,host_player=1,port=27015,campaign='menu',campaign_mode='coop')
 
 
@@ -142,7 +145,10 @@ def validate(options):
     fov = {key: options.get(key, 0) for key in ('horizontal_fov', 'vertical_fov')}
     if any(type(value) is not int or value not in FOV_CHOICES for value in fov.values()):
         raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
-    return dict(names=list(names),language=language,gamepad=gamepad,**fov,
+    scale = options.get('hud_scale', 100)
+    if type(scale) is not int or scale not in HUD_SCALES:
+        raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
+    return dict(hud_scale=scale,names=list(names),language=language,gamepad=gamepad,**fov,
                 campaign=startup['campaign'],campaign_mode=startup['campaign_mode'],
                 **network_options(options,'l4d2'))
 
@@ -300,7 +306,7 @@ def language_batch(text, language):
     return text
 
 
-def archived_hud(index):
+def archived_hud(index, panels=None):
     """Read just scripts/hudlayout.res from a Valve VPK v1 or v2."""
     with index.open('rb') as stream:
         magic, version, size = struct.unpack('<III', stream.read(12))
@@ -325,13 +331,15 @@ def archived_hud(index):
                     pos += 18
                     if end != 65535 or pos + preload > len(tree):
                         raise ValueError('Invalid VPK directory')
-                    if (ext, folder, name) == (b'res', b'scripts', b'hudlayout'):
+                    layout = (ext, folder, name) == (b'res', b'scripts', b'hudlayout')
+                    panel = panels is not None and ext == b'res' and folder == b'resource/ui/hud' and name not in panels
+                    if (layout and panels is None) or panel:
                         if length + preload > 4 << 20:
                             return None
                         data = tree[pos:pos + preload]
                         if not length:
-                            return data
-                        if archive == 0x7fff:
+                            rest = b''
+                        elif archive == 0x7fff:
                             stream.seek(header + size + offset)
                             rest = stream.read(length)
                         else:
@@ -341,22 +349,42 @@ def archived_hud(index):
                                 rest = part.read(length)
                         if len(rest) != length:
                             raise ValueError('Incomplete VPK entry')
-                        return data + rest
+                        if panels is None:
+                            return data + rest
+                        panels[name] = data + rest
                     pos += preload
     return None
 
 
-def hud_addon(layout):
+def scale_panel(data, scale):
+    # VGUI dimensions may be relative to the right, centre or far edge.
+    pattern = rb'(?im)^(\s*"?(?:xpos|ypos|wide|tall|textinsetx|textinsety)"?[ \t]+"?)([rcf]?)(-?\d+)(?=["\s]|$)'
+    def resize(match):
+        value = round(int(match[3]) * scale / 100)
+        return match[1] + match[2] + str(value).encode()
+    return re.sub(pattern, resize, data)
+
+
+def hud_addon(layout, panels=None):
     """Build a single-file VPK with the HUD and its L4D2 addon metadata."""
     info = (b'"AddonInfo"\n{\n"addonSteamAppID" "550"\n"addonTitle" "PartyDeck Portrait HUD"\n'
             b'"addonversion" "1"\n"addonContent_Script" "1"\n}\n')
     tree = bytearray()
     body = bytearray()
-    for key, data in ((b'txt\0 \0addoninfo\0', info), (b'res\0scripts\0hudlayout\0', layout)):
-        tree.extend(key)
-        tree.extend(struct.pack('<IHHIIH', zlib.crc32(data), 0, 0x7fff, len(body), len(data), 0xffff))
-        tree.extend(b'\0\0')
-        body.extend(data)
+    groups = [(b'txt', [(b' ', {b'addoninfo': info})]),
+              (b'res', [(b'scripts', {b'hudlayout': layout})])]
+    if panels:
+        groups[1][1].append((b'resource/ui/hud', panels))
+    for extension, folders in groups:
+        tree.extend(extension + b'\0')
+        for folder, files in folders:
+            tree.extend(folder + b'\0')
+            for name, data in files.items():
+                tree.extend(name + b'\0')
+                tree.extend(struct.pack('<IHHIIH', zlib.crc32(data), 0, 0x7fff, len(body), len(data), 0xffff))
+                body.extend(data)
+            tree.append(0)
+        tree.append(0)
     tree.append(0)
     return struct.pack('<III', 0x55aa1234, 1, len(tree)) + tree + body
 
@@ -374,7 +402,9 @@ def portrait_hud(folder, payload, allowed):
             return
     split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
     width, height = dimensions(payload)
-    if split != 'vertical' or width >= height:
+    portrait = split == 'vertical' and width < height
+    scale = payload['settings'].get('hud_scale', 100)
+    if not portrait and scale == 100:
         target.unlink(missing_ok=True)
         addon.unlink(missing_ok=True)
         return
@@ -398,8 +428,16 @@ def portrait_hud(folder, payload, allowed):
             return
         start = panel.start(1) + y.start(1)
         end = panel.start(1) + y.end(1)
-        updated = marker + b'\n' + data[:start] + b'0' + data[end:]
-        package = hud_addon(updated)
+        if portrait:
+            data = data[:start] + b'-14' + data[end:]
+        panels = {}
+        if scale != 100:
+            for source in ('update', 'left4dead2_dlc3', 'left4dead2_dlc2', 'left4dead2_dlc1', 'left4dead2'):
+                archive = root/source/'pak01_dir.vpk'
+                if archive.is_file():
+                    archived_hud(archive, panels)
+            panels = {name: scale_panel(body, scale) for name, body in panels.items()}
+        package = hud_addon(marker + b'\n' + data, panels)
         if not addon.exists() or addon.read_bytes() != package:
             write_bytes(addon, package)
         target.unlink(missing_ok=True)

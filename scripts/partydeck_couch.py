@@ -47,7 +47,7 @@ import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
 from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
-                            FOV_CHOICES as L4D2_FOV, LANGUAGES as L4D2_LANGUAGES, CAMPAIGNS, DIFFICULTIES,
+                            HUD_SCALES as L4D2_HUD_SCALES, FOV_CHOICES as L4D2_FOV, LANGUAGES as L4D2_LANGUAGES, CAMPAIGNS, DIFFICULTIES,
                             ARENAS, ARENA_MODES, MUTATIONS, SESSION_MODES, mode_maps,
                             launch_options as l4d2_launch_options)
 from partydeck_sm64coopdx import (defaults as sm64_defaults, LANGUAGES as SM64_LANGUAGES,
@@ -329,6 +329,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     ('l4d2.gamepad',tr('Activer la manette en jeu'),[True,False]),
                     ('l4d2.horizontal_fov',tr('Champ de vision en partage horizontal'),list(L4D2_FOV)),
                     ('l4d2.vertical_fov',tr('Champ de vision en partage vertical'),list(L4D2_FOV)),
+                    ('l4d2.hud_scale',tr('Taille du HUD en jeu'),list(L4D2_HUD_SCALES)),
                     ('l4d2.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
                     ('l4d2.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     ('l4d2.port',tr('Port de la partie'),None)]
@@ -478,6 +479,8 @@ def label_value(key, value):
         if key == f'{GOTY}.fov':
             return f'{value}°' if value else tr('Auto (75° horizontal / 100° vertical)')
         return f'+{value}°' if value else tr('Automatique (+20 % en vertical)')
+    if key == 'l4d2.hud_scale':
+        return f'{value} %'
     if key == f'{GOTY}.hud_scale':
         return f'{value} %' if value else tr('Automatique (125 % en portrait)')
     if key == 'fable3-coop.language':
