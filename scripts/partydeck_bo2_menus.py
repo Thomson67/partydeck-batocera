@@ -57,43 +57,6 @@ class ChunkStream:
         return output.raw
 
 
-def menu_edits(scale):
-    factor = f'{scale:.6f}'.encode()
-    # Install when the frontend starts, after T6 has defined the stock menu
-    # constructors. This also covers menus supplied by the base game.
-    frontend = b"""
-if not CoD.Menu.partyDeckFit then
-    CoD.Menu.partyDeckFit = true
-    local function fit(name)
-        local build = CoD.Menu[name]
-        CoD.Menu[name] = function(...)
-            local menu = build(...)
-            if menu and not Engine.IsInGame() then menu:setScale(SCALE) end
-            return menu
-        end
-    end
-    fit("New")
-    fit("NewFromState")
-end
-""".replace(b'SCALE', factor)
-    pause = b"""
-if not CoD.InGameMenu.partyDeckPauseFit then
-    CoD.InGameMenu.partyDeckPauseFit = true
-    local build = CoD.InGameMenu.New
-    CoD.InGameMenu.New = function(...)
-        local menu = build(...)
-        if menu then menu:setScale(SCALE) end
-        return menu
-    end
-end
-""".replace(b'SCALE', factor)
-    return {
-        'ui_mp/t6/mainmenu.lua': (b'local self = CoD.Menu.New( "MainMenu" )', frontend, True),
-        'ui_mp/t6/hud/class.lua': (b'require("T6.HUD.InGameMenus")', pause, False),
-        'ui_mp/t6/hud/loading.lua': (b'return LoadingWidget', b'LoadingWidget:setScale(' + factor + b')\n', True),
-    }
-
-
 def fitted_zone(packed, name, scale):
     xor = salsa20()
     reader = ChunkStream(name, xor)
@@ -112,7 +75,7 @@ def fitted_zone(packed, name, scale):
         lengths.append(len(block))
         pos += size
 
-    for path, (anchor, addition, before) in menu_edits(scale).items():
+    for path, anchor in MENUS.items():
         key = path.encode() + b'\0'
         offset = data.index(key)
         length, = struct.unpack_from('<I', data, offset - 8)
@@ -120,13 +83,10 @@ def fitted_zone(packed, name, scale):
         source = bytes(data[begin:begin + length])
         if source.count(anchor) != 1:
             raise ValueError(path)
-        # These pinned source files have no multiline string literals.
-        # Reclaim whitespace to keep every serialized asset offset intact.
-        compact = source.replace(b'\r\n', b'\n')
-        compact = b'\n'.join(line.lstrip(b'\t') for line in compact.split(b'\n'))
-        replacement = addition + anchor if before else anchor + addition
-        modified = compact.replace(anchor, replacement)
-        modified = modified.ljust(length, b' ')
+        # Reclaim exactly the inserted bytes from CRLF line endings. All
+        # serialized asset lengths, stream offsets and line numbers stay valid.
+        addition = b'; ' + anchor.split()[1] + f':setScale({scale:.6f})'.encode()
+        modified = source.replace(b'\r\n', b'\n', len(addition)).replace(anchor, anchor + addition)
         if len(modified) != length:
             raise ValueError(path)
         data[begin:begin + length] = modified
