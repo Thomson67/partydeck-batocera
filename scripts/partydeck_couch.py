@@ -33,6 +33,7 @@ from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHO
                                 LANGUAGES as D2R_LANGUAGES, LANGUAGE_FIELDS as D2R_LANGUAGE_FIELDS,
                                 TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
                                 defaults as d2r_defaults, restore_display_defaults)
+from partydeck_soh_hud import SCALES as STORY_HUD_SCALES
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
                                  LABEL as STORY_LABEL, SHARING_CHOICES as STORY_SHARING_CHOICES, MENU_SCALES,
                                  TIME_MODES as STORY_TIME_MODES,
@@ -270,7 +271,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     (f'{adapter}.remove_black_bars', tr('Supprimer les bandes noires en cinématique et en visée'),
                      list(STORY_SHARING_CHOICES))]
         return [*soh_graphics_fields(adapter),
-                (f'{adapter}.pause_scale', tr('Taille du menu pause en partage vertical'), list(MENU_SCALES))]
+                (f'{adapter}.pause_scale', tr('Taille du menu pause en partage vertical'), list(MENU_SCALES)),
+                (f'{adapter}.button_scale', tr('Taille des boutons en partage vertical'), list(STORY_HUD_SCALES)),
+                (f'{adapter}.map_scale', tr('Taille de la mini-carte en partage vertical'), list(STORY_HUD_SCALES))]
     if adapter == 'celestenet':
         if tab == 2:
             rows = [(f'celestenet.names.{index}', tr('J{p0} · {p1}', p0=index + 1, p1=tr('Nom')), None)
@@ -537,6 +540,8 @@ def label_value(key, value):
     if (key == f'{STORY_COOP}.remove_black_bars'
             or key.startswith((f'{STORY_COOP}.consumables.', f'{STORY_COOP}.camera_axes.'))):
         return tr(STORY_SHARING_CHOICES[value])
+    if key in (f'{STORY_COOP}.button_scale', f'{STORY_COOP}.map_scale'):
+        return f'{value} %'
     if key == f'{STORY_COOP}.pause_scale':
         return tr('Automatique') if value == 0 else f'{value} %'
     if key == f'{STORY_COOP}.camera_distance_mode':

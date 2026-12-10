@@ -75,6 +75,10 @@ with TemporaryDirectory() as folder:
         assert story.validate({'consumables': previous})['consumables'] == dict.fromkeys(story.CONSUMABLES, previous)
     portrait = dict(PARTYDECK_SESSION_SPLIT='vertical', PARTYDECK_SCREEN_PLAYERS='2',
                     PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080')
+    settings = story.validate({'map_scale': 85, 'button_scale': 65})
+    assert story.hud.hud_settings(settings, portrait) == (85, 65)
+    assert story.hud.hud_settings(settings, portrait | {'PARTYDECK_SESSION_SPLIT': 'horizontal'}) == (100, 100)
+    assert story.hud.hud_settings({}, portrait) == (100, 100)
     assert story.pause_menu_scale({}, portrait) == 66
     assert story.pause_menu_scale({'pause_scale': 75}, portrait) == 75
     assert story.pause_menu_scale({}, portrait | {'PARTYDECK_SESSION_SPLIT': 'horizontal'}) == 100
@@ -85,7 +89,7 @@ with TemporaryDirectory() as folder:
     assert story.validate({'camera_distance_mode': 'fixed'})['camera_distance'] == 185
     for distance in (100, 140, 900):
         assert story.validate({'camera_distance': distance})['camera_distance'] == distance
-    for invalid in ({'camera_distance': 99}, {'camera_distance': 901}, {'camera_distance': '140'},
+    for invalid in ({'map_scale': True}, {'button_scale': 0}, {'camera_distance': 99}, {'camera_distance': 901}, {'camera_distance': '140'},
                     {'camera_distance': True}, {'camera_distance_mode': []}, {'remove_black_bars': []}):
         try:
             story.validate(invalid)

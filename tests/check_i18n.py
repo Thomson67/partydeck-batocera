@@ -300,8 +300,13 @@ for language, automatic, skin, default_skin in (
         assert choices == ['keep', 'on', 'off']
         assert label_value(key, 'keep') == ('Conserver' if language == 'fr' else 'Keep current')
     visual = fields(3, 'ocarina-story-coop')
-    assert len(visual) == 11
-    key, label, choices = visual[-1]
+    assert len(visual) == 13
+    for (field, label, sizes), expected in zip(visual[-2:], (
+            ('Taille des boutons en partage vertical', 'Button size in vertical split'),
+            ('Taille de la mini-carte en partage vertical', 'Minimap size in vertical split'))):
+        assert label == expected[language != 'fr'] and sizes == [100, 85, 75, 65, 55]
+        assert label_value(field, 75) == '75 %'
+    key, label, choices = visual[-3]
     assert label == ('Taille du menu pause en partage vertical' if language == 'fr' else 'Pause menu size in vertical split')
     assert choices == [0, 100, 75, 65, 55]
     assert label_value(key, 65) == '65 %'

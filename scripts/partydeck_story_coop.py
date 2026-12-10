@@ -21,6 +21,7 @@ from partydeck_i18n import tr
 from partydeck_soh_camera import (CAMERA_AXES, DEFAULT_DISTANCE, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE,
                                   configure_camera_settings, configure_freecam)
 import partydeck_story_skins as skins
+import partydeck_soh_hud as hud
 
 ADAPTER = 'ocarina-story-coop'
 LABEL = 'Ship of Harkinian (Zelda OoT)'
@@ -80,7 +81,7 @@ def matches(rom):
 def defaults():
     return dict(automatic=True, port=PORT, room='', config=CONFIG,
                 sync=True, locations=True, teleport=True, consumables=dict.fromkeys(CONSUMABLES, 'keep'),
-                pause_scale=0, freecam=False, camera_axes=dict.fromkeys(CAMERA_AXES, 'keep'), time_mode='shared',
+                pause_scale=0, button_scale=100, map_scale=100, freecam=False, camera_axes=dict.fromkeys(CAMERA_AXES, 'keep'), time_mode='shared',
                 camera_distance_mode='keep', camera_distance=DEFAULT_DISTANCE, remove_black_bars='keep',
                 names=[f'J{i}' for i in range(1, 5)], skins=[''] * 4, graphics=graphics_defaults())
 
@@ -102,6 +103,7 @@ def validate(options):
             or not isinstance(options['time_mode'], str) or options['time_mode'] not in TIME_MODES
             or not isinstance(sharing, dict) or sharing.keys() != CONSUMABLES.keys()
             or any(not isinstance(mode, str) or mode not in SHARING_CHOICES for mode in sharing.values())
+            or any(type(options[k]) is not int or options[k] not in hud.SCALES for k in ('button_scale', 'map_scale'))
             or type(options['pause_scale']) is not int or options['pause_scale'] not in MENU_SCALES
             or not isinstance(camera_axes, dict) or not camera_axes.keys() <= CAMERA_AXES.keys()
             or any(not isinstance(mode, str) or mode not in SHARING_CHOICES for mode in camera_axes.values())
@@ -417,7 +419,7 @@ def pause_menu_scale(options, env):
     return max(1, min(100, 75 * int(width) // int(height)))
 
 
-def patch_client(client, hide_window, original_time=False, pause_scale=100):
+def patch_client(client, hide_window, original_time=False, pause_scale=100, hud_scales=hud.ORIGINAL):
     from partydeck_borderlands2 import write_bytes
 
     patched = bytearray(client.read_bytes())
@@ -433,6 +435,7 @@ def patch_client(client, hide_window, original_time=False, pause_scale=100):
     if previous_pause.startswith(PAUSE_VIEW_PREFIX) and previous_pause in (
             pause_view_bytes(scale) for scale in range(1, 100)):
         patched[pause] = PAUSE_VIEW_ORIGINAL
+    previous_hud = hud.restore_hud(patched)
     checksum = hashlib.sha256(patched).hexdigest()
     variants = {
         (False, False): FIXED_CLIENT_DIGEST,
@@ -441,7 +444,8 @@ def patch_client(client, hide_window, original_time=False, pause_scale=100):
         (True, True): ORIGINAL_TIME_HIDDEN_WINDOW_DIGEST,
     }
     expected = variants[hide_window, original_time]
-    if checksum == expected and console_patched and (previous_pause == desired_pause or not previous_pause):
+    if (checksum == expected and console_patched and previous_hud == hud_scales
+            and (previous_pause == desired_pause or not previous_pause)):
         return False
     if checksum != CLIENT_DIGEST and checksum not in variants.values():
         raise ValueError(tr('Story Co-op : soh.exe {p0} est requis dans le dossier du jeu.', p0=VERSION))
@@ -461,6 +465,8 @@ def patch_client(client, hide_window, original_time=False, pause_scale=100):
         raise ValueError(tr('Story Co-op : impossible de vérifier les correctifs de soh.exe.'))
     if previous_pause:
         patched[pause] = desired_pause
+    if hud_scales != hud.ORIGINAL:
+        hud.update_hud(patched, hud_scales)
     patched[console] = STARTUP_CONSOLE_PATCH
     write_bytes(client, patched)
     return True
@@ -484,7 +490,7 @@ def configure_client(player, rom, directory, root, options, skin_cache, controll
     if not any((directory / asset).is_file() for asset in ASSETS):
         raise ValueError(tr('Story Co-op : ouvrez d’abord le jeu en solo pour générer oot.o2r.'))
     if patch_client(client, options['automatic'], options.get('time_mode') == 'original',
-                    pause_menu_scale(options, os.environ)):
+                    pause_menu_scale(options, os.environ), hud.hud_settings(options, os.environ)):
         print(tr('Story Co-op {p0} : correctifs du client appliqués.', p0=player.name.upper()), flush=True)
     index = int(player.name.removeprefix('j'))
     path = config_path(directory, CONFIG)
@@ -560,7 +566,7 @@ def configure_client(player, rom, directory, root, options, skin_cache, controll
     height = os.environ.get('PARTYDECK_PLAYER_HEIGHT', '')
     if width.isdecimal() and height.isdecimal() and int(width) > 0 and int(height) > 0:
         window.update(Width=int(width), Height=int(height), PositionX=0, PositionY=0)
-        if os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical' and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2':
+        if hud.vertical_session(os.environ):
             window['Fullscreen'].update(Enabled=True, Width=int(width), Height=int(height))
     atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + '\n')
     if restored_camera:
@@ -587,7 +593,8 @@ def install_hook(base, rom, player):
     binary = Path(binary).resolve()
     replacement = player / 'batocera-wine-story-coop'
     hook = [sys.executable, str(base / 'partydeck_story_coop.py'), '_client', str(base), str(player), str(rom)]
-    atomic_write(replacement, instrument_native(binary.read_text(), hook, prefix_argument=True), 0o755)
+    atomic_write(replacement, instrument_native(binary.read_text(), hook, prefix_argument=True,
+                                               native_display=hud.vertical_session(os.environ)), 0o755)
     subprocess.run(['bash', '-n', str(replacement)], check=True)
     subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)
 
