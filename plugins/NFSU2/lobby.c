@@ -316,10 +316,24 @@ static BOOL map_indicator(uint32_t hash)
         0x62451570, 0x409c6eeb, 0xa71e35f6, 0xc11804c1, /* dealer, safe house, ICE, paint */
         0x84c55e0f, 0xb65634b7, 0xeb24e162, 0x7af1ca61, /* parts, performance, rivals, start */
     };
+    if (hash == 0x1b259972 || hash - 0xc1347e2eu < 8u)
+        return TRUE; /* StartLineIndicator and PlayerCarIndicator_0..7 */
     for (unsigned i = 0; i < sizeof(first_slot) / sizeof(*first_slot); ++i)
         if (hash - first_slot[i] < 10u)
             return TRUE;
     return FALSE;
+}
+
+/* Root-level spare artwork in the 640x480 FE canvas. These three short
+ * columns sit below its lower edge (+240); child coordinates are local
+ * and must never be treated as screen positions. */
+static BOOL spare_map_column(float x, float y)
+{
+    if (y < 310.0f || y > 490.0f)
+        return FALSE;
+    return (x >= -304.0f && x <= -277.0f) ||
+           (x >= -255.0f && x <= -225.0f) ||
+           (x >= -116.0f && x <= -88.0f);
 }
 
 static void move_markers(uint32_t node, unsigned depth, unsigned *remaining, BOOL race_hud)
@@ -331,12 +345,14 @@ static void move_markers(uint32_t node, unsigned depth, unsigned *remaining, BOO
                                      U32(node + 0x60) == 0xe79a53f8)) ||
                       (type == 1 && U32(node + 0x24) == 0x74ce8c0b);
         BOOL bank = race_hud && type == 1 && map_indicator(U32(node + 0x10));
-        if (marker || bank) {
+        BOOL root_image = race_hud && depth == 0 && type == 1;
+        if (marker || bank || root_image) {
             uint32_t pos = U32(node + 0x2c);
             if (pos) {
                 volatile float *y = (volatile float *)(uintptr_t)(pos + 0x20);
                 if ((marker && (*y < -240.0f || *y > 240.0f) && *y > -2048.0f) ||
-                    (bank && *y >= 300.0f)) {
+                    (bank && *y >= 300.0f) ||
+                    (root_image && spare_map_column(*(float *)(uintptr_t)(pos + 0x1c), *y))) {
                     *y = -2048.0f;
                     U32(node + 0x1c) |= 0x01000000u; /* dirty transform */
                 }
