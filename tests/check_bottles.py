@@ -413,3 +413,35 @@ for subdir in (Path('.'), Path('Diablo II')):
         assert not (private/'data.000').exists()
         assert (private/'data.001').read_bytes() == b'modified'
 print('D2R .pc: root and nested CASC directories verified.')
+
+# A packed D2R session uses one source and stages plain, isolated CASC inodes
+# in each runner upper before mounting it. Existing private changes win.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    rel = Path('drive_c/D2R/Data/data/data.000')
+    cache, lower = root/'cache', root/'lower'
+    for folder in (cache, lower):
+        (folder/rel.parent).mkdir(parents=True)
+        (folder/rel).write_bytes(b'packed segment')
+    upper1, upper2 = root/'j1', root/'j2'
+    upper1.mkdir()
+    upper2.mkdir()
+    def emulate_reflink(cmd, check):
+        assert cmd[:4] == ['cp', '--reflink=always', '--preserve=all', '--'] and check
+        shutil.copy2(cmd[-2], cmd[-1])
+    with patch.object(b.subprocess, 'run', side_effect=emulate_reflink):
+        b.clone_d2r_segments(cache, lower, upper1)
+        b.clone_d2r_segments(cache, lower, upper2)
+        (upper1/rel).write_bytes(b'private')
+        b.clone_d2r_segments(cache, lower, upper1)
+    assert (upper1/rel).read_bytes() == b'private'
+    assert (upper2/rel).read_bytes() == (cache/rel).read_bytes() == b'packed segment'
+    (upper2/rel).unlink()
+    with patch.object(b.subprocess, 'run', side_effect=subprocess.CalledProcessError(1,'cp')):
+        try:
+            b.clone_d2r_segments(cache, lower, upper2)
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError('Refused reflink silently fell back to a full copy')
+    assert not (upper2/rel).exists()

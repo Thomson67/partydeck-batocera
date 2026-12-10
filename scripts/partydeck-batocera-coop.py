@@ -1061,7 +1061,7 @@ def start_compositor(command, environment, output, check_state):
 def start_player(app, player, original, target, devices, rectangle, window_class,
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
-                 track_runner=False, dst=False, split=None, story_coop=None, bo2_settings=None,
+                 track_runner=False, casc_seed=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None):
     screen_count = player_count if screen_count is None else screen_count
     _, _, width, height = rectangle
@@ -1264,6 +1264,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if d2r_ready is not None:
             environment.update(PARTYDECK_D2R='automatic',
                                PARTYDECK_D2R_READY='Z:' + str(d2r_ready / 'ready').replace('/', '\\'))
+    environment.pop('PARTYDECK_D2R_CASC_SEED', None)
+    if casc_seed:
+        environment['PARTYDECK_D2R_CASC_SEED'] = casc_seed
     environment.pop('PARTYDECK_STORY_COOP', None)
     environment.pop('PARTYDECK_STORY_LOCAL_SKIN', None)
     if story_coop:
@@ -1687,6 +1690,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     fable_requested_exits = set()
     bottle_players=[]
     d2r_clones = {}
+    casc_seed = None
     from partydeck_umu import clean_shared_steam_runtimes, prepare_shared_steam_runtimes
     shared_runtimes = ()
     virtual_watcher=None
@@ -1811,6 +1815,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 (Path(audio_state.name) / name).write_bytes(bytes(size))
         hotkey.start()
         bo2_startup_deadline = 0
+        if d2r_profile and original.suffix.lower() == '.wsquashfs':
+            from partydeck_bottles import ROOT, build_d2r_casc_seed
+            if subprocess.check_output(['findmnt','-n','-o','FSTYPE','-T',str(ROOT)],text=True).strip() == 'btrfs':
+                casc_seed = tempfile.TemporaryDirectory(prefix='.d2r-casc-', dir=ROOT)
+                build_d2r_casc_seed(target, Path(casc_seed.name))
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             player = base / ("runtime" if party else "coop") / game_id / f"j{index}"
             saves = PARTY_SAVES / save_name / f"j{index}" if party else None
@@ -1856,7 +1865,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
-                             d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
+                             casc_seed=casc_seed.name if casc_seed else None, d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
                              audio_state=audio_state.name if audio_state else None)
             processes.append(launch())
             if bo2_mode:
@@ -2057,6 +2066,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         finally:
                             if network is not None:network.close()
         finally:
+            if casc_seed is not None:
+                casc_seed.cleanup()
             hotkey.close()
             if willow_host is not None:willow_host.close()
             if states:

@@ -737,7 +737,15 @@ def install_hook(base, original, player):
     plugin = base / 'plugins' / PLUGIN
     replacement = player / 'batocera-wine-d2rloader'
     hook = [sys.executable, str(base / 'partydeck_d2rloader.py'), str(player), str(plugin), mode, str(original)]
-    atomic_write(replacement, instrument_native(binary.read_text(), hook), 0o755)
+    source = instrument_native(binary.read_text(), hook)
+    cache = os.environ.get('PARTYDECK_D2R_CASC_SEED')
+    if cache:
+        pattern = r'(?m)^([ \t]*)(?:if ! )?mount -t overlay [^\n]*\$\{SQUASHFSPOINT\}[^\n]*$'
+        command = shlex.join([sys.executable, str(base/'partydeck_bottles.py'), '_casc', cache])
+        source, count = re.subn(pattern, lambda m: m[1]+command+' "${SQUASHFSPOINT}" "${SAVEPOINT}" || return 1\n'+m[0], source)
+        if count != 1:
+            raise RuntimeError(tr('Lanceur batocera-wine non reconnu ({p0}) : adaptateur de jeu refusé.', p0='play_squashfs'))
+    atomic_write(replacement, source, 0o755)
     subprocess.run(['bash', '-n', str(replacement)], check=True)
     subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)
 
