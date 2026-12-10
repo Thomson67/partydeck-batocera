@@ -302,12 +302,66 @@ static void browse(DWORD now)
     }
 }
 
+/* North American 1.2 FNG layout: yugecin/nfsu2-re a_structs.c. Move
+ * editor markers instead of disabling Event Handler's menu callbacks. */
+static BOOL portrait_markers;
+static void move_markers(uint32_t node, unsigned depth, unsigned *remaining)
+{
+    while (node && *remaining && depth < 16) {
+        --*remaining;
+        unsigned type = U32(node + 0x18);
+        BOOL marker = (type == 2 && (U32(node + 0x10) == 0x47ff4e7c ||
+                                     U32(node + 0x60) == 0xe79a53f8)) ||
+                      (type == 1 && U32(node + 0x24) == 0x74ce8c0b);
+        if (marker) {
+            uint32_t pos = U32(node + 0x2c);
+            if (pos) {
+                volatile float *y = (volatile float *)(uintptr_t)(pos + 0x20);
+                if ((*y < -240.0f || *y > 240.0f) && *y > -2048.0f) {
+                    *y = -2048.0f;
+                    U32(node + 0x1c) |= 0x01000000u; /* dirty transform */
+                }
+            }
+        } else if (type == 5) {
+            move_markers(U32(node + 0x64), depth + 1, remaining);
+        }
+        node = U32(node + 4);
+    }
+}
+
+static void check_packages(void)
+{
+    /* Inspect each package only on entry or when its root is replaced. */
+    static struct { uint32_t package, root, hash; } seen[32];
+    uint32_t engine = U32(MENU_ENGINE);
+    uint32_t manager = engine ? U32(engine + 8) : 0;
+    uint32_t pkg = manager ? U32(manager + 0xe4) : 0;
+    unsigned i = 0;
+    for (; pkg && i < 32; ++i) {
+        uint32_t root = U32(pkg + 0x4c), hash = U32(pkg + 0x10);
+        if (seen[i].package != pkg || seen[i].root != root || seen[i].hash != hash) {
+            unsigned remaining = 4096;
+            move_markers(root, 0, &remaining);
+            seen[i].package = pkg;
+            seen[i].root = root;
+            seen[i].hash = hash;
+        }
+        pkg = U32(pkg + 4);
+    }
+    while (i < 32 && seen[i].package)
+        seen[i++].package = 0;
+}
+
 static void __attribute__((used, noinline)) frame(void)
 {
     DWORD now = GetTickCount();
     if (now - last_tick < 200)
         return;
     last_tick = now;
+    if (portrait_markers)
+        check_packages();
+    if (!flags)
+        return;
     if (U32(GAME_MODE) != 0x200) {
         selected_server = waiting_for_name = FALSE;
         visited_room = requested_room = UINT32_MAX;
@@ -426,7 +480,13 @@ static void init(HMODULE self)
     if (initialized)
         return;
     initialized = 1;
-    if (!load_settings(self))
+    char path[MAX_PATH];
+    DWORD length = GetModuleFileNameA(self, path, sizeof(path));
+    if (length >= 4 && length < sizeof(path)) {
+        lstrcpyA(path + length - 4, ".hud");
+        portrait_markers = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+    }
+    if (!load_settings(self) && !portrait_markers)
         return;
     if (!compatible()) {
         report("PartyDeck NFSU2: LAN assistance disabled (unsupported SPEED2.EXE or frame hook in use).\n");

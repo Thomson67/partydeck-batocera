@@ -169,7 +169,7 @@ class RaceRouting:
                          p0=self.game, p1=f'J{index + 1}', p2=error), flush=True)
 
 
-def configure_plugins(directory, allowed, flags, player, peers, fov=0):
+def configure_plugins(directory, allowed, flags, player, peers, fov=0, portrait=False):
     settings = [format(flags, 'X'), player.upper(), *(str(IPv4Address(peer)) for peer in peers)]
     scripts = safe_path(child(directory, 'scripts'), allowed)
     plugin = Path(__file__).resolve().parent / 'plugins' / LOBBY_PLUGIN
@@ -180,8 +180,11 @@ def configure_plugins(directory, allowed, flags, player, peers, fov=0):
     if not scripts.is_dir() or not any(safe_path(child(directory, name), allowed).is_file() for name in loaders):
         raise ValueError(tr('Chargeur ASI ou dossier scripts introuvable.'))
     files = {}
-    if flags and peers:
+    if portrait or (flags and peers):
         files[LOBBY_PLUGIN] = plugin.read_bytes()
+    if portrait:
+        files[plugin.with_suffix('.hud').name] = b'1\n'
+    if flags and peers:
         files[config] = ('\n'.join(settings) + '\n').encode('ascii')
     if fov:
         if type(fov) is not int or fov not in FOV_CHOICES:
@@ -288,9 +291,10 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     flags = payload.get('lobby_flags', 0)
     peers = payload.get('lobby_peers', [])
     fov = payload.get('driving_fov', 0)
-    if (flags and peers) or fov:
+    portrait = bool(payload.get('ui_scale'))
+    if (flags and peers) or fov or portrait:
         try:
-            configure_plugins(directory, allowed, flags, player.name, peers, fov)
+            configure_plugins(directory, allowed, flags, player.name, peers, fov, portrait)
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(tr('Underground 2 {p0} : modules PartyDeck indisponibles ({p1}).',
                      p0=player.name.upper(), p1=error), flush=True)

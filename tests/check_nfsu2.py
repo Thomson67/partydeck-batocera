@@ -215,7 +215,8 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     view.mkdir()
     with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
             patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
-        u2.configure_plugins(game, (prefix,), u2.AUTO_LAN | 5, 'j4', addresses[:3], 85)
+        u2.configure_plugins(game, (prefix,), u2.AUTO_LAN | 5, 'j4', addresses[:3], 85, portrait=True)
+    assert (view / 'partydeck-nfsu2-lobby.hud').read_bytes() == b'1\n'
     assert (view / 'partydeck-nfsu2-fov.ini').read_bytes() == b'[Camera]\r\nDegrees=85\r\n'
     assert (view / u2.FOV_PLUGIN).read_bytes() == (compiled.parent / u2.FOV_PLUGIN).read_bytes()
     assert (view / u2.LOBBY_PLUGIN).read_bytes() == compiled.read_bytes()
