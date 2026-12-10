@@ -785,75 +785,6 @@ def physical_archive(source):
     return path if paths == {path} and path.is_absolute() and path.resolve() == path else None
 
 
-def build_d2r_casc_seed(rom, cache):
-    """Expand only the packed CASC segments, once for the current session."""
-    from partydeck_borderlands2 import child
-
-    with tempfile.TemporaryDirectory(prefix='partydeck-casc-source-') as tmp:
-        lower = Path(tmp)
-        subprocess.run(['mount', '-t', 'squashfs', '-o', 'loop,ro,nodev,nosuid,noexec',
-                        str(rom), str(lower)], check=True)
-        try:
-            files = []
-            for folder, dirs, names in os.walk(lower/'drive_c'):
-                if not any(n.casefold() == 'd2r.exe' for n in names):
-                    continue
-                game = Path(folder)
-                archives = child(child(game, 'data'), 'data')
-                if archives.resolve() == archives and archives.is_dir():
-                    files.extend(p for p in archives.iterdir() if d2r_archive(p)
-                                 and not p.is_symlink() and p.is_file())
-                dirs.clear()
-            if not files:
-                raise RuntimeError(tr('Archives CASC de Diablo II introuvables dans le WSquashFS.'))
-            required = sum(p.stat().st_size for p in files)
-            if shutil.disk_usage(cache).free < required:
-                raise RuntimeError(tr('Espace libre insuffisant pour la base CASC partagée ({p0} Gio).',
-                                      p0=round(required / 2**30, 1)))
-            for source in files:
-                dest = cache/source.relative_to(lower)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                info = source.stat()
-                shutil.copyfile(source, dest)
-                os.chown(dest, info.st_uid, info.st_gid)
-                shutil.copystat(source, dest)
-        finally:
-            subprocess.run(['umount', str(lower)], check=True)
-
-
-def clone_d2r_casc_seed(player, cache, lower, upper):
-    """Populate the actual runner upper before OverlayFS is mounted."""
-    prefixes = location(player)/'prefixes'
-    if (upper.parent.parent != Path('/userdata/system/wine-bottles/windows')
-            or not upper.parent.parent.samefile(prefixes) or upper.resolve() != upper):
-        raise RuntimeError(tr('D2RLoader : espace privé du joueur requis.'))
-    clone_d2r_segments(cache, lower, upper)
-
-
-def clone_d2r_segments(cache, lower, upper):
-    inherits = inherits_lower(upper)
-    for source in cache.rglob('*'):
-        rel = source.relative_to(cache)
-        if not d2r_archive(rel) or not source.is_file():
-            continue
-        dest = upper/rel
-        if os.path.lexists(dest) or dest.resolve() != dest:
-            continue
-        ancestor = next(p for p in dest.parents if os.path.lexists(p))
-        if not ancestor.is_dir() or not inherits(ancestor):
-            continue
-        for parent in reversed(dest.parents):
-            if parent == ancestor or not parent.is_relative_to(ancestor):
-                continue
-            parent.mkdir()
-            shutil.copystat(lower/parent.relative_to(upper), parent)
-        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
-            clone = Path(tmp)/'segment'
-            subprocess.run(['cp', '--reflink=always', '--preserve=all', '--', str(source), str(clone)],
-                           check=True)
-            os.link(clone, dest)
-
-
 def stage_d2r_archives(area, target, *, original=None):
     """Create writable CASC files with shared blocks, never with a full copy."""
     from partydeck_borderlands2 import child
@@ -1101,8 +1032,6 @@ def adapt_prefix_isolation(runners, windows):
 if __name__=='__main__':
     if sys.argv[1:]==['_probe']:
         probe_filesystem()
-    elif len(sys.argv) == 5 and sys.argv[1] == '_casc':
-        clone_d2r_casc_seed(Path(os.environ['PARTYDECK_PRIVATE_PLAYER']), *map(Path, sys.argv[2:]))
     elif len(sys.argv) == 3 and sys.argv[1] == '_name-bottles':
         from partydeck_storage import SAVES
         try:

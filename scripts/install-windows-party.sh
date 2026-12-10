@@ -473,7 +473,7 @@ if [[ ${1:-verifier} == installer ]]; then
         mkdir -p -- "$base/${file%/*}"
         mv -fT -- "$staging/$file" "$base/$file"
     done
-    rm -f -- "$base/plugins/BorderlandsGOTY/partydeck-goty-display.exe"
+    rm -f -- "$base/plugins/BorderlandsGOTY/partydeck-goty-display.exe" "$base/d2r-casc-blocks-test"
     mkdir -p -- "$base/templates"
     for file in "${templates[@]}"; do
         if [[ ! -e $base/$file && ! -L $base/$file ]]; then

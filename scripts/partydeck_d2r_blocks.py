@@ -214,21 +214,21 @@ def mount_segments(game, player, rom, wheel):
     info = rom.stat()
     generation = json.dumps([str(rom.resolve()), info.st_size, info.st_mtime_ns])
     view = Path(tempfile.mkdtemp(prefix="partydeck-casc-blocks-"))
-    log = store / "mount.log"
-    with log.open("wb") as out:
-        daemon = subprocess.Popen(
-            [sys.executable, __file__, str(directory), str(store), generation, str(view), str(wheel)],
-            stdin=subprocess.DEVNULL,
-            stdout=out,
-            stderr=out,
-            start_new_session=True,
-        )
+    (store / "mount.log").unlink(missing_ok=True)
+    daemon = subprocess.Popen(
+        [sys.executable, __file__, str(directory), str(store), generation, str(view), str(wheel)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     mounted = []
     try:
         until = time.monotonic() + 15
         while not os.path.ismount(view):
-            if daemon.poll() is not None or time.monotonic() >= until:
-                raise RuntimeError(f"CASC FUSE: {log.read_text(errors='replace')[-1400:]} ({log})")
+            if daemon.poll() is not None:
+                raise RuntimeError(f"CASC FUSE exited with status {daemon.returncode}")
+            if time.monotonic() >= until:
+                raise TimeoutError("CASC FUSE mount timed out")
             time.sleep(0.05)
         # Verify the exported file accepts a read/write open before starting Wine.
         with (view / files[0].name).open("r+b"):
@@ -236,11 +236,6 @@ def mount_segments(game, player, rom, wheel):
         for file in files:
             subprocess.run(["mount", "--bind", str(view / file.name), str(file)], check=True)
             mounted.append(file)
-        print(
-            f"Diablo II {player.name.upper()}: CASC block COW ({len(files)} segments)",
-            file=sys.stderr,
-            flush=True,
-        )
     except BaseException:
         for file in reversed(mounted):
             subprocess.run(["umount", "-l", str(file)], check=False)

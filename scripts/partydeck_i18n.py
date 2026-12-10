@@ -62,8 +62,6 @@ def get_language():
 
 
 EN = {
-    'Archives CASC de Diablo II introuvables dans le WSquashFS.': 'Diablo II CASC archives not found in the WSquashFS.',
-    'Espace libre insuffisant pour la base CASC partagée ({p0} Gio).': 'Not enough free space for the shared CASC base ({p0} GiB).',
     'Sauvegardes PartyDeck': 'PartyDeck backups',
     'Opération en cours…': 'Operation in progress…',
     'Restaurer cette archive et redémarrer le configurateur ?': 'Restore this archive and restart the configurator?',
