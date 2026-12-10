@@ -126,6 +126,11 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         wide = scripts / 'NFSUnderground2.WidescreenFix.ini'
         original_ui = b'[MAIN]\r\nFEScale = 1.0\r\nAutoFitFE=1\r\nFixFOV=1\r\n'
         wide.write_bytes(original_ui)
+        resizer = scripts / 'NFSU2HUDResizer.ini'
+        resizer_ui = b'[GENERAL]\r\nHUDScale = 0.92\r\nFMVScale = 1.0\r\n'
+        if index == 1:
+            (scripts / 'NFSU2HUDResizer.asi').touch()
+            resizer.write_bytes(resizer_ui)
         ini = scripts / u2.EXTRA_OPTIONS_INI
         settings = (b'[Hotkeys]\r\nUnlockAllThings = 116\r\n'
                     b'[Gameplay]\r\nUnlockAllThings = 0 // current status\r\n'
@@ -135,7 +140,11 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         done = subprocess.run(command, env=env, capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
         private_ui = player / wide.name
-        if index < 2:
+        if index == 1:
+            assert (player / resizer.name).read_bytes() == resizer_ui.replace(b'0.92', b'0.666667')
+            assert resizer.read_bytes() == resizer_ui
+            assert not private_ui.exists()
+        elif index == 0:
             assert private_ui.read_bytes() == original_ui.replace(b'1.0', b'0.666667').replace(b'FitFE=1', b'FitFE=0')
         else:
             assert not private_ui.exists()

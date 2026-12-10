@@ -211,16 +211,23 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
 
     if payload.get('ui_scale'):
         scripts = safe_path(child(directory, 'scripts'), allowed)
-        wide_ini = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
-        if wide_ini.is_file():
-            text, codec = decode(wide_ini.read_bytes())
-            # Fit the original 640x480 UI canvas to the player's available width.
-            scale = format(payload['ui_scale'], '.6f')
-            updates = {'MAIN': {'FEScale': scale, 'AutoFitFE': 0}}
-            private_ini = safe_path(player / wide_ini.name, (player,))
+        scale = format(payload['ui_scale'], '.6f')
+        resizer = safe_path(child(scripts, 'NFSU2HUDResizer.asi'), allowed)
+        resizer_ini = safe_path(child(scripts, 'NFSU2HUDResizer.ini'), allowed)
+        if resizer.is_file() and resizer_ini.is_file():
+            ini = resizer_ini
+            key = 'HUDScale'
+            updates = {'GENERAL': {key: scale}}
+        else:
+            ini = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
+            key = 'FEScale'
+            updates = {'MAIN': {key: scale, 'AutoFitFE': 0}}
+        if ini.is_file():
+            text, codec = decode(ini.read_bytes())
+            private_ini = safe_path(player / ini.name, (player,))
             write_bytes(private_ini, patch_ini(text, updates).encode(codec))
-            subprocess.run(['mount', '--bind', str(private_ini), str(wide_ini)], check=True)
-            print(f'Underground 2 {player.name.upper()} · FEScale={scale}', flush=True)
+            subprocess.run(['mount', '--bind', str(private_ini), str(ini)], check=True)
+            print(f'Underground 2 {player.name.upper()} · {ini.name} · {key}={scale}', flush=True)
 
     changes = payload.get('extra_options')
     if changes:
