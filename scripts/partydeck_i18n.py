@@ -396,6 +396,7 @@ EN = {
     'Supprimer les bandes noires en cinématique et en visée': 'Remove black bars in cutscenes and while targeting',
     'Distance de la caméra libre': 'Free camera distance',
     'Suivre la distance du jeu': 'Follow the game’s camera distance',
+    'Taille du menu pause en partage vertical': 'Pause menu size in vertical split',
     'Distance fixe': 'Fixed distance',
     'Distance fixe de la caméra libre': 'Fixed free camera distance',
     'Distance de la caméra : de {p0} à {p1}.': 'Camera distance: from {p0} to {p1}.',

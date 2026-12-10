@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import math
+import struct
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -78,7 +80,7 @@ def matches(rom):
 def defaults():
     return dict(automatic=True, port=PORT, room='', config=CONFIG,
                 sync=True, locations=True, teleport=True, consumables=dict.fromkeys(CONSUMABLES, 'keep'),
-                freecam=False, camera_axes=dict.fromkeys(CAMERA_AXES, 'keep'), time_mode='shared',
+                pause_scale=0, freecam=False, camera_axes=dict.fromkeys(CAMERA_AXES, 'keep'), time_mode='shared',
                 camera_distance_mode='keep', camera_distance=DEFAULT_DISTANCE, remove_black_bars='keep',
                 names=[f'J{i}' for i in range(1, 5)], skins=[''] * 4, graphics=graphics_defaults())
 
@@ -100,6 +102,7 @@ def validate(options):
             or not isinstance(options['time_mode'], str) or options['time_mode'] not in TIME_MODES
             or not isinstance(sharing, dict) or sharing.keys() != CONSUMABLES.keys()
             or any(not isinstance(mode, str) or mode not in SHARING_CHOICES for mode in sharing.values())
+            or type(options['pause_scale']) is not int or options['pause_scale'] not in MENU_SCALES
             or not isinstance(camera_axes, dict) or not camera_axes.keys() <= CAMERA_AXES.keys()
             or any(not isinstance(mode, str) or mode not in SHARING_CHOICES for mode in camera_axes.values())
             or not isinstance(remove_black_bars, str) or remove_black_bars not in SHARING_CHOICES
@@ -385,7 +388,36 @@ def start_server(rom, work, lan, cache, options, players, host_settings):
         raise
 
 
-def patch_client(client, hide_window, original_time=False):
+# KaleidoScope_SetView is shared by the pause pages and their information panel.
+# Its vanilla zero-vector initialization redundantly reloads xmm0 twice. Keep
+# both stores and use that space to set only pauseCtx->view.fovy (Win64 +0x20).
+PAUSE_VIEW_OFFSET = 0x15502ED
+PAUSE_VIEW_ORIGINAL = bytes.fromhex('f30f10442428 f30f11442424 f30f10442424 f30f11442420')
+PAUSE_VIEW_PREFIX = bytes.fromhex('f30f11442424 f30f11442420 488b442470 c74020')
+MENU_SCALES = (0, 100, 75, 65, 55)
+
+
+def pause_view_bytes(scale):
+    if scale == 100:
+        return PAUSE_VIEW_ORIGINAL
+    angle = 2 * math.degrees(math.atan(math.tan(math.radians(30)) * 100 / scale))
+    return PAUSE_VIEW_PREFIX + struct.pack('<f', angle)
+
+
+def pause_menu_scale(options, env):
+    if env.get('PARTYDECK_SESSION_SPLIT') != 'vertical' or env.get('PARTYDECK_SCREEN_PLAYERS') != '2':
+        return 100
+    selected = options.get('pause_scale', 0)
+    if selected:
+        return selected
+    width = env.get('PARTYDECK_PLAYER_WIDTH', '')
+    height = env.get('PARTYDECK_PLAYER_HEIGHT', '')
+    if not width.isdecimal() or not height.isdecimal() or int(height) == 0:
+        return 100
+    return max(1, min(100, 75 * int(width) // int(height)))
+
+
+def patch_client(client, hide_window, original_time=False, pause_scale=100):
     from partydeck_borderlands2 import write_bytes
 
     patched = bytearray(client.read_bytes())
@@ -395,6 +427,12 @@ def patch_client(client, hide_window, original_time=False):
     # fix by hashing each executable with only the console call restored.
     if console_patched:
         patched[console] = STARTUP_CONSOLE_ORIGINAL
+    pause = slice(PAUSE_VIEW_OFFSET, PAUSE_VIEW_OFFSET + len(PAUSE_VIEW_ORIGINAL))
+    previous_pause = bytes(patched[pause])
+    desired_pause = pause_view_bytes(pause_scale)
+    if previous_pause.startswith(PAUSE_VIEW_PREFIX) and previous_pause in (
+            pause_view_bytes(scale) for scale in range(1, 100)):
+        patched[pause] = PAUSE_VIEW_ORIGINAL
     checksum = hashlib.sha256(patched).hexdigest()
     variants = {
         (False, False): FIXED_CLIENT_DIGEST,
@@ -403,7 +441,7 @@ def patch_client(client, hide_window, original_time=False):
         (True, True): ORIGINAL_TIME_HIDDEN_WINDOW_DIGEST,
     }
     expected = variants[hide_window, original_time]
-    if checksum == expected and console_patched:
+    if checksum == expected and console_patched and (previous_pause == desired_pause or not previous_pause):
         return False
     if checksum != CLIENT_DIGEST and checksum not in variants.values():
         raise ValueError(tr('Story Co-op : soh.exe {p0} est requis dans le dossier du jeu.', p0=VERSION))
@@ -421,6 +459,8 @@ def patch_client(client, hide_window, original_time=False):
         patched[start:start + len(LOCAL_TIME_PATCH)] = LOCAL_TIME_PATCH if original_time else LOCAL_TIME_ORIGINAL
     if patched[console] != STARTUP_CONSOLE_ORIGINAL or hashlib.sha256(patched).hexdigest() != expected:
         raise ValueError(tr('Story Co-op : impossible de vérifier les correctifs de soh.exe.'))
+    if previous_pause:
+        patched[pause] = desired_pause
     patched[console] = STARTUP_CONSOLE_PATCH
     write_bytes(client, patched)
     return True
@@ -443,7 +483,8 @@ def configure_client(player, rom, directory, root, options, skin_cache, controll
         raise ValueError(tr('Story Co-op : soh.exe {p0} est requis dans le dossier du jeu.', p0=VERSION))
     if not any((directory / asset).is_file() for asset in ASSETS):
         raise ValueError(tr('Story Co-op : ouvrez d’abord le jeu en solo pour générer oot.o2r.'))
-    if patch_client(client, options['automatic'], options.get('time_mode') == 'original'):
+    if patch_client(client, options['automatic'], options.get('time_mode') == 'original',
+                    pause_menu_scale(options, os.environ)):
         print(tr('Story Co-op {p0} : correctifs du client appliqués.', p0=player.name.upper()), flush=True)
     index = int(player.name.removeprefix('j'))
     path = config_path(directory, CONFIG)
@@ -519,6 +560,8 @@ def configure_client(player, rom, directory, root, options, skin_cache, controll
     height = os.environ.get('PARTYDECK_PLAYER_HEIGHT', '')
     if width.isdecimal() and height.isdecimal() and int(width) > 0 and int(height) > 0:
         window.update(Width=int(width), Height=int(height), PositionX=0, PositionY=0)
+        if os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical' and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2':
+            window['Fullscreen'].update(Enabled=True, Width=int(width), Height=int(height))
     atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + '\n')
     if restored_camera:
         camera_backup.unlink(missing_ok=True)

@@ -299,7 +299,12 @@ for language, automatic, skin, default_skin in (
     for key, _, choices in gameplay[3:]:
         assert choices == ['keep', 'on', 'off']
         assert label_value(key, 'keep') == ('Conserver' if language == 'fr' else 'Keep current')
-    assert len(fields(3, 'ocarina-story-coop')) == 10
+    visual = fields(3, 'ocarina-story-coop')
+    assert len(visual) == 11
+    key, label, choices = visual[-1]
+    assert label == ('Taille du menu pause en partage vertical' if language == 'fr' else 'Pause menu size in vertical split')
+    assert choices == [0, 100, 75, 65, 55]
+    assert label_value(key, 65) == '65 %'
 lang.set_language('fr')
 
 for language, title, message in (

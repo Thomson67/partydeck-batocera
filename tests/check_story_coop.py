@@ -73,6 +73,11 @@ with TemporaryDirectory() as folder:
     assert read_profile(base, archive)[story.ADAPTER] == story.defaults()
     for previous in ('keep', 'on', 'off'):
         assert story.validate({'consumables': previous})['consumables'] == dict.fromkeys(story.CONSUMABLES, previous)
+    portrait = dict(PARTYDECK_SESSION_SPLIT='vertical', PARTYDECK_SCREEN_PLAYERS='2',
+                    PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080')
+    assert story.pause_menu_scale({}, portrait) == 66
+    assert story.pause_menu_scale({'pause_scale': 75}, portrait) == 75
+    assert story.pause_menu_scale({}, portrait | {'PARTYDECK_SESSION_SPLIT': 'horizontal'}) == 100
     assert story.validate({'camera_axes': {'first_y': 'off'}})['camera_axes'] == {
         'third_x': 'keep', 'third_y': 'keep', 'first_x': 'keep', 'first_y': 'off'}
     assert story.validate({})['camera_distance_mode'] == 'keep'
@@ -212,6 +217,10 @@ with TemporaryDirectory() as folder:
                 expected = {'FreeLook': {'InvertXAxis': 1, 'InvertYAxis': 0, 'UseGameDistance': 0,
                                          'MaxCameraDistance': 140},
                             'Controls': {'InvertAimingXAxis': 0, 'InvertAimingYAxis': 1}}
+                with patch.dict(os.environ, portrait):
+                    story.configure_client(player, archive, private, player, options, base / 'skins')
+                    fullscreen = json.loads(path.read_text())['Window']['Fullscreen']
+                    assert fullscreen == {'Enabled': True, 'Width': 960, 'Height': 1080}
                 before = json.loads(path.read_text())
                 original_camera = {'InvertYAxis': 1, 'UseGameDistance': 0, 'MaxCameraDistance': 215}
                 before['CVars']['gSettings']['FreeLook'] = original_camera
