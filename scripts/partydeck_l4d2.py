@@ -398,7 +398,7 @@ def portrait_hud(folder, payload, allowed):
             return
         start = panel.start(1) + y.start(1)
         end = panel.start(1) + y.end(1)
-        updated = marker + b'\n' + data[:start] + b'r' + str(int(y[1][1:]) + 72).encode() + data[end:]
+        updated = marker + b'\n' + data[:start] + b'0' + data[end:]
         package = hud_addon(updated)
         if not addon.exists() or addon.read_bytes() != package:
             write_bytes(addon, package)
