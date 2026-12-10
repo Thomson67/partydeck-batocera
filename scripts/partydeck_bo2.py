@@ -725,7 +725,7 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
     if mode in ('t6mp', 't6zm'):
         from partydeck_bo2_menus import configure
         try:
-            configure(runtime, mode[2:], private_child)
+            configure(runtime, storage, mode[2:], private_child)
         except (OSError, ValueError) as exc:
             print(f'PartyDeck T6 LUI: {exc}', file=sys.stderr, flush=True)
     session_players = os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')

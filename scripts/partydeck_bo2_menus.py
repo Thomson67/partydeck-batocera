@@ -23,10 +23,7 @@ MENUS = {
 MARK = b'-- PartyDeck T6 frontend\n'
 
 
-def menu_sources(zone, mode, scale):
-    packed = zone.read_bytes()
-    if hashlib.sha256(packed).hexdigest() != ZONES[mode]:
-        raise ValueError('unknown T6 zone')
+def salsa20():
     lib = ctypes.util.find_library('sodium')
     for soname in filter(None, (lib, 'libsodium.so', 'libsodium.so.26', 'libsodium.so.23')):
         try:
@@ -38,26 +35,46 @@ def menu_sources(zone, mode, scale):
         raise OSError('libsodium')
     xor = sodium.crypto_stream_salsa20_xor
     xor.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_ulonglong, ctypes.c_char_p, ctypes.c_char_p]
-    # The four interleaved streams derive their nonce from the zone name
-    # and the preceding compressed chunk in the same stream.
-    name = zone.stem.encode('ascii')
-    hashes = bytearray(name[i // 4 % len(name)] for i in range(4 * 200 * 20))
-    pos, chunk = 12, 0
+    return xor
+
+
+class ChunkStream:
+    """Independent Salsa20 nonce history for a read or write pass."""
+
+    def __init__(self, name, xor):
+        self.xor = xor
+        self.hashes = bytearray(name[i // 4 % len(name)] for i in range(4 * 200 * 20))
+
+    def process(self, chunk, data, *, decrypt):
+        start = (chunk % 800) * 20
+        nonce = bytes(self.hashes[start:start + 8])
+        output = ctypes.create_string_buffer(len(data))
+        self.xor(output, data, len(data), nonce, PC_KEY)
+        compressed = output.raw if decrypt else data
+        next_start = ((chunk + 4) % 800) * 20
+        for offset, value in enumerate(hashlib.sha1(compressed).digest()):
+            self.hashes[next_start + offset] ^= value
+        return output.raw
+
+
+def fitted_zone(packed, name, scale):
+    xor = salsa20()
+    reader = ChunkStream(name, xor)
+    writer = ChunkStream(name, xor)
     data = bytearray()
+    lengths = []
+    pos = 12
     while pos + 4 <= len(packed):
         size, = struct.unpack_from('<I', packed, pos)
         if not size:
             break
         pos += 4
-        decoded = ctypes.create_string_buffer(size)
-        start = chunk * 20
-        xor(decoded, packed[pos:pos + size], size, bytes(hashes[start:start + 8]), PC_KEY)
-        data.extend(zlib.decompress(decoded.raw, -15))
-        for index, value in enumerate(hashlib.sha1(decoded.raw).digest(), start=start + 80):
-            hashes[index] ^= value
-        chunk += 1
+        compressed = reader.process(len(lengths), packed[pos:pos + size], decrypt=True)
+        block = zlib.decompress(compressed, -15)
+        data.extend(block)
+        lengths.append(len(block))
         pos += size
-    result = {}
+
     for path, anchor in MENUS.items():
         key = path.encode() + b'\0'
         offset = data.index(key)
@@ -66,35 +83,60 @@ def menu_sources(zone, mode, scale):
         source = bytes(data[begin:begin + length])
         if source.count(anchor) != 1:
             raise ValueError(path)
-        widget = anchor.split()[1]
-        fit = widget + b':setScale(' + f'{scale:.6f}'.encode() + b')'
-        result[path] = MARK + source.replace(anchor, anchor + b'\r\n\t' + fit)
-    return result
+        # Reclaim exactly the inserted bytes from CRLF line endings. All
+        # serialized asset lengths, stream offsets and line numbers stay valid.
+        addition = b'; ' + anchor.split()[1] + f':setScale({scale:.6f})'.encode()
+        modified = source.replace(b'\r\n', b'\n', len(addition)).replace(anchor, anchor + addition)
+        if len(modified) != length:
+            raise ValueError(path)
+        data[begin:begin + length] = modified
+
+    result = bytearray(packed[:12])
+    start = 0
+    for chunk, length in enumerate(lengths):
+        compressor = zlib.compressobj(wbits=-15)
+        compressed = compressor.compress(data[start:start + length]) + compressor.flush()
+        result.extend(struct.pack('<I', len(compressed)))
+        result.extend(writer.process(chunk, compressed, decrypt=False))
+        start += length
+    result.extend(bytes(64 + (-len(result) % 64)))
+    return bytes(result)
 
 
-def configure(runtime, mode, private_child):
+def configure(runtime, storage, mode, private_child):
     t6 = private_child(private_child(runtime, 'storage'), 't6')
     raw = private_child(t6, 'raw')
-    wanted = {}
-    width, height = map(int, os.environ.get('PARTYDECK_BO2_RESOLUTION', '1280x720').split('x'))
-    if (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
-            and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and 0 < width < height):
-        zone = private_child(private_child(t6, 'zone'), f'plutonium_{mode}.ff')
-        if zone.is_file():
-            try:
-                wanted = menu_sources(zone, mode, width * 9 / (height * 16))
-            except (OSError, ValueError) as exc:
-                print(f'PartyDeck T6 LUI: {exc} ({zone.name})', file=sys.stderr, flush=True)
     for relative in MENUS:
         path = raw
         for part in relative.split('/'):
             path = private_child(path, part)
-        current = path.read_bytes() if path.is_file() else b''
-        if path.exists() and not current.startswith(MARK):
-            continue
-        if relative in wanted:
-            if current != wanted[relative]:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                write_bytes(path, wanted[relative])
-        elif current.startswith(MARK):
+        if path.is_file() and path.read_bytes().startswith(MARK):
             path.unlink()
+
+    filename = f'plutonium_{mode}.ff'
+    zone = private_child(private_child(t6, 'zone'), filename)
+    original = private_child(private_child(private_child(storage, 't6'), 'zone'), filename)
+    if not zone.is_file() or not original.is_file():
+        return
+    marker = private_child(zone.parent, f'.partydeck-{mode}-menu.sha256')
+    current = zone.read_bytes()
+    digest = hashlib.sha256(current).hexdigest()
+    owned = marker.is_file() and digest in marker.read_text().splitlines()
+    packed = original.read_bytes()
+    if current != packed and not owned:
+        return
+    width, height = map(int, os.environ.get('PARTYDECK_BO2_RESOLUTION', '1280x720').split('x'))
+    portrait = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+                and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and 0 < width < height)
+    if portrait and hashlib.sha256(packed).hexdigest() == ZONES[mode]:
+        result = fitted_zone(packed, original.stem.encode('ascii'), width * 9 / (height * 16))
+        if current != result:
+            updated = hashlib.sha256(result).hexdigest().encode()
+            write_bytes(marker, digest.encode() + b"\n" + updated)
+            write_bytes(zone, result)
+            write_bytes(marker, updated)
+        print(f'PartyDeck T6 LUI: {filename} ({width}x{height})', file=sys.stderr, flush=True)
+    else:
+        if owned and current != packed:
+            write_bytes(zone, packed)
+        marker.unlink(missing_ok=True)
