@@ -1571,7 +1571,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Fable III : le coop local exige le LAN privé de PartyDeck.'))
             fable3.prepare_dependency(base)
     from partydeck_managed_mods import prepare as prepare_managed_mod
-    prepare_managed_mod(base, adapter if party and len(players) > 1 else None)
+    prepare_managed_mod(base, adapter if party and len(players) > 1 and adapter != 'd2rloader' else None)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
@@ -1784,8 +1784,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         if d2r:
             print(tr('D2RLoader : lancez Multijoueur après avoir choisi votre personnage hors ligne. Adresse LAN de J1 : {p0}.',
                      p0=network.address(0)), flush=True)
-            if (paired and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
-                    and any(n == 2 and ultrawide_mode(w, h) for n, (_, _, w, h) in zip(screen_counts, boxes))):
+            wide_requested = (paired and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
+                    and any(n == 2 and ultrawide_mode(w, h) for n, (_, _, w, h) in zip(screen_counts, boxes)))
+            prepare_managed_mod(base, D2R, d2r_wide=wide_requested)
+            if wide_requested:
                 try:
                     prepare_ultrawide(base)
                     d2r_ultrawide = True

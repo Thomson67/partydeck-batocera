@@ -21,6 +21,12 @@ with TemporaryDirectory() as tmp:
         archive.writestr('MyMod.dll', b'other')
     assert not mods.celeste_client(renamed)
     with patch.dict(os.environ, {}), patch.object(mods, 'ensure'):
+        from partydeck_d2rloader import ultrawide_package, ULTRAWIDE_140
+        mods.prepare(root, 'd2rloader', d2r_wide=True)
+        assert os.environ[mods.ENV] == mods.D2R_WIDE_RUNTIME
+        assert ultrawide_package() == ULTRAWIDE_140
+        mods.prepare(root, 'd2rloader')
+        assert os.environ[mods.ENV] == mods.D2R_RUNTIME
         mods.prepare(root, 'celestenet')
         assert os.environ[mods.ENV] == mods.CELESTE
         os.environ['PARTYDECK_PRIVATE_PLAYER'] = str(root)

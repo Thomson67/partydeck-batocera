@@ -398,5 +398,12 @@
     "size": 2279770,
     "sha256": "b47e943efee2eeaa85e99fdf944eb1a2869011d2b1ce1f04b0d00c1f63cb8a90",
     "mirror": "d2r-ultrawide-1.4.0-rev.0/Ultrawide-1.4.0%2Brev.0-PyreFly.zip"
+  },
+  "D2RLoader-1.4.0-beta.zip": {
+    "profile": "d2r",
+    "url": "https://github.com/D2RLoader/D2RLoader/releases/download/v1.4.0-beta/D2RLoader-1.4.0-beta.zip",
+    "size": 47570000,
+    "sha256": "a4f45cbf28b597874e802019162bb19b1a6d40336761a4c3bf6b0ce9d64c0c95",
+    "mirror": "d2rloader-1.4.0-beta/D2RLoader-1.4.0-beta.zip"
   }
 }

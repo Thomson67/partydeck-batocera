@@ -11,19 +11,22 @@ from partydeck_borderlands2 import child
 HK = 'HKMultiplayer-PartyDeck-0.36.2.zip'
 CELESTE = 'celestenetclient_v2.4.0.zip'
 D2R_RUNTIME = 'D2RLoader-1.4.1-beta.zip'
+D2R_WIDE_RUNTIME = 'D2RLoader-1.4.0-beta.zip'
 PACKAGES = {'d2rloader': D2R_RUNTIME, 'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
 ENV = 'PARTYDECK_MANAGED_MOD'
 
 
-def prepare(base, adapter):
+def prepare(base, adapter, *, d2r_wide=False):
     os.environ.pop(ENV, None)
     os.environ.pop(ENV + '_HOST_NS', None)
     if adapter not in PACKAGES:
         return
-    name = PACKAGES[adapter]
+    name = D2R_WIDE_RUNTIME if adapter == 'd2rloader' and d2r_wide else PACKAGES[adapter]
     try:
         ensure(base, RESOURCES[name])
     except (OSError, ValueError) as error:
+        if d2r_wide:
+            raise
         print(f'{name}: {error}\nUsing installed game mod / Utilisation du mod du jeu.', flush=True)
         return
     os.environ[ENV + '_HOST_NS'] = os.readlink('/proc/self/ns/mnt')
