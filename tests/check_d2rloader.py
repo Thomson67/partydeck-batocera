@@ -440,26 +440,3 @@ with TemporaryDirectory() as tmp:
         fonts.assert_not_called()
 
 print('D2RLoader: profile, private launcher configuration, and passive readiness verified.')
-
-# The packed-game trial protects numbered segments only; indices and unrelated
-# game files must keep the original permissions and continue to accept writes.
-with TemporaryDirectory() as tmp:
-    game = Path(tmp)
-    data = game/'Data'/'data'
-    data.mkdir(parents=True)
-    for name in ('data.000', 'DATA.001', 'data.00a', 'index.idx'):
-        (data/name).touch()
-    with (patch.object(d2r.subprocess, 'run') as mount,
-          patch.object(d2r.os, 'statvfs') as status):
-        status.return_value.f_flag = d2r.os.ST_RDONLY
-        d2r.mount_readonly_segments(game, Path('j2'))
-        assert {tuple(call.args[0]) for call in mount.call_args_list} == {
-            ('mount', '-o', 'bind,ro', '--', str(data/name), str(data/name))
-            for name in ('data.000', 'DATA.001')}
-        status.return_value.f_flag = 0
-        try:
-            d2r.mount_readonly_segments(game, Path('j2'))
-        except ValueError:
-            pass
-        else:
-            raise AssertionError('Writable segment accepted')

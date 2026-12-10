@@ -16,7 +16,7 @@ from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
 from partydeck_borderlands2 import child, patch_ini, write_bytes
-from partydeck_bottles import d2r_archive, private_windows_paths
+from partydeck_bottles import private_windows_paths
 from partydeck_dependencies import RESOURCES, package
 from partydeck_managed_mods import D2R_RUNTIME, D2R_WIDE_RUNTIME, ENV, verified
 from partydeck_i18n import tr
@@ -575,31 +575,11 @@ def configure_d2rmm(path, player, display, game_files, settings, command):
     return command if command != original else None
 
 
-def mount_readonly_segments(game, player):
-    # Bind the visible overlay files individually. Lower-only files stay backed
-    # by SquashFS and any existing private overrides retain their contents.
-    archives = child(child(game, 'data'), 'data')
-    if archives.resolve() != archives or not archives.is_dir():
-        raise ValueError(f'CASC: {archives}')
-    segments = sorted(p for p in archives.iterdir() if d2r_archive(p))
-    if not segments or any(p.is_symlink() or not p.is_file() for p in segments):
-        raise ValueError(f'CASC: {archives}/data.NNN')
-    for segment in segments:
-        subprocess.run(['mount', '-o', 'bind,ro', '--', str(segment), str(segment)], check=True)
-        if not (os.statvfs(segment).f_flag & os.ST_RDONLY):
-            raise ValueError(f'CASC: read-only mount failed: {segment}')
-    print(f'Diablo II {player.name.upper()}: CASC read-only ({len(segments)} segments)',
-          file=sys.stderr, flush=True)
-
-
 def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawide=None, display=None,
             lan=True, wine_command='', players=1, horizontal=False):
     mounted_content = (rom,) if rom.suffix.casefold() == '.pc' else ()
     allowed = tuple(root.resolve() for root in (prefix, player, *mounted_content, *private_windows_paths(player)))
     directory = safe_path(directory, allowed)
-    if (rom.suffix.lower() == '.wsquashfs' and os.environ.get('PARTYDECK_D2R_CASC_MODE') != 'reflink'
-            and os.environ.get('PARTYDECK_PRIVATE_PLAYER') == str(player)):
-        mount_readonly_segments(directory, player)
 
     def path(parent, name):
         return safe_path(child(parent, name), allowed)

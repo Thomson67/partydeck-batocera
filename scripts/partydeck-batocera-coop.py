@@ -1691,8 +1691,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     bottle_players=[]
     d2r_clones = {}
     casc_seed = None
-    casc_readonly = (d2r_profile and original.suffix.lower() == '.wsquashfs'
-                     and os.environ.get('PARTYDECK_D2R_CASC_MODE') != 'reflink')
     from partydeck_umu import clean_shared_steam_runtimes, prepare_shared_steam_runtimes
     shared_runtimes = ()
     virtual_watcher=None
@@ -1819,7 +1817,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 (Path(audio_state.name) / name).write_bytes(bytes(size))
         hotkey.start()
         bo2_startup_deadline = 0
-        if d2r_profile and original.suffix.lower() == '.wsquashfs' and not casc_readonly:
+        if d2r_profile and original.suffix.lower() == '.wsquashfs':
             from partydeck_bottles import ROOT, build_d2r_casc_seed
             if subprocess.check_output(['findmnt','-n','-o','FSTYPE','-T',str(ROOT)],text=True).strip() == 'btrfs':
                 casc_seed = tempfile.TemporaryDirectory(prefix='.d2r-casc-', dir=ROOT)
@@ -2098,7 +2096,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         freed = prune_inherited_dependencies(area,target)
                         if freed:
                             print(f"UMU {player.name.upper()}: inherited dependency bytes removed={freed}", flush=True)
-                        if d2r_profile and not casc_readonly:
+                        if d2r_profile:
                             freed = prune_d2r_archives(area, target, prepared=d2r_clones.get(player), original=original)
                             if freed:
                                 print(tr('Diablo II {p0} : espace récupéré sur les copies d’archives identiques ({p1}).',
