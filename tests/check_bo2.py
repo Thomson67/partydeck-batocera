@@ -292,6 +292,13 @@ with TemporaryDirectory() as folder:
 
     assert bo2.render_size(1920, 540) == (1280, 720)
     assert bo2.render_size(960, 1080) == (1280, 720)
+    with patch.dict(os.environ, PARTYDECK_BO2_RESOLUTION='960x1080',
+                    PARTYDECK_SESSION_SPLIT='vertical', PARTYDECK_SESSION_PLAYERS='2'):
+        args = bo2.display_arguments()
+        assert args[args.index('r_customMode') + 1] == '960x1080'
+        assert args[args.index('r_aspectRatio') + 1] == 'wide 16:9'
+        t5_args = bo2.display_arguments(t5=True)
+        assert t5_args[t5_args.index('r_aspectRatio') + 1] == 'auto'
     assert bo2.render_size(960, 540) == (1280, 720)
     assert bo2.render_size(1920, 1080) == (1920, 1080)
     assert bo2.render_size(1920, 540, horizontal_render='720p') == (2560, 720)
