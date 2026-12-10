@@ -725,10 +725,13 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
     storage = private_child(source, 'storage')
     if storage.is_dir():
         copy_client_files(storage, private_child(runtime, storage.name), sync=False)
+    native_lobby = False
     if mode in ('t6mp', 't6zm'):
         from partydeck_bo2_menus import configure
         try:
-            configure(runtime, storage, mode[2:], private_child)
+            native_lobby = configure(runtime, storage, mode[2:], private_child,
+                                     open_lobby=(player.name == 'j1' and
+                                                 os.environ.get('PARTYDECK_BO2_ZM_OPEN_LOBBY') == '1'))
         except (OSError, ValueError) as exc:
             print(f'PartyDeck T6 LUI: {exc}', file=sys.stderr, flush=True)
     session_players = os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')
@@ -749,6 +752,11 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
     args = [f'./{binaries.name}/{bootstrapper.name}',
             mode, game_path, name_option, name, '-lan', *display_arguments(t5=t5),
             '+set', 'net_port', str(port), *zombie_args]
+    if native_lobby:
+        args += ['+set', 'partydeck_zm_start', '1']
+        token = os.environ.get('PARTYDECK_SESSION_TOKEN', '')
+        if re.fullmatch(r'[0-9a-f]{32}', token):
+            write_bytes(automatic_path(player, token, 'native-lobby'), b'1')
     if t5:
         args += ['+set', 'gpad_enabled', '1']
         fov = os.environ.get(T5_FOV_OVERRIDE, '0')
@@ -817,7 +825,7 @@ def instrument_native(source, hook, mode, *, log=None):
 
 
 def automatic_path(player, token, kind):
-    if not re.fullmatch(r'[0-9a-f]{32}', token) or kind not in ('display', 'log'):
+    if not re.fullmatch(r'[0-9a-f]{32}', token) or kind not in ('display', 'log', 'native-lobby'):
         raise ValueError('Invalid Black Ops II session state')
     return player / f'bo2-{token}.{kind}'
 
@@ -1141,6 +1149,9 @@ class AutoJoin:
             self.lobby_button = None
 
     def poll(self, now):
+        if (self.lobby_button is not None and self.mode == 'plutonium-zm'
+                and automatic_path(self.host, self.token, 'native-lobby').is_file()):
+            self.lobby_button = None
         for path, line in self.host_output():
             if self.lobby_button is not None:
                 self.observe_lobby(line, now)

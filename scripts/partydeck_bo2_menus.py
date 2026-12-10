@@ -110,7 +110,38 @@ fit(self)
     return edits
 
 
-def fitted_zone(packed, name, scale):
+def startup_replacements():
+    main = b"""
+if UIExpression.DvarInt(0,"partydeck_zm_start")==1 then
+    Engine.SetDvar("partydeck_zm_start",2)
+    self:addElement(LUI.UITimer.new(1500,{name="open_main_lobby_requested",controller=localClientNumber or 0},true,self))
+end
+"""
+    lobby = b"""
+if UIExpression.DvarInt(0,"partydeck_zm_start")==2 then
+    Engine.SetDvar("partydeck_zm_start",0)
+    local attempts = 0
+    local function schedule(m)
+        m:addElement(LUI.UITimer.new(500,"partydeck_custom",true,m))
+    end
+    MainLobbyWidget:registerEventHandler("partydeck_custom",function(m)
+        attempts = attempts + 1
+        if not CoD.MainLobby.ShouldPreventCreateLobby() then
+            m:processEvent({name="open_custom_games_lobby",controller=LocalClientIndex or 0})
+        elseif attempts < 40 then
+            schedule(m)
+        end
+    end)
+    schedule(MainLobbyWidget)
+end
+"""
+    return {
+        'ui_mp/t6/mainmenu.lua': (b'return self', main + b'return self'),
+        'ui/t6/mainlobby.lua': (b'return MainLobbyWidget', lobby + b'return MainLobbyWidget'),
+    }
+
+
+def fitted_zone(packed, name, scale, open_lobby=False):
     xor = salsa20()
     reader = ChunkStream(name, xor)
     writer = ChunkStream(name, xor)
@@ -128,7 +159,11 @@ def fitted_zone(packed, name, scale):
         lengths.append(len(block))
         pos += size
 
-    for path, changes in menu_replacements(scale).items():
+    edits = menu_replacements(scale) if scale is not None else {}
+    if open_lobby:
+        for path, replacement in startup_replacements().items():
+            edits.setdefault(path, []).append(replacement)
+    for path, changes in edits.items():
         key = path.encode() + b'\0'
         offset = data.index(key)
         length, = struct.unpack_from('<I', data, offset - 8)
@@ -162,7 +197,7 @@ def fitted_zone(packed, name, scale):
     return bytes(result)
 
 
-def configure(runtime, storage, mode, private_child):
+def configure(runtime, storage, mode, private_child, open_lobby=False):
     t6 = private_child(private_child(runtime, 'storage'), 't6')
     raw = private_child(t6, 'raw')
     for relative in MENUS:
@@ -187,14 +222,16 @@ def configure(runtime, storage, mode, private_child):
     width, height = map(int, os.environ.get('PARTYDECK_BO2_RESOLUTION', '1280x720').split('x'))
     portrait = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
                 and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and 0 < width < height)
-    if portrait and hashlib.sha256(packed).hexdigest() == ZONES[mode]:
-        result = fitted_zone(packed, original.stem.encode('ascii'), width * 9 / (height * 16))
+    open_lobby = open_lobby and mode == 'zm'
+    if (portrait or open_lobby) and hashlib.sha256(packed).hexdigest() == ZONES[mode]:
+        result = fitted_zone(packed, original.stem.encode('ascii'), width * 9 / (height * 16) if portrait else None, open_lobby)
         if current != result:
             updated = hashlib.sha256(result).hexdigest().encode()
             write_bytes(marker, digest.encode() + b"\n" + updated)
             write_bytes(zone, result)
             write_bytes(marker, updated)
         print(f'PartyDeck T6 LUI: {filename} ({width}x{height})', file=sys.stderr, flush=True)
+        return open_lobby
     else:
         if owned and current != packed:
             write_bytes(zone, packed)

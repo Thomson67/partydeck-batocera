@@ -1232,7 +1232,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(SESSION_MODE, None)
     if bo2_publish_display:
         environment[PUBLISH_DISPLAY] = '1'
+    environment.pop('PARTYDECK_BO2_ZM_OPEN_LOBBY', None)
     if bo2_resolution is not None:
+        if player.name == 'j1' and bo2_settings['mode'] == 'plutonium-zm' and custom_lobby_enabled(bo2_settings):
+            environment['PARTYDECK_BO2_ZM_OPEN_LOBBY'] = '1'
         environment[SESSION_MODE] = bo2_settings['mode']
         environment['PARTYDECK_BO2_RESOLUTION'] = bo2_resolution
         environment[DESKTOP_MODE] = bo2_desktop
@@ -2124,7 +2127,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         print(f"UMU runtime cache: {error}", flush=True)
                 clear_player_state(path)
                 if bo2_mode:
-                    for kind in ('log', 'display'):
+                    for kind in ('log', 'display', 'native-lobby'):
                         automatic_path(path.parent, session_token, kind).unlink(missing_ok=True)
                 if dst:
                     (path.parent/'dst-scripts.zip').unlink(missing_ok=True)
