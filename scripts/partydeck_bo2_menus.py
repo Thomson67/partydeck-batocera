@@ -57,6 +57,59 @@ class ChunkStream:
         return output.raw
 
 
+def menu_replacements(scale):
+    # The stock map picker and top-level Options screen are built outside
+    # Plutonium's zones. Fit their finished widgets when navigation opens them.
+    factor = f'{scale:.6f}'.encode()
+    scale_call = b':setScale(' + factor + b')'
+    frontend = b"""
+local function fit(m)
+    if not m or m.partyDeckFitted then return end
+    m.partyDeckFitted = true
+    m:setScale(SCALE)
+    local function follow(key)
+        local open = m[key]
+        if not open then return end
+        m[key] = function(owner, ...)
+            local child = open(owner, ...)
+            fit(child)
+            return child
+        end
+    end
+    follow("openMenu")
+    follow("openPopup")
+end
+fit(self)
+""".replace(b'SCALE', factor)
+
+    def before_return(widget):
+        anchor = b'return ' + widget
+        return anchor, widget + scale_call + b'; ' + anchor
+
+    edits = {path: [(anchor, anchor + b'; ' + anchor.split()[1] + scale_call)]
+             for path, anchor in MENUS.items()}
+    path = 'ui_mp/t6/mainmenu.lua'
+    edits[path] = [(b'return self', frontend + b'return self')]
+    private = b'CoD.PrivateGameLobby.RegisterEventHandler_Project = function (PrivateGameLobbyWidget)'
+    location = b'f27_local0:setPreviousMenu("SelectMapZM")'
+    edits['ui_mp/t6/menus/privategamelobby_project.lua'] = [
+        (private, private + b'\nPrivateGameLobbyWidget' + scale_call),
+        (location, location + b'; f27_local0' + scale_call),
+    ]
+    open_options = b'IngameMenuWidget:openMenu("OptionsMenu", ClientInstance.controller)'
+    edits['ui_mp/t6/hud/class.lua'] = [
+        before_return(b'IngameMenuWidget'),
+        (open_options, b'local options = ' + open_options + b'; if options then options' + scale_call + b' end'),
+    ]
+    for path, widget in (
+        ('ui/t6/menus/optionssettings.lua', b'OptionsSettingsWidget'),
+        ('ui/t6/menus/optionscontrols.lua', b'controlsWidget'),
+        ('ui_mp/t6/hud/loading.lua', b'LoadingWidget'),
+    ):
+        edits[path] = [before_return(widget)]
+    return edits
+
+
 def fitted_zone(packed, name, scale):
     xor = salsa20()
     reader = ChunkStream(name, xor)
@@ -75,18 +128,24 @@ def fitted_zone(packed, name, scale):
         lengths.append(len(block))
         pos += size
 
-    for path, anchor in MENUS.items():
+    for path, changes in menu_replacements(scale).items():
         key = path.encode() + b'\0'
         offset = data.index(key)
         length, = struct.unpack_from('<I', data, offset - 8)
         begin = offset + len(key)
         source = bytes(data[begin:begin + length])
-        if source.count(anchor) != 1:
-            raise ValueError(path)
-        # Reclaim exactly the inserted bytes from CRLF line endings. All
-        # serialized asset lengths, stream offsets and line numbers stay valid.
-        addition = b'; ' + anchor.split()[1] + f':setScale({scale:.6f})'.encode()
-        modified = source.replace(b'\r\n', b'\n', len(addition)).replace(anchor, anchor + addition)
+        modified = source
+        for anchor, replacement in changes:
+            if modified.count(anchor) != 1:
+                raise ValueError(path)
+            modified = modified.replace(anchor, replacement)
+        # Reclaim existing CRLF and indentation from the pinned plaintext
+        # chunks, keeping the serialized sizes and following assets intact.
+        excess = len(modified) - length
+        compact = modified.replace(b'\r\n', b'\n', excess)
+        if len(compact) > length:
+            compact = b'\n'.join(line.lstrip(b'\t') for line in compact.split(b'\n'))
+        modified = compact.ljust(length, b' ')
         if len(modified) != length:
             raise ValueError(path)
         data[begin:begin + length] = modified
