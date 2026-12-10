@@ -666,7 +666,20 @@ def mount_windows(player):
             subprocess.run(['mount', '--bind', str(path), str(path)], check=True)
             subprocess.run(['mount', '-o', 'remount,bind,ro', str(path)], check=True)
         options = f'lowerdir={lower}:{seed},upperdir={upper},workdir={work},index=off,redirect_dir=on'
-        subprocess.run(['mount', '-t', 'overlay', '-o', options, 'overlay', str(view)], check=True)
+        try:
+            subprocess.run(['mount', '-t', 'overlay', '-o', options, 'overlay', str(view)], check=True)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 32:
+                raise
+            # The new mount API can accept lower layers individually. Use
+            # simple option values even when a game name contains delimiters.
+            with tempfile.TemporaryDirectory(prefix='partydeck-layers-', dir='/tmp') as tmp:
+                aliases = Path(tmp)
+                for name, path in (('lower', lower), ('seed', seed), ('upper', upper), ('work', work)):
+                    (aliases/name).symlink_to(path, target_is_directory=True)
+                options = (f'lowerdir+={aliases}/lower,lowerdir+={aliases}/seed,'
+                           f'upperdir={aliases}/upper,workdir={aliases}/work,index=off,redirect_dir=on')
+                subprocess.run(['mount', '-t', 'overlay', '-o', options, 'overlay', str(view)], check=True)
         views.append(view)
     return views
 

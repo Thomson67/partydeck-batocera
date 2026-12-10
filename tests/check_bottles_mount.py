@@ -40,7 +40,14 @@ with tempfile.TemporaryDirectory(dir=test_disk) as folder:
         wide=root/'WindowsParty.NativeWide.dll';wide.write_bytes(b'WIDE')
         for player,saves in players:
             b.prepare(player,saves,original,original)
-            view,=b.mount_windows(player)
+            # Exercise the Batocera fallback on an actual kernel mount. The
+            # other player's instance still exercises the original syntax.
+            def refuse_combined(command, **kwargs):
+                if command[:3] == ['mount', '-t', 'overlay'] and 'lowerdir=' in command[4]:
+                    raise subprocess.CalledProcessError(32, command)
+                return rootless_run(command, **kwargs)
+            with patch.object(b.subprocess, 'run', side_effect=refuse_combined if not views else rootless_run):
+                view,=b.mount_windows(player)
             views.append(view);slots.append(view.parent)
             prefix=b.location(player)/'prefixes/Runner/Game.wine'
             # The native handler must recognize only its own Windows COW view.
