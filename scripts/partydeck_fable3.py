@@ -450,7 +450,6 @@ def install_hook(base, original, player, bottle_prefixes, windows_saves):
     function = ('partydeck_fable3_prepare() {\n'
                 f'    {shlex.join(hook)} "$@" && cd -- "$1" || return $?\n'
                 '    if [[ -n ${PARTYDECK_FABLE3_PEER:-} ]]; then\n'
-                '        if [[ ${WINEDEBUG:-} == -all ]]; then export WINEDEBUG="-all,err+seh,err+virtual"; fi\n'
                 '        trap \'printf "Fable III [%s] Wine command exit=%d\\n" "${PARTYDECK_PRIVATE_PLAYER##*/}" "$?" >&2\' EXIT\n'
                 '    fi\n'
                 '}\n')

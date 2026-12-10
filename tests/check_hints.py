@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory() as folder:
     def stop_after_pad():
         assert app.input_mode=='ps'
         app.running=False
+    app.pads.pressed_at['down'] = 0.0
     with patch.object(app.pads,'poll',return_value=['down']), patch.object(app,'draw',side_effect=stop_after_pad):
         app.run()
 print('Aide UI : clavier, Xbox, PS, contextes et bascule automatique vérifiés.')
