@@ -385,3 +385,31 @@ with tempfile.TemporaryDirectory() as tmp:
     assert changed.read_bytes() == b'modified'
     assert (upper/relative/'data.002').is_file() and (upper/relative/'config.idx').is_file()
 print('D2R wsquashfs: only verified identical CASC copy-ups reclaimed.')
+
+for subdir in (Path('.'), Path('Diablo II')):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        rom = root/'Game.pc'
+        area = root/'player'
+        data = subdir/'Data/data'
+        (rom/data).mkdir(parents=True)
+        if subdir.parts:
+            (rom/'autorun.cmd').write_text(f'DIR={subdir}\n')
+        (rom/data/'data.000').write_bytes(b'original')
+        (rom/data/'data.001').write_bytes(b'original')
+        (rom/data/'saves.dat').touch()
+        (area/'content/upper').mkdir(parents=True)
+        def mock_clone(cmd, **kwargs):
+            assert cmd[1] == '--reflink=always'
+            shutil.copy2(*cmd[-2:])
+            return subprocess.CompletedProcess(cmd, 0)
+        with patch.object(b.subprocess, 'run', side_effect=mock_clone):
+            clones = b.stage_d2r_archives(area, rom)
+        assert set(clones) == {data/'data.000', data/'data.001'}
+        private = area/'content/upper'/data
+        (private/'data.001').write_bytes(b'modified')
+        shutil.copystat(rom/data/'data.001', private/'data.001')
+        b.prune_d2r_archives(area, rom, prepared=clones)
+        assert not (private/'data.000').exists()
+        assert (private/'data.001').read_bytes() == b'modified'
+print('D2R .pc: root and nested CASC directories verified.')

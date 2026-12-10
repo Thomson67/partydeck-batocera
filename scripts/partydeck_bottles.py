@@ -748,7 +748,7 @@ def prune_inherited_dependencies(area, target):
 
 
 def d2r_archive(relative):
-    return (len(relative.parts) >= 5
+    return (len(relative.parts) >= 3
             and tuple(part.casefold() for part in relative.parts[-3:-1]) == ('data', 'data')
             and re.fullmatch(r'data\.\d{3}', relative.name, re.IGNORECASE) is not None)
 
@@ -772,21 +772,25 @@ def physical_archive(source):
     return path if paths == {path} and path.is_absolute() and path.resolve() == path else None
 
 
-def stage_d2r_archives(area, target):
+def stage_d2r_archives(area, target, *, original=None):
     """Create writable CASC files with shared blocks, never with a full copy."""
     from partydeck_borderlands2 import child
     from partydeck_storage import mounted_paths
 
-    if target.suffix.casefold() != '.wine':
+    fmt = (original or target).suffix.casefold()
+    if fmt not in ('.pc', '.wine') or not target.is_dir():
         return {}
     autorun = target/'autorun.cmd'
-    if not autorun.is_file() or autorun.is_symlink():
+    entry = None
+    if autorun.is_file() and not autorun.is_symlink():
+        entry = re.search(r'^DIR=([^\r\n]*)', autorun.read_text(encoding='utf-8-sig', errors='surrogateescape'), re.M)
+    if not entry and fmt == '.wine':
         return {}
-    entry = re.search(r'^DIR=([^\r\n]+)', autorun.read_text(encoding='utf-8-sig', errors='surrogateescape'), re.M)
-    if not entry:
+    relative_game = Path(entry[1].strip().replace('\\', '/') if entry else '.')
+    if relative_game.is_absolute() or '..' in relative_game.parts:
         return {}
-    game = target/entry[1].strip().replace('\\', '/')
-    if not game.is_relative_to(target/'drive_c') or game.resolve() != game:
+    game = target/relative_game
+    if game.resolve() != game or (fmt == '.wine' and not game.is_relative_to(target/'drive_c')):
         return {}
     archives = child(child(game, 'data'), 'data')
     if not archives.is_dir() or archives.resolve() != archives:
@@ -880,8 +884,12 @@ def prune_d2r_archives(area, target, *, prepared=None, original=None):
             # Never recursively remove a still-mounted tree if unmount fails.
             if not os.path.ismount(lower):
                 lower.rmdir()
-    return prune_inherited_files(area, target, (Path('drive_c'),), eligible=d2r_archive,
-                                 copy_up_origin=True, prepared=prepared)
+    fmt = rom.suffix.casefold()
+    if fmt not in ('.pc', '.wine') or not target.is_dir():
+        return 0
+    root = Path('.') if fmt == '.pc' else Path('drive_c')
+    return _prune_upper(area/'content/upper', target, (root,), eligible=d2r_archive,
+                        copy_up_origin=True, prepared=prepared)
 
 
 def prune_inherited_files(area, target, roots, *, eligible=None, copy_up_origin=False, prepared=None):

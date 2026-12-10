@@ -1823,7 +1823,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 if d2r_profile:
                     from partydeck_bottles import stage_d2r_archives
                     try:
-                        cloned = stage_d2r_archives(area, target)
+                        cloned = stage_d2r_archives(area, target, original=original)
                     except (OSError, RuntimeError, ValueError) as error:
                         print(tr('Diablo II {p0} : reflink indisponible ({p1}).',
                                  p0=player.name.upper(), p1=error), flush=True)
