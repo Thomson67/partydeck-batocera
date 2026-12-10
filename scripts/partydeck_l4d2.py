@@ -325,9 +325,12 @@ def game_edits(directory, player, payload, allowed):
             if options['gamepad']:commands.append('+jlook')
             if name=='autoexec.cfg':
                 commands.append(f'mat_setvideomode {width} {height} 1')
-                split = os.environ.get('PARTYDECK_SESSION_SPLIT')
-                if split in ('vertical', 'horizontal') and options[f'{split}_fov']:
-                    commands.append(f"fov_desired {options[f'{split}_fov']}")
+            split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
+            if split in ('vertical', 'horizontal') and options[f'{split}_fov']:
+                fov = options[f'{split}_fov']
+                commands.append(f'fov_desired {fov}')
+                if name == 'autoexec.cfg':
+                    commands.extend(('echo PARTYDECK_L4D2_FOV', 'fov_desired'))
             after=managed_cfg(text,commands).encode(encoding)
         backup=safe_path(player/'l4d2-settings-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'-'+name),(player,))
         edits.append((path,before,after,backup))
@@ -501,7 +504,7 @@ def install_hook(base, rom, player):
     width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0'))
     height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0'))
     dimensions(dict(width=width,height=height))
-    atomic_write(payload,json.dumps(dict(player=str(player),index=index,settings=settings,result=str(result),width=width,height=height),ensure_ascii=False))
+    atomic_write(payload,json.dumps(dict(player=str(player),index=index,settings=settings,result=str(result),width=width,height=height,split=os.environ.get('PARTYDECK_SESSION_SPLIT')),ensure_ascii=False))
     binary=shutil.which('batocera-wine')
     if not binary:
         raise RuntimeError(tr('batocera-wine introuvable.'))
