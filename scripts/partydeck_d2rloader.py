@@ -10,7 +10,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory, mkdtemp
 import tomllib
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
@@ -18,7 +18,7 @@ from zipfile import BadZipFile, ZipFile
 from partydeck_borderlands2 import child, patch_ini, write_bytes
 from partydeck_bottles import private_windows_paths
 from partydeck_dependencies import RESOURCES, package
-from partydeck_managed_mods import D2R_RUNTIME, ENV, activate, private_directory, verified
+from partydeck_managed_mods import D2R_RUNTIME, ENV, verified
 from partydeck_i18n import tr
 from partydeck_l4d2 import safe_path
 
@@ -207,31 +207,39 @@ def prepare_ultrawide(base):
     package(ultrawide_package(), base)
 
 
-def mount_managed_loader(directory, player, archive, files=LOADER_FILES):
-    # Only the three versioned runtime files belong to this overlay.
-    names = {name.casefold() for name in files}
-    omitted = {entry.name for entry in directory.iterdir() if entry.name.casefold() in names}
+def install_managed_loader(directory, player, archive, files=LOADER_FILES):
+    # The native launcher has already mounted the player's writable game overlay.
+    # A separate mount at the game directory makes Wine flag it as a reparse point.
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        raise ValueError(tr('D2RLoader : espace privé du joueur requis.'))
+    fs = subprocess.check_output(['findmnt', '-n', '-o', 'FSTYPE', '-T', str(directory)], text=True)
+    if fs.strip() != 'overlay':
+        raise ValueError(tr('D2RLoader : espace privé du joueur requis.'))
     try:
-        with ZipFile(archive) as release:
-            members = {name: release.getinfo(name) for name in files}
-            for name, member in members.items():
+        with ZipFile(archive) as release, TemporaryDirectory(dir=directory, prefix='.partydeck-loader-') as tmp:
+            updates = []
+            for name, digest in files.items():
+                target = child(directory, name)
+                if target.is_symlink() or (target.exists() and not target.is_file()):
+                    raise ValueError(f'Invalid D2RLoader file: {target}')
+                if target.is_file():
+                    with target.open('rb') as current:
+                        if hashlib.file_digest(current, 'sha256').hexdigest() == digest:
+                            continue
+                member = release.getinfo(name)
                 if member.file_size > 256 * 1024 * 1024:
                     raise ValueError(f'Invalid D2RLoader file size: {name}')
-            # Keep the loader and core as regular siblings on the same mount.
-            # Wine may identify individually bind-mounted files as reparse points.
-            total = sum(member.file_size for member in members.values())
-            view = private_directory(player, 'd2rloader-runtime', directory, omitted,
-                                     size_mib=64 + math.ceil(total / (1024 * 1024)))
-            for name, member in members.items():
-                source = view / name
-                with release.open(member) as src, source.open('xb') as dst:
+                staged = Path(tmp) / name
+                with release.open(member) as src, staged.open('xb') as dst:
                     shutil.copyfileobj(src, dst)
-                with source.open('rb') as src:
-                    if hashlib.file_digest(src, 'sha256').hexdigest() != files[name]:
+                with staged.open('rb') as src:
+                    if hashlib.file_digest(src, 'sha256').hexdigest() != digest:
                         raise ValueError(f'Invalid D2RLoader runtime file: {name}')
+                updates.append((staged, target))
+            for staged, target in updates:
+                os.replace(staged, target)
     except (KeyError, BadZipFile) as error:
         raise ValueError(f'Invalid D2RLoader archive: {archive}') from error
-    activate(view, directory)
 
 
 def configure_ultrawide(loader_dir, path, hud, *, install=False):
@@ -581,13 +589,13 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     if lan and path(directory, 'D2R.exe').is_file():
         current = verified(player, D2R_RUNTIME)
         if current is not None:
-            mount_managed_loader(directory, player, current, FILES_141)
+            install_managed_loader(directory, player, current, FILES_141)
             if not settings.exists():
                 with ZipFile(current) as release:
                     write_bytes(settings, release.read('d2rloader/config/d2rloader.toml'))
             print('PartyDeck: D2RLoader 1.4.1-beta', file=sys.stderr, flush=True)
         elif managed.is_file():
-            mount_managed_loader(directory, player, managed)
+            install_managed_loader(directory, player, managed)
 
     loader = path(directory, 'D2RLoader.exe')
     core = path(directory, 'D2RCore.dll')

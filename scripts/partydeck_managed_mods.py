@@ -39,12 +39,12 @@ def verified(player, key):
     return ensure(Path(__file__).resolve().parent, RESOURCES[key], fetch=False)
 
 
-def private_directory(player, name, target, omit, *, size_mib=64):
+def private_directory(player, name, target, omit):
     """Keep other mods and their writes on the existing per-player COW mount."""
     if target.is_symlink() or not target.is_dir():
         raise ValueError(f'Invalid mod directory: {target}')
     view = regular_directory(player / 'managed-mods' / name)
-    subprocess.run(['mount', '-t', 'tmpfs', '-o', f'size={size_mib}m,mode=0755', 'tmpfs', str(view)], check=True)
+    subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=64m,mode=0755', 'tmpfs', str(view)], check=True)
     for entry in target.iterdir():
         if entry.name in omit:
             continue
