@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import shlex
+import struct
 import subprocess
 import sys
 import uuid
@@ -298,6 +299,89 @@ def language_batch(text, language):
     return text
 
 
+def archived_hud(index):
+    """Read just scripts/hudlayout.res from a Valve VPK v1 or v2."""
+    with index.open('rb') as stream:
+        magic, version, size = struct.unpack('<III', stream.read(12))
+        if magic != 0x55AA1234 or version not in (1, 2) or size > 64 << 20:
+            return None
+        header = 12 if version == 1 else 28
+        stream.seek(header)
+        tree = stream.read(size)
+        pos = 0
+
+        def string():
+            nonlocal pos
+            end = tree.index(b'\0', pos)
+            value = tree[pos:end].lower()
+            pos = end + 1
+            return value
+
+        while ext := string():
+            while folder := string():
+                while name := string():
+                    _, preload, archive, offset, length, end = struct.unpack_from('<IHHIIH', tree, pos)
+                    pos += 18
+                    if end != 65535 or pos + preload > len(tree):
+                        raise ValueError('Invalid VPK directory')
+                    if (ext, folder, name) == (b'res', b'scripts', b'hudlayout'):
+                        if length + preload > 4 << 20:
+                            return None
+                        data = tree[pos:pos + preload]
+                        if not length:
+                            return data
+                        if archive == 0x7fff:
+                            stream.seek(header + size + offset)
+                            rest = stream.read(length)
+                        else:
+                            chunk = index.with_name(f'pak01_{archive:03d}.vpk')
+                            with chunk.open('rb') as part:
+                                part.seek(offset)
+                                rest = part.read(length)
+                        if len(rest) != length:
+                            raise ValueError('Incomplete VPK entry')
+                        return data + rest
+                    pos += preload
+    return None
+
+
+def portrait_hud(folder, payload, allowed):
+    root = folder.parent
+    target = safe_path(root/'update'/'scripts'/'hudlayout.res', allowed)
+    marker = b'// PartyDeck L4D2 portrait HUD'
+    if target.exists() and not target.read_bytes().startswith(marker + b'\n'):
+        return
+    split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
+    width, height = dimensions(payload)
+    if split != 'vertical' or width >= height:
+        target.unlink(missing_ok=True)
+        return
+    if not (root/'update').is_dir():
+        return
+    for directory in ('update', 'left4dead2_dlc3', 'left4dead2_dlc2', 'left4dead2_dlc1', 'left4dead2'):
+        loose = root/directory/'scripts'/'hudlayout.res'
+        if loose != target and loose.is_file():
+            return  # Preserve an existing HUD override.
+        index = root/directory/'pak01_dir.vpk'
+        if not index.is_file():
+            continue
+        data = archived_hud(index)
+        if data is None:
+            continue
+        panel = re.search(rb'(?im)^\s*"?CHudLocalPlayerDisplay"?\s*\{([^{}]*)', data)
+        if not panel:
+            return
+        y = re.search(rb'(?im)^\s*"?ypos"?\s+"?(r[0-9]+)', panel[1])
+        if not y:
+            return
+        start = panel.start(1) + y.start(1)
+        end = panel.start(1) + y.end(1)
+        updated = marker + b'\n' + data[:start] + b'r' + str(int(y[1][1:]) + 72).encode() + data[end:]
+        if not target.exists() or target.read_bytes() != updated:
+            write_bytes(target, updated)
+        return
+
+
 def game_edits(directory, player, payload, allowed):
     width,height=dimensions(payload)
     options=validate(payload['settings'])
@@ -305,6 +389,10 @@ def game_edits(directory, player, payload, allowed):
     folder=safe_path(folder,allowed)
     if not folder.is_dir():
         raise ValueError(tr('Dossier left4dead2 introuvable dans la vue privée du jeu.'))
+    try:
+        portrait_hud(folder, payload, allowed)
+    except (OSError, ValueError, struct.error) as error:
+        print(f'PartyDeck L4D2 HUD: {error}', flush=True)
     cfg=safe_path(child(folder,'cfg'),allowed)
     edits=[]
     for name in ('video.txt','config.cfg','autoexec.cfg'):
