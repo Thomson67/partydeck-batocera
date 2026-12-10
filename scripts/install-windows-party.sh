@@ -385,7 +385,7 @@ if [[ ${1:-verifier} == installer ]]; then
     fi
     modules=(
         partydeck-batocera-coop.py partydeck_anchor.py partydeck_autoconnect.py
-        partydeck_bl2_session.py partydeck_bo2.py partydeck_borderlands2.py
+        partydeck_bl2_session.py partydeck_bo2.py partydeck_bo2_menus.py partydeck_borderlands2.py
         partydeck_backup.py partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py partydeck_d2r_blocks.py
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py

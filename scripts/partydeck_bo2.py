@@ -722,6 +722,12 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
     storage = private_child(source, 'storage')
     if storage.is_dir():
         copy_client_files(storage, private_child(runtime, storage.name), sync=False)
+    if mode in ('t6mp', 't6zm'):
+        from partydeck_bo2_menus import configure
+        try:
+            configure(runtime, mode[2:], private_child)
+        except (OSError, ValueError) as exc:
+            print(f'PartyDeck T6 LUI: {exc}', file=sys.stderr, flush=True)
     session_players = os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')
     humans = int(session_players) if session_players in ('1', '2', '3', '4') else 1
     zombie_args = []
