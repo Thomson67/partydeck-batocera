@@ -53,8 +53,10 @@ class Asset:
 
 FABLE = Asset('fable3', 'LunalFresh/Fable3-Coop', '2.5.1', 'Fable3-Coop-v2.5.1.zip', '',
               3444187, 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb')
-TOGETHER = Asset('nfsmw', 'StCost/nfs-most-wanted-together', '1.13.0', 'MWTogether.zip',
-                 'nfsmw-together/1.13.0', 526943, '7a5c4a3f9d9cf6cfb18180565fe5d9287b4c6f5b43aa05058c94d443794fe3a0')
+TOGETHER = Asset('nfsmw', 'StCost/nfs-most-wanted-together', '1.15.0', 'MWTogether.zip',
+                 'nfsmw-together/1.15.0', 531408, 'f1d2b100270d4fb648f49ca642f548ba9f75db31a0550c48872a4deb06ff7540',
+                 origin='https://github.com/StCost/nfs-most-wanted-together/releases/download/v1.15.0/MWTogether.zip',
+                 mirror='nfs-most-wanted-together-v1.15.0/MWTogether.zip')
 LOADER = Asset('nfsmw', 'ThirteenAG/Ultimate-ASI-Loader', '10.0.4', 'Ultimate-ASI-Loader-NoPDB.zip',
                'nfsmw-together/1.13.0', 1098902, 'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6')
 BASE = Path('/userdata/system/windows-party')
