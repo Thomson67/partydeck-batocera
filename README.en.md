@@ -14,6 +14,17 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
+## What’s new in version 1.1.0
+
+- **Fable III** joins the catalogue. Play together on one PC, choose who hosts and let the second player join automatically. You can mute the second player’s music to avoid hearing the soundtrack twice.
+- **Multiple displays** can now be used in the same session. Assign each player a display in the player display settings. Two players sharing one display can still play side by side or one above the other.
+- **Zelda – Ocarina of Time (Ship of Harkinian)** uses the full screen height in side-by-side play. The pause menu fits each half, and you can adjust the size of the buttons and minimap separately. You can also set the free-camera distance with a controller.
+- **NFS Underground 2** keeps the speedometer and standings inside each player’s view. You can choose a different camera angle for horizontal and vertical splits. **NFS Most Wanted (2005)** now uses *Most Wanted Together 1.15.0* for the co-op campaign.
+- **Black Ops II, Left 4 Dead 2 and Celeste** have improvements for side-by-side play, including the menus in Black Ops II, the health display in Left 4 Dead 2 and chapter selection in Celeste.
+- **Backups and offline play**. Open Settings to back up or restore your PartyDeck installation, profiles and saved games. Supported mods you have already downloaded can be reused offline or exported to another PC.
+
+[Read the 1.1.0 release notes in English and French](https://github.com/Thomson67/partydeck-batocera/releases/tag/v1.1.0)
+
 ## Installation
 
 On **Batocera x86_64**, close all games and the configurator. Run this command in the Batocera terminal or over SSH to install the stable version.
@@ -82,6 +93,7 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Fable III
 - Hollow Knight
 - Left 4 Dead 2
 - Need for Speed Most Wanted (2005) and Underground 2

@@ -16,6 +16,17 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
+## Nouveautés de la version 1.1.0
+
+- **Fable III** rejoint le catalogue. Jouez à deux sur le même PC, choisissez qui héberge la partie et laissez le deuxième joueur la rejoindre automatiquement. Vous pouvez couper la musique du deuxième joueur pour éviter de l’entendre en double.
+- **Plusieurs écrans** peuvent accueillir les joueurs d’une même session. Dans **Paramètres → Écrans des joueurs**, attribuez un écran à chacun. Deux joueurs qui partagent un écran peuvent toujours jouer côte à côte ou l’un au-dessus de l’autre.
+- **Zelda – Ocarina of Time (Ship of Harkinian)** utilise toute la hauteur de l’écran en partage vertical. Le menu pause tient dans chaque moitié et vous pouvez régler séparément la taille des boutons et de la mini-carte. La distance de la caméra libre se règle aussi à la manette.
+- **NFS Underground 2** affiche le compteur et le classement dans chaque moitié de l’écran. Vous pouvez choisir un angle de vue différent pour le partage horizontal et vertical. **NFS Most Wanted (2005)** passe à *Most Wanted Together 1.15.0* pour la campagne en coop.
+- **Black Ops II, Left 4 Dead 2 et Celeste** profitent d’ajustements en partage vertical, notamment pour les menus de Black Ops II, la santé dans Left 4 Dead 2 et le choix des chapitres dans Celeste.
+- **Sauvegarde et jeu hors ligne**. Depuis les paramètres, vous pouvez sauvegarder votre installation PartyDeck, vos profils et vos parties, puis les restaurer. Les mods compatibles déjà téléchargés peuvent être réutilisés hors ligne ou exportés vers un autre PC.
+
+[Notes de la version 1.1.0 en français et en anglais](https://github.com/Thomson67/partydeck-batocera/releases/tag/v1.1.0)
+
 ## Installation
 
 Sur **Batocera x86_64**, fermez les jeux et le configurateur, puis collez cette
@@ -142,6 +153,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Fable III
 - Hollow Knight
 - Left 4 Dead 2
 - Need for Speed Most Wanted (2005) et Underground 2
