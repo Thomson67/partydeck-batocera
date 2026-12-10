@@ -16,3 +16,10 @@ SOURCE_DATE_EPOCH=0 zig cc -target x86-windows-gnu -shared -s -nostdlib -lkernel
   -o plugins/partydeck-nfsu2-lobby.asi
 rm -f -- "$object" "$object.lib"
 ```
+
+The optional driving-camera module uses the angle store documented in
+ThirteenAG/WidescreenFixesPack's NFSUnderground2.FusionFix/Rendering.ixx.
+PartyDeck supplies the selected split's camera angle via a private INI.
+The module requires the North American 1.2 entry point and a unique
+unmodified camera instruction. Build it with the same commands as the
+lobby module above, using fov.c and partydeck-nfsu2-fov.asi.

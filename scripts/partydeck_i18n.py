@@ -691,6 +691,8 @@ EN = {
     'Rejoindre le salon avec la voiture choisie': 'Join the race lobby with the selected car',
     'Chargeur ASI ou dossier scripts introuvable.': 'ASI loader or scripts folder not found.',
     'Un module PartyDeck de salons est déjà présent dans scripts.': 'A PartyDeck lobby plugin already exists in scripts.',
+    'Underground 2 {p0} : modules PartyDeck indisponibles ({p1}).':
+        'Underground 2 {p0}: PartyDeck plugins unavailable ({p1}).',
     'Underground 2 {p0} : assistance LAN indisponible ({p1}).':
         'Underground 2 {p0}: LAN assistance unavailable ({p1}).',
     'Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).':

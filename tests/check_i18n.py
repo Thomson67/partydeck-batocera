@@ -372,6 +372,11 @@ for language, name, label, chord, unlock, music in (
                                        else 'Join the race lobby with the selected car', [False, True])]
     nfsu2_options = [('nfsu2.unlock_content', unlock, [True, False]),
                      ('nfsu2.music_j1_only', music, [True, False])]
+    for split, fr, en in [('horizontal', 'horizontal', 'Horizontal'), ('vertical', 'vertical', 'Vertical')]:
+        key = f'nfsu2.{split}_fov'
+        title = f'Champ de vision en partage {fr}' if language == 'fr' else f'{en} split-screen field of view'
+        nfsu2_options.append((key, title, [0, *range(40, 111, 5)]))
+        assert label_value(key, 85) == '85°'
     assert fields(2, 'nfsu2-lan') == nfsu2_options
     stale_profile = {'adapter': 'nfsu2-lan', 'nfsu2': {'campaign_coop': True}}
     app = SimpleNamespace(model=SimpleNamespace(data=stale_profile, celeste_skins=(), story_skins=()), tab=0)

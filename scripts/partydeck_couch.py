@@ -311,7 +311,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{nfsu2.PROFILE}.auto_join_race', tr('Rejoindre le salon avec la voiture choisie'), [False, True])]
     if adapter == nfsu2.ADAPTER and tab == 2:
         return [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
-                (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False])]
+                (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
+                ('nfsu2.horizontal_fov', tr('Champ de vision en partage horizontal'), list(nfsu2.FOV_CHOICES)),
+                ('nfsu2.vertical_fov', tr('Champ de vision en partage vertical'), list(nfsu2.FOV_CHOICES))]
     if adapter == 'nfsmw-lan' and tab == 1:
         return [('nfsmw.auto_lan', tr('Héberger sur J1 et rejoindre sur J2 automatiquement'), [False, True]),
                 ('nfsmw.throttle', tr('Fréquence du serveur LAN'), [1,6,10,30,60])]
@@ -493,7 +495,7 @@ def label_value(key, value):
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
-    if key in ('l4d2.horizontal_fov', 'l4d2.vertical_fov', 'fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'bo2.horizontal_fov', 'bo2.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
+    if key in ('nfsu2.horizontal_fov', 'nfsu2.vertical_fov', 'l4d2.horizontal_fov', 'l4d2.vertical_fov', 'fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov', 'bo2.horizontal_fov', 'bo2.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])

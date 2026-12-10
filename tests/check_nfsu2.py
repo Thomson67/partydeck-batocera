@@ -210,11 +210,14 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     installed = base / 'plugins' / u2.LOBBY_PLUGIN
     installed.parent.mkdir()
     installed.write_bytes(compiled.read_bytes())
+    (installed.parent / u2.FOV_PLUGIN).write_bytes((compiled.parent / u2.FOV_PLUGIN).read_bytes())
     view = root / 'appended-scripts'
     view.mkdir()
     with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
             patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
-        u2.configure_lobby(game, (prefix,), u2.AUTO_LAN | 5, 'j4', addresses[:3])
+        u2.configure_plugins(game, (prefix,), u2.AUTO_LAN | 5, 'j4', addresses[:3], 85)
+    assert (view / 'partydeck-nfsu2-fov.ini').read_bytes() == b'[Camera]\r\nDegrees=85\r\n'
+    assert (view / u2.FOV_PLUGIN).read_bytes() == (compiled.parent / u2.FOV_PLUGIN).read_bytes()
     assert (view / u2.LOBBY_PLUGIN).read_bytes() == compiled.read_bytes()
     assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'D\nJ4\n192.168.247.11\n192.168.247.12\n192.168.247.13\n'
     assert not (scripts / u2.LOBBY_PLUGIN).exists()
@@ -243,6 +246,15 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     wrapper = (player / 'batocera-wine-nfsu2').read_text()
     assert 'dinput8=n,b' not in wrapper and 'winepulse.drv' not in wrapper
     assert nfs.finish_launch(result, 0) == 1
+
+    profile['nfsu2'].update(horizontal_fov=65, vertical_fov=85)
+    save_profile(base, rom, profile)
+    for split, count, expected in [('horizontal', '2', 65), ('vertical', '2', 85), ('vertical', '1', 0)]:
+        with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split, PARTYDECK_SCREEN_PLAYERS=count), \
+                patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
+            result = nfs.install_hook(base, rom, player)
+        assert json.loads((player / 'nfsu2-launch.json').read_text())['driving_fov'] == expected
+        result.unlink()
 
 def tcp_table(*connections):
     lines = ['sl local_address rem_address st']
