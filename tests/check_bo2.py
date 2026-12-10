@@ -466,9 +466,9 @@ with TemporaryDirectory() as folder:
     assert not re.search(bo2.GAME_WINDOW, 'Plutonium T5 Console (r5369)', re.I)
     assert 't5sp' not in bo2.T5_LOBBY_COMMANDS
     for mode in ('t5sp', 't5mp', 'plutonium-mp', 'plutonium-zm', 'original'):
-        for private_lan in (True, False):
-            enabled = bo2.custom_lobby_enabled({'mode': mode, 'open_custom_lobby': True}, private_lan)
-            assert enabled is (mode in ('t5sp', 't5mp') or (private_lan and mode.startswith('plutonium-')))
+        for requested in (True, False):
+            enabled = bo2.custom_lobby_enabled({'mode': mode, 'open_custom_lobby': requested})
+            assert enabled is (requested and mode != 'original')
     assert len(bo2.T5_LOBBY_COMMANDS['t5mp']) < 256
     assert bo2.t5_bot_counts(bo2.validate({'mode': 't5mp'}, bo2.BO1)) == ()
     assert bo2.t5_bot_counts(bo2.validate(
@@ -698,10 +698,13 @@ with TemporaryDirectory() as folder:
         assert run.call_args.args[0] == ['xdotool', 'windowfocus', '--sync', '2718',
                                         'mousemove', '--window', '2718', '293', '180',
                                         'sleep', '0.2', 'click', '1']
-        run.reset_mock()
-        run.side_effect = [Mock(returncode=0, stdout='2718\n'), Mock(stdout='WIDTH=960\nHEIGHT=1080\n')]
-        assert not bo2.click_menu_button(host_display, ':0', bo2.ONLINE_BUTTON)
-        assert run.call_count == 2
+        for button, expected in ((bo2.ONLINE_BUTTON, ['188', '596']),
+                                 (bo2.CUSTOM_GAMES_BUTTONS['plutonium-zm'], ['220', '405'])):
+            run.reset_mock()
+            run.side_effect = [Mock(returncode=0, stdout='2718\n'), Mock(stdout='WIDTH=960\nHEIGHT=1080\n'), Mock()]
+            assert bo2.click_menu_button(host_display, ':0', button)
+            args = run.call_args.args[0]
+            assert args[args.index('mousemove') + 3:args.index('mousemove') + 5] == expected
 
     with patch.object(bo2, 'click_menu_button', return_value=True) as click:
         online_click = call(host_display, ':0', bo2.ONLINE_BUTTON)

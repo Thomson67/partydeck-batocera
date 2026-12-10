@@ -1094,7 +1094,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 bo2_publish_display = (
                     settings['mode'] in PLUTONIUM_MODES
                     and ((network is not None and settings['automatic_join'])
-                         or (player.name == 'j1' and custom_lobby_enabled(settings, network is not None)))
+                         or (player.name == 'j1' and custom_lobby_enabled(settings)))
                 )
                 render = 'standard'
                 if screen_count == 2 and split == 'horizontal' and settings['mode'] in PLUTONIUM_MODES:
@@ -1782,7 +1782,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 nfsu2_lobby_search.start()
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
-            bo2_custom_lobby = custom_lobby_enabled(bo2_settings, network is not None)
+            bo2_custom_lobby = custom_lobby_enabled(bo2_settings)
         d2r = d2r and network is not None
         if d2r:
             print(tr('D2RLoader : lancez Multijoueur après avoir choisi votre personnage hors ligne. Adresse LAN de J1 : {p0}.',

@@ -209,10 +209,8 @@ def validate(data, adapter=ADAPTER):
     return settings
 
 
-def custom_lobby_enabled(settings, private_lan):
-    mode = settings['mode']
-    return (settings['open_custom_lobby'] and mode in CUSTOM_LOBBY_MODES
-            and (private_lan or mode in T5_EXECUTABLES))
+def custom_lobby_enabled(settings):
+    return settings['open_custom_lobby'] and settings['mode'] in CUSTOM_LOBBY_MODES
 
 
 def t5_bot_counts(settings):
@@ -929,13 +927,16 @@ def click_menu_button(display_file, outer_display, button):
         dimensions = dict(re.findall(r'^(WIDTH|HEIGHT)=([0-9]+)$', geometry.stdout, re.M))
         width, height = (int(dimensions.get(key, '0')) for key in ('WIDTH', 'HEIGHT'))
         measured_width, measured_height = MENU_SIZE
-        if height < measured_height or width * 9 not in (height * 16, height * 32):
+        if height < measured_height or width <= 0:
+            return False
+        if width >= height and width * 9 not in (height * 16, height * 32):
             return False
         x, y = button
-        # The menu's 16:9 layout is centered in both normal and ultrawide game windows.
-        scale = height / measured_height
+        # Portrait T6 menus are fitted to the width about the tile centre.
+        # In landscape the reference layout scales with the window height.
+        scale = width / (measured_height * 16 / 9) if width < height else height / measured_height
         x = round(width / 2 + (x - measured_width / 2) * scale)
-        y = round(y * scale)
+        y = round(height / 2 + (y - measured_height / 2) * scale)
         subprocess.run(['xdotool', 'windowfocus', '--sync', window,
                         'mousemove', '--window', window, str(x), str(y), 'sleep', '0.2', 'click', '1'],
                        env=env, timeout=2, capture_output=True, check=True)
