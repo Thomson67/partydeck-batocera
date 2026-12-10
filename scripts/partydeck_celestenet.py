@@ -1,4 +1,5 @@
 """Run one CelesteNet server and join it from isolated Everest clients."""
+import struct
 import hashlib
 import http.client
 import ipaddress
@@ -177,6 +178,18 @@ def configure_viewport_variant(directory, allowed, player, width, height, *, acc
         actual = hashlib.file_digest(normal, 'sha256').hexdigest()
     with pairs[0][0].open('rb') as alternate:
         variant_hash = hashlib.file_digest(alternate, 'sha256').hexdigest()
+    # This Everest portrait build uses different coordinate systems for
+    # IntroVignette.Render and Level.GiveUp's confirmation menu.
+    if ratio == '8:9' and variant_hash == 'fef3d2ca5ed1a6c4e2aa4a1818ba38f4fc3405e55bfefb59817f8d20b4697433':
+        source, target = pairs[0]
+        image = bytearray(source.read_bytes())
+        image[0xc2482:0xc2486] = struct.pack('<f', 960)  # intro canvas width
+        image[0x128f87:0x128f8b] = struct.pack('<f', 1)  # menu horizontal divisor
+        corrected = safe_path(child(variant, 'partydeck-portrait-ui.dll'), allowed)
+        if not corrected.is_file() or corrected.read_bytes() != image:
+            write_bytes(corrected, bytes(image))
+        pairs[0] = corrected, target
+        variant_hash = hashlib.sha256(image).hexdigest()
     if (accept_existing_mounts and actual == variant_hash != expected
             and all(source.samefile(target) for source, target in pairs)):
         return tuple(target for _, target in pairs), ()
