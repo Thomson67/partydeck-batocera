@@ -286,7 +286,7 @@ for language, automatic, skin, default_skin in (
                              ['keep', 'game', 'fixed'])
     assert distance == ('ocarina-story-coop.camera_distance',
                         'Distance fixe de la caméra libre' if language == 'fr' else 'Fixed free camera distance',
-                        None)
+                        list(range(100, 901, 5)))
     assert label_value(distance_mode[0], 'game') == (
         'Suivre la distance du jeu' if language == 'fr' else 'Follow the game’s camera distance')
     assert label_value(distance_mode[0], 'fixed') == ('Distance fixe' if language == 'fr' else 'Fixed distance')
@@ -300,7 +300,12 @@ for language, automatic, skin, default_skin in (
         assert choices == ['keep', 'on', 'off']
         assert label_value(key, 'keep') == ('Conserver' if language == 'fr' else 'Keep current')
     visual = fields(3, 'ocarina-story-coop')
-    assert len(visual) == 13
+    assert len(visual) == 14
+    key, label, choices = visual[-4]
+    assert label == ('Interface en partage vertical' if language == 'fr' else 'Vertical split interface')
+    assert [label_value(key, mode) for mode in choices] == (
+        ['Par défaut (PartyDeck)', 'Personnalisé', 'Tailles d’origine du jeu'] if language == 'fr'
+        else ['PartyDeck default', 'Custom', 'Original game sizes'])
     for (field, label, sizes), expected in zip(visual[-2:], (
             ('Taille des boutons en partage vertical', 'Button size in vertical split'),
             ('Taille de la mini-carte en partage vertical', 'Minimap size in vertical split'))):

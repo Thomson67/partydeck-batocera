@@ -33,7 +33,7 @@ from partydeck_d2rloader import (ADAPTER as D2R, LABEL as D2R_LABEL, DISPLAY_CHO
                                 LANGUAGES as D2R_LANGUAGES, LANGUAGE_FIELDS as D2R_LANGUAGE_FIELDS,
                                 TEXT_SCALES as D2R_TEXT_SCALES, ZOOM_STEPS as D2R_ZOOM_STEPS,
                                 defaults as d2r_defaults, restore_display_defaults)
-from partydeck_soh_hud import SCALES as STORY_HUD_SCALES
+from partydeck_soh_hud import SCALES as STORY_HUD_SCALES, PRESETS as STORY_HUD_PRESETS, RECOMMENDED as STORY_HUD_SIZES
 from partydeck_story_coop import (ADAPTER as STORY_COOP, CONSUMABLES as STORY_CONSUMABLES,
                                  LABEL as STORY_LABEL, SHARING_CHOICES as STORY_SHARING_CHOICES, MENU_SCALES,
                                  TIME_MODES as STORY_TIME_MODES,
@@ -265,12 +265,14 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         if tab == 4:
             return [(f'{adapter}.freecam', tr('Caméra libre au stick droit'), [True, False]),
                     (f'{adapter}.camera_distance_mode', tr('Distance de la caméra libre'), list(DISTANCE_MODES)),
-                    (f'{adapter}.camera_distance', tr('Distance fixe de la caméra libre'), None),
+                    (f'{adapter}.camera_distance', tr('Distance fixe de la caméra libre'),
+                     list(range(MIN_DISTANCE, MAX_DISTANCE + 1, 5))),
                     *[(f'{adapter}.camera_axes.{key}', tr(label), list(STORY_SHARING_CHOICES))
                       for key, (_, _, label) in STORY_CAMERA_AXES.items()],
                     (f'{adapter}.remove_black_bars', tr('Supprimer les bandes noires en cinématique et en visée'),
                      list(STORY_SHARING_CHOICES))]
         return [*soh_graphics_fields(adapter),
+                (f'{adapter}.vertical_hud_mode', tr('Interface en partage vertical'), list(STORY_HUD_PRESETS)),
                 (f'{adapter}.pause_scale', tr('Taille du menu pause en partage vertical'), list(MENU_SCALES)),
                 (f'{adapter}.button_scale', tr('Taille des boutons en partage vertical'), list(STORY_HUD_SCALES)),
                 (f'{adapter}.map_scale', tr('Taille de la mini-carte en partage vertical'), list(STORY_HUD_SCALES))]
@@ -540,6 +542,8 @@ def label_value(key, value):
     if (key == f'{STORY_COOP}.remove_black_bars'
             or key.startswith((f'{STORY_COOP}.consumables.', f'{STORY_COOP}.camera_axes.'))):
         return tr(STORY_SHARING_CHOICES[value])
+    if key == f'{STORY_COOP}.vertical_hud_mode':
+        return tr(STORY_HUD_PRESETS[value])
     if key in (f'{STORY_COOP}.button_scale', f'{STORY_COOP}.map_scale'):
         return f'{value} %'
     if key == f'{STORY_COOP}.pause_scale':
@@ -1226,6 +1230,8 @@ class App:
                 rows = [row for row in rows if row[0].partition('.')[2] not in BL2_PORTRAIT_CHOICES]
         if self.model.data and self.model.data.get('adapter') == STORY_COOP:
             story = self.model.data[STORY_COOP]
+            if story['vertical_hud_mode'] != 'custom':
+                rows = [row for row in rows if row[0].partition('.')[2] not in STORY_HUD_SIZES]
             if not story['sync']:
                 rows = [row for row in rows if not row[0].startswith(f'{STORY_COOP}.consumables.')]
             if story['camera_distance_mode'] != 'fixed':
@@ -2329,17 +2335,9 @@ class App:
                     else:
                         put(self.model.data, key, max(0, min(100, self.volume(key) + (-5 if action == 'left' else 5))))
                 elif key == f'{STORY_COOP}.camera_distance':
-                    if action == 'ok':
-                        def update_distance(text):
-                            distance = text.strip().lstrip('0')
-                            if (len(distance) != 3 or not distance.isascii() or not distance.isdecimal()
-                                    or not MIN_DISTANCE <= int(distance) <= MAX_DISTANCE):
-                                raise ValueError(tr('Distance de la caméra : de {p0} à {p1}.', p0=MIN_DISTANCE, p1=MAX_DISTANCE))
-                            put(self.model.data, key, int(distance))
-                        self.edit(title, value, update_distance)
-                    else:
-                        step = -5 if action == 'left' else 5
-                        put(self.model.data, key, max(MIN_DISTANCE, min(MAX_DISTANCE, value + step)))
+                    # Move legacy values between steps to the next stop in the chosen direction.
+                    step = (value - 1) // 5 if action == 'left' else value // 5 + 1
+                    put(self.model.data, key, max(MIN_DISTANCE, min(MAX_DISTANCE, 5 * step)))
                 elif key.startswith(f'{STORY_COOP}.skins.') and action == 'ok':
                     self.edit(title, value, lambda text: put(self.model.data, key, text.strip()))
                 elif choices:

@@ -7,6 +7,25 @@ from partydeck_i18n import tr
 
 SCALES = (100, 85, 75, 65, 55)
 ORIGINAL = (100, 100)
+PRESETS = {'recommended': 'Par défaut (PartyDeck)', 'custom': 'Personnalisé', 'original': 'Tailles d’origine du jeu'}
+RECOMMENDED = {'pause_scale': 75, 'button_scale': 65, 'map_scale': 65}
+LEGACY_DEFAULTS = {'pause_scale': 0, 'button_scale': 100, 'map_scale': 100}
+
+
+def migrate_preset(options):
+    if 'vertical_hud_mode' in options:
+        return options
+    old = {key: options.get(key, default) for key, default in LEGACY_DEFAULTS.items()}
+    if old == LEGACY_DEFAULTS or old == RECOMMENDED:
+        return options | RECOMMENDED | {'vertical_hud_mode': 'recommended'}
+    return options | old | {'vertical_hud_mode': 'custom'}
+
+
+def effective_scale(options, key):
+    mode = options.get('vertical_hud_mode', 'recommended')
+    if mode == 'custom':
+        return options.get(key, RECOMMENDED[key])
+    return 100 if mode == 'original' else RECOMMENDED[key]
 # Final 496 bytes of alignment space inside the original .text raw section.
 PAYLOAD = 0x1AFF610
 TEXT_SIZE = 0x240
@@ -26,7 +45,7 @@ def vertical_session(env):
 
 def hud_settings(options, env):
     if vertical_session(env):
-        return options.get('map_scale', 100), options.get('button_scale', 100)
+        return effective_scale(options, 'map_scale'), effective_scale(options, 'button_scale')
     return ORIGINAL
 
 

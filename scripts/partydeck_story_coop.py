@@ -81,7 +81,7 @@ def matches(rom):
 def defaults():
     return dict(automatic=True, port=PORT, room='', config=CONFIG,
                 sync=True, locations=True, teleport=True, consumables=dict.fromkeys(CONSUMABLES, 'keep'),
-                pause_scale=0, button_scale=100, map_scale=100, freecam=False, camera_axes=dict.fromkeys(CAMERA_AXES, 'keep'), time_mode='shared',
+                vertical_hud_mode='recommended', **hud.RECOMMENDED, freecam=False, camera_axes=dict.fromkeys(CAMERA_AXES, 'keep'), time_mode='shared',
                 camera_distance_mode='keep', camera_distance=DEFAULT_DISTANCE, remove_black_bars='keep',
                 names=[f'J{i}' for i in range(1, 5)], skins=[''] * 4, graphics=graphics_defaults())
 
@@ -91,7 +91,7 @@ def validate(options):
         return defaults()
     if not isinstance(options, dict):
         raise ValueError(tr('Profil Story Co-op invalide.'))
-    options = defaults() | options
+    options = defaults() | hud.migrate_preset(options)
     sharing = options['consumables']
     camera_axes = options['camera_axes']
     remove_black_bars = options['remove_black_bars']
@@ -103,6 +103,7 @@ def validate(options):
             or not isinstance(options['time_mode'], str) or options['time_mode'] not in TIME_MODES
             or not isinstance(sharing, dict) or sharing.keys() != CONSUMABLES.keys()
             or any(not isinstance(mode, str) or mode not in SHARING_CHOICES for mode in sharing.values())
+            or not isinstance(options['vertical_hud_mode'], str) or options['vertical_hud_mode'] not in hud.PRESETS
             or any(type(options[k]) is not int or options[k] not in hud.SCALES for k in ('button_scale', 'map_scale'))
             or type(options['pause_scale']) is not int or options['pause_scale'] not in MENU_SCALES
             or not isinstance(camera_axes, dict) or not camera_axes.keys() <= CAMERA_AXES.keys()
@@ -409,7 +410,7 @@ def pause_view_bytes(scale):
 def pause_menu_scale(options, env):
     if env.get('PARTYDECK_SESSION_SPLIT') != 'vertical' or env.get('PARTYDECK_SCREEN_PLAYERS') != '2':
         return 100
-    selected = options.get('pause_scale', 0)
+    selected = hud.effective_scale(options, 'pause_scale')
     if selected:
         return selected
     width = env.get('PARTYDECK_PLAYER_WIDTH', '')

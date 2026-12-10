@@ -78,8 +78,16 @@ with TemporaryDirectory() as folder:
     settings = story.validate({'map_scale': 85, 'button_scale': 65})
     assert story.hud.hud_settings(settings, portrait) == (85, 65)
     assert story.hud.hud_settings(settings, portrait | {'PARTYDECK_SESSION_SPLIT': 'horizontal'}) == (100, 100)
-    assert story.hud.hud_settings({}, portrait) == (100, 100)
-    assert story.pause_menu_scale({}, portrait) == 66
+    assert settings['vertical_hud_mode'] == 'custom'
+    assert story.pause_menu_scale(settings, portrait) == 66
+    assert story.hud.hud_settings({}, portrait) == (65, 65)
+    assert story.pause_menu_scale({}, portrait) == 75
+    for old in (story.hud.LEGACY_DEFAULTS, story.hud.RECOMMENDED):
+        assert story.validate(old)['vertical_hud_mode'] == 'recommended'
+    original = story.validate(settings | {'vertical_hud_mode': 'original'})
+    assert story.hud.hud_settings(original, portrait) == (100, 100)
+    assert story.pause_menu_scale(original, portrait) == 100
+    assert story.hud.hud_settings(original | {'vertical_hud_mode': 'custom'}, portrait) == (85, 65)
     assert story.pause_menu_scale({'pause_scale': 75}, portrait) == 75
     assert story.pause_menu_scale({}, portrait | {'PARTYDECK_SESSION_SPLIT': 'horizontal'}) == 100
     assert story.validate({'camera_axes': {'first_y': 'off'}})['camera_axes'] == {
