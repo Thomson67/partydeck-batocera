@@ -241,19 +241,20 @@ def prepare_umu_viewport(player, compatdata=Path('/userdata/system/umu/compatdat
 
 
 def patch_game_settings(data, language, debug):
-    if not data.strip() and language == 'keep':
-        return data
     parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
     root = ET.fromstring(data, parser=parser) if data.strip() else ET.Element('Settings')
     if root.tag != 'Settings':
         raise ValueError(tr('Format de configuration Celeste non reconnu.'))
     changed = False
+    values = {'Fullscreen': 'true'}
     if language != 'keep':
-        field = root.find('Language')
+        values['Language'] = language
+    for name, value in values.items():
+        field = root.find(name)
         if field is None:
-            field = ET.SubElement(root, 'Language')
-        if field.text != language:
-            field.text = language
+            field = ET.SubElement(root, name)
+        if field.text != value:
+            field.text = value
             changed = True
     field = root.find('LaunchInDebugMode')
     if not debug and field is not None and field.text != 'false':

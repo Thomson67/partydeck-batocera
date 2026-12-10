@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as name:
     original = b'SettingsVersionDoNotEdit: 2\r\nName: Old\r\nClientIDSending: NotOnLocalhost\r\nExtraServers:\r\n- localhost\r\n'
     settings.write_bytes(original)
     game_settings = settings.parent/'settings.celeste'
-    game_settings.write_bytes(b'<Settings><LaunchInDebugMode>true</LaunchInDebugMode><Fullscreen>true</Fullscreen></Settings>')
+    game_settings.write_bytes(b'<Settings><LaunchInDebugMode>true</LaunchInDebugMode><Fullscreen>false</Fullscreen></Settings>')
     core_path = settings.parent/'modsettings-Everest.celeste'
     core_path.write_bytes(b"DebugModeInEverest: true\nAutoUpdateModsOnStartup: true\nCurrentVersion: '0.0.0'\n")
     with patch.object(celeste.subprocess,'run') as run:
@@ -115,7 +115,9 @@ with tempfile.TemporaryDirectory() as name:
     core=(settings.parent/'modsettings-Everest.celeste').read_bytes()
     assert b'DebugRCPort: 32271' in core and b'DebugModeInEverest: true' in core
     assert b"CurrentVersion: '1.6000.0'" in core
-    assert celeste.patch_game_settings(b'', 'keep', False) == b''
+    fresh = celeste.patch_game_settings(b'', 'keep', False)
+    assert b'<Fullscreen>true</Fullscreen>' in fresh and b'<Language>' not in fresh
+    assert celeste.patch_game_settings(fresh, 'keep', False) == fresh
     assert b'<Language>english</Language>' in celeste.patch_game_settings(b'', 'english', False)
     with patch.object(celeste, 'configure_startup', side_effect=PermissionError('read-only settings')):
         celeste.configure_client(game, prefix, player, celeste.defaults(), lan=True)
