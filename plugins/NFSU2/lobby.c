@@ -305,7 +305,24 @@ static void browse(DWORD now)
 /* North American 1.2 FNG layout: yugecin/nfsu2-re a_structs.c. Move
  * editor markers instead of disabling Event Handler's menu callbacks. */
 static BOOL portrait_markers;
-static void move_markers(uint32_t node, unsigned depth, unsigned *remaining)
+/* Numbered FE image names from HUD_SingleRace.fng (nfsu2-re hashes.txt).
+ * Single-digit slot suffixes have consecutive bStringHash values. The same
+ * images can be used on the live map, so match their parked position too. */
+static BOOL map_indicator(uint32_t hash)
+{
+    static const uint32_t first_slot[] = {
+        0x2c225880, 0x6e8333ab, 0xe24c8386, 0xf7ec30ad, /* circuit, drag, drift, sprint */
+        0x19ef4e84, 0x9e59fceb, 0x79498f00, 0x024c6808, /* street, SUV, URL, showcase */
+        0x62451570, 0x409c6eeb, 0xa71e35f6, 0xc11804c1, /* dealer, safe house, ICE, paint */
+        0x84c55e0f, 0xb65634b7, 0xeb24e162, 0x7af1ca61, /* parts, performance, rivals, start */
+    };
+    for (unsigned i = 0; i < sizeof(first_slot) / sizeof(*first_slot); ++i)
+        if (hash - first_slot[i] < 10u)
+            return TRUE;
+    return FALSE;
+}
+
+static void move_markers(uint32_t node, unsigned depth, unsigned *remaining, BOOL race_hud)
 {
     while (node && *remaining && depth < 16) {
         --*remaining;
@@ -313,17 +330,19 @@ static void move_markers(uint32_t node, unsigned depth, unsigned *remaining)
         BOOL marker = (type == 2 && (U32(node + 0x10) == 0x47ff4e7c ||
                                      U32(node + 0x60) == 0xe79a53f8)) ||
                       (type == 1 && U32(node + 0x24) == 0x74ce8c0b);
-        if (marker) {
+        BOOL bank = race_hud && type == 1 && map_indicator(U32(node + 0x10));
+        if (marker || bank) {
             uint32_t pos = U32(node + 0x2c);
             if (pos) {
                 volatile float *y = (volatile float *)(uintptr_t)(pos + 0x20);
-                if ((*y < -240.0f || *y > 240.0f) && *y > -2048.0f) {
+                if ((marker && (*y < -240.0f || *y > 240.0f) && *y > -2048.0f) ||
+                    (bank && *y >= 300.0f)) {
                     *y = -2048.0f;
                     U32(node + 0x1c) |= 0x01000000u; /* dirty transform */
                 }
             }
         } else if (type == 5) {
-            move_markers(U32(node + 0x64), depth + 1, remaining);
+            move_markers(U32(node + 0x64), depth + 1, remaining, race_hud);
         }
         node = U32(node + 4);
     }
@@ -341,7 +360,8 @@ static void check_packages(void)
         uint32_t root = U32(pkg + 0x4c), hash = U32(pkg + 0x10);
         if (seen[i].package != pkg || seen[i].root != root || seen[i].hash != hash) {
             unsigned remaining = 4096;
-            move_markers(root, 0, &remaining);
+            const char *name = (const char *)(uintptr_t)U32(pkg + 0xc);
+            move_markers(root, 0, &remaining, name && !lstrcmpiA(name, "HUD_SingleRace.fng"));
             seen[i].package = pkg;
             seen[i].root = root;
             seen[i].hash = hash;
