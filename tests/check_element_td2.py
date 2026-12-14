@@ -147,12 +147,12 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     signed.event(3, 2, -1000)
     assert signed.zoom() == 0 and signed.velocity(100, 100) == (0, 0)
 
-    # One player can use LB shortcuts while the other drags with B.
+    # One player can use LB shortcuts while the other drags with Xbox A.
     first, second = et.Pad(1), et.Pad(2)
     first.event(1, 310, 1)
     assert first.actions() == set()
     second.event(1, 304, 1)
-    for button, key in [(305, 'KEY_D'), (304, 'KEY_W'), (307, 'KEY_F'),
+    for button, key in [(304, 'KEY_D'), (305, 'KEY_W'), (307, 'KEY_F'),
                         (308, 'KEY_N'), (311, 'KEY_E')]:
         first.event(1, button, 1)
         assert first.actions() == {key} and second.actions() == {'BTN_LEFT'}
@@ -166,13 +166,14 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     movement = first.velocity(100)
     assert movement[0] > 0
     first.event(1, 317, 1)
+    assert first.actions() == {'KEY_X'}
     first.event(1, 318, 1)
     assert first.actions() == {'KEY_P', 'KEY_X'} and first.velocity(100) == movement
 
 
 def held_combo(fd, request, buf, mutable):
     if request == 0x80604518:
-        for button in (310, 305):
+        for button in (310, 304):
             buf[button // 8] |= 1 << (button % 8)
     return ioctl(fd, request, buf, mutable)
 
@@ -181,13 +182,13 @@ with patch.object(et.fcntl, 'ioctl', side_effect=held_combo):
     pad = et.Pad(1)
     assert pad.actions() == {'KEY_D'}
     pad.event(0, 3, 0)
-    pad.event(1, 305, 0)
+    pad.event(1, 304, 0)
     assert pad.event(0, 0, 0) and pad.actions() == {'KEY_D'}
 with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     pad.event(0, 3, 0)
     assert pad.event(0, 0, 0) and pad.actions() == set()
-    pad.event(1, 305, 1)
-    assert pad.actions() == {'BTN_RIGHT'}
+    pad.event(1, 304, 1)
+    assert pad.actions() == {'BTN_LEFT'}
 
 wheel = et.Wheel()
 assert wheel.change(1, 0) == 1
@@ -289,7 +290,7 @@ def report(*events):
 # hold the button through a repeat, then check the next unmodified press.
 stream = Mock()
 reports = []
-for button in (305, 304, 307, 308, 311):
+for button in (304, 305, 307, 308, 311):
     reports.append(report((1, button, 1), (1, 310, 1)) + report((1, 310, 0))
                    + report((1, button, 2)) + report((1, button, 0)))
 for button in (307, 308, 311, 317):
@@ -303,7 +304,7 @@ with patch.object(et.fcntl, 'ioctl', side_effect=busy), \
     seat.run()
 assert packets(seat.mouse) == [] and not seat.held
 assert packets(seat.keyboard) == [[(1, code, value), sync]
-                                  for code in (32, 17, 33, 49, 18, 30, 46, 38, 25, 45)
+                                  for code in (32, 17, 33, 49, 18, 30, 46, 38, 45, 25)
                                   for value in (1, 0)]
 
 # Run the translator with a stationary pointer. An analog + digital trigger

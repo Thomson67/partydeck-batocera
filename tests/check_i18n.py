@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_i18n as lang
+import partydeck_element_td2_guide as gamepad
 from partydeck_couch import App,AUTO_UPDATE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
 from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
 from partydeck_anchor import graphics_defaults
@@ -119,14 +120,21 @@ for language, left, right, lan in (
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
     assert label_value('element-td2.right_cursor_speed', 25) == '25 %'
     assert label_value('element-td2.right_cursor_speed', 0) == ('Désactivé' if language == 'fr' else 'Disabled')
-    hint = lang.tr('Sticks · curseur    B/A · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
+    hint = lang.tr('Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
     assert ('L2/R2 · zoom −/+' if language == 'fr' else 'LT/RT · zoom out/in') in hint
-    shortcuts = lang.tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → P/X')
+    shortcuts = lang.tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
     assert shortcuts == ('Clavier' if language == 'fr' else 'Keyboard') + (
-        ' · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → P/X')
+        ' · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
     assert lang.tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.').startswith(
         'En LAN privé' if language == 'fr' else 'On a private LAN')
     assert label_value('adapter', 'element-td2') == 'Element TD 2 · Pad2Key'
+    assert lang.tr('?  COMMANDES') == ('?  COMMANDES' if language == 'fr' else '?  CONTROLS')
+    assert lang.tr('Avec LB') == ('Avec LB' if language == 'fr' else 'Hold LB')
+    prefix = 'Touche ' if language == 'fr' else 'Key '
+    clicks = ['Clic gauche', 'Clic droit'] if language == 'fr' else ['Left click', 'Right click']
+    buttons = ['A', 'B', 'X', 'Y', 'RB', 'L3', 'R3']
+    assert [gamepad.command(b, False) for b in buttons] == clicks + [prefix + k for k in 'ACLXP']
+    assert [gamepad.command(b, True) for b in buttons[:5]] == [prefix + k for k in 'DWFNE']
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
 
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),

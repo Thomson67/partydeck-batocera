@@ -391,7 +391,8 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
         partydeck-resources.json partydeck-plutonium-lock.json Ultimate-ASI-Loader-LICENSE.txt
         partydeck_display.py partydeck_dst.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
-        partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_goty_hud.py partydeck_goty_lobby.py
+        partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_element_td2_guide.py
+        partydeck_goty_hud.py partydeck_goty_lobby.py
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py
         partydeck_launch_error.py partydeck_mangohud.py partydeck_migrate.py
         partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py
@@ -402,7 +403,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_uninstall.py partydeck_virtual_input.py
     )
     assets=(
-        assets/windows-party.png assets/animatics/background.jpg assets/animatics/avatar.png
+        assets/windows-party.png assets/element-td2-pad.png assets/animatics/background.jpg assets/animatics/avatar.png
         assets/animatics/claptrap-wave.glsl assets/animatics/figurines/windows-party.png
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll

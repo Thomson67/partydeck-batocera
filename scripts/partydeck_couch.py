@@ -62,6 +62,7 @@ from partydeck_storage import (settings as storage_settings, save_settings as sa
 from partydeck_display import (settings as desktop_settings, save_settings as save_desktop_settings,
                                discover_outputs, output_choices, output_label, PLAYER_OUTPUT_KEYS)
 import partydeck_element_td2 as element
+from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
                            TEXT_SIZES as DST_TEXT_SIZES, CAMERA_DISTANCES as DST_CAMERA_DISTANCES,
                            defaults as dst_defaults)
@@ -1166,6 +1167,7 @@ class App:
         self.single = False
         self.keyboard = None
         self.modal = None
+        self.guide = None
         self.notice, self.notice_until = '', 0
         self.browser = None
         self.browser_rows = []
@@ -1493,6 +1495,8 @@ class App:
         self.text(label, x+label_offset, y+3, 20, width=max(0,width-label_offset))
 
     def help_context(self):
+        if self.guide is not None:
+            return 'guide'
         if self.uninstall_state:return ('uninstall-running' if self.uninstall_state=='running' else 'uninstall-done' if self.uninstall_state=='done' else 'uninstall')
         if self.update_future is not None:return 'update-running'
         if self.update_ready:return 'update-done'
@@ -1502,6 +1506,31 @@ class App:
                 'relink' if isinstance(self.missing, Path) else 'missing' if self.missing is not None else
                 'keyboard' if self.keyboard else 'add' if self.add_menu is not None else 'catalog' if self.catalog_picker is not None else 'browser' if self.browser is not None else
                 'desktop' if self.desktop_open else 'storage' if self.storage_open else 'main')
+
+    def has_guide(self):
+        return bool(self.model.data and self.model.data.get('adapter') == element.ADAPTER)
+
+    def footer_rect(self, index):
+        step = 245 if self.has_guide() else 327
+        return (416 + index * step, 750, step - 13, 36)
+
+    def open_guide(self):
+        if not self.has_guide():
+            return
+        try:
+            self.guide = ElementGuide(self.pg, self.model.base)
+        except (OSError, self.pg.error):
+            self.toast(tr('Guide de la manette indisponible.'))
+
+    def guide_click(self, position):
+        if self.guide is not None:
+            if self.guide.click(self.screen, position):
+                self.action('back')
+        elif self.has_guide() and self.help_context() == 'main' and not self.launch_pending:
+            point = tuple(v * logical // actual for v, logical, actual in
+                          zip(position, self.canvas.get_size(), self.screen.get_size()))
+            if self.pg.Rect(self.layout_rect(self.footer_rect(3))).collidepoint(point):
+                self.action('guide')
 
     def open_desktop(self):
         try:
@@ -2132,6 +2161,15 @@ class App:
             self.toast(str(error))
 
     def action(self, action, held_for=0):
+        if self.guide is not None:
+            if action in ('back', 'guide', 'quit'):
+                self.guide = None
+            elif action in ('left', 'right'):
+                self.guide.shifted = action == 'right'
+            elif action in ('prev', 'next', 'ok'):
+                self.guide.shifted = not self.guide.shifted
+            if action != 'quit':
+                return
         if self.storage_future is not None and self.storage_task in ('backup-export', 'backup-import'):
             self.poll_storage()
             return
@@ -2277,7 +2315,9 @@ class App:
                 else:
                     self.browse(path)
             return
-        if action == 'launch':
+        if action == 'guide':
+            self.open_guide()
+        elif action == 'launch':
             if self.pane == 'library' and self.library >= len(self.model.rows):
                 return
             if self.model.rom is not None and self.model.data:
@@ -2329,8 +2369,9 @@ class App:
                         self.pane, self.row = 'settings', 0
         elif self.model.data:
             rows = self.current_fields()
+            buttons = 4 if self.has_guide() else 3
             if action in ('up', 'down'):
-                self.row = (self.row + (1 if action == 'down' else -1)) % (len(rows)+3)
+                self.row = (self.row + (1 if action == 'down' else -1)) % (len(rows)+buttons)
             elif action in ('left', 'right', 'ok'):
                 if self.row >= len(rows):
                     if action == 'ok':
@@ -2338,10 +2379,12 @@ class App:
                             self.launch()
                         elif self.row == len(rows)+1:
                             self.save()
-                        else:
+                        elif self.row == len(rows)+2:
                             self.request_remove()
+                        else:
+                            self.open_guide()
                     elif action in ('left','right'):
-                        self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%3
+                        self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%buttons
                     return
                 key, title, choices = rows[self.row]
                 if key == D2R_RESTORE_DISPLAY:
@@ -2396,6 +2439,10 @@ class App:
         self.poll_storage()
         if self.layout_target != self.screen.get_size():
             self.resize_layout(self.screen.get_size())
+        if self.guide is not None:
+            self.guide.draw(self.screen, control_label('back', self.input_mode))
+            self.pg.display.flip()
+            return
         if self.tab not in self.available_tabs():
             self.tab, self.row = 0, 0
         self.canvas.blit(self.background, (0,0))
@@ -2493,9 +2540,9 @@ class App:
                     if selected == f'{element.ADAPTER}.private_lan':
                         subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
-                        subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → P/X')
+                        subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
                     else:
-                        subtitle = tr('Sticks · curseur    B/A · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
+                        subtitle = tr('Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
                 if self.model.data['adapter'] == D2R:
                     mode = self.model.data[D2R]['hud_mode']
                     subtitle = ''
@@ -2543,11 +2590,17 @@ class App:
                                  (99, 203, 219) if focused else (63, 83, 107))
                         self.text(value, 961, y+6, 20, (221, 236, 243), 400)
             remove_label = tr('DISSOCIER LE JEU') if recipe_for(self.model.rom,self.model.data.get('adapter')) else tr('RETIRER LE JEU')
-            for i, label in enumerate((tr('LANCER LA PARTIE'), tr('ENREGISTRER'), remove_label)):
+            labels = [tr('LANCER LA PARTIE'), tr('ENREGISTRER'), remove_label]
+            if self.has_guide():
+                labels.append(tr('?  COMMANDES'))
+            for i, label in enumerate(labels):
                 active = self.pane == 'settings' and self.row == len(rows)+i
-                self.box((416+i*327, 750, 314, 36), (35,93,108) if i == 0 else (39,46,66),
+                rect = self.footer_rect(i)
+                self.box(rect, (35,93,108) if i == 0 or (i == 3 and active) else (39,46,66),
                          (134,236,238) if active else None)
-                self.text(label, 430+i*327, 757, 16, width=290)
+                self.text(label, rect[0]+14, 757, 16, width=rect[2]-24)
+                if i == 3 and self.input_mode == 'keyboard':
+                    self.text('F1', rect[0]+rect[2]-40, 757, 16, (144, 223, 234), 32)
         else:
             if isinstance(self.model.selected, CommonGame):
                 self.text(tr(self.model.selected.name), 430, 365, 28, width=900)
@@ -2678,7 +2731,7 @@ class App:
     def run(self, single=False):
         self.single = single
         keymap = {self.pg.K_UP:'up', self.pg.K_DOWN:'down', self.pg.K_LEFT:'left', self.pg.K_RIGHT:'right',
-                  self.pg.K_RETURN:'ok', self.pg.K_ESCAPE:'back', self.pg.K_F2:'save', self.pg.K_F3:'search',
+                  self.pg.K_RETURN:'ok', self.pg.K_ESCAPE:'back', self.pg.K_F1:'guide', self.pg.K_F2:'save', self.pg.K_F3:'search',
                   self.pg.K_INSERT:'add', self.pg.K_F5:'launch', self.pg.K_PAGEUP:'prev', self.pg.K_PAGEDOWN:'next'}
         redraw_events = {self.pg.WINDOWEXPOSED, self.pg.WINDOWSHOWN, self.pg.WINDOWRESTORED,
                          self.pg.WINDOWSIZECHANGED, self.pg.WINDOWRESIZED, self.pg.VIDEOEXPOSE}
@@ -2699,7 +2752,13 @@ class App:
                         self.input_mode = 'keyboard'
                         self.keyboard['value'] += event.text
                         redraw = True
+                    elif event.type == self.pg.MOUSEMOTION:
+                        self.pg.mouse.set_visible(self.has_guide() and self.help_context() in ('main', 'guide'))
+                    elif event.type == self.pg.MOUSEBUTTONUP and event.button == 1:
+                        self.guide_click(event.pos)
+                        redraw = True
                     elif event.type == self.pg.KEYDOWN:
+                        self.pg.mouse.set_visible(False)
                         self.input_mode = 'keyboard'
                         redraw = True
                         if self.keyboard and event.key == self.pg.K_BACKSPACE:
@@ -2711,6 +2770,7 @@ class App:
                     elif event.type in redraw_events:
                         redraw = True
                 for action in self.pads.poll(repeat_pages=self.help_context()=='browser'):
+                    self.pg.mouse.set_visible(False)
                     self.input_mode = self.pads.family
                     self.action(action, time.monotonic() - self.pads.pressed_at[action])
                     redraw = True

@@ -169,19 +169,25 @@ déplacent le même curseur. Pour jouer avec une manette et un clavier physique,
 **Clavier/souris utilisable comme joueur** dans **Session** et choisissez
 **Clavier/souris · J2** dans **Attribution des contrôles**.
 
-Les boutons suivent les repères Batocera. Maintenez **LB** avant d’appuyer sur
+Dans **Session** ou **Options**, sélectionnez **? COMMANDES** en bas à droite
+ou appuyez sur **F1**. Depuis le premier réglage, appuyez sur **Haut** puis
+**A** pour ouvrir le guide. Passez du schéma des commandes à celui des
+combinaisons avec **Gauche / Droite** ou **LB / RB**. **B** ou **Échap**
+ferme le guide en conservant vos réglages en cours.
+
+Les boutons suivent les repères Xbox. Maintenez **LB** avant d’appuyer sur
 le bouton voulu. Vous pouvez enchaîner les raccourcis en gardant **LB** enfoncé.
 
 | Bouton | Appui simple | Avec LB |
 |---|---|---|
-| A (à droite) | Clic droit | D |
-| B (en bas) | Clic gauche | W |
+| A (en bas) | Clic gauche | D |
+| B (à droite) | Clic droit | W |
 | X | A | F |
 | Y | C | N |
 | RB | L | E |
 
-Cliquez sur le stick gauche (**L3**) pour envoyer **P** et sur le stick droit
-(**R3**) pour envoyer **X**. La croix envoie les flèches du clavier et **Start**
+Cliquez sur le stick gauche (**L3**) pour envoyer **X** et sur le stick droit
+(**R3**) pour envoyer **P**. La croix envoie les flèches du clavier et **Start**
 envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
 **R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref

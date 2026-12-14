@@ -53,10 +53,10 @@ def validate(options):
     return settings
 
 
-# Keep the supplied Batocera mouse layout (B south, A east) on each pad.
-A, B, X, Y, LB, RB, L3, R3 = 305, 304, 307, 308, 310, 311, 317, 318
-BUTTONS = {A: 'BTN_RIGHT', B: 'BTN_LEFT', X: 'KEY_A', Y: 'KEY_C', RB: 'KEY_L',
-           L3: 'KEY_P', R3: 'KEY_X', 315: 'KEY_ESC',
+# Xbox labels. Keep the original clicks on the south and east buttons.
+A, B, X, Y, LB, RB, L3, R3 = 304, 305, 307, 308, 310, 311, 317, 318
+BUTTONS = {A: 'BTN_LEFT', B: 'BTN_RIGHT', X: 'KEY_A', Y: 'KEY_C', RB: 'KEY_L',
+           L3: 'KEY_X', R3: 'KEY_P', 315: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
 LB_BUTTONS = {A: 'KEY_D', B: 'KEY_W', X: 'KEY_F', Y: 'KEY_N', RB: 'KEY_E'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
