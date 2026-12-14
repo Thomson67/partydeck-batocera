@@ -120,11 +120,11 @@ Keep **LB** held to use several shortcuts in a row.
 
 | Button | Press alone | With LB |
 |---|---|---|
-| A (bottom) | Left click | D |
-| B (right) | Right click | W |
-| X | A | F |
-| Y | C | N |
-| RB | L | E |
+| A (bottom) | Left click | D (Darkness) |
+| B (right) | Right click | W (Water) |
+| X | A (Arrow) | F (Fire) |
+| Y | C (Cannon) | N (Nature) |
+| RB | L (Light) | E (Earth) |
 | R3 (right stick click) | U (Upgrade) | P (Periodic) |
 
 Click the left stick (**L3**) to sell the selected tower (**X**).

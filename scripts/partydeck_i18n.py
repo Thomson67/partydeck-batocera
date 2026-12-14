@@ -602,6 +602,9 @@ EN = {
         'Sticks · cursor    A/B · left/right click    LT/RT · zoom out/in    SELECT · Space    START · Escape',
     'Vendre': 'Sell',
     'Améliorer': 'Upgrade',
+    'Garde': 'Arrow', 'Canon': 'Cannon',
+    'Lumière': 'Light', 'Obscurité': 'Darkness', 'Eau': 'Water',
+    'Feu': 'Fire', 'Nature': 'Nature', 'Terre': 'Earth',
     'Périodique': 'Periodic',
     'Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P':
         'Keyboard · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P',

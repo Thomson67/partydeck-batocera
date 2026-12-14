@@ -74,6 +74,10 @@ BUTTONS = {A: 'BTN_LEFT', B: 'BTN_RIGHT', X: 'KEY_A', Y: 'KEY_C', RB: 'KEY_L',
            L3: 'KEY_X', R3: 'KEY_U', SELECT: 'KEY_SPACE', START: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
 LB_BUTTONS = {A: 'KEY_D', B: 'KEY_W', X: 'KEY_F', Y: 'KEY_N', RB: 'KEY_E', R3: 'KEY_P'}
+# Default shortcuts in the visual order shared by the two tower rows.
+# Keep the names untranslated until the controller guide is drawn.
+ELEMENTS = {'L': 'Lumière', 'D': 'Obscurité', 'W': 'Eau', 'F': 'Feu', 'N': 'Nature', 'E': 'Terre'}
+BUILD_TOWERS = {'A': 'Garde', 'C': 'Canon', **ELEMENTS, 'P': 'Périodique'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
 LEFT_STICK = (0, 1)   # ABS_X, ABS_Y
 RIGHT_STICK = (3, 4)  # ABS_RX, ABS_RY

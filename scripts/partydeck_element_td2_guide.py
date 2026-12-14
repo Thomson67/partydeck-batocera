@@ -14,9 +14,18 @@ BUTTON_COLORS = {'A': (161, 231, 82), 'B': (255, 117, 109),
                  'X': (91, 195, 255), 'Y': (255, 219, 81)}
 
 
+def _binding(button, shifted):
+    return (pad.LB_BUTTONS if shifted else pad.BUTTONS)[getattr(pad, button)]
+
+
+def tower_name(button, shifted):
+    name = pad.BUILD_TOWERS.get(_binding(button, shifted).removeprefix('KEY_'))
+    return tr(name) if name else None
+
+
 def command(button, shifted):
     """Use the same physical button bindings as the Pad2Key event loop."""
-    key = (pad.LB_BUTTONS if shifted else pad.BUTTONS)[getattr(pad, button)]
+    key = _binding(button, shifted)
     if key == 'BTN_LEFT':
         return tr('Clic gauche')
     if key == 'BTN_RIGHT':
@@ -98,8 +107,8 @@ def render(pg, controller, shifted, back=None):
         text(tr('Maintenez LB'), 70, 492, 35, GOLD, bold=True)
         text(tr('et appuyez sur un'), 70, 550, 34)
         text(tr('bouton à droite.'), 70, 600, 34)
-        callout('R3', command('R3', True), 828, [(1282, 828), (1140, 686)], True,
-                tr('Périodique'))
+        callout('R3', tower_name('R3', True), 828, [(1282, 828), (1140, 686)], True,
+                command('R3', True))
     else:
         callout('LT', tr('Dézoomer'), 220, [(538, 220), (562, 242), (635, 242)])
         callout('LB', tr('Raccourcis'), 308, [(530, 308), (569, 295), (647, 295)])
@@ -122,7 +131,9 @@ def render(pg, controller, shifted, back=None):
             ('B', 504, [(1415, 504), (1371, 460), (1341, 460)]),
             ('A', 602, [(1371, 602), (1300, 531), (1273, 531)]),
             ('X', 700, [(1325, 700), (1160, 535), (1160, 507)])):
-        callout(button, command(button, shifted), y, route, True)
+        name = tower_name(button, shifted)
+        key = command(button, shifted)
+        callout(button, name or key, y, route, True, detail=key if name else None)
 
     draw.line(surface, (49, 73, 97), (70, 952), (1850, 952), 2)
     if back:

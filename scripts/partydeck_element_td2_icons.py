@@ -7,10 +7,9 @@ from partydeck_element_td2_guide import BUTTON_COLORS, CYAN, GOLD, INK, WHITE, v
 from partydeck_element_td2_ui import ENTRY, MAX_SCENE, Rect, object_table, objects, scene_rects
 
 
-BUILD_BUTTONS = {'Button', *(f'Button ({n})' for n in range(1, 9))}
-BUILD_KEYS = 'ACLDWFNEP'
-UPGRADE_KEYS = {f'Button ({n})': key for n, key in enumerate('LDWFNE', 1)}
-UPGRADE_KEYS.update(ButtonSell='X', ButtonUpgrade='U')
+BUILD_BUTTONS = {'Button', *(f'Button ({n})' for n in range(1, len(pad.BUILD_TOWERS)))}
+ELEMENT_BUTTONS = {f'Button ({n})' for n in range(1, len(pad.ELEMENTS) + 1)}
+UPGRADE_ACTIONS = {'ButtonSell': 'X', 'ButtonUpgrade': 'U'}
 
 
 class Shortcut(NamedTuple):
@@ -59,24 +58,39 @@ def _shortcut(data, rects, ident, letter, y):
 
 
 def _upgrade_shortcuts(data, rects, group):
-    # The selection panel is optional. Leave targeting and the no-sale
-    # placeholder in the game's control.
-    buttons = {}
+    # Unity's duplicate names do not identify elements. The selection panel
+    # presents the same left-to-right sequence as the middle of the build bar.
+    elements = []
+    actions = {}
     for ident in _children(data, rects[group]):
         button = rects.get(ident)
-        if button and button.parent == group and button.name in UPGRADE_KEYS:
-            buttons.setdefault(button.name, []).append(ident)
-    for name, ids in buttons.items():
-        if len(ids) == 1:
-            try:
-                # Leave space for the tower statistics above this row.
-                yield _shortcut(data, rects, ids[0], UPGRADE_KEYS[name], 12)
-            except ValueError:
-                continue
+        if not button or button.parent != group:
+            continue
+        if button.name in UPGRADE_ACTIONS:
+            actions.setdefault(button.name, []).append(ident)
+        elif button.name.startswith('Button ('):
+            elements.append(ident)
+
+    slots = [(ids[0], UPGRADE_ACTIONS[name]) for name, ids in actions.items() if len(ids) == 1]
+    if len(elements) == len(pad.ELEMENTS) and {rects[i].name for i in elements} == ELEMENT_BUTTONS:
+        # Layout groups store equal X positions and arrange children in
+        # sibling order. For explicitly placed buttons use their X positions.
+        positions = {rects[i].x for i in elements}
+        if len(positions) == len(elements):
+            elements.sort(key=lambda i: rects[i].x)
+        if len(positions) in (1, len(elements)):
+            slots.extend(zip(elements, pad.ELEMENTS))
+    # If the row is incomplete or ambiguous, keep its original letters.
+    # A missing shortcut must never shift the remaining element prompts.
+    for ident, letter in slots:
+        try:
+            yield _shortcut(data, rects, ident, letter, 12)
+        except ValueError:
+            continue
 
 
 def _shortcuts(data):
-    """Use build order for the towers and named controls for the selected tower."""
+    """Resolve the construction bar and the optional selected tower panel."""
     rects = scene_rects(data)
     strips = []
     upgrades = []
@@ -113,7 +127,7 @@ def _shortcuts(data):
     if towers.keys() != BUILD_BUTTONS:
         raise ValueError('unexpected tower shortcuts')
     slots = [_shortcut(data, rects, ident, letter, 20)
-             for letter, ident in zip(BUILD_KEYS, towers.values())]
+             for letter, ident in zip(pad.BUILD_TOWERS, towers.values())]
     if len(tables) == 1:
         try:
             slots.append(_shortcut(data, rects, tables[0], 'SPACE', 17))

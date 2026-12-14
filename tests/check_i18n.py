@@ -154,6 +154,12 @@ for language, left, right, lan in (
     buttons = ['A', 'B', 'X', 'Y', 'RB', 'L3', 'R3']
     assert [gamepad.command(b, False) for b in buttons] == clicks + [prefix + k for k in 'ACLXU']
     assert [gamepad.command(b, True) for b in [*buttons[:5], 'R3']] == [prefix + k for k in 'DWFNEP']
+    assert [gamepad.tower_name(b, False) for b in buttons] == [
+        None, None, *(['Garde', 'Canon', 'Lumière'] if language == 'fr' else ['Arrow', 'Cannon', 'Light']),
+        None, None]
+    assert [gamepad.tower_name(b, True) for b in [*buttons[:5], 'R3']] == (
+        ['Obscurité', 'Eau', 'Feu', 'Nature', 'Terre', 'Périodique'] if language == 'fr'
+        else ['Darkness', 'Water', 'Fire', 'Nature', 'Earth', 'Periodic'])
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
     assert fields(2, 'element-td2') == []
 

@@ -467,10 +467,12 @@ for n in range(9):
     buttons[299-n] = (f'Button ({n})' if n else 'Button', 85, 1, (0, 0, 0, 0, 0, 0, 90, 90, .5, .5))
     buttons[300+n] = ('ShortcutKey', 299-n, 1, (1, 1, 1, 1, -20, -20, 20, 20, .5, .5))
     buttons[400+n] = ('Text (1)', 300+n, .5, FILL)
+# Guard showed LB+Y (button 5) over Light, RB (button 1) over Water and
+# LB+A (button 2) over Fire. Reproduce the mismatch independently of IDs.
 for i, (name, parent) in enumerate((('ButtonSell', 88), ('ButtonUpgrade', 88),
                                     ('ButtonSellBG_NoSellMode', 88), ('ButtonSell', 85),
                                     ('Button_TowerTable', 85), ('Button_Block', 85),
-                                    *((f'Button ({n})', 88) for n in (3, 5, 6, 2, 1, 4)))):
+                                    *((f'Button ({n})', 88) for n in (5, 6, 1, 2, 3, 4)))):
     buttons[500+i] = (name, parent, 1, buttons[299][3])
     buttons[600+i] = ('ShortcutKey', 500+i, 1, buttons[300][3])
     buttons[700+i] = ('Text (1)', 600+i, .5, FILL)
@@ -479,10 +481,37 @@ bars = scene(hud=True, pause=True, lower=buttons, graphics=True)
 original_rects = ui.scene_rects(bars)
 expected_shortcuts = {
     300: 'A', 301: 'C', 302: 'L', 303: 'D', 304: 'W', 305: 'F', 306: 'N',
-    307: 'E', 308: 'P', 604: 'SPACE', 600: 'X', 601: 'U', 606: 'W', 607: 'N', 608: 'E',
-    609: 'D', 610: 'L', 611: 'F',
+    307: 'E', 308: 'P', 604: 'SPACE', 600: 'X', 601: 'U', 606: 'L', 607: 'D', 608: 'W',
+    609: 'F', 610: 'N', 611: 'E',
 }
-assert {s.ident: s.letter for s in icons._shortcuts(bars)} == expected_shortcuts
+slots = {s.ident: s.letter for s in icons._shortcuts(bars)}
+for first in (302, 606):  # build bar, then the selected tower
+    assert [icons.bindings()[slots[first+i]] for i in range(6)] == [
+        ('RB',), ('LB', 'A'), ('LB', 'B'), ('LB', 'X'), ('LB', 'Y'), ('LB', 'RB')]
+assert slots == expected_shortcuts
+
+# If Unity stores actual positions, the leftmost slot can be the last
+# sibling. Changing the layout must never change the sell/upgrade prompts.
+placed = bytearray(bars)
+for n in range(6):
+    pack_into('<f', placed, original_rects[506+n].box_start+16, (5-n)*110.)
+placed_slots = {s.ident: s.letter for s in icons._shortcuts(placed)}
+assert [placed_slots[i] for i in range(611, 605, -1)] == list('LDWFNE')
+assert (placed_slots[600], placed_slots[601]) == ('X', 'U')
+
+# Never shift the neighbouring badges to fill a missing label. When the
+# button order itself is ambiguous, keep native labels for all six.
+damaged = bytearray(bars)
+pack_into('<f', damaged, original_rects[606].box_start+16, -99.)
+assert {s.ident: s.letter for s in icons._shortcuts(damaged)} == {
+    k: v for k, v in expected_shortcuts.items() if k != 606}
+pack_into('<f', placed, original_rects[506].box_start+16, 0.)
+duplicate = {**buttons, 506: buttons[507]}
+missing = {k: v for k, v in buttons.items() if k not in (506, 606, 706)}
+for unknown in (placed, scene(hud=True, lower=duplicate), scene(hud=True, lower=missing)):
+    assert {s.ident: s.letter for s in icons._shortcuts(unknown)} == {
+        k: v for k, v in expected_shortcuts.items() if k < 606}
+
 atlas_keys = [*'ACLDWFNEP', 'SPACE', 'X', 'U']
 private, count = icons.controller_hud(bars)
 assert count == 18

@@ -180,11 +180,11 @@ le bouton voulu. Vous pouvez enchaîner les raccourcis en gardant **LB** enfonc�
 
 | Bouton | Appui simple | Avec LB |
 |---|---|---|
-| A (en bas) | Clic gauche | D |
-| B (à droite) | Clic droit | W |
-| X | A | F |
-| Y | C | N |
-| RB | L | E |
+| A (en bas) | Clic gauche | D (Obscurité) |
+| B (à droite) | Clic droit | W (Eau) |
+| X | A (Garde) | F (Feu) |
+| Y | C (Canon) | N (Nature) |
+| RB | L (Lumière) | E (Terre) |
 | R3 (clic du stick droit) | U (Améliorer) | P (Périodique) |
 
 Cliquez sur le stick gauche (**L3**) pour vendre la tour sélectionnée (**X**).
