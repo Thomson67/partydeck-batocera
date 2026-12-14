@@ -190,6 +190,13 @@ Cliquez sur le stick gauche (**L3**) pour envoyer **X** et sur le stick droit
 (**R3**) pour envoyer **P**. La croix envoie les flèches du clavier et **Start**
 envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
+Dans **Options → Disposition du clavier Pad2Key**, **Automatique** vérifie
+la position des lettres A et W dans chaque fenêtre au démarrage. Si la
+détection échoue, PartyDeck conserve les positions QWERTY. Si **X** écrit
+Q ou **LB + B** écrit Z dans le chat, choisissez **AZERTY**, enregistrez et
+relancez le jeu. **QWERTY** rétablit les positions d’origine. Ce réglage
+concerne uniquement les manettes d’Element TD 2.
+
 **R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref
 envoie un cran de molette. Maintenez la gâchette pour continuer à zoomer
 ou dézoomer. Les deux gâchettes enfoncées ensemble suspendent le zoom.

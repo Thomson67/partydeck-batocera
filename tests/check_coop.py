@@ -240,6 +240,24 @@ with tempfile.TemporaryDirectory() as temp, \
             coop.stop_players([process])
             controls.return_value.__exit__.assert_called_once()
             controls.reset_mock()
+        # Probe each player's nested display only after compositor startup.
+        with patch.object(coop, 'start_compositor'), patch.dict(os.environ, {'DISPLAY': ':0'}):
+            for i, layout in enumerate(('auto', 'auto', 'azerty')):
+                et_profile['element-td2']['keyboard_layout'] = layout
+                state = base / f'element-{i}.exit'
+                state.with_suffix('.display').write_text(json.dumps({'DISPLAY': f':{i+1}'}))
+                process = coop.start_player(base, base/'j1', element, element, [pad],
+                                            (0, 0, 960, 1080), 'element-j1',
+                                            saves=base/'saves', exit_state=state)
+                seat.start.assert_called_once()
+                env = seat.start.call_args.args[0]
+                if layout == 'auto':
+                    assert env['DISPLAY'] == f':{i+1}'
+                else:
+                    assert env is None
+                process.pad2key.close()
+                controls.reset_mock()
+            et_profile['element-td2']['keyboard_layout'] = 'auto'
         for split, count, tile in [('vertical', 2, (960, 1080)), ('vertical', 1, (960, 1080)),
                                    ('vertical', 4, (960, 540)), ('horizontal', 2, (1920, 540))]:
             coop.start_player(base, base/'j2', element, element, [keyboard, mouse],

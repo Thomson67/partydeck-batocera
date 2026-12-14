@@ -590,6 +590,9 @@ EN = {
     'bouton à droite.': 'on the right.', 'Changer de page': 'Change page',
     'Repères Xbox': 'Xbox layout', '?  COMMANDES': '?  CONTROLS',
     'Guide de la manette indisponible.': 'Controller guide unavailable.',
+    'Disposition du clavier Pad2Key': 'Pad2Key keyboard layout',
+    'Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.':
+        'If X types Q instead of A or LB + B types Z instead of W, try AZERTY.',
     'Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap':
         'Sticks · cursor    A/B · left/right click    LT/RT · zoom out/in    START · Escape',
     'Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P':

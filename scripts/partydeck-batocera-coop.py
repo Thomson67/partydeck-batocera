@@ -1370,7 +1370,13 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                    compositor_environment, output, exit_state)
         if element_pad:
             try:
-                seat.start()
+                nested_env = None
+                if exit_state is not None and profile[element.ADAPTER]['keyboard_layout'] == 'auto':
+                    try:
+                        nested_env = nested_x_environment(exit_state)
+                    except (OSError, ValueError):
+                        pass  # The keyboard can still use the original physical key positions.
+                seat.start(nested_env)
                 process.pad2key = inputs.pop_all()
             except BaseException:
                 stop_players([process])

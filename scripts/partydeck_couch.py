@@ -175,6 +175,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
+                (f'{adapter}.keyboard_layout', tr('Disposition du clavier Pad2Key'), list(element.KEYBOARD_LAYOUTS)),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -455,6 +456,8 @@ def label_value(key, value):
     section, _, setting = key.partition('.')
     if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed'):
         return f'{value} %' if value else tr('Désactivé')
+    if key == f'{element.ADAPTER}.keyboard_layout':
+        return tr('Automatique') if value == 'auto' else value.upper()
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
         return tr(BL2_SPLIT_MODES[value])
     if section == D2R and setting in D2R_DISPLAY:
@@ -2539,6 +2542,8 @@ class App:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == f'{element.ADAPTER}.private_lan':
                         subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
+                    elif selected == f'{element.ADAPTER}.keyboard_layout':
+                        subtitle = tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.')
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
                         subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
                     else:

@@ -22,13 +22,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert not et.matches(Path('Element TD 20.wine'))
     profile = defaults(rom)
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
-    assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100, 'private_lan': True}
+    assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100,
+                                   'keyboard_layout': 'auto', 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
-        assert et.validate({**settings, 'vertical_mode': old}) == {**settings, 'right_cursor_speed': 100}
+        assert et.validate({**settings, 'vertical_mode': old}) == {
+            **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto'}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
-    for bad in (False, {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
+    for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None},
+                {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
                 {'right_cursor_speed': False}, {'right_cursor_speed': 100.0}, {'right_cursor_speed': 210}):
         try:
             validate({**profile, et.ADAPTER: bad}, rom)
@@ -40,6 +43,10 @@ with tempfile.TemporaryDirectory() as folder:
         profile[et.ADAPTER].update(cursor_speed=150, right_cursor_speed=percent, private_lan=False)
         save_profile(root, rom, profile)
         assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
+    for layout in et.KEYBOARD_LAYOUTS:
+        profile[et.ADAPTER]['keyboard_layout'] = layout
+        save_profile(root, rom, profile)
+        assert read_profile(root, rom)[et.ADAPTER]['keyboard_layout'] == layout
     assert not private_lan_enabled(profile, 2)
 
 
@@ -214,6 +221,21 @@ def packets(device):
             for item in device.output.write.call_args_list]
 
 
+# The probe uses the guest X11 keycodes, which include the evdev offset.
+with patch('ctypes.CDLL') as library:
+    x11 = library.return_value
+    for pair, name in (((24, 52), 'azerty'), ((38, 25), 'qwerty'), ((0, 0), '')):
+        x11.XKeysymToKeycode.side_effect = pair
+        assert et.display_layout() == name
+    assert x11.XCloseDisplay.call_count == 3
+    x11.XOpenDisplay.return_value = None
+    assert et.display_layout() == ''
+with patch.object(et.subprocess, 'run', side_effect=et.subprocess.TimeoutExpired('probe', 2)) as probe:
+    assert et.detect_layout(None) is None
+    assert et.detect_layout({'DISPLAY': ':2'}) is None
+    assert probe.call_count == 1
+
+
 # Check the actual uinput bytes for two simultaneous drags in opposite directions.
 k1, m1, k2, m2 = (fake_device(i) for i in range(10, 14))
 c1, c2 = et.Controls('J1', Mock(), k1, m1, 100), et.Controls('J2', Mock(), k2, m2, 100)
@@ -286,26 +308,44 @@ def report(*events):
     return b''.join(et.EVENT.pack(0, 0, *event) for event in events) + et.SYN
 
 
+def grabbed_ioctl(fd, request, buf, mutable=True):
+    if request == et.EVIOCGRAB:
+        raise busy
+    return ioctl(fd, request, buf, mutable)
+
+
 # A single report can list a face button before LB. Release LB first,
 # hold the button through a repeat, then check the next unmodified press.
-stream = Mock()
 reports = []
 for button in (304, 305, 307, 308, 311):
     reports.append(report((1, button, 1), (1, 310, 1)) + report((1, 310, 0))
                    + report((1, button, 2)) + report((1, button, 0)))
 for button in (307, 308, 311, 317):
     reports.append(report((1, button, 1)) + report((1, button, 0)))
-stream.read.side_effect = [*reports, report((1, 318, 1)), b'']  # unplug during R3
-seat = et.Controls('J1', stream, fake_device(23), fake_device(24), 100)
-with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
-    seat.pad = et.Pad(1)
-with patch.object(et.fcntl, 'ioctl', side_effect=busy), \
-     patch.object(et.select, 'select', return_value=([stream], [], [])):
-    seat.run()
-assert packets(seat.mouse) == [] and not seat.held
-assert packets(seat.keyboard) == [[(1, code, value), sync]
-                                  for code in (32, 17, 33, 49, 18, 30, 46, 38, 45, 25)
-                                  for value in (1, 0)]
+
+# J1 and J2 may have different layouts. Verify both make and break codes,
+# including W released after LB, and that manual choices bypass detection.
+for layout, detected, a, w in [('auto', 'azerty', 16, 44), ('auto', 'qwerty', 30, 17),
+                              ('auto', '', 30, 17), ('azerty', 'qwerty', 16, 44),
+                              ('qwerty', 'azerty', 30, 17)]:
+    stream = Mock()
+    stream.fileno.return_value = 1
+    stream.read.side_effect = [*reports, report((1, 318, 1)), b'']  # unplug during R3
+    seat = et.Controls('J1', stream, fake_device(23), fake_device(24), 100, layout=layout)
+    with patch.object(et.subprocess, 'run', return_value=Mock(stdout=detected + '\n')) as probe, \
+         patch.object(et.select, 'select', return_value=([stream], [], [])), \
+         patch.object(seat.worker, 'start'), patch.object(et.fcntl, 'ioctl', side_effect=grabbed_ioctl):
+        seat.start({'DISPLAY': ':1'})
+        if layout == 'auto':
+            assert probe.call_args.kwargs['env'] == {'DISPLAY': ':1'}
+        else:
+            probe.assert_not_called()
+        seat.run()
+    assert packets(seat.mouse) == [] and not seat.held
+    assert packets(seat.keyboard) == [[(1, code, value), sync]
+                                      for code in (32, w, 33, 49, 18, a, 46, 38, 45, 25)
+                                      for value in (1, 0)]
+assert et.KEYS['KEY_A'] == 30 and et.KEYS['KEY_W'] == 17
 
 # Run the translator with a stationary pointer. An analog + digital trigger
 # sends one notch, then repeats without more events. Release wins over a tick.
@@ -362,6 +402,7 @@ for kind in ('MOUSE', 'KEYBOARD'):
                 assert {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_RELBIT} == {0, 1, 8}
             else:
                 assert set(et.KEYS.values()) <= codes and not codes.intersection(et.MOUSE.values())
+                assert {16, 44} <= codes
     assert all(handle.closed for handle in handles)
 
 with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:

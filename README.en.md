@@ -130,6 +130,12 @@ Click the left stick (**L3**) to send **X** or the right stick (**R3**) to send
 **P**. The D-pad sends arrow keys and **Start** sends Escape. Hold a mouse
 button while moving the cursor to drag.
 
+Under **Options → Pad2Key keyboard layout**, **Automatic** checks the A and W
+positions in each window at launch. If detection fails, PartyDeck keeps the
+QWERTY positions. If **X** types Q or **LB + B** types Z in chat, choose
+**AZERTY**, save and restart the game. Choose **QWERTY** to restore the
+original positions. This setting only affects Element TD 2 controllers.
+
 **R2/RT** zooms in and **L2/LT** zooms out in that player’s window. Tap a
 trigger for one mouse wheel step or hold it to keep zooming. Holding both
 triggers pauses the zoom.

@@ -116,7 +116,13 @@ for language, left, right, lan in (
     assert fields(1, 'element-td2') == [
         ('element-td2.cursor_speed', left, [50, 75, 100, 125, 150, 175, 200]),
         ('element-td2.right_cursor_speed', right, [0, 25, 50, 75, 100, 125, 150, 175, 200]),
+        ('element-td2.keyboard_layout', 'Disposition du clavier Pad2Key' if language == 'fr'
+         else 'Pad2Key keyboard layout', ['auto', 'azerty', 'qwerty']),
         ('element-td2.private_lan', lan, [True, False])]
+    assert [label_value('element-td2.keyboard_layout', v) for v in ('auto', 'azerty', 'qwerty')] == [
+        'Automatique' if language == 'fr' else 'Automatic', 'AZERTY', 'QWERTY']
+    assert lang.tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.').startswith(
+        'Si X écrit Q' if language == 'fr' else 'If X types Q')
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
     assert label_value('element-td2.right_cursor_speed', 25) == '25 %'
     assert label_value('element-td2.right_cursor_speed', 0) == ('Désactivé' if language == 'fr' else 'Disabled')
