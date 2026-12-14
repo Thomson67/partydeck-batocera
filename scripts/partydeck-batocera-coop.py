@@ -1125,7 +1125,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
                     args.extend(['-S', 'fit'])
-    if dst or story_coop:
+    if dst and screen_count == 2 and split == 'vertical' and (profile or {}).get('dst', {}).get('fullscreen', True):
+        from partydeck_dst import vertical_size
+        game_width, game_height = vertical_size(width, height)
+        args.extend(['-w', str(game_width), '-h', str(game_height), '-S', 'fit'])
+    elif dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
     if celestenet:
         from partydeck_celestenet import viewport_variant

@@ -207,7 +207,66 @@ def resume_code(token):
 '''
 
 
-def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_last_world=False):
+def vertical_size(width, height):
+    # Keep the game's 1280-wide UI canvas even on narrow Gamescope outputs.
+    if width >= 1280:
+        return width, height
+    return 1280, round(height * 1280 / width)
+
+
+def fit_menu_background(data, size):
+    # Only enlarge the artwork behind the controls. Some screens add their own bars.
+    width, height = size
+    backgrounds = (
+        (b'self.banner_root = self.fixed_root:AddChild(MakeBanner(self))', 'self.banner_root'),
+        (b'self.bg = self.root:AddChild(TEMPLATES.PlainBackground())', 'self.bg'),
+        (b'self.bg = self:AddChild(TEMPLATES.PlainBackground())', 'self.bg'),
+    )
+    for anchor, widget in backgrounds:
+        if data.count(anchor) == 1:
+            return insert(data, anchor, f"""
+    {widget}:SetScale(math.max(1, RESOLUTION_X * {height} / (RESOLUTION_Y * {width})))
+    if self.letterbox then self.letterbox:Hide() end
+""".encode('ascii'))
+    return data
+
+
+def vertical_display(size):
+    width, height = size
+    return f"""
+    if not self.partydeck_display and TheFrontEnd:GetActiveScreen() == self then
+        self.partydeck_display = true
+        local function fit_display(attempt)
+            if TheFrontEnd:GetActiveScreen() ~= self then
+                self.partydeck_display = nil
+                return
+            end
+            local ok, err = pcall(function()
+                local graphics = TheFrontEnd:GetGraphicsOptions()
+                local w, h = TheSim:GetScreenSize()
+                print("[PartyDeck] DST vertical", w, h, "target", {width}, {height})
+                if graphics:IsFullScreen() and w == {width} and h == {height} then
+                    return
+                end
+                if attempt >= 3 then return end
+                self.inst:DoTaskInTime(1, function() fit_display(attempt + 1) end)
+                for i = 0, graphics:GetNumDisplayModes(0) - 1 do
+                    local mw, mh = graphics:GetDisplayMode(0, i)
+                    if mw == {width} and mh == {height} then
+                        graphics:SetDisplayMode(0, i, true)
+                        return
+                    end
+                end
+                print("[PartyDeck] DST vertical mode unavailable")
+            end)
+            if not ok then print("[PartyDeck] Fullscreen:", err) end
+        end
+        self.inst:DoTaskInTime(0.5, function() fit_display(0) end)
+    end
+""".encode('ascii')
+
+
+def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_last_world=False, vertical=False):
     code = b'''
     if not self.partydeck_ui_size and TheFrontEnd:GetActiveScreen() == self then
         self.partydeck_ui_size = true
@@ -215,7 +274,9 @@ def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_
         Profile:SetCraftingMenuSize(10)
     end
 '''
-    if size:
+    if vertical and size:
+        code += vertical_display(size)
+    elif size:
         width, height = size
         code += f'''
     if TheFrontEnd:GetActiveScreen() == self and not self.partydeck_display then
@@ -389,12 +450,12 @@ def patch_player_info(data, scale):
 
 def patch_bundle(source, destination, host=None, *, language='keep', mute_music=False,
                  fullscreen_size=None, hud_scale=100, text_scale=100, marker=None, resume_token=None,
-                 resume_last_world=False):
+                 resume_last_world=False, vertical=False):
     changes = {TITLE: lambda data: patch_title(data, mute_music)}
     if language != 'keep' or mute_music:
         changes[MAIN] = lambda data: patch_startup(data, language, mute_music)
     changes[MENU] = lambda data: patch_menu(data, host, fullscreen_size, marker, resume_token,
-                                            resume_last_world=resume_last_world)
+                                            resume_last_world=resume_last_world, vertical=vertical)
     if marker and not host:
         changes[PLAYER_HUD] = lambda data: patch_host_ready(data, marker)
     if hud_scale != 100:
@@ -412,6 +473,14 @@ def patch_bundle(source, destination, host=None, *, language='keep', mute_music=
             data = stock.read(entry)
             if entry.filename in members:
                 data = members[entry.filename](data)
+            if vertical and fullscreen_size:
+                name = entry.filename.removeprefix('scripts/')
+                if name.startswith('screens/redux/') and name.endswith('.lua'):
+                    data = fit_menu_background(data, fullscreen_size)
+                elif name == PLAYER_HUD:
+                    anchor = b'function PlayerHud:OnUpdate(dt)'
+                    if data.count(anchor) == 1:
+                        data = insert(data, anchor, vertical_display(fullscreen_size))
             if hud_scale != 100 and entry.filename in (PLAYER_STATUS, 'scripts/' + PLAYER_STATUS):
                 data = patch_player_status(data, hud_scale)
             if hud_scale != 100 and entry.filename in (PLAYER_INFO, 'scripts/' + PLAYER_INFO):
@@ -507,11 +576,15 @@ def prepare(player, directory, prefix, settings):
     temp = Path(tmp)
     try:
         size = tuple(int(os.environ.get(f'PARTYDECK_PLAYER_{axis}', '0')) for axis in ('WIDTH', 'HEIGHT'))
+        vertical = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+                    and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
+        if vertical and settings['fullscreen'] and min(size) > 0:
+            size = vertical_size(*size)
         token = os.environ.get('PARTYDECK_SESSION_TOKEN')
         marker = ready_path(readiness_dir(player, token))
         is_host = player.name == 'j1'
         patch_bundle(bundle, temp, None if is_host else '192.168.247.11',
-                     language=settings['language'],
+                     language=settings['language'], vertical=vertical,
                      mute_music=settings['music_j1_only'] and player.name != 'j1',
                      fullscreen_size=size if settings['fullscreen'] and all(0 < n <= 16384 for n in size) else None,
                      hud_scale=settings['hud_scale'],

@@ -17,7 +17,12 @@ GoToMultiplayerMainMenu(forceOffline or false)
 function MainScreen:OnUpdate(dt)
 end
 '''
-menu = b'function MultiplayerMainScreen:OnUpdate(dt)\nend\n'
+menu = b'''function MultiplayerMainScreen:DoInit()
+    self.banner_root = self.fixed_root:AddChild(MakeBanner(self))
+end
+function MultiplayerMainScreen:OnUpdate(dt)
+end
+'''
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     rom = root/"Don't Starve Together.wsquashfs"
@@ -38,7 +43,7 @@ with tempfile.TemporaryDirectory() as folder:
     with zipfile.ZipFile(bundle, 'w') as archive:
         archive.writestr('scripts/'+dst.TITLE, title)
         archive.writestr(dst.MENU, menu)
-        archive.writestr(dst.PLAYER_HUD, 'function PlayerHud:SetMainCharacter(maincharacter) end\nfunction PlayerHud:OnDestroy() end\n')
+        archive.writestr(dst.PLAYER_HUD, 'function PlayerHud:SetMainCharacter(maincharacter) end\nfunction PlayerHud:OnDestroy() end\nfunction PlayerHud:OnUpdate(dt) end\n')
         archive.writestr('scripts/'+dst.PLAYER_STATUS, b'self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)\n')
         archive.writestr('scripts/'+dst.PLAYER_INFO, b'self.root = self.anchor:AddChild(Widget("root"))\n')
         archive.writestr(dst.TEXT, 'function Text:SetSize(sz)\n    self.inst.TextWidget:SetSize(sz)\n    self.size = sz\nend\n')
@@ -92,6 +97,18 @@ with tempfile.TemporaryDirectory() as folder:
         assert b'self.root:SetScale(' not in output.read('scripts/'+dst.PLAYER_INFO)
         assert b'set_music' not in output.read('scripts/'+dst.TITLE)
         assert b'Profile.GetVolume' not in output.read('scripts/main.lua')
+    assert b'partydeck_display' not in host_menu
+    assert b'letterbox:Hide()' not in client
+    assert dst.vertical_size(960, 1080) == (1280, 1440)
+    assert dst.vertical_size(1920, 2160) == (1920, 2160)
+    for peer in (None, '192.168.247.11'):
+        dst.patch_bundle(bundle, host, peer, marker=marker, vertical=True,
+                         fullscreen_size=dst.vertical_size(960, 1080))
+        with zipfile.ZipFile(host) as output:
+            assert b'self.letterbox:Hide()' in output.read(dst.MENU)
+            for script in (dst.MENU, dst.PLAYER_HUD):
+                assert b'TheSim:GetScreenSize()' in output.read(script)
+                assert b'mw == 1280 and mh == 1440' in output.read(script)
     dst.patch_bundle(bundle, host, marker=marker, resume_token='a'*32)
     with zipfile.ZipFile(host) as output:
         resume = output.read(dst.MENU)

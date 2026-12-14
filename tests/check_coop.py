@@ -207,6 +207,12 @@ with tempfile.TemporaryDirectory() as temp, \
     assert 'pass_fds' not in popen.call_args.kwargs
     assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1]=='192.168.247.11'
 
+    coop.start_player(base, base/'j2', game, game, [pad], (960, 0, 960, 1080), 'dst-j2',
+                      dst=True, player_count=2, split='vertical', session_token='a'*32)
+    command = popen.call_args.args[0]
+    assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
+        '960', '1080', '1280', '1440']
+
 for split, second_position, inputs, shared, party, virtual, title in [
     ("horizontal", (0, 540, 1920, 540), [pad, keyboard, mouse], False, False, False, "Game"),
     ("vertical", (960, 0, 960, 1080), [pad, keyboard, mouse], False, False, False, "Game"),
