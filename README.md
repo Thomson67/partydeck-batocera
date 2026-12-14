@@ -153,12 +153,31 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Element TD 2 · Pad2Key
 - Fable III
 - Hollow Knight
 - Left 4 Dead 2
 - Need for Speed Most Wanted (2005) et Underground 2
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
+
+### Element TD 2 · Pad2Key
+
+Branchez une manette par joueur et choisissez ce profil dans le catalogue.
+Chaque manette pilote le curseur de sa fenêtre. Le stick gauche le déplace.
+Avec les repères Batocera, **B** (en bas) fait un clic gauche et **A** (à droite)
+un clic droit. La croix envoie les flèches du clavier et **Start** envoie Échap.
+Les clics peuvent être maintenus. Réglez la **Vitesse du curseur** dans **Options**
+de 50 à 200 %.
+
+Le profil intègre ces commandes et laisse votre fichier `.keys` solo intact.
+Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
+À plusieurs, le LAN privé est activé par défaut. Si votre version du jeu propose
+le [mode P2P LAN](https://steamcommunity.com/app/1018830/allnews/), sélectionnez
+cette région dans chaque fenêtre. J1 crée la partie et les autres la rejoignent
+manuellement.
+
+### Autres jeux
 
 Pour un jeu absent du catalogue, choisissez le profil **Standard**. La compatibilité avec plusieurs instances dépend du jeu.
 

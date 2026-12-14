@@ -26,6 +26,7 @@ from partydeck_story_coop import (ADAPTER as STORY_COOP, defaults as story_defau
                                  matches as matches_story_coop, validate as validate_story)
 from partydeck_migrate import MEDIA_FIELDS, PARTY_ROMS
 import partydeck_fable3 as fable3
+import partydeck_element_td2 as element
 import partydeck_nfsu2 as nfsu2
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -35,7 +36,7 @@ MARKER = "# Entrée gérée par PartyDeck Wine"
 # Capability opt-in belongs to game profiles, never to the generic namespace
 # implementation. Additional adapters can reuse PrivateLAN after validation.
 PRIVATE_LAN_PROFILES = {'nfsmw-lan': 'nfsmw', nfsu2.ADAPTER: nfsu2.PROFILE, BO2: 'bo2', BO1: 'bo1', D2R: D2R,
-                        fable3.ADAPTER: fable3.ADAPTER}
+                        fable3.ADAPTER: fable3.ADAPTER, element.ADAPTER: element.ADAPTER}
 
 
 def private_lan_enabled(profile,count):
@@ -76,6 +77,8 @@ def defaults(rom):
         data.update(adapter=celestenet, celestenet=celeste_defaults())
     if matches_dst(rom):
         data.update(adapter=DST, dst=dst_defaults())
+    if element.matches(rom):
+        data.update(adapter=element.ADAPTER, keyboard_player=False, **{element.ADAPTER: element.defaults()})
     if matches_bo1(rom):
         data.update(adapter=BO1, bo1=bo2_defaults(rom, BO1))
     if matches_bo2(rom):
@@ -106,7 +109,7 @@ def validate(data, rom):
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
     adapter = data.get("adapter", "standard")
-    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER):
+    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, element.ADAPTER):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
     if adapter == fable3.ADAPTER:
         settings = data.setdefault(adapter, {})
@@ -137,6 +140,8 @@ def validate(data, rom):
         data['celestenet'] = validate_celeste(data.get('celestenet'))
     if data.get('adapter') == DST:
         data['dst'] = validate_dst(data.get('dst'))
+    if adapter == element.ADAPTER:
+        data[adapter] = element.validate(data.get(adapter))
     if data.get('adapter') == BO1:
         data['bo1'] = validate_bo2(data.get('bo1', bo2_defaults(rom, BO1)), BO1)
     if data.get('adapter') == BO2:

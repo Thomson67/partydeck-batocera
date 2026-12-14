@@ -107,6 +107,17 @@ for language, lan, together in (
         assert tuple(label_value(key, mode) for mode in ('keep', 'on', 'off')) == (
             ('Réglage du mod', 'Activé', 'Désactivé') if language == 'fr' else ('Mod setting', 'Enabled', 'Disabled'))
 
+for language, speed, lan in (('fr', 'Vitesse du curseur', 'LAN privé local (sans Internet)'),
+                             ('en', 'Cursor speed', 'Local private LAN (no Internet)')):
+    lang.set_language(language)
+    assert 'element-td2' in dict((key, choices) for key, _, choices in fields(0, 'element-td2'))['adapter']
+    assert fields(1, 'element-td2') == [
+        ('element-td2.cursor_speed', speed, [50, 75, 100, 125, 150, 175, 200]),
+        ('element-td2.private_lan', lan, [True, False])]
+    assert label_value('element-td2.cursor_speed', 100) == '100 %'
+    assert label_value('adapter', 'element-td2') == 'Element TD 2 · Pad2Key'
+    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
+
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),
                                 ('en', 'Music on player 1 only', 'French')):
     lang.set_language(language)

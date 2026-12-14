@@ -207,6 +207,30 @@ with tempfile.TemporaryDirectory() as temp, \
     assert 'pass_fds' not in popen.call_args.kwargs
     assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1]=='192.168.247.11'
 
+    # Each pad drives the nested display of exactly one Element TD 2 player.
+    element = base / 'Element TD 2.wsquashfs'
+    with patch('partydeck_profiles.profile_path', return_value=base), \
+         patch('partydeck_profiles.read_profile', return_value=defaults(element)), \
+         patch.dict(os.environ, PARTYDECK_ELEMENT_PAD='/dev/input/event99'):
+        for i, device in enumerate((pad, another)):
+            coop.start_player(base, base/f'j{i+1}', element, element, [device],
+                              (960*i, 0, 960, 1080), f'element-j{i+1}',
+                              saves=base/'saves', player_count=2, split='vertical')
+            command = popen.call_args.args[0]
+            env = popen.call_args.kwargs['env']
+            assert command[command.index(coop.element.PAD)+1] == str(device.node)
+            assert str((another, pad)[i].node) not in command and coop.element.PAD not in env
+            assert env['gamescope_cursor_composite'] == '2'
+            assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
+                '960', '1080', '960', '1080']
+            assert '--backend-disable-mouse' in command and '--backend-disable-keyboard' not in command
+        coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
+                          (0, 540, 1920, 540), 'element-j2', shared_keyboard_mouse=False,
+                          saves=base/'saves', player_count=2, split='horizontal')
+        assert coop.element.PAD not in popen.call_args.args[0]
+        assert coop.element.PAD not in popen.call_args.kwargs['env']
+        assert '--grab' in popen.call_args.args[0]
+
     coop.start_player(base, base/'j2', game, game, [pad], (960, 0, 960, 1080), 'dst-j2',
                       dst=True, player_count=2, split='vertical', session_token='a'*32)
     command = popen.call_args.args[0]

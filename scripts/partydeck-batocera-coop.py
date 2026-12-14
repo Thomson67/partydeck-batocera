@@ -28,6 +28,7 @@ from partydeck_storage import session as storage_session, settings as storage_se
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
 import partydeck_fable3 as fable3
+import partydeck_element_td2 as element
 from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
 
@@ -842,6 +843,7 @@ def _run_wine(original, target, player, saves=None):
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
     from partydeck_controls import Confirmation
+    pad2key = nullcontext()
     confirm=False
     naming_game='nfsmw'
     if saves is not None:
@@ -849,6 +851,8 @@ def _run_wine(original, target, player, saves=None):
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
+            if profile.get('adapter') == element.ADAPTER:
+                pad2key = element.controls(player, profile[element.ADAPTER])
             if profile.get('adapter') == NFSU2:
                 naming_game='nfsu2'
                 confirm=profile[naming_game]['controller_enter']
@@ -856,6 +860,7 @@ def _run_wine(original, target, player, saves=None):
                 confirm=profile[naming_game]['controller_enter']
     try:
         with (runner_views(player, shared_runtimes=shared_runtimes) as views,
+              pad2key,
               Confirmation(confirm, player=player.name, game=naming_game)):
             if windows_views:
                 from partydeck_bottles import adapt_prefix_isolation
@@ -1153,7 +1158,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter in (BL2,GOTY,fable3.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
+            elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
                     args.extend(['-S', 'fit'])
@@ -1175,12 +1180,19 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             # The game's XWayland display must match the output as well.
             args.extend(['-w', str(width), '-h', str(height)])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
+    element_pad = adapter == element.ADAPTER and not kb_mouse
     if kb_mouse or not shared_keyboard_mouse:
         args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
+    elif element_pad:
+        # Allow text entry in the selected window without moving its private pointer.
+        args.append("--backend-disable-mouse")
     if kb_mouse:
         args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
     helper = str(Path(__file__).resolve())
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
+    if element_pad:
+        pad, = (d for d in devices if d.category == GAMEPADS)
+        sandbox.extend(['--setenv', element.PAD, str(pad.node)])
     if adapter == fable3.ADAPTER:
         split_window = screen_count == 2 and split in ('horizontal', 'vertical')
         sandbox.extend(['--setenv', fable3.SPLIT_WINDOW, '1' if split_window else '0'])
@@ -1256,6 +1268,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop(element.PAD, None)
+    if element_pad:
+        environment['gamescope_cursor_composite'] = '2'
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(fable3.MUTE_MUSIC, None)
@@ -1712,10 +1727,12 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     print(tr('Écran demandé : {p0} · zone active : {p1}',p0=desktop['output'],p1=boxes),flush=True)
     print(f"Joueurs : {len(players)} | demande : {count} | entrées : {input_mode} | "
           f"partage : {split}", flush=True)
-    if shared_keyboard_mouse:
+    if shared_keyboard_mouse and adapter != element.ADAPTER:
         print("Clavier et souris disponibles sur la fenêtre sélectionnée.", flush=True)
     from partydeck_virtual_input import probe as virtual_input_probe, Watcher
-    virtual_input=party and virtual_input_probe(original)
+    # The toolbox routes one virtual mouse to the focused outer window.
+    # Element TD 2 drives one pointer inside each nested Xwayland instead.
+    virtual_input=party and adapter != element.ADAPTER and virtual_input_probe(original)
     probe = subprocess.run([*bubblewrap_command(app), *MOUNT_CAPS,
                             "--ro-bind", "/", "/", "--unshare-pid", "--proc", "/proc",
                             "--", "/bin/true"])

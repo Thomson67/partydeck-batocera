@@ -93,12 +93,29 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Element TD 2 · Pad2Key
 - Fable III
 - Hollow Knight
 - Left 4 Dead 2
 - Need for Speed Most Wanted (2005) and Underground 2
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
+
+### Element TD 2 · Pad2Key
+
+Connect one controller per player and choose this profile in the catalogue.
+Each controller moves the cursor in its own window with the left stick.
+Using Batocera’s button names, **B** (bottom) left-clicks and **A** (right)
+right-clicks. Hold either button to keep it pressed. The D-pad sends arrow keys
+and **Start** sends Escape. Adjust **Cursor speed** in **Options** from 50 to 200%.
+
+The mapping is built in and leaves your solo `.keys` file untouched.
+Wine Toolbox virtual controls are disabled for this profile.
+Private LAN is on by default for multiplayer. If your game version supports
+[P2P LAN](https://steamcommunity.com/app/1018830/allnews/), select that region
+in every game window. Player 1 hosts and the others join manually.
+
+### Other games
 
 For other games, choose the **Standard** profile. Support for running several instances depends on the game.
 

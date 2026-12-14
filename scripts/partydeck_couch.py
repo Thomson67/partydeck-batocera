@@ -61,6 +61,7 @@ from partydeck_storage import (settings as storage_settings, save_settings as sa
 
 from partydeck_display import (settings as desktop_settings, save_settings as save_desktop_settings,
                                discover_outputs, output_choices, output_label, PLAYER_OUTPUT_KEYS)
+import partydeck_element_td2 as element
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
                            TEXT_SIZES as DST_TEXT_SIZES, CAMERA_DISTANCES as DST_CAMERA_DISTANCES,
                            defaults as dst_defaults)
@@ -168,8 +169,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER])]
+                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, element.ADAPTER])]
         return options
+    if adapter == element.ADAPTER:
+        return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur'), list(element.SPEEDS)),
+                (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
             return [(f'{adapter}.language', tr('Langue du jeu'), list(fable3.LANGUAGES)),
@@ -447,6 +451,8 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
+    if key == f'{element.ADAPTER}.cursor_speed':
+        return f'{value} %'
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
         return tr(BL2_SPLIT_MODES[value])
     if section == D2R and setting in D2R_DISPLAY:
@@ -517,6 +523,8 @@ def label_value(key, value):
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
     if key == 'adapter':
+        if value == element.ADAPTER:
+            return element.LABEL
         if value == fable3.ADAPTER:
             return tr(fable3.LABEL)
         if value == D2R:
@@ -678,6 +686,7 @@ class Model:
         for key, value in fable3.DEFAULTS.items():
             fable.setdefault(key, value)
         self.data.setdefault('dst', dst_defaults())
+        self.data.setdefault(element.ADAPTER, element.defaults())
         self.data.setdefault('bo1', bo2_defaults(rom, BO1))
         self.data.setdefault('bo2', bo2_defaults(rom))
         self.data.setdefault(D2R, d2r_defaults())
@@ -713,6 +722,7 @@ class Model:
         if stored.get('adapter') != 'celestenet':stored.pop('celestenet', None)
         if stored.get('adapter') != fable3.ADAPTER:stored.pop(fable3.ADAPTER, None)
         if stored.get('adapter') != DST:stored.pop('dst', None)
+        if stored.get('adapter') != element.ADAPTER:stored.pop(element.ADAPTER, None)
         if stored.get('adapter') != BO1:stored.pop('bo1', None)
         if stored.get('adapter') != BO2:stored.pop('bo2', None)
         if stored.get('adapter') != D2R:stored.pop(D2R, None)
@@ -1212,6 +1222,7 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
+        if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1)
         if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
@@ -2434,6 +2445,8 @@ class App:
                     title=tr(('Session','Réseau','Options')[i])
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Courses LAN','Campagne Together','Options')[i])
+                elif self.model.data.get('adapter') == element.ADAPTER:
+                    title = tr(('Session', 'Options')[i])
                 elif self.model.data.get('adapter') == fable3.ADAPTER:
                     title = tr({0: 'Session', 1: 'Options', 3: 'Image & son'}[i])
                 elif self.model.data.get('adapter') == BO1:
@@ -2473,6 +2486,8 @@ class App:
                     subtitle = tr('Réglages Plutonium LAN · choisissez le mode au lancement') if self.tab == 1 else ''
                 if self.model.data['adapter'] == DST:
                     subtitle = tr('Résolution adaptée au partage')
+                if self.model.data['adapter'] == element.ADAPTER:
+                    subtitle = tr('Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap')
                 if self.model.data['adapter'] == D2R:
                     mode = self.model.data[D2R]['hud_mode']
                     subtitle = ''

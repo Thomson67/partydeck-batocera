@@ -576,6 +576,11 @@ EN = {
     'LAN privé : erreur réseau {p0}, ENETUNREACH attendu pour UMU.':'Private LAN: network error {p0}, expected ENETUNREACH for UMU.',
     'LAN privé : une route Internet est disponible de façon inattendue.':'Private LAN: an Internet route is unexpectedly available.',
     'LAN privé local (sans Internet)':'Local private LAN (no Internet)',
+    'Vitesse du curseur':'Cursor speed',
+    'Réglages d’Element TD 2 invalides.':'Invalid Element TD 2 settings.',
+    'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
+    'Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap':
+        'Left stick · cursor     B · left click     A · right click     START · Escape',
     'LAN privé : J1 crée le serveur et le salon, J2 le rejoint · sans Internet':'Private LAN: P1 creates the server and lobby, P2 joins · no Internet',
     'Réseau partagé : connexion au LAN du PC':'Shared network: connects to the PC LAN',
     'Le LAN privé exige un profil compatible.':'Private LAN requires a compatible game profile.',
