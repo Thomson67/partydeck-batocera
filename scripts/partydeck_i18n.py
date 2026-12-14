@@ -577,6 +577,14 @@ EN = {
     'LAN privé : une route Internet est disponible de façon inattendue.':'Private LAN: an Internet route is unexpectedly available.',
     'LAN privé local (sans Internet)':'Local private LAN (no Internet)',
     'Vitesse du curseur':'Cursor speed',
+    'Affichage en partage vertical':'Vertical split-screen display',
+    'Pleine hauteur (largeur mini 1280 px)':'Full height (min. width 1280 px)',
+    '16:9 avec bandes noires':'16:9 with black bars',
+    'Résolution native':'Native resolution',
+    'Pour le LAN privé, chaque joueur choisit « Auto-hébergé » (LAN) dans Réglages → Général → Sélection Région.':
+        'For a private LAN, each player selects the LAN region under Settings → General in the game.',
+    'Si les bords du menu sont coupés, essayez le format 16:9 au prochain lancement.':
+        'If the menu edges are cut off, try 16:9 on the next launch.',
     'Réglages d’Element TD 2 invalides.':'Invalid Element TD 2 settings.',
     'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
     'Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap':

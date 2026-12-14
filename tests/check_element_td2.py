@@ -22,17 +22,28 @@ with tempfile.TemporaryDirectory() as folder:
     assert not et.matches(Path('Element TD 20.wine'))
     profile = defaults(rom)
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
-    assert profile[et.ADAPTER] == {'cursor_speed': 100, 'private_lan': True}
+    assert profile[et.ADAPTER] == {'cursor_speed': 100, 'private_lan': True, 'vertical_mode': 'full'}
+    old = {'cursor_speed': 125, 'private_lan': False}
+    assert et.validate(old) == {**old, 'vertical_mode': 'full'}
+    assert et.vertical_size(960, 1080, 'full') == (1280, 1440)
+    assert et.vertical_size(640, 720, 'full') == (1280, 1440)
+    assert et.vertical_size(1920, 2160, 'full') == (1920, 2160)
+    assert et.vertical_size(960, 1080, 'fit') == (1280, 720)
+    assert et.vertical_size(1920, 2160, 'fit') == (1920, 1080)
+    assert et.vertical_size(960, 1080, 'native') == (960, 1080)
+    for mode in et.VERTICAL_MODES:
+        assert et.vertical_size(1920, 1080, mode) == (1920, 1080)
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
-    for bad in (False, {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'}):
+    for bad in (False, {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
+                {'vertical_mode': []}, {'vertical_mode': 'stretch'}):
         try:
             validate({**profile, et.ADAPTER: bad}, rom)
         except ValueError:
             pass
         else:
             raise AssertionError(bad)
-    profile[et.ADAPTER].update(cursor_speed=150, private_lan=False)
+    profile[et.ADAPTER].update(cursor_speed=150, private_lan=False, vertical_mode='fit')
     save_profile(root, rom, profile)
     assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
     assert not private_lan_enabled(profile, 2)

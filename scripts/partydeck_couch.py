@@ -173,6 +173,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return options
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur'), list(element.SPEEDS)),
+                (f'{adapter}.vertical_mode', tr('Affichage en partage vertical'), list(element.VERTICAL_MODES)),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -453,6 +454,8 @@ def label_value(key, value):
     section, _, setting = key.partition('.')
     if key == f'{element.ADAPTER}.cursor_speed':
         return f'{value} %'
+    if key == f'{element.ADAPTER}.vertical_mode':
+        return tr(element.VERTICAL_MODES[value])
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
         return tr(BL2_SPLIT_MODES[value])
     if section == D2R and setting in D2R_DISPLAY:
@@ -2463,6 +2466,7 @@ class App:
                 if i == self.tab:
                     self.pg.draw.line(self.canvas, (100,222,237), self.layout_point(430+position*tab_width,291), self.layout_point(416+(position+1)*tab_width-27,291), 3)
                 self.text(title, 434+position*tab_width, 258, 20,width=tab_width-40)
+            rows = self.current_fields()
             if self.tab:
                 subtitle = (tr('Borderlands 2 · affichage automatique · VSync et PhysX indépendants') if self.model.data['adapter'] == 'borderlands2' else '')
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
@@ -2487,7 +2491,13 @@ class App:
                 if self.model.data['adapter'] == DST:
                     subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == element.ADAPTER:
-                    subtitle = tr('Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap')
+                    selected = rows[self.row][0] if self.row < len(rows) else ''
+                    if selected == f'{element.ADAPTER}.private_lan':
+                        subtitle = tr('Pour le LAN privé, chaque joueur choisit « Auto-hébergé » (LAN) dans Réglages → Général → Sélection Région.')
+                    elif selected == f'{element.ADAPTER}.vertical_mode':
+                        subtitle = tr('Si les bords du menu sont coupés, essayez le format 16:9 au prochain lancement.')
+                    else:
+                        subtitle = tr('Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap')
                 if self.model.data['adapter'] == D2R:
                     mode = self.model.data[D2R]['hud_mode']
                     subtitle = ''
@@ -2513,7 +2523,6 @@ class App:
                                     if self.model.data[nfsu2.PROFILE]['private_lan'] else
                                     tr('Réseau partagé : connexion au LAN du PC'))
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
-            rows = self.current_fields()
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):
                 y = 348+(i-offset)*57

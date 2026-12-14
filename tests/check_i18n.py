@@ -113,8 +113,17 @@ for language, speed, lan in (('fr', 'Vitesse du curseur', 'LAN privé local (san
     assert 'element-td2' in dict((key, choices) for key, _, choices in fields(0, 'element-td2'))['adapter']
     assert fields(1, 'element-td2') == [
         ('element-td2.cursor_speed', speed, [50, 75, 100, 125, 150, 175, 200]),
+        ('element-td2.vertical_mode', 'Affichage en partage vertical' if language == 'fr' else
+         'Vertical split-screen display', ['full', 'fit', 'native']),
         ('element-td2.private_lan', lan, [True, False])]
+    assert [label_value('element-td2.vertical_mode', m) for m in ('full', 'fit', 'native')] == (
+        ['Pleine hauteur (largeur mini 1280 px)', '16:9 avec bandes noires', 'Résolution native']
+        if language == 'fr' else ['Full height (min. width 1280 px)', '16:9 with black bars', 'Native resolution'])
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
+    assert lang.tr('Pour le LAN privé, chaque joueur choisit « Auto-hébergé » (LAN) dans Réglages → Général → Sélection Région.').startswith(
+        'Pour le LAN privé' if language == 'fr' else 'For a private LAN')
+    assert lang.tr('Si les bords du menu sont coupés, essayez le format 16:9 au prochain lancement.').startswith(
+        'Si les bords' if language == 'fr' else 'If the menu edges')
     assert label_value('adapter', 'element-td2') == 'Element TD 2 · Pad2Key'
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
 

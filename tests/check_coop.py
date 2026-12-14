@@ -210,8 +210,9 @@ with tempfile.TemporaryDirectory() as temp, \
     # Each gamepad gets its own pair. The physical keyboard/mouse player
     # never receives that pair or starts a second translator.
     element = base / 'Element TD 2.wsquashfs'
+    et_profile = defaults(element)
     with patch('partydeck_profiles.profile_path', return_value=base), \
-         patch('partydeck_profiles.read_profile', return_value=defaults(element)), \
+         patch('partydeck_profiles.read_profile', return_value=et_profile), \
          patch.object(coop.element, 'controls') as controls:
         for i, device in enumerate((pad, another)):
             seat = controls.return_value.__enter__.return_value
@@ -220,7 +221,7 @@ with tempfile.TemporaryDirectory() as temp, \
                                         (960*i, 0, 960, 1080), f'element-j{i+1}',
                                         shared_keyboard_mouse=bool(i), saves=base/'saves',
                                         player_count=2, split='vertical')
-            controls.assert_called_with(base/f'j{i+1}', device.node, 100, 960, 1080)
+            controls.assert_called_with(base/f'j{i+1}', device.node, 100, 1280, 1440)
             command = popen.call_args.args[0]
             env = popen.call_args.kwargs['env']
             assert [arg for arg in command if arg.startswith('--libinput-hold-dev=')] == [
@@ -228,7 +229,8 @@ with tempfile.TemporaryDirectory() as temp, \
             assert '--grab' in command
             assert env['gamescope_cursor_composite'] == '2'
             assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
-                '960', '1080', '960', '1080']
+                '960', '1080', '1280', '1440']
+            assert command[command.index('-S')+1] == 'fit'
             assert '--backend-disable-mouse' in command
             assert ('--backend-disable-keyboard' in command) == (i == 0)
             seat.start.assert_called_once()
@@ -237,12 +239,25 @@ with tempfile.TemporaryDirectory() as temp, \
             coop.stop_players([process])
             controls.return_value.__exit__.assert_called_once()
             controls.reset_mock()
-        coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
-                          (0, 540, 1920, 540), 'element-j2', shared_keyboard_mouse=False,
-                          saves=base/'saves', player_count=2, split='horizontal')
-        controls.assert_not_called()
-        assert '--libinput-hold-dev=/dev/input/event2,/dev/input/event3,' in popen.call_args.args[0]
-        assert '--grab' in popen.call_args.args[0]
+        for split, count, mode, tile, inner in [
+                ('vertical', 2, 'full', (960, 1080), (1280, 1440)),
+                ('vertical', 2, 'fit', (960, 1080), (1280, 720)),
+                ('vertical', 2, 'native', (960, 1080), (960, 1080)),
+                ('vertical', 1, 'full', (960, 1080), (960, 1080)),
+                ('vertical', 4, 'full', (960, 540), (960, 540)),
+                ('horizontal', 2, 'fit', (1920, 540), (1920, 540))]:
+            et_profile[coop.element.ADAPTER]['vertical_mode'] = mode
+            coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
+                              (0, 0, *tile), 'element-j2', shared_keyboard_mouse=False,
+                              saves=base/'saves', player_count=max(2, count), screen_count=count, split=split)
+            controls.assert_not_called()
+            command = popen.call_args.args[0]
+            assert '--libinput-hold-dev=/dev/input/event2,/dev/input/event3,' in command
+            assert '--grab' in command
+            assert [int(command[command.index(flag)+1]) for flag in ('-W', '-H', '-w', '-h')] == [*tile, *inner]
+            assert ('-S' in command) == (tile != inner)
+            if tile != inner:
+                assert command[command.index('-S')+1] == 'fit'
         with patch.object(coop, 'start_compositor', side_effect=RuntimeError('launch failed')):
             try:
                 coop.start_player(base, base/'j1', element, element, [pad], (0,0,960,1080),

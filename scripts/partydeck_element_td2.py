@@ -17,6 +17,9 @@ from partydeck_i18n import tr
 ADAPTER = 'element-td2'
 LABEL = 'Element TD 2 · Pad2Key'
 SPEEDS = (50, 75, 100, 125, 150, 175, 200)
+VERTICAL_MODES = {'full': 'Pleine hauteur (largeur mini 1280 px)',
+                  'fit': '16:9 avec bandes noires',
+                  'native': 'Résolution native'}
 
 
 def matches(rom):
@@ -25,7 +28,7 @@ def matches(rom):
 
 
 def defaults():
-    return dict(cursor_speed=100, private_lan=True)
+    return dict(cursor_speed=100, vertical_mode='full', private_lan=True)
 
 
 def validate(options):
@@ -33,9 +36,23 @@ def validate(options):
         return defaults()
     if (not isinstance(options, dict) or type(options.get('private_lan', True)) is not bool
             or type(options.get('cursor_speed', 100)) is not int
-            or options.get('cursor_speed', 100) not in SPEEDS):
+            or options.get('cursor_speed', 100) not in SPEEDS
+            or not isinstance(options.get('vertical_mode', 'full'), str)
+            or options.get('vertical_mode', 'full') not in VERTICAL_MODES):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
     return {**defaults(), **options}
+
+
+def vertical_size(width, height, mode):
+    """Keep the lobby at least 1280 pixels wide inside the player's tile."""
+    if mode == 'native' or width * 9 >= height * 16:
+        return width, height
+    inner_width = max(width, 1280)
+    # Some UI layouts scale with aspect ratio even on a larger virtual desktop.
+    # Offer a landscape desktop fitted inside the tile for these layouts.
+    if mode == 'fit':
+        return inner_width, round(inner_width * 9 / 16)
+    return inner_width, round(height * inner_width / width)
 
 
 # The supplied actions_player1 mapping, repeated locally for each controller.

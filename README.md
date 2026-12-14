@@ -176,10 +176,21 @@ de 50 à 200 %.
 
 Le profil intègre ces commandes et laisse votre fichier `.keys` solo intact.
 Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
-À plusieurs, le LAN privé est activé par défaut. Si votre version du jeu propose
-le [mode P2P LAN](https://steamcommunity.com/app/1018830/allnews/), sélectionnez
-cette région dans chaque fenêtre. J1 crée la partie et les autres la rejoignent
-manuellement.
+
+À deux côte à côte, **Options → Affichage en partage vertical** propose trois modes.
+**Pleine hauteur** conserve les proportions de chaque fenêtre et demande au jeu
+une largeur d’au moins 1280 pixels sur les écrans étroits. Si les côtés du menu
+multijoueur restent coupés, choisissez **16:9 avec bandes noires** et relancez
+la partie. **Résolution native** rétablit les dimensions exactes de chaque fenêtre.
+
+À plusieurs, PartyDeck active le LAN privé par défaut. Dans chaque fenêtre,
+ouvrez **Réglages → Général → Sélection Région** depuis le menu principal du
+jeu. Parmi les deux choix **Auto-hébergé**, choisissez celui du
+[réseau local (LAN)](https://steamcommunity.com/app/1018830/allnews/) disponible
+depuis la version 1.9.5. Si un salon affiche **Auto-hébergé (public)** sous
+la liste des joueurs, quittez-le avant de changer de région.
+J1 choisit **Multijoueur → Créer partie**. Les autres joueurs rafraîchissent
+la liste et rejoignent le salon manuellement.
 
 ### Autres jeux
 

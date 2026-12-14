@@ -1154,7 +1154,17 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
+            elif adapter == element.ADAPTER:
+                game_width, game_height = width, height
+                if screen_count == 2 and split == 'vertical':
+                    game_width, game_height = element.vertical_size(
+                        width, height, profile[adapter]['vertical_mode'])
+                args.extend(['-w', str(game_width), '-h', str(game_height)])
+                if (game_width, game_height) != (width, height):
+                    args.extend(['-S', 'fit'])
+                    print(f'PartyDeck Element TD 2 {player.name.upper()} '
+                          f'{game_width}x{game_height} -> {width}x{height}', flush=True)
+            elif adapter in (BL2,GOTY,fable3.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
                     args.extend(['-S', 'fit'])
@@ -1354,7 +1364,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             # Feed the assigned gamepad through the same route as a physical mouse.
             pad, = (d for d in devices if d.category == GAMEPADS)
             seat = inputs.enter_context(element.controls(
-                player, pad.node, profile[element.ADAPTER]['cursor_speed'], width, height))
+                player, pad.node, profile[element.ADAPTER]['cursor_speed'], game_width, game_height))
             kb_mouse = seat.nodes
         if kb_mouse:
             args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
