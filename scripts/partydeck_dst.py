@@ -117,38 +117,62 @@ def readiness_dir(player, token):
     return player.parent/f'dst-world-{token}'
 
 
-def ready_path(directory):
-    # Wine's Z: maps the sandbox filesystem. Decimal Lua escapes preserve
-    # arbitrary UTF-8 path bytes without relying on Lua Unicode escape syntax.
-    raw = os.fsencode('Z:' + str(directory/'ready'))
-    return b'"' + b''.join(f'\\{byte:03d}'.encode('ascii') for byte in raw) + b'"'
+class WorldSignal:
+    """Relay the current host's HUD events without asking Lua to write outside data/."""
+    def __init__(self, saves, directory, token):
+        self.saves = saves
+        self.marker = directory/'ready.txt'
+        self.event = re.compile(rb'\[PartyDeck\] J1 world (ready|closed) ' + token.encode('ascii') + rb'\b')
+        self.positions = {}
+        self.warned = False
+
+    def poll(self):
+        try:
+            for path in self.saves.glob('*/client_log.txt'):
+                if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+                    continue
+                with path.open('rb') as stream:
+                    stat = os.fstat(stream.fileno())
+                    inode, offset = self.positions.get(path, (None, 0))
+                    if inode != stat.st_ino or stat.st_size < offset:
+                        offset = 0
+                    if offset == stat.st_size:
+                        continue
+                    # Keep an overlap so a partial log write cannot lose an event.
+                    stream.seek(max(0, offset - 96))
+                    chunk = stream.read(1024 * 1024)
+                    for match in self.event.finditer(chunk):
+                        if stream.tell() - len(chunk) + match.end() <= offset:
+                            continue
+                        if match[1] == b'ready':
+                            self.marker.touch()
+                        else:
+                            self.marker.unlink(missing_ok=True)
+                        print('PartyDeck DST: J1 world', match[1].decode(), flush=True)
+                    self.positions[path] = (stat.st_ino, stream.tell())
+        except OSError as error:
+            if not self.warned:
+                print(f'PartyDeck DST: host signal unavailable: {error}', flush=True)
+                self.warned = True
 
 
-def patch_host_ready(data, marker):
+def patch_host_ready(data, token):
+    if not re.fullmatch(r'[0-9a-f]{32}', token):
+        raise ValueError('invalid DST session token')
+    session = token.encode('ascii')
     data = insert(data, b'function PlayerHud:SetMainCharacter(maincharacter)', b'''
     if maincharacter then
         self.inst:DoTaskInTime(1, function()
             if self.owner == maincharacter and maincharacter:IsValid() then
-                local ok, written = pcall(function()
-                    local file = assert(io.open(''' + marker + b''', "w"))
-                    local result, err = file:write("ready")
-                    local closed, close_err = file:close()
-                    assert(result, err)
-                    return assert(closed, close_err)
-                end)
-                self.partydeck_world_ready = ok and written
-                if self.partydeck_world_ready then
-                    print("[PartyDeck] J1 world ready")
-                else
-                    print("[PartyDeck] Could not signal J1 world readiness:", tostring(written))
-                end
+                self.partydeck_world_ready = true
+                print("[PartyDeck] J1 world ready ''' + session + b'''")
             end
         end)
     end
 ''')
     return insert(data, b'function PlayerHud:OnDestroy()', b'''
     if self.partydeck_world_ready then
-        pcall(os.remove, ''' + marker + b''')
+        print("[PartyDeck] J1 world closed ''' + session + b'''")
     end
 ''')
 
@@ -214,9 +238,8 @@ def vertical_size(width, height):
     return 1280, round(height * 1280 / width)
 
 
-def fit_menu_background(data, size):
+def fit_menu_background(data):
     # Only enlarge the artwork behind the controls. Some screens add their own bars.
-    width, height = size
     backgrounds = (
         (b'self.banner_root = self.fixed_root:AddChild(MakeBanner(self))', 'self.banner_root'),
         (b'self.bg = self.root:AddChild(TEMPLATES.PlainBackground())', 'self.bg'),
@@ -225,7 +248,8 @@ def fit_menu_background(data, size):
     for anchor, widget in backgrounds:
         if data.count(anchor) == 1:
             return insert(data, anchor, f"""
-    {widget}:SetScale(math.max(1, RESOLUTION_X * {height} / (RESOLUTION_Y * {width})))
+    local pd_w, pd_h = TheSim:GetScreenSize()
+    if pd_w > 0 then {widget}:SetScale(math.max(1, RESOLUTION_X * pd_h / (RESOLUTION_Y * pd_w))) end
     if self.letterbox then self.letterbox:Hide() end
 """.encode('ascii'))
     return data
@@ -242,14 +266,18 @@ def vertical_display(size):
                 return
             end
             local ok, err = pcall(function()
-                local graphics = TheFrontEnd:GetGraphicsOptions()
                 local w, h = TheSim:GetScreenSize()
                 print("[PartyDeck] DST vertical", w, h, "target", {width}, {height})
-                if graphics:IsFullScreen() and w == {width} and h == {height} then
+                if w == {width} and h == {height} then
+                    if self.banner_root then
+                        self.banner_root:SetScale(math.max(1, RESOLUTION_X * h / (RESOLUTION_Y * w)))
+                    end
                     return
                 end
-                if attempt >= 3 then return end
-                self.inst:DoTaskInTime(1, function() fit_display(attempt + 1) end)
+                if attempt >= 2 then return end
+                self.inst:DoTaskInTime(3, function() fit_display(attempt + 1) end)
+                if attempt > 0 then return end
+                local graphics = TheFrontEnd:GetGraphicsOptions()
                 for i = 0, graphics:GetNumDisplayModes(0) - 1 do
                     local mw, mh = graphics:GetDisplayMode(0, i)
                     if mw == {width} and mh == {height} then
@@ -257,7 +285,7 @@ def vertical_display(size):
                         return
                     end
                 end
-                print("[PartyDeck] DST vertical mode unavailable")
+                print("[PartyDeck] DST vertical: waiting for window resize")
             end)
             if not ok then print("[PartyDeck] Fullscreen:", err) end
         end
@@ -266,7 +294,7 @@ def vertical_display(size):
 """.encode('ascii')
 
 
-def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_last_world=False, vertical=False):
+def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume_last_world=False, vertical=False):
     code = b'''
     if not self.partydeck_ui_size and TheFrontEnd:GetActiveScreen() == self then
         self.partydeck_ui_size = true
@@ -313,39 +341,45 @@ def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_
             code += resume_code(resume_token)
         return insert(data, b'function MultiplayerMainScreen:OnUpdate(dt)', code)
     gate = b''
-    if marker:
+    if signal:
         gate = b'''
-    self.partydeck_ready_poll = (self.partydeck_ready_poll or 0) + dt
-    if self.partydeck_ready_poll >= 1 then
-        self.partydeck_ready_poll = 0
+    if poll then
         local ok, ready = pcall(function()
-            local file = io.open(''' + marker + b''', "r")
-            if not file then return false end
-            local data = file:read("*a")
-            file:close()
-            return data == "ready"
+            return kleifileexists("partydeck-dst/ready.txt")
         end)
-        if ok and ready then
-            if not self.partydeck_world_ready then print("[PartyDeck] J1 ready; searching LAN") end
-            self.partydeck_world_ready = true
+        if not ok then
+            if not self.partydeck_warned then
+                self.partydeck_warned = true
+                print("[PartyDeck] J1 signal unavailable", tostring(ready))
+            end
+        elseif ready then
+            if not self.partydeck_world_ready then
+                print("[PartyDeck] J1 ready; searching LAN")
+                self.partydeck_world_ready = self.partydeck_wait
+            end
         elseif self.partydeck_world_ready then
             self.partydeck_world_ready = nil
             self.partydeck_search = nil
             self.partydeck_first_seen = nil
+            self.partydeck_direct = nil
             TheNet:StopSearchingServers()
         end
     end
 '''
     # Loading a saved world usually needs less time than generating a new one.
     fallback_delay = b'15'
-    if marker:
+    if signal:
         fallback_delay = b'20' if resume_last_world else b'45'
     return insert(data, b'function MultiplayerMainScreen:OnUpdate(dt)', code + b'''
-    if not self.offline or TheFrontEnd:GetActiveScreen() ~= self
+    if TheFrontEnd:GetActiveScreen() ~= self
+            or not (self.offline or TheFrontEnd:GetIsOfflineMode() or not TheNet:IsOnlineMode())
             or self.partydeck_joined or TheNet:HasPendingConnection() then
         return
     end
+    if not self.partydeck_wait then print("[PartyDeck] Waiting for J1 on private LAN") end
     self.partydeck_wait = (self.partydeck_wait or 0) + dt
+    local poll = self.partydeck_wait >= (self.partydeck_next_poll or 0)
+    if poll then self.partydeck_next_poll = self.partydeck_wait + 1 end
     if self.partydeck_wait > 600 then
         TheNet:StopSearchingServers()
         self.partydeck_joined = true
@@ -353,9 +387,10 @@ def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_
         return
     end
 ''' + gate + b'''
-    if self.partydeck_search and TheNet:GetServerListingReadDirty() then
+    -- Read cached listings too: J1 can finish loading without another LAN broadcast.
+    if self.partydeck_search and (TheNet:GetServerListingReadDirty() or poll) then
         for index, server in ipairs(TheNet:GetServerListings() or {}) do
-            if server.offline and server.ip == "''' + host.encode('ascii') + b'''" then
+            if server.offline and server.ip == "''' + host.encode('ascii') + b'''" and tonumber(server.port) ~= 10998 then
                 if self.partydeck_port ~= server.port or not self.partydeck_first_seen then
                     self.partydeck_port = server.port
                     self.partydeck_first_seen = self.partydeck_wait
@@ -377,6 +412,20 @@ def patch_menu(data, host, size=None, marker=None, resume_token=None, *, resume_
                 end
             end
         end
+    end
+    -- Only try the private Master endpoint after a positive signal from J1.
+    -- Prefer JoinServer above so listed games retain password and mod prompts.
+    if poll and self.partydeck_world_ready and self.partydeck_wait - self.partydeck_world_ready >= 4
+            and not self.partydeck_direct then
+        self.partydeck_direct = true
+        print("[PartyDeck] Direct join J1", "''' + host.encode('ascii') + b'''", 10999)
+        if TheNet:StartClient("''' + host.encode('ascii') + b'''", 10999, 0, nil) then
+            self.partydeck_joined = true
+            DisableAllDLC()
+            ShowConnectingToGamePopup()
+            return
+        end
+        print("[PartyDeck] Direct join refused; continuing LAN search")
     end
     if not self.partydeck_search or self.partydeck_wait - self.partydeck_search > 5 then
         if self.partydeck_search then TheNet:StopSearchingServers() end
@@ -449,15 +498,15 @@ def patch_player_info(data, scale):
 
 
 def patch_bundle(source, destination, host=None, *, language='keep', mute_music=False,
-                 fullscreen_size=None, hud_scale=100, text_scale=100, marker=None, resume_token=None,
+                 fullscreen_size=None, hud_scale=100, text_scale=100, session_token=None, resume_token=None,
                  resume_last_world=False, vertical=False):
     changes = {TITLE: lambda data: patch_title(data, mute_music)}
     if language != 'keep' or mute_music:
         changes[MAIN] = lambda data: patch_startup(data, language, mute_music)
-    changes[MENU] = lambda data: patch_menu(data, host, fullscreen_size, marker, resume_token,
+    changes[MENU] = lambda data: patch_menu(data, host, fullscreen_size, bool(session_token), resume_token,
                                             resume_last_world=resume_last_world, vertical=vertical)
-    if marker and not host:
-        changes[PLAYER_HUD] = lambda data: patch_host_ready(data, marker)
+    if session_token and not host:
+        changes[PLAYER_HUD] = lambda data: patch_host_ready(data, session_token)
     if hud_scale != 100:
         changes[FRONTEND] = lambda data: patch_hud(data, hud_scale)
     if text_scale != 100:
@@ -476,7 +525,7 @@ def patch_bundle(source, destination, host=None, *, language='keep', mute_music=
             if vertical and fullscreen_size:
                 name = entry.filename.removeprefix('scripts/')
                 if name.startswith('screens/redux/') and name.endswith('.lua'):
-                    data = fit_menu_background(data, fullscreen_size)
+                    data = fit_menu_background(data)
                 elif name == PLAYER_HUD:
                     anchor = b'function PlayerHud:OnUpdate(dt)'
                     if data.count(anchor) == 1:
@@ -503,6 +552,26 @@ def find_bundle(directory, prefix):
 
 def overlay(bundle, source):
     subprocess.run(['mount', '--bind', str(source), str(bundle)], check=True)
+
+
+def mount_signal(bundle, player, token):
+    """Expose just this session's read-only signal to the guest's data directory."""
+    directory = readiness_dir(player, token)
+    target = bundle.parents[1]/'partydeck-dst'
+    if directory.is_symlink() or not directory.is_dir() or target.is_symlink():
+        raise ValueError('invalid DST signal directory')
+    target.mkdir(exist_ok=True)
+    if target.samefile(directory):
+        return ()
+    if any(target.iterdir()):
+        raise ValueError('DST signal directory already in use')
+    overlay(target, directory)
+    return (target,)
+
+
+def vertical_pair():
+    return (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+            and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
 
 
 def configure_goldberg(player, root):
@@ -576,19 +645,23 @@ def prepare(player, directory, prefix, settings):
     temp = Path(tmp)
     try:
         size = tuple(int(os.environ.get(f'PARTYDECK_PLAYER_{axis}', '0')) for axis in ('WIDTH', 'HEIGHT'))
-        vertical = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
-                    and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
+        vertical = vertical_pair()
         if vertical and settings['fullscreen'] and min(size) > 0:
             size = vertical_size(*size)
         token = os.environ.get('PARTYDECK_SESSION_TOKEN')
-        marker = ready_path(readiness_dir(player, token))
         is_host = player.name == 'j1'
+        if not is_host:
+            try:
+                mount_signal(bundle, player, token)
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(f'PartyDeck DST: guest signal unavailable: {error}', flush=True)
+                token = None
         patch_bundle(bundle, temp, None if is_host else '192.168.247.11',
                      language=settings['language'], vertical=vertical,
                      mute_music=settings['music_j1_only'] and player.name != 'j1',
                      fullscreen_size=size if settings['fullscreen'] and all(0 < n <= 16384 for n in size) else None,
                      hud_scale=settings['hud_scale'],
-                     text_scale=settings['text_scale'], marker=marker,
+                     text_scale=settings['text_scale'], session_token=token,
                      resume_token=token if is_host and settings['resume_last_world'] else None,
                      resume_last_world=settings['resume_last_world'])
         temp.replace(source)
@@ -620,7 +693,14 @@ def prepare_umu(player):
             print(f'PartyDeck DST: UMU script mount failed: {error}', flush=True)
             return ()
     from partydeck_umu import pressure_vessel_environment
-    env = pressure_vessel_environment([bundle], writable=False)
+    paths = [bundle]
+    if player.name != 'j1':
+        try:
+            mounted += mount_signal(bundle, player, os.environ.get('PARTYDECK_SESSION_TOKEN'))
+            paths.append(bundle.parents[1]/'partydeck-dst')
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck DST: UMU guest signal unavailable: {error}', flush=True)
+    env = pressure_vessel_environment(paths, writable=False)
     os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'] = env['PRESSURE_VESSEL_FILESYSTEMS_RO']
     return mounted
 
@@ -634,7 +714,9 @@ def install_hook(base, player, rom):
     settings = read_profile(base, rom)['dst']
     hook = [sys.executable, str(base/'partydeck_dst.py'), str(player), json.dumps(settings)]
     try:
-        atomic_write(launcher, instrument_native(binary.read_text(), hook, prefix_argument=True), 0o755)
+        native = vertical_pair() and settings['fullscreen']
+        atomic_write(launcher, instrument_native(binary.read_text(), hook, prefix_argument=True,
+                                                 native_display=native), 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         overlay(binary, launcher)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:

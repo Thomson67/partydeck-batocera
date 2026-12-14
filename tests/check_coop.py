@@ -212,6 +212,31 @@ with tempfile.TemporaryDirectory() as temp, \
     command = popen.call_args.args[0]
     assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
         '960', '1080', '1280', '1440']
+    assert command[command.index('-S')+1] == 'fit'
+    assert '--ro-bind' in command
+    with patch.object(Path, 'read_text', return_value='  --force-windows-fullscreen  Force fullscreen'):
+        for split, expected in [('vertical', True), ('horizontal', False)]:
+            coop.start_player(base, base/'j1', game, game, [pad], (0, 0, 960, 1080), 'dst-j1',
+                              dst=True, player_count=2, split=split, session_token='a'*32)
+            assert ('--force-windows-fullscreen' in popen.call_args.args[0]) == expected
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, DISPLAY=':0'), \
+     patch.object(coop.subprocess, 'run') as run, patch.object(coop, 'window_geometry') as geometry:
+    state = Path(temp)/'session.json'
+    state.with_suffix('.display').write_text('{"DISPLAY":":0.0"}')
+    assert not coop.fit_dst_window(state, 1280, 1440)
+    run.assert_not_called()
+    state.with_suffix('.display').write_text('{"DISPLAY":":2"}')
+    run.return_value = Mock(stdout='123\n456\n', returncode=0)
+    assert not coop.fit_dst_window(state, 1280, 1440)
+    geometry.assert_not_called()
+    run.return_value = Mock(stdout='123\n', returncode=0)
+    geometry.side_effect = [(0, 360, 1280, 720), (0, 0, 1280, 1440)]
+    assert not coop.fit_dst_window(state, 1280, 1440)
+    assert run.call_args.args[0] == ['xdotool', 'windowsize', '123', '1280', '1440', 'windowmove', '123', '0', '0']
+    assert coop.fit_dst_window(state, 1280, 1440)
+    assert all(call.kwargs['env']['DISPLAY'] == ':2' for call in run.call_args_list + geometry.call_args_list)
+    assert run.call_args.args[0][1] == 'search'
 
 for split, second_position, inputs, shared, party, virtual, title in [
     ("horizontal", (0, 540, 1920, 540), [pad, keyboard, mouse], False, False, False, "Game"),

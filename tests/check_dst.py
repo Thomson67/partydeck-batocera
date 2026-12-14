@@ -1,6 +1,10 @@
 from pathlib import Path
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
@@ -57,10 +61,50 @@ with tempfile.TemporaryDirectory() as folder:
     assert dst.find_bundle(bin64, root/'elsewhere') is None
     guest = root/'guest.zip'
     host = root/'host.zip'
-    marker = dst.ready_path(dst.readiness_dir(root/'j1', 'a'*32))
+    token = 'a'*32
+    ready = dst.readiness_dir(root/'j1', token)
+    ready.mkdir()
+    saves = root/'saves'/'j1'/'windows'
+    signal = dst.WorldSignal(saves, ready, token)
+    signal.poll()
+    log = saves/'Dont Starve Together'/'client_log.txt'
+    log.parent.mkdir(parents=True)
+    log.write_text('[PartyDeck] J1 world ready ' + 'b'*32 + '\n[00:02:37]: [PartyDeck] J1 world re')
+    signal.poll()
+    assert not signal.marker.exists()
+    with log.open('a') as stream:
+        stream.write('ady ' + token + '\n')
+    signal.poll()
+    assert signal.marker.is_file()
+    with log.open('a') as stream:
+        stream.write('[PartyDeck] J1 world closed ' + token + '\n')
+    signal.poll()
+    assert not signal.marker.exists()
+    log.write_text('[PartyDeck] J1 world ready ' + token + '\n')
+    signal.poll()
+    assert signal.marker.is_file()
+    with patch.object(dst, 'overlay') as mount:
+        slot = game/'data'/'partydeck-dst'
+        assert dst.mount_signal(bundle, root/'j2', token) == (slot,)
+        mount.assert_called_once_with(slot, ready)
+        slot.rmdir()
+        slot.symlink_to(root)
+        try:
+            dst.mount_signal(bundle, root/'j2', token)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('redirected signal accepted')
+        slot.unlink()
+    with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT='vertical', PARTYDECK_SCREEN_PLAYERS='2'):
+        assert dst.vertical_pair()
+        os.environ['PARTYDECK_SCREEN_PLAYERS'] = '4'
+        assert not dst.vertical_pair()
+        os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_SCREEN_PLAYERS='2')
+        assert not dst.vertical_pair()
     dst.patch_bundle(bundle, guest, '192.168.247.11', language='french', mute_music=True,
-                     fullscreen_size=(1920, 540), hud_scale=125, text_scale=120, marker=marker)
-    dst.patch_bundle(bundle, host, language='french', marker=marker)
+                     fullscreen_size=(1920, 540), hud_scale=125, text_scale=120, session_token=token)
+    dst.patch_bundle(bundle, host, language='french', session_token=token)
     with zipfile.ZipFile(guest) as output:
         assert b'server.ip == "192.168.247.11"' in output.read(dst.MENU)
         assert b'GetServerListingFromActualIndex(index)' in output.read(dst.MENU)
@@ -69,7 +113,10 @@ with tempfile.TemporaryDirectory() as folder:
         assert b'Profile:SetHUDSize(10)' in client and b'Profile:SetCraftingMenuSize(10)' in client
         assert b'if not self.partydeck_world_ready then return end' not in client
         assert b'Joining via LAN readiness fallback' in client
-        assert b'io.open(' + marker in client
+        assert b'kleifileexists("partydeck-dst/ready.txt")' in client
+        assert b'TheNet:StartClient("192.168.247.11", 10999, 0, nil)' in client
+        assert b'GetServerListingReadDirty() or poll' in client
+        assert b'io.open(' not in client
         assert b'w == 1920 and h == 540' in output.read(dst.MENU)
         assert b'original(self) * (125 / 100)' in output.read(dst.FRONTEND)
         assert b'self.root:SetScale(1.25, 1.25, 1)' in output.read('scripts/'+dst.PLAYER_STATUS)
@@ -86,12 +133,76 @@ with tempfile.TemporaryDirectory() as folder:
         assert b'TheMixer:SetLevel("set_music", 0)' in patched
         assert b'LANGUAGE.FRENCH' in output.read('scripts/main.lua')
         assert output.read('unrelated.lua') == b'unmodified'
+    # Execute the generated callback when a Lua interpreter is available.
+    lua = shutil.which('lua') or shutil.which('texlua')
+    if lua:
+        script = root/'join.lua'
+        script.write_bytes(b'MultiplayerMainScreen = {}\n' + client + b'''
+local current, ready, listing, attempts, joins, pending
+TheFrontEnd = {GetActiveScreen=function() return current end, GetIsOfflineMode=function() return true end}
+TheNet = {
+    HasPendingConnection=function() return pending end,
+    GetServerListingReadDirty=function() return false end,
+    GetServerListings=function() return {listing} end,
+    GetServerListingFromActualIndex=function(_, i) assert(i == 1) return listing end,
+    SearchLANServers=function(_, offline) assert(offline) end,
+    StopSearchingServers=function() end,
+    StartClient=function(_, ip, port)
+        assert(ready and ip == "192.168.247.11" and port == 10999)
+        attempts = attempts + 1
+        return true
+    end
+}
+function kleifileexists(path) assert(path == "partydeck-dst/ready.txt") return ready end
+function DisableAllDLC() end
+function ShowConnectingToGamePopup() end
+function JoinServer(server) assert(server == listing) joins = joins + 1 end
+local function tick(n)
+    for i = 1, n do MultiplayerMainScreen.OnUpdate(current, 1) end
+end
+local function reset()
+    current = {partydeck_ui_size=true, partydeck_display=true}
+    ready, pending, attempts, joins = false, false, 0, 0
+    listing = {ip="192.168.247.11", port=10999, offline=true}
+end
+reset()
+tick(5)
+assert(joins == 0 and attempts == 0)
+ready = true
+tick(10)
+assert(joins == 1 and attempts == 0)
+reset()
+listing = nil
+tick(60)
+assert(attempts == 0)
+ready = true
+tick(3)
+ready = false
+tick(5)
+assert(attempts == 0)
+ready, pending = true, true
+tick(10)
+assert(attempts == 0)
+pending = false
+tick(15)
+assert(attempts == 1 and joins == 0)
+reset()
+listing.port = 10998
+ready = true
+tick(10)
+assert(joins == 0 and attempts == 1)
+reset()
+tick(48)
+assert(joins == 1 and attempts == 0)
+''')
+        subprocess.run([lua, str(script)], check=True)
     with zipfile.ZipFile(host) as output:
         host_menu = output.read(dst.MENU)
         assert b'Profile:SetHUDSize(10)' in host_menu and b'Profile:SetCraftingMenuSize(10)' in host_menu
         assert b'JoinServer' not in host_menu
-        assert b'J1 world ready' in output.read(dst.PLAYER_HUD)
-        assert b'pcall(os.remove, ' + marker in output.read(dst.PLAYER_HUD)
+        assert b'J1 world ready ' + token.encode() in output.read(dst.PLAYER_HUD)
+        assert b'J1 world closed ' + token.encode() in output.read(dst.PLAYER_HUD)
+        assert b'io.open(' not in output.read(dst.PLAYER_HUD)
         assert b'SetSize(sz)' in output.read(dst.TEXT)
         assert b'self.root:SetScale(' not in output.read('scripts/'+dst.PLAYER_STATUS)
         assert b'self.root:SetScale(' not in output.read('scripts/'+dst.PLAYER_INFO)
@@ -102,14 +213,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert dst.vertical_size(960, 1080) == (1280, 1440)
     assert dst.vertical_size(1920, 2160) == (1920, 2160)
     for peer in (None, '192.168.247.11'):
-        dst.patch_bundle(bundle, host, peer, marker=marker, vertical=True,
+        dst.patch_bundle(bundle, host, peer, session_token=token, vertical=True,
                          fullscreen_size=dst.vertical_size(960, 1080))
         with zipfile.ZipFile(host) as output:
             assert b'self.letterbox:Hide()' in output.read(dst.MENU)
             for script in (dst.MENU, dst.PLAYER_HUD):
                 assert b'TheSim:GetScreenSize()' in output.read(script)
                 assert b'mw == 1280 and mh == 1440' in output.read(script)
-    dst.patch_bundle(bundle, host, marker=marker, resume_token='a'*32)
+                assert b'if w == 1280 and h == 1440 then' in output.read(script)
+    dst.patch_bundle(bundle, host, session_token=token, resume_token=token)
     with zipfile.ZipFile(host) as output:
         resume = output.read(dst.MENU)
         assert b'ShardSaveGameIndex:GetSlotLastTimePlayed(candidate)' in resume
@@ -120,7 +232,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert b'screen:Create(true)' in resume
     with zipfile.ZipFile(guest) as output:
         assert b'partydeck_resume_session' not in output.read(dst.MENU)
-    dst.patch_bundle(bundle, guest, '192.168.247.11', marker=marker, resume_last_world=True)
+    dst.patch_bundle(bundle, guest, '192.168.247.11', session_token=token, resume_last_world=True)
     with zipfile.ZipFile(guest) as output:
         client = output.read(dst.MENU)
         assert b'self.partydeck_wait - self.partydeck_first_seen >= 20' in client

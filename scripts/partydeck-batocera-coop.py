@@ -276,9 +276,9 @@ def top_window(window_class, *, visible_only=False):
     return None
 
 
-def window_geometry(window):
+def window_geometry(window, *, env=None):
     geometry = subprocess.check_output(["xdotool", "getwindowgeometry", "--shell", window],
-                                       text=True, timeout=2)
+                                       text=True, timeout=2, env=env)
     values = dict(line.partition("=")[::2] for line in geometry.splitlines())
     try:
         return tuple(int(values[name]) for name in ("X", "Y", "WIDTH", "HEIGHT"))
@@ -562,6 +562,38 @@ def nested_x_environment(state):
     return env
 
 
+def fit_dst_window(state, width, height):
+    """Resize the Wine client on this player's Xwayland, never the outer desktop."""
+    try:
+        env = nested_x_environment(state)
+        if env is None:
+            return False
+        for field, pattern in (('--class', r'^dontstarve_steam(_x64)?(\.exe)?$'),
+                               ('--name', r"^Don.?t Starve Together( |$)")):
+            query = subprocess.run(['xdotool', 'search', '--onlyvisible', field, pattern],
+                                   env=env, capture_output=True, text=True, timeout=1)
+            ids = query.stdout.split()
+            if not query.returncode and ids:
+                break
+        else:
+            return False
+        if len(ids) != 1 or not ids[0].isdecimal():
+            return False
+        window = ids[0]
+        geometry = window_geometry(window, env=env)
+        if not geometry or min(geometry[2:]) < 480:
+            return False
+        if geometry[2:] == (width, height):
+            return True
+        subprocess.run(['xdotool', 'windowsize', window, str(width), str(height),
+                        'windowmove', window, '0', '0'], check=True, env=env,
+                       capture_output=True, timeout=1)
+        # Confirm on the next poll, after Wine has processed the resize.
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def story_window(state, *, reveal=False):
     try:
         env = nested_x_environment(state)
@@ -830,11 +862,11 @@ def _run_wine(original, target, player, saves=None):
                 adapt_prefix_isolation(views,windows_views)
             exports=[*views,*windows_views]
             environment={'env':pressure_vessel_environment(exports)} if exports else {}
-            if os.environ.get('PARTYDECK_DST') == '1':
+            if os.environ.get('PARTYDECK_DST') == '1' and player.name != 'j1':
                 from partydeck_dst import readiness_dir
                 ready = readiness_dir(player, os.environ.get('PARTYDECK_SESSION_TOKEN'))
                 environment['env'] = pressure_vessel_environment(
-                    [ready], environment.get('env'), writable=player.name == 'j1')
+                    [ready], environment.get('env'), writable=False)
             if os.environ.get('PARTYDECK_D2R') == 'automatic' and player.name != 'j1':
                 from partydeck_d2rloader import readiness_dir
                 ready = readiness_dir(player, os.environ['PARTYDECK_SESSION_TOKEN'])
@@ -1129,6 +1161,12 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         from partydeck_dst import vertical_size
         game_width, game_height = vertical_size(width, height)
         args.extend(['-w', str(game_width), '-h', str(game_height), '-S', 'fit'])
+        try:
+            help_log = Path(__file__).resolve().parent/'logs'/'gamescope-help.log'
+            if '--force-windows-fullscreen' in help_log.read_text(errors='replace'):
+                args.append('--force-windows-fullscreen')
+        except OSError:
+            pass
     elif dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
     if celestenet:
@@ -1166,10 +1204,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             elif key == 'text_scale' and value == 0:
                 value = 125 if split_window else 100
             sandbox.extend(['--setenv', 'PARTYDECK_FABLE3_' + key.upper(), str(value)])
-    if dst:
+    if dst and player.name != 'j1':
         from partydeck_dst import readiness_dir
         ready = str(readiness_dir(player, session_token))
-        sandbox.extend(['--bind' if player.name == 'j1' else '--ro-bind', ready, ready])
+        sandbox.extend(['--ro-bind', ready, ready])
     if d2r_ready is not None and player.name != 'j1':
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
@@ -1724,6 +1762,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     hotkey = SessionHotkey()
     audio_state = None
     dst_ready = None
+    dst_signal = None
+    dst_windows = {}
     d2r_ready = None
     d2r_ultrawide = False
     try:
@@ -1820,9 +1860,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             story_server = start_story_server(target, PARTY_SAVES / save_name / 'story-coop',
                                              network, cache, story_coop, len(players), story_settings)
         if dst:
-            from partydeck_dst import readiness_dir
+            from partydeck_dst import WorldSignal, readiness_dir, vertical_size
             dst_ready = readiness_dir(base/'runtime'/game_id/'j1', session_token)
             dst_ready.mkdir(parents=True, exist_ok=False)
+            dst_signal = WorldSignal(PARTY_SAVES/save_name/'j1'/'windows', dst_ready, session_token)
+            if split == 'vertical' and profile['dst']['fullscreen']:
+                dst_windows = {i: vertical_size(*box[2:]) for i, box in enumerate(boxes)
+                               if screen_counts[i] == 2}
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
@@ -1909,6 +1953,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         seen_windows = {}
         next_attempt = dict.fromkeys(pending, 0)
         focus_pending = True
+        next_dst_check = 0
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
             if willow_host is not None:willow_host.poll()
@@ -1922,6 +1967,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if result is not None:
                 return result
             now = time.monotonic()
+            # Xorg startup checks can outlast the first menu. Recheck after
+            # startup too, since Gamescope can restart a player's display.
+            if dst_signal is not None and now >= next_dst_check:
+                next_dst_check = now + 3
+                dst_signal.poll()
+                for index, size in dst_windows.items():
+                    fit_dst_window(states[index], *size)
             for index, startup in list(gamescope_startup.items()):
                 if now >= startup.deadline or processes[index].poll() is not None:
                     del gamescope_startup[index]
@@ -1983,6 +2035,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         next_story_check = 0
         story_placement = {}
         next_output_check=time.monotonic()+2
+        dst_deadline = next_output_check + 90
         while True:
             if willow_host is not None:willow_host.poll()
             if race_routing is not None:
@@ -2029,6 +2082,16 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     story_startup = None
             if now>=next_output_check:
                 next_output_check=now+2
+                if dst_signal is not None:
+                    dst_signal.poll()
+                for index, (width, height) in list(dst_windows.items()):
+                    if fit_dst_window(states[index], width, height):
+                        print(f'PartyDeck DST J{index+1}: window {width}x{height} confirmed', flush=True)
+                    elif now >= dst_deadline:
+                        print(f'PartyDeck DST J{index+1}: window {width}x{height} not confirmed', flush=True)
+                    else:
+                        continue
+                    del dst_windows[index]
                 if d2r_ready is not None:
                     sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
                 try:
@@ -2143,7 +2206,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 if ready is None:
                     continue
                 try:
-                    (ready / 'ready').unlink(missing_ok=True)
+                    (ready / ('ready.txt' if ready == dst_ready else 'ready')).unlink(missing_ok=True)
                     ready.rmdir()
                 except OSError as error:
                     print(f'PartyDeck: readiness cleanup: {error}', flush=True)
