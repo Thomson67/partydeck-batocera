@@ -14,6 +14,27 @@ import partydeck_element_td2 as et
 from partydeck_catalog import recipe_for
 from partydeck_profiles import defaults, private_lan_enabled, profile_path, read_profile, save_profile, validate
 
+# Check what the private display actually reports, not the host locale or
+# a guessed mapping. Losing the display during the probe must be harmless.
+for letters in ('aw', 'qz'):
+    with patch('ctypes.CDLL') as load:
+        x11 = load.return_value
+        x11.XOpenDisplay.return_value = 123
+        x11.XkbKeycodeToKeysym.side_effect = [ord(c) for c in letters]
+        assert et.display_letters() == letters
+        assert [c.args for c in x11.XkbKeycodeToKeysym.call_args_list] == [
+            (123, 38, 0, 0), (123, 25, 0, 0)]
+        x11.XCloseDisplay.assert_called_once_with(123)
+with patch.object(et.subprocess, 'run') as probe:
+    env = {'DISPLAY': ':2', 'XAUTHORITY': '/tmp/nested.auth'}
+    assert et.pad_letters(None) == 'unknown'
+    probe.assert_not_called()
+    probe.return_value.stdout = 'aw\n'
+    assert et.pad_letters(env) == 'aw'
+    assert probe.call_args.kwargs['env'] == env
+    probe.side_effect = et.subprocess.TimeoutExpired('probe', 2)
+    assert et.pad_letters(env) == 'unknown'
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     rom = root / 'Element TD 2[Wine-9.17].wsquashfs'

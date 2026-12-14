@@ -85,15 +85,52 @@ TRIGGER_AXES = (2, 5)       # ABS_Z, ABS_RZ
 TRIGGER_BUTTONS = (312, 313)  # BTN_TL2, BTN_TR2
 REL_WHEEL = 8
 DEAD_ZONE = .18
-# Tower shortcuts use physical key positions. Xwayland's text layout can
-# produce Q/Z on these keys, but translating A/W for chat breaks gameplay.
-# Send the same evdev codes on every private Pad2Key keyboard.
+# Use a single US keyboard group for Pad2Key. Inheriting a French variant
+# or a group switch can otherwise change KEY_A/KEY_W into Q/Z on relaunch.
+PAD_XKB = dict(XKB_DEFAULT_RULES='evdev', XKB_DEFAULT_MODEL='pc105',
+               XKB_DEFAULT_LAYOUT='us', XKB_DEFAULT_VARIANT='', XKB_DEFAULT_OPTIONS='')
 KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1,
         'KEY_A': 30, 'KEY_C': 46, 'KEY_L': 38, 'KEY_D': 32, 'KEY_W': 17,
         'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_U': 22, 'KEY_P': 25, 'KEY_X': 45, 'KEY_SPACE': 57}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
 EVENT = struct.Struct('@llHHi')
 ABSINFO = struct.Struct('=6i')
+
+
+def display_letters():
+    """Read the plain symbols for the two physical keys on this Xwayland."""
+    import ctypes as c
+    x11 = c.CDLL('libX11.so.6')
+    x11.XOpenDisplay.argtypes = [c.c_char_p]
+    x11.XOpenDisplay.restype = c.c_void_p
+    x11.XkbKeycodeToKeysym.argtypes = [c.c_void_p, c.c_ubyte, c.c_int, c.c_int]
+    x11.XkbKeycodeToKeysym.restype = c.c_ulong
+    x11.XCloseDisplay.argtypes = [c.c_void_p]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        return ''
+    try:
+        # Xwayland keycodes start eight positions after the evdev codes.
+        symbols = [x11.XkbKeycodeToKeysym(display, KEYS[key] + 8, 0, 0)
+                   for key in ('KEY_A', 'KEY_W')]
+        return ''.join(chr(s) if 97 <= s <= 122 else '?' for s in symbols)
+    finally:
+        x11.XCloseDisplay(display)
+
+
+def pad_letters(env):
+    # Keep Xlib failures on a disappearing display out of the supervisor.
+    # Never switch keycodes based on a snapshot of the keyboard layout.
+    if env and env.get('DISPLAY'):
+        try:
+            result = subprocess.run([sys.executable, __file__, '--pad-letters'], env=env,
+                                    capture_output=True, text=True, timeout=2, check=True)
+            letters = result.stdout.strip()
+            if re.fullmatch('[a-z?]{2}', letters):
+                return letters
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    return 'unknown'
 
 
 def stick(value, low, high):
@@ -352,15 +389,16 @@ class Controls:
         self.mouse.send(motion + buttons)
         self.held = down
 
-    def start(self):
+    def start(self, display_env=None):
         # Called after Gamescope has published its display, before Wine starts.
         if not self.keyboard.grabbed() or not self.mouse.grabbed():
             raise RuntimeError(tr('Pad2Key indisponible pour {p0}.', p0=self.name))
+        letters = pad_letters(display_env)
         self.pad = Pad(self.stream.fileno())
         self.worker.start()
         print(f'PartyDeck Pad2Key {self.name} {self.stream.name} -> Gamescope libinput '
               f'{self.keyboard.node} + {self.mouse.node} '
-              f'A={KEYS["KEY_A"]} W={KEYS["KEY_W"]}', flush=True)
+              f'A={KEYS["KEY_A"]} W={KEYS["KEY_W"]} XKB(A,W)={letters}', flush=True)
 
     def stop(self):
         self.stopped.set()
@@ -708,6 +746,9 @@ def install_hook(base, player):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--pad-letters']:
+        print(display_letters())
+        raise SystemExit(0)
     try:
         player, directory, prefix, wine = sys.argv[1:]
         prepare(Path(player), Path(directory).resolve(), Path(prefix).resolve(), wine)

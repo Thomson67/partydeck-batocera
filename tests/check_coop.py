@@ -256,22 +256,32 @@ with tempfile.TemporaryDirectory() as temp, \
         process.pad2key.close()
         controls.reset_mock()
         et_profile['element-td2']['controller_icons'] = True
-        # The real keyboard can keep its own layout for chat. No display
-        # keymap lookup or environment override is needed for either pad.
-        with patch.object(coop, 'start_compositor') as start, \
-             patch.object(coop, 'nested_x_environment') as probe, \
-             patch.dict(os.environ, {'DISPLAY': ':0', 'XKB_DEFAULT_LAYOUT': 'fr'}):
-            for i, device in enumerate((pad, another)):
-                state = base / f'element-{i}.exit'
-                state.with_suffix('.display').write_text(json.dumps({'DISPLAY': f':{i+1}'}))
-                process = coop.start_player(base, base/f'j{i+1}', element, element, [device],
-                                            (960*i, 0, 960, 1080), f'element-j{i+1}',
-                                            shared_keyboard_mouse=bool(i), saves=base/'saves', exit_state=state)
-                seat.start.assert_called_once_with()
-                assert start.call_args.args[1]['XKB_DEFAULT_LAYOUT'] == 'fr'
-                probe.assert_not_called()
-                process.pad2key.close()
-                controls.reset_mock()
+        # A relaunch from a French desktop must not change A/W into Q/Z,
+        # even if a different player takes the first Xwayland display.
+        host = dict(DISPLAY=':0', XKB_DEFAULT_RULES='base', XKB_DEFAULT_MODEL='pc104',
+                    XKB_DEFAULT_LAYOUT='fr,us', XKB_DEFAULT_VARIANT='oss,',
+                    XKB_DEFAULT_OPTIONS='grp:alt_shift_toggle')
+        private = dict(XKB_DEFAULT_RULES='evdev', XKB_DEFAULT_MODEL='pc105',
+                       XKB_DEFAULT_LAYOUT='us', XKB_DEFAULT_VARIANT='', XKB_DEFAULT_OPTIONS='')
+        with patch.object(coop, 'start_compositor') as start, patch.dict(os.environ, host):
+            for attempt, displays in enumerate(((':1', ':2'), (':2', ':1'))):
+                for i, device in enumerate((pad, another)):
+                    state = base / f'element-{attempt}-{i}.exit'
+                    state.with_suffix('.display').write_text(json.dumps({'DISPLAY': displays[i]}))
+                    process = coop.start_player(base, base/f'j{i+1}', element, element, [device],
+                                                (960*i, 0, 960, 1080), f'element-j{i+1}',
+                                                shared_keyboard_mouse=bool(i), saves=base/'saves', exit_state=state)
+                    env = start.call_args.args[1]
+                    assert {k: env[k] for k in private} == private
+                    assert seat.start.call_args.args[0]['DISPLAY'] == displays[i]
+                    assert all(os.environ[k] == v for k, v in host.items())
+                    process.pad2key.close()
+                    controls.reset_mock()
+            coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
+                              (960, 0, 960, 1080), 'element-j2', shared_keyboard_mouse=False,
+                              saves=base/'saves', player_count=2, split='vertical')
+            assert all(start.call_args.args[1][k] == v for k, v in host.items())
+            controls.assert_not_called()
         for split, count, tile in [('vertical', 2, (960, 1080)), ('vertical', 1, (960, 1080)),
                                    ('vertical', 4, (960, 540)), ('horizontal', 2, (1920, 540)),
                                    ('horizontal', 1, (1920, 1080)), ('horizontal', 4, (960, 540))]:

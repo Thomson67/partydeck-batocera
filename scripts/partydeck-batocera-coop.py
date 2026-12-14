@@ -1281,6 +1281,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(element.MUTE_MUSIC, None)
     if element_pad:
         environment['gamescope_cursor_composite'] = '2'
+        # Gamescope builds its keyboard group before Wine starts. Keep
+        # character and physical shortcuts aligned in this pad window only.
+        environment.update(element.PAD_XKB)
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
     environment.pop(fable3.MUTE_MUSIC, None)
@@ -1384,7 +1387,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                    compositor_environment, output, exit_state)
         if element_pad:
             try:
-                seat.start()
+                try:
+                    display = nested_x_environment(exit_state) if exit_state is not None else None
+                except (OSError, ValueError):
+                    display = None  # The read-only keymap check is optional.
+                seat.start(display)
                 process.pad2key = inputs.pop_all()
             except BaseException:
                 stop_players([process])

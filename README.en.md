@@ -148,11 +148,11 @@ The icons follow the standard tower order in version 1.9.5. If you have changed
 the in-game shortcuts, turn this option off and restart the game to restore
 the letters. The original game files stay intact.
 
-All controllers use the same physical key positions for game shortcuts.
-With the default bindings, **X** selects the first tower and **LB + B**
-selects **Water**. On AZERTY layouts, those buttons may type **Q** and
-**Z** in chat. Test the shortcuts in a match with chat closed. PartyDeck
-leaves the physical keyboard layout unchanged.
+At each launch, PartyDeck uses the US QWERTY layout in controller windows.
+With the default bindings and chat closed, **X** selects **Arrow** and
+**LB + B** selects **Water**. A keyboard shared for chat also uses QWERTY
+in these windows. Batocera and a player assigned a keyboard and mouse
+keep their usual keyboard layouts.
 
 **R2/RT** zooms in and **L2/LT** zooms out in that player’s window. Tap a
 trigger for one mouse wheel step or hold it to keep zooming. Holding both

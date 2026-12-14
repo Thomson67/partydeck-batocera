@@ -211,12 +211,12 @@ Ces repères utilisent l’ordre standard des tours de la version 1.9.5. Si vous
 avez changé les raccourcis dans le jeu, désactivez cette option et relancez
 la partie pour retrouver les lettres. Les fichiers d’origine restent intacts.
 
-Toutes les manettes utilisent les mêmes positions de touches pour les
-raccourcis du jeu. Avec les commandes par défaut, **X** sélectionne
-**Garde** et **LB + B** sélectionne **Eau**. Sur un clavier AZERTY,
-ces boutons peuvent écrire **Q** et **Z** dans le chat. Pour vérifier
-les raccourcis, essayez-les en partie avec le chat fermé. PartyDeck
-laisse la disposition du clavier physique intacte.
+À chaque lancement, PartyDeck utilise la disposition QWERTY américaine
+dans les fenêtres pilotées à la manette. Avec les raccourcis par défaut
+et le chat fermé, **X** sélectionne **Garde** et **LB + B** sélectionne
+**Eau**. Un clavier partagé pour le chat suit aussi le QWERTY dans ces
+fenêtres. Batocera et le joueur auquel vous avez attribué le clavier
+et la souris conservent leur disposition habituelle.
 
 **R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref
 envoie un cran de molette. Maintenez la gâchette pour continuer à zoomer
