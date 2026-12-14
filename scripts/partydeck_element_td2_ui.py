@@ -177,28 +177,40 @@ def hud_layout(data, width, height):
         ('UIDamageTracker', 'ButtonOpen'): (1., 1., 1., -6, -220),
     }
     targets = {}
+    skipped = set()
     for rect in rects.values():
         parent = rects.get(rect.parent)
         if not parent:
             continue
         key = parent.name, rect.name
-        if key not in layout:
+        if key not in layout or key in skipped:
             continue
         anchor, pivot, *_ = layout[key]
         box = struct.unpack_from('<10f', data, rect.box_start)
         pivot_y = .5 if rect.name == 'ButtonMenu' else 1.
+        # Both wave buttons in 1.9.5 have a scale of 1.00035. Keep the
+        # original proportions and allow 0.1% above unit scale on either axis.
         if (key in targets or box[:4] != (anchor, 1., anchor, 1.) or box[8:] != (pivot, pivot_y)
-                or not math.isclose(rect.sx, rect.sy, rel_tol=1e-4) or not 0 < rect.sx <= 1.0001):
-            return {}
+                or not math.isclose(rect.sx, rect.sy, rel_tol=1e-4)
+                or not 0 < rect.sx <= 1.001 or not 0 < rect.sy <= 1.001):
+            # Ignore an ambiguous or unfamiliar accessory without losing the
+            # whole layout. All four main panels must still pass below.
+            skipped.add(key)
+            targets.pop(key, None)
+            continue
         targets[key] = rect
 
     # Only touch the known in-game prefab set. Menu and endgame leaderboards
     # have similar children but different parents and sizes.
     required = {('UIScoreBoard', 'Window'): 955, ('UIHUD', 'BaseInfo'): 475,
                 ('UIHUD', 'WaveInfo'): 300, ('UIDamageTracker', 'Panel'): 330}
-    if any(key not in targets or not math.isclose(targets[key].width, size, abs_tol=.01)
-           for key, size in required.items()):
-        return {}
+    for key, size in required.items():
+        if key not in targets or not math.isclose(targets[key].width, size, abs_tol=.01):
+            print(f'PartyDeck Element TD 2: unsupported HUD panel {"/".join(key)}', flush=True)
+            return {}
+    if skipped:
+        names = ', '.join('/'.join(key) for key in sorted(skipped))
+        print(f'PartyDeck Element TD 2: unchanged HUD controls {names}', flush=True)
     for key, rect in targets.items():
         _, _, anchor, x, y = layout[key]
         struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)

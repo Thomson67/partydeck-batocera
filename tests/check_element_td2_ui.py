@@ -14,6 +14,7 @@ import partydeck_umu as umu
 
 
 # RectTransform measurements from the 1.9.5 in-game asset, with unrelated IDs.
+# Keep the actual float32 scales. Both wave buttons are slightly above 1.
 # Each tuple contains name, parent, scale, top anchor X, position, size, pivot.
 HUD = {
     51: ('UIHUD', 0, 1, 0, 0, 0, 0, 0, .5, .5),
@@ -22,20 +23,20 @@ HUD = {
     54: ('Window', 52, .7, 0, -2, 2, 955, 435, 0, 1),
     55: ('BaseInfo', 51, .7, 1, 0, 0, 475, 165, 1, 1),
     56: ('WaveInfo', 51, .8, .5, 20, -10, 300, 60, .5, 1),
-    57: ('ButtonMenu', 51, .8, 1, -370, -30, 50, 50, .5, .5),
+    57: ('ButtonMenu', 51, .7999999523162842, 1, -370, -30, 50, 50, .5, .5),
     58: ('Panel', 53, 1, 1, 0, -165, 330, 200, 1, 1),
     59: ('ButtonOpen', 53, 1, 1, 0, -165, 225, 55, 1, 1),
-    60: ('ButtonReady_WaveBreak', 51, 1, .5, 20, -120, 210, 60, .5, 1),
-    61: ('ButtonStart', 51, 1, .5, 20, -120, 210, 60, .5, 1),
-    62: ('NextWaveTimer', 51, 1, .5, 20, -185, 275, 45, .5, 1),
-    63: ('CampaignWaveInfo', 51, .7, .5, 20, 5, 225, 60, .5, 1),
-    64: ('CampaignScore', 51, .7, .5, 20, -40, 225, 50, .5, 1),
+    60: ('ButtonReady_WaveBreak', 51, 1.000349998474121, .5, 20, -120, 210, 60, .5, 1),
+    61: ('ButtonStart', 51, 1.000349998474121, .5, 20, -120, 210, 60, .5, 1),
+    62: ('NextWaveTimer', 51, .9997984766960144, .5, 20, -185, 275, 45, .5, 1),
+    63: ('CampaignWaveInfo', 51, .7000875473022461, .5, 20, 5, 225, 60, .5, 1),
+    64: ('CampaignScore', 51, .7000875473022461, .5, 20, -40, 225, 50, .5, 1),
     65: ('ChangePlayerLabel', 51, .5, .5, 20, -115, 400, 30, .5, 1),
     66: ('ButtonClose', 58, 1, 0, -5, 0, 40, 40, 1, 1),
     67: ('ItemList', 54, 1, 0, 10, -45, -20, 50, 0, 1),
     68: ('Window', 51, .7, 0, -2, 2, 955, 435, 0, 1),
     69: ('TextGameTime', 51, 1, 1, -15, 200, 0, 0, 1, 0),
-    70: ('TextKillCount', 51, .8, 0, 10, -200, 0, 0, 0, 1),
+    70: ('TextKillCount', 51, .7996500134468079, 0, 10, -200, 0, 0, 0, 1),
 }
 
 
@@ -159,7 +160,9 @@ for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080,
     board, resources, waves = bounds(54, 10), bounds(55, 10), bounds(56, 65)
     menu, damage, start, timer = bounds(57), bounds(58, 45), bounds(61), bounds(62)
     assert 0.28 * canvas < waves[0] < waves[2] < menu[0] < menu[2] < resources[0]
-    assert waves[3] < start[1] < start[3] < timer[1] < timer[3] < board[1]
+    assert waves[3] < start[1] < start[3] < timer[1] < timer[3] < min(board[1], damage[1])
+    # The French countdown extends well beyond its RectTransform.
+    assert bounds(62, 90)[2] < resources[0]
     assert 0 <= board[0] < board[2] < damage[0]
     assert bounds(70)[1] + 30 * after[70].sy < board[1]
     assert resources[3] < damage[1] and bounds(59)[1] == damage[1]
@@ -180,6 +183,18 @@ for offset in (original_hud[54].box_start + 24, original_hud[56].box_start, orig
     expected = data[:]
     assert ui.hud_layout(data, 960, 1080) == {} and data == expected
 
+# An unfamiliar optional control must be left intact. Its scale must not
+# prevent the scoreboard and other panels from being moved.
+data = bytearray(hud)
+button = original_hud[60]
+pack_into('<ff', data, button.start + 40, 1.5, 1.5)
+end = button.box_start + 40
+unchanged = data[button.start:end]
+assert ui.hud_layout(data, 960, 1080) == {'HUD': 80}
+assert data[button.start:end] == unchanged
+assert unpack_from('<f', data, original_hud[54].box_start + 20)[0] == -192
+assert ui.scene_rects(data)[61].sx < 1
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     player, game = root/'j1', root/'drive_c'/'game'
@@ -195,11 +210,14 @@ with tempfile.TemporaryDirectory() as folder:
     def mount(cmd, check):
         assert check and cmd[:2] == ['mount', '--bind'] and cmd[-1] in (str(original), str(game_hud))
         assert Path(cmd[2]).parent == player
-        rects = ui.scene_rects(Path(cmd[2]).read_bytes())
+        mounted = Path(cmd[2]).read_bytes()
+        rects = ui.scene_rects(mounted)
         if cmd[-1] == str(original):
             assert rects[18].sx < before[18].sx
         else:
-            assert rects[54].sx < original_hud[54].sx
+            assert math.isclose(rects[54].sx, .56, rel_tol=1e-6)
+            assert unpack_from('<f', mounted, rects[54].box_start + 20)[0] == -192
+            assert unpack_from('<f', mounted, rects[58].box_start + 20)[0] == -176
     with patch.object(umu, 'GAME_MOUNTS', root/'mounts'), \
          patch('partydeck_storage.mounted_paths', side_effect=[set(), {original, game_hud}]), \
          patch.dict(os.environ, {'PARTYDECK_PRIVATE_PLAYER': str(player), 'PARTYDECK_SESSION_SPLIT': 'vertical',
