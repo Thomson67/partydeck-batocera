@@ -39,8 +39,27 @@ HUD = {
     70: ('TextKillCount', 51, .7996500134468079, 0, 10, -200, 0, 0, 0, 1),
 }
 
+# Full anchor, position, size and pivot for the bottom bars and map in 1.9.5.
+FILL = (0, 0, 1, 1, 0, 0, 0, 0, .5, .5)
+LOWER = {
+    81: ('UIMinimap', 0, .9, (1, 0, 1, 0, -2, 2, 300, 150, 1, 0)),
+    82: ('BG', 81, 1.0001, (0, 0, 1, 1, 0, 8, 16, 16, .5, 1)),
+    83: ('UIBuildButton', 0, 1, FILL),
+    84: ('BG', 83, .6, (.5, 0, .5, 0, 0, -5, 1230, 120, .5, 0)),
+    85: ('BuildButtonList', 84, 1, (0, 0, 1, 0, -315.080078, 15.00151, 630.000122, 0, 0, .5)),
+    86: ('UITowerSelect', 51, 1, FILL),
+    87: ('BG', 86, .6, (.5, 0, .5, 0, 0, -2, 1130, 210, .5, 0)),
+    88: ('UpgradeButtonList', 87, 1, (0, 0, 0, 0, 234, 15.001728, 1075, 0, 0, .5)),
+    89: ('UICreepSelect', 51, 1, FILL),
+    90: ('BG', 89, .6, (.5, 0, .5, 0, 0, -2, 950, 170, .5, 0)),
+    91: ('UIAbilityButton', 0, 1, FILL),
+    92: ('BG', 91, .6, (.5, 0, .5, 0, -18, -8, 830, 245, .5, 0)),
+    93: ('SummonPopup', 51, 1, FILL),
+    94: ('BG', 93, .6, (.5, 0, .5, 0, 0, 240, 770, 125, .5, .5)),
+}
 
-def scene(hud=False, pause=False):
+
+def scene(hud=False, pause=False, lower=None):
     # RectTransform hierarchy, using measured panel sizes but made-up IDs.
     nodes = {
         10: ('Canvas', 0, 0, 1),
@@ -76,6 +95,9 @@ def scene(hud=False, pause=False):
     }
     if hud:
         nodes = {i: (row[0], row[1], row[6], row[2]) for i, row in HUD.items()}
+    if lower:
+        nodes.update({i: (name, parent, box[6], scale)
+                      for i, (name, parent, scale, box) in lower.items()})
     if pause:
         nodes.update({
             71: ('UIPauseScreen_Settings', 0, 0, 1),
@@ -98,7 +120,9 @@ def scene(hud=False, pause=False):
         children = [k for k, v in nodes.items() if v[1] == ident]
         rect = pack('<iq4f3f3fI', 0, owner, 0, 0, 0, 1, 0, 0, 0, scale, scale, 1, len(children))
         rect += b''.join(pack('<iq', 0, c) for c in children)
-        if ident == 71:
+        if lower and ident in lower:
+            rect += pack('<iq10f', 0, parent, *lower[ident][3])
+        elif ident == 71:
             rect += pack('<iq10f', 0, parent, 0, 0, 1, 1, 2156, 1078, 0, 0, 0, 1)
         elif ident in (72, 74):
             rect += pack('<iq10f', 0, parent, .5, .5, .5, .5, 0, 0 if ident == 72 else 20, width, 900, .5, .5)
@@ -243,6 +267,50 @@ data = bytearray(in_game)
 pack_into('<f', data, ui.scene_rects(data)[54].box_start + 24, 99.)
 assert ui.hud_layout(data, 960, 1080) == {'UIPauseScreen_Settings': 83}
 
+complete = scene(hud=True, pause=True, lower=LOWER)
+bottom = ui.scene_rects(complete)
+for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080), (720, 1280)):
+    data = bytearray(complete)
+    result = ui.hud_layout(data, width, height)
+    after = ui.scene_rects(data)
+    canvas = math.sqrt(1280 * 720 * width / height)
+    # Check both the nominal canvas and the slightly larger UI scale observed
+    # in the 960x1080 capture (the map starts at pixel 655).
+    for pixels in (width / canvas, 1.09 * width / 960 * math.sqrt((8 / 9) * height / width)):
+        minimap = after[81]
+        map_left = width + (minimap.x - (minimap.width + 8) * minimap.sx) * pixels
+        for i in (84, 87, 90, 92):
+            node = after[i]
+            assert 0 < node.sx == node.sy <= bottom[i].sx
+            center = width / 2 + node.x * pixels
+            half_span = (node.width + 32) * node.sx * pixels / 2
+            assert 0 < center - half_span < center + half_span < map_left
+            assert math.isclose(center, map_left / 2, abs_tol=.001)
+    if (width, height) == (960, 1080):
+        assert result['HUD'] == 80 and result['UIPauseScreen_Settings'] == 83
+        # Visible widths of the two states in the original screenshot.
+        for i, span in ((84, 726), (87, 760)):
+            half_span = span * after[i].sx / bottom[i].sx / 2
+            center = 480 + after[i].x * 1.09
+            assert 10 < center - half_span and center + half_span < 655 - 10
+    # Only each panel's scale and position may change. Leave map, clock,
+    # buttons, element picker, upper HUD and settings identical to before.
+    for i in (84, 87, 90, 92):
+        for offset in (bottom[i].start + 40, bottom[i].box_start + 16):
+            data[offset:offset+8] = complete[offset:offset+8]
+    with patch.object(ui, '_fit_bottom_bars', return_value={}):
+        expected = bytearray(complete)
+        ui.hud_layout(expected, width, height)
+    assert data == expected
+
+for dims in ((1920, 540), (1920, 1080), (1280, 960)):
+    data = bytearray(complete)
+    assert ui.hud_layout(data, *dims) == {} and data == complete
+data = bytearray(complete)
+pack_into('<f', data, bottom[81].box_start, .5)
+assert ui.hud_layout(data, 960, 1080) == {'HUD': 80, 'UIPauseScreen_Settings': 83}
+assert ui.scene_rects(data)[87] == bottom[87]
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     player, game = root/'j1', root/'drive_c'/'game'
@@ -253,7 +321,7 @@ with tempfile.TemporaryDirectory() as folder:
     original.write_bytes(baseline)
     original.chmod(0o444)
     game_hud = original.with_name('sharedassets2.assets')
-    game_hud.write_bytes(in_game)
+    game_hud.write_bytes(complete)
     game_hud.chmod(0o444)
     def mount(cmd, check):
         assert check and cmd[:2] == ['mount', '--bind'] and cmd[-1] in (str(original), str(game_hud))
@@ -265,6 +333,7 @@ with tempfile.TemporaryDirectory() as folder:
         else:
             assert math.isclose(rects[54].sx, .56, rel_tol=1e-6)
             assert .66 < rects[72].sx == rects[72].sy < .67
+            assert rects[81] == bottom[81] and rects[84].x == rects[87].x < 0
             assert -10 < unpack_from('<f', mounted, rects[54].box_start + 20)[0] < 0
             assert unpack_from('<f', mounted, rects[58].box_start + 20)[0] == -176
     with patch.object(umu, 'GAME_MOUNTS', root/'mounts'), \
@@ -277,6 +346,6 @@ with tempfile.TemporaryDirectory() as folder:
         assert run.call_count == 2
         assert 'Element TD 2_Data/level1' in umu.GAME_MOUNTS.read_text()
         assert 'Element TD 2_Data/sharedassets2.assets' in umu.GAME_MOUNTS.read_text()
-    assert original.read_bytes() == baseline and game_hud.read_bytes() == in_game and not list(player.iterdir())
+    assert original.read_bytes() == baseline and game_hud.read_bytes() == complete and not list(player.iterdir())
 
 print('Element TD 2: private scene, proportional submenus, HUD and main menu OK')

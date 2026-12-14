@@ -1,4 +1,4 @@
-"""Fit Element TD 2's menus and upper HUD inside one vertical player window."""
+"""Fit Element TD 2's menus and HUD inside one vertical player window."""
 from dataclasses import dataclass
 from functools import partial
 import math
@@ -159,12 +159,53 @@ def _fit_menus(data, rects, width, height, *, pause):
     return changes
 
 
+def _fit_bottom_bars(data, rects, width, height):
+    """Keep the live map and its pointer coordinates intact. Fit the bars to its left."""
+    maps = [r for r in rects.values() if not r.parent and r.name == 'UIMinimap']
+    if len(maps) != 1:
+        return {}
+    minimap = maps[0]
+    box = struct.unpack_from('<10f', data, minimap.box_start)
+    if (box[:4] != (1., 0., 1., 0.) or box[6:] != (300., 150., 1., 0.)
+            or not -10 <= minimap.x <= 0 or not .5 <= minimap.sx <= 1.1):
+        return {}
+
+    # The map frame extends 8 units past the left edge of the map. Moving
+    # a bottom-centred bar by half the occupied width centres it in the gap.
+    reserved = (minimap.width + 8) * minimap.sx - minimap.x
+    canvas = math.sqrt(1280 * 720 * width / height)
+    available = .94 * canvas - reserved
+    if available <= 0:
+        return {}
+    sizes = {'UIBuildButton': (1230, 120), 'UITowerSelect': (1130, 210),
+             'UICreepSelect': (950, 170), 'UIAbilityButton': (830, 245)}
+    changes = {}
+    for rect in rects.values():
+        if rect.name != 'BG':
+            continue
+        parent = rects.get(rect.parent)
+        if not parent or parent.name not in sizes:
+            continue
+        box = struct.unpack_from('<10f', data, rect.box_start)
+        if (box[:4] != (.5, 0., .5, 0.) or box[6:8] != sizes[parent.name] or box[8:] != (.5, 0.)
+                or not math.isclose(rect.sx, rect.sy, rel_tol=1e-4) or not 0 < rect.sx <= 1):
+            continue
+        # Account for the borders and icons that extend beyond the BG rect.
+        # Move and scale the group once so its buttons keep their hit areas.
+        factor = min(1., available / (rect.width * rect.sx + 32))
+        struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
+        struct.pack_into('<ff', data, rect.box_start + 16, -reserved / 2, box[5] * factor)
+        changes[parent.name] = round(factor * 100)
+    return changes
+
+
 def hud_layout(data, width, height, *, players=2):
-    """Fit the pause settings and upper HUD in the same private game asset."""
+    """Fit the pause settings and HUD in the same private game asset."""
     if not 0 < width <= 16384 or not 0 < height <= 16384 or width * 3 >= height * 4:
         return {}
     rects = scene_rects(data)
     changes = _fit_menus(data, rects, width, height, pause=True)
+    changes.update(_fit_bottom_bars(data, rects, width, height))
     # At 960x1080 use 80% of each panel's own scale. Narrower views have
     # less logical canvas width. Keep the two columns clear of each other.
     factor = min(.90, .80 * math.sqrt((width / height) / (8 / 9)))

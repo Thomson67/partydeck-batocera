@@ -194,7 +194,9 @@ depuis le menu principal ou depuis la pause en cours de partie. Dans les fenêtr
 vagues et le bouton « Démarrer la partie » se trouvent côte à côte juste
 en dessous. Les ressources et les dégâts restent à droite. À 960 × 1080 par
 joueur, ces panneaux sont réduits de 20 %.
-Le menu principal, les commandes du bas et la mini-carte gardent leur taille.
+En bas, la barre de construction et la fiche de la tour sélectionnée
+s’adaptent à l’espace libre à gauche de la mini-carte. La mini-carte et
+le menu principal gardent leur taille.
 Ces ajustements durent uniquement le temps de la session.
 
 À plusieurs, le **LAN privé** est activé par défaut. PartyDeck sélectionne la
