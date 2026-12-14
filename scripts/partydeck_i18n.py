@@ -589,7 +589,7 @@ EN = {
     'Curseur': 'Cursor', 'Flèches': 'Arrow keys', 'Raccourcis': 'Shortcuts',
     'Maintenez LB': 'Hold LB', 'et appuyez sur un': 'and press a button',
     'bouton à droite.': 'on the right.', 'Changer de page': 'Change page',
-    'Repères Xbox': 'Xbox layout', '?  COMMANDES': '?  CONTROLS',
+    'Repères Xbox': 'Xbox layout', 'COMMANDES': 'CONTROLS',
     'Guide de la manette indisponible.': 'Controller guide unavailable.',
     'Disposition du clavier Pad2Key': 'Pad2Key keyboard layout',
     'J{p0} · Inverser A/Q pour X': 'P{p0} · Swap A/Q for X',
@@ -606,8 +606,11 @@ EN = {
         'If X types Q instead of A or LB + B types Z instead of W, try AZERTY.',
     'Sticks · curseur    A/B · clic gauche/droit    LT/RT · zoom −/+    SELECT · Espace    START · Échap':
         'Sticks · cursor    A/B · left/right click    LT/RT · zoom out/in    SELECT · Space    START · Escape',
-    'Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P':
-        'Keyboard · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P',
+    'Vendre': 'Sell',
+    'Améliorer': 'Upgrade',
+    'Périodique': 'Periodic',
+    'Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P':
+        'Keyboard · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P',
     'LAN privé : J1 crée le serveur et le salon, J2 le rejoint · sans Internet':'Private LAN: P1 creates the server and lobby, P2 joins · no Internet',
     'Réseau partagé : connexion au LAN du PC':'Shared network: connects to the PC LAN',
     'Le LAN privé exige un profil compatible.':'Private LAN requires a compatible game profile.',

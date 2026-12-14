@@ -10,7 +10,7 @@ from partydeck_element_td2_ui import ENTRY, MAX_SCENE, Rect, object_table, objec
 BUILD_BUTTONS = {'Button', *(f'Button ({n})' for n in range(1, 9))}
 BUILD_KEYS = 'ACLDWFNEP'
 UPGRADE_KEYS = {f'Button ({n})': key for n, key in enumerate('LDWFNE', 1)}
-UPGRADE_KEYS['ButtonSell'] = 'X'
+UPGRADE_KEYS.update(ButtonSell='X', ButtonUpgrade='U')
 
 
 class Shortcut(NamedTuple):
@@ -59,8 +59,8 @@ def _shortcut(data, rects, ident, letter, y):
 
 
 def _upgrade_shortcuts(data, rects, group):
-    # The selection panel is optional. Leave unrelated actions (including
-    # upgrade, targeting and the no-sale placeholder) in the game's control.
+    # The selection panel is optional. Leave targeting and the no-sale
+    # placeholder in the game's control.
     buttons = {}
     for ident in _children(data, rects[group]):
         button = rects.get(ident)

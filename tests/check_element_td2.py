@@ -188,7 +188,7 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     assert first.actions() == set()
     second.event(1, 304, 1)
     for button, key in [(304, 'KEY_D'), (305, 'KEY_W'), (307, 'KEY_F'),
-                        (308, 'KEY_N'), (311, 'KEY_E')]:
+                        (308, 'KEY_N'), (311, 'KEY_E'), (318, 'KEY_P')]:
         first.event(1, button, 1)
         assert first.actions() == {key} and second.actions() == {'BTN_LEFT'}
         first.event(1, button, 0)
@@ -204,6 +204,13 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     assert first.actions() == {'KEY_X'}
     first.event(1, 318, 1)
     assert first.actions() == {'KEY_P', 'KEY_X'} and first.velocity(100) == movement
+    first.event(1, et.LB, 0)
+    assert first.actions() == {'KEY_P', 'KEY_X'}  # no upgrade when releasing LB first
+    first.event(1, et.R3, 0)
+    first.event(1, et.R3, 1)
+    assert first.actions() == {'KEY_U', 'KEY_X'}
+    first.event(1, et.LB, 1)
+    assert first.actions() == {'KEY_U', 'KEY_X'}  # don't select a second action mid-click
 
 
 def held_combo(fd, request, buf, mutable):
@@ -345,7 +352,7 @@ def grabbed_ioctl(fd, request, buf, mutable=True):
 # A single report can list a face button before LB. Release LB first,
 # hold the button through a repeat, then check the next unmodified press.
 reports = []
-for button in (304, 305, 307, 308, 311):
+for button in (304, 305, 307, 308, 311, 318):
     reports.append(report((1, button, 1), (1, 310, 1)) + report((1, 310, 0))
                    + report((1, button, 2)) + report((1, button, 0)))
 for button in (307, 308, 311, 317):
@@ -374,10 +381,10 @@ for layout, detected, a, w in [('auto', 'azerty', 16, 44), ('auto', 'qwerty', 30
     assert packets(seat.mouse) == [] and not seat.held
     keys = packets(seat.keyboard)
     assert keys[:-3] == [[(1, code, value), sync]
-                         for code in (32, w, 33, 49, 18, a, 46, 38, 45)
+                         for code in (32, w, 33, 49, 18, 25, a, 46, 38, 45)
                          for value in (1, 0)]
-    assert keys[-3:-1] == [[(1, 57, 1), sync], [(1, 25, 1), sync]]
-    assert sorted(keys[-1][:-1]) == [(1, 25, 0), (1, 57, 0)]
+    assert keys[-3:-1] == [[(1, 57, 1), sync], [(1, 22, 1), sync]]
+    assert sorted(keys[-1][:-1]) == [(1, 22, 0), (1, 57, 0)]
 assert et.KEYS['KEY_A'] == 30 and et.KEYS['KEY_W'] == 17
 
 # Two AZERTY windows can need different physical keys for the Guard tower.

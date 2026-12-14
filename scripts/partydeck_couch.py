@@ -2559,7 +2559,7 @@ class App:
                     elif selected == f'{element.ADAPTER}.music_j1_only':
                         subtitle = tr('Seul J1 garde la musique. Tous les joueurs conservent leurs bruitages.')
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
-                        subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
+                        subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P')
                     else:
                         subtitle = tr('Sticks · curseur    A/B · clic gauche/droit    LT/RT · zoom −/+    SELECT · Espace    START · Échap')
                 if self.model.data['adapter'] == D2R:
@@ -2611,7 +2611,7 @@ class App:
             remove_label = tr('DISSOCIER LE JEU') if recipe_for(self.model.rom,self.model.data.get('adapter')) else tr('RETIRER LE JEU')
             labels = [tr('LANCER LA PARTIE'), tr('ENREGISTRER'), remove_label]
             if self.has_guide():
-                labels.append(tr('?  COMMANDES'))
+                labels.append(tr('COMMANDES'))
             for i, label in enumerate(labels):
                 active = self.pane == 'settings' and self.row == len(rows)+i
                 rect = self.footer_rect(i)

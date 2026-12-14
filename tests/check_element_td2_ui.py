@@ -332,6 +332,46 @@ pack_into('<f', data, bottom[81].box_start, .5)
 assert ui.hud_layout(data, 960, 1080) == {'HUD': 80, 'UIPauseScreen_Settings': 83}
 assert ui.scene_rects(data)[87] == bottom[87]
 
+# The build bar moves to the left of the map, but the floating card uses
+# its own origin. Keep the ability and generic tooltip anchors independent.
+overlays = {
+    101: ('UIOverlayBuild', 0, 1, FILL),
+    102: ('Anchor', 101, 1, (0,) * 10),
+    103: ('AnchorAB', 101, 1, (0,) * 10),
+    104: ('UITooltip', 0, 1, FILL),
+    105: ('Anchor', 104, 1, (0,) * 10),
+}
+cards = scene(hud=True, lower={**LOWER, **overlays})
+for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080)):
+    data = bytearray(cards)
+    result = ui.hud_layout(data, width, height)
+    anchor = ui.scene_rects(data)[102]
+    left, bottom_y, right, top, *rest = unpack_from('<10f', data, anchor.box_start)
+    assert left == right and (bottom_y, top, *rest) == (0,) * 8
+    assert result['UIOverlayBuild inset'] == round(left * 100)
+    assert 0 < anchor.sx == anchor.sy <= 1
+    if width * 9 >= height * 8:
+        assert anchor.sx == 1
+    # Project the first two hover centres and the last tower position
+    # from the 960x1080 capture, including the frame on both sides.
+    pixels = math.sqrt(width * height / (960 * 1080)) * anchor.sx
+    for x in (10, 58, 505):
+        center = left * width + x * pixels
+        assert 0 < center - 222 * pixels < center + 222 * pixels < width
+    with patch.object(ui, '_inset_build_overlay', return_value=None):
+        expected = bytearray(cards)
+        ui.hud_layout(expected, width, height)
+    data[anchor.start:anchor.box_start+40] = cards[anchor.start:anchor.box_start+40]
+    assert data == expected
+
+for extra in ({106: overlays[102]}, {102: ('Anchor', 101, 1, FILL)}, {84: LOWER[87]}):
+    data = bytearray(scene(hud=True, lower={**LOWER, **overlays, **extra}))
+    assert 'UIOverlayBuild inset' not in ui.hud_layout(data, 960, 1080)
+data = bytearray(cards)
+assert ui.hud_layout(data, 1920, 540) == {} and data == cards
+ui.horizontal_hud_layout(data, 1920, 540, scale=150)
+assert ui.scene_rects(data)[102] == ui.scene_rects(cards)[102]
+
 # Horizontal split uses the same top prefabs but has room for a wider HUD.
 wide = bytearray(scene(hud=True, pause=True, lower={
     **LOWER,
@@ -419,8 +459,9 @@ with tempfile.TemporaryDirectory() as folder:
 
 assert icons.bindings() == {'A': ('X',), 'C': ('Y',), 'L': ('RB',), 'D': ('LB', 'A'),
                             'W': ('LB', 'B'), 'F': ('LB', 'X'), 'N': ('LB', 'Y'),
-                            'E': ('LB', 'RB'), 'X': ('L3',), 'P': ('R3',), 'SPACE': ('SELECT',)}
-buttons = dict(LOWER)
+                            'E': ('LB', 'RB'), 'X': ('L3',), 'U': ('R3',),
+                            'P': ('LB', 'R3'), 'SPACE': ('SELECT',)}
+buttons = {**LOWER, **overlays}
 for n in range(9):
     # IDs intentionally unrelated to the visible order.
     buttons[299-n] = (f'Button ({n})' if n else 'Button', 85, 1, (0, 0, 0, 0, 0, 0, 90, 90, .5, .5))
@@ -438,12 +479,13 @@ bars = scene(hud=True, pause=True, lower=buttons, graphics=True)
 original_rects = ui.scene_rects(bars)
 expected_shortcuts = {
     300: 'A', 301: 'C', 302: 'L', 303: 'D', 304: 'W', 305: 'F', 306: 'N',
-    307: 'E', 308: 'P', 604: 'SPACE', 600: 'X', 606: 'W', 607: 'N', 608: 'E', 609: 'D', 610: 'L', 611: 'F',
+    307: 'E', 308: 'P', 604: 'SPACE', 600: 'X', 601: 'U', 606: 'W', 607: 'N', 608: 'E',
+    609: 'D', 610: 'L', 611: 'F',
 }
 assert {s.ident: s.letter for s in icons._shortcuts(bars)} == expected_shortcuts
-atlas_keys = [*'ACLDWFNEP', 'SPACE', 'X']
+atlas_keys = [*'ACLDWFNEP', 'SPACE', 'X', 'U']
 private, count = icons.controller_hud(bars)
-assert count == 17
+assert count == 18
 fitted = ui.scene_rects(private)
 assert len(fitted) == len(original_rects) + count
 parts = {i: (kind, private[a:a+z]) for i, _, a, z, kind in ui.objects(private)}
@@ -476,7 +518,7 @@ for i, old in original_rects.items():
         assert bars[old.start:old.box_start+40] == private[new.start:new.box_start+40]
 sprites, count = icons.controller_hud(bytearray(scene(hud=True, lower=buttons, graphics='sprite')))
 parts = {i: (kind, sprites[a:a+z]) for i, _, a, z, kind in ui.objects(sprites) if i > 70032}
-assert count == 17 and sum(kind == 213 for kind, _ in parts.values()) == len(atlas_keys)
+assert count == 18 and sum(kind == 213 for kind, _ in parts.values()) == len(atlas_keys)
 sprite_x = []
 for kind, blob in parts.values():
     if kind == 114:
@@ -489,13 +531,15 @@ for kind, blob in parts.values():
         sprite_x.append(unpack_from('<f', blob, 16)[0])
 # Sprite and RawImage use the same atlas, including R3, Select and L3.
 assert sprite_x == [9 + 288 * index for index in range(len(atlas_keys))]
-for malformed, expected in ((bars.replace(b'ButtonSell', b'OtherThing'), 16),
+for malformed, expected in ((bars.replace(b'ButtonSell', b'OtherThing'), 17),
                             (bars.replace(b'UpgradeButtonList', b'UpgradeButtonLost'), 10)):
     fallback, count = icons.controller_hud(malformed)
     remaining = ui.scene_rects(fallback)
     assert count == expected and remaining[408].sx == 0 and remaining[700].sx == .5
 no_table, count = icons.controller_hud(bars.replace(b'Button_TowerTable', b'Button_OtherTable'))
-assert count == 16 and ui.scene_rects(no_table)[704].sx == .5
+assert count == 17 and ui.scene_rects(no_table)[704].sx == .5
+no_upgrade, count = icons.controller_hud(bars.replace(b'ButtonUpgrade', b'OtherUpgradeX'))
+assert count == 17 and ui.scene_rects(no_upgrade)[701].sx == .5
 for unsupported in (complete, bars.replace(b'ShortcutKey', b'ShortcutXXX'), private):
     try:
         icons.controller_hud(unsupported)
@@ -528,8 +572,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert len(copies) == 4 and copies[2] == copies[3]
     pad_view, kb_view = map(ui.scene_rects, copies[1:3])
     assert pad_view[84].x == kb_view[84].x < 0
+    for data, view in zip(copies[1:3], (pad_view, kb_view)):
+        assert math.isclose(unpack_from('<f', data, view[102].box_start)[0], .23, abs_tol=1e-6)
     assert pad_view[400].sx == 0 and kb_view[400].sx == .5
-    for label in (408, 700, 704, 706, 707, 708, 709, 710, 711):
+    for label in (408, 700, 701, 704, 706, 707, 708, 709, 710, 711):
         assert pad_view[label].sx == 0 and kb_view[label].sx == .5
     with patch.object(ui.subprocess, 'run', side_effect=mount_icons):
         for pad in (True, False):

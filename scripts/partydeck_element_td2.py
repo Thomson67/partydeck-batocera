@@ -75,9 +75,9 @@ def validate(options):
 A, B, X, Y, LB, RB, L3, R3 = 304, 305, 307, 308, 310, 311, 317, 318
 SELECT, START, GUIDE = 314, 315, 316
 BUTTONS = {A: 'BTN_LEFT', B: 'BTN_RIGHT', X: 'KEY_A', Y: 'KEY_C', RB: 'KEY_L',
-           L3: 'KEY_X', R3: 'KEY_P', SELECT: 'KEY_SPACE', START: 'KEY_ESC',
+           L3: 'KEY_X', R3: 'KEY_U', SELECT: 'KEY_SPACE', START: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
-LB_BUTTONS = {A: 'KEY_D', B: 'KEY_W', X: 'KEY_F', Y: 'KEY_N', RB: 'KEY_E'}
+LB_BUTTONS = {A: 'KEY_D', B: 'KEY_W', X: 'KEY_F', Y: 'KEY_N', RB: 'KEY_E', R3: 'KEY_P'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
 LEFT_STICK = (0, 1)   # ABS_X, ABS_Y
 RIGHT_STICK = (3, 4)  # ABS_RX, ABS_RY
@@ -87,7 +87,7 @@ REL_WHEEL = 8
 DEAD_ZONE = .18
 KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1,
         'KEY_A': 30, 'KEY_C': 46, 'KEY_L': 38, 'KEY_D': 32, 'KEY_W': 17,
-        'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_P': 25, 'KEY_X': 45, 'KEY_SPACE': 57}
+        'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_U': 22, 'KEY_P': 25, 'KEY_X': 45, 'KEY_SPACE': 57}
 # evdev reports physical positions. On AZERTY, A and W sit on KEY_Q and KEY_Z.
 KEYCODES = {'qwerty': KEYS, 'azerty': {**KEYS, 'KEY_A': 16, 'KEY_W': 44}}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}

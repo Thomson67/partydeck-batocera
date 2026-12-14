@@ -169,7 +169,7 @@ déplacent le même curseur. Pour jouer avec une manette et un clavier physique,
 **Clavier/souris utilisable comme joueur** dans **Session** et choisissez
 **Clavier/souris · J2** dans **Attribution des contrôles**.
 
-Dans **Session** ou **Options**, sélectionnez **? COMMANDES** en bas à droite
+Dans **Session** ou **Options**, sélectionnez **COMMANDES** en bas à droite
 ou appuyez sur **F1**. Depuis le premier réglage, appuyez sur **Haut** puis
 **A** pour ouvrir le guide. Passez du schéma des commandes à celui des
 combinaisons avec **Gauche / Droite** ou **LB / RB**. **B** ou **Échap**
@@ -185,9 +185,10 @@ le bouton voulu. Vous pouvez enchaîner les raccourcis en gardant **LB** enfonc�
 | X | A | F |
 | Y | C | N |
 | RB | L | E |
+| R3 (clic du stick droit) | U (Améliorer) | P (Périodique) |
 
-Cliquez sur le stick gauche (**L3**) pour envoyer **X** et sur le stick droit
-(**R3**) pour envoyer **P**. La croix envoie les flèches du clavier et **Start**
+Cliquez sur le stick gauche (**L3**) pour vendre la tour sélectionnée (**X**).
+La croix envoie les flèches du clavier et **Start**
 envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
 En partie, appuyez sur **Select** (touche **View** avec les deux rectangles
@@ -197,10 +198,11 @@ quitter la session si Select est votre touche de raccourci Batocera.
 
 L’option **Icônes manette dans le HUD** est activée par défaut. Sur la barre
 de construction, les raccourcis **A C L D W F N E P** deviennent **X**, **Y**,
-**RB**, **LB + A**, **LB + B**, **LB + X**, **LB + Y**, **LB + RB** et **R3**.
+**RB**, **LB + A**, **LB + B**, **LB + X**, **LB + Y**, **LB + RB** et **LB + R3**.
 Les deux rectangles de **Select** remplacent **Espace** sur le dernier bouton.
 Quand vous sélectionnez une tour, sa fiche reprend les six repères des éléments
-et affiche **L3** pour la vente (**X** au clavier). Tous les boutons restent
+et affiche **R3** pour l’améliorer (**U** au clavier) et **L3** pour la vendre
+(**X** au clavier). Tous les boutons restent
 cliquables. La fenêtre du joueur auquel vous avez attribué le clavier ou
 la souris garde ses lettres. Un clavier partagé pour le chat
 ne change pas les repères des joueurs à la manette.
@@ -260,8 +262,10 @@ vagues et le bouton « Démarrer la partie » se trouvent côte à côte juste
 en dessous. Les ressources et les dégâts restent à droite. À 960 × 1080 par
 joueur, ces panneaux sont réduits de 20 %.
 En bas, la barre de construction et la fiche de la tour sélectionnée
-s’adaptent à l’espace libre à gauche de la mini-carte. La mini-carte et
-le menu principal gardent leur taille.
+s’adaptent à l’espace libre à gauche de la mini-carte. PartyDeck décale
+les infobulles de construction vers la droite pour éviter de couper les
+descriptions de Garde et de Canon. La mini-carte et le menu principal
+gardent leur taille.
 Ces ajustements durent uniquement le temps de la session.
 
 À plusieurs, le **LAN privé** est activé par défaut. PartyDeck sélectionne la

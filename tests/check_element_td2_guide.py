@@ -38,11 +38,15 @@ with tempfile.TemporaryDirectory() as directory:
     app.action('left')
     app.action('ok')
     assert app.help_context() == 'guide' and not app.guide.shifted
-    with patch.object(guide, 'view_symbol', wraps=guide.view_symbol) as symbol:
+    with patch.object(guide, 'view_symbol', wraps=guide.view_symbol) as symbol, \
+            patch.object(guide, 'command', wraps=guide.command) as commands:
         app.draw()
         symbol.assert_called_once()
+        commands.assert_any_call('R3', False)
+        commands.reset_mock()
         app.action('next')
         app.draw()
+        commands.assert_any_call('R3', True)
         symbol.assert_called_once()  # Select is a direct command, not an LB combination.
     assert app.guide.shifted
     app.action('prev')

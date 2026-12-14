@@ -71,7 +71,7 @@ def render(pg, controller, shifted, back=None):
     # Keep the 1536x1024 controller artwork aligned with the line endpoints.
     surface.blit(pg.transform.smoothscale(controller, (1056, 704)), (432, 203))
 
-    def callout(label, action, y, route, right=False, detail=None):
+    def callout(label, action, y, route, right=False, detail=None, click_action=None):
         color = BUTTON_COLORS.get(label, GOLD if label == 'LB' else accent)
         points = [(1504 if right else 416, y), *route]
         draw.lines(surface, INK, False, points, 7)
@@ -90,12 +90,16 @@ def render(pg, controller, shifted, back=None):
         text(action, x+width+18, y-14 if detail else y, 30, bold=True)
         if detail:
             text(detail, x+width+18, y+24, 26, MUTED)
+        if click_action:
+            text(click_action, x+width+18, y+62, 26, accent, bold=True)
 
     if shifted:
         callout('LB', tr('Maintenir'), 308, [(530, 308), (569, 295), (647, 295)])
         text(tr('Maintenez LB'), 70, 492, 35, GOLD, bold=True)
         text(tr('et appuyez sur un'), 70, 550, 34)
         text(tr('bouton à droite.'), 70, 600, 34)
+        callout('R3', command('R3', True), 828, [(1282, 828), (1140, 686)], True,
+                tr('Périodique'))
     else:
         callout('LT', tr('Dézoomer'), 220, [(538, 220), (562, 242), (635, 242)])
         callout('LB', tr('Raccourcis'), 308, [(530, 308), (569, 295), (647, 295)])
@@ -105,11 +109,11 @@ def render(pg, controller, shifted, back=None):
                 [(508, 496), (642, 362), (864, 362), (889, 387), (889, 428)],
                 detail=tr('Table des tours'))
         callout('L3', tr('Curseur'), 610, [(480, 610), (623, 467)],
-                detail=tr('Clic') + ' → ' + command('L3', False))
-        callout('✚', tr('Flèches'), 725, [(513, 725), (614, 624), (741, 624)])
+                detail=tr('Clic') + ' → ' + command('L3', False), click_action=tr('Vendre'))
+        callout('✚', tr('Flèches'), 754, [(513, 754), (643, 624), (741, 624)])
         callout('RT', tr('Zoomer'), 220, [(1382, 220), (1358, 242), (1284, 242)], True)
         callout('R3', tr('Curseur'), 828, [(1282, 828), (1140, 686)], True,
-                tr('Clic') + ' → ' + command('R3', False))
+                tr('Clic') + ' → ' + command('R3', False), click_action=tr('Améliorer'))
 
     # Order the labels by their physical positions so the lines never cross.
     for button, y, route in (

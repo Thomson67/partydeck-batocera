@@ -109,7 +109,7 @@ same cursor. To play with one controller and a physical keyboard, enable
 **Allow keyboard/mouse as a player** in **Session** and select
 **Keyboard/mouse · P2** under **Input assignment**.
 
-In **Session** or **Options**, select **? CONTROLS** at the bottom right or
+In **Session** or **Options**, select **CONTROLS** at the bottom right or
 press **F1**. From the first setting, press **Up** then **A** to open the
 guide. Use **Left / Right** or **LB / RB** to switch between the standard
 controls and the LB shortcuts. Press **B** or **Escape** to go back without
@@ -125,9 +125,10 @@ Keep **LB** held to use several shortcuts in a row.
 | X | A | F |
 | Y | C | N |
 | RB | L | E |
+| R3 (right stick click) | U (Upgrade) | P (Periodic) |
 
-Click the left stick (**L3**) to send **X** or the right stick (**R3**) to send
-**P**. The D-pad sends arrow keys and **Start** sends Escape. Hold a mouse
+Click the left stick (**L3**) to sell the selected tower (**X**).
+The D-pad sends arrow keys and **Start** sends Escape. Hold a mouse
 button while moving the cursor to drag.
 
 In a match, tap **Select** (the Xbox **View** button with two rectangles)
@@ -136,10 +137,10 @@ still use **Select + Start** to exit if Select is your Batocera hotkey.
 
 **Options → Controller icons in the HUD** is on by default. On the build bar,
 the shortcuts **A C L D W F N E P** appear as **X**, **Y**, **RB**, **LB + A**,
-**LB + B**, **LB + X**, **LB + Y**, **LB + RB** and **R3**. The **Select** symbol
+**LB + B**, **LB + X**, **LB + Y**, **LB + RB** and **LB + R3**. The **Select** symbol
 replaces **Space** on the last button. When you select a tower, its panel
-shows the same six element prompts and **L3** for selling the tower
-(**X** on the keyboard). You can still click the buttons. A player assigned
+shows the same six element prompts, **R3** to upgrade (**U** on the keyboard)
+and **L3** to sell (**X** on the keyboard). You can still click the buttons. A player assigned
 a physical keyboard or mouse keeps the letters in their window. Sharing a
 keyboard for chat leaves the controller prompts in place.
 
@@ -193,8 +194,9 @@ the scoreboard sits at the top left. The wave selector and the Start Game
 button sit side by side just below it. Resources and the damage tracker stay
 on the right. At 960 × 1080 per player, these panels are 20% smaller.
 At the bottom, the build bar and the selected tower’s panel fit in the
-space to the left of the minimap. The minimap and main menu keep their
-original size.
+space to the left of the minimap. PartyDeck shifts build tooltips to the
+right to keep descriptions for the first two towers within the window.
+The minimap and main menu keep their original size.
 These changes only last for the session.
 
 **Private LAN** is on by default for multiplayer. PartyDeck sets the

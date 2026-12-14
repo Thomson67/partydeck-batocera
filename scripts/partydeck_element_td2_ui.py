@@ -175,6 +175,32 @@ def _fit_menus(data, rects, width, height, *, pause):
     return changes
 
 
+def _inset_build_overlay(data, rects, canvas):
+    """Move the origin used by tower cards, independently of the clickable bar."""
+    anchors = [r for r in rects.values() if r.name == 'Anchor' and r.parent in rects
+               and rects[r.parent].name == 'UIOverlayBuild' and not rects[r.parent].parent]
+    if len(anchors) != 1:
+        return
+    origin = anchors[0]
+    if (not all(math.isclose(s, 1., abs_tol=1e-5) for s in (origin.sx, origin.sy))
+            or not all(abs(v) < 1e-5 for v in struct.unpack_from('<10f', data, origin.box_start))):
+        return
+
+    # In a 960x1080 view the first card is ~444 px wide, centred just
+    # 10 px from the left. The last tower button is at x=505. A 23% inset
+    # leaves room on both sides. Use a fixed canvas distance in wider views
+    # and shrink the overlay only for views narrower than 8:9.
+    reference = math.sqrt(1280 * 720 * 8 / 9)
+    inset = .23 * min(1., reference / canvas)
+    # Unity sets the card positions at hover time. Shift the bottom-left
+    # anchor, not those positions, AnchorAB or the generic tooltip layer.
+    struct.pack_into('<4f', data, origin.box_start, inset, 0., inset, 0.)
+    if canvas < reference:
+        scale = canvas / reference
+        struct.pack_into('<ff', data, origin.start + 40, scale, scale)
+    return round(inset * 100)
+
+
 def _fit_bottom_bars(data, rects, width, height):
     """Keep the live map and its pointer coordinates intact. Fit the bars to its left."""
     maps = [r for r in rects.values() if not r.parent and r.name == 'UIMinimap']
@@ -210,6 +236,10 @@ def _fit_bottom_bars(data, rects, width, height):
         struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
         struct.pack_into('<ff', data, rect.box_start + 16, -reserved / 2, box[5] * factor)
         changes[parent.name] = round(factor * 100)
+    if 'UIBuildButton' in changes:
+        inset = _inset_build_overlay(data, rects, canvas)
+        if inset:
+            changes['UIOverlayBuild inset'] = inset
     return changes
 
 

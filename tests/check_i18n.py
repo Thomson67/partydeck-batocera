@@ -144,19 +144,22 @@ for language, left, right, lan in (
     space = 'Espace' if language == 'fr' else 'Space'
     assert 'SELECT · ' + space in hint and gamepad.command('SELECT', False) == space
     assert lang.tr('Table des tours') == ('Table des tours' if language == 'fr' else 'Tower Table')
-    shortcuts = lang.tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
+    shortcuts = lang.tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P')
     assert shortcuts == ('Clavier' if language == 'fr' else 'Keyboard') + (
-        ' · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
+        ' · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/U    LB + R3 → P')
     assert lang.tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.').startswith(
         'En LAN privé' if language == 'fr' else 'On a private LAN')
     assert label_value('adapter', 'element-td2') == 'Element TD 2 · Pad2Key'
-    assert lang.tr('?  COMMANDES') == ('?  COMMANDES' if language == 'fr' else '?  CONTROLS')
+    assert lang.tr('COMMANDES') == ('COMMANDES' if language == 'fr' else 'CONTROLS')
+    assert lang.tr('Vendre') == ('Vendre' if language == 'fr' else 'Sell')
+    assert lang.tr('Améliorer') == ('Améliorer' if language == 'fr' else 'Upgrade')
+    assert lang.tr('Périodique') == ('Périodique' if language == 'fr' else 'Periodic')
     assert lang.tr('Avec LB') == ('Avec LB' if language == 'fr' else 'Hold LB')
     prefix = 'Touche ' if language == 'fr' else 'Key '
     clicks = ['Clic gauche', 'Clic droit'] if language == 'fr' else ['Left click', 'Right click']
     buttons = ['A', 'B', 'X', 'Y', 'RB', 'L3', 'R3']
-    assert [gamepad.command(b, False) for b in buttons] == clicks + [prefix + k for k in 'ACLXP']
-    assert [gamepad.command(b, True) for b in buttons[:5]] == [prefix + k for k in 'DWFNE']
+    assert [gamepad.command(b, False) for b in buttons] == clicks + [prefix + k for k in 'ACLXU']
+    assert [gamepad.command(b, True) for b in [*buttons[:5], 'R3']] == [prefix + k for k in 'DWFNEP']
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1, 2)
     for i, (key, title, choices) in enumerate(fields(2, 'element-td2')):
         assert key == f'element-td2.swap_aq.{i}' and choices == [False, True]
