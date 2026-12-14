@@ -148,17 +148,11 @@ The icons follow the standard tower order in version 1.9.5. If you have changed
 the in-game shortcuts, turn this option off and restart the game to restore
 the letters. The original game files stay intact.
 
-Under **Options → Pad2Key keyboard layout**, **Automatic** checks the A and W
-positions in each window at launch. If detection fails, PartyDeck keeps the
-QWERTY positions. If **X** types Q or **LB + B** types Z in chat, choose
-**AZERTY**, save and restart the game. Choose **QWERTY** to restore the
-original positions. This setting only affects Element TD 2 controllers.
-
-If **Q** on the keyboard selects the first tower but **X** on the controller
-does not, open **Players** in PartyDeck. Enable **Swap A/Q for X** only for
-the affected player. Save and relaunch the game. This swaps the A and Q key
-positions for X alone, including in chat. Other players, **LB + X** and
-**LB + B** keep their mappings. This option is off by default.
+All controllers use the same physical key positions for game shortcuts.
+With the default bindings, **X** selects the first tower and **LB + B**
+selects **Water**. On AZERTY layouts, those buttons may type **Q** and
+**Z** in chat. Test the shortcuts in a match with chat closed. PartyDeck
+leaves the physical keyboard layout unchanged.
 
 **R2/RT** zooms in and **L2/LT** zooms out in that player’s window. Tap a
 trigger for one mouse wheel step or hold it to keep zooming. Holding both

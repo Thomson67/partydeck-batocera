@@ -211,19 +211,12 @@ Ces repères utilisent l’ordre standard des tours de la version 1.9.5. Si vous
 avez changé les raccourcis dans le jeu, désactivez cette option et relancez
 la partie pour retrouver les lettres. Les fichiers d’origine restent intacts.
 
-Dans **Options → Disposition du clavier Pad2Key**, **Automatique** vérifie
-la position des lettres A et W dans chaque fenêtre au démarrage. Si la
-détection échoue, PartyDeck conserve les positions QWERTY. Si **X** écrit
-Q ou **LB + B** écrit Z dans le chat, choisissez **AZERTY**, enregistrez et
-relancez le jeu. **QWERTY** rétablit les positions d’origine. Ce réglage
-concerne uniquement les manettes d’Element TD 2.
-
-Si la touche **Q** du clavier sélectionne la tour **Garde** mais que **X**
-sur la manette ne le fait pas, ouvrez **Joueurs** dans PartyDeck. Activez
-**Inverser A/Q pour X** uniquement pour le joueur concerné. Enregistrez puis
-relancez la partie. Cette option échange les positions A et Q pour X seul,
-y compris dans le chat. Les autres joueurs, **LB + X** et **LB + B** gardent
-leurs commandes. L’option est désactivée par défaut.
+Toutes les manettes utilisent les mêmes positions de touches pour les
+raccourcis du jeu. Avec les commandes par défaut, **X** sélectionne
+**Garde** et **LB + B** sélectionne **Eau**. Sur un clavier AZERTY,
+ces boutons peuvent écrire **Q** et **Z** dans le chat. Pour vérifier
+les raccourcis, essayez-les en partie avec le chat fermé. PartyDeck
+laisse la disposition du clavier physique intacte.
 
 **R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref
 envoie un cran de molette. Maintenez la gâchette pour continuer à zoomer

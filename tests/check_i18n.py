@@ -116,8 +116,6 @@ for language, left, right, lan in (
     assert fields(1, 'element-td2') == [
         ('element-td2.cursor_speed', left, [50, 75, 100, 125, 150, 175, 200]),
         ('element-td2.right_cursor_speed', right, [0, 25, 50, 75, 100, 125, 150, 175, 200]),
-        ('element-td2.keyboard_layout', 'Disposition du clavier Pad2Key' if language == 'fr'
-         else 'Pad2Key keyboard layout', ['auto', 'azerty', 'qwerty']),
         ('element-td2.controller_icons', 'Icônes manette dans le HUD' if language == 'fr'
          else 'Controller icons in the HUD', [True, False]),
         ('element-td2.horizontal_hud_scale', 'Taille du HUD (horizontal)' if language == 'fr'
@@ -132,10 +130,6 @@ for language, left, right, lan in (
     assert ('essayez 150 %' if language == 'fr' else 'try 150%') in hud_hint
     assert lang.tr('Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.').startswith(
         'Les joueurs' if language == 'fr' else 'Controller players')
-    assert [label_value('element-td2.keyboard_layout', v) for v in ('auto', 'azerty', 'qwerty')] == [
-        'Automatique' if language == 'fr' else 'Automatic', 'AZERTY', 'QWERTY']
-    assert lang.tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.').startswith(
-        'Si X écrit Q' if language == 'fr' else 'If X types Q')
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
     assert label_value('element-td2.right_cursor_speed', 25) == '25 %'
     assert label_value('element-td2.right_cursor_speed', 0) == ('Désactivé' if language == 'fr' else 'Disabled')
@@ -160,13 +154,8 @@ for language, left, right, lan in (
     buttons = ['A', 'B', 'X', 'Y', 'RB', 'L3', 'R3']
     assert [gamepad.command(b, False) for b in buttons] == clicks + [prefix + k for k in 'ACLXU']
     assert [gamepad.command(b, True) for b in [*buttons[:5], 'R3']] == [prefix + k for k in 'DWFNEP']
-    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1, 2)
-    for i, (key, title, choices) in enumerate(fields(2, 'element-td2')):
-        assert key == f'element-td2.swap_aq.{i}' and choices == [False, True]
-        assert title == (f'J{i+1} · Inverser A/Q pour X' if language == 'fr' else f'P{i+1} · Swap A/Q for X')
-    assert len(fields(2, 'element-td2')) == 4
-    hint = lang.tr('Si Q sélectionne Garde au clavier mais que X échoue, activez cette option pour le joueur concerné.')
-    assert hint.startswith('Si Q' if language == 'fr' else 'If Q')
+    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
+    assert fields(2, 'element-td2') == []
 
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),
                                 ('en', 'Music on player 1 only', 'French')):

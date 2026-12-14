@@ -24,7 +24,6 @@ LABEL = 'Element TD 2 · Pad2Key'
 SPEEDS = (50, 75, 100, 125, 150, 175, 200)
 RIGHT_SPEEDS = (0, 25, *SPEEDS)
 HORIZONTAL_HUD_SCALES = (100, 110, 125, 150, 175)
-KEYBOARD_LAYOUTS = ('auto', 'azerty', 'qwerty')
 PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
 PAD_HUD = 'PARTYDECK_ELEMENT_TD2_PAD_HUD'
 HORIZONTAL_HUD = 'PARTYDECK_ELEMENT_TD2_HORIZONTAL_HUD'
@@ -44,9 +43,8 @@ def matches(rom):
 
 
 def defaults():
-    return dict(cursor_speed=100, right_cursor_speed=100, keyboard_layout='auto',
-                swap_aq=[False] * 4, controller_icons=True, horizontal_hud_scale=100,
-                music_j1_only=True, private_lan=True)
+    return dict(cursor_speed=100, right_cursor_speed=100, controller_icons=True,
+                horizontal_hud_scale=100, music_j1_only=True, private_lan=True)
 
 
 def validate(options):
@@ -60,14 +58,12 @@ def validate(options):
             or type(settings['controller_icons']) is not bool
             or type(settings['horizontal_hud_scale']) is not int
             or settings['horizontal_hud_scale'] not in HORIZONTAL_HUD_SCALES
-            or settings['keyboard_layout'] not in KEYBOARD_LAYOUTS
-            or not isinstance(settings['swap_aq'], list) or len(settings['swap_aq']) != 4
-            or any(type(value) is not bool for value in settings['swap_aq'])
             or type(settings['cursor_speed']) is not int or settings['cursor_speed'] not in SPEEDS
             or type(settings['right_cursor_speed']) is not int or settings['right_cursor_speed'] not in RIGHT_SPEEDS):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
-    # Retire the display selector from existing test profiles on their next save.
-    settings.pop('vertical_mode', None)
+    # Retire old test options on load, without rewriting the profile until save.
+    for retired in ('vertical_mode', 'keyboard_layout', 'swap_aq'):
+        settings.pop(retired, None)
     return settings
 
 
@@ -85,58 +81,15 @@ TRIGGER_AXES = (2, 5)       # ABS_Z, ABS_RZ
 TRIGGER_BUTTONS = (312, 313)  # BTN_TL2, BTN_TR2
 REL_WHEEL = 8
 DEAD_ZONE = .18
+# Tower shortcuts use physical key positions. Xwayland's text layout can
+# produce Q/Z on these keys, but translating A/W for chat breaks gameplay.
+# Send the same evdev codes on every private Pad2Key keyboard.
 KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1,
         'KEY_A': 30, 'KEY_C': 46, 'KEY_L': 38, 'KEY_D': 32, 'KEY_W': 17,
         'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_U': 22, 'KEY_P': 25, 'KEY_X': 45, 'KEY_SPACE': 57}
-# evdev reports physical positions. On AZERTY, A and W sit on KEY_Q and KEY_Z.
-KEYCODES = {'qwerty': KEYS, 'azerty': {**KEYS, 'KEY_A': 16, 'KEY_W': 44}}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
 EVENT = struct.Struct('@llHHi')
 ABSINFO = struct.Struct('=6i')
-
-
-def controller_keycodes(layout, swap_aq):
-    """Keep the other seats and LB+B on their original key positions."""
-    codes = KEYCODES.get(layout, KEYS)
-    if not swap_aq:
-        return codes
-    alternate = 'qwerty' if layout == 'azerty' else 'azerty'
-    return {**codes, 'KEY_A': KEYCODES[alternate]['KEY_A']}
-
-
-def display_layout():
-    """Read the letter positions on this player's Xwayland without changing it."""
-    import ctypes as c
-    x11 = c.CDLL('libX11.so.6')
-    x11.XOpenDisplay.argtypes = [c.c_char_p]
-    x11.XOpenDisplay.restype = c.c_void_p
-    x11.XKeysymToKeycode.argtypes = [c.c_void_p, c.c_ulong]
-    x11.XKeysymToKeycode.restype = c.c_ubyte
-    x11.XCloseDisplay.argtypes = [c.c_void_p]
-    display = x11.XOpenDisplay(None)
-    if not display:
-        return ''
-    try:
-        # Xwayland numbers evdev keys starting at offset 8.
-        pair = tuple(x11.XKeysymToKeycode(display, symbol) - 8 for symbol in b'aw')
-        return next((name for name, codes in KEYCODES.items()
-                     if pair == (codes['KEY_A'], codes['KEY_W'])), '')
-    finally:
-        x11.XCloseDisplay(display)
-
-
-def detect_layout(env):
-    # Isolate Xlib's fatal I/O errors from the session supervisor.
-    if env and env.get('DISPLAY'):
-        try:
-            result = subprocess.run([sys.executable, __file__, '--keyboard-layout'],
-                                    env=env, capture_output=True, text=True, timeout=2, check=True)
-            layout = result.stdout.strip()
-            if layout in KEYCODES:
-                return layout
-        except (OSError, ValueError, subprocess.SubprocessError):
-            pass
-    return None
 
 
 def stick(value, low, high):
@@ -337,7 +290,7 @@ class Device:
             buttons = (*MOUSE.values(), 274)
         else:
             # udev identifies keyboards by the first block of key capabilities.
-            buttons = set(range(1, 32)).union(*(codes.values() for codes in KEYCODES.values()))
+            buttons = set(range(1, 32)).union(KEYS.values())
         for key in buttons:
             fcntl.ioctl(fd, UI_SET_KEYBIT, key)
         label = f'PartyDeck {name} {category}'.encode('ascii')
@@ -373,13 +326,10 @@ class Device:
 
 
 class Controls:
-    def __init__(self, name, stream, keyboard, mouse, speed, right_speed=0, layout='auto', *, swap_aq=False):
+    def __init__(self, name, stream, keyboard, mouse, speed, right_speed=0):
         self.name, self.stream = name, stream
         self.speed, self.right_speed = speed, right_speed
         self.keyboard, self.mouse = keyboard, mouse
-        self.layout = layout
-        self.swap_aq = swap_aq
-        self.codes = controller_keycodes(layout, swap_aq)
         self.nodes = (str(keyboard.node), str(mouse.node))
         self.held = set()
         self.stopped = threading.Event()
@@ -389,7 +339,7 @@ class Controls:
         if down == self.held and not (dx or dy or wheel):
             return
         changed = self.held ^ down
-        keys = [(1, self.codes[k], int(k in down)) for k in changed if k in self.codes]
+        keys = [(1, KEYS[k], int(k in down)) for k in changed if k in KEYS]
         buttons = [(1, MOUSE[k], int(k in down)) for k in changed if k in MOUSE]
         motion = [(2, axis, value) for axis, value in enumerate((dx, dy)) if value]
         if wheel:
@@ -398,17 +348,15 @@ class Controls:
         self.mouse.send(motion + buttons)
         self.held = down
 
-    def start(self, display_env=None):
+    def start(self):
         # Called after Gamescope has published its display, before Wine starts.
         if not self.keyboard.grabbed() or not self.mouse.grabbed():
             raise RuntimeError(tr('Pad2Key indisponible pour {p0}.', p0=self.name))
-        layout = detect_layout(display_env) if self.layout == 'auto' else self.layout
-        self.codes = controller_keycodes(layout, self.swap_aq)
         self.pad = Pad(self.stream.fileno())
         self.worker.start()
         print(f'PartyDeck Pad2Key {self.name} {self.stream.name} -> Gamescope libinput '
-              f'{self.keyboard.node} + {self.mouse.node} layout={self.layout}/{layout or "fallback-qwerty"} '
-              f'A={self.codes["KEY_A"]} W={self.codes["KEY_W"]} swap_aq={int(self.swap_aq)}', flush=True)
+              f'{self.keyboard.node} + {self.mouse.node} '
+              f'A={KEYS["KEY_A"]} W={KEYS["KEY_W"]}', flush=True)
 
     def stop(self):
         self.stopped.set()
@@ -478,9 +426,7 @@ def controls(player, node, options, width, height):
             raise RuntimeError(tr('Pad2Key indisponible pour {p0}.', p0=name) + ' ' + str(exc)) from exc
         unit = .7 * max(width, height) / 100
         seat = Controls(name, stream, keyboard, mouse,
-                        unit * options['cursor_speed'], unit * options['right_cursor_speed'],
-                        options.get('keyboard_layout', 'auto'),
-                        swap_aq=options['swap_aq'][int(player.name[1:]) - 1])
+                        unit * options['cursor_speed'], unit * options['right_cursor_speed'])
         resources.callback(seat.stop)
         yield seat
 
@@ -758,9 +704,6 @@ def install_hook(base, player):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--keyboard-layout']:
-        print(display_layout())
-        sys.exit(0)
     try:
         player, directory, prefix, wine = sys.argv[1:]
         prepare(Path(player), Path(directory).resolve(), Path(prefix).resolve(), wine)

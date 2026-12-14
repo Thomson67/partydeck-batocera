@@ -1,5 +1,6 @@
 """Exercise the two Pad2Key routes without physical controllers, uinput or user saves."""
 import errno
+import json
 import math
 import os
 from contextlib import ExitStack, nullcontext
@@ -11,7 +12,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_element_td2 as et
 from partydeck_catalog import recipe_for
-from partydeck_profiles import defaults, private_lan_enabled, read_profile, save_profile, validate
+from partydeck_profiles import defaults, private_lan_enabled, profile_path, read_profile, save_profile, validate
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
@@ -23,19 +24,17 @@ with tempfile.TemporaryDirectory() as folder:
     profile = defaults(rom)
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
     assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100,
-                                   'keyboard_layout': 'auto', 'controller_icons': True,
-                                   'swap_aq': [False] * 4, 'horizontal_hud_scale': 100,
+                                   'controller_icons': True, 'horizontal_hud_scale': 100,
                                    'music_j1_only': True, 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
         assert et.validate({**settings, 'vertical_mode': old}) == {
-            **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto', 'controller_icons': True,
-            'horizontal_hud_scale': 100, 'swap_aq': [False] * 4, 'music_j1_only': True}
+            **settings, 'right_cursor_speed': 100, 'controller_icons': True,
+            'horizontal_hud_scale': 100, 'music_j1_only': True}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
-    for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None}, {'controller_icons': 1},
+    for bad in (False, {'controller_icons': 1},
                 {'music_j1_only': 'yes'}, {'music_j1_only': 0},
-                {'swap_aq': True}, {'swap_aq': [False]}, {'swap_aq': [0, False, False, False]},
                 {'horizontal_hud_scale': 150.0}, {'horizontal_hud_scale': 200}, {'horizontal_hud_scale': '125'},
                 {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
                 {'right_cursor_speed': False}, {'right_cursor_speed': 100.0}, {'right_cursor_speed': 210}):
@@ -45,9 +44,7 @@ with tempfile.TemporaryDirectory() as folder:
             pass
         else:
             raise AssertionError(bad)
-    profile[et.ADAPTER]['swap_aq'][0] = True
     profile[et.ADAPTER]['music_j1_only'] = False
-    assert et.defaults()['swap_aq'] == [False] * 4
     for percent in et.HORIZONTAL_HUD_SCALES:
         profile[et.ADAPTER]['horizontal_hud_scale'] = percent
         save_profile(root, rom, profile)
@@ -56,11 +53,18 @@ with tempfile.TemporaryDirectory() as folder:
         profile[et.ADAPTER].update(cursor_speed=150, right_cursor_speed=percent, private_lan=False)
         save_profile(root, rom, profile)
         assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
-    for layout in et.KEYBOARD_LAYOUTS:
+    # Old settings must have no effect, even on the first launch after updating.
+    # Loading a profile does not silently rewrite the user's file.
+    path = profile_path(root, rom)
+    for layout in ('auto', 'azerty', 'qwerty'):
         profile[et.ADAPTER]['controller_icons'] = layout == 'auto'
-        profile[et.ADAPTER]['keyboard_layout'] = layout
-        save_profile(root, rom, profile)
-        assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
+        old = {**profile[et.ADAPTER], 'keyboard_layout': layout, 'swap_aq': [True, False, False, True]}
+        raw = json.dumps({**profile, et.ADAPTER: old})
+        path.write_text(raw)
+        loaded = read_profile(root, rom)
+        assert loaded == profile and path.read_text() == raw
+        save_profile(root, rom, loaded)
+        assert json.loads(path.read_text()) == profile
     assert not private_lan_enabled(profile, 2)
 
 
@@ -256,21 +260,6 @@ def packets(device):
             for item in device.output.write.call_args_list]
 
 
-# The probe uses the guest X11 keycodes, which include the evdev offset.
-with patch('ctypes.CDLL') as library:
-    x11 = library.return_value
-    for pair, name in (((24, 52), 'azerty'), ((38, 25), 'qwerty'), ((0, 0), '')):
-        x11.XKeysymToKeycode.side_effect = pair
-        assert et.display_layout() == name
-    assert x11.XCloseDisplay.call_count == 3
-    x11.XOpenDisplay.return_value = None
-    assert et.display_layout() == ''
-with patch.object(et.subprocess, 'run', side_effect=et.subprocess.TimeoutExpired('probe', 2)) as probe:
-    assert et.detect_layout(None) is None
-    assert et.detect_layout({'DISPLAY': ':2'}) is None
-    assert probe.call_count == 1
-
-
 # Check the actual uinput bytes for two simultaneous drags in opposite directions.
 k1, m1, k2, m2 = (fake_device(i) for i in range(10, 14))
 c1, c2 = et.Controls('J1', Mock(), k1, m1, 100), et.Controls('J2', Mock(), k2, m2, 100)
@@ -359,61 +348,35 @@ for button in (307, 308, 311, 317):
     reports.append(report((1, button, 1)) + report((1, button, 0)))
 reports.append(report((1, 314, 1)) + report((1, 314, 0)))
 
-# J1 and J2 may have different layouts. Verify both make and break codes,
-# including W released after LB, and that manual choices bypass detection.
-for layout, detected, a, w in [('auto', 'azerty', 16, 44), ('auto', 'qwerty', 30, 17),
-                              ('auto', '', 30, 17), ('azerty', 'qwerty', 16, 44),
-                              ('qwerty', 'azerty', 30, 17)]:
+# A and W are physical hotkeys in the game. A French text layout and old
+# per-player overrides must not change any key press or release.
+for player, layout in enumerate(('azerty', 'auto', 'qwerty', None), 1):
+    options = et.defaults()
+    if layout:
+        options.update(keyboard_layout=layout, swap_aq=[True, False, False, True])
     stream = Mock()
-    stream.fileno.return_value = 1
+    stream.fileno.return_value = player
     stream.read.side_effect = [*reports, report((1, 318, 1)), b'']  # unplug during Select pulse and R3
-    seat = et.Controls('J1', stream, fake_device(23), fake_device(24), 100, layout=layout)
-    with patch.object(et.time, 'monotonic', return_value=1.), \
-         patch.object(et.subprocess, 'run', return_value=Mock(stdout=detected + '\n')) as probe, \
+    with patch.dict(os.environ, {'DISPLAY': f':{player}', 'XKB_DEFAULT_LAYOUT': 'fr'}), \
+         patch.object(et, 'open', create=True, return_value=nullcontext(stream)), \
+         patch.object(et, 'Device', side_effect=[fake_device(23), fake_device(24)]), \
+         patch.object(et.fcntl, 'ioctl', side_effect=grabbed_ioctl), \
          patch.object(et.select, 'select', return_value=([stream], [], [])), \
-         patch.object(seat.worker, 'start'), patch.object(et.fcntl, 'ioctl', side_effect=grabbed_ioctl):
-        seat.start({'DISPLAY': ':1'})
-        if layout == 'auto':
-            assert probe.call_args.kwargs['env'] == {'DISPLAY': ':1'}
-        else:
-            probe.assert_not_called()
+         patch.object(et.subprocess, 'run') as probe, \
+         et.controls(Path(f'j{player}'), Path('/dev/input/event6'), options, 960, 1080) as seat, \
+         patch.object(seat.worker, 'start'), patch.object(et.time, 'monotonic', return_value=1.):
+        seat.start()
         seat.run()
+        probe.assert_not_called()
+        assert os.environ['XKB_DEFAULT_LAYOUT'] == 'fr'
     assert packets(seat.mouse) == [] and not seat.held
     keys = packets(seat.keyboard)
     assert keys[:-3] == [[(1, code, value), sync]
-                         for code in (32, w, 33, 49, 18, 25, a, 46, 38, 45)
+                         for code in (32, 17, 33, 49, 18, 25, 30, 46, 38, 45)
                          for value in (1, 0)]
     assert keys[-3:-1] == [[(1, 57, 1), sync], [(1, 22, 1), sync]]
     assert sorted(keys[-1][:-1]) == [(1, 22, 0), (1, 57, 0)]
-assert et.KEYS['KEY_A'] == 30 and et.KEYS['KEY_W'] == 17
 
-# Two AZERTY windows can need different physical keys for the Guard tower.
-# Correct J1 and J4 independently, including after automatic layout detection.
-for layout, actual in (('azerty', 'azerty'), ('qwerty', 'qwerty'), ('auto', 'azerty'), ('auto', 'qwerty')):
-    options = et.validate({'keyboard_layout': layout, 'swap_aq': [True, False, False, True]})
-    for player in range(1, 5):
-        stream = Mock()
-        stream.fileno.return_value = 1
-        stream.read.side_effect = [
-            report((1, et.X, 1)) + report((1, et.X, 0)),
-            report((1, et.LB, 1), (1, et.X, 1)) + report((1, et.X, 0)),
-            report((1, et.B, 1)) + report((1, et.LB, 0), (1, et.B, 0)), b'']
-        with patch.object(et, 'open', create=True, return_value=nullcontext(stream)), \
-             patch.object(et, 'Device', side_effect=[fake_device(23), fake_device(24)]), \
-             patch.object(et.fcntl, 'ioctl', side_effect=grabbed_ioctl), \
-             patch.object(et.select, 'select', return_value=([stream], [], [])), \
-             patch.object(et, 'detect_layout', return_value=actual), \
-             et.controls(Path(f'j{player}'), Path('/dev/input/event6'), options, 960, 1080) as seat, \
-             patch.object(seat.worker, 'start'):
-            seat.start({'DISPLAY': f':{player}'})
-            seat.run()
-            a, w = (16, 44) if actual == 'azerty' else (30, 17)
-            if player in (1, 4):
-                a = 30 if a == 16 else 16
-            assert packets(seat.keyboard) == [[(1, code, value), sync]
-                                              for code in (a, 33, w) for value in (1, 0)]
-            assert not packets(seat.mouse) and not seat.held
-assert et.KEYCODES['azerty']['KEY_A'] == 16 and et.KEYCODES['qwerty']['KEY_A'] == 30
 
 # Run the translator with a stationary pointer. An analog + digital trigger
 # sends one notch, then repeats without more events. Release wins over a tick.
@@ -491,7 +454,7 @@ for kind in ('MOUSE', 'KEYBOARD'):
                 assert {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_RELBIT} == {0, 1, 8}
             else:
                 assert set(et.KEYS.values()) <= codes and not codes.intersection(et.MOUSE.values())
-                assert {16, 44} <= codes
+                assert set(range(1, 32)) <= codes
     assert all(handle.closed for handle in handles)
 
 with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:

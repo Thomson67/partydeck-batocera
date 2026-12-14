@@ -256,24 +256,22 @@ with tempfile.TemporaryDirectory() as temp, \
         process.pad2key.close()
         controls.reset_mock()
         et_profile['element-td2']['controller_icons'] = True
-        # Probe each player's nested display only after compositor startup.
-        with patch.object(coop, 'start_compositor'), patch.dict(os.environ, {'DISPLAY': ':0'}):
-            for i, layout in enumerate(('auto', 'auto', 'azerty')):
-                et_profile['element-td2']['keyboard_layout'] = layout
+        # The real keyboard can keep its own layout for chat. No display
+        # keymap lookup or environment override is needed for either pad.
+        with patch.object(coop, 'start_compositor') as start, \
+             patch.object(coop, 'nested_x_environment') as probe, \
+             patch.dict(os.environ, {'DISPLAY': ':0', 'XKB_DEFAULT_LAYOUT': 'fr'}):
+            for i, device in enumerate((pad, another)):
                 state = base / f'element-{i}.exit'
                 state.with_suffix('.display').write_text(json.dumps({'DISPLAY': f':{i+1}'}))
-                process = coop.start_player(base, base/'j1', element, element, [pad],
-                                            (0, 0, 960, 1080), 'element-j1',
-                                            saves=base/'saves', exit_state=state)
-                seat.start.assert_called_once()
-                env = seat.start.call_args.args[0]
-                if layout == 'auto':
-                    assert env['DISPLAY'] == f':{i+1}'
-                else:
-                    assert env is None
+                process = coop.start_player(base, base/f'j{i+1}', element, element, [device],
+                                            (960*i, 0, 960, 1080), f'element-j{i+1}',
+                                            shared_keyboard_mouse=bool(i), saves=base/'saves', exit_state=state)
+                seat.start.assert_called_once_with()
+                assert start.call_args.args[1]['XKB_DEFAULT_LAYOUT'] == 'fr'
+                probe.assert_not_called()
                 process.pad2key.close()
                 controls.reset_mock()
-            et_profile['element-td2']['keyboard_layout'] = 'auto'
         for split, count, tile in [('vertical', 2, (960, 1080)), ('vertical', 1, (960, 1080)),
                                    ('vertical', 4, (960, 540)), ('horizontal', 2, (1920, 540)),
                                    ('horizontal', 1, (1920, 1080)), ('horizontal', 4, (960, 540))]:

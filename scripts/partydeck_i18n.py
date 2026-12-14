@@ -591,10 +591,6 @@ EN = {
     'bouton à droite.': 'on the right.', 'Changer de page': 'Change page',
     'Repères Xbox': 'Xbox layout', 'COMMANDES': 'CONTROLS',
     'Guide de la manette indisponible.': 'Controller guide unavailable.',
-    'Disposition du clavier Pad2Key': 'Pad2Key keyboard layout',
-    'J{p0} · Inverser A/Q pour X': 'P{p0} · Swap A/Q for X',
-    'Si Q sélectionne Garde au clavier mais que X échoue, activez cette option pour le joueur concerné.':
-        'If Q selects the first tower but X does not, enable this option for the affected player.',
     'Icônes manette dans le HUD': 'Controller icons in the HUD',
     'Seul J1 garde la musique. Tous les joueurs conservent leurs bruitages.':
         'Only P1 keeps the music. All players keep their sound effects.',
@@ -602,8 +598,6 @@ EN = {
         'For a two-player horizontal split, try 150% for larger in-game buttons and text.',
     'Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.':
         'Controller players see Xbox buttons. Keyboard players keep the letters.',
-    'Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.':
-        'If X types Q instead of A or LB + B types Z instead of W, try AZERTY.',
     'Sticks · curseur    A/B · clic gauche/droit    LT/RT · zoom −/+    SELECT · Espace    START · Échap':
         'Sticks · cursor    A/B · left/right click    LT/RT · zoom out/in    SELECT · Space    START · Escape',
     'Vendre': 'Sell',

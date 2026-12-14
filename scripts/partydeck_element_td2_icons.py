@@ -128,7 +128,7 @@ def _shortcuts(data):
 
 
 def bindings():
-    """Use logical letters before the AZERTY/QWERTY scan-code conversion."""
+    """Match HUD letters to the same tower shortcuts as Pad2Key."""
     shortcuts = {}
     for label in ('A', 'B', 'X', 'Y', 'RB', 'L3', 'R3', 'SELECT'):
         for layer, prefix in ((pad.BUTTONS, ()), (pad.LB_BUTTONS, ('LB',))):
