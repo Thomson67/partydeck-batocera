@@ -177,6 +177,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
                 (f'{adapter}.keyboard_layout', tr('Disposition du clavier Pad2Key'), list(element.KEYBOARD_LAYOUTS)),
                 (f'{adapter}.controller_icons', tr('Icônes manette dans le HUD'), [True, False]),
+                (f'{adapter}.horizontal_hud_scale', tr('Taille du HUD (horizontal)'), list(element.HORIZONTAL_HUD_SCALES)),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -455,7 +456,7 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
-    if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed'):
+    if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed', 'horizontal_hud_scale'):
         return f'{value} %' if value else tr('Désactivé')
     if key == f'{element.ADAPTER}.keyboard_layout':
         return tr('Automatique') if value == 'auto' else value.upper()
@@ -2547,6 +2548,8 @@ class App:
                         subtitle = tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.')
                     elif selected == f'{element.ADAPTER}.controller_icons':
                         subtitle = tr('Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.')
+                    elif selected == f'{element.ADAPTER}.horizontal_hud_scale':
+                        subtitle = tr('En partage horizontal à deux, essayez 150 % pour agrandir les boutons et les textes en jeu.')
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
                         subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
                     else:

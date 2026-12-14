@@ -332,6 +332,54 @@ pack_into('<f', data, bottom[81].box_start, .5)
 assert ui.hud_layout(data, 960, 1080) == {'HUD': 80, 'UIPauseScreen_Settings': 83}
 assert ui.scene_rects(data)[87] == bottom[87]
 
+# Horizontal split uses the same top prefabs but has room for a wider HUD.
+wide = bytearray(scene(hud=True, pause=True, lower={
+    **LOWER,
+    69: ('TextGameTime', 51, 1, (1, 0, 1, 0, -15, 200, 0, 0, 1, 0)),
+    95: ('UITimeControl', 0, .9, (1, 0, 1, 0, 0, 147, 300, 50, 1, 0)),
+    96: ('Popup', 93, .6, (.5, 0, .5, 0, 0, 240, 800, 70, .5, .5)),
+    97: ('TextManaPrompt', 51, .5, (.5, 0, .5, 0, 0, 175, 400, 30, .5, 0)),
+    98: ('AbilityTooltip', 86, .7002, (.5, 0, .5, 0, 0, 185, 800, 210, .5, 0)),
+}))
+pack_into('<f', wide, ui.scene_rects(wide)[95].start + 40, .915)
+original = ui.scene_rects(wide)
+for width, height, scale in ((1920, 540, 100), (1920, 1080, 175), (960, 1080, 150), (1920, 0, 150)):
+    data = bytearray(wide)
+    assert ui.horizontal_hud_layout(data, width, height, scale=scale) == {} and data == wide
+for width, height in ((1920, 540), (1280, 360), (2560, 720), (1920, 720)):
+    for scale in element.HORIZONTAL_HUD_SCALES[1:]:
+        data = bytearray(wide)
+        change = ui.horizontal_hud_layout(data, width, height, scale=scale)
+        after = ui.scene_rects(data)
+        factor = after[58].sx
+        assert change == {'Horizontal HUD': round(factor * 100)}
+        if width * 9 == height * 32:
+            assert math.isclose(factor, scale / 100, rel_tol=1e-6)
+        else:
+            assert 1 < factor <= scale / 100 + 1e-6
+        canvas = 1080 * width / height
+        # Include the longest countdown, the damage close button and gear.
+        center = canvas / 2 + after[56].x
+        assert 0 < after[54].x < after[54].x + 955 * after[54].sx < center - 220 * factor
+        damage_left = canvas + after[58].x - (330 + 45) * factor
+        assert center + 220 * factor < damage_left
+        assert after[58].x == after[59].x < after[57].x - 25 * after[57].sx
+        assert after[57].x + 25 * after[57].sx < -475 * after[55].sx
+        map_left = canvas + after[81].x - (300 + 8) * after[81].sx
+        assert canvas / 2 + 400 * factor < map_left
+        assert unpack_from('<f', data, after[95].box_start + 20)[0] > 150 * after[81].sy
+        # The map mask, buttons, shortcut geometry and pause menu are untouched.
+        for i in (*range(54, 66), 69, 70, 81, 84, 87, 90, 92, 94, 95, 96, 97, 98):
+            node = after[i]
+            assert math.isclose(node.sx, original[i].sx * factor, rel_tol=1e-6)
+            assert math.isclose(node.sy, original[i].sy * factor, rel_tol=1e-6)
+            for offset in (node.start + 40, node.box_start + 16):
+                data[offset:offset+8] = wide[offset:offset+8]
+        assert data == wide
+unknown = wide.replace(b'UIScoreBoard', b'UIScoreOther')
+data = bytearray(unknown)
+assert ui.horizontal_hud_layout(data, 1920, 540, scale=150) == {} and data == unknown
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     player, game = root/'j1', root/'drive_c'/'game'
@@ -483,5 +531,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert pad_view[400].sx == 0 and kb_view[400].sx == .5
     for label in (408, 700, 704, 706, 707, 708, 709, 710, 711):
         assert pad_view[label].sx == 0 and kb_view[label].sx == .5
+    with patch.object(ui.subprocess, 'run', side_effect=mount_icons):
+        for pad in (True, False):
+            ui.fit_interface(player, game, 1920, 540, vertical=False, icons=pad, horizontal_scale=150)
+        ui.fit_interface(player, game, 960, 1080, vertical=True, icons=False, horizontal_scale=150)
+    assert len(copies) == 7 and copies[6] == copies[2]
+    pad_view, kb_view = map(ui.scene_rects, copies[4:6])
+    assert pad_view[400].sx == 0 and kb_view[400].sx == .5
+    for view in (pad_view, kb_view):
+        assert math.isclose(view[84].sx, .9, rel_tol=1e-6) and view[84].x == 0
+        assert view[87].sx == view[84].sx and view[72].sx == original_rects[72].sx
     assert asset.read_bytes() == bars and not list(player.iterdir())
-print('Element TD 2: private scenes, menus, vertical layout and controller shortcuts OK')
+print('Element TD 2: private scenes, menus, both split layouts and controller shortcuts OK')

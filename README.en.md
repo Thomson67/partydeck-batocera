@@ -166,6 +166,14 @@ further controls the cursor.
 The mapping is built in and leaves your solo `.keys` file untouched.
 Wine Toolbox virtual controls are disabled for this profile.
 
+When two players share a screen top and bottom, go to
+**Options → HUD size (horizontal split)**. Both players use the original
+size at 100% and can switch to 110%, 125%, 150% or 175%. At 1920 × 540 per
+player, try **150%**, save and relaunch the game. This enlarges the
+scoreboard, resources, wave controls, tower controls and minimap. The
+damage tracker moves next to the resources. PartyDeck limits the increase
+on narrower screens. Menus and camera zoom stay unchanged.
+
 For two players side by side, each window keeps its native resolution.
 On version 1.9.5, PartyDeck automatically scales down oversized submenus,
 including the lobby list, the lobby itself and the settings panel opened

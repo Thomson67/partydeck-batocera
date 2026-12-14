@@ -170,14 +170,25 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
                 et.prepare(player, game, prefix, '')
         with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
             et.prepare(player, game, prefix, '')
-        with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT='vertical'):
+        with patch.dict(os.environ, {'PARTYDECK_SESSION_SPLIT': 'vertical', et.HORIZONTAL_HUD: '150'}):
             offline.side_effect = RuntimeError('not isolated')
             et.prepare(player, game, prefix, '')
             menus.assert_called_once()
-            assert menus.call_args.kwargs == {'vertical': True, 'icons': False}
+            assert menus.call_args.kwargs == {'vertical': True, 'icons': False, 'horizontal_scale': 100}
         with patch.dict(os.environ, {et.PAD_HUD: '1', et.PEERS: ''}):
             et.prepare(player, game, prefix, '')
-            assert menus.call_args.kwargs == {'vertical': False, 'icons': True}
+            assert menus.call_args.kwargs == {'vertical': False, 'icons': True, 'horizontal_scale': 100}
+        with patch.dict(os.environ, {et.HORIZONTAL_HUD: '150', et.PEERS: ''}):
+            et.prepare(player, game, prefix, '')
+            assert menus.call_args.kwargs == {'vertical': False, 'icons': False, 'horizontal_scale': 150}
+            menus.reset_mock()
+            for count in ('1', '3', '4'):
+                with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS=count):
+                    et.prepare(player, game, prefix, '')
+            for value in ('100', '9999', 'bad'):
+                with patch.dict(os.environ, {et.HORIZONTAL_HUD: value}):
+                    et.prepare(player, game, prefix, '')
+            menus.assert_not_called()
         activate.assert_called_once()
         invites.assert_called_once()
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(root/'j1')):
@@ -215,8 +226,11 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
         with patch.dict(os.environ, {et.PAD_HUD: '1'}):
             et.install_hook(root, player)
             assert calls.call_count == 4
+        with patch.dict(os.environ, {et.HORIZONTAL_HUD: '150'}):
+            et.install_hook(root, player)
+            assert calls.call_count == 6
         os.environ['PARTYDECK_SESSION_SPLIT'] = 'vertical'
         et.install_hook(root, player)
-        assert calls.call_count == 6
+        assert calls.call_count == 8
 
 print('Element TD 2: private LAN, reciprocal invitations, verified plugin and launcher OK')

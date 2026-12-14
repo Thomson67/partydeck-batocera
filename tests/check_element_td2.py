@@ -23,14 +23,17 @@ with tempfile.TemporaryDirectory() as folder:
     profile = defaults(rom)
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
     assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100,
-                                   'keyboard_layout': 'auto', 'controller_icons': True, 'private_lan': True}
+                                   'keyboard_layout': 'auto', 'controller_icons': True,
+                                   'horizontal_hud_scale': 100, 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
         assert et.validate({**settings, 'vertical_mode': old}) == {
-            **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto', 'controller_icons': True}
+            **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto', 'controller_icons': True,
+            'horizontal_hud_scale': 100}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
     for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None}, {'controller_icons': 1},
+                {'horizontal_hud_scale': 150.0}, {'horizontal_hud_scale': 200}, {'horizontal_hud_scale': '125'},
                 {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
                 {'right_cursor_speed': False}, {'right_cursor_speed': 100.0}, {'right_cursor_speed': 210}):
         try:
@@ -39,6 +42,10 @@ with tempfile.TemporaryDirectory() as folder:
             pass
         else:
             raise AssertionError(bad)
+    for percent in et.HORIZONTAL_HUD_SCALES:
+        profile[et.ADAPTER]['horizontal_hud_scale'] = percent
+        save_profile(root, rom, profile)
+        assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
     for percent in et.RIGHT_SPEEDS:
         profile[et.ADAPTER].update(cursor_speed=150, right_cursor_speed=percent, private_lan=False)
         save_profile(root, rom, profile)

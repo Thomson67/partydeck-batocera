@@ -23,9 +23,11 @@ ADAPTER = 'element-td2'
 LABEL = 'Element TD 2 · Pad2Key'
 SPEEDS = (50, 75, 100, 125, 150, 175, 200)
 RIGHT_SPEEDS = (0, 25, *SPEEDS)
+HORIZONTAL_HUD_SCALES = (100, 110, 125, 150, 175)
 KEYBOARD_LAYOUTS = ('auto', 'azerty', 'qwerty')
 PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
 PAD_HUD = 'PARTYDECK_ELEMENT_TD2_PAD_HUD'
+HORIZONTAL_HUD = 'PARTYDECK_ELEMENT_TD2_HORIZONTAL_HUD'
 LAN_PLUGIN = Path('Element TD 2_Data/Plugins/x86_64')
 SEND_INVITE = 'auto_send_invite.txt'
 ACCEPT_INVITE = 'auto_accept_invite.txt'
@@ -38,7 +40,7 @@ def matches(rom):
 
 def defaults():
     return dict(cursor_speed=100, right_cursor_speed=100, keyboard_layout='auto',
-                controller_icons=True, private_lan=True)
+                controller_icons=True, horizontal_hud_scale=100, private_lan=True)
 
 
 def validate(options):
@@ -49,6 +51,8 @@ def validate(options):
     settings = {**defaults(), **options}
     if (type(settings['private_lan']) is not bool
             or type(settings['controller_icons']) is not bool
+            or type(settings['horizontal_hud_scale']) is not int
+            or settings['horizontal_hud_scale'] not in HORIZONTAL_HUD_SCALES
             or settings['keyboard_layout'] not in KEYBOARD_LAYOUTS
             or type(settings['cursor_speed']) is not int or settings['cursor_speed'] not in SPEEDS
             or type(settings['right_cursor_speed']) is not int or settings['right_cursor_speed'] not in RIGHT_SPEEDS):
@@ -466,6 +470,14 @@ def vertical_pair():
             and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
 
 
+def horizontal_hud_scale():
+    if (os.environ.get('PARTYDECK_SESSION_SPLIT') != 'horizontal'
+            or os.environ.get('PARTYDECK_SCREEN_PLAYERS') != '2'):
+        return 100
+    value = os.environ.get(HORIZONTAL_HUD)
+    return next((n for n in HORIZONTAL_HUD_SCALES if str(n) == value), 100)
+
+
 def private_lan():
     return (os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4')
             and bool(os.environ.get('PARTYDECK_PRIVATE_LAN_IP')) and bool(os.environ.get(PEERS)))
@@ -618,19 +630,21 @@ def prepare(player, directory, prefix, wine):
             except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
                 print(f'PartyDeck Element TD 2: LAN setup skipped ({error})', flush=True)
         icons = os.environ.get(PAD_HUD) == '1'
-        if vertical_pair() or icons:
+        horizontal = horizontal_hud_scale()
+        if vertical_pair() or horizontal > 100 or icons:
             from partydeck_element_td2_ui import fit_interface
             try:
                 fit_interface(player, directory, int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0)),
                               int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0)),
-                              vertical=vertical_pair(), icons=icons)
+                              vertical=vertical_pair(), icons=icons, horizontal_scale=horizontal)
             except ValueError as error:
                 print(f'PartyDeck Element TD 2: original interface ({error})', flush=True)
 
 
 def install_hook(base, player):
     if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
-            or not (vertical_pair() or private_lan() or os.environ.get(PAD_HUD) == '1')):
+            or not (vertical_pair() or horizontal_hud_scale() > 100
+                    or private_lan() or os.environ.get(PAD_HUD) == '1')):
         return
     from partydeck_anchor import instrument_native
     from partydeck_profiles import atomic_write

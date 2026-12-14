@@ -229,6 +229,15 @@ les deux sticks à la fois, le plus incliné commande le curseur.
 Le profil intègre ces commandes et laisse votre fichier `.keys` solo intact.
 Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
 
+À deux sur le même écran, l’un en haut et l’autre en bas, choisissez
+**Options → Taille du HUD (horizontal)**. Les deux joueurs gardent la taille
+d’origine à 100 % et peuvent passer à 110, 125, 150 ou 175 %. Essayez
+**150 %** à 1920 × 540 par joueur, enregistrez puis relancez la partie.
+Le classement, les ressources, les vagues, les commandes des tours et la
+mini-carte s’agrandissent. Les dégâts s’affichent à côté des ressources.
+PartyDeck limite l’agrandissement si la largeur disponible est insuffisante.
+Les menus et le zoom sur la carte restent inchangés.
+
 À deux côte à côte, chaque joueur garde la résolution de sa moitié d’écran.
 Sur la version 1.9.5, PartyDeck réduit automatiquement les sous-menus trop
 larges, dont la liste des salons, le lobby et les réglages accessibles

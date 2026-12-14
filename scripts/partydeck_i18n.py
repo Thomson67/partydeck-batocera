@@ -593,6 +593,8 @@ EN = {
     'Guide de la manette indisponible.': 'Controller guide unavailable.',
     'Disposition du clavier Pad2Key': 'Pad2Key keyboard layout',
     'Icônes manette dans le HUD': 'Controller icons in the HUD',
+    'En partage horizontal à deux, essayez 150 % pour agrandir les boutons et les textes en jeu.':
+        'For a two-player horizontal split, try 150% for larger in-game buttons and text.',
     'Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.':
         'Controller players see Xbox buttons. Keyboard players keep the letters.',
     'Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.':

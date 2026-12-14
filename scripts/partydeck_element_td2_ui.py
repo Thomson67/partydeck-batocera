@@ -18,6 +18,8 @@ FRAMES = {
 }
 TABLES = {'UITowerTable', 'UITowerTable_OldLayer', 'UITowerTable_MainMenu',
           'UITowerTable_MainMenu_Special'}
+BAR_SIZES = {'UIBuildButton': (1230, 120), 'UITowerSelect': (1130, 210),
+             'UICreepSelect': (950, 170), 'UIAbilityButton': (830, 245)}
 ENTRY = struct.Struct('<qqIi')
 MAX_SCENE = 96 * 1024 * 1024
 
@@ -191,17 +193,15 @@ def _fit_bottom_bars(data, rects, width, height):
     available = .94 * canvas - reserved
     if available <= 0:
         return {}
-    sizes = {'UIBuildButton': (1230, 120), 'UITowerSelect': (1130, 210),
-             'UICreepSelect': (950, 170), 'UIAbilityButton': (830, 245)}
     changes = {}
     for rect in rects.values():
         if rect.name != 'BG':
             continue
         parent = rects.get(rect.parent)
-        if not parent or parent.name not in sizes:
+        if not parent or parent.name not in BAR_SIZES:
             continue
         box = struct.unpack_from('<10f', data, rect.box_start)
-        if (box[:4] != (.5, 0., .5, 0.) or box[6:8] != sizes[parent.name] or box[8:] != (.5, 0.)
+        if (box[:4] != (.5, 0., .5, 0.) or box[6:8] != BAR_SIZES[parent.name] or box[8:] != (.5, 0.)
                 or not math.isclose(rect.sx, rect.sy, rel_tol=1e-4) or not 0 < rect.sx <= 1):
             continue
         # Account for the borders and icons that extend beyond the BG rect.
@@ -223,6 +223,18 @@ def hud_layout(data, width, height, *, players=2):
     # At 960x1080 use 80% of each panel's own scale. Narrower views have
     # less logical canvas width. Keep the two columns clear of each other.
     factor = min(.90, .80 * math.sqrt((width / height) / (8 / 9)))
+    targets, layout = _top_panels(data, rects, players)
+    if not targets:
+        return changes
+    for key, rect in targets.items():
+        _, _, anchor, x, y = layout[key]
+        struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
+        struct.pack_into('<6f', data, rect.box_start, anchor, 1., anchor, 1., x * factor, y * factor)
+    return {**changes, 'HUD': round(factor * 100)}
+
+
+def _top_panels(data, rects, players):
+    """Validate the common HUD prefabs and return their side-by-side placement."""
     # The scoreboard's 435-unit template shrinks to the active player rows
     # at runtime. Reserve the header and two rows, plus 40 units per extra
     # player when this screen is one half of a multi-monitor session.
@@ -276,15 +288,72 @@ def hud_layout(data, width, height, *, players=2):
     for key, size in required.items():
         if key not in targets or not math.isclose(targets[key].width, size, abs_tol=.01):
             print(f'PartyDeck Element TD 2: unsupported HUD panel {"/".join(key)}', flush=True)
-            return changes
+            return {}, {}
     if skipped:
         names = ', '.join('/'.join(key) for key in sorted(skipped))
         print(f'PartyDeck Element TD 2: unchanged HUD controls {names}', flush=True)
+    return targets, layout
+
+
+def horizontal_hud_layout(data, width, height, *, scale):
+    """Enlarge anchored groups in a wide viewport, leaving the world and menus alone."""
+    if not (0 < height <= 16384 and 0 < width <= 16384 and 100 < scale <= 175):
+        return {}
+    # The in-game canvas has a 1080-unit reference height. Keep room for
+    # the central countdown, the damage panel's outer buttons and the gear.
+    factor = min(scale / 100, 1080 * width / height / 2112)
+    if factor <= 1:
+        return {}
+    rects = scene_rects(data)
+    targets, _ = _top_panels(data, rects, 2)
+    if not targets:
+        return {}
+
+    # Extra panels: fixed anchor, pivot Y and unscaled dimensions. Only
+    # resize the containers. Shortcuts and hit areas inherit their scale.
+    panels = {
+        **{(name, 'BG'): (.5, 0, 0, *size) for name, size in BAR_SIZES.items()},
+        ('UITowerSelect', 'AbilityTooltip'): (.5, 0, 0, 800, 210),
+        ('UICreepSelect', 'AbilityTooltip'): (.5, 0, 0, 800, 180),
+        ('SummonPopup', 'BG'):              (.5, 0, .5, 770, 125),
+        ('SummonPopup', 'Popup'):           (.5, 0, .5, 800, 70),
+        ('SummonPopup', 'Tooltip'):         (.5, 0, 1, 600, 140),
+        ('UIHUD', 'TextManaPrompt'):        (.5, 0, 0, 400, 30),
+        ('', 'UIMinimap'):                  (1, 0, 0, 300, 150),
+        ('', 'UITimeControl'):              (1, 0, 0, 300, 50),
+        ('UIHUD', 'TextGameTime'):          (1, 0, 0, 0, 0),
+        ('UIHUD', 'ScoreMultiplier'):       (1, 0, 0, 400, 30),
+        ('UIHUD', 'GoldTooltip'):           (1, 1, 1, 280, 0),
+        ('UIHUD', 'ElementTooltip'):        (1, 1, 1, 590, 140),
+    }
+    seen = set()
+    for rect in rects.values():
+        parent = rects.get(rect.parent)
+        if rect.parent and not parent:
+            continue
+        key = (parent.name if parent else '', rect.name)
+        if key not in panels:
+            continue
+        ax, ay, py, w, h = panels[key]
+        box = struct.unpack_from('<10f', data, rect.box_start)
+        if (key in seen or box[:4] != (ax, ay, ax, ay) or box[6:] != (w, h, ax, py)
+                or not 0 < rect.sx <= 1.001 or not 0 < rect.sy <= 1.001):
+            targets.pop(key, None)
+        else:
+            targets[key] = rect
+        seen.add(key)
+
     for key, rect in targets.items():
-        _, _, anchor, x, y = layout[key]
+        x, y = struct.unpack_from('<ff', data, rect.box_start + 16)
+        if key[0] == 'UIDamageTracker':
+            # Use the spare width beside the resources instead of extending
+            # the growing list of towers down towards the minimap.
+            x, y = -420, -8
+        elif key == ('UIScoreBoard', 'Window'):
+            x, y = 4, -4
         struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
-        struct.pack_into('<6f', data, rect.box_start, anchor, 1., anchor, 1., x * factor, y * factor)
-    return {**changes, 'HUD': round(factor * 100)}
+        struct.pack_into('<ff', data, rect.box_start + 16, x * factor, y * factor)
+    return {'Horizontal HUD': round(factor * 100)}
 
 
 def fit_scene(player, scene, width, height, adjust, *, icons=False):
@@ -317,15 +386,18 @@ def fit_scene(player, scene, width, height, adjust, *, icons=False):
     print(f'PartyDeck Element TD 2 {player.name.upper()} {scene.name} {width}x{height}: {summary}', flush=True)
 
 
-def fit_interface(player, directory, width, height, *, vertical=True, icons=False):
-    players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
-    adjust_hud = partial(hud_layout, players=int(players) if players in ('3', '4') else 2)
-    for name, adjust in (('level1', menu_scale), ('sharedassets2.assets', adjust_hud)):
+def fit_interface(player, directory, width, height, *, vertical=True, icons=False, horizontal_scale=100):
+    adjust_hud = None
+    if vertical:
+        players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
+        adjust_hud = partial(hud_layout, players=int(players) if players in ('3', '4') else 2)
+    elif horizontal_scale > 100:
+        adjust_hud = partial(horizontal_hud_layout, scale=horizontal_scale)
+    for name, adjust in (('level1', menu_scale if vertical else None), ('sharedassets2.assets', adjust_hud)):
         pad_hud = icons and name == 'sharedassets2.assets'
-        if not vertical and not pad_hud:
+        if not adjust and not pad_hud:
             continue
         try:
-            fit_scene(player, directory/'Element TD 2_Data'/name, width, height,
-                      adjust if vertical else None, icons=pad_hud)
+            fit_scene(player, directory/'Element TD 2_Data'/name, width, height, adjust, icons=pad_hud)
         except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
             print(f'PartyDeck Element TD 2: original {name} ({error})', flush=True)

@@ -211,7 +211,7 @@ with tempfile.TemporaryDirectory() as temp, \
     # never receives that pair or starts a second translator.
     element = base / 'Element TD 2.wsquashfs'
     et_profile = defaults(element)
-    et_profile['element-td2'].update(cursor_speed=125, right_cursor_speed=50)
+    et_profile['element-td2'].update(cursor_speed=125, right_cursor_speed=50, horizontal_hud_scale=150)
     with patch('partydeck_profiles.profile_path', return_value=base), \
          patch('partydeck_profiles.read_profile', return_value=et_profile), \
          patch.object(coop.element, 'controls') as controls:
@@ -230,6 +230,7 @@ with tempfile.TemporaryDirectory() as temp, \
             assert '--grab' in command
             assert env['gamescope_cursor_composite'] == '2'
             assert command[command.index(coop.element.PAD_HUD)+1] == '1'
+            assert coop.element.HORIZONTAL_HUD not in command
             assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
                 '960', '1080', '960', '1080']
             assert '-S' not in command
@@ -243,9 +244,11 @@ with tempfile.TemporaryDirectory() as temp, \
             controls.reset_mock()
         et_profile['element-td2']['controller_icons'] = False
         process = coop.start_player(base, base/'j1', element, element, [pad],
-                                    (0, 0, 1920, 540), 'element-j1', saves=base/'saves')
+                                    (0, 0, 1920, 540), 'element-j1', saves=base/'saves',
+                                    player_count=2, split='horizontal')
         command = popen.call_args.args[0]
         assert command[command.index(coop.element.PAD_HUD)+1] == '0'
+        assert command[command.index(coop.element.HORIZONTAL_HUD)+1] == '150'
         process.pad2key.close()
         controls.reset_mock()
         et_profile['element-td2']['controller_icons'] = True
@@ -268,7 +271,8 @@ with tempfile.TemporaryDirectory() as temp, \
                 controls.reset_mock()
             et_profile['element-td2']['keyboard_layout'] = 'auto'
         for split, count, tile in [('vertical', 2, (960, 1080)), ('vertical', 1, (960, 1080)),
-                                   ('vertical', 4, (960, 540)), ('horizontal', 2, (1920, 540))]:
+                                   ('vertical', 4, (960, 540)), ('horizontal', 2, (1920, 540)),
+                                   ('horizontal', 1, (1920, 1080)), ('horizontal', 4, (960, 540))]:
             coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
                               (0, 0, *tile), 'element-j2', shared_keyboard_mouse=False,
                               saves=base/'saves', player_count=max(2, count), screen_count=count, split=split)
@@ -280,6 +284,10 @@ with tempfile.TemporaryDirectory() as temp, \
             assert '-S' not in command
             assert coop.element.PEERS not in command
             assert command[command.index(coop.element.PAD_HUD)+1] == '0'
+            if split == 'horizontal' and count == 2:
+                assert command[command.index(coop.element.HORIZONTAL_HUD)+1] == '150'
+            else:
+                assert coop.element.HORIZONTAL_HUD not in command
         group = Mock(count=3)
         group.child_prefix.return_value = network.child_prefix.return_value
         group.address.side_effect = lambda n: f'192.168.247.{11+n}'

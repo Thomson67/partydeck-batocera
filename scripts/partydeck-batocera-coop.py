@@ -1191,6 +1191,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         # mouse. A shared keyboard for chat does not replace a player's pad.
         icons = element_pad and profile[element.ADAPTER]['controller_icons']
         sandbox.extend(['--setenv', element.PAD_HUD, '1' if icons else '0'])
+        if screen_count == 2 and split == 'horizontal':
+            scale = profile[element.ADAPTER]['horizontal_hud_scale']
+            sandbox.extend(['--setenv', element.HORIZONTAL_HUD, str(scale)])
     if adapter == fable3.ADAPTER:
         split_window = screen_count == 2 and split in ('horizontal', 'vertical')
         sandbox.extend(['--setenv', fable3.SPLIT_WINDOW, '1' if split_window else '0'])
@@ -1271,6 +1274,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(element.PEERS, None)
     environment.pop(element.PAD_HUD, None)
+    environment.pop(element.HORIZONTAL_HUD, None)
     if element_pad:
         environment['gamescope_cursor_composite'] = '2'
     environment.pop(TOGETHER_HOST, None)
