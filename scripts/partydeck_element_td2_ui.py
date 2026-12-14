@@ -95,7 +95,10 @@ def menu_scale(data, width, height):
     """Change local X/Y scale in a private copy. Children retain Unity hit testing."""
     if not 0 < width <= 16384 or not 0 < height <= 16384 or width * 9 >= height * 16:
         return {}
-    rects = scene_rects(data)
+    return _fit_menus(data, scene_rects(data), width, height, pause=False)
+
+
+def _fit_menus(data, rects, width, height, *, pause):
     # The 1280x720 canvas matches width and height equally (geometric mean).
     # At 960x1080 this leaves ~905 canvas units. Leave 2.5% clear per side.
     available = .95 * math.sqrt(1280 * 720 * width / height)
@@ -105,9 +108,14 @@ def menu_scale(data, width, height):
         if not parent or not rect.centered or not 0 < rect.width <= 4096:
             continue
         table = parent.name in TABLES and rect.name == 'Window'
-        if not (table or (parent.name in FRAMES and rect.name == 'Frame')
-                or (parent.name == 'UICampaignUnlockScreen_Backup' and rect.name == 'Window')
-                or (parent.name.startswith('UIPopup_') and rect.name == 'PopupPrompt')):
+        if pause:
+            # The in-game settings panel is a separate prefab. Leave the
+            # pause backdrop, HUD, tower table and endgame windows alone.
+            if (parent.name, rect.name) != ('UIPauseScreen_Settings', 'Frame'):
+                continue
+        elif not (table or (parent.name in FRAMES and rect.name == 'Frame')
+                  or (parent.name == 'UICampaignUnlockScreen_Backup' and rect.name == 'Window')
+                  or (parent.name.startswith('UIPopup_') and rect.name == 'PopupPrompt')):
             continue
         # The tower table has a left navigation bar and several offset pages.
         # Scale the group once so the bar and all pages stay aligned.
@@ -152,10 +160,11 @@ def menu_scale(data, width, height):
 
 
 def hud_layout(data, width, height, *, players=2):
-    """Reflow the top of the in-game HUD without moving individual labels or hit boxes."""
+    """Fit the pause settings and upper HUD in the same private game asset."""
     if not 0 < width <= 16384 or not 0 < height <= 16384 or width * 3 >= height * 4:
         return {}
     rects = scene_rects(data)
+    changes = _fit_menus(data, rects, width, height, pause=True)
     # At 960x1080 use 80% of each panel's own scale. Narrower views have
     # less logical canvas width. Keep the two columns clear of each other.
     factor = min(.90, .80 * math.sqrt((width / height) / (8 / 9)))
@@ -212,7 +221,7 @@ def hud_layout(data, width, height, *, players=2):
     for key, size in required.items():
         if key not in targets or not math.isclose(targets[key].width, size, abs_tol=.01):
             print(f'PartyDeck Element TD 2: unsupported HUD panel {"/".join(key)}', flush=True)
-            return {}
+            return changes
     if skipped:
         names = ', '.join('/'.join(key) for key in sorted(skipped))
         print(f'PartyDeck Element TD 2: unchanged HUD controls {names}', flush=True)
@@ -220,7 +229,7 @@ def hud_layout(data, width, height, *, players=2):
         _, _, anchor, x, y = layout[key]
         struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
         struct.pack_into('<6f', data, rect.box_start, anchor, 1., anchor, 1., x * factor, y * factor)
-    return {'HUD': round(factor * 100)}
+    return {**changes, 'HUD': round(factor * 100)}
 
 
 def fit_scene(player, scene, width, height, adjust):

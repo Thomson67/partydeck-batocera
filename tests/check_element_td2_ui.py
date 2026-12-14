@@ -40,7 +40,7 @@ HUD = {
 }
 
 
-def scene(hud=False):
+def scene(hud=False, pause=False):
     # RectTransform hierarchy, using measured panel sizes but made-up IDs.
     nodes = {
         10: ('Canvas', 0, 0, 1),
@@ -76,6 +76,14 @@ def scene(hud=False):
     }
     if hud:
         nodes = {i: (row[0], row[1], row[6], row[2]) for i, row in HUD.items()}
+    if pause:
+        nodes.update({
+            71: ('UIPauseScreen_Settings', 0, 0, 1),
+            72: ('Frame', 71, 1300, .8),
+            73: ('UIGameOverLeaderBoard', 0, 0, 1),
+            74: ('Frame', 73, 1200, .8),
+            75: ('ButtonList', 72, 300, 1),
+        })
     meta = bytearray(b'2021.3.34f1\0') + pack('<iBI', 19, 0, 3)
     for cls in (224, 114, 1):
         meta += pack('<iBh', cls, 0, -1) + bytes(32 if cls == 114 else 16)
@@ -90,7 +98,11 @@ def scene(hud=False):
         children = [k for k, v in nodes.items() if v[1] == ident]
         rect = pack('<iq4f3f3fI', 0, owner, 0, 0, 0, 1, 0, 0, 0, scale, scale, 1, len(children))
         rect += b''.join(pack('<iq', 0, c) for c in children)
-        if hud:
+        if ident == 71:
+            rect += pack('<iq10f', 0, parent, 0, 0, 1, 1, 2156, 1078, 0, 0, 0, 1)
+        elif ident in (72, 74):
+            rect += pack('<iq10f', 0, parent, .5, .5, .5, .5, 0, 0 if ident == 72 else 20, width, 900, .5, .5)
+        elif ident in HUD:
             anchor, *box = HUD[ident][3:]
             rect += pack('<iq10f', 0, parent, anchor, 1, anchor, 1, *box)
         else:
@@ -202,6 +214,35 @@ assert data[button.start:end] == unchanged
 assert -10 < unpack_from('<f', data, original_hud[54].box_start + 20)[0] < 0
 assert ui.scene_rects(data)[61].sx < 1
 
+# Settings use a different Frame in the game and in the main menu. Compare
+# the whole file to a HUD-only run to catch any extra edits to the backdrop,
+# controls, or the similar frame in the endgame leaderboard.
+in_game = scene(hud=True, pause=True)
+settings = ui.scene_rects(in_game)[72]
+for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080)):
+    data = bytearray(in_game)
+    result = ui.hud_layout(data, width, height)
+    if width * 9 == height * 8:
+        assert result == {'HUD': 80, 'UIPauseScreen_Settings': 83}
+    fitted = ui.scene_rects(data)[72]
+    assert fitted.centered and fitted.x == 0 and 0 < fitted.sx == fitted.sy < settings.sx
+    pixels = math.sqrt(width * height / (1280 * 720))
+    assert math.isclose(fitted.sx * fitted.width * pixels, .95 * width, rel_tol=1e-6)
+    assert fitted.sy * 900 * pixels < height
+    with patch.object(ui, '_fit_menus', return_value={}):
+        expected = bytearray(in_game)
+        ui.hud_layout(expected, width, height)
+    scale = settings.start + 40
+    data[scale:scale+8] = in_game[scale:scale+8]
+    assert data == expected
+
+for dims in ((1920, 540), (1920, 1080), (0, 0)):
+    data = bytearray(in_game)
+    assert ui.hud_layout(data, *dims) == {} and data == in_game
+data = bytearray(in_game)
+pack_into('<f', data, ui.scene_rects(data)[54].box_start + 24, 99.)
+assert ui.hud_layout(data, 960, 1080) == {'UIPauseScreen_Settings': 83}
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     player, game = root/'j1', root/'drive_c'/'game'
@@ -212,7 +253,7 @@ with tempfile.TemporaryDirectory() as folder:
     original.write_bytes(baseline)
     original.chmod(0o444)
     game_hud = original.with_name('sharedassets2.assets')
-    game_hud.write_bytes(hud)
+    game_hud.write_bytes(in_game)
     game_hud.chmod(0o444)
     def mount(cmd, check):
         assert check and cmd[:2] == ['mount', '--bind'] and cmd[-1] in (str(original), str(game_hud))
@@ -223,6 +264,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert rects[18].sx < before[18].sx
         else:
             assert math.isclose(rects[54].sx, .56, rel_tol=1e-6)
+            assert .66 < rects[72].sx == rects[72].sy < .67
             assert -10 < unpack_from('<f', mounted, rects[54].box_start + 20)[0] < 0
             assert unpack_from('<f', mounted, rects[58].box_start + 20)[0] == -176
     with patch.object(umu, 'GAME_MOUNTS', root/'mounts'), \
@@ -235,6 +277,6 @@ with tempfile.TemporaryDirectory() as folder:
         assert run.call_count == 2
         assert 'Element TD 2_Data/level1' in umu.GAME_MOUNTS.read_text()
         assert 'Element TD 2_Data/sharedassets2.assets' in umu.GAME_MOUNTS.read_text()
-    assert original.read_bytes() == baseline and game_hud.read_bytes() == hud and not list(player.iterdir())
+    assert original.read_bytes() == baseline and game_hud.read_bytes() == in_game and not list(player.iterdir())
 
 print('Element TD 2: private scene, proportional submenus, HUD and main menu OK')

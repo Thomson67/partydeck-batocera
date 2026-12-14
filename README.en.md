@@ -128,7 +128,8 @@ Wine Toolbox virtual controls are disabled for this profile.
 
 For two players side by side, each window keeps its native resolution.
 On version 1.9.5, PartyDeck automatically scales down oversized submenus,
-including settings, the lobby list and the lobby itself. In narrow windows,
+including the lobby list, the lobby itself and the settings panel opened
+from either the main menu or the in-game pause menu. In narrow windows,
 the scoreboard sits at the top left. The wave selector and the Start Game
 button sit side by side just below it. Resources and the damage tracker stay
 on the right. At 960 × 1080 per player, these panels are 20% smaller.

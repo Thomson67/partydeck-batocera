@@ -188,7 +188,8 @@ Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
 
 À deux côte à côte, chaque joueur garde la résolution de sa moitié d’écran.
 Sur la version 1.9.5, PartyDeck réduit automatiquement les sous-menus trop
-larges, dont les réglages, la liste des salons et le lobby. Dans les fenêtres
+larges, dont la liste des salons, le lobby et les réglages accessibles
+depuis le menu principal ou depuis la pause en cours de partie. Dans les fenêtres
 étroites, le tableau des joueurs se place en haut à gauche. Le sélecteur de
 vagues et le bouton « Démarrer la partie » se trouvent côte à côte juste
 en dessous. Les ressources et les dégâts restent à droite. À 960 × 1080 par
