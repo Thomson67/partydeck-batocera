@@ -173,7 +173,6 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return options
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur'), list(element.SPEEDS)),
-                (f'{adapter}.vertical_mode', tr('Affichage en partage vertical'), list(element.VERTICAL_MODES)),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -454,8 +453,6 @@ def label_value(key, value):
     section, _, setting = key.partition('.')
     if key == f'{element.ADAPTER}.cursor_speed':
         return f'{value} %'
-    if key == f'{element.ADAPTER}.vertical_mode':
-        return tr(element.VERTICAL_MODES[value])
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
         return tr(BL2_SPLIT_MODES[value])
     if section == D2R and setting in D2R_DISPLAY:
@@ -2493,9 +2490,7 @@ class App:
                 if self.model.data['adapter'] == element.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == f'{element.ADAPTER}.private_lan':
-                        subtitle = tr('Pour le LAN privé, chaque joueur choisit « Auto-hébergé » (LAN) dans Réglages → Général → Sélection Région.')
-                    elif selected == f'{element.ADAPTER}.vertical_mode':
-                        subtitle = tr('Si les bords du menu sont coupés, essayez le format 16:9 au prochain lancement.')
+                        subtitle = tr('En LAN privé, la région est automatique. J1 crée le salon, les autres rafraîchissent la liste.')
                     else:
                         subtitle = tr('Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap')
                 if self.model.data['adapter'] == D2R:

@@ -850,6 +850,8 @@ def _run_wine(original, target, player, saves=None):
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
+            if profile.get('adapter') == element.ADAPTER:
+                element.install_hook(base, player)
             if profile.get('adapter') == NFSU2:
                 naming_game='nfsu2'
                 confirm=profile[naming_game]['controller_enter']
@@ -1154,17 +1156,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter == element.ADAPTER:
-                game_width, game_height = width, height
-                if screen_count == 2 and split == 'vertical':
-                    game_width, game_height = element.vertical_size(
-                        width, height, profile[adapter]['vertical_mode'])
-                args.extend(['-w', str(game_width), '-h', str(game_height)])
-                if (game_width, game_height) != (width, height):
-                    args.extend(['-S', 'fit'])
-                    print(f'PartyDeck Element TD 2 {player.name.upper()} '
-                          f'{game_width}x{game_height} -> {width}x{height}', flush=True)
-            elif adapter in (BL2,GOTY,fable3.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
+            elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
                     args.extend(['-S', 'fit'])
@@ -1225,6 +1217,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
+        if adapter == element.ADAPTER:
+            peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
+            sandbox.extend(['--setenv', element.PEERS, peers])
         if together_enabled(profile, player_count):
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == fable3.ADAPTER:
@@ -1269,6 +1264,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop(element.PEERS, None)
     if element_pad:
         environment['gamescope_cursor_composite'] = '2'
     environment.pop(TOGETHER_HOST, None)
@@ -1364,7 +1360,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             # Feed the assigned gamepad through the same route as a physical mouse.
             pad, = (d for d in devices if d.category == GAMEPADS)
             seat = inputs.enter_context(element.controls(
-                player, pad.node, profile[element.ADAPTER]['cursor_speed'], game_width, game_height))
+                player, pad.node, profile[element.ADAPTER]['cursor_speed'], width, height))
             kb_mouse = seat.nodes
         if kb_mouse:
             args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])

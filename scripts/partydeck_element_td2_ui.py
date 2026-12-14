@@ -1,0 +1,167 @@
+"""Fit Element TD 2's front-end panels inside one vertical player window."""
+from dataclasses import dataclass
+import math
+import mmap
+import struct
+import subprocess
+import tempfile
+
+
+# Scene layout from Element TD 2 1.9.5 (Unity 2021.3). Match named pairs,
+# never path IDs or byte offsets from a particular installation.
+FRAMES = {
+    'UISettings', 'UIMultiplayer', 'UILobby', 'UISingleplayer', 'UIExtra',
+    'UIProfile', 'UILeaderBoard_NoWave', 'UICampaignUnlockScreen',
+    'UICampaignUnlockScreen_Backup', 'PopupMapSelector',
+}
+TABLES = {'UITowerTable', 'UITowerTable_OldLayer', 'UITowerTable_MainMenu',
+          'UITowerTable_MainMenu_Special'}
+ENTRY = struct.Struct('<qqIi')
+MAX_SCENE = 96 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class Rect:
+    name: str
+    parent: int
+    start: int
+    sx: float
+    sy: float
+    centered: bool
+    x: float
+    width: float
+
+
+def scene_rects(data):
+    """Read the stripped little-endian v22 object table and RectTransform links."""
+    version = struct.unpack_from('>I', data, 8)[0]
+    size, base = struct.unpack_from('>QQ', data, 24)
+    if (version != 22 or data[16] or size != len(data) or not 64 < base < size
+            or data[48:55] != b'2021.3.'):
+        raise ValueError('unsupported Unity scene')
+    pos = 49 + data[48:min(base, 96)].index(b'\0')
+    platform, tree, count = struct.unpack_from('<iBI', data, pos)
+    if tree or platform not in (5, 19) or not 0 < count <= 10000:
+        raise ValueError('unexpected Unity type table')
+    pos += 9
+    types = []
+    for _ in range(count):
+        kind = struct.unpack_from('<i', data, pos)[0]
+        types.append(kind)
+        pos += 39 if kind == 114 else 23  # extra script hash for MonoBehaviour
+    count = struct.unpack_from('<I', data, pos)[0]
+    pos = (pos + 7) & ~3
+    if not 0 < count <= 500000 or pos + count * ENTRY.size > base:
+        raise ValueError('invalid Unity object table')
+    names, transforms = {}, {}
+    for i in range(count):
+        ident, offset, length, kind = ENTRY.unpack_from(data, pos + i * ENTRY.size)
+        start = base + offset
+        end = start + length
+        if not 0 <= kind < len(types) or offset < 0 or end > size:
+            raise ValueError('invalid Unity object bounds')
+        if types[kind] == 1 and length >= 12:  # GameObject
+            components = struct.unpack_from('<I', data, start)[0]
+            key = start + 8 + 12 * components
+            if key + 4 > end:
+                raise ValueError('invalid component list')
+            n = struct.unpack_from('<I', data, key)[0]
+            if key + 4 + n > end:
+                raise ValueError('invalid GameObject name')
+            if n <= 96:
+                names[ident] = data[key+4:key+4+n].decode('utf-8', 'replace')
+        elif types[kind] == 224 and length >= 108:  # RectTransform
+            children = struct.unpack_from('<I', data, start + 52)[0]
+            if length != 108 + 12 * children:
+                continue
+            file_id, owner = struct.unpack_from('<iq', data, start)
+            external, parent = struct.unpack_from('<iq', data, end - 52)
+            if not file_id and not external:
+                transforms[ident] = owner, parent, start, end
+
+    rects = {}
+    for ident, (owner, parent, start, end) in transforms.items():
+        sx, sy = struct.unpack_from('<ff', data, start + 40)
+        box = struct.unpack_from('<10f', data, end - 40)
+        centered = box[:4] == (.5, .5, .5, .5) and box[8:] == (.5, .5)
+        rects[ident] = Rect(names.get(owner, ''), parent, start, sx, sy, centered, box[4], box[6])
+    return rects
+
+
+def menu_scale(data, width, height):
+    """Change local X/Y scale in a private copy. Children retain Unity hit testing."""
+    if not 0 < width <= 16384 or not 0 < height <= 16384 or width * 9 >= height * 16:
+        return {}
+    rects = scene_rects(data)
+    # The 1280x720 canvas matches width and height equally (geometric mean).
+    # At 960x1080 this leaves ~905 canvas units. Leave 2.5% clear per side.
+    available = .95 * math.sqrt(1280 * 720 * width / height)
+    groups = {}
+    for ident, rect in rects.items():
+        parent = rects.get(rect.parent)
+        if not parent or not rect.centered or not 0 < rect.width <= 4096:
+            continue
+        table = parent.name in TABLES and rect.name == 'Window'
+        if not (table or (parent.name in FRAMES and rect.name == 'Frame')
+                or (parent.name == 'UICampaignUnlockScreen_Backup' and rect.name == 'Window')
+                or (parent.name.startswith('UIPopup_') and rect.name == 'PopupPrompt')):
+            continue
+        # The tower table has a left navigation bar and several offset pages.
+        # Scale the group once so the bar and all pages stay aligned.
+        target = rect.parent if table else ident
+        if not table and abs(rect.x) > .01:
+            continue
+        extent = 2 * abs(rect.x) + rect.width * rect.sx
+        if not 0 < extent < 8192:
+            continue
+        groups[target] = max(groups.get(target, 0), extent)
+
+    # Fit outer panels first. A nested popup inherits any reduction already made.
+    paths = {}
+    for target in groups:
+        chain = []
+        cursor = rects[target].parent
+        while cursor in rects and rects[cursor].name != 'Canvas':
+            if cursor in chain or len(chain) >= 64:
+                raise ValueError('invalid panel hierarchy')
+            chain.append(cursor)
+            cursor = rects[cursor].parent
+        paths[target] = chain
+
+    applied = {}
+    changes = {}
+    for ident in sorted(groups, key=lambda key: len(paths[key])):
+        rect = rects[ident]
+        if not 0 < rect.sx <= 2 or not math.isclose(rect.sx, rect.sy, rel_tol=1e-4):
+            continue
+        inherited = math.prod(rects[k].sx * applied.get(k, 1.) for k in paths[ident])
+        extent = groups[ident] * inherited
+        if rect.name in TABLES:
+            extent *= rect.sx
+        if not available < extent < 8192:
+            continue
+        factor = available / extent
+        applied[ident] = factor
+        struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
+        name = rect.name if rect.name in TABLES else rects[rect.parent].name
+        changes[name] = round(factor * 100)
+    return changes
+
+
+def fit_menus(player, directory, width, height):
+    scene = directory / 'Element TD 2_Data' / 'level1'
+    if scene.resolve() != scene or not scene.is_file() or not 64 < scene.stat().st_size <= MAX_SCENE:
+        raise ValueError('unrecognized menu scene')
+    # ACCESS_COPY keeps all writes private even if the ROM is a writable .wine.
+    # Unlink the temporary file immediately after binding it into this namespace.
+    with scene.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_COPY) as data:
+        changes = menu_scale(data, width, height)
+        if not changes:
+            print('PartyDeck Element TD 2: no matching oversized panels', flush=True)
+            return
+        with tempfile.NamedTemporaryFile(dir=player, prefix='.element-menus-') as temp:
+            temp.write(data)
+            temp.flush()
+            subprocess.run(['mount', '--bind', temp.name, str(scene)], check=True)
+    summary = ', '.join(f'{name}={factor}%' for name, factor in sorted(changes.items()))
+    print(f'PartyDeck Element TD 2 {player.name.upper()} menus {width}x{height}: {summary}', flush=True)

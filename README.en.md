@@ -116,18 +116,23 @@ and **Start** sends Escape. Adjust **Cursor speed** in **Options** from 50 to 20
 The mapping is built in and leaves your solo `.keys` file untouched.
 Wine Toolbox virtual controls are disabled for this profile.
 
-For two players side by side, **Options → Vertical split-screen display** offers
-three modes. **Full height** preserves each window’s aspect ratio and requests
-at least 1280 pixels of render width for narrow windows. If the multiplayer
-menu is still cut off, select **16:9 with black bars** and relaunch the game.
-**Native resolution** restores each window’s exact dimensions.
+For two players side by side, each window keeps its native resolution.
+On version 1.9.5, PartyDeck automatically scales down oversized submenus,
+including settings, the lobby list and the lobby itself. The main menu and
+in-game HUD keep their original size. The layout changes only last for the session.
 
-PartyDeck enables private LAN by default in multiplayer. In each game window,
-open **Settings → General** from the main menu. Of the two self-hosted regions,
-choose [LAN](https://steamcommunity.com/app/1018830/allnews/), available since
-version 1.9.5. If the region below the player list says **public**, leave the
-lobby before switching regions. Player 1 creates a new game in **Multiplayer**.
-The other players refresh the list and join manually.
+**Private LAN** is on by default for multiplayer. PartyDeck sets the
+[self-hosted LAN region](https://steamcommunity.com/app/1018830/allnews/) in
+each player’s active Wine prefix at launch. If the game already includes
+`steam_settings/configs.user.ini` and `configs.main.ini` under
+`Element TD 2_Data/Plugins/x86_64`, each instance gets a separate local identity
+(**PartyDeck J1**, **PartyDeck J2**, etc.) and the addresses of the other
+players. The original game archive stays intact.
+
+Player 1 creates a game in **Multiplayer**. The others refresh the list and
+join manually. If the lobby says “public”, check the selected region under
+**Settings → General** in each window. Disabling private LAN leaves region
+selection to the game on the next launch.
 
 ### Other games
 

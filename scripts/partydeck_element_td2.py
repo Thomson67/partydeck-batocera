@@ -1,13 +1,18 @@
-"""Element TD 2: route each pad through the input backend of its own Gamescope."""
+"""Element TD 2: independent Gamescope input, private LAN and menu setup."""
 from contextlib import ExitStack, contextmanager
 import errno
 import fcntl
+import hashlib
+from ipaddress import IPv4Address
 import math
 import os
 from pathlib import Path
 import re
 import select
+import shutil
 import struct
+import subprocess
+import sys
 import threading
 import time
 
@@ -17,9 +22,7 @@ from partydeck_i18n import tr
 ADAPTER = 'element-td2'
 LABEL = 'Element TD 2 · Pad2Key'
 SPEEDS = (50, 75, 100, 125, 150, 175, 200)
-VERTICAL_MODES = {'full': 'Pleine hauteur (largeur mini 1280 px)',
-                  'fit': '16:9 avec bandes noires',
-                  'native': 'Résolution native'}
+PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
 
 
 def matches(rom):
@@ -28,7 +31,7 @@ def matches(rom):
 
 
 def defaults():
-    return dict(cursor_speed=100, vertical_mode='full', private_lan=True)
+    return dict(cursor_speed=100, private_lan=True)
 
 
 def validate(options):
@@ -36,23 +39,12 @@ def validate(options):
         return defaults()
     if (not isinstance(options, dict) or type(options.get('private_lan', True)) is not bool
             or type(options.get('cursor_speed', 100)) is not int
-            or options.get('cursor_speed', 100) not in SPEEDS
-            or not isinstance(options.get('vertical_mode', 'full'), str)
-            or options.get('vertical_mode', 'full') not in VERTICAL_MODES):
+            or options.get('cursor_speed', 100) not in SPEEDS):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
-    return {**defaults(), **options}
-
-
-def vertical_size(width, height, mode):
-    """Keep the lobby at least 1280 pixels wide inside the player's tile."""
-    if mode == 'native' or width * 9 >= height * 16:
-        return width, height
-    inner_width = max(width, 1280)
-    # Some UI layouts scale with aspect ratio even on a larger virtual desktop.
-    # Offer a landscape desktop fitted inside the tile for these layouts.
-    if mode == 'fit':
-        return inner_width, round(inner_width * 9 / 16)
-    return inner_width, round(height * inner_width / width)
+    # Retire the display selector from existing test profiles on their next save.
+    settings = {**defaults(), **options}
+    settings.pop('vertical_mode', None)
+    return settings
 
 
 # The supplied actions_player1 mapping, repeated locally for each controller.
@@ -310,3 +302,144 @@ def controls(player, node, percent, width, height):
         seat = Controls(name, stream, keyboard, mouse, .7 * max(width, height) * percent / 100)
         resources.callback(seat.stop)
         yield seat
+
+
+def vertical_pair():
+    return (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+            and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
+
+
+def private_lan():
+    return (os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4')
+            and bool(os.environ.get('PARTYDECK_PRIVATE_LAN_IP')) and bool(os.environ.get(PEERS)))
+
+
+def set_lan_region(player, prefix, wine):
+    """Use the selected Wine server so a live wineserver sees the preference."""
+    from partydeck_display import import_wine_registry, patch_wine_setting
+    from partydeck_borderlands2 import write_bytes
+
+    key = r'Software\Element Studios\Element TD 2'
+    name, setting = 'Region_h3293978493', 'dword:00000006'
+    registry = prefix/'user.reg'
+    if registry.is_symlink() or not (prefix/'drive_c').is_dir():
+        raise ValueError('invalid player prefix')
+    if wine:
+        sections = ['Windows Registry Editor Version 5.00',
+                    f'[HKEY_CURRENT_USER\\{key}]\r\n"{name}"={setting}']
+        try:
+            import_wine_registry(wine, prefix, player, sections, 64)
+            return 'Wine'
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Element TD 2: reg import failed ({error})', flush=True)
+    # Cold prefix fallback. Never enumerate player profiles or other runners.
+    before = registry.read_bytes()
+    if not before.startswith(b'WINE REGISTRY Version 2\n'):
+        raise ValueError('unknown Wine registry')
+    after = patch_wine_setting(before, key.replace('\\', '\\\\').encode(), name.encode(), setting.encode())
+    if after != before:
+        write_bytes(registry, after)
+    return 'user.reg'
+
+
+def lan_settings(player, settings, peers):
+    """Only configure the local multiplayer backend when already present."""
+    from partydeck_borderlands2 import decode, patch_ini
+    from partydeck_l4d2 import ACCOUNT_MAX, STEAM64_BASE, player_id, valid_id, value
+
+    user, main = settings/'configs.user.ini', settings/'configs.main.ini'
+    if (settings.resolve() != settings or not user.is_file() or not main.is_file()
+            or user.is_symlink() or main.is_symlink()):
+        return {}
+    text, codec = decode(user.read_bytes())
+    seed = value(text, 'user::general', 'account_steamid') or ''
+    seed = re.split('[#;]', seed, 1)[0].strip()
+    if not valid_id(seed):
+        digest = hashlib.sha256(os.fsencode(player.parent)).digest()
+        seed = str(STEAM64_BASE + int.from_bytes(digest[:8], 'big') % ACCOUNT_MAX + 1)
+    index = int(player.name[1:]) - 1
+    general = {'account_steamid': player_id(seed, index), 'account_name': f'PartyDeck J{index + 1}'}
+    user_data = patch_ini(text, {'user::general': general}).encode(codec)
+    text, codec = decode(main.read_bytes())
+    main_data = patch_ini(text, {'main::connectivity': {'disable_networking': '0'}}).encode(codec)
+    return {user.name: user_data, main.name: main_data,
+            'custom_broadcasts.txt': ''.join(f'{ip}\n' for ip in peers).encode('ascii')}
+
+
+def prepare_lan(player, directory, prefix, wine):
+    from partydeck_private_lan import verify_offline
+    from partydeck_managed_mods import private_directory, activate
+
+    own = IPv4Address(os.environ['PARTYDECK_PRIVATE_LAN_IP'])
+    peers = sorted(set(map(IPv4Address, os.environ[PEERS].split(','))))
+    if (len(peers) != int(os.environ['PARTYDECK_SESSION_PLAYERS']) - 1 or own in peers
+            or any(not ip.is_private or ip.is_loopback for ip in [own, *peers])):
+        raise ValueError('invalid private LAN')
+    verify_offline()
+    label = f'PartyDeck Element TD 2 {player.name.upper()}'
+    try:
+        method = set_lan_region(player, prefix, wine)
+        print(f'{label} LAN region=6 ({method})', flush=True)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f'{label}: choose the LAN region manually ({error})', flush=True)
+
+    settings = directory/'Element TD 2_Data'/'Plugins'/'x86_64'/'steam_settings'
+    files = lan_settings(player, settings, peers)
+    if not files:
+        print(f'{label}: no local LAN settings found', flush=True)
+        return
+    view = private_directory(player, 'element-td2', settings, set(files))
+    for name, data in files.items():
+        (view/name).write_bytes(data)
+    activate(view, settings)
+    print(f'{label} LAN {own} -> {", ".join(map(str, peers))} (PartyDeck {player.name.upper()})',
+          flush=True)
+
+
+def prepare(player, directory, prefix, wine):
+    from partydeck_umu import remember_game_mounts
+
+    exe = directory/'Element TD 2.exe'
+    if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
+            or not re.fullmatch('j[1-4]', player.name) or player.resolve() != player
+            or not exe.is_file() or exe.resolve() != exe or not directory.is_relative_to(prefix)):
+        raise ValueError('invalid private Element TD 2 directory')
+    with remember_game_mounts(directory, player, exe.name):
+        if private_lan():
+            try:
+                prepare_lan(player, directory, prefix, wine)
+            except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
+                print(f'PartyDeck Element TD 2: LAN setup skipped ({error})', flush=True)
+        if vertical_pair():
+            from partydeck_element_td2_ui import fit_menus
+            try:
+                fit_menus(player, directory, int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0)),
+                          int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0)))
+            except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
+                print(f'PartyDeck Element TD 2: original menus ({error})', flush=True)
+
+
+def install_hook(base, player):
+    if not (vertical_pair() or private_lan()) or os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        return
+    from partydeck_anchor import instrument_native
+    from partydeck_profiles import atomic_write
+
+    binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
+    launcher = player/'batocera-wine-element-td2'
+    hook = [sys.executable, str(base/'partydeck_element_td2.py'), str(player)]
+    try:
+        source = instrument_native(binary.read_text(), hook, prefix_argument=True, wine_argument=True)
+        atomic_write(launcher, source, 0o755)
+        subprocess.run(['bash', '-n', str(launcher)], check=True)
+        subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        print(f'PartyDeck Element TD 2: native launcher unchanged ({error})', flush=True)
+
+
+if __name__ == '__main__':
+    try:
+        player, directory, prefix, wine = sys.argv[1:]
+        prepare(Path(player), Path(directory).resolve(), Path(prefix).resolve(), wine)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f'PartyDeck Element TD 2: launch settings unavailable ({error})', flush=True)

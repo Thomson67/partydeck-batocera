@@ -221,7 +221,7 @@ with tempfile.TemporaryDirectory() as temp, \
                                         (960*i, 0, 960, 1080), f'element-j{i+1}',
                                         shared_keyboard_mouse=bool(i), saves=base/'saves',
                                         player_count=2, split='vertical')
-            controls.assert_called_with(base/f'j{i+1}', device.node, 100, 1280, 1440)
+            controls.assert_called_with(base/f'j{i+1}', device.node, 100, 960, 1080)
             command = popen.call_args.args[0]
             env = popen.call_args.kwargs['env']
             assert [arg for arg in command if arg.startswith('--libinput-hold-dev=')] == [
@@ -229,8 +229,8 @@ with tempfile.TemporaryDirectory() as temp, \
             assert '--grab' in command
             assert env['gamescope_cursor_composite'] == '2'
             assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
-                '960', '1080', '1280', '1440']
-            assert command[command.index('-S')+1] == 'fit'
+                '960', '1080', '960', '1080']
+            assert '-S' not in command
             assert '--backend-disable-mouse' in command
             assert ('--backend-disable-keyboard' in command) == (i == 0)
             seat.start.assert_called_once()
@@ -239,14 +239,8 @@ with tempfile.TemporaryDirectory() as temp, \
             coop.stop_players([process])
             controls.return_value.__exit__.assert_called_once()
             controls.reset_mock()
-        for split, count, mode, tile, inner in [
-                ('vertical', 2, 'full', (960, 1080), (1280, 1440)),
-                ('vertical', 2, 'fit', (960, 1080), (1280, 720)),
-                ('vertical', 2, 'native', (960, 1080), (960, 1080)),
-                ('vertical', 1, 'full', (960, 1080), (960, 1080)),
-                ('vertical', 4, 'full', (960, 540), (960, 540)),
-                ('horizontal', 2, 'fit', (1920, 540), (1920, 540))]:
-            et_profile[coop.element.ADAPTER]['vertical_mode'] = mode
+        for split, count, tile in [('vertical', 2, (960, 1080)), ('vertical', 1, (960, 1080)),
+                                   ('vertical', 4, (960, 540)), ('horizontal', 2, (1920, 540))]:
             coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
                               (0, 0, *tile), 'element-j2', shared_keyboard_mouse=False,
                               saves=base/'saves', player_count=max(2, count), screen_count=count, split=split)
@@ -254,10 +248,18 @@ with tempfile.TemporaryDirectory() as temp, \
             command = popen.call_args.args[0]
             assert '--libinput-hold-dev=/dev/input/event2,/dev/input/event3,' in command
             assert '--grab' in command
-            assert [int(command[command.index(flag)+1]) for flag in ('-W', '-H', '-w', '-h')] == [*tile, *inner]
-            assert ('-S' in command) == (tile != inner)
-            if tile != inner:
-                assert command[command.index('-S')+1] == 'fit'
+            assert [int(command[command.index(flag)+1]) for flag in ('-W', '-H', '-w', '-h')] == [*tile, *tile]
+            assert '-S' not in command
+            assert coop.element.PEERS not in command
+        group = Mock(count=3)
+        group.child_prefix.return_value = network.child_prefix.return_value
+        group.address.side_effect = lambda n: f'192.168.247.{11+n}'
+        coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
+                          (0, 0, 960, 540), 'element-j2', network=group, network_index=1,
+                          saves=base/'saves', player_count=3, split='horizontal')
+        command = popen.call_args.args[0]
+        assert command[command.index(coop.element.PEERS)+1] == '192.168.247.11,192.168.247.13'
+        assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1] == '192.168.247.12'
         with patch.object(coop, 'start_compositor', side_effect=RuntimeError('launch failed')):
             try:
                 coop.start_player(base, base/'j1', element, element, [pad], (0,0,960,1080),

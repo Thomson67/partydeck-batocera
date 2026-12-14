@@ -177,20 +177,23 @@ de 50 à 200 %.
 Le profil intègre ces commandes et laisse votre fichier `.keys` solo intact.
 Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
 
-À deux côte à côte, **Options → Affichage en partage vertical** propose trois modes.
-**Pleine hauteur** conserve les proportions de chaque fenêtre et demande au jeu
-une largeur d’au moins 1280 pixels sur les écrans étroits. Si les côtés du menu
-multijoueur restent coupés, choisissez **16:9 avec bandes noires** et relancez
-la partie. **Résolution native** rétablit les dimensions exactes de chaque fenêtre.
+À deux côte à côte, chaque joueur garde la résolution de sa moitié d’écran.
+Sur la version 1.9.5, PartyDeck réduit automatiquement les sous-menus trop
+larges, dont les réglages, la liste des salons et le lobby. Le menu principal
+et le HUD en jeu gardent leur taille. Les ajustements sont temporaires.
 
-À plusieurs, PartyDeck active le LAN privé par défaut. Dans chaque fenêtre,
-ouvrez **Réglages → Général → Sélection Région** depuis le menu principal du
-jeu. Parmi les deux choix **Auto-hébergé**, choisissez celui du
-[réseau local (LAN)](https://steamcommunity.com/app/1018830/allnews/) disponible
-depuis la version 1.9.5. Si un salon affiche **Auto-hébergé (public)** sous
-la liste des joueurs, quittez-le avant de changer de région.
+À plusieurs, le **LAN privé** est activé par défaut. PartyDeck sélectionne la
+région [auto-hébergée en réseau local](https://steamcommunity.com/app/1018830/allnews/)
+dans le profil Wine actif de chaque joueur au lancement. Si le jeu contient
+déjà les fichiers locaux `steam_settings/configs.user.ini` et `configs.main.ini`
+dans `Element TD 2_Data/Plugins/x86_64`, chaque instance reçoit une identité
+distincte (**PartyDeck J1**, **PartyDeck J2**…) et les adresses des autres joueurs.
+L’archive d’origine reste intacte.
+
 J1 choisit **Multijoueur → Créer partie**. Les autres joueurs rafraîchissent
-la liste et rejoignent le salon manuellement.
+la liste et rejoignent le salon manuellement. Si le salon indique « public »,
+vérifiez **Réglages → Général → Sélection Région** dans chaque fenêtre.
+Désactiver le LAN privé laisse le choix de région au jeu au prochain lancement.
 
 ### Autres jeux
 
