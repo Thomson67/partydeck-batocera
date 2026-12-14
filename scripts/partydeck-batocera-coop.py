@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch concurrent native Batocera Wine sessions in nested Gamescope windows."""
 import argparse
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 import ctypes as C
 from dataclasses import dataclass
 from functools import partial
@@ -843,7 +843,6 @@ def _run_wine(original, target, player, saves=None):
     # selected runner itself, including per-ROM and filename overrides.
     from partydeck_umu import runner_views,pressure_vessel_environment
     from partydeck_controls import Confirmation
-    pad2key = nullcontext()
     confirm=False
     naming_game='nfsmw'
     if saves is not None:
@@ -851,8 +850,6 @@ def _run_wine(original, target, player, saves=None):
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
-            if profile.get('adapter') == element.ADAPTER:
-                pad2key = element.controls(player, profile[element.ADAPTER])
             if profile.get('adapter') == NFSU2:
                 naming_game='nfsu2'
                 confirm=profile[naming_game]['controller_enter']
@@ -860,7 +857,6 @@ def _run_wine(original, target, player, saves=None):
                 confirm=profile[naming_game]['controller_enter']
     try:
         with (runner_views(player, shared_runtimes=shared_runtimes) as views,
-              pad2key,
               Confirmation(confirm, player=player.name, game=naming_game)):
             if windows_views:
                 from partydeck_bottles import adapt_prefix_isolation
@@ -1186,13 +1182,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     elif element_pad:
         # Allow text entry in the selected window without moving its private pointer.
         args.append("--backend-disable-mouse")
-    if kb_mouse:
-        args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
     helper = str(Path(__file__).resolve())
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
-    if element_pad:
-        pad, = (d for d in devices if d.category == GAMEPADS)
-        sandbox.extend(['--setenv', element.PAD, str(pad.node)])
     if adapter == fable3.ADAPTER:
         split_window = screen_count == 2 and split in ('horizontal', 'vertical')
         sandbox.extend(['--setenv', fable3.SPLIT_WINDOW, '1' if split_window else '0'])
@@ -1268,7 +1259,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
-    environment.pop(element.PAD, None)
     if element_pad:
         environment['gamescope_cursor_composite'] = '2'
     environment.pop(TOGETHER_HOST, None)
@@ -1354,15 +1344,31 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
         if not supervise_wine:
             nested_command.extend(wine_command)
-    args.extend(["--", "/bin/sh", "-c", 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"',
-                 "sh", *nested_command])
     log = player / 'logs' / 'gamescope.log'
     if exit_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
     compositor_environment = gamescope_cursor_environment(app, environment)
-    with log.open('wb') if exit_state is not None else nullcontext() as output:
+    with ExitStack() as inputs, log.open('wb') if exit_state is not None else nullcontext() as output:
+        if element_pad:
+            # Gamescope tracks the rendered cursor separately from Xwayland.
+            # Feed the assigned gamepad through the same route as a physical mouse.
+            pad, = (d for d in devices if d.category == GAMEPADS)
+            seat = inputs.enter_context(element.controls(
+                player, pad.node, profile[element.ADAPTER]['cursor_speed'], width, height))
+            kb_mouse = seat.nodes
+        if kb_mouse:
+            args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
+        args.extend(["--", "/bin/sh", "-c", 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"',
+                     "sh", *nested_command])
         process = start_compositor([sys.executable, helper, "_gamescope", *args],
                                    compositor_environment, output, exit_state)
+        if element_pad:
+            try:
+                seat.start()
+                process.pad2key = inputs.pop_all()
+            except BaseException:
+                stop_players([process])
+                raise
         if supervise_wine:
             sandbox_environment = environment.copy()
             sandbox_environment.pop('LD_LIBRARY_PATH', None)
@@ -1388,6 +1394,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
 def stop_players(processes, timeout=5, states=(), sync_timeout=120):
     # Every compositor has its own process group. Never use a global process
     # name or wineserver kill: solo games and unrelated sessions must survive.
+    for process in processes:
+        inputs = vars(process).pop('pad2key', None)
+        if inputs is not None:
+            inputs.close()
     sandboxes = [vars(process).get('wine_sandbox') for process in processes]
     syncing = []
     for process, sandbox, state in zip(processes, sandboxes, states):
@@ -1731,7 +1741,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         print("Clavier et souris disponibles sur la fenêtre sélectionnée.", flush=True)
     from partydeck_virtual_input import probe as virtual_input_probe, Watcher
     # The toolbox routes one virtual mouse to the focused outer window.
-    # Element TD 2 drives one pointer inside each nested Xwayland instead.
+    # Element TD 2 already has its own mouse for each Gamescope instance.
     virtual_input=party and adapter != element.ADAPTER and virtual_input_probe(original)
     probe = subprocess.run([*bubblewrap_command(app), *MOUNT_CAPS,
                             "--ro-bind", "/", "/", "--unshare-pid", "--proc", "/proc",

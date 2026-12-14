@@ -207,29 +207,51 @@ with tempfile.TemporaryDirectory() as temp, \
     assert 'pass_fds' not in popen.call_args.kwargs
     assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1]=='192.168.247.11'
 
-    # Each pad drives the nested display of exactly one Element TD 2 player.
+    # Each gamepad gets its own pair. The physical keyboard/mouse player
+    # never receives that pair or starts a second translator.
     element = base / 'Element TD 2.wsquashfs'
     with patch('partydeck_profiles.profile_path', return_value=base), \
          patch('partydeck_profiles.read_profile', return_value=defaults(element)), \
-         patch.dict(os.environ, PARTYDECK_ELEMENT_PAD='/dev/input/event99'):
+         patch.object(coop.element, 'controls') as controls:
         for i, device in enumerate((pad, another)):
-            coop.start_player(base, base/f'j{i+1}', element, element, [device],
-                              (960*i, 0, 960, 1080), f'element-j{i+1}',
-                              saves=base/'saves', player_count=2, split='vertical')
+            seat = controls.return_value.__enter__.return_value
+            seat.nodes = (f'/dev/input/event1{i}', f'/dev/input/event2{i}')
+            process = coop.start_player(base, base/f'j{i+1}', element, element, [device],
+                                        (960*i, 0, 960, 1080), f'element-j{i+1}',
+                                        shared_keyboard_mouse=bool(i), saves=base/'saves',
+                                        player_count=2, split='vertical')
+            controls.assert_called_with(base/f'j{i+1}', device.node, 100, 960, 1080)
             command = popen.call_args.args[0]
             env = popen.call_args.kwargs['env']
-            assert command[command.index(coop.element.PAD)+1] == str(device.node)
-            assert str((another, pad)[i].node) not in command and coop.element.PAD not in env
+            assert [arg for arg in command if arg.startswith('--libinput-hold-dev=')] == [
+                '--libinput-hold-dev=' + ','.join(seat.nodes) + ',']
+            assert '--grab' in command
             assert env['gamescope_cursor_composite'] == '2'
             assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
                 '960', '1080', '960', '1080']
-            assert '--backend-disable-mouse' in command and '--backend-disable-keyboard' not in command
+            assert '--backend-disable-mouse' in command
+            assert ('--backend-disable-keyboard' in command) == (i == 0)
+            seat.start.assert_called_once()
+            controls.return_value.__exit__.assert_not_called()
+            process.poll.return_value = 0
+            coop.stop_players([process])
+            controls.return_value.__exit__.assert_called_once()
+            controls.reset_mock()
         coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
                           (0, 540, 1920, 540), 'element-j2', shared_keyboard_mouse=False,
                           saves=base/'saves', player_count=2, split='horizontal')
-        assert coop.element.PAD not in popen.call_args.args[0]
-        assert coop.element.PAD not in popen.call_args.kwargs['env']
+        controls.assert_not_called()
+        assert '--libinput-hold-dev=/dev/input/event2,/dev/input/event3,' in popen.call_args.args[0]
         assert '--grab' in popen.call_args.args[0]
+        with patch.object(coop, 'start_compositor', side_effect=RuntimeError('launch failed')):
+            try:
+                coop.start_player(base, base/'j1', element, element, [pad], (0,0,960,1080),
+                                  'element-j1', saves=base/'saves')
+                raise AssertionError('Gamescope did not fail')
+            except RuntimeError as error:
+                assert str(error) == 'launch failed'
+            controls.return_value.__exit__.assert_called_once()
+            seat.start.assert_not_called()
 
     coop.start_player(base, base/'j2', game, game, [pad], (960, 0, 960, 1080), 'dst-j2',
                       dst=True, player_count=2, split='vertical', session_token='a'*32)

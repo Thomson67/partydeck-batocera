@@ -103,8 +103,12 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 
 ### Element TD 2 · Pad2Key
 
-Connect one controller per player and choose this profile in the catalogue.
-Each controller moves the cursor in its own window with the left stick.
+Choose this profile in the catalogue. Gamescope pairs each controller with
+a virtual mouse and keyboard dedicated to its window. Use the left stick to
+move the cursor. To play with one controller and a physical keyboard, enable
+**Allow keyboard/mouse as a player** in **Session** and select
+**Keyboard/mouse · P2** under **Input assignment**.
+
 Using Batocera’s button names, **B** (bottom) left-clicks and **A** (right)
 right-clicks. Hold either button to keep it pressed. The D-pad sends arrow keys
 and **Start** sends Escape. Adjust **Cursor speed** in **Options** from 50 to 200%.

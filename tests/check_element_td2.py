@@ -1,11 +1,12 @@
-"""Exercise the two Pad2Key routes without a controller, X server or user saves."""
+"""Exercise the two Pad2Key routes without physical controllers, uinput or user saves."""
 import errno
 import math
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import sys
 import tempfile
-from unittest.mock import call, Mock, patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_element_td2 as et
@@ -83,75 +84,105 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     slow = et.Pointer()
     assert sum(slow.step((10., 0.), .025)[0] for _ in range(4)) == 1
 
-# These are different X connections even when both players click at once.
-x, test = Mock(), Mock()
-x.XOpenDisplay.side_effect = [11, 12]
-x.XKeysymToKeycode.return_value = 55
-test.XTestQueryExtension.return_value = 1
-with patch.object(et.C, 'CDLL', side_effect=[x, test, x, test]):
-    d1, d2 = et.Display(':1'), et.Display(':2')
-    assert x.XOpenDisplay.call_args_list == [call(b':1'), call(b':2')]
+
+def fake_device(index):
+    d = object.__new__(et.Device)
+    d.node = Path(f'/dev/input/event{index}')
+    d.output = Mock()
+    d.output.write.side_effect = len
+    d.guard = Mock()
+    d.guard.fileno.return_value = index
+    return d
+
+
+def packets(device):
+    return [[event[2:] for event in et.EVENT.iter_unpack(item.args[0])]
+            for item in device.output.write.call_args_list]
+
+
+# Check the actual uinput bytes for two simultaneous drags in opposite directions.
+k1, m1, k2, m2 = (fake_device(i) for i in range(10, 14))
+c1, c2 = et.Controls('J1', Mock(), k1, m1, 100), et.Controls('J2', Mock(), k2, m2, 100)
+assert not set(c1.nodes).intersection(c2.nodes)
+busy = OSError(errno.EBUSY, 'held by Gamescope')
+with patch.object(et.fcntl, 'ioctl', side_effect=busy):
     p1.event(1, 304, 1)
     p2.event(1, 305, 1)
-    d1.send(p1.actions(), x1, y1)
-    d2.send(p2.actions(), x2, y2)
+    c1.send(p1.actions(), x1, y1)
+    c2.send(p2.actions(), x2, y2)
     p2.event(1, 315, 1)
-    d2.send(p2.actions())
-    d1.send(p1.actions())  # holding the button must not produce another click
-    d1.close()
-    assert d2.held == {'BTN_RIGHT', 'KEY_ESC'}
-    d2.close()
-    assert test.XTestFakeButtonEvent.call_args_list == [
-        call(11, 1, True, 0), call(12, 3, True, 0), call(11, 1, False, 0), call(12, 3, False, 0)]
-    assert test.XTestFakeRelativeMotionEvent.call_args_list == [call(11, x1, 0, 0), call(12, x2, 0, 0)]
-    assert test.XTestFakeKeyEvent.call_args_list == [call(12, 55, True, 0), call(12, 55, False, 0)]
-    assert x.XCloseDisplay.call_args_list == [call(11), call(12)]
+    c2.send(p2.actions())
+    c1.send(p1.actions())  # no repeated button event on hold
+    c1.send(set())
+    assert c2.held == {'BTN_RIGHT', 'KEY_ESC'}
+    c2.send(set())
+    sync = (0, 0, 0)
+    assert packets(m1) == [[(2, 0, x1), (1, 272, 1), sync], [(1, 272, 0), sync]]
+    assert packets(m2) == [[(2, 0, x2), (1, 273, 1), sync], [(1, 273, 0), sync]]
+    assert packets(k1) == []
+    assert packets(k2) == [[(1, 1, 1), sync], [(1, 1, 0), sync]]
 
-player = Path('/runtime/game/j2')
-# Split a frame at a read boundary. The first click is visible only after
-# SYN_REPORT. Disconnecting with another click held must still close the display.
-stream = Mock()
-stream.fileno.return_value = 1
-syn = et.EVENT.pack(0, 0, 0, 0, 0)
-stream.read.side_effect = [
-    et.EVENT.pack(0, 0, 1, 304, 1),
-    syn + et.EVENT.pack(0, 0, 1, 304, 0) + syn + et.EVENT.pack(0, 0, 1, 305, 1) + syn,
-    b'']
-with patch.dict(os.environ, DISPLAY=':2', PARTYDECK_PRIVATE_PLAYER=str(player),
-                PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080'), \
-     patch.object(et, 'open', create=True) as device, patch.object(et, 'Display') as display, \
-     patch.object(et.fcntl, 'ioctl', side_effect=ioctl), patch.object(et.signal, 'signal'), \
-     patch.object(et.select, 'select', return_value=([stream], [], [])):
-    device.return_value.__enter__.return_value = stream
-    et.run('/dev/input/event6', 100)
-    device.assert_called_once_with('/dev/input/event6', 'rb', buffering=0)
-    display.assert_called_once_with(':2')
-    assert [item.args[0] for item in display.return_value.send.call_args_list] == [
-        set(), set(), set(), {'BTN_LEFT'}, set(), {'BTN_RIGHT'}, {'BTN_RIGHT'}]
-    display.return_value.close.assert_called_once()
-
-with patch.dict(os.environ, DISPLAY=':2', PARTYDECK_PRIVATE_PLAYER=str(player)), \
-     patch.object(et.subprocess, 'Popen') as launch, patch.object(et.select, 'select') as ready:
-    os.environ.pop(et.PAD, None)
-    with et.controls(player, et.defaults()):
-        launch.assert_not_called()
-    proc = launch.return_value
-    proc.poll.return_value = None
-    proc.stdout.readline.return_value = b'ready\n'
-    ready.return_value = [proc.stdout], [], []
-    os.environ[et.PAD] = '/dev/input/event6'
-    with et.controls(player, dict(cursor_speed=125)):
-        assert launch.call_args.args[0][-2:] == ['/dev/input/event6', '125']
-        assert et.PAD not in os.environ
-    proc.terminate.assert_called_once()
-    proc.wait.assert_called_once()
-    os.environ[et.PAD] = '/dev/input/event6'
-    ready.return_value = [], [], []
+# No output without an exclusive grab, including after a compositor exit.
+with patch.object(et.fcntl, 'ioctl', return_value=0) as grab:
     try:
-        with et.controls(player, et.defaults()):
-            raise AssertionError('missing startup handshake')
+        c1.start()
+        raise AssertionError('started on an unclaimed device')
     except RuntimeError as error:
         assert 'Pad2Key' in str(error)
-    assert proc.terminate.call_count == 2
+    assert [item.args for item in grab.call_args_list] == [(10, et.EVIOCGRAB, 1), (10, et.EVIOCGRAB, 0)]
+    try:
+        c1.send({'BTN_LEFT'}, 3, 0)
+        raise AssertionError('sent to an unclaimed mouse')
+    except OSError:
+        pass
+    assert len(packets(m1)) == 2
 
-print('Element TD 2 — catalogue, profiles, independent inputs and lifecycle OK')
+# Feed the real select/read loop. Ending the stream during a click must release it.
+rfd, wfd = os.pipe()
+with os.fdopen(rfd, 'rb', buffering=0) as stream:
+    with os.fdopen(wfd, 'wb') as writer:
+        writer.write(et.EVENT.pack(0, 0, 1, 304, 1) + et.SYN)
+    mouse = fake_device(18)
+    seat = et.Controls('J1', stream, fake_device(17), mouse, 100)
+    with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
+        seat.pad = et.Pad(1)
+    with patch.object(et.fcntl, 'ioctl', side_effect=busy):
+        seat.run()
+    assert packets(mouse) == [[(1, 272, 1), sync], [(1, 272, 0), sync]]
+
+# Check the two device classes, discovery by sysname and cleanup on partial setup.
+def setup(fd, request, arg=0, mutable=False):
+    if request == et.UI_GET_SYSNAME_64:
+        arg[:8] = b'input456'
+    return 0
+
+
+for kind in ('MOUSE', 'KEYBOARD'):
+    with tempfile.TemporaryDirectory() as folder, ExitStack() as resources:
+        handles = [tempfile.TemporaryFile(dir=folder), tempfile.TemporaryFile(dir=folder)]
+        with patch.object(et, 'open', create=True, side_effect=handles), \
+             patch.object(et.fcntl, 'ioctl', side_effect=setup) as calls, \
+             patch.object(et, 'event_node', return_value=Path('/dev/input/event41')) as locate:
+            item = et.Device(resources, 'J1', kind)
+            locate.assert_called_once_with('input456', kind)
+            assert item.node == Path('/dev/input/event41')
+            codes = {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_KEYBIT}
+            if kind == 'MOUSE':
+                assert codes == {272, 273, 274}
+                assert {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_RELBIT} == {0, 1}
+            else:
+                assert set(et.KEYS.values()) <= codes and not codes.intersection(et.MOUSE.values())
+    assert all(handle.closed for handle in handles)
+
+with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:
+    with patch.object(et, 'open', create=True, side_effect=[stream, output]), \
+         patch.object(et.fcntl, 'ioctl', side_effect=setup), \
+         patch.object(et, 'event_node', side_effect=OSError('udev')):
+        try:
+            with et.controls(Path('j1'), Path('/dev/input/event6'), 100, 1920, 540):
+                raise AssertionError('node was unavailable')
+        except RuntimeError as error:
+            assert 'udev' in str(error)
+        assert stream.closed and output.closed
+
+print('Element TD 2 — mappings, exclusive input, independent cursors and cleanup OK')

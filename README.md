@@ -163,8 +163,12 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
 ### Element TD 2 · Pad2Key
 
-Branchez une manette par joueur et choisissez ce profil dans le catalogue.
-Chaque manette pilote le curseur de sa fenêtre. Le stick gauche le déplace.
+Choisissez ce profil dans le catalogue. Chaque manette dispose d’une souris
+et d’un clavier virtuels que Gamescope réserve à sa fenêtre. Le stick gauche
+déplace le curseur. Pour jouer avec une manette et un clavier physique, activez
+**Clavier/souris utilisable comme joueur** dans **Session** et choisissez
+**Clavier/souris · J2** dans **Attribution des contrôles**.
+
 Avec les repères Batocera, **B** (en bas) fait un clic gauche et **A** (à droite)
 un clic droit. La croix envoie les flèches du clavier et **Start** envoie Échap.
 Les clics peuvent être maintenus. Réglez la **Vitesse du curseur** dans **Options**
