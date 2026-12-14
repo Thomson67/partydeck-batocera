@@ -580,6 +580,10 @@ EN = {
     'En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.':
         'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
+    'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
+    'Adapter la résolution au partage':'Fit resolution to split screen',
+    'Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.':
+        'Finish the prologue with each player. Select LAN, then join P1 through matchmaking.',
     'Réglages d’Element TD 2 invalides.':'Invalid Element TD 2 settings.',
     'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
     'Commandes': 'Controls', 'Avec LB': 'Hold LB', 'Clic': 'Click',

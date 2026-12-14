@@ -34,11 +34,12 @@ def enter_path(path,expected,host,command):
 
 
 class PrivateLAN:
-    def __init__(self,count,*,shared=False):
+    def __init__(self,count,*,shared=False,subnet_broadcast=False):
         if type(count) is not int or count not in (2,3,4):
             raise ValueError(tr('LAN privé : choisissez de 2 à 4 joueurs.'))
         self.count=1 if shared else count
         self.shared=shared
+        self.subnet_broadcast=subnet_broadcast
         self.holders=[];self.fds=[]
         self.host=os.stat('/proc/self/ns/net')
 
@@ -82,8 +83,10 @@ class PrivateLAN:
                 self.command(index,['ip','link','set','lo','up'])
             if self.shared:
                 return self
+            # Some LAN discovery clients use the broadcast advertised by each interface.
+            broadcast = ['brd', '+'] if self.subnet_broadcast else []
             self.command(0,['ip','link','add','br0','type','bridge'])
-            self.command(0,['ip','addr','add',self.address(0)+'/24','dev','br0'])
+            self.command(0,['ip','addr','add',self.address(0)+'/24',*broadcast,'dev','br0'])
             self.command(0,['ip','link','set','br0','up'])
             for index in range(1,self.count):
                 port,peer=f'p{index}',f'e{index}'
@@ -93,7 +96,7 @@ class PrivateLAN:
                 self.command(0,['ip','link','set',port,'master','br0'])
                 self.command(0,['ip','link','set',port,'up'])
                 self.command(index,['ip','link','set',peer,'name','eth0'])
-                self.command(index,['ip','addr','add',self.address(index)+'/24','dev','eth0'])
+                self.command(index,['ip','addr','add',self.address(index)+'/24',*broadcast,'dev','eth0'])
                 self.command(index,['ip','link','set','eth0','up'])
             for index in range(self.count):
                 interface='br0' if index==0 else 'eth0'

@@ -98,6 +98,7 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Dying Light · LAN
 - Element TD 2 · Pad2Key
 - Fable III
 - Hollow Knight
@@ -116,6 +117,29 @@ Manual zoom still works and this setting leaves horizontal split-screen unchange
 Player 1 creates or resumes an offline world. PartyDeck makes room for the
 players in the session up to the game mode’s limit. Guests wait at the menu
 and join automatically once Player 1 is ready.
+
+### Dying Light · LAN
+
+Experimental profile for the original Dying Light (`DyingLightGame.exe`).
+Select **Dying Light · LAN** in the catalogue and link your game. Private LAN
+is enabled by default for two to four players.
+
+1. Finish the prologue with each player to unlock co-op.
+2. Under **Play**, select **LAN** in each window (Y on an Xbox controller).
+3. Load Player 1’s campaign. In each guest’s game, pause and use **Matchmaking** to join Player 1 manually.
+
+Your build must offer LAN mode. Lobby discovery may depend on the game
+version. If an existing `NemirtingasEpicEmu.json` is found beside the game
+or in `nepice_settings`, PartyDeck mounts a private copy for each LAN player.
+Player 1 keeps their valid IDs. Guests receive distinct, stable IDs and may
+see different progress. The original file stays intact. PartyDeck does not
+install an emulator.
+
+**Fit resolution to split screen** sets Gamescope and the player’s private
+Dying Light `video.scr` to the size of each window by default. On a
+1920 × 1080 display, two players get 960 × 1080 each side by side or
+1920 × 540 each in a top and bottom split. Turn it off to let the game
+manage its resolution.
 
 ### Element TD 2 · Pad2Key
 

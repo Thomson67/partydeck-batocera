@@ -112,6 +112,17 @@ for language, left, right, lan in (
         ('fr', 'Vitesse du curseur · stick gauche', 'Vitesse du curseur · stick droit', 'LAN privé local (sans Internet)'),
         ('en', 'Cursor speed · left stick', 'Cursor speed · right stick', 'Local private LAN (no Internet)')):
     lang.set_language(language)
+    assert 'dying-light' in {key: choices for key, _, choices in fields(0, 'dying-light')}['adapter']
+    assert fields(1, 'dying-light') == [
+        ('dying-light.private_lan', lan, [True, False]),
+        ('dying-light.fit_resolution', 'Adapter la résolution au partage' if language == 'fr'
+         else 'Fit resolution to split screen', [True, False])]
+    assert label_value('adapter', 'dying-light') == 'Dying Light · LAN'
+    hint = 'Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'Finish the prologue with each player. Select LAN, then join P1 through matchmaking.')
+    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'dying-light'}))) == (0, 1)
+    assert fields(2, 'dying-light') == []
     assert 'element-td2' in dict((key, choices) for key, _, choices in fields(0, 'element-td2'))['adapter']
     assert fields(1, 'element-td2') == [
         ('element-td2.cursor_speed', left, [50, 75, 100, 125, 150, 175, 200]),

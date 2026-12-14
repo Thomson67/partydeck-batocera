@@ -207,6 +207,21 @@ with tempfile.TemporaryDirectory() as temp, \
     assert 'pass_fds' not in popen.call_args.kwargs
     assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1]=='192.168.247.11'
 
+    dying = base / 'Dying Light.wsquashfs'
+    with patch('partydeck_profiles.profile_path', return_value=base), \
+         patch('partydeck_profiles.read_profile', return_value=defaults(dying)), \
+         patch.object(coop.element, 'controls') as controls:
+        for split, w, h in [('horizontal', 1920, 540), ('vertical', 960, 1080), ('vertical', 1280, 1440)]:
+            coop.start_player(base, base/'j1', dying, dying, [pad], (0, 0, w, h), 'dying-j1',
+                              network=network, saves=base/'saves', player_count=2, split=split)
+            command = popen.call_args.args[0]
+            assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1] == '192.168.247.11'
+            assert command[command.index('-w'):command.index('-w')+6] == ['-w',str(w),'-h',str(h),'-S','fit']
+            env = popen.call_args.kwargs['env']
+            assert env['PARTYDECK_SESSION_PLAYERS'] == '2'
+            assert (env['PARTYDECK_PLAYER_WIDTH'], env['PARTYDECK_PLAYER_HEIGHT']) == (str(w), str(h))
+        controls.assert_not_called()
+
     # Each gamepad gets its own pair. The physical keyboard/mouse player
     # never receives that pair or starts a second translator.
     element = base / 'Element TD 2.wsquashfs'

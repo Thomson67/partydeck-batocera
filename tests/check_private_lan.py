@@ -72,8 +72,8 @@ def holder(pid):
     p.poll.return_value=None
     return p
 
-for count in (2,3,4):
-    lan=n.PrivateLAN(count);holders=[holder(100+i) for i in range(count)]
+for count,broadcast in ((2,False),(3,False),(4,False),(2,True),(3,True),(4,True)):
+    lan=n.PrivateLAN(count,subnet_broadcast=broadcast);holders=[holder(100+i) for i in range(count)]
     with patch.object(n.shutil,'which',return_value='/bin/tool'),\
          patch.object(n.subprocess,'Popen',side_effect=holders),\
          patch.object(n.select,'select',side_effect=lambda *a:([a[0][0]],[],[])),\
@@ -87,6 +87,7 @@ for count in (2,3,4):
         # Every mutation is prefixed with a pinned, private network FD.
         assert all(cmd[:3]==[sys.executable,n.__file__,'_enter'] and cmd[6]=='--' for cmd in commands)
         assert sum('veth' in cmd for cmd in commands)==count-1
+        assert sum('brd' in cmd and '+' in cmd for cmd in commands)==(count if broadcast else 0)
         assert not any('default' in cmd for cmd in commands)  # ENETUNREACH, not EHOSTUNREACH.
         assert all(call.kwargs['pass_fds'] for call in run.call_args_list)
         for i in range(1,count):

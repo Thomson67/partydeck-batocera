@@ -158,6 +158,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Dying Light · LAN
 - Element TD 2 · Pad2Key
 - Fable III
 - Hollow Knight
@@ -177,6 +178,29 @@ la vue en partage horizontal.
 J1 crée ou reprend un monde hors ligne. PartyDeck adapte le nombre de places
 au nombre de joueurs de la session, dans la limite du mode de jeu choisi.
 Les invités attendent au menu et rejoignent le monde dès que J1 est prêt.
+
+### Dying Light · LAN
+
+Profil expérimental pour le premier Dying Light (`DyingLightGame.exe`).
+Sélectionnez **Dying Light · LAN** dans le catalogue et associez votre jeu.
+Le LAN privé est activé par défaut pour deux à quatre joueurs.
+
+1. Terminez le prologue avec chaque joueur pour débloquer la coopération.
+2. Dans **Jouer**, choisissez le mode **LAN** dans chaque fenêtre (Y sur une manette Xbox).
+3. Chargez la campagne de J1. Depuis la partie de chaque invité, ouvrez le menu de pause et utilisez **Matchmaking** pour rejoindre J1. La connexion est manuelle.
+
+Le jeu doit proposer le mode LAN. La découverte des parties peut dépendre de
+la version du jeu. Si `NemirtingasEpicEmu.json` existe déjà à côté du jeu ou
+dans `nepice_settings`, PartyDeck en monte une copie privée par joueur en LAN.
+J1 conserve ses identifiants valides et les invités reçoivent des identifiants
+distincts et stables. Un invité peut donc voir une progression différente.
+Le fichier d’origine est conservé. Aucun émulateur n’est installé.
+
+**Adapter la résolution au partage** utilise par défaut les dimensions de chaque
+fenêtre dans Gamescope et dans le `video.scr` privé de Dying Light. À deux sur
+un écran 1920 × 1080, chaque joueur dispose de 960 × 1080 en partage vertical
+ou de 1920 × 540 en horizontal. Désactivez cette option pour laisser le jeu
+gérer sa résolution.
 
 ### Element TD 2 · Pad2Key
 

@@ -1,0 +1,171 @@
+"""Dying Light profile and per-seat launch settings, using synthetic data only."""
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import partydeck_dying_light as dl
+import partydeck_profiles as profiles
+import partydeck_umu as umu
+from partydeck_catalog import recipe_for
+
+
+def rejects(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError(f'{fn.__name__} accepted invalid input')
+
+
+for filename in ('Dying Light.wsquashfs', 'DyingLight [v1.2.0].wine',
+                 'Dying Light - The Following Enhanced Edition.pc', 'Dying Light 1.wine'):
+    rom = Path('/games') / filename
+    assert dl.matches(rom) and recipe_for(rom).id == dl.ADAPTER
+    profile = profiles.validate(profiles.defaults(rom), rom)
+    assert profile['adapter'] == dl.ADAPTER and profile[dl.ADAPTER] == dl.DEFAULTS
+    assert not profiles.private_lan_enabled(profile, 1)
+    assert all(profiles.private_lan_enabled(profile, n) for n in (2, 3, 4))
+    profile[dl.ADAPTER]['private_lan'] = False
+    assert not profiles.private_lan_enabled(profile, 2) and dl.DEFAULTS['private_lan']
+    assert profiles.validate(dict(profile, adapter='standard'), rom)['adapter'] == 'standard'
+for filename in ('Dying Light 2.wine', 'DyingLight2.pc', 'Dying Light II.pc',
+                 'Dying Light The Beast.wine', 'Dying Light Bad Blood.wine', 'Undying Light.wine'):
+    assert not dl.matches(Path(filename))
+for invalid in (False, [], {'private_lan': 'yes'}, {'fit_resolution': 1}):
+    rejects(dl.validate, invalid)
+
+settings = dict(username='Host', epicid='a'*32, productuserid='b'*32, enable_lan=False,
+                appid='example', savepath='appdata', language='fr', ice_servers=[],
+                disable_online_networking=False, more={'test': True})
+source = json.dumps(settings).encode('utf-8-sig')
+seats = [json.loads(dl.local_config(source, slot)) for slot in range(1, 5)]
+assert seats[0] == dict(settings, enable_lan=True)
+for key in ('username', 'epicid', 'productuserid'):
+    assert len({seat[key] for seat in seats}) == 4
+for slot, seat in enumerate(seats, 1):
+    assert json.loads(dl.local_config(source, slot)) == seat
+    assert all(re.fullmatch('[0-9a-f]{32}', seat[key]) for key in ('epicid', 'productuserid'))
+    assert seat['enable_lan']
+    assert all(seat[k] == v for k, v in settings.items()
+               if k not in ('username', 'epicid', 'productuserid', 'enable_lan'))
+for bad in (0, 5, True, '2'):
+    rejects(dl.local_config, source, bad)
+for bad in (b'{', b'[]', b'{"language":"fr"}'):
+    rejects(dl.local_config, bad, 1)
+incomplete = json.loads(dl.local_config(b'{"username":"Tester","epicid":"0x1A"}', 1))
+assert incomplete['epicid'] == '0x1A' and len(incomplete['productuserid']) == 32
+
+video = '!Resolution(i,i)\r\n  Resolution(1920, 1080) // game\r\nVSync()\r\n'
+for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
+    data = video.encode(codec)
+    assert dl.resolution(data, 960, 1080) == video.replace('1920, 1080', '960,1080').encode(codec)
+    assert dl.resolution(data + data, 960, 1080) == data + data
+assert dl.resolution(b'// Resolution(8,9)', 960, 1080) == b'// Resolution(8,9)'
+
+with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
+    root = Path(temp).resolve()
+    player = root/'j2'
+    player.mkdir()
+    prefix = root/'wine'
+    game = prefix/'drive_c'/'game'
+    game.mkdir(parents=True)
+    (game/dl.GAME.lower()).touch()
+    scr = prefix/'drive_c/users/user/documents/DyingLight/out/settings/video.scr'
+    scr.parent.mkdir(parents=True)
+    scr.write_bytes(video.encode())
+    (root/dl.CONFIG).write_bytes(source)
+    (game/'bin').symlink_to(root, target_is_directory=True)
+    (game/dl.CONFIG).symlink_to(root/dl.CONFIG)
+    assert not list(dl.config_paths(game))
+    (game/dl.CONFIG).unlink()
+    config = game/'NEpice_Settings'/dl.CONFIG.lower()
+    config.parent.mkdir()
+    config.write_bytes(source)
+    env = dict(PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_PLAYERS='2',
+               PARTYDECK_SCREEN_PLAYERS='2', PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
+    with patch.dict(os.environ, env, clear=True), patch.object(umu, 'GAME_MOUNTS', root/'receipt'), \
+            patch('partydeck_private_lan.verify_offline') as offline, patch.object(dl, 'bind_copy') as bind, \
+            redirect_stdout(io.StringIO()) as log:
+        dl.prepare(player, game, prefix, True)
+        offline.assert_not_called()
+        bind.assert_called_once_with(player, scr, video.replace('1920, 1080', '1920,540').encode())
+        bind.reset_mock()
+        os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.12'
+        dl.prepare(player, game, prefix, False)
+        offline.assert_called_once()
+        bind.assert_called_once_with(player, config, dl.local_config(source, 2))
+        assert 'NEpice_Settings' in log.getvalue() and not any(
+            seat[key] in log.getvalue() for seat in seats for key in ('username','epicid','productuserid'))
+        assert config.read_bytes() == source and scr.read_bytes() == video.encode()
+        config.rename(game/dl.CONFIG)
+        bind.reset_mock()
+        dl.prepare(player, game, prefix, False)
+        bind.assert_called_once_with(player, game/dl.CONFIG, dl.local_config(source, 2))
+        bind.reset_mock()
+        offline.side_effect = RuntimeError('unexpected network route')
+        dl.prepare(player, game, prefix, False)
+        bind.assert_not_called()
+        offline.side_effect = None
+        (game/dl.CONFIG).unlink()
+        dl.prepare(player, game, prefix, False)
+        assert 'not found' in log.getvalue()
+        bind.assert_not_called()
+        rejects(dl.prepare, player, game, root/'another-prefix', True)
+        rejects(dl.prepare, root/'j1', game, prefix, False)
+
+    # A new .pc session keeps the game outside the prefix. Create video.scr
+    # only in private Documents. Never follow a redirected directory outside it.
+    pc = root/'Dying Light.pc'
+    pc.mkdir()
+    (pc/dl.GAME).touch()
+    scr.unlink()
+    outside = root/'outside'
+    outside.mkdir()
+    alias = prefix/'drive_c/users/other/Documents'
+    alias.parent.mkdir()
+    alias.symlink_to(outside, target_is_directory=True)
+    with patch.dict(os.environ, env, clear=True):
+        dl.prepare(player, pc, prefix, True, pc)
+        assert scr.read_bytes() == b'Resolution(1920,540)\r\nFullscreen()\r\n'
+        assert not list(outside.iterdir())
+        with patch.dict(os.environ, PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080'), \
+                patch.object(dl, 'bind_copy') as bind:
+            dl.prepare(player, pc, prefix, True, pc)
+            bind.assert_called_once_with(player, scr, b'Resolution(960,1080)\r\nFullscreen()\r\n')
+            assert b'1920,540' in scr.read_bytes()
+    rom = pc
+    native = root/'batocera-wine'
+    line = ' (cd "${WINEPOINT}/${WINE_DIR}" && true)\n'
+    native.write_text('#!/bin/bash\n' + ''.join(
+        name + '() {\n' + line*2 + '}\n' for name in ('play_wine','play_pc','play_squashfs')))
+    real_run = subprocess.run
+    def simulate_mount(command, check):
+        if command[0] == 'bash':
+            return real_run(command, check=check)
+        assert command[:2] == ['mount', '--bind'] and command[-1] == str(native)
+        assert Path(command[2]).read_text().count('partydeck_dying_light.py') == 6
+    with patch.dict(os.environ, env, clear=True), patch.object(dl.shutil, 'which', return_value=str(native)), \
+            patch.object(subprocess, 'run', side_effect=simulate_mount) as run:
+        dl.install_hook(root, player, dict(fit_resolution=False), rom)
+        run.assert_not_called()
+        os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.12'
+        with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
+            dl.install_hook(root, player, dl.DEFAULTS, rom)
+            run.assert_not_called()
+        dl.install_hook(root, player, dl.DEFAULTS, rom)
+        assert run.call_count == 2
+        assert ' fit "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+        assert 'VDESKTOP= &&' in (player/'batocera-wine-dying-light').read_text()
+        with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='1'):
+            dl.install_hook(root, player, dl.DEFAULTS, rom)
+            assert ' native "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+
+print('Dying Light: profile, private identities, safe video settings and launcher hooks verified.')

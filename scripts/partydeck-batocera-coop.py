@@ -28,6 +28,7 @@ from partydeck_storage import session as storage_session, settings as storage_se
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
 import partydeck_fable3 as fable3
+import partydeck_dying_light as dying
 import partydeck_element_td2 as element
 from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
@@ -850,6 +851,8 @@ def _run_wine(original, target, player, saves=None):
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
+            if profile.get('adapter') == dying.ADAPTER:
+                dying.install_hook(base, player, profile[dying.ADAPTER], original)
             if profile.get('adapter') == element.ADAPTER:
                 element.install_hook(base, player)
             if profile.get('adapter') == NFSU2:
@@ -1156,6 +1159,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
+            elif adapter == dying.ADAPTER:
+                if profile[adapter]['fit_resolution'] and screen_count > 1:
+                    args.extend(['-w', str(width), '-h', str(height), '-S', 'fit'])
             elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
@@ -1851,7 +1857,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if adapter == element.ADAPTER and len(players) > 1:
                 element.prepare_invites(base, original)
             from partydeck_private_lan import PrivateLAN
-            network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
+            if adapter == dying.ADAPTER:
+                network = PrivateLAN(len(players), subnet_broadcast=True)
+            else:
+                network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
             if goty_matchmaking:
                 port = session_options(profile[GOTY], GOTY)['port']
