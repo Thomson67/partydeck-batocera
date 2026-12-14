@@ -112,6 +112,9 @@ for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'
     lang.set_language(language)
     assert dict((key, title) for key, title, _ in fields(3, 'dont-starve-together'))['dst.music_j1_only'] == music
     assert label_value('dst.language', 'french') == locale
+    distance = 'Distance de la caméra en partage vertical' if language == 'fr' else 'Camera distance in vertical split-screen'
+    assert ('dst.vertical_camera_distance', distance, [100, 110, 120, 130, 140, 150, 160]) in fields(3, 'dont-starve-together')
+    assert label_value('dst.vertical_camera_distance', 130) == '130 %'
 
 for language, resume in (('fr', 'Relancer automatiquement le dernier monde'),
                          ('en', 'Automatically resume the last world')):

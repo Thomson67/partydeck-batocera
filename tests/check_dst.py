@@ -27,6 +27,29 @@ end
 function MultiplayerMainScreen:OnUpdate(dt)
 end
 '''
+camera = b'''function FollowCamera:SetDefault()
+    self.distancetarget = 30
+    self.maxdist = 50
+    if self.cave then
+        self.distancetarget = 25
+        self.maxdist = 35
+    end
+    if self.gamemode_defaultfn then self.gamemode_defaultfn(self) end
+end
+'''
+creation = b'''function Host:Load()
+    self.server_settings_tab:SetDataForSlot(self.save_slot)
+end
+function Host:Restore()
+    self.server_settings_tab:SetDataForSlot(self.save_slot)
+end
+function Host:Create(serverdata)
+    local cluster_info = {settings={GAMEPLAY={}}}
+    local cap = GetGameModeMaxPlayers(serverdata.game_mode)
+    cluster_info.settings.GAMEPLAY.max_players = tostring(cap and math.min(serverdata.max_players, cap) or serverdata.max_players)
+    return cluster_info.settings.GAMEPLAY.max_players
+end
+'''
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     rom = root/"Don't Starve Together.wsquashfs"
@@ -34,6 +57,18 @@ with tempfile.TemporaryDirectory() as folder:
     assert validate(defaults(rom), rom)['adapter'] == dst.ADAPTER
     assert defaults(rom)['dst']['music_j1_only'] is True
     assert dst.validate({'language': 'keep'}) == dst.defaults()
+    assert dst.validate({'language': 'keep'})['vertical_camera_distance'] == 130
+    for bad in (90, 165, '120', True, 110.0):
+        try:
+            dst.validate({'language': 'keep', 'vertical_camera_distance': bad})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+    assert dst.patch_camera(camera, 100) == camera
+    assert dst.patch_camera(b'unknown', 130) == b'unknown'
+    assert dst.patch_host_slots(creation, 1) == creation
+    assert dst.patch_host_slots(b'unknown', 2) == b'unknown'
     assert dst.validate({'language': 'keep', 'music_j1_only': False})['music_j1_only'] is False
     assert not dst.defaults()['resume_last_world']
     assert dst.validate({**dst.defaults(), 'resume_last_world': True})['resume_last_world']
@@ -47,6 +82,8 @@ with tempfile.TemporaryDirectory() as folder:
     with zipfile.ZipFile(bundle, 'w') as archive:
         archive.writestr('scripts/'+dst.TITLE, title)
         archive.writestr(dst.MENU, menu)
+        archive.writestr('scripts/'+dst.CAMERA, camera)
+        archive.writestr(dst.SERVER_CREATION, creation)
         archive.writestr(dst.PLAYER_HUD, 'function PlayerHud:SetMainCharacter(maincharacter) end\nfunction PlayerHud:OnDestroy() end\nfunction PlayerHud:OnUpdate(dt) end\n')
         archive.writestr('scripts/'+dst.PLAYER_STATUS, b'self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)\n')
         archive.writestr('scripts/'+dst.PLAYER_INFO, b'self.root = self.anchor:AddChild(Widget("root"))\n')
@@ -103,9 +140,12 @@ with tempfile.TemporaryDirectory() as folder:
         os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_SCREEN_PLAYERS='2')
         assert not dst.vertical_pair()
     dst.patch_bundle(bundle, guest, '192.168.247.11', language='french', mute_music=True,
-                     fullscreen_size=(1920, 540), hud_scale=125, text_scale=120, session_token=token)
-    dst.patch_bundle(bundle, host, language='french', session_token=token)
+                     fullscreen_size=(1920, 540), hud_scale=125, text_scale=120, session_token=token,
+                     vertical_camera_distance=160, players=2)
+    dst.patch_bundle(bundle, host, language='french', session_token=token, players=2)
     with zipfile.ZipFile(guest) as output:
+        assert output.read('scripts/'+dst.CAMERA) == camera
+        assert output.read(dst.SERVER_CREATION) == creation
         assert b'server.ip == "192.168.247.11"' in output.read(dst.MENU)
         assert b'GetServerListingFromActualIndex(index)' in output.read(dst.MENU)
         assert b'JoinServer(selected)' in output.read(dst.MENU)
@@ -136,6 +176,54 @@ with tempfile.TemporaryDirectory() as folder:
     # Execute the generated callback when a Lua interpreter is available.
     lua = shutil.which('lua') or shutil.which('texlua')
     if lua:
+        host_script = root/'slots.lua'
+        host_script.write_bytes(b'Host = {}\n' + dst.patch_host_slots(creation, 2) + b'''
+function GetGameModeMaxPlayers(mode) return mode == "limited" and 3 or nil end
+local online, selected, mode = false, 1, "survival"
+Host.server_settings_tab = {
+    SetDataForSlot = function() end,
+    GetGameMode = function() return mode end,
+    GetOnlineMode = function() return online end,
+    GetMaxPlayers = function() return selected end,
+    max_players = {spinner = {SetSelected=function(_, n) selected = n end}}
+}
+local function launch(n)
+    return Host:Create({online_mode=online, max_players=n, game_mode=mode})
+end
+Host:Load()
+assert(selected == 2 and launch(1) == "2" and launch(6) == "6")
+selected = 1
+Host:Restore()
+assert(selected == 2)
+online, selected = true, 1
+Host:Load()
+assert(selected == 1 and launch(1) == "1")
+''' + dst.patch_host_slots(creation, 4) + b'''
+online = false
+Host:Load()
+assert(selected == 4 and launch(2) == "4")
+mode, selected = "limited", 1
+Host:Load()
+assert(selected == 3 and launch(1) == "3")
+''')
+        subprocess.run([lua, str(host_script)], check=True)
+        camera_script = root/'camera.lua'
+        camera_script.write_bytes(b'FollowCamera = {}\n' + dst.patch_camera(camera, 130) + b'''
+FollowCamera:SetDefault()
+assert(FollowCamera.distancetarget == 39)
+FollowCamera:SetDefault()
+assert(FollowCamera.distancetarget == 39)
+FollowCamera.cave = true
+FollowCamera:SetDefault()
+assert(FollowCamera.distancetarget == 32.5)
+''' + dst.patch_camera(camera, 160) + b'''
+FollowCamera:SetDefault()
+assert(FollowCamera.distancetarget == 35)
+FollowCamera.gamemode_defaultfn = function(self) self.distancetarget = 32 end
+FollowCamera:SetDefault()
+assert(FollowCamera.distancetarget == 32)
+''')
+        subprocess.run([lua, str(camera_script)], check=True)
         script = root/'join.lua'
         script.write_bytes(b'MultiplayerMainScreen = {}\n' + client + b'''
 local current, ready, listing, attempts, joins, pending
@@ -198,6 +286,7 @@ assert(joins == 1 and attempts == 0)
         subprocess.run([lua, str(script)], check=True)
     with zipfile.ZipFile(host) as output:
         host_menu = output.read(dst.MENU)
+        assert output.read(dst.SERVER_CREATION) == dst.patch_host_slots(creation, 2)
         assert b'Profile:SetHUDSize(10)' in host_menu and b'Profile:SetCraftingMenuSize(10)' in host_menu
         assert b'JoinServer' not in host_menu
         assert b'J1 world ready ' + token.encode() in output.read(dst.PLAYER_HUD)
@@ -214,8 +303,10 @@ assert(joins == 1 and attempts == 0)
     assert dst.vertical_size(1920, 2160) == (1920, 2160)
     for peer in (None, '192.168.247.11'):
         dst.patch_bundle(bundle, host, peer, session_token=token, vertical=True,
+                         vertical_camera_distance=130,
                          fullscreen_size=dst.vertical_size(960, 1080))
         with zipfile.ZipFile(host) as output:
+            assert output.read('scripts/'+dst.CAMERA) == dst.patch_camera(camera, 130)
             assert b'self.letterbox:Hide()' in output.read(dst.MENU)
             for script in (dst.MENU, dst.PLAYER_HUD):
                 assert b'TheSim:GetScreenSize()' in output.read(script)
@@ -239,6 +330,8 @@ assert(joins == 1 and attempts == 0)
         assert b'if self.partydeck_world_ready or ' in client
     with zipfile.ZipFile(bundle) as stock:
         assert stock.read('scripts/'+dst.TITLE) == title
+        assert stock.read(dst.SERVER_CREATION) == creation
+        assert stock.read('scripts/'+dst.CAMERA) == camera
     try:
         dst.patch_title(b'unsupported')
     except ValueError:

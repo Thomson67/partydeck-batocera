@@ -15,12 +15,16 @@ ADAPTER = 'dont-starve-together'
 BUNDLE = Path('data/databundles/scripts.zip')
 TITLE = 'screens/redux/mainscreen.lua'
 MENU = 'screens/redux/multiplayermainscreen.lua'
+SERVER_CREATION = 'screens/redux/servercreationscreen.lua'
 MAIN = 'main.lua'
 FRONTEND = 'frontend.lua'
 TEXT = 'widgets/text.lua'
 PLAYER_HUD = 'screens/playerhud.lua'
 PLAYER_STATUS = 'screens/playerstatusscreen.lua'
 PLAYER_INFO = 'screens/playerinfopopupscreen.lua'
+CAMERA = 'cameras/followcamera.lua'
+CAMERA_DISTANCES = tuple(range(100, 161, 10))
+DEFAULT_CAMERA_DISTANCE = 130
 HUD_SIZES = (100, 115, 125, 140)
 TEXT_SIZES = (100, 110, 120, 130)
 LANGUAGES = {'keep': 'Conserver', 'english': 'Anglais', 'french': 'Français',
@@ -32,7 +36,7 @@ LANGUAGES = {'keep': 'Conserver', 'english': 'Anglais', 'french': 'Français',
 
 def defaults():
     return dict(language='keep', music_j1_only=True, fullscreen=True, hud_scale=125, text_scale=110,
-                resume_last_world=False)
+                resume_last_world=False, vertical_camera_distance=DEFAULT_CAMERA_DISTANCE)
 
 
 def validate(options):
@@ -42,6 +46,8 @@ def validate(options):
             or options['language'] not in LANGUAGES or type(options.get('music_j1_only', True)) is not bool
             or type(options.get('fullscreen', True)) is not bool
             or type(options.get('resume_last_world', False)) is not bool
+            or type(options.get('vertical_camera_distance', DEFAULT_CAMERA_DISTANCE)) is not int
+            or options.get('vertical_camera_distance', DEFAULT_CAMERA_DISTANCE) not in CAMERA_DISTANCES
             or type(options.get('hud_scale', 125)) is not int or options.get('hud_scale', 125) not in HUD_SIZES
             or type(options.get('text_scale', 110)) is not int or options.get('text_scale', 110) not in TEXT_SIZES):
         from partydeck_i18n import tr
@@ -166,6 +172,9 @@ def patch_host_ready(data, token):
             if self.owner == maincharacter and maincharacter:IsValid() then
                 self.partydeck_world_ready = true
                 print("[PartyDeck] J1 world ready ''' + session + b'''")
+                if TheNet.GetServerMaxPlayers then
+                    print("[PartyDeck] J1 server capacity", TheNet:GetServerMaxPlayers())
+                end
             end
         end)
     end
@@ -497,9 +506,52 @@ def patch_player_info(data, scale):
     return insert(data, anchor, f'\n    self.root:SetScale({amount}, {amount}, 1)'.encode('ascii'))
 
 
+def patch_camera(data, distance):
+    # Adjust the initial follow distance after the cave defaults and before
+    # game-mode overrides. Manual zoom and scripted camera moves stay native.
+    if distance == 100:
+        return data
+    anchor = b'if self.gamemode_defaultfn then'
+    if data.count(anchor) != 1 or b'function FollowCamera:SetDefault()' not in data:
+        print('PartyDeck DST: unrecognized camera script, keeping native zoom.', flush=True)
+        return data
+    code = f'self.distancetarget = math.min(self.maxdist, self.distancetarget * {distance} / 100)\n    '
+    return data.replace(anchor, code.encode('ascii') + anchor, 1)
+
+
+def patch_host_slots(data, players):
+    """Keep enough offline slots for the full PartyDeck session, including J1."""
+    if players not in (2, 3, 4):
+        return data
+    # Apply before DST's own game mode cap, for both Create and Resume.
+    assignments = list(re.finditer(rb'(?m)^[ \t]*(cluster_info\.settings\.GAMEPLAY\.max_players[ \t]*=)', data))
+    if len(assignments) != 1:
+        print('PartyDeck DST: unrecognized host script, keeping native slots.', flush=True)
+        return data
+    code = f'''if serverdata.online_mode == false then
+            serverdata.max_players = math.max(tonumber(serverdata.max_players) or 1, {players})
+        end
+        '''.encode('ascii')
+    pos = assignments[0].start(1)
+    data = data[:pos] + code + data[pos:]
+    # Reflect the minimum when opening an old one-player save. The host can
+    # still select a larger capacity and DST keeps its normal privacy checks.
+    tab = b'self.server_settings_tab:SetDataForSlot(self.save_slot)'
+    if b'GetGameModeMaxPlayers(serverdata.game_mode)' in data:
+        # Both loading the save and restoring a snapshot refresh this tab.
+        data = data.replace(tab, tab + f'''
+    local pd_tab = self.server_settings_tab
+    if pd_tab:GetOnlineMode() == false and pd_tab.max_players and pd_tab.max_players.spinner then
+        local slots = math.min({players}, GetGameModeMaxPlayers(pd_tab:GetGameMode()) or {players})
+        if (tonumber(pd_tab:GetMaxPlayers()) or 1) < slots then pd_tab.max_players.spinner:SetSelected(slots) end
+    end
+'''.encode('ascii'))
+    return data
+
+
 def patch_bundle(source, destination, host=None, *, language='keep', mute_music=False,
                  fullscreen_size=None, hud_scale=100, text_scale=100, session_token=None, resume_token=None,
-                 resume_last_world=False, vertical=False):
+                 resume_last_world=False, vertical=False, vertical_camera_distance=100, players=1):
     changes = {TITLE: lambda data: patch_title(data, mute_music)}
     if language != 'keep' or mute_music:
         changes[MAIN] = lambda data: patch_startup(data, language, mute_music)
@@ -522,8 +574,12 @@ def patch_bundle(source, destination, host=None, *, language='keep', mute_music=
             data = stock.read(entry)
             if entry.filename in members:
                 data = members[entry.filename](data)
+            name = entry.filename.removeprefix('scripts/')
+            if not host and name == SERVER_CREATION:
+                data = patch_host_slots(data, players)
+            if vertical and name == CAMERA:
+                data = patch_camera(data, vertical_camera_distance)
             if vertical and fullscreen_size:
-                name = entry.filename.removeprefix('scripts/')
                 if name.startswith('screens/redux/') and name.endswith('.lua'):
                     data = fit_menu_background(data)
                 elif name == PLAYER_HUD:
@@ -658,6 +714,8 @@ def prepare(player, directory, prefix, settings):
                 token = None
         patch_bundle(bundle, temp, None if is_host else '192.168.247.11',
                      language=settings['language'], vertical=vertical,
+                     players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
+                     vertical_camera_distance=settings['vertical_camera_distance'],
                      mute_music=settings['music_j1_only'] and player.name != 'j1',
                      fullscreen_size=size if settings['fullscreen'] and all(0 < n <= 16384 for n in size) else None,
                      hud_scale=settings['hud_scale'],

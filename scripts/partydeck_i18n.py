@@ -839,6 +839,7 @@ EN = {
     'Supprimer les bottles des anciens runners':'Delete bottles from previous runners',
     'Forcer le plein écran fenêtré':'Force borderless fullscreen', 'Résolution adaptée au partage':'Fit resolution to player window',
     'Plein écran':'Fullscreen', 'Taille de l’interface en jeu':'In-game interface size',
+    'Distance de la caméra en partage vertical':'Camera distance in vertical split-screen',
     'Taille des textes des menus':'Menu text size',
     'Relancer automatiquement le dernier monde':'Automatically resume the last world',
     'Choisissez un remplacement valide pour le jeu introuvable.':'Choose a valid replacement for the missing game.',
