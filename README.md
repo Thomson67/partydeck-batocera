@@ -202,6 +202,14 @@ un écran 1920 × 1080, chaque joueur dispose de 960 × 1080 en partage vertical
 ou de 1920 × 540 en horizontal. Désactivez cette option pour laisser le jeu
 gérer sa résolution.
 
+Dans **Options**, les deux réglages **Champ de vision** sont indépendants.
+Avec deux joueurs sur le même écran, PartyDeck utilise la valeur du partage
+horizontal ou vertical au lancement. **Réglage du jeu** conserve votre choix
+dans Dying Light. Les valeurs de **+0° à +50°** par pas de 5° remplacent le
+supplément de champ de vision (`ExtraGameFov`) pour cette session. **+0°**
+rétablit la vue de base. Ces réglages fonctionnent aussi lorsque l’adaptation
+de la résolution est désactivée.
+
 ### Element TD 2 · Pad2Key
 
 Choisissez ce profil dans le catalogue. Chaque manette dispose d’une souris

@@ -39,7 +39,11 @@ for filename in ('Dying Light.wsquashfs', 'DyingLight [v1.2.0].wine',
 for filename in ('Dying Light 2.wine', 'DyingLight2.pc', 'Dying Light II.pc',
                  'Dying Light The Beast.wine', 'Dying Light Bad Blood.wine', 'Undying Light.wine'):
     assert not dl.matches(Path(filename))
-for invalid in (False, [], {'private_lan': 'yes'}, {'fit_resolution': 1}):
+legacy = dl.validate({'private_lan': False, 'fit_resolution': True})
+assert legacy == dict(dl.DEFAULTS, private_lan=False)
+assert legacy['vertical_fov'] == legacy['horizontal_fov'] == dl.KEEP_FOV
+for invalid in (False, [], {'private_lan': 'yes'}, {'fit_resolution': 1}, {'horizontal_fov': False},
+                {'vertical_fov': 60}, {'vertical_fov': '20'}, {'horizontal_fov': 7}, {'vertical_fov': 15.0}):
     rejects(dl.validate, invalid)
 
 settings = dict(username='Host', epicid='a'*32, productuserid='b'*32, enable_lan=False,
@@ -70,8 +74,28 @@ for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
     assert dl.resolution(data + data, 960, 1080) == data + data
 assert dl.resolution(b'// Resolution(8,9)', 960, 1080) == b'// Resolution(8,9)'
 
+# Keep the game's declaration, comments, encoding and line endings intact.
+for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
+    text = video + '!ExtraGameFov(f)\r\n// ExtraGameFov(40) été\r\n ExtraGameFOV ( 12.5 ) // old\r\n'
+    data = text.encode(codec)
+    assert dl.extra_fov(data, dl.KEEP_FOV) == data
+    assert dl.extra_fov(data, 0) == text.replace('12.5', '0.00').encode(codec)
+    assert dl.extra_fov(data, 50) == text.replace('12.5', '50.00').encode(codec)
+    applied = dl.extra_fov(dl.resolution(data, 960, 1080), 30)
+    assert applied == text.replace('1920, 1080', '960,1080').replace('12.5', '30.00').encode(codec)
+    assert dl.extra_fov(applied, 30) == applied
+assert dl.extra_fov(b'!ExtraGameFov(f)\nVSync()', 10) == b'!ExtraGameFov(f)\nVSync()\nExtraGameFov(10.00)\n'
+assert dl.extra_fov(b'ExtraGameFov(20)\r\n', 15) == b'ExtraGameFov(15.00)\r\n'
+rejects(dl.extra_fov, b'ExtraGameFov(unknown)', 25)
+rejects(dl.extra_fov, b'', 90)
+
 with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
     root = Path(temp).resolve()
+    saved = profiles.defaults(rom)
+    settings = saved[dl.ADAPTER]
+    settings.update(horizontal_fov=10, vertical_fov=35, fit_resolution=False)
+    profiles.save_profile(root, rom, saved)
+    assert profiles.read_profile(root, rom)[dl.ADAPTER] == settings
     player = root/'j2'
     player.mkdir()
     prefix = root/'wine'
@@ -141,6 +165,24 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             dl.prepare(player, pc, prefix, True, pc)
             bind.assert_called_once_with(player, scr, b'Resolution(960,1080)\r\nFullscreen()\r\n')
             assert b'1920,540' in scr.read_bytes()
+    # No LAN and no resolution override needed. A private mount per session
+    # prevents one orientation from leaking into the other, even on first run.
+    with patch.dict(os.environ, env, clear=True), patch.object(dl, 'bind_copy') as bind:
+        scr.unlink()
+        dl.prepare(player, pc, prefix, False, pc, 35)
+        bind.assert_called_once_with(player, scr, b'ExtraGameFov(35.00)\r\n')
+        assert not scr.read_bytes()
+        bind.reset_mock()
+        dl.prepare(player, pc, prefix, True, pc, 0)
+        bind.assert_called_once_with(player, scr, b'Resolution(1920,540)\r\nFullscreen()\r\nExtraGameFov(0.00)\r\n')
+        bind.reset_mock()
+        scr.write_bytes(video.encode())
+        dl.prepare(player, pc, prefix, False, pc, 10)
+        bind.assert_called_once_with(player, scr, video.encode() + b'ExtraGameFov(10.00)\r\n')
+        assert scr.read_bytes() == video.encode()
+        bind.reset_mock()
+        dl.prepare(player, pc, prefix, False, pc)
+        bind.assert_not_called()
     rom = pc
     native = root/'batocera-wine'
     line = ' (cd "${WINEPOINT}/${WINE_DIR}" && true)\n'
@@ -168,4 +210,17 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             dl.install_hook(root, player, dl.DEFAULTS, rom)
             assert ' native "$PWD"' in (player/'batocera-wine-dying-light').read_text()
 
-print('Dying Light: profile, private identities, safe video settings and launcher hooks verified.')
+        del os.environ['PARTYDECK_PRIVATE_LAN_IP']
+        run.reset_mock()
+        for screen_count in ('1', '3', '4'):
+            with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS=screen_count, PARTYDECK_SESSION_SPLIT='vertical'):
+                dl.install_hook(root, player, settings, rom)
+                run.assert_not_called()
+        for split, expected in (('horizontal', 10), ('vertical', 35), ('horizontal', 0)):
+            with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split):
+                dl.install_hook(root, player, dict(settings, **{split+'_fov':expected}), rom)
+                launcher = (player/'batocera-wine-dying-light').read_text()
+                assert launcher.count(f' {expected} native "$PWD"') == 6 and 'VDESKTOP= &&' not in launcher
+        assert run.call_count == 6
+
+print('Dying Light: profiles, private identities, split FOV, video settings and launcher hooks verified.')

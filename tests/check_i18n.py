@@ -113,10 +113,22 @@ for language, left, right, lan in (
         ('en', 'Cursor speed · left stick', 'Cursor speed · right stick', 'Local private LAN (no Internet)')):
     lang.set_language(language)
     assert 'dying-light' in {key: choices for key, _, choices in fields(0, 'dying-light')}['adapter']
+    offsets = [-1, *range(0, 51, 5)]
     assert fields(1, 'dying-light') == [
         ('dying-light.private_lan', lan, [True, False]),
         ('dying-light.fit_resolution', 'Adapter la résolution au partage' if language == 'fr'
-         else 'Fit resolution to split screen', [True, False])]
+         else 'Fit resolution to split screen', [True, False]),
+        ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if language == 'fr'
+         else 'Horizontal split-screen field of view', offsets),
+        ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if language == 'fr'
+         else 'Vertical split-screen field of view', offsets)]
+    for key in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
+        assert label_value(key, -1) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+        assert label_value(key, 0) == '+0°'
+        assert label_value(key, 35) == '+35°'
+    hint = 'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'For two players on one screen, this value adds to the game’s base field of view.')
     assert label_value('adapter', 'dying-light') == 'Dying Light · LAN'
     hint = 'Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.'
     assert lang.tr(hint) == (hint if language == 'fr' else

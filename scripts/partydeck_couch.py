@@ -175,7 +175,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return options
     if adapter == dying.ADAPTER:
         return [(f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
-                (f'{adapter}.fit_resolution', tr('Adapter la résolution au partage'), [True, False])] if tab == 1 else []
+                (f'{adapter}.fit_resolution', tr('Adapter la résolution au partage'), [True, False]),
+                (f'{adapter}.horizontal_fov', tr('Champ de vision en partage horizontal'), list(dying.FOV_CHOICES)),
+                (f'{adapter}.vertical_fov', tr('Champ de vision en partage vertical'), list(dying.FOV_CHOICES))] if tab == 1 else []
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
@@ -460,6 +462,8 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
+    if section == dying.ADAPTER and setting in dying.FOV_KEYS:
+        return tr('Réglage du jeu') if value == dying.KEEP_FOV else f'+{value}°'
     if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed', 'horizontal_hud_scale'):
         return f'{value} %' if value else tr('Désactivé')
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
@@ -2547,7 +2551,11 @@ class App:
                 if self.model.data['adapter'] == DST:
                     subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == dying.ADAPTER:
-                    subtitle = tr('Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.')
+                    selected = rows[self.row][0] if self.row < len(rows) else ''
+                    if selected in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
+                        subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
+                    else:
+                        subtitle = tr('Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.')
                 if self.model.data['adapter'] == element.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == f'{element.ADAPTER}.private_lan':

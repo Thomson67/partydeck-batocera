@@ -582,6 +582,8 @@ EN = {
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Adapter la résolution au partage':'Fit resolution to split screen',
+    'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':
+        'For two players on one screen, this value adds to the game’s base field of view.',
     'Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.':
         'Finish the prologue with each player. Select LAN, then join P1 through matchmaking.',
     'Réglages d’Element TD 2 invalides.':'Invalid Element TD 2 settings.',

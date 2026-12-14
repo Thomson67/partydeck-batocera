@@ -141,6 +141,13 @@ Dying Light `video.scr` to the size of each window by default. On a
 1920 × 540 each in a top and bottom split. Turn it off to let the game
 manage its resolution.
 
+Under **Options**, set the horizontal and vertical split-screen fields of
+view independently. With two players on one screen, PartyDeck uses the
+matching setting at launch. **In-game setting** keeps your existing value.
+Select **+0° to +50°** in 5° steps to override the additional field of view
+(`ExtraGameFov`) for the session. **+0°** restores the base view. These
+options also work when resolution fitting is off.
+
 ### Element TD 2 · Pad2Key
 
 Choose this profile in the catalogue. Gamescope pairs each controller with

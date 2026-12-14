@@ -16,7 +16,12 @@ ADAPTER = 'dying-light'
 LABEL = 'Dying Light · LAN'
 GAME = 'DyingLightGame.exe'
 CONFIG = 'NemirtingasEpicEmu.json'
-DEFAULTS = {'private_lan': True, 'fit_resolution': True}
+# ExtraGameFov is relative to the game's base camera. Zero is a real override.
+KEEP_FOV = -1
+FOV_CHOICES = (KEEP_FOV, *range(0, 51, 5))
+FOV_KEYS = ('horizontal_fov', 'vertical_fov')
+DEFAULTS = {'private_lan': True, 'fit_resolution': True,
+            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV}
 
 
 def matches(rom):
@@ -32,9 +37,21 @@ def matches(rom):
 def validate(options):
     if options is None:
         return DEFAULTS.copy()
-    if not isinstance(options, dict) or any(type(options.get(k, True)) is not bool for k in DEFAULTS):
+    if not isinstance(options, dict):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
-    return {**DEFAULTS, **options}
+    settings = {**DEFAULTS, **options}
+    if (any(type(settings[k]) is not bool for k in ('private_lan', 'fit_resolution'))
+            or any(type(settings[k]) is not int or settings[k] not in FOV_CHOICES for k in FOV_KEYS)):
+        raise ValueError(tr('Réglages de Dying Light invalides.'))
+    return settings
+
+
+def split_fov(options):
+    # A dedicated screen and a grid have no horizontal/vertical pair.
+    split = os.environ.get('PARTYDECK_SESSION_SPLIT')
+    if os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and split in ('horizontal', 'vertical'):
+        return options.get(f'{split}_fov', KEEP_FOV)
+    return KEEP_FOV
 
 
 def local_config(original, slot):
@@ -113,11 +130,34 @@ def prepare_lan(player, directory):
 
 
 def resolution(original, width, height):
+    # A previous FOV-only first run may have created an empty mount point.
+    if not original:
+        return f'Resolution({width},{height})\r\nFullscreen()\r\n'.encode('ascii')
     text, codec = decode(original)
     # Leave !Resolution(...) declarations, comments and other video options alone.
     text, count = re.subn(r'(?im)^([ \t]*Resolution[ \t]*\()[ \t]*\d+[ \t]*,[ \t]*\d+[ \t]*\)',
                           lambda m: f'{m[1]}{width},{height})', text)
     return text.encode(codec) if count == 1 else original
+
+
+def extra_fov(original, value):
+    """Update the active directive only, preserving !ExtraGameFov(f) and comments."""
+    if value == KEEP_FOV:
+        return original
+    if type(value) is not int or value not in FOV_CHOICES:
+        raise ValueError(tr('Réglages de Dying Light invalides.'))
+    text, codec = decode(original)
+    number = f'{value:.2f}'
+    pattern = r'(?im)^([ \t]*ExtraGameFov[ \t]*\([ \t]*)[+-]?(?:\d+(?:\.\d*)?|\.\d+)([ \t]*\))'
+    text, count = re.subn(pattern, lambda m: m[1] + number + m[2], text)
+    if not count:
+        if re.search(r'(?im)^[ \t]*ExtraGameFov\b', text):
+            raise ValueError('unrecognized ExtraGameFov in video.scr')
+        newline = '\r\n' if '\r\n' in text or not text else '\n'
+        if text and not text.endswith(('\n', '\r')):
+            text += newline
+        text += f'ExtraGameFov({number}){newline}'
+    return text.encode(codec)
 
 
 def video_paths(prefix, player):
@@ -142,25 +182,38 @@ def video_paths(prefix, player):
     return list(dict.fromkeys(existing or missing))
 
 
-def prepare_video(player, prefix):
-    width, height = (int(os.environ.get('PARTYDECK_PLAYER_' + axis, '0')) for axis in ('WIDTH', 'HEIGHT'))
-    if not (0 < width <= 16384 and 0 < height <= 16384):
+def prepare_video(player, prefix, fit, fov):
+    label = f'PartyDeck Dying Light {player.name.upper()} video:'
+    if fit:
+        width, height = (int(os.environ.get('PARTYDECK_PLAYER_' + axis, '0')) for axis in ('WIDTH', 'HEIGHT'))
+        fit = 0 < width <= 16384 and 0 < height <= 16384
+        if fit:
+            label += f' {width}x{height}'
+    if fov != KEEP_FOV:
+        label += f' ExtraGameFov={fov}'
+    elif not fit:
         return
-    label = f'PartyDeck Dying Light {player.name.upper()} video: {width}x{height}'
     targets = video_paths(prefix, player)
     if not targets:
-        print(f'{label}, Gamescope only (no private Documents directory)', flush=True)
+        print(f'{label}, skipped (no private Documents directory)', flush=True)
     for path in targets:
         if not path.exists():
-            # Only seed a missing file in this player's private Wine view.
-            # Exclusive creation protects any file created by Wine in the meantime.
+            # The first-run file is only a mount point for FOV. Never seed it
+            # with a value specific to one split direction.
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open('xb') as new:
-                new.write(f'Resolution({width},{height})\r\nFullscreen()\r\n'.encode('ascii'))
-            print(f'{label}, created private video.scr', flush=True)
-        elif path.is_file() and path.stat().st_size <= 256 * 1024:
+                if fit:
+                    new.write(resolution(b'', width, height))
+            if fov == KEEP_FOV:
+                print(f'{label}, created private video.scr', flush=True)
+                continue
+        if path.is_file() and path.stat().st_size <= 256 * 1024:
             before = path.read_bytes()
-            after = resolution(before, width, height)
+            after = resolution(before, width, height) if fit else before
+            try:
+                after = extra_fov(after, fov)
+            except ValueError as error:
+                print(f'{label}, FOV skipped ({error})', flush=True)
             if after != before:
                 bind_copy(player, path, after)
                 print(f'{label}, mounted private video.scr', flush=True)
@@ -168,7 +221,7 @@ def prepare_video(player, prefix):
                 print(f'{label}, video.scr unchanged', flush=True)
 
 
-def prepare(player, directory, prefix, fit, pc_content=None):
+def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV):
     from partydeck_umu import remember_game_mounts
 
     # Batocera mounts .pc game data outside its Wine prefix.
@@ -187,8 +240,8 @@ def prepare(player, directory, prefix, fit, pc_content=None):
                 prepare_lan(player, directory)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
-    if fit:
-        prepare_video(player, prefix)
+    if fit or fov != KEEP_FOV:
+        prepare_video(player, prefix, fit, fov)
 
 
 def install_hook(base, player, options, rom):
@@ -199,12 +252,14 @@ def install_hook(base, player, options, rom):
             or os.environ.get('PARTYDECK_SESSION_PLAYERS') not in ('2', '3', '4')):
         return
     fit = options['fit_resolution'] and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
-    if not fit and not os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
+    fov = split_fov(options)
+    if not fit and fov == KEEP_FOV and not os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
         return
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     launcher = player/'batocera-wine-dying-light'
     pc_content = str(rom.resolve()) if rom.suffix.lower() == '.pc' else '-'
-    hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content, 'fit' if fit else 'native']
+    hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content,
+            str(fov), 'fit' if fit else 'native']
     try:
         source = instrument_native(binary.read_text(), hook, prefix_argument=True, native_display=fit)
         atomic_write(launcher, source, 0o755)
@@ -216,8 +271,8 @@ def install_hook(base, player, options, rom):
 
 if __name__ == '__main__':
     try:
-        seat, content, mode, game, wine = sys.argv[1:]
+        seat, content, fov, mode, game, wine = sys.argv[1:]
         prepare(Path(seat), Path(game).resolve(), Path(wine).resolve(), mode == 'fit',
-                None if content == '-' else Path(content))
+                None if content == '-' else Path(content), int(fov))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f'PartyDeck Dying Light: launch settings unavailable ({error})', flush=True)
