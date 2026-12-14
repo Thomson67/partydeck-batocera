@@ -172,7 +172,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, element.ADAPTER])]
         return options
     if adapter == element.ADAPTER:
-        return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur'), list(element.SPEEDS)),
+        return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
+                (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -451,8 +452,8 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
-    if key == f'{element.ADAPTER}.cursor_speed':
-        return f'{value} %'
+    if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed'):
+        return f'{value} %' if value else tr('Désactivé')
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
         return tr(BL2_SPLIT_MODES[value])
     if section == D2R and setting in D2R_DISPLAY:
@@ -2492,7 +2493,7 @@ class App:
                     if selected == f'{element.ADAPTER}.private_lan':
                         subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
                     else:
-                        subtitle = tr('Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap')
+                        subtitle = tr('Sticks · curseur     B · clic gauche     A · clic droit     START · Échap')
                 if self.model.data['adapter'] == D2R:
                     mode = self.model.data[D2R]['hud_mode']
                     subtitle = ''

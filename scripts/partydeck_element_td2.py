@@ -22,6 +22,7 @@ from partydeck_i18n import tr
 ADAPTER = 'element-td2'
 LABEL = 'Element TD 2 · Pad2Key'
 SPEEDS = (50, 75, 100, 125, 150, 175, 200)
+RIGHT_SPEEDS = (0, 25, *SPEEDS)
 PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
 LAN_PLUGIN = Path('Element TD 2_Data/Plugins/x86_64')
 SEND_INVITE = 'auto_send_invite.txt'
@@ -34,18 +35,20 @@ def matches(rom):
 
 
 def defaults():
-    return dict(cursor_speed=100, private_lan=True)
+    return dict(cursor_speed=100, right_cursor_speed=100, private_lan=True)
 
 
 def validate(options):
     if options is None:
         return defaults()
-    if (not isinstance(options, dict) or type(options.get('private_lan', True)) is not bool
-            or type(options.get('cursor_speed', 100)) is not int
-            or options.get('cursor_speed', 100) not in SPEEDS):
+    if not isinstance(options, dict):
+        raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
+    settings = {**defaults(), **options}
+    if (type(settings['private_lan']) is not bool
+            or type(settings['cursor_speed']) is not int or settings['cursor_speed'] not in SPEEDS
+            or type(settings['right_cursor_speed']) is not int or settings['right_cursor_speed'] not in RIGHT_SPEEDS):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
     # Retire the display selector from existing test profiles on their next save.
-    settings = {**defaults(), **options}
     settings.pop('vertical_mode', None)
     return settings
 
@@ -55,6 +58,9 @@ def validate(options):
 BUTTONS = {304: 'BTN_LEFT', 305: 'BTN_RIGHT', 315: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
+LEFT_STICK = (0, 1)   # ABS_X, ABS_Y
+RIGHT_STICK = (3, 4)  # ABS_RX, ABS_RY. Leave the triggers (ABS_Z, ABS_RZ) alone.
+DEAD_ZONE = .18
 KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
 EVENT = struct.Struct('@llHHi')
@@ -78,22 +84,26 @@ class Pad:
         fcntl.ioctl(self.fd, 0x80604518, bits, True)
         self.keys = {code for code in (*BUTTONS, 314, 316) if bits[code // 8] & (1 << (code % 8))}
         self.axes, self.bounds = {}, {}
-        for axis in (0, 1, *HAT):
+        for axis in (*LEFT_STICK, *RIGHT_STICK, *HAT):
             info = bytearray(ABSINFO.size)
             try:
                 fcntl.ioctl(self.fd, 0x80184540 + axis, info, True)
             except OSError as exc:
-                if axis not in HAT or exc.errno != errno.EINVAL:
+                if axis in LEFT_STICK or exc.errno != errno.EINVAL:
                     raise
                 # Some controllers report the D-pad only as BTN_DPAD_*.
-                self.axes[axis] = 0
+                if axis in HAT:
+                    self.axes[axis] = 0
                 continue
             value, low, high, _, _, _ = ABSINFO.unpack(info)
-            if axis in (0, 1):
+            if axis not in HAT:
                 if low >= high:
+                    if axis in RIGHT_STICK:
+                        continue
                     raise ValueError('missing left stick')
                 self.bounds[axis] = low, high
             self.axes[axis] = value
+        self.has_right = all(axis in self.bounds for axis in RIGHT_STICK)
 
     def event(self, kind, code, value):
         if kind == 0:  # EV_SYN
@@ -119,13 +129,19 @@ class Pad:
                 down.add(pair[int(self.axes[axis] > 0)])
         return down
 
-    def velocity(self, speed):
-        x, y = (stick(self.axes[i], *self.bounds[i]) for i in (0, 1))
+    def velocity(self, speed, right_speed=0):
+        x, y = (stick(self.axes[i], *self.bounds[i]) for i in LEFT_STICK)
         radius = math.hypot(x, y)
-        if radius <= .18:
+        if right_speed and self.has_right:
+            rx, ry = (stick(self.axes[i], *self.bounds[i]) for i in RIGHT_STICK)
+            right_radius = math.hypot(rx, ry)
+            # Compare deflection before applying sensitivity. Never add two motions.
+            if right_radius > radius:
+                x, y, radius, speed = rx, ry, right_radius, right_speed
+        if radius <= DEAD_ZONE:
             return 0., 0.
         # Radial dead zone and a fine low-speed range for tower placement.
-        scale = speed * ((min(radius, 1.) - .18) / .82) ** 2 / radius
+        scale = speed * ((min(radius, 1.) - DEAD_ZONE) / (1. - DEAD_ZONE)) ** 2 / radius
         return x * scale, y * scale
 
 
@@ -225,8 +241,9 @@ class Device:
 
 
 class Controls:
-    def __init__(self, name, stream, keyboard, mouse, speed):
-        self.name, self.stream, self.speed = name, stream, speed
+    def __init__(self, name, stream, keyboard, mouse, speed, right_speed=0):
+        self.name, self.stream = name, stream
+        self.speed, self.right_speed = speed, right_speed
         self.keyboard, self.mouse = keyboard, mouse
         self.nodes = (str(keyboard.node), str(mouse.node))
         self.held = set()
@@ -272,7 +289,7 @@ class Controls:
     def pump(self):
         pad, stream = self.pad, self.stream
         pointer = Pointer()
-        down, velocity = pad.actions(), pad.velocity(self.speed)
+        down, velocity = pad.actions(), pad.velocity(self.speed, self.right_speed)
         self.send(down)
         last = time.monotonic()
         while not self.stopped.is_set():
@@ -288,12 +305,12 @@ class Controls:
                     break
                 for _, _, kind, code, value in EVENT.iter_unpack(events):
                     if pad.event(kind, code, value):
-                        down, velocity = pad.actions(), pad.velocity(self.speed)
+                        down, velocity = pad.actions(), pad.velocity(self.speed, self.right_speed)
                         self.send(down)
 
 
 @contextmanager
-def controls(player, node, percent, width, height):
+def controls(player, node, options, width, height):
     name = player.name.upper()
     with ExitStack() as resources:
         try:
@@ -302,7 +319,9 @@ def controls(player, node, percent, width, height):
             mouse = Device(resources, name, 'MOUSE')
         except OSError as exc:
             raise RuntimeError(tr('Pad2Key indisponible pour {p0}.', p0=name) + ' ' + str(exc)) from exc
-        seat = Controls(name, stream, keyboard, mouse, .7 * max(width, height) * percent / 100)
+        unit = .7 * max(width, height) / 100
+        seat = Controls(name, stream, keyboard, mouse,
+                        unit * options['cursor_speed'], unit * options['right_cursor_speed'])
         resources.callback(seat.stop)
         yield seat
 

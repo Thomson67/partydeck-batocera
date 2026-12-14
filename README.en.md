@@ -104,14 +104,20 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 ### Element TD 2 · Pad2Key
 
 Choose this profile in the catalogue. Gamescope pairs each controller with
-a virtual mouse and keyboard dedicated to its window. Use the left stick to
-move the cursor. To play with one controller and a physical keyboard, enable
+a virtual mouse and keyboard dedicated to its window. Both sticks move the
+same cursor. To play with one controller and a physical keyboard, enable
 **Allow keyboard/mouse as a player** in **Session** and select
 **Keyboard/mouse · P2** under **Input assignment**.
 
 Using Batocera’s button names, **B** (bottom) left-clicks and **A** (right)
 right-clicks. Hold either button to keep it pressed. The D-pad sends arrow keys
-and **Start** sends Escape. Adjust **Cursor speed** in **Options** from 50 to 200%.
+and **Start** sends Escape.
+
+In **Options**, adjust cursor speed separately for each stick. The left stick
+keeps your existing setting from 50% to 200%. The right stick defaults to 100%.
+You can disable it or choose 25% to 200% in steps of 25. Try 50% on the right
+for precise tower placement. If you move both sticks at once, the one tilted
+further controls the cursor.
 
 The mapping is built in and leaves your solo `.keys` file untouched.
 Wine Toolbox virtual controls are disabled for this profile.

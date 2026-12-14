@@ -22,22 +22,24 @@ with tempfile.TemporaryDirectory() as folder:
     assert not et.matches(Path('Element TD 20.wine'))
     profile = defaults(rom)
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
-    assert profile[et.ADAPTER] == {'cursor_speed': 100, 'private_lan': True}
+    assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100, 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
-        assert et.validate({**settings, 'vertical_mode': old}) == settings
+        assert et.validate({**settings, 'vertical_mode': old}) == {**settings, 'right_cursor_speed': 100}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
-    for bad in (False, {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'}):
+    for bad in (False, {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
+                {'right_cursor_speed': False}, {'right_cursor_speed': 100.0}, {'right_cursor_speed': 210}):
         try:
             validate({**profile, et.ADAPTER: bad}, rom)
         except ValueError:
             pass
         else:
             raise AssertionError(bad)
-    profile[et.ADAPTER].update(cursor_speed=150, private_lan=False)
-    save_profile(root, rom, profile)
-    assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
+    for percent in et.RIGHT_SPEEDS:
+        profile[et.ADAPTER].update(cursor_speed=150, right_cursor_speed=percent, private_lan=False)
+        save_profile(root, rom, profile)
+        assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
     assert not private_lan_enabled(profile, 2)
 
 
@@ -49,6 +51,10 @@ def ioctl(fd, request, buf, mutable):
         if fd == 2:
             raise OSError(errno.EINVAL, 'D-pad buttons only')
         info = 0, -1, 1
+    elif axis in (3, 4):
+        if fd == 3:
+            raise OSError(errno.EINVAL, 'no right stick')
+        info = (0, 0, 0) if fd == 4 and axis == 4 else (0, -1000, 1000)
     else:
         assert axis in (0, 1)
         info = (128, 0, 255) if fd == 1 else (0, -32768, 32767)
@@ -86,6 +92,35 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     assert 0 < x1 == -x2 <= 16 and y1 == y2 == 0
     slow = et.Pointer()
     assert sum(slow.step((10., 0.), .025)[0] for _ in range(4)) == 1
+
+    # Independent ranges, dead zones, and speeds. The most deflected stick
+    # takes control, without combining movements or affecting another player.
+    pad = et.Pad(1)
+    pad.event(3, 2, 255)
+    pad.event(3, 5, 255)
+    pad.event(3, 3, 170)
+    assert pad.velocity(100, 200) == (0, 0)
+    pad.event(3, 3, 1000)
+    assert pad.velocity(100, 25) == (25, 0)
+    assert pad.velocity(100, 0) == (0, 0)
+    assert pad.velocity(100, 200) == (200, 0)
+    assert p2.velocity(100, 200)[0] < 0
+    pad.event(3, 3, 0)
+    pad.event(3, 4, -1000)
+    pad.event(3, 0, 220)
+    assert pad.velocity(100, 25) == (0, -25)
+    pad.event(3, 4, -400)
+    assert pad.velocity(100, 200) == pad.velocity(100)
+    pad.event(3, 3, 1000)
+    pad.event(3, 4, 1000)
+    assert math.isclose(math.hypot(*pad.velocity(100, 150)), 150)
+    pad.event(0, 3, 0)
+    assert pad.event(0, 0, 0) and pad.velocity(100, 150) == (0, 0)
+    for fd in (3, 4):
+        single = et.Pad(fd)
+        single.event(3, 3, -1000)
+        single.event(3, 0, 32767)
+        assert not single.has_right and single.velocity(100, 200)[0] > 99
 
 
 def fake_device(index):
@@ -153,6 +188,24 @@ with os.fdopen(rfd, 'rb', buffering=0) as stream:
         seat.run()
     assert packets(mouse) == [[(1, 272, 1), sync], [(1, 272, 0), sync]]
 
+# Right stick motion through the real input loop, including a held left click.
+rfd, wfd = os.pipe()
+with os.fdopen(rfd, 'rb', buffering=0) as stream:
+    with os.fdopen(wfd, 'wb') as writer:
+        writer.write(et.EVENT.pack(0, 0, 1, 304, 1) + et.EVENT.pack(0, 0, 3, 4, -1000) + et.SYN)
+    mouse = fake_device(20)
+    with patch.object(et, 'open', create=True, return_value=stream), \
+         patch.object(et, 'Device', side_effect=[fake_device(19), mouse]), \
+         et.controls(Path('j1'), Path('/dev/input/event6'),
+                     et.validate({'cursor_speed': 150, 'right_cursor_speed': 50}), 1000, 540) as seat:
+        assert seat.speed == 1050 and seat.right_speed == 350
+        with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
+            seat.pad = et.Pad(1)
+        with patch.object(et.fcntl, 'ioctl', side_effect=busy), \
+             patch.object(et.time, 'monotonic', side_effect=[0., 0., .02, .02]):
+            seat.run()
+        assert packets(mouse) == [[(1, 272, 1), sync], [(2, 1, -7), sync], [(1, 272, 0), sync]]
+
 # Check the two device classes, discovery by sysname and cleanup on partial setup.
 def setup(fd, request, arg=0, mutable=False):
     if request == et.UI_GET_SYSNAME_64:
@@ -182,7 +235,7 @@ with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:
          patch.object(et.fcntl, 'ioctl', side_effect=setup), \
          patch.object(et, 'event_node', side_effect=OSError('udev')):
         try:
-            with et.controls(Path('j1'), Path('/dev/input/event6'), 100, 1920, 540):
+            with et.controls(Path('j1'), Path('/dev/input/event6'), et.defaults(), 1920, 540):
                 raise AssertionError('node was unavailable')
         except RuntimeError as error:
             assert 'udev' in str(error)

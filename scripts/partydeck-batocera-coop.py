@@ -1360,7 +1360,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             # Feed the assigned gamepad through the same route as a physical mouse.
             pad, = (d for d in devices if d.category == GAMEPADS)
             seat = inputs.enter_context(element.controls(
-                player, pad.node, profile[element.ADAPTER]['cursor_speed'], width, height))
+                player, pad.node, profile[element.ADAPTER], width, height))
             kb_mouse = seat.nodes
         if kb_mouse:
             args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])

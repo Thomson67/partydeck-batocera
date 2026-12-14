@@ -211,6 +211,7 @@ with tempfile.TemporaryDirectory() as temp, \
     # never receives that pair or starts a second translator.
     element = base / 'Element TD 2.wsquashfs'
     et_profile = defaults(element)
+    et_profile['element-td2'].update(cursor_speed=125, right_cursor_speed=50)
     with patch('partydeck_profiles.profile_path', return_value=base), \
          patch('partydeck_profiles.read_profile', return_value=et_profile), \
          patch.object(coop.element, 'controls') as controls:
@@ -221,7 +222,7 @@ with tempfile.TemporaryDirectory() as temp, \
                                         (960*i, 0, 960, 1080), f'element-j{i+1}',
                                         shared_keyboard_mouse=bool(i), saves=base/'saves',
                                         player_count=2, split='vertical')
-            controls.assert_called_with(base/f'j{i+1}', device.node, 100, 960, 1080)
+            controls.assert_called_with(base/f'j{i+1}', device.node, et_profile['element-td2'], 960, 1080)
             command = popen.call_args.args[0]
             env = popen.call_args.kwargs['env']
             assert [arg for arg in command if arg.startswith('--libinput-hold-dev=')] == [

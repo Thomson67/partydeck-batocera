@@ -164,15 +164,20 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 ### Element TD 2 · Pad2Key
 
 Choisissez ce profil dans le catalogue. Chaque manette dispose d’une souris
-et d’un clavier virtuels que Gamescope réserve à sa fenêtre. Le stick gauche
-déplace le curseur. Pour jouer avec une manette et un clavier physique, activez
+et d’un clavier virtuels que Gamescope réserve à sa fenêtre. Les deux sticks
+déplacent le même curseur. Pour jouer avec une manette et un clavier physique, activez
 **Clavier/souris utilisable comme joueur** dans **Session** et choisissez
 **Clavier/souris · J2** dans **Attribution des contrôles**.
 
 Avec les repères Batocera, **B** (en bas) fait un clic gauche et **A** (à droite)
 un clic droit. La croix envoie les flèches du clavier et **Start** envoie Échap.
-Les clics peuvent être maintenus. Réglez la **Vitesse du curseur** dans **Options**
-de 50 à 200 %.
+Les clics peuvent être maintenus.
+
+Dans **Options**, réglez séparément la vitesse du curseur pour chaque stick.
+Le stick gauche conserve votre réglage de 50 à 200 %. Le stick droit démarre
+à 100 %. Vous pouvez le désactiver ou choisir de 25 à 200 % par pas de 25.
+Essayez 50 % à droite pour placer les tours avec précision. Si vous bougez
+les deux sticks à la fois, le plus incliné commande le curseur.
 
 Le profil intègre ces commandes et laisse votre fichier `.keys` solo intact.
 Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
