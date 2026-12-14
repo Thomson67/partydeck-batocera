@@ -188,9 +188,10 @@ the scoreboard sits at the top left. The wave selector and the Start Game
 button sit side by side just below it. Resources and the damage tracker stay
 on the right. At 960 × 1080 per player, these panels are 20% smaller.
 At the bottom, the build bar and the selected tower’s panel fit in the
-space to the left of the minimap. PartyDeck shifts build tooltips to the
-right to keep descriptions for the first two towers within the window.
-The minimap and main menu keep their original size.
+space to the left of the minimap. To keep the Arrow and Cannon descriptions
+in view, PartyDeck aligns the left edge of the tower tooltip with the hover
+point. At 960 × 1080 the tooltip keeps its original size. The minimap
+and main menu stay unchanged.
 These changes only last for the session.
 
 **Private LAN** is on by default for multiplayer. PartyDeck sets the

@@ -332,45 +332,63 @@ pack_into('<f', data, bottom[81].box_start, .5)
 assert ui.hud_layout(data, 960, 1080) == {'HUD': 80, 'UIPauseScreen_Settings': 83}
 assert ui.scene_rects(data)[87] == bottom[87]
 
-# The build bar moves to the left of the map, but the floating card uses
-# its own origin. Keep the ability and generic tooltip anchors independent.
+# Measured 1.9.5 hierarchy. UIOverlayBuild contains small progress items,
+# not the tower card. Both trees have an identically named zero-size anchor.
 overlays = {
-    101: ('UIOverlayBuild', 0, 1, FILL),
+    101: ('UIOverlayBuild', 0, .9998, (0, 0, 1, 1, 0, .0002, 0, 0, .5, .5)),
     102: ('Anchor', 101, 1, (0,) * 10),
     103: ('AnchorAB', 101, 1, (0,) * 10),
-    104: ('UITooltip', 0, 1, FILL),
+    104: ('UITooltip', 0, 1, (0, 0, 1, 1, 0, 1064, 0, 0, .5, .5)),
     105: ('Anchor', 104, 1, (0,) * 10),
+    106: ('Item', 102, 1, (.5, .5, .5, .5, 379, 95, 60, 7, .5, .5)),
+    107: ('Item', 103, 1, (.5, .5, .5, .5, 379, 95, 60, 7, .5, .5)),
+    108: ('TowerTableTooltipPos', 104, 1, (.5, .5, .5, .5, 410, 260, 0, 0, .5, .5)),
+    109: ('Popup', 105, .7002, (.5, 0, .5, 0, 1168, 356.9999, 420, 185, .5, 0)),
+    110: ('PopupTitled', 105, .7002, (.5, 0, .5, 0, 436, 356.9999, 550, 185, .5, 0)),
+    111: ('PopupUpgradeTower', 105, .7, (.5, 0, .5, 0, 800.0001, 357, 330, 450, .5, 0)),
+    112: ('ImageEleList', 111, 1.0003, (1, 1, 1, 1, -15, -15, 300, 80, 1, 1)),
+    113: ('PopupSpecial', 111, 1, (0, 0, 1, 0, 0, -30, 0, 185, 0, 1)),
 }
 cards = scene(hud=True, lower={**LOWER, **overlays})
-for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080)):
+native_card = ui.scene_rects(cards)[111]
+for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080), (720, 1280)):
     data = bytearray(cards)
     result = ui.hud_layout(data, width, height)
-    anchor = ui.scene_rects(data)[102]
-    left, bottom_y, right, top, *rest = unpack_from('<10f', data, anchor.box_start)
-    assert left == right and (bottom_y, top, *rest) == (0,) * 8
-    assert result['UIOverlayBuild inset'] == round(left * 100)
-    assert 0 < anchor.sx == anchor.sy <= 1
+    card = ui.scene_rects(data)[111]
+    pivot, py = unpack_from('<2f', data, card.box_start + 32)
+    assert (pivot, py) == (0, 0)
+    assert result['PopupUpgradeTower left'] == round(card.sx / native_card.sx * 100)
+    assert 0 < card.sx == card.sy <= native_card.sx
     if width * 9 >= height * 8:
-        assert anchor.sx == 1
-    # Project the first two hover centres and the last tower position
-    # from the 960x1080 capture, including the frame on both sides.
-    pixels = math.sqrt(width * height / (960 * 1080)) * anchor.sx
+        assert card.sx == native_card.sx
+    # Unity supplies a new X on each hover. Check the template and the
+    # wider visible frame from the capture at both ends of the bar.
     for x in (10, 58, 505):
-        center = left * width + x * pixels
-        assert 0 < center - 222 * pixels < center + 222 * pixels < width
-    with patch.object(ui, '_inset_build_overlay', return_value=None):
+        for span in (native_card.width * native_card.sx, 444):
+            scale = card.sx / native_card.sx * height / 1080
+            origin = x * width / 960
+            left = origin - pivot * span * scale
+            assert 0 < left < left + span * scale < width
+    # Only the pivot and (on narrower screens) the local scale may change.
+    with patch.object(ui, '_fit_tower_tooltip', return_value=None):
         expected = bytearray(cards)
         ui.hud_layout(expected, width, height)
-    data[anchor.start:anchor.box_start+40] = cards[anchor.start:anchor.box_start+40]
+    for offset, size in ((card.start + 40, 8), (card.box_start + 32, 4)):
+        data[offset:offset+size] = cards[offset:offset+size]
     assert data == expected
 
-for extra in ({106: overlays[102]}, {102: ('Anchor', 101, 1, FILL)}, {84: LOWER[87]}):
-    data = bytearray(scene(hud=True, lower={**LOWER, **overlays, **extra}))
-    assert 'UIOverlayBuild inset' not in ui.hud_layout(data, 960, 1080)
+for extra in ({114: overlays[111]}, {105: ('Anchor', 101, 1, (0,) * 10)},
+              {111: ('PopupUpgradeTower', 105, .7, overlays[109][3])}, {84: LOWER[87]}):
+    old = scene(hud=True, lower={**LOWER, **overlays, **extra})
+    data = bytearray(old)
+    assert 'PopupUpgradeTower left' not in ui.hud_layout(data, 960, 1080)
+    p = ui.scene_rects(old)[111]
+    assert data[p.start:p.box_start+40] == old[p.start:p.box_start+40]
 data = bytearray(cards)
 assert ui.hud_layout(data, 1920, 540) == {} and data == cards
 ui.horizontal_hud_layout(data, 1920, 540, scale=150)
-assert ui.scene_rects(data)[102] == ui.scene_rects(cards)[102]
+p = native_card
+assert data[p.start:p.box_start+40] == cards[p.start:p.box_start+40]
 
 # Horizontal split uses the same top prefabs but has room for a wider HUD.
 wide = bytearray(scene(hud=True, pause=True, lower={
@@ -602,7 +620,8 @@ with tempfile.TemporaryDirectory() as folder:
     pad_view, kb_view = map(ui.scene_rects, copies[1:3])
     assert pad_view[84].x == kb_view[84].x < 0
     for data, view in zip(copies[1:3], (pad_view, kb_view)):
-        assert math.isclose(unpack_from('<f', data, view[102].box_start)[0], .23, abs_tol=1e-6)
+        assert unpack_from('<10f', data, view[102].box_start) == (0,) * 10
+        assert unpack_from('<2f', data, view[111].box_start + 32) == (0, 0)
     assert pad_view[400].sx == 0 and kb_view[400].sx == .5
     for label in (408, 700, 701, 704, 706, 707, 708, 709, 710, 711):
         assert pad_view[label].sx == 0 and kb_view[label].sx == .5

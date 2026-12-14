@@ -175,30 +175,34 @@ def _fit_menus(data, rects, width, height, *, pause):
     return changes
 
 
-def _inset_build_overlay(data, rects, canvas):
-    """Move the origin used by tower cards, independently of the clickable bar."""
-    anchors = [r for r in rects.values() if r.name == 'Anchor' and r.parent in rects
-               and rects[r.parent].name == 'UIOverlayBuild' and not rects[r.parent].parent]
-    if len(anchors) != 1:
+def _fit_tower_tooltip(data, rects, width, height):
+    """Align the tower popup itself, leaving the shared tooltip origin alone."""
+    cards = []
+    for rect in rects.values():
+        if rect.name != 'PopupUpgradeTower':
+            continue
+        anchor = rects.get(rect.parent)
+        root = anchor and rects.get(anchor.parent)
+        if root and not root.parent and (root.name, anchor.name) == ('UITooltip', 'Anchor'):
+            cards.append(rect)
+    if len(cards) != 1:
         return
-    origin = anchors[0]
-    if (not all(math.isclose(s, 1., abs_tol=1e-5) for s in (origin.sx, origin.sy))
-            or not all(abs(v) < 1e-5 for v in struct.unpack_from('<10f', data, origin.box_start))):
+    card = cards[0]
+    box = struct.unpack_from('<10f', data, card.box_start)
+    if (box[:4] != (.5, 0., .5, 0.) or box[6:] != (330., 450., .5, 0.)
+            or not all(math.isclose(s, .7, abs_tol=.001) for s in (card.sx, card.sy))):
         return
 
-    # In a 960x1080 view the first card is ~444 px wide, centred just
-    # 10 px from the left. The last tower button is at x=505. A 23% inset
-    # leaves room on both sides. Use a fixed canvas distance in wider views
-    # and shrink the overlay only for views narrower than 8:9.
-    reference = math.sqrt(1280 * 720 * 8 / 9)
-    inset = .23 * min(1., reference / canvas)
-    # Unity sets the card positions at hover time. Shift the bottom-left
-    # anchor, not those positions, AnchorAB or the generic tooltip layer.
-    struct.pack_into('<4f', data, origin.box_start, inset, 0., inset, 0.)
-    if canvas < reference:
-        scale = canvas / reference
-        struct.pack_into('<ff', data, origin.start + 40, scale, scale)
-    return round(inset * 100)
+    # Hover replaces the position. Keep the left edge at that position
+    # instead of placing half the card offscreen on the first two towers.
+    # UIOverlayBuild/Anchor is a separate layer with 60x7 progress items.
+    struct.pack_into('<f', data, card.box_start + 32, 0.)
+    # At 960x1080 the last tower has room for the full frame. In narrower
+    # views limit its width in proportion to the space per unit of height.
+    factor = min(1., (width * 9) / (height * 8))
+    if factor < 1:
+        struct.pack_into('<ff', data, card.start + 40, card.sx * factor, card.sy * factor)
+    return round(factor * 100)
 
 
 def _fit_bottom_bars(data, rects, width, height):
@@ -237,9 +241,9 @@ def _fit_bottom_bars(data, rects, width, height):
         struct.pack_into('<ff', data, rect.box_start + 16, -reserved / 2, box[5] * factor)
         changes[parent.name] = round(factor * 100)
     if 'UIBuildButton' in changes:
-        inset = _inset_build_overlay(data, rects, canvas)
-        if inset:
-            changes['UIOverlayBuild inset'] = inset
+        scale = _fit_tower_tooltip(data, rects, width, height)
+        if scale is not None:
+            changes['PopupUpgradeTower left'] = scale
     return changes
 
 
