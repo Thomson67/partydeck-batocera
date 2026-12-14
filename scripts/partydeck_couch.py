@@ -2490,7 +2490,7 @@ class App:
                 if self.model.data['adapter'] == element.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == f'{element.ADAPTER}.private_lan':
-                        subtitle = tr('En LAN privé, la région est automatique. J1 crée le salon, les autres rafraîchissent la liste.')
+                        subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
                     else:
                         subtitle = tr('Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap')
                 if self.model.data['adapter'] == D2R:

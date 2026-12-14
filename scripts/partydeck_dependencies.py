@@ -5,7 +5,10 @@ import hashlib
 from http.client import HTTPException
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tarfile
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import urlopen
@@ -51,6 +54,10 @@ class Asset:
         return base / 'dependencies' / self.cache_dir / self.filename
 
 
+# Share the verified x64 build and the original GOTY cache across private LAN profiles.
+GOLDBERG_X64 = Asset('borderlands-goty', '', '', 'steam_api64.dll', 'goty-goldberg-release-2026_09_27',
+                     11431336, '70d9826a402d3a78b0c07e9f7ea7c6832468a1113013f31ea570fccaa5445ea9',
+                     MIRROR + '/goldberg-2026_09_27/steam_api64.dll')
 FABLE = Asset('fable3', 'LunalFresh/Fable3-Coop', '2.5.1', 'Fable3-Coop-v2.5.1.zip', '',
               3444187, 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb')
 TOGETHER = Asset('nfsmw', 'StCost/nfs-most-wanted-together', '1.15.0', 'MWTogether.zip',
@@ -166,6 +173,42 @@ def ensure(base, asset, fetch=True):
         finally:
             temporary.unlink(missing_ok=True)
     raise OSError('\n'.join(errors))
+
+
+def prepare_goldberg(base, game):
+    """Prepare the LAN library once, before the players lose Internet access."""
+    target = GOLDBERG_X64.path(base)
+    try:
+        return ensure(base, GOLDBERG_X64, fetch=False)
+    except ValueError:
+        pass
+    print(tr('Préparation de Goldberg pour le LAN privé de {p0}.', p0=game), flush=True)
+    # A previously imported full archive can still supply the DLL without network access.
+    if not RESOURCES['emu-win-release-vs22.7z'].path(base).is_file():
+        try:
+            return ensure(base, GOLDBERG_X64)
+        except (ValueError, OSError) as exc:
+            print(exc, flush=True)
+    with TemporaryDirectory(dir=target.parent, prefix='.download-') as folder:
+        work = Path(folder)
+        archive = package('emu-win-release-vs22.7z', base)
+        extractor = shutil.which('7zz') or shutil.which('7z')
+        if extractor is None:
+            extractor_archive = package('7z2501-linux-x64.tar.xz', base)
+            executable = work / '7zz'
+            with tarfile.open(extractor_archive, mode='r:xz') as archive_7z:
+                with archive_7z.extractfile('7zz') as stream:
+                    executable.write_bytes(stream.read())
+            executable.chmod(0o700)
+            extractor = str(executable)
+        staged = work / GOLDBERG_X64.filename
+        with staged.open('wb') as stream:
+            subprocess.run([extractor, 'x', '-so', str(archive), 'release/regular/x64/' + GOLDBERG_X64.filename],
+                           stdout=stream, timeout=45, check=True)
+        with staged.open('rb') as stream:
+            checked_stream(GOLDBERG_X64, stream)
+        staged.replace(target)
+    return target
 
 
 def cached(base, asset, fetch=False):

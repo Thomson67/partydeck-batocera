@@ -1713,8 +1713,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         host_number = profile[GOTY]['host_player']
         if host_number > len(players):
             raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
-        from partydeck_goty_lobby import prepare_library
-        prepare_library(base)
+        from partydeck_dependencies import prepare_goldberg
+        prepare_goldberg(base, 'Borderlands GOTY Enhanced')
         prepare_sdk(base,profile)
     elif (adapter == GOTY and len(players) > 1
           and ((paired and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or (paired and goty_split_camera(profile[GOTY], 2, split)))):
@@ -1831,6 +1831,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         elif shared_lan or dst or goty_matchmaking:
             use_private=True
         if use_private:
+            if adapter == element.ADAPTER and len(players) > 1:
+                element.prepare_invites(base, original)
             from partydeck_private_lan import PrivateLAN
             network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()

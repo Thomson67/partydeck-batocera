@@ -4,21 +4,14 @@ from ipaddress import IPv4Address
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
-import tarfile
-import tempfile
 
-from partydeck_dependencies import Asset, MIRROR, RESOURCES, ensure, package as resource_package
+from partydeck_dependencies import GOLDBERG_X64
 from partydeck_bottles import regular_directory
 from partydeck_i18n import get_language, tr
 
 
-VERSION = 'release-2026_09_27'
-DLL = 'steam_api64.dll'
-DLL_SHA256 = '70d9826a402d3a78b0c07e9f7ea7c6832468a1113013f31ea570fccaa5445ea9'
-MIRRORED_DLL = Asset('borderlands-goty', '', '', DLL, 'goty-goldberg-' + VERSION,
-                     11431336, DLL_SHA256, MIRROR + '/goldberg-2026_09_27/' + DLL)
+DLL = GOLDBERG_X64.filename
 PEERS = 'PARTYDECK_GOTY_MATCH_PEERS'
 HOST = 'PARTYDECK_GOTY_HOST'
 INTERFACE_VERSION = re.compile(
@@ -26,44 +19,7 @@ INTERFACE_VERSION = re.compile(
 
 
 def library(base):
-    return base / 'dependencies' / ('goty-goldberg-' + VERSION) / DLL
-
-
-def prepare_library(base):
-    target = library(base)
-    regular_directory(target.parent)
-    if target.is_file() and not target.is_symlink():
-        with target.open('rb') as stream:
-            if hashlib.file_digest(stream, 'sha256').hexdigest() == DLL_SHA256:
-                return
-    print(tr('Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.'), flush=True)
-    # A previously imported full archive can still supply the DLL without network access.
-    if not RESOURCES['emu-win-release-vs22.7z'].path(base).is_file():
-        try:
-            ensure(base, MIRRORED_DLL)
-            return
-        except (ValueError, OSError) as exc:
-            print(exc, flush=True)
-    with tempfile.TemporaryDirectory(dir=target.parent, prefix='.download-') as folder:
-        work = Path(folder)
-        archive = resource_package('emu-win-release-vs22.7z', base)
-        extractor = shutil.which('7zz') or shutil.which('7z')
-        if extractor is None:
-            extractor_archive = resource_package('7z2501-linux-x64.tar.xz', base)
-            executable = work / '7zz'
-            with tarfile.open(extractor_archive, mode='r:xz') as package:
-                with package.extractfile('7zz') as stream:
-                    executable.write_bytes(stream.read())
-            executable.chmod(0o700)
-            extractor = str(executable)
-        staged = work / DLL
-        with staged.open('wb') as stream:
-            subprocess.run([extractor, 'x', '-so', str(archive), 'release/regular/x64/' + DLL],
-                           stdout=stream, timeout=45, check=True)
-        with staged.open('rb') as stream:
-            if hashlib.file_digest(stream, 'sha256').hexdigest() != DLL_SHA256:
-                raise ValueError(tr('Borderlands GOTY Enhanced : bibliothèque Goldberg invalide.'))
-        staged.replace(target)
+    return GOLDBERG_X64.path(base)
 
 
 def configured_language(binary, settings, requested):

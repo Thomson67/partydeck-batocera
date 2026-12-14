@@ -91,9 +91,13 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
  for exe in ('SPEED.EXE', 'speed2.exe', 'D2R.exe', 'Element TD 2.exe'):
   (original/exe).touch()
   os.link(original/exe,game/exe)
+ plugin=Path('Element TD 2_Data/Plugins/x86_64')
  for directory in (original,game):
   (directory/'Element TD 2_Data').mkdir()
   (directory/'Element TD 2_Data'/'level1').touch()
+  (directory/plugin/'steam_settings').mkdir(parents=True)
+  (directory/plugin/'steam_api64.dll').touch()
+  (directory/plugin/'steam_settings'/'steam_appid.txt').touch()
   (directory/'DINPUT8.dll').touch()
   (directory/'scripts').mkdir()
   (directory/'scripts'/'NFSU2ExtraOptionsSettings.ini').touch()
@@ -101,7 +105,8 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
   (directory/'d2rloader'/'plugins'/'another.dll').touch()
  files=(original/'scripts'/'NFSU2ExtraOptionsSettings.ini',
         original/'d2rloader'/'plugins', original/'d2rloader'/'plugins'/'another.dll', original/'DINPUT8.dll',
-        original/'Element TD 2_Data'/'level1')
+        original/'Element TD 2_Data'/'level1', original/plugin/'steam_api64.dll',
+        original/plugin/'steam_settings', original/plugin/'steam_settings'/'steam_appid.txt')
  savedir=original/'saves'
  mounted=set(files)|{savedir}
  with patch.object(u,'GAME_MOUNTS',receipt),patch.object(Path,'cwd',return_value=game), \
@@ -114,10 +119,11 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
    assert json.loads(receipt.read_text())['paths']==sorted(str(path.relative_to(original)) for path in changes)
    with patch('partydeck_storage.mounted_paths',return_value=mounted),patch.object(u.subprocess,'run') as run:
     applied=u.prepare_game_mounts(player)
-   expected=game/changes[0].relative_to(original)
-   assert applied==(expected,)
-   assert run.call_args.args[0]==['mount','--rbind' if exe=='D2R.exe' else '--bind',
-                                  str(changes[0]),str(expected)]
+   roots=tuple(path for path in changes if path.parent not in changes)
+   assert applied==tuple(game/path.relative_to(original) for path in roots)
+   assert [call.args[0] for call in run.call_args_list]==[
+       ['mount','--rbind' if src.is_dir() else '--bind',str(src),str(target)]
+       for src,target in zip(roots,applied)]
    exports=os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
    assert all(str(game/path.relative_to(original)) in exports for path in changes)
    assert str(game/'saves') not in exports

@@ -47,4 +47,31 @@ with TemporaryDirectory() as tmp:
                 raise AssertionError('existing pack replaced')
             assert source.read_bytes() == before
 
-print('Dependency cache, mirror fallback and offline pack checks passed.')
+    # Both LAN profiles reuse the same validated DLL, including imports from
+    # an offline pack when the single-file mirror cannot be reached.
+    archive = deps.RESOURCES['emu-win-release-vs22.7z'].path(root)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    archive.touch()
+    plugin = replace(deps.GOLDBERG_X64, size=len(data), sha256=sha256(data).hexdigest())
+    with patch.object(deps, 'GOLDBERG_X64', plugin), patch.object(deps, 'package', return_value=archive), \
+         patch.object(deps.shutil, 'which', return_value='7zz'), \
+         patch.object(deps, 'urlopen', side_effect=AssertionError('unexpected network')):
+        def extract(command, stdout, timeout, check):
+            assert command == ['7zz', 'x', '-so', str(archive), 'release/regular/x64/steam_api64.dll']
+            assert timeout and check
+            stdout.write(payload)
+        with patch.object(deps.subprocess, 'run', side_effect=extract) as call:
+            payload = b'!' * len(data)
+            try:
+                deps.prepare_goldberg(root, 'Element TD 2')
+            except ValueError:
+                pass
+            else:
+                raise AssertionError('bad LAN plugin installed')
+            assert not plugin.path(root).exists()
+            payload = data
+            for game in ('Element TD 2', 'Borderlands GOTY Enhanced'):
+                assert deps.prepare_goldberg(root, game).read_bytes() == data
+            assert call.call_count == 2
+
+print('Dependency cache, mirror fallback, shared LAN plugin and offline pack checks passed.')

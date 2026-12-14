@@ -23,6 +23,9 @@ ADAPTER = 'element-td2'
 LABEL = 'Element TD 2 · Pad2Key'
 SPEEDS = (50, 75, 100, 125, 150, 175, 200)
 PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
+LAN_PLUGIN = Path('Element TD 2_Data/Plugins/x86_64')
+SEND_INVITE = 'auto_send_invite.txt'
+ACCEPT_INVITE = 'auto_accept_invite.txt'
 
 
 def matches(rom):
@@ -342,6 +345,50 @@ def set_lan_region(player, prefix, wine):
     return 'user.reg'
 
 
+def prepare_invites(base, rom):
+    """Fetch once on the parent side, only for games with an existing LAN setup."""
+    from partydeck_dependencies import GOLDBERG_X64, prepare_goldberg
+    from partydeck_mod_inventory import listing
+
+    try:
+        if not GOLDBERG_X64.path(base).is_file():
+            # Only inspect the archive listing on a cache miss. Never extract the game.
+            directories = {}
+            for name in listing(rom):
+                if 'steam_settings/' in name and Path(name).parent.match(LAN_PLUGIN/'steam_settings'):
+                    path = Path(name)
+                    directories.setdefault(path.parent, set()).add(path.name)
+            required = {'configs.user.ini', 'configs.main.ini', 'steam_appid.txt'}
+            if not any(required <= names for names in directories.values()):
+                return
+        prepare_goldberg(base, 'Element TD 2')
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
+        print(tr('Element TD 2 conserve son module LAN local ({p0}).', p0=error), flush=True)
+
+
+def mount_invites(settings):
+    """Use the verified invite-capable DLL only over an existing local LAN plugin."""
+    from partydeck_dependencies import GOLDBERG_X64, ensure
+
+    dll = settings.parent/GOLDBERG_X64.filename
+    app = settings/'steam_appid.txt'
+    if (not dll.is_file() or dll.is_symlink() or not app.is_file() or app.is_symlink()
+            or app.read_bytes().strip() != b'1018830'):
+        return 'unrecognized'
+    original = dll.read_bytes()
+    if ACCEPT_INVITE.encode() not in original:
+        return 'unrecognized'
+    if hashlib.sha256(original).hexdigest() == GOLDBERG_X64.sha256:
+        return 'bundled'
+    try:
+        library = ensure(Path(__file__).resolve().parent, GOLDBERG_X64, fetch=False)
+        subprocess.run(['mount', '--bind', str(library), str(dll)], check=True)
+        return 'PartyDeck'
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
+        print(f'PartyDeck Element TD 2: original LAN plugin ({error})', flush=True)
+        return 'bundled' if SEND_INVITE.encode() in original else 'unavailable'
+
+
 def lan_settings(player, settings, peers):
     """Only configure the local multiplayer backend when already present."""
     from partydeck_borderlands2 import decode, patch_ini
@@ -358,11 +405,17 @@ def lan_settings(player, settings, peers):
         digest = hashlib.sha256(os.fsencode(player.parent)).digest()
         seed = str(STEAM64_BASE + int.from_bytes(digest[:8], 'big') % ACCOUNT_MAX + 1)
     index = int(player.name[1:]) - 1
-    general = {'account_steamid': player_id(seed, index), 'account_name': f'PartyDeck J{index + 1}'}
+    if not 1 <= len(peers) <= 3 or not 0 <= index <= len(peers):
+        raise ValueError('invalid LAN player count')
+    ids = [player_id(seed, slot) for slot in range(len(peers) + 1)]
+    general = {'account_steamid': ids[index], 'account_name': f'PartyDeck J{index + 1}'}
+    # Empty files mean "anyone". Only invite the other seats, in either direction.
+    invitations = ''.join(f'{ident}\n' for ident in ids if ident != ids[index]).encode('ascii')
     user_data = patch_ini(text, {'user::general': general}).encode(codec)
     text, codec = decode(main.read_bytes())
     main_data = patch_ini(text, {'main::connectivity': {'disable_networking': '0'}}).encode(codec)
     return {user.name: user_data, main.name: main_data,
+            SEND_INVITE: invitations, ACCEPT_INVITE: invitations,
             'custom_broadcasts.txt': ''.join(f'{ip}\n' for ip in peers).encode('ascii')}
 
 
@@ -383,7 +436,7 @@ def prepare_lan(player, directory, prefix, wine):
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f'{label}: choose the LAN region manually ({error})', flush=True)
 
-    settings = directory/'Element TD 2_Data'/'Plugins'/'x86_64'/'steam_settings'
+    settings = directory/LAN_PLUGIN/'steam_settings'
     files = lan_settings(player, settings, peers)
     if not files:
         print(f'{label}: no local LAN settings found', flush=True)
@@ -392,8 +445,8 @@ def prepare_lan(player, directory, prefix, wine):
     for name, data in files.items():
         (view/name).write_bytes(data)
     activate(view, settings)
-    print(f'{label} LAN {own} -> {", ".join(map(str, peers))} (PartyDeck {player.name.upper()})',
-          flush=True)
+    backend = mount_invites(settings)
+    print(f'{label} LAN {own} -> {", ".join(map(str, peers))} invites={backend}', flush=True)
 
 
 def prepare(player, directory, prefix, wine):

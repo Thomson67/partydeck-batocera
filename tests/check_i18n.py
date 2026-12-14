@@ -115,8 +115,8 @@ for language, speed, lan in (('fr', 'Vitesse du curseur', 'LAN privé local (san
         ('element-td2.cursor_speed', speed, [50, 75, 100, 125, 150, 175, 200]),
         ('element-td2.private_lan', lan, [True, False])]
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
-    assert lang.tr('En LAN privé, la région est automatique. J1 crée le salon, les autres rafraîchissent la liste.').startswith(
-        'En LAN privé' if language == 'fr' else 'Private LAN sets')
+    assert lang.tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.').startswith(
+        'En LAN privé' if language == 'fr' else 'On a private LAN')
     assert label_value('adapter', 'element-td2') == 'Element TD 2 · Pad2Key'
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
 

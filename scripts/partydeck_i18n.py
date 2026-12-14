@@ -133,8 +133,7 @@ EN = {
     'Borderlands GOTY Enhanced : mode réseau {p0}.': 'Borderlands GOTY Enhanced: {p0} network mode.',
     'J{p0} lance sa campagne. Chaque invité valide son personnage dans son salon.': 'Player {p0} starts the campaign. Each guest confirms a character in their own lobby.',
     'Borderlands GOTY Enhanced : téléchargement invalide ({p0}).': 'Borderlands GOTY Enhanced: invalid download ({p0}).',
-    'Borderlands GOTY Enhanced : préparation de Goldberg pour le LAN privé.': 'Borderlands GOTY Enhanced: preparing Goldberg for the private LAN.',
-    'Borderlands GOTY Enhanced : bibliothèque Goldberg invalide.': 'Borderlands GOTY Enhanced: invalid Goldberg library.',
+    'Préparation de Goldberg pour le LAN privé de {p0}.': 'Preparing Goldberg for the {p0} private LAN.',
     'Borderlands GOTY Enhanced : adresses du LAN privé invalides.': 'Borderlands GOTY Enhanced: invalid private LAN addresses.',
     'Borderlands GOTY Enhanced : vue Steam privée introuvable ou redirigée.': 'Borderlands GOTY Enhanced: private Steam view is missing or redirected.',
     'Borderlands GOTY Enhanced J{p0} : identité Goldberg prête pour le LAN privé.': 'Borderlands GOTY Enhanced P{p0}: Goldberg identity ready for the private LAN.',
@@ -577,8 +576,9 @@ EN = {
     'LAN privé : une route Internet est disponible de façon inattendue.':'Private LAN: an Internet route is unexpectedly available.',
     'LAN privé local (sans Internet)':'Local private LAN (no Internet)',
     'Vitesse du curseur':'Cursor speed',
-    'En LAN privé, la région est automatique. J1 crée le salon, les autres rafraîchissent la liste.':
-        'Private LAN sets the region automatically. P1 hosts and the others refresh the list.',
+    'En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.':
+        'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
+    'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
     'Réglages d’Element TD 2 invalides.':'Invalid Element TD 2 settings.',
     'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
     'Stick gauche · curseur     B · clic gauche     A · clic droit     START · Échap':

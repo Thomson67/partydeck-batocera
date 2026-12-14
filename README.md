@@ -190,10 +190,19 @@ dans `Element TD 2_Data/Plugins/x86_64`, chaque instance reçoit une identité
 distincte (**PartyDeck J1**, **PartyDeck J2**…) et les adresses des autres joueurs.
 L’archive d’origine reste intacte.
 
-J1 choisit **Multijoueur → Créer partie**. Les autres joueurs rafraîchissent
-la liste et rejoignent le salon manuellement. Si le salon indique « public »,
-vérifiez **Réglages → Général → Sélection Région** dans chaque fenêtre.
-Désactiver le LAN privé laisse le choix de région au jeu au prochain lancement.
+Un salon **Auto-hébergé (LAN)** peut rester absent de la liste des parties.
+Attendez que chaque joueur soit au menu principal. Un seul joueur choisit
+**Multijoueur → Créer partie**, puis clique sur **Inviter** sous la liste des
+joueurs. Les autres restent au menu principal. PartyDeck configure l’envoi
+et l’acceptation des invitations entre les joueurs de cette session.
+
+Sur les installations qui utilisent déjà Goldberg, PartyDeck prépare sa
+[version compatible avec les invitations](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27)
+et vérifie son empreinte SHA-256. Le premier lancement peut nécessiter Internet
+pour ce téléchargement. Seules les fenêtres du LAN privé utilisent cette copie
+temporaire. Si elle est indisponible, le module du jeu reste en place et le
+bouton **Inviter** peut rester sans effet. Désactiver le LAN privé laisse
+le choix de région et les invitations au jeu au prochain lancement.
 
 ### Autres jeux
 

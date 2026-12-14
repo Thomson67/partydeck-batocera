@@ -129,10 +129,19 @@ each player’s active Wine prefix at launch. If the game already includes
 (**PartyDeck J1**, **PartyDeck J2**, etc.) and the addresses of the other
 players. The original game archive stays intact.
 
-Player 1 creates a game in **Multiplayer**. The others refresh the list and
-join manually. If the lobby says “public”, check the selected region under
-**Settings → General** in each window. Disabling private LAN leaves region
-selection to the game on the next launch.
+A **Self-hosted (LAN)** lobby may be missing from the game list. Wait until
+all players are at the main menu. One player selects **Multiplayer → Create
+Game**, then clicks **Invite** below the player list. Everyone else stays at
+the main menu. PartyDeck configures automatic invitation sending and acceptance
+between players in this session.
+
+For games already using Goldberg, PartyDeck prepares an
+[invite-capable build](https://github.com/Detanup01/gbe_fork/releases/tag/release-2026_09_27)
+and checks its SHA-256 digest. The first launch may need Internet access for
+this download. Only the private LAN windows use this temporary override. If
+the build is unavailable, the original plugin stays in place and the **Invite**
+button may have no effect. Disabling private LAN leaves region selection
+and invitations to the game on the next launch.
 
 ### Other games
 
