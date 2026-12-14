@@ -142,9 +142,10 @@ for off, value in ((8, 23), (16, 1), (31, 0), (48, 0)):
 
 hud = scene(hud=True)
 original_hud = ui.scene_rects(hud)
-for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080)):
+for width, height, players in ((960, 1080, 2), (640, 720, 2), (1920, 2160, 2), (800, 1000, 2),
+                               (1080, 1080, 2), (960, 1080, 3), (960, 1080, 4)):
     data = bytearray(hud)
-    result = ui.hud_layout(data, width, height)
+    result = ui.hud_layout(data, width, height, players=players)
     if width * 9 == height * 8:
         assert result == {'HUD': 80}
     after = ui.scene_rects(data)
@@ -158,15 +159,21 @@ for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080,
         return left - overhang * node.sx, top, left + (w + overhang) * node.sx, top + h * node.sy
 
     board, resources, waves = bounds(54, 10), bounds(55, 10), bounds(56, 65)
-    menu, damage, start, timer = bounds(57), bounds(58, 45), bounds(61), bounds(62)
-    assert 0.28 * canvas < waves[0] < waves[2] < menu[0] < menu[2] < resources[0]
-    assert waves[3] < start[1] < start[3] < timer[1] < timer[3] < min(board[1], damage[1])
-    # The French countdown extends well beyond its RectTransform.
-    assert bounds(62, 90)[2] < resources[0]
-    assert 0 <= board[0] < board[2] < damage[0]
-    assert bounds(70)[1] + 30 * after[70].sy < board[1]
+    menu, damage, start, timer = bounds(57), bounds(58, 45), bounds(61, 12), bounds(62, 90)
+    # Unity fits the player list to its header and live rows. Include the
+    # header margins, wave background, start button glow and French countdown.
+    bottom = board[1] + (60 + players * 50) * after[54].sy
+    assert 0 <= board[1] < 10 and .05 * canvas < board[0] < board[2] < resources[0]
+    assert bottom < min(menu[1], waves[1] - 20 * after[56].sy, start[1] - 12 * after[61].sy)
+    assert 0 < menu[0] < menu[2] < waves[0] < waves[2] < start[0] < start[2] < damage[0]
+    assert max(menu[1], waves[1], start[1]) < min(menu[3], waves[3], start[3])
+    assert 0 < timer[0] < timer[2] < bounds(70)[0]
+    assert bottom < bounds(63)[1] < bounds(63)[3] < bounds(64)[1] < bounds(64)[3] < timer[1]
+    assert waves[3] < timer[1] and start[3] < bounds(65)[1]
+    if players == 2:
+        assert max(waves[3], start[3]) < damage[1]
     assert resources[3] < damage[1] and bounds(59)[1] == damage[1]
-    assert bounds(60) == start
+    assert bounds(60, 12) == start
     for i in (*range(54, 66), 70):
         node = after[i]
         assert 0 < node.sx == node.sy < original_hud[i].sx
@@ -192,7 +199,7 @@ end = button.box_start + 40
 unchanged = data[button.start:end]
 assert ui.hud_layout(data, 960, 1080) == {'HUD': 80}
 assert data[button.start:end] == unchanged
-assert unpack_from('<f', data, original_hud[54].box_start + 20)[0] == -192
+assert -10 < unpack_from('<f', data, original_hud[54].box_start + 20)[0] < 0
 assert ui.scene_rects(data)[61].sx < 1
 
 with tempfile.TemporaryDirectory() as folder:
@@ -216,7 +223,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert rects[18].sx < before[18].sx
         else:
             assert math.isclose(rects[54].sx, .56, rel_tol=1e-6)
-            assert unpack_from('<f', mounted, rects[54].box_start + 20)[0] == -192
+            assert -10 < unpack_from('<f', mounted, rects[54].box_start + 20)[0] < 0
             assert unpack_from('<f', mounted, rects[58].box_start + 20)[0] == -176
     with patch.object(umu, 'GAME_MOUNTS', root/'mounts'), \
          patch('partydeck_storage.mounted_paths', side_effect=[set(), {original, game_hud}]), \

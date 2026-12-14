@@ -129,9 +129,11 @@ Wine Toolbox virtual controls are disabled for this profile.
 For two players side by side, each window keeps its native resolution.
 On version 1.9.5, PartyDeck automatically scales down oversized submenus,
 including settings, the lobby list and the lobby itself. In narrow windows,
-waves and resources sit above the scoreboard and damage tracker. At 960 × 1080
-per player, these panels are 20% smaller. The main menu, bottom controls and
-minimap keep their original size. These changes only last for the session.
+the scoreboard sits at the top left. The wave selector and the Start Game
+button sit side by side just below it. Resources and the damage tracker stay
+on the right. At 960 × 1080 per player, these panels are 20% smaller.
+The main menu, bottom controls and minimap keep their original size.
+These changes only last for the session.
 
 **Private LAN** is on by default for multiplayer. PartyDeck sets the
 [self-hosted LAN region](https://steamcommunity.com/app/1018830/allnews/) in

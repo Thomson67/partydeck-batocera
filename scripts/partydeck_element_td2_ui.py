@@ -1,7 +1,9 @@
 """Fit Element TD 2's menus and upper HUD inside one vertical player window."""
 from dataclasses import dataclass
+from functools import partial
 import math
 import mmap
+import os
 import struct
 import subprocess
 import tempfile
@@ -149,7 +151,7 @@ def menu_scale(data, width, height):
     return changes
 
 
-def hud_layout(data, width, height):
+def hud_layout(data, width, height, *, players=2):
     """Reflow the top of the in-game HUD without moving individual labels or hit boxes."""
     if not 0 < width <= 16384 or not 0 < height <= 16384 or width * 3 >= height * 4:
         return {}
@@ -157,22 +159,25 @@ def hud_layout(data, width, height):
     # At 960x1080 use 80% of each panel's own scale. Narrower views have
     # less logical canvas width. Keep the two columns clear of each other.
     factor = min(.90, .80 * math.sqrt((width / height) / (8 / 9)))
-    # Expected horizontal anchor and pivot, new horizontal anchor, X and Y.
-    # Offsets are measured from the top and scaled with the parent panel.
-    # The wave arrows extend 65 units on either side of the 300-unit panel.
-    # Leave the top left clear for the performance overlay.
+    # The scoreboard's 435-unit template shrinks to the active player rows
+    # at runtime. Reserve the header and two rows, plus 40 units per extra
+    # player when this screen is one half of a multi-monitor session.
+    row = 176 + 40 * (min(4, max(2, players)) - 2)
+    # Original anchor/pivot X, new anchor X, then scaled offsets from the top.
+    # Leave room for the FPS counter before the board. The gear, wave arrows
+    # (65 units beyond each edge) and start button share the row below it.
     layout = {
-        ('UIHUD', 'WaveInfo'):            (.5, .5, .45, 0, -18),
-        ('UIHUD', 'ButtonMenu'):          (1., .5, .64, 0, -34),
+        ('UIScoreBoard', 'Window'):       (0., 0., 0., 72, -8),
+        ('UIHUD', 'ButtonMenu'):          (1., .5, 0., 32, -row),
+        ('UIHUD', 'WaveInfo'):            (.5, .5, 0., 248, 24 - row),
+        ('UIHUD', 'ButtonReady_WaveBreak'): (.5, .5, 0., 564, 30 - row),
+        ('UIHUD', 'ButtonStart'):         (.5, .5, 0., 564, 30 - row),
+        ('UIHUD', 'NextWaveTimer'):       (.5, .5, 0., 248, -row - 72),
+        ('UIHUD', 'ChangePlayerLabel'):   (.5, .5, 0., 564, -row - 48),
+        ('UIHUD', 'CampaignWaveInfo'):    (.5, .5, 0., 248, 40 - row),
+        ('UIHUD', 'CampaignScore'):       (.5, .5, 0., 248, -row - 6),
+        ('UIHUD', 'TextKillCount'):       (0., 0., 0., 496, -row - 72),
         ('UIHUD', 'BaseInfo'):            (1., 1., 1., 0, 0),
-        ('UIHUD', 'ButtonReady_WaveBreak'): (.5, .5, .45, 0, -100),
-        ('UIHUD', 'ButtonStart'):         (.5, .5, .45, 0, -100),
-        ('UIHUD', 'NextWaveTimer'):       (.5, .5, .45, 0, -165),
-        ('UIHUD', 'ChangePlayerLabel'):   (.5, .5, .45, 0, -115),
-        ('UIHUD', 'CampaignWaveInfo'):    (.5, .5, .45, 0, -5),
-        ('UIHUD', 'CampaignScore'):       (.5, .5, .45, 0, -50),
-        ('UIHUD', 'TextKillCount'):       (0., 0., 0., 10, -180),
-        ('UIScoreBoard', 'Window'):       (0., 0., 0., 8, -240),
         ('UIDamageTracker', 'Panel'):     (1., 1., 1., -6, -220),
         ('UIDamageTracker', 'ButtonOpen'): (1., 1., 1., -6, -220),
     }
@@ -237,7 +242,9 @@ def fit_scene(player, scene, width, height, adjust):
 
 
 def fit_interface(player, directory, width, height):
-    for name, adjust in (('level1', menu_scale), ('sharedassets2.assets', hud_layout)):
+    players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
+    adjust_hud = partial(hud_layout, players=int(players) if players in ('3', '4') else 2)
+    for name, adjust in (('level1', menu_scale), ('sharedassets2.assets', adjust_hud)):
         try:
             fit_scene(player, directory/'Element TD 2_Data'/name, width, height, adjust)
         except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
