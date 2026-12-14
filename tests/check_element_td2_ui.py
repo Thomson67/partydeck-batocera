@@ -2,7 +2,7 @@
 import math
 import os
 from pathlib import Path
-from struct import pack
+from struct import pack, pack_into, unpack_from
 import sys
 import tempfile
 from unittest.mock import patch
@@ -13,7 +13,33 @@ import partydeck_element_td2 as element
 import partydeck_umu as umu
 
 
-def scene():
+# RectTransform measurements from the 1.9.5 in-game asset, with unrelated IDs.
+# Each tuple contains name, parent, scale, top anchor X, position, size, pivot.
+HUD = {
+    51: ('UIHUD', 0, 1, 0, 0, 0, 0, 0, .5, .5),
+    52: ('UIScoreBoard', 0, 1, 0, 0, 0, 0, 0, .5, .5),
+    53: ('UIDamageTracker', 0, 1, 0, 0, 0, 0, 0, .5, .5),
+    54: ('Window', 52, .7, 0, -2, 2, 955, 435, 0, 1),
+    55: ('BaseInfo', 51, .7, 1, 0, 0, 475, 165, 1, 1),
+    56: ('WaveInfo', 51, .8, .5, 20, -10, 300, 60, .5, 1),
+    57: ('ButtonMenu', 51, .8, 1, -370, -30, 50, 50, .5, .5),
+    58: ('Panel', 53, 1, 1, 0, -165, 330, 200, 1, 1),
+    59: ('ButtonOpen', 53, 1, 1, 0, -165, 225, 55, 1, 1),
+    60: ('ButtonReady_WaveBreak', 51, 1, .5, 20, -120, 210, 60, .5, 1),
+    61: ('ButtonStart', 51, 1, .5, 20, -120, 210, 60, .5, 1),
+    62: ('NextWaveTimer', 51, 1, .5, 20, -185, 275, 45, .5, 1),
+    63: ('CampaignWaveInfo', 51, .7, .5, 20, 5, 225, 60, .5, 1),
+    64: ('CampaignScore', 51, .7, .5, 20, -40, 225, 50, .5, 1),
+    65: ('ChangePlayerLabel', 51, .5, .5, 20, -115, 400, 30, .5, 1),
+    66: ('ButtonClose', 58, 1, 0, -5, 0, 40, 40, 1, 1),
+    67: ('ItemList', 54, 1, 0, 10, -45, -20, 50, 0, 1),
+    68: ('Window', 51, .7, 0, -2, 2, 955, 435, 0, 1),
+    69: ('TextGameTime', 51, 1, 1, -15, 200, 0, 0, 1, 0),
+    70: ('TextKillCount', 51, .8, 0, 10, -200, 0, 0, 0, 1),
+}
+
+
+def scene(hud=False):
     # RectTransform hierarchy, using measured panel sizes but made-up IDs.
     nodes = {
         10: ('Canvas', 0, 0, 1),
@@ -47,6 +73,8 @@ def scene():
         38: ('Frame', 36, 300, .8),
         39: ('Frame', 21, 1400, .8),
     }
+    if hud:
+        nodes = {i: (row[0], row[1], row[6], row[2]) for i, row in HUD.items()}
     meta = bytearray(b'2021.3.34f1\0') + pack('<iBI', 19, 0, 3)
     for cls in (224, 114, 1):
         meta += pack('<iBh', cls, 0, -1) + bytes(32 if cls == 114 else 16)
@@ -61,7 +89,11 @@ def scene():
         children = [k for k, v in nodes.items() if v[1] == ident]
         rect = pack('<iq4f3f3fI', 0, owner, 0, 0, 0, 1, 0, 0, 0, scale, scale, 1, len(children))
         rect += b''.join(pack('<iq', 0, c) for c in children)
-        rect += pack('<iq10f', 0, parent, .5, .5, .5, .5, offsets, 20, width, 750, .5, .5)
+        if hud:
+            anchor, *box = HUD[ident][3:]
+            rect += pack('<iq10f', 0, parent, anchor, 1, anchor, 1, *box)
+        else:
+            rect += pack('<iq10f', 0, parent, .5, .5, .5, .5, offsets, 20, width, 750, .5, .5)
         for key, obj, kind in ((ident, rect, 0), (owner, go, 2)):
             meta += pack('<qqIi', key, len(body), len(obj), kind)
             body += obj
@@ -107,6 +139,47 @@ for off, value in ((8, 23), (16, 1), (31, 0), (48, 0)):
         raise AssertionError('unsupported file accepted')
     assert data == expected
 
+hud = scene(hud=True)
+original_hud = ui.scene_rects(hud)
+for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080)):
+    data = bytearray(hud)
+    result = ui.hud_layout(data, width, height)
+    if width * 9 == height * 8:
+        assert result == {'HUD': 80}
+    after = ui.scene_rects(data)
+    canvas = math.sqrt(1280 * 720 * width / height)
+
+    def bounds(index, overhang=0):
+        node = after[index]
+        ax, _, _, _, x, y, w, h, px, py = unpack_from('<10f', data, node.box_start)
+        left = canvas * ax + x - w * px * node.sx
+        top = -y - h * (1 - py) * node.sy
+        return left - overhang * node.sx, top, left + (w + overhang) * node.sx, top + h * node.sy
+
+    board, resources, waves = bounds(54, 10), bounds(55, 10), bounds(56, 65)
+    menu, damage, start, timer = bounds(57), bounds(58, 45), bounds(61), bounds(62)
+    assert 0.28 * canvas < waves[0] < waves[2] < menu[0] < menu[2] < resources[0]
+    assert waves[3] < start[1] < start[3] < timer[1] < timer[3] < board[1]
+    assert 0 <= board[0] < board[2] < damage[0]
+    assert bounds(70)[1] + 30 * after[70].sy < board[1]
+    assert resources[3] < damage[1] and bounds(59)[1] == damage[1]
+    assert bounds(60) == start
+    for i in (*range(54, 66), 70):
+        node = after[i]
+        assert 0 < node.sx == node.sy < original_hud[i].sx
+        for offset, length in ((node.start + 40, 8), (node.box_start, 24)):
+            data[offset:offset+length] = hud[offset:offset+length]
+    assert data == hud  # children, other windows, game clock and metadata unchanged
+
+for original_data, dims in ((baseline, (960, 1080)), (hud, (1920, 540)), (hud, (1280, 960))):
+    data = bytearray(original_data)
+    assert ui.hud_layout(data, *dims) == {} and data == original_data
+for offset in (original_hud[54].box_start + 24, original_hud[56].box_start, original_hud[58].start + 40):
+    data = bytearray(hud)
+    pack_into('<f', data, offset, 99.)
+    expected = data[:]
+    assert ui.hud_layout(data, 960, 1080) == {} and data == expected
+
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
     player, game = root/'j1', root/'drive_c'/'game'
@@ -116,19 +189,27 @@ with tempfile.TemporaryDirectory() as folder:
     (game/'Element TD 2.exe').touch()
     original.write_bytes(baseline)
     original.chmod(0o444)
+    game_hud = original.with_name('sharedassets2.assets')
+    game_hud.write_bytes(hud)
+    game_hud.chmod(0o444)
     def mount(cmd, check):
-        assert check and cmd[:2] == ['mount', '--bind'] and cmd[-1] == str(original)
+        assert check and cmd[:2] == ['mount', '--bind'] and cmd[-1] in (str(original), str(game_hud))
         assert Path(cmd[2]).parent == player
-        assert ui.scene_rects(Path(cmd[2]).read_bytes())[18].sx < before[18].sx
+        rects = ui.scene_rects(Path(cmd[2]).read_bytes())
+        if cmd[-1] == str(original):
+            assert rects[18].sx < before[18].sx
+        else:
+            assert rects[54].sx < original_hud[54].sx
     with patch.object(umu, 'GAME_MOUNTS', root/'mounts'), \
-         patch('partydeck_storage.mounted_paths', side_effect=[set(), {original}]), \
+         patch('partydeck_storage.mounted_paths', side_effect=[set(), {original, game_hud}]), \
          patch.dict(os.environ, {'PARTYDECK_PRIVATE_PLAYER': str(player), 'PARTYDECK_SESSION_SPLIT': 'vertical',
                                  'PARTYDECK_SCREEN_PLAYERS': '2', 'PARTYDECK_PLAYER_WIDTH': '960',
                                  'PARTYDECK_PLAYER_HEIGHT': '1080'}, clear=True), \
          patch.object(ui.subprocess, 'run', side_effect=mount) as run:
         element.prepare(player, game, root, '')
-        run.assert_called_once()
+        assert run.call_count == 2
         assert 'Element TD 2_Data/level1' in umu.GAME_MOUNTS.read_text()
-    assert original.read_bytes() == baseline and not list(player.iterdir())
+        assert 'Element TD 2_Data/sharedassets2.assets' in umu.GAME_MOUNTS.read_text()
+    assert original.read_bytes() == baseline and game_hud.read_bytes() == hud and not list(player.iterdir())
 
 print('Element TD 2: private scene, proportional submenus, HUD and main menu OK')

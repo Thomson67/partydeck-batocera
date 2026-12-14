@@ -188,8 +188,11 @@ Les contrôles virtuels de la Wine Toolbox sont désactivés pour ce profil.
 
 À deux côte à côte, chaque joueur garde la résolution de sa moitié d’écran.
 Sur la version 1.9.5, PartyDeck réduit automatiquement les sous-menus trop
-larges, dont les réglages, la liste des salons et le lobby. Le menu principal
-et le HUD en jeu gardent leur taille. Les ajustements sont temporaires.
+larges, dont les réglages, la liste des salons et le lobby. Dans les fenêtres
+étroites, les vagues et les ressources apparaissent au-dessus du classement
+et des dégâts. À 960 × 1080 par joueur, ces panneaux sont réduits de 20 %.
+Le menu principal, les commandes du bas et la mini-carte gardent leur taille.
+Ces ajustements durent uniquement le temps de la session.
 
 À plusieurs, le **LAN privé** est activé par défaut. PartyDeck sélectionne la
 région [auto-hébergée en réseau local](https://steamcommunity.com/app/1018830/allnews/)

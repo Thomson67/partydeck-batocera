@@ -1,4 +1,4 @@
-"""Fit Element TD 2's front-end panels inside one vertical player window."""
+"""Fit Element TD 2's menus and upper HUD inside one vertical player window."""
 from dataclasses import dataclass
 import math
 import mmap
@@ -30,6 +30,7 @@ class Rect:
     centered: bool
     x: float
     width: float
+    box_start: int
 
 
 def scene_rects(data):
@@ -84,7 +85,7 @@ def scene_rects(data):
         sx, sy = struct.unpack_from('<ff', data, start + 40)
         box = struct.unpack_from('<10f', data, end - 40)
         centered = box[:4] == (.5, .5, .5, .5) and box[8:] == (.5, .5)
-        rects[ident] = Rect(names.get(owner, ''), parent, start, sx, sy, centered, box[4], box[6])
+        rects[ident] = Rect(names.get(owner, ''), parent, start, sx, sy, centered, box[4], box[6], end - 40)
     return rects
 
 
@@ -148,20 +149,84 @@ def menu_scale(data, width, height):
     return changes
 
 
-def fit_menus(player, directory, width, height):
-    scene = directory / 'Element TD 2_Data' / 'level1'
+def hud_layout(data, width, height):
+    """Reflow the top of the in-game HUD without moving individual labels or hit boxes."""
+    if not 0 < width <= 16384 or not 0 < height <= 16384 or width * 3 >= height * 4:
+        return {}
+    rects = scene_rects(data)
+    # At 960x1080 use 80% of each panel's own scale. Narrower views have
+    # less logical canvas width. Keep the two columns clear of each other.
+    factor = min(.90, .80 * math.sqrt((width / height) / (8 / 9)))
+    # Expected horizontal anchor and pivot, new horizontal anchor, X and Y.
+    # Offsets are measured from the top and scaled with the parent panel.
+    # The wave arrows extend 65 units on either side of the 300-unit panel.
+    # Leave the top left clear for the performance overlay.
+    layout = {
+        ('UIHUD', 'WaveInfo'):            (.5, .5, .45, 0, -18),
+        ('UIHUD', 'ButtonMenu'):          (1., .5, .64, 0, -34),
+        ('UIHUD', 'BaseInfo'):            (1., 1., 1., 0, 0),
+        ('UIHUD', 'ButtonReady_WaveBreak'): (.5, .5, .45, 0, -100),
+        ('UIHUD', 'ButtonStart'):         (.5, .5, .45, 0, -100),
+        ('UIHUD', 'NextWaveTimer'):       (.5, .5, .45, 0, -165),
+        ('UIHUD', 'ChangePlayerLabel'):   (.5, .5, .45, 0, -115),
+        ('UIHUD', 'CampaignWaveInfo'):    (.5, .5, .45, 0, -5),
+        ('UIHUD', 'CampaignScore'):       (.5, .5, .45, 0, -50),
+        ('UIHUD', 'TextKillCount'):       (0., 0., 0., 10, -180),
+        ('UIScoreBoard', 'Window'):       (0., 0., 0., 8, -240),
+        ('UIDamageTracker', 'Panel'):     (1., 1., 1., -6, -220),
+        ('UIDamageTracker', 'ButtonOpen'): (1., 1., 1., -6, -220),
+    }
+    targets = {}
+    for rect in rects.values():
+        parent = rects.get(rect.parent)
+        if not parent:
+            continue
+        key = parent.name, rect.name
+        if key not in layout:
+            continue
+        anchor, pivot, *_ = layout[key]
+        box = struct.unpack_from('<10f', data, rect.box_start)
+        pivot_y = .5 if rect.name == 'ButtonMenu' else 1.
+        if (key in targets or box[:4] != (anchor, 1., anchor, 1.) or box[8:] != (pivot, pivot_y)
+                or not math.isclose(rect.sx, rect.sy, rel_tol=1e-4) or not 0 < rect.sx <= 1.0001):
+            return {}
+        targets[key] = rect
+
+    # Only touch the known in-game prefab set. Menu and endgame leaderboards
+    # have similar children but different parents and sizes.
+    required = {('UIScoreBoard', 'Window'): 955, ('UIHUD', 'BaseInfo'): 475,
+                ('UIHUD', 'WaveInfo'): 300, ('UIDamageTracker', 'Panel'): 330}
+    if any(key not in targets or not math.isclose(targets[key].width, size, abs_tol=.01)
+           for key, size in required.items()):
+        return {}
+    for key, rect in targets.items():
+        _, _, anchor, x, y = layout[key]
+        struct.pack_into('<ff', data, rect.start + 40, rect.sx * factor, rect.sy * factor)
+        struct.pack_into('<6f', data, rect.box_start, anchor, 1., anchor, 1., x * factor, y * factor)
+    return {'HUD': round(factor * 100)}
+
+
+def fit_scene(player, scene, width, height, adjust):
     if scene.resolve() != scene or not scene.is_file() or not 64 < scene.stat().st_size <= MAX_SCENE:
-        raise ValueError('unrecognized menu scene')
+        raise ValueError('unrecognized scene')
     # ACCESS_COPY keeps all writes private even if the ROM is a writable .wine.
     # Unlink the temporary file immediately after binding it into this namespace.
     with scene.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_COPY) as data:
-        changes = menu_scale(data, width, height)
+        changes = adjust(data, width, height)
         if not changes:
-            print('PartyDeck Element TD 2: no matching oversized panels', flush=True)
+            print(f'PartyDeck Element TD 2: no matching panels in {scene.name}', flush=True)
             return
-        with tempfile.NamedTemporaryFile(dir=player, prefix='.element-menus-') as temp:
+        with tempfile.NamedTemporaryFile(dir=player, prefix='.element-ui-') as temp:
             temp.write(data)
             temp.flush()
             subprocess.run(['mount', '--bind', temp.name, str(scene)], check=True)
     summary = ', '.join(f'{name}={factor}%' for name, factor in sorted(changes.items()))
-    print(f'PartyDeck Element TD 2 {player.name.upper()} menus {width}x{height}: {summary}', flush=True)
+    print(f'PartyDeck Element TD 2 {player.name.upper()} {scene.name} {width}x{height}: {summary}', flush=True)
+
+
+def fit_interface(player, directory, width, height):
+    for name, adjust in (('level1', menu_scale), ('sharedassets2.assets', hud_layout)):
+        try:
+            fit_scene(player, directory/'Element TD 2_Data'/name, width, height, adjust)
+        except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Element TD 2: original {name} ({error})', flush=True)

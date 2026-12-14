@@ -532,12 +532,12 @@ def prepare(player, directory, prefix, wine):
             except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
                 print(f'PartyDeck Element TD 2: LAN setup skipped ({error})', flush=True)
         if vertical_pair():
-            from partydeck_element_td2_ui import fit_menus
+            from partydeck_element_td2_ui import fit_interface
             try:
-                fit_menus(player, directory, int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0)),
-                          int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0)))
-            except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
-                print(f'PartyDeck Element TD 2: original menus ({error})', flush=True)
+                fit_interface(player, directory, int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0)),
+                              int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0)))
+            except ValueError as error:
+                print(f'PartyDeck Element TD 2: original interface ({error})', flush=True)
 
 
 def install_hook(base, player):

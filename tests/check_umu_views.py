@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
  for directory in (original,game):
   (directory/'Element TD 2_Data').mkdir()
   (directory/'Element TD 2_Data'/'level1').touch()
+  (directory/'Element TD 2_Data'/'sharedassets2.assets').touch()
   (directory/plugin/'steam_settings').mkdir(parents=True)
   (directory/plugin/'steam_api64.dll').touch()
   (directory/plugin/'steam_settings'/'steam_appid.txt').touch()
@@ -105,7 +106,8 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
   (directory/'d2rloader'/'plugins'/'another.dll').touch()
  files=(original/'scripts'/'NFSU2ExtraOptionsSettings.ini',
         original/'d2rloader'/'plugins', original/'d2rloader'/'plugins'/'another.dll', original/'DINPUT8.dll',
-        original/'Element TD 2_Data'/'level1', original/plugin/'steam_api64.dll',
+        original/'Element TD 2_Data'/'level1', original/'Element TD 2_Data'/'sharedassets2.assets',
+        original/plugin/'steam_api64.dll',
         original/plugin/'steam_settings', original/plugin/'steam_settings'/'steam_appid.txt')
  savedir=original/'saves'
  mounted=set(files)|{savedir}

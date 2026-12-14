@@ -152,7 +152,7 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
          patch('partydeck_managed_mods.private_directory', return_value=view) as private, \
          patch('partydeck_managed_mods.activate') as activate, \
          patch.object(et, 'mount_invites', return_value='PartyDeck') as invites, \
-         patch('partydeck_element_td2_ui.fit_menus') as menus, \
+         patch('partydeck_element_td2_ui.fit_interface') as menus, \
          patch('partydeck_storage.mounted_paths', return_value=set()):
         et.prepare(player, game, prefix, '')
         offline.assert_called_once()
