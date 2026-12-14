@@ -74,6 +74,30 @@ for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
     assert dl.resolution(data + data, 960, 1080) == data + data
 assert dl.resolution(b'// Resolution(8,9)', 960, 1080) == b'// Resolution(8,9)'
 
+# Proton can substitute an exclusive 3:4 mode for a portrait Gamescope display.
+# Keep the existing declarations, disable exclusive mode and reset stale offsets.
+proton = '/usr/wine/wine-proton/bin/wine'
+pair = dict(PARTYDECK_SESSION_SPLIT='vertical', PARTYDECK_SCREEN_PLAYERS='2')
+with patch.dict(os.environ, pair, clear=True):
+    assert dl.proton_vertical(proton)
+    for wine in ('', '/usr/wine/TKG-v41/bin/wine', 'wine-proton-custom/bin/wine'):
+        assert not dl.proton_vertical(wine)
+    for override in (dict(PARTYDECK_SESSION_SPLIT='horizontal'), dict(PARTYDECK_SCREEN_PLAYERS='1'),
+                     dict(PARTYDECK_SCREEN_PLAYERS='4')):
+        with patch.dict(os.environ, override):
+            assert not dl.proton_vertical(proton)
+for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
+    source_video = (video + '!Fullscreen()\r\n!Borderless()\r\n// Fullscreen() été\r\n'
+                    'Fullscreen() // mode\r\nWindowOffset(-20,12)\r\nExtraGameFov(30.00)')
+    expected = source_video.replace('1920, 1080','960,1080').replace(
+        'Fullscreen() // mode','Borderless() // mode').replace('-20,12','0,0')
+    changed = dl.borderless_video(source_video.encode(codec), 960, 1080)
+    assert changed == expected.encode(codec)
+    assert dl.borderless_video(changed, 960, 1080) == changed
+assert dl.borderless_video(b'', 960, 1080) == b'Resolution(960,1080)\r\nWindowOffset(0,0)\r\nBorderless()\r\n'
+duplicate = dl.borderless_video(b'Borderless()\nFullscreen()\nResolution(800,600)\nResolution(1024,768)',960,1080)
+assert b'Fullscreen()' not in duplicate and duplicate.count(b'Borderless()') == duplicate.count(b'Resolution(') == 1
+
 # Keep the game's declaration, comments, encoding and line endings intact.
 for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
     text = video + '!ExtraGameFov(f)\r\n// ExtraGameFov(40) été\r\n ExtraGameFOV ( 12.5 ) // old\r\n'
@@ -165,6 +189,24 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             dl.prepare(player, pc, prefix, True, pc)
             bind.assert_called_once_with(player, scr, b'Resolution(960,1080)\r\nFullscreen()\r\n')
             assert b'1920,540' in scr.read_bytes()
+    state = player/('session-' + '3'*32 + '.json')
+    marker = state.with_suffix('.dl-fit')
+    with patch.dict(os.environ, {**env, **pair, 'PARTYDECK_PLAYER_WIDTH':'960',
+                                'PARTYDECK_PLAYER_HEIGHT':'1080', 'PARTYDECK_EXIT_STATE':str(state)}, clear=True), \
+            patch.object(dl, 'bind_copy') as bind:
+        initial = scr.read_bytes()
+        dl.prepare(player, pc, prefix, True, pc, 35, '/usr/wine/TKG-v41/bin/wine')
+        assert b'Fullscreen()' in bind.call_args.args[2] and not marker.exists()
+        dl.prepare(player, pc, prefix, False, pc, 35, proton)
+        assert bind.call_args.args[2] == initial + b'ExtraGameFov(35.00)\r\n' and not marker.exists()
+        dl.prepare(player, pc, prefix, True, pc, 35, proton)
+        assert bind.call_args.args[2] == (b'Resolution(960,1080)\r\nBorderless()\r\nWindowOffset(0,0)\r\n'
+                                          b'ExtraGameFov(35.00)\r\n')
+        assert scr.read_bytes() == initial and marker.is_file()
+        scr.unlink()
+        dl.prepare(player, pc, prefix, True, pc, wine=proton)
+        assert scr.read_bytes() == b'' and b'Borderless()' in bind.call_args.args[2]
+        marker.unlink()
     # No LAN and no resolution override needed. A private mount per session
     # prevents one orientation from leaking into the other, even on first run.
     with patch.dict(os.environ, env, clear=True), patch.object(dl, 'bind_copy') as bind:
@@ -206,6 +248,7 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
         assert run.call_count == 2
         assert ' fit "$PWD"' in (player/'batocera-wine-dying-light').read_text()
         assert 'VDESKTOP= &&' in (player/'batocera-wine-dying-light').read_text()
+        assert (player/'batocera-wine-dying-light').read_text().count('"${WINE}"') == 6
         with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='1'):
             dl.install_hook(root, player, dl.DEFAULTS, rom)
             assert ' native "$PWD"' in (player/'batocera-wine-dying-light').read_text()

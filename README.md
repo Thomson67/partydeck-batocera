@@ -202,6 +202,11 @@ un écran 1920 × 1080, chaque joueur dispose de 960 × 1080 en partage vertical
 ou de 1920 × 540 en horizontal. Désactivez cette option pour laisser le jeu
 gérer sa résolution.
 
+En partage vertical à deux avec **wine-proton**, cette option demande une
+fenêtre sans bordure à la taille de chaque écran Gamescope. Au démarrage,
+PartyDeck vérifie la taille des fenêtres du jeu et corrige les écarts.
+Les autres runners conservent leur mode d’affichage.
+
 Dans **Options**, les deux réglages **Champ de vision** sont indépendants.
 Avec deux joueurs sur le même écran, PartyDeck utilise la valeur du partage
 horizontal ou vertical au lancement. **Réglage du jeu** conserve votre choix

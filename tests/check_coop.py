@@ -368,6 +368,33 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, DISPLAY=':0')
     assert all(call.kwargs['env']['DISPLAY'] == ':2' for call in run.call_args_list + geometry.call_args_list)
     assert run.call_args.args[0][1] == 'search'
 
+    # Only the Wine-Proton player that requested a vertical fit is eligible.
+    run.reset_mock()
+    geometry.reset_mock()
+    size = (960,1080)
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    run.assert_not_called()
+    state.with_suffix('.dl-fit').touch()
+    state.with_suffix('.display').write_text('{"DISPLAY":":0"}')
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    run.assert_not_called()
+    state.with_suffix('.display').write_text('{"DISPLAY":":1"}')
+    run.return_value = Mock(stdout='123\n456\n', returncode=0)
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    geometry.assert_not_called()
+    run.return_value = Mock(stdout='123\n', returncode=0)
+    geometry.side_effect = [(0,0,320,200), (75,0,810,1080), (0,0,960,1080), (0,0,768,1024)]
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    assert coop.check_dying_window(state, size, 0, False) == 1
+    assert run.call_args.args[0] == ['xdotool', 'windowsize', '123', '960', '1080', 'windowmove', '123', '0', '0']
+    assert coop.check_dying_window(state, size, 1, False) is None
+    assert coop.check_dying_window(state, size, 3, False) is None
+    assert [c.args[0][1] for c in run.call_args_list].count('windowsize') == 1
+    assert all(c.kwargs['env']['DISPLAY'] == ':1' for c in run.call_args_list + geometry.call_args_list)
+    assert 'DyingLightGame' in run.call_args.args[0][-1]
+    coop.clear_player_state(state)
+    assert not state.with_suffix('.dl-fit').exists()
+
 for split, second_position, inputs, shared, party, virtual, title in [
     ("horizontal", (0, 540, 1920, 540), [pad, keyboard, mouse], False, False, False, "Game"),
     ("vertical", (960, 0, 960, 1080), [pad, keyboard, mouse], False, False, False, "Game"),

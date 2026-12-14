@@ -564,36 +564,62 @@ def nested_x_environment(state):
     return env
 
 
-def fit_dst_window(state, width, height):
+def fit_nested_window(state, width, height, selectors, *, resize=True):
     """Resize the Wine client on this player's Xwayland, never the outer desktop."""
     try:
         env = nested_x_environment(state)
         if env is None:
-            return False
-        for field, pattern in (('--class', r'^dontstarve_steam(_x64)?(\.exe)?$'),
-                               ('--name', r"^Don.?t Starve Together( |$)")):
+            return None
+        for field, pattern in selectors:
             query = subprocess.run(['xdotool', 'search', '--onlyvisible', field, pattern],
                                    env=env, capture_output=True, text=True, timeout=1)
             ids = query.stdout.split()
             if not query.returncode and ids:
                 break
         else:
-            return False
+            return None
         if len(ids) != 1 or not ids[0].isdecimal():
-            return False
+            return None
         window = ids[0]
         geometry = window_geometry(window, env=env)
         if not geometry or min(geometry[2:]) < 480:
-            return False
-        if geometry[2:] == (width, height):
-            return True
-        subprocess.run(['xdotool', 'windowsize', window, str(width), str(height),
-                        'windowmove', window, '0', '0'], check=True, env=env,
-                       capture_output=True, timeout=1)
-        # Confirm on the next poll, after Wine has processed the resize.
+            return None
+        if resize and geometry[2:] != (width, height):
+            subprocess.run(['xdotool', 'windowsize', window, str(width), str(height),
+                            'windowmove', window, '0', '0'], check=True, env=env,
+                           capture_output=True, timeout=1)
+        # Report the measured size. Confirm any resize on a later poll.
+        return geometry[2:]
     except (OSError, ValueError, subprocess.SubprocessError):
-        pass
-    return False
+        return None
+
+
+def fit_dst_window(state, width, height):
+    selectors = (('--class', r'^dontstarve_steam(_x64)?(\.exe)?$'),
+                 ('--name', r"^Don.?t Starve Together( |$)"))
+    return fit_nested_window(state, width, height, selectors) == (width, height)
+
+
+def check_dying_window(state, size, attempts, expired):
+    """Bound retries to startup and to the seat that enabled borderless mode."""
+    if not state.with_suffix('.dl-fit').is_file():
+        return None if expired else attempts
+    selectors = (('--class', r'^DyingLightGame(\.exe)?$'),
+                 ('--name', r'^Dying Light($|[ :\-])'))
+    retry = attempts < 3 and not expired
+    actual = fit_nested_window(state, *size, selectors, resize=retry)
+    label = f'PartyDeck Dying Light {state.parent.name.upper()} window:'
+    if actual == size:
+        print(f'{label} {size[0]}x{size[1]} confirmed', flush=True)
+        return None
+    if actual is not None:
+        action = 'requesting' if retry else 'could not apply'
+        print(f'{label} {actual[0]}x{actual[1]}, {action} {size[0]}x{size[1]}', flush=True)
+        return attempts + 1 if retry else None
+    if expired:
+        print(f'{label} no unique game window found', flush=True)
+        return None
+    return attempts
 
 
 def story_window(state, *, reveal=False):
@@ -717,7 +743,7 @@ class StoryStartup:
 
 
 def clear_player_state(state):
-    for suffix in ('.json', '.umu-ready', '.stop', '.display', '.launch', '.runner', '.native'):
+    for suffix in ('.json', '.umu-ready', '.stop', '.display', '.launch', '.runner', '.native', '.dl-fit'):
         state.with_suffix(suffix).unlink(missing_ok=True)
 
 
@@ -2096,7 +2122,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         next_story_check = 0
         story_placement = {}
         next_output_check=time.monotonic()+2
-        dst_deadline = next_output_check + 90
+        fit_deadline = next_output_check + 90
+        dying_windows = {}
+        if adapter == dying.ADAPTER and split == 'vertical' and profile[adapter]['fit_resolution']:
+            dying_windows = {i: 0 for i, count in enumerate(screen_counts) if count == 2}
         while True:
             if willow_host is not None:willow_host.poll()
             if race_routing is not None:
@@ -2147,10 +2176,16 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     dst_signal.poll()
                 for index, (width, height) in list(dst_windows.items()):
                     if not fit_dst_window(states[index], width, height):
-                        if now < dst_deadline:
+                        if now < fit_deadline:
                             continue
                         print(f'PartyDeck DST J{index+1}: window {width}x{height} not confirmed', flush=True)
                     del dst_windows[index]
+                for index, attempts in list(dying_windows.items()):
+                    result = check_dying_window(states[index], boxes[index][2:], attempts, now >= fit_deadline)
+                    if result is None:
+                        del dying_windows[index]
+                    else:
+                        dying_windows[index] = result
                 if d2r_ready is not None:
                     sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
                 try:

@@ -129,6 +129,36 @@ def prepare_lan(player, directory):
     print(f'{label} LAN: Nemirtingas {role}, enable_lan=true, private: {paths}', flush=True)
 
 
+def proton_vertical(wine):
+    # Use the actual runner chosen by batocera-wine, including per-ROM overrides.
+    return ('wine-proton' in Path(wine).parts
+            and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2'
+            and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
+
+
+def borderless_video(data, width, height):
+    """Use the nested desktop without negotiating an exclusive display mode."""
+    text, codec = decode(data)
+    newline = '\r\n' if '\r\n' in text or not text else '\n'
+    # !-prefixed lines are declarations. Keep those, trailing comments and
+    # every unrelated option, including the player's graphics quality.
+    def set_option(names, value):
+        nonlocal text
+        option = re.compile(r'(?im)^([ \t]*)(?:' + names + r')[ \t]*\([^()\r\n]*\)(?=[ \t]*(?://|[\r\n]|\Z))')
+        first = option.search(text)
+        if first:
+            text = option.sub(lambda m: m[1] + (value if m.start() == first.start() else ''), text)
+        else:
+            if text and not text.endswith(('\n', '\r')):
+                text += newline
+            text += value + newline
+
+    set_option('Resolution', f'Resolution({width},{height})')
+    set_option('WindowOffset', 'WindowOffset(0,0)')
+    set_option('Fullscreen|Borderless', 'Borderless()')
+    return text.encode(codec)
+
+
 def resolution(original, width, height):
     # A previous FOV-only first run may have created an empty mount point.
     if not original:
@@ -182,13 +212,16 @@ def video_paths(prefix, player):
     return list(dict.fromkeys(existing or missing))
 
 
-def prepare_video(player, prefix, fit, fov):
+def prepare_video(player, prefix, fit, fov, wine=''):
     label = f'PartyDeck Dying Light {player.name.upper()} video:'
     if fit:
         width, height = (int(os.environ.get('PARTYDECK_PLAYER_' + axis, '0')) for axis in ('WIDTH', 'HEIGHT'))
         fit = 0 < width <= 16384 and 0 < height <= 16384
         if fit:
             label += f' {width}x{height}'
+    borderless = fit and proton_vertical(wine)
+    if borderless:
+        label += ' wine-proton borderless'
     if fov != KEEP_FOV:
         label += f' ExtraGameFov={fov}'
     elif not fit:
@@ -198,30 +231,41 @@ def prepare_video(player, prefix, fit, fov):
         print(f'{label}, skipped (no private Documents directory)', flush=True)
     for path in targets:
         if not path.exists():
-            # The first-run file is only a mount point for FOV. Never seed it
-            # with a value specific to one split direction.
+            # Keep the runner-specific mode and FOV in the temporary mount only.
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open('xb') as new:
-                if fit:
+                if fit and not borderless:
                     new.write(resolution(b'', width, height))
-            if fov == KEEP_FOV:
+            if fov == KEEP_FOV and not borderless:
                 print(f'{label}, created private video.scr', flush=True)
                 continue
         if path.is_file() and path.stat().st_size <= 256 * 1024:
             before = path.read_bytes()
-            after = resolution(before, width, height) if fit else before
+            if borderless:
+                after = borderless_video(before, width, height)
+            else:
+                after = resolution(before, width, height) if fit else before
             try:
                 after = extra_fov(after, fov)
             except ValueError as error:
                 print(f'{label}, FOV skipped ({error})', flush=True)
-            if after != before:
+            if after != before or borderless:
                 bind_copy(player, path, after)
                 print(f'{label}, mounted private video.scr', flush=True)
             else:
                 print(f'{label}, video.scr unchanged', flush=True)
 
+    # Ask the supervisor to check the client on this seat’s Xwayland.
+    if borderless and os.environ.get('PARTYDECK_EXIT_STATE'):
+        state = Path(os.environ['PARTYDECK_EXIT_STATE'])
+        if state.parent == player and re.fullmatch(r'session-[0-9a-f]{32}\.json', state.name):
+            try:
+                state.with_suffix('.dl-fit').open('xb').close()
+            except FileExistsError:
+                pass
 
-def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV):
+
+def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=''):
     from partydeck_umu import remember_game_mounts
 
     # Batocera mounts .pc game data outside its Wine prefix.
@@ -241,7 +285,7 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV):
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
     if fit or fov != KEEP_FOV:
-        prepare_video(player, prefix, fit, fov)
+        prepare_video(player, prefix, fit, fov, wine)
 
 
 def install_hook(base, player, options, rom):
@@ -261,7 +305,8 @@ def install_hook(base, player, options, rom):
     hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content,
             str(fov), 'fit' if fit else 'native']
     try:
-        source = instrument_native(binary.read_text(), hook, prefix_argument=True, native_display=fit)
+        source = instrument_native(binary.read_text(), hook, prefix_argument=True,
+                                   wine_argument=True, native_display=fit)
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
@@ -271,8 +316,8 @@ def install_hook(base, player, options, rom):
 
 if __name__ == '__main__':
     try:
-        seat, content, fov, mode, game, wine = sys.argv[1:]
-        prepare(Path(seat), Path(game).resolve(), Path(wine).resolve(), mode == 'fit',
-                None if content == '-' else Path(content), int(fov))
+        seat, content, fov, mode, game, prefix, wine = sys.argv[1:]
+        prepare(Path(seat), Path(game).resolve(), Path(prefix).resolve(), mode == 'fit',
+                None if content == '-' else Path(content), int(fov), wine)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f'PartyDeck Dying Light: launch settings unavailable ({error})', flush=True)

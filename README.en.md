@@ -141,6 +141,11 @@ Dying Light `video.scr` to the size of each window by default. On a
 1920 × 540 each in a top and bottom split. Turn it off to let the game
 manage its resolution.
 
+With two players side by side on **wine-proton**, this option requests a
+borderless window matching each Gamescope display. At startup PartyDeck
+checks the game windows and resizes them if needed. Other runners keep
+their existing display mode.
+
 Under **Options**, set the horizontal and vertical split-screen fields of
 view independently. With two players on one screen, PartyDeck uses the
 matching setting at launch. **In-game setting** keeps your existing value.
