@@ -40,7 +40,7 @@ def matches(rom):
 
 def defaults():
     return dict(cursor_speed=100, right_cursor_speed=100, keyboard_layout='auto',
-                controller_icons=True, horizontal_hud_scale=100, private_lan=True)
+                swap_aq=[False] * 4, controller_icons=True, horizontal_hud_scale=100, private_lan=True)
 
 
 def validate(options):
@@ -54,6 +54,8 @@ def validate(options):
             or type(settings['horizontal_hud_scale']) is not int
             or settings['horizontal_hud_scale'] not in HORIZONTAL_HUD_SCALES
             or settings['keyboard_layout'] not in KEYBOARD_LAYOUTS
+            or not isinstance(settings['swap_aq'], list) or len(settings['swap_aq']) != 4
+            or any(type(value) is not bool for value in settings['swap_aq'])
             or type(settings['cursor_speed']) is not int or settings['cursor_speed'] not in SPEEDS
             or type(settings['right_cursor_speed']) is not int or settings['right_cursor_speed'] not in RIGHT_SPEEDS):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
@@ -84,6 +86,15 @@ KEYCODES = {'qwerty': KEYS, 'azerty': {**KEYS, 'KEY_A': 16, 'KEY_W': 44}}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
 EVENT = struct.Struct('@llHHi')
 ABSINFO = struct.Struct('=6i')
+
+
+def controller_keycodes(layout, swap_aq):
+    """Keep the other seats and LB+B on their original key positions."""
+    codes = KEYCODES.get(layout, KEYS)
+    if not swap_aq:
+        return codes
+    alternate = 'qwerty' if layout == 'azerty' else 'azerty'
+    return {**codes, 'KEY_A': KEYCODES[alternate]['KEY_A']}
 
 
 def display_layout():
@@ -355,12 +366,13 @@ class Device:
 
 
 class Controls:
-    def __init__(self, name, stream, keyboard, mouse, speed, right_speed=0, layout='auto'):
+    def __init__(self, name, stream, keyboard, mouse, speed, right_speed=0, layout='auto', *, swap_aq=False):
         self.name, self.stream = name, stream
         self.speed, self.right_speed = speed, right_speed
         self.keyboard, self.mouse = keyboard, mouse
         self.layout = layout
-        self.codes = KEYCODES.get(layout, KEYS)
+        self.swap_aq = swap_aq
+        self.codes = controller_keycodes(layout, swap_aq)
         self.nodes = (str(keyboard.node), str(mouse.node))
         self.held = set()
         self.stopped = threading.Event()
@@ -384,12 +396,12 @@ class Controls:
         if not self.keyboard.grabbed() or not self.mouse.grabbed():
             raise RuntimeError(tr('Pad2Key indisponible pour {p0}.', p0=self.name))
         layout = detect_layout(display_env) if self.layout == 'auto' else self.layout
-        self.codes = KEYCODES[layout or 'qwerty']
+        self.codes = controller_keycodes(layout, self.swap_aq)
         self.pad = Pad(self.stream.fileno())
         self.worker.start()
         print(f'PartyDeck Pad2Key {self.name} {self.stream.name} -> Gamescope libinput '
               f'{self.keyboard.node} + {self.mouse.node} layout={self.layout}/{layout or "fallback-qwerty"} '
-              f'A={self.codes["KEY_A"]} W={self.codes["KEY_W"]}', flush=True)
+              f'A={self.codes["KEY_A"]} W={self.codes["KEY_W"]} swap_aq={int(self.swap_aq)}', flush=True)
 
     def stop(self):
         self.stopped.set()
@@ -460,7 +472,8 @@ def controls(player, node, options, width, height):
         unit = .7 * max(width, height) / 100
         seat = Controls(name, stream, keyboard, mouse,
                         unit * options['cursor_speed'], unit * options['right_cursor_speed'],
-                        options.get('keyboard_layout', 'auto'))
+                        options.get('keyboard_layout', 'auto'),
+                        swap_aq=options['swap_aq'][int(player.name[1:]) - 1])
         resources.callback(seat.stop)
         yield seat
 

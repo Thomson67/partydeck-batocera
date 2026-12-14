@@ -57,6 +57,14 @@ with tempfile.TemporaryDirectory() as directory:
     app.action('back')
     assert app.help_context() == 'main' and app.model.data == original and app.model.dirty()
     assert app.tab == 1 and app.row == len(app.current_fields()) + 3
+    app.action('next')
+    assert app.tab == 2 and app.row == 0
+    app.action('right')
+    assert app.model.data['element-td2']['swap_aq'] == [True, False, False, False]
+    app.draw()
+    app.action('left')
+    app.action('prev')
+    assert app.model.data == original and app.tab == 1
 
     # Hit test both the logical configurator layout and the letterboxed diagram.
     for size in ((1280, 720), (1280, 800), (1024, 768), (1920, 800)):

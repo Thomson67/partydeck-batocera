@@ -592,6 +592,9 @@ EN = {
     'Repères Xbox': 'Xbox layout', '?  COMMANDES': '?  CONTROLS',
     'Guide de la manette indisponible.': 'Controller guide unavailable.',
     'Disposition du clavier Pad2Key': 'Pad2Key keyboard layout',
+    'J{p0} · Inverser A/Q pour X': 'P{p0} · Swap A/Q for X',
+    'Si Q sélectionne Garde au clavier mais que X échoue, activez cette option pour le joueur concerné.':
+        'If Q selects the first tower but X does not, enable this option for the affected player.',
     'Icônes manette dans le HUD': 'Controller icons in the HUD',
     'En partage horizontal à deux, essayez 150 % pour agrandir les boutons et les textes en jeu.':
         'For a two-player horizontal split, try 150% for larger in-game buttons and text.',

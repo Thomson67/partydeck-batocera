@@ -216,6 +216,13 @@ Q ou **LB + B** écrit Z dans le chat, choisissez **AZERTY**, enregistrez et
 relancez le jeu. **QWERTY** rétablit les positions d’origine. Ce réglage
 concerne uniquement les manettes d’Element TD 2.
 
+Si la touche **Q** du clavier sélectionne la tour **Garde** mais que **X**
+sur la manette ne le fait pas, ouvrez **Joueurs** dans PartyDeck. Activez
+**Inverser A/Q pour X** uniquement pour le joueur concerné. Enregistrez puis
+relancez la partie. Cette option échange les positions A et Q pour X seul,
+y compris dans le chat. Les autres joueurs, **LB + X** et **LB + B** gardent
+leurs commandes. L’option est désactivée par défaut.
+
 **R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref
 envoie un cran de molette. Maintenez la gâchette pour continuer à zoomer
 ou dézoomer. Les deux gâchettes enfoncées ensemble suspendent le zoom.

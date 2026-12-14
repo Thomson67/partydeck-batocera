@@ -173,6 +173,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, element.ADAPTER])]
         return options
     if adapter == element.ADAPTER:
+        if tab == 2:
+            return [(f'{adapter}.swap_aq.{i}', tr('J{p0} · Inverser A/Q pour X', p0=i+1), [False, True])
+                    for i in range(4)]
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
                 (f'{adapter}.keyboard_layout', tr('Disposition du clavier Pad2Key'), list(element.KEYBOARD_LAYOUTS)),
@@ -1230,7 +1233,7 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
-        if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1)
+        if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
@@ -2499,7 +2502,7 @@ class App:
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Courses LAN','Campagne Together','Options')[i])
                 elif self.model.data.get('adapter') == element.ADAPTER:
-                    title = tr(('Session', 'Options')[i])
+                    title = tr(('Session', 'Options', 'Joueurs')[i])
                 elif self.model.data.get('adapter') == fable3.ADAPTER:
                     title = tr({0: 'Session', 1: 'Options', 3: 'Image & son'}[i])
                 elif self.model.data.get('adapter') == BO1:
@@ -2542,7 +2545,9 @@ class App:
                     subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == element.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
-                    if selected == f'{element.ADAPTER}.private_lan':
+                    if self.tab == 2:
+                        subtitle = tr('Si Q sélectionne Garde au clavier mais que X échoue, activez cette option pour le joueur concerné.')
+                    elif selected == f'{element.ADAPTER}.private_lan':
                         subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
                     elif selected == f'{element.ADAPTER}.keyboard_layout':
                         subtitle = tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.')

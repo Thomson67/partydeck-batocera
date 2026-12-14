@@ -2,7 +2,7 @@
 import errno
 import math
 import os
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 import sys
 import tempfile
@@ -24,15 +24,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
     assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100,
                                    'keyboard_layout': 'auto', 'controller_icons': True,
-                                   'horizontal_hud_scale': 100, 'private_lan': True}
+                                   'swap_aq': [False] * 4, 'horizontal_hud_scale': 100, 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
         assert et.validate({**settings, 'vertical_mode': old}) == {
             **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto', 'controller_icons': True,
-            'horizontal_hud_scale': 100}
+            'horizontal_hud_scale': 100, 'swap_aq': [False] * 4}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
     for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None}, {'controller_icons': 1},
+                {'swap_aq': True}, {'swap_aq': [False]}, {'swap_aq': [0, False, False, False]},
                 {'horizontal_hud_scale': 150.0}, {'horizontal_hud_scale': 200}, {'horizontal_hud_scale': '125'},
                 {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
                 {'right_cursor_speed': False}, {'right_cursor_speed': 100.0}, {'right_cursor_speed': 210}):
@@ -42,6 +43,8 @@ with tempfile.TemporaryDirectory() as folder:
             pass
         else:
             raise AssertionError(bad)
+    profile[et.ADAPTER]['swap_aq'][0] = True
+    assert et.defaults()['swap_aq'] == [False] * 4
     for percent in et.HORIZONTAL_HUD_SCALES:
         profile[et.ADAPTER]['horizontal_hud_scale'] = percent
         save_profile(root, rom, profile)
@@ -373,6 +376,34 @@ for layout, detected, a, w in [('auto', 'azerty', 16, 44), ('auto', 'qwerty', 30
     assert keys[-3:-1] == [[(1, 57, 1), sync], [(1, 25, 1), sync]]
     assert sorted(keys[-1][:-1]) == [(1, 25, 0), (1, 57, 0)]
 assert et.KEYS['KEY_A'] == 30 and et.KEYS['KEY_W'] == 17
+
+# Two AZERTY windows can need different physical keys for the Guard tower.
+# Correct J1 and J4 independently, including after automatic layout detection.
+for layout, actual in (('azerty', 'azerty'), ('qwerty', 'qwerty'), ('auto', 'azerty'), ('auto', 'qwerty')):
+    options = et.validate({'keyboard_layout': layout, 'swap_aq': [True, False, False, True]})
+    for player in range(1, 5):
+        stream = Mock()
+        stream.fileno.return_value = 1
+        stream.read.side_effect = [
+            report((1, et.X, 1)) + report((1, et.X, 0)),
+            report((1, et.LB, 1), (1, et.X, 1)) + report((1, et.X, 0)),
+            report((1, et.B, 1)) + report((1, et.LB, 0), (1, et.B, 0)), b'']
+        with patch.object(et, 'open', create=True, return_value=nullcontext(stream)), \
+             patch.object(et, 'Device', side_effect=[fake_device(23), fake_device(24)]), \
+             patch.object(et.fcntl, 'ioctl', side_effect=grabbed_ioctl), \
+             patch.object(et.select, 'select', return_value=([stream], [], [])), \
+             patch.object(et, 'detect_layout', return_value=actual), \
+             et.controls(Path(f'j{player}'), Path('/dev/input/event6'), options, 960, 1080) as seat, \
+             patch.object(seat.worker, 'start'):
+            seat.start({'DISPLAY': f':{player}'})
+            seat.run()
+            a, w = (16, 44) if actual == 'azerty' else (30, 17)
+            if player in (1, 4):
+                a = 30 if a == 16 else 16
+            assert packets(seat.keyboard) == [[(1, code, value), sync]
+                                              for code in (a, 33, w) for value in (1, 0)]
+            assert not packets(seat.mouse) and not seat.held
+assert et.KEYCODES['azerty']['KEY_A'] == 16 and et.KEYCODES['qwerty']['KEY_A'] == 30
 
 # Run the translator with a stationary pointer. An analog + digital trigger
 # sends one notch, then repeats without more events. Release wins over a tick.

@@ -153,6 +153,12 @@ QWERTY positions. If **X** types Q or **LB + B** types Z in chat, choose
 **AZERTY**, save and restart the game. Choose **QWERTY** to restore the
 original positions. This setting only affects Element TD 2 controllers.
 
+If **Q** on the keyboard selects the first tower but **X** on the controller
+does not, open **Players** in PartyDeck. Enable **Swap A/Q for X** only for
+the affected player. Save and relaunch the game. This swaps the A and Q key
+positions for X alone, including in chat. Other players, **LB + X** and
+**LB + B** keep their mappings. This option is off by default.
+
 **R2/RT** zooms in and **L2/LT** zooms out in that player’s window. Tap a
 trigger for one mouse wheel step or hold it to keep zooming. Holding both
 triggers pauses the zoom.

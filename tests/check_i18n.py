@@ -153,7 +153,13 @@ for language, left, right, lan in (
     buttons = ['A', 'B', 'X', 'Y', 'RB', 'L3', 'R3']
     assert [gamepad.command(b, False) for b in buttons] == clicks + [prefix + k for k in 'ACLXP']
     assert [gamepad.command(b, True) for b in buttons[:5]] == [prefix + k for k in 'DWFNE']
-    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1)
+    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'element-td2'}))) == (0, 1, 2)
+    for i, (key, title, choices) in enumerate(fields(2, 'element-td2')):
+        assert key == f'element-td2.swap_aq.{i}' and choices == [False, True]
+        assert title == (f'J{i+1} · Inverser A/Q pour X' if language == 'fr' else f'P{i+1} · Swap A/Q for X')
+    assert len(fields(2, 'element-td2')) == 4
+    hint = lang.tr('Si Q sélectionne Garde au clavier mais que X échoue, activez cette option pour le joueur concerné.')
+    assert hint.startswith('Si Q' if language == 'fr' else 'If Q')
 
 for language, music, locale in (('fr', 'Musique uniquement pour J1', 'Français'),
                                 ('en', 'Music on player 1 only', 'French')):
