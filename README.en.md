@@ -180,6 +180,11 @@ scoreboard, resources, wave controls, tower controls and minimap. The
 damage tracker moves next to the resources. PartyDeck limits the increase
 on narrower screens. Menus and camera zoom stay unchanged.
 
+In multiplayer, **Options → Music on player 1 only** is on by default.
+Player 1 keeps their usual music volume and everyone keeps their sound
+effects. To restore the previous music volumes, turn the option off,
+save and relaunch the game. A volume already set to zero stays at zero.
+
 For two players side by side, each window keeps its native resolution.
 On version 1.9.5, PartyDeck automatically scales down oversized submenus,
 including the lobby list, the lobby itself and the settings panel opened

@@ -122,7 +122,11 @@ for language, left, right, lan in (
          else 'Controller icons in the HUD', [True, False]),
         ('element-td2.horizontal_hud_scale', 'Taille du HUD (horizontal)' if language == 'fr'
          else 'HUD size (horizontal split)', [100, 110, 125, 150, 175]),
+        ('element-td2.music_j1_only', 'Musique uniquement pour J1' if language == 'fr'
+         else 'Music on player 1 only', [True, False]),
         ('element-td2.private_lan', lan, [True, False])]
+    hint = lang.tr('Seul J1 garde la musique. Tous les joueurs conservent leurs bruitages.')
+    assert ('bruitages' if language == 'fr' else 'sound effects') in hint
     assert label_value('element-td2.horizontal_hud_scale', 150) == '150 %'
     hud_hint = lang.tr('En partage horizontal à deux, essayez 150 % pour agrandir les boutons et les textes en jeu.')
     assert ('essayez 150 %' if language == 'fr' else 'try 150%') in hud_hint

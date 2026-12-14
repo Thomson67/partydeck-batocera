@@ -142,6 +142,76 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
         call.assert_called_once()
     assert reg.read_bytes() == other.read_bytes() == old
 
+    # Unity's mixer preferences from Element TD 2 1.9.5. Exercise the launch
+    # hook independently of private LAN, UI scaling and controller prompts.
+    full = b'hex(4):00,00,00,00,00,00,f0,3f'
+    half = b'hex(4):00,00,00,00,00,00,e0,3f'
+    silent = b'hex(4):00,00,00,00,00,00,00,00'
+    music = b'"VolMusic_h3092830289"='
+    audio = old.replace(b'"Language"', b'"VolMaster_h3301740940"=' + full + b'\n'
+                        b'"VolSFX_h3157973533"=' + full + b'\n"VolUI_h225846892"=' + full
+                        + b'\n"SoundChannel_h3662134629"=dword:00000010\n"Language"')
+    audio += music + full + b'\n'  # same value name in an unrelated section
+    backup = prefix/'.partydeck-element-td2-music'
+
+    def volume(value):
+        return audio.replace(b'"Region_', music + value + b'\n"Region_', 1)
+
+    def launch_music(slot, flag, count=4, wine=''):
+        seat = root/f'j{slot}'
+        environment = {'PARTYDECK_PRIVATE_PLAYER': str(seat), 'PARTYDECK_SESSION_PLAYERS': str(count),
+                       et.MUTE_MUSIC: flag}
+        with patch.dict(os.environ, environment, clear=True), patch.object(umu, 'GAME_MOUNTS', root/'mounts'), \
+             patch('partydeck_storage.mounted_paths', return_value=set()):
+            et.prepare(seat, game, prefix, wine)
+
+    reg.write_bytes(volume(half))
+    launch_music(1, '1')
+    launch_music(2, '1', count=1)
+    launch_music(2, '0')
+    assert reg.read_bytes() == volume(half) and not backup.exists()
+    for slot in (2, 3, 4):
+        for original in (volume(half), audio):
+            reg.write_bytes(original)
+            for _ in range(2):
+                launch_music(slot, '1', count=slot)
+                assert reg.read_bytes() == volume(silent)
+            launch_music(slot, '0', count=slot)
+            assert reg.read_bytes() == original and not backup.exists()
+    for original in (volume(silent), volume(b'dword:12345678'), volume(b'hex(4):aa,bb')):
+        reg.write_bytes(original)
+        launch_music(2, '1')
+        launch_music(2, '0')
+        assert reg.read_bytes() == original and not backup.exists()
+
+    # A user change after the automatic mute wins on opt-out.
+    reg.write_bytes(volume(half))
+    launch_music(2, '1')
+    reg.write_bytes(volume(full))
+    launch_music(2, '0')
+    assert reg.read_bytes() == volume(full) and not backup.exists()
+    backup.symlink_to(other)
+    launch_music(2, '1')
+    assert reg.read_bytes() == volume(full) and other.read_bytes() == old
+    backup.unlink()
+
+    # Use a live import for the selected runner, preserving the eight bytes
+    # and deleting just the volume override if no preference existed before.
+    with patch('partydeck_display.import_wine_registry') as request:
+        for original, restore in ((audio, b'-'), (volume(half), half)):
+            reg.write_bytes(original)
+            for flag, target in (('1', silent), ('0', restore)):
+                launch_music(2, flag, wine='/wine')
+                request.assert_called_once_with('/wine', prefix, player, [
+                    'Windows Registry Editor Version 5.00',
+                    r'[HKEY_CURRENT_USER\Software\Element Studios\Element TD 2]' + '\r\n'
+                    + (music + target).decode()], 64)
+                request.reset_mock()
+                if flag == '1':
+                    reg.write_bytes(volume(silent))  # next launch reads Wine's persisted setting
+            assert not backup.exists()
+    reg.write_bytes(old)
+
     env = dict(PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_PLAYERS='2',
                PARTYDECK_PRIVATE_LAN_IP='192.168.247.12', PARTYDECK_SESSION_SPLIT='horizontal',
                PARTYDECK_SCREEN_PLAYERS='2', **{et.PEERS: '192.168.247.11'})
@@ -232,5 +302,10 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
         os.environ['PARTYDECK_SESSION_SPLIT'] = 'vertical'
         et.install_hook(root, player)
         assert calls.call_count == 8
+        os.environ['PARTYDECK_SESSION_SPLIT'] = 'horizontal'
+        for flag in ('1', '0'):
+            with patch.dict(os.environ, {et.MUTE_MUSIC: flag}):
+                et.install_hook(root, player)
+        assert calls.call_count == 12
 
-print('Element TD 2: private LAN, reciprocal invitations, verified plugin and launcher OK')
+print('Element TD 2: private LAN, reciprocal invitations, guest music and launcher OK')

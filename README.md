@@ -245,6 +245,12 @@ mini-carte s’agrandissent. Les dégâts s’affichent à côté des ressources
 PartyDeck limite l’agrandissement si la largeur disponible est insuffisante.
 Les menus et le zoom sur la carte restent inchangés.
 
+En multijoueur, **Options → Musique uniquement pour J1** est activé par
+défaut. J1 garde son volume habituel et les autres joueurs conservent
+leurs bruitages. Pour rétablir les volumes précédents, désactivez cette
+option, enregistrez puis relancez le jeu. Un volume déjà réglé à zéro
+dans le jeu reste à zéro.
+
 À deux côte à côte, chaque joueur garde la résolution de sa moitié d’écran.
 Sur la version 1.9.5, PartyDeck réduit automatiquement les sous-menus trop
 larges, dont la liste des salons, le lobby et les réglages accessibles

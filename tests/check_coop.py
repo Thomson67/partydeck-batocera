@@ -230,6 +230,10 @@ with tempfile.TemporaryDirectory() as temp, \
             assert '--grab' in command
             assert env['gamescope_cursor_composite'] == '2'
             assert command[command.index(coop.element.PAD_HUD)+1] == '1'
+            if i == 0:
+                assert coop.element.MUTE_MUSIC not in command
+            else:
+                assert command[command.index(coop.element.MUTE_MUSIC)+1] == '1'
             assert coop.element.HORIZONTAL_HUD not in command
             assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
                 '960', '1080', '960', '1080']
@@ -283,12 +287,14 @@ with tempfile.TemporaryDirectory() as temp, \
             assert [int(command[command.index(flag)+1]) for flag in ('-W', '-H', '-w', '-h')] == [*tile, *tile]
             assert '-S' not in command
             assert coop.element.PEERS not in command
+            assert command[command.index(coop.element.MUTE_MUSIC)+1] == '1'
             assert command[command.index(coop.element.PAD_HUD)+1] == '0'
             if split == 'horizontal' and count == 2:
                 assert command[command.index(coop.element.HORIZONTAL_HUD)+1] == '150'
             else:
                 assert coop.element.HORIZONTAL_HUD not in command
         group = Mock(count=3)
+        et_profile['element-td2']['music_j1_only'] = False
         group.child_prefix.return_value = network.child_prefix.return_value
         group.address.side_effect = lambda n: f'192.168.247.{11+n}'
         coop.start_player(base, base/'j2', element, element, [keyboard, mouse],
@@ -296,6 +302,7 @@ with tempfile.TemporaryDirectory() as temp, \
                           saves=base/'saves', player_count=3, split='horizontal')
         command = popen.call_args.args[0]
         assert command[command.index(coop.element.PEERS)+1] == '192.168.247.11,192.168.247.13'
+        assert command[command.index(coop.element.MUTE_MUSIC)+1] == '0'
         assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1] == '192.168.247.12'
         with patch.object(coop, 'start_compositor', side_effect=RuntimeError('launch failed')):
             try:

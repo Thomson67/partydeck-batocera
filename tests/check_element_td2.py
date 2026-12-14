@@ -24,15 +24,17 @@ with tempfile.TemporaryDirectory() as folder:
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
     assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100,
                                    'keyboard_layout': 'auto', 'controller_icons': True,
-                                   'swap_aq': [False] * 4, 'horizontal_hud_scale': 100, 'private_lan': True}
+                                   'swap_aq': [False] * 4, 'horizontal_hud_scale': 100,
+                                   'music_j1_only': True, 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
         assert et.validate({**settings, 'vertical_mode': old}) == {
             **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto', 'controller_icons': True,
-            'horizontal_hud_scale': 100, 'swap_aq': [False] * 4}
+            'horizontal_hud_scale': 100, 'swap_aq': [False] * 4, 'music_j1_only': True}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
     for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None}, {'controller_icons': 1},
+                {'music_j1_only': 'yes'}, {'music_j1_only': 0},
                 {'swap_aq': True}, {'swap_aq': [False]}, {'swap_aq': [0, False, False, False]},
                 {'horizontal_hud_scale': 150.0}, {'horizontal_hud_scale': 200}, {'horizontal_hud_scale': '125'},
                 {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
@@ -44,6 +46,7 @@ with tempfile.TemporaryDirectory() as folder:
         else:
             raise AssertionError(bad)
     profile[et.ADAPTER]['swap_aq'][0] = True
+    profile[et.ADAPTER]['music_j1_only'] = False
     assert et.defaults()['swap_aq'] == [False] * 4
     for percent in et.HORIZONTAL_HUD_SCALES:
         profile[et.ADAPTER]['horizontal_hud_scale'] = percent

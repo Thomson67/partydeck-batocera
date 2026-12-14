@@ -181,6 +181,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{adapter}.keyboard_layout', tr('Disposition du clavier Pad2Key'), list(element.KEYBOARD_LAYOUTS)),
                 (f'{adapter}.controller_icons', tr('Icônes manette dans le HUD'), [True, False]),
                 (f'{adapter}.horizontal_hud_scale', tr('Taille du HUD (horizontal)'), list(element.HORIZONTAL_HUD_SCALES)),
+                (f'{adapter}.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -2555,6 +2556,8 @@ class App:
                         subtitle = tr('Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.')
                     elif selected == f'{element.ADAPTER}.horizontal_hud_scale':
                         subtitle = tr('En partage horizontal à deux, essayez 150 % pour agrandir les boutons et les textes en jeu.')
+                    elif selected == f'{element.ADAPTER}.music_j1_only':
+                        subtitle = tr('Seul J1 garde la musique. Tous les joueurs conservent leurs bruitages.')
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
                         subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
                     else:

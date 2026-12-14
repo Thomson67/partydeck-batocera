@@ -596,6 +596,8 @@ EN = {
     'Si Q sélectionne Garde au clavier mais que X échoue, activez cette option pour le joueur concerné.':
         'If Q selects the first tower but X does not, enable this option for the affected player.',
     'Icônes manette dans le HUD': 'Controller icons in the HUD',
+    'Seul J1 garde la musique. Tous les joueurs conservent leurs bruitages.':
+        'Only P1 keeps the music. All players keep their sound effects.',
     'En partage horizontal à deux, essayez 150 % pour agrandir les boutons et les textes en jeu.':
         'For a two-player horizontal split, try 150% for larger in-game buttons and text.',
     'Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.':

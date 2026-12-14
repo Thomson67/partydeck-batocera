@@ -1,4 +1,4 @@
-"""Element TD 2: independent Gamescope input, private LAN and menu setup."""
+"""Element TD 2: independent Gamescope input, private LAN, music and HUD."""
 from contextlib import ExitStack, contextmanager
 import errno
 import fcntl
@@ -28,6 +28,11 @@ KEYBOARD_LAYOUTS = ('auto', 'azerty', 'qwerty')
 PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
 PAD_HUD = 'PARTYDECK_ELEMENT_TD2_PAD_HUD'
 HORIZONTAL_HUD = 'PARTYDECK_ELEMENT_TD2_HORIZONTAL_HUD'
+MUTE_MUSIC = 'PARTYDECK_ELEMENT_TD2_MUTE_MUSIC'
+PREFS = r'Software\Element Studios\Element TD 2'
+WINE_PREFS = PREFS.replace('\\', '\\\\').encode()
+MUSIC = 'VolMusic_h3092830289'
+SILENT = 'hex(4):00,00,00,00,00,00,00,00'
 LAN_PLUGIN = Path('Element TD 2_Data/Plugins/x86_64')
 SEND_INVITE = 'auto_send_invite.txt'
 ACCEPT_INVITE = 'auto_accept_invite.txt'
@@ -40,7 +45,8 @@ def matches(rom):
 
 def defaults():
     return dict(cursor_speed=100, right_cursor_speed=100, keyboard_layout='auto',
-                swap_aq=[False] * 4, controller_icons=True, horizontal_hud_scale=100, private_lan=True)
+                swap_aq=[False] * 4, controller_icons=True, horizontal_hud_scale=100,
+                music_j1_only=True, private_lan=True)
 
 
 def validate(options):
@@ -50,6 +56,7 @@ def validate(options):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
     settings = {**defaults(), **options}
     if (type(settings['private_lan']) is not bool
+            or type(settings['music_j1_only']) is not bool
             or type(settings['controller_icons']) is not bool
             or type(settings['horizontal_hud_scale']) is not int
             or settings['horizontal_hud_scale'] not in HORIZONTAL_HUD_SCALES
@@ -496,19 +503,27 @@ def private_lan():
             and bool(os.environ.get('PARTYDECK_PRIVATE_LAN_IP')) and bool(os.environ.get(PEERS)))
 
 
-def set_lan_region(player, prefix, wine):
+def _preference(data, name):
+    if not data.startswith(b'WINE REGISTRY Version 2\n'):
+        raise ValueError('unknown Wine registry')
+    section = re.search(rb'^\[' + re.escape(WINE_PREFS) + rb'\][^\n]*\n(.*?)(?=^\[|\Z)',
+                        data, re.I | re.S | re.M)
+    if section:
+        line = re.compile(rb'^"' + re.escape(name.encode()) + rb'"=([^\r\n]*)\r?\n?', re.I | re.M)
+        return line.search(data, section.start(1), section.end(1))
+
+
+def _set_preference(player, prefix, wine, name, setting):
     """Use the selected Wine server so a live wineserver sees the preference."""
     from partydeck_display import import_wine_registry, patch_wine_setting
     from partydeck_borderlands2 import write_bytes
 
-    key = r'Software\Element Studios\Element TD 2'
-    name, setting = 'Region_h3293978493', 'dword:00000006'
     registry = prefix/'user.reg'
     if registry.is_symlink() or not (prefix/'drive_c').is_dir():
         raise ValueError('invalid player prefix')
     if wine:
         sections = ['Windows Registry Editor Version 5.00',
-                    f'[HKEY_CURRENT_USER\\{key}]\r\n"{name}"={setting}']
+                    f'[HKEY_CURRENT_USER\\{PREFS}]\r\n"{name}"={setting}']
         try:
             import_wine_registry(wine, prefix, player, sections, 64)
             return 'Wine'
@@ -518,10 +533,74 @@ def set_lan_region(player, prefix, wine):
     before = registry.read_bytes()
     if not before.startswith(b'WINE REGISTRY Version 2\n'):
         raise ValueError('unknown Wine registry')
-    after = patch_wine_setting(before, key.replace('\\', '\\\\').encode(), name.encode(), setting.encode())
+    if setting == '-':
+        entry = _preference(before, name)
+        after = before[:entry.start()] + before[entry.end():] if entry else before
+    else:
+        after = patch_wine_setting(before, WINE_PREFS, name.encode(), setting.encode())
     if after != before:
         write_bytes(registry, after)
     return 'user.reg'
+
+
+def set_lan_region(player, prefix, wine):
+    return _set_preference(player, prefix, wine, 'Region_h3293978493', 'dword:00000006')
+
+
+def guest_music_request(player):
+    """True to mute, False to restore, None outside a managed guest launch."""
+    if (player.name in ('j2', 'j3', 'j4')
+            and os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4')):
+        return {'1': True, '0': False}.get(os.environ.get(MUTE_MUSIC))
+
+
+def _volume(value):
+    # Unity 2021 stores this slider as an eight-byte double with registry type 4.
+    # A missing preference ('-' in a .reg import) means the game's own default.
+    if value == b'-':
+        return '-'
+    if re.fullmatch(rb'hex\(4\):[0-9a-f]{2}(?:,[0-9a-f]{2}){7}', value, re.I):
+        raw = bytes.fromhex(value[7:].decode().replace(',', ''))
+        if 0 <= struct.unpack('<d', raw)[0] <= 1:
+            return value.decode('ascii').lower()
+    raise ValueError('unsupported Element TD 2 music volume')
+
+
+def configure_guest_music(player, prefix, wine):
+    from partydeck_borderlands2 import write_bytes
+
+    mute = guest_music_request(player)
+    backup = prefix/'.partydeck-element-td2-music'
+    if mute is None:
+        return
+    registry = prefix/'user.reg'
+    if (registry.is_symlink() or (registry.exists() and not registry.is_file())
+            or backup.is_symlink() or not (prefix/'drive_c').is_dir()
+            or (backup.exists() and (not backup.is_file() or backup.stat().st_size > 32))):
+        raise ValueError('invalid player music settings')
+    saved = _volume(backup.read_bytes()) if backup.is_file() else None
+    if not mute and saved is None:
+        return
+    entry = _preference(registry.read_bytes(), MUSIC) if registry.exists() else None
+    current = _volume(entry[1]) if entry else '-'
+    if mute:
+        if current == SILENT:
+            print(f'PartyDeck Element TD 2 {player.name.upper()} music already muted', flush=True)
+            return
+        # Keep the original value alongside this player's active runner only.
+        write_bytes(backup, current.encode('ascii'))
+        target = SILENT
+    elif current == SILENT:
+        target = saved
+    else:
+        # A later manual change in the game takes precedence.
+        backup.unlink()
+        return
+    method = _set_preference(player, prefix, wine, MUSIC, target)
+    if not mute:
+        backup.unlink()
+    action = 'muted' if mute else 'restored'
+    print(f'PartyDeck Element TD 2 {player.name.upper()} music {action} ({method})', flush=True)
 
 
 def prepare_invites(base, rom):
@@ -637,6 +716,10 @@ def prepare(player, directory, prefix, wine):
             or not exe.is_file() or exe.resolve() != exe or not directory.is_relative_to(prefix)):
         raise ValueError('invalid private Element TD 2 directory')
     with remember_game_mounts(directory, player, exe.name):
+        try:
+            configure_guest_music(player, prefix, wine)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Element TD 2: music setting skipped ({error})', flush=True)
         if private_lan():
             try:
                 prepare_lan(player, directory, prefix, wine)
@@ -657,7 +740,7 @@ def prepare(player, directory, prefix, wine):
 def install_hook(base, player):
     if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
             or not (vertical_pair() or horizontal_hud_scale() > 100
-                    or private_lan() or os.environ.get(PAD_HUD) == '1')):
+                    or private_lan() or guest_music_request(player) is not None or os.environ.get(PAD_HUD) == '1')):
         return
     from partydeck_anchor import instrument_native
     from partydeck_profiles import atomic_write

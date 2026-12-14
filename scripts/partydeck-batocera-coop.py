@@ -1191,6 +1191,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         # mouse. A shared keyboard for chat does not replace a player's pad.
         icons = element_pad and profile[element.ADAPTER]['controller_icons']
         sandbox.extend(['--setenv', element.PAD_HUD, '1' if icons else '0'])
+        if player_count > 1 and player.name in ('j2', 'j3', 'j4'):
+            mute = profile[element.ADAPTER]['music_j1_only']
+            sandbox.extend(['--setenv', element.MUTE_MUSIC, '1' if mute else '0'])
         if screen_count == 2 and split == 'horizontal':
             scale = profile[element.ADAPTER]['horizontal_hud_scale']
             sandbox.extend(['--setenv', element.HORIZONTAL_HUD, str(scale)])
@@ -1275,6 +1278,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(element.PEERS, None)
     environment.pop(element.PAD_HUD, None)
     environment.pop(element.HORIZONTAL_HUD, None)
+    environment.pop(element.MUTE_MUSIC, None)
     if element_pad:
         environment['gamescope_cursor_composite'] = '2'
     environment.pop(TOGETHER_HOST, None)
