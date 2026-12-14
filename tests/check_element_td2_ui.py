@@ -346,49 +346,80 @@ overlays = {
     109: ('Popup', 105, .7002, (.5, 0, .5, 0, 1168, 356.9999, 420, 185, .5, 0)),
     110: ('PopupTitled', 105, .7002, (.5, 0, .5, 0, 436, 356.9999, 550, 185, .5, 0)),
     111: ('PopupUpgradeTower', 105, .7, (.5, 0, .5, 0, 800.0001, 357, 330, 450, .5, 0)),
+    # All eight direct children in the 1.9.5 tower popup. The stat
+    # columns and special panel have their own children, which move once.
     112: ('ImageEleList', 111, 1.0003, (1, 1, 1, 1, -15, -15, 300, 80, 1, 1)),
     113: ('PopupSpecial', 111, 1, (0, 0, 1, 0, 0, -30, 0, 185, 0, 1)),
+    114: ('TextName', 111, 1.0003, (0, 1, 0, 1, 20, -18, 0, 0, .5, .5)),
+    115: ('TextStatsLabel', 111, 1.0003, (0, 1, 0, 1, 20, -65, 0, 0, .5, .5)),
+    116: ('TextStatsValue', 111, 1.0003, (0, 1, 0, 1, 180, -65, 0, 0, .5, .5)),
+    117: ('TextCostEssence', 111, 1.0003, (1, 1, 1, 1, -55, -64.6, 0, 0, .5, .5)),
+    118: ('TextDesp', 111, 1.0003, (0, 1, 1, 1, 0, -295, -40, 0, .5, 1)),
+    119: ('BG', 111, 1.0003, (0, 0, 1, 1, 0, -5, 10, 10, .5, 0)),
+    120: ('StatsLabel_Cost', 115, 1, (0, 0, 0, 0, 0, 0, 0, 25, .5, .5)),
+    121: ('TextStatsCost', 116, 1, (0, 0, 0, 0, 0, 0, 0, 25, .5, .5)),
+    122: ('BG', 113, 1.0003, (0, 0, 1, 1, 0, -5, 10, 10, .5, 0)),
 }
 cards = scene(hud=True, lower={**LOWER, **overlays})
 native_card = ui.scene_rects(cards)[111]
+
+
+def tower_span(data, rect, parent_width):
+    # Local left and right edges when the game recentres the popup on hover.
+    amin, _, amax, _, x, _, delta, _, pivot, _ = unpack_from('<10f', data, rect.box_start)
+    size = (amax - amin) * parent_width + delta
+    left = (amin - .5) * parent_width + x - delta * pivot
+    return left, left + size
+
+
 for width, height in ((960, 1080), (640, 720), (1920, 2160), (800, 1000), (1080, 1080), (720, 1280)):
     data = bytearray(cards)
     result = ui.hud_layout(data, width, height)
-    card = ui.scene_rects(data)[111]
-    pivot, py = unpack_from('<2f', data, card.box_start + 32)
-    assert (pivot, py) == (0, 0)
-    assert result['PopupUpgradeTower left'] == round(card.sx / native_card.sx * 100)
+    nodes = ui.scene_rects(data)
+    card = nodes[111]
+    # The captured Arrow panel ends at x=232 and its values start at x=39.
+    # Model both the saved size and a wider panel set at hover time.
+    for span in (330, 430, 550):
+        left, right = tower_span(data, nodes[119], span)
+        assert (left, right) == (-5, span + 5)
+        for i in range(112, 120):
+            start, end = tower_span(cards, nodes[i], span)
+            assert tower_span(data, nodes[i], span) == (start + span / 2, end + span / 2)
+        pixels = card.sx * 1.09 * height / 1080
+        for x in (10, 65, 114, 198, 505):
+            origin = x * width / 960
+            assert 0 < origin + left * pixels < origin + right * pixels < width
+    assert result['PopupUpgradeTower content'] == round(card.sx / native_card.sx * 100)
     assert 0 < card.sx == card.sy <= native_card.sx
     if width * 9 >= height * 8:
         assert card.sx == native_card.sx
-    # Unity supplies a new X on each hover. Check the template and the
-    # wider visible frame from the capture at both ends of the bar.
-    for x in (10, 58, 505):
-        for span in (native_card.width * native_card.sx, 444):
-            scale = card.sx / native_card.sx * height / 1080
-            origin = x * width / 960
-            left = origin - pivot * span * scale
-            assert 0 < left < left + span * scale < width
-    # Only the pivot and (on narrower screens) the local scale may change.
+    # No pivot changes, double shifts of nested text or edits to other tips.
     with patch.object(ui, '_fit_tower_tooltip', return_value=None):
         expected = bytearray(cards)
         ui.hud_layout(expected, width, height)
-    for offset, size in ((card.start + 40, 8), (card.box_start + 32, 4)):
-        data[offset:offset+size] = cards[offset:offset+size]
+    for i in range(112, 120):
+        for offset in (nodes[i].box_start, nodes[i].box_start + 8):
+            data[offset:offset+4] = cards[offset:offset+4]
+    data[card.start+40:card.start+48] = cards[card.start+40:card.start+48]
     assert data == expected
 
-for extra in ({114: overlays[111]}, {105: ('Anchor', 101, 1, (0,) * 10)},
-              {111: ('PopupUpgradeTower', 105, .7, overlays[109][3])}, {84: LOWER[87]}):
+for extra in ({123: overlays[111]}, {105: ('Anchor', 101, 1, (0,) * 10)},
+              {111: ('PopupUpgradeTower', 105, .7, overlays[109][3])}, {84: LOWER[87]},
+              {123: overlays[112]}, {119: overlays[114]}, {119: ('BG', 111, 1, (0,) * 10)},
+              {114: ('TextName', 113, 1, overlays[114][3])}):
     old = scene(hud=True, lower={**LOWER, **overlays, **extra})
     data = bytearray(old)
-    assert 'PopupUpgradeTower left' not in ui.hud_layout(data, 960, 1080)
-    p = ui.scene_rects(old)[111]
-    assert data[p.start:p.box_start+40] == old[p.start:p.box_start+40]
+    assert 'PopupUpgradeTower content' not in ui.hud_layout(data, 720, 1280)
+    with patch.object(ui, '_fit_tower_tooltip', return_value=None):
+        expected = bytearray(old)
+        ui.hud_layout(expected, 720, 1280)
+    assert data == expected
 data = bytearray(cards)
 assert ui.hud_layout(data, 1920, 540) == {} and data == cards
 ui.horizontal_hud_layout(data, 1920, 540, scale=150)
-p = native_card
-assert data[p.start:p.box_start+40] == cards[p.start:p.box_start+40]
+for i in overlays:
+    node = ui.scene_rects(cards)[i]
+    assert data[node.start:node.box_start+40] == cards[node.start:node.box_start+40]
 
 # Horizontal split uses the same top prefabs but has room for a wider HUD.
 wide = bytearray(scene(hud=True, pause=True, lower={
@@ -621,7 +652,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert pad_view[84].x == kb_view[84].x < 0
     for data, view in zip(copies[1:3], (pad_view, kb_view)):
         assert unpack_from('<10f', data, view[102].box_start) == (0,) * 10
-        assert unpack_from('<2f', data, view[111].box_start + 32) == (0, 0)
+        assert unpack_from('<2f', data, view[111].box_start + 32) == (.5, 0)
+        assert tower_span(data, view[119], 430) == (-5, 435)
+        assert tower_span(data, view[116], 430)[0] == 180
     assert pad_view[400].sx == 0 and kb_view[400].sx == .5
     for label in (408, 700, 701, 704, 706, 707, 708, 709, 710, 711):
         assert pad_view[label].sx == 0 and kb_view[label].sx == .5

@@ -255,11 +255,10 @@ vagues et le bouton « Démarrer la partie » se trouvent côte à côte juste
 en dessous. Les ressources et les dégâts restent à droite. À 960 × 1080 par
 joueur, ces panneaux sont réduits de 20 %.
 En bas, la barre de construction et la fiche de la tour sélectionnée
-s’adaptent à l’espace libre à gauche de la mini-carte. Pour éviter de
-couper les descriptions de Garde et de Canon, PartyDeck aligne le bord
-gauche de l’infobulle des tours sur le point de survol. À 960 × 1080,
-l’infobulle garde sa taille. La mini-carte et le menu principal restent
-inchangés.
+s’adaptent à l’espace libre à gauche de la mini-carte. Pour garder les
+descriptions de Garde et de Canon à l’écran, PartyDeck décale ensemble
+le fond, le texte et les icônes de la fiche vers la droite. À 960 × 1080,
+la fiche garde sa taille. La mini-carte et le menu principal restent inchangés.
 Ces ajustements durent uniquement le temps de la session.
 
 À plusieurs, le **LAN privé** est activé par défaut. PartyDeck sélectionne la

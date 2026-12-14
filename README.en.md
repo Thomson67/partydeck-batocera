@@ -189,8 +189,8 @@ button sit side by side just below it. Resources and the damage tracker stay
 on the right. At 960 × 1080 per player, these panels are 20% smaller.
 At the bottom, the build bar and the selected tower’s panel fit in the
 space to the left of the minimap. To keep the Arrow and Cannon descriptions
-in view, PartyDeck aligns the left edge of the tower tooltip with the hover
-point. At 960 × 1080 the tooltip keeps its original size. The minimap
+in view, PartyDeck shifts the tooltip’s background, text and icons together
+to the right. At 960 × 1080 the tooltip keeps its original size. The minimap
 and main menu stay unchanged.
 These changes only last for the session.
 

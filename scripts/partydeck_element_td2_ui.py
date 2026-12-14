@@ -176,27 +176,44 @@ def _fit_menus(data, rects, width, height, *, pause):
 
 
 def _fit_tower_tooltip(data, rects, width, height):
-    """Align the tower popup itself, leaving the shared tooltip origin alone."""
+    """Move the tower card's visible contents independently of its hover position."""
     cards = []
-    for rect in rects.values():
+    for ident, rect in rects.items():
         if rect.name != 'PopupUpgradeTower':
             continue
         anchor = rects.get(rect.parent)
         root = anchor and rects.get(anchor.parent)
         if root and not root.parent and (root.name, anchor.name) == ('UITooltip', 'Anchor'):
-            cards.append(rect)
+            cards.append((ident, rect))
     if len(cards) != 1:
         return
-    card = cards[0]
+    card_id, card = cards[0]
     box = struct.unpack_from('<10f', data, card.box_start)
     if (box[:4] != (.5, 0., .5, 0.) or box[6:] != (330., 450., .5, 0.)
             or not all(math.isclose(s, .7, abs_tol=.001) for s in (card.sx, card.sy))):
         return
 
-    # Hover replaces the position. Keep the left edge at that position
-    # instead of placing half the card offscreen on the first two towers.
-    # UIOverlayBuild/Anchor is a separate layer with 60x7 progress items.
-    struct.pack_into('<f', data, card.box_start + 32, 0.)
+    # Changing the popup pivot alone has no effect in 1.9.5. Validate the
+    # complete set before moving any text, icons or the background.
+    anchors = {
+        'TextName': (0, 0), 'TextStatsLabel': (0, 0), 'TextStatsValue': (0, 0),
+        'TextCostEssence': (1, 1), 'ImageEleList': (1, 1),
+        'BG': (0, 1), 'TextDesp': (0, 1), 'PopupSpecial': (0, 1),
+    }
+    parts = [r for r in rects.values() if r.parent == card_id]
+    if len(parts) != len(anchors) or {r.name for r in parts} != anchors.keys():
+        return
+    for part in parts:
+        if struct.unpack_from('<f4xf', data, part.box_start) != anchors[part.name]:
+            return
+
+    # Start at the centre of the game's popup. Adding half a parent width
+    # to both X anchors preserves stretches and follows runtime resizes.
+    # Stat rows and the extra panel's contents inherit the move once.
+    for part in parts:
+        left, right = anchors[part.name]
+        struct.pack_into('<f', data, part.box_start, left + .5)
+        struct.pack_into('<f', data, part.box_start + 8, right + .5)
     # At 960x1080 the last tower has room for the full frame. In narrower
     # views limit its width in proportion to the space per unit of height.
     factor = min(1., (width * 9) / (height * 8))
@@ -243,7 +260,7 @@ def _fit_bottom_bars(data, rects, width, height):
     if 'UIBuildButton' in changes:
         scale = _fit_tower_tooltip(data, rects, width, height)
         if scale is not None:
-            changes['PopupUpgradeTower left'] = scale
+            changes['PopupUpgradeTower content'] = scale
     return changes
 
 
