@@ -173,6 +173,10 @@ Avec les repères Batocera, **B** (en bas) fait un clic gauche et **A** (à droi
 un clic droit. La croix envoie les flèches du clavier et **Start** envoie Échap.
 Les clics peuvent être maintenus.
 
+**R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref
+envoie un cran de molette. Maintenez la gâchette pour continuer à zoomer
+ou dézoomer. Les deux gâchettes enfoncées ensemble suspendent le zoom.
+
 Dans **Options**, réglez séparément la vitesse du curseur pour chaque stick.
 Le stick gauche conserve votre réglage de 50 à 200 %. Le stick droit démarre
 à 100 %. Vous pouvez le désactiver ou choisir de 25 à 200 % par pas de 25.

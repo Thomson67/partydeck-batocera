@@ -119,6 +119,8 @@ for language, left, right, lan in (
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
     assert label_value('element-td2.right_cursor_speed', 25) == '25 %'
     assert label_value('element-td2.right_cursor_speed', 0) == ('Désactivé' if language == 'fr' else 'Disabled')
+    hint = lang.tr('Sticks · curseur    B/A · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
+    assert ('L2/R2 · zoom −/+' if language == 'fr' else 'LT/RT · zoom out/in') in hint
     assert lang.tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.').startswith(
         'En LAN privé' if language == 'fr' else 'On a private LAN')
     assert label_value('adapter', 'element-td2') == 'Element TD 2 · Pad2Key'

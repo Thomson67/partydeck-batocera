@@ -55,6 +55,10 @@ def ioctl(fd, request, buf, mutable):
         if fd == 3:
             raise OSError(errno.EINVAL, 'no right stick')
         info = (0, 0, 0) if fd == 4 and axis == 4 else (0, -1000, 1000)
+    elif axis in (2, 5):
+        if fd == 2:
+            raise OSError(errno.EINVAL, 'digital triggers only')
+        info = {1: (0, 0, 255), 3: (0, 0, 0), 4: (128, 0, 255), 5: (-1000, -1000, 1000)}[fd]
     else:
         assert axis in (0, 1)
         info = (128, 0, 255) if fd == 1 else (0, -32768, 32767)
@@ -121,6 +125,35 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
         single.event(3, 3, -1000)
         single.event(3, 0, 32767)
         assert not single.has_right and single.velocity(100, 200)[0] > 99
+
+    analog, digital, signed = et.Pad(1), et.Pad(2), et.Pad(5)
+    assert all(et.Pad(fd).zoom() == 0 for fd in range(1, 6))
+    analog.event(3, 5, 80)
+    assert analog.zoom() == 0
+    analog.event(3, 5, 100)
+    digital.event(1, 312, 1)
+    signed.event(3, 2, 1000)
+    assert (analog.zoom(), digital.zoom(), signed.zoom()) == (1, -1, -1)
+    analog.event(3, 5, 80)  # pressure fluctuating near the press threshold
+    assert analog.zoom() == 1 and not analog.actions()
+    analog.event(3, 5, 30)
+    assert analog.zoom() == 0
+    digital.event(1, 313, 1)
+    assert digital.zoom() == 0
+    digital.event(1, 312, 0)
+    assert digital.zoom() == 1
+    digital.event(0, 3, 0)
+    assert digital.event(0, 0, 0) and digital.zoom() == 0
+    signed.event(3, 2, -1000)
+    assert signed.zoom() == 0 and signed.velocity(100, 100) == (0, 0)
+
+wheel = et.Wheel()
+assert wheel.change(1, 0) == 1
+assert wheel.change(1, .2) == wheel.repeat(.34) == 0
+assert wheel.repeat(.35) == 1 and wheel.repeat(.37) == 0
+assert wheel.repeat(.48) == 1
+assert wheel.change(-1, .5) == -1 and wheel.repeat(.61) == 0
+assert wheel.change(0, .7) == 0 and wheel.repeat(20) == 0
 
 
 def fake_device(index):
@@ -206,6 +239,43 @@ with os.fdopen(rfd, 'rb', buffering=0) as stream:
             seat.run()
         assert packets(mouse) == [[(1, 272, 1), sync], [(2, 1, -7), sync], [(1, 272, 0), sync]]
 
+# Run the translator with a stationary pointer. An analog + digital trigger
+# sends one notch, then repeats without more events. Release wins over a tick.
+def report(*events):
+    return b''.join(et.EVENT.pack(0, 0, *event) for event in events) + et.SYN
+
+
+stream = Mock()
+stream.read.side_effect = [
+    report((3, 5, 255), (1, 304, 1)) + report((1, 313, 1)),
+    report((3, 5, 0)) + report((1, 313, 0)),
+    report((3, 2, 255)) + report((3, 2, 0)),
+    b'',
+]
+mouse = fake_device(22)
+seat = et.Controls('J2', stream, fake_device(21), mouse, 100, 100)
+with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
+    seat.pad = et.Pad(1)
+clock = [0.]
+timeline = iter(((.01, True), (.11, False), (.21, False), (.31, False), (.36, False),
+                 (.46, False), (.485, True), (.50, True), (.51, True)))
+
+
+def poll(readers, writers, errors, timeout):
+    now, readable = next(timeline)
+    assert 0 <= timeout <= .1 and now <= clock[0] + timeout + 1e-6
+    clock[0] = now
+    return (readers if readable else [], [], [])
+
+
+with patch.object(et.fcntl, 'ioctl', side_effect=busy), \
+     patch.object(et.select, 'select', side_effect=poll), \
+     patch.object(et.time, 'monotonic', side_effect=lambda: clock[0]):
+    seat.run()
+assert packets(mouse) == [[(2, 8, 1), (1, 272, 1), sync], [(2, 8, 1), sync],
+                          [(2, 8, -1), sync], [(1, 272, 0), sync]]
+assert packets(seat.keyboard) == []
+
 # Check the two device classes, discovery by sysname and cleanup on partial setup.
 def setup(fd, request, arg=0, mutable=False):
     if request == et.UI_GET_SYSNAME_64:
@@ -225,7 +295,7 @@ for kind in ('MOUSE', 'KEYBOARD'):
             codes = {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_KEYBIT}
             if kind == 'MOUSE':
                 assert codes == {272, 273, 274}
-                assert {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_RELBIT} == {0, 1}
+                assert {c.args[2] for c in calls.call_args_list if c.args[1] == et.UI_SET_RELBIT} == {0, 1, 8}
             else:
                 assert set(et.KEYS.values()) <= codes and not codes.intersection(et.MOUSE.values())
     assert all(handle.closed for handle in handles)

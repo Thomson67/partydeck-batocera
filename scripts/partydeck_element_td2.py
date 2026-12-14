@@ -59,7 +59,10 @@ BUTTONS = {304: 'BTN_LEFT', 305: 'BTN_RIGHT', 315: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
 LEFT_STICK = (0, 1)   # ABS_X, ABS_Y
-RIGHT_STICK = (3, 4)  # ABS_RX, ABS_RY. Leave the triggers (ABS_Z, ABS_RZ) alone.
+RIGHT_STICK = (3, 4)  # ABS_RX, ABS_RY
+TRIGGER_AXES = (2, 5)       # ABS_Z, ABS_RZ
+TRIGGER_BUTTONS = (312, 313)  # BTN_TL2, BTN_TR2
+REL_WHEEL = 8
 DEAD_ZONE = .18
 KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
@@ -82,9 +85,11 @@ class Pad:
         # EVIOCGKEY and EVIOCGABS also recover the state after SYN_DROPPED.
         bits = bytearray(96)
         fcntl.ioctl(self.fd, 0x80604518, bits, True)
-        self.keys = {code for code in (*BUTTONS, 314, 316) if bits[code // 8] & (1 << (code % 8))}
+        self.keys = {code for code in (*BUTTONS, *TRIGGER_BUTTONS, 314, 316)
+                     if bits[code // 8] & (1 << (code % 8))}
         self.axes, self.bounds = {}, {}
-        for axis in (*LEFT_STICK, *RIGHT_STICK, *HAT):
+        self.triggers = {}
+        for axis in (*LEFT_STICK, *RIGHT_STICK, *TRIGGER_AXES, *HAT):
             info = bytearray(ABSINFO.size)
             try:
                 fcntl.ioctl(self.fd, 0x80184540 + axis, info, True)
@@ -98,10 +103,12 @@ class Pad:
             value, low, high, _, _, _ = ABSINFO.unpack(info)
             if axis not in HAT:
                 if low >= high:
-                    if axis in RIGHT_STICK:
+                    if axis not in LEFT_STICK:
                         continue
                     raise ValueError('missing left stick')
                 self.bounds[axis] = low, high
+                if axis in TRIGGER_AXES and value <= low + .20 * (high - low):
+                    self.triggers[axis] = False
             self.axes[axis] = value
         self.has_right = all(axis in self.bounds for axis in RIGHT_STICK)
 
@@ -129,6 +136,21 @@ class Pad:
                 down.add(pair[int(self.axes[axis] > 0)])
         return down
 
+    def zoom(self):
+        # Some pads report both a button and an axis for the same trigger.
+        # Require a released axis first and use separate press/release thresholds.
+        for axis in TRIGGER_AXES:
+            if axis in self.bounds:
+                low, high = self.bounds[axis]
+                pressure = (self.axes[axis] - low) / (high - low)
+                if pressure <= .20:
+                    self.triggers[axis] = False
+                elif pressure >= .35 and axis in self.triggers:
+                    self.triggers[axis] = True
+        left, right = (button in self.keys or self.triggers.get(axis, False)
+                       for axis, button in zip(TRIGGER_AXES, TRIGGER_BUTTONS))
+        return int(right) - int(left)
+
     def velocity(self, speed, right_speed=0):
         x, y = (stick(self.axes[i], *self.bounds[i]) for i in LEFT_STICK)
         radius = math.hypot(x, y)
@@ -143,6 +165,26 @@ class Pad:
         # Radial dead zone and a fine low-speed range for tower placement.
         scale = speed * ((min(radius, 1.) - DEAD_ZONE) / (1. - DEAD_ZONE)) ** 2 / radius
         return x * scale, y * scale
+
+
+class Wheel:
+    """One notch on press, then a paced repeat even with stationary sticks."""
+    def __init__(self):
+        self.direction = 0
+        self.repeat_at = math.inf
+
+    def change(self, direction, now):
+        if direction == self.direction:
+            return 0
+        self.direction = direction
+        self.repeat_at = now + .35 if direction else math.inf
+        return direction
+
+    def repeat(self, now):
+        if now < self.repeat_at:
+            return 0
+        self.repeat_at = now + .125
+        return self.direction
 
 
 class Pointer:
@@ -199,7 +241,7 @@ class Device:
         fcntl.ioctl(fd, UI_SET_EVBIT, 1)  # EV_KEY
         if mouse:
             fcntl.ioctl(fd, UI_SET_EVBIT, 2)  # EV_REL
-            for axis in (0, 1):
+            for axis in (0, 1, REL_WHEEL):
                 fcntl.ioctl(fd, UI_SET_RELBIT, axis)
             buttons = (*MOUSE.values(), 274)
         else:
@@ -250,13 +292,15 @@ class Controls:
         self.stopped = threading.Event()
         self.worker = threading.Thread(target=self.run, name=f'Pad2Key-{name}', daemon=True)
 
-    def send(self, down, dx=0, dy=0):
-        if down == self.held and not (dx or dy):
+    def send(self, down, dx=0, dy=0, wheel=0):
+        if down == self.held and not (dx or dy or wheel):
             return
         changed = self.held ^ down
         keys = [(1, KEYS[k], int(k in down)) for k in changed if k in KEYS]
         buttons = [(1, MOUSE[k], int(k in down)) for k in changed if k in MOUSE]
         motion = [(2, axis, value) for axis, value in enumerate((dx, dy)) if value]
+        if wheel:
+            motion.append((2, REL_WHEEL, wheel))
         self.keyboard.send(keys)
         self.mouse.send(motion + buttons)
         self.held = down
@@ -288,12 +332,14 @@ class Controls:
 
     def pump(self):
         pad, stream = self.pad, self.stream
-        pointer = Pointer()
+        pointer, wheel = Pointer(), Wheel()
         down, velocity = pad.actions(), pad.velocity(self.speed, self.right_speed)
-        self.send(down)
         last = time.monotonic()
+        self.send(down, wheel=wheel.change(pad.zoom(), last))
         while not self.stopped.is_set():
             timeout = max(0., last + 1 / 120 - time.monotonic()) if any(velocity) else .1
+            if wheel.direction:
+                timeout = min(timeout, max(0., wheel.repeat_at - time.monotonic()))
             readable = select.select([stream], [], [], timeout)[0]
             now = time.monotonic()
             if not any(velocity) or now - last >= 1 / 120:
@@ -306,7 +352,10 @@ class Controls:
                 for _, _, kind, code, value in EVENT.iter_unpack(events):
                     if pad.event(kind, code, value):
                         down, velocity = pad.actions(), pad.velocity(self.speed, self.right_speed)
-                        self.send(down)
+                        self.send(down, wheel=wheel.change(pad.zoom(), now))
+            # Process releases before a repeat due on the same tick.
+            if tick := wheel.repeat(now):
+                self.send(down, wheel=tick)
 
 
 @contextmanager

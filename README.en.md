@@ -113,6 +113,10 @@ Using Batocera’s button names, **B** (bottom) left-clicks and **A** (right)
 right-clicks. Hold either button to keep it pressed. The D-pad sends arrow keys
 and **Start** sends Escape.
 
+**R2/RT** zooms in and **L2/LT** zooms out in that player’s window. Tap a
+trigger for one mouse wheel step or hold it to keep zooming. Holding both
+triggers pauses the zoom.
+
 In **Options**, adjust cursor speed separately for each stick. The left stick
 keeps your existing setting from 50% to 200%. The right stick defaults to 100%.
 You can disable it or choose 25% to 200% in steps of 25. Try 50% on the right

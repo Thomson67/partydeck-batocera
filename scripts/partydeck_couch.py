@@ -2493,7 +2493,7 @@ class App:
                     if selected == f'{element.ADAPTER}.private_lan':
                         subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
                     else:
-                        subtitle = tr('Sticks · curseur     B · clic gauche     A · clic droit     START · Échap')
+                        subtitle = tr('Sticks · curseur    B/A · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
                 if self.model.data['adapter'] == D2R:
                     mode = self.model.data[D2R]['hud_mode']
                     subtitle = ''
