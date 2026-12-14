@@ -229,6 +229,7 @@ with tempfile.TemporaryDirectory() as temp, \
                 '--libinput-hold-dev=' + ','.join(seat.nodes) + ',']
             assert '--grab' in command
             assert env['gamescope_cursor_composite'] == '2'
+            assert command[command.index(coop.element.PAD_HUD)+1] == '1'
             assert [command[command.index(flag)+1] for flag in ('-W', '-H', '-w', '-h')] == [
                 '960', '1080', '960', '1080']
             assert '-S' not in command
@@ -240,6 +241,14 @@ with tempfile.TemporaryDirectory() as temp, \
             coop.stop_players([process])
             controls.return_value.__exit__.assert_called_once()
             controls.reset_mock()
+        et_profile['element-td2']['controller_icons'] = False
+        process = coop.start_player(base, base/'j1', element, element, [pad],
+                                    (0, 0, 1920, 540), 'element-j1', saves=base/'saves')
+        command = popen.call_args.args[0]
+        assert command[command.index(coop.element.PAD_HUD)+1] == '0'
+        process.pad2key.close()
+        controls.reset_mock()
+        et_profile['element-td2']['controller_icons'] = True
         # Probe each player's nested display only after compositor startup.
         with patch.object(coop, 'start_compositor'), patch.dict(os.environ, {'DISPLAY': ':0'}):
             for i, layout in enumerate(('auto', 'auto', 'azerty')):
@@ -270,6 +279,7 @@ with tempfile.TemporaryDirectory() as temp, \
             assert [int(command[command.index(flag)+1]) for flag in ('-W', '-H', '-w', '-h')] == [*tile, *tile]
             assert '-S' not in command
             assert coop.element.PEERS not in command
+            assert command[command.index(coop.element.PAD_HUD)+1] == '0'
         group = Mock(count=3)
         group.child_prefix.return_value = network.child_prefix.return_value
         group.address.side_effect = lambda n: f'192.168.247.{11+n}'

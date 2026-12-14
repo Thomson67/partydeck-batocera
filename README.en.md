@@ -130,6 +130,17 @@ Click the left stick (**L3**) to send **X** or the right stick (**R3**) to send
 **P**. The D-pad sends arrow keys and **Start** sends Escape. Hold a mouse
 button while moving the cursor to drag.
 
+**Options → Controller icons in the HUD** is on by default. On the build bar,
+the eight standard shortcuts **A C L D W F N E** appear as **X**, **Y**, **RB**,
+**LB + A**, **LB + B**, **LB + X**, **LB + Y** and **LB + RB**. The icons sit on
+the top edge of the buttons. You can still click the towers. A player assigned
+a physical keyboard or mouse keeps the letters in their window. Sharing a
+keyboard for chat leaves the controller prompts in place.
+
+The icons follow the standard tower order in version 1.9.5. If you have changed
+the in-game shortcuts, turn this option off and restart the game to restore
+the letters. The original game files stay intact.
+
 Under **Options → Pad2Key keyboard layout**, **Automatic** checks the A and W
 positions in each window at launch. If detection fails, PartyDeck keeps the
 QWERTY positions. If **X** types Q or **LB + B** types Z in chat, choose

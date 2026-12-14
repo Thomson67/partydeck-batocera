@@ -176,6 +176,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
                 (f'{adapter}.keyboard_layout', tr('Disposition du clavier Pad2Key'), list(element.KEYBOARD_LAYOUTS)),
+                (f'{adapter}.controller_icons', tr('Icônes manette dans le HUD'), [True, False]),
                 (f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False])] if tab == 1 else []
     if adapter == fable3.ADAPTER:
         if tab == 1:
@@ -2544,6 +2545,8 @@ class App:
                         subtitle = tr('En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.')
                     elif selected == f'{element.ADAPTER}.keyboard_layout':
                         subtitle = tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.')
+                    elif selected == f'{element.ADAPTER}.controller_icons':
+                        subtitle = tr('Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.')
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
                         subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
                     else:

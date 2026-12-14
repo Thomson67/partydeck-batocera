@@ -25,6 +25,7 @@ SPEEDS = (50, 75, 100, 125, 150, 175, 200)
 RIGHT_SPEEDS = (0, 25, *SPEEDS)
 KEYBOARD_LAYOUTS = ('auto', 'azerty', 'qwerty')
 PEERS = 'PARTYDECK_ELEMENT_TD2_PEERS'
+PAD_HUD = 'PARTYDECK_ELEMENT_TD2_PAD_HUD'
 LAN_PLUGIN = Path('Element TD 2_Data/Plugins/x86_64')
 SEND_INVITE = 'auto_send_invite.txt'
 ACCEPT_INVITE = 'auto_accept_invite.txt'
@@ -36,7 +37,8 @@ def matches(rom):
 
 
 def defaults():
-    return dict(cursor_speed=100, right_cursor_speed=100, keyboard_layout='auto', private_lan=True)
+    return dict(cursor_speed=100, right_cursor_speed=100, keyboard_layout='auto',
+                controller_icons=True, private_lan=True)
 
 
 def validate(options):
@@ -46,6 +48,7 @@ def validate(options):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
     settings = {**defaults(), **options}
     if (type(settings['private_lan']) is not bool
+            or type(settings['controller_icons']) is not bool
             or settings['keyboard_layout'] not in KEYBOARD_LAYOUTS
             or type(settings['cursor_speed']) is not int or settings['cursor_speed'] not in SPEEDS
             or type(settings['right_cursor_speed']) is not int or settings['right_cursor_speed'] not in RIGHT_SPEEDS):
@@ -591,17 +594,20 @@ def prepare(player, directory, prefix, wine):
                 prepare_lan(player, directory, prefix, wine)
             except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
                 print(f'PartyDeck Element TD 2: LAN setup skipped ({error})', flush=True)
-        if vertical_pair():
+        icons = os.environ.get(PAD_HUD) == '1'
+        if vertical_pair() or icons:
             from partydeck_element_td2_ui import fit_interface
             try:
                 fit_interface(player, directory, int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0)),
-                              int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0)))
+                              int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0)),
+                              vertical=vertical_pair(), icons=icons)
             except ValueError as error:
                 print(f'PartyDeck Element TD 2: original interface ({error})', flush=True)
 
 
 def install_hook(base, player):
-    if not (vertical_pair() or private_lan()) or os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+    if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
+            or not (vertical_pair() or private_lan() or os.environ.get(PAD_HUD) == '1')):
         return
     from partydeck_anchor import instrument_native
     from partydeck_profiles import atomic_write

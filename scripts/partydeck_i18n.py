@@ -591,6 +591,9 @@ EN = {
     'Repères Xbox': 'Xbox layout', '?  COMMANDES': '?  CONTROLS',
     'Guide de la manette indisponible.': 'Controller guide unavailable.',
     'Disposition du clavier Pad2Key': 'Pad2Key keyboard layout',
+    'Icônes manette dans le HUD': 'Controller icons in the HUD',
+    'Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.':
+        'Controller players see Xbox buttons. Keyboard players keep the letters.',
     'Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.':
         'If X types Q instead of A or LB + B types Z instead of W, try AZERTY.',
     'Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap':

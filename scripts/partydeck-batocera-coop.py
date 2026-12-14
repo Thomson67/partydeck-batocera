@@ -1186,6 +1186,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         args.append("--backend-disable-mouse")
     helper = str(Path(__file__).resolve())
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
+    if adapter == element.ADAPTER:
+        # Use the seat assignment before Pad2Key creates its own keyboard and
+        # mouse. A shared keyboard for chat does not replace a player's pad.
+        icons = element_pad and profile[element.ADAPTER]['controller_icons']
+        sandbox.extend(['--setenv', element.PAD_HUD, '1' if icons else '0'])
     if adapter == fable3.ADAPTER:
         split_window = screen_count == 2 and split in ('horizontal', 'vertical')
         sandbox.extend(['--setenv', fable3.SPLIT_WINDOW, '1' if split_window else '0'])
@@ -1265,6 +1270,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop(element.PEERS, None)
+    environment.pop(element.PAD_HUD, None)
     if element_pad:
         environment['gamescope_cursor_composite'] = '2'
     environment.pop(TOGETHER_HOST, None)

@@ -118,7 +118,11 @@ for language, left, right, lan in (
         ('element-td2.right_cursor_speed', right, [0, 25, 50, 75, 100, 125, 150, 175, 200]),
         ('element-td2.keyboard_layout', 'Disposition du clavier Pad2Key' if language == 'fr'
          else 'Pad2Key keyboard layout', ['auto', 'azerty', 'qwerty']),
+        ('element-td2.controller_icons', 'Icônes manette dans le HUD' if language == 'fr'
+         else 'Controller icons in the HUD', [True, False]),
         ('element-td2.private_lan', lan, [True, False])]
+    assert lang.tr('Les joueurs à la manette voient les boutons Xbox. Les joueurs au clavier gardent les lettres.').startswith(
+        'Les joueurs' if language == 'fr' else 'Controller players')
     assert [label_value('element-td2.keyboard_layout', v) for v in ('auto', 'azerty', 'qwerty')] == [
         'Automatique' if language == 'fr' else 'Automatic', 'AZERTY', 'QWERTY']
     assert lang.tr('Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.').startswith(

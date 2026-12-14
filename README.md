@@ -190,6 +190,18 @@ Cliquez sur le stick gauche (**L3**) pour envoyer **X** et sur le stick droit
 (**R3**) pour envoyer **P**. La croix envoie les flèches du clavier et **Start**
 envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
+**Options → Icônes manette dans le HUD** est activé par défaut. Sur la barre
+de construction, les huit raccourcis standard **A C L D W F N E** deviennent
+**X**, **Y**, **RB**, **LB + A**, **LB + B**, **LB + X**, **LB + Y** et **LB + RB**.
+Les pictogrammes se placent sur le bord supérieur des boutons. Vous pouvez
+toujours cliquer sur les tours. La fenêtre du joueur auquel vous avez attribué
+le clavier ou la souris garde ses lettres. Un clavier partagé pour le chat
+ne change pas les repères des joueurs à la manette.
+
+Ces repères utilisent l’ordre standard des tours de la version 1.9.5. Si vous
+avez changé les raccourcis dans le jeu, désactivez cette option et relancez
+la partie pour retrouver les lettres. Les fichiers d’origine restent intacts.
+
 Dans **Options → Disposition du clavier Pad2Key**, **Automatique** vérifie
 la position des lettres A et W dans chaque fenêtre au démarrage. Si la
 détection échoue, PartyDeck conserve les positions QWERTY. Si **X** écrit

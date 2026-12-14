@@ -1,4 +1,4 @@
-"""Fit Element TD 2's menus and HUD inside one vertical player window."""
+"""Fit Element TD 2's menus and apply each player's private HUD."""
 from dataclasses import dataclass
 from functools import partial
 import math
@@ -35,8 +35,8 @@ class Rect:
     box_start: int
 
 
-def scene_rects(data):
-    """Read the stripped little-endian v22 object table and RectTransform links."""
+def object_table(data):
+    """Validate a stripped little-endian Unity 2021.3 v22 asset."""
     version = struct.unpack_from('>I', data, 8)[0]
     size, base = struct.unpack_from('>QQ', data, 24)
     if (version != 22 or data[16] or size != len(data) or not 64 < base < size
@@ -52,18 +52,32 @@ def scene_rects(data):
         kind = struct.unpack_from('<i', data, pos)[0]
         types.append(kind)
         pos += 39 if kind == 114 else 23  # extra script hash for MonoBehaviour
+    count_pos = pos
     count = struct.unpack_from('<I', data, pos)[0]
     pos = (pos + 7) & ~3
     if not 0 < count <= 500000 or pos + count * ENTRY.size > base:
         raise ValueError('invalid Unity object table')
-    names, transforms = {}, {}
+    return types, count_pos, count, pos, base
+
+
+def objects(data):
+    types, _, count, pos, base = object_table(data)
     for i in range(count):
-        ident, offset, length, kind = ENTRY.unpack_from(data, pos + i * ENTRY.size)
+        row = pos + i * ENTRY.size
+        ident, offset, length, kind = ENTRY.unpack_from(data, row)
         start = base + offset
         end = start + length
-        if not 0 <= kind < len(types) or offset < 0 or end > size:
+        if not 0 <= kind < len(types) or offset < 0 or end > len(data):
             raise ValueError('invalid Unity object bounds')
-        if types[kind] == 1 and length >= 12:  # GameObject
+        yield ident, row, start, length, types[kind]
+
+
+def scene_rects(data):
+    """Read RectTransform links and the names of their GameObjects."""
+    names, transforms = {}, {}
+    for ident, _, start, length, kind in objects(data):
+        end = start + length
+        if kind == 1 and length >= 12:  # GameObject
             components = struct.unpack_from('<I', data, start)[0]
             key = start + 8 + 12 * components
             if key + 4 > end:
@@ -73,7 +87,7 @@ def scene_rects(data):
                 raise ValueError('invalid GameObject name')
             if n <= 96:
                 names[ident] = data[key+4:key+4+n].decode('utf-8', 'replace')
-        elif types[kind] == 224 and length >= 108:  # RectTransform
+        elif kind == 224 and length >= 108:  # RectTransform
             children = struct.unpack_from('<I', data, start + 52)[0]
             if length != 108 + 12 * children:
                 continue
@@ -273,29 +287,45 @@ def hud_layout(data, width, height, *, players=2):
     return {**changes, 'HUD': round(factor * 100)}
 
 
-def fit_scene(player, scene, width, height, adjust):
+def fit_scene(player, scene, width, height, adjust, *, icons=False):
     if scene.resolve() != scene or not scene.is_file() or not 64 < scene.stat().st_size <= MAX_SCENE:
         raise ValueError('unrecognized scene')
     # ACCESS_COPY keeps all writes private even if the ROM is a writable .wine.
     # Unlink the temporary file immediately after binding it into this namespace.
     with scene.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_COPY) as data:
-        changes = adjust(data, width, height)
-        if not changes:
+        changes = adjust(data, width, height) if adjust else {}
+        output = data
+        count = 0
+        if icons:
+            # Keep all successful layout changes if this version of the game
+            # uses a different shortcut prefab. Publish just one private copy.
+            try:
+                from partydeck_element_td2_icons import controller_hud
+                output, count = controller_hud(data)
+            except (ImportError, OSError, ValueError, struct.error) as error:
+                print(f'PartyDeck Element TD 2 {player.name.upper()}: original shortcut labels ({error})', flush=True)
+        if not changes and output is data:
             print(f'PartyDeck Element TD 2: no matching panels in {scene.name}', flush=True)
             return
         with tempfile.NamedTemporaryFile(dir=player, prefix='.element-ui-') as temp:
-            temp.write(data)
+            temp.write(output)
             temp.flush()
             subprocess.run(['mount', '--bind', temp.name, str(scene)], check=True)
     summary = ', '.join(f'{name}={factor}%' for name, factor in sorted(changes.items()))
+    if count:
+        summary = (summary + ', ' if summary else '') + f'Xbox HUD ({count})'
     print(f'PartyDeck Element TD 2 {player.name.upper()} {scene.name} {width}x{height}: {summary}', flush=True)
 
 
-def fit_interface(player, directory, width, height):
+def fit_interface(player, directory, width, height, *, vertical=True, icons=False):
     players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
     adjust_hud = partial(hud_layout, players=int(players) if players in ('3', '4') else 2)
     for name, adjust in (('level1', menu_scale), ('sharedassets2.assets', adjust_hud)):
+        pad_hud = icons and name == 'sharedassets2.assets'
+        if not vertical and not pad_hud:
+            continue
         try:
-            fit_scene(player, directory/'Element TD 2_Data'/name, width, height, adjust)
+            fit_scene(player, directory/'Element TD 2_Data'/name, width, height,
+                      adjust if vertical else None, icons=pad_hud)
         except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
             print(f'PartyDeck Element TD 2: original {name} ({error})', flush=True)

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_element_td2_ui as ui
+import partydeck_element_td2_icons as icons
 import partydeck_element_td2 as element
 import partydeck_umu as umu
 
@@ -59,7 +60,7 @@ LOWER = {
 }
 
 
-def scene(hud=False, pause=False, lower=None):
+def scene(hud=False, pause=False, lower=None, graphics=False):
     # RectTransform hierarchy, using measured panel sizes but made-up IDs.
     nodes = {
         10: ('Canvas', 0, 0, 1),
@@ -106,10 +107,11 @@ def scene(hud=False, pause=False, lower=None):
             74: ('Frame', 73, 1200, .8),
             75: ('ButtonList', 72, 300, 1),
         })
-    meta = bytearray(b'2021.3.34f1\0') + pack('<iBI', 19, 0, 3)
-    for cls in (224, 114, 1):
+    types = (224, 114, 1, 28, 222, 213) if graphics else (224, 114, 1)
+    meta = bytearray(b'2021.3.34f1\0') + pack('<iBI', 19, 0, len(types))
+    for cls in types:
         meta += pack('<iBh', cls, 0, -1) + bytes(32 if cls == 114 else 16)
-    meta += pack('<I', len(nodes)*2)
+    meta += pack('<I', len(nodes)*2 + 2 * bool(graphics) + (graphics == 'sprite'))
     meta += bytes(-len(meta) % 4)
     body = bytearray()
     for ident, (name, parent, width, scale) in reversed(nodes.items()):
@@ -135,7 +137,26 @@ def scene(hud=False, pause=False, lower=None):
             meta += pack('<qqIi', key, len(body), len(obj), kind)
             body += obj
             body += bytes(-len(body) % 8)
+    if graphics:
+        image = bytearray(132 if graphics == 'sprite' else 116)
+        pack_into('<iq', image, 16, 2, 450)
+        if graphics == 'sprite':
+            meta += pack('<qqIi', 70030, len(body), 16, 5)
+            body += bytes(16)
+            pack_into('<iq', image, 88, 0, 70030)
+            pack_into('<If', image, 108, 4, 1.)
+        else:
+            pack_into('<4f', image, 100, 0, 0, 1, 1)
+        meta += pack('<qqIi', 70031, len(body), len(image), 1)
+        body += image
+        body += bytes(-len(body) % 8)
+        meta += pack('<qqIi', 70032, len(body), 13, 4)
+        body += pack('<iqB', 0, 50299, 1)
+        meta += bytes(13)  # script references, externals, reference types and user info
     base = len(meta) + 48
+    if graphics:
+        base += -base % 16
+        meta += bytes(base - len(meta) - 48)
     return pack('>5IIQQQ', 0, 0, 22, 0, 0, len(meta), base + len(body), base, 0) + meta + body
 
 
@@ -348,4 +369,92 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'Element TD 2_Data/sharedassets2.assets' in umu.GAME_MOUNTS.read_text()
     assert original.read_bytes() == baseline and game_hud.read_bytes() == complete and not list(player.iterdir())
 
-print('Element TD 2: private scene, proportional submenus, HUD and main menu OK')
+assert icons.bindings() == {'A': ('X',), 'C': ('Y',), 'L': ('RB',), 'D': ('LB', 'A'),
+                            'W': ('LB', 'B'), 'F': ('LB', 'X'), 'N': ('LB', 'Y'),
+                            'E': ('LB', 'RB'), 'X': ('L3',), 'P': ('R3',)}
+buttons = dict(LOWER)
+for n in range(9):
+    # IDs intentionally unrelated to the visible order.
+    buttons[299-n] = (f'Button ({n})' if n else 'Button', 85, 1, (0, 0, 0, 0, 0, 0, 90, 90, .5, .5))
+    buttons[300+n] = ('ShortcutKey', 299-n, 1, (1, 1, 1, 1, -20, -20, 20, 20, .5, .5))
+    buttons[400+n] = ('Text (1)', 300+n, .5, FILL)
+buttons[500] = ('ShortcutKey', 88, 1, buttons[300][3])
+buttons[501] = ('Text (1)', 500, .5, FILL)
+bars = scene(hud=True, pause=True, lower=buttons, graphics=True)
+original_rects = ui.scene_rects(bars)
+private, count = icons.controller_hud(bars)
+assert count == 8
+fitted = ui.scene_rects(private)
+assert len(fitted) == len(original_rects) + count
+parts = {i: (kind, private[a:a+z]) for i, _, a, z, kind in ui.objects(private)}
+texture, = [i for i, (kind, _) in parts.items() if kind == 28]
+assert unpack_from('<3I', parts[texture][1], 24) == (288 * count, 128, 288 * count * 128 * 4)
+for i, old in original_rects.items():
+    if 300 <= i < 308:
+        text, icon = icons._children(private, fitted[i])
+        assert text == i+100 and fitted[text].sx == fitted[text].sy == 0
+        assert fitted[icon].parent == i and fitted[icon].name == 'PartyDeckPad'
+        assert unpack_from('<4f', private, fitted[icon].box_start+16) == (-25, 20, 90, 38)
+        owner, = unpack_from('<q', parts[icon][1], 4)
+        go = parts[owner][1]
+        assert unpack_from('<q', go, 8)[0] == icon
+        renderer, graphic = (unpack_from('<q', go, offset)[0] for offset in (20, 32))
+        assert parts[renderer][0] == 222 and parts[graphic][0] == 114
+        image = parts[graphic][1]
+        assert len(image) == 116 and image[60] == 0
+        assert unpack_from('<iq', image, 16) == (2, 450)
+        assert unpack_from('<iq', image, 88) == (0, texture)
+        x, y, w, h = unpack_from('<4f', image, 100)
+        assert math.isclose(x + w/2, (i-300+.5)/count, abs_tol=.0001)
+        assert 0 < y < y+h < 1 and 0 < x < x+w < 1
+    elif not 400 <= i < 408:
+        # All original transforms, including the actual clickable towers,
+        # the remaining letters and the minimap, are byte-for-byte unchanged.
+        new = fitted[i]
+        assert bars[old.start:old.box_start+40] == private[new.start:new.box_start+40]
+sprites, count = icons.controller_hud(bytearray(scene(hud=True, lower=buttons, graphics='sprite')))
+parts = {i: (kind, sprites[a:a+z]) for i, _, a, z, kind in ui.objects(sprites) if i > 70032}
+assert sum(kind == 213 for kind, _ in parts.values()) == count == 8
+for kind, blob in parts.values():
+    if kind == 114:
+        assert len(blob) == 132 and blob[60] == 0
+        sprite, = unpack_from('<q', blob, 92)
+        assert parts[sprite][0] == 213
+    elif kind == 213:
+        assert len(blob) == 428 and unpack_from('<2f', blob, 24) == (270., 114.)
+        assert parts[unpack_from('<q', blob, 120)[0]][0] == 28
+for unsupported in (complete, bars.replace(b'ShortcutKey', b'ShortcutXXX'), private):
+    try:
+        icons.controller_hud(unsupported)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('unsupported or already patched shortcuts accepted')
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    player, game = root/'j1', root/'game'
+    player.mkdir()
+    asset = game/'Element TD 2_Data'/'sharedassets2.assets'
+    asset.parent.mkdir(parents=True)
+    asset.write_bytes(bars)
+    asset.chmod(0o444)
+    copies = []
+    def mount_icons(cmd, check):
+        assert cmd[:2] == ['mount', '--bind'] and cmd[-1] == str(asset)
+        copies.append(Path(cmd[2]).read_bytes())
+    with patch.object(ui.subprocess, 'run', side_effect=mount_icons):
+        ui.fit_interface(player, game, 1920, 540, vertical=False, icons=False)
+        assert not copies
+        ui.fit_interface(player, game, 1920, 540, vertical=False, icons=True)
+        assert copies == [private]
+        ui.fit_interface(player, game, 960, 1080, vertical=True, icons=True)
+        ui.fit_interface(player, game, 960, 1080, vertical=True, icons=False)
+        with patch.object(icons, 'controller_hud', side_effect=ValueError('unknown scene')):
+            ui.fit_interface(player, game, 960, 1080, vertical=True, icons=True)
+    assert len(copies) == 4 and copies[2] == copies[3]
+    pad_view, kb_view = map(ui.scene_rects, copies[1:3])
+    assert pad_view[84].x == kb_view[84].x < 0
+    assert pad_view[400].sx == 0 and kb_view[400].sx == .5
+    assert asset.read_bytes() == bars and not list(player.iterdir())
+print('Element TD 2: private scenes, menus, vertical layout and controller shortcuts OK')

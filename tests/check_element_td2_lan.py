@@ -174,6 +174,10 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
             offline.side_effect = RuntimeError('not isolated')
             et.prepare(player, game, prefix, '')
             menus.assert_called_once()
+            assert menus.call_args.kwargs == {'vertical': True, 'icons': False}
+        with patch.dict(os.environ, {et.PAD_HUD: '1', et.PEERS: ''}):
+            et.prepare(player, game, prefix, '')
+            assert menus.call_args.kwargs == {'vertical': False, 'icons': True}
         activate.assert_called_once()
         invites.assert_called_once()
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(root/'j1')):
@@ -208,8 +212,11 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
         del os.environ[et.PEERS]
         et.install_hook(root, player)
         assert calls.call_count == 2
+        with patch.dict(os.environ, {et.PAD_HUD: '1'}):
+            et.install_hook(root, player)
+            assert calls.call_count == 4
         os.environ['PARTYDECK_SESSION_SPLIT'] = 'vertical'
         et.install_hook(root, player)
-        assert calls.call_count == 4
+        assert calls.call_count == 6
 
 print('Element TD 2: private LAN, reciprocal invitations, verified plugin and launcher OK')

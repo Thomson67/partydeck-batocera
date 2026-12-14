@@ -23,14 +23,14 @@ with tempfile.TemporaryDirectory() as folder:
     profile = defaults(rom)
     assert profile['adapter'] == et.ADAPTER and not profile['keyboard_player']
     assert profile[et.ADAPTER] == {'cursor_speed': 100, 'right_cursor_speed': 100,
-                                   'keyboard_layout': 'auto', 'private_lan': True}
+                                   'keyboard_layout': 'auto', 'controller_icons': True, 'private_lan': True}
     for old in ('native', 'fit', 'full'):
         settings = {'cursor_speed': 125, 'private_lan': False}
         assert et.validate({**settings, 'vertical_mode': old}) == {
-            **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto'}
+            **settings, 'right_cursor_speed': 100, 'keyboard_layout': 'auto', 'controller_icons': True}
     assert not private_lan_enabled(profile, 1)
     assert all(private_lan_enabled(profile, n) for n in (2, 3, 4))
-    for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None},
+    for bad in (False, {'keyboard_layout': 'fr'}, {'keyboard_layout': None}, {'controller_icons': 1},
                 {'cursor_speed': True}, {'cursor_speed': 120}, {'private_lan': 'yes'},
                 {'right_cursor_speed': False}, {'right_cursor_speed': 100.0}, {'right_cursor_speed': 210}):
         try:
@@ -44,9 +44,10 @@ with tempfile.TemporaryDirectory() as folder:
         save_profile(root, rom, profile)
         assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
     for layout in et.KEYBOARD_LAYOUTS:
+        profile[et.ADAPTER]['controller_icons'] = layout == 'auto'
         profile[et.ADAPTER]['keyboard_layout'] = layout
         save_profile(root, rom, profile)
-        assert read_profile(root, rom)[et.ADAPTER]['keyboard_layout'] == layout
+        assert read_profile(root, rom)[et.ADAPTER] == profile[et.ADAPTER]
     assert not private_lan_enabled(profile, 2)
 
 
