@@ -584,6 +584,8 @@ EN = {
     'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
     'Sticks · curseur    B/A · clic gauche/droit    L2/R2 · zoom −/+    START · Échap':
         'Sticks · cursor    B/A · left/right click    LT/RT · zoom out/in    START · Escape',
+    'Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → P/X':
+        'Keyboard · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → P/X',
     'LAN privé : J1 crée le serveur et le salon, J2 le rejoint · sans Internet':'Private LAN: P1 creates the server and lobby, P2 joins · no Internet',
     'Réseau partagé : connexion au LAN du PC':'Shared network: connects to the PC LAN',
     'Le LAN privé exige un profil compatible.':'Private LAN requires a compatible game profile.',

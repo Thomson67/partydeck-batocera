@@ -53,10 +53,12 @@ def validate(options):
     return settings
 
 
-# The supplied actions_player1 mapping, repeated locally for each controller.
-# Batocera names buttons by position: B is south, A is east.
-BUTTONS = {304: 'BTN_LEFT', 305: 'BTN_RIGHT', 315: 'KEY_ESC',
+# Keep the supplied Batocera mouse layout (B south, A east) on each pad.
+A, B, X, Y, LB, RB, L3, R3 = 305, 304, 307, 308, 310, 311, 317, 318
+BUTTONS = {A: 'BTN_RIGHT', B: 'BTN_LEFT', X: 'KEY_A', Y: 'KEY_C', RB: 'KEY_L',
+           L3: 'KEY_P', R3: 'KEY_X', 315: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
+LB_BUTTONS = {A: 'KEY_D', B: 'KEY_W', X: 'KEY_F', Y: 'KEY_N', RB: 'KEY_E'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
 LEFT_STICK = (0, 1)   # ABS_X, ABS_Y
 RIGHT_STICK = (3, 4)  # ABS_RX, ABS_RY
@@ -64,7 +66,9 @@ TRIGGER_AXES = (2, 5)       # ABS_Z, ABS_RZ
 TRIGGER_BUTTONS = (312, 313)  # BTN_TL2, BTN_TR2
 REL_WHEEL = 8
 DEAD_ZONE = .18
-KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1}
+KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1,
+        'KEY_A': 30, 'KEY_C': 46, 'KEY_L': 38, 'KEY_D': 32, 'KEY_W': 17,
+        'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_P': 25, 'KEY_X': 45}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
 EVENT = struct.Struct('@llHHi')
 ABSINFO = struct.Struct('=6i')
@@ -79,13 +83,14 @@ class Pad:
     def __init__(self, fd):
         self.fd = fd
         self.dropped = False
+        self.bindings = {}
         self.refresh()
 
     def refresh(self):
         # EVIOCGKEY and EVIOCGABS also recover the state after SYN_DROPPED.
         bits = bytearray(96)
         fcntl.ioctl(self.fd, 0x80604518, bits, True)
-        self.keys = {code for code in (*BUTTONS, *TRIGGER_BUTTONS, 314, 316)
+        self.keys = {code for code in (*BUTTONS, LB, *TRIGGER_BUTTONS, 314, 316)
                      if bits[code // 8] & (1 << (code % 8))}
         self.axes, self.bounds = {}, {}
         self.triggers = {}
@@ -121,14 +126,25 @@ class Pad:
                     self.refresh()
                     self.dropped = False
                 return True
+        elif self.dropped:
+            return False  # Ignore incomplete reports until refresh().
         elif kind == 1:  # EV_KEY
-            (self.keys.add if value else self.keys.discard)(code)
+            if value:
+                self.keys.add(code)
+            else:
+                self.keys.discard(code)
+                self.bindings.pop(code, None)
         elif kind == 3 and code in self.axes:  # EV_ABS
             self.axes[code] = value
         return False
 
     def actions(self):
-        down = {BUTTONS[k] for k in self.keys if k in BUTTONS}
+        # Choose the binding from the complete report, then keep it until
+        # release. Letting go of LB first must never generate a stray click.
+        layer = LB_BUTTONS if LB in self.keys else BUTTONS
+        self.bindings = {k: self.bindings.get(k, layer.get(k, BUTTONS[k]))
+                         for k in self.keys if k in BUTTONS}
+        down = set(self.bindings.values())
         if self.keys.intersection((314, 316)):  # Select or Guide + Start
             down.discard('KEY_ESC')
         for axis, pair in HAT.items():
@@ -246,7 +262,6 @@ class Device:
             buttons = (*MOUSE.values(), 274)
         else:
             # udev identifies keyboards by the first block of key capabilities.
-            # Only the arrow keys and Escape are actually sent.
             buttons = set(range(1, 32)).union(KEYS.values())
         for key in buttons:
             fcntl.ioctl(fd, UI_SET_KEYBIT, key)

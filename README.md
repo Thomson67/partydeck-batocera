@@ -169,9 +169,20 @@ déplacent le même curseur. Pour jouer avec une manette et un clavier physique,
 **Clavier/souris utilisable comme joueur** dans **Session** et choisissez
 **Clavier/souris · J2** dans **Attribution des contrôles**.
 
-Avec les repères Batocera, **B** (en bas) fait un clic gauche et **A** (à droite)
-un clic droit. La croix envoie les flèches du clavier et **Start** envoie Échap.
-Les clics peuvent être maintenus.
+Les boutons suivent les repères Batocera. Maintenez **LB** avant d’appuyer sur
+le bouton voulu. Vous pouvez enchaîner les raccourcis en gardant **LB** enfoncé.
+
+| Bouton | Appui simple | Avec LB |
+|---|---|---|
+| A (à droite) | Clic droit | D |
+| B (en bas) | Clic gauche | W |
+| X | A | F |
+| Y | C | N |
+| RB | L | E |
+
+Cliquez sur le stick gauche (**L3**) pour envoyer **P** et sur le stick droit
+(**R3**) pour envoyer **X**. La croix envoie les flèches du clavier et **Start**
+envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
 **R2/RT** zoome et **L2/LT** dézoome dans la fenêtre du joueur. Un appui bref
 envoie un cran de molette. Maintenez la gâchette pour continuer à zoomer

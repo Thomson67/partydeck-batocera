@@ -109,9 +109,20 @@ same cursor. To play with one controller and a physical keyboard, enable
 **Allow keyboard/mouse as a player** in **Session** and select
 **Keyboard/mouse · P2** under **Input assignment**.
 
-Using Batocera’s button names, **B** (bottom) left-clicks and **A** (right)
-right-clicks. Hold either button to keep it pressed. The D-pad sends arrow keys
-and **Start** sends Escape.
+The buttons follow Batocera’s layout. Hold **LB** before pressing a button.
+Keep **LB** held to use several shortcuts in a row.
+
+| Button | Press alone | With LB |
+|---|---|---|
+| A (right) | Right click | D |
+| B (bottom) | Left click | W |
+| X | A | F |
+| Y | C | N |
+| RB | L | E |
+
+Click the left stick (**L3**) to send **P** or the right stick (**R3**) to send
+**X**. The D-pad sends arrow keys and **Start** sends Escape. Hold a mouse
+button while moving the cursor to drag.
 
 **R2/RT** zooms in and **L2/LT** zooms out in that player’s window. Tap a
 trigger for one mouse wheel step or hold it to keep zooming. Holding both
