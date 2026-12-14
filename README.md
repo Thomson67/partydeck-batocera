@@ -190,13 +190,19 @@ Cliquez sur le stick gauche (**L3**) pour envoyer **X** et sur le stick droit
 (**R3**) pour envoyer **P**. La croix envoie les flèches du clavier et **Start**
 envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
+En partie, appuyez sur **Select** (touche **View** avec les deux rectangles
+sur Xbox) puis relâchez pour ouvrir la **Table des tours**. Pad2Key envoie
+**Espace** au relâchement pour que **Select + Start** reste disponible pour
+quitter la session si Select est votre touche de raccourci Batocera.
+
 L’option **Icônes manette dans le HUD** est activée par défaut. Sur la barre
 de construction, les raccourcis **A C L D W F N E P** deviennent **X**, **Y**,
 **RB**, **LB + A**, **LB + B**, **LB + X**, **LB + Y**, **LB + RB** et **R3**.
+Les deux rectangles de **Select** remplacent **Espace** sur le dernier bouton.
 Quand vous sélectionnez une tour, sa fiche reprend les six repères des éléments
-et affiche **L3** pour la vente (**X** au clavier).
-Les pictogrammes laissent les boutons cliquables. La fenêtre du joueur auquel vous avez attribué
-le clavier ou la souris garde ses lettres. Un clavier partagé pour le chat
+et affiche **L3** pour la vente (**X** au clavier). Tous les boutons restent
+cliquables. La fenêtre du joueur auquel vous avez attribué le clavier ou
+la souris garde ses lettres. Un clavier partagé pour le chat
 ne change pas les repères des joueurs à la manette.
 
 Ces repères utilisent l’ordre standard des tours de la version 1.9.5. Si vous

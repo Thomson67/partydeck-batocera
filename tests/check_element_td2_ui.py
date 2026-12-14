@@ -371,7 +371,7 @@ with tempfile.TemporaryDirectory() as folder:
 
 assert icons.bindings() == {'A': ('X',), 'C': ('Y',), 'L': ('RB',), 'D': ('LB', 'A'),
                             'W': ('LB', 'B'), 'F': ('LB', 'X'), 'N': ('LB', 'Y'),
-                            'E': ('LB', 'RB'), 'X': ('L3',), 'P': ('R3',)}
+                            'E': ('LB', 'RB'), 'X': ('L3',), 'P': ('R3',), 'SPACE': ('SELECT',)}
 buttons = dict(LOWER)
 for n in range(9):
     # IDs intentionally unrelated to the visible order.
@@ -385,16 +385,17 @@ for i, (name, parent) in enumerate((('ButtonSell', 88), ('ButtonUpgrade', 88),
     buttons[500+i] = (name, parent, 1, buttons[299][3])
     buttons[600+i] = ('ShortcutKey', 500+i, 1, buttons[300][3])
     buttons[700+i] = ('Text (1)', 600+i, .5, FILL)
+buttons[604] = ('ShortcutKey', 504, 1, (.5, 1, .5, 1, 0, -17, 70, 20, .5, .5))
 bars = scene(hud=True, pause=True, lower=buttons, graphics=True)
 original_rects = ui.scene_rects(bars)
 expected_shortcuts = {
     300: 'A', 301: 'C', 302: 'L', 303: 'D', 304: 'W', 305: 'F', 306: 'N',
-    307: 'E', 308: 'P', 600: 'X', 606: 'W', 607: 'N', 608: 'E', 609: 'D', 610: 'L', 611: 'F',
+    307: 'E', 308: 'P', 604: 'SPACE', 600: 'X', 606: 'W', 607: 'N', 608: 'E', 609: 'D', 610: 'L', 611: 'F',
 }
 assert {s.ident: s.letter for s in icons._shortcuts(bars)} == expected_shortcuts
-atlas_keys = 'ACLDWFNEPX'
+atlas_keys = [*'ACLDWFNEP', 'SPACE', 'X']
 private, count = icons.controller_hud(bars)
-assert count == 16
+assert count == 17
 fitted = ui.scene_rects(private)
 assert len(fitted) == len(original_rects) + count
 parts = {i: (kind, private[a:a+z]) for i, _, a, z, kind in ui.objects(private)}
@@ -405,7 +406,8 @@ for i, old in original_rects.items():
         text, icon = icons._children(private, fitted[i])
         assert text == i+100 and fitted[text].sx == fitted[text].sy == 0
         assert fitted[icon].parent == i and fitted[icon].name == 'PartyDeckPad'
-        assert unpack_from('<4f', private, fitted[icon].box_start+16) == (-25, 12 if i >= 600 else 20, 90, 38)
+        xy = (0, 17) if i == 604 else (-25, 12 if i >= 600 else 20)
+        assert unpack_from('<4f', private, fitted[icon].box_start+16) == (*xy, 90, 38)
         owner, = unpack_from('<q', parts[icon][1], 4)
         go = parts[owner][1]
         assert unpack_from('<q', go, 8)[0] == icon
@@ -426,7 +428,7 @@ for i, old in original_rects.items():
         assert bars[old.start:old.box_start+40] == private[new.start:new.box_start+40]
 sprites, count = icons.controller_hud(bytearray(scene(hud=True, lower=buttons, graphics='sprite')))
 parts = {i: (kind, sprites[a:a+z]) for i, _, a, z, kind in ui.objects(sprites) if i > 70032}
-assert count == 16 and sum(kind == 213 for kind, _ in parts.values()) == len(atlas_keys)
+assert count == 17 and sum(kind == 213 for kind, _ in parts.values()) == len(atlas_keys)
 sprite_x = []
 for kind, blob in parts.values():
     if kind == 114:
@@ -437,13 +439,15 @@ for kind, blob in parts.values():
         assert len(blob) == 428 and unpack_from('<2f', blob, 24) == (270., 114.)
         assert parts[unpack_from('<q', blob, 120)[0]][0] == 28
         sprite_x.append(unpack_from('<f', blob, 16)[0])
-# Sprite and RawImage use the same atlas, including R3 then L3.
+# Sprite and RawImage use the same atlas, including R3, Select and L3.
 assert sprite_x == [9 + 288 * index for index in range(len(atlas_keys))]
-for malformed, expected in ((bars.replace(b'ButtonSell', b'OtherThing'), 15),
-                            (bars.replace(b'UpgradeButtonList', b'UpgradeButtonLost'), 9)):
+for malformed, expected in ((bars.replace(b'ButtonSell', b'OtherThing'), 16),
+                            (bars.replace(b'UpgradeButtonList', b'UpgradeButtonLost'), 10)):
     fallback, count = icons.controller_hud(malformed)
     remaining = ui.scene_rects(fallback)
     assert count == expected and remaining[408].sx == 0 and remaining[700].sx == .5
+no_table, count = icons.controller_hud(bars.replace(b'Button_TowerTable', b'Button_OtherTable'))
+assert count == 16 and ui.scene_rects(no_table)[704].sx == .5
 for unsupported in (complete, bars.replace(b'ShortcutKey', b'ShortcutXXX'), private):
     try:
         icons.controller_hud(unsupported)
@@ -477,7 +481,7 @@ with tempfile.TemporaryDirectory() as folder:
     pad_view, kb_view = map(ui.scene_rects, copies[1:3])
     assert pad_view[84].x == kb_view[84].x < 0
     assert pad_view[400].sx == 0 and kb_view[400].sx == .5
-    for label in (408, 700, 706, 707, 708, 709, 710, 711):
+    for label in (408, 700, 704, 706, 707, 708, 709, 710, 711):
         assert pad_view[label].sx == 0 and kb_view[label].sx == .5
     assert asset.read_bytes() == bars and not list(player.iterdir())
 print('Element TD 2: private scenes, menus, vertical layout and controller shortcuts OK')

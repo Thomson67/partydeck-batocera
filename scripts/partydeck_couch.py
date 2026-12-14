@@ -2550,7 +2550,7 @@ class App:
                     elif selected == f'{element.ADAPTER}.right_cursor_speed':
                         subtitle = tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
                     else:
-                        subtitle = tr('Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
+                        subtitle = tr('Sticks · curseur    A/B · clic gauche/droit    LT/RT · zoom −/+    SELECT · Espace    START · Échap')
                 if self.model.data['adapter'] == D2R:
                     mode = self.model.data[D2R]['hud_mode']
                     subtitle = ''

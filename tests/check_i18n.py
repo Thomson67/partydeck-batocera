@@ -130,8 +130,11 @@ for language, left, right, lan in (
     assert label_value('element-td2.cursor_speed', 100) == '100 %'
     assert label_value('element-td2.right_cursor_speed', 25) == '25 %'
     assert label_value('element-td2.right_cursor_speed', 0) == ('Désactivé' if language == 'fr' else 'Disabled')
-    hint = lang.tr('Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap')
-    assert ('L2/R2 · zoom −/+' if language == 'fr' else 'LT/RT · zoom out/in') in hint
+    hint = lang.tr('Sticks · curseur    A/B · clic gauche/droit    LT/RT · zoom −/+    SELECT · Espace    START · Échap')
+    assert ('LT/RT · zoom −/+' if language == 'fr' else 'LT/RT · zoom out/in') in hint
+    space = 'Espace' if language == 'fr' else 'Space'
+    assert 'SELECT · ' + space in hint and gamepad.command('SELECT', False) == space
+    assert lang.tr('Table des tours') == ('Table des tours' if language == 'fr' else 'Tower Table')
     shortcuts = lang.tr('Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')
     assert shortcuts == ('Clavier' if language == 'fr' else 'Keyboard') + (
         ' · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P')

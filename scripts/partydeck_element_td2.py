@@ -60,8 +60,9 @@ def validate(options):
 
 # Xbox labels. Keep the original clicks on the south and east buttons.
 A, B, X, Y, LB, RB, L3, R3 = 304, 305, 307, 308, 310, 311, 317, 318
+SELECT, START, GUIDE = 314, 315, 316
 BUTTONS = {A: 'BTN_LEFT', B: 'BTN_RIGHT', X: 'KEY_A', Y: 'KEY_C', RB: 'KEY_L',
-           L3: 'KEY_X', R3: 'KEY_P', 315: 'KEY_ESC',
+           L3: 'KEY_X', R3: 'KEY_P', SELECT: 'KEY_SPACE', START: 'KEY_ESC',
            544: 'KEY_UP', 545: 'KEY_DOWN', 546: 'KEY_LEFT', 547: 'KEY_RIGHT'}
 LB_BUTTONS = {A: 'KEY_D', B: 'KEY_W', X: 'KEY_F', Y: 'KEY_N', RB: 'KEY_E'}
 HAT = {16: ('KEY_LEFT', 'KEY_RIGHT'), 17: ('KEY_UP', 'KEY_DOWN')}
@@ -73,7 +74,7 @@ REL_WHEEL = 8
 DEAD_ZONE = .18
 KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_ESC': 1,
         'KEY_A': 30, 'KEY_C': 46, 'KEY_L': 38, 'KEY_D': 32, 'KEY_W': 17,
-        'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_P': 25, 'KEY_X': 45}
+        'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_P': 25, 'KEY_X': 45, 'KEY_SPACE': 57}
 # evdev reports physical positions. On AZERTY, A and W sit on KEY_Q and KEY_Z.
 KEYCODES = {'qwerty': KEYS, 'azerty': {**KEYS, 'KEY_A': 16, 'KEY_W': 44}}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
@@ -132,8 +133,9 @@ class Pad:
         # EVIOCGKEY and EVIOCGABS also recover the state after SYN_DROPPED.
         bits = bytearray(96)
         fcntl.ioctl(self.fd, 0x80604518, bits, True)
-        self.keys = {code for code in (*BUTTONS, LB, *TRIGGER_BUTTONS, 314, 316)
+        self.keys = {code for code in (*BUTTONS, LB, *TRIGGER_BUTTONS, GUIDE)
                      if bits[code // 8] & (1 << (code % 8))}
+        self.select_pending = False
         self.axes, self.bounds = {}, {}
         self.triggers = {}
         for axis in (*LEFT_STICK, *RIGHT_STICK, *TRIGGER_AXES, *HAT):
@@ -171,6 +173,12 @@ class Pad:
         elif self.dropped:
             return False  # Ignore incomplete reports until refresh().
         elif kind == 1:  # EV_KEY
+            # Select can also be Batocera's hotkey. Only a fresh, unchorded
+            # press may open the tower table on release.
+            if code == SELECT and value == 1:
+                self.select_pending = not self.keys.intersection((START, GUIDE))
+            elif code in (START, GUIDE) and value:
+                self.select_pending = False
             if value:
                 self.keys.add(code)
             else:
@@ -186,9 +194,12 @@ class Pad:
         layer = LB_BUTTONS if LB in self.keys else BUTTONS
         self.bindings = {k: self.bindings.get(k, layer.get(k, BUTTONS[k]))
                          for k in self.keys if k in BUTTONS}
-        down = set(self.bindings.values())
-        if self.keys.intersection((314, 316)):  # Select or Guide + Start
-            down.discard('KEY_ESC')
+        if START in self.keys and self.keys.intersection((SELECT, GUIDE)):
+            self.bindings[START] = None  # Stay silent even if Start is released last.
+        down = set(self.bindings.values()) - {None, BUTTONS[SELECT]}
+        if self.select_pending and SELECT not in self.keys:
+            self.select_pending = False
+            down.add(BUTTONS[SELECT])
         for axis, pair in HAT.items():
             if self.axes[axis]:
                 down.add(pair[int(self.axes[axis] > 0)])
@@ -395,6 +406,7 @@ class Controls:
     def pump(self):
         pad, stream = self.pad, self.stream
         pointer, wheel = Pointer(), Wheel()
+        space_until = 0.
         down, velocity = pad.actions(), pad.velocity(self.speed, self.right_speed)
         last = time.monotonic()
         self.send(down, wheel=wheel.change(pad.zoom(), last))
@@ -402,8 +414,14 @@ class Controls:
             timeout = max(0., last + 1 / 120 - time.monotonic()) if any(velocity) else .1
             if wheel.direction:
                 timeout = min(timeout, max(0., wheel.repeat_at - time.monotonic()))
+            if space_until:
+                timeout = min(timeout, max(0., space_until - time.monotonic()))
             readable = select.select([stream], [], [], timeout)[0]
             now = time.monotonic()
+            if space_until and now >= space_until:
+                space_until = 0.
+                down = down - {BUTTONS[SELECT]}
+                self.send(down)
             if not any(velocity) or now - last >= 1 / 120:
                 self.send(down, *pointer.step(velocity, now - last))
                 last = now
@@ -414,6 +432,11 @@ class Controls:
                 for _, _, kind, code, value in EVENT.iter_unpack(events):
                     if pad.event(kind, code, value):
                         down, velocity = pad.actions(), pad.velocity(self.speed, self.right_speed)
+                        # Keep a Select tap visible to Unity across fast stick reports.
+                        if BUTTONS[SELECT] in down:
+                            space_until = now + .060
+                        elif space_until:
+                            down.add(BUTTONS[SELECT])
                         self.send(down, wheel=wheel.change(pad.zoom(), now))
             # Process releases before a repeat due on the same tick.
             if tick := wheel.repeat(now):

@@ -12,6 +12,7 @@ sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_couch import App
 from partydeck_profiles import defaults, save_profile
 from partydeck_element_td2_guide import TABS, CLOSE, SIZE
+import partydeck_element_td2_guide as guide
 
 installer = (repo / 'scripts/install-windows-party.sh').read_text()
 assert 'partydeck_element_td2_guide.py' in installer and 'assets/element-td2-pad.png' in installer
@@ -37,7 +38,12 @@ with tempfile.TemporaryDirectory() as directory:
     app.action('left')
     app.action('ok')
     assert app.help_context() == 'guide' and not app.guide.shifted
-    app.action('next')
+    with patch.object(guide, 'view_symbol', wraps=guide.view_symbol) as symbol:
+        app.draw()
+        symbol.assert_called_once()
+        app.action('next')
+        app.draw()
+        symbol.assert_called_once()  # Select is a direct command, not an LB combination.
     assert app.guide.shifted
     app.action('prev')
     assert not app.guide.shifted

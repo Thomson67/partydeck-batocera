@@ -584,6 +584,7 @@ EN = {
     'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
     'Commandes': 'Controls', 'Avec LB': 'Hold LB', 'Clic': 'Click',
     'Clic gauche': 'Left click', 'Clic droit': 'Right click', 'Touche {p0}': 'Key {p0}',
+    'Table des tours': 'Tower Table',
     'Maintenir': 'Hold', 'Dézoomer': 'Zoom out', 'Zoomer': 'Zoom in',
     'Curseur': 'Cursor', 'Flèches': 'Arrow keys', 'Raccourcis': 'Shortcuts',
     'Maintenez LB': 'Hold LB', 'et appuyez sur un': 'and press a button',
@@ -596,8 +597,8 @@ EN = {
         'Controller players see Xbox buttons. Keyboard players keep the letters.',
     'Si X écrit Q au lieu de A ou si LB + B écrit Z au lieu de W, essayez AZERTY.':
         'If X types Q instead of A or LB + B types Z instead of W, try AZERTY.',
-    'Sticks · curseur    A/B · clic gauche/droit    L2/R2 · zoom −/+    START · Échap':
-        'Sticks · cursor    A/B · left/right click    LT/RT · zoom out/in    START · Escape',
+    'Sticks · curseur    A/B · clic gauche/droit    LT/RT · zoom −/+    SELECT · Espace    START · Échap':
+        'Sticks · cursor    A/B · left/right click    LT/RT · zoom out/in    SELECT · Space    START · Escape',
     'Clavier · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P':
         'Keyboard · X/Y/RB → A/C/L    LB + A/B/X/Y/RB → D/W/F/N/E    L3/R3 → X/P',
     'LAN privé : J1 crée le serveur et le salon, J2 le rejoint · sans Internet':'Private LAN: P1 creates the server and lobby, P2 joins · no Internet',

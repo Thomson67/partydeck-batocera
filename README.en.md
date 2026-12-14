@@ -130,10 +130,15 @@ Click the left stick (**L3**) to send **X** or the right stick (**R3**) to send
 **P**. The D-pad sends arrow keys and **Start** sends Escape. Hold a mouse
 button while moving the cursor to drag.
 
+In a match, tap **Select** (the Xbox **View** button with two rectangles)
+to open the **Tower Table**. Pad2Key sends **Space** on release so you can
+still use **Select + Start** to exit if Select is your Batocera hotkey.
+
 **Options → Controller icons in the HUD** is on by default. On the build bar,
 the shortcuts **A C L D W F N E P** appear as **X**, **Y**, **RB**, **LB + A**,
-**LB + B**, **LB + X**, **LB + Y**, **LB + RB** and **R3**. When you select a tower,
-its panel shows the same six element prompts and **L3** for selling the tower
+**LB + B**, **LB + X**, **LB + Y**, **LB + RB** and **R3**. The **Select** symbol
+replaces **Space** on the last button. When you select a tower, its panel
+shows the same six element prompts and **L3** for selling the tower
 (**X** on the keyboard). You can still click the buttons. A player assigned
 a physical keyboard or mouse keeps the letters in their window. Sharing a
 keyboard for chat leaves the controller prompts in place.

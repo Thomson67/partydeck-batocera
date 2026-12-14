@@ -21,7 +21,18 @@ def command(button, shifted):
         return tr('Clic gauche')
     if key == 'BTN_RIGHT':
         return tr('Clic droit')
+    if key == 'KEY_SPACE':
+        return tr('Espace')
     return tr('Touche {p0}', p0=key.removeprefix('KEY_'))
+
+
+def view_symbol(pg, surface, center, unit, fill):
+    """Xbox View (Select), shared by the controls diagram and in-game HUD."""
+    x, y = center
+    for dx, dy in ((-13, -10), (-5, -4)):
+        box = pg.Rect(x + dx*unit, y + dy*unit, 18*unit, 14*unit)
+        pg.draw.rect(surface, fill, box)
+        pg.draw.rect(surface, INK, box, 3*unit, border_radius=2*unit)
 
 
 def render(pg, controller, shifted, back=None):
@@ -41,6 +52,11 @@ def render(pg, controller, shifted, back=None):
     def badge(label, rect, color, size=28):
         area = pg.Rect(rect)
         draw.rect(surface, color, area, border_radius=area.h//2 if len(label) == 1 else 12)
+        if label == 'SELECT':
+            view_symbol(pg, surface, (area.x + 23, area.centery), 1, color)
+            area.x += 38
+            area.width -= 38
+            size = 22
         text(label, *area.center, size, INK, 'center', True)
 
     text('PARTYDECK    /    PAD2KEY', 70, 53, 24, accent, bold=True)
@@ -64,7 +80,7 @@ def render(pg, controller, shifted, back=None):
         draw.circle(surface, accent, points[-1], 8)
         draw.circle(surface, INK, points[-1], 3)
         x = 1530 if right else 70
-        width = 60 if len(label) == 1 else 94
+        width = 60 if len(label) == 1 else 134 if label == 'SELECT' else 94
         if shifted and right:
             badge('LB', (x, y-28, 69, 56), GOLD)
             text('+', x+91, y, 32, WHITE, 'center', True)
@@ -83,11 +99,14 @@ def render(pg, controller, shifted, back=None):
     else:
         callout('LT', tr('Dézoomer'), 220, [(538, 220), (562, 242), (635, 242)])
         callout('LB', tr('Raccourcis'), 308, [(530, 308), (569, 295), (647, 295)])
-        callout('START', tr('Échap'), 418,
-                [(507, 418), (587, 338), (1006, 338), (1031, 363), (1031, 428)])
-        callout('L3', tr('Curseur'), 536, [(507, 536), (576, 467), (623, 467)],
+        callout('START', tr('Échap'), 398,
+                [(527, 398), (587, 338), (1006, 338), (1031, 363), (1031, 428)])
+        callout('SELECT', command('SELECT', False), 496,
+                [(508, 496), (642, 362), (864, 362), (889, 387), (889, 428)],
+                detail=tr('Table des tours'))
+        callout('L3', tr('Curseur'), 610, [(480, 610), (623, 467)],
                 detail=tr('Clic') + ' → ' + command('L3', False))
-        callout('✚', tr('Flèches'), 660, [(545, 660), (581, 624), (741, 624)])
+        callout('✚', tr('Flèches'), 725, [(513, 725), (614, 624), (741, 624)])
         callout('RT', tr('Zoomer'), 220, [(1382, 220), (1358, 242), (1284, 242)], True)
         callout('R3', tr('Curseur'), 828, [(1282, 828), (1140, 686)], True,
                 tr('Clic') + ' → ' + command('R3', False))

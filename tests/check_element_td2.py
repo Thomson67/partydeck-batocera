@@ -92,6 +92,20 @@ with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
     p1.event(0, 3, 0)  # SYN_DROPPED, then recover from the device on SYN_REPORT
     p1.event(1, 304, 1)
     assert p1.event(0, 0, 0) and p1.actions() == set()
+    # Batocera can use Select as its hotkey. Holding it through a repeat
+    # must not send Space, including when either part of the chord is released first.
+    for first, last in ((314, 315), (315, 314)):
+        for button, value in ((314, 1), (314, 2), (315, 1), (first, 0), (last, 0)):
+            p1.event(1, button, value)
+            assert not p1.actions()
+    p1.event(1, 314, 1)
+    assert not p1.actions()
+    p1.event(1, 314, 0)
+    assert p1.actions() == {'KEY_SPACE'} and not p2.actions()
+    assert not p1.actions()
+    p1.event(1, 314, 1)
+    p1.event(0, 3, 0)
+    assert p1.event(0, 0, 0) and not p1.actions()  # dropped events cancel Select
     p1.event(3, 0, 139)
     assert p1.velocity(100) == (0, 0)
     p1.event(3, 0, 200)
@@ -323,6 +337,7 @@ for button in (304, 305, 307, 308, 311):
                    + report((1, button, 2)) + report((1, button, 0)))
 for button in (307, 308, 311, 317):
     reports.append(report((1, button, 1)) + report((1, button, 0)))
+reports.append(report((1, 314, 1)) + report((1, 314, 0)))
 
 # J1 and J2 may have different layouts. Verify both make and break codes,
 # including W released after LB, and that manual choices bypass detection.
@@ -331,9 +346,10 @@ for layout, detected, a, w in [('auto', 'azerty', 16, 44), ('auto', 'qwerty', 30
                               ('qwerty', 'azerty', 30, 17)]:
     stream = Mock()
     stream.fileno.return_value = 1
-    stream.read.side_effect = [*reports, report((1, 318, 1)), b'']  # unplug during R3
+    stream.read.side_effect = [*reports, report((1, 318, 1)), b'']  # unplug during Select pulse and R3
     seat = et.Controls('J1', stream, fake_device(23), fake_device(24), 100, layout=layout)
-    with patch.object(et.subprocess, 'run', return_value=Mock(stdout=detected + '\n')) as probe, \
+    with patch.object(et.time, 'monotonic', return_value=1.), \
+         patch.object(et.subprocess, 'run', return_value=Mock(stdout=detected + '\n')) as probe, \
          patch.object(et.select, 'select', return_value=([stream], [], [])), \
          patch.object(seat.worker, 'start'), patch.object(et.fcntl, 'ioctl', side_effect=grabbed_ioctl):
         seat.start({'DISPLAY': ':1'})
@@ -343,9 +359,12 @@ for layout, detected, a, w in [('auto', 'azerty', 16, 44), ('auto', 'qwerty', 30
             probe.assert_not_called()
         seat.run()
     assert packets(seat.mouse) == [] and not seat.held
-    assert packets(seat.keyboard) == [[(1, code, value), sync]
-                                      for code in (32, w, 33, 49, 18, a, 46, 38, 45, 25)
-                                      for value in (1, 0)]
+    keys = packets(seat.keyboard)
+    assert keys[:-3] == [[(1, code, value), sync]
+                         for code in (32, w, 33, 49, 18, a, 46, 38, 45)
+                         for value in (1, 0)]
+    assert keys[-3:-1] == [[(1, 57, 1), sync], [(1, 25, 1), sync]]
+    assert sorted(keys[-1][:-1]) == [(1, 25, 0), (1, 57, 0)]
 assert et.KEYS['KEY_A'] == 30 and et.KEYS['KEY_W'] == 17
 
 # Run the translator with a stationary pointer. An analog + digital trigger
@@ -380,6 +399,27 @@ with patch.object(et.fcntl, 'ioctl', side_effect=busy), \
 assert packets(mouse) == [[(2, 8, 1), (1, 272, 1), sync], [(2, 8, 1), sync],
                           [(2, 8, -1), sync], [(1, 272, 0), sync]]
 assert packets(seat.keyboard) == []
+
+# Select sends a single pulse. Preserve a concurrently held mouse button,
+# ignore hardware repeats and release Space without needing another input.
+stream.read.side_effect = [
+    report((1, 314, 1), (1, 304, 1)), report((1, 314, 2)), report((1, 314, 0)),
+    report((3, 0, 128)), report((1, 304, 0)),
+    report((1, 314, 1)) + report((1, 315, 1)) + report((1, 314, 0)) + report((1, 315, 0)),
+    b'',
+]
+seat = et.Controls('J1', stream, fake_device(23), fake_device(24), 100)
+with patch.object(et.fcntl, 'ioctl', side_effect=ioctl):
+    seat.pad = et.Pad(1)
+clock = [0.]
+timeline = iter(((.01, True), (.02, True), (.03, True), (.04, True), (.09, False),
+                 (.10, True), (.11, True), (.12, True)))
+with patch.object(et.fcntl, 'ioctl', side_effect=busy), \
+     patch.object(et.select, 'select', side_effect=poll), \
+     patch.object(et.time, 'monotonic', side_effect=lambda: clock[0]):
+    seat.run()
+assert packets(seat.keyboard) == [[(1, 57, 1), sync], [(1, 57, 0), sync]]
+assert packets(seat.mouse) == [[(1, 272, 1), sync], [(1, 272, 0), sync]]
 
 # Check the two device classes, discovery by sysname and cleanup on partial setup.
 def setup(fd, request, arg=0, mutable=False):

@@ -3,7 +3,7 @@ from struct import pack, pack_into, unpack_from
 from typing import NamedTuple
 
 import partydeck_element_td2 as pad
-from partydeck_element_td2_guide import BUTTON_COLORS, GOLD, INK, WHITE
+from partydeck_element_td2_guide import BUTTON_COLORS, CYAN, GOLD, INK, WHITE, view_symbol
 from partydeck_element_td2_ui import ENTRY, MAX_SCENE, Rect, object_table, objects, scene_rects
 
 
@@ -17,6 +17,7 @@ class Shortcut(NamedTuple):
     letter: str
     ident: int
     label: Rect
+    x: int
     y: int
 
 
@@ -34,14 +35,19 @@ def _children(data, rect):
 
 
 def _shortcut(data, rects, ident, letter, y):
-    """Locate only the text under the button's top-right ShortcutKey."""
+    """Locate only the shortcut text. The tower table uses a wide centred label."""
     labels = [i for i in _children(data, rects[ident])
               if i in rects and rects[i].name == 'ShortcutKey' and rects[i].parent == ident]
     if len(labels) != 1:
         raise ValueError('ambiguous tower shortcut')
     key = rects[labels[0]]
     box = unpack_from('<10f', data, key.box_start)
-    expected = (1., 1., 1., 1., -20., -20., 20., 20., .5, .5)
+    if letter == 'SPACE':
+        expected = (.5, 1., .5, 1., 0., -17., 70., 20., .5, .5)
+        x = 0
+    else:
+        expected = (1., 1., 1., 1., -20., -20., 20., 20., .5, .5)
+        x = -25
     if not all(abs(a - b) <= .01 for a, b in zip(box, expected)):
         raise ValueError('unsupported shortcut anchor')
     children = _children(data, key)
@@ -49,7 +55,7 @@ def _shortcut(data, rects, ident, letter, y):
     if (len(texts) != 1 or texts[0].parent != labels[0] or not 0 < texts[0].sx <= 1.01
             or any(i not in rects or rects[i].name == 'PartyDeckPad' for i in children)):
         raise ValueError('unknown shortcut text')
-    return Shortcut(letter, labels[0], texts[0], y)
+    return Shortcut(letter, labels[0], texts[0], x, y)
 
 
 def _upgrade_shortcuts(data, rects, group):
@@ -89,10 +95,14 @@ def _shortcuts(data):
         raise ValueError('unknown build bar')
     strip = strips[0]
     towers = {}
+    tables = []
     for ident in _children(data, rects[strip]):
         button = rects.get(ident)
         if not button or button.parent != strip:
             raise ValueError('invalid build slot')
+        if button.name == 'Button_TowerTable':
+            tables.append(ident)
+            continue
         if button.name not in BUILD_BUTTONS:
             continue
         if not all(abs(v - 90.) <= .01 for v in unpack_from('<2f', data, button.box_start + 24)):
@@ -104,6 +114,11 @@ def _shortcuts(data):
         raise ValueError('unexpected tower shortcuts')
     slots = [_shortcut(data, rects, ident, letter, 20)
              for letter, ident in zip(BUILD_KEYS, towers.values())]
+    if len(tables) == 1:
+        try:
+            slots.append(_shortcut(data, rects, tables[0], 'SPACE', 17))
+        except ValueError:
+            print('PartyDeck Element TD 2: original tower table shortcut', flush=True)
     if len(upgrades) == 1:
         try:
             slots.extend(_upgrade_shortcuts(data, rects, upgrades[0]))
@@ -115,7 +130,7 @@ def _shortcuts(data):
 def bindings():
     """Use logical letters before the AZERTY/QWERTY scan-code conversion."""
     shortcuts = {}
-    for label in ('A', 'B', 'X', 'Y', 'RB', 'L3', 'R3'):
+    for label in ('A', 'B', 'X', 'Y', 'RB', 'L3', 'R3', 'SELECT'):
         for layer, prefix in ((pad.BUTTONS, ()), (pad.LB_BUTTONS, ('LB',))):
             key = layer.get(getattr(pad, label), '')
             if key.startswith('KEY_'):
@@ -129,6 +144,12 @@ def badge(pg, buttons):
     width = 90 * unit
     height = 38 * unit
     canvas = pg.Surface((width, height), pg.SRCALPHA)
+    if buttons == ('SELECT',):
+        area = pg.Rect(21*unit, 2*unit, 48*unit, 34*unit)
+        pg.draw.rect(canvas, INK, area, border_radius=8*unit)
+        pg.draw.rect(canvas, CYAN, area.inflate(-4*unit, -4*unit), border_radius=6*unit)
+        view_symbol(pg, canvas, area.center, unit, CYAN)
+        return canvas
     if len(buttons) == 2:
         pg.draw.rect(canvas, INK, (27*unit, 11*unit, 36*unit, 16*unit))
         pg.draw.rect(canvas, WHITE, (40*unit, 18*unit, 10*unit, 2*unit))
@@ -289,7 +310,7 @@ def controller_hud(data):
     entries = [(atlas, texture_type, texture)]
     replacements = []
     sprites = {}
-    for letter, ident, _, y in slots:
+    for letter, ident, _, x, y in slots:
         uv = regions[letter]
         resource = atlas
         if not raw:
@@ -297,14 +318,13 @@ def controller_hud(data):
                 sprites[letter] = atlas + len(entries)
                 entries.append((sprites[letter], types.index(213), _sprite(atlas, uv, width)))
             resource = sprites[letter]
-        # ShortcutKey is 20 units in from the top right of a 90x90 tower.
         # Centre on the upper edge. Keep the gameplay icon and click area.
         owner = atlas + len(entries)
         transform, renderer, graphic = owner + 1, owner + 2, owner + 3
         go = (pack('<I', 3) + _ptr(transform) + _ptr(renderer) + _ptr(graphic)
               + pack('<II12sHB', 5, 12, b'PartyDeckPad', 0, 1))
-        icon = (_ptr(owner) + pack('<4f3f3fI', 0, 0, 0, 1, -25, y, 0, 1, 1, 1, 0)
-                + _ptr(ident) + pack('<10f', .5, .5, .5, .5, -25, y, 90, 38, .5, .5))
+        icon = (_ptr(owner) + pack('<4f3f3fI', 0, 0, 0, 1, x, y, 0, 1, 1, 1, 0)
+                + _ptr(ident) + pack('<10f', .5, .5, .5, .5, x, y, 90, 38, .5, .5))
         entries.extend(((owner, go_type, go), (transform, rect_type, icon),
                         (renderer, renderer_type, _ptr(owner) + renderer_flags),
                         (graphic, image_type, _image(owner, script, resource, uv if raw else None))))
