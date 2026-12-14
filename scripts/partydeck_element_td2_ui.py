@@ -415,13 +415,12 @@ def fit_scene(player, scene, width, height, adjust, *, icons=False):
     with scene.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_COPY) as data:
         changes = adjust(data, width, height) if adjust else {}
         output = data
-        count = 0
         if icons:
             # Keep all successful layout changes if this version of the game
             # uses a different shortcut prefab. Publish just one private copy.
             try:
                 from partydeck_element_td2_icons import controller_hud
-                output, count = controller_hud(data)
+                output, _ = controller_hud(data)
             except (ImportError, OSError, ValueError, struct.error) as error:
                 print(f'PartyDeck Element TD 2 {player.name.upper()}: original shortcut labels ({error})', flush=True)
         if not changes and output is data:
@@ -431,10 +430,6 @@ def fit_scene(player, scene, width, height, adjust, *, icons=False):
             temp.write(output)
             temp.flush()
             subprocess.run(['mount', '--bind', temp.name, str(scene)], check=True)
-    summary = ', '.join(f'{name}={factor}%' for name, factor in sorted(changes.items()))
-    if count:
-        summary = (summary + ', ' if summary else '') + f'Xbox HUD ({count})'
-    print(f'PartyDeck Element TD 2 {player.name.upper()} {scene.name} {width}x{height}: {summary}', flush=True)
 
 
 def fit_interface(player, directory, width, height, *, vertical=True, icons=False, horizontal_scale=100):

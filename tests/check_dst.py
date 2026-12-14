@@ -163,8 +163,9 @@ with tempfile.TemporaryDirectory() as folder:
         assert b'self.root:SetScale(1.25, 1.25, 1)' in output.read('scripts/'+dst.PLAYER_INFO)
         assert b'SetSize(sz * (120 / 100))' in output.read(dst.TEXT)
         assert b'self.size = sz' in output.read(dst.TEXT)
-        assert b'StopSearchingServers' not in output.read(dst.MENU).split(b'Joining J1 over LAN', 1)[1].split(b'JoinServer(selected)', 1)[0]
-        assert b'Network disconnect' in output.read('scripts/mainfunctions.lua')
+        assert b'StopSearchingServers' not in client.split(b'local selected = TheNet:GetServerListingFromActualIndex(index)', 1)[1].split(b'JoinServer(selected)', 1)[0]
+        with zipfile.ZipFile(bundle) as original:
+            assert output.read('scripts/mainfunctions.lua') == original.read('scripts/mainfunctions.lua')
         assert b'self.partydeck_wait - self.partydeck_first_seen >= 45' in client
         patched = output.read('scripts/'+dst.TITLE)
         assert patched.count(b'GoToMultiplayerMainMenu(true)') == 3
@@ -292,6 +293,7 @@ assert(joins == 1 and attempts == 0)
         assert b'J1 world ready ' + token.encode() in output.read(dst.PLAYER_HUD)
         assert b'J1 world closed ' + token.encode() in output.read(dst.PLAYER_HUD)
         assert b'io.open(' not in output.read(dst.PLAYER_HUD)
+        assert b'GetServerMaxPlayers' not in output.read(dst.PLAYER_HUD)
         assert b'SetSize(sz)' in output.read(dst.TEXT)
         assert b'self.root:SetScale(' not in output.read('scripts/'+dst.PLAYER_STATUS)
         assert b'self.root:SetScale(' not in output.read('scripts/'+dst.PLAYER_INFO)
@@ -311,6 +313,7 @@ assert(joins == 1 and attempts == 0)
             for script in (dst.MENU, dst.PLAYER_HUD):
                 assert b'TheSim:GetScreenSize()' in output.read(script)
                 assert b'mw == 1280 and mh == 1440' in output.read(script)
+                assert b'[PartyDeck] DST vertical' not in output.read(script)
                 assert b'if w == 1280 and h == 1440 then' in output.read(script)
     dst.patch_bundle(bundle, host, session_token=token, resume_token=token)
     with zipfile.ZipFile(host) as output:

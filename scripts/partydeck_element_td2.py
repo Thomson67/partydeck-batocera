@@ -61,7 +61,7 @@ def validate(options):
             or type(settings['cursor_speed']) is not int or settings['cursor_speed'] not in SPEEDS
             or type(settings['right_cursor_speed']) is not int or settings['right_cursor_speed'] not in RIGHT_SPEEDS):
         raise ValueError(tr('Réglages d’Element TD 2 invalides.'))
-    # Retire old test options on load, without rewriting the profile until save.
+    # Migrate existing profiles in memory. Persist only when the user saves.
     for retired in ('vertical_mode', 'keyboard_layout', 'swap_aq'):
         settings.pop(retired, None)
     return settings
@@ -95,42 +95,6 @@ KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
 EVENT = struct.Struct('@llHHi')
 ABSINFO = struct.Struct('=6i')
-
-
-def display_letters():
-    """Read the plain symbols for the two physical keys on this Xwayland."""
-    import ctypes as c
-    x11 = c.CDLL('libX11.so.6')
-    x11.XOpenDisplay.argtypes = [c.c_char_p]
-    x11.XOpenDisplay.restype = c.c_void_p
-    x11.XkbKeycodeToKeysym.argtypes = [c.c_void_p, c.c_ubyte, c.c_int, c.c_int]
-    x11.XkbKeycodeToKeysym.restype = c.c_ulong
-    x11.XCloseDisplay.argtypes = [c.c_void_p]
-    display = x11.XOpenDisplay(None)
-    if not display:
-        return ''
-    try:
-        # Xwayland keycodes start eight positions after the evdev codes.
-        symbols = [x11.XkbKeycodeToKeysym(display, KEYS[key] + 8, 0, 0)
-                   for key in ('KEY_A', 'KEY_W')]
-        return ''.join(chr(s) if 97 <= s <= 122 else '?' for s in symbols)
-    finally:
-        x11.XCloseDisplay(display)
-
-
-def pad_letters(env):
-    # Keep Xlib failures on a disappearing display out of the supervisor.
-    # Never switch keycodes based on a snapshot of the keyboard layout.
-    if env and env.get('DISPLAY'):
-        try:
-            result = subprocess.run([sys.executable, __file__, '--pad-letters'], env=env,
-                                    capture_output=True, text=True, timeout=2, check=True)
-            letters = result.stdout.strip()
-            if re.fullmatch('[a-z?]{2}', letters):
-                return letters
-        except (OSError, ValueError, subprocess.SubprocessError):
-            pass
-    return 'unknown'
 
 
 def stick(value, low, high):
@@ -389,16 +353,12 @@ class Controls:
         self.mouse.send(motion + buttons)
         self.held = down
 
-    def start(self, display_env=None):
+    def start(self):
         # Called after Gamescope has published its display, before Wine starts.
         if not self.keyboard.grabbed() or not self.mouse.grabbed():
             raise RuntimeError(tr('Pad2Key indisponible pour {p0}.', p0=self.name))
-        letters = pad_letters(display_env)
         self.pad = Pad(self.stream.fileno())
         self.worker.start()
-        print(f'PartyDeck Pad2Key {self.name} {self.stream.name} -> Gamescope libinput '
-              f'{self.keyboard.node} + {self.mouse.node} '
-              f'A={KEYS["KEY_A"]} W={KEYS["KEY_W"]} XKB(A,W)={letters}', flush=True)
 
     def stop(self):
         self.stopped.set()
@@ -573,7 +533,6 @@ def configure_guest_music(player, prefix, wine):
     current = _volume(entry[1]) if entry else '-'
     if mute:
         if current == SILENT:
-            print(f'PartyDeck Element TD 2 {player.name.upper()} music already muted', flush=True)
             return
         # Keep the original value alongside this player's active runner only.
         write_bytes(backup, current.encode('ascii'))
@@ -584,11 +543,9 @@ def configure_guest_music(player, prefix, wine):
         # A later manual change in the game takes precedence.
         backup.unlink()
         return
-    method = _set_preference(player, prefix, wine, MUSIC, target)
+    _set_preference(player, prefix, wine, MUSIC, target)
     if not mute:
         backup.unlink()
-    action = 'muted' if mute else 'restored'
-    print(f'PartyDeck Element TD 2 {player.name.upper()} music {action} ({method})', flush=True)
 
 
 def prepare_invites(base, rom):
@@ -677,8 +634,7 @@ def prepare_lan(player, directory, prefix, wine):
     verify_offline()
     label = f'PartyDeck Element TD 2 {player.name.upper()}'
     try:
-        method = set_lan_region(player, prefix, wine)
-        print(f'{label} LAN region=6 ({method})', flush=True)
+        set_lan_region(player, prefix, wine)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f'{label}: choose the LAN region manually ({error})', flush=True)
 
@@ -691,8 +647,8 @@ def prepare_lan(player, directory, prefix, wine):
     for name, data in files.items():
         (view/name).write_bytes(data)
     activate(view, settings)
-    backend = mount_invites(settings)
-    print(f'{label} LAN {own} -> {", ".join(map(str, peers))} invites={backend}', flush=True)
+    if mount_invites(settings) == 'unrecognized':
+        print(f'{label}: incompatible LAN plugin, automatic invitations unavailable', flush=True)
 
 
 def prepare(player, directory, prefix, wine):
@@ -746,9 +702,6 @@ def install_hook(base, player):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--pad-letters']:
-        print(display_letters())
-        raise SystemExit(0)
     try:
         player, directory, prefix, wine = sys.argv[1:]
         prepare(Path(player), Path(directory).resolve(), Path(prefix).resolve(), wine)

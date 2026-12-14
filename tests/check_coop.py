@@ -240,7 +240,7 @@ with tempfile.TemporaryDirectory() as temp, \
             assert '-S' not in command
             assert '--backend-disable-mouse' in command
             assert ('--backend-disable-keyboard' in command) == (i == 0)
-            seat.start.assert_called_once()
+            seat.start.assert_called_once_with()
             controls.return_value.__exit__.assert_not_called()
             process.poll.return_value = 0
             coop.stop_players([process])
@@ -273,7 +273,7 @@ with tempfile.TemporaryDirectory() as temp, \
                                                 shared_keyboard_mouse=bool(i), saves=base/'saves', exit_state=state)
                     env = start.call_args.args[1]
                     assert {k: env[k] for k in private} == private
-                    assert seat.start.call_args.args[0]['DISPLAY'] == displays[i]
+                    seat.start.assert_called_once_with()
                     assert all(os.environ[k] == v for k, v in host.items())
                     process.pad2key.close()
                     controls.reset_mock()

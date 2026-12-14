@@ -14,7 +14,12 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
-## What’s new in version 1.1.0
+## What’s new since version 1.1.0
+
+- **Element TD 2** joins the catalogue. Each controller has its own cursor. An illustrated guide and in-game button icons show the shortcuts. Menus fit side-by-side windows and you can enlarge the HUD in a horizontal split.
+- **Don’t Starve Together** now uses the full screen height in side-by-side play. You can move the camera farther back and guests automatically join Player 1’s world over LAN.
+
+## Version 1.1.0
 
 - **Fable III** joins the catalogue. Play together on one PC, choose who hosts and let the second player join automatically. You can mute the second player’s music to avoid hearing the soundtrack twice.
 - **Multiple displays** can now be used in the same session. Assign each player a display in the player display settings. Two players sharing one display can still play side by side or one above the other.
@@ -100,6 +105,17 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 - Need for Speed Most Wanted (2005) and Underground 2
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
+
+### Don’t Starve Together
+
+When two players share a screen side by side, leave **Fullscreen** on to fill
+each half. In the profile options, **Camera distance in vertical split-screen**
+sets the initial distance from 100% to 160% in 10% steps. The default is 130%.
+Manual zoom still works and this setting leaves horizontal split-screen unchanged.
+
+Player 1 creates or resumes an offline world. PartyDeck makes room for the
+players in the session up to the game mode’s limit. Guests wait at the menu
+and join automatically once Player 1 is ready.
 
 ### Element TD 2 · Pad2Key
 

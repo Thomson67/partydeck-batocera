@@ -16,7 +16,12 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
-## Nouveautés de la version 1.1.0
+## Nouveautés depuis la version 1.1.0
+
+- **Element TD 2** rejoint le catalogue. Chaque manette contrôle son propre curseur. Le guide illustré et les icônes en jeu indiquent les raccourcis. Les menus s’adaptent au partage vertical et vous pouvez agrandir le HUD en partage horizontal.
+- **Don’t Starve Together** utilise toute la hauteur de l’écran en partage vertical. Vous pouvez éloigner la caméra et les invités rejoignent automatiquement le monde de J1 sur le réseau local.
+
+## Version 1.1.0
 
 - **Fable III** rejoint le catalogue. Jouez à deux sur le même PC, choisissez qui héberge la partie et laissez le deuxième joueur la rejoindre automatiquement. Vous pouvez couper la musique du deuxième joueur pour éviter de l’entendre en double.
 - **Plusieurs écrans** peuvent accueillir les joueurs d’une même session. Dans **Paramètres → Écrans des joueurs**, attribuez un écran à chacun. Deux joueurs qui partagent un écran peuvent toujours jouer côte à côte ou l’un au-dessus de l’autre.
@@ -160,6 +165,18 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - Need for Speed Most Wanted (2005) et Underground 2
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
+
+### Don’t Starve Together
+
+À deux côte à côte, laissez **Plein écran** activé pour remplir chaque moitié
+de l’écran. Dans les options du profil, **Distance de la caméra en partage vertical**
+règle le recul initial de 100 à 160 %, par pas de 10 %. La valeur par défaut
+est de 130 %. Le zoom manuel reste disponible et ce réglage ne modifie pas
+la vue en partage horizontal.
+
+J1 crée ou reprend un monde hors ligne. PartyDeck adapte le nombre de places
+au nombre de joueurs de la session, dans la limite du mode de jeu choisi.
+Les invités attendent au menu et rejoignent le monde dès que J1 est prêt.
 
 ### Element TD 2 · Pad2Key
 

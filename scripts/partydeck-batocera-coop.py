@@ -1387,11 +1387,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                    compositor_environment, output, exit_state)
         if element_pad:
             try:
-                try:
-                    display = nested_x_environment(exit_state) if exit_state is not None else None
-                except (OSError, ValueError):
-                    display = None  # The read-only keymap check is optional.
-                seat.start(display)
+                seat.start()
                 process.pad2key = inputs.pop_all()
             except BaseException:
                 stop_players([process])
@@ -2141,12 +2137,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 if dst_signal is not None:
                     dst_signal.poll()
                 for index, (width, height) in list(dst_windows.items()):
-                    if fit_dst_window(states[index], width, height):
-                        print(f'PartyDeck DST J{index+1}: window {width}x{height} confirmed', flush=True)
-                    elif now >= dst_deadline:
+                    if not fit_dst_window(states[index], width, height):
+                        if now < dst_deadline:
+                            continue
                         print(f'PartyDeck DST J{index+1}: window {width}x{height} not confirmed', flush=True)
-                    else:
-                        continue
                     del dst_windows[index]
                 if d2r_ready is not None:
                     sync_readiness(d2r_ready / 'ready', network.holders[0].pid)

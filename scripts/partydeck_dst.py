@@ -154,7 +154,6 @@ class WorldSignal:
                             self.marker.touch()
                         else:
                             self.marker.unlink(missing_ok=True)
-                        print('PartyDeck DST: J1 world', match[1].decode(), flush=True)
                     self.positions[path] = (stat.st_ino, stream.tell())
         except OSError as error:
             if not self.warned:
@@ -172,9 +171,6 @@ def patch_host_ready(data, token):
             if self.owner == maincharacter and maincharacter:IsValid() then
                 self.partydeck_world_ready = true
                 print("[PartyDeck] J1 world ready ''' + session + b'''")
-                if TheNet.GetServerMaxPlayers then
-                    print("[PartyDeck] J1 server capacity", TheNet:GetServerMaxPlayers())
-                end
             end
         end)
     end
@@ -276,7 +272,6 @@ def vertical_display(size):
             end
             local ok, err = pcall(function()
                 local w, h = TheSim:GetScreenSize()
-                print("[PartyDeck] DST vertical", w, h, "target", {width}, {height})
                 if w == {width} and h == {height} then
                     if self.banner_root then
                         self.banner_root:SetScale(math.max(1, RESOLUTION_X * h / (RESOLUTION_Y * w)))
@@ -294,7 +289,6 @@ def vertical_display(size):
                         return
                     end
                 end
-                print("[PartyDeck] DST vertical: waiting for window resize")
             end)
             if not ok then print("[PartyDeck] Fullscreen:", err) end
         end
@@ -363,7 +357,6 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume
             end
         elseif ready then
             if not self.partydeck_world_ready then
-                print("[PartyDeck] J1 ready; searching LAN")
                 self.partydeck_world_ready = self.partydeck_wait
             end
         elseif self.partydeck_world_ready then
@@ -385,7 +378,6 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume
             or self.partydeck_joined or TheNet:HasPendingConnection() then
         return
     end
-    if not self.partydeck_wait then print("[PartyDeck] Waiting for J1 on private LAN") end
     self.partydeck_wait = (self.partydeck_wait or 0) + dt
     local poll = self.partydeck_wait >= (self.partydeck_next_poll or 0)
     if poll then self.partydeck_next_poll = self.partydeck_wait + 1 end
@@ -403,9 +395,6 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume
                 if self.partydeck_port ~= server.port or not self.partydeck_first_seen then
                     self.partydeck_port = server.port
                     self.partydeck_first_seen = self.partydeck_wait
-                    if not self.partydeck_world_ready then
-                        print("[PartyDeck] J1 advertised; waiting for world startup")
-                    end
                 end
                 if self.partydeck_world_ready or self.partydeck_wait - self.partydeck_first_seen >= ''' + fallback_delay + b''' then
                     local selected = TheNet:GetServerListingFromActualIndex(index)
@@ -414,7 +403,6 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume
                         if not self.partydeck_world_ready then
                             print("[PartyDeck] Joining via LAN readiness fallback")
                         end
-                        print("[PartyDeck] Joining J1 over LAN", selected.ip, selected.port)
                         JoinServer(selected)
                         return
                     end
@@ -427,7 +415,6 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume
     if poll and self.partydeck_world_ready and self.partydeck_wait - self.partydeck_world_ready >= 4
             and not self.partydeck_direct then
         self.partydeck_direct = true
-        print("[PartyDeck] Direct join J1", "''' + host.encode('ascii') + b'''", 10999)
         if TheNet:StartClient("''' + host.encode('ascii') + b'''", 10999, 0, nil) then
             self.partydeck_joined = true
             DisableAllDLC()
@@ -590,10 +577,6 @@ def patch_bundle(source, destination, host=None, *, language='keep', mute_music=
                 data = patch_player_status(data, hud_scale)
             if hud_scale != 100 and entry.filename in (PLAYER_INFO, 'scripts/' + PLAYER_INFO):
                 data = patch_player_info(data, hud_scale)
-            if entry.filename in ('mainfunctions.lua', 'scripts/mainfunctions.lua'):
-                disconnect = b'function OnNetworkDisconnect( message, should_reset, force_immediate_reset, details, miscdata)'
-                if data.count(disconnect) == 1:
-                    data = insert(data, disconnect, b'\n    print("[PartyDeck] Network disconnect", tostring(message))\n')
             output.writestr(entry, data)
 
 
@@ -682,7 +665,6 @@ def configure_goldberg(player, root):
             write_bytes(ini, after)
         if not legacy.is_file() or legacy.read_text(encoding='utf-8-sig').strip() != steamid:
             atomic_write(legacy, steamid + '\n')
-    print(f'PartyDeck DST {player.name.upper()}: Goldberg Steam ID {steamid}.', flush=True)
 
 
 def prepare(player, directory, prefix, settings):
@@ -724,7 +706,6 @@ def prepare(player, directory, prefix, settings):
                      resume_last_world=settings['resume_last_world'])
         temp.replace(source)
         overlay(bundle, source)
-        print(f'PartyDeck DST {player.name.upper()}: LAN menus prepared.', flush=True)
     except (OSError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         source.unlink(missing_ok=True)
         print(f'PartyDeck DST: {error}; manual LAN available.', flush=True)
