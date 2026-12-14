@@ -131,9 +131,10 @@ Click the left stick (**L3**) to send **X** or the right stick (**R3**) to send
 button while moving the cursor to drag.
 
 **Options → Controller icons in the HUD** is on by default. On the build bar,
-the eight standard shortcuts **A C L D W F N E** appear as **X**, **Y**, **RB**,
-**LB + A**, **LB + B**, **LB + X**, **LB + Y** and **LB + RB**. The icons sit on
-the top edge of the buttons. You can still click the towers. A player assigned
+the shortcuts **A C L D W F N E P** appear as **X**, **Y**, **RB**, **LB + A**,
+**LB + B**, **LB + X**, **LB + Y**, **LB + RB** and **R3**. When you select a tower,
+its panel shows the same six element prompts and **L3** for selling the tower
+(**X** on the keyboard). You can still click the buttons. A player assigned
 a physical keyboard or mouse keeps the letters in their window. Sharing a
 keyboard for chat leaves the controller prompts in place.
 

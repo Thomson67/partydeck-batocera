@@ -378,23 +378,34 @@ for n in range(9):
     buttons[299-n] = (f'Button ({n})' if n else 'Button', 85, 1, (0, 0, 0, 0, 0, 0, 90, 90, .5, .5))
     buttons[300+n] = ('ShortcutKey', 299-n, 1, (1, 1, 1, 1, -20, -20, 20, 20, .5, .5))
     buttons[400+n] = ('Text (1)', 300+n, .5, FILL)
-buttons[500] = ('ShortcutKey', 88, 1, buttons[300][3])
-buttons[501] = ('Text (1)', 500, .5, FILL)
+for i, (name, parent) in enumerate((('ButtonSell', 88), ('ButtonUpgrade', 88),
+                                    ('ButtonSellBG_NoSellMode', 88), ('ButtonSell', 85),
+                                    ('Button_TowerTable', 85), ('Button_Block', 85),
+                                    *((f'Button ({n})', 88) for n in (3, 5, 6, 2, 1, 4)))):
+    buttons[500+i] = (name, parent, 1, buttons[299][3])
+    buttons[600+i] = ('ShortcutKey', 500+i, 1, buttons[300][3])
+    buttons[700+i] = ('Text (1)', 600+i, .5, FILL)
 bars = scene(hud=True, pause=True, lower=buttons, graphics=True)
 original_rects = ui.scene_rects(bars)
+expected_shortcuts = {
+    300: 'A', 301: 'C', 302: 'L', 303: 'D', 304: 'W', 305: 'F', 306: 'N',
+    307: 'E', 308: 'P', 600: 'X', 606: 'W', 607: 'N', 608: 'E', 609: 'D', 610: 'L', 611: 'F',
+}
+assert {s.ident: s.letter for s in icons._shortcuts(bars)} == expected_shortcuts
+atlas_keys = 'ACLDWFNEPX'
 private, count = icons.controller_hud(bars)
-assert count == 8
+assert count == 16
 fitted = ui.scene_rects(private)
 assert len(fitted) == len(original_rects) + count
 parts = {i: (kind, private[a:a+z]) for i, _, a, z, kind in ui.objects(private)}
 texture, = [i for i, (kind, _) in parts.items() if kind == 28]
-assert unpack_from('<3I', parts[texture][1], 24) == (288 * count, 128, 288 * count * 128 * 4)
+assert unpack_from('<3I', parts[texture][1], 24) == (288 * len(atlas_keys), 128, 288 * len(atlas_keys) * 128 * 4)
 for i, old in original_rects.items():
-    if 300 <= i < 308:
+    if i in expected_shortcuts:
         text, icon = icons._children(private, fitted[i])
         assert text == i+100 and fitted[text].sx == fitted[text].sy == 0
         assert fitted[icon].parent == i and fitted[icon].name == 'PartyDeckPad'
-        assert unpack_from('<4f', private, fitted[icon].box_start+16) == (-25, 20, 90, 38)
+        assert unpack_from('<4f', private, fitted[icon].box_start+16) == (-25, 12 if i >= 600 else 20, 90, 38)
         owner, = unpack_from('<q', parts[icon][1], 4)
         go = parts[owner][1]
         assert unpack_from('<q', go, 8)[0] == icon
@@ -405,16 +416,18 @@ for i, old in original_rects.items():
         assert unpack_from('<iq', image, 16) == (2, 450)
         assert unpack_from('<iq', image, 88) == (0, texture)
         x, y, w, h = unpack_from('<4f', image, 100)
-        assert math.isclose(x + w/2, (i-300+.5)/count, abs_tol=.0001)
+        index = atlas_keys.index(expected_shortcuts[i])
+        assert math.isclose(x + w/2, (index+.5)/len(atlas_keys), abs_tol=.0001)
         assert 0 < y < y+h < 1 and 0 < x < x+w < 1
-    elif not 400 <= i < 408:
+    elif i-100 not in expected_shortcuts:
         # All original transforms, including the actual clickable towers,
         # the remaining letters and the minimap, are byte-for-byte unchanged.
         new = fitted[i]
         assert bars[old.start:old.box_start+40] == private[new.start:new.box_start+40]
 sprites, count = icons.controller_hud(bytearray(scene(hud=True, lower=buttons, graphics='sprite')))
 parts = {i: (kind, sprites[a:a+z]) for i, _, a, z, kind in ui.objects(sprites) if i > 70032}
-assert sum(kind == 213 for kind, _ in parts.values()) == count == 8
+assert count == 16 and sum(kind == 213 for kind, _ in parts.values()) == len(atlas_keys)
+sprite_x = []
 for kind, blob in parts.values():
     if kind == 114:
         assert len(blob) == 132 and blob[60] == 0
@@ -423,6 +436,14 @@ for kind, blob in parts.values():
     elif kind == 213:
         assert len(blob) == 428 and unpack_from('<2f', blob, 24) == (270., 114.)
         assert parts[unpack_from('<q', blob, 120)[0]][0] == 28
+        sprite_x.append(unpack_from('<f', blob, 16)[0])
+# Sprite and RawImage use the same atlas, including R3 then L3.
+assert sprite_x == [9 + 288 * index for index in range(len(atlas_keys))]
+for malformed, expected in ((bars.replace(b'ButtonSell', b'OtherThing'), 15),
+                            (bars.replace(b'UpgradeButtonList', b'UpgradeButtonLost'), 9)):
+    fallback, count = icons.controller_hud(malformed)
+    remaining = ui.scene_rects(fallback)
+    assert count == expected and remaining[408].sx == 0 and remaining[700].sx == .5
 for unsupported in (complete, bars.replace(b'ShortcutKey', b'ShortcutXXX'), private):
     try:
         icons.controller_hud(unsupported)
@@ -456,5 +477,7 @@ with tempfile.TemporaryDirectory() as folder:
     pad_view, kb_view = map(ui.scene_rects, copies[1:3])
     assert pad_view[84].x == kb_view[84].x < 0
     assert pad_view[400].sx == 0 and kb_view[400].sx == .5
+    for label in (408, 700, 706, 707, 708, 709, 710, 711):
+        assert pad_view[label].sx == 0 and kb_view[label].sx == .5
     assert asset.read_bytes() == bars and not list(player.iterdir())
 print('Element TD 2: private scenes, menus, vertical layout and controller shortcuts OK')

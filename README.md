@@ -190,11 +190,12 @@ Cliquez sur le stick gauche (**L3**) pour envoyer **X** et sur le stick droit
 (**R3**) pour envoyer **P**. La croix envoie les flèches du clavier et **Start**
 envoie Échap. Vous pouvez maintenir les clics pour faire glisser le curseur.
 
-**Options → Icônes manette dans le HUD** est activé par défaut. Sur la barre
-de construction, les huit raccourcis standard **A C L D W F N E** deviennent
-**X**, **Y**, **RB**, **LB + A**, **LB + B**, **LB + X**, **LB + Y** et **LB + RB**.
-Les pictogrammes se placent sur le bord supérieur des boutons. Vous pouvez
-toujours cliquer sur les tours. La fenêtre du joueur auquel vous avez attribué
+L’option **Icônes manette dans le HUD** est activée par défaut. Sur la barre
+de construction, les raccourcis **A C L D W F N E P** deviennent **X**, **Y**,
+**RB**, **LB + A**, **LB + B**, **LB + X**, **LB + Y**, **LB + RB** et **R3**.
+Quand vous sélectionnez une tour, sa fiche reprend les six repères des éléments
+et affiche **L3** pour la vente (**X** au clavier).
+Les pictogrammes laissent les boutons cliquables. La fenêtre du joueur auquel vous avez attribué
 le clavier ou la souris garde ses lettres. Un clavier partagé pour le chat
 ne change pas les repères des joueurs à la manette.
 

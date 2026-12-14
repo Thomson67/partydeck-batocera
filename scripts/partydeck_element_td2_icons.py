@@ -1,13 +1,23 @@
 """Xbox shortcut graphics for the private Element TD 2 HUD."""
 from struct import pack, pack_into, unpack_from
+from typing import NamedTuple
 
 import partydeck_element_td2 as pad
 from partydeck_element_td2_guide import BUTTON_COLORS, GOLD, INK, WHITE
-from partydeck_element_td2_ui import ENTRY, MAX_SCENE, object_table, objects, scene_rects
+from partydeck_element_td2_ui import ENTRY, MAX_SCENE, Rect, object_table, objects, scene_rects
 
 
 BUILD_BUTTONS = {'Button', *(f'Button ({n})' for n in range(1, 9))}
-BUILD_KEYS = 'ACLDWFNE'
+BUILD_KEYS = 'ACLDWFNEP'
+UPGRADE_KEYS = {f'Button ({n})': key for n, key in enumerate('LDWFNE', 1)}
+UPGRADE_KEYS['ButtonSell'] = 'X'
+
+
+class Shortcut(NamedTuple):
+    letter: str
+    ident: int
+    label: Rect
+    y: int
 
 
 def _children(data, rect):
@@ -23,21 +33,62 @@ def _children(data, rect):
     return children
 
 
+def _shortcut(data, rects, ident, letter, y):
+    """Locate only the text under the button's top-right ShortcutKey."""
+    labels = [i for i in _children(data, rects[ident])
+              if i in rects and rects[i].name == 'ShortcutKey' and rects[i].parent == ident]
+    if len(labels) != 1:
+        raise ValueError('ambiguous tower shortcut')
+    key = rects[labels[0]]
+    box = unpack_from('<10f', data, key.box_start)
+    expected = (1., 1., 1., 1., -20., -20., 20., 20., .5, .5)
+    if not all(abs(a - b) <= .01 for a, b in zip(box, expected)):
+        raise ValueError('unsupported shortcut anchor')
+    children = _children(data, key)
+    texts = [rects[i] for i in children if i in rects and rects[i].name in ('Text (1)', 'Text')]
+    if (len(texts) != 1 or texts[0].parent != labels[0] or not 0 < texts[0].sx <= 1.01
+            or any(i not in rects or rects[i].name == 'PartyDeckPad' for i in children)):
+        raise ValueError('unknown shortcut text')
+    return Shortcut(letter, labels[0], texts[0], y)
+
+
+def _upgrade_shortcuts(data, rects, group):
+    # The selection panel is optional. Leave unrelated actions (including
+    # upgrade, targeting and the no-sale placeholder) in the game's control.
+    buttons = {}
+    for ident in _children(data, rects[group]):
+        button = rects.get(ident)
+        if button and button.parent == group and button.name in UPGRADE_KEYS:
+            buttons.setdefault(button.name, []).append(ident)
+    for name, ids in buttons.items():
+        if len(ids) == 1:
+            try:
+                # Leave space for the tower statistics above this row.
+                yield _shortcut(data, rects, ids[0], UPGRADE_KEYS[name], 12)
+            except ValueError:
+                continue
+
+
 def _shortcuts(data):
-    """Only accept the building strip, not similar menu or settings names."""
+    """Use build order for the towers and named controls for the selected tower."""
     rects = scene_rects(data)
     strips = []
+    upgrades = []
     for ident, rect in rects.items():
-        if rect.name != 'BuildButtonList':
+        if rect.name not in ('BuildButtonList', 'UpgradeButtonList'):
             continue
         bg = rects.get(rect.parent)
         root = bg and rects.get(bg.parent)
-        if root and (root.name, bg.name, bg.width) == ('UIBuildButton', 'BG', 1230):
+        if not root or bg.name != 'BG':
+            continue
+        if (root.name, bg.width, rect.name) == ('UIBuildButton', 1230, 'BuildButtonList'):
             strips.append(ident)
+        elif (root.name, rect.name) == ('UITowerSelect', 'UpgradeButtonList'):
+            upgrades.append(ident)
     if len(strips) != 1:
         raise ValueError('unknown build bar')
     strip = strips[0]
-    slots = []
+    towers = {}
     for ident in _children(data, rects[strip]):
         button = rects.get(ident)
         if not button or button.parent != strip:
@@ -46,23 +97,18 @@ def _shortcuts(data):
             continue
         if not all(abs(v - 90.) <= .01 for v in unpack_from('<2f', data, button.box_start + 24)):
             raise ValueError('unexpected tower dimensions')
-        labels = [i for i in _children(data, button)
-                  if i in rects and rects[i].name == 'ShortcutKey' and rects[i].parent == ident]
-        if len(labels) != 1:
-            raise ValueError('ambiguous tower shortcut')
-        key = rects[labels[0]]
-        box = unpack_from('<10f', data, key.box_start)
-        expected = (1., 1., 1., 1., -20., -20., 20., 20., .5, .5)
-        if not all(abs(a - b) <= .01 for a, b in zip(box, expected)):
-            raise ValueError('unsupported shortcut anchor')
-        children = _children(data, key)
-        texts = [rects[i] for i in children if i in rects and rects[i].name == 'Text (1)']
-        if (len(texts) != 1 or texts[0].parent != labels[0] or not 0 < texts[0].sx <= 1.01
-                or any(i not in rects or rects[i].name == 'PartyDeckPad' for i in children)):
-            raise ValueError('unknown shortcut text')
-        slots.append((button.name, labels[0], texts[0]))
-    if len(slots) != len(BUILD_BUTTONS) or {name for name, *_ in slots} != BUILD_BUTTONS:
+        if button.name in towers:
+            raise ValueError('duplicate build slot')
+        towers[button.name] = ident
+    if towers.keys() != BUILD_BUTTONS:
         raise ValueError('unexpected tower shortcuts')
+    slots = [_shortcut(data, rects, ident, letter, 20)
+             for letter, ident in zip(BUILD_KEYS, towers.values())]
+    if len(upgrades) == 1:
+        try:
+            slots.extend(_upgrade_shortcuts(data, rects, upgrades[0]))
+        except ValueError:
+            print('PartyDeck Element TD 2: original tower selection shortcuts', flush=True)
     return slots
 
 
@@ -148,10 +194,10 @@ def _image(owner, script, resource, uv):
     return graphic + pack('<IBB2xIfIIIf', 0, 0, 1, 4, 1., 1, 0, 0, 1.)
 
 
-def _sprite(atlas, uv):
+def _sprite(atlas, uv, width):
     """Full-rect Sprite with a single quad and no packing, bones or collision."""
     x, y, w, h = uv
-    area = (x * 288 * len(BUILD_KEYS), y * 128, w * 288 * len(BUILD_KEYS), h * 128)
+    area = (x * width, y * 128, w * width, h * 128)
     a, b = area[2] / 200, area[3] / 200
     header = (pack('<I12s4f', 12, b'PartyDeckPad', *area) + bytes(24)
               + pack('<3fII', 100, .5, .5, 0, 0) + bytes(40))
@@ -180,7 +226,7 @@ def _atlas(keys):
             x = i * 288 + 9
             atlas.blit(slot, (x, 7))
             regions[key] = (x / atlas.get_width(), 7/128, slot.get_width()/atlas.get_width(), 114/128)
-        return _texture(pg, atlas), regions
+        return _texture(pg, atlas), regions, atlas.get_width()
     except pg.error as error:
         raise ValueError('could not draw controller prompts') from error
 
@@ -237,24 +283,28 @@ def controller_hud(data):
     if renderers not in ({13}, {16}):
         raise ValueError('unknown CanvasRenderer')
     renderer_flags = bytes([1]) + bytes(renderers.pop() - 13)
-    texture, regions = _atlas(BUILD_KEYS)
+    # Construction and upgrades share the same six element graphics.
+    texture, regions, width = _atlas(dict.fromkeys(slot.letter for slot in slots))
     atlas = max(records) + 1
     entries = [(atlas, texture_type, texture)]
     replacements = []
-    for letter, (_, ident, _) in zip(BUILD_KEYS, slots):
+    sprites = {}
+    for letter, ident, _, y in slots:
         uv = regions[letter]
         resource = atlas
         if not raw:
-            resource = atlas + len(entries)
-            entries.append((resource, types.index(213), _sprite(atlas, uv)))
+            if letter not in sprites:
+                sprites[letter] = atlas + len(entries)
+                entries.append((sprites[letter], types.index(213), _sprite(atlas, uv, width)))
+            resource = sprites[letter]
         # ShortcutKey is 20 units in from the top right of a 90x90 tower.
         # Centre on the upper edge. Keep the gameplay icon and click area.
         owner = atlas + len(entries)
         transform, renderer, graphic = owner + 1, owner + 2, owner + 3
         go = (pack('<I', 3) + _ptr(transform) + _ptr(renderer) + _ptr(graphic)
               + pack('<II12sHB', 5, 12, b'PartyDeckPad', 0, 1))
-        icon = (_ptr(owner) + pack('<4f3f3fI', 0, 0, 0, 1, -25, 20, 0, 1, 1, 1, 0)
-                + _ptr(ident) + pack('<10f', .5, .5, .5, .5, -25, 20, 90, 38, .5, .5))
+        icon = (_ptr(owner) + pack('<4f3f3fI', 0, 0, 0, 1, -25, y, 0, 1, 1, 1, 0)
+                + _ptr(ident) + pack('<10f', .5, .5, .5, .5, -25, y, 90, 38, .5, .5))
         entries.extend(((owner, go_type, go), (transform, rect_type, icon),
                         (renderer, renderer_type, _ptr(owner) + renderer_flags),
                         (graphic, image_type, _image(owner, script, resource, uv if raw else None))))
@@ -268,6 +318,6 @@ def controller_hud(data):
         replacements.append((row, parent))
     out = _append(data, entries, replacements)
     shift = object_table(out)[4] - object_table(data)[4]
-    for _, _, label in slots[:len(BUILD_KEYS)]:
-        pack_into('<2f', out, label.start + 40 + shift, 0, 0)
-    return out, len(BUILD_KEYS)
+    for slot in slots:
+        pack_into('<2f', out, slot.label.start + 40 + shift, 0, 0)
+    return out, len(slots)
