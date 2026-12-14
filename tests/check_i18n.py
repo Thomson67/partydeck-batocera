@@ -121,7 +121,16 @@ for language, left, right, lan in (
         ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if language == 'fr'
          else 'Horizontal split-screen field of view', offsets),
         ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if language == 'fr'
-         else 'Vertical split-screen field of view', offsets)]
+         else 'Vertical split-screen field of view', offsets),
+        ('dying-light.dualsense', 'Manette DualSense' if language == 'fr' else 'DualSense controller',
+         ['auto', 'xinput', 'off'])]
+    for mode, fr, en in [('auto', 'Mod automatique', 'Automatic mod'),
+                         ('xinput', 'Compatibilité Xbox (XInput)', 'Xbox compatibility (XInput)'),
+                         ('off', 'Réglage de Batocera', 'Batocera setting')]:
+        assert label_value('dying-light.dualsense', mode) == (fr if language == 'fr' else en)
+    hint = 'En multijoueur, le mod se charge uniquement pour les DualSense. En cas de souci, essayez XInput.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'In multiplayer, the mod loads only for DualSense controllers. If needed, try XInput.')
     for key in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
         assert label_value(key, -1) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
         assert label_value(key, 0) == '+0°'

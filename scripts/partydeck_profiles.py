@@ -496,7 +496,8 @@ def instrument_runner(source, runner, hidraw=None):
         override+='    if [[ "${1:-}" == wine-runner || "${1:-}" == core ]]; then\n'
         override+="        printf '%s\\n' "+shlex.quote(runner)+'; return 0\n    fi\n'
     if hidraw is not None:
-        if hidraw not in ('0','1'):raise ValueError(tr('Réglage HIDRAW Windows Party invalide.'))
+        # An empty setting explicitly restores Batocera's runner-dependent default.
+        if hidraw not in ('','0','1'):raise ValueError(tr('Réglage HIDRAW Windows Party invalide.'))
         override+='    if [[ "${1:-}" == enable_hidraw ]]; then\n'
         override+="        printf '%s\\n' "+shlex.quote(hidraw)+'; return 0\n    fi\n'
     return pattern.sub(lambda m:m[0]+override,source)

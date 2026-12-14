@@ -215,6 +215,16 @@ supplément de champ de vision (`ExtraGameFov`) pour cette session. **+0°**
 rétablit la vue de base. Ces réglages fonctionnent aussi lorsque l’adaptation
 de la résolution est désactivée.
 
+#### Manette DualSense
+
+Connectez les manettes avant de lancer une session multijoueur. Dans **Options → Manette DualSense**, choisissez le mode souhaité.
+
+- **Mod automatique** (par défaut) active [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) pour chaque joueur équipé d’une DualSense ou DualSense Edge détectée en USB ou Bluetooth. Les autres joueurs gardent leurs réglages. Le haut-parleur et les effets audio haptiques nécessitent une connexion USB et un runner compatible.
+- **Compatibilité Xbox (XInput)** demande une manette Xbox au runner sans charger le mod PartyDeck. Essayez ce mode si les commandes ne répondent pas ou si le jeu se ferme.
+- **Réglage de Batocera** conserve le comportement habituel du runner.
+
+Au premier lancement compatible, PartyDeck télécharge le ZIP de l’auteur (31 Mo) avant de démarrer le LAN privé et vérifie son [empreinte SHA-256](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json). Le cache permet de rejouer hors ligne. Si le téléchargement échoue ou que le périphérique HIDRAW est inaccessible, PartyDeck demande le mode XInput. Une autre DLL `version.dll` à côté du jeu empêche le chargement du mod. Les fichiers d’origine restent intacts.
+
 ### Element TD 2 · Pad2Key
 
 Choisissez ce profil dans le catalogue. Chaque manette dispose d’une souris

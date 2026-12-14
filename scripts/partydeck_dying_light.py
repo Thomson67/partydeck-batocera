@@ -11,6 +11,7 @@ import tempfile
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode
 from partydeck_i18n import tr
+import partydeck_dying_pad as pad
 
 ADAPTER = 'dying-light'
 LABEL = 'Dying Light · LAN'
@@ -21,7 +22,7 @@ KEEP_FOV = -1
 FOV_CHOICES = (KEEP_FOV, *range(0, 51, 5))
 FOV_KEYS = ('horizontal_fov', 'vertical_fov')
 DEFAULTS = {'private_lan': True, 'fit_resolution': True,
-            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV}
+            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV, 'dualsense': 'auto'}
 
 
 def matches(rom):
@@ -41,6 +42,7 @@ def validate(options):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
     settings = {**DEFAULTS, **options}
     if (any(type(settings[k]) is not bool for k in ('private_lan', 'fit_resolution'))
+            or settings['dualsense'] not in pad.CHOICES
             or any(type(settings[k]) is not int or settings[k] not in FOV_CHOICES for k in FOV_KEYS)):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
     return settings
@@ -278,6 +280,7 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
     exe = child(directory, GAME)
     if not exe.is_file() or exe.is_symlink():
         raise ValueError('DyingLightGame.exe not found in launch directory')
+    pad.mount_mod(player, directory)
     if os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
         with remember_game_mounts(directory, player, exe.name):
             try:
@@ -297,7 +300,8 @@ def install_hook(base, player, options, rom):
         return
     fit = options['fit_resolution'] and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
     fov = split_fov(options)
-    if not fit and fov == KEEP_FOV and not os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
+    mode = os.environ.get(pad.MODE, '') if options.get('dualsense') != 'off' else ''
+    if not mode and not fit and fov == KEEP_FOV and not os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
         return
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     launcher = player/'batocera-wine-dying-light'
@@ -305,8 +309,14 @@ def install_hook(base, player, options, rom):
     hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content,
             str(fov), 'fit' if fit else 'native']
     try:
-        source = instrument_native(binary.read_text(), hook, prefix_argument=True,
-                                   wine_argument=True, native_display=fit)
+        source = binary.read_text()
+        if mode:
+            source = pad.configure_wine(source, mode)
+        mod = mode in pad.NATIVE
+        source = instrument_native(source, hook, prefix_argument=True,
+                                   wine_argument=True, native_display=fit,
+                                   dll_override='version=n,b' if mod else None,
+                                   version_source=pad.loader(player) if mod else None)
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)

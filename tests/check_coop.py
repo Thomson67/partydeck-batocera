@@ -220,6 +220,16 @@ with tempfile.TemporaryDirectory() as temp, \
             env = popen.call_args.kwargs['env']
             assert env['PARTYDECK_SESSION_PLAYERS'] == '2'
             assert (env['PARTYDECK_PLAYER_WIDTH'], env['PARTYDECK_PLAYER_HEIGHT']) == (str(w), str(h))
+            assert command[command.index(coop.dying.pad.MODE)-1] == '--unsetenv'
+            assert 'PROTON_SONY_HIDRAW_XINPUT' not in command
+        with patch.object(coop.dying.pad, 'detect', return_value='bluetooth'), \
+             patch.dict(os.environ, PARTYDECK_MANAGED_MOD='DyingLightScePad-4.0.zip'):
+            coop.start_player(base, base/'j2', dying, dying, [another], (960, 0, 960, 1080), 'dying-j2',
+                              saves=base/'saves', player_count=2, split='vertical')
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.pad.MODE)+1] == 'bluetooth'
+            assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')+1] == '0'
+            assert command[command.index('PROTON_SONY_AUTO_XINPUT')+1] == '0'
         controls.assert_not_called()
 
     # Each gamepad gets its own pair. The physical keyboard/mouse player

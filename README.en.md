@@ -153,6 +153,16 @@ Select **+0° to +50°** in 5° steps to override the additional field of view
 (`ExtraGameFov`) for the session. **+0°** restores the base view. These
 options also work when resolution fitting is off.
 
+#### DualSense controller
+
+Connect the controllers before starting multiplayer. Choose a mode under **Options → DualSense controller**.
+
+- **Automatic mod** (default) enables [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) for each player assigned a detected USB or Bluetooth DualSense or DualSense Edge. Other players keep their settings. Speaker audio and audio-based haptics require USB and a compatible runner.
+- **Xbox compatibility (XInput)** requests Xbox input from the runner without loading PartyDeck’s mod. Try this if the controller does not respond or the game closes.
+- **Batocera setting** keeps the runner’s usual behaviour.
+
+On the first compatible launch, PartyDeck downloads the author's ZIP (31 MB) before starting the private LAN and verifies its [SHA-256 digest](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json). Later sessions can use the offline cache. If the download fails or HIDRAW is inaccessible, PartyDeck requests XInput. A conflicting `version.dll` beside the game prevents the mod from loading. Original files stay intact.
+
 ### Element TD 2 · Pad2Key
 
 Choose this profile in the catalogue. Gamescope pairs each controller with

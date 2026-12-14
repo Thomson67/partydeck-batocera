@@ -580,6 +580,12 @@ EN = {
     'En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.':
         'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
+    'Manette DualSense':'DualSense controller',
+    'Mod automatique':'Automatic mod',
+    'Compatibilité Xbox (XInput)':'Xbox compatibility (XInput)',
+    'Réglage de Batocera':'Batocera setting',
+    'En multijoueur, le mod se charge uniquement pour les DualSense. En cas de souci, essayez XInput.':
+        'In multiplayer, the mod loads only for DualSense controllers. If needed, try XInput.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Adapter la résolution au partage':'Fit resolution to split screen',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':

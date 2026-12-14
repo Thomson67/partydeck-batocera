@@ -62,7 +62,7 @@ def validate_config(relative):
 
 
 def instrument_native(source, hook, prefix_argument=False, *, dll_override=None, wine_argument=False,
-                      native_display=False):
+                      native_display=False, version_source=None):
     # The native launcher selects/mounts the ROM and its saves before these cd
     # statements. Run the adapter synchronously there, before Wine/UMU starts.
     # Fail closed if a future Batocera changes this contract.
@@ -84,7 +84,13 @@ def instrument_native(source, hook, prefix_argument=False, *, dll_override=None,
         # WINE_ENV is evaluated by the native launcher for the game command.
         # Append there so an ENV assignment from autorun.cmd is kept too.
         override = ' WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}"' + shlex.quote(dll_override)
-        setup += 'WINE_ENV+=' + shlex.quote(override) + ' && '
+        append = 'WINE_ENV+=' + shlex.quote(override)
+        if version_source is not None:
+            # A private directory was mounted over $PWD after the first cd.
+            # Only load the verified version.dll if that mount succeeded.
+            check = shlex.quote(str(version_source)) + ' -ef "$PWD/version.dll"'
+            append = f'if [[ {check} ]]; then cd -P -- "$PWD" && {append}; fi'
+        setup += append + ' && '
     rewritten, count = pattern.subn(lambda m: m[0] + setup, source)
     if count < 6:
         raise RuntimeError(tr("Lanceur batocera-wine non reconnu : profil non appliqué. Aucune modification système effectuée."))

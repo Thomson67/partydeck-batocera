@@ -439,6 +439,11 @@ def dbus_socket_mounts(address):
             yield "--ro-bind", str(path), str(path)
 
 
+def dying_pad_mode(devices, profile):
+    pads = (device.sysfs for device in devices if device.category == GAMEPADS)
+    return dying.pad.detect(pads, profile[dying.ADAPTER].get('dualsense', 'auto'))
+
+
 def sandbox_arguments(player, devices, hidraw=Path("/sys/class/hidraw"), saves=None):
     args = ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/",
             "--proc", "/proc", "--dev-bind", "/dev", "/dev",
@@ -1218,6 +1223,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         args.append("--backend-disable-mouse")
     helper = str(Path(__file__).resolve())
     sandbox=list(sandbox_arguments(player,devices,saves=saves))
+    if adapter == dying.ADAPTER and player_count > 1:
+        sandbox.extend(dying.pad.seat_arguments(player, dying_pad_mode(devices, profile)))
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
         # mouse. A shared keyboard for chat does not replace a player's pad.
@@ -1701,7 +1708,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Fable III : le coop local exige le LAN privé de PartyDeck.'))
             fable3.prepare_dependency(base)
     from partydeck_managed_mods import prepare as prepare_managed_mod
-    prepare_managed_mod(base, adapter if party and len(players) > 1 and adapter != 'd2rloader' else None)
+    managed = adapter if party and len(players) > 1 and adapter != 'd2rloader' else None
+    if managed == dying.ADAPTER and not any(
+            dying_pad_mode(devices, profile) in dying.pad.NATIVE for devices in players):
+        managed = None
+    prepare_managed_mod(base, managed)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
