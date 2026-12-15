@@ -1,6 +1,7 @@
 """Synthetic Linux DualSense packets. No physical pad or /dev/uinput required."""
 import io
 import os
+import struct
 from pathlib import Path
 import sys
 import threading
@@ -68,4 +69,26 @@ with patch.object(xbox.fcntl, 'ioctl', ioctl), patch.object(xbox, 'event_node') 
     expected += packet((1, 304, 0), (3, 4, 32767), (3, 0, 0))
     expected += packet(*state) + packet(*[(kind, code, 0) for kind, code, _ in state])
     assert output.getvalue() == expected
+    # Match the 36-byte Windows frame and make sure releasing buttons,
+    # duplicate states and hotplug recovery stay local to the assigned seat.
+    first, second = [xbox.XInput(bytearray(36), seat) for seat in ('J1', 'J2')]
+    def read(bridge):
+        magic, seq = struct.unpack_from('<4sI', bridge.data)
+        assert magic == b'PDX1'
+        return (seq, *struct.unpack_from('<HBBhhhh', bridge.data, 8 + 12 * (seq & 1)))
+    first.publish(state)
+    assert read(first) == (1, 0x4000, 0, 0, 0, 0, 0, 0)
+    second.publish([(1, 304, 1), (3, 17, -1), (3, 16, 1), (3, 2, 255), (3, 5, 147),
+                    (3, 0, -32768), (3, 1, -32768), (3, 3, 32767), (3, 4, 32767)])
+    assert read(second) == (1, 0x1009, 255, 147, -32768, 32767, 32767, -32768)
+    second.publish([(1, 304, 0), (3, 17, 1), (3, 16, -1), (1, 317, 1)])
+    second.publish([(1, 317, 1), (1, 316, 1)])
+    assert read(second) == (2, 0x46, 255, 147, -32768, 32767, 32767, -32768)
+    assert read(first)[1] == 0x4000
+    rd, wr = os.pipe()
+    os.write(wr, raw)
+    os.close(wr)
+    with os.fdopen(rd, 'rb', buffering=0) as source:
+        xbox.forward(source, io.BytesIO(), threading.Event(), 'J2', second)
+    assert read(second)[1:] == (0, 0, 0, 0, 0, 0, 0)
 print('Dying Light: Xbox capabilities, DualSense buttons, D-pad, sticks, triggers and resync verified.')

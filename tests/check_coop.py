@@ -237,7 +237,7 @@ with tempfile.TemporaryDirectory() as temp, \
         def xbox(node, label):
             assert node == another.node and label == 'J2'
             try:
-                yield target
+                yield target, "/dev/shm/test-dying-pad"
             finally:
                 released.append(label)
 
@@ -251,6 +251,8 @@ with tempfile.TemporaryDirectory() as temp, \
             command = popen.call_args.args[0]
             assert command[command.index(coop.dying.pad.MODE)+1] == 'virtual-x360'
             assert command[command.index('SDL_JOYSTICK_HIDAPI')+1] == '0'
+            frame = command.index('/tmp/partydeck-dying-pad.bin')
+            assert command[frame-2:frame] == ['--bind', '/dev/shm/test-dying-pad']
             chosen, = coop.sandbox_arguments.call_args.args[1]
             assert chosen.node == target and chosen.category == coop.GAMEPADS
             assert chosen.sysfs != another.sysfs and released == []

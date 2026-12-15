@@ -132,8 +132,10 @@ On the private LAN, PartyDeck handles the guest connection issue reported
 for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 When a guest tries to join Player 1 on UDP port 0 (or 9 after Wine translation),
 PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
-The guest log reports `UDP 0 -> 20101 (J1)` or `UDP 9 -> 20101 (J1)` when
-the workaround takes effect. Game files stay intact.
+For a translated connection between two sockets on port 20101, PartyDeck
+presents replies from Player 1 with the port the game originally requested.
+The guest log reports `UDP 20101 -> 0 (J1 reply)` on the first translated
+reply. Confirm successful joining in the game.
 
 Your build must offer LAN mode. Lobby discovery may depend on the game
 version. If an existing `NemirtingasEpicEmu.json` is found beside the game
@@ -165,7 +167,7 @@ options also work when resolution fitting is off.
 Connect the controllers before starting multiplayer. Choose a mode under **Options → DualSense controller**.
 
 - **Automatic mod** (default) enables [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) by **WujekFoliarz** for each player assigned a detected USB or Bluetooth DualSense or DualSense Edge. Other players keep their settings. Speaker audio and audio-based haptics require USB and a compatible runner.
-- **Xbox compatibility (XInput)** creates a virtual Xbox 360 controller per DualSense. Each player’s game sees only its own virtual pad. Try this if menus do not respond or buttons trigger the wrong actions. Expect Xbox prompts, no vibration and no adaptive triggers. If `uinput` is unavailable, PartyDeck asks the runner to handle conversion.
+- **Xbox compatibility (XInput)** creates a virtual Xbox 360 controller per DualSense. Each player’s game sees only its own virtual pad. PartyDeck also passes input directly to the first XInput slot in that player's game. If the game already includes a matching XInput DLL, PartyDeck keeps it and uses the virtual controller alone. Try this if menus do not respond or buttons trigger the wrong actions. Expect Xbox prompts, no vibration and no adaptive triggers. If `uinput` is unavailable, PartyDeck asks the runner to handle conversion.
 - **Batocera setting** keeps the runner’s usual behaviour.
 
 On the first compatible launch, PartyDeck downloads the 31 MB ZIP from the [PartyDeck mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/DyingLightScePad-v4.0) and falls back to the author's repository if necessary. It verifies the [SHA-256 digest](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json) before starting the private LAN. WujekFoliarz granted permission to redistribute the mod. Exported packs also include the credits. Later sessions can use the offline cache. If the download fails or HIDRAW is inaccessible, PartyDeck requests XInput. A conflicting `version.dll` beside the game prevents the mod from loading. Original files stay intact.

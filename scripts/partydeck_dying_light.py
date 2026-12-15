@@ -330,11 +330,15 @@ def install_hook(base, player, options, rom):
         source = binary.read_text()
         if mode:
             source = pad.configure_wine(source, mode)
-        mod = mode in pad.NATIVE
+        override = None
+        if mode in pad.NATIVE:
+            override = 'version=n,b'
+        elif mode == 'virtual-x360':
+            override = 'xinput1_3,xinput1_4=n,b'
         source = instrument_native(source, hook, prefix_argument=True,
                                    wine_argument=True, native_display=fit,
-                                   dll_override='version=n,b' if mod else None,
-                                   version_source=pad.loader(player) if mod else None,
+                                   dll_override=override,
+                                   version_source=pad.loader(player, mode) if override else None,
                                    preload=join_workaround(base, player))
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)

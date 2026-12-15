@@ -44,6 +44,8 @@ def listen(ip, port):
     return s
 
 game, discover, discard = [listen(host, port) for port in (20101, 20111, 9)]
+guest = '192.168.247.12'
+fcntl.ioctl(tx, 0x8916, struct.pack('16sH2x4s16x', b'lo:1', AF_INET, socket.inet_aton(guest)))
 other = listen('127.0.0.1', 9)
 for name in ('sendmsg', 'sendto'):
     def send(ip, port, receiver):
@@ -65,6 +67,28 @@ for name in ('sendmsg', 'sendto'):
         send(host, 9, game)
     else:
         send(host, 9, discard)
+
+# Reproduce the actual game pair. Only the guest socket on 20101 should
+# see the original Windows peer. A duplicate handle is the same UDP socket.
+tx.close()
+tx = listen(guest, 20101)
+is_guest = os.environ.get('PARTYDECK_PRIVATE_LAN_IP') == guest
+with tx.dup() as reader:
+    for port in (20101, 9, 20111, 0, 20101) if is_guest else (9, 20101):
+        tx.sendmsg([b'join'], [], 0, (host, port))
+        receiver = discover if port == 20111 else (discard if port == 9 and not is_guest else game)
+        data, address = receiver.recvfrom(4)
+        assert data == b'join' and address == (guest, 20101)
+        expected = 0 if is_guest and port in (0, 9) else port
+        receiver.sendto(b'reply', address)
+        assert reader.recvmsg(10)[::3] == (b'reply', (host, expected))
+        receiver.sendto(b'other', address)
+        assert tx.recvfrom(10) == (b'other', (host, expected))
+        discover.sendto(b'list', address)
+        assert tx.recvfrom(10) == (b'list', (host, 20111))
+        with listen(guest, 0) as separate:
+            game.sendto(b'other', separate.getsockname())
+            assert separate.recvfrom(10) == (b'other', (host, 20101))
 """
 for ip in ('192.168.247.12', '192.168.247.11', ''):
     env = dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=ip, LD_PRELOAD=str(plugin))
@@ -72,4 +96,5 @@ for ip in ('192.168.247.12', '192.168.247.11', ''):
                             env=env, text=True, stderr=subprocess.PIPE)
     assert result.returncode == 0, result.stderr
     assert result.stderr.count('-> 20101 (J1)') == int(ip.endswith('.12')), result.stderr
+    assert result.stderr.count('-> 0 (J1 reply)') == int(ip.endswith('.12')), result.stderr
 print('Dying Light: guest-only LAN UDP port handling, discovery and replies verified.')

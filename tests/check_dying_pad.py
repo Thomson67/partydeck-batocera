@@ -10,6 +10,7 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_dying_light as dl
 import partydeck_dying_pad as pad
+import partydeck_dying_xbox as bridge
 import partydeck_managed_mods as mods
 from partydeck_anchor import instrument_native
 
@@ -127,4 +128,41 @@ with TemporaryDirectory(prefix='dying light ') as root, patch.dict(os.environ, c
     pad.loader(player).hardlink_to(base/'usb'/'version.dll')
     (game/'version.dll').hardlink_to(pad.loader(player))
     assert launch() == ['1'] + ['WINEDLLOVERRIDES=existing=b;version=n,b'] * 2
+    # Native XInput overrides only apply once this player's DLLs are mounted.
+    direct = pad.loader(player, 'virtual-x360')
+    script = instrument_native(virtual, ['true'], dll_override='xinput1_3,xinput1_4=n,b',
+                               version_source=direct)
+    script += '\nget_setting enable_hidraw\nplay_pc\n'
+    assert launch() == ['0'] + ['WINEDLLOVERRIDES=existing=b'] * 2
+    channel = base/'frame'
+    channel.write_bytes(b'PDX1' + bytes(bridge.FRAME_SIZE-4))
+    os.environ[pad.MODE] = 'virtual-x360'
+    direct.parent.mkdir(parents=True)
+    package = Path(__file__).resolve().parents[1]
+    with patch.object(bridge, 'FRAME_PATH', str(channel)), patch.object(pad, '__file__', str(package/'dummy')), \
+            patch('partydeck_storage.mounted_paths', return_value=set()) as visible, \
+            patch.object(mods, 'private_directory', return_value=direct.parent) as stage, \
+            patch.object(mods, 'activate') as activate, patch.object(subprocess, 'run') as mount:
+        pad.mount_mod(player, game)
+        stage.assert_not_called()
+        visible.return_value = {channel}
+        conflict = game/'XINPUT1_4.dll'
+        conflict.write_bytes(b'other')
+        pad.mount_mod(player, game)
+        stage.assert_not_called()
+        assert conflict.read_bytes() == b'other'
+        conflict.unlink()
+        channel.write_bytes(b'bad')
+        pad.mount_mod(player, game)
+        stage.assert_not_called()
+        channel.write_bytes(b'PDX1' + bytes(bridge.FRAME_SIZE-4))
+        pad.mount_mod(player, game)
+        stage.assert_called_once()
+        mount.assert_called_once_with(['mount', '--bind', str(channel), str(direct.parent/pad.XINPUT_FRAME)], check=True)
+        activate.assert_called_once_with(direct.parent, game)
+        for dll in pad.XINPUT_DLLS:
+            assert not (game/dll).exists()
+            assert (direct.parent/dll).read_bytes() == (package/'plugins/DyingLight/pad.dll').read_bytes()
+            (game/dll).hardlink_to(direct.parent/dll)
+    assert launch() == ['0'] + ['WINEDLLOVERRIDES=existing=b;xinput1_3,xinput1_4=n,b'] * 2
 print('Dying Light DualSense controller isolation, USB/BT staging and Wine overrides verified.')

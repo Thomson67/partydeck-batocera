@@ -193,8 +193,10 @@ En LAN privé, PartyDeck applique côté invité un correctif pour le problème
 de connexion signalé sur la version 1.55 par [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 Si le jeu tente de rejoindre J1 sur le port UDP 0 (ou 9 après conversion par Wine),
 PartyDeck utilise le port 20101. Le port de découverte 20111 reste inchangé.
-Une ligne `UDP 0 -> 20101 (J1)` ou `UDP 9 -> 20101 (J1)` confirme la correction
-dans le journal de l’invité. Le jeu reste inchangé sur le disque.
+Pour une connexion corrigée entre les deux ports 20101, PartyDeck présente
+les réponses de J1 à l’invité avec le port initialement attendu par le jeu.
+Le journal de l’invité indique `UDP 20101 -> 0 (J1 reply)` à la première
+réponse adaptée. La connexion reste à confirmer dans le jeu.
 
 Le jeu doit proposer le mode LAN. La découverte des parties peut dépendre de
 la version du jeu. Si `NemirtingasEpicEmu.json` existe déjà à côté du jeu ou
@@ -227,7 +229,7 @@ de la résolution est désactivée.
 Connectez les manettes avant de lancer une session multijoueur. Dans **Options → Manette DualSense**, choisissez le mode souhaité.
 
 - **Mod automatique** (par défaut) active [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) de **WujekFoliarz** pour chaque joueur équipé d’une DualSense ou DualSense Edge détectée en USB ou Bluetooth. Les autres joueurs gardent leurs réglages. Le haut-parleur et les effets audio haptiques nécessitent une connexion USB et un runner compatible.
-- **Compatibilité Xbox (XInput)** crée une manette Xbox 360 virtuelle par DualSense et ne transmet que celle-ci à la fenêtre du joueur. Essayez ce mode si le menu ne répond pas ou si les boutons déclenchent de mauvaises actions. Les icônes deviennent celles d’une manette Xbox. Les vibrations et les gâchettes adaptatives sont désactivées. Si `uinput` est indisponible, PartyDeck demande la conversion au runner.
+- **Compatibilité Xbox (XInput)** crée une manette Xbox 360 virtuelle par DualSense et ne transmet que celle-ci à la fenêtre du joueur. Dans ce mode, PartyDeck transmet aussi les commandes directement au premier emplacement XInput de la fenêtre. Si le jeu contient déjà une DLL XInput correspondante, PartyDeck la préserve et conserve la manette virtuelle seule. Essayez ce mode si le menu ne répond pas ou si les boutons déclenchent de mauvaises actions. Les icônes deviennent celles d’une manette Xbox. Les vibrations et les gâchettes adaptatives sont désactivées. Si `uinput` est indisponible, PartyDeck demande la conversion au runner.
 - **Réglage de Batocera** conserve le comportement habituel du runner.
 
 Au premier lancement compatible, PartyDeck télécharge le ZIP de 31 Mo depuis le [miroir PartyDeck](https://github.com/Thomson67/partydeck-dependencies/releases/tag/DyingLightScePad-v4.0) ou, en cas d’échec, depuis le dépôt de l’auteur. Il vérifie son [empreinte SHA-256](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json) avant de démarrer le LAN privé. WujekFoliarz a autorisé cette redistribution. Les crédits accompagnent aussi les packs exportés. Le cache permet de rejouer hors ligne. Si le téléchargement échoue ou que le périphérique HIDRAW est inaccessible, PartyDeck demande le mode XInput. Une autre DLL `version.dll` à côté du jeu empêche le chargement du mod. Les fichiers d’origine restent intacts.

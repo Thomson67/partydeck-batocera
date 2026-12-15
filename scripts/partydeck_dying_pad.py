@@ -10,6 +10,9 @@ CHOICES = ('auto', 'xinput', 'off')
 MODE = 'PARTYDECK_DYING_PAD'
 NATIVE = ('usb', 'bluetooth')
 VIEW = 'dying-light-dualsense'
+XINPUT_VIEW = 'dying-light-xinput'
+XINPUT_DLLS = ('xinput1_3.dll', 'xinput1_4.dll')
+XINPUT_FRAME = 'partydeck-pad.bin'
 FILES = ('version.dll', 'DyingLightScePad.asi', 'DyingLightScePad.ini')
 
 
@@ -75,8 +78,34 @@ def configure_wine(source, mode):
     return source
 
 
-def loader(player):
+def loader(player, mode=None):
+    if mode == 'virtual-x360':
+        return player/'managed-mods'/XINPUT_VIEW/XINPUT_DLLS[0]
     return player/'managed-mods'/VIEW/'version.dll'
+
+
+def mount_xinput(player, directory):
+    from partydeck_dying_xbox import FRAME_PATH, FRAME_SIZE
+    from partydeck_managed_mods import activate, private_directory
+    from partydeck_storage import mounted_paths
+
+    frame = Path(FRAME_PATH)
+    if (str(player) != os.environ.get('PARTYDECK_PRIVATE_PLAYER') or
+            frame not in mounted_paths() or not frame.is_file() or frame.is_symlink() or
+            frame.stat().st_size != FRAME_SIZE or frame.read_bytes()[:4] != b'PDX1'):
+        raise ValueError('missing private XInput frame')
+    reserved = {*XINPUT_DLLS, XINPUT_FRAME}
+    if any(entry.name.casefold() in reserved for entry in directory.iterdir()):
+        raise ValueError('existing game XInput files')
+    binary = Path(__file__).resolve().parent/'plugins/DyingLight/pad.dll'
+    data = binary.read_bytes()
+    view = private_directory(player, XINPUT_VIEW, directory, set(), size_mb=8)
+    for name in XINPUT_DLLS:
+        (view/name).write_bytes(data)
+    target = view/XINPUT_FRAME
+    target.touch()
+    subprocess.run(['mount', '--bind', str(frame), str(target)], check=True)
+    activate(view, directory)
 
 
 def unpack(archive, view, usb):
@@ -102,9 +131,17 @@ def mount_mod(player, directory):
     from partydeck_managed_mods import DUALSENSE, activate, private_directory, verified
 
     mode = os.environ.get(MODE)
+    label = f'PartyDeck Dying Light {player.name.upper()}'
+    if mode == 'virtual-x360':
+        try:
+            mount_xinput(player, directory)
+            print(f'{label} XInput: private DLLs mounted', flush=True)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            print(f'{label} XInput: using virtual Xbox only ({error})', flush=True)
+        return
     if mode not in NATIVE:
         return
-    label = f'PartyDeck Dying Light {player.name.upper()} DualSense'
+    label += ' DualSense'
     try:
         archive = verified(player, DUALSENSE)
         if archive is None:

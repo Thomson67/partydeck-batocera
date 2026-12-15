@@ -67,7 +67,7 @@ def fresh_logs(positions):
         if label == 'PartyDeck':
             for line in data.splitlines():
                 match = re.search(r'PartyDeck Dying Light J[12] LAN: UDP \d+ '
-                                  r'(?:discovery|direct to J1|-> 20101 \(J1\))', line)
+                                  r'(?:discovery|direct to J1|-> 20101 \(J1\)|-> 0 \(J1 reply\))', line)
                 if match:
                     print('Nouveau', match[0])
         else:

@@ -444,14 +444,14 @@ def dying_pad_mode(devices, profile):
     return dying.pad.detect(pads, profile[dying.ADAPTER].get('dualsense', 'auto'))
 
 
-def dying_seat(player, devices, profile, inputs):
+def dying_seat(player, devices, profile, inputs, sandbox):
     mode = dying.pad.effective_mode(dying_pad_mode(devices, profile))
     if mode == 'xinput':
-        from partydeck_dying_xbox import virtual_pad
+        from partydeck_dying_xbox import FRAME_PATH, virtual_pad
         pad, = (d for d in devices if d.category == GAMEPADS)
         label = player.name.upper()
         try:
-            node = inputs.enter_context(virtual_pad(pad.node, label))
+            node, frame = inputs.enter_context(virtual_pad(pad.node, label))
         except (OSError, ValueError, RuntimeError) as error:
             print(f'PartyDeck Dying Light {label} DualSense: uinput failed ({error}), using runner XInput', flush=True)
         else:
@@ -459,6 +459,7 @@ def dying_seat(player, devices, profile, inputs):
             # Replace only this seat's pad and keep the supervisor assignment.
             virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
             devices = [virtual if d is pad else d for d in devices]
+            sandbox.extend(['--bind', frame, FRAME_PATH])
             mode = 'virtual-x360'
             print(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}', flush=True)
     return devices, mode
@@ -1419,7 +1420,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     with ExitStack() as inputs, log.open('wb') if exit_state is not None else nullcontext() as output:
         pad_mode = ''
         if adapter == dying.ADAPTER and player_count > 1:
-            devices, pad_mode = dying_seat(player, devices, profile, inputs)
+            devices, pad_mode = dying_seat(player, devices, profile, inputs, sandbox)
             sandbox.extend(dying.pad.seat_arguments(player, pad_mode))
         outer_display = os.environ.get("DISPLAY", "")
         wine_command = [*(network.child_prefix(network_index) if network is not None else []),

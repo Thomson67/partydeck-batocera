@@ -410,7 +410,7 @@ if [[ ${1:-verifier} == installer ]]; then
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsu2-fov.asi plugins/partydeck-nfsmw-launch.asi plugins/partydeck-fable3-join.dll plugins/pdmovie.dll plugins/pdnet.dll
-        plugins/GamescopeCursorRelease/cursor-release.so plugins/StoryCoop/hud.bin plugins/DyingLight/lan-join.so
+        plugins/GamescopeCursorRelease/cursor-release.so plugins/StoryCoop/hud.bin plugins/DyingLight/lan-join.so plugins/DyingLight/pad.dll
         plugins/BorderlandsGOTY/unrealsdk.dll.gz plugins/BorderlandsGOTY/pyunrealsdk.dll.gz
     )
     templates=(templates/soh-common.json templates/sm64coopdx-common.txt)

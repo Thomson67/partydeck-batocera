@@ -10,6 +10,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <stdatomic.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,16 +21,22 @@ __asm__(".symver dlsym,dlsym@GLIBC_2.2.5");
 
 static ssize_t (*next_sendmsg)(int, const struct msghdr *, int);
 static ssize_t (*next_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
+static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
+static ssize_t (*next_recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static int guest;
 static atomic_flag discovery = ATOMIC_FLAG_INIT;
 static atomic_flag direct = ATOMIC_FLAG_INIT;
 static atomic_flag corrected = ATOMIC_FLAG_INIT;
+static atomic_flag returned = ATOMIC_FLAG_INIT;
+static _Atomic uint64_t translated;
 
 __attribute__((constructor))
 static void setup(void)
 {
     next_sendmsg = dlsym(RTLD_NEXT, "sendmsg");
     next_sendto = dlsym(RTLD_NEXT, "sendto");
+    next_recvmsg = dlsym(RTLD_NEXT, "recvmsg");
+    next_recvfrom = dlsym(RTLD_NEXT, "recvfrom");
     const char *ip = getenv("PARTYDECK_PRIVATE_LAN_IP");
     struct in_addr addr;
     if (ip && inet_pton(AF_INET, ip, &addr) == 1) {
@@ -42,6 +49,19 @@ static void report(atomic_flag *seen, unsigned port, const char *action)
 {
     if (!atomic_flag_test_and_set(seen))
         fprintf(stderr, "PartyDeck Dying Light J%d LAN: UDP %u %s\n", guest, port, action);
+}
+
+/* Wine may duplicate or recycle the Unix fd. Match the actual socket,
+ * not its descriptor number. There is one game socket per guest. */
+static uint64_t game_socket(int fd)
+{
+    struct sockaddr_in local;
+    socklen_t n = sizeof(local);
+    if (getsockname(fd, (struct sockaddr *)&local, &n) || n != sizeof(local) ||
+        local.sin_family != AF_INET || local.sin_port != htons(20101)) return 0;
+    uint64_t id = 0;
+    n = sizeof(id);
+    return getsockopt(fd, SOL_SOCKET, SO_COOKIE, &id, &n) ? 0 : id;
 }
 
 /* Never modify the game's sockaddr. Only J1 on the isolated PartyDeck subnet
@@ -58,12 +78,20 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
         return 0;
     }
     if (dest->sin_addr.s_addr != htonl(0xc0a8f70b)) return 0; /* 192.168.247.11 */
-    if (port == 20101) report(&direct, port, "direct to J1");
+    if (port == 20101) {
+        uint64_t previous = atomic_load(&translated);
+        if (previous && game_socket(fd) == previous)
+            atomic_compare_exchange_strong(&translated, &previous, 0);
+        report(&direct, port, "direct to J1");
+        return 0;
+    }
     if (port != 0 && port != 9) return 0;
     int protocol;
     socklen_t size = sizeof(protocol);
     if (getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &size) || protocol != IPPROTO_UDP)
         return 0;
+    uint64_t id = game_socket(fd);
+    if (id) atomic_store(&translated, id);
     dest->sin_port = htons(20101);
     report(&corrected, port, "-> 20101 (J1)");
     return 1;
@@ -91,4 +119,41 @@ ssize_t sendto(int fd, const void *buf, size_t size, int flags,
     if (redirect(fd, addr, len, &dest)) addr = (const struct sockaddr *)&dest;
     errno = saved;
     return next_sendto(fd, buf, size, flags, addr, len);
+}
+
+/* Pair the outbound translation with the address the Windows client used.
+ * Keep packets, source port on the wire and discovery untouched. */
+static void reply(int fd, void *address, socklen_t len)
+{
+    uint64_t id = atomic_load(&translated);
+    if (!id || !address || len != sizeof(struct sockaddr_in)) return;
+    struct sockaddr_in peer;
+    memcpy(&peer, address, sizeof(peer));
+    if (peer.sin_family != AF_INET || peer.sin_addr.s_addr != htonl(0xc0a8f70b) ||
+        peer.sin_port != htons(20101) || game_socket(fd) != id) return;
+    peer.sin_port = 0;
+    memcpy(address, &peer, sizeof(peer));
+    report(&returned, 20101, "-> 0 (J1 reply)");
+}
+
+ssize_t recvmsg(int fd, struct msghdr *msg, int flags)
+{
+    socklen_t space = guest && msg ? msg->msg_namelen : 0;
+    ssize_t n = next_recvmsg(fd, msg, flags);
+    int saved = errno;
+    if (n >= 0 && space >= sizeof(struct sockaddr_in))
+        reply(fd, msg->msg_name, msg->msg_namelen);
+    errno = saved;
+    return n;
+}
+
+ssize_t recvfrom(int fd, void *buf, size_t size, int flags,
+                 struct sockaddr *addr, socklen_t *len)
+{
+    socklen_t space = guest && addr && len ? *len : 0;
+    ssize_t n = next_recvfrom(fd, buf, size, flags, addr, len);
+    int saved = errno;
+    if (n >= 0 && space >= sizeof(struct sockaddr_in)) reply(fd, addr, *len);
+    errno = saved;
+    return n;
 }
