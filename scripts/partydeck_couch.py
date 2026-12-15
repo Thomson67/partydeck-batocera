@@ -180,6 +180,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{adapter}.vertical_fov', tr('Champ de vision en partage vertical'), list(dying.FOV_CHOICES)),
                 (f'{adapter}.vertical_hud_scale', tr('Taille du HUD (vertical)'), list(dying.hud.HUD_SCALES)),
                 (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES)),
                 (f'{adapter}.dualsense', tr('Manette DualSense'), list(dying.pad.CHOICES))] if tab == 1 else []
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
@@ -2565,9 +2566,11 @@ class App:
                     if selected == 'dying-light.dualsense':
                         subtitle = tr('Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.')
                     elif selected == 'dying-light.vertical_hud_scale':
-                        subtitle = tr('À deux avec résolution adaptée, 100 % déplace le HUD sans le grossir. Réglage du jeu annule les deux options.')
+                        subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
                     elif selected == 'dying-light.vertical_text_scale':
                         subtitle = tr('Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')
+                    elif selected == 'dying-light.vertical_prompt_scale':
+                        subtitle = tr('Ajustez les interactions, les icônes de manette et les messages. Les tutoriels sont limités à 160 %.')
                     elif selected in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
                         subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
                     else:

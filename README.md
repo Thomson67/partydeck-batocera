@@ -241,14 +241,22 @@ d’équipement vers le bas. Choisissez de **100 %** (déplacement seul) à
 redimensionne séparément les objectifs sous la mini-carte, de **100 %**
 à **200 %**, avec **160 %** par défaut.
 
+**Textes et boutons (vertical)** règle les indications d’interaction, les
+icônes de manette, les messages multijoueurs et les dialogues de **100 %**
+à **200 %** (défaut **160 %**). À **100 %**, les indications gardent leur
+taille d’origine. Pour rester dans la fenêtre, les fiches de tutoriel et de
+contenu débloqué sont limitées à **160 %**, les dialogues à **165 %**.
+Ces réglages laissent les missions à la taille choisie séparément.
+
 Relancez la session après un changement. Pour retrouver la disposition et
 les textes d’origine, choisissez **Réglage du jeu** pour la taille du HUD.
-Les menus, le viseur et les repères dans le monde gardent leurs positions.
+Le viseur, les repères du monde et le menu principal gardent leurs positions.
 Le jeu en solo, le partage horizontal et les grilles restent inchangés.
 
-PartyDeck adapte le `hud.xui` installé dans une copie privée de
-`DW/Data3.pak` pour la session. Si le format est inconnu, le HUD d’origine
-reste actif. Les journaux indiquent le résultat pour chaque joueur avec la
+Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
+`hud_overlay.xui` et `menutimefreezingtutorial.xui` dans une copie privée
+de `DW/Data3.pak`. Une fenêtre supplémentaire inconnue garde son aspect
+d’origine sans désactiver le HUD. Les journaux indiquent le résultat pour chaque joueur avec la
 mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.
 
 #### Manette DualSense

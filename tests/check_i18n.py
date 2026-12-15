@@ -130,6 +130,8 @@ for language, left, right, lan in (
          else 'HUD size (vertical split)', [0, *range(100, 161, 10)]),
         ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if language == 'fr'
          else 'Mission text (vertical split)', list(range(100, 201, 10))),
+        ('dying-light.vertical_prompt_scale', 'Textes et boutons (vertical)' if language == 'fr'
+         else 'Text and buttons (vertical split)', list(range(100, 201, 10))),
         ('dying-light.dualsense', 'Manette DualSense' if language == 'fr' else 'DualSense controller',
          ['auto', 'xinput', 'off'])]
     for mode, fr, en in [('auto', 'Mod automatique', 'Automatic mod'),
@@ -142,9 +144,13 @@ for language, left, right, lan in (
     assert label_value('dying-light.vertical_hud_scale', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
     assert label_value('dying-light.vertical_hud_scale', 140) == '140 %'
     assert label_value('dying-light.vertical_text_scale', 160) == '160 %'
-    hint = 'À deux avec résolution adaptée, 100 % déplace le HUD sans le grossir. Réglage du jeu annule les deux options.'
+    assert label_value('dying-light.vertical_prompt_scale', 170) == '170 %'
+    hint = 'Ajustez les interactions, les icônes de manette et les messages. Les tutoriels sont limités à 160 %.'
     assert lang.tr(hint) == (hint if language == 'fr' else
-                              'With two players and resolution fitting, 100% moves the HUD at its original size. In-game setting disables both options.')
+                              'Resize interaction prompts, controller icons and messages. Tutorials are limited to 160%.')
+    hint = 'À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'With two players and resolution fitting, “In-game setting” restores the original HUD and text.')
     hint = 'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.'
     assert lang.tr(hint) == (hint if language == 'fr' else
                               'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.')

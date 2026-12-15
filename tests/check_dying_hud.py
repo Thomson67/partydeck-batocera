@@ -61,12 +61,55 @@ p = adjusted(xml, 140, 160)
 assert hud.vector(p['StackObjectives'], 'Scale') == (1.6, 1.6, 1)
 assert hud.vector(p['health_wrap'], 'Scale') == (1.4, 1.4, 1)
 x, y, z = hud.vector(p['HudRadar'], 'Position')
-assert abs((x-98.5*.4) - 987) < .001 and abs((y-98.5*.4) + 352) < .001 and z == 0
+assert abs((x-98.5*.4) - 987) < .001 and abs((y-98.5*.4) + 352 - 78.8) < .001 and z == 0
 bigger = adjusted(xml, 140, 200)
 assert all(hud.vector(p[k], 'Position') == hud.vector(bigger[k], 'Position')
            for k in p if k != 'StackObjectives')
 flat = xml.replace(widget('health_wrap', children=nested).encode(), nested.encode())
 assert hud.vector(adjusted(flat, 100, 160)['HudHealthIndicator'], 'Position')[1] < -300
+
+# The prompt follows the object. Its glyph, text and hold animations must all
+# retain their relative positions and the parent projection must stay unscaled.
+projection = widget('HudTrigger', children=widget('G_Trigger', children=widget('G_Key')))
+other = widget('Other', children=widget('G_Trigger'))
+dialog = widget('HudDialogue', children=widget('G_Window'))
+rich = xml.replace(b'<!--', (projection + other + dialog).encode() + b'<!--')
+base_targets = hud.layout(960, 1080, 140, 160, 100)
+assert projection.encode() in hud.adjust(rich, base_targets)[0]
+assert hud.extra_scenes(960, 1080, 100) == {}
+for prompt in hud.TEXT_SCALES[1:]:
+    targets = hud.layout(960, 1080, 140, 160, prompt)
+    assert targets['StackObjectives'] == base_targets['StackObjectives']
+    assert targets['HudRadar'] == base_targets['HudRadar']
+    data, count = hud.adjust(rich, targets)
+    assert count == 9 and other.encode() in data and widget('G_Key').encode() in data
+    assert hud.adjust(data, targets)[0] == data
+    parts = {k: p for k, _, _, p in hud.blocks_for(data, 'HUD_DI', targets)}
+    assert parts['HudTrigger'].find('Scale') is None
+    trigger = parts['HudTrigger/G_Trigger']
+    assert trigger.findtext('Position') == '100,40,0'
+    assert hud.vector(trigger, 'Scale') == (prompt/100, prompt/100, 1)
+    assert hud.vector(parts['HudDialogue/G_Window'], 'Scale')[0] <= 1.65
+    for w, h in ((960, 1080), (1280, 1080), (1600, 1000), (640, 720)):
+        scenes = hud.extra_scenes(w, h, prompt)
+        x, y, scale = scenes[hud.TUTORIAL_FILE][1]['G_Content/G_Normal/G_Info']
+        assert 0 < x + 264*scale < x + 1016*scale < 1280
+        assert 0 < y + 139*scale < y + 635*scale < 1280*h/w
+        assert abs(x + 640*scale - 640) < .001 and scale <= 1.6
+        feed = scenes[hud.OVERLAY_FILE][1]
+        assert feed['HudMessages'][1] + 110*prompt/100 < feed['HudChatInput'][1]
+        assert feed['HudChatInput'][1] + 17*prompt/100 < 360 + 640*h/w
+
+
+def panel(name, children):
+    return (xml[:xml.index(b'<!--')].replace(b'HUD_DI', name.encode())
+            + children.encode() + b'</XuiScene></XuiCanvas>')
+
+
+overlay = panel('Overlay', widget('HudMessages') + widget('HudChatInput'))
+card = panel('MenuTimeFreezingTutorial', widget('G_Content', children=widget(
+    'G_Normal', children='<AdvGroup><Properties><Id>G_Info</Id></Properties></AdvGroup>'
+    + widget('G_Control') + widget('G_PieOut'))))
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
@@ -89,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
         dl.prepare(player, game, root, True, hud_scale=0, text_scale=160)
         mount.assert_not_called()
         dl.prepare(player, game, root, True, hud_scale=130, text_scale=180)
-        mount.assert_called_once_with(player, game, 130, 180)
+        mount.assert_called_once_with(player, game, 130, 180, 160)
 
     # A controller overlay can already have a recursive DW mount. When
     # Data3.pak is missing, UMU needs the entire replacement DW view.
@@ -132,6 +175,38 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (b'CustomCrosshair' in data) == custom
             assert b'1.600000,1.600000,1.000000' in data
         assert mod.read_bytes() == before and not list(player.iterdir())
+
+    # Resolve each member separately. A modified overlay in Data3 wins over
+    # Data0, with its original spelling preserved and zero duplicate members.
+    with ZipFile(dw/'Data0.pak', 'w') as archive:
+        archive.writestr(hud.HUD_FILE, rich)
+        archive.writestr(hud.OVERLAY_FILE, overlay)
+        archive.writestr(hud.TUTORIAL_FILE, card)
+    custom_key = hud.OVERLAY_FILE.upper().replace('/', '\\')
+    with ZipFile(mod, 'w') as archive:
+        archive.writestr(custom_key, overlay.replace(b'100,40,0', b'112,42,0').replace(
+            b'</XuiScene>', b'<!--mod--></XuiScene>'))
+        archive.writestr('other.dat', b'unchanged')
+    before = mod.read_bytes()
+    with patch.dict(os.environ, env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
+        for seat in ('j1', 'j2'):
+            os.environ['PARTYDECK_PRIVATE_PLAYER'] = str(root/seat)
+            hud.mount_hud(root/seat, game, 140, 160, 180)
+    assert copies[-1] == copies[-2] and before == mod.read_bytes()
+    with ZipFile(BytesIO(copies[-1])) as a:
+        assert len(a.namelist()) == 4 and a.testzip() is None
+        assert a.read('other.dat') == b'unchanged'
+        assert b'<!--mod-->' in a.read(custom_key) and b'1.800000,1.800000' in a.read(custom_key)
+        assert b'1.600000,1.600000' in a.read(hud.TUTORIAL_FILE)
+        assert b'1.800000,1.800000' in a.read(hud.HUD_FILE)
+    with ZipFile(mod, 'w') as archive:
+        archive.writestr(custom_key, b'unsupported')
+    with patch.dict(os.environ, env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
+        hud.mount_hud(player, game, 140, 160)
+    with ZipFile(BytesIO(copies[-1])) as a:
+        assert a.read(custom_key) == b'unsupported' and hud.OVERLAY_FILE not in a.namelist()
+        assert b'1.600000,1.600000' in a.read(hud.TUTORIAL_FILE)
+        assert b'1.400000,1.400000' in a.read(hud.HUD_FILE)
 
     for invalid in (b'not xml', xml.replace(b'HUD_DI', b'UNKNOWN'), b'<!DOCTYPE x>' + xml,
                     xml.replace(b'StackObjectives', b'Other'), xml.replace(b'98.5', b'nan')):

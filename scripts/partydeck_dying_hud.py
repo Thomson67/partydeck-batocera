@@ -14,14 +14,17 @@ from partydeck_borderlands2 import child
 HUD_SCALES = (0, *range(100, 161, 10))
 TEXT_SCALES = tuple(range(100, 201, 10))
 HUD_FILE = 'data/menu/hud/hud.xui'
+OVERLAY_FILE = 'data/menu/hud/hud_overlay.xui'
+TUTORIAL_FILE = 'data/menu/scr/menutimefreezingtutorial.xui'
+DEFAULT_PROMPTS = 160
 MAX_XML = 16 * 1024 * 1024
 
 
-def layout(width, height, hud, text):
+def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS):
     """Visual top-left corners in HUD_DI's centered 1280 × 720 coordinate system."""
     if not (0 < width <= 16384 and 0 < height <= 16384 and width * 9 < height * 16):
         return {}
-    if not hud or hud not in HUD_SCALES or text not in TEXT_SCALES:
+    if not hud or hud not in HUD_SCALES or text not in TEXT_SCALES or prompts not in TEXT_SCALES:
         return {}
     top = 360 - 640 * height / width
     bottom = 720 - top
@@ -37,7 +40,8 @@ def layout(width, height, hud, text):
         'HudHealthIndicator': (left, health + 9*s, s),
         'HudBoosters': (left + 132*s, health + 5*s, s),
         'HudPlayersList': (left, health + 76*s, s),
-        'HudMpMessages': (left, health + 210*s, s),
+        'HudMpMessages': (left, health + 210*s, prompts / 100),
+        **prompt_layout(prompts / 100, bottom),
         'HudXpBars': (640 - 155*s, xp, s),
         'HudDriverXp': (640 - 155*s, xp, s),
         'HudBossHpBar': (640 - 155*s, health + 66*s, s),
@@ -55,20 +59,97 @@ def layout(width, height, hud, text):
     }
 
 
-def properties(data):
-    """Find only the scene and its direct widgets. Leave nested animations byte-exact."""
+def prompt_layout(scale, bottom):
+    """Scale whole labels with their glyphs. Never scale the world projection."""
+    if scale == 1:
+        return {}
+    # G_Trigger gets its position from the game (doors, pickups, etc.).
+    # Scaling the enclosing 980x520 projection would move it away from the door.
+    dialogue = min(scale, 1.65)  # 719 units including the subtitle background
+    window_top = min(198, bottom - 304 - 200*dialogue - 12)
+    return {
+        'HudTrigger/G_Trigger': (None, None, scale),
+        'HudItemPickup': (640 - 78*scale, 360 - 12*scale, scale),
+        'HudReloadNotify': (640 - 53*scale, 423 - 11*scale, scale),
+        'HudQte': (644 - 18*scale, 455 - 18*scale, scale),
+        'HudFastBreak': (640 - 56*scale, 479 - 9*scale, scale),
+        'HudKnockDown': (640 - 72*scale, 489 - 24*scale, scale),
+        'HudMedkit': (640 - 48*scale, 496 - 19*scale, scale),
+        'HudNageWaza': (760, 360 - 12*scale, scale),
+        'HudLockpicking': (640 - 100*scale, 585 - 20*scale, scale),
+        'HudInfoPanel': (640 - 100*scale, 576 - 12*scale, scale),
+        'HudOutOfMap': (640 - 100*scale, 576 - 12*scale, scale),
+        # Two separate anchored panels share this parent. Scaling the parent
+        # would push the hint with a title outside the left side of the screen.
+        'HudTutorialDI/G_Inner': (100 - 145.6*scale, 12 - 12*scale, scale),
+        'HudTutorialDI/G_InnerHithTitle': (None, None, scale),
+        'HudBigMessages/G_Center': (640 - 129*scale, 360 - 130*scale, scale),
+        'HudDialogue/G_Window': (168 - 336*dialogue, window_top, dialogue),
+        'HudDialogue/G_WindowSmall': (168 - 260.5*dialogue, window_top, dialogue),
+        'HudDialogue/T_SkipHint': (744 - 150*scale, -266, scale),
+    }
+
+
+def extra_scenes(width, height, prompts):
+    """The feed uses a centered canvas. The tutorial starts at the viewport top."""
+    if prompts == 100:
+        return {}
+    scale = prompts / 100
+    half_height = 640 * height / width
+    # Keep the last line and the input underneath it together as the log grows up.
+    baseline = 525 + (half_height - 360) * .55
+    feed = {
+        'HudMessages': (99, baseline - 110*scale, scale),
+        'HudChatInput': (99, baseline + 2*scale, scale),
+    }
+    # The widest card spans 752 units. Leave room for its frame and controls.
+    card = min(scale, 1.6, (half_height - 12) / 275)
+    x, y = 640 * (1 - card), half_height - 360 * card
+    prefix = 'G_Content/G_Normal/'
+    tutorial = {
+        prefix + 'G_Info': (x, y, card),
+        prefix + 'G_Control': (x, y + 585*card, card),
+        prefix + 'G_PieOut': (x + 865*card, y + 162.53*card, card),
+    }
+    return {
+        OVERLAY_FILE: ('Overlay', feed, {'HudMessages'}),
+        TUTORIAL_FILE: ('MenuTimeFreezingTutorial', tutorial, {prefix + 'G_Info', prefix + 'G_Control'}),
+    }
+
+
+def blocks_for(data, scene, paths):
+    """Read only scene properties and requested widget branches, never timelines."""
     parser = expat.ParserCreate()
-    stack, blocks = [], []
+    stack, blocks, scenes = [], [], []
+    parents = {''}
+    for path in paths:
+        while '/' in path:
+            path = path.rsplit('/', 1)[0]
+            parents.add(path)
 
     def start(name, attrs):
-        stack.append((name, parser.CurrentByteIndex))
+        stack.append([name, parser.CurrentByteIndex, None])
 
     def end(name):
-        _, begin = stack.pop()
-        if (name == 'Properties' and len(stack) in (2, 3)
-                and stack[0][0] == 'XuiCanvas' and stack[1][0] == 'XuiScene'):
-            stop = parser.CurrentByteIndex + len(b'</Properties>')
-            blocks.append((len(stack), begin, stop, ET.fromstring(data[begin:stop])))
+        _, begin, _ = stack.pop()
+        if (name != 'Properties' or not 2 <= len(stack) <= 5 or
+                stack[0][0] != 'XuiCanvas' or stack[1][0] != 'XuiScene'):
+            return
+        parent = '' if len(stack) <= 3 else stack[-2][2]
+        if parent not in parents or data[parser.CurrentByteIndex:parser.CurrentByteIndex+13] != b'</Properties>':
+            return
+        stop = parser.CurrentByteIndex + len(b'</Properties>')
+        p = ET.fromstring(data[begin:stop])
+        if len(stack) == 2:
+            scenes.append(p)
+            return
+        name = p.findtext('Id')
+        if not name or '/' in name:
+            return
+        key = (parent + '/' if parent else '') + name
+        stack[-1][2] = key
+        if key in paths or len(stack) == 3:
+            blocks.append((key, begin, stop, p))
 
     def reject_dtd(*args):
         raise ValueError('unsupported XUI doctype')
@@ -77,12 +158,15 @@ def properties(data):
     parser.StartElementHandler = start
     parser.EndElementHandler = end
     parser.Parse(data, True)
-    scenes = [p for depth, _, _, p in blocks if depth == 2]
-    if (len(scenes) != 1 or scenes[0].findtext('Id') != 'HUD_DI'
+    if (len(scenes) != 1 or scenes[0].findtext('Id') != scene
             or float(scenes[0].findtext('Width', '0')) != 1280
             or float(scenes[0].findtext('Height', '0')) != 720):
-        raise ValueError('unknown HUD canvas')
-    return [(begin, stop, p) for depth, begin, stop, p in blocks if depth == 3]
+        raise ValueError(f'unknown {scene} canvas')
+    return blocks
+
+
+def properties(data):
+    return [(begin, stop, p) for _, begin, stop, p in blocks_for(data, 'HUD_DI', ())]
 
 
 def vector(p, name):
@@ -92,109 +176,153 @@ def vector(p, name):
     return xyz
 
 
-def adjust(data, targets):
+def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',)):
     edits, found = [], set()
-    for start, end, p in properties(data):
-        name = p.findtext('Id')
+    for name, start, end, p in blocks_for(data, scene, targets):
         if name not in targets:
             continue
-        if name in found or p.find('Position') is None:
+        if name in found:
             raise ValueError(f'ambiguous HUD widget {name}')
         found.add(name)
         x, y, scale = targets[name]
-        px, py, _ = vector(p, 'Pivot')
-        _, _, z = vector(p, 'Position')
-        # XUI scales about Pivot, which is near the radar centre.
         position = p.find('Position')
-        position.text = f'{x + (scale-1)*px:.6f},{y + (scale-1)*py:.6f},{z:.6f}'
+        if x is not None:
+            px, py, _ = vector(p, 'Pivot')
+            _, _, z = vector(p, 'Position')
+            if position is None:
+                if name != 'G_Content/G_Normal/G_Info':
+                    raise ValueError(f'missing position for {name}')
+                position = ET.SubElement(p, 'Position')
+            # At 140% on 960x1080 the radar centre was 59 px above its
+            # expected position. Compensate on Y only, in proportion to zoom.
+            # The aggro bar and objectives already use the correct origin.
+            if name == 'HudRadar':
+                y += 2 * py * (scale - 1)
+            position.text = f'{x + (scale-1)*px:.6f},{y + (scale-1)*py:.6f},{z:.6f}'
         size = p.find('Scale')
         if size is None:
             size = ET.Element('Scale')
-            size.tail = position.tail
-            p.insert(list(p).index(position) + 1, size)
+            if position is not None:
+                size.tail = position.tail
+                p.insert(list(p).index(position) + 1, size)
+            else:
+                p.append(size)
         size.text = f'{scale:.6f},{scale:.6f},1.000000'
         edits.append((start, end, ET.tostring(p, encoding='utf-8', short_empty_elements=False)))
-    if 'StackObjectives' not in found or not found.intersection(('health_wrap', 'HudHealthIndicator', 'HudRadar')):
-        raise ValueError('unrecognized HUD widgets')
+    if not found.issuperset(required) or (scene == 'HUD_DI' and
+            not found.intersection(('health_wrap', 'HudHealthIndicator', 'HudRadar'))):
+        raise ValueError(f'unrecognized {scene} widgets')
     output = bytearray(data)
     for start, end, replacement in reversed(edits):
         output[start:end] = replacement
     return bytes(output), len(found)
 
 
-def hud_entry(archive):
-    entries = [e for e in archive.infolist() if e.filename.replace('\\', '/').casefold() == HUD_FILE]
-    if len(entries) > 1:
-        raise ValueError('duplicate HUD entries')
-    return entries[0] if entries else None
+def entry_key(entry):
+    return entry.filename.replace('\\', '/').casefold()
 
 
-def read_hud(dw):
+def read_scenes(dw, names):
+    """Resolve each XUI independently. Never override a broken mod with a lower layer."""
+    missing = set(names)
+    scenes = {}
     for index in (3, 2, 1, 0):
+        if not missing:
+            break
         path = child(dw, f'Data{index}.pak')
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(f'unsupported {path.name}')
         if not path.exists() or not path.stat().st_size:
             continue
         with ZipFile(path) as archive:
-            entry = hud_entry(archive)
-            if entry:
-                if entry.file_size > MAX_XML:
-                    raise ValueError('oversized HUD')
-                return path, archive.read(entry)
-    raise ValueError('hud.xui not found')
+            entries = {}
+            for entry in archive.infolist():
+                key = entry_key(entry)
+                if key in missing:
+                    entries[key] = None if key in entries else entry
+            for key, entry in entries.items():
+                missing.remove(key)
+                if entry is None or entry.file_size > MAX_XML:
+                    if key == HUD_FILE:
+                        raise ValueError('duplicate or oversized HUD')
+                    continue
+                scenes[key] = (path, archive.read(entry))
+    if HUD_FILE not in scenes:
+        raise ValueError('hud.xui not found')
+    return scenes
 
 
-def write_pak(output, original, source, data):
-    """Keep installed mods. No extraction to disk and no per-seat ZIP timestamps."""
+def write_pak(output, original, changes):
+    """Replace matching members once. Preserve all unrelated mods and the ZIP comment."""
     exists = original.is_file() and original.stat().st_size
-    if exists and source != original:
+    rebuild = any(source == original for source, _ in changes.values())
+    if exists and not rebuild:
         with original.open('rb') as previous:
             shutil.copyfileobj(previous, output)
     with ZipFile(output, 'a' if output.tell() else 'w') as archive:
-        entry = ZipInfo(HUD_FILE)
-        entry.compress_type = ZIP_DEFLATED
-        if exists and source == original:
+        replaced = set()
+        if rebuild:
             with ZipFile(original) as previous:
                 archive.comment = previous.comment
-                old = hud_entry(previous)
                 for item in previous.infolist():
-                    if item is old:
-                        entry = copy(item)
-                        continue
-                    with previous.open(item) as src, archive.open(copy(item), 'w') as dest:
-                        shutil.copyfileobj(src, dest)
-        archive.writestr(entry, data)
+                    key = entry_key(item)
+                    if key in changes:
+                        archive.writestr(copy(item), changes[key][1])
+                        replaced.add(key)
+                    else:
+                        with previous.open(item) as src, archive.open(copy(item), 'w') as dest:
+                            shutil.copyfileobj(src, dest)
+        for key, (_, data) in changes.items():
+            if key not in replaced:
+                archive.writestr(ZipInfo(key), data, compress_type=ZIP_DEFLATED)
 
 
-def mount_hud(player, directory, hud, text):
+def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
     from partydeck_managed_mods import activate, private_directory
     from partydeck_umu import private_game_file
 
     label = f'PartyDeck Dying Light {player.name.upper()} HUD:'
     try:
         width, height = (int(os.environ.get('PARTYDECK_PLAYER_' + k, '0')) for k in ('WIDTH', 'HEIGHT'))
-        targets = layout(width, height, hud, text)
+        targets = layout(width, height, hud, text, prompts)
         if not targets:
             return
         dw = child(directory, 'DW')
         if dw.is_symlink() or not dw.is_dir():
             raise ValueError('missing game DW directory')
         dest = child(dw, 'Data3.pak')
-        source, data = read_hud(dw)
+        extras = extra_scenes(width, height, prompts)
+        scenes = read_scenes(dw, (HUD_FILE, *extras))
+        source, data = scenes[HUD_FILE]
         patched, count = adjust(data, targets)
-        if patched == data:
+        changes = {HUD_FILE: (source, patched)} if patched != data else {}
+        applied = []
+        for key, (scene, widgets, required) in extras.items():
+            if key not in scenes:
+                continue
+            path, raw = scenes[key]
+            try:
+                result, changed = adjust(raw, widgets, scene, required)
+            except (ValueError, ET.ParseError, expat.ExpatError) as error:
+                print(f'{label} {key} unchanged ({error})', flush=True)
+                continue
+            if result != raw:
+                changes[key] = (path, result)
+            applied.append(scene)
+            count += changed
+        if not changes:
             return dest if source == dest else None
         target = dest if dest.exists() else dw
         if target == dest:
             with private_game_file(player, dest) as tmp:
-                write_pak(tmp, dest, source, patched)
+                write_pak(tmp, dest, changes)
         else:
             view = private_directory(player, 'dying-light-hud', dw, set())
             with (view/dest.name).open('xb') as tmp:
-                write_pak(tmp, dest, source, patched)
+                write_pak(tmp, dest, changes)
             activate(view, dw)
-        print(f'{label} {width}x{height} {hud}% missions={text}% ({count} widgets, '
+        print(f'{label} {width}x{height} {hud}% missions={text}% prompts={prompts}% '
+              f'({count} widgets, extras={",".join(applied) or "-"}, '
               f'{source.name} -> private {dest.name})', flush=True)
         return target
     except (OSError, ValueError, RuntimeError, LookupError, BadZipFile, EOFError, zlib.error, ET.ParseError,

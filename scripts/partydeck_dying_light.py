@@ -23,8 +23,10 @@ FOV_CHOICES = (KEEP_FOV, *range(0, 51, 5))
 FOV_KEYS = ('horizontal_fov', 'vertical_fov')
 DEFAULTS = {'private_lan': True, 'fit_resolution': True,
             'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV, 'dualsense': 'auto',
-            'vertical_hud_scale': 140, 'vertical_text_scale': 160}
-HUD_CHOICES = {'vertical_hud_scale': hud.HUD_SCALES, 'vertical_text_scale': hud.TEXT_SCALES}
+            'vertical_hud_scale': 140, 'vertical_text_scale': 160,
+            'vertical_prompt_scale': hud.DEFAULT_PROMPTS}
+HUD_CHOICES = {'vertical_hud_scale': hud.HUD_SCALES, 'vertical_text_scale': hud.TEXT_SCALES,
+               'vertical_prompt_scale': hud.TEXT_SCALES}
 
 
 def matches(rom):
@@ -271,7 +273,7 @@ def prepare_video(player, prefix, fit, fov, wine=''):
 
 
 def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine='',
-            hud_scale=0, text_scale=100):
+            hud_scale=0, text_scale=100, prompt_scale=hud.DEFAULT_PROMPTS):
     from partydeck_umu import remember_game_mounts
 
     # Batocera mounts .pc game data outside its Wine prefix.
@@ -298,7 +300,7 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                     print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
             if vertical:
-                target = hud.mount_hud(player, directory, hud_scale, text_scale)
+                target = hud.mount_hud(player, directory, hud_scale, text_scale, prompt_scale)
                 if target is not None:
                     remounted.add(target)
     if fit or fov != KEEP_FOV:
@@ -364,8 +366,9 @@ def install_hook(base, player, options, rom):
 
 if __name__ == '__main__':
     try:
-        seat, content, hud_scale, text_scale, fov, mode, game, prefix, wine = sys.argv[1:]
+        seat, content, hud_scale, text_scale, prompt_scale, fov, mode, game, prefix, wine = sys.argv[1:]
         prepare(Path(seat), Path(game).resolve(), Path(prefix).resolve(), mode == 'fit',
-                None if content == '-' else Path(content), int(fov), wine, int(hud_scale), int(text_scale))
+                None if content == '-' else Path(content), int(fov), wine,
+                int(hud_scale), int(text_scale), int(prompt_scale))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f'PartyDeck Dying Light: launch settings unavailable ({error})', flush=True)

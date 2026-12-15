@@ -174,13 +174,20 @@ bottom. Choose **100%** for repositioning alone or increase the size up to
 objectives below the minimap independently from **100%** to **200%**, with
 **160%** as the default.
 
-Restart the session after changing either option. Choose **In-game setting**
-for HUD size to restore both the original positions and text. Menus, the
+**Text and buttons (vertical split)** adjusts interaction prompts, controller
+icons, multiplayer messages and dialogue from **100%** to **200%** (default
+**160%**). At **100%**, prompts keep their original size. To fit each player’s
+window, tutorial and content unlock cards are capped at **160%**, and dialogue
+at **165%**. Mission text keeps its own setting.
+
+Restart the session after changing a setting. Choose **In-game setting**
+for HUD size to restore both the original positions and text. The main menu,
 crosshair and world markers keep their positions. Solo play, horizontal split
 and grids are unchanged.
 
-PartyDeck adapts the installed `hud.xui` in a private copy of `DW/Data3.pak`
-for the session. Unrecognized layouts keep the original HUD. Look for
+PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui` and
+`menutimefreezingtutorial.xui` in a private copy of `DW/Data3.pak` for the
+session. Unrecognized optional panels keep their original appearance. Look for
 `Dying Light J1 HUD` and `Dying Light J2 HUD` in the logs for each result.
 
 #### DualSense controller
