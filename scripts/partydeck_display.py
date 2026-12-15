@@ -12,6 +12,143 @@ from partydeck_i18n import tr
 
 PLAYER_OUTPUT_KEYS = tuple(f'output_j{n}' for n in range(1, 5))
 DEFAULTS = dict(version=1, output='auto', gpu='auto', auto_update=True, **dict.fromkeys(PLAYER_OUTPUT_KEYS, 'auto'))
+GPU_MODES = ('auto', 'system', 'nvidia')
+GPU_SELECTORS = (
+    'VK_DRIVER_FILES', 'VK_ICD_FILENAMES', 'VK_LOADER_DRIVERS_SELECT',
+    'DRI_PRIME', 'MESA_VK_DEVICE_SELECT', 'MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE',
+    '__NV_PRIME_RENDER_OFFLOAD', '__VK_LAYER_NV_optimus',
+)
+PCI_ADDRESS = r'[0-9a-f]{4}:[0-9a-f]{2}:[01][0-9a-f]\.[0-7]'
+PCI_ID = r'[0-9a-f]{4}:[0-9a-f]{4}'
+
+
+def valid_gpu(value):
+    return isinstance(value, str) and (
+        value in GPU_MODES or re.fullmatch(f'{PCI_ID}@{PCI_ADDRESS}', value) is not None)
+
+
+@dataclass(frozen=True)
+class GPU:
+    address: str
+    pci_id: str
+    name: str
+    kind: str = ''
+    external: bool = False
+    active: bool = False
+
+    @property
+    def key(self):
+        if self.kind == 'nvidia':
+            return 'nvidia'
+        return f'{self.pci_id}@{self.address}'
+
+    @property
+    def prime(self):
+        return 'pci-' + self.address.replace(':', '_').replace('.', '_') + '!'
+
+
+def vulkan_devices(environment):
+    """Probe the full inventory even when Batocera selected a single GPU."""
+    probe = dict(environment, LC_ALL='C')
+    for key in GPU_SELECTORS:
+        probe.pop(key, None)
+    try:
+        info = subprocess.run(['vulkaninfo', '--summary'], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True, errors='replace',
+                              timeout=3, check=True, env=probe)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    devices = {}
+    for block in re.split(r'(?m)^\s*GPU\d+\s*:', info.stdout)[1:]:
+        fields = dict(re.findall(r'(?m)^[ \t]*(\w+)[ \t]*=[ \t]*(.+)$', block))
+        try:
+            pci_id = f"{int(fields['vendorID'], 16):04x}:{int(fields['deviceID'], 16):04x}"
+            name = fields['deviceName'].partition(' (')[0].strip()
+            kind = fields['deviceType'].strip().removeprefix('VK_').removeprefix('PHYSICAL_DEVICE_TYPE_')
+        except (ValueError, KeyError):
+            continue
+        devices[pci_id] = (name, kind)
+    return devices
+
+
+def _pci_text(path):
+    try:
+        return path.read_text(errors='replace').strip()
+    except OSError:
+        return ''
+
+
+def discover_gpus(devices=Path('/sys/bus/pci/devices'), *, automatic=False, environment=os.environ):
+    """Keep proprietary NVIDIA offload separate from per-card Mesa selectors."""
+    cards = []
+    for device in sorted(devices.glob('????:??:??.?')):
+        if not re.fullmatch(PCI_ADDRESS, device.name) or not _pci_text(device/'class').startswith('0x03'):
+            continue
+        try:
+            driver = (device/'driver').readlink().name
+        except OSError:
+            continue
+        if driver not in ('amdgpu', 'radeon', 'i915', 'xe', 'nouveau', 'nvidia'):
+            continue
+        pci_id = ':'.join(_pci_text(device/field).removeprefix('0x') for field in ('vendor', 'device'))
+        if re.fullmatch(PCI_ID, pci_id):
+            cards.append((device, pci_id, driver))
+    if not cards or (automatic and len(cards) < 2):
+        return []
+    details = vulkan_devices(environment)
+    amd_ids = ''
+    if any(key.startswith('1002:') and key not in details for _, key, _ in cards):
+        amd_ids = _pci_text(Path('/usr/share/libdrm/amdgpu.ids'))
+    result = []
+    for device, pci_id, driver in cards:
+        name, kind = details.get(pci_id, ('', ''))
+        if driver == 'nvidia':
+            result.append(GPU(device.name, pci_id, name or 'NVIDIA', 'nvidia'))
+            continue
+        if not name and pci_id.startswith('1002:'):
+            revision = _pci_text(device/'revision').removeprefix('0x')
+            for line in amd_ids.splitlines():
+                parts = [part.strip() for part in line.split(',', 2)]
+                if len(parts) == 3 and (parts[0].lower(), parts[1].lower()) == (pci_id[5:], revision):
+                    name = parts[2]
+                    break
+        vendor = {'1002': 'AMD', '8086': 'Intel', '10de': 'NVIDIA'}.get(pci_id[:4], 'GPU')
+        name = name or _pci_text(device/'product_name') or f'{vendor} {pci_id}'
+        active = any(_pci_text(path) == 'enabled' for path in device.glob('drm/card*/card*-*/enabled'))
+        result.append(GPU(device.name, pci_id, name, kind,
+                          _pci_text(device/'removable') == 'removable', active))
+    return result
+
+
+def selected_gpu(cards, choice):
+    if choice != 'auto':
+        return next((card for card in cards if card.key == choice), None)
+    if len(cards) < 2:
+        return None
+    discrete = [card for card in cards if card.kind == 'DISCRETE_GPU']
+    # A display wired to the iGPU must not outweigh a dedicated card.
+    # If Vulkan is unavailable, only trust an explicitly removable device.
+    candidates = discrete or [card for card in cards if card.external and not card.kind]
+    return min(candidates, key=lambda card: (not card.active, not card.external, card.address), default=None)
+
+
+def gpu_choices(cards, saved='auto'):
+    choices = list(dict.fromkeys(['auto', 'system', *(card.key for card in cards)]))
+    if saved not in choices:
+        choices.append(saved)
+    return choices
+
+
+def gpu_label(cards, choice):
+    if choice in GPU_MODES:
+        if choice == 'nvidia':
+            names = [card.name for card in cards if card.key == 'nvidia']
+            return names[0] if len(names) == 1 else 'NVIDIA'
+        return tr('Automatique') if choice == 'auto' else tr('Configuration système')
+    gpu = selected_gpu(cards, choice)
+    if gpu is None:
+        return tr('{p0} · indisponible (repli automatique)', p0=choice.partition('@')[2])
+    return f'{gpu.name} · {gpu.address}'
 
 
 def settings(base):
@@ -23,7 +160,7 @@ def settings(base):
 def validate(data):
     if not isinstance(data,dict):raise ValueError(tr('Réglages écran/GPU invalides.'))
     result={key:data.get(key,value) for key,value in DEFAULTS.items()}
-    if (type(result['version']) is not int or result['version']!=1 or result['gpu'] not in ('auto','system','nvidia')
+    if (type(result['version']) is not int or result['version']!=1 or not valid_gpu(result['gpu'])
             or type(result['auto_update']) is not bool
             or any(not isinstance(name, str) or not name or len(name) > 128
                    or any(c in name for c in '\0\r\n')

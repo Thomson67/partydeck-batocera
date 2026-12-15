@@ -558,7 +558,7 @@ EN = {
     'Écran indisponible : repli sur un écran actif, choix conservé.':'Unavailable display: use an active display and retain your choice.',
     'Reconnexion : placement des jeux réajusté automatiquement.':'Reconnection: game window placement adjusts automatically.',
     'Fenêtre J{p0} replacée dans sa zone : {p1}.': 'Player {p0} window returned to its area: {p1}.',
-    'GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.':'GPU applies on next launch. A per-game GPU choice can override it.',
+    'Automatique privilégie le GPU dédié. Le choix du jeu est prioritaire au prochain lancement.':'Automatic prefers a dedicated GPU. A per-game choice takes priority at the next launch.',
     'GPU du jeu sur Automatique : utiliser ce réglage global.':'Per-game GPU set to Automatic: use this global setting.',
     'PARAMÈTRES':'SETTINGS',
     'Gauche / droite : choisir · réglages enregistrés automatiquement':'Left / right: choose · settings saved automatically',
@@ -664,6 +664,9 @@ EN = {
     'Together J{p0} · {p1} · hôte {p2}, port UDP {p3}, {p4} joueurs.':
         'Together P{p0} · {p1} · host {p2}, UDP port {p3}, {p4} players.',
     'GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.':'Hybrid GPU: NVIDIA rendering requested for Gamescope and Wine.',
+    'GPU demandé pour Gamescope et Wine · DRI_PRIME={gpu}':'GPU requested for Gamescope and Wine · DRI_PRIME={gpu}',
+    'UMU {player} · point de montage vide libéré pour {game}.':'UMU {player} · cleared empty mount point for {game}.',
+    'GPU {gpu} absent. Sélection automatique pour cette session.':'GPU {gpu} unavailable. Using automatic selection for this session.',
     'IP LAN du PC (auto : détection)':'PC LAN IP (auto: detect)',
     'Fréquence du serveur LAN':'LAN server throttle',
     'Délai entre joueurs (secondes)':'Delay between players (seconds)',

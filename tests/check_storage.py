@@ -18,6 +18,47 @@ import partydeck_bottles as bottles
 
 
 with tempfile.TemporaryDirectory() as directory:
+    game = Path(directory)/'runtime'/'02a958bab7fd22d8'
+    player = game/'j2'
+    prefix = player/'umu-private/materialized-prefixes/Fable_III.wsquashfs-1234'
+    target = prefix/'drive_c/Fable III'
+    target.mkdir(parents=True)
+    journal = player/'umu/upper/runtime-prefix-state'/(hashlib.sha256(prefix.name.encode()).hexdigest()+'.json')
+    journal.parent.mkdir(parents=True)
+    log = player/'umu-logs/runner-20261215-184151-190.log'
+    log.parent.mkdir()
+    state = dict(version=1, phase='recovery', pid=0, game_dir=target.name,
+                 prefix=f'/userdata/system/umu/materialized-prefixes/{prefix.name}',
+                 log='/userdata/system/logs/umu-runner/'+log.name)
+    journal.write_text(json.dumps(state))
+    with patch.object(storage, 'umu_mounts', return_value=set()) as mounts:
+        storage.clean_umu_work(game, resume=True)
+        assert target.is_dir()  # No evidence of an interrupted bind.
+        log.write_text('ERROR: C game target already exists: /userdata/system/umu/compatdata/test/pfx/drive_c/Fable III\n')
+        (target/'.save').touch()
+        storage.clean_umu_work(game, resume=True)
+        assert (target/'.save').is_file()
+        (target/'.save').unlink()
+        mounts.return_value = {prefix}
+        storage.clean_umu_work(game, resume=True)
+        assert target.is_dir()
+        mounts.return_value = set()
+        storage.clean_umu_work(game, resume=True)
+        assert not target.exists() and prefix.is_dir() and journal.is_file()
+        outside = game/'outside'
+        outside.mkdir()
+        target.symlink_to(outside)
+        storage.clean_umu_work(game, resume=True)
+        assert target.is_symlink() and outside.is_dir()
+        target.unlink()
+        target.mkdir()
+        journal.write_text(json.dumps(dict(state, phase='running', pid=190)))
+        log.write_text('runtime_c_game_target=/userdata/system/umu/compatdata/test/pfx/drive_c/Fable III\n')
+        storage.clean_umu_work(game, resume=True)
+        assert not target.exists()
+
+
+with tempfile.TemporaryDirectory() as directory:
     game = Path(directory)/'runtime'/'c762298afdf53e67'
     player = game/'j1'
     work = player/'umu-private/materialized-prefixes'

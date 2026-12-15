@@ -461,10 +461,17 @@ for language, name, label, chord, unlock, music in (
     app.tab = 2
     assert App.current_fields(app) == nfsu2_options
 
+from partydeck_display import GPU
+radeon = GPU('0000:03:00.0', '1002:7550', 'AMD Radeon RX 9070 XT', 'DISCRETE_GPU')
 for language,title,choice in (('fr','GPU de rendu','Configuration système'),('en','Rendering GPU','System configuration')):
     lang.set_language(language)
     assert next(label for key,label,_ in fields(0) if key=='gpu')==title
     assert label_value('gpu','system')==choice
+    assert radeon.key in next(values for key, _, values in fields(0, gpus=[radeon]) if key == 'gpu')
+    assert label_value('gpu', radeon.key, gpus=[radeon]) == 'AMD Radeon RX 9070 XT · 0000:03:00.0'
+    assert ('indisponible' if language == 'fr' else 'unavailable') in label_value('gpu', radeon.key)
+    assert ('vide' if language == 'fr' else 'empty') in lang.tr(
+        'UMU {player} · point de montage vide libéré pour {game}.', player='J2', game='Fable III')
 
 for language,prefix in (('fr','Contrôles virtuels toolbox'),('en','Toolbox virtual controls')):
     lang.set_language(language)

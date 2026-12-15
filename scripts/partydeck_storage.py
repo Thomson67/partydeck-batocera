@@ -299,12 +299,43 @@ def reclaim_d2r_archives(base, game_id):
                 for i in range(1, 5)}
 
 
-def clean_umu_work(game, *, discard_recovery=False):
+def release_umu_mountpoint(player, prefix, record):
+    """Interrupted UMU sessions can leave the empty bind target in drive_c."""
+    name = record.get('game_dir')
+    if (record.get('phase') not in ('running', 'recovery') or not isinstance(name, str)
+            or not name or name in ('.', '..') or any(c in name for c in '/\\\0\n\r')
+            or name.casefold() in ('windows', 'users', 'programdata', 'system32', 'syswow64')):
+        return
+    target = prefix/'drive_c'/name
+    if target.parent.is_symlink() or target.is_symlink() or not target.is_dir():
+        return
+    # Require evidence from this player's runner, even when a failed retry
+    # has replaced the interrupted session's log in the recovery journal.
+    log = record.get('log')
+    if not isinstance(log, str) or not re.fullmatch(r'/userdata/system/logs/umu-runner/runner-[\d-]+\.log', log):
+        return
+    log_path = player/'umu-logs'/Path(log).name
+    if log_path.parent.is_symlink() or log_path.is_symlink() or not log_path.is_file():
+        return
+    try:
+        with log_path.open(errors='replace') as stream:
+            if not any(line.startswith(('runtime_c_game_target=', 'ERROR: C game target already exists: '))
+                       and line.rstrip('\n').endswith('/pfx/drive_c/' + name) for line in stream):
+                return
+        # rmdir also refuses a still-mounted target or a single hidden file.
+        target.rmdir()
+    except OSError:
+        return
+    print(tr('UMU {player} · point de montage vide libéré pour {game}.',
+             player=player.name.upper(), game=name), flush=True)
+
+
+def clean_umu_work(game, *, discard_recovery=False, resume=False):
     """Under the session lock, collect closed materialized prefixes for this game."""
     if game.resolve() != game or not re.fullmatch('[0-9a-f]{16}', game.name):
         raise ValueError(f'Invalid UMU game directory: {game}')
     players = [(game/f'j{i}') for i in range(1, 5)]
-    if not any((player/'umu-private/materialized-prefixes').is_dir() for player in players):
+    if not any(game.glob('j[1-4]/umu-private/materialized-prefixes/*')):
         return {'removed': 0, 'retained': 0}
     mounts = umu_mounts()
     result = {'removed': 0, 'retained': 0}
@@ -339,13 +370,14 @@ def clean_umu_work(game, *, discard_recovery=False):
                 if journal.is_file() and not journal.is_symlink():
                     try:
                         record = json.loads(journal.read_text())
-                        disposable = (isinstance(record, dict) and record.get('version') == 1
-                                      and record.get('prefix') ==
-                                      f'/userdata/system/umu/materialized-prefixes/{prefix.name}'
-                                      and record.get('phase') == 'disposable' and record.get('pid') == 0)
+                        if (isinstance(record, dict) and record.get('version') == 1
+                                and record.get('prefix') == f'/userdata/system/umu/materialized-prefixes/{prefix.name}'):
+                            disposable = record.get('phase') == 'disposable' and record.get('pid') == 0
+                            if resume:
+                                release_umu_mountpoint(player, prefix, record)
                     except (OSError, ValueError):
                         pass
-                if disposable or discard_recovery:
+                if not resume and (disposable or discard_recovery):
                     shutil.rmtree(prefix)
                     journal.unlink(missing_ok=True)
                     result['removed'] += 1

@@ -9,14 +9,20 @@ sont enregistrés immédiatement dans `/userdata/system/windows-party/desktop.js
   Une sortie désactivée n’est pas activée par PartyDeck. Si l’écran demandé est
   absent/désactivé, un écran actif est utilisé et le choix reste enregistré.
 - Le sous-menu **Écrans des joueurs** permet de choisir une sortie par joueur. Par défaut, chaque joueur utilise **Écran des jeux**. Un joueur seul occupe son écran entier. Deux joueurs sur le même écran utilisent le partage horizontal ou vertical de la session. Trois ou quatre joueurs y utilisent une grille. Si un écran est débranché, ses joueurs rejoignent l’écran des jeux et retrouvent leur place à la reconnexion.
-- **GPU par défaut** : Automatique, Configuration système ou NVIDIA. Le mode
-  Automatique conserve la détection hybride existante ; Configuration système
-  garde les sélecteurs de Batocera. Les sélecteurs GPU explicites hérités sont
-  respectés en mode automatique. Ce réglage s’applique au prochain lancement.
+- **GPU par défaut** s’applique à Gamescope et Wine au prochain lancement.
+  **Automatique** privilégie le GPU dédié, même si l’écran est relié au GPU
+  intégré. Sur une configuration hybride NVIDIA, le pilote propriétaire
+  conserve la priorité. Avec Mesa, PartyDeck utilise le type de GPU indiqué
+  par Vulkan. Entre plusieurs cartes dédiées, la sortie active, puis le
+  caractère amovible et enfin l’adresse PCI départagent les cartes.
+  **Configuration système** conserve les sélecteurs GPU de Batocera.
+  Pour imposer une carte Mesa, sélectionnez son modèle et son adresse PCI.
+  Si elle est absente, la sélection automatique s’applique à cette session
+  et le réglage reste enregistré pour la reconnexion.
 - **Écrans des joueurs → Actualiser les écrans** : relire la liste après branchement d’une station.
 
-Le GPU d’un jeu sur Automatique utilise le réglage global ; un choix explicite
-Configuration système ou NVIDIA dans le profil du jeu reste prioritaire.
+Dans **Session → GPU de rendu**, **Automatique** reprend le réglage global.
+Un choix manuel dans le profil est prioritaire pour ce jeu.
 
 Pendant une partie, la zone de l’écran choisi est vérifiée toutes les deux
 secondes. Après débranchement/reconnexion, les fenêtres Gamescope détenues par
@@ -46,10 +52,18 @@ Controller and keyboard navigation are supported. Changes save immediately to
 Under **Player displays**, **Game display** selects Automatic or a detected connector. Actual output
 positions are used, including layouts with no active output at 0,0. Missing or
 disabled selected outputs fall back to an active output while retaining the
-preference. PartyDeck does not enable/disable outputs. **Default GPU** offers
-Automatic, System configuration and NVIDIA, applying on the next launch.
-Per-game Automatic inherits the global GPU; explicit per-game choices override
-it. **Refresh displays** rescans after docking.
+preference. **Refresh displays** rescans after docking.
+
+**Default GPU** applies to Gamescope and Wine on the next launch. **Automatic**
+prefers a dedicated GPU even when the display is connected to the integrated
+GPU. Hybrid systems with the proprietary NVIDIA driver retain NVIDIA priority.
+On Mesa systems, PartyDeck uses the Vulkan device type. With multiple dedicated
+GPUs, it prefers an active display, then a removable card, then PCI address order.
+**System configuration** keeps Batocera’s GPU selectors. To force a Mesa card,
+choose its model and PCI address. When unplugged, it falls back to automatic
+selection for the session and remembers the preference for reconnection.
+Under **Session → Rendering GPU**, **Automatic** inherits the global choice.
+An explicit choice in a game profile takes priority for that game.
 
 In that submenu, **Player 1–4 display** selects an output for each player. Each defaults to **Game display**. A lone player fills the display, two share it horizontally or vertically, and three or four share a grid. If an assigned display disconnects, its players share the game display until it reconnects.
 

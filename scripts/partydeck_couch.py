@@ -60,6 +60,7 @@ from partydeck_storage import (settings as storage_settings, save_settings as sa
                                reset_l4d2_config, prepare_launch, human)
 
 from partydeck_display import (settings as desktop_settings, save_settings as save_desktop_settings,
+                               discover_gpus, gpu_choices, gpu_label,
                                discover_outputs, output_choices, output_label, PLAYER_OUTPUT_KEYS)
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
@@ -161,14 +162,14 @@ EN_KEYS = [list('qwertyuiop'), list('asdfghjkl'), list('zxcvbnm012'),
            list('3456789 .-_'), *KEYS[4:]]
 
 
-def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
+def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=(), saved_gpu='auto'):
     if tab == 0:
         players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
         options = [('players', tr('Joueurs'), players),
                 ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
                 ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
-                ('gpu',tr('GPU de rendu'),['auto','system','nvidia']),
+                ('gpu',tr('GPU de rendu'),gpu_choices(gpus, saved_gpu)),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, element.ADAPTER])]
         return options
@@ -454,7 +455,7 @@ def put(data, key, value):
         node[parts[-1]] = value
 
 
-def label_value(key, value):
+def label_value(key, value, *, gpus=()):
     section, _, setting = key.partition('.')
     if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed', 'horizontal_hud_scale'):
         return f'{value} %' if value else tr('Désactivé')
@@ -479,7 +480,7 @@ def label_value(key, value):
             return f'{value} %'
         return tr({'original': 'D’origine', 'adjusted': 'Ajustés', 'compact': 'Compacts', 'wide': 'Large'}[value])
     if key=='gpu':
-        return {'auto':tr('Automatique'),'system':tr('Configuration système'),'nvidia':'NVIDIA'}[value]
+        return gpu_label(gpus, value)
     if key in ('players','input') and value == 'auto':
         return tr('Automatique')
     if key == 'split':
@@ -1194,6 +1195,7 @@ class App:
         self.desktop_row = 0
         self.desktop_config = None
         self.desktop_outputs = []
+        self.gpus = discover_gpus()
         self.desktop_runtime = ''
         self.update_future = None
         self.update_ready = self.restart_requested = False
@@ -1252,7 +1254,8 @@ class App:
 
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
-                    self.model.celeste_skins, self.model.story_skins)
+                    self.model.celeste_skins, self.model.story_skins,
+                    gpus=getattr(self, 'gpus', ()), saved_gpu=(self.model.data or {}).get('gpu', 'auto'))
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == BL2:
             if self.model.data[BL2]['horizontal_mode'] != 'custom':
                 rows = [row for row in rows if row[0].partition('.')[2] not in BL2_HORIZONTAL_CHOICES]
@@ -1539,6 +1542,7 @@ class App:
         try:
             self.desktop_config=desktop_settings(self.model.base)
             self.desktop_outputs=discover_outputs()
+            self.gpus = discover_gpus()
             self.desktop_runtime=runtime_version(self.model.base)
             self.display_menu_open=False
             self.desktop_open=True
@@ -1579,11 +1583,12 @@ class App:
                 return
             if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
+                self.gpus = discover_gpus()
                 return
             if row == AUTO_UPDATE:
                 key, values = 'auto_update', [False, True]
             elif row == 'GPU par défaut':
-                key, values = 'gpu', ['auto','system','nvidia']
+                key, values = 'gpu', gpu_choices(self.gpus, self.desktop_config['gpu'])
             else:
                 key = row if row in PLAYER_OUTPUT_KEYS else 'output'
                 values = output_choices(self.desktop_outputs,self.desktop_config[key])
@@ -1676,7 +1681,7 @@ class App:
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             elif title in ('Écran des jeux', 'GPU par défaut'):
                 value=(output_label(self.desktop_outputs,self.desktop_config['output']) if title == 'Écran des jeux'
-                       else label_value('gpu',self.desktop_config['gpu']))
+                       else gpu_label(self.gpus, self.desktop_config['gpu']))
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if title == 'METTRE À JOUR LE RUNTIME':
                 value = tr('Release officielle · {p0}', p0=self.desktop_runtime or tr('version intégrée'))
@@ -1685,7 +1690,7 @@ class App:
             self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
             self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
         else:
-            self.text(tr('GPU appliqué au prochain lancement. Le GPU du jeu peut remplacer ce choix.'),418,760,16,width=950)
+            self.text(tr('Automatique privilégie le GPU dédié. Le choix du jeu est prioritaire au prochain lancement.'),418,760,16,width=950)
 
     def start_update(self, *, integration=False):
         if self.storage_future is not None:
@@ -2588,7 +2593,7 @@ class App:
                     self.slider(key, 958, y, i == self.row and self.pane == 'settings')
                 else:
                     value = (tr('Rétablir') if key == D2R_RESTORE_DISPLAY
-                             else label_value(key, get(self.model.data, key)))
+                             else label_value(key, get(self.model.data, key), gpus=self.gpus))
                     if key == 'input' and not self.model.data.get('keyboard_player', True):
                         value = tr('Manettes uniquement')
                     if choices:

@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote_to_bytes
 
 from partydeck_borderlands2 import BL2, GOTY, goty_split_camera
+from partydeck_display import GPU_SELECTORS, discover_gpus, selected_gpu
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -58,9 +59,8 @@ NATIVE_GRAPHICS_ENV = (
     "PATH", "LD_LIBRARY_PATH", "LD_PRELOAD", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS",
     "LIBGL_DRIVERS_PATH", "LIBVA_DRIVERS_PATH", "GBM_BACKENDS_PATH", "DRIRC_CONFIGDIR",
     "__EGL_VENDOR_LIBRARY_DIRS", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME",
-    "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_LAYER_PATH", "VK_ADD_LAYER_PATH",
+    "VK_LAYER_PATH", "VK_ADD_LAYER_PATH", *GPU_SELECTORS,
     "MESA_LOADER_DRIVER_OVERRIDE", "LIBGL_KOPPER_DRI2", "SDL_VIDEO_X11_WMCLASS",
-    "__NV_PRIME_RENDER_OFFLOAD", "__VK_LAYER_NV_optimus", "VK_LOADER_DRIVERS_SELECT",
 )
 
 
@@ -77,15 +77,33 @@ def hybrid_nvidia(devices=Path('/sys/bus/pci/devices')):
     return nvidia and other
 
 
-def graphics_environment(environment,mode='auto'):
-    # Honor explicit Vulkan/PRIME choices. A GLX vendor alone does not select
-    # Gamescope's Vulkan GPU (as observed on Intel + NVIDIA Batocera Xorg).
-    selectors=('VK_DRIVER_FILES','VK_ICD_FILENAMES','VK_LOADER_DRIVERS_SELECT',
-               'DRI_PRIME','MESA_VK_DEVICE_SELECT','__NV_PRIME_RENDER_OFFLOAD','__VK_LAYER_NV_optimus')
-    if mode=='system':return {}
-    if mode=='auto' and (any(environment.get(key) for key in selectors) or not hybrid_nvidia()):return {}
-    return dict(__NV_PRIME_RENDER_OFFLOAD='1',__VK_LAYER_NV_optimus='NVIDIA_only',
-                __GLX_VENDOR_LIBRARY_NAME='nvidia',VK_LOADER_DRIVERS_SELECT='*nvidia*')
+def graphics_environment(environment, mode='auto'):
+    if mode == 'system':
+        return {}
+    if mode == 'nvidia' or (mode == 'auto' and hybrid_nvidia()):
+        return dict(__NV_PRIME_RENDER_OFFLOAD='1', __VK_LAYER_NV_optimus='NVIDIA_only',
+                    __GLX_VENDOR_LIBRARY_NAME='nvidia', VK_LOADER_DRIVERS_SELECT='*nvidia*')
+    cards = discover_gpus(automatic=mode == 'auto', environment=environment)
+    card = selected_gpu(cards, mode)
+    if card is None and mode != 'auto':
+        print(tr('GPU {gpu} absent. Sélection automatique pour cette session.', gpu=mode), flush=True)
+        return graphics_environment(environment)
+    return {'DRI_PRIME': card.prime} if card else {}
+
+
+def apply_graphics_environment(environment, mode):
+    graphics = graphics_environment(environment, mode)
+    if not graphics:
+        return
+    for key in GPU_SELECTORS:
+        environment.pop(key, None)
+    if 'DRI_PRIME' in graphics:
+        if environment.get('__GLX_VENDOR_LIBRARY_NAME') == 'nvidia':
+            environment.pop('__GLX_VENDOR_LIBRARY_NAME')
+        print(tr('GPU demandé pour Gamescope et Wine · DRI_PRIME={gpu}', gpu=graphics['DRI_PRIME']), flush=True)
+    else:
+        print(tr('GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.'), flush=True)
+    environment.update(graphics)
 
 
 @dataclass(frozen=True)
@@ -1648,13 +1666,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
-    if gpu=='nvidia':
-        for key in ('VK_DRIVER_FILES','VK_ICD_FILENAMES','DRI_PRIME','MESA_VK_DEVICE_SELECT'):
-            os.environ.pop(key,None)
-    graphics=graphics_environment(os.environ,gpu)
-    if graphics:
-        os.environ.update(graphics)
-        print(tr('GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.'),flush=True)
+    apply_graphics_environment(os.environ, gpu)
     if not keyboard_player:
         input_mode = "auto"
     elif adapter == 'nfsmw-lan' and count == '1' and input_mode == 'clavier-j2':
@@ -1783,6 +1795,12 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             raise RuntimeError(tr('Le disque des bottles ne permet pas la copie privée Windows. Aucune migration effectuée.'))
         prepare_game_directory(base, PARTY_SAVES, original)
     game_id = hashlib.sha256(os.fsencode(original)).hexdigest()[:16]
+    if party and UMU_HOME.is_dir():
+        from partydeck_storage import clean_umu_work
+        try:
+            clean_umu_work(base/'runtime'/game_id, resume=True)
+        except (OSError, RuntimeError) as error:
+            print(f"UMU: deferred prefix cleanup: {error}", flush=True)
     for index in range(1,len(players)+1):
         (base / ('runtime' if party else 'coop') / game_id / f'j{index}').mkdir(parents=True,exist_ok=True)
     save_name = f"{original.stem[:90]} [{game_id[:10]}]"

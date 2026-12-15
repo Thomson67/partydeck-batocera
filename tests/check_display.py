@@ -6,11 +6,77 @@ import importlib.util,json,sys,tempfile
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_display as d
-from partydeck_profiles import defaults,save_profile,profile_path
+from partydeck_profiles import defaults,save_profile,profile_path,read_profile
 from partydeck_couch import App
 from partydeck_i18n import set_language
 spec=importlib.util.spec_from_file_location('display_coop',Path(__file__).resolve().parents[1]/'scripts/partydeck-batocera-coop.py')
 coop=importlib.util.module_from_spec(spec);sys.modules[spec.name]=coop;spec.loader.exec_module(coop)
+
+# The monitor is on the 780M. Vulkan enumerates it first and PCI enumerates it last.
+SUMMARY = """Devices:
+========
+GPU0:
+    vendorID = 0x1002
+    deviceID = 0x1900
+    deviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+    deviceName = AMD Radeon 780M (RADV GFX1103_R1)
+GPU1:
+    vendorID = 0x1002
+    deviceID = 0x7550
+    deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+    deviceName = AMD Radeon RX 9070 XT (RADV GFX1201)
+"""
+with tempfile.TemporaryDirectory() as temp:
+    pci = Path(temp)
+    for address, device in [('0000:68:00.0', '1900'), ('0000:03:00.0', '7550')]:
+        root = pci/address
+        root.mkdir()
+        (root/'class').write_text('0x030000\n')
+        (root/'vendor').write_text('0x1002\n')
+        (root/'device').write_text('0x' + device)
+        (root/'driver').symlink_to('/sys/bus/pci/drivers/amdgpu')
+    output = pci/'0000:68:00.0/drm/card1/card1-eDP-1'
+    output.mkdir(parents=True)
+    (output/'enabled').write_text('enabled')
+    with patch.object(d.subprocess, 'run', return_value=Mock(stdout=SUMMARY)) as probe:
+        cards = d.discover_gpus(pci, environment={'DRI_PRIME': '0', 'DISPLAY': ':0'})
+        assert probe.call_args.kwargs['env'] == {'LC_ALL': 'C', 'DISPLAY': ':0'}
+    discrete, integrated = cards
+    assert discrete.name == 'AMD Radeon RX 9070 XT'
+    assert integrated.active and integrated.name == 'AMD Radeon 780M'
+    assert d.selected_gpu(cards, 'auto') == discrete
+    assert d.selected_gpu(cards[::-1], 'auto') == discrete
+    assert d.selected_gpu([integrated], 'auto') is None
+    assert d.selected_gpu([discrete], 'auto') is None
+    assert d.selected_gpu(cards, integrated.key) == integrated
+    assert d.selected_gpu([integrated], discrete.key) is None
+    assert d.gpu_choices([integrated], discrete.key).count(discrete.key) == 1
+    with patch.object(d.subprocess, 'run', side_effect=FileNotFoundError):
+        (pci/discrete.address/'removable').write_text('removable')
+        assert d.selected_gpu(d.discover_gpus(pci), 'auto').key == discrete.key
+    with patch.object(coop, 'hybrid_nvidia', return_value=False), patch.object(coop, 'discover_gpus', return_value=cards):
+        assert coop.graphics_environment({}) == {'DRI_PRIME': 'pci-0000_03_00_0!'}
+        assert coop.graphics_environment({'DRI_PRIME': '0'}) == {'DRI_PRIME': 'pci-0000_03_00_0!'}
+        assert coop.graphics_environment({}, 'system') == {}
+        env = {'VK_DRIVER_FILES': 'nvidia.json', '__NV_PRIME_RENDER_OFFLOAD': '1',
+               'MESA_VK_DEVICE_SELECT': '1002:7550', '__GLX_VENDOR_LIBRARY_NAME': 'nvidia'}
+        coop.apply_graphics_environment(env, integrated.key)
+        assert env == {'DRI_PRIME': 'pci-0000_68_00_0!'}
+        with patch.dict(os.environ, env), patch.object(coop, 'player_paths', return_value=[]), \
+                patch.object(coop, 'UMU_HOME', pci/'absent'), patch.object(coop, 'start_compositor') as start:
+            for player in ('j1', 'j2'):
+                rom = pci/'Fable III.wsquashfs'
+                coop.start_player(pci, pci/player, rom, rom, [], (0, 0, 1920, 540), player)
+                command, environment = start.call_args.args[:2]
+                assert environment['DRI_PRIME'] == env['DRI_PRIME']
+                assert command[command.index('DRI_PRIME')+1] == env['DRI_PRIME']
+    with patch.object(coop, 'hybrid_nvidia', return_value=False), patch.object(coop, 'discover_gpus', return_value=[integrated]):
+        assert coop.graphics_environment({}, discrete.key) == {}
+    rom = pci/'Game.wsquashfs'
+    save_profile(pci, rom, dict(defaults(rom), gpu=integrated.key))
+    assert read_profile(pci, rom)['gpu'] == integrated.key
+    for invalid in (None, [], '0', '1002:7550@0000:03:00.0!', '1002:7550@0000:03:00.8'):
+        assert not d.valid_gpu(invalid)
 
 DOCK='''DP-7 "Iiyama PL2792H 1172012012054 (DP-7)"
   Enabled: yes
@@ -73,7 +139,8 @@ with patch.object(coop, 'window_geometry', side_effect=[centered, centered, spli
 with tempfile.TemporaryDirectory() as temp:
     base=Path(temp);rom=base/'Example.wsquashfs';rom.touch();save_profile(base,rom,defaults(rom));before=profile_path(base,rom).read_bytes()
     assert d.settings(base)==d.DEFAULTS
-    with patch('partydeck_couch.discover_outputs',return_value=outputs):
+    with patch('partydeck_couch.discover_outputs',return_value=outputs), \
+            patch('partydeck_couch.discover_gpus', return_value=cards):
         app=App(base,windowed=True)
         app.library=len(app.model.rows);app.action('ok')
         assert app.desktop_open and app.help_context()=='desktop'
@@ -96,9 +163,27 @@ with tempfile.TemporaryDirectory() as temp:
         assert app.display_menu_open and app.desktop_row == 0
         app.action('back');app.action('down');app.action('right')
         assert d.settings(base)['gpu']=='system'
+        app.action('right')
+        assert d.settings(base)['gpu'] == discrete.key
+        assert integrated.key in next(values for key, _, values in app.current_fields() if key == 'gpu')
         app.draw()
         app.action('back');assert not app.desktop_open
         assert profile_path(base,rom).read_bytes()==before
+        app.model.select(rom)
+        app.pane = 'settings'
+        app.row = next(i for i, row in enumerate(app.current_fields()) if row[0] == 'gpu')
+        app.action('left')
+        assert app.model.data['gpu'] == integrated.key
+        with patch('partydeck_profiles.subprocess.run'):
+            app.model.save()
+        assert read_profile(base, rom)['gpu'] == integrated.key
+        assert d.settings(base)['gpu'] == discrete.key
+        with patch('partydeck_couch.discover_gpus', return_value=[integrated]):
+            app.open_desktop()
+            app.draw()
+            assert app.desktop_config['gpu'] == discrete.key
+        app.open_desktop()
+        assert d.selected_gpu(app.gpus, app.desktop_config['gpu']) == discrete
         app.pg.quit()
     for bad in (dict(gpu='wrong'),dict(output=''),dict(output='DP-1\n'),[]):
         try:d.save_settings(base,bad);raise AssertionError(bad)

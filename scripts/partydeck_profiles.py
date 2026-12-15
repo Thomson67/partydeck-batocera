@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Persistent Windows Party profiles and their optional graphical editor."""
 from partydeck_i18n import tr, choice_label
+from partydeck_display import valid_gpu
 import hashlib
 import fcntl
 import copy
@@ -104,7 +105,7 @@ def validate(data, rom):
         raise ValueError(tr("Option clavier comme joueur invalide."))
     # A previous test stored this option per game. It now belongs to storage.json.
     data.pop('keep_latest_runner', None)
-    if data.get('gpu','auto') not in ('auto','system','nvidia'):
+    if not valid_gpu(data.get('gpu', 'auto')):
         raise ValueError(tr('Choix du GPU invalide.'))
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'

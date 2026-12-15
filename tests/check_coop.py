@@ -581,7 +581,8 @@ with tempfile.TemporaryDirectory() as temp:
         assert env['VK_LOADER_DRIVERS_SELECT']=='*nvidia*'
         for key,value in (('DRI_PRIME','0'),('VK_DRIVER_FILES','custom.json'),
                           ('__NV_PRIME_RENDER_OFFLOAD','0'),('MESA_VK_DEVICE_SELECT','8086:1234')):
-            assert coop.graphics_environment({key:value})=={}
+            assert coop.graphics_environment({key:value}, 'system') == {}
+            assert coop.graphics_environment({key:value}, 'auto') == env
         assert coop.graphics_environment({},'system')=={}
         assert coop.graphics_environment({'DRI_PRIME':'0'},'nvidia')==env
         with patch.dict(os.environ,env,clear=True),patch.object(coop,'player_paths',return_value=[]),patch.object(coop,'UMU_HOME',root/'absent'):
