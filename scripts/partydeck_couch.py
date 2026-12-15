@@ -2557,7 +2557,7 @@ class App:
                 if self.model.data['adapter'] == dying.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == 'dying-light.dualsense':
-                        subtitle = tr('En multijoueur, le mod se charge uniquement pour les DualSense. En cas de souci, essayez XInput.')
+                        subtitle = tr('Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.')
                     elif selected in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
                         subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
                     else:

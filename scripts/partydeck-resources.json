@@ -4,7 +4,8 @@
     "url": "https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/download/4.0/Release.zip",
     "size": 30655808,
     "sha256": "906763429d4d42d4573cd46f7ddfb05e79967aa53a48f1b4ca9af002f19aa281",
-    "cache": "dying-light/4.0/DyingLightScePad-4.0.zip"
+    "cache": "dying-light/4.0/DyingLightScePad-4.0.zip",
+    "mirror": "DyingLightScePad-v4.0/DyingLightScePad-4.0.zip"
   },
   "willow2-sdk.zip": {
     "profile": "borderlands2",

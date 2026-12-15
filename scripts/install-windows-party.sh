@@ -390,6 +390,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py partydeck_d2r_blocks.py
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
         partydeck-resources.json partydeck-plutonium-lock.json Ultimate-ASI-Loader-LICENSE.txt
+        DyingLightScePad-4.0-CREDITS.txt
         partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_pad.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_element_td2_guide.py
         partydeck_element_td2_icons.py

@@ -128,9 +128,9 @@ for language, left, right, lan in (
                          ('xinput', 'Compatibilité Xbox (XInput)', 'Xbox compatibility (XInput)'),
                          ('off', 'Réglage de Batocera', 'Batocera setting')]:
         assert label_value('dying-light.dualsense', mode) == (fr if language == 'fr' else en)
-    hint = 'En multijoueur, le mod se charge uniquement pour les DualSense. En cas de souci, essayez XInput.'
+    hint = 'Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.'
     assert lang.tr(hint) == (hint if language == 'fr' else
-                              'In multiplayer, the mod loads only for DualSense controllers. If needed, try XInput.')
+                              'DualSense mod by WujekFoliarz for multiplayer. If needed, try XInput.')
     for key in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
         assert label_value(key, -1) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
         assert label_value(key, 0) == '+0°'

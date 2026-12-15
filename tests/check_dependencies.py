@@ -74,4 +74,34 @@ with TemporaryDirectory() as tmp:
                 assert deps.prepare_goldberg(root, game).read_bytes() == data
             assert call.call_count == 2
 
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    data = b'official DualSense release'
+    mod = replace(deps.RESOURCES['DyingLightScePad-4.0.zip'], size=len(data),
+                  sha256=sha256(data).hexdigest())
+    assert mod.urls() == (deps.MIRROR + '/DyingLightScePad-v4.0/DyingLightScePad-4.0.zip', mod.origin)
+    with patch.object(deps, 'CATALOG', (mod,)), \
+         patch.object(deps, 'urlopen', side_effect=[OSError('mirror down'), BytesIO(data)]) as get:
+        source = root / 'dual.zip'
+        deps.export_pack(root, source, ['dying-light'])
+        assert [call.args[0] for call in get.call_args_list] == list(mod.urls())
+        with ZipFile(source) as pack:
+            assert b'WujekFoliarz' in pack.read(deps.DUALSENSE_NOTICE)
+            assert pack.read(mod.filename) == data
+            for name, notice in [('legacy', None), ('tampered', b'wrong notice')]:
+                with ZipFile(root / (name + '.zip'), 'w') as copy:
+                    for part in ('manifest.json', mod.filename):
+                        copy.writestr(part, pack.read(part))
+                    if notice is not None:
+                        copy.writestr(deps.DUALSENSE_NOTICE, notice)
+        for name in ('dual', 'legacy'):
+            deps.import_pack(root / name, root / (name + '.zip'))
+            assert mod.path(root / name).read_bytes() == data
+        try:
+            deps.import_pack(root / 'invalid', root / 'tampered.zip')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('modified DualSense notice accepted')
+
 print('Dependency cache, mirror fallback, shared LAN plugin and offline pack checks passed.')

@@ -584,8 +584,8 @@ EN = {
     'Mod automatique':'Automatic mod',
     'Compatibilité Xbox (XInput)':'Xbox compatibility (XInput)',
     'Réglage de Batocera':'Batocera setting',
-    'En multijoueur, le mod se charge uniquement pour les DualSense. En cas de souci, essayez XInput.':
-        'In multiplayer, the mod loads only for DualSense controllers. If needed, try XInput.',
+    'Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.':
+        'DualSense mod by WujekFoliarz for multiplayer. If needed, try XInput.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Adapter la résolution au partage':'Fit resolution to split screen',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':
