@@ -1,10 +1,7 @@
-"""Per-system logo override, keeping the user's current Windows theme layout."""
+"""Use native Windows Party artwork when available, with a generic Windows logo fallback."""
 from pathlib import Path
 import re
-import sys
 import xml.etree.ElementTree as ET
-
-from partydeck_migrate import PARTY_ROMS
 
 MARKER = "Logo géré par Windows Party"
 VIEWS = ("system", "basic", "detailed", "grid", "video", "gamecarousel")
@@ -57,43 +54,47 @@ def logo_elements(source):
     return found
 
 
-FIGURINES_LAYOUT = "config/system/systemview/figurines.xml"
-FIGURINE_PATH = '"${themePath}/art/figurines/" + {system:theme} + ".png"'
+THEME_ROOTS = (Path("/userdata/themes"), Path("/usr/share/emulationstation/themes"))
 
 
-def figurine_layout(text, art, *, restore=False):
-    # The carousel template is shared by all entries. Resolve the optional
-    # PartyDeck PNG by system *name*: Windows Party and Windows share a theme ID.
-    native = f"<path>{FIGURINE_PATH}</path>"
-    custom = f'<path>firstfile("{art}/figurines/" + {{system:name}} + ".png", {FIGURINE_PATH})</path>'
-    old, new = (custom, native) if restore else (native, custom)
-    return text.replace(old, new)
-
-
-def install_logo(base, roms=PARTY_ROMS,
-                 settings=Path("/userdata/system/configs/emulationstation/es_settings.cfg"),
-                 theme_roots=(Path("/userdata/themes"), Path("/usr/share/emulationstation/themes"))):
-    from partydeck_profiles import atomic_write
-    logo = base / "assets" / "windows-party.png"
-    if not logo.is_file():
-        return False
-    theme_name = "es-theme-carbon"
+def active_theme(settings):
+    name = "es-theme-carbon"
     if settings.is_file():
         entry = ET.parse(settings).find(".//string[@name='ThemeSet']")
         if entry is not None:
-            theme_name = entry.get("value", theme_name)
-    if Path(theme_name).name != theme_name:
+            name = entry.get("value", name)
+    if not name or Path(name).name != name or name == "..":
         raise ValueError("Nom de thème EmulationStation invalide.")
-    selected = next((root / theme_name for root in theme_roots if (root / theme_name).is_dir()), None)
+    return next((root / name for root in THEME_ROOTS if (root / name).is_dir()), None)
+
+
+def system_theme(selected):
+    """Use the native system ID for dedicated layouts and shared theme sets."""
+    if selected is not None and (
+            (selected / "windows-party/theme.xml").is_file()
+            or ((selected / "theme.xml").is_file() and (selected / "system/windows-party").is_dir())):
+        return "windows-party"
+    return "windows"
+
+
+def install_logo(base, roms, selected):
+    from partydeck_profiles import atomic_write
+
+    destination = roms / "theme.xml"
+    if destination.is_symlink() or (destination.exists() and
+            (not destination.is_file() or MARKER.encode() not in destination.read_bytes())):
+        return False
+
+    # A local theme.xml overrides the entire theme set in EmulationStation.
+    # Retire only our generated file when the selected set supplies its own art.
     source = None
-    if selected is not None:
+    if selected is not None and system_theme(selected) == "windows":
         source = next((p for p in (selected / "windows/theme.xml", selected / "theme.xml") if p.is_file()), None)
     if source is None:
-        print("Logo Windows Party installé ; thème courant introuvable, habillage Windows conservé.")
+        destination.unlink(missing_ok=True)
         return False
-    destination = roms / "theme.xml"
-    if destination.is_symlink() or (destination.exists() and MARKER not in destination.read_text()):
-        print("Thème local Windows Party personnalisé conservé ; logo disponible dans " + str(logo))
+    logo = base / "assets" / "windows-party.png"
+    if not logo.is_file():
         return False
     # EmulationStation checks ROM/theme.xml before the current theme set. Include
     # the existing Windows layout, overriding artwork only for Windows Party.
@@ -110,80 +111,7 @@ def install_logo(base, roms=PARTY_ROMS,
                                   **({} if scope == "system" else attributes))
             ET.SubElement(image, "path").text = str(logo.absolute())
             ET.SubElement(image, "color").text = "FFFFFFFF"
-    if (selected / "config/system/systembackground/snaplegacy.xml").is_file():
-        art = base / "assets" / "animatics"
-        system = root.find("view[@name='system']")
-        for layer, filename, extra in (("BG_snapLegacy", "background.jpg", "true"),
-                                       ("avatar", "avatar.png", "static")):
-            if (art / filename).is_file():
-                image = ET.SubElement(system, "image", name=layer, extra=extra,
-                                      ifSubset="systembackground:snap legacy")
-                ET.SubElement(image, "path").text = str((art / filename).absolute())
-                if layer == "avatar":
-                    # One dimension lets ES derive the width from the PNG even
-                    # when the inherited Windows avatar has a fixed size.
-                    ET.SubElement(image, "size").text = "0 0.53"
-                    wave = art / "claptrap-wave.glsl"
-                    if wave.is_file():
-                        shader = ET.SubElement(image, "shader")
-                        ET.SubElement(shader, "path").text = str(wave.absolute())
-                else:
-                    # Above the scenery, below Snap Legacy's frame/mask (15).
-                    ET.SubElement(image, "zIndex", ifSubset="SystemView:wheel-animatics").text = "14"
-        background = art / "background.jpg"
-        if background.is_file():
-            # Gamelists have their own artwork; ES applies the native default
-            # when the selected game's fanart is empty or its file is missing.
-            game_views = ET.SubElement(root, "view", name="detailed, grid, gamecarousel")
-            game_art = ET.SubElement(game_views, "image", name="background-art")
-            ET.SubElement(game_art, "default").text = str(background.absolute())
-            ET.SubElement(game_art, "path", ifSubset="backgroundDisplay:legacy").text = str(background.absolute())
-            # Collector and the carousel can also frame the missing fanart
-            # inside a room. The inherited visibility rule selects this layer.
-            for tag, scope in (("view", "gamecarousel"), ("customView", "collector")):
-                if tag == "customView" and not (selected / "config/gamelist/collector.xml").is_file():
-                    continue
-                room_view = ET.SubElement(root, tag, name=scope)
-                room = ET.SubElement(room_view, "image", name="background-default-fanart")
-                ET.SubElement(room, "path").text = str(background.absolute())
-            for subset, layer in (("smooth wallpaper", "background-smooth"),
-                                  ("random box|random video + fanart", "randomImage")):
-                image = ET.SubElement(system, "image", name=layer, extra="true",
-                                      ifSubset="systembackground:" + subset)
-                ET.SubElement(image, "path").text = str(background.absolute())
-                ET.SubElement(image, "flipX").text = "false"
-            # Video-only layouts have no image behind their video frame.
-            video_mode = "systembackground:random video"
-            image = ET.SubElement(system, "image", name="partydeck_salon", extra="true",
-                                  ifSubset=video_mode)
-            for key, value in (("path", str(background.absolute())), ("size", "1 1"),
-                               ("pos", "0 0"), ("origin", "0 0"), ("zIndex", "9")):
-                ET.SubElement(image, key).text = value
-            video = ET.SubElement(system, "video", name="backgroundvideo", extra="true",
-                                  ifSubset=video_mode)
-            ET.SubElement(video, "visible").text = "false"
-        layout = selected / FIGURINES_LAYOUT
-        if layout.is_file():
-            # Figurines already labels each pedestal inside the carousel.
-            heading = ET.SubElement(system, "image", name="color_Logos", ifSubset="SystemView:figurines")
-            ET.SubElement(heading, "visible").text = "false"
-        if layout.is_file() and (art / "figurines/windows-party.png").is_file():
-            # Preserve the theme's layout, including comments, BOM and CRLF.
-            original = layout.read_bytes().decode("utf-8")
-            updated = figurine_layout(original, art.absolute())
-            if updated != original:
-                try:
-                    atomic_write(layout, updated, layout.stat().st_mode & 0o777)
-                except (OSError, ValueError) as error:
-                    print(f"Animatics-DX ({layout}): {error}", file=sys.stderr)
-        saw = ET.SubElement(system, "image", name="avatar2", extra="static",
-                            ifSubset="systembackground:snap legacy")
-        ET.SubElement(saw, "visible").text = "false"
     ET.indent(root, space="  ")
     atomic_write(destination, ET.tostring(root, encoding="unicode") + "\n", 0o644)
-    print("Logo Windows Party activé pour le thème " + theme_name)
+    print("Logo Windows Party activé pour le thème " + selected.name)
     return True
-
-
-if __name__ == "__main__":
-    install_logo(Path(sys.argv[1]))

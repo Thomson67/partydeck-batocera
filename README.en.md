@@ -42,6 +42,8 @@ The same command switches a test installation to the stable `main` branch and pr
 
 Restart EmulationStation, then open the **Windows Party** system to find the configurator and your games. When upgrading an older installation, the installer migrates launchers and catalogue metadata and keeps the previous directory as a backup.
 
+Select your EmulationStation theme before installing or updating PartyDeck. If the theme provides its own `windows-party` artwork, PartyDeck uses it directly. Other themes keep the Windows layout with the Windows Party logo.
+
 When you open the configurator or start a Windows Party game, PartyDeck checks the installed branch. If an update is available, it installs it and continues the launch. The installed version starts when you are offline. You can turn this off under **Settings → Automatic PartyDeck updates**.
 
 Close all games before a manual update. **Settings → Update PartyDeck** updates the Batocera integration from the installed branch. **Update Runtime** downloads the official PartyDeck AppImage and checks its SHA-256 checksum and components before activation. You can also run the corresponding commands from a terminal.

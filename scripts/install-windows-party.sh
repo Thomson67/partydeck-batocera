@@ -405,8 +405,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_uninstall.py partydeck_uinput.py partydeck_virtual_input.py
     )
     assets=(
-        assets/windows-party.png assets/element-td2-pad.png assets/animatics/background.jpg assets/animatics/avatar.png
-        assets/animatics/claptrap-wave.glsl assets/animatics/figurines/windows-party.png
+        assets/windows-party.png assets/element-td2-pad.png
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsu2-fov.asi plugins/partydeck-nfsmw-launch.asi plugins/partydeck-fable3-join.dll plugins/pdmovie.dll plugins/pdnet.dll
@@ -499,7 +498,6 @@ if [[ ${1:-verifier} == installer ]]; then
     python3 "$coop_helper" install-system 9>&-
     python3 "$profiles_helper" installer "$base" 9>&-
     python3 "$base/partydeck_bottles.py" _name-bottles "$base" 9>&-
-    python3 "$base/partydeck_theme.py" "$base" 9>&-
     update_staging=$(mktemp -d "$base/.update-XXXXXX")
     trap 'rm -rf -- "$update_staging"' EXIT
     cp -- "$source_dir/../install.sh" "$update_staging/partydeck-install.sh"

@@ -337,6 +337,9 @@ def rom_path(value):
 
 def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
                    stock_config=Path("/usr/share/emulationstation/es_systems.cfg")):
+    from partydeck_theme import active_theme, install_logo, system_theme
+
+    selected = active_theme(config_dir / "es_settings.cfg")
     stock = ET.parse(stock_config).getroot()
     ports = next((s for s in stock.findall("system") if s.findtext("name") == "ports"), None)
     if ports is None or not ports.findtext("command"):
@@ -349,7 +352,7 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
         ("name", "windows-party"), ("fullname", "Windows Party"),
         ("manufacturer", "PartyDeck"), ("hardware", "computer"),
         ("path", str(PARTY_ROMS)), ("extension", ".sh"),
-        ("command", command), ("platform", "windows"), ("theme", "windows"),
+        ("command", command), ("platform", "windows"), ("theme", system_theme(selected)),
     ):
         ET.SubElement(system, key).text = value
     emulators = ports.find("emulators")
@@ -373,6 +376,7 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
     install_runner_editor(config_dir)
     PARTY_ROMS.mkdir(parents=True, exist_ok=True)
     PARTY_SAVES.mkdir(parents=True, exist_ok=True)
+    install_logo(Path(__file__).resolve().parent, PARTY_ROMS, selected)
     print(f"Système Windows Party installé : {path}")
 
 

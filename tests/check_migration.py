@@ -3,7 +3,41 @@ import os,sys,tempfile,shlex,subprocess
 from pathlib import Path
 import xml.etree.ElementTree as ET
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from partydeck_migrate import LIBRARY_NAME, migrate_root,finalize
+from partydeck_migrate import LIBRARY_NAME, migrate_root,finalize, retire_theme_overrides
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    base = root / 'system/windows-party'
+    art = base / 'assets/animatics'
+    layout = root / 'themes/renamed/config/system/systemview/figurines.xml'
+    layout.parent.mkdir(parents=True)
+    path = '"${themePath}/art/figurines/" + {system:theme} + ".png"'
+    override = f'firstfile("{art}/figurines/" + {{system:name}} + ".png", {path})'
+    original = b'\xef\xbb\xbf<!-- custom -->\r\n' + f'<path>{path}</path>\r\n'.encode()
+    patched = original.replace(path.encode(), override.encode())
+    layout.write_bytes(patched)
+    layout.chmod(0o640)
+    retire_theme_overrides(base)
+    assert layout.read_bytes() == patched  # Fresh installs never touch theme files.
+    art.mkdir(parents=True)
+    (art / 'avatar.png').write_bytes(b'personal')
+    (art / 'background.jpg').symlink_to(layout)
+    (root / 'themes/linked').symlink_to(root / 'themes/renamed')
+    other = root / 'themes/another/config/system/systemview/figurines.xml'
+    other.parent.mkdir(parents=True)
+    modified = patched.replace(b'firstfile(', b'firstfile("custom.png", ')
+    other.write_bytes(modified)
+    for _ in range(2):
+        retire_theme_overrides(base)
+        assert layout.read_bytes() == original and layout.stat().st_mode & 0o777 == 0o640
+        assert other.read_bytes() == modified
+        assert (art / 'avatar.png').read_bytes() == b'personal'
+        assert (art / 'background.jpg').is_symlink()
+    (art / 'avatar.png').unlink()
+    (art / 'background.jpg').unlink()
+    retire_theme_overrides(base)
+    assert not art.exists()
+
 
 with tempfile.TemporaryDirectory() as temp:
  root=Path(temp);old=root/'partydeck-test';new=root/'windows-party';old.mkdir()

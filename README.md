@@ -50,6 +50,11 @@ contient le configurateur et les jeux ajoutés. Lors d’une mise à jour,
 l’installateur migre les lanceurs et les métadonnées du catalogue existant
 vers le nouveau chemin et conserve l’ancien dossier en secours.
 
+Sélectionnez votre thème dans EmulationStation avant l’installation ou la mise
+à jour. Si le thème fournit ses propres visuels pour `windows-party`, PartyDeck
+les utilise directement. Les autres thèmes conservent la présentation Windows
+avec le logo Windows Party.
+
 À l’ouverture du configurateur ou au lancement d’un jeu Windows Party,
 PartyDeck vérifie la branche installée. Si une mise à jour est disponible,
 il l’installe avant de poursuivre le lancement. Hors connexion, la version

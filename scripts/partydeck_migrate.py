@@ -202,6 +202,41 @@ def retire_borderlands_traces(base):
         path.unlink()
 
 
+def retire_theme_overrides(base):
+    """Undo the old artwork override once, leaving custom files in place."""
+    art = base / 'assets/animatics'
+    if not art.is_dir() or art.resolve() != art:
+        return
+
+    from partydeck_profiles import atomic_write
+    path = '"${themePath}/art/figurines/" + {system:theme} + ".png"'
+    override = f'<path>firstfile("{art}/figurines/" + {{system:name}} + ".png", {path})</path>'.encode()
+    themes = base.parent.parent / 'themes'
+    for layout in themes.glob('*/config/system/systemview/figurines.xml'):
+        if layout.resolve() != layout or not layout.is_file():
+            continue
+        before = layout.read_bytes()
+        if override in before:
+            restored = before.replace(override, f'<path>{path}</path>'.encode())
+            atomic_write(layout, restored.decode('utf-8'), layout.stat().st_mode & 0o777)
+
+    bundled = {
+        'avatar.png': '5cff155207bd7e0b5f24688b830944728ba7268052d703a3934dab2cf1298252',
+        'background.jpg': '7a70fa9bff3a86c464611b91c5fc28b16d0a73e2264f0a0fef476faf39a4c919',
+        'claptrap-wave.glsl': 'edd7fff2955a0ad650ab91521f6ddb761cc33e6d33d85178d83fb1c7e316e60d',
+        'figurines/windows-party.png': '04ca63f5c7fee14cf3478b9ec5d5337372db75eab78c1fc9fccd1c31eb9935a2',
+    }
+    for name, digest in bundled.items():
+        asset = art / name
+        if asset.resolve() == asset and asset.is_file():
+            with asset.open('rb') as stream:
+                if file_digest(stream, 'sha256').hexdigest() == digest:
+                    asset.unlink()
+    for folder in (art / 'figurines', art):
+        if folder.is_dir() and not folder.is_symlink() and not any(folder.iterdir()):
+            folder.rmdir()
+
+
 def finalize(base,legacy,roms,ports):
     base,legacy,roms,ports=map(Path,(base,legacy,roms,ports))
     locks=lock_installation(base,inherited_fd=9)
@@ -231,10 +266,11 @@ def finalize(base,legacy,roms,ports):
             if runtime.exists():raise ValueError(tr('Migration refusée : destination inattendue ({p0}).',p0=runtime))
             old.rename(runtime)
             old.symlink_to('runtime',target_is_directory=True)
-        try:
-            retire_borderlands_traces(base)
-        except (OSError, RuntimeError) as error:
-            print(tr('Nettoyage différé : {p0}', p0=error), file=sys.stderr, flush=True)
+        for cleanup in (retire_borderlands_traces, retire_theme_overrides):
+            try:
+                cleanup(base)
+            except (OSError, RuntimeError, ValueError) as error:
+                print(tr('Nettoyage différé : {p0}', p0=error), file=sys.stderr, flush=True)
         old_lock=base/'test.lock'
         already_migrated = old_lock.is_symlink() and old_lock.resolve() == (base/'session.lock').resolve()
         if old_lock.is_symlink():old_lock.unlink()
