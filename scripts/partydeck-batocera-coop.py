@@ -444,30 +444,22 @@ def dbus_socket_mounts(address):
             yield "--ro-bind", str(path), str(path)
 
 
-def dying_pad_mode(devices, profile):
-    pads = (device.sysfs for device in devices if device.category == GAMEPADS)
-    return dying.pad.detect(pads, profile[dying.ADAPTER].get('dualsense', 'auto'))
-
-
-def dying_seat(player, devices, profile, inputs, sandbox):
-    mode = dying.pad.effective_mode(dying_pad_mode(devices, profile))
-    if mode == 'xinput':
-        from partydeck_dying_xbox import FRAME_PATH, virtual_pad
-        pad, = (d for d in devices if d.category == GAMEPADS)
-        label = player.name.upper()
-        try:
-            node, frame = inputs.enter_context(virtual_pad(pad.node, label))
-        except (OSError, ValueError, RuntimeError) as error:
-            print(f'PartyDeck Dying Light {label} DualSense: uinput failed ({error}), using runner XInput', flush=True)
-        else:
-            # The sandbox hides all unassigned event/js/hidraw devices.
-            # Replace only this seat's pad and keep the supervisor assignment.
-            virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
-            devices = [virtual if d is pad else d for d in devices]
-            sandbox.extend(['--bind', frame, FRAME_PATH])
-            mode = 'virtual-x360'
-            print(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}', flush=True)
-    return devices, mode
+def dying_seat(player, devices, inputs, sandbox):
+    pad = next((d for d in devices if d.category == GAMEPADS and dying.pad.is_dualsense(d.sysfs)), None)
+    if pad is None:
+        return devices, ''
+    from partydeck_dying_xbox import FRAME_PATH, virtual_pad
+    label = player.name.upper()
+    try:
+        node, frame = inputs.enter_context(virtual_pad(pad.node, label))
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f'PartyDeck Dying Light {label} DualSense: uinput failed ({error}), using runner XInput', flush=True)
+        return devices, 'xinput'
+    # Replace only this seat's pad and keep the supervisor assignment.
+    virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
+    sandbox.extend(['--bind', frame, FRAME_PATH])
+    print(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}', flush=True)
+    return [virtual if d is pad else d for d in devices], 'virtual-x360'
 
 
 def sandbox_arguments(player, devices, hidraw=Path("/sys/class/hidraw"), saves=None):
@@ -1425,7 +1417,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     with ExitStack() as inputs, log.open('wb') if exit_state is not None else nullcontext() as output:
         pad_mode = ''
         if adapter == dying.ADAPTER and player_count > 1:
-            devices, pad_mode = dying_seat(player, devices, profile, inputs, sandbox)
+            devices, pad_mode = dying_seat(player, devices, inputs, sandbox)
             sandbox.extend(dying.pad.seat_arguments(player, pad_mode))
         outer_display = os.environ.get("DISPLAY", "")
         wine_command = [*(network.child_prefix(network_index) if network is not None else []),
@@ -1740,9 +1732,6 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             fable3.prepare_dependency(base)
     from partydeck_managed_mods import prepare as prepare_managed_mod
     managed = adapter if party and len(players) > 1 and adapter != 'd2rloader' else None
-    if managed == dying.ADAPTER and not any(
-            dying_pad_mode(devices, profile) in dying.pad.NATIVE for devices in players):
-        managed = None
     prepare_managed_mod(base, managed)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:

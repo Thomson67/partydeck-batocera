@@ -282,4 +282,15 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
                 assert launcher.count(f' 120 180 170 {expected} native "$PWD"') == 6 and 'VDESKTOP= &&' not in launcher
         assert run.call_count == 6
 
+        # A stale saved choice cannot suppress the compiled bridge, even on a dedicated screen.
+        with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='1', PARTYDECK_DYING_PAD='virtual-x360'):
+            dl.install_hook(root, player, dict(dl.DEFAULTS, dualsense='off'), rom)
+            launcher = (player/'batocera-wine-dying-light').read_text()
+            assert launcher.count('xinput1_3,xinput1_4=n,b') == 6
+            assert str(dl.pad.loader(player)) in launcher and 'version=n,b' not in launcher
+            with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
+                run.reset_mock()
+                dl.install_hook(root, player, dl.DEFAULTS, rom)
+                run.assert_not_called()
+
 print('Dying Light: profiles, private identities, split FOV, video settings and launcher hooks verified.')

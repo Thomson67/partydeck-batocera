@@ -22,7 +22,7 @@ KEEP_FOV = -1
 FOV_CHOICES = (KEEP_FOV, *range(0, 51, 5))
 FOV_KEYS = ('horizontal_fov', 'vertical_fov')
 DEFAULTS = {'private_lan': True, 'fit_resolution': True,
-            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV, 'dualsense': 'auto',
+            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV,
             'vertical_hud_scale': 140, 'vertical_text_scale': 160,
             'vertical_prompt_scale': hud.DEFAULT_PROMPTS}
 HUD_CHOICES = {'vertical_hud_scale': hud.HUD_SCALES, 'vertical_text_scale': hud.TEXT_SCALES,
@@ -45,8 +45,8 @@ def validate(options):
     if not isinstance(options, dict):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
     settings = {**DEFAULTS, **options}
+    settings.pop('dualsense', None)  # Legacy profiles now use the same per-player XInput bridge.
     if (any(type(settings[k]) is not bool for k in ('private_lan', 'fit_resolution'))
-            or settings['dualsense'] not in pad.CHOICES
             or any(type(settings[k]) is not int or settings[k] not in choices
                    for k, choices in HUD_CHOICES.items())
             or any(type(settings[k]) is not int or settings[k] not in FOV_CHOICES for k in FOV_KEYS)):
@@ -334,7 +334,9 @@ def install_hook(base, player, options, rom):
         return
     fit = options['fit_resolution'] and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
     fov = split_fov(options)
-    mode = os.environ.get(pad.MODE, '') if options.get('dualsense') != 'off' else ''
+    mode = os.environ.get(pad.MODE, '')
+    if mode not in ('virtual-x360', 'xinput'):
+        mode = ''
     if not mode and not fit and fov == KEEP_FOV and not os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
         return
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
@@ -347,15 +349,11 @@ def install_hook(base, player, options, rom):
         source = binary.read_text()
         if mode:
             source = pad.configure_wine(source, mode)
-        override = None
-        if mode in pad.NATIVE:
-            override = 'version=n,b'
-        elif mode == 'virtual-x360':
-            override = 'xinput1_3,xinput1_4=n,b'
+        override = 'xinput1_3,xinput1_4=n,b' if mode == 'virtual-x360' else None
         source = instrument_native(source, hook, prefix_argument=True,
                                    wine_argument=True, native_display=fit,
                                    dll_override=override,
-                                   version_source=pad.loader(player, mode) if override else None,
+                                   version_source=pad.loader(player) if override else None,
                                    preload=join_workaround(base, player))
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)

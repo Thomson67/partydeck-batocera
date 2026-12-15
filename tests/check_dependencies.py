@@ -77,13 +77,17 @@ with TemporaryDirectory() as tmp:
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
     data = b'official DualSense release'
-    mod = replace(deps.RESOURCES['DyingLightScePad-4.0.zip'], size=len(data),
+    assert deps.SCEPAD_LEGACY not in deps.CATALOG
+    assert all(a.profile != 'dying-light' for a in deps.CATALOG)
+    mod = replace(deps.SCEPAD_LEGACY, size=len(data),
                   sha256=sha256(data).hexdigest())
     assert mod.urls() == (deps.MIRROR + '/DyingLightScePad-v4.0/DyingLightScePad-4.0.zip', mod.origin)
-    with patch.object(deps, 'CATALOG', (mod,)), \
+    with patch.object(deps, 'SCEPAD_LEGACY', mod), \
          patch.object(deps, 'urlopen', side_effect=[OSError('mirror down'), BytesIO(data)]) as get:
         source = root / 'dual.zip'
-        deps.export_pack(root, source, ['dying-light'])
+        # Reproduce an earlier export, then import it with the current catalog.
+        with patch.object(deps, 'CATALOG', (mod,)):
+            deps.export_pack(root, source, ['dying-light'])
         assert [call.args[0] for call in get.call_args_list] == list(mod.urls())
         with ZipFile(source) as pack:
             assert b'WujekFoliarz' in pack.read(deps.DUALSENSE_NOTICE)

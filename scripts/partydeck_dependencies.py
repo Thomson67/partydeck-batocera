@@ -92,7 +92,9 @@ def read_resources():
 RESOURCES = read_resources()
 HK_LEGACY = RESOURCES['HKMultiplayer-0.53.2.zip']
 HK_MOD = RESOURCES['HKMultiplayer-PartyDeck-0.53.2.zip']
-CATALOG = (FABLE, TOGETHER, LOADER, *(a for a in RESOURCES.values() if a != HK_LEGACY))
+SCEPAD_LEGACY = RESOURCES['DyingLightScePad-4.0.zip']
+CATALOG = (FABLE, TOGETHER, LOADER,
+           *(a for a in RESOURCES.values() if a not in (HK_LEGACY, SCEPAD_LEGACY)))
 
 
 def convert_hk(original, destination):
@@ -216,10 +218,12 @@ def cached(base, asset, fetch=False):
     return ensure(base, asset, fetch).read_bytes()
 
 
-def selection(profiles):
-    if not profiles or set(profiles) - {asset.profile for asset in CATALOG}:
+def selection(profiles, *, importing=False):
+    # ScePad is no longer needed, but older offline packs can include it alongside other games.
+    catalog = (*CATALOG, SCEPAD_LEGACY) if importing else CATALOG
+    if not profiles or set(profiles) - {asset.profile for asset in catalog}:
         raise ValueError(tr('Sélection de profils invalide.'))
-    return [asset for asset in CATALOG if asset.profile in profiles]
+    return [asset for asset in catalog if asset.profile in profiles]
 
 
 def manifest(assets):
@@ -230,7 +234,7 @@ def manifest(assets):
 def pack_notices(assets):
     if LOADER in assets:
         yield NOTICE
-    if any(asset.profile == 'dying-light' for asset in assets):
+    if SCEPAD_LEGACY in assets:
         yield DUALSENSE_NOTICE
 
 
@@ -273,7 +277,7 @@ def import_pack(base, source):
         profiles = descriptor['profiles']
         if not all(isinstance(p, str) for p in profiles):
             raise ValueError(invalid)
-        assets = selection(profiles)
+        assets = selection(profiles, importing=True)
         if HK_MOD in assets and descriptor != manifest(assets):
             assets = [HK_LEGACY if a == HK_MOD else a for a in assets]
         if descriptor != manifest(assets):

@@ -131,16 +131,7 @@ for language, left, right, lan in (
         ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if language == 'fr'
          else 'Mission text (vertical split)', list(range(100, 201, 10))),
         ('dying-light.vertical_prompt_scale', 'Textes et boutons (vertical)' if language == 'fr'
-         else 'Text and buttons (vertical split)', list(range(100, 201, 10))),
-        ('dying-light.dualsense', 'Manette DualSense' if language == 'fr' else 'DualSense controller',
-         ['auto', 'xinput', 'off'])]
-    for mode, fr, en in [('auto', 'Mod automatique', 'Automatic mod'),
-                         ('xinput', 'Compatibilité Xbox (XInput)', 'Xbox compatibility (XInput)'),
-                         ('off', 'Réglage de Batocera', 'Batocera setting')]:
-        assert label_value('dying-light.dualsense', mode) == (fr if language == 'fr' else en)
-    hint = 'Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.'
-    assert lang.tr(hint) == (hint if language == 'fr' else
-                              'DualSense mod by WujekFoliarz for multiplayer. If needed, try XInput.')
+         else 'Text and buttons (vertical split)', list(range(100, 201, 10)))]
     assert label_value('dying-light.vertical_hud_scale', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
     assert label_value('dying-light.vertical_hud_scale', 140) == '140 %'
     assert label_value('dying-light.vertical_text_scale', 160) == '160 %'

@@ -222,14 +222,11 @@ with tempfile.TemporaryDirectory() as temp, \
             assert (env['PARTYDECK_PLAYER_WIDTH'], env['PARTYDECK_PLAYER_HEIGHT']) == (str(w), str(h))
             assert command[command.index(coop.dying.pad.MODE)-1] == '--unsetenv'
             assert 'PROTON_SONY_HIDRAW_XINPUT' not in command
-        with patch.object(coop.dying.pad, 'detect', return_value='bluetooth'), \
-             patch.dict(os.environ, PARTYDECK_MANAGED_MOD='DyingLightScePad-4.0.zip'):
-            coop.start_player(base, base/'j2', dying, dying, [another], (960, 0, 960, 1080), 'dying-j2',
-                              saves=base/'saves', player_count=2, split='vertical')
-            command = popen.call_args.args[0]
-            assert command[command.index(coop.dying.pad.MODE)+1] == 'bluetooth'
-            assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')+1] == '0'
-            assert command[command.index('PROTON_SONY_AUTO_XINPUT')+1] == '0'
+        sony = coop.Device(another.node, coop.GAMEPADS, '', base/'sony')
+        (sony.sysfs/'id').mkdir(parents=True)
+        (sony.sysfs/'id/vendor').write_text('054c')
+        (sony.sysfs/'id/product').write_text('0ce6')
+        (sony.sysfs/'id/bustype').write_text('0005')
         target = Path('/dev/input/event267')
         released = []
 
@@ -242,11 +239,10 @@ with tempfile.TemporaryDirectory() as temp, \
                 released.append(label)
 
         def launch_dualsense():
-            return coop.start_player(base, base/'j2', dying, dying, [another], (960, 0, 960, 1080), 'dying-j2',
+            return coop.start_player(base, base/'j2', dying, dying, [sony], (960, 0, 960, 1080), 'dying-j2',
                                      saves=base/'saves', player_count=2, split='vertical')
 
-        with patch.object(coop.dying.pad, 'detect', return_value='xinput'), \
-             patch('partydeck_dying_xbox.virtual_pad', xbox):
+        with patch('partydeck_dying_xbox.virtual_pad', xbox):
             process = launch_dualsense()
             command = popen.call_args.args[0]
             assert command[command.index(coop.dying.pad.MODE)+1] == 'virtual-x360'
@@ -255,7 +251,8 @@ with tempfile.TemporaryDirectory() as temp, \
             assert command[frame-2:frame] == ['--bind', '/dev/shm/test-dying-pad']
             chosen, = coop.sandbox_arguments.call_args.args[1]
             assert chosen.node == target and chosen.category == coop.GAMEPADS
-            assert chosen.sysfs != another.sysfs and released == []
+            assert chosen.sysfs != sony.sysfs and released == []
+            assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')-1] == '--unsetenv'
             coop.stop_players([process])
             assert released == ['J2']
             with patch.object(coop, 'start_compositor', side_effect=OSError('launch failed')):
@@ -264,12 +261,12 @@ with tempfile.TemporaryDirectory() as temp, \
                 except OSError:
                     pass
                 assert released == ['J2', 'J2']
-        with patch.object(coop.dying.pad, 'detect', return_value='xinput'), \
-             patch('partydeck_dying_xbox.virtual_pad', side_effect=OSError('uinput unavailable')):
+        with patch('partydeck_dying_xbox.virtual_pad', side_effect=OSError('uinput unavailable')):
             launch_dualsense()
             command = popen.call_args.args[0]
             assert command[command.index(coop.dying.pad.MODE)+1] == 'xinput'
-            assert coop.sandbox_arguments.call_args.args[1] == [another]
+            assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')+1] == '1'
+            assert coop.sandbox_arguments.call_args.args[1] == [sony]
         controls.assert_not_called()
 
     # Each gamepad gets its own pair. The physical keyboard/mouse player

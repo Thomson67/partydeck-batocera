@@ -180,8 +180,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                 (f'{adapter}.vertical_fov', tr('Champ de vision en partage vertical'), list(dying.FOV_CHOICES)),
                 (f'{adapter}.vertical_hud_scale', tr('Taille du HUD (vertical)'), list(dying.hud.HUD_SCALES)),
                 (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
-                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES)),
-                (f'{adapter}.dualsense', tr('Manette DualSense'), list(dying.pad.CHOICES))] if tab == 1 else []
+                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 1 else []
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
@@ -466,9 +465,6 @@ def put(data, key, value):
 
 def label_value(key, value):
     section, _, setting = key.partition('.')
-    if section == dying.ADAPTER and setting == 'dualsense':
-        return {'auto': tr('Mod automatique'), 'xinput': tr('Compatibilité Xbox (XInput)'),
-                'off': tr('Réglage de Batocera')}[value]
     if section == dying.ADAPTER and setting in dying.HUD_CHOICES:
         return f'{value} %' if value else tr('Réglage du jeu')
     if section == dying.ADAPTER and setting in dying.FOV_KEYS:
@@ -2563,9 +2559,7 @@ class App:
                     subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == dying.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
-                    if selected == 'dying-light.dualsense':
-                        subtitle = tr('Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.')
-                    elif selected == 'dying-light.vertical_hud_scale':
+                    if selected == 'dying-light.vertical_hud_scale':
                         subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
                     elif selected == 'dying-light.vertical_text_scale':
                         subtitle = tr('Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')

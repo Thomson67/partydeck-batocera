@@ -591,12 +591,6 @@ EN = {
         'With two players and resolution fitting, “In-game setting” restores the original HUD and text.',
     'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
         'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.',
-    'Manette DualSense':'DualSense controller',
-    'Mod automatique':'Automatic mod',
-    'Compatibilité Xbox (XInput)':'Xbox compatibility (XInput)',
-    'Réglage de Batocera':'Batocera setting',
-    'Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.':
-        'DualSense mod by WujekFoliarz for multiplayer. If needed, try XInput.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Adapter la résolution au partage':'Fit resolution to split screen',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':

@@ -12,8 +12,7 @@ HK = 'HKMultiplayer-PartyDeck-0.53.2.zip'
 CELESTE = 'celestenetclient_v2.4.0.zip'
 D2R_RUNTIME = 'D2RLoader-1.4.1-beta.zip'
 D2R_WIDE_RUNTIME = 'D2RLoader-1.4.0-beta.zip'
-DUALSENSE = 'DyingLightScePad-4.0.zip'
-PACKAGES = {'dying-light': DUALSENSE, 'd2rloader': D2R_RUNTIME,
+PACKAGES = {'d2rloader': D2R_RUNTIME,
             'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
 ENV = 'PARTYDECK_MANAGED_MOD'
 
@@ -29,9 +28,6 @@ def prepare(base, adapter, *, d2r_wide=False):
     except (OSError, ValueError) as error:
         if d2r_wide:
             raise
-        if name == DUALSENSE:
-            print(f'PartyDeck Dying Light: {name} unavailable ({error}), using XInput', flush=True)
-            return
         print(f'{name}: {error}\nUsing installed game mod / Utilisation du mod du jeu.', flush=True)
         return
     os.environ[ENV + '_HOST_NS'] = os.readlink('/proc/self/ns/mnt')

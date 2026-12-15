@@ -192,13 +192,15 @@ session. Unrecognized optional panels keep their original appearance. Look for
 
 #### DualSense controller
 
-Connect the controllers before starting multiplayer. Choose a mode under **Options → DualSense controller**.
+Connect DualSense or DualSense Edge controllers over USB or Bluetooth before starting
+multiplayer. PartyDeck automatically enables the bundled XInput bridge for each detected
+DualSense, including on existing profiles. Each player gets a virtual Xbox 360 controller.
+The bridge sends its input to the first XInput slot in that player's game window.
+You can leave the HIDRAW setting unchanged.
 
-- **Automatic mod** (default) enables [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) by **WujekFoliarz** for each player assigned a detected USB or Bluetooth DualSense or DualSense Edge. Other players keep their settings. Speaker audio and audio-based haptics require USB and a compatible runner.
-- **Xbox compatibility (XInput)** creates a virtual Xbox 360 controller per DualSense. Each player’s game sees only its own virtual pad. PartyDeck also passes input directly to the first XInput slot in that player's game. If the game already includes a matching XInput DLL, PartyDeck keeps it and uses the virtual controller alone. Try this if menus do not respond or buttons trigger the wrong actions. Expect Xbox prompts, no vibration and no adaptive triggers. If `uinput` is unavailable, PartyDeck asks the runner to handle conversion.
-- **Batocera setting** keeps the runner’s usual behaviour.
-
-On the first compatible launch, PartyDeck downloads the 31 MB ZIP from the [PartyDeck mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/DyingLightScePad-v4.0) and falls back to the author's repository if necessary. It verifies the [SHA-256 digest](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json) before starting the private LAN. WujekFoliarz granted permission to redistribute the mod. Exported packs also include the credits. Later sessions can use the offline cache. If the download fails or HIDRAW is inaccessible, PartyDeck requests XInput. A conflicting `version.dll` beside the game prevents the mod from loading. Original files stay intact.
+The game displays Xbox prompts. Vibration and adaptive triggers are disabled.
+If the game already includes a matching XInput DLL, PartyDeck preserves it and uses
+the virtual controller alone. If `uinput` is unavailable, the runner handles conversion.
 
 ### Element TD 2 · Pad2Key
 

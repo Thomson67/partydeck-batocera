@@ -261,13 +261,15 @@ mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.
 
 #### Manette DualSense
 
-Connectez les manettes avant de lancer une session multijoueur. Dans **Options → Manette DualSense**, choisissez le mode souhaité.
+Connectez vos DualSense ou DualSense Edge en USB ou Bluetooth avant de lancer la partie.
+En multijoueur, PartyDeck active automatiquement le module XInput intégré pour chaque
+DualSense détectée. Chaque joueur dispose d’une manette Xbox 360 virtuelle et le module
+transmet ses commandes au premier emplacement XInput de sa fenêtre. Les anciens profils
+en bénéficient aussi. Vous pouvez laisser le réglage HIDRAW tel quel.
 
-- **Mod automatique** (par défaut) active [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) de **WujekFoliarz** pour chaque joueur équipé d’une DualSense ou DualSense Edge détectée en USB ou Bluetooth. Les autres joueurs gardent leurs réglages. Le haut-parleur et les effets audio haptiques nécessitent une connexion USB et un runner compatible.
-- **Compatibilité Xbox (XInput)** crée une manette Xbox 360 virtuelle par DualSense et ne transmet que celle-ci à la fenêtre du joueur. Dans ce mode, PartyDeck transmet aussi les commandes directement au premier emplacement XInput de la fenêtre. Si le jeu contient déjà une DLL XInput correspondante, PartyDeck la préserve et conserve la manette virtuelle seule. Essayez ce mode si le menu ne répond pas ou si les boutons déclenchent de mauvaises actions. Les icônes deviennent celles d’une manette Xbox. Les vibrations et les gâchettes adaptatives sont désactivées. Si `uinput` est indisponible, PartyDeck demande la conversion au runner.
-- **Réglage de Batocera** conserve le comportement habituel du runner.
-
-Au premier lancement compatible, PartyDeck télécharge le ZIP de 31 Mo depuis le [miroir PartyDeck](https://github.com/Thomson67/partydeck-dependencies/releases/tag/DyingLightScePad-v4.0) ou, en cas d’échec, depuis le dépôt de l’auteur. Il vérifie son [empreinte SHA-256](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json) avant de démarrer le LAN privé. WujekFoliarz a autorisé cette redistribution. Les crédits accompagnent aussi les packs exportés. Le cache permet de rejouer hors ligne. Si le téléchargement échoue ou que le périphérique HIDRAW est inaccessible, PartyDeck demande le mode XInput. Une autre DLL `version.dll` à côté du jeu empêche le chargement du mod. Les fichiers d’origine restent intacts.
+Le jeu affiche les icônes Xbox. Les vibrations et les gâchettes adaptatives sont désactivées.
+Si le jeu contient déjà une DLL XInput du même nom, PartyDeck la préserve et utilise
+uniquement la manette virtuelle. Si `uinput` est indisponible, le runner prend le relais.
 
 ### Element TD 2 · Pad2Key
 
