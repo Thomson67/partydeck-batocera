@@ -153,8 +153,8 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             redirect_stdout(io.StringIO()) as log:
         dl.prepare(player, game, prefix, True)
         offline.assert_not_called()
-        bind.assert_called_once_with(player, scr, video.replace('1920, 1080', '1920,540').encode())
-        bind.reset_mock()
+        bind.assert_not_called()
+        assert scr.read_bytes() == video.replace('1920, 1080', '1920,540').encode()
         os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.12'
         dl.prepare(player, game, prefix, False)
         offline.assert_called_once()
@@ -196,44 +196,100 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
         with patch.dict(os.environ, PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080'), \
                 patch.object(dl, 'bind_copy') as bind:
             dl.prepare(player, pc, prefix, True, pc)
-            bind.assert_called_once_with(player, scr, b'Resolution(960,1080)\r\nFullscreen()\r\n')
-            assert b'1920,540' in scr.read_bytes()
+            bind.assert_not_called()
+            assert scr.read_bytes() == b'Resolution(960,1080)\r\nFullscreen()\r\n'
     state = player/('session-' + '3'*32 + '.json')
     marker = state.with_suffix('.dl-fit')
     with patch.dict(os.environ, {**env, **pair, 'PARTYDECK_PLAYER_WIDTH':'960',
                                 'PARTYDECK_PLAYER_HEIGHT':'1080', 'PARTYDECK_EXIT_STATE':str(state)}, clear=True), \
             patch.object(dl, 'bind_copy') as bind:
-        initial = scr.read_bytes()
+        dl.prepare(player, pc, prefix, False, pc)
+        initial = video.encode() + b'Fullscreen()\r\nWindowOffset(20,30)\r\nExtraGameFov(12.50)\r\n'
+        scr.write_bytes(initial)
         dl.prepare(player, pc, prefix, True, pc, 35, '/usr/wine/TKG-v41/bin/wine')
-        assert b'Fullscreen()' in bind.call_args.args[2] and not marker.exists()
+        assert b'Fullscreen()' in scr.read_bytes() and not marker.exists()
         dl.prepare(player, pc, prefix, False, pc, 35, proton)
-        assert bind.call_args.args[2] == initial + b'ExtraGameFov(35.00)\r\n' and not marker.exists()
+        assert scr.read_bytes() == initial.replace(b'12.50', b'35.00') and not marker.exists()
         dl.prepare(player, pc, prefix, True, pc, 35, proton)
-        assert bind.call_args.args[2] == (b'Resolution(960,1080)\r\nBorderless()\r\nWindowOffset(0,0)\r\n'
-                                          b'ExtraGameFov(35.00)\r\n')
-        assert scr.read_bytes() == initial and marker.is_file()
+        applied = initial.replace(b'1920, 1080', b'960,1080').replace(b'Fullscreen', b'Borderless')
+        applied = applied.replace(b'20,30', b'0,0').replace(b'12.50', b'35.00')
+        assert scr.read_bytes() == applied and marker.is_file()
+        # Both writing strategies used by games must survive another launch.
+        scr.write_bytes(applied.replace(b'VSync()', b'ShadowMapSize(2048)'))
+        dl.prepare(player, pc, prefix, True, pc, 35, proton)
+        assert b'ShadowMapSize(2048)' in scr.read_bytes() and b'VSync()' not in scr.read_bytes()
+        tmp = scr.with_suffix('.tmp')
+        tmp.write_bytes(scr.read_bytes() + b'TextureQuality("High")\r\n')
+        tmp.replace(scr)
+        with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT='horizontal',
+                        PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540'):
+            dl.prepare(player, pc, prefix, True, pc, wine=proton)
+        native = initial.replace(b'VSync()', b'ShadowMapSize(2048)') + b'TextureQuality("High")\r\n'
+        assert scr.read_bytes() == native.replace(b'1920, 1080', b'1920,540')
+        dl.prepare(player, pc, prefix, False, pc)
+        assert scr.read_bytes() == native
+        assert not scr.with_name('.partydeck-video.json').exists()
+        bind.assert_not_called()
         scr.unlink()
         dl.prepare(player, pc, prefix, True, pc, wine=proton)
-        assert scr.read_bytes() == b'' and b'Borderless()' in bind.call_args.args[2]
+        assert b'Borderless()' in scr.read_bytes()
         marker.unlink()
-    # No LAN and no resolution override needed. A private mount per session
-    # prevents one orientation from leaking into the other, even on first run.
+    # First launch with only a FOV override. The next session must not
+    # inherit an injected FOV when returning to the in-game setting.
     with patch.dict(os.environ, env, clear=True), patch.object(dl, 'bind_copy') as bind:
         scr.unlink()
         dl.prepare(player, pc, prefix, False, pc, 35)
-        bind.assert_called_once_with(player, scr, b'ExtraGameFov(35.00)\r\n')
-        assert not scr.read_bytes()
-        bind.reset_mock()
+        assert scr.read_bytes() == b'ExtraGameFov(35.00)\r\n'
         dl.prepare(player, pc, prefix, True, pc, 0)
-        bind.assert_called_once_with(player, scr, b'Resolution(1920,540)\r\nFullscreen()\r\nExtraGameFov(0.00)\r\n')
-        bind.reset_mock()
+        assert b'Resolution(1920,540)' in scr.read_bytes() and b'ExtraGameFov(0.00)' in scr.read_bytes()
+        scr.write_bytes(scr.read_bytes() + b'VSync()\r\n')
+        dl.prepare(player, pc, prefix, False, pc)
+        assert scr.read_bytes() == b'VSync()\r\n'
         scr.write_bytes(video.encode())
         dl.prepare(player, pc, prefix, False, pc, 10)
-        bind.assert_called_once_with(player, scr, video.encode() + b'ExtraGameFov(10.00)\r\n')
-        assert scr.read_bytes() == video.encode()
-        bind.reset_mock()
+        assert scr.read_bytes() == video.encode() + b'ExtraGameFov(10.00)\r\n'
         dl.prepare(player, pc, prefix, False, pc)
+        assert scr.read_bytes() == video.encode()
         bind.assert_not_called()
+    # Per-seat Documents, including mixed-case paths and redirected Wine users.
+    # Reload both seats after the second player saves, then restore the native
+    # mode while retaining the quality changes and the in-game FOV.
+    seats_video = []
+    for seat, quality, codec in (('j1', 'High', 'utf-8-sig'), ('j2', 'Low', 'utf-16')):
+        slot = root/seat
+        docs = slot/'saves'/'Documents'
+        wine_prefix = slot/'prefix'
+        alias = wine_prefix/'drive_c/users/steamuser/My Documents'
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(docs, target_is_directory=True)
+        file = docs/'dyinglight/Out/Settings/VIDEO.SCR'
+        file.parent.mkdir(parents=True)
+        original = video + 'Fullscreen()\r\nExtraGameFov(5.00)\r\n// qualité\r\n'
+        file.write_bytes(original.encode(codec))
+        local = dict(env, **pair, PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080')
+        local['PARTYDECK_PRIVATE_PLAYER'] = str(slot)
+        with patch.dict(os.environ, local, clear=True):
+            dl.prepare(slot, pc, wine_prefix, True, pc, wine=proton)
+            actual = file.read_bytes().decode(codec)
+            assert 'Resolution(960,1080)' in actual and 'Borderless()' in actual
+            change = f'TextureQuality("{quality}")\r\nExtraGameFov(18.00)'
+            file.write_bytes(actual.replace('ExtraGameFov(5.00)', change).encode(codec))
+            seats_video.append((slot, wine_prefix, file, local, codec, change))
+    for slot, wine_prefix, file, local, codec, change in seats_video:
+        with patch.dict(os.environ, local, clear=True):
+            dl.prepare(slot, pc, wine_prefix, True, pc, 35, proton)
+            assert change.splitlines()[0] in file.read_bytes().decode(codec)
+            assert 'ExtraGameFov(35.00)' in file.read_bytes().decode(codec)
+            with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'), patch.object(dl.pad, 'mount_mod') as mod:
+                dl.prepare(slot, pc, wine_prefix, False, pc)
+                mod.assert_not_called()
+            assert file.read_bytes() == original.replace('ExtraGameFov(5.00)', change).encode(codec)
+            # A redirected snapshot cannot be read, written or used to inject settings.
+            sidecar = file.with_name('.partydeck-video.json')
+            sidecar.symlink_to(root/dl.CONFIG)
+            rejects(dl.prepare, slot, pc, wine_prefix, True, pc)
+            assert (root/dl.CONFIG).read_bytes() == source
+            sidecar.unlink()
     rom = pc
     native = root/'batocera-wine'
     line = ' (cd "${WINEPOINT}/${WINE_DIR}" && true)\n'
@@ -248,11 +304,19 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
     with patch.dict(os.environ, env, clear=True), patch.object(dl.shutil, 'which', return_value=str(native)), \
             patch.object(subprocess, 'run', side_effect=simulate_mount) as run:
         dl.install_hook(root, player, dict(fit_resolution=False), rom)
-        run.assert_not_called()
+        assert ' native "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+        with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=''):
+            run.reset_mock()
+            dl.install_hook(root, player, dl.DEFAULTS, rom)
+            run.assert_not_called()
+        run.reset_mock()
         os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.12'
         with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
             dl.install_hook(root, player, dl.DEFAULTS, rom)
-            run.assert_not_called()
+            launcher = (player/'batocera-wine-dying-light').read_text()
+            assert ' -1 native "$PWD"' in launcher and 'VDESKTOP= &&' not in launcher
+            assert 'lan-join.so' not in launcher
+        run.reset_mock()
         dl.install_hook(root, player, dl.DEFAULTS, rom)
         assert run.call_count == 2
         assert 'lan-join.so' not in (player/'batocera-wine-dying-light').read_text()
@@ -274,7 +338,8 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
         for screen_count in ('1', '3', '4'):
             with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS=screen_count, PARTYDECK_SESSION_SPLIT='vertical'):
                 dl.install_hook(root, player, settings, rom)
-                run.assert_not_called()
+                assert ' -1 native "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+        run.reset_mock()
         for split, expected in (('horizontal', 10), ('vertical', 35), ('horizontal', 0)):
             with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split):
                 dl.install_hook(root, player, dict(settings, **{split+'_fov':expected}), rom)
@@ -291,6 +356,7 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
                 run.reset_mock()
                 dl.install_hook(root, player, dl.DEFAULTS, rom)
-                run.assert_not_called()
+                launcher = (player/'batocera-wine-dying-light').read_text()
+                assert 'xinput' not in launcher and str(dl.pad.loader(player)) not in launcher
 
 print('Dying Light: profiles, private identities, split FOV, video settings and launcher hooks verified.')

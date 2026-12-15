@@ -396,6 +396,18 @@ def menu_text(p, strength, scene):
                 set_property(p, 'Width', '84.000000')
                 set_property(p, 'Position', f'{x+w-84:.6f},{y:.6f},{z:.6f}')
         sizes = {'boxed_l_12': 'boxed_r_14'}
+    elif scene == 'MenuQuestLog' and key in ('T_Description', 'T_Journal', 'T_Objective'):
+        # These fields wrap in the scrollable detail pane. The DLC synopsis
+        # uses a blue-grey tint that bypasses the neutral greys above.
+        if key == 'T_Description' and colour == '0xff8b9194':
+            set_property(p, 'TextColor', '0xffe6e6e6')
+            changed = True
+        if key == 'T_Journal':
+            sizes = {'boxed_r_i_11': 'boxed_r_i_17' if strength == 1 else 'boxed_r_i_13'}
+        elif key == 'T_Objective':
+            sizes = {'boxed_r_11': 'boxed_r_17' if strength == 1 else 'boxed_r_14'}
+        else:
+            sizes = {'boxed_r_11': 'boxed_r_15' if strength == 1 else 'boxed_r_13'}
     elif scene == 'MenuCraftItem' and key == 'T_EffText':
         # The 280-unit cell leaves 215 units after its icon.
         if font == 'boxed_l_10' and float(p.findtext('Width', '0')) == 170:

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-from partydeck_borderlands2 import PRIVATE_BINDS, child, decode
+from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, write_bytes
 from partydeck_i18n import tr
 import partydeck_dying_hud as hud
 import partydeck_dying_pad as pad
@@ -143,37 +143,59 @@ def proton_vertical(wine):
             and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical')
 
 
+def video_option(names):
+    # Match the active command, never !declarations or commented examples.
+    return re.compile(r'(?im)^([ \t]*)((?:' + names + r')[ \t]*\([^()\r\n]*\))'
+                      r'([ \t]*(?:\r?\n|\Z)|(?=[ \t]*//))')
+
+
+VIDEO_OPTIONS = {
+    'resolution': video_option('Resolution'),
+    'offset': video_option('WindowOffset'),
+    'mode': video_option('Fullscreen|Borderless'),
+    'fov': video_option('ExtraGameFov'),
+}
+
+
+def set_commands(text, pattern, commands):
+    """Replace active directives in place, keeping comments and line endings."""
+    remaining = iter(commands)
+    newline = '\r\n' if '\r\n' in text or not text else '\n'
+
+    def replace(match):
+        item = next(remaining, None)
+        if item is None:
+            return match[1] if not match[3] else ''
+        return match[1] + item + match[3]
+
+    text = pattern.sub(replace, text)
+    for item in remaining:
+        if text and not text.endswith(('\n', '\r')):
+            text += newline
+        text += item + newline
+    return text
+
+
 def borderless_video(data, width, height):
     """Use the nested desktop without negotiating an exclusive display mode."""
     text, codec = decode(data)
-    newline = '\r\n' if '\r\n' in text or not text else '\n'
-    # !-prefixed lines are declarations. Keep those, trailing comments and
-    # every unrelated option, including the player's graphics quality.
-    def set_option(names, value):
-        nonlocal text
-        option = re.compile(r'(?im)^([ \t]*)(?:' + names + r')[ \t]*\([^()\r\n]*\)(?=[ \t]*(?://|[\r\n]|\Z))')
-        first = option.search(text)
-        if first:
-            text = option.sub(lambda m: m[1] + (value if m.start() == first.start() else ''), text)
-        else:
-            if text and not text.endswith(('\n', '\r')):
-                text += newline
-            text += value + newline
-
-    set_option('Resolution', f'Resolution({width},{height})')
-    set_option('WindowOffset', 'WindowOffset(0,0)')
-    set_option('Fullscreen|Borderless', 'Borderless()')
+    text = set_commands(text, VIDEO_OPTIONS['resolution'], [f'Resolution({width},{height})'])
+    text = set_commands(text, VIDEO_OPTIONS['offset'], ['WindowOffset(0,0)'])
+    text = set_commands(text, VIDEO_OPTIONS['mode'], ['Borderless()'])
     return text.encode(codec)
 
 
 def resolution(original, width, height):
-    # A previous FOV-only first run may have created an empty mount point.
-    if not original:
+    if not original.strip():
         return f'Resolution({width},{height})\r\nFullscreen()\r\n'.encode('ascii')
     text, codec = decode(original)
     # Leave !Resolution(...) declarations, comments and other video options alone.
     text, count = re.subn(r'(?im)^([ \t]*Resolution[ \t]*\()[ \t]*\d+[ \t]*,[ \t]*\d+[ \t]*\)',
                           lambda m: f'{m[1]}{width},{height})', text)
+    if (not count and not re.search(r'(?im)^[ \t]*Resolution\b', text)
+            and re.search(r'(?im)^[ \t]*[a-z]\w*[ \t]*\(', text)):
+        # A first launch with only a FOV override may not yet have a resolution.
+        return set_commands(text, VIDEO_OPTIONS['resolution'], [f'Resolution({width},{height})']).encode(codec)
     return text.encode(codec) if count == 1 else original
 
 
@@ -219,6 +241,35 @@ def video_paths(prefix, player):
     return list(dict.fromkeys(existing or missing))
 
 
+def saved_video(snapshot, data, managed):
+    """Keep only the pre-split display directives until their overrides end."""
+    if snapshot.is_symlink():
+        raise ValueError('redirected video settings snapshot')
+    previous = {}
+    if snapshot.exists():
+        if not snapshot.is_file() or snapshot.stat().st_size > 256 * 1024:
+            raise ValueError('invalid video settings snapshot')
+        previous = json.loads(snapshot.read_bytes()) if data else {}
+        if not isinstance(previous, dict) or previous.keys() - VIDEO_OPTIONS.keys():
+            raise ValueError('unknown video settings snapshot')
+    text, codec = decode(data)
+    saved = {}
+    for key, pattern in VIDEO_OPTIONS.items():
+        if key in previous:
+            original = previous[key]
+            if not isinstance(original, list) or not all(
+                    isinstance(item, str) and '\n' not in item and pattern.fullmatch(item) for item in original):
+                raise ValueError('invalid saved video directive')
+        else:
+            original = [m[2] for m in pattern.finditer(text)]
+        if key in managed:
+            saved[key] = original
+        elif key in previous:
+            text = set_commands(text, pattern, original)
+    restored = text.encode(codec) if previous.keys() - managed else data
+    return restored, saved, previous
+
+
 def prepare_video(player, prefix, fit, fov, wine=''):
     label = f'PartyDeck Dying Light {player.name.upper()} video:'
     if fit:
@@ -229,38 +280,46 @@ def prepare_video(player, prefix, fit, fov, wine=''):
     borderless = fit and proton_vertical(wine)
     if borderless:
         label += ' wine-proton borderless'
+    managed = set()
+    if fit:
+        managed.add('resolution')
+    if borderless:
+        managed.update(('offset', 'mode'))
     if fov != KEEP_FOV:
         label += f' ExtraGameFov={fov}'
-    elif not fit:
-        return
+        managed.add('fov')
     targets = video_paths(prefix, player)
     if not targets:
         print(f'{label}, skipped (no private Documents directory)', flush=True)
     for path in targets:
-        if not path.exists():
-            # Keep the runner-specific mode and FOV in the temporary mount only.
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open('xb') as new:
-                if fit and not borderless:
-                    new.write(resolution(b'', width, height))
-            if fov == KEEP_FOV and not borderless:
-                print(f'{label}, created private video.scr', flush=True)
-                continue
-        if path.is_file() and path.stat().st_size <= 256 * 1024:
-            before = path.read_bytes()
-            if borderless:
-                after = borderless_video(before, width, height)
-            else:
-                after = resolution(before, width, height) if fit else before
-            try:
-                after = extra_fov(after, fov)
-            except ValueError as error:
-                print(f'{label}, FOV skipped ({error})', flush=True)
-            if after != before or borderless:
-                bind_copy(player, path, after)
-                print(f'{label}, mounted private video.scr', flush=True)
-            else:
-                print(f'{label}, video.scr unchanged', flush=True)
+        if path.exists() and (not path.is_file() or path.stat().st_size > 256 * 1024):
+            continue
+        snapshot = path.with_name('.partydeck-video.json')
+        if not managed and not snapshot.exists():
+            continue
+        before = path.read_bytes() if path.exists() else b''
+        base, saved, previous = saved_video(snapshot, before, managed)
+        if borderless:
+            after = borderless_video(base, width, height)
+        else:
+            after = resolution(base, width, height) if fit else base
+        try:
+            after = extra_fov(after, fov)
+        except ValueError as error:
+            print(f'{label}, FOV skipped ({error})', flush=True)
+        # Documents is already private and persistent. A file bind to /tmp
+        # loses writes on exit and prevents the game replacing video.scr.
+        # Only retire old overrides after the new file is safely in place.
+        pending = previous | saved
+        if pending != previous:
+            write_bytes(snapshot, json.dumps(pending).encode('ascii'))
+        if after != before:
+            write_bytes(path, after)
+        if not saved:
+            snapshot.unlink(missing_ok=True)
+        elif pending != saved:
+            write_bytes(snapshot, json.dumps(saved).encode('ascii'))
+        print(f'{label} persistent private video.scr', flush=True)
 
     # Ask the supervisor to check the client on this seat’s Xwayland.
     if borderless and os.environ.get('PARTYDECK_EXIT_STATE'):
@@ -286,6 +345,11 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
     exe = child(directory, GAME)
     if not exe.is_file() or exe.is_symlink():
         raise ValueError('DyingLightGame.exe not found in launch directory')
+    if os.environ.get('PARTYDECK_SESSION_PLAYERS') == '1':
+        # A single PartyDeck player can reuse J1's split-screen Documents.
+        # Only undo outstanding display overrides, without any co-op mods.
+        prepare_video(player, prefix, False, KEEP_FOV)
+        return
     pad.mount_mod(player, directory)
     lan = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
     # Other splits and native resolution have no known portrait canvas.
@@ -303,8 +367,8 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
                 target = hud.mount_hud(player, directory, hud_scale, text_scale, prompt_scale)
                 if target is not None:
                     remounted.add(target)
-    if fit or fov != KEEP_FOV:
-        prepare_video(player, prefix, fit, fov, wine)
+    # Native display sessions may need to release previous split overrides.
+    prepare_video(player, prefix, fit, fov, wine)
 
 
 def join_workaround(base, player):
@@ -329,16 +393,17 @@ def install_hook(base, player, options, rom):
     from partydeck_anchor import instrument_native
     from partydeck_profiles import atomic_write
 
-    if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
-            or os.environ.get('PARTYDECK_SESSION_PLAYERS') not in ('2', '3', '4')):
+    count = os.environ.get('PARTYDECK_SESSION_PLAYERS')
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player) or count not in ('1', '2', '3', '4'):
         return
-    fit = options['fit_resolution'] and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
-    fov = split_fov(options)
-    mode = os.environ.get(pad.MODE, '')
+    # Even native launches must check for an earlier override after the
+    # launcher has mounted the selected prefix and this seat's saves.
+    multi = count != '1'
+    fit = multi and options['fit_resolution'] and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
+    fov = split_fov(options) if multi else KEEP_FOV
+    mode = os.environ.get(pad.MODE, '') if multi else ''
     if mode not in ('virtual-x360', 'xinput'):
         mode = ''
-    if not mode and not fit and fov == KEEP_FOV and not os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
-        return
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     launcher = player/'batocera-wine-dying-light'
     pc_content = str(rom.resolve()) if rom.suffix.lower() == '.pc' else '-'
@@ -354,7 +419,7 @@ def install_hook(base, player, options, rom):
                                    wine_argument=True, native_display=fit,
                                    dll_override=override,
                                    version_source=pad.loader(player) if override else None,
-                                   preload=join_workaround(base, player))
+                                   preload=join_workaround(base, player) if multi else None)
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)

@@ -152,6 +152,11 @@ Dying Light `video.scr` to the size of each window by default. On a
 1920 × 540 each in a top and bottom split. Turn it off to let the game
 manage its resolution.
 
+Each player keeps their graphics settings in their own `video.scr`, even when
+switching split layouts. PartyDeck reapplies active split settings at launch.
+When an override ends, PartyDeck restores the previous in-game value for that
+setting.
+
 With two players side by side on **wine-proton**, this option requests a
 borderless window matching each Gamescope display. At startup PartyDeck
 checks the game windows and resizes them if needed. Other runners keep
@@ -186,7 +191,9 @@ size, these elements retain their original sizes.
 
 **Text and buttons (vertical split)** also adjusts the map, quests, inventory,
 blueprints, skills, storage and outfits. At **160%**, menus grow **4%** wider
-and map cursor labels grow **40%** within their panels. Lists keep their
+and map cursor labels grow **40%** within their panels. In **Quests**, the
+summary, journal and objectives use larger type. The summary also uses a
+brighter text colour. Lists keep their
 original scrolling height with larger type and icons.
 Menus stop growing at this setting. Choose **100%** to keep the original menus
 while retaining the vertical HUD placement.

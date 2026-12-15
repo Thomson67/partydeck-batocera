@@ -184,12 +184,27 @@ assert hud.vector(parts['INDICATOR_DUMMY'], 'Position') == (100, 40, 0)
 assert hud.vector(parts['INDICATOR_DUMMY'], 'Scale') == (1.28, 1.28, 1)
 rows = widget('L_Quests', '<ClassOverride>UIListBox</ClassOverride><Visual>ListBoxQuestsV</Visual>'
               '<Width>448</Width><Height>520</Height><NavRight>Details</NavRight>')
-journal = widget('T_Journal', '<Font>boxed_r_i_11</Font><TextColor>0xff4c4c4c</TextColor>')
-quests = panel('MenuQuestLog', widget('3dmenu', root3d, rows + journal))
+wrap = '<MultiLine>true</MultiLine><AutoSizeToText>true</AutoSizeToText><UseMask>true</UseMask>'
+journal = widget('T_Journal', '<Font>boxed_r_i_11</Font><TextColor>0xff4c4c4c</TextColor>' + wrap)
+synopsis = widget('T_Description', '<Font>boxed_r_11</Font><TextColor>0xff8b9194</TextColor>'
+                  '<AutoSizeParentToText>true</AutoSizeParentToText>' + wrap)
+objective = widget('T_Objective', '<Font>boxed_r_11</Font><TextColor>0xffe5e5e5</TextColor>' + wrap)
+quests = panel('MenuQuestLog', widget('3dmenu', root3d, rows + journal + synopsis + objective))
+assert hud.adjust_menu(quests, 'MenuQuestLog', 100) == (quests, 0)
 result, count = hud.adjust_menu(quests, 'MenuQuestLog', 160)
-assert count == 2 and hud.adjust_menu(result, 'MenuQuestLog', 160)[1] == 0
-assert rows.encode() in result
-assert b'boxed_r_i_13' in result and b'0xffbcbcbc' in result and b'<NavRight>Details' in result
+assert count == 4 and hud.adjust_menu(result, 'MenuQuestLog', 160) == (result, 0)
+assert rows.encode() in result and b'<NavRight>Details' in result
+for percent, fonts in ((130, ['boxed_r_i_13', 'boxed_r_13', 'boxed_r_14']),
+                       (160, ['boxed_r_i_17', 'boxed_r_15', 'boxed_r_17']),
+                       (200, ['boxed_r_i_17', 'boxed_r_15', 'boxed_r_17'])):
+    page, _ = hud.adjust_menu(quests, 'MenuQuestLog', percent)
+    fields = [p for _, _, _, p in hud.blocks_for(page, 'MenuQuestLog') if p.find('Font') is not None]
+    assert [p.findtext('Font') for p in fields] == fonts
+    assert [p.findtext('TextColor') for p in fields] == ['0xffbcbcbc', '0xffe6e6e6', '0xffe5e5e5']
+    assert all(p.findtext(tag) == 'true' for p in fields for tag in ('MultiLine', 'AutoSizeToText', 'UseMask'))
+    assert fields[1].findtext('AutoSizeParentToText') == 'true'
+other = panel('MenuMap', widget('3dmenu', root3d, synopsis))
+assert b'boxed_r_12' in hud.adjust_menu(other, 'MenuMap', 160)[0]
 xp = widget('T_MaxXp', '<Width>54</Width><Font>boxed_l_12</Font><Anchor>4</Anchor>'
             '<TextColor>0xff777777</TextColor><Text>100000</Text>')
 skills = panel('MenuSkills', widget('screen', root3d, xp))
@@ -368,7 +383,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert body in a.read(hud.TUTORIAL_FILE)
                 assert b'0xffe6e6e6' in a.read(hud.TUTORIAL_FILE)
                 assert b'1.280000' in a.read(map_key)
-                assert b'boxed_r_i_13' in a.read('data/menu/scr/menuquestlog.xui')
+                assert b'boxed_r_i_17' in a.read('data/menu/scr/menuquestlog.xui')
 
     for invalid in (b'not xml', xml.replace(b'HUD_DI', b'UNKNOWN'), b'<!DOCTYPE x>' + xml,
                     xml.replace(b'StackObjectives', b'Other'), xml.replace(b'98.5', b'nan')):

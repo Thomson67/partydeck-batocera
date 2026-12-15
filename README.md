@@ -218,6 +218,11 @@ un écran 1920 × 1080, chaque joueur dispose de 960 × 1080 en partage vertical
 ou de 1920 × 540 en horizontal. Désactivez cette option pour laisser le jeu
 gérer sa résolution.
 
+Chaque joueur conserve ses réglages graphiques dans son propre `video.scr`,
+y compris après un changement de partage. PartyDeck réapplique au lancement
+les réglages de partage activés. Quand une contrainte prend fin, le jeu
+retrouve la valeur qu’il utilisait avant le partage pour ce réglage.
+
 En partage vertical à deux avec **wine-proton**, cette option demande une
 fenêtre sans bordure à la taille de chaque écran Gamescope. Au démarrage,
 PartyDeck vérifie la taille des fenêtres du jeu et corrige les écarts.
@@ -255,7 +260,9 @@ dans la liste et sur le personnage. Les roues de sélection passent à **180 %**
 **Textes et boutons (vertical)** agit aussi sur la carte, les quêtes,
 l’inventaire, les plans, les compétences, le stockage et les tenues.
 À **160 %**, les menus gagnent **4 %** en largeur et les libellés du
-curseur de carte **40 %** dans leur panneau. Les listes gardent leur hauteur
+curseur de carte **40 %** dans leur panneau. Dans **Quêtes**, le résumé,
+le journal et les objectifs utilisent des caractères plus grands. Le résumé
+est aussi plus clair. Les listes gardent leur hauteur
 de défilement d’origine avec des caractères et des icônes plus grands.
 Les menus cessent de grandir au-delà de ce réglage. Choisissez **100 %**
 pour garder leur apparence d’origine tout en conservant le placement du HUD.
