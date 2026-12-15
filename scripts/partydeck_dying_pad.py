@@ -34,14 +34,20 @@ def detect(paths, option, hidraw=Path('/sys/class/hidraw'), dev=Path('/dev')):
     return ''
 
 
-def seat_arguments(player, mode):
+def effective_mode(mode):
     from partydeck_managed_mods import ENV, DUALSENSE
 
-    if mode in NATIVE and os.environ.get(ENV) != DUALSENSE:
-        mode = 'xinput'
+    return 'xinput' if mode in NATIVE and os.environ.get(ENV) != DUALSENSE else mode
+
+
+def seat_arguments(player, mode):
+    mode = effective_mode(mode)
     if not mode:
         return ['--unsetenv', MODE]
     print(f'PartyDeck Dying Light {player.name.upper()} DualSense: {mode}', flush=True)
+    if mode == 'virtual-x360':
+        return ['--setenv', MODE, mode, '--setenv', 'SDL_JOYSTICK_HIDAPI', '0',
+                '--unsetenv', 'PROTON_SONY_HIDRAW_XINPUT']
     args = ['--setenv', MODE, mode, '--setenv', 'PROTON_SONY_HIDRAW_XINPUT',
             '0' if mode in NATIVE else '1']
     if mode in NATIVE:
@@ -57,8 +63,10 @@ def configure_wine(source, mode):
     # Override get_setting in the private launcher, including on GE-Proton 11.
     native = mode in NATIVE
     try:
-        # For XInput let Batocera select SDL on older runners or HIDRAW on GE 11.
-        source = instrument_runner(source, None, '1' if native else '')
+        # No physical HID path for the virtual Xbox. Keep the runner's
+        # default for a direct XInput fallback if uinput is unavailable.
+        hidraw = '1' if native else ('0' if mode == 'virtual-x360' else '')
+        source = instrument_runner(source, None, hidraw)
     except RuntimeError as error:
         print(f'PartyDeck Dying Light: using runner HID defaults ({error})', flush=True)
     if native:

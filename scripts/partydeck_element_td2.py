@@ -17,6 +17,9 @@ import threading
 import time
 
 from partydeck_i18n import tr
+from partydeck_uinput import (ABSINFO, EVENT, EVIOCGRAB, SETUP, SYN, UI_DEV_CREATE,
+                              UI_DEV_SETUP, UI_GET_SYSNAME_64, UI_SET_EVBIT,
+                              UI_SET_KEYBIT, UI_SET_RELBIT, event_node)
 
 
 ADAPTER = 'element-td2'
@@ -93,8 +96,6 @@ KEYS = {'KEY_UP': 103, 'KEY_DOWN': 108, 'KEY_LEFT': 105, 'KEY_RIGHT': 106, 'KEY_
         'KEY_A': 30, 'KEY_C': 46, 'KEY_L': 38, 'KEY_D': 32, 'KEY_W': 17,
         'KEY_F': 33, 'KEY_N': 49, 'KEY_E': 18, 'KEY_U': 22, 'KEY_P': 25, 'KEY_X': 45, 'KEY_SPACE': 57}
 MOUSE = {'BTN_LEFT': 272, 'BTN_RIGHT': 273}
-EVENT = struct.Struct('@llHHi')
-ABSINFO = struct.Struct('=6i')
 
 
 def stick(value, low, high):
@@ -250,32 +251,6 @@ class Pointer:
         self.x -= dx
         self.y -= dy
         return dx, dy
-
-
-# Linux uinput v5, as shipped on x86_64 Batocera. UI_GET_SYSNAME identifies
-# exactly the device we created, even if a real mouse is plugged in meanwhile.
-SETUP = struct.Struct('=HHHH80sI')
-UI_DEV_SETUP, UI_DEV_CREATE, UI_GET_SYSNAME_64 = 0x405c5503, 0x5501, 0x8040552c
-UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_RELBIT = 0x40045564, 0x40045565, 0x40045566
-EVIOCGRAB = 0x40044590
-SYN = EVENT.pack(0, 0, 0, 0, 0)
-
-
-def event_node(sysname, category):
-    source = Path('/sys/class/input') / sysname
-    deadline = time.monotonic() + 3
-    while time.monotonic() < deadline:
-        for path in source.glob('event[0-9]*'):
-            node = Path('/dev/input') / path.name
-            try:
-                number = node.stat().st_rdev
-                data = Path('/run/udev/data') / f'c{os.major(number)}:{os.minor(number)}'
-                if f'E:ID_INPUT_{category}=1' in data.read_text().splitlines():
-                    return node
-            except FileNotFoundError:
-                pass  # devtmpfs and udev may not have published the node yet.
-        time.sleep(.025)
-    raise OSError(f'udev {sysname} ID_INPUT_{category}')
 
 
 class Device:

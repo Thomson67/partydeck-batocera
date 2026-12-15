@@ -291,6 +291,24 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
         prepare_video(player, prefix, fit, fov, wine)
 
 
+def join_workaround(base, player):
+    """Only preload the Wine UDP fix in an isolated J2-J4 guest."""
+    from partydeck_private_lan import verify_offline
+
+    ip = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
+    if player.name not in ('j2', 'j3', 'j4') or ip != '192.168.247.1' + player.name[1]:
+        return None
+    plugin = base/'plugins/DyingLight/lan-join.so'
+    try:
+        verify_offline()
+        if not plugin.is_file():
+            raise FileNotFoundError(plugin)
+    except (OSError, RuntimeError) as error:
+        print(f'PartyDeck Dying Light {player.name.upper()} LAN: join fix skipped ({error})', flush=True)
+        return None
+    return plugin
+
+
 def install_hook(base, player, options, rom):
     from partydeck_anchor import instrument_native
     from partydeck_profiles import atomic_write
@@ -316,7 +334,8 @@ def install_hook(base, player, options, rom):
         source = instrument_native(source, hook, prefix_argument=True,
                                    wine_argument=True, native_display=fit,
                                    dll_override='version=n,b' if mod else None,
-                                   version_source=pad.loader(player) if mod else None)
+                                   version_source=pad.loader(player) if mod else None,
+                                   preload=join_workaround(base, player))
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)

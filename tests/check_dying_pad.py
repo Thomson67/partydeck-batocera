@@ -111,6 +111,8 @@ with TemporaryDirectory(prefix='dying light ') as root, patch.dict(os.environ, c
     native = 'get_setting() {\n echo 0\n}\nexport PROTON_SONY_HIDRAW_XINPUT=1\n' + ''.join(
         name + '() {\n' + line*2 + '}\n' for name in ('play_wine','play_pc','play_squashfs'))
     assert 'PROTON_SONY_HIDRAW_XINPUT=1' in pad.configure_wine(native, 'xinput')
+    virtual = pad.configure_wine(native, 'virtual-x360')
+    assert subprocess.check_output(['bash', '-ec', virtual+'get_setting enable_hidraw'], text=True) == '0\n'
     sony = pad.configure_wine(native, 'usb')
     assert 'PROTON_SONY_HIDRAW_XINPUT=0' in sony
     script = instrument_native(sony, ['true'], dll_override='version=n,b',

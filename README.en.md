@@ -128,6 +128,13 @@ is enabled by default for two to four players.
 2. Under **Play**, select **LAN** in each window (Y on an Xbox controller).
 3. Load Player 1’s campaign. In each guest’s game, pause and use **Matchmaking** to join Player 1 manually.
 
+On the private LAN, PartyDeck handles the guest connection issue reported
+for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
+When a guest tries to join Player 1 on UDP port 0 (or 9 after Wine translation),
+PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
+The guest log reports `UDP 0 -> 20101 (J1)` or `UDP 9 -> 20101 (J1)` when
+the workaround takes effect. Game files stay intact.
+
 Your build must offer LAN mode. Lobby discovery may depend on the game
 version. If an existing `NemirtingasEpicEmu.json` is found beside the game
 or in `nepice_settings`, PartyDeck mounts a private copy for each LAN player.
@@ -158,7 +165,7 @@ options also work when resolution fitting is off.
 Connect the controllers before starting multiplayer. Choose a mode under **Options → DualSense controller**.
 
 - **Automatic mod** (default) enables [DyingLightScePad 4.0](https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/tag/4.0) by **WujekFoliarz** for each player assigned a detected USB or Bluetooth DualSense or DualSense Edge. Other players keep their settings. Speaker audio and audio-based haptics require USB and a compatible runner.
-- **Xbox compatibility (XInput)** requests Xbox input from the runner without loading PartyDeck’s mod. Try this if the controller does not respond or the game closes.
+- **Xbox compatibility (XInput)** creates a virtual Xbox 360 controller per DualSense. Each player’s game sees only its own virtual pad. Try this if menus do not respond or buttons trigger the wrong actions. Expect Xbox prompts, no vibration and no adaptive triggers. If `uinput` is unavailable, PartyDeck asks the runner to handle conversion.
 - **Batocera setting** keeps the runner’s usual behaviour.
 
 On the first compatible launch, PartyDeck downloads the 31 MB ZIP from the [PartyDeck mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/DyingLightScePad-v4.0) and falls back to the author's repository if necessary. It verifies the [SHA-256 digest](https://github.com/Thomson67/partydeck-dependencies/blob/main/externes/DyingLightScePad-4.0.json) before starting the private LAN. WujekFoliarz granted permission to redistribute the mod. Exported packs also include the credits. Later sessions can use the offline cache. If the download fails or HIDRAW is inaccessible, PartyDeck requests XInput. A conflicting `version.dll` beside the game prevents the mod from loading. Original files stay intact.

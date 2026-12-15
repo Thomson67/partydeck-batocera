@@ -444,6 +444,26 @@ def dying_pad_mode(devices, profile):
     return dying.pad.detect(pads, profile[dying.ADAPTER].get('dualsense', 'auto'))
 
 
+def dying_seat(player, devices, profile, inputs):
+    mode = dying.pad.effective_mode(dying_pad_mode(devices, profile))
+    if mode == 'xinput':
+        from partydeck_dying_xbox import virtual_pad
+        pad, = (d for d in devices if d.category == GAMEPADS)
+        label = player.name.upper()
+        try:
+            node = inputs.enter_context(virtual_pad(pad.node, label))
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f'PartyDeck Dying Light {label} DualSense: uinput failed ({error}), using runner XInput', flush=True)
+        else:
+            # The sandbox hides all unassigned event/js/hidraw devices.
+            # Replace only this seat's pad and keep the supervisor assignment.
+            virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
+            devices = [virtual if d is pad else d for d in devices]
+            mode = 'virtual-x360'
+            print(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}', flush=True)
+    return devices, mode
+
+
 def sandbox_arguments(player, devices, hidraw=Path("/sys/class/hidraw"), saves=None):
     args = ["--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/",
             "--proc", "/proc", "--dev-bind", "/dev", "/dev",
@@ -1222,9 +1242,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         # Allow text entry in the selected window without moving its private pointer.
         args.append("--backend-disable-mouse")
     helper = str(Path(__file__).resolve())
-    sandbox=list(sandbox_arguments(player,devices,saves=saves))
-    if adapter == dying.ADAPTER and player_count > 1:
-        sandbox.extend(dying.pad.seat_arguments(player, dying_pad_mode(devices, profile)))
+    sandbox = []
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
         # mouse. A shared keyboard for chat does not replace a player's pad.
@@ -1300,13 +1318,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             from partydeck_goty_lobby import HOST, PEERS
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', HOST, network.address(profile[GOTY]['host_player'] - 1), '--setenv', PEERS, peers])
-    outer_display = os.environ.get("DISPLAY", "")
-    wine_command = [*(network.child_prefix(network_index) if network is not None else []),
-                    sys.executable, helper, "_sandbox", outer_display,
-                    *bubblewrap_command(app), *sandbox,
-                    "--", sys.executable, helper, "_wine", str(original), str(target), str(player)]
-    if saves is not None:
-        wine_command.append(str(saves))
     # SDL writes this identifier to the outer X11 window's WM_CLASS. The
     # AppImage's launcher PID and the game's title can both differ.
     environment = {**os.environ, "SDL_VIDEODRIVER": "x11",
@@ -1401,16 +1412,27 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if exit_state is not None:
         environment['PARTYDECK_EXIT_STATE'] = str(exit_state)
     supervise_wine = exit_state is not None and (UMU_HOME.is_dir() or story_coop)
-    nested_command = wine_command
-    if exit_state is not None:
-        nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
-        if not supervise_wine:
-            nested_command.extend(wine_command)
     log = player / 'logs' / 'gamescope.log'
     if exit_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
     compositor_environment = gamescope_cursor_environment(app, environment)
     with ExitStack() as inputs, log.open('wb') if exit_state is not None else nullcontext() as output:
+        pad_mode = ''
+        if adapter == dying.ADAPTER and player_count > 1:
+            devices, pad_mode = dying_seat(player, devices, profile, inputs)
+            sandbox.extend(dying.pad.seat_arguments(player, pad_mode))
+        outer_display = os.environ.get("DISPLAY", "")
+        wine_command = [*(network.child_prefix(network_index) if network is not None else []),
+                        sys.executable, helper, "_sandbox", outer_display,
+                        *bubblewrap_command(app), *sandbox_arguments(player, devices, saves=saves), *sandbox,
+                        "--", sys.executable, helper, "_wine", str(original), str(target), str(player)]
+        if saves is not None:
+            wine_command.append(str(saves))
+        nested_command = wine_command
+        if exit_state is not None:
+            nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
+            if not supervise_wine:
+                nested_command.extend(wine_command)
         if element_pad:
             # Gamescope tracks the rendered cursor separately from Xwayland.
             # Feed the assigned gamepad through the same route as a physical mouse.
@@ -1431,6 +1453,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             except BaseException:
                 stop_players([process])
                 raise
+        elif pad_mode == 'virtual-x360':
+            process.virtual_xbox = inputs.pop_all()
         if supervise_wine:
             sandbox_environment = environment.copy()
             sandbox_environment.pop('LD_LIBRARY_PATH', None)
@@ -1457,9 +1481,10 @@ def stop_players(processes, timeout=5, states=(), sync_timeout=120):
     # Every compositor has its own process group. Never use a global process
     # name or wineserver kill: solo games and unrelated sessions must survive.
     for process in processes:
-        inputs = vars(process).pop('pad2key', None)
-        if inputs is not None:
-            inputs.close()
+        for key in ('pad2key', 'virtual_xbox'):
+            inputs = vars(process).pop(key, None)
+            if inputs is not None:
+                inputs.close()
     sandboxes = [vars(process).get('wine_sandbox') for process in processes]
     syncing = []
     for process, sandbox, state in zip(processes, sandboxes, states):

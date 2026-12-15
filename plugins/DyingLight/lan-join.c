@@ -1,0 +1,94 @@
+/*
+ * Dying Light (2015) LAN join workaround for Wine, x86-64.
+ * Port mismatch documented by Gyom03, https://github.com/Gyom03/DL-LAN-join-fix
+ * Independent Linux implementation. Installed only for isolated guests.
+ * cc -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,relro,-z,now -s \
+ *     lan-join.c -o lan-join.so -Wl,--no-as-needed -l:libdl.so.2
+ */
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+
+/* Also work inside older x86-64 Steam Linux runtimes. */
+__asm__(".symver dlsym,dlsym@GLIBC_2.2.5");
+
+static ssize_t (*next_sendmsg)(int, const struct msghdr *, int);
+static ssize_t (*next_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
+static int guest;
+static atomic_flag discovery = ATOMIC_FLAG_INIT;
+static atomic_flag direct = ATOMIC_FLAG_INIT;
+static atomic_flag corrected = ATOMIC_FLAG_INIT;
+
+__attribute__((constructor))
+static void setup(void)
+{
+    next_sendmsg = dlsym(RTLD_NEXT, "sendmsg");
+    next_sendto = dlsym(RTLD_NEXT, "sendto");
+    const char *ip = getenv("PARTYDECK_PRIVATE_LAN_IP");
+    struct in_addr addr;
+    if (ip && inet_pton(AF_INET, ip, &addr) == 1) {
+        unsigned offset = ntohl(addr.s_addr) - 0xc0a8f70aU; /* 192.168.247.10 */
+        if (offset >= 2 && offset <= 4) guest = offset;
+    }
+}
+
+static void report(atomic_flag *seen, unsigned port, const char *action)
+{
+    if (!atomic_flag_test_and_set(seen))
+        fprintf(stderr, "PartyDeck Dying Light J%d LAN: UDP %u %s\n", guest, port, action);
+}
+
+/* Never modify the game's sockaddr. Only J1 on the isolated PartyDeck subnet
+ * can be a target. Wine's ntdll/unix/socket.c can substitute discard (9)
+ * for a zero destination port before calling sendmsg on Linux. */
+static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_in *dest)
+{
+    if (!guest || !address || len != sizeof(*dest)) return 0;
+    memcpy(dest, address, sizeof(*dest));
+    if (dest->sin_family != AF_INET) return 0;
+    unsigned port = ntohs(dest->sin_port);
+    if (port == 20111) {
+        report(&discovery, port, "discovery");
+        return 0;
+    }
+    if (dest->sin_addr.s_addr != htonl(0xc0a8f70b)) return 0; /* 192.168.247.11 */
+    if (port == 20101) report(&direct, port, "direct to J1");
+    if (port != 0 && port != 9) return 0;
+    int protocol;
+    socklen_t size = sizeof(protocol);
+    if (getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &size) || protocol != IPPROTO_UDP)
+        return 0;
+    dest->sin_port = htons(20101);
+    report(&corrected, port, "-> 20101 (J1)");
+    return 1;
+}
+
+ssize_t sendmsg(int fd, const struct msghdr *msg, int flags)
+{
+    int saved = errno;
+    struct sockaddr_in dest;
+    struct msghdr copy;
+    if (msg && redirect(fd, msg->msg_name, msg->msg_namelen, &dest)) {
+        copy = *msg;
+        copy.msg_name = &dest;
+        msg = &copy;
+    }
+    errno = saved;
+    return next_sendmsg(fd, msg, flags);
+}
+
+ssize_t sendto(int fd, const void *buf, size_t size, int flags,
+               const struct sockaddr *addr, socklen_t len)
+{
+    int saved = errno;
+    struct sockaddr_in dest;
+    if (redirect(fd, addr, len, &dest)) addr = (const struct sockaddr *)&dest;
+    errno = saved;
+    return next_sendto(fd, buf, size, flags, addr, len);
+}

@@ -230,6 +230,44 @@ with tempfile.TemporaryDirectory() as temp, \
             assert command[command.index(coop.dying.pad.MODE)+1] == 'bluetooth'
             assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')+1] == '0'
             assert command[command.index('PROTON_SONY_AUTO_XINPUT')+1] == '0'
+        target = Path('/dev/input/event267')
+        released = []
+
+        @contextlib.contextmanager
+        def xbox(node, label):
+            assert node == another.node and label == 'J2'
+            try:
+                yield target
+            finally:
+                released.append(label)
+
+        def launch_dualsense():
+            return coop.start_player(base, base/'j2', dying, dying, [another], (960, 0, 960, 1080), 'dying-j2',
+                                     saves=base/'saves', player_count=2, split='vertical')
+
+        with patch.object(coop.dying.pad, 'detect', return_value='xinput'), \
+             patch('partydeck_dying_xbox.virtual_pad', xbox):
+            process = launch_dualsense()
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.pad.MODE)+1] == 'virtual-x360'
+            assert command[command.index('SDL_JOYSTICK_HIDAPI')+1] == '0'
+            chosen, = coop.sandbox_arguments.call_args.args[1]
+            assert chosen.node == target and chosen.category == coop.GAMEPADS
+            assert chosen.sysfs != another.sysfs and released == []
+            coop.stop_players([process])
+            assert released == ['J2']
+            with patch.object(coop, 'start_compositor', side_effect=OSError('launch failed')):
+                try:
+                    launch_dualsense()
+                except OSError:
+                    pass
+                assert released == ['J2', 'J2']
+        with patch.object(coop.dying.pad, 'detect', return_value='xinput'), \
+             patch('partydeck_dying_xbox.virtual_pad', side_effect=OSError('uinput unavailable')):
+            launch_dualsense()
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.pad.MODE)+1] == 'xinput'
+            assert coop.sandbox_arguments.call_args.args[1] == [another]
         controls.assert_not_called()
 
     # Each gamepad gets its own pair. The physical keyboard/mouse player

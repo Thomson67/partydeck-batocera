@@ -391,7 +391,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
         partydeck-resources.json partydeck-plutonium-lock.json Ultimate-ASI-Loader-LICENSE.txt
         DyingLightScePad-4.0-CREDITS.txt
-        partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_pad.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
+        partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_pad.py partydeck_dying_xbox.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_element_td2_guide.py
         partydeck_element_td2_icons.py
         partydeck_goty_hud.py partydeck_goty_lobby.py
@@ -402,7 +402,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_profiles.py partydeck_sm64coopdx.py partydeck_soh_camera.py partydeck_soh_hud.py
         partydeck_storage.py partydeck_story_coop.py partydeck_story_lobby.py
         partydeck_story_skins.py partydeck_theme.py partydeck_umu.py
-        partydeck_uninstall.py partydeck_virtual_input.py
+        partydeck_uninstall.py partydeck_uinput.py partydeck_virtual_input.py
     )
     assets=(
         assets/windows-party.png assets/element-td2-pad.png assets/animatics/background.jpg assets/animatics/avatar.png
@@ -410,7 +410,7 @@ if [[ ${1:-verifier} == installer ]]; then
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsu2-fov.asi plugins/partydeck-nfsmw-launch.asi plugins/partydeck-fable3-join.dll plugins/pdmovie.dll plugins/pdnet.dll
-        plugins/GamescopeCursorRelease/cursor-release.so plugins/StoryCoop/hud.bin
+        plugins/GamescopeCursorRelease/cursor-release.so plugins/StoryCoop/hud.bin plugins/DyingLight/lan-join.so
         plugins/BorderlandsGOTY/unrealsdk.dll.gz plugins/BorderlandsGOTY/pyunrealsdk.dll.gz
     )
     templates=(templates/soh-common.json templates/sm64coopdx-common.txt)

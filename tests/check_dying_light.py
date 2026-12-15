@@ -246,6 +246,13 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             run.assert_not_called()
         dl.install_hook(root, player, dl.DEFAULTS, rom)
         assert run.call_count == 2
+        assert 'lan-join.so' not in (player/'batocera-wine-dying-light').read_text()
+        plugin = root/'plugins/DyingLight/lan-join.so'
+        plugin.parent.mkdir(parents=True)
+        plugin.touch()
+        with patch('partydeck_private_lan.verify_offline'):
+            dl.install_hook(root, player, dl.DEFAULTS, rom)
+        assert (player/'batocera-wine-dying-light').read_text().count('lan-join.so') == 6
         assert ' fit "$PWD"' in (player/'batocera-wine-dying-light').read_text()
         assert 'VDESKTOP= &&' in (player/'batocera-wine-dying-light').read_text()
         assert (player/'batocera-wine-dying-light').read_text().count('"${WINE}"') == 6

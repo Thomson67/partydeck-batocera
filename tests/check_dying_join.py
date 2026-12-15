@@ -1,0 +1,75 @@
+"""Exercise the shipped Dying Light Wine helper with real, isolated UDP sockets."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root/'scripts'))
+import partydeck_dying_light as dl
+
+plugin = root/'plugins/DyingLight/lan-join.so'
+with patch('partydeck_private_lan.verify_offline') as offline, patch.dict(os.environ, clear=True):
+    assert not dl.join_workaround(root, root/'j2')
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.11'
+    assert not dl.join_workaround(root, root/'j1')
+    assert not dl.join_workaround(root, root/'j2')
+    offline.assert_not_called()
+    for seat in (2, 3, 4):
+        os.environ['PARTYDECK_PRIVATE_LAN_IP'] = f'192.168.247.1{seat}'
+        assert dl.join_workaround(root, root/f'j{seat}') == plugin
+    offline.side_effect = RuntimeError('not isolated')
+    assert not dl.join_workaround(root, root/'j4')
+
+# All addresses exist inside a new network namespace only. No LAN or
+# Internet connection, no iproute2 dependency and no host interface changes.
+test = r"""
+import fcntl, os, socket, struct
+from socket import AF_INET, SOCK_DGRAM
+host = '192.168.247.11'
+def udp():
+    sock = socket.socket(AF_INET, SOCK_DGRAM)
+    sock.settimeout(.5)
+    return sock
+
+tx = udp()
+for op, ip in [(0x8916, host), (0x891c, '255.255.255.255')]:
+    fcntl.ioctl(tx, op, struct.pack('16sH2x4s16x', b'lo', AF_INET, socket.inet_aton(ip)))
+fcntl.ioctl(tx, 0x8914, struct.pack('16sH22x', b'lo', 1))
+
+def listen(ip, port):
+    s = udp()
+    s.bind((ip, port))
+    return s
+
+game, discover, discard = [listen(host, port) for port in (20101, 20111, 9)]
+other = listen('127.0.0.1', 9)
+for name in ('sendmsg', 'sendto'):
+    def send(ip, port, receiver):
+        dest = (ip, port)
+        if name == 'sendmsg':
+            tx.sendmsg([b'a', b'b'], [], 0, dest)
+        else:
+            tx.sendto(b'ab', dest)
+        payload, sender = receiver.recvfrom(4)
+        assert payload == b'ab'
+        receiver.sendto(b'reply', sender)
+        assert tx.recvfrom(12) == (b'reply', receiver.getsockname())
+
+    send(host, 20111, discover)
+    send(host, 20101, game)
+    send('127.0.0.1', 9, other)
+    if os.environ.get('PARTYDECK_PRIVATE_LAN_IP') == '192.168.247.12':
+        send(host, 0, game)
+        send(host, 9, game)
+    else:
+        send(host, 9, discard)
+"""
+for ip in ('192.168.247.12', '192.168.247.11', ''):
+    env = dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=ip, LD_PRELOAD=str(plugin))
+    result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
+                            env=env, text=True, stderr=subprocess.PIPE)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count('-> 20101 (J1)') == int(ip.endswith('.12')), result.stderr
+print('Dying Light: guest-only LAN UDP port handling, discovery and replies verified.')
