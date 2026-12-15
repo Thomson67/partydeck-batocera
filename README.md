@@ -16,7 +16,12 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
-## Nouveautés depuis la version 1.1.0
+## Version 1.2.1
+
+- **GPU dédié prioritaire.** En mode Automatique, PartyDeck privilégie la carte dédiée détectée, même si l’écran est branché sur le GPU intégré. Choisissez une carte dans **Paramètres → GPU par défaut** ou, pour un seul jeu, dans **Session → GPU de rendu**. Choisissez **Configuration système** pour conserver les réglages GPU de Batocera.
+- **Reprise après une interruption avec UMU.** PartyDeck peut libérer le dossier de montage vide qui bloquait la relance d’un joueur avec le code 96, notamment sur Fable III. Les fichiers du jeu et les sauvegardes sont préservés.
+
+## Version 1.2.0
 
 - **Element TD 2** rejoint le catalogue. Chaque manette contrôle son propre curseur. Le guide illustré et les icônes en jeu indiquent les raccourcis. Les menus s’adaptent au partage vertical et vous pouvez agrandir le HUD en partage horizontal.
 - **Don’t Starve Together** utilise toute la hauteur de l’écran en partage vertical. Vous pouvez éloigner la caméra et les invités rejoignent automatiquement le monde de J1 sur le réseau local.

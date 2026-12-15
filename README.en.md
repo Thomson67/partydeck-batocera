@@ -14,7 +14,12 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
-## What’s new since version 1.1.0
+## Version 1.2.1
+
+- **Dedicated GPU priority.** Automatic mode prefers a detected dedicated GPU even when the display is connected to the integrated GPU. Choose a card under **Settings → Default GPU** or override it for one game under **Session → Rendering GPU**. Choose **System configuration** to keep Batocera’s GPU settings.
+- **Resuming after an interrupted UMU session.** PartyDeck can clear the empty mount point that blocked a player from restarting with exit code 96, including in Fable III. Game files and saves are preserved.
+
+## Version 1.2.0
 
 - **Element TD 2** joins the catalogue. Each controller has its own cursor. An illustrated guide and in-game button icons show the shortcuts. Menus fit side-by-side windows and you can enlarge the HUD in a horizontal split.
 - **Don’t Starve Together** now uses the full screen height in side-by-side play. You can move the camera farther back and guests automatically join Player 1’s world over LAN.
