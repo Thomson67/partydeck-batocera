@@ -22,6 +22,10 @@ for language, title, restart in (
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
     assert lang.tr('METTRE À JOUR PARTYDECK') == title
+    assert lang.tr('Aucun fichier local') == ('Aucun fichier local' if language == 'fr' else 'No local file')
+    assert lang.tr('Fichier local présent') == ('Fichier local présent' if language == 'fr' else 'Local file present')
+    assert lang.tr('Actualisation du thème différée ({p0}).', p0='ES') == (
+        'Actualisation du thème différée (ES).' if language == 'fr' else 'Theme refresh postponed (ES).')
     assert lang.tr(AUTO_UPDATE) == ('Mise à jour automatique de PartyDeck' if language == 'fr' else 'Automatic PartyDeck updates')
     assert lang.tr('Mise à jour de PartyDeck en cours…') == ('Mise à jour de PartyDeck en cours…' if language == 'fr' else 'Updating PartyDeck…')
     assert context_hints('update-running', 'keyboard') == []

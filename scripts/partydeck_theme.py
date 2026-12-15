@@ -1,8 +1,13 @@
 """Use native Windows Party artwork when available, with a generic Windows logo fallback."""
+import fcntl
 from pathlib import Path
 import re
+import sys
 import xml.etree.ElementTree as ET
 
+from partydeck_i18n import tr
+
+SYSTEM_MARKER = "Système géré par PartyDeck Batocera"
 MARKER = "Logo géré par Windows Party"
 VIEWS = ("system", "basic", "detailed", "grid", "video", "gamecarousel")
 
@@ -54,30 +59,51 @@ def logo_elements(source):
     return found
 
 
-THEME_ROOTS = (Path("/userdata/themes"), Path("/usr/share/emulationstation/themes"))
+# ES registers each set by directory stem. Later roots take precedence.
+THEME_ROOTS = (Path("/userdata/themes"), Path("/usr/share/emulationstation/themes"),
+               Path("/userdata/system/configs/emulationstation/themes"), Path("/etc/emulationstation/themes"))
 
 
 def active_theme(settings):
     name = "es-theme-carbon"
     if settings.is_file():
-        entry = ET.parse(settings).find(".//string[@name='ThemeSet']")
-        if entry is not None:
-            name = entry.get("value", name)
+        for entry in ET.parse(settings).iter("string"):
+            if entry.get("name") == "ThemeSet":
+                name = entry.get("value", "")
     if not name or Path(name).name != name or name == "..":
-        raise ValueError("Nom de thème EmulationStation invalide.")
-    return next((root / name for root in THEME_ROOTS if (root / name).is_dir()), None)
+        return None
+    for root in reversed(THEME_ROOTS):
+        if not root.is_dir():
+            continue
+        direct = root / name
+        if direct.is_dir() and direct.stem == name:
+            return direct
+        # A theme distributed in a versioned directory may have a suffix.
+        for folder in root.iterdir():
+            if folder.stem == name and not folder.name.startswith(".") and folder.is_dir():
+                return folder
+    return None
 
 
 def system_theme(selected):
     """Use the native system ID for dedicated layouts and shared theme sets."""
-    if selected is not None and (
-            (selected / "windows-party/theme.xml").is_file()
-            or ((selected / "theme.xml").is_file() and (selected / "system/windows-party").is_dir())):
-        return "windows-party"
+    if selected is not None:
+        if (selected / "windows-party/theme.xml").is_file():
+            return "windows-party"
+        if (selected / "theme.xml").is_file() and (
+                (selected / "system/windows-party").is_dir() or
+                (selected / "art/logos/windows-party.png").is_file() or
+                (selected / "config/layouts/windows-party.xml").is_file()):
+            return "windows-party"
     return "windows"
 
 
-def install_logo(base, roms, selected):
+def theme_status(selected, key, roms):
+    local = tr("Fichier local présent") if (roms / "theme.xml").is_file() else tr("Aucun fichier local")
+    print(f"PartyDeck ES • {selected or '—'} • <theme>{key}</theme> • {local}", flush=True)
+
+
+def install_logo(base, roms, selected, *, reuse=False):
     from partydeck_profiles import atomic_write
 
     destination = roms / "theme.xml"
@@ -87,12 +113,20 @@ def install_logo(base, roms, selected):
 
     # A local theme.xml overrides the entire theme set in EmulationStation.
     # Retire only our generated file when the selected set supplies its own art.
-    source = None
-    if selected is not None and system_theme(selected) == "windows":
-        source = next((p for p in (selected / "windows/theme.xml", selected / "theme.xml") if p.is_file()), None)
-    if source is None:
-        destination.unlink(missing_ok=True)
+    if selected is None:
         return False
+    if system_theme(selected) == "windows-party":
+        if not destination.exists():
+            return False
+        destination.unlink()
+        return True
+    source = next((p for p in (selected / "windows/theme.xml", selected / "theme.xml") if p.is_file()), None)
+    if source is None:
+        return False
+    if reuse and destination.is_file():
+        # No need to traverse the whole theme on every launch.
+        if ET.parse(destination).findtext("include") == str(source.absolute()):
+            return False
     logo = base / "assets" / "windows-party.png"
     if not logo.is_file():
         return False
@@ -115,3 +149,56 @@ def install_logo(base, roms, selected):
     atomic_write(destination, ET.tostring(root, encoding="unicode") + "\n", 0o644)
     print("Logo Windows Party activé pour le thème " + selected.name)
     return True
+
+
+def refresh_theme(base, *, report=False):
+    """Refresh only our ES theme selection, even if the package is up to date."""
+    from partydeck_migrate import LIBRARY_NAME
+    from partydeck_profiles import atomic_write
+
+    config = base.parent / "configs/emulationstation"
+    path = config / "es_systems_windows-party.cfg"
+    roms = base.parent / LIBRARY_NAME
+    settings = config / "es_settings.cfg"
+    if not settings.is_file() or not path.is_file() or path.is_symlink() or not roms.is_dir() or roms.is_symlink():
+        return
+    try:
+        with (base / "session.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            data = path.read_bytes()
+            if SYSTEM_MARKER.encode() not in data:
+                return
+            systems = ET.fromstring(data).findall("system")
+            if len(systems) != 1 or systems[0].findtext("name") != "windows-party":
+                return
+            system = systems[0]
+            current = system.findtext("theme")
+            if current not in ("windows", "windows-party") or system.findtext("path") != str(roms):
+                return
+            selected = active_theme(settings)
+            if selected is None or not any((selected / name).is_file() for name in
+                                           ("theme.xml", "windows/theme.xml", "windows-party/theme.xml")):
+                if report:
+                    theme_status(selected, current, roms)
+                return
+            target = system_theme(selected)
+            old_tag = f"<theme>{current}</theme>".encode()
+            if data.count(old_tag) != 1:
+                return
+            # Keep all other ES options, comments, line endings and permissions.
+            changed = current != target
+            if changed:
+                updated = data.replace(old_tag, f"<theme>{target}</theme>".encode())
+                atomic_write(path, updated.decode("utf-8"), path.stat().st_mode & 0o777)
+            if install_logo(base, roms, selected, reuse=True) or changed:
+                print(tr("Redémarrez EmulationStation pour actualiser les systèmes."), flush=True)
+                report = True
+            if report:
+                theme_status(selected, target, roms)
+    except (OSError, ValueError, ET.ParseError, RuntimeError) as error:
+        # The catalogue is optional when launching a game from a profile.
+        print(tr("Actualisation du thème différée ({p0}).", p0=error), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    refresh_theme(Path(__file__).resolve().parent, report=True)

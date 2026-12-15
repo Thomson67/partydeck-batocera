@@ -62,6 +62,9 @@ def get_language():
 
 
 EN = {
+    'Actualisation du thème différée ({p0}).': 'Theme refresh postponed ({p0}).',
+    'Fichier local présent': 'Local file present',
+    'Aucun fichier local': 'No local file',
     'Sauvegardes PartyDeck': 'PartyDeck backups',
     'Opération en cours…': 'Operation in progress…',
     'Restaurer cette archive et redémarrer le configurateur ?': 'Restore this archive and restart the configurator?',

@@ -337,7 +337,7 @@ def rom_path(value):
 
 def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
                    stock_config=Path("/usr/share/emulationstation/es_systems.cfg")):
-    from partydeck_theme import active_theme, install_logo, system_theme
+    from partydeck_theme import SYSTEM_MARKER, active_theme, install_logo, system_theme, theme_status
 
     selected = active_theme(config_dir / "es_settings.cfg")
     stock = ET.parse(stock_config).getroot()
@@ -346,7 +346,7 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
         raise ValueError("Commande Ports absente de la configuration Batocera.")
     command = ports.findtext("command").replace("%SYSTEM%", "ports")
     root = ET.Element("systemList")
-    root.append(ET.Comment(" Système géré par PartyDeck Batocera "))
+    root.append(ET.Comment(f" {SYSTEM_MARKER} "))
     system = ET.SubElement(root, "system")
     for key, value in (
         ("name", "windows-party"), ("fullname", "Windows Party"),
@@ -360,7 +360,7 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
         system.append(ET.fromstring(ET.tostring(emulators)))
     config_dir.mkdir(parents=True, exist_ok=True)
     path = config_dir / "es_systems_windows-party.cfg"
-    if path.is_symlink() or (path.exists() and "Système géré par PartyDeck Batocera" not in path.read_text()):
+    if path.is_symlink() or (path.exists() and SYSTEM_MARKER not in path.read_text()):
         raise ValueError(f"Une configuration utilisateur existe déjà : {path}")
     ET.indent(root, space="  ")
     with tempfile.NamedTemporaryFile(dir=config_dir, prefix=".partydeck-system-", delete=False) as staged:
@@ -377,6 +377,7 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
     PARTY_ROMS.mkdir(parents=True, exist_ok=True)
     PARTY_SAVES.mkdir(parents=True, exist_ok=True)
     install_logo(Path(__file__).resolve().parent, PARTY_ROMS, selected)
+    theme_status(selected, system.findtext("theme"), PARTY_ROMS)
     print(f"Système Windows Party installé : {path}")
 
 

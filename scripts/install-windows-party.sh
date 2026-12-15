@@ -343,7 +343,13 @@ fi
 if [[ ${1:-verifier} == mettre-a-jour-batocera ]]; then
     [[ -s $base/install-source && -x $base/partydeck-install.sh ]] ||
         die 'Canal de mise à jour inconnu / Unknown update channel.'
-    exec "$base/partydeck-install.sh" --update "$base"
+    before=$(<"$base/install-source")
+    "$base/partydeck-install.sh" --update "$base"
+    # The selected ES theme can change independently of the PartyDeck version.
+    if [[ $(<"$base/install-source") == "$before" && -f $base/partydeck_theme.py ]]; then
+        python3 "$base/partydeck_theme.py"
+    fi
+    exit 0
 fi
 
 exec 9>"$base/session.lock"

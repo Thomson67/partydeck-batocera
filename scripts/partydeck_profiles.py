@@ -729,6 +729,9 @@ def main():
     if mode == "installer":
         install_menu(base)
         return 0
+    if mode in ("configurer", "profil"):
+        from partydeck_theme import refresh_theme
+        refresh_theme(base)
     rom = Path(arguments[0]).absolute() if arguments else None
     if mode == "configurer":
         return configure(base, rom)
