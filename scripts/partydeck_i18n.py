@@ -580,6 +580,11 @@ EN = {
     'En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.':
         'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
+    'Texte des missions (vertical)': 'Mission text (vertical split)',
+    'À deux avec résolution adaptée, 100 % déplace le HUD sans le grossir. Réglage du jeu annule les deux options.':
+        'With two players and resolution fitting, 100% moves the HUD at its original size. In-game setting disables both options.',
+    'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
+        'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.',
     'Manette DualSense':'DualSense controller',
     'Mod automatique':'Automatic mod',
     'Compatibilité Xbox (XInput)':'Xbox compatibility (XInput)',

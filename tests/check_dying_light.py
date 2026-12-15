@@ -42,6 +42,13 @@ for filename in ('Dying Light 2.wine', 'DyingLight2.pc', 'Dying Light II.pc',
 legacy = dl.validate({'private_lan': False, 'fit_resolution': True})
 assert legacy == dict(dl.DEFAULTS, private_lan=False)
 assert legacy['vertical_fov'] == legacy['horizontal_fov'] == dl.KEEP_FOV
+assert legacy['vertical_hud_scale'] == 140 and legacy['vertical_text_scale'] == 160
+for key, choices in dl.HUD_CHOICES.items():
+    for value in choices:
+        assert dl.validate({key: value})[key] == value
+    for value in (True, 105, -1, 100.0, '140', None):
+        rejects(dl.validate, {key: value})
+rejects(dl.validate, {'vertical_text_scale': 0})
 for invalid in (False, [], {'private_lan': 'yes'}, {'fit_resolution': 1}, {'horizontal_fov': False},
                 {'vertical_fov': 60}, {'vertical_fov': '20'}, {'horizontal_fov': 7}, {'vertical_fov': 15.0}):
     rejects(dl.validate, invalid)
@@ -117,7 +124,8 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
     root = Path(temp).resolve()
     saved = profiles.defaults(rom)
     settings = saved[dl.ADAPTER]
-    settings.update(horizontal_fov=10, vertical_fov=35, fit_resolution=False)
+    settings.update(horizontal_fov=10, vertical_fov=35, fit_resolution=False,
+                    vertical_hud_scale=120, vertical_text_scale=180)
     profiles.save_profile(root, rom, saved)
     assert profiles.read_profile(root, rom)[dl.ADAPTER] == settings
     player = root/'j2'
@@ -270,7 +278,7 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
             with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split):
                 dl.install_hook(root, player, dict(settings, **{split+'_fov':expected}), rom)
                 launcher = (player/'batocera-wine-dying-light').read_text()
-                assert launcher.count(f' {expected} native "$PWD"') == 6 and 'VDESKTOP= &&' not in launcher
+                assert launcher.count(f' 120 180 {expected} native "$PWD"') == 6 and 'VDESKTOP= &&' not in launcher
         assert run.call_count == 6
 
 print('Dying Light: profiles, private identities, split FOV, video settings and launcher hooks verified.')

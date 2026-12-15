@@ -224,6 +224,26 @@ supplément de champ de vision (`ExtraGameFov`) pour cette session. **+0°**
 rétablit la vue de base. Ces réglages fonctionnent aussi lorsque l’adaptation
 de la résolution est désactivée.
 
+#### HUD en partage vertical
+
+Pour deux joueurs côte à côte, laissez **Adapter la résolution au partage**
+activé. Dans **Options**, **Taille du HUD (vertical)** déplace la vie,
+la progression et la mini-carte vers le haut, et les indicateurs
+d’équipement vers le bas. Choisissez de **100 %** (déplacement seul) à
+**160 %**, avec **140 %** par défaut. **Texte des missions (vertical)**
+redimensionne séparément les objectifs sous la mini-carte, de **100 %**
+à **200 %**, avec **160 %** par défaut.
+
+Relancez la session après un changement. Pour retrouver la disposition et
+les textes d’origine, choisissez **Réglage du jeu** pour la taille du HUD.
+Les menus, le viseur et les repères dans le monde gardent leurs positions.
+Le jeu en solo, le partage horizontal et les grilles restent inchangés.
+
+PartyDeck adapte le `hud.xui` installé dans une copie privée de
+`DW/Data3.pak` pour la session. Si le format est inconnu, le HUD d’origine
+reste actif. Les journaux indiquent le résultat pour chaque joueur avec la
+mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.
+
 #### Manette DualSense
 
 Connectez les manettes avant de lancer une session multijoueur. Dans **Options → Manette DualSense**, choisissez le mode souhaité.

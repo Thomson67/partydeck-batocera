@@ -162,6 +162,25 @@ Select **+0° to +50°** in 5° steps to override the additional field of view
 (`ExtraGameFov`) for the session. **+0°** restores the base view. These
 options also work when resolution fitting is off.
 
+#### Vertical split HUD
+
+For two players side by side, leave **Fit resolution to split screen**
+enabled. Under **Options**, **HUD size (vertical split)** moves health,
+progress and the minimap towards the top and equipment indicators towards the
+bottom. Choose **100%** for repositioning alone or increase the size up to
+**160%**. The default is **140%**. **Mission text (vertical split)** scales
+objectives below the minimap independently from **100%** to **200%**, with
+**160%** as the default.
+
+Restart the session after changing either option. Choose **In-game setting**
+for HUD size to restore both the original positions and text. Menus, the
+crosshair and world markers keep their positions. Solo play, horizontal split
+and grids are unchanged.
+
+PartyDeck adapts the installed `hud.xui` in a private copy of `DW/Data3.pak`
+for the session. Unrecognized layouts keep the original HUD. Look for
+`Dying Light J1 HUD` and `Dying Light J2 HUD` in the logs for each result.
+
 #### DualSense controller
 
 Connect the controllers before starting multiplayer. Choose a mode under **Options → DualSense controller**.

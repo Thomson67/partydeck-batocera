@@ -7,10 +7,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode
 from partydeck_i18n import tr
+import partydeck_dying_hud as hud
 import partydeck_dying_pad as pad
 
 ADAPTER = 'dying-light'
@@ -22,7 +22,9 @@ KEEP_FOV = -1
 FOV_CHOICES = (KEEP_FOV, *range(0, 51, 5))
 FOV_KEYS = ('horizontal_fov', 'vertical_fov')
 DEFAULTS = {'private_lan': True, 'fit_resolution': True,
-            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV, 'dualsense': 'auto'}
+            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV, 'dualsense': 'auto',
+            'vertical_hud_scale': 140, 'vertical_text_scale': 160}
+HUD_CHOICES = {'vertical_hud_scale': hud.HUD_SCALES, 'vertical_text_scale': hud.TEXT_SCALES}
 
 
 def matches(rom):
@@ -43,6 +45,8 @@ def validate(options):
     settings = {**DEFAULTS, **options}
     if (any(type(settings[k]) is not bool for k in ('private_lan', 'fit_resolution'))
             or settings['dualsense'] not in pad.CHOICES
+            or any(type(settings[k]) is not int or settings[k] not in choices
+                   for k, choices in HUD_CHOICES.items())
             or any(type(settings[k]) is not int or settings[k] not in FOV_CHOICES for k in FOV_KEYS)):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
     return settings
@@ -84,11 +88,10 @@ def local_config(original, slot):
 
 
 def bind_copy(player, path, data):
-    # Wine can update the private copy. The mounted inode survives unlinking.
-    with tempfile.NamedTemporaryFile(dir=player, prefix='.dying-light-') as tmp:
+    from partydeck_umu import private_game_file
+
+    with private_game_file(player, path) as tmp:
         tmp.write(data)
-        tmp.flush()
-        subprocess.run(['mount', '--bind', tmp.name, str(path)], check=True)
 
 
 def config_paths(directory):
@@ -267,7 +270,8 @@ def prepare_video(player, prefix, fit, fov, wine=''):
                 pass
 
 
-def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=''):
+def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine='',
+            hud_scale=0, text_scale=100):
     from partydeck_umu import remember_game_mounts
 
     # Batocera mounts .pc game data outside its Wine prefix.
@@ -281,12 +285,22 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
     if not exe.is_file() or exe.is_symlink():
         raise ValueError('DyingLightGame.exe not found in launch directory')
     pad.mount_mod(player, directory)
-    if os.environ.get('PARTYDECK_PRIVATE_LAN_IP'):
-        with remember_game_mounts(directory, player, exe.name):
-            try:
-                prepare_lan(player, directory)
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-                print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
+    lan = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
+    # Other splits and native resolution have no known portrait canvas.
+    vertical = (fit and hud_scale and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+                and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
+                and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
+    if lan or vertical:
+        with remember_game_mounts(directory, player, exe.name) as remounted:
+            if lan:
+                try:
+                    prepare_lan(player, directory)
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                    print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
+            if vertical:
+                target = hud.mount_hud(player, directory, hud_scale, text_scale)
+                if target is not None:
+                    remounted.add(target)
     if fit or fov != KEEP_FOV:
         prepare_video(player, prefix, fit, fov, wine)
 
@@ -325,6 +339,7 @@ def install_hook(base, player, options, rom):
     launcher = player/'batocera-wine-dying-light'
     pc_content = str(rom.resolve()) if rom.suffix.lower() == '.pc' else '-'
     hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content,
+            *(str(options.get(key, DEFAULTS[key])) for key in HUD_CHOICES),
             str(fov), 'fit' if fit else 'native']
     try:
         source = binary.read_text()
@@ -349,8 +364,8 @@ def install_hook(base, player, options, rom):
 
 if __name__ == '__main__':
     try:
-        seat, content, fov, mode, game, prefix, wine = sys.argv[1:]
+        seat, content, hud_scale, text_scale, fov, mode, game, prefix, wine = sys.argv[1:]
         prepare(Path(seat), Path(game).resolve(), Path(prefix).resolve(), mode == 'fit',
-                None if content == '-' else Path(content), int(fov), wine)
+                None if content == '-' else Path(content), int(fov), wine, int(hud_scale), int(text_scale))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f'PartyDeck Dying Light: launch settings unavailable ({error})', flush=True)

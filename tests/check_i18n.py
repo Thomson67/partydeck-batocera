@@ -122,6 +122,10 @@ for language, left, right, lan in (
          else 'Horizontal split-screen field of view', offsets),
         ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if language == 'fr'
          else 'Vertical split-screen field of view', offsets),
+        ('dying-light.vertical_hud_scale', 'Taille du HUD (vertical)' if language == 'fr'
+         else 'HUD size (vertical split)', [0, *range(100, 161, 10)]),
+        ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if language == 'fr'
+         else 'Mission text (vertical split)', list(range(100, 201, 10))),
         ('dying-light.dualsense', 'Manette DualSense' if language == 'fr' else 'DualSense controller',
          ['auto', 'xinput', 'off'])]
     for mode, fr, en in [('auto', 'Mod automatique', 'Automatic mod'),
@@ -131,6 +135,15 @@ for language, left, right, lan in (
     hint = 'Mod DualSense de WujekFoliarz en multijoueur. En cas de souci, essayez XInput.'
     assert lang.tr(hint) == (hint if language == 'fr' else
                               'DualSense mod by WujekFoliarz for multiplayer. If needed, try XInput.')
+    assert label_value('dying-light.vertical_hud_scale', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+    assert label_value('dying-light.vertical_hud_scale', 140) == '140 %'
+    assert label_value('dying-light.vertical_text_scale', 160) == '160 %'
+    hint = 'À deux avec résolution adaptée, 100 % déplace le HUD sans le grossir. Réglage du jeu annule les deux options.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'With two players and resolution fitting, 100% moves the HUD at its original size. In-game setting disables both options.')
+    hint = 'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.')
     for key in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
         assert label_value(key, -1) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
         assert label_value(key, 0) == '+0°'
