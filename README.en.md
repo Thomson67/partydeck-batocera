@@ -185,8 +185,9 @@ and over the character. Selection wheels scale to **180%**. At **100%** HUD
 size, these elements retain their original sizes.
 
 **Text and buttons (vertical split)** also adjusts the map, quests, inventory,
-blueprints, skills, storage and outfits. At **160%**, menus grow **4%** wider,
-list rows grow **20%** and map cursor labels grow **40%** within their panels.
+blueprints, skills, storage and outfits. At **160%**, menus grow **4%** wider
+and map cursor labels grow **40%** within their panels. Lists keep their
+original scrolling height with larger type and icons.
 Menus stop growing at this setting. Choose **100%** to keep the original menus
 while retaining the vertical HUD placement.
 

@@ -254,8 +254,9 @@ dans la liste et sur le personnage. Les roues de sélection passent à **180 %**
 
 **Textes et boutons (vertical)** agit aussi sur la carte, les quêtes,
 l’inventaire, les plans, les compétences, le stockage et les tenues.
-À **160 %**, les menus gagnent **4 %** en largeur, les lignes de liste
-**20 %** et les libellés du curseur de carte **40 %** dans leur panneau.
+À **160 %**, les menus gagnent **4 %** en largeur et les libellés du
+curseur de carte **40 %** dans leur panneau. Les listes gardent leur hauteur
+de défilement d’origine avec des caractères et des icônes plus grands.
 Les menus cessent de grandir au-delà de ce réglage. Choisissez **100 %**
 pour garder leur apparence d’origine tout en conservant le placement du HUD.
 

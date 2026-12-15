@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 from io import BytesIO, StringIO
 import json
 import os
+from math import cos, hypot, radians, sin
 from pathlib import Path
 import sys
 import tempfile
@@ -112,6 +113,35 @@ def branch(path, child):
     return child
 
 
+# Radar points rotate about the same centre as the arrow at every HUD scale.
+# Only move the point container, not the player, terrain, or full-screen map.
+point_group = ('<AdvGroup><Properties><Id>G_ParentPoints</Id>'
+               '<Width>195</Width><Height>195.000000</Height></Properties></AdvGroup>')
+radar_children = widget('I_Player') + widget('G_Map')
+radar_xml = xml.replace(
+    b'</Pivot></Properties>', b'</Pivot></Properties>' +
+    widget('G_Group', children=radar_children + point_group).encode())
+for pct in hud.HUD_SCALES[1:]:
+    targets = hud.layout(960, 1080, pct, 160)
+    data, _ = hud.adjust(radar_xml, targets)
+    assert hud.adjust(data, targets)[0] == data and radar_children.encode() in data
+    points = dict((k, p) for k, _, _, p in hud.blocks_for(data, 'HUD_DI'))[hud.RADAR_POINTS]
+    assert points.find('Scale') is None
+    dx, dy, z = hud.vector(points, 'Position')
+    s = pct/100
+    for angle in range(0, 360, 15):
+        x = 97.5*s + dx + 71*cos(radians(angle))
+        y = 97.5*s + dy + 71*sin(radians(angle))
+        assert abs(hypot(x-97.5, y-97.5) - 71) < .001
+    if pct == 140:
+        # Two measured bearings from the same stationary player at 960 x 1080.
+        distances = [hypot(x + dx*s*.75 - 843, y + dy*s*.75 - 109)
+                     for x, y in ((911, 81), (842, 88), (880, 224), (942, 195))]
+        assert max(distances) - min(distances) < 2
+    if pct == 100:
+        assert point_group.encode() in data
+
+
 tag = '<AdvGroup><Properties><Id>G_Inner</Id><Width>96</Width></Properties></AdvGroup>'
 hint = widget('T_Text', '<TextStyle>4352</TextStyle><AutoSizeToText>true</AutoSizeToText>')
 coop = (branch('HudPlayerInfo/PlayerInfoElement', tag) + branch('Other', hint)
@@ -157,7 +187,8 @@ rows = widget('L_Quests', '<ClassOverride>UIListBox</ClassOverride><Visual>ListB
 journal = widget('T_Journal', '<Font>boxed_r_i_11</Font><TextColor>0xff4c4c4c</TextColor>')
 quests = panel('MenuQuestLog', widget('3dmenu', root3d, rows + journal))
 result, count = hud.adjust_menu(quests, 'MenuQuestLog', 160)
-assert count == 3 and hud.adjust_menu(result, 'MenuQuestLog', 160)[1] == 0
+assert count == 2 and hud.adjust_menu(result, 'MenuQuestLog', 160)[1] == 0
+assert rows.encode() in result
 assert b'boxed_r_i_13' in result and b'0xffbcbcbc' in result and b'<NavRight>Details' in result
 xp = widget('T_MaxXp', '<Width>54</Width><Font>boxed_l_12</Font><Anchor>4</Anchor>'
             '<TextColor>0xff777777</TextColor><Text>100000</Text>')
@@ -173,22 +204,45 @@ plans = panel('MenuCraftItem', widget('screen', root3d, desc + effect))
 scaled, _ = hud.adjust_menu(plans, 'MenuCraftItem', 160)
 assert b'boxed_r_14' in scaled and b'204.000000' in scaled and b'0xffd92b3f' in scaled
 assert hud.adjust_menu(scaled, 'MenuCraftItem', 160) == (scaled, 0)
-row = hud.blocks_for(result, 'MenuQuestLog')[1][-1]
-for dim, value in (('Width', 448), ('Height', 520)):
-    assert abs(float(row.findtext(dim)) * hud.vector(row, 'Scale')[0] - value) < .0001
+# Keep the native 520-unit scroller inside its panel, above the y=647 footer.
+scroller = rows.replace('L_Quests', 'L_LstCraftplans').replace('ListBoxQuestsV', 'ListBoxCraftingV')
+scroller = scroller.replace('100,40,0', '65,113,0')
+footer = widget('G_MenuButtons', '<ClassOverride>UIVerticalGroup</ClassOverride>'
+                '<Width>1014</Width><Height>38</Height>').replace('100,40,0', '75,647,0')
+page = panel('MenuCraftItem', widget('screen', root3d, scroller + footer))
+for pct in hud.TEXT_SCALES:
+    modified, _ = hud.adjust_menu(page, 'MenuCraftItem', pct)
+    assert scroller.encode() in modified
+    parts = {p.findtext('Id'): p for _, _, _, p in hud.blocks_for(modified, 'MenuCraftItem')}
+    row, controls = parts['L_LstCraftplans'], parts['G_MenuButtons']
+    assert hud.vector(row, 'Position')[1] + float(row.findtext('Height')) < hud.vector(controls, 'Position')[1]
+    assert row.find('Scale') is None
+    if pct > 100:
+        assert hud.vector(controls, 'Scale')[0] > 1
 skin = ('<XuiCanvas>' + widget('ListButtonOutfitV', children=journal +
         widget('T_Selected', '<TextColor>0xff0a0a0a</TextColor>')).replace('AdvGroup', 'XuiVisual')
         + widget('Other', children=journal).replace('AdvGroup', 'XuiVisual') + '</XuiCanvas>').encode()
 result, count = hud.adjust_menu(skin, None, 160)
 assert count == 1 and b'0xff0a0a0a' in result and result.count(b'0xff4c4c4c') == 1
-styles = (b'!FontStyleAlias(s,s,f,f,f,f)\nFontStyle("boxed_r_10", "regular", 1, 1, 0, 1)\n'
+row_style = ('<XuiCanvas><XuiVisual><Properties><Id>ListButtonWeaponCraftingV</Id>'
+             '<Height>32</Height></Properties>' + widget('T_Name', '<Font>boxed_r_12</Font>')
+             + widget('T_NameB', '<Font>boxed_b_12</Font>')
+             + widget('I_P_WeaponIcon', '<Scale>0.8,0.8,1</Scale>') + '</XuiVisual></XuiCanvas>').encode()
+style, count = hud.adjust_menu(row_style, None, 160)
+assert count == 3 and b'boxed_r_14' in style and b'boxed_b_14' in style
+assert b'<Height>32</Height>' in style and b'0.960000,0.960000' in style
+assert hud.adjust_menu(style, None, 160) == (style, 0)
+styles = (b'FontStyle("boxed_r_10", "regular", 1, 1, 0, 1)\r\n'
+          b'FontStyle("boxed_r_17", "large", 1, 1, 0, 1)\r\n'
+          b'HtmlFontStyleAlias("html_other", 1, "boxed_r_10")\r\n'
           b'HtmlFontStyleAlias("html_boxed_r", 1, "boxed_r_10")')
-assert hud.tutorial_fonts(styles, 1)[0] == styles
-assert hud.tutorial_fonts(b'unknown', 1.6) == (b'unknown', set())
-new_styles, names = hud.tutorial_fonts(styles, 1.6)
-assert names == {'html_boxed_r'} and new_styles.startswith(styles)
-assert b'"pd_boxed_r_10", "boxed_r_10", 1.6000' in new_styles
-assert hud.tutorial_fonts(new_styles, 1.6)[0] == new_styles
+body = b'<DefaultFont>html_boxed_r</DefaultFont>'
+assert hud.tutorial_fonts(styles, 1, body) == styles
+assert hud.tutorial_fonts(styles, 1.6, b'') == styles
+assert hud.tutorial_fonts(b'unknown', 1.6, body) == b'unknown'
+new_styles = hud.tutorial_fonts(styles, 1.6, body)
+assert new_styles == styles.replace(b'"html_boxed_r", 1, "boxed_r_10"', b'"html_boxed_r", 1, "boxed_r_17"')
+assert hud.tutorial_fonts(new_styles, 1.6, body) == new_styles
 
 
 overlay = panel('Overlay', widget('HudMessages') + widget('HudChatInput'))
@@ -311,7 +365,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert not set(a.namelist()).intersection({*hud.MENUS, hud.TUTORIAL_FILE, hud.FONT_FILE})
             else:
                 assert a.read(hud.FONT_FILE) == new_styles
-                assert b'<DefaultFont>pd_html_boxed_r' in a.read(hud.TUTORIAL_FILE)
+                assert body in a.read(hud.TUTORIAL_FILE)
                 assert b'0xffe6e6e6' in a.read(hud.TUTORIAL_FILE)
                 assert b'1.280000' in a.read(map_key)
                 assert b'boxed_r_i_13' in a.read('data/menu/scr/menuquestlog.xui')

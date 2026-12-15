@@ -28,6 +28,7 @@ MENU_VISUALS = frozenset((
     'ListButtonOutfitV', 'ListButtonQuestsV', 'ListBoxQuestsV', 'ListBoxCraftingV',
     'UiInvItemInfoV'))
 PLAYER_TAG = 'HudPlayerInfo/PlayerInfoElement/G_Inner'
+RADAR_POINTS = 'HudRadar/G_Group/G_ParentPoints'
 WHEELS = ('HudWeaponSelection', 'HudEquipmentSelection', 'HudArrowsSelection', 'HudBoltSelection')
 BANNERS = {name + '/G_Inner/g/G_Text/T_Text'
            for name in ('HudTutorialDI', 'HudInfoPanel', 'HudOutOfMap')}
@@ -57,6 +58,11 @@ def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS):
     extra = {}
     if s > 1:
         extra[PLAYER_TAG] = (48*(1-players), 0, players)
+        # The game places radar blips relative to an already scaled centre.
+        # Their parent inherits the radar scale again. Cancel only the extra
+        # translation in local units, leaving the radius and player untouched.
+        offset = 97.5 * (1-s)
+        extra[RADAR_POINTS] = (offset, offset, 1)
         # 338-square wheels, including the space above them for the caption.
         wheel = min(2*s - 1, 2, (bottom - 360 - 12) / 216)
         for name in WHEELS:
@@ -217,7 +223,7 @@ def replace_blocks(data, edits):
     return bytes(output)
 
 
-def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',), fonts=()):
+def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',)):
     edits, found = [], set()
     hints = BANNERS if scene == 'HUD_DI' and 'HudInfoPanel' in targets else set()
     cards = {'G_Content/G_Normal/G_Info/' + name for name in
@@ -230,13 +236,9 @@ def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',), fonts=(
             p.find('TextStyle').text = '1024'
             edits.append((start, end, p))
         if name in cards:
-            font = p.findtext('DefaultFont')
             colour = p.findtext('DefaultFontColor', '').lower()
-            if font in fonts or colour == '0xff7a7a7a':
-                if font in fonts:
-                    p.find('DefaultFont').text = 'pd_' + font
-                if colour == '0xff7a7a7a':
-                    p.find('DefaultFontColor').text = '0xffe6e6e6'
+            if colour == '0xff7a7a7a':
+                p.find('DefaultFontColor').text = '0xffe6e6e6'
                 edits.append((start, end, p))
         if name not in targets:
             continue
@@ -245,6 +247,14 @@ def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',), fonts=(
         found.add(name)
         x, y, scale = targets[name]
         position = p.find('Position')
+        if name == RADAR_POINTS:
+            if not all(re.fullmatch(r'195(?:\.0+)?', p.findtext(dim, '')) for dim in ('Width', 'Height')):
+                continue
+            # Do not overwrite another mod's offsets or touch point animations.
+            if vector(p, 'Position') == (0, 0, 0) and p.find('Scale') is None:
+                set_property(p, 'Position', f'{x:.6f},{y:.6f},0.000000')
+                edits.append((start, end, p))
+            continue
         if x is not None:
             px, py, _ = vector(p, 'Pivot')
             _, _, z = vector(p, 'Position')
@@ -274,25 +284,43 @@ def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',), fonts=(
     return replace_blocks(data, edits), len(found)
 
 
-def tutorial_fonts(data, scale):
-    """MyHtmlPresenter lays out the card in scaled bounds but uses unscaled fonts."""
-    if scale <= 1 or b'"pd_' in data or b'\0' in data or b'!FontStyleAlias(' not in data:
-        return data, set()
-    aliases = re.findall(
-        rb'(?m)^[ \t]*HtmlFontStyleAlias\(\s*"(html_boxed_(?:r|[lm]_hint))"\s*,'
-        rb'\s*(\d+)\s*,\s*"(boxed_[rlm]_\d+)"\s*\)', data)
-    if not aliases or len(aliases) > 32 or len({a[:2] for a in aliases}) != len(aliases):
-        return data, set()
-    # Private aliases leave shared fonts, subtitles and the main menu alone.
-    lines = ['']
-    existing = set(re.findall(rb'(?m)^[ \t]*FontStyle\(\s*"([^"]+)"', data))
-    if any(base not in existing for _, _, base in aliases):
-        return data, set()
-    for base in sorted({name.decode() for _, _, name in aliases}):
-        lines.append(f'FontStyleAlias("pd_{base}", "{base}", {scale:.4f}, 1, 0.0, 1.0)')
-    for family, level, base in aliases:
-        lines.append(f'HtmlFontStyleAlias("pd_{family.decode()}", {level.decode()}, "pd_{base.decode()}")')
-    return data + '\r\n'.join(lines + ['']).encode(), {family.decode() for family, _, _ in aliases}
+def tutorial_fonts(data, scale, card):
+    """Redirect the HTML sizes used by the card, including explicit inline faces."""
+    if scale <= 1 or b'\0' in data:
+        return data
+    # MyHtmlPresenter can ignore DefaultFont for styled text. Keep the original
+    # family names and use real, larger font atlases rather than scaling a copy.
+    faces = {
+        b'html_boxed_r': (b'r', (10, 11)),
+        b'html_boxed_l_hint': (b'l', (10, 11, 12, 14)),
+        b'html_boxed_m_hint': (b'm', (11, 13, 17)),
+    }
+    styles = set(re.findall(rb'(?m)^[ \t]*FontStyle\(\s*"([^"]+)"', data))
+    alias = re.compile(rb'(?m)^[ \t]*HtmlFontStyleAlias\(\s*"(html_boxed_\w+)"\s*,'
+                       rb'\s*(\d{1,2})\s*,\s*"(\w+)"\s*\)')
+
+    def larger(match):
+        family, level, old = match.groups()
+        if family not in faces or b'<DefaultFont>' + family + b'</DefaultFont>' not in card:
+            return match[0]
+        weight, sizes = faces[family]
+        if not 1 <= int(level) <= len(sizes):
+            return match[0]
+        size = sizes[int(level)-1]
+        if old != b'boxed_%s_%d' % (weight, size) or old not in styles:
+            return match[0]
+        target = min(22, round(size * scale))
+        # Body and header use different weights. Leave oversized titles alone.
+        face = b'm' if weight != b'r' else b'r'
+        choices = [n for n in range(size+1, 23) if b'boxed_%s_%d' % (face, n) in styles]
+        if not choices:
+            return match[0]
+        best = min(choices, key=lambda n: (abs(n-target), -n))
+        if abs(best - target) > 2:
+            return match[0]
+        return match[0].replace(b'"' + old + b'"', b'"boxed_%s_%d"' % (face, best))
+
+    return alias.sub(larger, data)
 
 
 def set_property(p, key, value):
@@ -321,6 +349,30 @@ def zoom_widget(p, factor, *, fit=False, centre=False):
     return True
 
 
+def list_row(path, p, strength):
+    """Enlarge the contents of a row without changing the list's scroll units."""
+    visual = path.split('/', 1)[0]
+    if not visual.startswith('ListButton'):
+        return False
+    if p.findtext('Id') in ('I_P_WeaponIcon', 'I_P_WeaponIconColor') and vector(p, 'Scale') == (.8, .8, 1):
+        scale = .8 + .16*strength
+        set_property(p, 'Scale', f'{scale:.6f},{scale:.6f},1.000000')
+        return True
+    if strength < .5:
+        return False
+    # Category strips are only 16 units high, versus 32 for selectable rows.
+    if visual == 'ListButtonGroupCraftingV':
+        sizes = {'boxed_r_i_10': 'boxed_r_i_11'}
+    else:
+        sizes = {'boxed_r_12': 'boxed_r_14', 'boxed_b_12': 'boxed_b_14',
+                 'boxed_r_11': 'boxed_r_13', 'boxed_m_13': 'boxed_m_15'}
+    font = p.findtext('Font')
+    if font not in sizes:
+        return False
+    set_property(p, 'Font', sizes[font])
+    return True
+
+
 def menu_text(p, strength, scene):
     """Keep black selected text, status colours and large headers intact."""
     changed = False
@@ -330,8 +382,7 @@ def menu_text(p, strength, scene):
         changed = True
     key = p.findtext('Id')
     font = p.findtext('Font')
-    # Increase the size of wrapping paragraphs. Fixed cells have less room
-    # and list text already inherits its scale from the scrolling container.
+    # Increase wrapping paragraphs independently of the fixed-height row styles.
     if strength < .5 or (scene is None and key != 'T_ShortDesc'):
         return changed
     if scene == 'MenuSkills' and font == 'boxed_l_12' and key in (
@@ -384,12 +435,14 @@ def adjust_menu(data, scene, prompts):
         changed = False
         if scene is None:
             changed = menu_text(p, strength, scene)
+            changed = list_row(path, p, strength) or changed
         elif '/' not in path and kind == 'UI3dRotatingGroup':
             # The tabs and the individual pages are separate 3D scenes.
             changed = zoom_widget(p, 1 + .04*strength, centre=True)
-        elif (kind in ('UIListBox', 'UiBlueprintDevList')
-              and visual in ('ListBoxCraftingV', 'ListBoxQuestsV')):
-            changed = zoom_widget(p, 1 + .20*strength, fit=True)
+        elif kind in ('UIListBox', 'UiBlueprintDevList'):
+            # Scaling this control also scales the visible rows *again* after
+            # the game computes the last item. It then paints over the footer.
+            continue
         elif kind == 'UIVerticalGroup' and key in ('G_MenuButtons', 'G_Buttons', 'G_Menu'):
             changed = zoom_widget(p, 1 + .16*strength, fit=True)
         elif visual in ('SkillButtonBigV', 'SkillButtonLegend'):
@@ -504,14 +557,14 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
                 continue
             path, raw = scenes[key]
             try:
-                fonts = set()
+                result, changed = adjust(raw, widgets, scene, required)
                 if key == TUTORIAL_FILE and FONT_FILE in scenes:
                     font_path, styles = scenes[FONT_FILE]
                     card = widgets['G_Content/G_Normal/G_Info'][2]
-                    styles, fonts = tutorial_fonts(styles, card)
-                result, changed = adjust(raw, widgets, scene, required, fonts)
-                if fonts and b'<DefaultFont>pd_html_' in result:
-                    changes[FONT_FILE] = (font_path, styles)
+                    scaled = tutorial_fonts(styles, card, result)
+                    if scaled != styles:
+                        changes[FONT_FILE] = (font_path, scaled)
+                        applied.append('TutorialFonts')
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} {key} unchanged ({error})', flush=True)
                 continue
