@@ -246,7 +246,18 @@ icônes de manette, les messages multijoueurs et les dialogues de **100 %**
 à **200 %** (défaut **160 %**). À **100 %**, les indications gardent leur
 taille d’origine. Pour rester dans la fenêtre, les fiches de tutoriel et de
 contenu débloqué sont limitées à **160 %**, les dialogues à **165 %**.
-Ces réglages laissent les missions à la taille choisie séparément.
+Les bandeaux d’aide sont limités à **170 %**. Les missions gardent leur réglage séparé.
+
+À **140 %** de HUD, le nom et la barre du coéquipier passent à **200 %**
+dans la liste et sur le personnage. Les roues de sélection passent à **180 %**.
+À **100 %** de HUD, ces éléments gardent leur taille d’origine.
+
+**Textes et boutons (vertical)** agit aussi sur la carte, les quêtes,
+l’inventaire, les plans, les compétences, le stockage et les tenues.
+À **160 %**, les menus gagnent **4 %** en largeur, les lignes de liste
+**20 %** et les libellés du curseur de carte **40 %** dans leur panneau.
+Les menus cessent de grandir au-delà de ce réglage. Choisissez **100 %**
+pour garder leur apparence d’origine tout en conservant le placement du HUD.
 
 Relancez la session après un changement. Pour retrouver la disposition et
 les textes d’origine, choisissez **Réglage du jeu** pour la taille du HUD.
@@ -254,7 +265,7 @@ Le viseur, les repères du monde et le menu principal gardent leurs positions.
 Le jeu en solo, le partage horizontal et les grilles restent inchangés.
 
 Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
-`hud_overlay.xui` et `menutimefreezingtutorial.xui` dans une copie privée
+`hud_overlay.xui`, les menus de jeu et les polices des fiches de tutoriel dans une copie privée
 de `DW/Data3.pak`. Une fenêtre supplémentaire inconnue garde son aspect
 d’origine sans désactiver le HUD. Les journaux indiquent le résultat pour chaque joueur avec la
 mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.

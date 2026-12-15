@@ -2,6 +2,7 @@
 from copy import copy
 from math import isfinite
 import os
+import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -16,6 +17,20 @@ TEXT_SCALES = tuple(range(100, 201, 10))
 HUD_FILE = 'data/menu/hud/hud.xui'
 OVERLAY_FILE = 'data/menu/hud/hud_overlay.xui'
 TUTORIAL_FILE = 'data/menu/scr/menutimefreezingtutorial.xui'
+FONT_FILE = 'data/menu/fontdefs/fontstyles.scr'
+SKIN_FILE = 'data/menu/scr/menuskin.xui'
+MENUS = {'data/menu/scr/' + name.lower() + '.xui': name for name in (
+    'MenuMap', 'MenuQuestLog', 'MenuInventory', 'MenuCraftItem', 'MenuSkills',
+    'MenuBlueprintDevelopment', 'MenuStorage', 'MenuPerks', 'MenuUpgradeCharacter')}
+MENUS['data/menu/scr/menubackgroundgameplaytabs.xui'] = 'MenuBackgroundTab'
+MENU_VISUALS = frozenset((
+    'ListButtonWeaponCraftingV', 'ListButtonCraftingV', 'ListButtonGroupCraftingV',
+    'ListButtonOutfitV', 'ListButtonQuestsV', 'ListBoxQuestsV', 'ListBoxCraftingV',
+    'UiInvItemInfoV'))
+PLAYER_TAG = 'HudPlayerInfo/PlayerInfoElement/G_Inner'
+WHEELS = ('HudWeaponSelection', 'HudEquipmentSelection', 'HudArrowsSelection', 'HudBoltSelection')
+BANNERS = {name + '/G_Inner/g/G_Text/T_Text'
+           for name in ('HudTutorialDI', 'HudInfoPanel', 'HudOutOfMap')}
 DEFAULT_PROMPTS = 160
 MAX_XML = 16 * 1024 * 1024
 
@@ -35,12 +50,24 @@ def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS):
     health = top + (28 if left + 320*s + 12 < 640 - 194*s else 24 + 34*s)
     xp = top + 18 + 15*s
     radar = 1280 - 20 - 195*s
+    players = 1 + (hud - 100) / 40
+    roster = health + 76*s
+    # Keep the projected tag attached to its centre. Transform the contents
+    # only, never the projected parent or the off-screen direction indicator.
+    extra = {}
+    if s > 1:
+        extra[PLAYER_TAG] = (48*(1-players), 0, players)
+        # 338-square wheels, including the space above them for the caption.
+        wheel = min(2*s - 1, 2, (bottom - 360 - 12) / 216)
+        for name in WHEELS:
+            extra[name] = (640 - 169*wheel, 360 - 169*wheel, wheel)
     return {
+        **extra,
         'health_wrap': (left, health, s),
         'HudHealthIndicator': (left, health + 9*s, s),
         'HudBoosters': (left + 132*s, health + 5*s, s),
-        'HudPlayersList': (left, health + 76*s, s),
-        'HudMpMessages': (left, health + 210*s, prompts / 100),
+        'HudPlayersList': (max(left, 4 + 20*players), roster, players),
+        'HudMpMessages': (left, roster + 128*players + 6, prompts / 100),
         **prompt_layout(prompts / 100, bottom),
         'HudXpBars': (640 - 155*s, xp, s),
         'HudDriverXp': (640 - 155*s, xp, s),
@@ -66,6 +93,7 @@ def prompt_layout(scale, bottom):
     # G_Trigger gets its position from the game (doors, pickups, etc.).
     # Scaling the enclosing 980x520 projection would move it away from the door.
     dialogue = min(scale, 1.65)  # 719 units including the subtitle background
+    hint = min(scale, 1.7)
     window_top = min(198, bottom - 304 - 200*dialogue - 12)
     return {
         'HudTrigger/G_Trigger': (None, None, scale),
@@ -77,11 +105,11 @@ def prompt_layout(scale, bottom):
         'HudMedkit': (640 - 48*scale, 496 - 19*scale, scale),
         'HudNageWaza': (760, 360 - 12*scale, scale),
         'HudLockpicking': (640 - 100*scale, 585 - 20*scale, scale),
-        'HudInfoPanel': (640 - 100*scale, 576 - 12*scale, scale),
-        'HudOutOfMap': (640 - 100*scale, 576 - 12*scale, scale),
+        'HudInfoPanel': (640 - 100*hint, 576 - 12*hint, hint),
+        'HudOutOfMap': (640 - 100*hint, 576 - 12*hint, hint),
         # Two separate anchored panels share this parent. Scaling the parent
         # would push the hint with a title outside the left side of the screen.
-        'HudTutorialDI/G_Inner': (100 - 145.6*scale, 12 - 12*scale, scale),
+        'HudTutorialDI/G_Inner': (100 - 145.6*hint, 12 - 12*hint, hint),
         'HudTutorialDI/G_InnerHithTitle': (None, None, scale),
         'HudBigMessages/G_Center': (640 - 129*scale, 360 - 130*scale, scale),
         'HudDialogue/G_Window': (168 - 336*dialogue, window_top, dialogue),
@@ -117,12 +145,14 @@ def extra_scenes(width, height, prompts):
     }
 
 
-def blocks_for(data, scene, paths):
+def blocks_for(data, scene, paths=None):
     """Read only scene properties and requested widget branches, never timelines."""
+    skin = scene is None
+    root = 'XuiVisual' if skin else 'XuiScene'
     parser = expat.ParserCreate()
     stack, blocks, scenes = [], [], []
     parents = {''}
-    for path in paths:
+    for path in paths or ():
         while '/' in path:
             path = path.rsplit('/', 1)[0]
             parents.add(path)
@@ -132,23 +162,27 @@ def blocks_for(data, scene, paths):
 
     def end(name):
         _, begin, _ = stack.pop()
-        if (name != 'Properties' or not 2 <= len(stack) <= 5 or
-                stack[0][0] != 'XuiCanvas' or stack[1][0] != 'XuiScene'):
+        if (name != 'Properties' or not 2 <= len(stack) <= 16 or
+                stack[0][0] != 'XuiCanvas' or stack[1][0] != root):
             return
-        parent = '' if len(stack) <= 3 else stack[-2][2]
-        if parent not in parents or data[parser.CurrentByteIndex:parser.CurrentByteIndex+13] != b'</Properties>':
+        parent = '' if len(stack) <= (2 if skin else 3) else stack[-2][2]
+        if parent is None or (paths is not None and parent not in parents):
+            return
+        if data[parser.CurrentByteIndex:parser.CurrentByteIndex+13] != b'</Properties>':
             return
         stop = parser.CurrentByteIndex + len(b'</Properties>')
         p = ET.fromstring(data[begin:stop])
-        if len(stack) == 2:
+        if len(stack) == 2 and not skin:
             scenes.append(p)
             return
         name = p.findtext('Id')
         if not name or '/' in name:
             return
+        if skin and len(stack) == 2 and name not in MENU_VISUALS:
+            return
         key = (parent + '/' if parent else '') + name
         stack[-1][2] = key
-        if key in paths or len(stack) == 3:
+        if paths is None or key in paths or len(stack) == 3:
             blocks.append((key, begin, stop, p))
 
     def reject_dtd(*args):
@@ -158,7 +192,7 @@ def blocks_for(data, scene, paths):
     parser.StartElementHandler = start
     parser.EndElementHandler = end
     parser.Parse(data, True)
-    if (len(scenes) != 1 or scenes[0].findtext('Id') != scene
+    if not skin and (len(scenes) != 1 or scenes[0].findtext('Id') != scene
             or float(scenes[0].findtext('Width', '0')) != 1280
             or float(scenes[0].findtext('Height', '0')) != 720):
         raise ValueError(f'unknown {scene} canvas')
@@ -176,9 +210,34 @@ def vector(p, name):
     return xyz
 
 
-def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',)):
+def replace_blocks(data, edits):
+    output = bytearray(data)
+    for start, end, properties in reversed(edits):
+        output[start:end] = ET.tostring(properties, encoding='utf-8', short_empty_elements=False)
+    return bytes(output)
+
+
+def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',), fonts=()):
     edits, found = [], set()
-    for name, start, end, p in blocks_for(data, scene, targets):
+    hints = BANNERS if scene == 'HUD_DI' and 'HudInfoPanel' in targets else set()
+    cards = {'G_Content/G_Normal/G_Info/' + name for name in
+             ('T_InfoBig', 'T_Info', 'T_Info_Horizontal', 'T_HeaderInfo_Horizontal')
+             if scene == 'MenuTimeFreezingTutorial'}
+    for name, start, end, p in blocks_for(data, scene, targets.keys() | hints | cards):
+        if name in hints and p.findtext('TextStyle') == '4352':
+            # The 24-unit row already has a 2-unit inset above its 20-unit
+            # font. Vertical centring adds the scaled autosize gap a second time.
+            p.find('TextStyle').text = '1024'
+            edits.append((start, end, p))
+        if name in cards:
+            font = p.findtext('DefaultFont')
+            colour = p.findtext('DefaultFontColor', '').lower()
+            if font in fonts or colour == '0xff7a7a7a':
+                if font in fonts:
+                    p.find('DefaultFont').text = 'pd_' + font
+                if colour == '0xff7a7a7a':
+                    p.find('DefaultFontColor').text = '0xffe6e6e6'
+                edits.append((start, end, p))
         if name not in targets:
             continue
         if name in found:
@@ -190,7 +249,7 @@ def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',)):
             px, py, _ = vector(p, 'Pivot')
             _, _, z = vector(p, 'Position')
             if position is None:
-                if name != 'G_Content/G_Normal/G_Info':
+                if name not in ('G_Content/G_Normal/G_Info', PLAYER_TAG):
                     raise ValueError(f'missing position for {name}')
                 position = ET.SubElement(p, 'Position')
             # At 140% on 960x1080 the radar centre was 59 px above its
@@ -208,14 +267,149 @@ def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',)):
             else:
                 p.append(size)
         size.text = f'{scale:.6f},{scale:.6f},1.000000'
-        edits.append((start, end, ET.tostring(p, encoding='utf-8', short_empty_elements=False)))
+        edits.append((start, end, p))
     if not found.issuperset(required) or (scene == 'HUD_DI' and
             not found.intersection(('health_wrap', 'HudHealthIndicator', 'HudRadar'))):
         raise ValueError(f'unrecognized {scene} widgets')
-    output = bytearray(data)
-    for start, end, replacement in reversed(edits):
-        output[start:end] = replacement
-    return bytes(output), len(found)
+    return replace_blocks(data, edits), len(found)
+
+
+def tutorial_fonts(data, scale):
+    """MyHtmlPresenter lays out the card in scaled bounds but uses unscaled fonts."""
+    if scale <= 1 or b'"pd_' in data or b'\0' in data or b'!FontStyleAlias(' not in data:
+        return data, set()
+    aliases = re.findall(
+        rb'(?m)^[ \t]*HtmlFontStyleAlias\(\s*"(html_boxed_(?:r|[lm]_hint))"\s*,'
+        rb'\s*(\d+)\s*,\s*"(boxed_[rlm]_\d+)"\s*\)', data)
+    if not aliases or len(aliases) > 32 or len({a[:2] for a in aliases}) != len(aliases):
+        return data, set()
+    # Private aliases leave shared fonts, subtitles and the main menu alone.
+    lines = ['']
+    existing = set(re.findall(rb'(?m)^[ \t]*FontStyle\(\s*"([^"]+)"', data))
+    if any(base not in existing for _, _, base in aliases):
+        return data, set()
+    for base in sorted({name.decode() for _, _, name in aliases}):
+        lines.append(f'FontStyleAlias("pd_{base}", "{base}", {scale:.4f}, 1, 0.0, 1.0)')
+    for family, level, base in aliases:
+        lines.append(f'HtmlFontStyleAlias("pd_{family.decode()}", {level.decode()}, "pd_{base.decode()}")')
+    return data + '\r\n'.join(lines + ['']).encode(), {family.decode() for family, _, _ in aliases}
+
+
+def set_property(p, key, value):
+    node = p.find(key)
+    if node is None:
+        node = ET.SubElement(p, key)
+    node.text = value
+
+
+def zoom_widget(p, factor, *, fit=False, centre=False):
+    """Keep list items in their original viewport or zoom about a fixed anchor."""
+    if p.findtext('Scale') is not None and vector(p, 'Scale') != (1, 1, 1):
+        return False  # authored animation, custom mod or already scaled
+    if fit or centre:
+        w, h = (float(p.findtext(k, '0')) for k in ('Width', 'Height'))
+        if not (0 < w <= 1281 and 0 < h <= 722):
+            return False
+        if fit:
+            if vector(p, 'Pivot') != (0, 0, 0):
+                return False
+            set_property(p, 'Width', f'{w/factor:.6f}')
+            set_property(p, 'Height', f'{h/factor:.6f}')
+        elif p.find('Pivot') is None:
+            set_property(p, 'Pivot', f'{w/2:.6f},{h/2:.6f},0.000000')
+    set_property(p, 'Scale', f'{factor:.6f},{factor:.6f},1.000000')
+    return True
+
+
+def menu_text(p, strength, scene):
+    """Keep black selected text, status colours and large headers intact."""
+    changed = False
+    colour = p.findtext('TextColor', '').lower()
+    if re.fullmatch(r'0xff([0-9a-f]{2})\1\1', colour) and 0x40 <= int(colour[-2:], 16) <= 0xaa:
+        set_property(p, 'TextColor', '0xffbcbcbc' if int(colour[-2:], 16) < 0x70 else '0xffdedede')
+        changed = True
+    key = p.findtext('Id')
+    font = p.findtext('Font')
+    # Increase the size of wrapping paragraphs. Fixed cells have less room
+    # and list text already inherits its scale from the scrolling container.
+    if strength < .5 or (scene is None and key != 'T_ShortDesc'):
+        return changed
+    if scene == 'MenuSkills' and font == 'boxed_l_12' and key in (
+            'T_Xp', 'T_MaxXp', 'T_Level', 'txt1', 'txt2', 'txt3'):
+        # All skill columns share 24-unit rows. Reserve room for six digits
+        # without moving the right edge during the overview/detail transition.
+        if key in ('T_Xp', 'T_MaxXp') and p.findtext('Anchor') == '4':
+            w = float(p.findtext('Width', '0'))
+            x, y, z = vector(p, 'Position')
+            if 0 < w < 84 <= x:
+                set_property(p, 'Width', '84.000000')
+                set_property(p, 'Position', f'{x+w-84:.6f},{y:.6f},{z:.6f}')
+        sizes = {'boxed_l_12': 'boxed_r_14'}
+    elif scene == 'MenuCraftItem' and key == 'T_EffText':
+        # The 280-unit cell leaves 215 units after its icon.
+        if font == 'boxed_l_10' and float(p.findtext('Width', '0')) == 170:
+            set_property(p, 'Width', '204.000000')
+        sizes = {'boxed_l_10': 'boxed_m_11'}
+    elif scene == 'MenuCraftItem' and key in ('T_Desc', 'T_AnyCraftplansInfo', 'T_Qty', 'qty'):
+        sizes = {'boxed_l_11': 'boxed_r_14' if key == 'T_Desc' else 'boxed_r_13'}
+    elif key in ('T_Journal', 'T_Objective', 'T_SkillDesc', 'T_ShortDesc', 'T_Hint'):
+        sizes = {'boxed_r_i_11': 'boxed_r_i_13', 'boxed_r_11': 'boxed_r_14',
+                 'boxed_l_10': 'boxed_r_13', 'boxed_l_11': 'boxed_r_13',
+                 'boxed_l_12': 'boxed_r_14', 'boxed_r_12': 'boxed_r_14'}
+    else:
+        sizes = {'boxed_l_9': 'boxed_m_10', 'boxed_l_10': 'boxed_r_12',
+                 'boxed_r_10': 'boxed_r_12', 'boxed_r_i_10': 'boxed_r_i_11',
+                 'boxed_m_11': 'boxed_m_12',
+                 'boxed_r_11': 'boxed_r_12', 'boxed_l_12': 'boxed_r_13'}
+    if font in sizes:
+        set_property(p, 'Font', sizes[font])
+        changed = True
+    return changed
+
+
+def adjust_menu(data, scene, prompts):
+    """Only gameplay tabs. Preserve map coordinates, masks and control bindings."""
+    if prompts <= 100:
+        return data, 0
+    strength = min(1, (prompts - 100) / 60)
+    blocks = blocks_for(data, scene)
+    if scene is not None and not any('/' not in path and p.findtext('ClassOverride') == 'UI3dRotatingGroup'
+                                     for path, _, _, p in blocks):
+        return data, 0
+    edits = []
+    for path, begin, end, p in blocks:
+        key = p.findtext('Id')
+        kind = p.findtext('ClassOverride')
+        visual = p.findtext('Visual')
+        changed = False
+        if scene is None:
+            changed = menu_text(p, strength, scene)
+        elif '/' not in path and kind == 'UI3dRotatingGroup':
+            # The tabs and the individual pages are separate 3D scenes.
+            changed = zoom_widget(p, 1 + .04*strength, centre=True)
+        elif (kind in ('UIListBox', 'UiBlueprintDevList')
+              and visual in ('ListBoxCraftingV', 'ListBoxQuestsV')):
+            changed = zoom_widget(p, 1 + .20*strength, fit=True)
+        elif kind == 'UIVerticalGroup' and key in ('G_MenuButtons', 'G_Buttons', 'G_Menu'):
+            changed = zoom_widget(p, 1 + .16*strength, fit=True)
+        elif visual in ('SkillButtonBigV', 'SkillButtonLegend'):
+            changed = zoom_widget(p, 1 + .16*strength, centre=True)
+        elif scene == 'MenuMap' and '/G_Map/indicators_layer/' in path and key in ('INDICATOR_DUMMY', 'G_Ping'):
+            changed = zoom_widget(p, 1 + .28*strength, centre=True)
+        elif scene == 'MenuMap' and path.endswith('/G_Map/G_Cursor/G_Stack'):
+            # Scale labels, their backgrounds and line gaps as one block.
+            changed = zoom_widget(p, 1 + .4*strength)
+        elif scene == 'MenuMap' and '/G_Legend/legend/grp/' in path and key.startswith('I_Icon'):
+            changed = zoom_widget(p, 1 + .16*strength, centre=True)
+        elif scene == 'MenuMap' and key == 'ZONE_NAME_DUMMY' and p.findtext('Font') == 'boxed_m_13':
+            if strength >= .5:
+                set_property(p, 'Font', 'boxed_m_15')
+                changed = True
+        elif p.find('Font') is not None and '/G_Stack/G_Desc' not in path and '/G_Buttons/' not in path:
+            changed = menu_text(p, strength, scene)
+        if changed:
+            edits.append((begin, end, p))
+    return replace_blocks(data, edits), len(edits)
 
 
 def entry_key(entry):
@@ -246,7 +440,11 @@ def read_scenes(dw, names):
                     if key == HUD_FILE:
                         raise ValueError('duplicate or oversized HUD')
                     continue
-                scenes[key] = (path, archive.read(entry))
+                try:
+                    scenes[key] = (path, archive.read(entry))
+                except (BadZipFile, RuntimeError, EOFError, zlib.error):
+                    if key == HUD_FILE:
+                        raise
     if HUD_FILE not in scenes:
         raise ValueError('hud.xui not found')
     return scenes
@@ -292,7 +490,11 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
             raise ValueError('missing game DW directory')
         dest = child(dw, 'Data3.pak')
         extras = extra_scenes(width, height, prompts)
-        scenes = read_scenes(dw, (HUD_FILE, *extras))
+        menus = {**MENUS, SKIN_FILE: None} if prompts > 100 else {}
+        names = {HUD_FILE, *extras, *menus}
+        if TUTORIAL_FILE in extras:
+            names.add(FONT_FILE)
+        scenes = read_scenes(dw, names)
         source, data = scenes[HUD_FILE]
         patched, count = adjust(data, targets)
         changes = {HUD_FILE: (source, patched)} if patched != data else {}
@@ -302,7 +504,14 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
                 continue
             path, raw = scenes[key]
             try:
-                result, changed = adjust(raw, widgets, scene, required)
+                fonts = set()
+                if key == TUTORIAL_FILE and FONT_FILE in scenes:
+                    font_path, styles = scenes[FONT_FILE]
+                    card = widgets['G_Content/G_Normal/G_Info'][2]
+                    styles, fonts = tutorial_fonts(styles, card)
+                result, changed = adjust(raw, widgets, scene, required, fonts)
+                if fonts and b'<DefaultFont>pd_html_' in result:
+                    changes[FONT_FILE] = (font_path, styles)
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} {key} unchanged ({error})', flush=True)
                 continue
@@ -310,6 +519,19 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
                 changes[key] = (path, result)
             applied.append(scene)
             count += changed
+        for key, scene in menus.items():
+            if key not in scenes:
+                continue
+            path, raw = scenes[key]
+            try:
+                result, changed = adjust_menu(raw, scene, prompts)
+            except (ValueError, ET.ParseError, expat.ExpatError) as error:
+                print(f'{label} {key} unchanged ({error})', flush=True)
+                continue
+            if result != raw:
+                changes[key] = (path, result)
+                applied.append(scene or 'MenuSkin')
+                count += changed
         if not changes:
             return dest if source == dest else None
         target = dest if dest.exists() else dw

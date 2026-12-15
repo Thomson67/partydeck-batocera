@@ -584,8 +584,8 @@ EN = {
         'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
     'Textes et boutons (vertical)': 'Text and buttons (vertical split)',
-    'Ajustez les interactions, les icônes de manette et les messages. Les tutoriels sont limités à 160 %.':
-        'Resize interaction prompts, controller icons and messages. Tutorials are limited to 160%.',
+    'Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.':
+        'Resize prompts, messages, menus and the map. Menus and tutorials stop growing at the 160% setting.',
     'Texte des missions (vertical)': 'Mission text (vertical split)',
     'À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.':
         'With two players and resolution fitting, “In-game setting” restores the original HUD and text.',

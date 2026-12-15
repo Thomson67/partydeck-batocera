@@ -106,6 +106,91 @@ def panel(name, children):
             + children.encode() + b'</XuiScene></XuiCanvas>')
 
 
+def branch(path, child):
+    for name in reversed(path.split('/')):
+        child = widget(name, children=child)
+    return child
+
+
+tag = '<AdvGroup><Properties><Id>G_Inner</Id><Width>96</Width></Properties></AdvGroup>'
+hint = widget('T_Text', '<TextStyle>4352</TextStyle><AutoSizeToText>true</AutoSizeToText>')
+coop = (branch('HudPlayerInfo/PlayerInfoElement', tag) + branch('Other', hint)
+        + ''.join(widget(k) for k in hud.WHEELS)
+        + ''.join(branch(path.rsplit('/', 1)[0], hint) for path in sorted(hud.BANNERS)))
+coop_xml = xml.replace(b'<!--', coop.encode() + b'<!--')
+assert coop.encode() in hud.adjust(coop_xml, hud.layout(960, 1080, 100, 160, 100))[0]
+for size in hud.HUD_SCALES[2:]:
+    targets = hud.layout(960, 1080, size, 160)
+    data, _ = hud.adjust(coop_xml, targets)
+    assert hud.adjust(data, targets)[0] == data
+    parts = {k: p for k, _, _, p in hud.blocks_for(data, 'HUD_DI')}
+    for name in hud.WHEELS:
+        x, y, _ = hud.vector(parts[name], 'Position')
+        s = hud.vector(parts[name], 'Scale')[0]
+        assert 1 < s <= 2 and abs(x + 169*s - 640) < .001 and abs(y + 169*s - 360) < .001
+    s = hud.vector(parts[hud.PLAYER_TAG], 'Scale')[0]
+    assert s == targets['HudPlayersList'][2] and s > size / 100
+    assert abs(hud.vector(parts[hud.PLAYER_TAG], 'Position')[0] + 48*s - 48) < .001
+    assert parts['HudPlayerInfo/PlayerInfoElement'].find('Scale') is None
+    assert targets['HudPlayersList'][1] + 128*s < targets['HudMpMessages'][1]
+    assert all(parts[k].findtext('TextStyle') == '1024' for k in hud.BANNERS)
+    assert branch('Other', hint).encode() in data
+
+root3d = '<ClassOverride>UI3dRotatingGroup</ClassOverride><Width>1280</Width><Height>720</Height>'
+markers = widget('INDICATOR_DUMMY', '<Width>48</Width><Height>48</Height>')
+cursor = widget('G_Cursor', children=widget('G_Stack', children=widget('T_Desc')))
+chart = branch('map/G_Viewport/G_Map', cursor + widget('indicators_layer', children=markers))
+map_panel = panel('MenuMap', widget('G_Screen', root3d, chart))
+map_key = 'data/menu/scr/menumap.xui'
+assert hud.adjust_menu(map_panel, 'MenuMap', 100) == (map_panel, 0)
+result, count = hud.adjust_menu(map_panel, 'MenuMap', 160)
+assert count == 3 and hud.adjust_menu(result, 'MenuMap', 160) == (result, 0)
+parts = {p.findtext('Id'): p for _, _, _, p in hud.blocks_for(result, 'MenuMap')}
+for k in ('G_Map', 'G_Viewport', 'G_Cursor', 'T_Desc'):
+    assert parts[k].find('Scale') is None
+assert hud.vector(parts['G_Stack'], 'Scale') == (1.4, 1.4, 1)
+assert hud.vector(parts['INDICATOR_DUMMY'], 'Pivot') == (24, 24, 0)
+assert hud.vector(parts['INDICATOR_DUMMY'], 'Position') == (100, 40, 0)
+assert hud.vector(parts['INDICATOR_DUMMY'], 'Scale') == (1.28, 1.28, 1)
+rows = widget('L_Quests', '<ClassOverride>UIListBox</ClassOverride><Visual>ListBoxQuestsV</Visual>'
+              '<Width>448</Width><Height>520</Height><NavRight>Details</NavRight>')
+journal = widget('T_Journal', '<Font>boxed_r_i_11</Font><TextColor>0xff4c4c4c</TextColor>')
+quests = panel('MenuQuestLog', widget('3dmenu', root3d, rows + journal))
+result, count = hud.adjust_menu(quests, 'MenuQuestLog', 160)
+assert count == 3 and hud.adjust_menu(result, 'MenuQuestLog', 160)[1] == 0
+assert b'boxed_r_i_13' in result and b'0xffbcbcbc' in result and b'<NavRight>Details' in result
+xp = widget('T_MaxXp', '<Width>54</Width><Font>boxed_l_12</Font><Anchor>4</Anchor>'
+            '<TextColor>0xff777777</TextColor><Text>100000</Text>')
+skills = panel('MenuSkills', widget('screen', root3d, xp))
+scaled, _ = hud.adjust_menu(skills, 'MenuSkills', 160)
+xp_node = hud.blocks_for(scaled, 'MenuSkills')[-1][-1]
+assert xp_node.findtext('Text') == '100000' and xp_node.findtext('Font') == 'boxed_r_14'
+assert float(xp_node.findtext('Width')) == 84 and hud.vector(xp_node, 'Position')[0] + 84 == 154
+assert hud.adjust_menu(scaled, 'MenuSkills', 160) == (scaled, 0)
+desc = widget('T_Desc', '<Font>boxed_l_11</Font><TextColor>0xff7f7f7f</TextColor>')
+effect = widget('T_EffText', '<Width>170</Width><Font>boxed_l_10</Font><TextColor>0xffd92b3f</TextColor>')
+plans = panel('MenuCraftItem', widget('screen', root3d, desc + effect))
+scaled, _ = hud.adjust_menu(plans, 'MenuCraftItem', 160)
+assert b'boxed_r_14' in scaled and b'204.000000' in scaled and b'0xffd92b3f' in scaled
+assert hud.adjust_menu(scaled, 'MenuCraftItem', 160) == (scaled, 0)
+row = hud.blocks_for(result, 'MenuQuestLog')[1][-1]
+for dim, value in (('Width', 448), ('Height', 520)):
+    assert abs(float(row.findtext(dim)) * hud.vector(row, 'Scale')[0] - value) < .0001
+skin = ('<XuiCanvas>' + widget('ListButtonOutfitV', children=journal +
+        widget('T_Selected', '<TextColor>0xff0a0a0a</TextColor>')).replace('AdvGroup', 'XuiVisual')
+        + widget('Other', children=journal).replace('AdvGroup', 'XuiVisual') + '</XuiCanvas>').encode()
+result, count = hud.adjust_menu(skin, None, 160)
+assert count == 1 and b'0xff0a0a0a' in result and result.count(b'0xff4c4c4c') == 1
+styles = (b'!FontStyleAlias(s,s,f,f,f,f)\nFontStyle("boxed_r_10", "regular", 1, 1, 0, 1)\n'
+          b'HtmlFontStyleAlias("html_boxed_r", 1, "boxed_r_10")')
+assert hud.tutorial_fonts(styles, 1)[0] == styles
+assert hud.tutorial_fonts(b'unknown', 1.6) == (b'unknown', set())
+new_styles, names = hud.tutorial_fonts(styles, 1.6)
+assert names == {'html_boxed_r'} and new_styles.startswith(styles)
+assert b'"pd_boxed_r_10", "boxed_r_10", 1.6000' in new_styles
+assert hud.tutorial_fonts(new_styles, 1.6)[0] == new_styles
+
+
 overlay = panel('Overlay', widget('HudMessages') + widget('HudChatInput'))
 card = panel('MenuTimeFreezingTutorial', widget('G_Content', children=widget(
     'G_Normal', children='<AdvGroup><Properties><Id>G_Info</Id></Properties></AdvGroup>'
@@ -207,6 +292,29 @@ with tempfile.TemporaryDirectory() as tmp:
         assert a.read(custom_key) == b'unsupported' and hud.OVERLAY_FILE not in a.namelist()
         assert b'1.600000,1.600000' in a.read(hud.TUTORIAL_FILE)
         assert b'1.400000,1.400000' in a.read(hud.HUD_FILE)
+
+    presenter = widget('T_Info_Horizontal', '<DefaultFont>html_boxed_r</DefaultFont>'
+                       '<DefaultFontColor>0xff7a7a7a</DefaultFontColor>')
+    full_card = card.replace(b'<Id>G_Info</Id></Properties>', b'<Id>G_Info</Id></Properties>' + presenter.encode())
+    with ZipFile(dw/'Data1.pak', 'w') as archive:
+        archive.writestr(hud.FONT_FILE, styles)
+        archive.writestr(hud.TUTORIAL_FILE, full_card)
+        archive.writestr(map_key, map_panel)
+        archive.writestr('data/menu/scr/menuinventory.xui', b'unsupported')
+        archive.writestr('data/menu/scr/menuquestlog.xui', quests)
+    for prompts in (100, 160):
+        with patch.dict(os.environ, env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
+            hud.mount_hud(player, game, 140, 160, prompts)
+        with ZipFile(BytesIO(copies[-1])) as a:
+            assert 'data/menu/scr/menuinventory.xui' not in a.namelist()
+            if prompts == 100:
+                assert not set(a.namelist()).intersection({*hud.MENUS, hud.TUTORIAL_FILE, hud.FONT_FILE})
+            else:
+                assert a.read(hud.FONT_FILE) == new_styles
+                assert b'<DefaultFont>pd_html_boxed_r' in a.read(hud.TUTORIAL_FILE)
+                assert b'0xffe6e6e6' in a.read(hud.TUTORIAL_FILE)
+                assert b'1.280000' in a.read(map_key)
+                assert b'boxed_r_i_13' in a.read('data/menu/scr/menuquestlog.xui')
 
     for invalid in (b'not xml', xml.replace(b'HUD_DI', b'UNKNOWN'), b'<!DOCTYPE x>' + xml,
                     xml.replace(b'StackObjectives', b'Other'), xml.replace(b'98.5', b'nan')):

@@ -178,15 +178,25 @@ objectives below the minimap independently from **100%** to **200%**, with
 icons, multiplayer messages and dialogue from **100%** to **200%** (default
 **160%**). At **100%**, prompts keep their original size. To fit each player’s
 window, tutorial and content unlock cards are capped at **160%**, and dialogue
-at **165%**. Mission text keeps its own setting.
+at **165%**. Hint banners are capped at **170%**. Mission text keeps its own setting.
+
+At **140%** HUD size, teammate names and bars scale to **200%** in the roster
+and over the character. Selection wheels scale to **180%**. At **100%** HUD
+size, these elements retain their original sizes.
+
+**Text and buttons (vertical split)** also adjusts the map, quests, inventory,
+blueprints, skills, storage and outfits. At **160%**, menus grow **4%** wider,
+list rows grow **20%** and map cursor labels grow **40%** within their panels.
+Menus stop growing at this setting. Choose **100%** to keep the original menus
+while retaining the vertical HUD placement.
 
 Restart the session after changing a setting. Choose **In-game setting**
 for HUD size to restore both the original positions and text. The main menu,
 crosshair and world markers keep their positions. Solo play, horizontal split
 and grids are unchanged.
 
-PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui` and
-`menutimefreezingtutorial.xui` in a private copy of `DW/Data3.pak` for the
+PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui`, gameplay
+menus and tutorial fonts in a private copy of `DW/Data3.pak` for the
 session. Unrecognized optional panels keep their original appearance. Look for
 `Dying Light J1 HUD` and `Dying Light J2 HUD` in the logs for each result.
 

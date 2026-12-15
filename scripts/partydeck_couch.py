@@ -2564,7 +2564,7 @@ class App:
                     elif selected == 'dying-light.vertical_text_scale':
                         subtitle = tr('Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')
                     elif selected == 'dying-light.vertical_prompt_scale':
-                        subtitle = tr('Ajustez les interactions, les icônes de manette et les messages. Les tutoriels sont limités à 160 %.')
+                        subtitle = tr('Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.')
                     elif selected in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
                         subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
                     else:
