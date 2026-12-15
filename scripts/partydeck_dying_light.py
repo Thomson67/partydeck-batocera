@@ -1,9 +1,11 @@
 """Dying Light (2015). Adapt existing settings inside a PartyDeck player only."""
 from hashlib import sha256
+from contextlib import redirect_stdout
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,12 +21,24 @@ GAME = 'DyingLightGame.exe'
 CONFIG = 'NemirtingasEpicEmu.json'
 # ExtraGameFov is relative to the game's base camera. Zero is a real override.
 KEEP_FOV = -1
-FOV_CHOICES = (KEEP_FOV, *range(0, 51, 5))
-FOV_KEYS = ('horizontal_fov', 'vertical_fov')
-DEFAULTS = {'private_lan': True, 'fit_resolution': True,
-            'horizontal_fov': KEEP_FOV, 'vertical_fov': KEEP_FOV,
-            'vertical_hud_scale': 140, 'vertical_text_scale': 160,
-            'vertical_prompt_scale': hud.DEFAULT_PROMPTS}
+FOV_CHOICES = {'horizontal_fov': (*range(-25, 0, 5), KEEP_FOV, *range(0, 51, 5)),
+               'vertical_fov': (KEEP_FOV, *range(0, 61, 5))}
+VERTICAL_MODES = {'auto': 'Automatique', 'game': 'Réglages par défaut du jeu', 'custom': 'Personnalisé'}
+VERTICAL_AUTO = {'vertical_fov': 45, 'vertical_hud_scale': 140,
+                 'vertical_text_scale': 160, 'vertical_prompt_scale': 160}
+VERTICAL_GAME = {'vertical_fov': KEEP_FOV, 'vertical_hud_scale': 0,
+                 'vertical_text_scale': 100, 'vertical_prompt_scale': 100}
+LANGUAGES = {'keep': 'Réglage du jeu', 'fr': 'Français', 'en': 'Anglais', 'de': 'Allemand',
+             'it': 'Italien', 'es': 'Espagnol', 'pl': 'Polonais', 'ru': 'Russe',
+             'pt': 'Portugais brésilien', 'ja': 'Japonais', 'ko': 'Coréen',
+             'zh': 'Chinois simplifié', 'zht': 'Chinois traditionnel', 'cs': 'Tchèque',
+             'tr': 'Turc', 'el': 'Grec', 'nl': 'Néerlandais', 'th': 'Thaï'}
+# DataBr, DataJp, DataCn and DataTw use the game's own pack suffix.
+PACK_CODES = {'pt': 'Br', 'ja': 'Jp', 'zh': 'Cn', 'zht': 'Tw'}
+HOST_ENV = 'PARTYDECK_DYING_HOST'
+JOIN_ENV = 'PARTYDECK_DYING_AUTO_JOIN'
+DEFAULTS = {'private_lan': True, 'host_player': 1, 'auto_join': False, 'language': 'keep',
+            'horizontal_fov': KEEP_FOV, 'vertical_mode': 'auto', **VERTICAL_AUTO}
 HUD_CHOICES = {'vertical_hud_scale': hud.HUD_SCALES, 'vertical_text_scale': hud.TEXT_SCALES,
                'vertical_prompt_scale': hud.TEXT_SCALES}
 
@@ -46,11 +60,30 @@ def validate(options):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
     settings = {**DEFAULTS, **options}
     settings.pop('dualsense', None)  # Legacy profiles now use the same per-player XInput bridge.
-    if (any(type(settings[k]) is not bool for k in ('private_lan', 'fit_resolution'))
+    legacy_fit = settings.pop('fit_resolution', True)
+    if 'vertical_mode' not in options and VERTICAL_AUTO.keys() & options.keys():
+        # Existing saves have no preset. Keep manual values and recognise
+        # both the previous defaults and the tested 45° vertical layout.
+        old = {key: settings[key] for key in VERTICAL_AUTO}
+        if old not in (VERTICAL_AUTO, dict(VERTICAL_AUTO, vertical_fov=KEEP_FOV)):
+            settings['vertical_mode'] = ('game' if not old['vertical_hud_scale']
+                                         and old['vertical_fov'] == KEEP_FOV else 'custom')
+    if (type(legacy_fit) is not bool or type(settings['private_lan']) is not bool
+            or type(settings['host_player']) is not int or settings['host_player'] not in range(1, 5)
+            or type(settings['auto_join']) is not bool
+            or not isinstance(settings['language'], str) or settings['language'] not in LANGUAGES
+            or not isinstance(settings['vertical_mode'], str) or settings['vertical_mode'] not in VERTICAL_MODES
             or any(type(settings[k]) is not int or settings[k] not in choices
-                   for k, choices in HUD_CHOICES.items())
-            or any(type(settings[k]) is not int or settings[k] not in FOV_CHOICES for k in FOV_KEYS)):
+                   for k, choices in (HUD_CHOICES | FOV_CHOICES).items())):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
+    return settings
+
+
+def display_settings(options):
+    settings = validate(options)
+    mode = settings['vertical_mode']
+    if mode != 'custom':
+        settings.update(VERTICAL_AUTO if mode == 'auto' else VERTICAL_GAME)
     return settings
 
 
@@ -58,12 +91,33 @@ def split_fov(options):
     # A dedicated screen and a grid have no horizontal/vertical pair.
     split = os.environ.get('PARTYDECK_SESSION_SPLIT')
     if os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and split in ('horizontal', 'vertical'):
-        return options.get(f'{split}_fov', KEEP_FOV)
+        return display_settings(options)[f'{split}_fov']
     return KEEP_FOV
 
 
-def local_config(original, slot):
-    """Preserve the host's account and the common app id. Never persist a guest id in the ROM."""
+def language_command(command, language):
+    """Preserve the launcher's quoting. Never append arguments to a shell pipeline."""
+    if (language == 'keep' or language not in LANGUAGES or re.search(r'[\r\n|&;<>]', command)
+            or not re.search(r"""(?i)(?:^|[\\/"' \t])DyingLightGame\.exe(?=["' \t]|$)""", command)):
+        return command
+    arg = '-forcelang=' + PACK_CODES.get(language, language.capitalize())
+    existing = re.compile(r"""(?i)(?<!\S)(["']?)-forcelang(?:=|[ \t]+)["']?[\w-]+["']?(?=\s|$)""")
+    if existing.search(command):
+        return existing.sub(arg, command)
+    return command.rstrip() + ' ' + arg
+
+
+def auto_join_enabled(settings, count):
+    return count == 2 and settings['private_lan'] and settings['auto_join'] and settings['host_player'] in (1, 2)
+
+
+def host_slot():
+    value = os.environ.get(HOST_ENV, '1')
+    return int(value) if value in ('1', '2', '3', '4') else None
+
+
+def local_config(original, slot, language='keep'):
+    """Preserve J1's account and the common app id. Never persist a guest id in the ROM."""
     if type(slot) is not int or slot not in range(1, 5):
         raise ValueError('invalid player')
     data = json.loads(original)
@@ -85,6 +139,8 @@ def local_config(original, slot):
         source = base if key == 'epicid' else f"{data.get('appid', '')}/{data['epicid']}"
         seed = f'partydeck/dying-light/{source}/{slot}/{key}'
         data[key] = sha256(seed.encode('utf-8')).hexdigest()[:32]
+    if language in LANGUAGES and language != 'keep':
+        data['language'] = {'pt': 'pt-BR', 'zht': 'zh-TW', 'zh': 'zh-CN'}.get(language, language)
     data['enable_lan'] = True
     return (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
 
@@ -114,7 +170,7 @@ def config_paths(directory):
                     yield path
 
 
-def prepare_lan(player, directory):
+def prepare_lan(player, directory, language='keep'):
     from partydeck_private_lan import verify_offline
 
     verify_offline()
@@ -128,10 +184,10 @@ def prepare_lan(player, directory):
     for path in paths:
         if path.stat().st_size > 1024 * 1024:
             raise ValueError('oversized Nemirtingas settings')
-        edits.append((path, local_config(path.read_bytes(), slot)))
+        edits.append((path, local_config(path.read_bytes(), slot, language)))
     for path, data in edits:
         bind_copy(player, path, data)
-    role = 'host' if slot == 1 else 'guest'
+    role = 'host' if slot == host_slot() else 'guest'
     paths = ', '.join(str(path.relative_to(directory)) for path, _ in edits)
     print(f'{label} LAN: Nemirtingas {role}, enable_lan=true, private: {paths}', flush=True)
 
@@ -203,7 +259,7 @@ def extra_fov(original, value):
     """Update the active directive only, preserving !ExtraGameFov(f) and comments."""
     if value == KEEP_FOV:
         return original
-    if type(value) is not int or value not in FOV_CHOICES:
+    if type(value) is not int or not any(value in choices for choices in FOV_CHOICES.values()):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
     text, codec = decode(original)
     number = f'{value:.2f}'
@@ -332,7 +388,7 @@ def prepare_video(player, prefix, fit, fov, wine=''):
 
 
 def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine='',
-            hud_scale=0, text_scale=100, prompt_scale=hud.DEFAULT_PROMPTS):
+            hud_scale=0, text_scale=100, prompt_scale=hud.DEFAULT_PROMPTS, language='keep'):
     from partydeck_umu import remember_game_mounts
 
     # Batocera mounts .pc game data outside its Wine prefix.
@@ -352,7 +408,7 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
         return
     pad.mount_mod(player, directory)
     lan = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
-    # Other splits and native resolution have no known portrait canvas.
+    # Only the side-by-side HUD needs the portrait layout.
     vertical = (fit and hud_scale and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
                 and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
                 and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
@@ -360,11 +416,17 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
         with remember_game_mounts(directory, player, exe.name) as remounted:
             if lan:
                 try:
-                    prepare_lan(player, directory)
+                    prepare_lan(player, directory, language)
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                     print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
-            if vertical:
-                target = hud.mount_hud(player, directory, hud_scale, text_scale, prompt_scale)
+            join = None
+            if (lan and os.environ.get(JOIN_ENV) == '1' and host_slot() in (1, 2)
+                    and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
+                    and lan == '192.168.247.1' + player.name[1]):
+                join = 'host' if player.name == f'j{host_slot()}' else 'guest'
+            if vertical or join:
+                target = hud.mount_hud(player, directory, hud_scale if vertical else 0,
+                                       text_scale, prompt_scale, join=join)
                 if target is not None:
                     remounted.add(target)
     # Native display sessions may need to release previous split overrides.
@@ -372,11 +434,13 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
 
 
 def join_workaround(base, player):
-    """Only preload the Wine UDP fix in an isolated J2-J4 guest."""
+    """Only preload the Wine UDP fix in an isolated guest."""
     from partydeck_private_lan import verify_offline
 
     ip = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
-    if player.name not in ('j2', 'j3', 'j4') or ip != '192.168.247.1' + player.name[1]:
+    host = host_slot()
+    if (host is None or not re.fullmatch('j[1-4]', player.name) or player.name == f'j{host}'
+            or ip != '192.168.247.1' + player.name[1]):
         return None
     plugin = base/'plugins/DyingLight/lan-join.so'
     try:
@@ -399,7 +463,8 @@ def install_hook(base, player, options, rom):
     # Even native launches must check for an earlier override after the
     # launcher has mounted the selected prefix and this seat's saves.
     multi = count != '1'
-    fit = multi and options['fit_resolution'] and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
+    options = display_settings(options)
+    fit = multi and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
     fov = split_fov(options) if multi else KEEP_FOV
     mode = os.environ.get(pad.MODE, '') if multi else ''
     if mode not in ('virtual-x360', 'xinput'):
@@ -407,7 +472,7 @@ def install_hook(base, player, options, rom):
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     launcher = player/'batocera-wine-dying-light'
     pc_content = str(rom.resolve()) if rom.suffix.lower() == '.pc' else '-'
-    hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content,
+    hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content, options['language'],
             *(str(options.get(key, DEFAULTS[key])) for key in HUD_CHOICES),
             str(fov), 'fit' if fit else 'native']
     try:
@@ -420,6 +485,13 @@ def install_hook(base, player, options, rom):
                                    dll_override=override,
                                    version_source=pad.loader(player) if override else None,
                                    preload=join_workaround(base, player) if multi else None)
+        if options['language'] != 'keep':
+            # Update only Batocera's game command, after parsing autorun.cmd.
+            # The hook keeps all diagnostics on stderr in command mode.
+            prefix = shlex.join(hook) + ' "$PWD" "${WINEPOINT:-${GAMENAME}}" "${WINE}"'
+            if source.count(prefix + ' && ') != 6:
+                raise RuntimeError('unrecognized game command')
+            source = source.replace(prefix + ' && ', 'WINE_CMD=$(' + prefix + ' "$WINE_CMD") && ')
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
@@ -428,10 +500,13 @@ def install_hook(base, player, options, rom):
 
 
 if __name__ == '__main__':
-    try:
-        seat, content, hud_scale, text_scale, prompt_scale, fov, mode, game, prefix, wine = sys.argv[1:]
-        prepare(Path(seat), Path(game).resolve(), Path(prefix).resolve(), mode == 'fit',
-                None if content == '-' else Path(content), int(fov), wine,
-                int(hud_scale), int(text_scale), int(prompt_scale))
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f'PartyDeck Dying Light: launch settings unavailable ({error})', flush=True)
+    seat, content, language, hud_scale, text_scale, prompt_scale, fov, mode, game, prefix, wine, *command = sys.argv[1:]
+    with redirect_stdout(sys.stderr if command else sys.stdout):
+        try:
+            prepare(Path(seat), Path(game).resolve(), Path(prefix).resolve(), mode == 'fit',
+                    None if content == '-' else Path(content), int(fov), wine,
+                    int(hud_scale), int(text_scale), int(prompt_scale), language)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Dying Light: launch settings unavailable ({error})', flush=True)
+    if command:
+        print(language_command(command[0], language), end='')

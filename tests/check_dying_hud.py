@@ -286,7 +286,7 @@ with tempfile.TemporaryDirectory() as tmp:
         dl.prepare(player, game, root, True, hud_scale=0, text_scale=160)
         mount.assert_not_called()
         dl.prepare(player, game, root, True, hud_scale=130, text_scale=180)
-        mount.assert_called_once_with(player, game, 130, 180, 160)
+        mount.assert_called_once_with(player, game, 130, 180, 160, join=None)
 
     # A controller overlay can already have a recursive DW mount. When
     # Data3.pak is missing, UMU needs the entire replacement DW view.

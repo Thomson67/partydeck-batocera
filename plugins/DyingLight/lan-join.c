@@ -24,6 +24,8 @@ static ssize_t (*next_sendto)(int, const void *, size_t, int, const struct socka
 static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
 static ssize_t (*next_recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static int guest;
+static unsigned host = 1;
+static in_addr_t host_ip;
 static atomic_flag discovery = ATOMIC_FLAG_INIT;
 static atomic_flag direct = ATOMIC_FLAG_INIT;
 static atomic_flag corrected = ATOMIC_FLAG_INIT;
@@ -38,17 +40,27 @@ static void setup(void)
     next_recvmsg = dlsym(RTLD_NEXT, "recvmsg");
     next_recvfrom = dlsym(RTLD_NEXT, "recvfrom");
     const char *ip = getenv("PARTYDECK_PRIVATE_LAN_IP");
+    const char *selected = getenv("PARTYDECK_DYING_HOST");
+    if (selected) {
+        if (*selected < '1' || *selected > '4' || selected[1]) return;
+        host = *selected - '0';
+    }
+    host_ip = htonl(0xc0a8f70aU + host);
     struct in_addr addr;
     if (ip && inet_pton(AF_INET, ip, &addr) == 1) {
         unsigned offset = ntohl(addr.s_addr) - 0xc0a8f70aU; /* 192.168.247.10 */
-        if (offset >= 2 && offset <= 4) guest = offset;
+        if (offset >= 1 && offset <= 4 && offset != host) guest = offset;
     }
 }
 
 static void report(atomic_flag *seen, unsigned port, const char *action)
 {
-    if (!atomic_flag_test_and_set(seen))
-        fprintf(stderr, "PartyDeck Dying Light J%d LAN: UDP %u %s\n", guest, port, action);
+    if (atomic_flag_test_and_set(seen)) return;
+    if (seen == &discovery)
+        fprintf(stderr, "PartyDeck Dying Light J%d LAN: UDP %u discovery\n", guest, port);
+    else
+        fprintf(stderr, "PartyDeck Dying Light J%d LAN: UDP %u %s (J%u%s)\n",
+                guest, port, action, host, seen == &returned ? " reply" : "");
 }
 
 /* Wine may duplicate or recycle the Unix fd. Match the actual socket,
@@ -64,7 +76,7 @@ static uint64_t game_socket(int fd)
     return getsockopt(fd, SOL_SOCKET, SO_COOKIE, &id, &n) ? 0 : id;
 }
 
-/* Never modify the game's sockaddr. Only J1 on the isolated PartyDeck subnet
+/* Never modify the game's sockaddr. Only the chosen host on the isolated PartyDeck subnet
  * can be a target. Wine's ntdll/unix/socket.c can substitute discard (9)
  * for a zero destination port before calling sendmsg on Linux. */
 static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_in *dest)
@@ -77,12 +89,12 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
         report(&discovery, port, "discovery");
         return 0;
     }
-    if (dest->sin_addr.s_addr != htonl(0xc0a8f70b)) return 0; /* 192.168.247.11 */
+    if (dest->sin_addr.s_addr != host_ip) return 0;
     if (port == 20101) {
         uint64_t previous = atomic_load(&translated);
         if (previous && game_socket(fd) == previous)
             atomic_compare_exchange_strong(&translated, &previous, 0);
-        report(&direct, port, "direct to J1");
+        report(&direct, port, "direct");
         return 0;
     }
     if (port != 0 && port != 9) return 0;
@@ -93,7 +105,7 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
     uint64_t id = game_socket(fd);
     if (id) atomic_store(&translated, id);
     dest->sin_port = htons(20101);
-    report(&corrected, port, "-> 20101 (J1)");
+    report(&corrected, port, "-> 20101");
     return 1;
 }
 
@@ -129,11 +141,11 @@ static void reply(int fd, void *address, socklen_t len)
     if (!id || !address || len != sizeof(struct sockaddr_in)) return;
     struct sockaddr_in peer;
     memcpy(&peer, address, sizeof(peer));
-    if (peer.sin_family != AF_INET || peer.sin_addr.s_addr != htonl(0xc0a8f70b) ||
+    if (peer.sin_family != AF_INET || peer.sin_addr.s_addr != host_ip ||
         peer.sin_port != htons(20101) || game_socket(fd) != id) return;
     peer.sin_port = 0;
     memcpy(address, &peer, sizeof(peer));
-    report(&returned, 20101, "-> 0 (J1 reply)");
+    report(&returned, 20101, "-> 0");
 }
 
 ssize_t recvmsg(int fd, struct msghdr *msg, int flags)

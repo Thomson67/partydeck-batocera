@@ -192,54 +192,69 @@ Profil expérimental pour le premier Dying Light (`DyingLightGame.exe`).
 Sélectionnez **Dying Light · LAN** dans le catalogue et associez votre jeu.
 Le LAN privé est activé par défaut pour deux à quatre joueurs.
 
-1. Terminez le prologue avec chaque joueur pour débloquer la coopération.
-2. Dans **Jouer**, choisissez le mode **LAN** dans chaque fenêtre (Y sur une manette Xbox).
-3. Chargez la campagne de J1. Depuis la partie de chaque invité, ouvrez le menu de pause et utilisez **Matchmaking** pour rejoindre J1. La connexion est manuelle.
+1. Dans **Options → Joueur hôte**, choisissez le joueur dont vous voulez rejoindre la campagne. J1 est sélectionné au départ. Chaque joueur garde ses manettes, son identifiant et sa sauvegarde.
+2. Terminez le prologue avec chaque joueur. Dans **Jouer**, choisissez **LAN** dans chaque fenêtre (Y sur une manette Xbox).
+3. Chargez la campagne de l’hôte et celle de chaque invité. Par défaut, les invités ouvrent le menu de pause et rejoignent l’hôte via **Matchmaking**.
+
+À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
+un essai de connexion rapide dans le sens choisi. Cette option expérimentale
+est désactivée par défaut. PartyDeck attend que les deux HUD apparaissent,
+puis ouvre le menu de pause de l’invité. De petits repères colorés sur la vie
+et les deux boutons permettent de reconnaître les écrans. Laissez l’invité
+au repos quelques secondes. Si une étape échoue ou si le jeu demande une
+confirmation, reprenez la main. À trois ou quatre, utilisez le matchmaking manuel.
+
+**Options → Langue du jeu** s’applique aux deux fenêtres au prochain lancement.
+Choisissez une langue installée ou laissez **Réglage du jeu**. PartyDeck
+ne télécharge aucun pack de langue.
 
 En LAN privé, PartyDeck applique côté invité un correctif pour le problème
 de connexion signalé sur la version 1.55 par [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
-Si le jeu tente de rejoindre J1 sur le port UDP 0 (ou 9 après conversion par Wine),
+Si le jeu tente de rejoindre l’hôte sur le port UDP 0 (ou 9 après conversion par Wine),
 PartyDeck utilise le port 20101. Le port de découverte 20111 reste inchangé.
 Pour une connexion corrigée entre les deux ports 20101, PartyDeck présente
-les réponses de J1 à l’invité avec le port initialement attendu par le jeu.
-Le journal de l’invité indique `UDP 20101 -> 0 (J1 reply)` à la première
+les réponses de l’hôte à l’invité avec le port initialement attendu par le jeu.
+Avec J1 comme hôte, le journal indique `UDP 20101 -> 0 (J1 reply)` à la première
 réponse adaptée. La connexion reste à confirmer dans le jeu.
 
 Le jeu doit proposer le mode LAN. La découverte des parties peut dépendre de
 la version du jeu. Si `NemirtingasEpicEmu.json` existe déjà à côté du jeu ou
 dans `nepice_settings`, PartyDeck en monte une copie privée par joueur en LAN.
-J1 conserve ses identifiants valides et les invités reçoivent des identifiants
+J1 conserve ses identifiants valides. J2 à J4 reçoivent des identifiants
 distincts et stables. Un invité peut donc voir une progression différente.
 Le fichier d’origine est conservé. Aucun émulateur n’est installé.
 
-**Adapter la résolution au partage** utilise par défaut les dimensions de chaque
-fenêtre dans Gamescope et dans le `video.scr` privé de Dying Light. À deux sur
-un écran 1920 × 1080, chaque joueur dispose de 960 × 1080 en partage vertical
-ou de 1920 × 540 en horizontal. Désactivez cette option pour laisser le jeu
-gérer sa résolution.
+#### Affichage
+
+PartyDeck adapte toujours la résolution à chaque fenêtre dans Gamescope
+et dans le `video.scr` du joueur. Sur un écran 1920 × 1080 à deux, chaque
+joueur dispose de 960 × 1080 en vertical ou de 1920 × 540 en horizontal.
 
 Chaque joueur conserve ses réglages graphiques dans son propre `video.scr`,
 y compris après un changement de partage. PartyDeck réapplique au lancement
 les réglages de partage activés. Quand une contrainte prend fin, le jeu
 retrouve la valeur qu’il utilisait avant le partage pour ce réglage.
 
-En partage vertical à deux avec **wine-proton**, cette option demande une
+En partage vertical à deux avec **wine-proton**, PartyDeck demande une
 fenêtre sans bordure à la taille de chaque écran Gamescope. Au démarrage,
 PartyDeck vérifie la taille des fenêtres du jeu et corrige les écarts.
 Les autres runners conservent leur mode d’affichage.
 
-Dans **Options**, les deux réglages **Champ de vision** sont indépendants.
-Avec deux joueurs sur le même écran, PartyDeck utilise la valeur du partage
-horizontal ou vertical au lancement. **Réglage du jeu** conserve votre choix
-dans Dying Light. Les valeurs de **+0° à +50°** par pas de 5° remplacent le
-supplément de champ de vision (`ExtraGameFov`) pour cette session. **+0°**
-rétablit la vue de base. Ces réglages fonctionnent aussi lorsque l’adaptation
-de la résolution est désactivée.
+Pour deux joueurs sur le même écran, **Affichage → Préréglage du partage vertical**
+propose trois modes.
+
+- **Automatique** applique +45°, HUD 140 %, missions 160 %, textes et boutons 160 %.
+- **Réglages par défaut du jeu** laisse le jeu gérer son champ de vision et son HUD.
+- **Personnalisé** donne accès aux quatre valeurs et les conserve quand vous changez de mode.
+
+Le champ de vision horizontal est indépendant et conserve le réglage du jeu
+par défaut. Les valeurs proposées vont de **−25° à +50°** en horizontal et de
+**+0° à +60°** en vertical, par pas de 5°. Elles remplacent `ExtraGameFov`.
+**+0°** correspond à la vue de base. Le moteur peut limiter les valeurs extrêmes.
 
 #### HUD en partage vertical
 
-Pour deux joueurs côte à côte, laissez **Adapter la résolution au partage**
-activé. Dans **Options**, **Taille du HUD (vertical)** déplace la vie,
+Dans **Affichage → Personnalisé**, **Taille du HUD (vertical)** déplace la vie,
 la progression et la mini-carte vers le haut, et les indicateurs
 d’équipement vers le bas. Choisissez de **100 %** (déplacement seul) à
 **160 %**, avec **140 %** par défaut. **Texte des missions (vertical)**
@@ -270,7 +285,7 @@ pour garder leur apparence d’origine tout en conservant le placement du HUD.
 Relancez la session après un changement. Pour retrouver la disposition et
 les textes d’origine, choisissez **Réglage du jeu** pour la taille du HUD.
 Le viseur, les repères du monde et le menu principal gardent leurs positions.
-Le jeu en solo, le partage horizontal et les grilles restent inchangés.
+Ces réglages du HUD vertical ne modifient ni le solo, ni le partage horizontal, ni les grilles.
 
 Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
 `hud_overlay.xui`, les menus de jeu et les polices des fiches de tutoriel dans une copie privée

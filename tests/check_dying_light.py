@@ -41,7 +41,17 @@ for filename in ('Dying Light 2.wine', 'DyingLight2.pc', 'Dying Light II.pc',
     assert not dl.matches(Path(filename))
 legacy = dl.validate({'private_lan': False, 'fit_resolution': True})
 assert legacy == dict(dl.DEFAULTS, private_lan=False)
-assert legacy['vertical_fov'] == legacy['horizontal_fov'] == dl.KEEP_FOV
+assert legacy['vertical_fov'] == 45 and legacy['horizontal_fov'] == dl.KEEP_FOV
+assert dl.validate({'fit_resolution': False}) == dl.DEFAULTS
+assert dl.validate({'vertical_fov': -1})['vertical_mode'] == 'auto'
+assert dl.validate(dl.VERTICAL_AUTO)['vertical_mode'] == 'auto'
+assert dl.validate(dl.VERTICAL_GAME)['vertical_mode'] == 'game'
+custom = dl.validate({'vertical_fov': 60, 'vertical_text_scale': 180})
+assert custom['vertical_mode'] == 'custom'
+for mode, expected in [('auto', dl.VERTICAL_AUTO), ('game', dl.VERTICAL_GAME), ('custom', custom)]:
+    result = dl.display_settings(dict(custom, vertical_mode=mode))
+    assert all(result[k] == expected[k] for k in dl.VERTICAL_AUTO)
+assert custom['vertical_fov'] == 60 and custom['vertical_text_scale'] == 180
 assert legacy['vertical_hud_scale'] == 140 and legacy['vertical_text_scale'] == 160
 assert legacy['vertical_prompt_scale'] == 160
 for key, choices in dl.HUD_CHOICES.items():
@@ -51,7 +61,9 @@ for key, choices in dl.HUD_CHOICES.items():
         rejects(dl.validate, {key: value})
 rejects(dl.validate, {'vertical_text_scale': 0})
 for invalid in (False, [], {'private_lan': 'yes'}, {'fit_resolution': 1}, {'horizontal_fov': False},
-                {'vertical_fov': 60}, {'vertical_fov': '20'}, {'horizontal_fov': 7}, {'vertical_fov': 15.0}):
+                {'vertical_fov': 65}, {'vertical_fov': -5}, {'horizontal_fov': -30}, {'host_player': True},
+                {'host_player': 5}, {'auto_join': 'yes'}, {'language': 'unknown'}, {'vertical_mode': 'default'},
+                {'vertical_fov': '20'}, {'horizontal_fov': 7}, {'vertical_fov': 15.0}):
     rejects(dl.validate, invalid)
 
 settings = dict(username='Host', epicid='a'*32, productuserid='b'*32, enable_lan=False,
@@ -68,6 +80,15 @@ for slot, seat in enumerate(seats, 1):
     assert seat['enable_lan']
     assert all(seat[k] == v for k, v in settings.items()
                if k not in ('username', 'epicid', 'productuserid', 'enable_lan'))
+assert json.loads(dl.local_config(source, 2, 'de')) == dict(seats[1], language='de')
+cmd = r'"C:\game\DyingLightGame.exe" -nologos'
+assert dl.language_command(cmd, 'keep') == cmd
+assert dl.language_command('another.exe', 'fr') == 'another.exe'
+assert dl.language_command(cmd + ' && exit', 'fr') == cmd + ' && exit'
+for code in set(dl.LANGUAGES) - {'keep'}:
+    changed = dl.language_command(cmd, code)
+    assert changed == cmd + ' -forcelang=' + dl.PACK_CODES.get(code, code.capitalize())
+    assert dl.language_command(changed, 'fr') == cmd + ' -forcelang=Fr'
 for bad in (0, 5, True, '2'):
     rejects(dl.local_config, source, bad)
 for bad in (b'{', b'[]', b'{"language":"fr"}'):
@@ -112,6 +133,8 @@ for codec in ('utf-8-sig', 'utf-16', 'cp1252'):
     data = text.encode(codec)
     assert dl.extra_fov(data, dl.KEEP_FOV) == data
     assert dl.extra_fov(data, 0) == text.replace('12.5', '0.00').encode(codec)
+    assert dl.extra_fov(data, -25) == text.replace('12.5', '-25.00').encode(codec)
+    assert dl.extra_fov(data, 60) == text.replace('12.5', '60.00').encode(codec)
     assert dl.extra_fov(data, 50) == text.replace('12.5', '50.00').encode(codec)
     applied = dl.extra_fov(dl.resolution(data, 960, 1080), 30)
     assert applied == text.replace('1920, 1080', '960,1080').replace('12.5', '30.00').encode(codec)
@@ -125,7 +148,7 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
     root = Path(temp).resolve()
     saved = profiles.defaults(rom)
     settings = saved[dl.ADAPTER]
-    settings.update(horizontal_fov=10, vertical_fov=35, fit_resolution=False,
+    settings.update(horizontal_fov=10, vertical_fov=35, vertical_mode='custom', host_player=2, auto_join=True,
                     vertical_hud_scale=120, vertical_text_scale=180, vertical_prompt_scale=170)
     profiles.save_profile(root, rom, saved)
     assert profiles.read_profile(root, rom)[dl.ADAPTER] == settings
@@ -304,7 +327,9 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
     with patch.dict(os.environ, env, clear=True), patch.object(dl.shutil, 'which', return_value=str(native)), \
             patch.object(subprocess, 'run', side_effect=simulate_mount) as run:
         dl.install_hook(root, player, dict(fit_resolution=False), rom)
-        assert ' native "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+        assert ' fit "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+        dl.install_hook(root, player, dict(language='de'), rom)
+        assert (player/'batocera-wine-dying-light').read_text().count('WINE_CMD=$(') == 6
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=''):
             run.reset_mock()
             dl.install_hook(root, player, dl.DEFAULTS, rom)
@@ -338,13 +363,14 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
         for screen_count in ('1', '3', '4'):
             with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS=screen_count, PARTYDECK_SESSION_SPLIT='vertical'):
                 dl.install_hook(root, player, settings, rom)
-                assert ' -1 native "$PWD"' in (player/'batocera-wine-dying-light').read_text()
+                mode = 'native' if screen_count == '1' else 'fit'
+                assert f' -1 {mode} "$PWD"' in (player/'batocera-wine-dying-light').read_text()
         run.reset_mock()
-        for split, expected in (('horizontal', 10), ('vertical', 35), ('horizontal', 0)):
+        for split, expected in (('horizontal', -20), ('vertical', 60), ('horizontal', 0)):
             with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split):
                 dl.install_hook(root, player, dict(settings, **{split+'_fov':expected}), rom)
                 launcher = (player/'batocera-wine-dying-light').read_text()
-                assert launcher.count(f' 120 180 170 {expected} native "$PWD"') == 6 and 'VDESKTOP= &&' not in launcher
+                assert launcher.count(f' 120 180 170 {expected} fit "$PWD"') == 6 and 'VDESKTOP= &&' in launcher
         assert run.call_count == 6
 
         # A stale saved choice cannot suppress the compiled bridge, even on a dedicated screen.

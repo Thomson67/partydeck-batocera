@@ -592,11 +592,22 @@ EN = {
     'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
         'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
-    'Adapter la résolution au partage':'Fit resolution to split screen',
+    'Grec': 'Greek', 'Thaï': 'Thai', 'Turc': 'Turkish',
+    'Préréglage du partage vertical': 'Vertical split preset',
+    'À deux en vertical · +45° · HUD 140 % · Missions 160 % · Textes et boutons 160 %':
+        'Two-player vertical split · +45° · HUD 140% · Missions 160% · Text and buttons 160%',
+    'Champ de vision et HUD du jeu. La résolution reste adaptée au partage.':
+        'Use the game’s field of view and HUD. Resolution still fits the split screen.',
+    'Les valeurs personnalisées sont conservées lors des changements de préréglage.':
+        'Switching presets keeps your custom values.',
+    'La langue sélectionnée doit être installée dans le jeu.':
+        'The selected language must be installed in the game.',
+    'Essai à deux en LAN privé après le prologue. Chargez les deux parties en mode LAN.':
+        'Experimental for two players on a private LAN. Load both games in LAN mode after the prologue.',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':
         'For two players on one screen, this value adds to the game’s base field of view.',
-    'Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.':
-        'Finish the prologue with each player. Select LAN, then join P1 through matchmaking.',
+    'Après le prologue, choisissez LAN. Hôte de la partie · J{p0}':
+        'After the prologue, select LAN. Session host · P{p0}',
     'Réglages d’Element TD 2 invalides.':'Invalid Element TD 2 settings.',
     'Pad2Key indisponible pour {p0}.':'Pad2Key unavailable for {p0}.',
     'Commandes': 'Controls', 'Avec LB': 'Hold LB', 'Clic': 'Click',

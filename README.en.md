@@ -126,53 +126,66 @@ Experimental profile for the original Dying Light (`DyingLightGame.exe`).
 Select **Dying Light · LAN** in the catalogue and link your game. Private LAN
 is enabled by default for two to four players.
 
-1. Finish the prologue with each player to unlock co-op.
-2. Under **Play**, select **LAN** in each window (Y on an Xbox controller).
-3. Load Player 1’s campaign. In each guest’s game, pause and use **Matchmaking** to join Player 1 manually.
+1. Under **Options → Host player**, select whose campaign to join. P1 is the default. Players keep their controllers, identities and saves.
+2. Finish the prologue with each player. Under **Play**, select **LAN** in each window (Y on an Xbox controller).
+3. Load each player’s campaign. By default, guests pause and join the selected host through **Matchmaking**.
+
+For two players on a private LAN, **Options → Automatically join the host**
+enables one experimental Quick Join attempt in the selected direction.
+This is off by default. PartyDeck waits for both HUDs, then pauses the guest.
+Small coloured marks on the health panel and two buttons identify each screen.
+Leave the guest controls idle for a few seconds. Take over manually if the game
+asks for confirmation or a step fails. With three or four players, join manually.
+
+**Options → Game language** applies at the next launch. Select an installed
+language or leave **In-game setting** selected. PartyDeck downloads no language packs.
 
 On the private LAN, PartyDeck handles the guest connection issue reported
 for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
-When a guest tries to join Player 1 on UDP port 0 (or 9 after Wine translation),
+When a guest tries to join the host on UDP port 0 (or 9 after Wine translation),
 PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
 For a translated connection between two sockets on port 20101, PartyDeck
-presents replies from Player 1 with the port the game originally requested.
-The guest log reports `UDP 20101 -> 0 (J1 reply)` on the first translated
+presents replies from the host with the port the game originally requested.
+With P1 hosting, the guest log reports `UDP 20101 -> 0 (J1 reply)` on the first translated
 reply. Confirm successful joining in the game.
 
 Your build must offer LAN mode. Lobby discovery may depend on the game
 version. If an existing `NemirtingasEpicEmu.json` is found beside the game
 or in `nepice_settings`, PartyDeck mounts a private copy for each LAN player.
-Player 1 keeps their valid IDs. Guests receive distinct, stable IDs and may
+Player 1 keeps their valid IDs. Players 2–4 receive distinct, stable IDs and may
 see different progress. The original file stays intact. PartyDeck does not
 install an emulator.
 
-**Fit resolution to split screen** sets Gamescope and the player’s private
-Dying Light `video.scr` to the size of each window by default. On a
-1920 × 1080 display, two players get 960 × 1080 each side by side or
-1920 × 540 each in a top and bottom split. Turn it off to let the game
-manage its resolution.
+#### Display
+
+PartyDeck always fits Gamescope and each player’s private `video.scr` to the
+window size. On a 1920 × 1080 display, two players get 960 × 1080 each side
+by side or 1920 × 540 each in a top and bottom split.
 
 Each player keeps their graphics settings in their own `video.scr`, even when
 switching split layouts. PartyDeck reapplies active split settings at launch.
 When an override ends, PartyDeck restores the previous in-game value for that
 setting.
 
-With two players side by side on **wine-proton**, this option requests a
+With two players side by side on **wine-proton**, PartyDeck requests a
 borderless window matching each Gamescope display. At startup PartyDeck
 checks the game windows and resizes them if needed. Other runners keep
 their existing display mode.
 
-Under **Options**, set the horizontal and vertical split-screen fields of
-view independently. With two players on one screen, PartyDeck uses the
-matching setting at launch. **In-game setting** keeps your existing value.
-Select **+0° to +50°** in 5° steps to override the additional field of view
-(`ExtraGameFov`) for the session. **+0°** restores the base view. These
-options also work when resolution fitting is off.
+For two players sharing a screen, **Display → Vertical split preset** offers three modes.
+
+- **Automatic** applies +45°, HUD 140%, missions 160%, text and buttons 160%.
+- **Game defaults** uses the game’s field of view and HUD.
+- **Custom** exposes all four settings and retains them when you switch presets.
+
+Horizontal field of view is independent and uses the in-game setting by default.
+Offsets replace `ExtraGameFov` in 5° steps, from **−25° to +50°** horizontally
+and **+0° to +60°** vertically. **+0°** restores the base view. The engine may
+limit extreme values.
 
 #### Vertical split HUD
 
-For two players side by side, leave **Fit resolution to split screen**
-enabled. Under **Options**, **HUD size (vertical split)** moves health,
+Under **Display → Custom**, **HUD size (vertical split)** moves health,
 progress and the minimap towards the top and equipment indicators towards the
 bottom. Choose **100%** for repositioning alone or increase the size up to
 **160%**. The default is **140%**. **Mission text (vertical split)** scales
@@ -200,8 +213,8 @@ while retaining the vertical HUD placement.
 
 Restart the session after changing a setting. Choose **In-game setting**
 for HUD size to restore both the original positions and text. The main menu,
-crosshair and world markers keep their positions. Solo play, horizontal split
-and grids are unchanged.
+crosshair and world markers keep their positions. These vertical HUD settings leave solo play, horizontal split
+and grids unchanged.
 
 PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui`, gameplay
 menus and tutorial fonts in a private copy of `DW/Data3.pak` for the

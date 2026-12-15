@@ -208,8 +208,10 @@ with tempfile.TemporaryDirectory() as temp, \
     assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1]=='192.168.247.11'
 
     dying = base / 'Dying Light.wsquashfs'
+    dl_profile = defaults(dying)
+    network.count = 2
     with patch('partydeck_profiles.profile_path', return_value=base), \
-         patch('partydeck_profiles.read_profile', return_value=defaults(dying)), \
+         patch('partydeck_profiles.read_profile', return_value=dl_profile), \
          patch.object(coop.element, 'controls') as controls:
         for split, w, h in [('horizontal', 1920, 540), ('vertical', 960, 1080), ('vertical', 1280, 1440)]:
             coop.start_player(base, base/'j1', dying, dying, [pad], (0, 0, w, h), 'dying-j1',
@@ -222,6 +224,18 @@ with tempfile.TemporaryDirectory() as temp, \
             assert (env['PARTYDECK_PLAYER_WIDTH'], env['PARTYDECK_PLAYER_HEIGHT']) == (str(w), str(h))
             assert command[command.index(coop.dying.pad.MODE)-1] == '--unsetenv'
             assert 'PROTON_SONY_HIDRAW_XINPUT' not in command
+            assert command[command.index(coop.dying.HOST_ENV)+1] == '1'
+            assert coop.dying.JOIN_ENV not in command
+        dl_profile[coop.dying.ADAPTER].update(host_player=2, auto_join=True)
+        for i in range(2):
+            network.address.return_value = f'192.168.247.1{i+1}'
+            coop.start_player(base, base/f'j{i+1}', dying, dying, [pad], (960*i, 0, 960, 1080), f'dying-j{i+1}',
+                              network=network, network_index=i, saves=base/'saves', player_count=2, split='vertical')
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.HOST_ENV)+1] == '2'
+            assert command[command.index(coop.dying.JOIN_ENV)+1] == '1'
+            assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1] == f'192.168.247.1{i+1}'
+        network.address.return_value = '192.168.247.11'
         sony = coop.Device(another.node, coop.GAMEPADS, '', base/'sony')
         (sony.sysfs/'id').mkdir(parents=True)
         (sony.sysfs/'id/vendor').write_text('054c')

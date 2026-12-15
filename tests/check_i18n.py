@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_i18n as lang
+import partydeck_dying_light as dying
 import partydeck_element_td2_guide as gamepad
 from partydeck_couch import App,AUTO_UPDATE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
 from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
@@ -117,15 +118,19 @@ for language, left, right, lan in (
         ('en', 'Cursor speed · left stick', 'Cursor speed · right stick', 'Local private LAN (no Internet)')):
     lang.set_language(language)
     assert 'dying-light' in {key: choices for key, _, choices in fields(0, 'dying-light')}['adapter']
-    offsets = [-1, *range(0, 51, 5)]
+    fr = language == 'fr'
     assert fields(1, 'dying-light') == [
         ('dying-light.private_lan', lan, [True, False]),
-        ('dying-light.fit_resolution', 'Adapter la résolution au partage' if language == 'fr'
-         else 'Fit resolution to split screen', [True, False]),
-        ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if language == 'fr'
-         else 'Horizontal split-screen field of view', offsets),
-        ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if language == 'fr'
-         else 'Vertical split-screen field of view', offsets),
+        ('dying-light.host_player', 'Joueur hôte' if fr else 'Host player', [1, 2, 3, 4]),
+        ('dying-light.auto_join', 'Rejoindre automatiquement l’hôte' if fr else 'Automatically join the host', [False, True]),
+        ('dying-light.language', 'Langue du jeu' if fr else 'Game language', list(dying.LANGUAGES))]
+    assert fields(2, 'dying-light') == [
+        ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if fr
+         else 'Horizontal split-screen field of view', [*range(-25, 0, 5), -1, *range(0, 51, 5)]),
+        ('dying-light.vertical_mode', 'Préréglage du partage vertical' if fr else 'Vertical split preset',
+         ['auto', 'game', 'custom']),
+        ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if fr
+         else 'Vertical split-screen field of view', [-1, *range(0, 61, 5)]),
         ('dying-light.vertical_hud_scale', 'Taille du HUD (vertical)' if language == 'fr'
          else 'HUD size (vertical split)', [0, *range(100, 161, 10)]),
         ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if language == 'fr'
@@ -153,11 +158,30 @@ for language, left, right, lan in (
     assert lang.tr(hint) == (hint if language == 'fr' else
                               'For two players on one screen, this value adds to the game’s base field of view.')
     assert label_value('adapter', 'dying-light') == 'Dying Light · LAN'
-    hint = 'Terminez le prologue avec chaque joueur. Choisissez LAN, puis rejoignez J1 via le matchmaking.'
-    assert lang.tr(hint) == (hint if language == 'fr' else
-                              'Finish the prologue with each player. Select LAN, then join P1 through matchmaking.')
-    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': 'dying-light'}))) == (0, 1)
-    assert fields(2, 'dying-light') == []
+    assert label_value('dying-light.host_player', 2) == ('J2' if fr else 'P2')
+    assert label_value('dying-light.horizontal_fov', -15) == '-15°'
+    assert label_value('dying-light.vertical_fov', 60) == '+60°'
+    assert [label_value('dying-light.vertical_mode', v) for v in dying.VERTICAL_MODES] == (
+        ['Automatique', 'Réglages par défaut du jeu', 'Personnalisé'] if fr else ['Automatic', 'Game defaults', 'Custom'])
+    for key, name in dying.LANGUAGES.items():
+        assert (label_value('dying-light.language', key) == name) == fr, key
+    setting = dying.DEFAULTS.copy()
+    app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'dying-light', 'dying-light': setting},
+                                               celeste_skins=(), story_skins=()), tab=2)
+    assert App.available_tabs(app) == (0, 1, 2)
+    for mode, count in (('auto', 2), ('game', 2), ('custom', 6)):
+        setting['vertical_mode'] = mode
+        assert len(App.current_fields(app)) == count
+    setting['vertical_hud_scale'] = 0
+    assert len(App.current_fields(app)) == 4
+    app.tab = 1
+    assert len(App.current_fields(app)) == 4
+    for count in (2, 3, 4):
+        app.model.data['players'] = str(count)
+        assert App.current_fields(app)[1][2] == list(range(1, count+1))
+        assert ('dying-light.auto_join' in [r[0] for r in App.current_fields(app)]) == (count == 2)
+    setting['private_lan'] = False
+    assert [r[0] for r in App.current_fields(app)] == ['dying-light.private_lan', 'dying-light.language']
     assert 'element-td2' in dict((key, choices) for key, _, choices in fields(0, 'element-td2'))['adapter']
     assert fields(1, 'element-td2') == [
         ('element-td2.cursor_speed', left, [50, 75, 100, 125, 150, 175, 200]),

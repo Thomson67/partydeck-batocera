@@ -540,7 +540,8 @@ def write_pak(output, original, changes):
                 archive.writestr(ZipInfo(key), data, compress_type=ZIP_DEFLATED)
 
 
-def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
+def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=None):
+    import partydeck_dying_join as joining
     from partydeck_managed_mods import activate, private_directory
     from partydeck_umu import private_game_file
 
@@ -548,20 +549,22 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
     try:
         width, height = (int(os.environ.get('PARTYDECK_PLAYER_' + k, '0')) for k in ('WIDTH', 'HEIGHT'))
         targets = layout(width, height, hud, text, prompts)
-        if not targets:
+        if not targets and not join:
             return
         dw = child(directory, 'DW')
         if dw.is_symlink() or not dw.is_dir():
             raise ValueError('missing game DW directory')
         dest = child(dw, 'Data3.pak')
-        extras = extra_scenes(width, height, prompts)
-        menus = {**MENUS, SKIN_FILE: None} if prompts > 100 else {}
+        extras = extra_scenes(width, height, prompts) if targets else {}
+        menus = {**MENUS, SKIN_FILE: None} if targets and prompts > 100 else {}
         names = {HUD_FILE, *extras, *menus}
+        if join == 'guest':
+            names.update((joining.PAUSE_FILE, joining.MATCH_FILE))
         if TUTORIAL_FILE in extras:
             names.add(FONT_FILE)
         scenes = read_scenes(dw, names)
         source, data = scenes[HUD_FILE]
-        patched, count = adjust(data, targets)
+        patched, count = adjust(data, targets) if targets else (data, 0)
         changes = {HUD_FILE: (source, patched)} if patched != data else {}
         applied = []
         for key, (scene, widgets, required) in extras.items():
@@ -597,6 +600,12 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS):
                 changes[key] = (path, result)
                 applied.append(scene or 'MenuSkin')
                 count += changed
+        if join:
+            try:
+                changes.update(joining.marked_scenes(scenes, changes, join))
+                applied.append('QuickJoin-' + join)
+            except (ValueError, ET.ParseError, expat.ExpatError) as error:
+                print(f'{label} auto-join unavailable ({error})', flush=True)
         if not changes:
             return dest if source == dest else None
         target = dest if dest.exists() else dw

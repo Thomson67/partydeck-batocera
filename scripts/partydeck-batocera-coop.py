@@ -1209,7 +1209,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
             elif adapter == dying.ADAPTER:
-                if profile[adapter]['fit_resolution'] and screen_count > 1:
+                if screen_count > 1:
                     args.extend(['-w', str(width), '-h', str(height), '-S', 'fit'])
             elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
@@ -1283,6 +1283,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
+        if adapter == dying.ADAPTER:
+            settings = profile[dying.ADAPTER]
+            sandbox.extend(['--setenv', dying.HOST_ENV, str(settings['host_player'])])
+            if dying.auto_join_enabled(settings, network.count):
+                sandbox.extend(['--setenv', dying.JOIN_ENV, '1'])
         if adapter == element.ADAPTER:
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', element.PEERS, peers])
@@ -1323,6 +1328,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop(dying.HOST_ENV, None)
+    environment.pop(dying.JOIN_ENV, None)
     environment.pop(element.PEERS, None)
     environment.pop(element.PAD_HUD, None)
     environment.pop(element.HORIZONTAL_HUD, None)
@@ -1865,6 +1872,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     story_server=None
     story_settings = None
     bo2_join = None
+    dying_join = None
     bo2_automatic = False
     bo2_custom_lobby = False
     mw_lan = None
@@ -1915,6 +1923,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 element.prepare_invites(base, original)
             from partydeck_private_lan import PrivateLAN
             if adapter == dying.ADAPTER:
+                if len(players) > 1 and profile[adapter]['host_player'] > len(players):
+                    raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
                 network = PrivateLAN(len(players), subnet_broadcast=True)
             else:
                 network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
@@ -2075,6 +2085,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
             if willow_host is not None:willow_host.poll()
+            if dying_join is not None and dying_join.poll() is not None:
+                dying_join = None
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -2154,11 +2166,20 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         story_placement = {}
         next_output_check=time.monotonic()+2
         fit_deadline = next_output_check + 90
+        if (adapter == dying.ADAPTER and network is not None
+                and dying.auto_join_enabled(profile[adapter], len(players))):
+            try:
+                dying_join = subprocess.Popen([sys.executable, __file__, '_dying-join',
+                                               str(profile[adapter]['host_player']), *map(str, states)])
+            except OSError as error:
+                print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
         dying_windows = {}
-        if adapter == dying.ADAPTER and split == 'vertical' and profile[adapter]['fit_resolution']:
+        if adapter == dying.ADAPTER and split == 'vertical':
             dying_windows = {i: 0 for i, count in enumerate(screen_counts) if count == 2}
         while True:
             if willow_host is not None:willow_host.poll()
+            if dying_join is not None and dying_join.poll() is not None:
+                dying_join = None
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -2245,6 +2266,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             try:
                 if mw_lan is not None:
                     mw_lan.close()
+                if dying_join is not None and dying_join.poll() is None:
+                    dying_join.terminate()
+                    try:
+                        dying_join.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        dying_join.kill()
+                        dying_join.wait()
                 if bo2_join is not None:
                     bo2_join.close()
                 if virtual_watcher is not None:virtual_watcher.close()
@@ -2340,6 +2368,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
 
 
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] == '_dying-join':
+        from partydeck_dying_join import run
+        try:
+            run(int(sys.argv[2]), list(map(Path, sys.argv[3:])), nested_x_environment)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
+        return 0
     if sys.argv[1:] == ["_close-fable-window"]:
         return close_fable_window()
     if len(sys.argv) > 2 and sys.argv[1] == "_gamescope":

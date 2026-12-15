@@ -19,6 +19,15 @@ with patch('partydeck_private_lan.verify_offline') as offline, patch.dict(os.env
     for seat in (2, 3, 4):
         os.environ['PARTYDECK_PRIVATE_LAN_IP'] = f'192.168.247.1{seat}'
         assert dl.join_workaround(root, root/f'j{seat}') == plugin
+    os.environ[dl.HOST_ENV] = '2'
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.12'
+    assert not dl.join_workaround(root, root/'j2')
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.11'
+    assert dl.join_workaround(root, root/'j1') == plugin
+    os.environ[dl.HOST_ENV] = '5'
+    assert not dl.join_workaround(root, root/'j1')
+    os.environ[dl.HOST_ENV] = '2'
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.14'
     offline.side_effect = RuntimeError('not isolated')
     assert not dl.join_workaround(root, root/'j4')
 
@@ -27,7 +36,7 @@ with patch('partydeck_private_lan.verify_offline') as offline, patch.dict(os.env
 test = r"""
 import fcntl, os, socket, struct
 from socket import AF_INET, SOCK_DGRAM
-host = '192.168.247.11'
+host = '192.168.247.1' + os.environ.get('PARTYDECK_DYING_HOST', '1')
 def udp():
     sock = socket.socket(AF_INET, SOCK_DGRAM)
     sock.settimeout(.5)
@@ -44,7 +53,7 @@ def listen(ip, port):
     return s
 
 game, discover, discard = [listen(host, port) for port in (20101, 20111, 9)]
-guest = '192.168.247.12'
+guest = '192.168.247.12' if host.endswith('11') else '192.168.247.11'
 fcntl.ioctl(tx, 0x8916, struct.pack('16sH2x4s16x', b'lo:1', AF_INET, socket.inet_aton(guest)))
 other = listen('127.0.0.1', 9)
 for name in ('sendmsg', 'sendto'):
@@ -62,7 +71,7 @@ for name in ('sendmsg', 'sendto'):
     send(host, 20111, discover)
     send(host, 20101, game)
     send('127.0.0.1', 9, other)
-    if os.environ.get('PARTYDECK_PRIVATE_LAN_IP') == '192.168.247.12':
+    if os.environ.get('PARTYDECK_PRIVATE_LAN_IP') == guest:
         send(host, 0, game)
         send(host, 9, game)
     else:
@@ -90,11 +99,16 @@ with tx.dup() as reader:
             game.sendto(b'other', separate.getsockname())
             assert separate.recvfrom(10) == (b'other', (host, 20101))
 """
-for ip in ('192.168.247.12', '192.168.247.11', ''):
+for host, seat in ((1, 2), (1, 1), (1, 0), (2, 1), (2, 2), (3, 1), (4, 1)):
+    ip = f'192.168.247.1{seat}' if seat else ''
     env = dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=ip, LD_PRELOAD=str(plugin))
+    env.pop(dl.HOST_ENV, None)
+    if host != 1:
+        env[dl.HOST_ENV] = str(host)
+    enabled = bool(seat and seat != host)
     result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
                             env=env, text=True, stderr=subprocess.PIPE)
     assert result.returncode == 0, result.stderr
-    assert result.stderr.count('-> 20101 (J1)') == int(ip.endswith('.12')), result.stderr
-    assert result.stderr.count('-> 0 (J1 reply)') == int(ip.endswith('.12')), result.stderr
+    assert result.stderr.count(f'-> 20101 (J{host})') == enabled, result.stderr
+    assert result.stderr.count(f'-> 0 (J{host} reply)') == enabled, result.stderr
 print('Dying Light: guest-only LAN UDP port handling, discovery and replies verified.')
