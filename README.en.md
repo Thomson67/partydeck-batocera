@@ -98,6 +98,8 @@ mouse in the focused window and send relative motion to the game. To dedicate
 the mouse to one player, enable **Allow keyboard/mouse as a player** in
 **Session**, then select **Keyboard/mouse · P1** or **Keyboard/mouse · P2**
 under **Input assignment**. That player's window gets focus after placement.
+In Dying Light and other games without Pad2Key, it receives the keyboard and
+mouse through SDL. Closing another player's virtual controls returns focus to it.
 With a controller for every player, the mouse follows window focus. Pad2Key
 pointers remain independent. To compare with the previous behavior, launch
 the session with `PARTYDECK_WAYLAND_MOUSE=0`. The session log shows the

@@ -163,7 +163,9 @@ souris dans la fenêtre active et de transmettre les mouvements relatifs au jeu.
 Pour réserver la souris à un joueur, activez **Clavier/souris utilisable comme
 joueur** dans **Session**, puis choisissez **Clavier/souris · J1** ou
 **Clavier/souris · J2** dans **Attribution des contrôles**. Cette fenêtre prend
-le focus après le placement. Si tous les joueurs utilisent une manette, la
+le focus après le placement. Pour Dying Light et les autres jeux sans Pad2Key,
+elle reçoit le clavier et la souris via SDL. Fermer les commandes virtuelles
+de l’autre joueur lui rend le focus. Si tous les joueurs utilisent une manette, la
 souris suit la fenêtre active. Les curseurs Pad2Key restent indépendants.
 Pour comparer avec le fonctionnement précédent, lancez la session avec
 `PARTYDECK_WAYLAND_MOUSE=0`. Le journal de session indique le mode demandé

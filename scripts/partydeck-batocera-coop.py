@@ -1264,19 +1264,26 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             args.extend(['-w', str(width), '-h', str(height)])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
-    if kb_mouse or not (shared_keyboard_mouse or virtual_input):
+    relative = wayland_mouse_capture(player_count)
+    # On a Wayland desktop use the focused SDL window for both controls.
+    # A libinput grab can select a secondary HID interface and prevents the
+    # desktop from delivering the same events to SDL. Never enable both.
+    sdl_player = relative and bool(kb_mouse) and adapter != element.ADAPTER
+    if not sdl_player and (kb_mouse or not (shared_keyboard_mouse or virtual_input)):
         args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
     elif element_pad:
         # Allow text entry in the selected window without moving its private pointer.
         args.append("--backend-disable-mouse")
-    if wayland_mouse_capture(player_count) and not element_pad and (kb_mouse or shared_keyboard_mouse):
+    if relative and not element_pad and (kb_mouse or shared_keyboard_mouse):
         # Under labwc the outer SDL windows are Xwayland clients. In absolute
         # mode even an unfocused window forwards desktop motion as a touch.
         # Relative mode confines the focused window and forwards only deltas.
-        # A dedicated seat still reads exclusively via libinput (SDL muted).
         args.append("--force-grab-cursor")
-        route = "libinput " + ",".join(kb_mouse) if kb_mouse else "focused SDL"
+        route = "dedicated SDL keyboard/mouse" if sdl_player else (
+            "libinput " + ",".join(kb_mouse) if kb_mouse else "focused SDL")
         print(f"PartyDeck Wayland mouse {player.name.upper()}: relative requested ({route})", flush=True)
+    elif kb_mouse:
+        print(f"PartyDeck input {player.name.upper()}: libinput {','.join(kb_mouse)}", flush=True)
     helper = str(Path(__file__).resolve())
     sandbox = []
     if adapter == element.ADAPTER:
@@ -1461,6 +1468,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     compositor_environment = gamescope_cursor_environment(app, environment)
     with ExitStack() as inputs, log.open('wb') if exit_state is not None else nullcontext() as output:
         pad_mode = ''
+        if sdl_player:
+            # Wine gets keyboard/pointer events on the nested display. Do
+            # not expose raw or composite joystick nodes to this player.
+            devices = []
         if adapter == dying.ADAPTER and player_count > 1:
             devices, pad_mode = dying_seat(player, devices, inputs, sandbox)
             sandbox.extend(dying.pad.seat_arguments(player, pad_mode))
@@ -1483,7 +1494,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             seat = inputs.enter_context(element.controls(
                 player, pad.node, profile[element.ADAPTER], width, height))
             kb_mouse = seat.nodes
-        if kb_mouse:
+        if kb_mouse and not sdl_player:
             args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
         args.extend(["--", "/bin/sh", "-c", 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"',
                      "sh", *nested_command])
@@ -1785,8 +1796,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
-    # If a player owns the physical keyboard/mouse, its libinput grab routes
-    # input exclusively. All-pad sessions use ordinary SDL window focus.
+    # Keep a dedicated keyboard player distinct from shared menu input.
     shared_keyboard_mouse = not any(d.category in {KEYBOARDS, MICE}
                                     for devices in players for d in devices)
     boxes, screen_counts = session_layout(desktop, len(players), split)
@@ -2109,7 +2119,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                 open_custom_lobby=bo2_custom_lobby)
             bo2_join.start()
         if virtual_input:
-            virtual_watcher=Watcher(base,original,processes,players,window_classes)
+            virtual_watcher=Watcher(base,original,processes,players,window_classes,
+                                    restore_keyboard=wayland_mouse_capture(len(players)) and not shared_keyboard_mouse)
             virtual_watcher.start()
         gamescope_startup = {}
         gamescope_retried = set()

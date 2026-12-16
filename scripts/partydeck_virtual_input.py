@@ -46,6 +46,7 @@ class Routing:
     def __init__(self,assignments,windows):
         self.assignments=assignments;self.windows=windows;self.owner=None
         self.known={}
+        self.keyboard_group=next((r['group'] for r in assignments if r.get('keyboard')),None)
 
     def allowed(self,window):
         group=self.known.get(window)
@@ -64,19 +65,23 @@ class Routing:
             if len(ids)==1 and ids[0].isdigit():found[int(ids[0])]=row['group']
         self.known=found
 
+    def activate(self,group):
+        window=next((w for w,g in self.known.items() if g==group and self.allowed(w)),None)
+        if window is None:return False
+        subprocess.run(['xdotool','windowactivate',str(window)],check=False,timeout=2,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.run(['xdotool','windowraise',str(window),'windowfocus',str(window)],
+                       check=False,timeout=2,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        return True
+
     def select(self,controller):
         if (self.owner is not None and self.owner is not controller
                 and getattr(self.owner,'captured',False)):return False
         row=next((r for r in self.assignments if controller.device.path in r['devices']),None)
         if row is None:return False
-        window=next((w for w,g in self.known.items() if g==row['group'] and self.allowed(w)),None)
-        if window is None:return False
-        # Activate the initiating controller's outer window before sending any
-        # uinput. Keep all other controllers available to their games.
-        subprocess.run(['xdotool','windowactivate',str(window)],check=False,timeout=2,
-                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-        subprocess.run(['xdotool','windowraise',str(window),'windowfocus',str(window)],
-                       check=False,timeout=2,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        # With a physical SDL player, wait for the toolbox to accept the
+        # shortcut before moving keyboard focus away from that player.
+        if self.keyboard_group is None and not self.activate(row['group']):return False
         self.owner=controller
         return True
 
@@ -90,7 +95,27 @@ class Routing:
             # controlling their game, but cannot type into another player's UI.
             return keys if self.owner is controller else []
         controller.poll=routed_poll
-        controller.grab=lambda:grab() if self.owner is controller else None
+        if self.keyboard_group is None:
+            controller.grab=lambda:grab() if self.owner is controller else None
+        else:
+            group=next(r['group'] for r in self.assignments if controller.device.path in r['devices'])
+            ungrab=controller.ungrab
+            def routed_grab():
+                if self.owner is not controller:return
+                if not controller.captured and not self.activate(group):
+                    raise OSError('PartyDeck controller window unavailable')
+                grab()
+            def routed_ungrab():
+                restore=self.owner is controller and controller.captured
+                ungrab()
+                if restore:
+                    self.owner=None
+                    # Do not raise a game if the user left the session.
+                    _,active=self.windows.current(0)
+                    if self.known.get(active)==group and self.allowed(active):
+                        self.activate(self.keyboard_group)
+            controller.grab=routed_grab
+            controller.ungrab=routed_ungrab
         controller.released=lambda:released() if self.owner is controller else True
         return controller
 
@@ -142,15 +167,17 @@ def run(data):
 
 
 class Watcher:
-    def __init__(self,base,rom,processes,players,classes,home=HOME):
+    def __init__(self,base,rom,processes,players,classes,home=HOME,*,restore_keyboard=False):
         self.process=None;self.directory=None
         self.base=base;self.rom=rom;self.home=home
         self.processes=processes;self.players=players;self.classes=classes
+        self.restore_keyboard=restore_keyboard
 
     def start(self):
         self.directory=tempfile.TemporaryDirectory(prefix='.virtual-input-',dir=self.base)
         private=Path(self.directory.name)
         rows=[dict(group=p.pid,devices=[str(d.node) for d in devices if d.category=='ID_INPUT_JOYSTICK'],
+                   keyboard=self.restore_keyboard and any(d.category=='ID_INPUT_KEYBOARD' for d in devices),
                    **{'class':name}) for p,devices,name in zip(self.processes,self.players,self.classes)]
         payload=private/'launch.json'
         payload.write_text(json.dumps(dict(home=str(self.home),private=str(private),rom=str(self.rom),

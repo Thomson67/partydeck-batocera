@@ -226,12 +226,14 @@ with tempfile.TemporaryDirectory() as temp, \
             cmd = pointer_args([controller], True)
             assert cmd.count("--force-grab-cursor") == 1
             assert "--backend-disable-mouse" not in cmd and "--grab" not in cmd
-        # Dedicated keyboard/mouse keeps one libinput path. The other
+        # Dedicated keyboard/mouse keeps one SDL path. The other
         # player can use the toolbox without grabbing the desktop pointer.
         for virtual in (False, True):
             cmd = pointer_args([keyboard, mouse], False, virtual)
-            assert "--force-grab-cursor" in cmd and "--backend-disable-mouse" in cmd
-            assert "--grab" in cmd and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in cmd
+            assert "--force-grab-cursor" in cmd
+            assert not {"--backend-disable-mouse", "--backend-disable-keyboard", "--grab"}.intersection(cmd)
+            assert not any(arg.startswith("--libinput-hold-dev=") for arg in cmd)
+            assert coop.sandbox_arguments.call_args.args[1] == []
             cmd = pointer_args([pad], False, virtual)
             assert "--force-grab-cursor" not in cmd and "--grab" not in cmd
             assert ("--backend-disable-mouse" in cmd) == (not virtual)
@@ -239,7 +241,10 @@ with tempfile.TemporaryDirectory() as temp, \
         for override in (dict(WAYLAND_DISPLAY=""), dict(PARTYDECK_WAYLAND_MOUSE="0")):
             with patch.dict(os.environ, **override):
                 assert "--force-grab-cursor" not in pointer_args([pad], True)
-                assert "--force-grab-cursor" not in pointer_args([keyboard, mouse], False)
+                cmd = pointer_args([keyboard, mouse], False)
+                assert "--force-grab-cursor" not in cmd
+                assert "--grab" in cmd and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in cmd
+                assert coop.sandbox_arguments.call_args.args[1] == [keyboard, mouse]
     network=Mock(fds=[200]);network.prefix.return_value=['python3','partydeck_private_lan.py','_enter','200','1','2','--']
     network.child_prefix.return_value=['python3','partydeck_private_lan.py','_enter-path','/proc/123/ns/net','1','2','1','3','--']
     network.address.return_value='192.168.247.11'
@@ -271,6 +276,26 @@ with tempfile.TemporaryDirectory() as temp, \
             assert 'PROTON_SONY_HIDRAW_XINPUT' not in command
             assert command[command.index(coop.dying.HOST_ENV)+1] == '1'
             assert coop.dying.JOIN_ENV not in command
+        # Switching a Dying Light seat from DualSense to keyboard must not
+        # inherit the virtual pad, even when the previous environment did.
+        with patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_WAYLAND_MOUSE='1',
+                        PARTYDECK_DYING_PAD='virtual-x360'), patch('partydeck_dying_xbox.virtual_pad') as xbox:
+            for mode, owner in (('clavier-j1', 0), ('clavier-j2', 1)):
+                seats = coop.assign_players([pad, another, keyboard, mouse], '2', mode)
+                for i, assigned in enumerate(seats):
+                    coop.start_player(base, base/f'j{i+1}', dying, dying, assigned, (0, i*540, 1920, 540),
+                                      f'dying-j{i+1}', shared_keyboard_mouse=False, saves=base/'saves',
+                                      player_count=2, split='horizontal')
+                    command = popen.call_args.args[0]
+                    gs = command[:command.index('--')]
+                    assert ('--force-grab-cursor' in gs) == (i == owner)
+                    for flag in ('--backend-disable-mouse', '--backend-disable-keyboard'):
+                        assert (flag in gs) == (i != owner)
+                    assert '--grab' not in gs and not any(a.startswith('--libinput-hold-dev=') for a in gs)
+                    assert coop.sandbox_arguments.call_args.args[1] == ([] if i == owner else [pad])
+                    assert command[command.index(coop.dying.pad.MODE)-1] == '--unsetenv'
+                    assert '/tmp/partydeck-dying-pad.bin' not in command
+            xbox.assert_not_called()
         dl_profile[coop.dying.ADAPTER].update(host_player=2, auto_join=True)
         for i in range(2):
             network.address.return_value = f'192.168.247.1{i+1}'
@@ -630,6 +655,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
         if party and not virtual:
             assert all(d.category == coop.GAMEPADS for call in starts.call_args_list for d in call.args[4])
         if virtual:
+            assert watcher.call_args.kwargs['restore_keyboard']
             watcher.return_value.start.assert_called_once()
             watcher.return_value.close.assert_called_once()
             assert starts.call_args_list[1].args[4]==[keyboard,mouse]

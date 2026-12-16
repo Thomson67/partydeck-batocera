@@ -13,6 +13,7 @@ class Controller:
         self.grabs=0;self.polls=0
     def poll(self):self.polls+=1;return self.events
     def grab(self):self.captured=True;self.grabs+=1
+    def ungrab(self):self.captured=False
     def released(self):return False
     def close(self):self.closed=True
 
@@ -42,6 +43,28 @@ with patch.object(v.os,'getpgid',side_effect=lambda pid:{201:101,202:102,999:999
     # A recycled/non-owned process cannot receive any synthetic input.
     route.known[99]=101
     assert not route.allowed(99)
+
+# Only an accepted toolbox shortcut takes focus away from the SDL player.
+mixed=v.Routing([rows[0],dict(rows[1],devices=[],keyboard=True)],windows)
+mixed.known={42:101,43:102}
+with patch.object(v.os,'getpgid',side_effect=lambda pid:{201:101,202:102}.get(pid,0)), \
+     patch.object(v.subprocess,'run') as run:
+    pad=mixed.wrap(Controller('/dev/input/event1'))
+    pad.events=['mouse-toggle']
+    assert pad.poll()==['mouse-toggle']
+    run.assert_not_called()
+    pad.grab()
+    assert run.call_args.args[0][-2:]==['windowfocus','42']
+    windows.current.return_value=('game',42)
+    pad.ungrab()
+    assert run.call_args.args[0][-2:]==['windowfocus','43']
+    assert not pad.captured and mixed.owner is None
+    pad.events=['toggle']
+    pad.poll();pad.grab()
+    windows.current.return_value=('other',99)
+    run.reset_mock()
+    pad.ungrab()
+    run.assert_not_called()
 
 with tempfile.TemporaryDirectory() as temp:
     root=Path(temp);home=root/'toolbox';private=root/'private';private.mkdir()
