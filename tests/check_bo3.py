@@ -37,6 +37,75 @@ for names in (None, {}, [1] * 4, ['Jack'], ['x\nx'] * 4, ['é' * 16] * 4, ['a;b'
     with raises(ValueError):
         bo3.validate(dict(names=names))
 
+# ezz reads InstallPath from the 32-bit view, even on a 64-bit prefix.
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    prefix = root / 'BO3 private'
+    drive = prefix / 'drive_c'
+    drive.mkdir(parents=True)
+    steam = drive / bo3.STEAM_DIR / 'Steam.exe'
+    home = root / 'steam'
+    wine = '/usr/wine/wine-proton/bin/wine'
+    missing = subprocess.CompletedProcess([], 1, b'')
+    found = subprocess.CompletedProcess([], 0, rb'    InstallPath    REG_SZ    C:\Program Files (x86)\Steam')
+    with patch('subprocess.run', return_value=missing) as run:
+        assert bo3.steam_registration(prefix, wine, [home]) == 'steam.exe missing'
+        assert run.call_count == 1 and not steam.exists()
+    steam.parent.mkdir(parents=True)
+    steam.write_bytes(b'MZpersonal')
+    with patch('subprocess.run', side_effect=[missing, found]) as run:
+        assert bo3.steam_registration(prefix, wine, [home]) == 'registered by Wine'
+        command = run.call_args.args[0]
+        assert command[:4] == [wine, 'reg', 'add', bo3.STEAM_KEY]
+        assert '/reg:32' in command and r'C:\Program Files (x86)\Steam' in command
+        assert run.call_args.kwargs['env']['WINEPREFIX'] == str(prefix)
+    for result, status in ((found, 'registered'),
+                           (subprocess.CompletedProcess([], 0, found.stdout.decode().encode('utf-16-le')), 'registered'),
+                           (subprocess.CompletedProcess([], 0, rb'InstallPath REG_SZ D:\Client'), 'custom InstallPath')):
+        with patch('subprocess.run', return_value=result) as run:
+            assert bo3.steam_registration(prefix, wine, [home]) == status
+            assert run.call_count == 1
+    assert steam.read_bytes() == b'MZpersonal'
+    steam.unlink()
+    compat = home / 'legacycompat'
+    compat.mkdir(parents=True)
+    (compat / 'SteamService.exe').write_bytes(b'MZlegacy')
+    with patch('subprocess.run', return_value=found):
+        assert bo3.steam_registration(prefix, wine, [home]) == 'registered (legacycompat)'
+        assert (steam.parent / 'steam.exe').read_bytes() == b'MZlegacy'
+    (steam.parent/'steam.exe').unlink()
+    runner = root / 'custom/GE-Proton11-12-UMU'
+    helper = runner/'files/lib64/wine/x86_64-windows/steam.exe'
+    helper.parent.mkdir(parents=True)
+    (runner/'proton').touch()
+    helper.write_bytes(b'MZproton')
+    with patch('subprocess.run', return_value=found):
+        assert bo3.steam_registration(prefix, wine, [], runner.parent) == 'registered (Proton)'
+        assert (steam.parent / 'steam.exe').read_bytes() == b'MZproton'
+    (steam.parent/'steam.exe').unlink()
+    steam.symlink_to(root / 'outside')
+    with patch('subprocess.run', return_value=found):
+        assert bo3.steam_registration(prefix, wine, [home]) == 'ValueError'
+    assert not (root/'outside').exists()
+    game = drive/'game'
+    game.mkdir()
+    api = game/'steam_api64.dll'
+    original = game/'steam_api64_o.dll'
+    api.write_bytes(b'A'*11429288)
+    original.write_bytes(b'B'*235600)
+    from contextlib import contextmanager
+    @contextmanager
+    def temporary_view(seat, path):
+        assert path == api
+        output = BytesIO()
+        yield output
+        assert output.getvalue() == original.read_bytes()
+    assert bo3.solo_api(root, game) == 'unchanged'
+    with patch('partydeck_umu.private_game_file', temporary_view), patch.object(
+            bo3, 'API_PAIR', tuple(sha256(item.read_bytes()).hexdigest() for item in (api, original))):
+        assert bo3.solo_api(root, game).startswith('steam_api64_o.dll')
+    assert api.read_bytes() == b'A'*11429288
+
 archive = BytesIO()
 with ZipFile(archive, 'w') as package:
     for name in bo3.FILES:
@@ -217,6 +286,27 @@ with TemporaryDirectory() as folder:
         with raises(ValueError):
             bo3.check_error(seat, token)
         assert not (seat / f'bo3-{token}.error').exists()
+    # Native Batocera evaluates ENV before Wine. Check the T7 override at
+    # that boundary, including the second (no language) branch.
+    realistic = source.replace('eval wine ${WINE_CMD}',
+                               'eval "${WINE_ENV}" ${CMD_PREFIX} "${WINE}" ${VDESKTOP} ${WINE_CMD}')
+    native.write_text(realistic)
+    with patch('shutil.which', return_value=str(native)), patch('subprocess.run'):
+        bo3.install_hook(base, seat, rom)
+    hooked = (seat/'batocera-wine-bo3').read_text()
+    assert hooked.count('partydeck_bo3_wine "${WINE}"') == 6
+    wrapper = hooked[hooked.index('partydeck_bo3_wine()'):hooked.index('play_wine() {')]
+    (base / 't7patchloader.dll').touch()
+    (base / 'dsound.dll').touch()
+    for runner, expected in [('wine-proton', 'dxgi=n;dsound=n,b;dsound=b'), ('wine-tkg', 'dxgi=n;dsound=n,b')]:
+        probe = wrapper + """
+show_overrides() { printf '%s' "$WINEDLLOVERRIDES"; }
+WINEDLLOVERRIDES='dxgi=n;dsound=n,b' partydeck_bo3_wine show_overrides
+"""
+        result = subprocess.run(['bash', '-c', probe], cwd=base, capture_output=True, text=True, check=True,
+                                env=dict(os.environ, PARTYDECK_BO3_WINE=f'/usr/wine/{runner}/bin/wine'))
+        assert result.stdout == expected
+
 with TemporaryDirectory() as folder:
     base = Path(folder)
     area = base / 'bottle'

@@ -227,6 +227,18 @@ et ses données. Le client peut proposer une version compatible de
 comparaison. Les options de ZIP manuel dans `/userdata/system/windows-party/bo3/`
 et de mod déjà installé dans le jeu restent disponibles.
 
+Avec **Wine-Proton**, ezz cherche Steam dans le registre de la bottle J1.
+PartyDeck conserve les chemins personnalisés et peut rétablir le chemin standard
+d’une installation existante. Si `steam.exe` manque, PartyDeck cherche un
+composant de compatibilité fourni par Steam Linux ou par un runner Proton
+déjà présent. Seule la bottle privée reçoit cette copie. Ce test n’installe
+pas le client Steam complet et ne fournit pas Steam Input.
+
+Pour le jeu avec T7 Patch, la session ezz privilégie le son intégré de Wine.
+Si la paire de DLL est reconnue, la session utilise temporairement l’API Valve
+`steam_api64_o.dll`. Le jeu solo et le fichier `.wsquashfs` restent inchangés.
+Le rapport `bo3-last.txt` indique le résultat du contrôle Steam.
+
 Si BO3 plante avant le menu, relancez une fois après le téléchargement de
 l’exécutable compatible. Si le problème persiste, sélectionnez **Options →
 Version du mod → Diagnostic · ezz seul**. Ce test désactive les plugins et les

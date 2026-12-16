@@ -159,6 +159,18 @@ and its data. The client may offer a compatible `BlackOps3.exe` in the
 private view. Version 2.7.0 remains available for comparison. The manual
 ZIP in `/userdata/system/windows-party/bo3/` and preinstalled options remain available.
 
+With **Wine-Proton**, ezz checks Steam in the P1 bottle registry.
+PartyDeck preserves custom paths and can restore a standard registration
+for an existing install. If `steam.exe` is missing, it looks for a compatibility
+component provided by an existing Linux Steam installation or Proton runner.
+Only the private bottle receives that copy. This test does not install the
+full Steam client or provide Steam Input.
+
+For games with T7 Patch, the ezz session prefers Wine’s built-in sound library.
+When the DLL pair matches, it temporarily uses the Valve API from
+`steam_api64_o.dll`. The solo game and `.wsquashfs` file stay unchanged.
+Check `bo3-last.txt` for the Steam result.
+
 If BO3 crashes before reaching the menu, retry once after the compatible
 executable downloads. If it still crashes, select **Options → Mod version →
 Diagnostic · ezz only**. This disables ezz plugins and custom UI scripts for

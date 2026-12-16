@@ -142,6 +142,105 @@ def checksum(exe):
     raise ValueError(tr('BO3 · BlackOps3.exe x64 invalide.'))
 
 
+# ezz 3.1 checks the 32-bit Steam registration even with -nosteam.
+STEAM_KEY = r'HKLM\Software\Valve\Steam'
+STEAM_DIR = 'Program Files (x86)/Steam'
+STEAM_HOMES = (Path('/userdata/saves/flatpak/data/.var/app/com.valvesoftware.Steam/.local/share/Steam'),
+               Path('/userdata/system/.local/share/Steam'))
+API_PAIR = ('8b1bd0bea955aaeccd6de92d2a8c6208757dde038fd3c074113f0c2609e04de1',
+            '71af8666392acad2080a816b9f1196fe9ccb950e1db8a549f8312c4d231f55a8')
+
+
+def solo_api(player, game):
+    """Expose the matching original Steam API only for this ezz mount namespace."""
+    from partydeck_umu import private_game_file
+    current = child(game, 'steam_api64.dll')
+    original = child(game, 'steam_api64_o.dll')
+    if current.is_symlink() or original.is_symlink():
+        return 'unchanged'
+    if not (current.is_file() and original.is_file()
+            and current.stat().st_size == 11429288 and original.stat().st_size == 235600):
+        return 'unchanged'
+    data = original.read_bytes()
+    if (sha256(current.read_bytes()).hexdigest(), sha256(data).hexdigest()) != API_PAIR:
+        return 'unchanged'
+    with private_game_file(player, current) as stream:
+        stream.write(data)
+    return 'steam_api64_o.dll (session)'
+
+
+def steam_components(homes, runners):
+    """Locate only installed Valve/Proton compatibility binaries, never user data."""
+    for home in homes:
+        # Same source and target names used by Valve's Proton prefix setup.
+        yield 'legacycompat', home/'legacycompat/SteamService.exe'
+    roots = [Path('/usr/wine/wine-proton')]
+    if runners.is_dir():
+        roots.extend(p/'files' for p in sorted(runners.glob('*-UMU'), reverse=True)
+                     if (p/'proton').is_file())
+    for root in roots:
+        for lib, arch in (('lib64', 'x86_64'), ('lib', 'x86_64'), ('lib', 'i386')):
+            yield 'Proton', root/lib/'wine'/f'{arch}-windows/steam.exe'
+
+
+def steam_registration(prefix, wine, homes=STEAM_HOMES, runners=Path('/userdata/system/wine/custom')):
+    """Use the active native Wine runner and the same prefix as the game."""
+    if (not wine or not prefix.is_absolute() or not (prefix/'drive_c').is_dir()
+            or (prefix/'drive_c').is_symlink()):
+        return 'not probed'
+    env = dict(os.environ, WINEPREFIX=str(prefix))
+
+    def reg(action, *args):
+        return subprocess.run([wine, 'reg', action, STEAM_KEY, '/v', 'InstallPath', '/reg:32', *args],
+                              env=env, cwd=prefix, capture_output=True, timeout=15)
+
+    try:
+        query = reg('query')
+        output = query.stdout
+        if b'\x00' in output:
+            output = output.decode('utf-16-le', errors='replace').encode()
+        entry = re.search(rb'InstallPath\s+REG_SZ\s+([^\r\n]+)', output, re.I)
+        installed = entry[1].decode(errors='replace').strip() if entry else ''
+        if installed:
+            # Respect a custom installation, including a non-C: drive.
+            winpath = installed.replace('\\', '/').rstrip('/')
+            if winpath.casefold() not in ('c:/program files (x86)/steam', 'c:/program files/steam'):
+                return 'custom InstallPath'
+        elif not query.returncode:
+            return 'unknown InstallPath'
+        origin = ''
+        names = [STEAM_DIR, 'Program Files/Steam']
+        if installed and winpath.casefold() == 'c:/program files/steam':
+            names.reverse()
+        for name in names:
+            exe = local_path(prefix, 'drive_c/' + name + '/steam.exe')
+            if exe.is_file() and exe.stat().st_size:
+                break
+        else:
+            for label, service in steam_components(homes, runners):
+                if not service.is_file() or service.is_symlink() or not 0 < service.stat().st_size < 32 << 20:
+                    continue
+                data = service.read_bytes()
+                if not data.startswith(b'MZ'):
+                    continue
+                name = STEAM_DIR
+                exe = local_path(prefix, 'drive_c/' + name + '/steam.exe')
+                if exe.exists():
+                    return 'empty Steam executable'
+                write_bytes(exe, data)
+                origin = ' (' + label + ')'
+                break
+            else:
+                return 'steam.exe missing'
+        path = 'C:\\' + name.replace('/', '\\')
+        if installed and winpath.casefold() == path.replace('\\', '/').casefold():
+            return 'registered' + origin
+        result = reg('add', '/t', 'REG_SZ', '/d', path, '/f')
+        return 'registered by Wine' + origin if not result.returncode else 'registration failed'
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        return type(error).__name__
+
+
 def prepare(base, player, directory, root, options):
     """Runs after Batocera has mounted its private Wine, PC or squashfs view."""
     settings = validate(options)
@@ -172,12 +271,21 @@ def prepare(base, player, directory, root, options):
             dest = paths[name]
             if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
                 write_bytes(dest, data)
+    details = ''
+    wine = os.environ.get('PARTYDECK_BO3_WINE', '')
+    if 'wine-proton' in Path(wine).parts:
+        prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
+        steam = steam_registration(prefix, wine)
+        api = solo_api(player, game)
+        t7 = (game/'dsound.dll').is_file() and (game/'t7patchloader.dll').is_file()
+        details = f'Wine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
+        print('BO3 · ' + details, file=sys.stderr, flush=True)
     command = './' + paths[CLIENT].name + ' -launch -noupdate'
     if source == 'client':
         # The previous plugin and Lua files can still exist in the persistent
         # overlay. Disable both ezz loaders without moving any user files.
         command += ' -noplugins -nouiscripts'
-        start_trace(player, version, command)
+        start_trace(player, version, command, details)
         return game, command
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
     names = settings['names']
@@ -193,15 +301,15 @@ def prepare(base, player, directory, root, options):
     # The command is evaluated by batocera-wine. Do not copy arguments from
     # the solo autorun (in particular splitscreen_playerCount 2 or -noplugins).
     command += ' -splitscreen_noupdate'
-    start_trace(player, version, command)
+    start_trace(player, version, command, details)
     return game, command
 
 
-def start_trace(player, version, command):
+def start_trace(player, version, command, details=''):
     from partydeck_profiles import atomic_write
     try:
         atomic_write(local_path(player, 'logs/bo3-launch.txt'),
-                     f'BlackOps3.exe PE={version:08X}\n{command}\n')
+                     f'BlackOps3.exe PE={version:08X}\n{command}\n{details}\n')
     except (OSError, ValueError) as error:
         print(f'BO3 · bo3-launch.txt · {error}', file=sys.stderr, flush=True)
 
@@ -303,7 +411,24 @@ def install_hook(base, player, rom):
     binary = Path(binary).resolve()
     hook = [sys.executable, str(base/'partydeck_bo3.py'), str(player), str(rom)]
     launcher = player / 'batocera-wine-bo3'
-    atomic_write(launcher, instrument_native(binary.read_text(), hook, ADAPTER), 0o755)
+    source = instrument_native(binary.read_text(), hook, ADAPTER)
+    source = source.replace('    partydeck_bo2_launch=$(',
+                            '    export PARTYDECK_BO3_WINE="${WINE:-}" PARTYDECK_BO3_PREFIX="${WINEPOINT:-}"\n'
+                            '    partydeck_bo2_launch=$(')
+    # The solo game's ENV can force its local dsound/T7 loader. Apply Wine's
+    # built-in dsound after ENV, without replacing DXVK or the other overrides.
+    wrapper = """
+partydeck_bo3_wine() {
+    if [[ ${PARTYDECK_BO3_WINE:-} == */wine-proton/* && -f dsound.dll && -f t7patchloader.dll ]]; then
+        export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-};dsound=b"
+    fi
+    "$@"
+}
+"""
+    source = re.sub(r'(\(cd "\$\{partydeck_bo2_cwd\}" && [^\n]*?)("\$\{WINE\}" \$\{VDESKTOP\} \$\{WINE_CMD\}\))',
+                    r'\1partydeck_bo3_wine \2', source)
+    source = source.replace('play_wine() {', wrapper + '\nplay_wine() {', 1)
+    atomic_write(launcher, source, 0o755)
     subprocess.run(['bash', '-n', str(launcher)], check=True)
     subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
 
