@@ -244,16 +244,26 @@ Si le jeu reste bloqué, consultez ce même fichier après 30 secondes.
 Ce rapport local reprend les journaux disponibles de la session (`plugins.log`
 et `info.txt` du dernier crash), sans copier le fichier mémoire.
 
-Allumez toutes les manettes avant de lancer PartyDeck. Le jeu en ligne reste
-disponible par défaut. Pour le solo ou l’écran scindé, choisissez **Jouer hors
-ligne**, puis **Campagne** (2 joueurs maximum), **Zombies** ou **Multijoueur**
-(jusqu’à 4 joueurs). Dans le salon, chaque invité appuie sur **A** pour
-rejoindre ou sur **B** pour quitter.
+Allumez toutes les manettes avant de lancer PartyDeck. **Le mode en ligne
+est réservé au solo sur ce PC.** L’écran scindé est réservé au mode hors ligne.
 
-Dans **Options**, **Démarrer hors ligne** demande le passage en mode local dès
-que le menu est prêt et masque le bouton de retour en ligne. Pour retrouver le
-jeu en ligne, désactivez cette option et relancez le jeu. Ce réglage laisse les
-connexions réseau du client ezz disponibles.
+Pour le solo local ou l’écran scindé, choisissez **Jouer hors ligne** dans le
+jeu ou activez **Options → Démarrer hors ligne** dans PartyDeck. Choisissez
+**Campagne** (2 joueurs maximum), **Zombies** ou **Multijoueur** (jusqu’à 4).
+Dans le salon, chaque invité appuie sur **A** pour rejoindre ou **B** pour
+quitter. Pour rejouer en ligne, désactivez **Démarrer hors ligne** et relancez
+le jeu. Le client ezz conserve son accès au réseau.
+
+Dans **Options**, deux réglages s’appliquent en écran scindé à deux joueurs.
+
+- **Orientation à deux** permet de choisir **Horizontal** (haut et bas) ou
+  **Vertical** (gauche et droite).
+- **Affichage à deux** permet de choisir **Plein écran** pour remplir chaque
+  moitié de l’écran ou **Bandes noires** pour conserver le cadrage d’origine
+  sur écran large.
+
+Par défaut, **Réglage du jeu** laisse BO3 gérer chaque choix. À trois ou
+quatre joueurs, le mod gère la disposition des vues.
 
 **Langue du jeu** conserve le réglage du jeu par défaut. Pour changer de langue,
 choisissez un pack déjà installé. PartyDeck vérifie les fichiers de base dans

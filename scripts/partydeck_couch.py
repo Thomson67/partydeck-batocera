@@ -203,6 +203,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=()
     if adapter == bo3.ADAPTER:
         return [('bo3.language', tr('Langue du jeu'), list(bo3.LANGUAGES)),
                 ('bo3.offline', tr('Démarrer hors ligne'), [False, True]),
+                ('bo3.orientation', tr('Orientation à deux'), list(bo3.ORIENTATIONS)),
+                ('bo3.view', tr('Affichage à deux'), list(bo3.VIEWS)),
                 *[(f'bo3.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None)
                   for i in range(4)]] if tab == 1 else []
     if adapter == dying.ADAPTER:
@@ -584,6 +586,10 @@ def label_value(key, value, *, gpus=()):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
+    if key == 'bo3.orientation':
+        return tr(bo3.ORIENTATIONS[value])
+    if key == 'bo3.view':
+        return tr(bo3.VIEWS[value])
     if key == 'bo3.language':
         return tr(bo3.LANGUAGES[value])
     if key.startswith('bo3.names.') and not value:
@@ -2712,7 +2718,11 @@ class App:
                     if selected == 'bo3.language':
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'bo3.offline':
-                        subtitle = tr('Activez pour le solo ou l’écran scindé. Désactivez pour retrouver le jeu en ligne.')
+                        subtitle = tr('En ligne, un seul joueur sur ce PC. Activez le mode hors ligne pour jouer en écran scindé.')
+                    elif selected == 'bo3.orientation':
+                        subtitle = tr('À deux hors ligne, jouez en haut et en bas ou côte à côte.')
+                    elif selected == 'bo3.view':
+                        subtitle = tr('Sur écran large, remplissez chaque moitié ou gardez le cadrage d’origine avec des bandes noires.')
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)

@@ -927,6 +927,9 @@ for language, title, last in (
     assert page.summary == [(lang.tr('Démarrer hors ligne'), lang.tr('Activé')),
                             (lang.tr('Langue du jeu'), lang.tr('Français'))]
     assert 'LocalPlayer123' in page.options[0][1]
+    assert ('réservé au solo' if language == 'fr' else 'one player') in lang.tr(page.profile.steps[1][1])
+    assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
+    assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]
     assert page.options[0][0] == 'Options'
     assert ('Démarrer hors ligne' if language == 'fr' else 'Start offline') in page.options[0][1]
     assert ('Jouer hors ligne' if language == 'fr' else 'Play Offline') in lang.tr(page.profile.steps[1][1])
@@ -936,9 +939,19 @@ for language, title, last in (
     assert set(session) == {'players', 'gpu', 'configure_before_launch', 'adapter'}
     assert adapter in session['adapter'] and '4' in session['players']
     options = fields(1, adapter)
-    assert [row[0] for row in options] == ['bo3.language', 'bo3.offline', *[f'bo3.names.{i}' for i in range(4)]]
+    assert [row[0] for row in options] == ['bo3.language', 'bo3.offline', 'bo3.orientation', 'bo3.view', *[f'bo3.names.{i}' for i in range(4)]]
     assert options[0][:2] == ('bo3.language', 'Langue du jeu' if language == 'fr' else 'Game language')
     assert options[1] == ('bo3.offline', 'Démarrer hors ligne' if language == 'fr' else 'Start offline', [False, True])
+    assert options[2] == ('bo3.orientation', 'Orientation à deux' if language == 'fr' else 'Two-player orientation',
+                          ['keep', 'horizontal', 'vertical'])
+    assert options[3] == ('bo3.view', 'Affichage à deux' if language == 'fr' else 'Two-player view',
+                          ['keep', 'fill', 'bars'])
+    for key, _, choices in options[2:4]:
+        assert label_value(key, 'keep') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+        assert len({label_value(key, choice) for choice in choices}) == 3
+    assert label_value('bo3.orientation', 'vertical') == 'Vertical'
+    assert label_value('bo3.view', 'fill') == ('Plein écran' if language == 'fr' else 'Fullscreen')
+    assert label_value('bo3.view', 'bars') == ('Bandes noires' if language == 'fr' else 'Black Bars')
     assert label_value('bo3.offline', True) == ('Activé' if language == 'fr' else 'Enabled')
     assert label_value('bo3.language', 'french') == ('Français' if language == 'fr' else 'French')
     assert label_value('bo3.language', 'keep') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')

@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zlib
 from zipfile import BadZipFile, ZipFile
@@ -25,6 +26,9 @@ BUNDLED = 'plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip'
 BUNDLED_SHA256 = 'db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376'
 MOD_LABEL = 'BO3 Local Splitscreen 2.8.0'
 CHECKSUM = 0x06531394
+DISPLAY_SCRIPT = 'plugins/BO3/partydeck_display.lua'
+ORIENTATIONS = {'keep': 'Réglage du jeu', 'horizontal': 'Horizontal', 'vertical': 'Vertical'}
+VIEWS = {'keep': 'Réglage du jeu', 'fill': 'Plein écran', 'bars': 'Bandes noires'}
 OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
 # BO3 uses two-letter zone prefixes, not the Steam language codes.
 PACKS = {'french': ('fr', 'Français'), 'english': ('en', 'Anglais'),
@@ -42,7 +46,7 @@ def matches(rom):
 
 
 def defaults():
-    return dict(language='keep', offline=False, names=[''] * 4)
+    return dict(language='keep', offline=False, orientation='keep', view='keep', names=[''] * 4)
 
 
 def validate(options):
@@ -50,6 +54,8 @@ def validate(options):
         return defaults()
     if (not isinstance(options, dict)
             or options.get('language', 'keep') not in tuple(LANGUAGES)
+            or options.get('orientation', 'keep') not in tuple(ORIENTATIONS)
+            or options.get('view', 'keep') not in tuple(VIEWS)
             or type(options.get('offline', False)) is not bool):
         raise ValueError(tr('Réglages de Black Ops III invalides.'))
     names = options.get('names', [''] * 4)
@@ -57,7 +63,7 @@ def validate(options):
             any(not isinstance(n, str) or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029";\\]', n)
                 or len(n.encode()) > 31 for n in names)):
         raise ValueError(tr('BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).'))
-    return dict(names=names.copy(),
+    return dict(names=names.copy(), orientation=options.get('orientation', 'keep'), view=options.get('view', 'keep'),
                 language=options.get('language', 'keep'), offline=options.get('offline', False))
 
 
@@ -239,24 +245,52 @@ def apply_language(player, game, language):
             stream.write(original[:token.start(1)] + language.encode('ascii') + original[token.end(1):])
 
 
+def mount_ui(game, name, source):
+    target = local_path(game, 'boiii/ui_scripts/' + name)
+    target.mkdir(parents=True, exist_ok=True)
+    if any(target.iterdir()):
+        raise ValueError(tr('BO3 · Dossier déjà utilisé : {p0}.', p0=target))
+    subprocess.run(['mount', '--bind', str(source), str(target)], check=True)
+
+
+def apply_display(base, player, game, orientation, view):
+    """Provide ezz with an isolated script containing only the selected numeric overrides."""
+    from partydeck_umu import GAME_MOUNTS
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        raise ValueError(tr('BO3 · Dossier hors de la vue privée du jeu.'))
+    template = local_path(base, DISPLAY_SCRIPT)
+    if not template.is_file() or not template.stat().st_size:
+        raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=template))
+    # BO3's PC graphics menu maps horizontal to 0 despite the dvar name.
+    values = []
+    if orientation != 'keep':
+        values.append('splitscreen_horizontal = ' + {'horizontal': '0', 'vertical': '1'}[orientation])
+    if view != 'keep':
+        values.append('cg_splitscreen_letterbox = ' + {'fill': '0', 'bars': '1'}[view])
+    header = 'local overrides = {' + ', '.join(values) + '}\n'
+    # The private /tmp stays alive through any Proton rebind, then disappears with the seat.
+    source = Path(tempfile.mkdtemp(dir=GAME_MOUNTS.parent, prefix='partydeck-bo3-view-'))
+    (source/'__init__.lua').write_bytes(header.encode('ascii') + template.read_bytes())
+    mount_ui(game, 'partydeck_display', source)
+
+
 def session_options(base, player, game, executable, settings):
     from partydeck_umu import remember_game_mounts
-    language = settings['language']
-    offline = settings['offline']
-    if offline or language != 'keep':
+    language, offline = settings['language'], settings['offline']
+    orientation, view = settings['orientation'], settings['view']
+    display = orientation != 'keep' or view != 'keep'
+    if offline or language != 'keep' or display:
         with remember_game_mounts(game, player, executable):
             if language != 'keep':
                 apply_language(player, game, language)
             if offline:
                 script = local_path(base, OFFLINE_SCRIPT)
-                target = local_path(game, 'boiii/ui_scripts/partydeck_offline')
                 if not script.is_file() or not script.stat().st_size:
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
-                target.mkdir(parents=True, exist_ok=True)
-                if any(target.iterdir()):
-                    raise ValueError(tr('BO3 · Dossier déjà utilisé : {p0}.', p0=target))
-                subprocess.run(['mount', '--bind', str(script.parent), str(target)], check=True)
-    return f'language={language} · offline_ui={int(offline)}'
+                mount_ui(game, 'partydeck_offline', script.parent)
+            if display:
+                apply_display(base, player, game, orientation, view)
+    return f'language={language} · offline_ui={int(offline)} · orientation={orientation} · view={view}'
 
 
 def prepare(base, player, directory, root, options):

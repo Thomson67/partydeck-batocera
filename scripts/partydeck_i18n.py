@@ -218,24 +218,32 @@ EN = {
     'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.': 'Open the server list on the same network and choose the host’s lobby. Joining is manual.',
 
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
-    'En ligne ou hors ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
-        'Online or offline • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
+    'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
+        'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
     'En écran scindé, rejoignez J1 dans le salon hors ligne avant le début de la partie.':
         'For split screen, join P1 in the offline lobby before the game starts.',
     'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.':
         'Turn on the controllers before launch. Under Session, leave Players on Automatic or select the number of controllers.',
     'Choix du mode':
         'Choose a mode',
-    'Le jeu en ligne est disponible par défaut. Pour le solo ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.':
-        'Online play is available by default. For solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
+    'Le mode en ligne est réservé au solo sur ce PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.':
+        'Online play is limited to one player on this PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
-    'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nPartyDeck utilise BO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
-        'Enable “Start offline” to switch to local play at the menu. Turn it off to play online.\n\nChoose an installed language and set names for P1 through P4.\n\nPartyDeck uses BO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
+    'Activez « Démarrer hors ligne » pour jouer en local dès le lancement.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
+        'Enable “Start offline” to go straight to local play.\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
-    'Activez pour le solo ou l’écran scindé. Désactivez pour retrouver le jeu en ligne.':
-        'Enable for solo or split screen. Disable to play online again.',
+    'À deux': 'Two players',
+    'Orientation à deux': 'Two-player orientation',
+    'Affichage à deux': 'Two-player view',
+    'Bandes noires': 'Black Bars',
+    'En ligne, un seul joueur sur ce PC. Activez le mode hors ligne pour jouer en écran scindé.':
+        'Online play is limited to one player on this PC. Switch to offline mode for split screen.',
+    'À deux hors ligne, jouez en haut et en bas ou côte à côte.':
+        'Two players offline can play top and bottom or side by side.',
+    'Sur écran large, remplissez chaque moitié ou gardez le cadrage d’origine avec des bandes noires.':
+        'On widescreen displays, fill each half or keep the original framing with black bars.',
     'Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre':
         'Offline · 2-player Campaign, up to 4 in Zombies or Multiplayer · A to join',
     'BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.':

@@ -53,6 +53,8 @@ with tempfile.TemporaryDirectory() as directory:
         set_language(language)
         for adapter in PROFILES:
             data = dict(app.model.data, adapter=adapter)
+            if adapter == 'black-ops-3':
+                data['bo3'] = dict(language='portuguese', orientation='horizontal', view='bars', offline=True)
             guide = MeasuredGuide(pg, data, tab_title)
             for mode in ('keyboard', 'ps', 'xbox'):
                 guide.labels = []

@@ -177,14 +177,24 @@ launching again. If startup stalls, check this file after 30 seconds.
 This local report includes the available session logs
 (`plugins.log` and the latest crash’s `info.txt`) without copying the memory dump.
 
-Turn on all controllers before launching PartyDeck. Online play is available by
-default. For solo or split screen, select **Play Offline**, then **Campaign**
-(up to 2 players), **Zombies** or **Multiplayer** (up to 4 players). In the
-lobby, each guest presses **A** to join or **B** to leave.
+Turn on all controllers before launching PartyDeck. **Online play is limited
+to one player on this PC.** Split screen is only available offline.
 
-In **Options**, **Start offline** requests local mode when the menu is ready and
-hides the Play Online button. To play online again, turn it off and relaunch.
-The ezz client retains network access.
+For local solo or split screen, select **Play Offline** in the game or enable
+**Options → Start offline** in PartyDeck. Choose **Campaign** (up to 2 players),
+**Zombies** or **Multiplayer** (up to 4). In the lobby, each guest presses
+**A** to join or **B** to leave. To play online again, disable **Start offline**
+and relaunch. The ezz client retains network access.
+
+In **Options**, two settings apply to two-player split screen.
+
+- **Two-player orientation** offers **Horizontal** (top and bottom) or
+  **Vertical** (left and right).
+- **Two-player view** offers **Fullscreen** (Fill Screen in ezz) to fill each half of the screen
+  or **Black Bars** to keep the original framing on widescreen displays.
+
+Both default to **In-game setting**, leaving each choice to BO3. The mod
+handles three- and four-player layouts.
 
 **Game language** keeps the in-game setting by default. Choose an installed
 language pack to override it. PartyDeck checks the core files in `zone` and

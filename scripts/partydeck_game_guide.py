@@ -114,15 +114,15 @@ PROFILES = {
     ),
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
-        'En ligne ou hors ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4',
+        'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4',
         'En écran scindé, rejoignez J1 dans le salon hors ligne avant le début de la partie.',
         (
             ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
-            ('Choix du mode', 'Le jeu en ligne est disponible par défaut. Pour le solo ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
+            ('Choix du mode', 'Le mode en ligne est réservé au solo sur ce PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
             ('Invités', 'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.'),
         ),
         (
-            (1, 'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nPartyDeck utilise BO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
+            (1, 'Activez « Démarrer hors ligne » pour jouer en local dès le lancement.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
         ),
     ),
     'sm64coopdx': Profile(
@@ -285,10 +285,14 @@ DIVIDER = (50, 67, 87)
 def connection_summary(adapter, data):
     """Display pending profile choices, never infer a live network state."""
     if adapter == 'black-ops-3':
-        from partydeck_bo3 import LANGUAGES
+        from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS
         options = data.get('bo3', {})
         yield tr('Démarrer hors ligne'), tr('Activé') if options.get('offline') else tr('Désactivé')
         yield tr('Langue du jeu'), tr(LANGUAGES[options.get('language', 'keep')])
+        choices = [tr(labels[options[key]]) for key, labels in (('orientation', ORIENTATIONS), ('view', VIEWS))
+                   if options.get(key, 'keep') != 'keep']
+        if choices:
+            yield tr('À deux'), ' · '.join(choices)
         return
     section = {'l4d2-goldberg': 'l4d2', 'hollowknight-hkmultiplayer': 'hkmultiplayer',
                'black-ops-1': 'bo1', 'black-ops-2': 'bo2', 'nfsu2-lan': 'nfsu2',

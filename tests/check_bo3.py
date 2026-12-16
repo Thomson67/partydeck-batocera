@@ -40,8 +40,9 @@ for names in (None, {}, [1] * 4, ['Jack'], ['x\nx'] * 4, ['é' * 16] * 4, ['a;b'
 
 for previous in ('github', 'game', 'client', 'legacy', 'nexus'):
     selected = dict(names=['A', 'B', '', ''], language='english', offline=True)
-    assert bo3.validate(dict(source=previous, **selected)) == selected
-for invalid in ({'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'}):
+    assert bo3.validate(dict(source=previous, **selected)) == dict(selected, orientation='keep', view='keep')
+for invalid in ({'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'},
+                {'orientation': 'auto'}, {'view': []}, {'view': 'fullscreen'}, {'orientation': 1}):
     with raises(ValueError):
         bo3.validate(invalid)
 
@@ -174,6 +175,41 @@ with TemporaryDirectory() as folder:
             assert all(str(path) in exported for path in views)
         mount.reset_mock()
         assert 'offline_ui=0' in launch(bo3.defaults())
+        # Keep each BO3/Ezz control independent, including manual offline play.
+        assert bo3.DISPLAY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+        target = game/'boiii/ui_scripts/partydeck_display'
+        for orientation, split in [('keep', None), ('horizontal', 0), ('vertical', 1)]:
+            for view, bars in [('keep', None), ('fill', 0), ('bars', 1)]:
+                if split is bars is None:
+                    continue
+                mount.reset_mock()
+                details = launch(bo3.validate(dict(orientation=orientation, view=view)))
+                assert f'orientation={orientation} · view={view}' in details
+                assert mount.call_count == 1
+                args = mount.call_args.args[0]
+                assert args[:2] == ['mount', '--bind'] and Path(args[3]) == target
+                header, template = (Path(args[2])/'__init__.lua').read_bytes().split(b'\n', 1)
+                expected = []
+                if split is not None:
+                    expected.append(f'splitscreen_horizontal = {split}')
+                if bars is not None:
+                    expected.append(f'cg_splitscreen_letterbox = {bars}')
+                assert header.decode() == 'local overrides = {' + ', '.join(expected) + '}'
+                assert template == (scripts.parent/bo3.DISPLAY_SCRIPT).read_bytes()
+                assert not any(target.iterdir())
+        mount.reset_mock()
+        with patch('partydeck_storage.mounted_paths', side_effect=[set(), views | {target}]):
+            launch(dict(settings, orientation='vertical', view='fill'))
+        assert {Path(call.args[0][3]) for call in mount.call_args_list} == views | {target}
+        assert set(json.loads((root/'mounts.json').read_text())['paths']) == {
+            str(path.relative_to(game)) for path in views | {target}}
+        mount.reset_mock()
+        launch(bo3.defaults())
+        (target/'existing.lua').write_text('keep')
+        with raises(ValueError):
+            launch(bo3.validate(dict(view='bars')))
+        assert (target/'existing.lua').read_text() == 'keep'
+        mount.assert_not_called()
         source.write_bytes(b'Language = French\n')
         launch(bo3.validate(dict(language='french')))
         mount.assert_not_called()
@@ -262,9 +298,9 @@ with TemporaryDirectory() as folder:
     settings = read_profile(base, rom)['bo3']
     assert settings == dict(bo3.defaults(), names=['Thomson', 'Léa', 'J3', 'J4'])
     with patch('partydeck_couch.subprocess.run'):
-        model.data['bo3'].update(language='french', offline=True)
+        model.data['bo3'].update(language='french', offline=True, orientation='vertical', view='fill')
         model.save()
-        assert read_profile(base, rom)['bo3'] == dict(settings, language='french', offline=True)
+        assert read_profile(base, rom)['bo3'] == dict(settings, language='french', offline=True, orientation='vertical', view='fill')
         model.data['bo3'].update(settings)
         model.save()
     (base / bo3.BUNDLED).parent.mkdir(parents=True)
