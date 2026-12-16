@@ -216,6 +216,25 @@ GAME_MOUNTS = Path('/tmp/partydeck-umu-game-mounts.json')
 
 
 @contextmanager
+def private_game_file(player, target):
+    """Keep the backing name in the seat's /tmp until UMU has rebound it."""
+    # A bind survives unlink, but a second bind to the Proton view can fail
+    # with ENOENT on that deleted inode. The seat tmpfs dies with the session.
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        raise ValueError(tr('Montages de jeu UMU invalides.'))
+    tmp = tempfile.NamedTemporaryFile(dir=GAME_MOUNTS.parent, prefix='.partydeck-mod-', delete=False)
+    mounted = False
+    try:
+        with tmp:
+            yield tmp
+        subprocess.run(['mount', '--bind', tmp.name, str(target)], check=True)
+        mounted = True
+    finally:
+        if not mounted:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+@contextmanager
 def remember_game_mounts(directory, player, executable):
     """Record only the mounts the native game adapter adds under its game directory."""
     from partydeck_profiles import atomic_write
@@ -224,8 +243,11 @@ def remember_game_mounts(directory, player, executable):
     directory = directory.resolve()
     GAME_MOUNTS.unlink(missing_ok=True)
     before = mounted_paths()
-    yield
-    added = [path for path in mounted_paths() - before if directory in path.parents]
+    # A private mod view can already bind a path that the game adapter covers
+    # with a second mount. A set of mount paths alone misses that replacement.
+    remounted = set()
+    yield remounted
+    added = [path for path in mounted_paths() - (before - remounted) if directory in path.parents]
     if added:
         atomic_write(GAME_MOUNTS, json.dumps({
             'player': str(player), 'directory': str(directory), 'executable': executable,
@@ -248,7 +270,7 @@ def prepare_game_mounts(player):
     original = Path(record['directory'])
     directory = Path.cwd()
     executable = Path(record['executable'])
-    if (executable.name.casefold() not in ('speed.exe', 'speed2.exe', 'd2r.exe', 'element td 2.exe')
+    if (executable.name.casefold() not in ('speed.exe', 'speed2.exe', 'd2r.exe', 'element td 2.exe', 'dyinglightgame.exe')
             or executable.parent != Path('.')):
         raise ValueError(tr('Montages de jeu UMU invalides.'))
     if not (directory / executable).is_file():

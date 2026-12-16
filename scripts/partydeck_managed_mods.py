@@ -12,7 +12,8 @@ HK = 'HKMultiplayer-PartyDeck-0.53.2.zip'
 CELESTE = 'celestenetclient_v2.4.0.zip'
 D2R_RUNTIME = 'D2RLoader-1.4.1-beta.zip'
 D2R_WIDE_RUNTIME = 'D2RLoader-1.4.0-beta.zip'
-PACKAGES = {'d2rloader': D2R_RUNTIME, 'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
+PACKAGES = {'d2rloader': D2R_RUNTIME,
+            'hollowknight-hkmultiplayer': HK, 'celestenet': CELESTE}
 ENV = 'PARTYDECK_MANAGED_MOD'
 
 
@@ -42,12 +43,12 @@ def verified(player, key):
     return ensure(Path(__file__).resolve().parent, RESOURCES[key], fetch=False)
 
 
-def private_directory(player, name, target, omit):
+def private_directory(player, name, target, omit, *, size_mb=64):
     """Keep other mods and their writes on the existing per-player COW mount."""
     if target.is_symlink() or not target.is_dir():
         raise ValueError(f'Invalid mod directory: {target}')
     view = regular_directory(player / 'managed-mods' / name)
-    subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=64m,mode=0755', 'tmpfs', str(view)], check=True)
+    subprocess.run(['mount', '-t', 'tmpfs', '-o', f'size={size_mb}m,mode=0755', 'tmpfs', str(view)], check=True)
     for entry in target.iterdir():
         if entry.name in omit:
             continue

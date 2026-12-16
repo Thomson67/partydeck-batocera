@@ -29,6 +29,7 @@ from partydeck_storage import session as storage_session, settings as storage_se
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
 import partydeck_fable3 as fable3
+import partydeck_dying_light as dying
 import partydeck_element_td2 as element
 from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
@@ -142,6 +143,24 @@ def read_input_devices(dev=Path("/dev/input"), sys_input=Path("/sys/class/input"
                                             int(dev.node.name[5:])))
 
 
+def wayland_mouse_capture(count):
+    # install-windows-party verifies the host Wayland socket before launch.
+    # Gamescope also creates a nested Wayland display on Xorg, so check here.
+    return (count > 1 and bool(os.environ.get("WAYLAND_DISPLAY"))
+            and os.environ.get("PARTYDECK_WAYLAND_MOUSE") != "0")
+
+
+def mouse_priority(device):
+    # Some keyboards and virtual input devices also advertise ID_INPUT_MOUSE.
+    # Prefer a real XY mouse. Keep the stable udev order for equivalent nodes.
+    try:
+        rel = int((device.sysfs / "capabilities/rel").read_text().split()[-1], 16)
+    except (OSError, ValueError, IndexError):
+        rel = 0
+    virtual = device.sysfs.is_relative_to("/sys/devices/virtual/input")
+    return ((rel & 3) == 3, not virtual, bool(rel & (1 << 8)))  # REL_X/Y, REL_WHEEL
+
+
 def assign_players(devices, count, input_mode, allow_keyboard_player=True):
     pads = [d for d in devices if d.category == GAMEPADS]
     if not allow_keyboard_player:
@@ -171,6 +190,8 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True):
                p0=count, p1=len(pads)),
             tr('Vérifiez les manettes, le clavier et la souris dans les réglages de l’onglet Session.'),
         )))
+    if use_keyboard and wayland_mouse_capture(count):
+        keyboard_mouse[1] = max((d for d in devices if d.category == MICE), key=mouse_priority)
     return [keyboard_mouse if use_keyboard and i == keyboard_index else [pads.pop(0)]
             for i in range(count)]
 
@@ -323,6 +344,15 @@ def place_window(window, rectangle):
     return window_geometry(window) == rectangle
 
 
+def focus_startup_window(windows, players):
+    # Only hand off focus once after placement. Never chase the cursor or
+    # undo an intentional focus change (e.g. the toolbox virtual keyboard).
+    index = min(windows)
+    if wayland_mouse_capture(len(players)):
+        index = next((i for i in windows if any(d.category == MICE for d in players[i])), index)
+    focus_window(windows[index])
+
+
 def focus_window(window):
     # Ask the WM/compositor to activate Xwayland windows over native ES.
     # Keep the map/raise/focus fallback that works on Batocera Xorg.
@@ -354,19 +384,22 @@ def rom_path(value):
 
 def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
                    stock_config=Path("/usr/share/emulationstation/es_systems.cfg")):
+    from partydeck_theme import SYSTEM_MARKER, active_theme, install_logo, system_theme, theme_status
+
+    selected = active_theme(config_dir / "es_settings.cfg")
     stock = ET.parse(stock_config).getroot()
     ports = next((s for s in stock.findall("system") if s.findtext("name") == "ports"), None)
     if ports is None or not ports.findtext("command"):
         raise ValueError("Commande Ports absente de la configuration Batocera.")
     command = ports.findtext("command").replace("%SYSTEM%", "ports")
     root = ET.Element("systemList")
-    root.append(ET.Comment(" Système géré par PartyDeck Batocera "))
+    root.append(ET.Comment(f" {SYSTEM_MARKER} "))
     system = ET.SubElement(root, "system")
     for key, value in (
         ("name", "windows-party"), ("fullname", "Windows Party"),
         ("manufacturer", "PartyDeck"), ("hardware", "computer"),
         ("path", str(PARTY_ROMS)), ("extension", ".sh"),
-        ("command", command), ("platform", "windows"), ("theme", "windows"),
+        ("command", command), ("platform", "windows"), ("theme", system_theme(selected)),
     ):
         ET.SubElement(system, key).text = value
     emulators = ports.find("emulators")
@@ -374,7 +407,7 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
         system.append(ET.fromstring(ET.tostring(emulators)))
     config_dir.mkdir(parents=True, exist_ok=True)
     path = config_dir / "es_systems_windows-party.cfg"
-    if path.is_symlink() or (path.exists() and "Système géré par PartyDeck Batocera" not in path.read_text()):
+    if path.is_symlink() or (path.exists() and SYSTEM_MARKER not in path.read_text()):
         raise ValueError(f"Une configuration utilisateur existe déjà : {path}")
     ET.indent(root, space="  ")
     with tempfile.NamedTemporaryFile(dir=config_dir, prefix=".partydeck-system-", delete=False) as staged:
@@ -390,6 +423,8 @@ def install_system(config_dir=Path("/userdata/system/configs/emulationstation"),
     install_runner_editor(config_dir)
     PARTY_ROMS.mkdir(parents=True, exist_ok=True)
     PARTY_SAVES.mkdir(parents=True, exist_ok=True)
+    install_logo(Path(__file__).resolve().parent, PARTY_ROMS, selected)
+    theme_status(selected, system.findtext("theme"), PARTY_ROMS)
     print(f"Système Windows Party installé : {path}")
 
 
@@ -454,6 +489,24 @@ def dbus_socket_mounts(address):
         path = Path(os.path.normpath(os.fsdecode(unquote_to_bytes(value))))
         if path.is_relative_to("/tmp") and path.is_socket():
             yield "--ro-bind", str(path), str(path)
+
+
+def dying_seat(player, devices, inputs, sandbox):
+    pad = next((d for d in devices if d.category == GAMEPADS and dying.pad.is_dualsense(d.sysfs)), None)
+    if pad is None:
+        return devices, ''
+    from partydeck_dying_xbox import FRAME_PATH, virtual_pad
+    label = player.name.upper()
+    try:
+        node, frame = inputs.enter_context(virtual_pad(pad.node, label))
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f'PartyDeck Dying Light {label} DualSense: uinput failed ({error}), using runner XInput', flush=True)
+        return devices, 'xinput'
+    # Replace only this seat's pad and keep the supervisor assignment.
+    virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
+    sandbox.extend(['--bind', frame, FRAME_PATH])
+    print(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}', flush=True)
+    return [virtual if d is pad else d for d in devices], 'virtual-x360'
 
 
 def sandbox_arguments(player, devices, hidraw=Path("/sys/class/hidraw"), saves=None):
@@ -581,36 +634,62 @@ def nested_x_environment(state):
     return env
 
 
-def fit_dst_window(state, width, height):
+def fit_nested_window(state, width, height, selectors, *, resize=True):
     """Resize the Wine client on this player's Xwayland, never the outer desktop."""
     try:
         env = nested_x_environment(state)
         if env is None:
-            return False
-        for field, pattern in (('--class', r'^dontstarve_steam(_x64)?(\.exe)?$'),
-                               ('--name', r"^Don.?t Starve Together( |$)")):
+            return None
+        for field, pattern in selectors:
             query = subprocess.run(['xdotool', 'search', '--onlyvisible', field, pattern],
                                    env=env, capture_output=True, text=True, timeout=1)
             ids = query.stdout.split()
             if not query.returncode and ids:
                 break
         else:
-            return False
+            return None
         if len(ids) != 1 or not ids[0].isdecimal():
-            return False
+            return None
         window = ids[0]
         geometry = window_geometry(window, env=env)
         if not geometry or min(geometry[2:]) < 480:
-            return False
-        if geometry[2:] == (width, height):
-            return True
-        subprocess.run(['xdotool', 'windowsize', window, str(width), str(height),
-                        'windowmove', window, '0', '0'], check=True, env=env,
-                       capture_output=True, timeout=1)
-        # Confirm on the next poll, after Wine has processed the resize.
+            return None
+        if resize and geometry[2:] != (width, height):
+            subprocess.run(['xdotool', 'windowsize', window, str(width), str(height),
+                            'windowmove', window, '0', '0'], check=True, env=env,
+                           capture_output=True, timeout=1)
+        # Report the measured size. Confirm any resize on a later poll.
+        return geometry[2:]
     except (OSError, ValueError, subprocess.SubprocessError):
-        pass
-    return False
+        return None
+
+
+def fit_dst_window(state, width, height):
+    selectors = (('--class', r'^dontstarve_steam(_x64)?(\.exe)?$'),
+                 ('--name', r"^Don.?t Starve Together( |$)"))
+    return fit_nested_window(state, width, height, selectors) == (width, height)
+
+
+def check_dying_window(state, size, attempts, expired):
+    """Bound retries to startup and to the seat that enabled borderless mode."""
+    if not state.with_suffix('.dl-fit').is_file():
+        return None if expired else attempts
+    selectors = (('--class', r'^DyingLightGame(\.exe)?$'),
+                 ('--name', r'^Dying Light($|[ :\-])'))
+    retry = attempts < 3 and not expired
+    actual = fit_nested_window(state, *size, selectors, resize=retry)
+    label = f'PartyDeck Dying Light {state.parent.name.upper()} window:'
+    if actual == size:
+        print(f'{label} {size[0]}x{size[1]} confirmed', flush=True)
+        return None
+    if actual is not None:
+        action = 'requesting' if retry else 'could not apply'
+        print(f'{label} {actual[0]}x{actual[1]}, {action} {size[0]}x{size[1]}', flush=True)
+        return attempts + 1 if retry else None
+    if expired:
+        print(f'{label} no unique game window found', flush=True)
+        return None
+    return attempts
 
 
 def story_window(state, *, reveal=False):
@@ -734,7 +813,7 @@ class StoryStartup:
 
 
 def clear_player_state(state):
-    for suffix in ('.json', '.umu-ready', '.stop', '.display', '.launch', '.runner', '.native'):
+    for suffix in ('.json', '.umu-ready', '.stop', '.display', '.launch', '.runner', '.native', '.dl-fit'):
         state.with_suffix(suffix).unlink(missing_ok=True)
 
 
@@ -868,6 +947,8 @@ def _run_wine(original, target, player, saves=None):
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
+            if profile.get('adapter') == dying.ADAPTER:
+                dying.install_hook(base, player, profile[dying.ADAPTER], original)
             if profile.get('adapter') == element.ADAPTER:
                 element.install_hook(base, player)
             if profile.get('adapter') == NFSU2:
@@ -1115,7 +1196,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
-                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None):
+                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
+                 virtual_input=False):
     screen_count = player_count if screen_count is None else screen_count
     _, _, width, height = rectangle
     bo2_resolution = None
@@ -1174,6 +1256,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
+            elif adapter == dying.ADAPTER:
+                if screen_count > 1:
+                    args.extend(['-w', str(width), '-h', str(height), '-S', 'fit'])
             elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
@@ -1197,13 +1282,28 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             args.extend(['-w', str(width), '-h', str(height)])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
-    if kb_mouse or not shared_keyboard_mouse:
+    relative = wayland_mouse_capture(player_count)
+    # On a Wayland desktop use the focused SDL window for both controls.
+    # A libinput grab can select a secondary HID interface and prevents the
+    # desktop from delivering the same events to SDL. Never enable both.
+    sdl_player = relative and bool(kb_mouse) and adapter != element.ADAPTER
+    if not sdl_player and (kb_mouse or not (shared_keyboard_mouse or virtual_input)):
         args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
     elif element_pad:
         # Allow text entry in the selected window without moving its private pointer.
         args.append("--backend-disable-mouse")
+    if relative and not element_pad and (kb_mouse or shared_keyboard_mouse):
+        # Under labwc the outer SDL windows are Xwayland clients. In absolute
+        # mode even an unfocused window forwards desktop motion as a touch.
+        # Relative mode confines the focused window and forwards only deltas.
+        args.append("--force-grab-cursor")
+        route = "dedicated SDL keyboard/mouse" if sdl_player else (
+            "libinput " + ",".join(kb_mouse) if kb_mouse else "focused SDL")
+        print(f"PartyDeck Wayland mouse {player.name.upper()}: relative requested ({route})", flush=True)
+    elif kb_mouse:
+        print(f"PartyDeck input {player.name.upper()}: libinput {','.join(kb_mouse)}", flush=True)
     helper = str(Path(__file__).resolve())
-    sandbox=list(sandbox_arguments(player,devices,saves=saves))
+    sandbox = []
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
         # mouse. A shared keyboard for chat does not replace a player's pad.
@@ -1246,6 +1346,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
+        if adapter == dying.ADAPTER:
+            settings = profile[dying.ADAPTER]
+            sandbox.extend(['--setenv', dying.HOST_ENV, str(settings['host_player'])])
+            if dying.auto_join_enabled(settings, network.count):
+                sandbox.extend(['--setenv', dying.JOIN_ENV, '1'])
         if adapter == element.ADAPTER:
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', element.PEERS, peers])
@@ -1279,13 +1384,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             from partydeck_goty_lobby import HOST, PEERS
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', HOST, network.address(profile[GOTY]['host_player'] - 1), '--setenv', PEERS, peers])
-    outer_display = os.environ.get("DISPLAY", "")
-    wine_command = [*(network.child_prefix(network_index) if network is not None else []),
-                    sys.executable, helper, "_sandbox", outer_display,
-                    *bubblewrap_command(app), *sandbox,
-                    "--", sys.executable, helper, "_wine", str(original), str(target), str(player)]
-    if saves is not None:
-        wine_command.append(str(saves))
     # SDL writes this identifier to the outer X11 window's WM_CLASS. The
     # AppImage's launcher PID and the game's title can both differ.
     environment = {**os.environ, "SDL_VIDEODRIVER": "x11",
@@ -1293,6 +1391,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop(dying.HOST_ENV, None)
+    environment.pop(dying.JOIN_ENV, None)
     environment.pop(element.PEERS, None)
     environment.pop(element.PAD_HUD, None)
     environment.pop(element.HORIZONTAL_HUD, None)
@@ -1380,16 +1480,31 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if exit_state is not None:
         environment['PARTYDECK_EXIT_STATE'] = str(exit_state)
     supervise_wine = exit_state is not None and (UMU_HOME.is_dir() or story_coop)
-    nested_command = wine_command
-    if exit_state is not None:
-        nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
-        if not supervise_wine:
-            nested_command.extend(wine_command)
     log = player / 'logs' / 'gamescope.log'
     if exit_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
     compositor_environment = gamescope_cursor_environment(app, environment)
     with ExitStack() as inputs, log.open('wb') if exit_state is not None else nullcontext() as output:
+        pad_mode = ''
+        if sdl_player:
+            # Wine gets keyboard/pointer events on the nested display. Do
+            # not expose raw or composite joystick nodes to this player.
+            devices = []
+        if adapter == dying.ADAPTER and player_count > 1:
+            devices, pad_mode = dying_seat(player, devices, inputs, sandbox)
+            sandbox.extend(dying.pad.seat_arguments(player, pad_mode))
+        outer_display = os.environ.get("DISPLAY", "")
+        wine_command = [*(network.child_prefix(network_index) if network is not None else []),
+                        sys.executable, helper, "_sandbox", outer_display,
+                        *bubblewrap_command(app), *sandbox_arguments(player, devices, saves=saves), *sandbox,
+                        "--", sys.executable, helper, "_wine", str(original), str(target), str(player)]
+        if saves is not None:
+            wine_command.append(str(saves))
+        nested_command = wine_command
+        if exit_state is not None:
+            nested_command = [sys.executable, helper, "_publish-display", str(exit_state)]
+            if not supervise_wine:
+                nested_command.extend(wine_command)
         if element_pad:
             # Gamescope tracks the rendered cursor separately from Xwayland.
             # Feed the assigned gamepad through the same route as a physical mouse.
@@ -1397,7 +1512,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             seat = inputs.enter_context(element.controls(
                 player, pad.node, profile[element.ADAPTER], width, height))
             kb_mouse = seat.nodes
-        if kb_mouse:
+        if kb_mouse and not sdl_player:
             args.extend(["--libinput-hold-dev=" + ",".join(kb_mouse) + ",", "--grab"])
         args.extend(["--", "/bin/sh", "-c", 'unset LD_LIBRARY_PATH LD_PRELOAD; exec "$@"',
                      "sh", *nested_command])
@@ -1410,6 +1525,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             except BaseException:
                 stop_players([process])
                 raise
+        elif pad_mode == 'virtual-x360':
+            process.virtual_xbox = inputs.pop_all()
         if supervise_wine:
             sandbox_environment = environment.copy()
             sandbox_environment.pop('LD_LIBRARY_PATH', None)
@@ -1436,9 +1553,10 @@ def stop_players(processes, timeout=5, states=(), sync_timeout=120):
     # Every compositor has its own process group. Never use a global process
     # name or wineserver kill: solo games and unrelated sessions must survive.
     for process in processes:
-        inputs = vars(process).pop('pad2key', None)
-        if inputs is not None:
-            inputs.close()
+        for key in ('pad2key', 'virtual_xbox'):
+            inputs = vars(process).pop(key, None)
+            if inputs is not None:
+                inputs.close()
     sandboxes = [vars(process).get('wine_sandbox') for process in processes]
     syncing = []
     for process, sandbox, state in zip(processes, sandboxes, states):
@@ -1681,7 +1799,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 raise ValueError(tr('Fable III : le coop local exige le LAN privé de PartyDeck.'))
             fable3.prepare_dependency(base)
     from partydeck_managed_mods import prepare as prepare_managed_mod
-    prepare_managed_mod(base, adapter if party and len(players) > 1 and adapter != 'd2rloader' else None)
+    managed = adapter if party and len(players) > 1 and adapter != 'd2rloader' else None
+    prepare_managed_mod(base, managed)
     goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
@@ -1689,8 +1808,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     mw_together = together_enabled(profile, len(players))
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
-    # If a player owns the physical keyboard/mouse, its libinput grab routes
-    # input exclusively. All-pad sessions use ordinary SDL window focus.
+    # Keep a dedicated keyboard player distinct from shared menu input.
     shared_keyboard_mouse = not any(d.category in {KEYBOARDS, MICE}
                                     for devices in players for d in devices)
     boxes, screen_counts = session_layout(desktop, len(players), split)
@@ -1820,6 +1938,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     story_server=None
     story_settings = None
     bo2_join = None
+    dying_join = None
     bo2_automatic = False
     bo2_custom_lobby = False
     mw_lan = None
@@ -1869,7 +1988,12 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             if adapter == element.ADAPTER and len(players) > 1:
                 element.prepare_invites(base, original)
             from partydeck_private_lan import PrivateLAN
-            network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
+            if adapter == dying.ADAPTER:
+                if len(players) > 1 and profile[adapter]['host_player'] > len(players):
+                    raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
+                network = PrivateLAN(len(players), subnet_broadcast=True)
+            else:
+                network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
             if goty_matchmaking:
                 port = session_options(profile[GOTY], GOTY)['port']
@@ -1986,7 +2110,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             state = player/f'session-{uuid.uuid4().hex}.json'
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],
-                             shared_keyboard_mouse=shared_keyboard_mouse or virtual_input, saves=saves, exit_state=state,
+                             shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
+                             saves=saves, exit_state=state,
                              network=network, network_index=0 if shared_lan else index - 1,
                              session_token=session_token, player_count=len(players),
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
@@ -2012,7 +2137,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                 open_custom_lobby=bo2_custom_lobby)
             bo2_join.start()
         if virtual_input:
-            virtual_watcher=Watcher(base,original,processes,players,window_classes)
+            virtual_watcher=Watcher(base,original,processes,players,window_classes,
+                                    restore_keyboard=wayland_mouse_capture(len(players)) and not shared_keyboard_mouse)
             virtual_watcher.start()
         gamescope_startup = {}
         gamescope_retried = set()
@@ -2027,6 +2153,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
             if willow_host is not None:willow_host.poll()
+            if dying_join is not None and dying_join.poll() is not None:
+                dying_join = None
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -2090,7 +2218,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 except (OSError, subprocess.SubprocessError):
                     pass  # The window can disappear during startup.
             if not pending and seen_windows and focus_pending:
-                focus_window(seen_windows[min(seen_windows)])
+                focus_startup_window(seen_windows, players)
                 focus_pending = False
             if pending or gamescope_startup:
                 time.sleep(0.5)
@@ -2100,14 +2228,27 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             else:
                 print(f"Fenêtre J{index + 1} non repérée : {window_classes[index]}", flush=True)
         if seen_windows and focus_pending:
-            focus_window(seen_windows[min(seen_windows)])
+            focus_startup_window(seen_windows, players)
         story_startup = StoryStartup(states, time.monotonic()) if story_coop else None
         next_story_check = 0
         story_placement = {}
         next_output_check=time.monotonic()+2
-        dst_deadline = next_output_check + 90
+        fit_deadline = next_output_check + 90
+        if (adapter == dying.ADAPTER and network is not None
+                and dying.auto_join_enabled(profile[adapter], len(players))):
+            try:
+                dying_join = subprocess.Popen([sys.executable, __file__, '_dying-join',
+                                               str(profile[adapter]['host_player']), *map(str, states),
+                                               *(str(p.pid) for p in network.holders)])
+            except OSError as error:
+                print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
+        dying_windows = {}
+        if adapter == dying.ADAPTER and split == 'vertical':
+            dying_windows = {i: 0 for i, count in enumerate(screen_counts) if count == 2}
         while True:
             if willow_host is not None:willow_host.poll()
+            if dying_join is not None and dying_join.poll() is not None:
+                dying_join = None
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -2145,6 +2286,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                 seen_windows[index] = window
                             if place_window(window, boxes[index]):
                                 del story_placement[index]
+                                if not shared_keyboard_mouse and wayland_mouse_capture(len(players)):
+                                    focus_startup_window(seen_windows, players)
                                 print(tr('Story Co-op {p0} : fenêtre replacée après relance.', p0=states[index].parent.name.upper()), flush=True)
                     except (OSError, subprocess.SubprocessError):
                         pass
@@ -2156,10 +2299,16 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     dst_signal.poll()
                 for index, (width, height) in list(dst_windows.items()):
                     if not fit_dst_window(states[index], width, height):
-                        if now < dst_deadline:
+                        if now < fit_deadline:
                             continue
                         print(f'PartyDeck DST J{index+1}: window {width}x{height} not confirmed', flush=True)
                     del dst_windows[index]
+                for index, attempts in list(dying_windows.items()):
+                    result = check_dying_window(states[index], boxes[index][2:], attempts, now >= fit_deadline)
+                    if result is None:
+                        del dying_windows[index]
+                    else:
+                        dying_windows[index] = result
                 if d2r_ready is not None:
                     sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
                 try:
@@ -2188,6 +2337,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             try:
                 if mw_lan is not None:
                     mw_lan.close()
+                if dying_join is not None and dying_join.poll() is None:
+                    dying_join.terminate()
+                    try:
+                        dying_join.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        dying_join.kill()
+                        dying_join.wait()
                 if bo2_join is not None:
                     bo2_join.close()
                 if virtual_watcher is not None:virtual_watcher.close()
@@ -2283,6 +2439,14 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
 
 
 def main():
+    if len(sys.argv) == 7 and sys.argv[1] == '_dying-join':
+        from partydeck_dying_join import run
+        try:
+            run(int(sys.argv[2]), list(map(Path, sys.argv[3:5])), nested_x_environment,
+                tuple(map(int, sys.argv[5:7])))
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
+        return 0
     if sys.argv[1:] == ["_close-fable-window"]:
         return close_fable_window()
     if len(sys.argv) > 2 and sys.argv[1] == "_gamescope":

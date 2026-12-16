@@ -95,6 +95,25 @@ assert coop.assign_players([keyboard, mouse], "auto", "auto") == [[keyboard, mou
 assert coop.assign_players([pad, another, keyboard, mouse], "auto", "auto") == [[pad], [another]]
 assert coop.assign_players([pad, keyboard, mouse], "1", "auto") == [[pad]]
 assert coop.assign_players([pad, keyboard, mouse], "2", "clavier-j1") == [[keyboard, mouse], [pad]]
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0", PARTYDECK_WAYLAND_MOUSE="1"):
+    root = Path(temp)
+    (root / "capabilities").mkdir()
+    (root / "capabilities/rel").write_text("103\n")
+    xy = coop.Device(Path("/dev/input/event4"), coop.MICE, "", root)
+    devices = [pad, keyboard, mouse, xy]
+    assert coop.assign_players(devices, "2", "clavier-j1") == [[keyboard, xy], [pad]]
+    assert coop.assign_players(devices, "2", "clavier-j2") == [[pad], [keyboard, xy]]
+    assert coop.assign_players(devices, "auto", "auto") == [[pad], [keyboard, xy]]
+    assert coop.assign_players(devices, "1", "clavier-j1") == [[keyboard, mouse]]
+    with patch.object(coop, "focus_window") as focus:
+        players = [[pad], [another], [keyboard, xy]]
+        coop.focus_startup_window({1: "811", 0: "810", 2: "812"}, players)
+        focus.assert_called_once_with("812")
+        # If not all windows appeared before the timeout, use one we know.
+        coop.focus_startup_window({1: "811", 0: "810"}, players)
+        focus.assert_called_with("810")
+    with patch.dict(os.environ, WAYLAND_DISPLAY=""):
+        assert coop.assign_players(devices, "2", "clavier-j2") == [[pad], [keyboard, mouse]]
 assert coop.assign_players([pad, keyboard, mouse], "auto", "auto", False) == [[pad]]
 assert coop.assign_players([pad, another, keyboard, mouse], "auto", "auto", False) == [[pad], [another]]
 assert coop.assign_players([pad, another, keyboard, mouse], "2", "clavier-j2", False) == [[pad], [another]]
@@ -195,6 +214,37 @@ with tempfile.TemporaryDirectory() as temp, \
                       (0, 540, 1920, 540), "test-j2", shared_keyboard_mouse=True)
     physical = popen.call_args.args[0]
     assert "--backend-disable-mouse" in physical and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in physical
+    with patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0", PARTYDECK_WAYLAND_MOUSE="1"):
+        def pointer_args(devices, shared, virtual=False, count=2):
+            coop.start_player(base, base/"j2", game, game, devices, (0, 540, 1920, 540), "test-j2",
+                              shared_keyboard_mouse=shared, player_count=count, virtual_input=virtual)
+            cmd = popen.call_args.args[0]
+            return cmd[:cmd.index("--")]
+
+        # Both controller windows use relative movement only on focus.
+        for controller in (pad, another):
+            cmd = pointer_args([controller], True)
+            assert cmd.count("--force-grab-cursor") == 1
+            assert "--backend-disable-mouse" not in cmd and "--grab" not in cmd
+        # Dedicated keyboard/mouse keeps one SDL path. The other
+        # player can use the toolbox without grabbing the desktop pointer.
+        for virtual in (False, True):
+            cmd = pointer_args([keyboard, mouse], False, virtual)
+            assert "--force-grab-cursor" in cmd
+            assert not {"--backend-disable-mouse", "--backend-disable-keyboard", "--grab"}.intersection(cmd)
+            assert not any(arg.startswith("--libinput-hold-dev=") for arg in cmd)
+            assert coop.sandbox_arguments.call_args.args[1] == []
+            cmd = pointer_args([pad], False, virtual)
+            assert "--force-grab-cursor" not in cmd and "--grab" not in cmd
+            assert ("--backend-disable-mouse" in cmd) == (not virtual)
+        assert "--force-grab-cursor" not in pointer_args([pad], True, count=1)
+        for override in (dict(WAYLAND_DISPLAY=""), dict(PARTYDECK_WAYLAND_MOUSE="0")):
+            with patch.dict(os.environ, **override):
+                assert "--force-grab-cursor" not in pointer_args([pad], True)
+                cmd = pointer_args([keyboard, mouse], False)
+                assert "--force-grab-cursor" not in cmd
+                assert "--grab" in cmd and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in cmd
+                assert coop.sandbox_arguments.call_args.args[1] == [keyboard, mouse]
     network=Mock(fds=[200]);network.prefix.return_value=['python3','partydeck_private_lan.py','_enter','200','1','2','--']
     network.child_prefix.return_value=['python3','partydeck_private_lan.py','_enter-path','/proc/123/ns/net','1','2','1','3','--']
     network.address.return_value='192.168.247.11'
@@ -207,6 +257,102 @@ with tempfile.TemporaryDirectory() as temp, \
     assert 'pass_fds' not in popen.call_args.kwargs
     assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1]=='192.168.247.11'
 
+    dying = base / 'Dying Light.wsquashfs'
+    dl_profile = defaults(dying)
+    network.count = 2
+    with patch('partydeck_profiles.profile_path', return_value=base), \
+         patch('partydeck_profiles.read_profile', return_value=dl_profile), \
+         patch.object(coop.element, 'controls') as controls:
+        for split, w, h in [('horizontal', 1920, 540), ('vertical', 960, 1080), ('vertical', 1280, 1440)]:
+            coop.start_player(base, base/'j1', dying, dying, [pad], (0, 0, w, h), 'dying-j1',
+                              network=network, saves=base/'saves', player_count=2, split=split)
+            command = popen.call_args.args[0]
+            assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1] == '192.168.247.11'
+            assert command[command.index('-w'):command.index('-w')+6] == ['-w',str(w),'-h',str(h),'-S','fit']
+            env = popen.call_args.kwargs['env']
+            assert env['PARTYDECK_SESSION_PLAYERS'] == '2'
+            assert (env['PARTYDECK_PLAYER_WIDTH'], env['PARTYDECK_PLAYER_HEIGHT']) == (str(w), str(h))
+            assert command[command.index(coop.dying.pad.MODE)-1] == '--unsetenv'
+            assert 'PROTON_SONY_HIDRAW_XINPUT' not in command
+            assert command[command.index(coop.dying.HOST_ENV)+1] == '1'
+            assert coop.dying.JOIN_ENV not in command
+        # Switching a Dying Light seat from DualSense to keyboard must not
+        # inherit the virtual pad, even when the previous environment did.
+        with patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_WAYLAND_MOUSE='1',
+                        PARTYDECK_DYING_PAD='virtual-x360'), patch('partydeck_dying_xbox.virtual_pad') as xbox:
+            for mode, owner in (('clavier-j1', 0), ('clavier-j2', 1)):
+                seats = coop.assign_players([pad, another, keyboard, mouse], '2', mode)
+                for i, assigned in enumerate(seats):
+                    coop.start_player(base, base/f'j{i+1}', dying, dying, assigned, (0, i*540, 1920, 540),
+                                      f'dying-j{i+1}', shared_keyboard_mouse=False, saves=base/'saves',
+                                      player_count=2, split='horizontal')
+                    command = popen.call_args.args[0]
+                    gs = command[:command.index('--')]
+                    assert ('--force-grab-cursor' in gs) == (i == owner)
+                    for flag in ('--backend-disable-mouse', '--backend-disable-keyboard'):
+                        assert (flag in gs) == (i != owner)
+                    assert '--grab' not in gs and not any(a.startswith('--libinput-hold-dev=') for a in gs)
+                    assert coop.sandbox_arguments.call_args.args[1] == ([] if i == owner else [pad])
+                    assert command[command.index(coop.dying.pad.MODE)-1] == '--unsetenv'
+                    assert '/tmp/partydeck-dying-pad.bin' not in command
+            xbox.assert_not_called()
+        dl_profile[coop.dying.ADAPTER].update(host_player=2, auto_join=True)
+        for i in range(2):
+            network.address.return_value = f'192.168.247.1{i+1}'
+            coop.start_player(base, base/f'j{i+1}', dying, dying, [pad], (960*i, 0, 960, 1080), f'dying-j{i+1}',
+                              network=network, network_index=i, saves=base/'saves', player_count=2, split='vertical')
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.HOST_ENV)+1] == '2'
+            assert command[command.index(coop.dying.JOIN_ENV)+1] == '1'
+            assert command[command.index('PARTYDECK_PRIVATE_LAN_IP')+1] == f'192.168.247.1{i+1}'
+        network.address.return_value = '192.168.247.11'
+        sony = coop.Device(another.node, coop.GAMEPADS, '', base/'sony')
+        (sony.sysfs/'id').mkdir(parents=True)
+        (sony.sysfs/'id/vendor').write_text('054c')
+        (sony.sysfs/'id/product').write_text('0ce6')
+        (sony.sysfs/'id/bustype').write_text('0005')
+        target = Path('/dev/input/event267')
+        released = []
+
+        @contextlib.contextmanager
+        def xbox(node, label):
+            assert node == another.node and label == 'J2'
+            try:
+                yield target, "/dev/shm/test-dying-pad"
+            finally:
+                released.append(label)
+
+        def launch_dualsense():
+            return coop.start_player(base, base/'j2', dying, dying, [sony], (960, 0, 960, 1080), 'dying-j2',
+                                     saves=base/'saves', player_count=2, split='vertical')
+
+        with patch('partydeck_dying_xbox.virtual_pad', xbox):
+            process = launch_dualsense()
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.pad.MODE)+1] == 'virtual-x360'
+            assert command[command.index('SDL_JOYSTICK_HIDAPI')+1] == '0'
+            frame = command.index('/tmp/partydeck-dying-pad.bin')
+            assert command[frame-2:frame] == ['--bind', '/dev/shm/test-dying-pad']
+            chosen, = coop.sandbox_arguments.call_args.args[1]
+            assert chosen.node == target and chosen.category == coop.GAMEPADS
+            assert chosen.sysfs != sony.sysfs and released == []
+            assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')-1] == '--unsetenv'
+            coop.stop_players([process])
+            assert released == ['J2']
+            with patch.object(coop, 'start_compositor', side_effect=OSError('launch failed')):
+                try:
+                    launch_dualsense()
+                except OSError:
+                    pass
+                assert released == ['J2', 'J2']
+        with patch('partydeck_dying_xbox.virtual_pad', side_effect=OSError('uinput unavailable')):
+            launch_dualsense()
+            command = popen.call_args.args[0]
+            assert command[command.index(coop.dying.pad.MODE)+1] == 'xinput'
+            assert command[command.index('PROTON_SONY_HIDRAW_XINPUT')+1] == '1'
+            assert coop.sandbox_arguments.call_args.args[1] == [sony]
+        controls.assert_not_called()
+
     # Each gamepad gets its own pair. The physical keyboard/mouse player
     # never receives that pair or starts a second translator.
     element = base / 'Element TD 2.wsquashfs'
@@ -214,6 +360,7 @@ with tempfile.TemporaryDirectory() as temp, \
     et_profile['element-td2'].update(cursor_speed=125, right_cursor_speed=50, horizontal_hud_scale=150)
     with patch('partydeck_profiles.profile_path', return_value=base), \
          patch('partydeck_profiles.read_profile', return_value=et_profile), \
+         patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0", PARTYDECK_WAYLAND_MOUSE="1"), \
          patch.object(coop.element, 'controls') as controls:
         for i, device in enumerate((pad, another)):
             seat = controls.return_value.__enter__.return_value
@@ -228,6 +375,7 @@ with tempfile.TemporaryDirectory() as temp, \
             assert [arg for arg in command if arg.startswith('--libinput-hold-dev=')] == [
                 '--libinput-hold-dev=' + ','.join(seat.nodes) + ',']
             assert '--grab' in command
+            assert '--force-grab-cursor' not in command
             assert env['gamescope_cursor_composite'] == '2'
             assert command[command.index(coop.element.PAD_HUD)+1] == '1'
             if i == 0:
@@ -353,6 +501,33 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, DISPLAY=':0')
     assert all(call.kwargs['env']['DISPLAY'] == ':2' for call in run.call_args_list + geometry.call_args_list)
     assert run.call_args.args[0][1] == 'search'
 
+    # Only the Wine-Proton player that requested a vertical fit is eligible.
+    run.reset_mock()
+    geometry.reset_mock()
+    size = (960,1080)
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    run.assert_not_called()
+    state.with_suffix('.dl-fit').touch()
+    state.with_suffix('.display').write_text('{"DISPLAY":":0"}')
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    run.assert_not_called()
+    state.with_suffix('.display').write_text('{"DISPLAY":":1"}')
+    run.return_value = Mock(stdout='123\n456\n', returncode=0)
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    geometry.assert_not_called()
+    run.return_value = Mock(stdout='123\n', returncode=0)
+    geometry.side_effect = [(0,0,320,200), (75,0,810,1080), (0,0,960,1080), (0,0,768,1024)]
+    assert coop.check_dying_window(state, size, 0, False) == 0
+    assert coop.check_dying_window(state, size, 0, False) == 1
+    assert run.call_args.args[0] == ['xdotool', 'windowsize', '123', '960', '1080', 'windowmove', '123', '0', '0']
+    assert coop.check_dying_window(state, size, 1, False) is None
+    assert coop.check_dying_window(state, size, 3, False) is None
+    assert [c.args[0][1] for c in run.call_args_list].count('windowsize') == 1
+    assert all(c.kwargs['env']['DISPLAY'] == ':1' for c in run.call_args_list + geometry.call_args_list)
+    assert 'DyingLightGame' in run.call_args.args[0][-1]
+    coop.clear_player_state(state)
+    assert not state.with_suffix('.dl-fit').exists()
+
 for split, second_position, inputs, shared, party, virtual, title in [
     ("horizontal", (0, 540, 1920, 540), [pad, keyboard, mouse], False, False, False, "Game"),
     ("vertical", (960, 0, 960, 1080), [pad, keyboard, mouse], False, False, False, "Game"),
@@ -375,6 +550,9 @@ for split, second_position, inputs, shared, party, virtual, title in [
         bo2 = title.startswith("Black Ops II")
         custom_lobby = title == "Black Ops II lobby"
         story = title == "Ocarina Story Co-op"
+        wayland = title == "Game" and (split == "horizontal" or virtual)
+        stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0" if wayland else "",
+                                       PARTYDECK_WAYLAND_MOUSE="1"))
         most_wanted = title == "Need for Speed Most Wanted 2005"
         if party:
             profile = defaults(game)
@@ -470,11 +648,14 @@ for split, second_position, inputs, shared, party, virtual, title in [
         expected_windows = classes + classes[1:] if story else classes
         assert [call.args[0] for call in windows.call_args_list] == expected_windows
         assert [call.args[-1] for call in starts.call_args_list] == expected_windows
-        assert all(call.kwargs["shared_keyboard_mouse"] is (shared or virtual)
+        if not story:
+            assert window_actions[-1] == ("focus", "811" if wayland and not shared else "810")
+        assert all(call.kwargs["shared_keyboard_mouse"] is shared and call.kwargs["virtual_input"] is virtual
                    for call in starts.call_args_list)
         if party and not virtual:
             assert all(d.category == coop.GAMEPADS for call in starts.call_args_list for d in call.args[4])
         if virtual:
+            assert watcher.call_args.kwargs['restore_keyboard']
             watcher.return_value.start.assert_called_once()
             watcher.return_value.close.assert_called_once()
             assert starts.call_args_list[1].args[4]==[keyboard,mouse]

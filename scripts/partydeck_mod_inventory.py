@@ -9,6 +9,7 @@ from partydeck_catalog import catalog_rows, recipe_for
 # Match distinctive files. Generic Steam API and proxy DLL names alone cannot
 # establish which implementation the user installed.
 SIGNATURES = {
+    'dying-light': {'DyingLightScePad': ('dyinglightscepad.asi', 'dyinglightscepad.ini')},
     'hkmultiplayer': {'HKMultiplayer': ('hkmultiplayer.dll',),
                       'Modding API': ('mmhook_assembly-csharp.dll',)},
     'celestenet': {'Everest': ('everest.dll', 'everest-launch.txt', 'everestcore.dll'),

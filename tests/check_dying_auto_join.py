@@ -1,0 +1,548 @@
+"""Private Dying Light quick join: scene ownership, visual gates and reversed host."""
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+from xml.etree import ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
+import partydeck_dying_join as join
+import partydeck_dying_light as dl
+from partydeck_dying_hud import HUD_FILE, SKIN_FILE, TUTORIAL_FILE
+
+for count in range(1, 5):
+    for host in range(1, 5):
+        settings = dict(dl.DEFAULTS, auto_join=True, host_player=host)
+        assert dl.auto_join_enabled(settings, count) == (count == 2 and host in (1, 2))
+        assert not dl.auto_join_enabled(dict(settings, private_lan=False), count)
+        assert not dl.auto_join_enabled(dict(settings, auto_join=False), count)
+
+
+def scene(stage, wrap=False):
+    name, path, kind, color = join.CONTROLS[stage]
+    if wrap:
+        path = 'health_wrap/' + path
+    child = ''
+    for key in reversed(path.split('/')):
+        visual = '<Visual>ButtonMainNewV</Visual>' if key.startswith('B_') else ''
+        child = (f'<AdvGroup><Properties><Id>{key}</Id><Height>54</Height>'
+                 f'<ClassOverride>{kind}</ClassOverride>{visual}</Properties>{child}</AdvGroup>')
+    data = (f'<XuiCanvas><XuiScene><Properties><Id>{name}</Id><Width>1280</Width>'
+            f'<Height>720</Height></Properties>{child}</XuiScene></XuiCanvas>')
+    return Path('Data0.pak'), data.encode()
+
+
+times = {'Normal': 0, 'EndFocusSel': 83, 'NormalDisable': 84, 'FocusDisable': 89, 'EndFocusDisable': 93}
+frames_extra = dict(Focus=21, EndFocus=24, KillFocus=25, FocusSel=75)
+frames = ''.join(f'<NamedFrame><Name>{name}</Name><Time>{time}</Time></NamedFrame>'
+                 for name, time in {**times, **frames_extra}.items()).encode()
+original = (b'<XuiVisual><Properties><Id>ButtonMainNewV</Id><Height>54</Height></Properties>'
+            b'<AdvGroup><Properties><Id>grp</Id></Properties><FocusBackground/>'
+            b'<Timelines><NamedFrames>' + frames + b'</NamedFrames></Timelines>'
+            b'</AdvGroup><Timelines></Timelines></XuiVisual>')
+skin = b'<XuiCanvas>' + original + b'<OriginalList/></XuiCanvas>'
+files = {HUD_FILE: scene('play'), join.PAUSE_FILE: scene('pause'), join.MATCH_FILE: scene('quick'),
+         SKIN_FILE: (Path('Data0.pak'), skin)}
+for key, name in join.DIALOGS.items():
+    files[key] = (Path('Data0.pak'), (
+        f'<XuiCanvas><XuiScene><Properties><Id>{name}</Id><Width>1280</Width><Height>720</Height>'
+        '</Properties><XuiGroup><Properties><Id>G_Content</Id></Properties></XuiGroup>'
+        '<Timelines></Timelines></XuiScene></XuiCanvas>').encode())
+# Match the affirmative control only. An OK-only notice must stay untouched.
+yes = ('<AdvButton><Properties><Id>ButtonYes</Id><Height>38</Height>'
+       '<ClassOverride>UIDialogButton</ClassOverride><Visual>ButtonDialogV</Visual>'
+       '<UnfocusedInput>true</UnfocusedInput></Properties></AdvButton>')
+for part in reversed(join.YES_PATH.split('/')[:-1]):
+    yes = f'<AdvGroup><Properties><Id>{part}</Id></Properties>{yes}</AdvGroup>'
+path, dialog = files[join.YESNO_FILE]
+assert join.marker(join.DIALOG_COLOR, 8, 8, 50, x=70) in join.mark_dialog(dialog, join.DIALOGS[join.YESNO_FILE])
+files[join.YESNO_FILE] = path, dialog.replace(b'<Timelines>', yes.encode()+b'<Timelines>')
+overrides = {HUD_FILE: scene('play', True),
+             TUTORIAL_FILE: (Path('Data3.pak'), files[TUTORIAL_FILE][1].replace(
+                 b'</XuiGroup>', b'<AdjustedText/></XuiGroup>')),
+             SKIN_FILE: (Path('Data3.pak'), skin.replace(b'OriginalList', b'AdjustedList'))}
+host = join.marked_scenes(files, overrides, 'host')
+guest_files = join.marked_scenes(files, overrides, 'guest')
+assert host == guest_files and set(guest_files) == set(files)
+assert guest_files[TUTORIAL_FILE] == host[TUTORIAL_FILE] and b'AdjustedText' in host[TUTORIAL_FILE][1]
+assert len(ET.fromstring(host[TUTORIAL_FILE][1]).findall('XuiScene/XuiGroup/MyImage')) == 5
+assert host[HUD_FILE] == guest_files[HUD_FILE] and b'health_wrap' in host[HUD_FILE][1]
+for key, (_, data) in guest_files.items():
+    assert b'PartyDeckJoin' not in files[key][1]
+    assert len(ET.fromstring(data).findall('.//MyImage')) == (10 if key in (SKIN_FILE, join.YESNO_FILE) else 5)
+assert guest_files[SKIN_FILE][0] == Path('Data3.pak') and b'AdjustedList' in guest_files[SKIN_FILE][1]
+assert b'OriginalList' in join.marked_scenes(files, {}, 'guest')[SKIN_FILE][1]
+assert original in guest_files[SKIN_FILE][1]
+visuals = {v.findtext('Properties/Id'): v for v in ET.fromstring(guest_files[SKIN_FILE][1]).findall('XuiVisual')}
+for stage, key in [('pause', join.PAUSE_FILE), ('quick', join.MATCH_FILE)]:
+    scene_root = ET.fromstring(guest_files[key][1])
+    assert [v.text for v in scene_root.iter('Visual')] == [join.VISUALS[stage]]
+    group = visuals[join.VISUALS[stage]].find('AdvGroup')
+    assert [n.tag for n in group] == ['Properties', 'FocusBackground'] + ['MyImage']*5 + ['Timelines']
+    assert group.findtext('MyImage/Properties/Height') == '8'
+    assert group.findall('MyImage')[2].findtext('Properties/Color') == '0xff' + join.DISABLED_COLOR
+    focus = group.find('Timelines/Timeline[Id="PartyDeckJoin1"]')
+    assert [int(k.findtext('Time')) for k in focus.findall('KeyFrame')
+            if k.findtext('Prop') == '0xffffffff'] == [21, 24, 75, 83]
+    track = group.find('Timelines/Timeline[Id="PartyDeckJoin2"]')
+    assert track.findtext('TimelineProp') == 'Color'
+    assert [(int(k.findtext('Time')), k.findtext('Prop')) for k in track.findall('KeyFrame')] == [
+        (time, '0xff' + (join.CONTROLS[stage][3] if time < 84 else join.DISABLED_COLOR)) for time in times.values()]
+for broken in ({HUD_FILE: files[HUD_FILE]}, dict(files, **{join.MATCH_FILE: scene('pause')}),
+               {k: v for k, v in files.items() if k != SKIN_FILE},
+               {k: v for k, v in files.items() if k != TUTORIAL_FILE},
+               dict(files, **{join.PAUSE_FILE: (Path('Data0.pak'),
+                                               files[join.PAUSE_FILE][1].replace(b'ButtonMainNewV', b'Other'))})):
+    try:
+        join.marked_scenes(broken, overrides, 'guest')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('unsafe partial join')
+for broken in (skin.replace(b'54', b'60'), skin.replace(original, original*2), guest_files[SKIN_FILE][1],
+               skin.replace(b'FocusDisable', b'Other'), skin.replace(b'KillFocus', b'Unknown'), skin.replace(b'>84<', b'>81<')):
+    try:
+        join.button_visuals(broken)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('unknown menu skin accepted')
+
+
+def strip(stage, pixels, opacity=1):
+    focused = stage.endswith('_focus')
+    stage = stage.removesuffix('_focus')
+    if stage in ('yesno', 'confirm'):
+        root = ET.fromstring(guest_files[join.YESNO_FILE][1]).find('XuiScene')
+        if stage == 'confirm':
+            root = root.find('.//AdvButton')
+    elif stage in join.VISUALS:
+        root = visuals[join.VISUALS[stage]]
+    elif stage == 'dialog':
+        root = ET.fromstring(guest_files[TUTORIAL_FILE][1])
+    elif stage == 'disabled':
+        root = visuals[join.VISUALS['pause']]
+    else:
+        name = stage.split('_')[0]
+        root = ET.fromstring(join.mark(scene(name)[1], name))
+    values = root.findall(('./' if stage == 'yesno' else './/')+'MyImage/Properties/Color')
+    colors = [v.text[-6:] for v in values]
+    if stage in join.VISUALS:
+        colors[2] = root.findtext('AdvGroup/Timelines/Timeline[Id="PartyDeckJoin2"]/KeyFrame/Prop')[-6:]
+    if focused:
+        colors[1] = root.findtext('AdvGroup/Timelines/Timeline[Id="PartyDeckJoin1"]/KeyFrame[Time="21"]/Prop')[-6:]
+    return b''.join((bytes(round(v*opacity) for v in bytes.fromhex(c)[::-1])+b'\xff')*pixels for c in colors)
+
+
+stride = 960*4
+for stage in join.PATTERNS.keys() - {'yesno', 'confirm'}:
+    for size in (3, 4, 6, 9, 15):
+        marker = strip(stage, size, .75)
+        row = (bytes(80) + marker).ljust(stride, b'\0')
+        data = bytes(stride*3) + row*4
+        point = join.check_frame(data, stride, stage)
+        assert point and point[0] == 20+size*5//2
+        assert point[1] == (5 + round(size*5*21/45) if stage in join.VISUALS else 5)
+        assert not join.check_frame(row, stride, stage)
+        assert not join.check_frame(data+data, stride, stage)
+        for other in join.PATTERNS.keys() - {stage}:
+            assert not join.locate(join.indexed(data), stride//4, other)
+assert not join.check_frame(bytes(stride*28), stride, 'pause')
+
+# Render both the menu and the button into one 960-wide BGRX buffer.
+# Account for the 0.8 stack scale and non-integer band width (5.4 px).
+for stage in join.VISUALS:
+    frame = bytearray(stride*120)
+    colors = strip(stage, 1)
+    row = b''.join(colors[i*4:i*4+4]*(round((i+1)*5.4)-round(i*5.4)) for i in range(5))
+    for y, line in ((43, strip(stage+'_menu', 5)), (82, row)):
+        for dy in range(5):
+            pos = (y+dy)*stride + 110*4
+            frame[pos:pos+len(line)] = line
+    assert join.check_frame(frame, stride, stage+'_menu') == (122, 45)
+    assert join.check_frame(frame, stride, stage) == (123, 97)
+
+
+def picture(*markers):
+    return b''.join((bytes(80) + strip(name, 5)).ljust(stride, b'\0')*4 for name in markers)
+
+
+def notice_frame(width, height, zoom, dash=True):
+    # Synthetic feed line. Same word bounds as the French LAN notice.
+    pitch = min(width/960, height/540)
+    x = round(width/2 - 405.75*pitch)
+    y = round(height*.73) - round(13*pitch*zoom)
+    row_bytes = width*2
+    data = bytearray(row_bytes*(height*5//6))
+    for line in range(round(12.33*pitch*zoom)):
+        spans = [(0, 2)]
+        if line == 4:
+            spans.extend([(5, 29), (34, 84), (88, 114), (126, 159), (164, 184)])
+            if dash:
+                spans.append((118, 121))
+        for left, right in spans:
+            start = row_bytes*(y+line) + x*4
+            a, b = (start + 4*round(v*pitch*zoom) for v in (left, right))
+            data[a:b] = b'\xff'*(b-a)
+    return data
+
+
+for w, h in ((960, 1080), (1920, 540), (2560, 720), (3840, 1080)):
+    for zoom in (1, 1.6, 2):
+        data = notice_frame(w, h, zoom)
+        assert join.check_frame(data, w*2, 'play', (w, h)) == 'lan'
+        assert not join.lan_notice(notice_frame(w, h, zoom, False), w*2, w, h)
+        for veto, reason in [('pause_menu', 'menu'), ('dialog', 'dialog')]:
+            line = strip(veto, 5)
+            data[0:len(line)] = line
+            assert join.check_frame(data, w*2, 'play', (w, h)) == reason
+
+# Faded health indicator on a bright wall in the lower 1920 x 540 seat.
+faded = bytearray(stride*450)
+line = b''.join(bytes([b, g, r, 0])*5 for r, g, b in
+                [(159, 201, 184), (252, 184, 223), (231, 213, 196), (243, 164, 202), (174, 215, 203)])
+for y in (26, 27):
+    i = y*stride + 550*4
+    faded[i:i+len(line)] = line
+    assert bool(join.check_frame(faded, stride, 'play', (1920, 540))) == (y == 27)
+faded[i+40:i+60] = bytes(20)
+assert not join.check_frame(faded, stride, 'play', (1920, 540))
+for y in (58, 59):
+    i = y*stride + 27*4
+    faded[i:i+len(line)] = line
+point = join.check_frame(faded, stride, 'play', (1920, 540))
+assert point and 34 < point[0] < 44 and point[1] == 59
+
+
+for stage in join.CONTROLS:
+    assert join.check_frame(picture(stage, 'dialog'), stride, stage) == 'dialog'
+    assert join.check_frame(picture('dialog', stage, 'dialog'), stride, stage) == 'dialog'
+for stage in join.VISUALS:
+    assert join.check_frame(picture('disabled', stage + '_menu'), stride, stage) == 'disabled'
+    assert join.check_frame(picture('play', stage + '_menu'), stride, 'play') == (
+        'matchmaking' if stage == 'quick' else 'menu')
+
+
+def connected_seats():
+    host = Mock(window='1', notice=True, blocked=None)
+    guest = Mock(window='2', notice=True, blocked=None)
+    return host, guest
+
+
+def menu_target(tag, guest, x=70):
+    if tag == 'confirm' and any(c.args[0] == 'confirm' for c in guest.activate.call_args_list):
+        return None
+    return ('2', x, 40, True) if tag in join.VISUALS else ('2', x, 40)
+
+
+def trial(stages, ready=True, active=True):
+    host, guest = connected_seats()
+    host.observe.return_value = ('1', 18, 30) if ready else None
+    guest.observe.side_effect = lambda tag: menu_target(tag, guest) if tag in stages else None
+    result = join.attempt(host, guest, lambda: active, wait=lambda _: None)
+    host.activate.assert_not_called()
+    return result, [c.args[0] for c in guest.activate.call_args_list]
+
+
+all_steps = ['play', 'pause', 'quick', 'confirm']
+assert trial(all_steps) == (True, all_steps)
+assert trial(all_steps, ready=False) == (False, [])
+assert trial(all_steps, active=False) == (False, [])
+assert trial(['play', 'quick']) == (False, ['play'])
+assert trial(['play', 'pause']) == (False, ['play', 'pause'])
+with patch.object(join, 'log') as log:
+    assert trial(['play', 'pause_menu']) == (False, ['play'])
+    assert 'menu visible, button not detected' in log.call_args.args[0]
+    assert trial(['play']) == (False, ['play'])
+    assert 'guest HUD still visible' in log.call_args.args[0]
+
+# The host can hide its health indicator after Escape. Menu animations may move
+# a button a couple of pixels. Only a verified target on the original guest is safe.
+host, guest = connected_seats()
+host.observe.side_effect = [('1', 18, 30)]*join.PLAY_SAMPLES + [None]
+guest.observe.side_effect = lambda tag: menu_target(tag, guest, 70 + (guest.observe.call_count % 3))
+guest.activate.side_effect = [True, False, True, True, True]
+assert join.attempt(host, guest, lambda: True, wait=lambda _: None)
+assert host.observe.call_count == join.PLAY_SAMPLES
+assert [c.args[0] for c in guest.activate.call_args_list] == ['play', 'pause', 'pause', 'quick', 'confirm']
+assert not join.same_target(('2', 35, 40), ('3', 35, 40))
+assert not join.same_target(('2', 35, 40), ('2', 35, 55))
+_, guest = connected_seats()
+host.observe.side_effect = None
+host.observe.return_value = ('1', 18, 30)
+guest.observe.side_effect = lambda tag: ('2' if tag == 'play' else '3', 30, 40)
+assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
+assert guest.activate.call_count == 1
+_, guest = connected_seats()
+guest.observe.return_value = ('2', 70, 40)
+guest.activate.side_effect = [True, False, False]
+assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
+assert guest.activate.call_count == 3
+_, guest = connected_seats()
+guest.observe.return_value = ('2', 70, 40)
+guest.activate.side_effect = join.subprocess.TimeoutExpired('xdotool', 1)
+assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
+assert guest.activate.call_count == 1
+
+seat = join.Seat({})
+with patch.object(seat, 'x', return_value='133'):
+    assert not seat.activate('pause', ('100', 20, 42))
+for stage, selected, key in [('pause', False, 'Down'), ('pause', True, 'Return'),
+                             ('quick', False, 'Up'), ('quick', True, 'Return'),
+                             ('confirm', False, 'Return'), ('play', False, 'Escape')]:
+    target = ('100', 20, 42, True) if selected else ('100', 20, 42)
+    with patch.object(seat, 'focused', return_value='100'), patch.object(seat, 'x') as x, \
+            patch.object(seat, 'observe', return_value=target):
+        assert seat.activate(stage, target)
+        x.assert_called_once_with('keydown', key, 'sleep', '0.16' if key == 'Escape' else '0.10', 'keyup', key)
+        assert not seat.activate('pause_menu', target)
+for point in [None, ('100', 20, 42), ('101', 20, 42, True)]:
+    with patch.object(seat, 'focused', return_value='100'), patch.object(seat, 'x') as x, \
+            patch.object(seat, 'observe', return_value=point):
+        assert not seat.activate('quick', ('100', 20, 42, True))
+        x.assert_not_called()
+
+
+def x11(*args):
+    return 'WIDTH=960\nHEIGHT=1080' if args[0] == 'getwindowgeometry' else ''
+
+
+def simulate(guest_frames, host_frames=('lan',), network=None, *, times=None):
+    # Each entry is one capture, including all focus and selection rechecks.
+    host = join.Seat({'DISPLAY': ':1'})
+    guest = join.Seat({'DISPLAY': ':2'})
+    events = []
+    frames = iter(guest_frames)
+    host_frames = iter(host_frames)
+    captured = 0
+    now = 0
+
+    def wait(seconds):
+        nonlocal now
+        now += seconds
+
+    def observe(env, window, width, height, stage):
+        nonlocal captured
+        if env == host.env:
+            tags = next(host_frames, 'play')
+        else:
+            captured += 1
+            tags = next(frames, 'play')
+        if tags == 'lan':
+            return 'lan'
+        if tags == 'grey':
+            return join.check_frame(grey, stride, stage, (1920, 540))
+        return join.check_frame(picture(*tags.split()), stride, stage)
+
+    def command(*args):
+        if args[0] == 'keydown':
+            events.append((captured, args[1]))
+            if times is not None:
+                times.append(now)
+        return x11(*args)
+
+    with patch.object(join, 'read_marker', side_effect=observe), patch.object(join.time, 'sleep'), \
+            patch.object(join.Seat, 'focused', return_value='100'), \
+            patch.object(guest, 'x', side_effect=command), patch.object(host, 'x', side_effect=x11):
+        result = join.attempt(host, guest, lambda: True, wait=wait, network=network, clock=lambda: now)
+    return result, events
+
+
+ready = ['lan'] + ['play']*join.PLAY_SAMPLES
+pause = ['pause']*3 + ['pause_focus']*3
+quick = ['quick_focus']*3
+prompt = ['yesno confirm']*3 + ['']*2
+menus = pause + quick + prompt
+with patch.object(join, 'log'):
+    for wrong in ('yesno', 'dialog', 'confirm', 'yesno confirm dialog', 'pause_menu yesno confirm', ''):
+        done, events = simulate(ready + pause + quick + [wrong]*25)
+        assert not done and [k for _, k in events] == ['Escape', 'Down', 'Return', 'Return']
+    done, events = simulate(ready + ['pause']*60)
+    assert not done and [k for _, k in events] == ['Escape', 'Down']
+    done, events = simulate(ready + ['pause_focus']*3 + ['quick']*3 + quick + prompt)
+    assert done and [k for _, k in events] == ['Escape', 'Return', 'Up', 'Return', 'Return']
+    done, events = simulate(ready + pause + quick + ['yesno confirm']*20)
+    assert not done and [k for _, k in events].count('Return') == 3
+    assert not join.check_frame(picture('pause_focus', 'pause'), stride, 'pause')
+    assert join.check_frame(picture('yesno', 'play'), stride, 'play') == 'dialog'
+    assert join.check_frame(picture('confirm', 'quick_focus'), stride, 'quick') == 'dialog'
+# No Escape during either dialog, including the short clear gap between them.
+intro = ['play']*15 + ['play dialog']*10 + ['play']*12 + ['play dialog']*30
+done, events = simulate(intro + ['lan', 'lan', 'play'] + menus, ['lan'] + ['']*80)
+assert done and events[0] == (len(intro) + 3, 'Escape')
+done, events = simulate(['lan', 'lan', 'dialog'] + ready + menus)
+assert done and events[0] == (3 + len(ready), 'Escape')
+done, events = simulate(['lan']*3 + ['play']*3 + menus, ['play', 'dialog', 'dialog', 'play'])
+assert not done and not events
+done, events = simulate(['lan']*3 + ['play']*3 + menus, ['play', 'dialog', 'dialog', 'lan'])
+assert done and events[0] == (6, 'Escape')
+# A health bar for either player is not a LAN signal. Allow either player
+# to load first and keep a brief notice until both windows are ready.
+with patch.object(join, 'log'):
+    assert simulate(['lan'], ['']) == (False, [])
+    assert simulate(['play']*90 + ['dialog', 'play']) == (False, [])
+    assert simulate(['play']*30 + ['lan'], ['play']*45) == (False, [])
+    done, events = simulate(['lan'] + ['play']*82 + menus, ['play']*80 + ['lan'])
+    assert done and events[0] == (83, 'Escape')
+done, events = simulate(ready[:-1] + [''] + ready + menus)
+assert done and events[0] == (2*len(ready), 'Escape')
+done, events = simulate(intro + ready + ['disabled']*27 + menus)
+assert done and events[0] == (len(intro+ready), 'Escape')
+assert events[1][0] > len(intro+ready)+27
+assert [key for _, key in events] == ['Escape', 'Down', 'Return', 'Return', 'Return']
+# The second screen can also arrive on the final check immediately before Escape.
+race = ready[:-1] + ['play dialog']
+done, events = simulate(race + ready + menus)
+assert done and events[0] == (len(race+ready), 'Escape')
+# An overlay on the host blocks the guest too. Neither side gets a dismiss key.
+done, events = simulate(['play']*4 + ready + menus, ['play dialog']*4 + ['lan'])
+assert done and events[0] == (len(ready)+4, 'Escape')
+assert simulate(['play dialog']*1200) == (False, [])
+assert simulate(ready + ['disabled']*60) == (False, [(len(ready), 'Escape')])
+# A button disabled during the final focus check must never receive Return.
+done, events = simulate(ready + ['pause_focus']*2 + ['disabled']*60)
+assert not done and [key for _, key in events] == ['Escape']
+
+# A grey Matchmaking page can close before the two startup dialogs. Don't
+# press anything on the dialogs. Resume only on a fresh guest LAN notice.
+back = ready + ['disabled']*2 + ['play']*2 + intro
+done, events = simulate(back + ready + menus)
+assert done and events[:2] == [(len(ready), 'Escape'), (len(back + ready), 'Escape')]
+assert [key for _, key in events].count('Return') == 3
+with patch.object(join, 'log'):
+    assert simulate(back) == (False, [(len(ready), 'Escape')])
+
+# Reproduce a stacked guest's pause menu, with Resume still selected.
+grey = bytearray(stride*160)
+for row, x, name in [(77, 608, 'pause_menu'), (121, 612, 'disabled')]:
+    for y in range(row, row+5):
+        offset = y*stride + x*4
+        grey[offset:offset+100] = strip(name, 5)
+assert not join.check_frame(grey, stride, 'resume', (1920, 540))
+for y in range(86, 93):
+    offset = y*stride + 612*4
+    grey[offset:offset+800] = bytes((20, 128, 250, 0))*200
+assert join.check_frame(grey, stride, 'resume', (1920, 540)) == (620, 79)
+assert join.check_frame(grey, stride, 'pause', (1920, 540)) == 'disabled'
+assert join.check_frame(grey + picture('dialog'), stride, 'resume', (1920, 540)) == 'dialog'
+assert not join.check_frame(grey + picture('quick_menu'), stride, 'resume', (1920, 540))
+assert not join.check_frame(grey + picture('pause'), stride, 'resume', (1920, 540))
+
+with TemporaryDirectory() as tmp:
+    directory = Path(tmp)/'101/net'
+    directory.mkdir(parents=True)
+    udp = directory/'udp'
+    game = ' 12: 00000000:4E85 00000000:0000 07\n'
+    discovery = ' 13: 0BF7A8C0:4E8F 00000000:0000 07\n'
+    for row in ['', game, discovery.replace('0BF7A8C0', '0100007F'),
+                discovery.replace('00000000:0000', '0CF7A8C0:4E8F'), discovery.replace(' 07', ' 01')]:
+        udp.write_text(game + row)
+        assert not join.lan_ports(101, 1, Path(tmp))
+    udp.write_text(game + discovery)
+    assert join.lan_ports(101, 1, Path(tmp))
+    assert not join.lan_ports(101, 2, Path(tmp))
+    assert not join.lan_ports(102, 1, Path(tmp))
+
+# Reproduce missing notices on both seats. Even with both socket pairs
+# already open, startup dialogs and a return to the menu reset the delay.
+def ports():
+    return True, True
+
+
+def opening():
+    # J1 brings up the two sockets before J2 while both dialogs are visible.
+    states = iter([(False, False), (True, False)])
+    return lambda: next(states, (True, True))
+
+
+delay = ['play'] * (2 * join.LAN_GRACE + 3)
+short = ['play'] * (2 * join.STARTUP_GRACE + 3)
+retry_delay = ['play'] * (2 * join.RETRY_GRACE + 3)
+startup = (['play']*16 + ['play dialog']*3 + ['play']*20 + ['pause_menu']*4)
+with patch.object(join, 'log'):
+    # Both sockets initially missing, then the host clears first, then
+    # both HUDs return. A new overlay must restart the full two seconds.
+    assert join.STARTUP_GRACE == 2 and join.LAN_GRACE == 12
+    first = ['play', 'dialog', 'play']
+    last = ['play', 'dialog', 'dialog', 'dialog', 'play dialog']
+    for guest, host in [(last, first), (first, last)]:
+        # Reverse the order of the port pairs along with the seats.
+        network = opening()
+        done, events = simulate(guest + ['play']*(len(last)-len(guest)) + short + menus,
+                                host, network if guest == last else lambda: network()[::-1])
+        assert done and events[0] == (len(last + short), 'Escape')
+    again = last + short[:-3] + ['dialog']*10
+    done, events = simulate(again + short + menus, first, opening())
+    assert done and events[0] == (len(again + short), 'Escape')
+    # A LAN notice on one seat can replace its observed startup sequence.
+    done, events = simulate(last + short + menus, ['play', 'lan'], opening())
+    assert done and events[0] == (len(last + short), 'Escape')
+    # Socket opens before, during or after the last dialog, including when
+    # both prompts close between two probes. Measure the navigation waits too.
+    for network in (ports, opening()):
+        times = []
+        done, events = simulate(last + short + menus, first, network, times=times)
+        assert done and events[0] == (len(last + short), 'Escape')
+        assert 2 <= times[0] - .5*len(last) < 3 and times[-1] - times[0] < 2
+    # Both dialogs already closed when UDP binding completes (no overlap).
+    for guest, host in ((first, last), (last, first)):
+        states = iter([(False, False)] * len(last))
+        done, events = simulate(guest + ['play']*(len(last)-len(guest)) + short + menus, host,
+                                lambda: next(states, (True, True)))
+        assert done and events[0] == (len(last + short), 'Escape')
+    # No dialog on one or both seats, but we witnessed both sockets open.
+    for guest in (last, ['play']*2):
+        done, events = simulate(guest + short + menus, [], opening())
+        assert done and events[0] == (len(guest + short), 'Escape')
+    # A missing socket or an obscured HUD restarts the full timer even on
+    # the last sample, before Escape is sent.
+    for missing in ((True, False), (False, True)):
+        states = iter([(True, True)]*(len(last)+len(short)-2) + [missing])
+        prefix = last + short[:-1]
+        done, events = simulate(prefix + short + menus, first, lambda: next(states, (True, True)))
+        assert done and events[0] == (len(prefix + short), 'Escape')
+    prefix = last + short[:-2] + ['']
+    done, events = simulate(prefix + short + menus, first, ports)
+    assert done and events[0] == (len(prefix + short), 'Escape')
+    # Already bound on one seat with no startup signal, or a return to the
+    # menu: keep the original delay. Never accelerate a grey retry.
+    for guest, host, network in [(last, [], ports), (['play']*2, first, ports),
+                                 (last + ['pause_menu'], first, opening())]:
+        done, events = simulate(guest + delay + menus, host, network)
+        assert done and events[0] == (len(guest + delay), 'Escape')
+    done, events = simulate(last + short + ['grey']*5 + retry_delay + menus, first, opening())
+    assert done and [c for c, k in events if k == 'Escape'][-1] == len(last + short + retry_delay) + 5
+    done, events = simulate(startup + delay + menus, [], ports)
+    assert done and events[0] == (len(startup + delay), 'Escape')
+    assert simulate(delay + menus, [], lambda: (True, False)) == (False, [])
+    assert simulate(delay + menus, ['']*1200, ports) == (False, [])
+    assert simulate(['quick_menu'] + delay + menus, [], ports) == (False, [])
+    assert simulate(['grey']*60, [], ports)[1][0][0] > 60
+    done, events = simulate(delay + ['grey']*5 + retry_delay + menus, [], ports)
+    assert done and [c for c, k in events if k == 'Escape'] == [
+        len(delay), len(delay)+5, len(delay)+5+len(retry_delay)]
+    assert [k for c, k in events].count('Return') == 3
+    # Losing focus on Resume or opening a dialog must never send Escape.
+    done, events = simulate(delay + ['grey']*4 + ['dialog']*60, [], ports)
+    assert not done and events == [(len(delay), 'Escape')]
+    done, events = simulate(delay + ['grey']*5 + (retry_delay + ['grey']*5)*3, [], ports)
+    assert not done and [k for _, k in events] == ['Escape'] * (2*(1+join.MAX_RETRIES))
+
+timer = join.Gameplay()
+assert [timer.seconds(t, ports(), ('1',), ('2',)) for t in (0, 1, 2, 6, 7)] == [0, 1, 2, 0, 1]
+assert timer.seconds(8, ports(), ('1',), ('3',)) == 0
+assert timer.seconds(9, (False, True), ('1',), ('3',)) == 0
+assert timer.seconds(10, ports(), ('1',), ('3',)) == 0
+
+paths = [Path('j1/session-a.json'), Path('j2/session-b.json')]
+with patch.object(Path, 'is_file', return_value=True), patch.object(join, 'attempt') as attempt:
+    join.run(1, paths, lambda s: {'DISPLAY': ':1'})
+    attempt.assert_not_called()
+    for number in (1, 2):
+        join.run(number, paths, lambda s: {'DISPLAY': ':' + s.parent.name[1]}, (101, 102))
+        host, guest, _ = attempt.call_args.args
+        assert host.env['DISPLAY'] == f':{number}' and guest.env['DISPLAY'] == f':{3-number}'
+        with patch.object(join, 'lan_ports', side_effect=lambda pid, seat: (pid, seat)):
+            assert attempt.call_args.kwargs['network']() == ((100+number, number), (103-number, 3-number))
+    assert attempt.call_count == 2
+print('Dying Light: auto-join role, scene gates, missing focus and fallback verified.')

@@ -9,6 +9,7 @@ from partydeck_borderlands2 import BL2, GOTY, matches as matches_bl2, matches_go
 from partydeck_celestenet import matches as matches_celeste
 from partydeck_d2rloader import ADAPTER as D2R, LABEL as D2R_LABEL, matches as matches_d2r
 from partydeck_dst import matches as matches_dst
+import partydeck_dying_light as dying
 import partydeck_element_td2 as element
 from partydeck_hkmultiplayer import matches as matches_multi
 from partydeck_i18n import tr
@@ -39,6 +40,7 @@ COMMON = (CommonGame(BL2, 'Borderlands 2 · profil commun', BL2),
           CommonGame('hkmultiplayer','Hollow Knight · HKMultiplayer 0.53.2','hollowknight-hkmultiplayer'),
           CommonGame('celestenet', 'Celeste · CelesteNet en LAN', 'celestenet'),
           CommonGame('dst', "Don't Starve Together · LAN", 'dont-starve-together'),
+          CommonGame(dying.ADAPTER, dying.LABEL, dying.ADAPTER),
           CommonGame(element.ADAPTER, element.LABEL, element.ADAPTER),
           CommonGame('bo1', 'COD Black Ops · Plutonium LAN', BO1),
           CommonGame('bo2', 'COD Black Ops II · LAN', BO2),
@@ -59,7 +61,7 @@ def is_rom(path):
 MATCHERS = {
     'ocarina-story-coop': matches_story_coop, 'bo1': matches_bo1, 'bo2': matches_bo2,
     D2R: matches_d2r, nfsu2.PROFILE: nfsu2.matches, 'dst': matches_dst,
-    element.ADAPTER: element.matches,
+    dying.ADAPTER: dying.matches, element.ADAPTER: element.matches,
     'hkmultiplayer': matches_multi, 'celestenet': matches_celeste,
     BL2: matches_bl2, GOTY: matches_goty, 'sm64coopdx': matches_sm64,
     'l4d2': matches_l4d2, 'nfsmw': matches_mw, fable3.ADAPTER: fable3.matches,

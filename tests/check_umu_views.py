@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
  root=Path(temp);player=root/'j2';player.mkdir()
  original=root/'native game';game=root/'C drive game';original.mkdir();game.mkdir()
  receipt=root/'mounts.json'
- for exe in ('SPEED.EXE', 'speed2.exe', 'D2R.exe', 'Element TD 2.exe'):
+ for exe in ('SPEED.EXE', 'speed2.exe', 'D2R.exe', 'Element TD 2.exe', 'DyingLightGame.exe'):
   (original/exe).touch()
   os.link(original/exe,game/exe)
  plugin=Path('Element TD 2_Data/Plugins/x86_64')
@@ -100,6 +100,8 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
   (directory/plugin/'steam_api64.dll').touch()
   (directory/plugin/'steam_settings'/'steam_appid.txt').touch()
   (directory/'DINPUT8.dll').touch()
+  (directory/'nepice_settings').mkdir()
+  (directory/'nepice_settings'/'NemirtingasEpicEmu.json').touch()
   (directory/'scripts').mkdir()
   (directory/'scripts'/'NFSU2ExtraOptionsSettings.ini').touch()
   (directory/'d2rloader'/'plugins').mkdir(parents=True)
@@ -108,13 +110,14 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
         original/'d2rloader'/'plugins', original/'d2rloader'/'plugins'/'another.dll', original/'DINPUT8.dll',
         original/'Element TD 2_Data'/'level1', original/'Element TD 2_Data'/'sharedassets2.assets',
         original/plugin/'steam_api64.dll',
-        original/plugin/'steam_settings', original/plugin/'steam_settings'/'steam_appid.txt')
+        original/plugin/'steam_settings', original/plugin/'steam_settings'/'steam_appid.txt',
+        original/'nepice_settings'/'NemirtingasEpicEmu.json')
  savedir=original/'saves'
  mounted=set(files)|{savedir}
  with patch.object(u,'GAME_MOUNTS',receipt),patch.object(Path,'cwd',return_value=game), \
       patch.dict(os.environ,PARTYDECK_PRIVATE_PLAYER=str(player),PRESSURE_VESSEL_FILESYSTEMS_RO='/other'):
   for exe, changes in (('speed2.exe',files[:1]),('D2R.exe',files[1:3]),('SPEED.EXE',files[3:4]),
-                       ('Element TD 2.exe',files[4:])):
+                       ('Element TD 2.exe',files[4:-1]), ('DyingLightGame.exe',files[-1:])):
    with patch('partydeck_storage.mounted_paths',side_effect=[{savedir},set(changes)|{savedir}]):
     with u.remember_game_mounts(original,player,exe):
      pass

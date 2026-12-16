@@ -16,6 +16,12 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
+## Version 1.3.0
+
+- **Dying Light** rejoint le catalogue pour 2 à 4 joueurs en LAN privé. Choisissez l’hôte, la langue et des réglages d’affichage indépendants pour le partage horizontal et vertical. Une fois le prologue terminé par chaque joueur, vous pouvez activer la jonction automatique à deux. Cette option reste expérimentale et désactivée par défaut.
+- **Clavier et souris sous Wayland.** En écran partagé, Gamescope garde le pointeur dans la fenêtre active et transmet les mouvements relatifs de la souris. Si vous attribuez le clavier et la souris à J2, sa fenêtre reçoit les commandes au lancement et reprend le focus après la fermeture des commandes virtuelles.
+- **Thèmes EmulationStation.** Windows Party utilise les visuels natifs du thème, notamment ceux d’Animatics-DX. La mise à jour retire les anciens fichiers générés qui masquaient ces visuels et restaure le chemin des figurines modifié par PartyDeck. Les thèmes personnalisés sont conservés. Redémarrez EmulationStation pour voir le résultat.
+
 ## Version 1.2.1
 
 - **GPU dédié prioritaire.** En mode Automatique, PartyDeck privilégie la carte dédiée détectée, même si l’écran est branché sur le GPU intégré. Choisissez une carte dans **Paramètres → GPU par défaut** ou, pour un seul jeu, dans **Session → GPU de rendu**. Choisissez **Configuration système** pour conserver les réglages GPU de Batocera.
@@ -54,6 +60,13 @@ Après installation, redémarrez EmulationStation. Le système **Windows Party**
 contient le configurateur et les jeux ajoutés. Lors d’une mise à jour,
 l’installateur migre les lanceurs et les métadonnées du catalogue existant
 vers le nouveau chemin et conserve l’ancien dossier en secours.
+
+PartyDeck détecte les visuels natifs de `windows-party` à l’installation, lors
+des mises à jour manuelles et à l’ouverture du configurateur ou d’un profil.
+Après un changement de thème, ouvrez le configurateur puis redémarrez
+EmulationStation. PartyDeck retire uniquement son propre fichier de logo
+si le thème prend en charge le système. Les autres thèmes conservent la
+présentation Windows avec le logo Windows Party.
 
 À l’ouverture du configurateur ou au lancement d’un jeu Windows Party,
 PartyDeck vérifie la branche installée. Si une mise à jour est disponible,
@@ -156,6 +169,19 @@ Les contrôles virtuels clavier/souris de la Wine Toolbox installée sont
 réutilisés lorsqu’ils sont activés : HK+Select pour le clavier, HK+L3 pour la
 souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
+Sous Wayland en multijoueur, Windows Party demande à Gamescope de garder la
+souris dans la fenêtre active et de transmettre les mouvements relatifs au jeu.
+Pour réserver la souris à un joueur, activez **Clavier/souris utilisable comme
+joueur** dans **Session**, puis choisissez **Clavier/souris · J1** ou
+**Clavier/souris · J2** dans **Attribution des contrôles**. Cette fenêtre prend
+le focus après le placement. Pour Dying Light et les autres jeux sans Pad2Key,
+elle reçoit le clavier et la souris via SDL. Fermer les commandes virtuelles
+de l’autre joueur lui rend le focus. Si tous les joueurs utilisent une manette, la
+souris suit la fenêtre active. Les curseurs Pad2Key restent indépendants.
+Pour comparer avec le fonctionnement précédent, lancez la session avec
+`PARTYDECK_WAYLAND_MOUSE=0`. Le journal de session indique le mode demandé
+sur les lignes `PartyDeck Wayland mouse`.
+
 ## Jeux du catalogue
 
 - Borderlands GOTY Enhanced et Borderlands 2
@@ -163,6 +189,7 @@ souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Dying Light · LAN
 - Element TD 2 · Pad2Key
 - Fable III
 - Hollow Knight
@@ -182,6 +209,171 @@ la vue en partage horizontal.
 J1 crée ou reprend un monde hors ligne. PartyDeck adapte le nombre de places
 au nombre de joueurs de la session, dans la limite du mode de jeu choisi.
 Les invités attendent au menu et rejoignent le monde dès que J1 est prêt.
+
+### Dying Light · LAN
+
+Profil expérimental pour le premier Dying Light (`DyingLightGame.exe`).
+Sélectionnez **Dying Light · LAN** dans le catalogue et associez votre jeu.
+Le LAN privé est activé par défaut pour deux à quatre joueurs.
+
+1. Dans **Options → Joueur hôte**, choisissez le joueur dont vous voulez rejoindre la campagne. J1 est sélectionné au départ. Chaque joueur garde ses manettes, son identifiant et sa sauvegarde.
+2. Terminez le prologue avec chaque joueur. Dans **Jouer**, choisissez **LAN** dans chaque fenêtre (Y sur une manette Xbox).
+3. Chargez la campagne de l’hôte et celle de chaque invité. Par défaut, les invités ouvrent le menu de pause et rejoignent l’hôte via **Matchmaking**.
+
+À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
+un essai de connexion rapide dans le sens choisi. Cette option expérimentale
+est désactivée par défaut. Validez vous-même les écrans de démarrage des deux
+joueurs, puis laissez les commandes de l’invité au repos. PartyDeck peut
+ouvrir la pause de l’invité dès qu’il a reconnu le message français
+« Mode multijoueur activé – Réseau local » chez les deux joueurs.
+Si un message passe inaperçu, PartyDeck attend que les deux HUD restent
+visibles sans dialogue, avec les ports UDP 20101 et 20111 ouverts des deux côtés.
+Au premier essai, le délai avant la pause est de **2 secondes** si PartyDeck
+a détecté chez chaque joueur au moins un signe de démarrage (message LAN,
+dialogue ou ouverture des ports). Vous pouvez donc fermer les dialogues dès
+qu’ils apparaissent. Si les ports d’un joueur sont déjà ouverts et qu’aucun
+autre signe n’a été détecté pour lui, le délai reste de **12 secondes**.
+Un dialogue, la disparition d’un HUD ou la fermeture d’un port remet le
+compteur à zéro. Le journal indique séparément le délai avant la pause
+et le temps de navigation jusqu’à la validation.
+
+Les deux joueurs chargent les mêmes repères visuels dans leur interface privée.
+Les petits traits bleus et violets indiquent à PartyDeck l’état des menus.
+Seul l’invité reçoit des touches. PartyDeck utilise les flèches si nécessaire
+et attend que **Matchmaking**, puis **Partie rapide**, soient sélectionnés
+avant d’envoyer Entrée. Dans les six secondes suivantes, il valide une seule
+fois si la boîte Oui/Non et son bouton Oui sont visibles ensemble. Il ne lit
+pas le texte de la question. Si la fenêtre est différente, validez vous-même.
+La fermeture du message ne confirme pas la connexion. Si **Matchmaking**
+reste grisé dans la pause que PartyDeck vient d’ouvrir, PartyDeck revient
+en jeu uniquement si **Reprendre** reste sélectionné. Il peut rouvrir
+la pause deux fois au maximum, après un nouveau message LAN de l’invité
+ou après 20 secondes de jeu stable avec les ports ouverts. Si vous entrez
+vous-même dans **Matchmaking**, PartyDeck vous laisse la main. Désactivez
+l’auto-jonction et relancez le jeu pour retirer les repères.
+À trois ou quatre, utilisez le matchmaking manuel.
+
+**Options → Langue du jeu** s’applique aux deux fenêtres au prochain lancement.
+Choisissez une langue installée ou laissez **Réglage du jeu**. PartyDeck
+ne télécharge aucun pack de langue.
+
+En LAN privé, PartyDeck applique côté invité un correctif pour le problème
+de connexion signalé sur la version 1.55 par [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
+Si le jeu tente de rejoindre l’hôte sur le port UDP 0 (ou 9 après conversion par Wine),
+PartyDeck utilise le port 20101. Le port de découverte 20111 reste inchangé.
+Si la recherche manuelle ne trouve rien, vérifiez que les deux campagnes
+indiquent bien **Réseau local**. Avec J1 comme hôte, le journal de J2 indique
+`UDP 20111 discovery` au premier envoi réussi et `UDP 20111 received from host (J1)`
+au premier paquet reçu du port de découverte de J1. Le jeu peut encore
+filtrer la session. En auto-jonction, comparez les deux empreintes `UI fingerprint`
+pour vérifier que les modifications d’interface correspondent.
+Pour une connexion corrigée entre les deux ports 20101, PartyDeck présente
+les réponses de l’hôte à l’invité avec le port initialement attendu par le jeu.
+Avec J1 comme hôte, le journal indique `UDP 20101 -> 0 (J1 reply)` à la première
+réponse adaptée. La connexion reste à confirmer dans le jeu.
+
+Le jeu doit proposer le mode LAN. La découverte des parties peut dépendre de
+la version du jeu. Si `NemirtingasEpicEmu.json` existe déjà à côté du jeu ou
+dans `nepice_settings`, PartyDeck en monte une copie privée par joueur en LAN.
+J1 conserve ses identifiants valides. J2 à J4 reçoivent des identifiants
+distincts et stables. Un invité peut donc voir une progression différente.
+Le fichier d’origine est conservé. Aucun émulateur n’est installé.
+
+#### Affichage
+
+PartyDeck adapte toujours la résolution à chaque fenêtre dans Gamescope
+et dans le `video.scr` du joueur. Sur un écran 1920 × 1080 à deux, chaque
+joueur dispose de 960 × 1080 en vertical ou de 1920 × 540 en horizontal.
+
+Chaque joueur conserve ses réglages graphiques dans son propre `video.scr`,
+y compris après un changement de partage. PartyDeck réapplique au lancement
+les réglages de partage activés. Quand une contrainte prend fin, le jeu
+retrouve la valeur qu’il utilisait avant le partage pour ce réglage.
+
+En partage vertical à deux avec **wine-proton**, PartyDeck demande une
+fenêtre sans bordure à la taille de chaque écran Gamescope. Au démarrage,
+PartyDeck vérifie la taille des fenêtres du jeu et corrige les écarts.
+Les autres runners conservent leur mode d’affichage.
+
+Pour deux joueurs sur le même écran, l’onglet **Affichage** propose deux
+préréglages indépendants, un pour le **partage horizontal** et un pour le
+**partage vertical**. Vous pouvez les régler tous les deux sans modifier la
+session. Au lancement, PartyDeck applique celui du partage choisi.
+
+- **Automatique** règle le HUD à 140 % et les missions, textes et boutons à 160 %. Le champ de vision reste celui du jeu en horizontal et augmente de 45° en vertical.
+- **Réglages par défaut du jeu** rétablit l’interface et le champ de vision du jeu pour cette orientation.
+- **Personnalisé** affiche le champ de vision et la taille du HUD. Si le HUD est actif, vous pouvez aussi régler le texte des missions et les autres textes et boutons. Chaque orientation conserve ses valeurs quand vous changez de mode.
+
+Les profils existants reprennent les réglages d’interface communs des deux
+côtés. Si vous aviez forcé le champ de vision horizontal, ce partage passe
+en **Personnalisé** pour conserver votre choix.
+
+Les valeurs proposées vont de **−25° à +50°** en horizontal et de
+**+0° à +60°** en vertical, par pas de 5°. Elles remplacent `ExtraGameFov`.
+**+0°** correspond à la vue de base. Le moteur peut limiter les valeurs extrêmes.
+
+#### HUD et menus en partage vertical ou horizontal
+
+Dans **Affichage → Personnalisé**, **Taille du HUD** déplace la vie,
+la progression et la mini-carte vers le haut, et les indicateurs
+d’équipement vers le bas. Choisissez de **100 %** (déplacement seul) à
+**160 %**, avec **140 %** par défaut. **Texte des missions**
+redimensionne séparément les objectifs sous la mini-carte, de **100 %**
+à **200 %**, avec **160 %** par défaut.
+
+En horizontal, la vie et la liste des joueurs se placent près du bord gauche,
+la mini-carte et les objectifs près du bord droit. Les barres d’XP restent centrées.
+
+**Textes et boutons** règle les indications d’interaction, les
+icônes de manette, les messages multijoueurs et les dialogues de **100 %**
+à **200 %** (défaut **160 %**). À **100 %**, les indications gardent leur
+taille d’origine. Pour rester dans la fenêtre, les fiches de tutoriel et de
+contenu débloqué sont limitées à **160 %** en vertical et à environ **127 %**
+en horizontal. Dans ce dernier cas, le texte sous les images est légèrement réduit
+pour tenir dans le cadre.
+Les dialogues sont limités à **165 %**.
+Les bandeaux d’aide sont limités à **170 %**. Les missions gardent leur réglage séparé.
+
+À **140 %** de HUD, le nom et la barre du coéquipier passent à **200 %**
+dans la liste et sur le personnage. Les roues de sélection passent à **180 %**
+en vertical et à environ **161 %** en horizontal.
+À **100 %** de HUD, ces éléments gardent leur taille d’origine.
+
+**Textes et boutons** agit aussi sur la carte, les quêtes,
+l’inventaire, les plans, les compétences, le stockage et les tenues.
+À **160 %**, PartyDeck agrandit les menus de **4 %** en vertical et de **24 %**
+en horizontal, autour de leur centre. Les libellés du curseur de carte
+gagnent **40 %** dans leur panneau. Dans **Quêtes**, le résumé,
+le journal et les objectifs utilisent des caractères plus grands. Le résumé
+est aussi plus clair. En horizontal, le fond noir couvre les listes de
+l’inventaire, des plans, du stockage et des tenues. Le nombre de lignes
+visibles s’adapte au zoom pour laisser les commandes du bas accessibles.
+Dans **Tenues**, le calcul réserve aussi la place du sélecteur de personnage.
+Les menus cessent de grandir au-delà de ce réglage. Choisissez **100 %**
+pour garder leur apparence d’origine tout en conservant le placement du HUD.
+
+Relancez la session après un changement. Pour retrouver la disposition et
+les textes d’origine, choisissez **Réglage du jeu** pour la taille du HUD.
+Le viseur, les repères du monde et le menu principal gardent leurs positions.
+Le solo, les écrans individuels et les grilles conservent leur interface d’origine.
+
+Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
+`hud_overlay.xui`, les menus de jeu et les polices des fiches de tutoriel dans une copie privée
+de `DW/Data3.pak`. Une fenêtre supplémentaire inconnue garde son aspect
+d’origine sans désactiver le HUD. Les journaux indiquent le résultat pour chaque joueur avec la
+mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.
+
+#### Manette DualSense
+
+Connectez vos DualSense ou DualSense Edge en USB ou Bluetooth avant de lancer la partie.
+En multijoueur, PartyDeck active automatiquement le module XInput intégré pour chaque
+DualSense détectée. Chaque joueur dispose d’une manette Xbox 360 virtuelle et le module
+transmet ses commandes au premier emplacement XInput de sa fenêtre. Les anciens profils
+en bénéficient aussi. Vous pouvez laisser le réglage HIDRAW tel quel.
+
+Le jeu affiche les icônes Xbox. Les vibrations et les gâchettes adaptatives sont désactivées.
+Si le jeu contient déjà une DLL XInput du même nom, PartyDeck la préserve et utilise
+uniquement la manette virtuelle. Si `uinput` est indisponible, le runner prend le relais.
 
 ### Element TD 2 · Pad2Key
 

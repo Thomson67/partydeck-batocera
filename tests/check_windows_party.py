@@ -39,6 +39,47 @@ with tempfile.TemporaryDirectory() as folder:
     assert system.findtext("platform") == "windows"
     assert system.find("group") is None
     assert system.find("emulators/emulator").get("name") == "sh"
+    assert system.findtext("theme") == "windows"
+
+    # Upgrade a fallback layout to a native theme without patching the theme.
+    themes = root / "themes"
+    selected = themes / "renamed"
+    selected.mkdir(parents=True)
+    (selected / "theme.xml").write_text("<theme/>")
+    (config / "es_settings.cfg").write_text('<config><string name="ThemeSet" value="renamed"/></config>')
+    (root / "assets").mkdir()
+    (root / "assets/windows-party.png").write_bytes(b"logo")
+    local = roms / "theme.xml"
+    with (patch.object(party, "PARTY_ROMS", roms), patch.object(party, "PARTY_SAVES", saves),
+          patch.object(party, "__file__", str(root / script.name)), patch("partydeck_theme.THEME_ROOTS", (themes,))):
+        party.install_system(config, stock)
+        assert "Logo géré par Windows Party" in local.read_text()
+        layout = selected / "system/windows-party/default.xml"
+        layout.parent.mkdir(parents=True)
+        layout.write_bytes(b"<theme><!-- native --></theme>")
+        original = {p: p.read_bytes() for p in themes.rglob("*") if p.is_file()}
+        for _ in range(2):
+            party.install_system(config, stock)
+            system = ET.parse(system_path).find("system")
+            assert system.findtext("theme") == "windows-party" and system.findtext("platform") == "windows"
+            assert not local.exists()
+        assert {p: p.read_bytes() for p in themes.rglob("*") if p.is_file()} == original
+        local.write_bytes(b"<theme><!-- personal --></theme>")
+        party.install_system(config, stock)
+        assert local.read_bytes() == b"<theme><!-- personal --></theme>"
+        local.unlink()
+        local.symlink_to(layout)
+        party.install_system(config, stock)
+        assert local.is_symlink() and layout.read_bytes() == original[layout]
+        local.unlink()
+        layout.parent.rename(selected / "system/windows")
+        party.install_system(config, stock)
+        assert ET.parse(system_path).findtext("system/theme") == "windows" and local.is_file()
+        (selected / "windows-party").mkdir()
+        (selected / "windows-party/theme.xml").write_text("<theme/>")
+        party.install_system(config, stock)
+        assert ET.parse(system_path).findtext("system/theme") == "windows-party" and not local.exists()
+
     system_path.write_text("<systemList/>")
     with patch.object(party, "PARTY_ROMS", roms), patch.object(party, "PARTY_SAVES", saves):
         try:

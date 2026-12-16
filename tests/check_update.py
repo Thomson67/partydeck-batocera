@@ -69,7 +69,12 @@ fi
     assert source.read_text() == f'{revision}\n{new}\n'
     assert profile.read_text() == '{"player":"J1"}\n'
 
-    subprocess.run(update, capture_output=True, check=True, timeout=10)
+    # A same-version update must still recheck the selected ES theme.
+    theme_helper = base / 'partydeck_theme.py'
+    theme_helper.write_text('print("refresh ES theme")')
+    same = subprocess.run(update, capture_output=True, check=True, timeout=10)
+    assert b'refresh ES theme' in same.stdout
+    theme_helper.unlink()
     assert (base / 'installer-runs').read_text() == 'installed\n'
     assert (base / 'downloads').read_text().splitlines() == [
         f'https://api.github.com/repos/Thomson67/partydeck-batocera/tarball/{revision}'] * 2

@@ -22,6 +22,7 @@ MIRROR = 'https://github.com/Thomson67/partydeck-dependencies/releases/download'
 SNAPSHOT = ('https://raw.githubusercontent.com/Thomson67/partydeck-batocera/'
             'bf9e7db93a7711906dfbc6b0a155f41e2c715469/archives')
 NOTICE = 'Ultimate-ASI-Loader-LICENSE.txt'
+DUALSENSE_NOTICE = 'DyingLightScePad-4.0-CREDITS.txt'
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,9 @@ def read_resources():
 RESOURCES = read_resources()
 HK_LEGACY = RESOURCES['HKMultiplayer-0.53.2.zip']
 HK_MOD = RESOURCES['HKMultiplayer-PartyDeck-0.53.2.zip']
-CATALOG = (FABLE, TOGETHER, LOADER, *(a for a in RESOURCES.values() if a != HK_LEGACY))
+SCEPAD_LEGACY = RESOURCES['DyingLightScePad-4.0.zip']
+CATALOG = (FABLE, TOGETHER, LOADER,
+           *(a for a in RESOURCES.values() if a not in (HK_LEGACY, SCEPAD_LEGACY)))
 
 
 def convert_hk(original, destination):
@@ -215,15 +218,24 @@ def cached(base, asset, fetch=False):
     return ensure(base, asset, fetch).read_bytes()
 
 
-def selection(profiles):
-    if not profiles or set(profiles) - {asset.profile for asset in CATALOG}:
+def selection(profiles, *, importing=False):
+    # ScePad is no longer needed, but older offline packs can include it alongside other games.
+    catalog = (*CATALOG, SCEPAD_LEGACY) if importing else CATALOG
+    if not profiles or set(profiles) - {asset.profile for asset in catalog}:
         raise ValueError(tr('Sélection de profils invalide.'))
-    return [asset for asset in CATALOG if asset.profile in profiles]
+    return [asset for asset in catalog if asset.profile in profiles]
 
 
 def manifest(assets):
     return {'format': 1, 'profiles': sorted({a.profile for a in assets}),
             'archives': {a.filename: a.sha256 for a in assets}}
+
+
+def pack_notices(assets):
+    if LOADER in assets:
+        yield NOTICE
+    if SCEPAD_LEGACY in assets:
+        yield DUALSENSE_NOTICE
 
 
 def export_pack(base, target, profiles):
@@ -235,8 +247,8 @@ def export_pack(base, target, profiles):
     try:
         with ZipFile(staging, 'w', compression=ZIP_STORED) as pack:
             pack.writestr('manifest.json', json.dumps(manifest(assets), indent=2))
-            if LOADER in assets:
-                pack.write(Path(__file__).with_name(NOTICE), NOTICE)
+            for filename in pack_notices(assets):
+                pack.write(Path(__file__).with_name(filename), filename)
             for asset in assets:
                 pack.write(ensure(base, asset), asset.filename)
         # Reserve the name without replacing an existing backup, including on FAT/exFAT.
@@ -265,19 +277,21 @@ def import_pack(base, source):
         profiles = descriptor['profiles']
         if not all(isinstance(p, str) for p in profiles):
             raise ValueError(invalid)
-        assets = selection(profiles)
+        assets = selection(profiles, importing=True)
         if HK_MOD in assets and descriptor != manifest(assets):
             assets = [HK_LEGACY if a == HK_MOD else a for a in assets]
         if descriptor != manifest(assets):
             raise ValueError(invalid)
         expected = ['manifest.json', *(a.filename for a in assets)]
-        if LOADER in assets:
-            expected.append(NOTICE)
-        if sorted(pack.namelist()) != sorted(expected):
+        notices = list(pack_notices(assets))
+        # Early test builds exported the same upstream ZIP without the credits file.
+        if DUALSENSE_NOTICE in notices and DUALSENSE_NOTICE not in pack.namelist():
+            notices.remove(DUALSENSE_NOTICE)
+        if sorted(pack.namelist()) != sorted(expected + notices):
             raise ValueError(invalid)
-        if LOADER in assets:
-            notice = Path(__file__).with_name(NOTICE).read_bytes()
-            if pack.getinfo(NOTICE).file_size != len(notice) or pack.read(NOTICE) != notice:
+        for filename in notices:
+            notice = Path(__file__).with_name(filename).read_bytes()
+            if pack.getinfo(filename).file_size != len(notice) or pack.read(filename) != notice:
                 raise ValueError(invalid)
         checked = []
         for asset in assets:

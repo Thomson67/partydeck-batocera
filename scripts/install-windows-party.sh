@@ -343,7 +343,13 @@ fi
 if [[ ${1:-verifier} == mettre-a-jour-batocera ]]; then
     [[ -s $base/install-source && -x $base/partydeck-install.sh ]] ||
         die 'Canal de mise à jour inconnu / Unknown update channel.'
-    exec "$base/partydeck-install.sh" --update "$base"
+    before=$(<"$base/install-source")
+    "$base/partydeck-install.sh" --update "$base"
+    # The selected ES theme can change independently of the PartyDeck version.
+    if [[ $(<"$base/install-source") == "$before" && -f $base/partydeck_theme.py ]]; then
+        python3 "$base/partydeck_theme.py"
+    fi
+    exit 0
 fi
 
 exec 9>"$base/session.lock"
@@ -390,7 +396,8 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py partydeck_d2r_blocks.py
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
         partydeck-resources.json partydeck-plutonium-lock.json Ultimate-ASI-Loader-LICENSE.txt
-        partydeck_display.py partydeck_dst.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
+        DyingLightScePad-4.0-CREDITS.txt
+        partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_join.py partydeck_dying_hud.py partydeck_dying_pad.py partydeck_dying_xbox.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_element_td2_guide.py
         partydeck_element_td2_icons.py
         partydeck_goty_hud.py partydeck_goty_lobby.py
@@ -401,15 +408,14 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_profiles.py partydeck_sm64coopdx.py partydeck_soh_camera.py partydeck_soh_hud.py
         partydeck_storage.py partydeck_story_coop.py partydeck_story_lobby.py
         partydeck_story_skins.py partydeck_theme.py partydeck_umu.py
-        partydeck_uninstall.py partydeck_virtual_input.py
+        partydeck_uninstall.py partydeck_uinput.py partydeck_virtual_input.py
     )
     assets=(
-        assets/windows-party.png assets/element-td2-pad.png assets/animatics/background.jpg assets/animatics/avatar.png
-        assets/animatics/claptrap-wave.glsl assets/animatics/figurines/windows-party.png
+        assets/windows-party.png assets/element-td2-pad.png
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsu2-fov.asi plugins/partydeck-nfsmw-launch.asi plugins/partydeck-fable3-join.dll plugins/pdmovie.dll plugins/pdnet.dll
-        plugins/GamescopeCursorRelease/cursor-release.so plugins/StoryCoop/hud.bin
+        plugins/GamescopeCursorRelease/cursor-release.so plugins/StoryCoop/hud.bin plugins/DyingLight/lan-join.so plugins/DyingLight/pad.dll
         plugins/BorderlandsGOTY/unrealsdk.dll.gz plugins/BorderlandsGOTY/pyunrealsdk.dll.gz
     )
     templates=(templates/soh-common.json templates/sm64coopdx-common.txt)
@@ -498,7 +504,6 @@ if [[ ${1:-verifier} == installer ]]; then
     python3 "$coop_helper" install-system 9>&-
     python3 "$profiles_helper" installer "$base" 9>&-
     python3 "$base/partydeck_bottles.py" _name-bottles "$base" 9>&-
-    python3 "$base/partydeck_theme.py" "$base" 9>&-
     update_staging=$(mktemp -d "$base/.update-XXXXXX")
     trap 'rm -rf -- "$update_staging"' EXIT
     cp -- "$source_dir/../install.sh" "$update_staging/partydeck-install.sh"

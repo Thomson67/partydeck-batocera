@@ -1,0 +1,116 @@
+"""Exercise the shipped Dying Light Wine helper with real, isolated UDP sockets."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root/'scripts'))
+import partydeck_dying_light as dl
+
+plugin = root/'plugins/DyingLight/lan-join.so'
+with patch('partydeck_private_lan.verify_offline') as offline, patch.dict(os.environ, clear=True):
+    assert not dl.join_workaround(root, root/'j2')
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.11'
+    assert not dl.join_workaround(root, root/'j1')
+    assert not dl.join_workaround(root, root/'j2')
+    offline.assert_not_called()
+    for seat in (2, 3, 4):
+        os.environ['PARTYDECK_PRIVATE_LAN_IP'] = f'192.168.247.1{seat}'
+        assert dl.join_workaround(root, root/f'j{seat}') == plugin
+    os.environ[dl.HOST_ENV] = '2'
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.12'
+    assert not dl.join_workaround(root, root/'j2')
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.11'
+    assert dl.join_workaround(root, root/'j1') == plugin
+    os.environ[dl.HOST_ENV] = '5'
+    assert not dl.join_workaround(root, root/'j1')
+    os.environ[dl.HOST_ENV] = '2'
+    os.environ['PARTYDECK_PRIVATE_LAN_IP'] = '192.168.247.14'
+    offline.side_effect = RuntimeError('not isolated')
+    assert not dl.join_workaround(root, root/'j4')
+
+# All addresses exist inside a new network namespace only. No LAN or
+# Internet connection, no iproute2 dependency and no host interface changes.
+test = r"""
+import fcntl, os, socket, struct
+from socket import AF_INET, SOCK_DGRAM
+host = '192.168.247.1' + os.environ.get('PARTYDECK_DYING_HOST', '1')
+def udp():
+    sock = socket.socket(AF_INET, SOCK_DGRAM)
+    sock.settimeout(.5)
+    return sock
+
+tx = udp()
+for op, ip in [(0x8916, host), (0x891c, '255.255.255.255')]:
+    fcntl.ioctl(tx, op, struct.pack('16sH2x4s16x', b'lo', AF_INET, socket.inet_aton(ip)))
+fcntl.ioctl(tx, 0x8914, struct.pack('16sH22x', b'lo', 1))
+
+def listen(ip, port):
+    s = udp()
+    s.bind((ip, port))
+    return s
+
+game, discover, discard = [listen(host, port) for port in (20101, 20111, 9)]
+guest = '192.168.247.12' if host.endswith('11') else '192.168.247.11'
+fcntl.ioctl(tx, 0x8916, struct.pack('16sH2x4s16x', b'lo:1', AF_INET, socket.inet_aton(guest)))
+other = listen('127.0.0.1', 9)
+for name in ('sendmsg', 'sendto'):
+    def send(ip, port, receiver):
+        dest = (ip, port)
+        if name == 'sendmsg':
+            tx.sendmsg([b'a', b'b'], [], 0, dest)
+        else:
+            tx.sendto(b'ab', dest)
+        payload, sender = receiver.recvfrom(4)
+        assert payload == b'ab'
+        receiver.sendto(b'reply', sender)
+        assert tx.recvfrom(12) == (b'reply', receiver.getsockname())
+
+    send(host, 20111, discover)
+    send(host, 20101, game)
+    send('127.0.0.1', 9, other)
+    if os.environ.get('PARTYDECK_PRIVATE_LAN_IP') == guest:
+        send(host, 0, game)
+        send(host, 9, game)
+    else:
+        send(host, 9, discard)
+
+# Reproduce the actual game pair. Only the guest socket on 20101 should
+# see the original Windows peer. A duplicate handle is the same UDP socket.
+tx.close()
+tx = listen(guest, 20101)
+is_guest = os.environ.get('PARTYDECK_PRIVATE_LAN_IP') == guest
+with tx.dup() as reader:
+    for port in (20101, 9, 20111, 0, 20101) if is_guest else (9, 20101):
+        tx.sendmsg([b'join'], [], 0, (host, port))
+        receiver = discover if port == 20111 else (discard if port == 9 and not is_guest else game)
+        data, address = receiver.recvfrom(4)
+        assert data == b'join' and address == (guest, 20101)
+        expected = 0 if is_guest and port in (0, 9) else port
+        receiver.sendto(b'reply', address)
+        assert reader.recvmsg(10)[::3] == (b'reply', (host, expected))
+        receiver.sendto(b'other', address)
+        assert tx.recvfrom(10) == (b'other', (host, expected))
+        discover.sendto(b'list', address)
+        assert tx.recvfrom(10) == (b'list', (host, 20111))
+        with listen(guest, 0) as separate:
+            game.sendto(b'other', separate.getsockname())
+            assert separate.recvfrom(10) == (b'other', (host, 20101))
+"""
+for host, seat in ((1, 2), (1, 1), (1, 0), (2, 1), (2, 2), (3, 1), (4, 1)):
+    ip = f'192.168.247.1{seat}' if seat else ''
+    env = dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=ip, LD_PRELOAD=str(plugin))
+    env.pop(dl.HOST_ENV, None)
+    if host != 1:
+        env[dl.HOST_ENV] = str(host)
+    enabled = bool(seat and seat != host)
+    result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
+                            env=env, text=True, stderr=subprocess.PIPE)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count('20111 discovery') == enabled, result.stderr
+    assert result.stderr.count(f'20111 received from host (J{host})') == enabled, result.stderr
+    assert result.stderr.count(f'-> 20101 (J{host})') == enabled, result.stderr
+    assert result.stderr.count(f'-> 0 (J{host} reply)') == enabled, result.stderr
+print('Dying Light: guest-only LAN UDP port handling, discovery and replies verified.')

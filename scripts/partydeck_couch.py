@@ -62,6 +62,7 @@ from partydeck_storage import (settings as storage_settings, save_settings as sa
 from partydeck_display import (settings as desktop_settings, save_settings as save_desktop_settings,
                                discover_gpus, gpu_choices, gpu_label,
                                discover_outputs, output_choices, output_label, PLAYER_OUTPUT_KEYS)
+import partydeck_dying_light as dying
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
@@ -171,8 +172,24 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=()
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),gpu_choices(gpus, saved_gpu)),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, element.ADAPTER])]
+                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])]
         return options
+    if adapter == dying.ADAPTER:
+        if tab == 1:
+            return [(f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
+                    (f'{adapter}.host_player', tr('Joueur hôte'), [1, 2, 3, 4]),
+                    (f'{adapter}.auto_join', tr('Rejoindre automatiquement l’hôte'), [False, True]),
+                    (f'{adapter}.language', tr('Langue du jeu'), list(dying.LANGUAGES))]
+        return [(f'{adapter}.horizontal_mode', tr('Préréglage du partage horizontal'), list(dying.DISPLAY_MODES)),
+                (f'{adapter}.horizontal_fov', tr('Champ de vision en partage horizontal'), list(dying.FOV_CHOICES['horizontal_fov'])),
+                (f'{adapter}.horizontal_hud_scale', tr('Taille du HUD (horizontal)'), list(dying.hud.HUD_SCALES)),
+                (f'{adapter}.horizontal_text_scale', tr('Texte des missions (horizontal)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.horizontal_prompt_scale', tr('Textes et boutons (horizontal)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.vertical_mode', tr('Préréglage du partage vertical'), list(dying.DISPLAY_MODES)),
+                (f'{adapter}.vertical_fov', tr('Champ de vision en partage vertical'), list(dying.FOV_CHOICES['vertical_fov'])),
+                (f'{adapter}.vertical_hud_scale', tr('Taille du HUD (vertical)'), list(dying.hud.HUD_SCALES)),
+                (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
@@ -457,6 +474,14 @@ def put(data, key, value):
 
 def label_value(key, value, *, gpus=()):
     section, _, setting = key.partition('.')
+    if section == dying.ADAPTER and setting in dying.HUD_CHOICES:
+        return f'{value} %' if value else tr('Réglage du jeu')
+    if section == dying.ADAPTER and setting in dying.FOV_CHOICES:
+        return tr('Réglage du jeu') if value == dying.KEEP_FOV else f'{value:+d}°'
+    if section == dying.ADAPTER and setting in ('horizontal_mode', 'vertical_mode'):
+        return tr(dying.DISPLAY_MODES[value])
+    if key == 'dying-light.language':
+        return tr(dying.LANGUAGES[value])
     if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed', 'horizontal_hud_scale'):
         return f'{value} %' if value else tr('Désactivé')
     if section == BL2 and setting in ('horizontal_mode', 'portrait_mode'):
@@ -520,7 +545,7 @@ def label_value(key, value, *, gpus=()):
         return tr('Automatique (125 % en écran partagé)')
     if key == 'fable3-coop.fov' and value == -1:
         return tr('Auto (50° horizontal / 80° vertical)')
-    if key == 'fable3-coop.host_player':
+    if key in ('fable3-coop.host_player', 'dying-light.host_player'):
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
@@ -529,6 +554,8 @@ def label_value(key, value, *, gpus=()):
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
     if key == 'adapter':
+        if value == dying.ADAPTER:
+            return dying.LABEL
         if value == element.ADAPTER:
             return element.LABEL
         if value == fable3.ADAPTER:
@@ -692,6 +719,9 @@ class Model:
         for key, value in fable3.DEFAULTS.items():
             fable.setdefault(key, value)
         self.data.setdefault('dst', dst_defaults())
+        dying_settings = self.data.setdefault(dying.ADAPTER, {})
+        for key, value in dying.DEFAULTS.items():
+            dying_settings.setdefault(key, value)
         self.data.setdefault(element.ADAPTER, element.defaults())
         self.data.setdefault('bo1', bo2_defaults(rom, BO1))
         self.data.setdefault('bo2', bo2_defaults(rom))
@@ -728,6 +758,7 @@ class Model:
         if stored.get('adapter') != 'celestenet':stored.pop('celestenet', None)
         if stored.get('adapter') != fable3.ADAPTER:stored.pop(fable3.ADAPTER, None)
         if stored.get('adapter') != DST:stored.pop('dst', None)
+        if stored.get('adapter') != dying.ADAPTER:stored.pop(dying.ADAPTER, None)
         if stored.get('adapter') != element.ADAPTER:stored.pop(element.ADAPTER, None)
         if stored.get('adapter') != BO1:stored.pop('bo1', None)
         if stored.get('adapter') != BO2:stored.pop('bo2', None)
@@ -1230,6 +1261,7 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
+        if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1)
         if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
@@ -1256,6 +1288,26 @@ class App:
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins,
                     gpus=getattr(self, 'gpus', ()), saved_gpu=(self.model.data or {}).get('gpu', 'auto'))
+        if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
+            settings = self.model.data[dying.ADAPTER]
+            if self.tab == 1:
+                players = self.model.data.get('players', 'auto')
+                if not settings['private_lan'] or players == '1':
+                    rows = [r for r in rows if r[0] not in ('dying-light.host_player', 'dying-light.auto_join')]
+                else:
+                    if players in ('2', '3'):
+                        rows = [(k, label, values[:int(players)] if k == 'dying-light.host_player' else values)
+                                for k, label, values in rows]
+                    if players in ('3', '4') or settings['host_player'] > 2:
+                        rows = [r for r in rows if r[0] != 'dying-light.auto_join']
+            elif self.tab == 2:
+                def visible(key):
+                    split, _, field = key.partition('.')[2].partition('_')
+                    if field == 'mode':
+                        return True
+                    return settings[f'{split}_mode'] == 'custom' and (
+                        field in ('fov', 'hud_scale') or settings[f'{split}_hud_scale'] != 0)
+                rows = [row for row in rows if visible(row[0])]
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == BL2:
             if self.model.data[BL2]['horizontal_mode'] != 'custom':
                 rows = [row for row in rows if row[0].partition('.')[2] not in BL2_HORIZONTAL_CHOICES]
@@ -2501,8 +2553,8 @@ class App:
                     title=tr(('Session','Réseau','Options')[i])
                 elif self.model.data.get('adapter') == 'nfsmw-lan':
                     title=tr(('Session','Courses LAN','Campagne Together','Options')[i])
-                elif self.model.data.get('adapter') == element.ADAPTER:
-                    title = tr(('Session', 'Options')[i])
+                elif self.model.data.get('adapter') in (dying.ADAPTER, element.ADAPTER):
+                    title = tr(('Session', 'Options', 'Affichage')[i])
                 elif self.model.data.get('adapter') == fable3.ADAPTER:
                     title = tr({0: 'Session', 1: 'Options', 3: 'Image & son'}[i])
                 elif self.model.data.get('adapter') == BO1:
@@ -2543,6 +2595,35 @@ class App:
                     subtitle = tr('Réglages Plutonium LAN · choisissez le mode au lancement') if self.tab == 1 else ''
                 if self.model.data['adapter'] == DST:
                     subtitle = tr('Résolution adaptée au partage')
+                if self.model.data['adapter'] == dying.ADAPTER:
+                    selected = rows[self.row][0] if self.row < len(rows) else ''
+                    settings = self.model.data[dying.ADAPTER]
+                    option = selected.partition('.')[2]
+                    if option in ('horizontal_mode', 'vertical_mode'):
+                        if settings[option] == 'auto':
+                            subtitle = (tr('HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu')
+                                        if option == 'horizontal_mode' else
+                                        tr('HUD 140 % · Missions, textes et boutons 160 % · +45° en vertical'))
+                        elif settings[option] == 'game':
+                            subtitle = tr('HUD, menus et champ de vision du jeu pour ce partage uniquement.')
+                        else:
+                            subtitle = tr('Les valeurs personnalisées sont conservées lors des changements de préréglage.')
+                    elif selected == 'dying-light.language':
+                        subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
+                    elif selected == 'dying-light.auto_join':
+                        subtitle = tr('Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.')
+                    elif option.endswith('_hud_scale'):
+                        subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
+                    elif option.endswith('_text_scale'):
+                        subtitle = tr('Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')
+                    elif option.endswith('_prompt_scale'):
+                        subtitle = tr('Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.')
+                    elif option in dying.FOV_CHOICES:
+                        subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
+                    elif settings['private_lan']:
+                        subtitle = tr('Après le prologue, choisissez LAN. Hôte de la partie · J{p0}', p0=settings['host_player'])
+                    else:
+                        subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == element.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == f'{element.ADAPTER}.private_lan':

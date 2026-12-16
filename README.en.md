@@ -14,6 +14,12 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
+## Version 1.3.0
+
+- **Dying Light** joins the catalogue for 2–4 players on a private LAN. Choose the host and game language and adjust horizontal and vertical split settings independently. Once each player has completed the prologue, you can enable automatic joining for two players. This experimental option is off by default.
+- **Keyboard and mouse on Wayland.** In split screen, Gamescope confines the pointer to the active window and sends relative mouse movement to the game. If you assign the keyboard and mouse to P2, that window receives input at launch and regains focus when the virtual controls close.
+- **EmulationStation themes.** Windows Party uses the theme’s native artwork, including Animatics-DX. The update removes generated files that hid native artwork and restores the figurine path previously changed by PartyDeck. Custom themes are preserved. Restart EmulationStation to see the changes.
+
 ## Version 1.2.1
 
 - **Dedicated GPU priority.** Automatic mode prefers a detected dedicated GPU even when the display is connected to the integrated GPU. Choose a card under **Settings → Default GPU** or override it for one game under **Session → Rendering GPU**. Choose **System configuration** to keep Batocera’s GPU settings.
@@ -46,6 +52,8 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/i
 The same command switches a test installation to the stable `main` branch and preserves your library, profiles and saves. Future updates will follow `main`.
 
 Restart EmulationStation, then open the **Windows Party** system to find the configurator and your games. When upgrading an older installation, the installer migrates launchers and catalogue metadata and keeps the previous directory as a backup.
+
+PartyDeck checks for native `windows-party` artwork at installation, on manual updates and when opening the configurator or a game profile. After changing themes, open the configurator and restart EmulationStation. If the theme supports the system, PartyDeck removes only its own logo override. Other themes keep the Windows layout with the Windows Party logo.
 
 When you open the configurator or start a Windows Party game, PartyDeck checks the installed branch. If an update is available, it installs it and continues the launch. The installed version starts when you are offline. You can turn this off under **Settings → Automatic PartyDeck updates**.
 
@@ -96,6 +104,18 @@ Source games stay in `/userdata/roms/windows`. Windows Party entries are small l
 
 When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the keyboard and **HK + L3** enables the mouse. **HK + Start** exits the game. Control profiles are separate for each player.
 
+In multiplayer sessions on Wayland, Windows Party asks Gamescope to keep the
+mouse in the focused window and send relative motion to the game. To dedicate
+the mouse to one player, enable **Allow keyboard/mouse as a player** in
+**Session**, then select **Keyboard/mouse · P1** or **Keyboard/mouse · P2**
+under **Input assignment**. That player's window gets focus after placement.
+In Dying Light and other games without Pad2Key, it receives the keyboard and
+mouse through SDL. Closing another player's virtual controls returns focus to it.
+With a controller for every player, the mouse follows window focus. Pad2Key
+pointers remain independent. To compare with the previous behavior, launch
+the session with `PARTYDECK_WAYLAND_MOUSE=0`. The session log shows the
+requested mode on lines containing `PartyDeck Wayland mouse`.
+
 ## Games in the catalogue
 
 - Borderlands GOTY Enhanced and Borderlands 2
@@ -103,6 +123,7 @@ When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the ke
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
+- Dying Light · LAN
 - Element TD 2 · Pad2Key
 - Fable III
 - Hollow Knight
@@ -121,6 +142,161 @@ Manual zoom still works and this setting leaves horizontal split-screen unchange
 Player 1 creates or resumes an offline world. PartyDeck makes room for the
 players in the session up to the game mode’s limit. Guests wait at the menu
 and join automatically once Player 1 is ready.
+
+### Dying Light · LAN
+
+Experimental profile for the original Dying Light (`DyingLightGame.exe`).
+Select **Dying Light · LAN** in the catalogue and link your game. Private LAN
+is enabled by default for two to four players.
+
+1. Under **Options → Host player**, select whose campaign to join. P1 is the default. Players keep their controllers, identities and saves.
+2. Finish the prologue with each player. Under **Play**, select **LAN** in each window (Y on an Xbox controller).
+3. Load each player’s campaign. By default, guests pause and join the selected host through **Matchmaking**.
+
+For two players on a private LAN, **Options → Automatically join the host**
+enables one experimental Quick Join attempt in the selected direction.
+This is off by default. Dismiss startup prompts on both screens yourself,
+then leave the guest controls idle. PartyDeck can open the guest pause menu
+as soon as both windows show the French “Mode multijoueur activé – Réseau local”
+notice. If it misses a notice, PartyDeck waits for both HUDs to remain visible
+with no dialogs and UDP ports 20101 and 20111 open on both sides. The first
+attempt waits **2 seconds** before pausing if PartyDeck saw at least one sign
+of startup for each player (a LAN notice, a dialog or the ports opening).
+You can dismiss prompts as soon as they appear. If a player’s ports were
+already open and no other startup signal was seen for that player, the wait
+remains **12 seconds**. A dialog, a missing HUD or a closed port resets the
+timer. The log shows the time before pause separately from the time spent
+navigating the menus up to confirmation.
+
+Both players load the same UI markers in their private files. Small blue and
+purple marks identify the HUD, dialogs and buttons. Only the guest receives
+keystrokes. PartyDeck uses the arrow keys if needed and waits for **Matchmaking**
+and then **Quick Join** to be highlighted before pressing Enter. For the next
+six seconds it can confirm once if both a Yes/No dialog and its Yes button
+are visible. It does not read the question. Confirm other prompts yourself.
+A closed prompt alone does not confirm a connection.
+If **Matchmaking** stays grey in a pause menu PartyDeck
+just opened, PartyDeck resumes play only if **Resume** is still selected.
+It can reopen pause up to twice, after a fresh guest LAN notice or after
+20 seconds of steady gameplay with the ports open. If you enter
+**Matchmaking** yourself, PartyDeck leaves control to you.
+Turn off automatic joining and relaunch the game to remove the marks.
+With three or four players, join manually.
+
+**Options → Game language** applies at the next launch. Select an installed
+language or leave **In-game setting** selected. PartyDeck downloads no language packs.
+
+On the private LAN, PartyDeck handles the guest connection issue reported
+for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
+When a guest tries to join the host on UDP port 0 (or 9 after Wine translation),
+PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
+If manual search finds no games, check that both campaigns show **LAN**.
+With P1 hosting, P2 logs `UDP 20111 discovery` on the first successful send
+and `UDP 20111 received from host (J1)` on the first packet received from P1's
+discovery port. The game may still filter the session. With automatic joining
+enabled, compare the two `UI fingerprint` values to check that the UI edits match.
+For a translated connection between two sockets on port 20101, PartyDeck
+presents replies from the host with the port the game originally requested.
+With P1 hosting, the guest log reports `UDP 20101 -> 0 (J1 reply)` on the first translated
+reply. Confirm successful joining in the game.
+
+Your build must offer LAN mode. Lobby discovery may depend on the game
+version. If an existing `NemirtingasEpicEmu.json` is found beside the game
+or in `nepice_settings`, PartyDeck mounts a private copy for each LAN player.
+Player 1 keeps their valid IDs. Players 2–4 receive distinct, stable IDs and may
+see different progress. The original file stays intact. PartyDeck does not
+install an emulator.
+
+#### Display
+
+PartyDeck always fits Gamescope and each player’s private `video.scr` to the
+window size. On a 1920 × 1080 display, two players get 960 × 1080 each side
+by side or 1920 × 540 each in a top and bottom split.
+
+Each player keeps their graphics settings in their own `video.scr`, even when
+switching split layouts. PartyDeck reapplies active split settings at launch.
+When an override ends, PartyDeck restores the previous in-game value for that
+setting.
+
+With two players side by side on **wine-proton**, PartyDeck requests a
+borderless window matching each Gamescope display. At startup PartyDeck
+checks the game windows and resizes them if needed. Other runners keep
+their existing display mode.
+
+For two players sharing a screen, **Display** offers independent **Horizontal
+split** and **Vertical split** presets. You can configure both without
+changing the session. PartyDeck uses the selected split at launch.
+
+- **Automatic** sets HUD size to 140% and missions, text and buttons to 160%. It keeps the in-game field of view for horizontal split and adds 45° for vertical split.
+- **Game defaults** restores the original interface and field of view for that split.
+- **Custom** shows field of view and HUD size. When the HUD is enabled, you can also adjust mission text and other text and buttons separately. Each split keeps its own values when you change modes.
+
+Existing profiles start with the previous shared interface settings for both
+splits. If you previously set a horizontal field of view offset, horizontal
+split switches to **Custom** to keep your choice.
+
+Offsets replace `ExtraGameFov` in 5° steps, from **−25° to +50°** horizontally
+and **+0° to +60°** vertically. **+0°** restores the base view. The engine may
+limit extreme values.
+
+#### HUD and menus in vertical and horizontal split
+
+Under **Display → Custom**, **HUD size** moves health,
+progress and the minimap towards the top and equipment indicators towards the
+bottom. Choose **100%** for repositioning alone or increase the size up to
+**160%**. The default is **140%**. **Mission text** scales
+objectives below the minimap independently from **100%** to **200%**, with
+**160%** as the default.
+
+In horizontal split, health and the player list sit near the left edge.
+The minimap and objectives sit near the right edge. XP bars stay centred.
+
+**Text and buttons** adjusts interaction prompts, controller
+icons, multiplayer messages and dialogue from **100%** to **200%** (default
+**160%**). At **100%**, prompts keep their original size. To fit each player’s
+window, tutorial and content unlock cards are capped at **160%** in vertical
+split and about **127%** in horizontal split. The horizontal layout also
+uses slightly smaller text below the images to fit the card.
+Dialogue is capped at **165%** and hints at **170%**. Mission text keeps its own setting.
+
+At **140%** HUD size, teammate names and bars scale to **200%** in the roster
+and over the character. Selection wheels scale to **180%** in vertical split
+and about **161%** in horizontal split. At **100%** HUD
+size, these elements retain their original sizes.
+
+**Text and buttons** also adjusts the map, quests, inventory,
+blueprints, skills, storage and outfits. At **160%**, menus grow from the centre
+by **4%** in vertical split and **24%** in horizontal split.
+Map cursor labels grow **40%** within their panels. In **Quests**, the
+summary, journal and objectives use larger type. The summary also uses a
+brighter text colour. In horizontal split, the black background covers
+the lists in Inventory, Blueprints, Storage and Outfits. The number of
+visible rows adjusts to the zoom level to keep the bottom controls clear.
+**Outfits** also reserves space for the character selector.
+Menus stop growing at this setting. Choose **100%** to keep the original menus
+while retaining the adjusted HUD placement.
+
+Restart the session after changing a setting. Choose **In-game setting**
+for HUD size to restore both the original positions and text. The main menu,
+crosshair and world markers keep their positions. Solo play, individual screens
+and grids keep their original interface.
+
+PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui`, gameplay
+menus and tutorial fonts in a private copy of `DW/Data3.pak` for the
+session. Unrecognized optional panels keep their original appearance. Look for
+`Dying Light J1 HUD` and `Dying Light J2 HUD` in the logs for each result.
+
+#### DualSense controller
+
+Connect DualSense or DualSense Edge controllers over USB or Bluetooth before starting
+multiplayer. PartyDeck automatically enables the bundled XInput bridge for each detected
+DualSense, including on existing profiles. Each player gets a virtual Xbox 360 controller.
+The bridge sends its input to the first XInput slot in that player's game window.
+You can leave the HIDRAW setting unchanged.
+
+The game displays Xbox prompts. Vibration and adaptive triggers are disabled.
+If the game already includes a matching XInput DLL, PartyDeck preserves it and uses
+the virtual controller alone. If `uinput` is unavailable, the runner handles conversion.
 
 ### Element TD 2 · Pad2Key
 

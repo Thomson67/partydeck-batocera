@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_i18n as lang
+import partydeck_dying_light as dying
 import partydeck_element_td2_guide as gamepad
 from partydeck_couch import App,AUTO_UPDATE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
 from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
@@ -22,6 +23,10 @@ for language, title, restart in (
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
     assert lang.tr('METTRE À JOUR PARTYDECK') == title
+    assert lang.tr('Aucun fichier local') == ('Aucun fichier local' if language == 'fr' else 'No local file')
+    assert lang.tr('Fichier local présent') == ('Fichier local présent' if language == 'fr' else 'Local file present')
+    assert lang.tr('Actualisation du thème différée ({p0}).', p0='ES') == (
+        'Actualisation du thème différée (ES).' if language == 'fr' else 'Theme refresh postponed (ES).')
     assert lang.tr(AUTO_UPDATE) == ('Mise à jour automatique de PartyDeck' if language == 'fr' else 'Automatic PartyDeck updates')
     assert lang.tr('Mise à jour de PartyDeck en cours…') == ('Mise à jour de PartyDeck en cours…' if language == 'fr' else 'Updating PartyDeck…')
     assert context_hints('update-running', 'keyboard') == []
@@ -112,6 +117,98 @@ for language, left, right, lan in (
         ('fr', 'Vitesse du curseur · stick gauche', 'Vitesse du curseur · stick droit', 'LAN privé local (sans Internet)'),
         ('en', 'Cursor speed · left stick', 'Cursor speed · right stick', 'Local private LAN (no Internet)')):
     lang.set_language(language)
+    assert 'dying-light' in {key: choices for key, _, choices in fields(0, 'dying-light')}['adapter']
+    fr = language == 'fr'
+    assert fields(1, 'dying-light') == [
+        ('dying-light.private_lan', lan, [True, False]),
+        ('dying-light.host_player', 'Joueur hôte' if fr else 'Host player', [1, 2, 3, 4]),
+        ('dying-light.auto_join', 'Rejoindre automatiquement l’hôte' if fr else 'Automatically join the host', [False, True]),
+        ('dying-light.language', 'Langue du jeu' if fr else 'Game language', list(dying.LANGUAGES))]
+    assert fields(2, 'dying-light') == [
+        ('dying-light.horizontal_mode', 'Préréglage du partage horizontal' if fr else 'Horizontal split preset',
+         ['auto', 'game', 'custom']),
+        ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if fr
+         else 'Horizontal split-screen field of view', [*range(-25, 0, 5), -1, *range(0, 51, 5)]),
+        ('dying-light.horizontal_hud_scale', 'Taille du HUD (horizontal)' if fr
+         else 'HUD size (horizontal split)', [0, *range(100, 161, 10)]),
+        ('dying-light.horizontal_text_scale', 'Texte des missions (horizontal)' if fr
+         else 'Mission text (horizontal split)', list(range(100, 201, 10))),
+        ('dying-light.horizontal_prompt_scale', 'Textes et boutons (horizontal)' if fr
+         else 'Text and buttons (horizontal split)', list(range(100, 201, 10))),
+        ('dying-light.vertical_mode', 'Préréglage du partage vertical' if fr else 'Vertical split preset',
+         ['auto', 'game', 'custom']),
+        ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if fr
+         else 'Vertical split-screen field of view', [-1, *range(0, 61, 5)]),
+        ('dying-light.vertical_hud_scale', 'Taille du HUD (vertical)' if fr
+         else 'HUD size (vertical split)', [0, *range(100, 161, 10)]),
+        ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if fr
+         else 'Mission text (vertical split)', list(range(100, 201, 10))),
+        ('dying-light.vertical_prompt_scale', 'Textes et boutons (vertical)' if fr
+         else 'Text and buttons (vertical split)', list(range(100, 201, 10)))]
+    assert label_value('dying-light.horizontal_hud_scale', 0) == ('Réglage du jeu' if fr else 'In-game setting')
+    assert label_value('dying-light.horizontal_text_scale', 170) == '170 %'
+    assert label_value('dying-light.horizontal_prompt_scale', 150) == '150 %'
+    assert label_value('dying-light.vertical_hud_scale', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+    assert label_value('dying-light.vertical_hud_scale', 140) == '140 %'
+    assert label_value('dying-light.vertical_text_scale', 160) == '160 %'
+    assert label_value('dying-light.vertical_prompt_scale', 170) == '170 %'
+    hint = 'Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'Resize prompts, messages, menus and the map. Menus and tutorials stop growing at the 160% setting.')
+    hint = 'À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'With two players and resolution fitting, “In-game setting” restores the original HUD and text.')
+    hint = 'Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'With the HUD enabled, resize objectives below the minimap independently of the icons.')
+    for key in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
+        assert label_value(key, -1) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+        assert label_value(key, 0) == '+0°'
+        assert label_value(key, 35) == '+35°'
+    hint = 'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.'
+    assert lang.tr(hint) == (hint if language == 'fr' else
+                              'For two players on one screen, this value adds to the game’s base field of view.')
+    assert label_value('adapter', 'dying-light') == 'Dying Light · LAN'
+    assert label_value('dying-light.host_player', 2) == ('J2' if fr else 'P2')
+    assert label_value('dying-light.horizontal_fov', -15) == '-15°'
+    assert label_value('dying-light.vertical_fov', 60) == '+60°'
+    for key in ('dying-light.horizontal_mode', 'dying-light.vertical_mode'):
+        assert [label_value(key, v) for v in dying.DISPLAY_MODES] == (
+            ['Automatique', 'Réglages par défaut du jeu', 'Personnalisé'] if fr else ['Automatic', 'Game defaults', 'Custom'])
+    for hint in ('Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.',
+                 'HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu',
+                 'HUD, menus et champ de vision du jeu pour ce partage uniquement.'):
+        assert (lang.tr(hint) == hint) == fr
+    for key, name in dying.LANGUAGES.items():
+        assert (label_value('dying-light.language', key) == name) == fr, key
+    setting = dying.DEFAULTS.copy()
+    app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'dying-light', 'dying-light': setting},
+                                               celeste_skins=(), story_skins=()), tab=2)
+    assert App.available_tabs(app) == (0, 1, 2)
+    for mode, count in (('auto', 2), ('game', 2), ('custom', 6)):
+        setting['vertical_mode'] = mode
+        assert len(App.current_fields(app)) == count
+    setting['vertical_hud_scale'] = 0
+    assert len(App.current_fields(app)) == 4
+    setting['horizontal_mode'] = 'custom'
+    all_display = fields(2, 'dying-light')
+    assert App.current_fields(app) == all_display[:8]
+    setting['vertical_hud_scale'] = 140
+    assert App.current_fields(app) == all_display
+    setting['horizontal_hud_scale'] = 0
+    assert App.current_fields(app) == all_display[:3] + all_display[5:]
+    setting['horizontal_mode'] = 'game'
+    assert App.current_fields(app) == all_display[:1] + all_display[5:]
+    setting['vertical_mode'] = 'auto'
+    assert App.current_fields(app) == [all_display[0], all_display[5]]
+    app.tab = 1
+    assert len(App.current_fields(app)) == 4
+    for count in (2, 3, 4):
+        app.model.data['players'] = str(count)
+        assert App.current_fields(app)[1][2] == list(range(1, count+1))
+        assert ('dying-light.auto_join' in [r[0] for r in App.current_fields(app)]) == (count == 2)
+    setting['private_lan'] = False
+    assert [r[0] for r in App.current_fields(app)] == ['dying-light.private_lan', 'dying-light.language']
     assert 'element-td2' in dict((key, choices) for key, _, choices in fields(0, 'element-td2'))['adapter']
     assert fields(1, 'element-td2') == [
         ('element-td2.cursor_speed', left, [50, 75, 100, 125, 150, 175, 200]),
