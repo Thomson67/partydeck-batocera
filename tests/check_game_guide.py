@@ -12,7 +12,7 @@ sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_catalog import COMMON
 from partydeck_couch import App, tab_title, control_label
 from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, connection_summary
-from partydeck_i18n import set_language
+from partydeck_i18n import set_language, tr
 from partydeck_profiles import defaults, save_profile
 
 
@@ -25,6 +25,7 @@ class MeasuredGuide(GameGuide):
         return result
 
     def text(self, message, x, y, size, color=(247, 250, 255), bold=False, align='midleft'):
+        assert '•' not in message, (self.adapter, message)
         bounds = self.pg.Rect((0, 0), self.font(size, bold).size(message))
         setattr(bounds, align, (x, y))
         if 240 < y < 950:
@@ -58,6 +59,10 @@ with tempfile.TemporaryDirectory() as directory:
                 art = (pg.Surface((120, 166)), pg.Surface((170, 80)))
                 guide.render(control_label('back', mode), control_label('ok', mode),
                              art[:('keyboard', 'ps', 'xbox').index(mode)], None)
+                subtitle = [r for r in guide.labels if r.centery == 174]
+                assert len(subtitle) == len(tr(guide.profile.modes).split('•'))
+                for left, right in zip(subtitle, subtitle[1:]):
+                    assert guide.surface.get_at(((left.right + right.left)//2, 174)) == guide.accent
     data = {'players': '2', 'dying-light': {'host_player': 2, 'private_lan': True, 'auto_join': True}}
     assert list(connection_summary('dying-light', data)) == [
         ('Private LAN', 'Enabled'), ('Host player', 'P2'), ('Automatic joining', 'Enabled')]

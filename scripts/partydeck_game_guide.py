@@ -351,7 +351,20 @@ class GameGuide:
             draw.lines(surface, accent, True, points, 3)
         self.text('PARTYDECK    /    ' + tr('Guide de jeu').upper(), 130, 50, 24, accent, True)
         self.text(tr(self.profile.title), 66, 111, 58, bold=True)
-        self.text(tr(self.profile.modes), 70, 174, 30, TEXT)
+        # Batocera can resolve DejaVu Sans to ExtraLight, which lacks U+2022.
+        parts = [part.strip() for part in tr(self.profile.modes).split('•')]
+        size = 30
+        gap = 32
+        while size > 20 and (sum(self.font(size).size(part)[0] for part in parts)
+                             + gap * (len(parts) - 1) > 1330):
+            size -= 1
+        x = 70
+        for i, part in enumerate(parts):
+            if i:
+                draw.circle(surface, accent, (x + gap // 2, 174), 5)
+                x += gap
+            self.text(part, x, 174, size, TEXT)
+            x += self.font(size).size(part)[0]
         if artwork:
             areas = [(1430, 16, 410, 184)] if len(artwork) == 1 else [(1430, 16, 143, 184), (1590, 16, 250, 184)]
             for image, area in zip(artwork, areas):
