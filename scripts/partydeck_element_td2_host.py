@@ -1,4 +1,4 @@
-"""Preserve the local asynchronous lobby connection in GE-Proton 10-25."""
+"""Preserve asynchronous connections to the Element TD 2 LAN host on GE-Proton 10-25."""
 from hashlib import sha256
 import mmap
 import os
@@ -106,11 +106,13 @@ def winsock_import(data, definitions):
     return found
 
 
-def prepare_host(player, directory, wine):
+def prepare_host_connection(player, directory, wine):
     # Use the runner Batocera actually selected, including per-game overrides.
     runner = Path(wine)
-    if (player.name != 'j1' or os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
-            or os.environ.get('PARTYDECK_PRIVATE_LAN_IP') != '192.168.247.11'
+    players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
+    if (players not in ('2', '3', '4') or player.name not in ('j1', 'j2', 'j3', 'j4')[:int(players)]
+            or os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
+            or os.environ.get('PARTYDECK_PRIVATE_LAN_IP') != f'192.168.247.1{player.name[1]}'
             or not runner.is_absolute() or not any(runner.match(f'{RUNNER}/{suffix}') for suffix in
                 ('bin/wine', 'bin/wine64', 'lib/wine/i386-unix/wine', 'lib/wine/x86_64-unix/wine64'))):
         return
@@ -125,7 +127,7 @@ def prepare_host(player, directory, wine):
     module = bundled('td2lan.dll', MODULE_HASH)
     definitions = bundled('td2lan.def', EXPORT_HASH)
     # The original assembly stays read-only even with a writable .wine ROM.
-    # Publish both files together, in J1's mount namespace, only after validation.
+    # Publish both files together in this player's namespace after validation.
     with assembly.open('rb') as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
         offset, count = winsock_import(data, definitions)
         view = private_directory(player, 'element-td2-host', directory, {assembly.name},
@@ -139,4 +141,4 @@ def prepare_host(player, directory, wine):
         with (view/MODULE.decode()).open('xb') as target:
             target.write(module)
     activate(view, directory)
-    print(f'PartyDeck Element TD 2 J1: {RUNNER} LAN 8080 ready ({count} Winsock imports)', flush=True)
+    print(f'PartyDeck Element TD 2 {player.name.upper()}: {RUNNER} LAN 8080 ready ({count} Winsock imports)', flush=True)

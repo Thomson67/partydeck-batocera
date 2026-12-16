@@ -26,6 +26,15 @@ int main(void){
  host[7]=2;td2_connect(1,host,16);assert(td2_error()==0);host[7]=1;
  rc=0;assert(!td2_connect(1,host,16));assert(td2_error()==0&&calls==n);
  rc=-1;Byte j1[16]={2,0,31,144,192,168,247,11};td2_connect(1,j1,16);assert(td2_error()==10035);
+ /* Guest connection to J1. Unity can clear the thread's pending status
+    before the first WSAGetLastError. Never replace a concrete error. */
+ orig=PENDING;
+ assert(td2_connect(1,j1,16)==-1);
+ error=0;assert(td2_error()==PENDING);
+ error=0;assert(td2_error()==0);
+ td2_connect(1,j1,16);error=10061;assert(td2_error()==10061);
+ j1[3]++;td2_connect(1,j1,16);error=0;assert(td2_error()==0);j1[3]--;
+ orig=0;
  j1[7]++;td2_connect(1,j1,16);assert(td2_error()==0);
  Byte v6[28]={23,0,31,144};v6[23]=1;
  td2_connect(1,v6,28);assert(td2_error()==10035);

@@ -286,6 +286,13 @@ with tempfile.TemporaryDirectory(prefix='Element TD 2 ') as folder:
         assert command[:2] == ['mount', '--bind'] and command[-1] == str(native)
         rewritten = Path(command[2]).read_text()
         assert rewritten.count('partydeck_element_td2.py') == 6 and rewritten.count('"${WINE}"') == 6
+        # J2 must re-enter its own mounted game directory on LAN launches only.
+        if et.private_lan():
+            assert rewritten.count('td2lan=n,b') == 6
+            assert rewritten.count(str(player/'managed-mods/element-td2-host/td2lan.dll')) == 6
+            assert rewritten.count('-ef "$PWD/td2lan.dll"') == 6
+        else:
+            assert 'td2lan' not in rewritten
     with patch.dict(os.environ, env, clear=True), patch.object(et.shutil, 'which', return_value=str(native)), \
          patch.object(subprocess, 'run', side_effect=run) as calls:
         et.install_hook(root, player)

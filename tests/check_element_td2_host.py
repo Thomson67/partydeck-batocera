@@ -1,4 +1,4 @@
-"""Exercise GE host selection and a private copy without a game or root."""
+"""Exercise the GE LAN fix and each player's private copy without a game or root."""
 import os
 from pathlib import Path
 import struct
@@ -42,8 +42,6 @@ with tempfile.TemporaryDirectory() as tmp:
     wine = '/userdata/system/wine/custom/GE-Proton-10-25/bin/wine'
     env = dict(PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_PLAYERS='2',
                PARTYDECK_PRIVATE_LAN_IP='192.168.247.11', **{et.PEERS: '192.168.247.12'})
-    view = player/'managed-mods/element-td2-host'
-    view.mkdir(parents=True)
     settings = player/'settings'
     settings.mkdir()
     with (patch.dict(os.environ, env, clear=True), patch.object(host, 'PLUGIN', plugin),
@@ -52,7 +50,7 @@ with tempfile.TemporaryDirectory() as tmp:
           patch.object(et, 'lan_settings', return_value={'custom_broadcasts.txt': b'test'}),
           patch('partydeck_managed_mods.private_directory', return_value=settings),
           patch('partydeck_managed_mods.activate') as activate_settings, patch.object(et, 'mount_invites'),
-          patch.object(host, 'private_directory', return_value=view) as stage,
+          patch.object(host, 'private_directory') as stage,
           patch.object(host, 'activate') as activate):
         for other in ('/usr/wine/wine-proton/bin/wine', wine.replace('10-25', '10-25-UMU'),
                       wine.replace('10-25', '10-250'), wine.replace('10-25', '10-26')):
@@ -61,7 +59,14 @@ with tempfile.TemporaryDirectory() as tmp:
             et.prepare(player, game, prefix, wine)
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(root/'j2'),
                         PARTYDECK_PRIVATE_LAN_IP='192.168.247.12', **{et.PEERS: '192.168.247.11'}):
-            et.prepare(root/'j2', game, prefix, wine)
+            et.prepare(root/'j2', game, prefix, '/usr/wine/wine-proton/bin/wine')
+            with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP='192.168.247.13'):
+                et.prepare(root/'j2', game, prefix, wine)
+            with patch.dict(os.environ, {et.PEERS: '192.168.247.13'}):
+                et.prepare(root/'j2', game, prefix, wine)
+            with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(root/'j3'),
+                            PARTYDECK_PRIVATE_LAN_IP='192.168.247.13'):
+                et.prepare(root/'j3', game, prefix, wine)
         offline.side_effect = RuntimeError('not isolated')
         et.prepare(player, game, prefix, wine)
         offline.side_effect = None
@@ -74,12 +79,27 @@ with tempfile.TemporaryDirectory() as tmp:
             et.prepare(player, game, prefix, wine)
         stage.assert_not_called()
         activate.assert_not_called()
-        activate_settings.reset_mock()
-        et.prepare(player, game, prefix, wine)
-        stage.assert_called_once()
-        activate.assert_called_once_with(view, game)
-        activate_settings.assert_called_once_with(settings, game/et.LAN_PLUGIN/'steam_settings')
-        assert (view/'td2lan.dll').read_bytes() == fixture
-        assert (view/original.name).read_bytes() == fixture[:offset] + b'td2lan.dll' + fixture[offset+10:]
-        assert original.read_bytes() == fixture and not (game/'td2lan.dll').exists()
-print('Element TD 2: GE 10-25 LAN host, runner isolation and private assembly OK')
+        # Cover the reported J1/J2/J3 session, plus both other lobby sizes.
+        for count in (2, 3, 4):
+            addresses = [f'192.168.247.{11+i}' for i in range(count)]
+            for slot, own in enumerate(addresses, 1):
+                seat = root/f'session {count}'/f'j{slot}'
+                private = seat/'managed-mods/element-td2-host'
+                private.mkdir(parents=True)
+                stage.return_value = private
+                stage.reset_mock()
+                activate.reset_mock()
+                activate_settings.reset_mock()
+                peers = ','.join(ip for ip in addresses if ip != own)
+                with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(seat),
+                                PARTYDECK_SESSION_PLAYERS=str(count), PARTYDECK_PRIVATE_LAN_IP=own,
+                                **{et.PEERS: peers}):
+                    et.prepare(seat, game, prefix, wine)
+                stage.assert_called_once()
+                assert stage.call_args.args == (seat, 'element-td2-host', game, {original.name})
+                activate.assert_called_once_with(private, game)
+                activate_settings.assert_called_once_with(settings, game/et.LAN_PLUGIN/'steam_settings')
+                assert (private/'td2lan.dll').read_bytes() == fixture
+                assert (private/original.name).read_bytes() == fixture[:offset] + b'td2lan.dll' + fixture[offset+10:]
+                assert original.read_bytes() == fixture and not (game/'td2lan.dll').exists()
+print('Element TD 2: GE 10-25 LAN host and guests, runner isolation and private assemblies OK')
