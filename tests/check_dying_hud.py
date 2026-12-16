@@ -50,6 +50,18 @@ for w, h in ((1280, 360), (1920, 540), (2560, 720), (3840, 1080)):
     for key in ('HudRadar', 'StackObjectives', 'HudTrigger/G_Trigger', 'HudPlayersList', hud.RADAR_POINTS):
         assert stacked[key][2] == portrait[key][2]
     assert stacked['HudRadar'][1] == 8 and stacked['StackObjectives'][1] == 281
+    scale = h/720
+    def screen_x(key):
+        return (w - 1280*scale)/2 + stacked[key][0]*scale
+
+    assert abs(screen_x('health_wrap') - 32*scale) < .001
+    assert screen_x('HudHealthIndicator') == screen_x('HudMpMessages') == screen_x('health_wrap')
+    assert abs(screen_x('HudBoosters') - screen_x('health_wrap') - 132*1.4*scale) < .001
+    assert abs(screen_x('HudPlayersList') - 44*scale) < .001
+    assert abs(screen_x('HudRadar') + (195*1.4 + 20)*scale - w) < .001
+    assert abs(screen_x('HudAggroIndicator') + 10*1.4*scale - screen_x('HudRadar')) < .001
+    assert abs(screen_x('StackObjectives') + (260*1.6 + 52)*scale - w) < .001
+    assert abs(screen_x('HudXpBars') + 155*1.4*scale - w/2) < .001
     assert stacked['HudPrimaryWeaponIndicator'][1] + 48*1.4 == 690
     assert 216*stacked[hud.WHEELS[0]][2] <= 348
     extras = hud.extra_scenes(w, h, 160)
@@ -252,6 +264,29 @@ for pct in hud.TEXT_SCALES:
     assert row.find('Scale') is None
     if pct > 100:
         assert hud.vector(controls, 'Scale')[0] > 1
+    # A horizontal list spaces its rows by the parent zoom, but the
+    # scrollbar takes the unscaled height. Keep the final row above y=647.
+    for scene, key, width, height in (('MenuCraftItem', 'L_LstCraftplans', 448, 520),
+                                       ('MenuCraftItem', 'L_LstWeapons', 448, 520),
+                                       ('MenuInventory', 'L_Backpack', 448, 520),
+                                       ('MenuInventory', 'L_QuickSlots', 560, 324),
+                                       ('MenuStorage', 'L_List', 448, 520)):
+        box = scroller.replace('L_LstCraftplans', key).replace('448', str(width)).replace('520', str(height))
+        screen = panel(scene, widget('screen', root3d, box + footer))
+        changed, _ = hud.adjust_menu(screen, scene, pct, horizontal=True)
+        assert hud.adjust_menu(changed, scene, pct, horizontal=True) == (changed, 0)
+        parts = {p.findtext('Id'): p for _, _, _, p in hud.blocks_for(changed, scene)}
+        size = float(parts[key].findtext('Height'))
+        zoom = 1 if pct == 100 else hud.vector(parts['screen'], 'Scale')[0]
+        assert height - zoom < size*zoom <= height
+        assert parts[key].find('Scale') is None and parts[key].findtext('NavRight') == 'Details'
+        assert float(parts[key].findtext('Width')) == width
+        assert hud.vector(parts[key], 'Position')[1] + size*zoom < hud.vector(parts['G_MenuButtons'], 'Position')[1]
+
+modded = page.replace(b'<Height>520</Height>', b'<Height>490</Height>')
+assert b'<Height>490</Height>' in hud.adjust_menu(modded, 'MenuCraftItem', 160, horizontal=True)[0]
+modded = page.replace(root3d.encode(), root3d.encode() + b'<Scale>1.1,1.1,1</Scale>')
+assert scroller.encode() in hud.adjust_menu(modded, 'MenuCraftItem', 160, horizontal=True)[0]
 skin = ('<XuiCanvas>' + widget('ListButtonOutfitV', children=journal +
         widget('T_Selected', '<TextColor>0xff0a0a0a</TextColor>')).replace('AdvGroup', 'XuiVisual')
         + widget('Other', children=journal).replace('AdvGroup', 'XuiVisual') + '</XuiCanvas>').encode()
@@ -266,6 +301,7 @@ assert count == 3 and b'boxed_r_14' in style and b'boxed_b_14' in style
 assert b'<Height>32</Height>' in style and b'0.960000,0.960000' in style
 assert hud.adjust_menu(style, None, 160) == (style, 0)
 styles = (b'FontStyle("boxed_r_10", "regular", 1, 1, 0, 1)\r\n'
+          b'FontStyle("boxed_r_15", "medium", 1, 1, 0, 1)\r\n'
           b'FontStyle("boxed_r_17", "large", 1, 1, 0, 1)\r\n'
           b'HtmlFontStyleAlias("html_other", 1, "boxed_r_10")\r\n'
           b'HtmlFontStyleAlias("html_boxed_r", 1, "boxed_r_10")')
@@ -276,6 +312,9 @@ assert hud.tutorial_fonts(b'unknown', 1.6, body) == b'unknown'
 new_styles = hud.tutorial_fonts(styles, 1.6, body)
 assert new_styles == styles.replace(b'"html_boxed_r", 1, "boxed_r_10"', b'"html_boxed_r", 1, "boxed_r_17"')
 assert hud.tutorial_fonts(new_styles, 1.6, body) == new_styles
+wide_styles = hud.tutorial_fonts(styles, 1.6, body, horizontal=True)
+assert wide_styles == styles.replace(b'"html_boxed_r", 1, "boxed_r_10"', b'"html_boxed_r", 1, "boxed_r_15"')
+assert hud.tutorial_fonts(wide_styles, 1.6, body, horizontal=True) == wide_styles
 
 
 overlay = panel('Overlay', widget('HudMessages') + widget('HudChatInput'))
@@ -414,7 +453,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.dict(os.environ, wide_env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
         hud.mount_hud(player, game, 140, 160)
     with ZipFile(BytesIO(copies[-1])) as a:
-        assert a.read(hud.FONT_FILE) == new_styles
+        assert a.read(hud.FONT_FILE) == wide_styles
         assert b'1.265455,1.265455' in a.read(hud.TUTORIAL_FILE)
         assert b'1.240000,1.240000' in a.read(map_key)
         assert a.read('data/menu/scr/menuquestlog.xui') == wide

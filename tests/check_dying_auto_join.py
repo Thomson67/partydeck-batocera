@@ -185,6 +185,11 @@ for y in (26, 27):
     assert bool(join.check_frame(faded, stride, 'play', (1920, 540))) == (y == 27)
 faded[i+40:i+60] = bytes(20)
 assert not join.check_frame(faded, stride, 'play', (1920, 540))
+for y in (58, 59):
+    i = y*stride + 27*4
+    faded[i:i+len(line)] = line
+point = join.check_frame(faded, stride, 'play', (1920, 540))
+assert point and 34 < point[0] < 44 and point[1] == 59
 
 
 for stage in join.CONTROLS:

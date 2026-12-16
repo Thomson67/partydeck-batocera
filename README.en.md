@@ -200,11 +200,15 @@ bottom. Choose **100%** for repositioning alone or increase the size up to
 objectives below the minimap independently from **100%** to **200%**, with
 **160%** as the default.
 
+In horizontal split, health and the player list sit near the left edge.
+The minimap and objectives sit near the right edge. XP bars stay centred.
+
 **Text and buttons** adjusts interaction prompts, controller
 icons, multiplayer messages and dialogue from **100%** to **200%** (default
 **160%**). At **100%**, prompts keep their original size. To fit each player’s
 window, tutorial and content unlock cards are capped at **160%** in vertical
-split and about **127%** in horizontal split. Both use the same text setting.
+split and about **127%** in horizontal split. The horizontal layout also
+uses slightly smaller text below the images to fit the card.
 Dialogue is capped at **165%** and hints at **170%**. Mission text keeps its own setting.
 
 At **140%** HUD size, teammate names and bars scale to **200%** in the roster
@@ -217,8 +221,9 @@ blueprints, skills, storage and outfits. At **160%**, menus grow from the centre
 by **4%** in vertical split and **24%** in horizontal split.
 Map cursor labels grow **40%** within their panels. In **Quests**, the
 summary, journal and objectives use larger type. The summary also uses a
-brighter text colour. Lists keep their
-original scrolling height with larger type and icons.
+brighter text colour. In horizontal split, the number of visible rows in
+inventory, blueprints and storage adjusts to the zoom level to keep the
+controls at the bottom clear.
 Menus stop growing at this setting. Choose **100%** to keep the original menus
 while retaining the adjusted HUD placement.
 

@@ -48,6 +48,9 @@ def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS, *, horizontal=Fals
     # Stacked windows have extra space along X, never along Y. The game
     # centres its 16:9 canvas and fits it to the full height of the seat.
     top = 0 if horizontal else 360 - 640 * height / width
+    # XUI's origin is the left edge of the centred 16:9 canvas. Use the
+    # extra width on both sides for the two upper HUD clusters only.
+    side = 360 * width / height - 640 if horizontal else 0
     bottom = 720 - top
     s, t = hud / 100, text / 100
     # Reserve the full health wrap (legend, HP, boosters). At large scales the
@@ -55,7 +58,7 @@ def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS, *, horizontal=Fals
     left = 32
     health = top + (28 if left + 320*s + 12 < 640 - 194*s else 24 + 34*s)
     xp = top + 18 + 15*s
-    radar = 1280 - 20 - 195*s
+    radar = 1280 + side - 20 - 195*s
     players = 1 + (hud - 100) / 40
     roster = health + 76*s
     # Keep the projected tag attached to its centre. Transform the contents
@@ -74,11 +77,11 @@ def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS, *, horizontal=Fals
             extra[name] = (640 - 169*wheel, 360 - 169*wheel, wheel)
     return {
         **extra,
-        'health_wrap': (left, health, s),
-        'HudHealthIndicator': (left, health + 9*s, s),
-        'HudBoosters': (left + 132*s, health + 5*s, s),
-        'HudPlayersList': (max(left, 4 + 20*players), roster, players),
-        'HudMpMessages': (left, roster + 128*players + 6, prompts / 100),
+        'health_wrap': (left - side, health, s),
+        'HudHealthIndicator': (left - side, health + 9*s, s),
+        'HudBoosters': (left - side + 132*s, health + 5*s, s),
+        'HudPlayersList': (max(left, 4 + 20*players) - side, roster, players),
+        'HudMpMessages': (left - side, roster + 128*players + 6, prompts / 100),
         **prompt_layout(prompts / 100, bottom),
         'HudXpBars': (640 - 155*s, xp, s),
         'HudDriverXp': (640 - 155*s, xp, s),
@@ -87,7 +90,7 @@ def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS, *, horizontal=Fals
         'HudAggroIndicator': (radar - 10*s, top + 8 + 55.5*s, s),
         # Scale the entire stack once. This keeps wrapping, icons and spacing
         # proportional and makes mission text independent of the radar scale.
-        'StackObjectives': (1280 - 52 - 260*t, top + 8 + 195*s, t),
+        'StackObjectives': (1280 + side - 52 - 260*t, top + 8 + 195*s, t),
         'HudSecondaryWeaponIndicator': (left, bottom - 30 - 48*s, s),
         'HudPrimaryWeaponIndicator': (1280 - left - 96*s, bottom - 30 - 48*s, s),
         'HudVehicleCondition': (left + 98*s, bottom - 30 - 90*s, s),
@@ -289,7 +292,7 @@ def adjust(data, targets, scene='HUD_DI', required=('StackObjectives',)):
     return replace_blocks(data, edits), len(found)
 
 
-def tutorial_fonts(data, scale, card):
+def tutorial_fonts(data, scale, card, *, horizontal=False):
     """Redirect the HTML sizes used by the card, including explicit inline faces."""
     if scale <= 1 or b'\0' in data:
         return data
@@ -314,10 +317,13 @@ def tutorial_fonts(data, scale, card):
         size = sizes[int(level)-1]
         if old != b'boxed_%s_%d' % (weight, size) or old not in styles:
             return match[0]
-        target = min(22, round(size * scale))
         # Body and header use different weights. Leave oversized titles alone.
         face = b'm' if weight != b'r' else b'r'
-        choices = [n for n in range(size+1, 23) if b'boxed_%s_%d' % (face, n) in styles]
+        # Six lines of the co-op explanation must fit between the image
+        # divider and the footer of the shorter, stacked tutorial panel.
+        limit = 15 if horizontal and family == b'html_boxed_r' else 22
+        target = min(round(size * scale), limit)
+        choices = [n for n in range(size+1, limit+1) if b'boxed_%s_%d' % (face, n) in styles]
         if not choices:
             return match[0]
         best = min(choices, key=lambda n: (abs(n-target), -n))
@@ -440,6 +446,8 @@ def adjust_menu(data, scene, prompts, *, horizontal=False):
     if prompts <= 100:
         return data, 0
     strength = min(1, (prompts - 100) / 60)
+    zoom = 1 + (.24 if horizontal else .04)*strength
+    zoomed = set()
     blocks = blocks_for(data, scene)
     if scene is not None and not any('/' not in path and p.findtext('ClassOverride') == 'UI3dRotatingGroup'
                                      for path, _, _, p in blocks):
@@ -457,11 +465,19 @@ def adjust_menu(data, scene, prompts, *, horizontal=False):
             # The tabs and the individual pages are separate 3D scenes.
             # At 1920x540 a native tab is ~400 px tall. Leave ~20 px at
             # both edges for perspective motion and the controller footer.
-            changed = zoom_widget(p, 1 + (.24 if horizontal else .04)*strength, centre=True)
+            changed = zoom_widget(p, zoom, centre=True)
+            if changed:
+                zoomed.add(path)
         elif kind in ('UIListBox', 'UiBlueprintDevList'):
-            # Scaling this control also scales the visible rows *again* after
-            # the game computes the last item. It then paints over the footer.
-            continue
+            # The crafting list spaces rows at the parent zoom, but counts
+            # visible items using unscaled units. Shorten its scroll window
+            # without scaling the rows, their background or the footer.
+            if (horizontal and path.partition('/')[0] in zoomed and kind == 'UIListBox'
+                    and visual == 'ListBoxCraftingV' and p.find('Scale') is None):
+                w, h = (float(p.findtext(k, '0')) for k in ('Width', 'Height'))
+                if (w, h) in ((448, 520), (560, 324)):
+                    set_property(p, 'Height', f'{int(h/zoom):.6f}')
+                    changed = True
         elif kind == 'UIVerticalGroup' and key in ('G_MenuButtons', 'G_Buttons', 'G_Menu'):
             changed = zoom_widget(p, 1 + .16*strength, fit=True)
         elif visual in ('SkillButtonBigV', 'SkillButtonLegend'):
@@ -585,9 +601,7 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 result, changed = adjust(raw, widgets, scene, required)
                 if key == TUTORIAL_FILE and FONT_FILE in scenes:
                     font_path, styles = scenes[FONT_FILE]
-                    # The game's HTML presenter uses font atlases independently
-                    # of the panel zoom. Keep its type legible on a shorter card.
-                    scaled = tutorial_fonts(styles, min(1.6, prompts / 100), result)
+                    scaled = tutorial_fonts(styles, min(1.6, prompts / 100), result, horizontal=horizontal)
                     if scaled != styles:
                         changes[FONT_FILE] = (font_path, scaled)
                         applied.append('TutorialFonts')

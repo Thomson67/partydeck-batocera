@@ -268,12 +268,16 @@ d’équipement vers le bas. Choisissez de **100 %** (déplacement seul) à
 redimensionne séparément les objectifs sous la mini-carte, de **100 %**
 à **200 %**, avec **160 %** par défaut.
 
+En horizontal, la vie et la liste des joueurs se placent près du bord gauche,
+la mini-carte et les objectifs près du bord droit. Les barres d’XP restent centrées.
+
 **Textes et boutons** règle les indications d’interaction, les
 icônes de manette, les messages multijoueurs et les dialogues de **100 %**
 à **200 %** (défaut **160 %**). À **100 %**, les indications gardent leur
 taille d’origine. Pour rester dans la fenêtre, les fiches de tutoriel et de
 contenu débloqué sont limitées à **160 %** en vertical et à environ **127 %**
-en horizontal. Le texte de ces fiches conserve le même réglage dans les deux cas.
+en horizontal. Dans ce dernier cas, le texte sous les images est légèrement réduit
+pour tenir dans le cadre.
 Les dialogues sont limités à **165 %**.
 Les bandeaux d’aide sont limités à **170 %**. Les missions gardent leur réglage séparé.
 
@@ -288,8 +292,9 @@ l’inventaire, les plans, les compétences, le stockage et les tenues.
 en horizontal, autour de leur centre. Les libellés du curseur de carte
 gagnent **40 %** dans leur panneau. Dans **Quêtes**, le résumé,
 le journal et les objectifs utilisent des caractères plus grands. Le résumé
-est aussi plus clair. Les listes gardent leur hauteur
-de défilement d’origine avec des caractères et des icônes plus grands.
+est aussi plus clair. En horizontal, le nombre de lignes visibles dans
+l’inventaire, les plans et le stockage s’adapte au zoom pour laisser
+les commandes du bas accessibles.
 Les menus cessent de grandir au-delà de ce réglage. Choisissez **100 %**
 pour garder leur apparence d’origine tout en conservant le placement du HUD.
 

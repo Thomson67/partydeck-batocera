@@ -259,14 +259,15 @@ def faded_play(frame, stride, width, height):
     scale = min(width / 1280, height / 720)
     x0 = round(width/2 - 640*scale)
     y0 = round(height/2 - 360*scale)
-    # The unmodified HUD uses the centred canvas, the adjusted one the top.
+    # The original HUD uses the centred canvas. The split HUD uses the
+    # viewport's upper left corner, including in wide horizontal windows.
     # Round each band independently (e.g. 4.5 pixels at 540p).
     offsets = [tuple(round(span*i/4)*4 for i in range(5))
                for span in range(round(22*scale), round(39*scale)+1)]
-    for top in {0, y0}:
+    for left, top in {(0, 0), (x0, y0)}:
         previous = set()
         for y in range(top + round(14*scale), top + round(116*scale)):
-            row = frame[y*stride+x0*4:y*stride+(x0+round(220*scale))*4]
+            row = frame[y*stride+left*4:y*stride+(left+round(220*scale))*4]
             hits = set()
             # Start on a magenta band to avoid checking every sky pixel.
             for pink in range(0, len(row), 4):
@@ -283,7 +284,7 @@ def faded_play(frame, stride, width, height):
                             and r[3]-g[3] >= 35 and b[3]-g[3] >= 14
                             and min(b[2], g[2], r[2]) >= 130 and abs(r[2]-g[2]) < 28):
                         if (i, dx) in previous:
-                            return x0 + (i+dx[2])//4, y
+                            return left + (i+dx[2])//4, y
                         hits.add((i, dx))
             previous = hits
     return None
