@@ -135,10 +135,12 @@ enables one experimental Quick Join attempt in the selected direction.
 This is off by default. Dismiss startup prompts on both screens yourself,
 then leave the guest controls idle. PartyDeck can open the guest pause menu
 as soon as both windows show the French “Mode multijoueur activé – Réseau local”
-notice. If it misses a notice or you play in another language, PartyDeck
-waits for **12 seconds** of uninterrupted gameplay with both HUDs visible,
-no dialogs and UDP ports 20101 and 20111 bound in both private LAN instances.
-A startup dialog resets this timer.
+notice. If it misses a notice, PartyDeck waits for both HUDs to remain visible
+with no dialogs and UDP ports 20101 and 20111 open on both sides. On the first
+attempt, it waits **4 seconds** if, for each player, it saw either the LAN
+notice or the ports come up during startup with a dialog still visible.
+Otherwise it keeps the **12-second** wait. A dialog or a missing HUD resets
+the timer.
 
 Both players load the same UI markers in their private files. Small blue and
 purple marks identify the HUD, dialogs and buttons. Only the guest receives

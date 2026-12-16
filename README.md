@@ -202,10 +202,12 @@ est désactivée par défaut. Validez vous-même les écrans de démarrage des d
 joueurs, puis laissez les commandes de l’invité au repos. PartyDeck peut
 ouvrir la pause de l’invité dès qu’il a reconnu le message français
 « Mode multijoueur activé – Réseau local » chez les deux joueurs.
-Si un message passe inaperçu ou si le jeu utilise une autre langue, PartyDeck
-attend **12 secondes** pendant lesquelles les deux HUD restent visibles
-sans dialogue et les deux instances ont ouvert les ports UDP 20101 et 20111
-du LAN privé. Un écran de démarrage interrompt ce décompte.
+Si un message passe inaperçu, PartyDeck attend que les deux HUD restent
+visibles sans dialogue, avec les ports UDP 20101 et 20111 ouverts des deux côtés.
+Au premier essai, **4 secondes** suffisent si, pour chaque joueur, PartyDeck
+a reconnu le message LAN ou a vu les ports s’ouvrir pendant le démarrage
+avec un dialogue encore affiché. Sinon, il conserve les **12 secondes**
+de sécurité. Un dialogue ou la disparition d’un HUD remet le compteur à zéro.
 
 Les deux joueurs chargent les mêmes repères visuels dans leur interface privée.
 Les petits traits bleus et violets indiquent à PartyDeck l’état des menus.

@@ -28,6 +28,7 @@ DIALOGS[YESNO_FILE] = 'MenuYesNoDialogDw'
 YES_PATH = '3dgroup/DialogWindow/stack/buttons/ButtonYes'
 # A stable HUD alone can still mean solo play, even after the prologue.
 PLAY_SAMPLES = 2
+STARTUP_GRACE = 4
 LAN_GRACE = 12
 RETRY_GRACE = 20
 MAX_RETRIES = 2
@@ -58,6 +59,31 @@ class Gameplay:
         self.windows = None
         self.since = None
         self.last = None
+        self.offline = {}
+        self.dialogs = {}
+
+    def grace(self, ports, seats, ready):
+        """Shorten the first wait only after observing both players start LAN."""
+        for connected, (name, seat, point) in zip(ports, seats):
+            window = seat.window
+            blocked = not window or seat.blocked in ('menu', 'matchmaking')
+            if blocked or self.offline.get(name) != window:
+                self.offline.pop(name, None)
+                self.dialogs.pop(name, None)
+            if blocked:
+                continue
+            if not connected:
+                self.dialogs.pop(name, None)
+                if point or seat.blocked == 'dialog':
+                    self.offline[name] = window
+            elif seat.blocked == 'dialog' and self.offline.get(name) == window:
+                # The two players can dismiss their dialogs minutes apart.
+                # Count the stable interval only after both HUDs return.
+                self.dialogs[name] = window
+        if all(ports) and all(seat.window and seat.window in (ready.get(name), self.dialogs.get(name))
+                              for name, seat, _ in seats):
+            return STARTUP_GRACE
+        return LAN_GRACE
 
     def seconds(self, now, ports, host, guest):
         if not (host and guest and all(ports)):
@@ -596,7 +622,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
         grey = 0
         play = Gameplay()
         status = None
-        delay = RETRY_GRACE if retries else LAN_GRACE
         sent = rearm = False
         moved = False
         menu_seen = disabled_seen = button_seen = interrupted = False
@@ -615,7 +640,8 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                 # Latch them independently, including while the other seat
                 # is in a tutorial. A different window must prove LAN again.
                 other = host.observe('play')
-                for name, seat, point in (('guest', guest, target), ('host', host, other)):
+                seats = (('host', host, other), ('guest', guest, target))
+                for name, seat, point in seats:
                     if seat.blocked == 'menu' or (seat.window and ready.get(name) != seat.window):
                         ready.pop(name, None)
                     if point and seat.notice is True and name not in ready:
@@ -626,17 +652,19 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                 # Ports alone can be present at the title screen. Require
                 # continuous in-game HUDs with neither seat in a menu/dialog.
                 ports = network() if network else (False, False)
+                delay = RETRY_GRACE if retries else play.grace(ports, seats, ready)
                 elapsed = play.seconds(clock(), ports, other, target if not barrier else None)
                 notices = (target and target[0] == ready.get('guest')
                            and host.window and host.window == ready.get('host'))
-                if ports != status or index % 24 == 0:
-                    status = ports
+                if (ports, delay) != status or index % 24 == 0:
+                    status = ports, delay
                     log(f'play: UDP host={int(ports[0])} guest={int(ports[1])}, '
                         f'HUD host={int(bool(other))} guest={int(bool(target))}, '
                         f'notices={len(ready)}/2, stable={elapsed}/{delay}s')
                 if notices or elapsed >= delay:
                     if not stable and not barrier:
-                        log('play: both LAN notices' if notices else 'play: both UDP pairs and HUDs stable')
+                        log('play: both LAN notices' if notices else
+                            f'play: both UDP pairs and HUDs stable for {delay}s')
                     target = (target[0], 0, 0)
                 else:
                     target = None

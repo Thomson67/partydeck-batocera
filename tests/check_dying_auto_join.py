@@ -447,10 +447,42 @@ def ports():
     return True, True
 
 
+def opening():
+    # J1 brings up the two sockets before J2 while both dialogs are visible.
+    states = iter([(False, False), (True, False)])
+    return lambda: next(states, (True, True))
+
+
 delay = ['play'] * (2 * join.LAN_GRACE + 3)
+short = ['play'] * (2 * join.STARTUP_GRACE + 3)
 retry_delay = ['play'] * (2 * join.RETRY_GRACE + 3)
 startup = (['play']*16 + ['play dialog']*3 + ['play']*20 + ['pause_menu']*4)
 with patch.object(join, 'log'):
+    # Both sockets initially missing, then the host clears first, then
+    # both HUDs return. A new overlay must restart the full four seconds.
+    assert join.STARTUP_GRACE == 4 and join.LAN_GRACE == 12
+    first = ['play', 'dialog', 'play']
+    last = ['play', 'dialog', 'dialog', 'dialog', 'play dialog']
+    for guest, host in [(last, first), (first, last)]:
+        # Reverse the order of the port pairs along with the seats.
+        network = opening()
+        done, events = simulate(guest + ['play']*(len(last)-len(guest)) + short + menus,
+                                host, network if guest == last else lambda: network()[::-1])
+        assert done and events[0] == (len(last + short), 'Escape')
+    again = last + short[:-3] + ['dialog']*10
+    done, events = simulate(again + short + menus, first, opening())
+    assert done and events[0] == (len(again + short), 'Escape')
+    # A LAN notice on one seat can replace its observed startup sequence.
+    done, events = simulate(last + short + menus, ['play', 'lan'], opening())
+    assert done and events[0] == (len(last + short), 'Escape')
+    # Already bound at launch, evidence on only one seat, or a return to
+    # the menu: keep the original delay. Never accelerate a grey retry.
+    for guest, host, network in [(last, first, ports), (last, [], opening()),
+                                 (last + ['pause_menu'], first, opening())]:
+        done, events = simulate(guest + delay + menus, host, network)
+        assert done and events[0] == (len(guest + delay), 'Escape')
+    done, events = simulate(last + short + ['grey']*5 + retry_delay + menus, first, opening())
+    assert done and [c for c, k in events if k == 'Escape'][-1] == len(last + short + retry_delay) + 5
     done, events = simulate(startup + delay + menus, [], ports)
     assert done and events[0] == (len(startup + delay), 'Escape')
     assert simulate(delay + menus, [], lambda: (True, False)) == (False, [])
