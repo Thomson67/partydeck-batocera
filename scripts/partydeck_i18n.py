@@ -218,18 +218,34 @@ EN = {
     'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.': 'Open the server list on the same network and choose the host’s lobby. Joining is manual.',
 
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
-    'Zombies et Multijoueur • Écran scindé • Jusqu’à 4 joueurs':
-        'Zombies and Multiplayer • Split screen • Up to 4 players',
-    'Les invités rejoignent J1 dans le salon, avant le lancement de la partie. Le jeu partage lui-même l’écran.':
-        'Guests join P1 in the lobby before the match starts. The game handles the split screen.',
-    'Branchez une manette par joueur. Dans Session, choisissez Auto ou le nombre de manettes, puis lancez le jeu.':
-        'Connect one controller per player. Under Session, select Auto or the number of controllers, then launch the game.',
-    'Jouer hors ligne → Zombies ou Multijoueur\nOuvrez le salon dans la fenêtre commune.':
-        'Play Offline → Zombies or Multiplayer\nOpen the lobby in the shared window.',
-    'Appuyez sur A avec chaque manette invitée pour rejoindre le salon. Appuyez sur B pour le quitter.':
-        'Press A on each guest controller to join the lobby. Press B to leave.',
-    'Auto utilise le mod 2.8.0 de LocalPlayer123 inclus dans PartyDeck. Personnalisez les noms de J1 à J4. En cas de blocage, testez ezz seul.':
-        'Auto uses the bundled 2.8.0 mod by LocalPlayer123. Set names for P1 through P4. If startup stalls, try ezz alone.',
+    'En ligne ou hors ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
+        'Online or offline • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
+    'En écran scindé, rejoignez J1 dans le salon hors ligne avant le début de la partie.':
+        'For split screen, join P1 in the offline lobby before the game starts.',
+    'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.':
+        'Turn on the controllers before launch. Under Session, leave Players on Automatic or select the number of controllers.',
+    'Choix du mode':
+        'Choose a mode',
+    'Le jeu en ligne est disponible par défaut. Pour le solo ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.':
+        'Online play is available by default. For solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
+    'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
+        'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
+    'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nLe mode Automatique utilise le mod 2.8.0 de LocalPlayer123. Le diagnostic « ezz seul » désactive le mod et le démarrage hors ligne.':
+        'Enable “Start offline” to switch to local play at the menu. Turn it off to play online.\n\nChoose an installed language and set names for P1 through P4.\n\nAutomatic uses the 2.8.0 mod by LocalPlayer123. The “ezz only” diagnostic disables both the mod and automatic offline startup.',
+    'Démarrer hors ligne':
+        'Start offline',
+    'Activez pour le solo ou l’écran scindé. Désactivez pour retrouver le jeu en ligne.':
+        'Enable for solo or split screen. Disable to play online again.',
+    'Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre':
+        'Offline · 2-player Campaign, up to 4 in Zombies or Multiplayer · A to join',
+    'BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.':
+        'BO3 · Use offline mode for solo or split screen. In the lobby, press A on each guest controller.',
+    'BO3 · Pack de langue incomplet ({p0}). Fichier manquant : {p1}.':
+        'BO3 · Incomplete language pack ({p0}). Missing file: {p1}.',
+    'BO3 · Fichier de langue absent ou invalide : {p0}.':
+        'BO3 · Missing or invalid language file: {p0}.',
+    'BO3 · Dossier déjà utilisé : {p0}.':
+        'BO3 · Folder already in use: {p0}.',
     'Réglages de Black Ops III invalides.': 'Invalid Black Ops III settings.',
     'BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).':
         'BO3 · Invalid name (up to 31 UTF-8 bytes, no double quotes, semicolons or backslashes).',
@@ -246,8 +262,6 @@ EN = {
     'BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.':
         'BO3 · Detected build {p0}. ezz BOIII may offer compatible build 06531394.',
     'BO3 · Fichier manquant dans le jeu ({p0}).': 'BO3 · Missing game file ({p0}).',
-    'BO3 · Choisissez Jouer hors ligne, puis Zombies ou Multijoueur. Appuyez sur A avec chaque manette invitée.':
-        'BO3 · Choose Play Offline, then Zombies or Multiplayer. Press A on each guest controller.',
     'Version du mod': 'Mod version',
     'Automatique · 2.8.0': 'Automatic · 2.8.0',
     'Version précédente · 2.7.0': 'Previous version · 2.7.0',
@@ -258,8 +272,6 @@ EN = {
         'Test startup without plugins or custom UI scripts',
     'ZIP Nexus · 2.8.0': 'Nexus ZIP · 2.8.0',
     'Déjà installé dans le jeu · 2.8.0': 'Already installed in the game · 2.8.0',
-    'Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre':
-        'One window · Play Offline → Zombies or Multiplayer · Press A to join',
     'Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/':
         'Put the Nexus 53 ZIP in /userdata/system/windows-party/bo3/',
     'BO3 · Une instance, {p0} manette(s).': 'BO3 · One instance, {p0} controller(s).',

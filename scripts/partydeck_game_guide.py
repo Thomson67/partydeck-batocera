@@ -114,15 +114,15 @@ PROFILES = {
     ),
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
-        'Zombies et Multijoueur • Écran scindé • Jusqu’à 4 joueurs',
-        'Les invités rejoignent J1 dans le salon, avant le lancement de la partie. Le jeu partage lui-même l’écran.',
+        'En ligne ou hors ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4',
+        'En écran scindé, rejoignez J1 dans le salon hors ligne avant le début de la partie.',
         (
-            ('Préparation', 'Branchez une manette par joueur. Dans Session, choisissez Auto ou le nombre de manettes, puis lancez le jeu.'),
-            ('J1', 'Jouer hors ligne → Zombies ou Multijoueur\nOuvrez le salon dans la fenêtre commune.'),
-            ('Invités', 'Appuyez sur A avec chaque manette invitée pour rejoindre le salon. Appuyez sur B pour le quitter.'),
+            ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
+            ('Choix du mode', 'Le jeu en ligne est disponible par défaut. Pour le solo ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
+            ('Invités', 'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.'),
         ),
         (
-            (1, 'Auto utilise le mod 2.8.0 de LocalPlayer123 inclus dans PartyDeck. Personnalisez les noms de J1 à J4. En cas de blocage, testez ezz seul.'),
+            (1, 'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nLe mode Automatique utilise le mod 2.8.0 de LocalPlayer123. Le diagnostic « ezz seul » désactive le mod et le démarrage hors ligne.'),
         ),
     ),
     'sm64coopdx': Profile(

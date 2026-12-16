@@ -910,7 +910,7 @@ for language, expected in (('fr', 'Sauvegardes PartyDeck'), ('en', 'PartyDeck ba
     assert lang.tr('Sauvegardes PartyDeck') == expected
 lang.set_language('fr')
 
-# BOIII groups controller seats in one native window, with no network or layout settings.
+# BOIII groups controllers in one window and switches modes from the game menu.
 for language, title, install, last in (
         ('fr', 'COD Black Ops III · Écran scindé 4 joueurs',
          'Version du mod', 'J4 · Nom'),
@@ -927,20 +927,30 @@ for language, title, install, last in (
         page = GameGuide(Mock(), {'adapter': adapter, 'bo3': {'source': source}}, tab_title)
         assert page.summary == [(install, label_value('bo3.source', source))]
         assert page.options[0][0] == 'Options'
+        assert ('Démarrer hors ligne' if language == 'fr' else 'Start offline') in page.options[0][1]
+        assert ('Jouer hors ligne' if language == 'fr' else 'Play Offline') in lang.tr(page.profile.steps[1][1])
+        guests = lang.tr(page.profile.steps[2][1])
+        assert ' A ' in guests and ' B ' in guests and '2' in guests and '4' in lang.tr(page.profile.modes)
     session = {key: choices for key, _, choices in fields(0, adapter)}
     assert set(session) == {'players', 'gpu', 'configure_before_launch', 'adapter'}
     assert adapter in session['adapter'] and '4' in session['players']
     options = fields(1, adapter)
     assert options[0] == ('bo3.source', install, ['github', 'client', 'legacy', 'nexus', 'game'])
+    assert options[1][:2] == ('bo3.language', 'Langue du jeu' if language == 'fr' else 'Game language')
+    assert options[2] == ('bo3.offline', 'Démarrer hors ligne' if language == 'fr' else 'Start offline', [False, True])
+    assert label_value('bo3.offline', True) == ('Activé' if language == 'fr' else 'Enabled')
+    assert label_value('bo3.language', 'french') == ('Français' if language == 'fr' else 'French')
+    assert label_value('bo3.language', 'keep') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
+    assert len({label_value('bo3.language', k) for k in options[1][2]}) == len(options[1][2])
     assert options[-1] == ('bo3.names.3', last, None)
     model = SimpleNamespace(data=defaults(Path('BO3.wine')), celeste_skins=(), story_skins=())
     screen = SimpleNamespace(tab=1, model=model)
     assert App.current_fields(screen) == options
     model.data['bo3']['source'] = 'legacy'
-    assert App.current_fields(screen) == options[:1]
+    assert App.current_fields(screen) == options[:3]
     assert label_value('bo3.source', 'legacy') == ('Version précédente · 2.7.0' if language == 'fr' else 'Previous version · 2.7.0')
     model.data['bo3']['source'] = 'client'
-    assert App.current_fields(screen) == options[:1]
+    assert App.current_fields(screen) == options[:2]
     assert label_value('bo3.source', 'client') == ('Diagnostic · ezz seul' if language == 'fr' else 'Diagnostic · ezz only')
     model.data['bo3']['source'] = 'nexus'
     assert App.current_fields(screen) == options

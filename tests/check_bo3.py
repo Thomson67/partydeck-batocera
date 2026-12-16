@@ -38,6 +38,11 @@ for names in (None, {}, [1] * 4, ['Jack'], ['x\nx'] * 4, ['é' * 16] * 4, ['a;b'
     with raises(ValueError):
         bo3.validate(dict(names=names))
 
+assert bo3.validate({'source': 'github', 'names': [''] * 4}) == bo3.defaults()
+for invalid in ({'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'}):
+    with raises(ValueError):
+        bo3.validate(invalid)
+
 # A missing second binding must be distinguishable from a skipped gamepad.
 with TemporaryDirectory() as folder:
     root = Path(folder)
@@ -131,6 +136,60 @@ with TemporaryDirectory() as folder:
         assert bo3.solo_api(root, game).startswith('steam_api64_o.dll')
     assert api.read_bytes() == b'A'*11429288
 
+# Private options are temporary, including when a later session uses the
+# same game in online mode. Use the actual mounted-file bytes as the oracle.
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    game, seat = root/'game', root/'j1'
+    (game/'zone').mkdir(parents=True)
+    source = game/'Localization.txt'
+    initial = b'\xef\xbb\xbfEnglish\r\nWIN_ERROR\n"Keep this text"\r\n'
+    source.write_bytes(initial)
+    for suffix in ('core_common.ff', 'core_frontend.ff'):
+        (game/'zone'/f'FR_{suffix}').write_bytes(b'ff')
+    with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(seat)), \
+            patch('partydeck_umu.GAME_MOUNTS', root/'mounts.json'), patch('subprocess.run') as mount:
+        settings = bo3.validate(dict(language='french', offline=True))
+        assert bo3.OFFLINE_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+        def launch(options):
+            return bo3.session_options(scripts.parent, seat, game, bo3.CLIENT, options)
+        views = {source, game/'boiii/ui_scripts/partydeck_offline'}
+        with patch('partydeck_storage.mounted_paths', side_effect=[set(), views]):
+            assert 'offline_ui=1' in launch(settings)
+        assert mount.call_count == 2
+        lang, script = (call.args[0] for call in mount.call_args_list)
+        assert lang[:2] == ['mount', '--bind'] and lang[3] == str(source)
+        assert Path(lang[2]).read_bytes() == initial.replace(b'English', b'french')
+        assert source.read_bytes() == initial
+        assert Path(script[2])/'__init__.lua' == scripts.parent/bo3.OFFLINE_SCRIPT
+        assert Path(script[3]) == game/'boiii/ui_scripts/partydeck_offline'
+        assert not any(Path(script[3]).iterdir())
+        from partydeck_umu import prepare_game_mounts
+        (game/bo3.CLIENT).write_bytes(b'MZ')
+        with patch('partydeck_storage.mounted_paths', return_value=views), patch.object(Path, 'cwd', return_value=game):
+            assert prepare_game_mounts(seat) == ()
+            exported = os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
+            assert all(str(path) in exported for path in views)
+        mount.reset_mock()
+        assert 'offline_ui=0' in launch(bo3.defaults())
+        assert 'offline_ui=0' in launch(bo3.validate(dict(source='client', offline=True)))
+        source.write_bytes(b'Language = French\n')
+        launch(bo3.validate(dict(language='french')))
+        mount.assert_not_called()
+        with raises(ValueError):
+            launch(bo3.validate(dict(language='german')))
+        source.write_bytes(b'!!!\n')
+        with raises(ValueError):
+            launch(settings)
+        source.unlink()
+        source.symlink_to(root/'other')
+        with raises(ValueError):
+            launch(settings)
+        (Path(script[3])/'user.lua').write_text('keep')
+        with raises(ValueError):
+            launch(bo3.validate(dict(offline=True)))
+        mount.assert_not_called()
+
 archive = BytesIO()
 with ZipFile(archive, 'w') as package:
     for name in bo3.FILES:
@@ -223,7 +282,13 @@ with TemporaryDirectory() as folder:
     with patch('partydeck_couch.subprocess.run'):
         model.save()
     settings = read_profile(base, rom)['bo3']
-    assert settings == {'source': 'nexus', 'names': ['Thomson', 'Léa', 'J3', 'J4']}
+    assert settings == dict(bo3.defaults(), source='nexus', names=['Thomson', 'Léa', 'J3', 'J4'])
+    with patch('partydeck_couch.subprocess.run'):
+        model.data['bo3'].update(language='french', offline=True)
+        model.save()
+        assert read_profile(base, rom)['bo3'] == dict(settings, language='french', offline=True)
+        model.data['bo3'].update(settings)
+        model.save()
     (base / bo3.BUNDLED).parent.mkdir(parents=True)
     shutil.copyfile(scripts.parent / bo3.BUNDLED, base / bo3.BUNDLED)
     (base / 'bo3').mkdir()

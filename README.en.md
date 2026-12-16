@@ -180,8 +180,21 @@ launching again. If startup stalls, check this file after 30 seconds.
 This local report includes the available session logs
 (`plugins.log` and the latest crash’s `info.txt`) without copying the memory dump.
 
-Choose **Play Offline**, then **Zombies** or **Multiplayer**. In the lobby,
-each guest presses **A** to join or **B** to leave.
+Turn on all controllers before launching PartyDeck. Online play is available by
+default. For solo or split screen, select **Play Offline**, then **Campaign**
+(up to 2 players), **Zombies** or **Multiplayer** (up to 4 players). In the
+lobby, each guest presses **A** to join or **B** to leave.
+
+In **Options**, **Start offline** requests local mode when the menu is ready and
+hides the Play Online button. To play online again, turn it off and relaunch.
+The ezz client retains network access. **Diagnostic · ezz only** also disables
+automatic offline startup.
+
+**Game language** keeps the in-game setting by default. Choose an installed
+language pack to override it. PartyDeck checks the core files in `zone` and
+uses a temporary copy of `localization.txt` for this session, leaving the
+original file intact.
+
 If P2 is missing, connect both controllers before launch and select
 **Session → Players → 2**. In `bo3-last.txt`, a `+` marks each controller
 selected by PartyDeck. Check that both `event` numbers also appear under
@@ -189,9 +202,8 @@ selected by PartyDeck. Check that both `event` numbers also appear under
 controller, try changing **Enable HIDRAW** for this game in Windows Party and
 relaunch. Restore the previous setting if this does not help.
 
-Four-player campaign
-is outside the scope of the mod. The author specifies Steam Input for their
-Steam setup. Four-controller detection under Wine on Batocera still needs testing.
+The author specifies Steam Input for their Steam setup.
+Four-controller detection under Wine on Batocera still needs testing.
 
 ### Don’t Starve Together
 

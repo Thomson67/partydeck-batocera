@@ -31,6 +31,15 @@ SOURCES = {'github': 'Automatique · 2.8.0', 'client': 'Diagnostic · ezz seul',
            'legacy': 'Version précédente · 2.7.0', 'nexus': 'ZIP Nexus · 2.8.0',
            'game': 'Déjà installé dans le jeu · 2.8.0'}
 CHECKSUM = 0x06531394
+OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
+# BO3 uses two-letter zone prefixes, not the Steam language codes.
+PACKS = {'french': ('fr', 'Français'), 'english': ('en', 'Anglais'),
+         'german': ('ge', 'Allemand'), 'spanish': ('es', 'Espagnol'),
+         'italian': ('it', 'Italien'), 'polish': ('po', 'Polonais'),
+         'portuguese': ('bp', 'Portugais brésilien'), 'russian': ('ru', 'Russe'),
+         'japanese': ('ja', 'Japonais'), 'simplifiedchinese': ('sc', 'Chinois simplifié'),
+         'traditionalchinese': ('tc', 'Chinois traditionnel')}
+LANGUAGES = {'keep': 'Réglage du jeu', **{key: label for key, (_, label) in PACKS.items()}}
 
 
 def matches(rom):
@@ -39,20 +48,23 @@ def matches(rom):
 
 
 def defaults():
-    return dict(source='github', names=[''] * 4)
+    return dict(source='github', language='keep', offline=False, names=[''] * 4)
 
 
 def validate(options):
     if options is None:
         return defaults()
-    if not isinstance(options, dict) or options.get('source', 'github') not in tuple(SOURCES):
+    if (not isinstance(options, dict) or options.get('source', 'github') not in tuple(SOURCES)
+            or options.get('language', 'keep') not in tuple(LANGUAGES)
+            or type(options.get('offline', False)) is not bool):
         raise ValueError(tr('Réglages de Black Ops III invalides.'))
     names = options.get('names', [''] * 4)
     if (not isinstance(names, list) or len(names) != 4 or
             any(not isinstance(n, str) or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029";\\]', n)
                 or len(n.encode()) > 31 for n in names)):
         raise ValueError(tr('BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).'))
-    return dict(source=options.get('source', 'github'), names=names.copy())
+    return dict(source=options.get('source', 'github'), names=names.copy(),
+                language=options.get('language', 'keep'), offline=options.get('offline', False))
 
 
 def local_path(root, relative):
@@ -241,6 +253,50 @@ def steam_registration(prefix, wine, homes=STEAM_HOMES, runners=Path('/userdata/
         return type(error).__name__
 
 
+def apply_language(player, game, language):
+    """Replace only the language token in this session's localization file."""
+    from partydeck_umu import private_game_file
+    prefix, label = PACKS[language]
+    zone = local_path(game, 'zone')
+    for suffix in ('core_common.ff', 'core_frontend.ff'):
+        required = local_path(zone, f'{prefix}_{suffix}')
+        if not required.is_file() or not required.stat().st_size:
+            raise ValueError(tr('BO3 · Pack de langue incomplet ({p0}). Fichier manquant : {p1}.',
+                                p0=tr(label), p1=required))
+    path = local_path(game, 'localization.txt')
+    if not path.is_file() or path.stat().st_size > 1024 * 1024:
+        raise ValueError(tr('BO3 · Fichier de langue absent ou invalide : {p0}.', p0=path))
+    original = path.read_bytes()
+    token = re.match(rb'\A(?:\xef\xbb\xbf)?[ \t]*(?:language[ \t]*=[ \t]*)?([a-z]+)[ \t]*(?:\r?\n|\Z)',
+                     original, re.I)
+    if not token:
+        raise ValueError(tr('BO3 · Fichier de langue absent ou invalide : {p0}.', p0=path))
+    if token[1].lower() != language.encode('ascii'):
+        with private_game_file(player, path) as stream:
+            stream.write(original[:token.start(1)] + language.encode('ascii') + original[token.end(1):])
+
+
+def session_options(base, player, game, executable, settings):
+    from partydeck_umu import remember_game_mounts
+    language = settings['language']
+    # Diagnostic mode explicitly disables every custom UI script.
+    offline = settings['offline'] and settings['source'] != 'client'
+    if offline or language != 'keep':
+        with remember_game_mounts(game, player, executable):
+            if language != 'keep':
+                apply_language(player, game, language)
+            if offline:
+                script = local_path(base, OFFLINE_SCRIPT)
+                target = local_path(game, 'boiii/ui_scripts/partydeck_offline')
+                if not script.is_file() or not script.stat().st_size:
+                    raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
+                target.mkdir(parents=True, exist_ok=True)
+                if any(target.iterdir()):
+                    raise ValueError(tr('BO3 · Dossier déjà utilisé : {p0}.', p0=target))
+                subprocess.run(['mount', '--bind', str(script.parent), str(target)], check=True)
+    return f'language={language} · offline_ui={int(offline)}'
+
+
 def prepare(base, player, directory, root, options):
     """Runs after Batocera has mounted its private Wine, PC or squashfs view."""
     settings = validate(options)
@@ -271,14 +327,14 @@ def prepare(base, player, directory, root, options):
             dest = paths[name]
             if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
                 write_bytes(dest, data)
-    details = ''
+    details = session_options(base, player, game, paths[CLIENT].name, settings)
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
     if 'wine-proton' in Path(wine).parts:
         prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
         steam = steam_registration(prefix, wine)
         api = solo_api(player, game)
         t7 = (game/'dsound.dll').is_file() and (game/'t7patchloader.dll').is_file()
-        details = f'Wine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
+        details += f'\nWine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
         print('BO3 · ' + details, file=sys.stderr, flush=True)
     command = './' + paths[CLIENT].name + ' -launch -noupdate'
     if source == 'client':
@@ -296,7 +352,7 @@ def prepare(base, player, directory, root, options):
             data = ('splitscreen_names_v1\n' + '\n'.join(names) + '\n').encode()
             write_bytes(config, data)
             write_bytes(last, data)
-    print(tr('BO3 · Choisissez Jouer hors ligne, puis Zombies ou Multijoueur. Appuyez sur A avec chaque manette invitée.'),
+    print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
           file=sys.stderr, flush=True)
     # The command is evaluated by batocera-wine. Do not copy arguments from
     # the solo autorun (in particular splitscreen_playerCount 2 or -noplugins).

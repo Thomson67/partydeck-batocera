@@ -249,8 +249,23 @@ Si le jeu reste bloqué, consultez ce même fichier après 30 secondes.
 Ce rapport local reprend les journaux disponibles de la session (`plugins.log`
 et `info.txt` du dernier crash), sans copier le fichier mémoire.
 
-Dans BO3, choisissez **Jouer hors ligne** puis **Zombies** ou **Multijoueur**.
-Dans le salon, chaque invité appuie sur **A** pour rejoindre ou **B** pour quitter.
+Allumez toutes les manettes avant de lancer PartyDeck. Le jeu en ligne reste
+disponible par défaut. Pour le solo ou l’écran scindé, choisissez **Jouer hors
+ligne**, puis **Campagne** (2 joueurs maximum), **Zombies** ou **Multijoueur**
+(jusqu’à 4 joueurs). Dans le salon, chaque invité appuie sur **A** pour
+rejoindre ou sur **B** pour quitter.
+
+Dans **Options**, **Démarrer hors ligne** demande le passage en mode local dès
+que le menu est prêt et masque le bouton de retour en ligne. Pour retrouver le
+jeu en ligne, désactivez cette option et relancez le jeu. Ce réglage laisse les
+connexions réseau du client ezz disponibles. Le mode **Diagnostic · ezz seul**
+désactive aussi cette automatisation.
+
+**Langue du jeu** conserve le réglage du jeu par défaut. Pour changer de langue,
+choisissez un pack déjà installé. PartyDeck vérifie les fichiers de base dans
+`zone` et applique le choix à une copie temporaire de `localization.txt` pour
+cette session. Le fichier d’origine est conservé.
+
 Si J2 manque, branchez les deux manettes avant de lancer et réglez **Session →
 Joueurs → 2**. Dans `bo3-last.txt`, le signe `+` indique les manettes retenues
 par PartyDeck. Vérifiez que leurs deux numéros `event` apparaissent aussi sous
@@ -258,8 +273,8 @@ par PartyDeck. Vérifiez que leurs deux numéros `event` apparaissent aussi sous
 Écran scindé**, essayez de modifier **Activer HIDRAW** pour ce jeu dans Windows
 Party, puis relancez. Rétablissez le réglage initial si le test ne change rien.
 
-La campagne à quatre est hors du périmètre du mod. L’auteur indique que sa
-configuration Steam utilise Steam Input. La détection des quatre manettes
+L’auteur indique que sa configuration Steam utilise Steam Input.
+La détection des quatre manettes
 sous Wine sur Batocera reste à vérifier.
 
 ### Don’t Starve Together
