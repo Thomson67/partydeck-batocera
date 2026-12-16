@@ -251,6 +251,13 @@ et `info.txt` du dernier crash), sans copier le fichier mémoire.
 
 Dans BO3, choisissez **Jouer hors ligne** puis **Zombies** ou **Multijoueur**.
 Dans le salon, chaque invité appuie sur **A** pour rejoindre ou **B** pour quitter.
+Si J2 manque, branchez les deux manettes avant de lancer et réglez **Session →
+Joueurs → 2**. Dans `bo3-last.txt`, le signe `+` indique les manettes retenues
+par PartyDeck. Vérifiez que leurs deux numéros `event` apparaissent aussi sous
+`[BO3 /dev/input]`. Si le jeu n’en propose qu’une dans **Options → Commandes →
+Écran scindé**, essayez de modifier **Activer HIDRAW** pour ce jeu dans Windows
+Party, puis relancez. Rétablissez le réglage initial si le test ne change rien.
+
 La campagne à quatre est hors du périmètre du mod. L’auteur indique que sa
 configuration Steam utilise Steam Input. La détection des quatre manettes
 sous Wine sur Batocera reste à vérifier.

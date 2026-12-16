@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -36,6 +37,30 @@ for title in ('Black Ops II', 'Black Ops 1', 'Black Ops IIII', 'Black Ops 30', '
 for names in (None, {}, [1] * 4, ['Jack'], ['x\nx'] * 4, ['é' * 16] * 4, ['a;b'] * 4):
     with raises(ValueError):
         bo3.validate(dict(names=names))
+
+# A missing second binding must be distinguishable from a skipped gamepad.
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    pads = []
+    for event, vendor, product, name in [('event8', '054c', '0ce6', 'DualSense'),
+                                         ('event15', '2dc8', '0001', '8BitDo')]:
+        sysfs = root/'sys'/event
+        (sysfs/'id').mkdir(parents=True)
+        (sysfs/'id/vendor').write_text(vendor + '\n')
+        (sysfs/'id/product').write_text(product + '\n')
+        (sysfs/'name').write_text(name + '\n')
+        pads.append(SimpleNamespace(node=root/event, sysfs=sysfs))
+    summary = bo3.pad_selection(pads, [p.node for p in pads])
+    assert '+ event8 054c:0ce6 DualSense' in summary and '+ event15 2dc8:0001 8BitDo' in summary
+    (root/'event8').touch()
+    (root/'js1').touch()
+    (root/'event_invalid').touch()
+    with patch.dict(os.environ, WINE_ENABLE_HIDRAW='0'):
+        view = bo3.input_view(root)
+        assert '[BO3 /dev/input] event8 js1\n' in view and 'WINE_ENABLE_HIDRAW=0' in view
+    (root/'event15').touch()
+    assert 'event15' in bo3.input_view(root)
+    assert 'FileNotFoundError' in bo3.input_view(root/'missing')
 
 # ezz reads InstallPath from the 32-bit view, even on a 64-bit prefix.
 with TemporaryDirectory() as folder:
@@ -331,6 +356,7 @@ with TemporaryDirectory() as folder:
         startup.poll(player/'state.json', lambda state: None)
         query.assert_called_once()
     assert 'PE=06531394' in report.read_text() and 'BOIII' in report.read_text()
+    assert '[BO3 /dev/input]' in report.read_text()
     startup.report(player, area)
     text = report.read_text()
     assert '0xC0000005' in text and 'Loaded: BO3' in text and 'private memory' not in text

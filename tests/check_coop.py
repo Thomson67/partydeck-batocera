@@ -1113,7 +1113,7 @@ with patch.object(coop.subprocess, 'run') as search, patch.object(coop, 'x11_cli
 # BOIII: one private native game on the first display, up to four gamepads.
 pads = [coop.Device(Path(f'/dev/input/event{i}'), coop.GAMEPADS, '', Path(f'/sys/pad{i}'))
         for i in range(5)]
-for count, expected in (('2', 2), ('3', 3), ('4', 4), ('auto', 4)):
+for count, available, expected in (('2', 5, 2), ('3', 5, 3), ('4', 5, 4), ('auto', 5, 4), ('auto', 2, 2)):
     with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
         base = Path(temp)
         game = base / 'Black Ops III.wine'
@@ -1129,7 +1129,7 @@ for count, expected in (('2', 2), ('3', 3), ('4', 4), ('auto', 4)):
         packages = replace('partydeck_bo3.provision')
         stack.enter_context(patch.dict(os.environ, PARTYDECK_PRIVATE_LAN='0'))
         stack.enter_context(patch.multiple(coop, PARTY_SAVES=base/'saves',
-            read_input_devices=Mock(return_value=[keyboard, mouse, *pads]),
+            read_input_devices=Mock(return_value=[keyboard, mouse, *pads[:available]]),
             primary_monitor=Mock(return_value=(0, 0, 1920, 1080)),
             graphics_environment=Mock(return_value={}), stop_players=Mock(),
             top_window=Mock(return_value='810'), focus_window=Mock(), reposition_windows=Mock()))
@@ -1148,4 +1148,18 @@ for count, expected in (('2', 2), ('3', 3), ('4', 4), ('auto', 4)):
         assert start.call_args.kwargs['player_count'] == 1
         assert start.call_args.kwargs['saves'].name == 'j1'
         assert not (start.call_args.args[1].parent / 'j2').exists()
+        report = (base/'logs/bo3-last.txt').read_text()
+        assert f'[PartyDeck] detected={available} selected={expected}' in report
+        assert '+ event1 ' in report
+        if available > 4:
+            assert '- event4 ' in report
+        if count == '2':
+            coop.read_input_devices.return_value = [keyboard, mouse, pads[0]]
+            try:
+                coop.run_session(base, base, game, game, count, 'vertical', 'auto', party=True)
+            except ValueError:
+                assert '[PartyDeck] detected=1 selected=0' in (base/'logs/bo3-last.txt').read_text()
+            else:
+                raise AssertionError('BO3 started with one pad despite two requested')
+            start.assert_called_once()
 print('BO3: one view, controller-only selection, shared screen and no LAN verified.')

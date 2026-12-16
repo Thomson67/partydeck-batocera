@@ -305,11 +305,36 @@ def prepare(base, player, directory, root, options):
     return game, command
 
 
+def pad_selection(pads, selected):
+    """Host evdev names are not Wine's XInput slot numbers."""
+    lines = [f"[PartyDeck] detected={len(pads)} selected={len(selected)}"]
+    for pad in pads[:16]:
+        def field(name):
+            try:
+                return ' '.join((pad.sysfs/name).read_text(errors='replace').split())[:64]
+            except OSError:
+                return '?'
+        mark = '+' if pad.node in selected else '-'
+        lines.append(f"{mark} {pad.node.name} {field('id/vendor')}:{field('id/product')} {field('name')}")
+    return '\n'.join(lines)
+
+
+def input_view(directory=Path('/dev/input')):
+    """Snapshot the private device view without opening or grabbing pads."""
+    try:
+        nodes = sorted(p.name for p in directory.iterdir() if re.fullmatch(r'(event|js)\d+', p.name))
+    except OSError as error:
+        nodes = [type(error).__name__]
+    flags = ('WINE_ENABLE_HIDRAW', 'PROTON_SONY_HIDRAW_XINPUT', 'SDL_JOYSTICK_HIDAPI')
+    settings = ' '.join(f"{key}={os.environ.get(key, '-')[:8]}" for key in flags)
+    return f"[BO3 /dev/input] {' '.join(nodes[:16]) or '-'}\n{settings}"
+
+
 def start_trace(player, version, command, details=''):
     from partydeck_profiles import atomic_write
     try:
         atomic_write(local_path(player, 'logs/bo3-launch.txt'),
-                     f'BlackOps3.exe PE={version:08X}\n{command}\n{details}\n')
+                     f'BlackOps3.exe PE={version:08X}\n{command}\n{details}\n{input_view()}\n')
     except (OSError, ValueError) as error:
         print(f'BO3 · bo3-launch.txt · {error}', file=sys.stderr, flush=True)
 
@@ -317,8 +342,9 @@ def start_trace(player, version, command, details=''):
 class Startup:
     """One read-only snapshot on the game's own Xwayland, even if Wine hangs."""
 
-    def __init__(self, base, source, started):
+    def __init__(self, base, source, started, pads=(), selected=()):
         self.base, self.source, self.started = base, source, started
+        self.pads = pad_selection(pads, selected)
         self.windows = ''
         self.captured = False
         self.deadline = None
@@ -345,12 +371,12 @@ class Startup:
         from partydeck_profiles import atomic_write
         try:
             stamp = datetime.fromtimestamp(self.started / 1e9).isoformat(timespec='seconds')
-            lines = [f"BO3 · {tr(SOURCES[self.source])} · {stamp} · {stage}"]
+            lines = [f"BO3 · {tr(SOURCES[self.source])} · {stamp} · {stage}", self.pads]
             if player:
                 trace = local_path(player, 'logs/bo3-launch.txt')
                 if trace.is_file() and trace.stat().st_mtime_ns >= self.started:
                     with trace.open('rb') as stream:
-                        lines.append(stream.read(512).decode('utf-8', errors='replace').strip())
+                        lines.append(stream.read(1024).decode('utf-8', errors='replace').strip())
             if self.windows:
                 lines.append(self.windows)
             if area:

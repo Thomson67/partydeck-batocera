@@ -181,7 +181,15 @@ This local report includes the available session logs
 (`plugins.log` and the latest crash’s `info.txt`) without copying the memory dump.
 
 Choose **Play Offline**, then **Zombies** or **Multiplayer**. In the lobby,
-each guest presses **A** to join or **B** to leave. Four-player campaign
+each guest presses **A** to join or **B** to leave.
+If P2 is missing, connect both controllers before launch and select
+**Session → Players → 2**. In `bo3-last.txt`, a `+` marks each controller
+selected by PartyDeck. Check that both `event` numbers also appear under
+`[BO3 /dev/input]`. If **Options → Controls → Split Screen** lists only one
+controller, try changing **Enable HIDRAW** for this game in Windows Party and
+relaunch. Restore the previous setting if this does not help.
+
+Four-player campaign
 is outside the scope of the mod. The author specifies Steam Input for their
 Steam setup. Four-controller detection under Wine on Batocera still needs testing.
 
