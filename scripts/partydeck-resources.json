@@ -1,4 +1,18 @@
 {
+  "BO3-Local-Splitscreen-2.7.0.zip": {
+    "profile": "black-ops-3",
+    "url": "https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC/releases/download/v2.7.0/BO3-Local-Splitscreen-2.7.0.zip",
+    "size": 167884,
+    "sha256": "32cc304f28b4b49f95e89ec099c530a3bd9b8f4643ec87f096e07dd6ddc70f3f",
+    "cache": "bo3/2.7.0/BO3-Local-Splitscreen-2.7.0.zip"
+  },
+  "boiii.exe": {
+    "profile": "black-ops-3",
+    "url": "https://github.com/Ezz-lol/boiii-free/releases/download/v3.1.0/boiii.exe",
+    "size": 7720960,
+    "sha256": "297f2a354c9d790c19074c0faadd4c5d7f25eb4000a0652b994f9b1cb93a46e8",
+    "cache": "bo3/3.1.0/boiii.exe"
+  },
   "DyingLightScePad-4.0.zip": {
     "profile": "dying-light",
     "url": "https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/download/4.0/Release.zip",

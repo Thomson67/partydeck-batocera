@@ -28,6 +28,7 @@ from partydeck_story_coop import (ADAPTER as STORY_COOP, defaults as story_defau
 from partydeck_migrate import MEDIA_FIELDS, PARTY_ROMS
 import partydeck_fable3 as fable3
 import partydeck_dying_light as dying
+import partydeck_bo3 as bo3
 import partydeck_element_td2 as element
 import partydeck_nfsu2 as nfsu2
 
@@ -84,9 +85,11 @@ def defaults(rom):
         data.update(adapter=dying.ADAPTER, **{dying.ADAPTER: dying.DEFAULTS.copy()})
     if element.matches(rom):
         data.update(adapter=element.ADAPTER, keyboard_player=False, **{element.ADAPTER: element.defaults()})
-    if matches_bo1(rom):
+    if bo3.matches(rom):
+        data.update(adapter=bo3.ADAPTER, keyboard_player=False, bo3=bo3.defaults())
+    elif matches_bo1(rom):
         data.update(adapter=BO1, bo1=bo2_defaults(rom, BO1))
-    if matches_bo2(rom):
+    elif matches_bo2(rom):
         data.update(adapter=BO2, bo2=bo2_defaults(rom))
     if matches_d2r(rom):
         data.update(adapter=D2R, **{D2R: d2r_defaults()})
@@ -114,7 +117,7 @@ def validate(data, rom):
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
     adapter = data.get("adapter", "standard")
-    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER):
+    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
     if adapter == fable3.ADAPTER:
         settings = data.setdefault(adapter, {})
@@ -149,6 +152,8 @@ def validate(data, rom):
         data[adapter] = dying.validate(data.get(adapter))
     if adapter == element.ADAPTER:
         data[adapter] = element.validate(data.get(adapter))
+    if adapter == bo3.ADAPTER:
+        data.update(keyboard_player=False, input='auto', bo3=bo3.validate(data.get('bo3')))
     if data.get('adapter') == BO1:
         data['bo1'] = validate_bo2(data.get('bo1', bo2_defaults(rom, BO1)), BO1)
     if data.get('adapter') == BO2:

@@ -62,6 +62,34 @@ def get_language():
 
 
 EN = {
+    'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
+    'Réglages de Black Ops III invalides.': 'Invalid Black Ops III settings.',
+    'BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).':
+        'BO3 · Invalid name (up to 31 UTF-8 bytes, no double quotes, semicolons or backslashes).',
+    'BO3 · Lien symbolique interdit pour {p0}.': 'BO3 · Symbolic link not allowed for {p0}.',
+    'BO3 · Plugin ou scripts Lua manquants dans le ZIP du mod.': 'BO3 · Missing plugin or Lua scripts in the mod ZIP.',
+    'BO3 · Déposez uniquement le ZIP du mod Nexus 53 v2.8.0 dans {p0}.':
+        'BO3 · Put only the ZIP for Nexus mod 53 v2.8.0 in {p0}.',
+    'BO3 · Préparation du client ou du mod impossible ({p0}).': 'BO3 · Could not prepare the client or mod ({p0}).',
+    'BO3 · Une seule instance privée est nécessaire.': 'BO3 · A single private instance is required.',
+    'BO3 · Dossier hors de la vue privée du jeu.': 'BO3 · Folder outside the private game view.',
+    'BO3 · BlackOps3.exe introuvable. Vérifiez DIR dans autorun.cmd.':
+        'BO3 · BlackOps3.exe not found. Check DIR in autorun.cmd.',
+    'BO3 · BlackOps3.exe x64 invalide.': 'BO3 · Invalid x64 BlackOps3.exe.',
+    'BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.':
+        'BO3 · Detected build {p0}. ezz BOIII may offer compatible build 06531394.',
+    'BO3 · Fichier manquant dans le jeu ({p0}).': 'BO3 · Missing game file ({p0}).',
+    'BO3 · Choisissez Jouer hors ligne, puis Zombies ou Multijoueur. Appuyez sur A avec chaque manette invitée.':
+        'BO3 · Choose Play Offline, then Zombies or Multiplayer. Press A on each guest controller.',
+    'Version du mod': 'Mod version',
+    'Automatique · 2.7.0': 'Automatic · 2.7.0',
+    'ZIP Nexus · 2.8.0': 'Nexus ZIP · 2.8.0',
+    'Déjà installé dans le jeu · 2.8.0': 'Already installed in the game · 2.8.0',
+    'Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre':
+        'One window · Play Offline → Zombies or Multiplayer · Press A to join',
+    'Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/':
+        'Put the Nexus 53 ZIP in /userdata/system/windows-party/bo3/',
+    'BO3 · Une instance, {p0} manette(s).': 'BO3 · One instance, {p0} controller(s).',
     'Actualisation du thème différée ({p0}).': 'Theme refresh postponed ({p0}).',
     'Fichier local présent': 'Local file present',
     'Aucun fichier local': 'No local file',

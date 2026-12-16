@@ -891,3 +891,29 @@ for language, expected in (('fr', 'Sauvegardes PartyDeck'), ('en', 'PartyDeck ba
     lang.set_language(language)
     assert lang.tr('Sauvegardes PartyDeck') == expected
 lang.set_language('fr')
+
+# BOIII groups controller seats in one native window, with no network or layout settings.
+for language, title, install, last in (
+        ('fr', 'COD Black Ops III · Écran scindé 4 joueurs',
+         'Version du mod', 'J4 · Nom'),
+        ('en', 'COD Black Ops III · 4-player split screen',
+         'Mod version', 'Player 4 · Name')):
+    lang.set_language(language)
+    adapter = 'black-ops-3'
+    assert next(item for item in COMMON if item.id == 'bo3').stem == title
+    assert label_value('adapter', adapter) == title
+    assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': adapter}))) == (0, 1)
+    session = {key: choices for key, _, choices in fields(0, adapter)}
+    assert set(session) == {'players', 'gpu', 'configure_before_launch', 'adapter'}
+    assert adapter in session['adapter'] and '4' in session['players']
+    options = fields(1, adapter)
+    assert options[0] == ('bo3.source', install, ['github', 'nexus', 'game'])
+    assert options[-1] == ('bo3.names.3', last, None)
+    model = SimpleNamespace(data=defaults(Path('BO3.wine')), celeste_skins=(), story_skins=())
+    screen = SimpleNamespace(tab=1, model=model)
+    assert App.current_fields(screen) == options[:1]
+    model.data['bo3']['source'] = 'nexus'
+    assert App.current_fields(screen) == options
+    assert label_value('bo3.source', 'github') == ('Automatique · 2.7.0' if language == 'fr' else 'Automatic · 2.7.0')
+    assert label_value('bo3.names.0', 'Thomson') == 'Thomson'
+lang.set_language('fr')

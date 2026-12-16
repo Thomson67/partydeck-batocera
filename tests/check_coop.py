@@ -1109,3 +1109,43 @@ with patch.object(coop.subprocess, 'run') as search, patch.object(coop, 'x11_cli
     search.return_value.stdout = '42\n43\n'
     assert coop.close_fable_window() == 1
     lib.XSendEvent.assert_called_once()
+
+# BOIII: one private native game on the first display, up to four gamepads.
+pads = [coop.Device(Path(f'/dev/input/event{i}'), coop.GAMEPADS, '', Path(f'/sys/pad{i}'))
+        for i in range(5)]
+for count, expected in (('2', 2), ('3', 3), ('4', 4), ('auto', 4)):
+    with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
+        base = Path(temp)
+        game = base / 'Black Ops III.wine'
+        profile = defaults(game)
+        profile.update(players=count, keyboard_player=True, input='clavier-j1')
+        profile['bo3']['source'] = 'game' if count == '3' else 'github'
+        save_profile(base, game, profile)
+        def replace(target, **kw):
+            return stack.enter_context(patch(target, **kw))
+        replace('partydeck_bottles.ROOT', new=base/'bottles')
+        replace('partydeck_virtual_input.probe', return_value=False)
+        network = replace('partydeck_private_lan.PrivateLAN')
+        packages = replace('partydeck_bo3.provision')
+        stack.enter_context(patch.dict(os.environ, PARTYDECK_PRIVATE_LAN='0'))
+        stack.enter_context(patch.multiple(coop, PARTY_SAVES=base/'saves',
+            read_input_devices=Mock(return_value=[keyboard, mouse, *pads]),
+            primary_monitor=Mock(return_value=(0, 0, 1920, 1080)),
+            graphics_environment=Mock(return_value={}), stop_players=Mock(),
+            top_window=Mock(return_value='810'), focus_window=Mock(), reposition_windows=Mock()))
+        replace('shutil.which', return_value='/path')
+        replace('subprocess.run', return_value=Mock(returncode=0))
+        replace('signal.signal')
+        place = stack.enter_context(patch.object(coop, 'place_window', return_value=True))
+        process = Mock(pid=123, **{'poll.side_effect': lambda: 0 if place.called else None,
+                                   'wait.return_value': 0})
+        start = stack.enter_context(patch.object(coop, 'start_player', return_value=process))
+        assert coop.run_session(base, base, game, game, count, 'vertical', 'clavier-j1', party=True) == 0
+        assert packages.call_count == (0 if count == '3' else 1)
+        network.assert_not_called()
+        start.assert_called_once()
+        assert start.call_args.args[4:6] == (pads[:expected], (0, 0, 1920, 1080))
+        assert start.call_args.kwargs['player_count'] == 1
+        assert start.call_args.kwargs['saves'].name == 'j1'
+        assert not (start.call_args.args[1].parent / 'j2').exists()
+print('BO3: one view, controller-only selection, shared screen and no LAN verified.')

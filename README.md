@@ -186,6 +186,7 @@ sur les lignes `PartyDeck Wayland mouse`.
 
 - Borderlands GOTY Enhanced et Borderlands 2
 - Call of Duty Black Ops et Black Ops II
+- Call of Duty Black Ops III · Écran scindé 4 joueurs (test)
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
@@ -197,6 +198,28 @@ sur les lignes `PartyDeck Wayland mouse`.
 - Need for Speed Most Wanted (2005) et Underground 2
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
+
+### Black Ops III · Écran scindé 4 joueurs (test)
+
+Associez le profil à votre jeu `.wine`, `.pc` ou `.wsquashfs`. Branchez une
+manette par joueur et choisissez **Auto** ou le nombre de manettes dans
+**Session**. PartyDeck lance une seule instance dans une vue privée du jeu.
+BO3 gère le découpage de l’écran. Le lancement solo habituel reste disponible.
+
+Au premier lancement, prévoyez une connexion Internet. En mode automatique,
+PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
+et [BO3 Local Splitscreen 2.7.0](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC/releases/tag/v2.7.0)
+et vérifie les empreintes SHA-256. Le client peut demander une mise à jour de
+`BlackOps3.exe` dans la vue privée. Pour personnaliser les noms de J1 à J4,
+sélectionnez **ZIP Nexus · 2.8.0** et placez le [ZIP du mod 53](https://www.nexusmods.com/callofdutyblackops3/mods/53?tab=files)
+seul, sans le décompresser, dans `/userdata/system/windows-party/bo3/`.
+Si ezz et le mod 2.8.0 sont déjà présents, choisissez **Déjà installé dans le jeu**.
+
+Dans BO3, choisissez **Jouer hors ligne** puis **Zombies** ou **Multijoueur**.
+Dans le salon, chaque invité appuie sur **A** pour rejoindre ou **B** pour quitter.
+La campagne à quatre est hors du périmètre du mod. L’auteur indique que sa
+configuration Steam utilise Steam Input. La détection des quatre manettes
+sous Wine sur Batocera reste à vérifier.
 
 ### Don’t Starve Together
 

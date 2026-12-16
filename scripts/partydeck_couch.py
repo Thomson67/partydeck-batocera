@@ -63,6 +63,7 @@ from partydeck_display import (settings as desktop_settings, save_settings as sa
                                discover_gpus, gpu_choices, gpu_label,
                                discover_outputs, output_choices, output_label, PLAYER_OUTPUT_KEYS)
 import partydeck_dying_light as dying
+import partydeck_bo3 as bo3
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
@@ -172,8 +173,14 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=()
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('gpu',tr('GPU de rendu'),gpu_choices(gpus, saved_gpu)),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])]
+                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])]
+        if adapter == bo3.ADAPTER:
+            return [row for row in options if row[0] not in ('split', 'input', 'keyboard_player')]
         return options
+    if adapter == bo3.ADAPTER:
+        return [('bo3.source', tr('Version du mod'), list(bo3.SOURCES)),
+                *[(f'bo3.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None)
+                  for i in range(4)]] if tab == 1 else []
     if adapter == dying.ADAPTER:
         if tab == 1:
             return [(f'{adapter}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
@@ -553,7 +560,13 @@ def label_value(key, value, *, gpus=()):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
+    if key == 'bo3.source':
+        return tr(bo3.SOURCES[value])
+    if key.startswith('bo3.names.') and not value:
+        return tr('Par défaut')
     if key == 'adapter':
+        if value == bo3.ADAPTER:
+            return tr(bo3.LABEL)
         if value == dying.ADAPTER:
             return dying.LABEL
         if value == element.ADAPTER:
@@ -725,6 +738,7 @@ class Model:
         self.data.setdefault(element.ADAPTER, element.defaults())
         self.data.setdefault('bo1', bo2_defaults(rom, BO1))
         self.data.setdefault('bo2', bo2_defaults(rom))
+        self.data.setdefault('bo3', bo3.defaults())
         self.data.setdefault(D2R, d2r_defaults())
         self.data.setdefault(STORY_COOP, story_defaults())
         if recipe:
@@ -762,6 +776,7 @@ class Model:
         if stored.get('adapter') != element.ADAPTER:stored.pop(element.ADAPTER, None)
         if stored.get('adapter') != BO1:stored.pop('bo1', None)
         if stored.get('adapter') != BO2:stored.pop('bo2', None)
+        if stored.get('adapter') != bo3.ADAPTER:stored.pop('bo3', None)
         if stored.get('adapter') != D2R:stored.pop(D2R, None)
         if stored.get('adapter') != STORY_COOP:stored.pop(STORY_COOP, None)
         save_profile(self.base, self.rom, stored)
@@ -1273,7 +1288,7 @@ class App:
         if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':return (0,1,2,3)
-        if self.model.data and self.model.data.get('adapter') == BO2:return (0,1)
+        if self.model.data and self.model.data.get('adapter') in (BO2, bo3.ADAPTER):return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == 'sm64coopdx':
@@ -1288,6 +1303,9 @@ class App:
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins,
                     gpus=getattr(self, 'gpus', ()), saved_gpu=(self.model.data or {}).get('gpu', 'auto'))
+        if self.tab == 1 and self.model.data and self.model.data.get('adapter') == bo3.ADAPTER:
+            if self.model.data['bo3']['source'] == 'github':
+                return rows[:1]
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
             settings = self.model.data[dying.ADAPTER]
             if self.tab == 1:
@@ -2470,6 +2488,8 @@ class App:
                 elif choices:
                     index = choices.index(value) if value in choices else 0
                     put(self.model.data, key, choices[(index + (-1 if action == 'left' else 1)) % len(choices)])
+                    if key == 'adapter' and bo3.ADAPTER in (value, self.model.data[key]):
+                        self.row = next(i for i, row in enumerate(self.current_fields()) if row[0] == 'adapter')
                     if key == 'adapter' and self.model.data[key] == STORY_COOP:
                         self.model.story_skins = story_skin_choices(self.model.base, self.model.rom)
                     if key == 'keyboard_player' and not self.model.data[key]:
@@ -2559,7 +2579,7 @@ class App:
                     title = tr({0: 'Session', 1: 'Options', 3: 'Image & son'}[i])
                 elif self.model.data.get('adapter') == BO1:
                     title = tr(BO1_TABS[i])
-                elif self.model.data.get('adapter') == BO2:
+                elif self.model.data.get('adapter') in (BO2, bo3.ADAPTER):
                     title = tr(('Session', 'Options')[i])
                 elif self.model.data.get('adapter') == 'celestenet':
                     title = tr(('Session','Options','Joueurs')[i])
@@ -2662,6 +2682,10 @@ class App:
                         subtitle = (tr('Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.')
                                     if self.model.data[nfsu2.PROFILE]['private_lan'] else
                                     tr('Réseau partagé : connexion au LAN du PC'))
+                if self.model.data['adapter'] == bo3.ADAPTER:
+                    subtitle = (tr('Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre')
+                                if self.model.data['bo3']['source'] != 'nexus' else
+                                tr('Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/'))
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):
