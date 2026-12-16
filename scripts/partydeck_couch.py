@@ -74,7 +74,7 @@ from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES
 TABS = ['Session', 'Réseau', 'Joueurs', 'Image & son', 'Gameplay']
 BO1_TABS = ('Session', 'Options', 'Affichage', 'Bots')
 D2R_RESTORE_DISPLAY = 'restore_d2r_display'
-KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'save':'F2', 'search':'F3', 'add':'Inser', 'launch':'F5', 'tabs':'PgUp/PgDn'}
+KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'guide':'F1', 'save':'F2', 'search':'F3', 'add':'Inser', 'launch':'F5', 'tabs':'PgUp/PgDn'}
 STORAGE_OPTIONS = (
     ('auto_clean', 'Entretien automatique'),
     ('cache_mib', 'Caches cumulés (Mio)'),
@@ -123,6 +123,8 @@ def update_installation(base, *, integration=False):
 def control_label(action, mode):
     if mode == 'keyboard':
         return tr(KEY_LABELS[action])
+    if action == 'guide':
+        return 'R3'
     if action == 'tabs':
         return 'L1/R1' if mode == 'ps' else 'LB/RB'
     if action == 'launch':
@@ -929,6 +931,7 @@ class Pads:
                     if not (mapping.get('hotkey') or mapping.get('hotkeyenable')) and pad.get_button(5) and pad.get_button(6):
                         held.add('quit')
                     for action, button in [('ok', 0), ('back', 1), ('save', 2), ('search', 3), ('add', 4), ('launch', 6),
+                                           ('guide', self.pg.CONTROLLER_BUTTON_RIGHTSTICK),
                                            ('prev', 9), ('next', 10), ('up', 11), ('down', 12), ('left', 13), ('right', 14)]:
                         if pad.get_button(button):
                             held.add(action)
@@ -939,6 +942,7 @@ class Pads:
                 else:
                     for action, name in [('ok', 'b'), ('back', 'a'), ('save', 'y'), ('search', 'x'),
                                          ('add', 'select'), ('launch', 'start'), ('prev', 'pageup'), ('next', 'pagedown'),
+                                         ('guide', 'r3'),
                                          *[(a, a) for a in ('up', 'down', 'left', 'right')]]:
                         m = mapping.get(name)
                         if not m:
@@ -2718,7 +2722,7 @@ class App:
                     if selected == 'bo3.language':
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'bo3.offline':
-                        subtitle = tr('En ligne, un seul joueur sur ce PC. Activez le mode hors ligne pour jouer en écran scindé.')
+                        subtitle = tr('En ligne, un seul joueur par PC. Activez le mode hors ligne pour jouer en écran scindé.')
                     elif selected == 'bo3.orientation':
                         subtitle = tr('À deux hors ligne, jouez en haut et en bas ou côte à côte.')
                     elif selected == 'bo3.view':
@@ -2757,15 +2761,15 @@ class App:
                 self.box(rect, (35,93,108) if i == 0 or (i == 3 and active) else (39,46,66),
                          (134,236,238) if active else None)
                 self.text(label, rect[0]+14, 757, 16, width=rect[2]-24)
-                if i == 3 and self.input_mode == 'keyboard':
-                    self.text('F1', rect[0]+rect[2]-40, 757, 16, (144, 223, 234), 32)
+                if i == 3:
+                    self.text(control_label('guide', self.input_mode), rect[0]+rect[2]-40, 757, 16, (144, 223, 234), 32)
         else:
             if isinstance(self.model.selected, CommonGame):
                 self.text(tr(self.model.selected.name), 430, 365, 28, width=900)
                 self.text(tr('Profil prêt · le jeu doit être présent sur votre Batocera.'), 430, 420, 20, width=900)
                 self.text(tr('Choisissez le jeu pour préparer votre session.'), 430, 470, 20, width=900)
                 rect = self.footer_rect(3)
-                shortcut = 'F1' if self.input_mode == 'keyboard' else ('R1' if self.input_mode == 'ps' else 'RB')
+                shortcut = control_label('guide', self.input_mode)
                 self.box(rect, (39,46,66))
                 self.text(tr('GUIDE'), rect[0]+14, 757, 16, width=rect[2]-70)
                 self.text(shortcut, rect[0]+rect[2]-46, 757, 16, (144, 223, 234), 40)

@@ -226,8 +226,8 @@ EN = {
         'Turn on the controllers before launch. Under Session, leave Players on Automatic or select the number of controllers.',
     'Choix du mode':
         'Choose a mode',
-    'Le mode en ligne est réservé au solo sur ce PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.':
-        'Online play is limited to one player on this PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
+    'Le mode en ligne est limité à un seul joueur par PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.':
+        'Online play is limited to one player per PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
     'Activez « Démarrer hors ligne » pour jouer en local dès le lancement.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
@@ -238,8 +238,8 @@ EN = {
     'Orientation à deux': 'Two-player orientation',
     'Affichage à deux': 'Two-player view',
     'Bandes noires': 'Black Bars',
-    'En ligne, un seul joueur sur ce PC. Activez le mode hors ligne pour jouer en écran scindé.':
-        'Online play is limited to one player on this PC. Switch to offline mode for split screen.',
+    'En ligne, un seul joueur par PC. Activez le mode hors ligne pour jouer en écran scindé.':
+        'Online play is limited to one player per PC. Switch to offline mode for split screen.',
     'À deux hors ligne, jouez en haut et en bas ou côte à côte.':
         'Two players offline can play top and bottom or side by side.',
     'Sur écran large, remplissez chaque moitié ou gardez le cadrage d’origine avec des bandes noires.':

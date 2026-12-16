@@ -78,6 +78,10 @@ with tempfile.TemporaryDirectory() as directory:
     tab, row = app.tab, app.row
     assert app.model.dirty()
     app.action('guide')
+    app.action('guide')
+    assert app.guide is None and (app.tab, app.row) == (tab, row)
+    assert app.model.data == original and app.model.dirty()
+    app.action('guide')
     assert app.guide.adapter == 'dying-light'
     with patch.object(app, 'launch') as launch, patch.object(app, 'save') as save:
         for action in ('launch', 'ok', 'save', 'prev', 'next', 'up', 'down', 'add', 'search'):
@@ -101,6 +105,10 @@ with tempfile.TemporaryDirectory() as directory:
     app.model.select(COMMON[0])
     app.model.rows = [COMMON[0]]
     app.library, app.pane = 0, 'library'
+    app.action('guide')
+    assert app.guide.adapter == COMMON[0].adapter
+    app.action('guide')
+    assert app.guide is None and app.pane == 'library'
     app.action('next')
     app.draw()
     assert app.guide.adapter == COMMON[0].adapter and app.model.data is None

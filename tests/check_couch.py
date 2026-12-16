@@ -144,13 +144,44 @@ with tempfile.TemporaryDirectory() as directory:
     assert app.pads.poll() == ['down']
     app.pads.timers['down'] = 0
     assert app.pads.poll() == ['down']
+    # A click, not a held stick, toggles the current game's guide.
+    buttons.clear()
+    app.pads.poll()
+    buttons.add(app.pg.CONTROLLER_BUTTON_RIGHTSTICK)
+    original = copy.deepcopy(app.model.data)
+    for visible in (True, False):
+        actions = app.pads.poll()
+        assert actions == ['guide']
+        app.action(actions[0])
+        assert (app.guide is not None) == visible
+        app.pads.timers['guide'] = 0
+        assert app.pads.poll() == []
+        buttons.clear()
+        assert app.pads.poll() == []
+        buttons.add(app.pg.CONTROLLER_BUTTON_RIGHTSTICK)
+    assert app.model.data == original
+    buttons.update([5, 6])
+    assert app.pads.poll() == ['quit']
+    buttons.clear()
+    app.pads.poll()
     # ES fallback reads hat/button indices instead of assuming model-specific numbers.
     fake.get_hat.return_value = (1, 0)
     app.pads.devices = [('es', fake, {'right':dict(type='hat',id='0',value='2')})]
     app.pads.previous.clear()
     assert app.pads.poll() == ['right']
     assert app.pads.family == 'xbox'
+    fake.get_hat.return_value = (0, 0)
+    app.pads.devices = [('es', fake, {'r3':dict(type='button', id='17', value='1')})]
+    buttons.add(8)
+    assert app.pads.poll() == []
+    buttons.add(17)
+    assert app.pads.poll() == ['guide']
+    assert app.pads.poll() == []
+    buttons.clear()
+    app.pads.poll()
     app.edit('Room ID', 'windows-party', lambda value: None)
+    app.action('guide')
+    assert app.guide is None and app.keyboard['value'] == 'windows-party'
     app.draw()
     app.action('back')
     # Invalid profiles cannot trigger a launch. A valid launch exits SDL first.

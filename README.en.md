@@ -83,8 +83,9 @@ Use `dependances lister` to see the available groups. Append group names to the 
 
 Open **Configure Windows Party** in EmulationStation. A new library starts empty. Press **Insert / Select → Add** and choose **From the catalogue** for a predefined profile or **Manually** for a standard profile. Select your game, set the player count and split-screen layout, then save to create its Windows Party entry.
 
-On any profile, select **GUIDE** at the bottom right or press **F1**.
-On a controller, press **Up** then **A** from the first setting.
+In the library or game settings, press **R3** (click the right stick) or
+**F1** to open or close the selected game's guide. You can also select
+**GUIDE** at the bottom right.
 The guide lists the available modes, when guests can join and what to do on
 each screen. The right column explains the game-specific tabs. The footer
 reflects current profile choices, including unsaved edits. Press **B** or
@@ -178,7 +179,7 @@ This local report includes the available session logs
 (`plugins.log` and the latest crash’s `info.txt`) without copying the memory dump.
 
 Turn on all controllers before launching PartyDeck. **Online play is limited
-to one player on this PC.** Split screen is only available offline.
+to one player per PC.** Split screen is only available offline.
 
 For local solo or split screen, select **Play Offline** in the game or enable
 **Options → Start offline** in PartyDeck. Choose **Campaign** (up to 2 players),

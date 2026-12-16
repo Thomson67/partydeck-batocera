@@ -29,6 +29,8 @@ for adapter, guide in PROFILES.items():
                *(s for _, s in guide.options)]
     for locale in ('fr', 'en'):
         lang.set_language(locale)
+        assert control_label('guide', 'keyboard') == 'F1'
+        assert control_label('guide', 'ps') == control_label('guide', 'xbox') == 'R3'
         page = GameGuide(Mock(), data, tab_title)
         assert page.options == [(tab_title(adapter, i), lang.tr(s)) for i, s in guide.options]
         for s in strings:
@@ -927,7 +929,7 @@ for language, title, last in (
     assert page.summary == [(lang.tr('Démarrer hors ligne'), lang.tr('Activé')),
                             (lang.tr('Langue du jeu'), lang.tr('Français'))]
     assert 'LocalPlayer123' in page.options[0][1]
-    assert ('réservé au solo' if language == 'fr' else 'one player') in lang.tr(page.profile.steps[1][1])
+    assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
     assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
     assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]
     assert page.options[0][0] == 'Options'

@@ -111,8 +111,9 @@ Pour emporter les ressources sur un autre PC déjà équipé de PartyDeck, adapt
 
 Ouvrez **Configurer Windows Party** dans EmulationStation pour ajouter votre jeu, choisir le nombre de joueurs et régler le partage d’écran.
 
-Sur chaque profil, sélectionnez **GUIDE** en bas à droite ou appuyez sur **F1**.
-À la manette, depuis le premier réglage, appuyez sur **Haut** puis **A**.
+Dans la bibliothèque ou les réglages d’un jeu, appuyez sur **R3** (clic sur
+le stick droit) ou **F1** pour ouvrir ou fermer le guide du jeu sélectionné.
+Vous pouvez aussi sélectionner **GUIDE** en bas à droite.
 La fiche indique les modes disponibles, le moment où les invités peuvent
 rejoindre et les étapes à suivre sur chaque écran. La colonne de droite
 résume les onglets propres au jeu. Les valeurs en bas reprennent les choix
@@ -245,7 +246,7 @@ Ce rapport local reprend les journaux disponibles de la session (`plugins.log`
 et `info.txt` du dernier crash), sans copier le fichier mémoire.
 
 Allumez toutes les manettes avant de lancer PartyDeck. **Le mode en ligne
-est réservé au solo sur ce PC.** L’écran scindé est réservé au mode hors ligne.
+est limité à un seul joueur par PC.** L’écran scindé est réservé au mode hors ligne.
 
 Pour le solo local ou l’écran scindé, choisissez **Jouer hors ligne** dans le
 jeu ou activez **Options → Démarrer hors ligne** dans PartyDeck. Choisissez
