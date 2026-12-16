@@ -300,9 +300,10 @@ l’inventaire, les plans, les compétences, le stockage et les tenues.
 en horizontal, autour de leur centre. Les libellés du curseur de carte
 gagnent **40 %** dans leur panneau. Dans **Quêtes**, le résumé,
 le journal et les objectifs utilisent des caractères plus grands. Le résumé
-est aussi plus clair. En horizontal, le nombre de lignes visibles dans
-l’inventaire, les plans et le stockage s’adapte au zoom pour laisser
-les commandes du bas accessibles.
+est aussi plus clair. En horizontal, le fond noir couvre les listes de
+l’inventaire, des plans, du stockage et des tenues. Le nombre de lignes
+visibles s’adapte au zoom pour laisser les commandes du bas accessibles.
+Dans **Tenues**, le calcul réserve aussi la place du sélecteur de personnage.
 Les menus cessent de grandir au-delà de ce réglage. Choisissez **100 %**
 pour garder leur apparence d’origine tout en conservant le placement du HUD.
 

@@ -7,6 +7,7 @@ from math import cos, hypot, radians, sin
 from pathlib import Path
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -255,6 +256,21 @@ scroller = scroller.replace('100,40,0', '65,113,0')
 footer = widget('G_MenuButtons', '<ClassOverride>UIVerticalGroup</ClassOverride>'
                 '<Width>1014</Width><Height>38</Height>').replace('100,40,0', '75,647,0')
 page = panel('MenuCraftItem', widget('screen', root3d, scroller + footer))
+# In the stock skin, the black panel, scroll track and two possible row
+# windows are all stretched to the list height by the same bottom anchor.
+extents = ('ItemGroup', 'D_ItemGroupSize_NoScrollbar', 'D_ItemGroupSize_Scrollbar')
+list_parts = ''.join(widget(key, f'<Height>{513 if key == "bg_left" else 514}</Height>'
+                            f'<Anchor>{anchor}</Anchor>').replace('100,40,0', '0,36,0')
+                     for key, anchor in [('bg', 15), ('bg_left', 10), ('LBScrollBar', 14)]
+                     + [(key, 15) for key in extents])
+visual = ('<XuiVisual><Properties><Id>ListBoxCraftingV</Id><Height>550</Height></Properties>'
+          + list_parts + '<Timelines></Timelines></XuiVisual>').encode()
+list_skin = b'<XuiCanvas>' + visual + b'</XuiCanvas>'
+wardrobe = scroller.replace('L_LstCraftplans', 'L_Wardrobe')
+storage = panel('MenuStorage', widget('3d', root3d, widget('G_Wardrobe', children=wardrobe) + footer))
+for invalid in (list_skin.replace(b'LBScrollBar', b'other'), list_skin.replace(b'514', b'500'),
+                list_skin.replace(visual, visual * 2)):
+    assert hud.horizontal_list_skins(invalid, 1.24) == (invalid, {})
 for pct in hud.TEXT_SCALES:
     modified, _ = hud.adjust_menu(page, 'MenuCraftItem', pct)
     assert scroller.encode() in modified
@@ -266,22 +282,47 @@ for pct in hud.TEXT_SCALES:
         assert hud.vector(controls, 'Scale')[0] > 1
     # A horizontal list spaces its rows by the parent zoom, but the
     # scrollbar takes the unscaled height. Keep the final row above y=647.
+    assert wardrobe.encode() in hud.adjust_menu(storage, 'MenuStorage', pct)[0]
+    factor = 1 + .24 * min(1, (pct - 100) / 60)
+    styled, names = hud.horizontal_list_skins(list_skin, factor)
+    assert visual in styled and hud.horizontal_list_skins(styled, factor) == (styled, {})
+    assert set(names) == ({520, 484, 324} if pct > 100 else set())
+    visuals = {node.findtext('Properties/Id'): node for node in ET.fromstring(styled)}
     for scene, key, width, height in (('MenuCraftItem', 'L_LstCraftplans', 448, 520),
                                        ('MenuCraftItem', 'L_LstWeapons', 448, 520),
                                        ('MenuInventory', 'L_Backpack', 448, 520),
                                        ('MenuInventory', 'L_QuickSlots', 560, 324),
-                                       ('MenuStorage', 'L_List', 448, 520)):
+                                       ('MenuStorage', 'L_List', 448, 520),
+                                       ('MenuStorage', 'L_ListStorage', 560, 324),
+                                       ('MenuStorage', 'L_Wardrobe', 448, 520),
+                                       ('MenuStorage', 'L_Wardrobe', 448, 484)):
         box = scroller.replace('L_LstCraftplans', key).replace('448', str(width)).replace('520', str(height))
         screen = panel(scene, widget('screen', root3d, box + footer))
-        changed, _ = hud.adjust_menu(screen, scene, pct, horizontal=True)
+        changed, _ = hud.adjust_menu(screen, scene, pct, horizontal=True, list_skins=names)
         assert hud.adjust_menu(changed, scene, pct, horizontal=True) == (changed, 0)
         parts = {p.findtext('Id'): p for _, _, _, p in hud.blocks_for(changed, scene)}
         size = float(parts[key].findtext('Height'))
         zoom = 1 if pct == 100 else hud.vector(parts['screen'], 'Scale')[0]
-        assert height - zoom < size*zoom <= height
+        extent = 484 if key == 'L_Wardrobe' and pct > 100 else height
+        assert extent - zoom < size*zoom <= extent
         assert parts[key].find('Scale') is None and parts[key].findtext('NavRight') == 'Details'
         assert float(parts[key].findtext('Width')) == width
         assert hud.vector(parts[key], 'Position')[1] + size*zoom < hud.vector(parts['G_MenuButtons'], 'Position')[1]
+        if pct == 100:
+            assert changed == screen
+            continue
+        style = visuals[parts[key].findtext('Visual')]
+        layers = {p.findtext('Id'): p for p in style.findall('./*/Properties')}
+        assert style.find('Timelines') is not None
+        for layer in layers.values():
+            assert layer.findtext('KeepHeightOnParentSizeChange') == 'true'
+            assert not int(layer.findtext('Anchor')) & 8
+        for part in extents:
+            assert float(layers[part].findtext('Height')) == size - 36
+        for part in ('bg', 'bg_left', 'LBScrollBar'):
+            bottom = 36 + float(layers[part].findtext('Height'))
+            assert (size - 36)*zoom + 36 <= bottom <= extent
+            assert 113 + (36 if key == 'L_Wardrobe' else 0) + bottom < 647
 
 modded = page.replace(b'<Height>520</Height>', b'<Height>490</Height>')
 assert b'<Height>490</Height>' in hud.adjust_menu(modded, 'MenuCraftItem', 160, horizontal=True)[0]
@@ -434,11 +475,14 @@ with tempfile.TemporaryDirectory() as tmp:
         archive.writestr(map_key, map_panel)
         archive.writestr('data/menu/scr/menuinventory.xui', b'unsupported')
         archive.writestr('data/menu/scr/menuquestlog.xui', quests)
+        archive.writestr(hud.SKIN_FILE, list_skin)
+        archive.writestr('data/menu/scr/menustorage.xui', storage)
     for prompts in (100, 160):
         with patch.dict(os.environ, env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
             hud.mount_hud(player, game, 140, 160, prompts)
         with ZipFile(BytesIO(copies[-1])) as a:
             assert 'data/menu/scr/menuinventory.xui' not in a.namelist()
+            assert hud.SKIN_FILE not in a.namelist()
             if prompts == 100:
                 assert not set(a.namelist()).intersection({*hud.MENUS, hud.TUTORIAL_FILE, hud.FONT_FILE})
             else:
@@ -457,6 +501,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b'1.265455,1.265455' in a.read(hud.TUTORIAL_FILE)
         assert b'1.240000,1.240000' in a.read(map_key)
         assert a.read('data/menu/scr/menuquestlog.xui') == wide
+        assert b'<Visual>PartyDeckList484V</Visual>' in a.read('data/menu/scr/menustorage.xui')
+        assert b'<Id>PartyDeckList484V</Id>' in a.read(hud.SKIN_FILE)
         assert b'1.400000,1.400000' in a.read(hud.HUD_FILE)
 
     for invalid in (b'not xml', xml.replace(b'HUD_DI', b'UNKNOWN'), b'<!DOCTYPE x>' + xml,

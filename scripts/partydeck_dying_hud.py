@@ -441,12 +441,61 @@ def menu_text(p, strength, scene):
     return changed
 
 
-def adjust_menu(data, scene, prompts, *, horizontal=False):
+def menu_scale(prompts, horizontal):
+    strength = min(1, max(0, (prompts - 100) / 60))
+    return strength, 1 + (.24 if horizontal else .04)*strength
+
+
+def horizontal_list_skins(data, zoom):
+    """Keep the panel and its scroll track independent of the visible row count."""
+    ident = b'<Id>ListBoxCraftingV</Id>'
+    if (zoom <= 1 or data.count(ident) != 1 or b'<Id>PartyDeckList' in data
+            or b'<!DOCTYPE' in data):
+        return data, {}
+    start = data.rfind(b'<XuiVisual>', 0, data.index(ident))
+    end = data.find(b'</XuiVisual>', start)
+    if start < 0 or end < 0:
+        return data, {}
+    end += len(b'</XuiVisual>')
+    template = ET.fromstring(data[start:end])
+    if (template.findtext('Properties/Id') != 'ListBoxCraftingV'
+            or float(template.findtext('Properties/Height', '0')) != 550):
+        return data, {}
+    groups = ('ItemGroup', 'D_ItemGroupSize_NoScrollbar', 'D_ItemGroupSize_Scrollbar')
+    panels = ('bg', 'bg_left', 'LBScrollBar')
+    anchors = {'bg_left': 10, 'LBScrollBar': 14}
+    parts = {p.findtext('Id'): p for p in template.findall('./*/Properties')}
+    for key in panels + groups:
+        p = parts.get(key)
+        if (p is None or vector(p, 'Position')[1] != 36 or p.find('Scale') is not None
+                or p.findtext('Anchor') != str(anchors.get(key, 15))
+                or float(p.findtext('Height', '0')) != (513 if key == 'bg_left' else 514)):
+            return data, {}
+        set_property(p, 'Anchor', str(anchors.get(key, 15) & ~8))
+        set_property(p, 'KeepHeightOnParentSizeChange', 'true')
+
+    # Give each stock panel its own visual. Other pages can still use the
+    # original skin. Anchor to the top and preserve the horizontal anchors.
+    clones, names = [], {}
+    for height in (520, 324, 484):
+        names[height] = f'PartyDeckList{height}V'
+        set_property(template.find('Properties'), 'Id', names[height])
+        for key in panels + groups:
+            p = parts[key]
+            # The wardrobe can resize the list when its filter appears. Cap
+            # both item extents, including the one used before scrolling.
+            extent = int(height / zoom) if key in groups else height
+            inset = 37 if key == 'bg_left' else 36
+            set_property(p, 'Height', f'{extent - inset:.6f}')
+        clones.append(ET.tostring(template, encoding='utf-8', short_empty_elements=False))
+    return data[:end] + b''.join(clones) + data[end:], names
+
+
+def adjust_menu(data, scene, prompts, *, horizontal=False, list_skins=None):
     """Only gameplay tabs. Preserve map coordinates, masks and control bindings."""
     if prompts <= 100:
         return data, 0
-    strength = min(1, (prompts - 100) / 60)
-    zoom = 1 + (.24 if horizontal else .04)*strength
+    strength, zoom = menu_scale(prompts, horizontal)
     zoomed = set()
     blocks = blocks_for(data, scene)
     if scene is not None and not any('/' not in path and p.findtext('ClassOverride') == 'UI3dRotatingGroup'
@@ -470,14 +519,19 @@ def adjust_menu(data, scene, prompts, *, horizontal=False):
                 zoomed.add(path)
         elif kind in ('UIListBox', 'UiBlueprintDevList'):
             # The crafting list spaces rows at the parent zoom, but counts
-            # visible items using unscaled units. Shorten its scroll window
-            # without scaling the rows, their background or the footer.
+            # visible items using unscaled units. Keep the shortened scroll
+            # window even if a custom skin prevents installing panel visuals.
             if (horizontal and path.partition('/')[0] in zoomed and kind == 'UIListBox'
                     and visual == 'ListBoxCraftingV' and p.find('Scale') is None):
                 w, h = (float(p.findtext(k, '0')) for k in ('Width', 'Height'))
-                if (w, h) in ((448, 520), (560, 324)):
-                    set_property(p, 'Height', f'{int(h/zoom):.6f}')
-                    changed = True
+                if scene == 'MenuStorage' and key == 'L_Wardrobe' and w == 448 and h in (520, 484):
+                    h = 484  # reserve the extra 36-unit outfit selector
+                elif (w, h) not in ((448, 520), (560, 324)):
+                    continue
+                if list_skins and h in list_skins:
+                    set_property(p, 'Visual', list_skins[h])
+                set_property(p, 'Height', f'{int(h/zoom):.6f}')
+                changed = True
         elif kind == 'UIVerticalGroup' and key in ('G_MenuButtons', 'G_Buttons', 'G_Menu'):
             changed = zoom_widget(p, 1 + .16*strength, fit=True)
         elif visual in ('SkillButtonBigV', 'SkillButtonLegend'):
@@ -580,7 +634,7 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
             raise ValueError('missing game DW directory')
         dest = child(dw, 'Data3.pak')
         extras = extra_scenes(width, height, prompts) if targets else {}
-        menus = {**MENUS, SKIN_FILE: None} if targets and prompts > 100 else {}
+        menus = {SKIN_FILE: None, **MENUS} if targets and prompts > 100 else {}
         names = {HUD_FILE, *extras, *menus}
         if join:
             names.update(joining.DIALOGS)
@@ -612,12 +666,18 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 changes[key] = (path, result)
             applied.append(scene)
             count += changed
+        list_skins = {}
         for key, scene in menus.items():
             if key not in scenes:
                 continue
             path, raw = scenes[key]
             try:
-                result, changed = adjust_menu(raw, scene, prompts, horizontal=horizontal)
+                result, changed = adjust_menu(raw, scene, prompts, horizontal=horizontal,
+                                              list_skins=list_skins)
+                if key == SKIN_FILE and horizontal:
+                    _, zoom = menu_scale(prompts, horizontal)
+                    result, list_skins = horizontal_list_skins(result, zoom)
+                    changed += len(list_skins)
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} {key} unchanged ({error})', flush=True)
                 continue

@@ -227,9 +227,10 @@ blueprints, skills, storage and outfits. At **160%**, menus grow from the centre
 by **4%** in vertical split and **24%** in horizontal split.
 Map cursor labels grow **40%** within their panels. In **Quests**, the
 summary, journal and objectives use larger type. The summary also uses a
-brighter text colour. In horizontal split, the number of visible rows in
-inventory, blueprints and storage adjusts to the zoom level to keep the
-controls at the bottom clear.
+brighter text colour. In horizontal split, the black background covers
+the lists in Inventory, Blueprints, Storage and Outfits. The number of
+visible rows adjusts to the zoom level to keep the bottom controls clear.
+**Outfits** also reserves space for the character selector.
 Menus stop growing at this setting. Choose **100%** to keep the original menus
 while retaining the adjusted HUD placement.
 
