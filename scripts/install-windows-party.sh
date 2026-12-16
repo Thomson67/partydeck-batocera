@@ -399,7 +399,7 @@ if [[ ${1:-verifier} == installer ]]; then
         DyingLightScePad-4.0-CREDITS.txt
         partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_join.py partydeck_dying_hud.py partydeck_dying_pad.py partydeck_dying_xbox.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_element_td2_guide.py
-        partydeck_element_td2_icons.py
+        partydeck_element_td2_icons.py partydeck_element_td2_host.py
         partydeck_goty_hud.py partydeck_goty_lobby.py
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py
         partydeck_launch_error.py partydeck_mangohud.py partydeck_migrate.py
@@ -412,6 +412,7 @@ if [[ ${1:-verifier} == installer ]]; then
     )
     assets=(
         assets/windows-party.png assets/element-td2-pad.png
+        plugins/ElementTD2/td2lan.dll plugins/ElementTD2/td2lan.def
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll
         plugins/partydeck-nfsu2-lobby.asi plugins/partydeck-nfsu2-fov.asi plugins/partydeck-nfsmw-launch.asi plugins/partydeck-fable3-join.dll plugins/pdmovie.dll plugins/pdnet.dll

@@ -618,6 +618,14 @@ def prepare_lan(player, directory, prefix, wine):
     if not files:
         print(f'{label}: no local LAN settings found', flush=True)
         return
+    # Mount the host's game view first. The LAN settings, invitation plugin
+    # and UI mounts below must remain visible inside that same view.
+    if player.name == 'j1' and str(own) == '192.168.247.11':
+        try:
+            from partydeck_element_td2_host import prepare_host
+            prepare_host(player, directory, wine)
+        except (ImportError, OSError, RuntimeError, ValueError, struct.error, subprocess.SubprocessError) as error:
+            print(f'{label}: GE lobby fix skipped ({error})', flush=True)
     view = private_directory(player, 'element-td2', settings, set(files))
     for name, data in files.items():
         (view/name).write_bytes(data)
@@ -668,7 +676,12 @@ def install_hook(base, player):
     launcher = player/'batocera-wine-element-td2'
     hook = [sys.executable, str(base/'partydeck_element_td2.py'), str(player)]
     try:
-        source = instrument_native(binary.read_text(), hook, prefix_argument=True, wine_argument=True)
+        # Re-enter the game directory only when the private host module was
+        # actually mounted. The native launcher selected the runner after us.
+        host = player.name == 'j1' and private_lan()
+        source = instrument_native(binary.read_text(), hook, prefix_argument=True, wine_argument=True,
+                                   dll_override='td2lan=n,b' if host else None,
+                                   version_source=player/'managed-mods/element-td2-host/td2lan.dll' if host else None)
         atomic_write(launcher, source, 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)
         subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
