@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_dying_join as join
 import partydeck_dying_light as dl
-from partydeck_dying_hud import HUD_FILE, SKIN_FILE
+from partydeck_dying_hud import HUD_FILE, SKIN_FILE, TUTORIAL_FILE
 
 for count in range(1, 5):
     for host in range(1, 5):
@@ -31,33 +31,52 @@ def scene(stage, wrap=False):
     return Path('Data0.pak'), data.encode()
 
 
+times = {'Normal': 0, 'EndFocusSel': 83, 'NormalDisable': 84, 'FocusDisable': 89, 'EndFocusDisable': 93}
+frames = ''.join(f'<NamedFrame><Name>{name}</Name><Time>{time}</Time></NamedFrame>'
+                 for name, time in times.items()).encode()
 original = (b'<XuiVisual><Properties><Id>ButtonMainNewV</Id><Height>54</Height></Properties>'
             b'<AdvGroup><Properties><Id>grp</Id></Properties><FocusBackground/>'
-            b'<Timelines></Timelines></AdvGroup><Timelines></Timelines></XuiVisual>')
+            b'<Timelines><NamedFrames>' + frames + b'</NamedFrames></Timelines>'
+            b'</AdvGroup><Timelines></Timelines></XuiVisual>')
 skin = b'<XuiCanvas>' + original + b'<OriginalList/></XuiCanvas>'
 files = {HUD_FILE: scene('play'), join.PAUSE_FILE: scene('pause'), join.MATCH_FILE: scene('quick'),
          SKIN_FILE: (Path('Data0.pak'), skin)}
+for key, name in join.DIALOGS.items():
+    files[key] = (Path('Data0.pak'), (
+        f'<XuiCanvas><XuiScene><Properties><Id>{name}</Id><Width>1280</Width><Height>720</Height>'
+        '</Properties><XuiGroup><Properties><Id>G_Content</Id></Properties></XuiGroup>'
+        '<Timelines></Timelines></XuiScene></XuiCanvas>').encode())
 overrides = {HUD_FILE: scene('play', True),
+             TUTORIAL_FILE: (Path('Data3.pak'), files[TUTORIAL_FILE][1].replace(
+                 b'</XuiGroup>', b'<AdjustedText/></XuiGroup>')),
              SKIN_FILE: (Path('Data3.pak'), skin.replace(b'OriginalList', b'AdjustedList'))}
 host = join.marked_scenes(files, overrides, 'host')
-guest = join.marked_scenes(files, overrides, 'guest')
-assert set(host) == {HUD_FILE} and set(guest) == set(files)
-assert host[HUD_FILE] == guest[HUD_FILE] and b'health_wrap' in host[HUD_FILE][1]
-for key, (_, data) in guest.items():
+guest_files = join.marked_scenes(files, overrides, 'guest')
+assert set(host) == {HUD_FILE, *join.DIALOGS} and set(guest_files) == set(files)
+assert guest_files[TUTORIAL_FILE] == host[TUTORIAL_FILE] and b'AdjustedText' in host[TUTORIAL_FILE][1]
+assert len(ET.fromstring(host[TUTORIAL_FILE][1]).findall('XuiScene/XuiGroup/MyImage')) == 5
+assert host[HUD_FILE] == guest_files[HUD_FILE] and b'health_wrap' in host[HUD_FILE][1]
+for key, (_, data) in guest_files.items():
     assert b'PartyDeckJoin' not in files[key][1]
     assert len(ET.fromstring(data).findall('.//MyImage')) == (10 if key == SKIN_FILE else 5)
-assert guest[SKIN_FILE][0] == Path('Data3.pak') and b'AdjustedList' in guest[SKIN_FILE][1]
+assert guest_files[SKIN_FILE][0] == Path('Data3.pak') and b'AdjustedList' in guest_files[SKIN_FILE][1]
 assert b'OriginalList' in join.marked_scenes(files, {}, 'guest')[SKIN_FILE][1]
-assert original in guest[SKIN_FILE][1]
-visuals = {v.findtext('Properties/Id'): v for v in ET.fromstring(guest[SKIN_FILE][1]).findall('XuiVisual')}
+assert original in guest_files[SKIN_FILE][1]
+visuals = {v.findtext('Properties/Id'): v for v in ET.fromstring(guest_files[SKIN_FILE][1]).findall('XuiVisual')}
 for stage, key in [('pause', join.PAUSE_FILE), ('quick', join.MATCH_FILE)]:
-    scene_root = ET.fromstring(guest[key][1])
+    scene_root = ET.fromstring(guest_files[key][1])
     assert [v.text for v in scene_root.iter('Visual')] == [join.VISUALS[stage]]
     group = visuals[join.VISUALS[stage]].find('AdvGroup')
     assert [n.tag for n in group] == ['Properties', 'FocusBackground'] + ['MyImage']*5 + ['Timelines']
     assert group.findtext('MyImage/Properties/Height') == '8'
+    assert group.findall('MyImage')[2].findtext('Properties/Color') == '0xff' + join.DISABLED_COLOR
+    track = group.find('Timelines/Timeline[Id="PartyDeckJoin2"]')
+    assert track.findtext('TimelineProp') == 'Color'
+    assert [(int(k.findtext('Time')), k.findtext('Prop')) for k in track.findall('KeyFrame')] == [
+        (time, '0xff' + (join.CONTROLS[stage][3] if time < 84 else join.DISABLED_COLOR)) for time in times.values()]
 for broken in ({HUD_FILE: files[HUD_FILE]}, dict(files, **{join.MATCH_FILE: scene('pause')}),
                {k: v for k, v in files.items() if k != SKIN_FILE},
+               {k: v for k, v in files.items() if k != TUTORIAL_FILE},
                dict(files, **{join.PAUSE_FILE: (Path('Data0.pak'),
                                                files[join.PAUSE_FILE][1].replace(b'ButtonMainNewV', b'Other'))})):
     try:
@@ -66,7 +85,8 @@ for broken in ({HUD_FILE: files[HUD_FILE]}, dict(files, **{join.MATCH_FILE: scen
         pass
     else:
         raise AssertionError('unsafe partial join')
-for broken in (skin.replace(b'54', b'60'), skin.replace(original, original*2), guest[SKIN_FILE][1]):
+for broken in (skin.replace(b'54', b'60'), skin.replace(original, original*2), guest_files[SKIN_FILE][1],
+               skin.replace(b'FocusDisable', b'Other'), skin.replace(b'>84<', b'>81<')):
     try:
         join.button_visuals(broken)
     except ValueError:
@@ -78,11 +98,18 @@ for broken in (skin.replace(b'54', b'60'), skin.replace(original, original*2), g
 def strip(stage, pixels, opacity=1):
     if stage in join.VISUALS:
         root = visuals[join.VISUALS[stage]]
+    elif stage == 'dialog':
+        root = ET.fromstring(guest_files[TUTORIAL_FILE][1])
+    elif stage == 'disabled':
+        root = visuals[join.VISUALS['pause']]
     else:
         name = stage.split('_')[0]
         root = ET.fromstring(join.mark(scene(name)[1], name))
     values = root.findall('.//MyImage/Properties/Color')
-    return b''.join((bytes(round(v*opacity) for v in bytes.fromhex(c.text[-6:])[::-1])+b'\xff')*pixels for c in values)
+    colors = [v.text[-6:] for v in values]
+    if stage in join.VISUALS:
+        colors[2] = root.findtext('AdvGroup/Timelines/Timeline[Id="PartyDeckJoin2"]/KeyFrame/Prop')[-6:]
+    return b''.join((bytes(round(v*opacity) for v in bytes.fromhex(c)[::-1])+b'\xff')*pixels for c in colors)
 
 
 stride = 960*4
@@ -91,7 +118,7 @@ for stage in join.PATTERNS:
         marker = strip(stage, size, .75)
         row = (bytes(80) + marker).ljust(stride, b'\0')
         data = bytes(stride*3) + row*4
-        point = join.locate(data, stride, stage)
+        point = join.check_frame(data, stride, stage)
         assert point and point[0] == 20+size*5//2
         assert point[1] == (5 + round(size*5*21/45) if stage in join.VISUALS else 5)
         assert not join.locate(row, stride, stage)
@@ -111,7 +138,19 @@ for stage in join.VISUALS:
             pos = (y+dy)*stride + 110*4
             frame[pos:pos+len(line)] = line
     assert join.locate(frame, stride, stage+'_menu') == (122, 45)
-    assert join.locate(frame, stride, stage) == (123, 97)
+    assert join.check_frame(frame, stride, stage) == (123, 97)
+
+
+def picture(*markers):
+    return b''.join((bytes(80) + strip(name, 5)).ljust(stride, b'\0')*4 for name in markers)
+
+
+for stage in join.CONTROLS:
+    assert join.check_frame(picture(stage, 'dialog'), stride, stage) == 'dialog'
+    assert join.check_frame(picture('dialog', stage, 'dialog'), stride, stage) == 'dialog'
+for stage in join.VISUALS:
+    assert join.check_frame(picture('disabled', stage + '_menu'), stride, stage) == 'disabled'
+    assert join.check_frame(picture('play', stage + '_menu'), stride, 'play') == 'menu'
 
 
 def trial(stages, ready=True, active=True):
@@ -138,11 +177,11 @@ with patch.object(join, 'log') as log:
 # The host can hide its health indicator after Escape. Menu animations may move
 # a button a couple of pixels. Only a verified target on the original guest is safe.
 host, guest = Mock(), Mock()
-host.observe.side_effect = [('1', 18, 30)]*3 + [None]
+host.observe.side_effect = [('1', 18, 30)]*join.PLAY_SAMPLES + [None]
 guest.observe.side_effect = lambda tag: ('2', 70 + (guest.observe.call_count % 3), 40)
 guest.activate.side_effect = [True, False, True, True]
 assert join.attempt(host, guest, lambda: True, wait=lambda _: None)
-assert host.observe.call_count == 3
+assert host.observe.call_count == join.PLAY_SAMPLES
 assert [c.args[0] for c in guest.activate.call_args_list] == ['play', 'pause', 'pause', 'quick']
 assert not join.same_target(('2', 35, 40), ('3', 35, 40))
 assert not join.same_target(('2', 35, 40), ('2', 35, 55))
@@ -189,6 +228,60 @@ with patch.object(seat, 'focused', return_value='100'), patch.object(seat, 'x', 
     assert not seat.activate('pause_menu', ('100', 20, 42))
     assert seat.activate('play', ('100', 18, 40))
     assert x.call_args.args == ('keydown', 'Escape', 'sleep', '0.16', 'keyup', 'Escape')
+
+
+def simulate(guest_frames, host_frames=()):
+    # Each entry is one capture, including all focus and hover rechecks.
+    host = join.Seat({'DISPLAY': ':1'})
+    guest = join.Seat({'DISPLAY': ':2'})
+    events = []
+    frames = iter(guest_frames)
+    host_frames = iter(host_frames)
+    captured = 0
+
+    def observe(env, window, width, height, stage):
+        nonlocal captured
+        if env == host.env:
+            tags = next(host_frames, 'play')
+        else:
+            captured += 1
+            tags = next(frames)
+        return join.check_frame(picture(*tags.split()), stride, stage)
+
+    def command(*args):
+        if args[0] in ('mousemove', 'keydown', 'mousedown'):
+            events.append((captured, args[0]))
+        if args[0] == 'getmouselocation':
+            return f'X={15+32}\nY={60+14}'
+        return x11(*args)
+
+    with patch.object(join, 'read_marker', side_effect=observe), patch.object(join.time, 'sleep'), \
+            patch.object(join.Seat, 'focused', return_value='100'), \
+            patch.object(guest, 'x', side_effect=command), patch.object(host, 'x', side_effect=x11):
+        result = join.attempt(host, guest, lambda: True, wait=lambda _: None)
+    return result, events
+
+
+ready = ['play']*(join.PLAY_SAMPLES+1)
+menus = ['pause']*4 + ['quick']*4
+# No Escape during either dialog, including the short clear gap between them.
+intro = ['play']*2 + ['play dialog']*10 + ['play']*3 + ['play dialog']*30
+done, events = simulate(intro + ready + ['disabled']*27 + menus)
+assert done and events[0] == (len(intro+ready), 'keydown')
+assert events[1][0] > len(intro+ready)+27
+assert [key for _, key in events] == ['keydown', 'mousemove', 'mousedown', 'mousemove', 'mousedown']
+# The second screen can also arrive on the final check immediately before Escape.
+race = ready[:-1] + ['play dialog']
+done, events = simulate(race + ready + menus)
+assert done and events[0] == (len(race+ready), 'keydown')
+# An overlay on the host blocks the guest too. Neither side gets a dismiss key.
+done, events = simulate(['play']*4 + ready + menus, ['play dialog']*4)
+assert done and events[0] == (len(ready)+4, 'keydown')
+assert simulate(['play dialog']*600) == (False, [])
+assert simulate(ready + ['disabled']*60) == (False, [(len(ready), 'keydown')])
+# A button disabled on hover must not receive the click.
+done, events = simulate(ready + ['pause']*3 + ['disabled']*60)
+assert not done and [key for _, key in events] == ['keydown', 'mousemove']
 
 paths = [Path('j1/session-a.json'), Path('j2/session-b.json')]
 with patch.object(Path, 'is_file', return_value=True), patch.object(join, 'attempt') as attempt:

@@ -558,6 +558,8 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
         extras = extra_scenes(width, height, prompts) if targets else {}
         menus = {**MENUS, SKIN_FILE: None} if targets and prompts > 100 else {}
         names = {HUD_FILE, *extras, *menus}
+        if join:
+            names.update(joining.DIALOGS)
         if join == 'guest':
             names.update((joining.PAUSE_FILE, joining.MATCH_FILE, SKIN_FILE))
         if TUTORIAL_FILE in extras:
@@ -602,8 +604,10 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 count += changed
         if join:
             try:
-                changes.update(joining.marked_scenes(scenes, changes, join))
+                marked = joining.marked_scenes(scenes, changes, join)
+                changes.update(marked)
                 applied.append('QuickJoin-' + join)
+                applied.append(f'Dialogs={len(marked.keys() & joining.DIALOGS.keys())}')
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} auto-join unavailable ({error})', flush=True)
         if not changes:

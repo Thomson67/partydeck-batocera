@@ -17,19 +17,61 @@ CONTROLS = {
 }
 VISUALS = {'pause': 'PartyDeckMatchV', 'quick': 'PartyDeckQuickV'}
 MENU_COLORS = {'pause': 'ff0000', 'quick': '0000ff'}
+DIALOG_COLOR = '00ffff'
+DISABLED_COLOR = '000000'
+DIALOGS = {'data/menu/scr/' + name.lower() + '.xui': name for name in (
+    'MenuTimeFreezingTutorial', 'MenuIngameDialog', 'MenuMessageBrief',
+    'MenuDLCStart', 'MenuDLCSummary', 'MenuExclusiveContent')}
+DIALOGS['data/menu/scr/menuyesnodialog.xui'] = 'MenuYesNoDialogDw'
+# Consecutive clear samples, not a timer started when the campaign loads.
+PLAY_SAMPLES = 6
 
 
-def marker(color, width, height, y):
+def marker(color, width, height, y, x=3):
     pieces = []
     for i, rgb in enumerate(('00ffff', 'ff00ff', color, 'ff00ff', '00ffff')):
         pieces.append(f'<MyImage><Properties><Id>PartyDeckJoin{i}</Id><Width>{width}</Width>'
-                      f'<Height>{height}</Height><Position>{3+i*width},{y},0</Position>'
+                      f'<Height>{height}</Height><Position>{x+i*width},{y},0</Position>'
                       '<KeepWidthOnParentSizeChange>true</KeepWidthOnParentSizeChange>'
                       '<KeepHeightOnParentSizeChange>true</KeepHeightOnParentSizeChange>'
                       '<KeepPosXOnParentSizeChange>true</KeepPosXOnParentSizeChange>'
                       '<KeepPosYOnParentSizeChange>true</KeepPosYOnParentSizeChange>'
                       f'<ImagePath>white</ImagePath><Color>0xff{rgb}</Color></Properties></MyImage>')
     return ''.join(pieces).encode('ascii')
+
+
+def mark_dialog(data, scene):
+    """Veto input while a modal is drawn, even if health is visible behind it."""
+    from partydeck_dying_hud import blocks_for
+
+    blocks = blocks_for(data, scene, ())
+    if b'PartyDeckJoin' in data:
+        raise ValueError(f'duplicate {scene} marker')
+    stop = data.rindex(b'</XuiScene>')
+    if scene == 'MenuTimeFreezingTutorial':
+        # G_Content fades as a unit and contains all variants of this dialog.
+        if [key for key, *_ in blocks] != ['G_Content']:
+            raise ValueError('unknown tutorial layout')
+        stop = data.rindex(b'</XuiGroup>', 0, stop)
+    if data[:stop].rstrip().endswith(b'</Timelines>'):
+        stop = data.rindex(b'<Timelines>', 0, stop)
+    return data[:stop] + marker(DIALOG_COLOR, 8, 8, 50, x=70) + data[stop:]
+
+
+def button_state(original, color):
+    """Follow the game's own disabled states, including focus on a grey button."""
+    frames = original.findall('AdvGroup/Timelines/NamedFrames/NamedFrame')
+    times = {f.findtext('Name'): int(f.findtext('Time', '-1')) for f in frames}
+    states = ('Normal', 'EndFocusSel', 'NormalDisable', 'FocusDisable', 'EndFocusDisable')
+    ticks = [times.get(name, -1) for name in states]
+    if (ticks[0] != 0 or ticks != sorted(set(ticks)) or ticks[2] != ticks[1] + 1
+            or ticks[-1] != max(times.values())):
+        raise ValueError('unknown disabled button states')
+    keys = ''.join(f'<KeyFrame><Time>{tick}</Time><Interpolation>0</Interpolation>'
+                   f'<Prop>0xff{color if tick < ticks[2] else DISABLED_COLOR}</Prop></KeyFrame>'
+                   for tick in ticks)
+    return (f'<Timeline><Id>PartyDeckJoin2</Id><TimelineProp>Color</TimelineProp>'
+            f'{keys}</Timeline>').encode('ascii')
 
 
 def button_visuals(data):
@@ -47,10 +89,13 @@ def button_visuals(data):
             or original.find('AdvGroup/Timelines') is None or source.count(b'<AdvGroup>') != 1):
         raise ValueError('unknown button layout')
     pos = source.index(b'<Timelines>', source.index(b'<AdvGroup>'))
+    end = source.index(b'</Timelines>', pos)
     clones = []
     for stage, name in VISUALS.items():
         # 0.8 menu scale x 0.75 viewport at 960x1080: about 27 x 5 px.
-        clone = source[:pos] + marker(CONTROLS[stage][3], 9, 8, 2) + source[pos:]
+        # A missing animation must not make an unavailable button clickable.
+        clone = (source[:pos] + marker(DISABLED_COLOR, 9, 8, 2) + source[pos:end]
+                 + button_state(original, CONTROLS[stage][3]) + source[end:])
         clones.append(clone.replace(ident, f'<Id>{name}</Id>'.encode('ascii')))
     return data[:stop] + b''.join(clones) + data[stop:]
 
@@ -81,14 +126,19 @@ def mark(data, stage):
 
 
 def marked_scenes(scenes, changes, role):
-    from partydeck_dying_hud import HUD_FILE, SKIN_FILE
+    from partydeck_dying_hud import HUD_FILE, SKIN_FILE, TUTORIAL_FILE
 
     targets = {HUD_FILE: 'play'}
     if role == 'guest':
         targets.update({PAUSE_FILE: 'pause', MATCH_FILE: 'quick'})
-    if targets.keys() - scenes.keys() or (role == 'guest' and SKIN_FILE not in scenes):
+    if (targets.keys() - scenes.keys() or TUTORIAL_FILE not in scenes
+            or (role == 'guest' and SKIN_FILE not in scenes)):
         raise ValueError('missing join scenes')
     result = {}
+    for key, scene in DIALOGS.items():
+        if key in scenes:
+            path, data = changes.get(key, scenes[key])
+            result[key] = (path, mark_dialog(data, scene))
     if role == 'guest':
         path, data = changes.get(SKIN_FILE, scenes[SKIN_FILE])
         result[SKIN_FILE] = (path, button_visuals(data))
@@ -114,6 +164,8 @@ def color_pattern(color):
 
 PATTERNS = {s: color_pattern(control[3]) for s, control in CONTROLS.items()}
 PATTERNS.update({s + '_menu': color_pattern(rgb) for s, rgb in MENU_COLORS.items()})
+DIALOG = color_pattern(DIALOG_COLOR)
+DISABLED = color_pattern(DISABLED_COLOR)
 
 
 def locate(frame, stride, stage):
@@ -133,6 +185,19 @@ def locate(frame, stride, stage):
         # Centre of the 54-unit button, measured from the 45-unit strip at y=6.
         return x, y + round(width * (27-6)/45) if stage in VISUALS else y
     return None
+
+
+def check_frame(frame, stride, stage):
+    # Check vetoes and the target on the very same frame, including after hover.
+    # Multiple or partially visible dialog strips also veto input.
+    if DIALOG.search(frame):
+        return 'dialog'
+    if stage in VISUALS and DISABLED.search(frame):
+        return 'disabled'
+    point = locate(frame, stride, stage)
+    if point and stage == 'play' and any(PATTERNS[s + '_menu'].search(frame) for s in VISUALS):
+        return 'menu'
+    return point
 
 
 class Image(C.Structure):
@@ -174,7 +239,7 @@ def read_marker(env, window, width, height, stage):
             frame = image.contents
             if (frame.bpp, frame.order, frame.stride) != (32, 0, 4*w):
                 return None
-            return locate(C.string_at(frame.data, h*frame.stride), frame.stride, stage)
+            return check_frame(C.string_at(frame.data, h*frame.stride), frame.stride, stage)
         finally:
             lib.XDestroyImage(image)
     finally:
@@ -191,6 +256,7 @@ class Seat:
     def __init__(self, env):
         self.env = env
         self.origin = (0, 0)
+        self.blocked = None
 
     def x(self, *args):
         return subprocess.check_output(['xdotool', *args], env=self.env, text=True,
@@ -208,6 +274,7 @@ class Seat:
         return window
 
     def observe(self, stage):
+        self.blocked = None
         try:
             window = self.focused()
             if not window:
@@ -218,6 +285,9 @@ class Seat:
             if not (320 <= w <= 7680 and 240 <= h <= 4320):
                 return None
             point = read_marker(self.env, int(window), w, h, stage)
+            if isinstance(point, str):
+                self.blocked = point
+                return None
             if point and 0 <= point[0] < w and 0 <= point[1] < h:
                 self.origin = int(geometry['X']), int(geometry['Y'])
                 return window, *point
@@ -257,26 +327,48 @@ def log(message):
 def attempt(host, guest, active, wait=time.sleep):
     # Never choose a save, dismiss a dialog, or loop through a failed join.
     guest_window = None
-    for stage, limit, interval in [('play', 600, 1), ('pause', 24, .3), ('quick', 24, .3)]:
+    for stage, interval in [('play', 1), ('pause', .3), ('quick', .3)]:
         previous = None
-        stable = 0
+        waiting = None
+        stable = checks = 0
+        sent = False
         menu_seen = button_seen = interrupted = False
-        for index in range(limit):
+        for index in range(600 if stage == 'play' else 60):
             if not active():
                 return False
             target = guest.observe(stage)
+            barrier = guest.blocked
+            side = 'guest'
             # Once both campaigns are loaded, the host HUD can fade independently.
             if stage == 'play' and target and not host.observe('play'):
+                barrier, side = host.blocked, 'host'
                 target = None
+            if barrier in ('dialog', 'disabled', 'menu'):
+                if waiting != (side, barrier):
+                    reason = {'dialog': 'waiting for player to dismiss dialog',
+                              'disabled': 'waiting for enabled button',
+                              'menu': 'waiting for player to return to gameplay'}[barrier]
+                    log(f'{stage}: {side} {reason}')
+                    waiting = side, barrier
+                previous = None
+                stable = checks = 0
+                wait(1)
+                continue
+            if waiting and target:
+                log(f'{stage}: {waiting[0]} clear, checking stability')
+                waiting = None
             if guest_window and target and target[0] != guest_window:
                 target = None
             if stage != 'play':
                 button_seen |= bool(target)
+                checks += 1
+                if checks > 24:
+                    break
                 if not menu_seen and not target and index % 4 == 0:
                     witness = guest.observe(stage + '_menu')
                     menu_seen = bool(witness and witness[0] == guest_window)
             stable = stable + 1 if same_target(previous, target) else int(bool(target))
-            if stable >= (3 if stage == 'play' else 2):
+            if stable >= (PLAY_SAMPLES if stage == 'play' else 2):
                 if not active():
                     return False
                 try:
@@ -290,6 +382,12 @@ def attempt(host, guest, active, wait=time.sleep):
                               'quick': 'Quick Join clicked'}[stage]
                     log(f'{stage}: {action}')
                     break
+                # A second dialog can appear between the last sample and Escape.
+                if guest.blocked in ('dialog', 'disabled', 'menu'):
+                    previous = None
+                    stable = 0
+                    wait(interval)
+                    continue
                 # No key or click was sent. Allow one more hover, never chase the cursor.
                 if interrupted or stage == 'play':
                     check = 'focus or HUD changed' if stage == 'play' else 'hover or focus check failed'
@@ -299,8 +397,10 @@ def attempt(host, guest, active, wait=time.sleep):
                 stable = 0
             previous = target
             wait(interval)
-        else:
-            if interrupted:
+        if not sent:
+            if waiting:
+                reason = f'{waiting[0]} {waiting[1]} still blocking'
+            elif interrupted:
                 reason = 'button seen, hover or focus check failed'
             elif button_seen:
                 reason = 'button unstable'
