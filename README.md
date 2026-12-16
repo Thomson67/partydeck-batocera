@@ -16,6 +16,14 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
+## Version 1.4.0
+
+- **Black Ops III** rejoint le catalogue avec [BO3 Local Splitscreen 2.8.0 de LocalPlayer123](plugins/BO3/README.md) et ezz BOIII 3.1.0. En ligne, un seul joueur peut participer par PC. Hors ligne, la campagne accueille jusqu’à deux joueurs, Zombies et Multijoueur jusqu’à quatre. Allumez les manettes avant de lancer le jeu, puis appuyez sur **A** avec chaque manette invitée dans le salon. La détection de quatre manettes sous Batocera reste à confirmer.
+- **Options de Black Ops III**. Choisissez la langue, les noms et le démarrage hors ligne. À deux, jouez côte à côte ou l’un au-dessus de l’autre, avec ou sans bandes noires. Les réglages du jeu sont conservés par défaut.
+- **Guides de jeu**. Appuyez sur **R3** (clic sur le stick droit) ou **F1** dans le configurateur pour ouvrir et fermer la fiche du jeu. Retrouvez les étapes de connexion et les réglages choisis sans quitter votre profil.
+- **Dying Light**. La jonction automatique à deux attend que les deux joueurs soient prêts, quelle que soit la langue du jeu. Cette option reste expérimentale et désactivée par défaut. Les journaux détaillés sont désormais facultatifs.
+- **Element TD 2**. Le correctif LAN pour **GE-Proton 10-25** concerne la création de partie par J1 et la connexion des invités au chargement de la carte. Le schéma des commandes reste accessible depuis **GUIDE**.
+
 ## Version 1.3.0
 
 - **Dying Light** rejoint le catalogue pour 2 à 4 joueurs en LAN privé. Choisissez l’hôte, la langue et des réglages d’affichage indépendants pour le partage horizontal et vertical. Une fois le prologue terminé par chaque joueur, vous pouvez activer la jonction automatique à deux. Cette option reste expérimentale et désactivée par défaut.
@@ -195,7 +203,7 @@ sur les lignes `PartyDeck Wayland mouse`.
 
 - Borderlands GOTY Enhanced et Borderlands 2
 - Call of Duty Black Ops et Black Ops II
-- Call of Duty Black Ops III · Écran scindé 4 joueurs (test)
+- Call of Duty Black Ops III · Écran scindé 4 joueurs
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
@@ -208,7 +216,7 @@ sur les lignes `PartyDeck Wayland mouse`.
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
 
-### Black Ops III · Écran scindé 4 joueurs (test)
+### Black Ops III · Écran scindé 4 joueurs
 
 Associez le profil à votre jeu `.wine`, `.pc` ou `.wsquashfs`. Branchez une
 manette par joueur et choisissez **Auto** ou le nombre de manettes dans
@@ -230,7 +238,7 @@ Avec **Wine-Proton**, ezz cherche Steam dans le registre de la bottle J1.
 PartyDeck conserve les chemins personnalisés et peut rétablir le chemin standard
 d’une installation existante. Si `steam.exe` manque, PartyDeck cherche un
 composant de compatibilité fourni par Steam Linux ou par un runner Proton
-déjà présent. Seule la bottle privée reçoit cette copie. Ce test n’installe
+déjà présent. Seule la bottle privée reçoit cette copie. Cette opération n’installe
 pas le client Steam complet et ne fournit pas Steam Input.
 
 Pour le jeu avec T7 Patch, la session ezz privilégie le son intégré de Wine.

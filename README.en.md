@@ -14,6 +14,14 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
+## Version 1.4.0
+
+- **Black Ops III** joins the catalogue with [BO3 Local Splitscreen 2.8.0 by LocalPlayer123](plugins/BO3/README.md) and ezz BOIII 3.1.0. Online play is limited to one player per PC. Offline, Campaign supports up to two players and Zombies and Multiplayer up to four. Turn on the controllers before launch, then press **A** on each guest controller in the lobby. Four-controller detection on Batocera still needs confirmation.
+- **Black Ops III options**. Choose the game language, player names and whether to start offline. Two players can play side by side or top and bottom, with or without black bars. The in-game display settings are used by default.
+- **Game guides**. Press **R3** (click the right stick) or **F1** in the configurator to open or close the selected game's guide. Check how to join and review current settings without leaving your profile.
+- **Dying Light**. Two-player automatic joining waits for both players to be ready, regardless of the game language. This experimental option is off by default. Detailed logging is now optional.
+- **Element TD 2**. The **GE-Proton 10-25** LAN fix covers P1 hosting and guests connecting as the map loads. The controller diagram is available under **GUIDE**.
+
 ## Version 1.3.0
 
 - **Dying Light** joins the catalogue for 2–4 players on a private LAN. Choose the host and game language and adjust horizontal and vertical split settings independently. Once each player has completed the prologue, you can enable automatic joining for two players. This experimental option is off by default.
@@ -128,7 +136,7 @@ requested mode on lines containing `PartyDeck Wayland mouse`.
 
 - Borderlands GOTY Enhanced and Borderlands 2
 - Call of Duty Black Ops and Black Ops II
-- Call of Duty Black Ops III · 4-player split screen (test)
+- Call of Duty Black Ops III · 4-player split screen
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
@@ -141,7 +149,7 @@ requested mode on lines containing `PartyDeck Wayland mouse`.
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
 
-### Black Ops III · 4-player split screen (test)
+### Black Ops III · 4-player split screen
 
 Link the profile to your `.wine`, `.pc` or `.wsquashfs` game. Connect one
 controller per player and choose **Auto** or the controller count in
@@ -163,7 +171,7 @@ With **Wine-Proton**, ezz checks Steam in the P1 bottle registry.
 PartyDeck preserves custom paths and can restore a standard registration
 for an existing install. If `steam.exe` is missing, it looks for a compatibility
 component provided by an existing Linux Steam installation or Proton runner.
-Only the private bottle receives that copy. This test does not install the
+Only the private bottle receives that copy. This step does not install the
 full Steam client or provide Steam Input.
 
 For games with T7 Patch, the ezz session prefers Wine’s built-in sound library.
