@@ -134,14 +134,16 @@ For two players on a private LAN, **Options → Automatically join the host**
 enables one experimental Quick Join attempt in the selected direction.
 This is off by default. Dismiss startup prompts on both screens yourself,
 then leave the guest controls idle. PartyDeck watches each window independently.
-It looks for the French “Mode multijoueur activé – Réseau local” notice to
-pause the guest sooner once the host is in game. If the notice is missed or
-the game uses a different language, it waits for about five seconds of stable
-guest HUD instead. A detected dialog suspends the attempt.
-Small coloured marks identify dialogs and
-button states. PartyDeck checks that **Matchmaking** and then **Quick Join**
-are enabled before clicking each one. The log records waits and input events.
-Take over manually if a step fails.
+PartyDeck waits for the French “Mode multijoueur activé – Réseau local”
+notice in **both windows**, even if the players finish loading at different
+times. A health bar can appear during solo play, so it no longer triggers pause.
+
+Small blue and purple marks identify the HUD, dialogs and buttons. PartyDeck
+checks that **Matchmaking** and then **Quick Join** are enabled before
+clicking each one. If you resume play after seeing a disabled button,
+PartyDeck can reopen pause once after a new LAN notice on the guest screen.
+If the notice is missed or you play in another language, join manually.
+Turn off automatic joining and relaunch the game to remove the marks.
 With three or four players, join manually.
 
 **Options → Game language** applies at the next launch. Select an installed
@@ -179,14 +181,18 @@ borderless window matching each Gamescope display. At startup PartyDeck
 checks the game windows and resizes them if needed. Other runners keep
 their existing display mode.
 
-For two players sharing a screen, **Display → Display preset** offers three modes.
-Both split orientations share the same interface settings.
+For two players sharing a screen, **Display** offers independent **Horizontal
+split** and **Vertical split** presets. You can configure both without
+changing the session. PartyDeck uses the selected split at launch.
 
-- **Automatic** sets HUD size to 140%, missions, text and buttons to 160%, and adds 45° in vertical split.
-- **Game defaults** restores the original interface and vertical split field of view.
-- **Custom** exposes all four settings and retains them when you switch presets.
+- **Automatic** sets HUD size to 140% and missions, text and buttons to 160%. It keeps the in-game field of view for horizontal split and adds 45° for vertical split.
+- **Game defaults** restores the original interface and field of view for that split.
+- **Custom** shows field of view and HUD size. When the HUD is enabled, you can also adjust mission text and other text and buttons separately. Each split keeps its own values when you change modes.
 
-Horizontal field of view is independent and uses the in-game setting by default.
+Existing profiles start with the previous shared interface settings for both
+splits. If you previously set a horizontal field of view offset, horizontal
+split switches to **Custom** to keep your choice.
+
 Offsets replace `ExtraGameFov` in 5° steps, from **−25° to +50°** horizontally
 and **+0° to +60°** vertically. **+0°** restores the base view. The engine may
 limit extreme values.

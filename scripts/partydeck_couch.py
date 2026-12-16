@@ -179,12 +179,16 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     (f'{adapter}.host_player', tr('Joueur hôte'), [1, 2, 3, 4]),
                     (f'{adapter}.auto_join', tr('Rejoindre automatiquement l’hôte'), [False, True]),
                     (f'{adapter}.language', tr('Langue du jeu'), list(dying.LANGUAGES))]
-        return [(f'{adapter}.horizontal_fov', tr('Champ de vision en partage horizontal'), list(dying.FOV_CHOICES['horizontal_fov'])),
-                (f'{adapter}.vertical_mode', tr('Préréglage d’affichage'), list(dying.VERTICAL_MODES)),
+        return [(f'{adapter}.horizontal_mode', tr('Préréglage du partage horizontal'), list(dying.DISPLAY_MODES)),
+                (f'{adapter}.horizontal_fov', tr('Champ de vision en partage horizontal'), list(dying.FOV_CHOICES['horizontal_fov'])),
+                (f'{adapter}.horizontal_hud_scale', tr('Taille du HUD (horizontal)'), list(dying.hud.HUD_SCALES)),
+                (f'{adapter}.horizontal_text_scale', tr('Texte des missions (horizontal)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.horizontal_prompt_scale', tr('Textes et boutons (horizontal)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.vertical_mode', tr('Préréglage du partage vertical'), list(dying.DISPLAY_MODES)),
                 (f'{adapter}.vertical_fov', tr('Champ de vision en partage vertical'), list(dying.FOV_CHOICES['vertical_fov'])),
-                (f'{adapter}.vertical_hud_scale', tr('Taille du HUD'), list(dying.hud.HUD_SCALES)),
-                (f'{adapter}.vertical_text_scale', tr('Texte des missions'), list(dying.hud.TEXT_SCALES)),
-                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
+                (f'{adapter}.vertical_hud_scale', tr('Taille du HUD (vertical)'), list(dying.hud.HUD_SCALES)),
+                (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
@@ -473,8 +477,8 @@ def label_value(key, value):
         return f'{value} %' if value else tr('Réglage du jeu')
     if section == dying.ADAPTER and setting in dying.FOV_CHOICES:
         return tr('Réglage du jeu') if value == dying.KEEP_FOV else f'{value:+d}°'
-    if key == 'dying-light.vertical_mode':
-        return tr(dying.VERTICAL_MODES[value])
+    if section == dying.ADAPTER and setting in ('horizontal_mode', 'vertical_mode'):
+        return tr(dying.DISPLAY_MODES[value])
     if key == 'dying-light.language':
         return tr(dying.LANGUAGES[value])
     if section == element.ADAPTER and setting in ('cursor_speed', 'right_cursor_speed', 'horizontal_hud_scale'):
@@ -1294,10 +1298,13 @@ class App:
                     if players in ('3', '4') or settings['host_player'] > 2:
                         rows = [r for r in rows if r[0] != 'dying-light.auto_join']
             elif self.tab == 2:
-                if settings['vertical_mode'] != 'custom':
-                    rows = [r for r in rows if r[0].partition('.')[2] not in dying.VERTICAL_AUTO]
-                elif not settings['vertical_hud_scale']:
-                    rows = [r for r in rows if r[0] not in ('dying-light.vertical_text_scale', 'dying-light.vertical_prompt_scale')]
+                def visible(key):
+                    split, _, field = key.partition('.')[2].partition('_')
+                    if field == 'mode':
+                        return True
+                    return settings[f'{split}_mode'] == 'custom' and (
+                        field in ('fov', 'hud_scale') or settings[f'{split}_hud_scale'] != 0)
+                rows = [row for row in rows if visible(row[0])]
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == BL2:
             if self.model.data[BL2]['horizontal_mode'] != 'custom':
                 rows = [row for row in rows if row[0].partition('.')[2] not in BL2_HORIZONTAL_CHOICES]
@@ -2586,24 +2593,27 @@ class App:
                 if self.model.data['adapter'] == dying.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     settings = self.model.data[dying.ADAPTER]
-                    if selected == 'dying-light.vertical_mode':
-                        if settings['vertical_mode'] == 'auto':
-                            subtitle = tr('HUD 140 % · Missions, textes et boutons 160 % · +45° en vertical')
-                        elif settings['vertical_mode'] == 'game':
-                            subtitle = tr('HUD et menus du jeu. Le champ de vision horizontal reste indépendant.')
+                    option = selected.partition('.')[2]
+                    if option in ('horizontal_mode', 'vertical_mode'):
+                        if settings[option] == 'auto':
+                            subtitle = (tr('HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu')
+                                        if option == 'horizontal_mode' else
+                                        tr('HUD 140 % · Missions, textes et boutons 160 % · +45° en vertical'))
+                        elif settings[option] == 'game':
+                            subtitle = tr('HUD, menus et champ de vision du jeu pour ce partage uniquement.')
                         else:
                             subtitle = tr('Les valeurs personnalisées sont conservées lors des changements de préréglage.')
                     elif selected == 'dying-light.language':
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'dying-light.auto_join':
-                        subtitle = tr('Essai à deux en LAN privé après le prologue. Chargez les deux parties en mode LAN.')
-                    elif selected == 'dying-light.vertical_hud_scale':
+                        subtitle = tr('Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.')
+                    elif option.endswith('_hud_scale'):
                         subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
-                    elif selected == 'dying-light.vertical_text_scale':
+                    elif option.endswith('_text_scale'):
                         subtitle = tr('Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')
-                    elif selected == 'dying-light.vertical_prompt_scale':
+                    elif option.endswith('_prompt_scale'):
                         subtitle = tr('Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.')
-                    elif selected in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
+                    elif option in dying.FOV_CHOICES:
                         subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
                     elif settings['private_lan']:
                         subtitle = tr('Après le prologue, choisissez LAN. Hôte de la partie · J{p0}', p0=settings['host_player'])

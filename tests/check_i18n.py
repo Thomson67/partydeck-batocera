@@ -125,18 +125,29 @@ for language, left, right, lan in (
         ('dying-light.auto_join', 'Rejoindre automatiquement l’hôte' if fr else 'Automatically join the host', [False, True]),
         ('dying-light.language', 'Langue du jeu' if fr else 'Game language', list(dying.LANGUAGES))]
     assert fields(2, 'dying-light') == [
+        ('dying-light.horizontal_mode', 'Préréglage du partage horizontal' if fr else 'Horizontal split preset',
+         ['auto', 'game', 'custom']),
         ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if fr
          else 'Horizontal split-screen field of view', [*range(-25, 0, 5), -1, *range(0, 51, 5)]),
-        ('dying-light.vertical_mode', 'Préréglage d’affichage' if fr else 'Display preset',
+        ('dying-light.horizontal_hud_scale', 'Taille du HUD (horizontal)' if fr
+         else 'HUD size (horizontal split)', [0, *range(100, 161, 10)]),
+        ('dying-light.horizontal_text_scale', 'Texte des missions (horizontal)' if fr
+         else 'Mission text (horizontal split)', list(range(100, 201, 10))),
+        ('dying-light.horizontal_prompt_scale', 'Textes et boutons (horizontal)' if fr
+         else 'Text and buttons (horizontal split)', list(range(100, 201, 10))),
+        ('dying-light.vertical_mode', 'Préréglage du partage vertical' if fr else 'Vertical split preset',
          ['auto', 'game', 'custom']),
         ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if fr
          else 'Vertical split-screen field of view', [-1, *range(0, 61, 5)]),
-        ('dying-light.vertical_hud_scale', 'Taille du HUD' if language == 'fr'
-         else 'HUD size', [0, *range(100, 161, 10)]),
-        ('dying-light.vertical_text_scale', 'Texte des missions' if language == 'fr'
-         else 'Mission text', list(range(100, 201, 10))),
-        ('dying-light.vertical_prompt_scale', 'Textes et boutons' if language == 'fr'
-         else 'Text and buttons', list(range(100, 201, 10)))]
+        ('dying-light.vertical_hud_scale', 'Taille du HUD (vertical)' if fr
+         else 'HUD size (vertical split)', [0, *range(100, 161, 10)]),
+        ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if fr
+         else 'Mission text (vertical split)', list(range(100, 201, 10))),
+        ('dying-light.vertical_prompt_scale', 'Textes et boutons (vertical)' if fr
+         else 'Text and buttons (vertical split)', list(range(100, 201, 10)))]
+    assert label_value('dying-light.horizontal_hud_scale', 0) == ('Réglage du jeu' if fr else 'In-game setting')
+    assert label_value('dying-light.horizontal_text_scale', 170) == '170 %'
+    assert label_value('dying-light.horizontal_prompt_scale', 150) == '150 %'
     assert label_value('dying-light.vertical_hud_scale', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
     assert label_value('dying-light.vertical_hud_scale', 140) == '140 %'
     assert label_value('dying-light.vertical_text_scale', 160) == '160 %'
@@ -161,8 +172,13 @@ for language, left, right, lan in (
     assert label_value('dying-light.host_player', 2) == ('J2' if fr else 'P2')
     assert label_value('dying-light.horizontal_fov', -15) == '-15°'
     assert label_value('dying-light.vertical_fov', 60) == '+60°'
-    assert [label_value('dying-light.vertical_mode', v) for v in dying.VERTICAL_MODES] == (
-        ['Automatique', 'Réglages par défaut du jeu', 'Personnalisé'] if fr else ['Automatic', 'Game defaults', 'Custom'])
+    for key in ('dying-light.horizontal_mode', 'dying-light.vertical_mode'):
+        assert [label_value(key, v) for v in dying.DISPLAY_MODES] == (
+            ['Automatique', 'Réglages par défaut du jeu', 'Personnalisé'] if fr else ['Automatic', 'Game defaults', 'Custom'])
+    for hint in ('Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.',
+                 'HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu',
+                 'HUD, menus et champ de vision du jeu pour ce partage uniquement.'):
+        assert (lang.tr(hint) == hint) == fr
     for key, name in dying.LANGUAGES.items():
         assert (label_value('dying-light.language', key) == name) == fr, key
     setting = dying.DEFAULTS.copy()
@@ -174,6 +190,17 @@ for language, left, right, lan in (
         assert len(App.current_fields(app)) == count
     setting['vertical_hud_scale'] = 0
     assert len(App.current_fields(app)) == 4
+    setting['horizontal_mode'] = 'custom'
+    all_display = fields(2, 'dying-light')
+    assert App.current_fields(app) == all_display[:8]
+    setting['vertical_hud_scale'] = 140
+    assert App.current_fields(app) == all_display
+    setting['horizontal_hud_scale'] = 0
+    assert App.current_fields(app) == all_display[:3] + all_display[5:]
+    setting['horizontal_mode'] = 'game'
+    assert App.current_fields(app) == all_display[:1] + all_display[5:]
+    setting['vertical_mode'] = 'auto'
+    assert App.current_fields(app) == [all_display[0], all_display[5]]
     app.tab = 1
     assert len(App.current_fields(app)) == 4
     for count in (2, 3, 4):

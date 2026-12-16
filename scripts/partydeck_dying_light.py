@@ -23,7 +23,12 @@ CONFIG = 'NemirtingasEpicEmu.json'
 KEEP_FOV = -1
 FOV_CHOICES = {'horizontal_fov': (*range(-25, 0, 5), KEEP_FOV, *range(0, 51, 5)),
                'vertical_fov': (KEEP_FOV, *range(0, 61, 5))}
-VERTICAL_MODES = {'auto': 'Automatique', 'game': 'Réglages par défaut du jeu', 'custom': 'Personnalisé'}
+SPLITS = ('horizontal', 'vertical')
+DISPLAY_MODES = {'auto': 'Automatique', 'game': 'Réglages par défaut du jeu', 'custom': 'Personnalisé'}
+HORIZONTAL_AUTO = {'horizontal_fov': KEEP_FOV, 'horizontal_hud_scale': 140,
+                   'horizontal_text_scale': 160, 'horizontal_prompt_scale': 160}
+HORIZONTAL_GAME = {'horizontal_fov': KEEP_FOV, 'horizontal_hud_scale': 0,
+                   'horizontal_text_scale': 100, 'horizontal_prompt_scale': 100}
 VERTICAL_AUTO = {'vertical_fov': 45, 'vertical_hud_scale': 140,
                  'vertical_text_scale': 160, 'vertical_prompt_scale': 160}
 VERTICAL_GAME = {'vertical_fov': KEEP_FOV, 'vertical_hud_scale': 0,
@@ -38,9 +43,9 @@ PACK_CODES = {'pt': 'Br', 'ja': 'Jp', 'zh': 'Cn', 'zht': 'Tw'}
 HOST_ENV = 'PARTYDECK_DYING_HOST'
 JOIN_ENV = 'PARTYDECK_DYING_AUTO_JOIN'
 DEFAULTS = {'private_lan': True, 'host_player': 1, 'auto_join': False, 'language': 'keep',
-            'horizontal_fov': KEEP_FOV, 'vertical_mode': 'auto', **VERTICAL_AUTO}
-HUD_CHOICES = {'vertical_hud_scale': hud.HUD_SCALES, 'vertical_text_scale': hud.TEXT_SCALES,
-               'vertical_prompt_scale': hud.TEXT_SCALES}
+            'horizontal_mode': 'auto', **HORIZONTAL_AUTO, 'vertical_mode': 'auto', **VERTICAL_AUTO}
+HUD_FIELDS = {'hud_scale': hud.HUD_SCALES, 'text_scale': hud.TEXT_SCALES, 'prompt_scale': hud.TEXT_SCALES}
+HUD_CHOICES = {f'{split}_{name}': choices for split in SPLITS for name, choices in HUD_FIELDS.items()}
 
 
 def matches(rom):
@@ -68,11 +73,26 @@ def validate(options):
         if old not in (VERTICAL_AUTO, dict(VERTICAL_AUTO, vertical_fov=KEEP_FOV)):
             settings['vertical_mode'] = ('game' if not old['vertical_hud_scale']
                                          and old['vertical_fov'] == KEEP_FOV else 'custom')
+    if 'horizontal_mode' not in options:
+        # Older profiles shared the vertical preset, except for an always-active
+        # horizontal FOV. Preserve both the last layout and any explicit offset,
+        # including zero. Once saved, the two presets never inherit again.
+        mode = settings['vertical_mode']
+        source = settings
+        if settings['horizontal_fov'] != KEEP_FOV:
+            if mode != 'custom':
+                source = VERTICAL_AUTO if mode == 'auto' else VERTICAL_GAME
+            mode = 'custom'
+        settings['horizontal_mode'] = mode
+        for field in HUD_FIELDS:
+            if f'horizontal_{field}' not in options:
+                settings[f'horizontal_{field}'] = source[f'vertical_{field}']
     if (type(legacy_fit) is not bool or type(settings['private_lan']) is not bool
             or type(settings['host_player']) is not int or settings['host_player'] not in range(1, 5)
             or type(settings['auto_join']) is not bool
             or not isinstance(settings['language'], str) or settings['language'] not in LANGUAGES
-            or not isinstance(settings['vertical_mode'], str) or settings['vertical_mode'] not in VERTICAL_MODES
+            or any(not isinstance(settings[k], str) or settings[k] not in DISPLAY_MODES
+                   for k in ('horizontal_mode', 'vertical_mode'))
             or any(type(settings[k]) is not int or settings[k] not in choices
                    for k, choices in (HUD_CHOICES | FOV_CHOICES).items())):
         raise ValueError(tr('Réglages de Dying Light invalides.'))
@@ -81,18 +101,21 @@ def validate(options):
 
 def display_settings(options):
     settings = validate(options)
-    mode = settings['vertical_mode']
-    if mode != 'custom':
-        settings.update(VERTICAL_AUTO if mode == 'auto' else VERTICAL_GAME)
+    for key, auto, game in (('horizontal_mode', HORIZONTAL_AUTO, HORIZONTAL_GAME),
+                            ('vertical_mode', VERTICAL_AUTO, VERTICAL_GAME)):
+        if settings[key] != 'custom':
+            settings.update(auto if settings[key] == 'auto' else game)
     return settings
 
 
-def split_fov(options):
-    # A dedicated screen and a grid have no horizontal/vertical pair.
+def split_display(settings):
+    """Return the three HUD arguments and FOV for this player's actual viewport."""
     split = os.environ.get('PARTYDECK_SESSION_SPLIT')
-    if os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and split in ('horizontal', 'vertical'):
-        return display_settings(options)[f'{split}_fov']
-    return KEEP_FOV
+    if (os.environ.get('PARTYDECK_SESSION_PLAYERS') != '1'
+            and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2' and split in SPLITS):
+        return (settings[f'{split}_hud_scale'], settings[f'{split}_text_scale'],
+                settings[f'{split}_prompt_scale'], settings[f'{split}_fov'])
+    return 0, 100, 100, KEEP_FOV
 
 
 def language_command(command, language):
@@ -464,7 +487,7 @@ def install_hook(base, player, options, rom):
     multi = count != '1'
     options = display_settings(options)
     fit = multi and os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('2', '3', '4')
-    fov = split_fov(options) if multi else KEEP_FOV
+    display = split_display(options)
     mode = os.environ.get(pad.MODE, '') if multi else ''
     if mode not in ('virtual-x360', 'xinput'):
         mode = ''
@@ -472,8 +495,7 @@ def install_hook(base, player, options, rom):
     launcher = player/'batocera-wine-dying-light'
     pc_content = str(rom.resolve()) if rom.suffix.lower() == '.pc' else '-'
     hook = [sys.executable, str(base/'partydeck_dying_light.py'), str(player), pc_content, options['language'],
-            *(str(options.get(key, DEFAULTS[key])) for key in HUD_CHOICES),
-            str(fov), 'fit' if fit else 'native']
+            *map(str, display), 'fit' if fit else 'native']
     try:
         source = binary.read_text()
         if mode:

@@ -54,12 +54,27 @@ for mode, expected in [('auto', dl.VERTICAL_AUTO), ('game', dl.VERTICAL_GAME), (
 assert custom['vertical_fov'] == 60 and custom['vertical_text_scale'] == 180
 assert legacy['vertical_hud_scale'] == 140 and legacy['vertical_text_scale'] == 160
 assert legacy['vertical_prompt_scale'] == 160
+assert legacy['horizontal_mode'] == 'auto'
+# Previously horizontal FOV was independent of the shared HUD preset.
+for mode, effective in [('auto', (140, 160, 160)), ('game', (0, 100, 100)), ('custom', (120, 180, 170))]:
+    for fov in (dl.KEEP_FOV, -20, 0, 10):
+        old = dict(vertical_mode=mode, vertical_fov=55, vertical_hud_scale=120,
+                   vertical_text_scale=180, vertical_prompt_scale=170, horizontal_fov=fov)
+        converted = dl.validate(old)
+        assert converted['horizontal_mode'] == (mode if fov == dl.KEEP_FOV else 'custom')
+        assert dl.validate(converted) == converted and old.items() <= converted.items()
+        resolved = dl.display_settings(converted)
+        assert tuple(resolved[k] for k in dl.HORIZONTAL_AUTO) == (fov, *effective)
+        converted.update(vertical_mode='game', vertical_prompt_scale=110)
+        assert all(dl.display_settings(converted)[k] == resolved[k] for k in dl.HORIZONTAL_AUTO)
 for key, choices in dl.HUD_CHOICES.items():
     for value in choices:
         assert dl.validate({key: value})[key] == value
     for value in (True, 105, -1, 100.0, '140', None):
         rejects(dl.validate, {key: value})
 rejects(dl.validate, {'vertical_text_scale': 0})
+rejects(dl.validate, {'horizontal_mode': []})
+rejects(dl.validate, {'horizontal_mode': 'default'})
 for invalid in (False, [], {'private_lan': 'yes'}, {'fit_resolution': 1}, {'horizontal_fov': False},
                 {'vertical_fov': 65}, {'vertical_fov': -5}, {'horizontal_fov': -30}, {'host_player': True},
                 {'host_player': 5}, {'auto_join': 'yes'}, {'language': 'unknown'}, {'vertical_mode': 'default'},
@@ -148,10 +163,15 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
     root = Path(temp).resolve()
     saved = profiles.defaults(rom)
     settings = saved[dl.ADAPTER]
-    settings.update(horizontal_fov=10, vertical_fov=35, vertical_mode='custom', host_player=2, auto_join=True,
+    settings.update(horizontal_mode='custom', horizontal_fov=10, horizontal_hud_scale=130,
+                    horizontal_text_scale=150, horizontal_prompt_scale=200,
+                    vertical_fov=35, vertical_mode='custom', host_player=2, auto_join=True,
                     vertical_hud_scale=120, vertical_text_scale=180, vertical_prompt_scale=170)
     profiles.save_profile(root, rom, saved)
     assert profiles.read_profile(root, rom)[dl.ADAPTER] == settings
+    for split in ('vertical', 'horizontal'):
+        profiles.prepare_profile(root, rom, '2', split, 'auto')
+        assert profiles.read_profile(root, rom)[dl.ADAPTER] == settings
     player = root/'j2'
     player.mkdir()
     prefix = root/'wine'
@@ -366,12 +386,24 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
                 mode = 'native' if screen_count == '1' else 'fit'
                 assert f' -1 {mode} "$PWD"' in (player/'batocera-wine-dying-light').read_text()
         run.reset_mock()
-        for split, expected in (('horizontal', -20), ('vertical', 60), ('horizontal', 0)):
+        for split, expected, scales in (('horizontal', -20, '130 150 200'), ('vertical', 60, '120 180 170'),
+                                        ('horizontal', 0, '130 150 200')):
             with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split):
                 dl.install_hook(root, player, dict(settings, **{split+'_fov':expected}), rom)
                 launcher = (player/'batocera-wine-dying-light').read_text()
-                assert launcher.count(f' 120 180 170 {expected} fit "$PWD"') == 6 and 'VDESKTOP= &&' in launcher
+                assert launcher.count(f' {scales} {expected} fit "$PWD"') == 6 and 'VDESKTOP= &&' in launcher
         assert run.call_count == 6
+        for hmode in dl.DISPLAY_MODES:
+            for vmode in dl.DISPLAY_MODES:
+                options = dict(settings, horizontal_mode=hmode, vertical_mode=vmode)
+                for split, mode, auto, custom in [('horizontal', hmode, '140 160 160 -1', '130 150 200 10'),
+                                                  ('vertical', vmode, '140 160 160 45', '120 180 170 35')]:
+                    with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split):
+                        dl.install_hook(root, player, options, rom)
+                        launcher = (player/'batocera-wine-dying-light').read_text()
+                        args = {'auto': auto, 'custom': custom, 'game': '0 100 100 -1'}[mode]
+                        assert launcher.count(f' {args} fit "$PWD"') == 6
+                assert options == dict(settings, horizontal_mode=hmode, vertical_mode=vmode)
 
         # A stale saved choice cannot suppress the compiled bridge, even on a dedicated screen.
         with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='1', PARTYDECK_DYING_PAD='virtual-x360'):

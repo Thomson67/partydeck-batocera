@@ -200,15 +200,18 @@ Le LAN privé est activé par défaut pour deux à quatre joueurs.
 un essai de connexion rapide dans le sens choisi. Cette option expérimentale
 est désactivée par défaut. Validez vous-même les écrans de démarrage des deux
 joueurs, puis laissez les commandes de l’invité au repos. PartyDeck surveille
-les deux fenêtres séparément. Il cherche à reconnaître visuellement le message
-français « Mode multijoueur activé – Réseau local » pour ouvrir plus vite la
-pause chez l’invité une fois l’hôte en jeu. Si le message passe inaperçu ou
-si le jeu utilise une autre langue, PartyDeck attend environ cinq secondes de
-HUD stable chez l’invité. Chaque dialogue détecté suspend la tentative.
-De petits repères colorés signalent la présence des fenêtres et l’état des
-boutons. PartyDeck attend que **Matchmaking**, puis **Connexion rapide**,
-soient actifs avant de cliquer. Le journal indique les attentes et les actions
-envoyées. Si une étape échoue, reprenez la main.
+les deux fenêtres séparément. Il attend d’avoir reconnu le message français
+« Mode multijoueur activé – Réseau local » chez **les deux joueurs**, même
+s’ils chargent à des moments différents. La barre de vie peut déjà apparaître
+en solo. Elle ne suffit donc plus à déclencher la pause.
+
+Les petits traits bleus et violets permettent à PartyDeck de repérer le HUD,
+les dialogues et les boutons. PartyDeck attend que **Matchmaking**, puis
+**Connexion rapide**, soient actifs avant de cliquer. Si vous revenez en jeu
+après un bouton grisé, PartyDeck peut rouvrir la pause une fois, après un
+nouveau message LAN chez l’invité. Si le message passe inaperçu ou si le jeu
+utilise une autre langue, rejoignez la partie manuellement. Désactivez
+l’auto-jonction et relancez le jeu pour retirer les repères.
 À trois ou quatre, utilisez le matchmaking manuel.
 
 **Options → Langue du jeu** s’applique aux deux fenêtres au prochain lancement.
@@ -247,15 +250,20 @@ fenêtre sans bordure à la taille de chaque écran Gamescope. Au démarrage,
 PartyDeck vérifie la taille des fenêtres du jeu et corrige les écarts.
 Les autres runners conservent leur mode d’affichage.
 
-Pour deux joueurs sur le même écran, **Affichage → Préréglage d’affichage**
-propose trois modes. Les deux orientations partagent les mêmes réglages d’interface.
+Pour deux joueurs sur le même écran, l’onglet **Affichage** propose deux
+préréglages indépendants, un pour le **partage horizontal** et un pour le
+**partage vertical**. Vous pouvez les régler tous les deux sans modifier la
+session. Au lancement, PartyDeck applique celui du partage choisi.
 
-- **Automatique** applique un HUD à 140 %, les missions, textes et boutons à 160 %, et +45° en vertical.
-- **Réglages par défaut du jeu** rétablit l’interface et le champ de vision vertical du jeu.
-- **Personnalisé** donne accès aux quatre valeurs et les conserve quand vous changez de mode.
+- **Automatique** règle le HUD à 140 % et les missions, textes et boutons à 160 %. Le champ de vision reste celui du jeu en horizontal et augmente de 45° en vertical.
+- **Réglages par défaut du jeu** rétablit l’interface et le champ de vision du jeu pour cette orientation.
+- **Personnalisé** affiche le champ de vision et la taille du HUD. Si le HUD est actif, vous pouvez aussi régler le texte des missions et les autres textes et boutons. Chaque orientation conserve ses valeurs quand vous changez de mode.
 
-Le champ de vision horizontal est indépendant et conserve le réglage du jeu
-par défaut. Les valeurs proposées vont de **−25° à +50°** en horizontal et de
+Les profils existants reprennent les réglages d’interface communs des deux
+côtés. Si vous aviez forcé le champ de vision horizontal, ce partage passe
+en **Personnalisé** pour conserver votre choix.
+
+Les valeurs proposées vont de **−25° à +50°** en horizontal et de
 **+0° à +60°** en vertical, par pas de 5°. Elles remplacent `ExtraGameFov`.
 **+0°** correspond à la vue de base. Le moteur peut limiter les valeurs extrêmes.
 

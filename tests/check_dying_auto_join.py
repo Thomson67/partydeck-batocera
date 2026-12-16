@@ -200,8 +200,14 @@ for stage in join.VISUALS:
     assert join.check_frame(picture('play', stage + '_menu'), stride, 'play') == 'menu'
 
 
+def connected_seats():
+    host = Mock(window='1', notice=True, blocked=None)
+    guest = Mock(window='2', notice=True, blocked=None)
+    return host, guest
+
+
 def trial(stages, ready=True, active=True):
-    host, guest = Mock(), Mock()
+    host, guest = connected_seats()
     host.observe.return_value = ('1', 18, 30) if ready else None
     guest.observe.side_effect = lambda tag: ('2', 70, 40) if tag in stages else None
     result = join.attempt(host, guest, lambda: active, wait=lambda _: None)
@@ -223,7 +229,7 @@ with patch.object(join, 'log') as log:
 
 # The host can hide its health indicator after Escape. Menu animations may move
 # a button a couple of pixels. Only a verified target on the original guest is safe.
-host, guest = Mock(), Mock()
+host, guest = connected_seats()
 host.observe.side_effect = [('1', 18, 30)]*join.PLAY_SAMPLES + [None]
 guest.observe.side_effect = lambda tag: ('2', 70 + (guest.observe.call_count % 3), 40)
 guest.activate.side_effect = [True, False, True, True]
@@ -232,18 +238,18 @@ assert host.observe.call_count == join.PLAY_SAMPLES
 assert [c.args[0] for c in guest.activate.call_args_list] == ['play', 'pause', 'pause', 'quick']
 assert not join.same_target(('2', 35, 40), ('3', 35, 40))
 assert not join.same_target(('2', 35, 40), ('2', 35, 55))
-guest = Mock()
+_, guest = connected_seats()
 host.observe.side_effect = None
 host.observe.return_value = ('1', 18, 30)
 guest.observe.side_effect = lambda tag: ('2' if tag == 'play' else '3', 30, 40)
 assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
 assert guest.activate.call_count == 1
-guest = Mock()
+_, guest = connected_seats()
 guest.observe.return_value = ('2', 70, 40)
 guest.activate.side_effect = [True, False, False]
 assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
 assert guest.activate.call_count == 3
-guest = Mock()
+_, guest = connected_seats()
 guest.observe.return_value = ('2', 70, 40)
 guest.activate.side_effect = join.subprocess.TimeoutExpired('xdotool', 1)
 assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
@@ -278,7 +284,7 @@ with patch.object(seat, 'focused', return_value='100'), patch.object(seat, 'x', 
     assert x.call_args.args == ('keydown', 'Escape', 'sleep', '0.16', 'keyup', 'Escape')
 
 
-def simulate(guest_frames, host_frames=()):
+def simulate(guest_frames, host_frames=('lan',)):
     # Each entry is one capture, including all focus and hover rechecks.
     host = join.Seat({'DISPLAY': ':1'})
     guest = join.Seat({'DISPLAY': ':2'})
@@ -293,7 +299,7 @@ def simulate(guest_frames, host_frames=()):
             tags = next(host_frames, 'play')
         else:
             captured += 1
-            tags = next(frames)
+            tags = next(frames, 'play')
         if tags == 'lan':
             return 'lan'
         return join.check_frame(picture(*tags.split()), stride, stage)
@@ -312,17 +318,26 @@ def simulate(guest_frames, host_frames=()):
     return result, events
 
 
-ready = ['play']*(join.PLAY_SAMPLES+1)
+ready = ['lan'] + ['play']*join.PLAY_SAMPLES
 menus = ['pause']*4 + ['quick']*4
 # No Escape during either dialog, including the short clear gap between them.
-intro = ['play']*2 + ['play dialog']*10 + ['play']*3 + ['play dialog']*30
-done, events = simulate(intro + ['lan', 'lan', 'play'] + menus, ['play']*3 + ['']*50)
+intro = ['play']*15 + ['play dialog']*10 + ['play']*12 + ['play dialog']*30
+done, events = simulate(intro + ['lan', 'lan', 'play'] + menus, ['lan'] + ['']*80)
 assert done and events[0] == (len(intro) + 3, 'keydown')
 done, events = simulate(['lan', 'lan', 'dialog'] + ready + menus)
 assert done and events[0] == (3 + len(ready), 'keydown')
 done, events = simulate(['lan']*3 + ['play']*3 + menus, ['play', 'dialog', 'dialog', 'play'])
+assert not done and not events
+done, events = simulate(['lan']*3 + ['play']*3 + menus, ['play', 'dialog', 'dialog', 'lan'])
 assert done and events[0] == (6, 'keydown')
-assert simulate(['lan']*600, ['']*600) == (False, [])
+# A health bar for either player is not a LAN signal. Allow either player
+# to load first and keep a brief notice until both windows are ready.
+with patch.object(join, 'log'):
+    assert simulate(['lan'], ['']) == (False, [])
+    assert simulate(['play']*90 + ['dialog', 'play']) == (False, [])
+    assert simulate(['play']*30 + ['lan'], ['play']*45) == (False, [])
+    done, events = simulate(['lan'] + ['play']*82 + menus, ['play']*80 + ['lan'])
+    assert done and events[0] == (83, 'keydown')
 done, events = simulate(ready[:-1] + [''] + ready + menus)
 assert done and events[0] == (2*len(ready), 'keydown')
 done, events = simulate(intro + ready + ['disabled']*27 + menus)
@@ -334,13 +349,22 @@ race = ready[:-1] + ['play dialog']
 done, events = simulate(race + ready + menus)
 assert done and events[0] == (len(race+ready), 'keydown')
 # An overlay on the host blocks the guest too. Neither side gets a dismiss key.
-done, events = simulate(['play']*4 + ready + menus, ['play dialog']*4)
+done, events = simulate(['play']*4 + ready + menus, ['play dialog']*4 + ['lan'])
 assert done and events[0] == (len(ready)+4, 'keydown')
-assert simulate(['play dialog']*600) == (False, [])
+assert simulate(['play dialog']*1200) == (False, [])
 assert simulate(ready + ['disabled']*60) == (False, [(len(ready), 'keydown')])
 # A button disabled on hover must not receive the click.
 done, events = simulate(ready + ['pause']*3 + ['disabled']*60)
 assert not done and [key for _, key in events] == ['keydown', 'mousemove']
+
+# A grey Matchmaking page can close before the two startup dialogs. Don't
+# press anything on the dialogs. Resume only on a fresh guest LAN notice.
+back = ready + ['disabled']*2 + ['play']*2 + intro
+done, events = simulate(back + ready + menus)
+assert done and events[:2] == [(len(ready), 'keydown'), (len(back + ready), 'keydown')]
+assert [key for _, key in events].count('mousedown') == 2
+with patch.object(join, 'log'):
+    assert simulate(back) == (False, [(len(ready), 'keydown')])
 
 paths = [Path('j1/session-a.json'), Path('j2/session-b.json')]
 with patch.object(Path, 'is_file', return_value=True), patch.object(join, 'attempt') as attempt:

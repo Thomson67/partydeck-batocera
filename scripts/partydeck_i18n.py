@@ -583,28 +583,30 @@ EN = {
     'En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.':
         'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
-    'Taille du HUD': 'HUD size',
-    'Textes et boutons': 'Text and buttons',
+    'Textes et boutons (horizontal)': 'Text and buttons (horizontal split)',
+    'Textes et boutons (vertical)': 'Text and buttons (vertical split)',
     'Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.':
         'Resize prompts, messages, menus and the map. Menus and tutorials stop growing at the 160% setting.',
-    'Texte des missions': 'Mission text',
+    'Texte des missions (horizontal)': 'Mission text (horizontal split)',
+    'Texte des missions (vertical)': 'Mission text (vertical split)',
     'À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.':
         'With two players and resolution fitting, “In-game setting” restores the original HUD and text.',
     'Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
         'With the HUD enabled, resize objectives below the minimap independently of the icons.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Grec': 'Greek', 'Thaï': 'Thai', 'Turc': 'Turkish',
-    'Préréglage d’affichage': 'Display preset',
+    'HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu':
+        'HUD 140% · Missions, text and buttons 160% · In-game field of view',
     'HUD 140 % · Missions, textes et boutons 160 % · +45° en vertical':
         'HUD 140% · Missions, text and buttons 160% · +45° in vertical split',
-    'HUD et menus du jeu. Le champ de vision horizontal reste indépendant.':
-        'Original HUD and menus. Horizontal field of view remains independent.',
+    'HUD, menus et champ de vision du jeu pour ce partage uniquement.':
+        'Use the original HUD, menus and field of view for this split only.',
     'Les valeurs personnalisées sont conservées lors des changements de préréglage.':
         'Switching presets keeps your custom values.',
     'La langue sélectionnée doit être installée dans le jeu.':
         'The selected language must be installed in the game.',
-    'Essai à deux en LAN privé après le prologue. Chargez les deux parties en mode LAN.':
-        'Experimental for two players on a private LAN. Load both games in LAN mode after the prologue.',
+    'Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.':
+        'After the prologue, PartyDeck waits for the French LAN notice on both screens.',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':
         'For two players on one screen, this value adds to the game’s base field of view.',
     'Après le prologue, choisissez LAN. Hôte de la partie · J{p0}':

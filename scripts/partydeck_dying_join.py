@@ -23,11 +23,8 @@ DIALOGS = {'data/menu/scr/' + name.lower() + '.xui': name for name in (
     'MenuTimeFreezingTutorial', 'MenuIngameDialog', 'MenuMessageBrief',
     'MenuDLCStart', 'MenuDLCSummary', 'MenuExclusiveContent')}
 DIALOGS['data/menu/scr/menuyesnodialog.xui'] = 'MenuYesNoDialogDw'
-# Consecutive clear samples, not a timer started when the campaign loads.
-PLAY_SAMPLES = 6
-# Maximum observation gaps while waiting for the other campaign to load.
-HOST_GRACE = 60
-NOTICE_GRACE = 8
+# A stable HUD alone can still mean solo play, even after the prologue.
+PLAY_SAMPLES = 2
 
 
 def marker(color, width, height, y, x=3):
@@ -446,17 +443,20 @@ def log(message):
 
 
 def attempt(host, guest, active, wait=time.sleep):
-    # Never choose a save, dismiss a dialog, or loop through a failed join.
+    # Only the pause step may be retried. Never repeat a Matchmaking or
+    # Quick Join click, and never dismiss a player's dialog.
     guest_window = None
-    host_window = notice_window = None
-    host_seen = notice_seen = 0
-    for stage, interval in [('play', 1), ('pause', .3), ('quick', .3)]:
+    ready = {}
+    retry = False
+    stage = 'play'
+    while True:
+        interval = .5 if stage == 'play' else .3
         previous = None
         waiting = None
         stable = checks = 0
-        sent = False
-        menu_seen = button_seen = interrupted = False
-        for index in range(600 if stage == 'play' else 60):
+        sent = rearm = False
+        menu_seen = disabled_seen = button_seen = interrupted = False
+        for index in range(1200 if stage == 'play' else 60):
             if not active():
                 return False
             target = guest.observe(stage)
@@ -464,33 +464,40 @@ def attempt(host, guest, active, wait=time.sleep):
             side = 'guest'
             needed = 2
             if stage == 'play':
-                # Sample the host even while the guest is reading a tutorial.
-                # Its health bar can fade before the guest returns to the game.
+                # The two notices are transient and may be minutes apart.
+                # Latch them independently, including while the other seat
+                # is in a tutorial. A different window must prove LAN again.
                 other = host.observe('play')
-                if other:
-                    if not host_window:
-                        log('play: host gameplay detected')
-                    host_window, host_seen = other[0], index
-                elif host.blocked or host.window != host_window or index - host_seen > HOST_GRACE:
-                    host_window = None
-                if barrier or guest.window != notice_window or index - notice_seen > NOTICE_GRACE:
-                    notice_window = None
-                if target and guest.notice is True:
-                    if not notice_window:
-                        log('play: guest LAN notice detected')
-                    notice_window, notice_seen = target[0], index
-                if index and index % 20 == 0 and not barrier:
-                    log(f'play: host={"seen" if host_window else "waiting"}, '
-                        f'guest={"seen" if target else "waiting"}, stable={stable}')
-                if not host_window:
-                    if not barrier:
-                        barrier, side = host.blocked, 'host'
+                for name, seat, point in (('guest', guest, target), ('host', host, other)):
+                    if seat.blocked == 'menu' or (seat.window and ready.get(name) != seat.window):
+                        ready.pop(name, None)
+                    if point and seat.notice is True and name not in ready:
+                        log(f'play: {name} LAN notice detected')
+                        ready[name] = point[0]
+                if index and index % 40 == 0:
+                    log(f'play: host LAN={"seen" if "host" in ready else "waiting"}, '
+                        f'guest LAN={"seen" if "guest" in ready else "waiting"}')
+                if not barrier and host.blocked:
+                    barrier, side = host.blocked, 'host'
+                if (not target or target[0] != ready.get('guest')
+                        or not host.window or host.window != ready.get('host')):
                     target = None
-                # The guest must still be in the game on every sample. When
-                # the notice fades into the HUD, only the window must match.
-                if target:
+                else:
                     target = (target[0], 0, 0)
-                needed = 2 if notice_window else PLAY_SAMPLES
+                needed = PLAY_SAMPLES
+            elif stage == 'pause' and barrier == 'disabled' and guest.window == guest_window:
+                disabled_seen = True
+            elif stage == 'pause' and not retry and disabled_seen and not target and not barrier:
+                # The player returned from a grey Matchmaking menu. Do not
+                # time out looking for the button while the game is running.
+                gameplay = guest.observe('play')
+                if gameplay and gameplay[0] == guest_window:
+                    ready.pop('guest', None)
+                    if guest.notice is True:
+                        log('play: guest LAN notice detected after pause')
+                        ready['guest'] = guest_window
+                    rearm = True
+                    break
             if barrier in ('dialog', 'disabled', 'menu'):
                 if waiting != (side, barrier):
                     reason = {'dialog': 'waiting for player to dismiss dialog',
@@ -500,7 +507,7 @@ def attempt(host, guest, active, wait=time.sleep):
                     waiting = side, barrier
                 previous = None
                 stable = checks = 0
-                wait(1)
+                wait(.5 if stage == 'play' else 1)
                 continue
             if waiting:
                 log(f'{stage}: {waiting[0]} clear, checking stability')
@@ -534,7 +541,6 @@ def attempt(host, guest, active, wait=time.sleep):
                 # No input was sent. Resume observation in the same session.
                 if stage == 'play' or guest.blocked in ('dialog', 'disabled', 'menu'):
                     previous = None
-                    notice_window = None
                     stable = 0
                     wait(interval)
                     continue
@@ -545,7 +551,11 @@ def attempt(host, guest, active, wait=time.sleep):
                 interrupted = True
                 stable = 0
             previous = target
-            wait(.25 if stage == 'play' and notice_window and target else interval)
+            wait(.25 if stage == 'play' and target else interval)
+        if rearm:
+            log('pause: guest returned to gameplay, checking guest LAN notice again')
+            retry, stage = True, 'play'
+            continue
         if not sent:
             if waiting:
                 reason = f'{waiting[0]} {waiting[1]} still blocking'
@@ -560,11 +570,13 @@ def attempt(host, guest, active, wait=time.sleep):
             elif stage == 'quick' and guest.observe('pause'):
                 reason = 'still on pause menu after Matchmaking'
             else:
-                reason = 'waiting for gameplay or LAN notice' if stage == 'play' else 'menu not detected'
+                reason = 'waiting for both LAN notices and guest gameplay' if stage == 'play' else 'menu not detected'
             log(f'{stage} not confirmed ({reason}), use matchmaking')
             return False
+        if stage == 'quick':
+            return True
+        stage = 'pause' if stage == 'play' else 'quick'
         wait(.5)
-    return True
 
 
 def run(host, states, get_env):
@@ -587,5 +599,5 @@ def run(host, states, get_env):
     envs = [get_env(s) for s in states]
     if not all(envs) or len({e['DISPLAY'].split('.')[0] for e in envs}) != 2:
         return
-    log(f'J{3-host} -> J{host}, waiting for gameplay')
+    log(f'J{3-host} -> J{host}, waiting for LAN notices on both players')
     attempt(Seat(envs[host-1]), Seat(envs[2-host]), active)
