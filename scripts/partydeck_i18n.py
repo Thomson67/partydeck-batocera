@@ -583,21 +583,22 @@ EN = {
     'En LAN privé, créez un salon puis cliquez sur Inviter. Les autres restent au menu principal.':
         'On a private LAN, create a lobby and select Invite. Other players wait at the main menu.',
     'Element TD 2 conserve son module LAN local ({p0}).': 'Element TD 2 will use its existing LAN plugin ({p0}).',
-    'Textes et boutons (vertical)': 'Text and buttons (vertical split)',
+    'Taille du HUD': 'HUD size',
+    'Textes et boutons': 'Text and buttons',
     'Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.':
         'Resize prompts, messages, menus and the map. Menus and tutorials stop growing at the 160% setting.',
-    'Texte des missions (vertical)': 'Mission text (vertical split)',
+    'Texte des missions': 'Mission text',
     'À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.':
         'With two players and resolution fitting, “In-game setting” restores the original HUD and text.',
-    'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
-        'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.',
+    'Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
+        'With the HUD enabled, resize objectives below the minimap independently of the icons.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Grec': 'Greek', 'Thaï': 'Thai', 'Turc': 'Turkish',
-    'Préréglage du partage vertical': 'Vertical split preset',
-    'À deux en vertical · +45° · HUD 140 % · Missions 160 % · Textes et boutons 160 %':
-        'Two-player vertical split · +45° · HUD 140% · Missions 160% · Text and buttons 160%',
-    'Champ de vision et HUD du jeu. La résolution reste adaptée au partage.':
-        'Use the game’s field of view and HUD. Resolution still fits the split screen.',
+    'Préréglage d’affichage': 'Display preset',
+    'HUD 140 % · Missions, textes et boutons 160 % · +45° en vertical':
+        'HUD 140% · Missions, text and buttons 160% · +45° in vertical split',
+    'HUD et menus du jeu. Le champ de vision horizontal reste indépendant.':
+        'Original HUD and menus. Horizontal field of view remains independent.',
     'Les valeurs personnalisées sont conservées lors des changements de préréglage.':
         'Switching presets keeps your custom values.',
     'La langue sélectionnée doit être installée dans le jeu.':

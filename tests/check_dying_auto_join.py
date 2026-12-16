@@ -121,11 +121,11 @@ for stage in join.PATTERNS:
         point = join.check_frame(data, stride, stage)
         assert point and point[0] == 20+size*5//2
         assert point[1] == (5 + round(size*5*21/45) if stage in join.VISUALS else 5)
-        assert not join.locate(row, stride, stage)
-        assert not join.locate(data+data, stride, stage)
+        assert not join.check_frame(row, stride, stage)
+        assert not join.check_frame(data+data, stride, stage)
         for other in join.PATTERNS.keys() - {stage}:
-            assert not join.locate(data, stride, other)
-assert not join.locate(bytes(stride*28), stride, 'pause')
+            assert not join.locate(join.indexed(data), stride//4, other)
+assert not join.check_frame(bytes(stride*28), stride, 'pause')
 
 # Render both the menu and the button into one 960-wide BGRX buffer.
 # Account for the 0.8 stack scale and non-integer band width (5.4 px).
@@ -137,12 +137,54 @@ for stage in join.VISUALS:
         for dy in range(5):
             pos = (y+dy)*stride + 110*4
             frame[pos:pos+len(line)] = line
-    assert join.locate(frame, stride, stage+'_menu') == (122, 45)
+    assert join.check_frame(frame, stride, stage+'_menu') == (122, 45)
     assert join.check_frame(frame, stride, stage) == (123, 97)
 
 
 def picture(*markers):
     return b''.join((bytes(80) + strip(name, 5)).ljust(stride, b'\0')*4 for name in markers)
+
+
+def notice_frame(width, height, zoom, dash=True):
+    # Synthetic feed line. Same word bounds as the French LAN notice.
+    pitch = min(width/960, height/540)
+    x = round(width/2 - 405.75*pitch)
+    y = round(height*.73) - round(13*pitch*zoom)
+    row_bytes = width*2
+    data = bytearray(row_bytes*(height*5//6))
+    for line in range(round(12.33*pitch*zoom)):
+        spans = [(0, 2)]
+        if line == 4:
+            spans.extend([(5, 29), (34, 84), (88, 114), (126, 159), (164, 184)])
+            if dash:
+                spans.append((118, 121))
+        for left, right in spans:
+            start = row_bytes*(y+line) + x*4
+            a, b = (start + 4*round(v*pitch*zoom) for v in (left, right))
+            data[a:b] = b'\xff'*(b-a)
+    return data
+
+
+for w, h in ((960, 1080), (1920, 540), (2560, 720), (3840, 1080)):
+    for zoom in (1, 1.6, 2):
+        data = notice_frame(w, h, zoom)
+        assert join.check_frame(data, w*2, 'play', (w, h)) == 'lan'
+        assert not join.lan_notice(notice_frame(w, h, zoom, False), w*2, w, h)
+        for veto, reason in [('pause_menu', 'menu'), ('dialog', 'dialog')]:
+            line = strip(veto, 5)
+            data[0:len(line)] = line
+            assert join.check_frame(data, w*2, 'play', (w, h)) == reason
+
+# Faded health indicator on a bright wall in the lower 1920 x 540 seat.
+faded = bytearray(stride*450)
+line = b''.join(bytes([b, g, r, 0])*5 for r, g, b in
+                [(159, 201, 184), (252, 184, 223), (231, 213, 196), (243, 164, 202), (174, 215, 203)])
+for y in (26, 27):
+    i = y*stride + 550*4
+    faded[i:i+len(line)] = line
+    assert bool(join.check_frame(faded, stride, 'play', (1920, 540))) == (y == 27)
+faded[i+40:i+60] = bytes(20)
+assert not join.check_frame(faded, stride, 'play', (1920, 540))
 
 
 for stage in join.CONTROLS:
@@ -187,6 +229,7 @@ assert not join.same_target(('2', 35, 40), ('3', 35, 40))
 assert not join.same_target(('2', 35, 40), ('2', 35, 55))
 guest = Mock()
 host.observe.side_effect = None
+host.observe.return_value = ('1', 18, 30)
 guest.observe.side_effect = lambda tag: ('2' if tag == 'play' else '3', 30, 40)
 assert not join.attempt(host, guest, lambda: True, wait=lambda _: None)
 assert guest.activate.call_count == 1
@@ -246,6 +289,8 @@ def simulate(guest_frames, host_frames=()):
         else:
             captured += 1
             tags = next(frames)
+        if tags == 'lan':
+            return 'lan'
         return join.check_frame(picture(*tags.split()), stride, stage)
 
     def command(*args):
@@ -266,6 +311,15 @@ ready = ['play']*(join.PLAY_SAMPLES+1)
 menus = ['pause']*4 + ['quick']*4
 # No Escape during either dialog, including the short clear gap between them.
 intro = ['play']*2 + ['play dialog']*10 + ['play']*3 + ['play dialog']*30
+done, events = simulate(intro + ['lan', 'lan', 'play'] + menus, ['play']*3 + ['']*50)
+assert done and events[0] == (len(intro) + 3, 'keydown')
+done, events = simulate(['lan', 'lan', 'dialog'] + ready + menus)
+assert done and events[0] == (3 + len(ready), 'keydown')
+done, events = simulate(['lan']*3 + ['play']*3 + menus, ['play', 'dialog', 'dialog', 'play'])
+assert done and events[0] == (6, 'keydown')
+assert simulate(['lan']*600, ['']*600) == (False, [])
+done, events = simulate(ready[:-1] + [''] + ready + menus)
+assert done and events[0] == (2*len(ready), 'keydown')
 done, events = simulate(intro + ready + ['disabled']*27 + menus)
 assert done and events[0] == (len(intro+ready), 'keydown')
 assert events[1][0] > len(intro+ready)+27

@@ -133,9 +133,12 @@ is enabled by default for two to four players.
 For two players on a private LAN, **Options → Automatically join the host**
 enables one experimental Quick Join attempt in the selected direction.
 This is off by default. Dismiss startup prompts on both screens yourself,
-then leave the guest controls idle. PartyDeck waits for about five seconds of
-gameplay without a recognised dialog before pausing the guest. Detecting
-another dialog restarts the wait. Small coloured marks identify dialogs and
+then leave the guest controls idle. PartyDeck watches each window independently.
+It looks for the French “Mode multijoueur activé – Réseau local” notice to
+pause the guest sooner once the host is in game. If the notice is missed or
+the game uses a different language, it waits for about five seconds of stable
+guest HUD instead. A detected dialog suspends the attempt.
+Small coloured marks identify dialogs and
 button states. PartyDeck checks that **Matchmaking** and then **Quick Join**
 are enabled before clicking each one. The log records waits and input events.
 Take over manually if a step fails.
@@ -176,10 +179,11 @@ borderless window matching each Gamescope display. At startup PartyDeck
 checks the game windows and resizes them if needed. Other runners keep
 their existing display mode.
 
-For two players sharing a screen, **Display → Vertical split preset** offers three modes.
+For two players sharing a screen, **Display → Display preset** offers three modes.
+Both split orientations share the same interface settings.
 
-- **Automatic** applies +45°, HUD 140%, missions 160%, text and buttons 160%.
-- **Game defaults** uses the game’s field of view and HUD.
+- **Automatic** sets HUD size to 140%, missions, text and buttons to 160%, and adds 45° in vertical split.
+- **Game defaults** restores the original interface and vertical split field of view.
 - **Custom** exposes all four settings and retains them when you switch presets.
 
 Horizontal field of view is independent and uses the in-game setting by default.
@@ -187,38 +191,41 @@ Offsets replace `ExtraGameFov` in 5° steps, from **−25° to +50°** horizonta
 and **+0° to +60°** vertically. **+0°** restores the base view. The engine may
 limit extreme values.
 
-#### Vertical split HUD
+#### HUD and menus in vertical and horizontal split
 
-Under **Display → Custom**, **HUD size (vertical split)** moves health,
+Under **Display → Custom**, **HUD size** moves health,
 progress and the minimap towards the top and equipment indicators towards the
 bottom. Choose **100%** for repositioning alone or increase the size up to
-**160%**. The default is **140%**. **Mission text (vertical split)** scales
+**160%**. The default is **140%**. **Mission text** scales
 objectives below the minimap independently from **100%** to **200%**, with
 **160%** as the default.
 
-**Text and buttons (vertical split)** adjusts interaction prompts, controller
+**Text and buttons** adjusts interaction prompts, controller
 icons, multiplayer messages and dialogue from **100%** to **200%** (default
 **160%**). At **100%**, prompts keep their original size. To fit each player’s
-window, tutorial and content unlock cards are capped at **160%**, and dialogue
-at **165%**. Hint banners are capped at **170%**. Mission text keeps its own setting.
+window, tutorial and content unlock cards are capped at **160%** in vertical
+split and about **127%** in horizontal split. Both use the same text setting.
+Dialogue is capped at **165%** and hints at **170%**. Mission text keeps its own setting.
 
 At **140%** HUD size, teammate names and bars scale to **200%** in the roster
-and over the character. Selection wheels scale to **180%**. At **100%** HUD
+and over the character. Selection wheels scale to **180%** in vertical split
+and about **161%** in horizontal split. At **100%** HUD
 size, these elements retain their original sizes.
 
-**Text and buttons (vertical split)** also adjusts the map, quests, inventory,
-blueprints, skills, storage and outfits. At **160%**, menus grow **4%** wider
-and map cursor labels grow **40%** within their panels. In **Quests**, the
+**Text and buttons** also adjusts the map, quests, inventory,
+blueprints, skills, storage and outfits. At **160%**, menus grow from the centre
+by **4%** in vertical split and **24%** in horizontal split.
+Map cursor labels grow **40%** within their panels. In **Quests**, the
 summary, journal and objectives use larger type. The summary also uses a
 brighter text colour. Lists keep their
 original scrolling height with larger type and icons.
 Menus stop growing at this setting. Choose **100%** to keep the original menus
-while retaining the vertical HUD placement.
+while retaining the adjusted HUD placement.
 
 Restart the session after changing a setting. Choose **In-game setting**
 for HUD size to restore both the original positions and text. The main menu,
-crosshair and world markers keep their positions. These vertical HUD settings leave solo play, horizontal split
-and grids unchanged.
+crosshair and world markers keep their positions. Solo play, individual screens
+and grids keep their original interface.
 
 PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui`, gameplay
 menus and tutorial fonts in a private copy of `DW/Data3.pak` for the

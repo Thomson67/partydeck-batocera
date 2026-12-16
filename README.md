@@ -199,9 +199,12 @@ Le LAN privé est activé par défaut pour deux à quatre joueurs.
 À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
 un essai de connexion rapide dans le sens choisi. Cette option expérimentale
 est désactivée par défaut. Validez vous-même les écrans de démarrage des deux
-joueurs, puis laissez les commandes de l’invité au repos. PartyDeck attend
-environ cinq secondes de jeu sans fenêtre de dialogue reconnue avant d’ouvrir
-la pause chez l’invité. Chaque nouvelle fenêtre détectée relance cette attente.
+joueurs, puis laissez les commandes de l’invité au repos. PartyDeck surveille
+les deux fenêtres séparément. Il cherche à reconnaître visuellement le message
+français « Mode multijoueur activé – Réseau local » pour ouvrir plus vite la
+pause chez l’invité une fois l’hôte en jeu. Si le message passe inaperçu ou
+si le jeu utilise une autre langue, PartyDeck attend environ cinq secondes de
+HUD stable chez l’invité. Chaque dialogue détecté suspend la tentative.
 De petits repères colorés signalent la présence des fenêtres et l’état des
 boutons. PartyDeck attend que **Matchmaking**, puis **Connexion rapide**,
 soient actifs avant de cliquer. Le journal indique les attentes et les actions
@@ -244,11 +247,11 @@ fenêtre sans bordure à la taille de chaque écran Gamescope. Au démarrage,
 PartyDeck vérifie la taille des fenêtres du jeu et corrige les écarts.
 Les autres runners conservent leur mode d’affichage.
 
-Pour deux joueurs sur le même écran, **Affichage → Préréglage du partage vertical**
-propose trois modes.
+Pour deux joueurs sur le même écran, **Affichage → Préréglage d’affichage**
+propose trois modes. Les deux orientations partagent les mêmes réglages d’interface.
 
-- **Automatique** applique +45°, HUD 140 %, missions 160 %, textes et boutons 160 %.
-- **Réglages par défaut du jeu** laisse le jeu gérer son champ de vision et son HUD.
+- **Automatique** applique un HUD à 140 %, les missions, textes et boutons à 160 %, et +45° en vertical.
+- **Réglages par défaut du jeu** rétablit l’interface et le champ de vision vertical du jeu.
 - **Personnalisé** donne accès aux quatre valeurs et les conserve quand vous changez de mode.
 
 Le champ de vision horizontal est indépendant et conserve le réglage du jeu
@@ -256,30 +259,34 @@ par défaut. Les valeurs proposées vont de **−25° à +50°** en horizontal e
 **+0° à +60°** en vertical, par pas de 5°. Elles remplacent `ExtraGameFov`.
 **+0°** correspond à la vue de base. Le moteur peut limiter les valeurs extrêmes.
 
-#### HUD en partage vertical
+#### HUD et menus en partage vertical ou horizontal
 
-Dans **Affichage → Personnalisé**, **Taille du HUD (vertical)** déplace la vie,
+Dans **Affichage → Personnalisé**, **Taille du HUD** déplace la vie,
 la progression et la mini-carte vers le haut, et les indicateurs
 d’équipement vers le bas. Choisissez de **100 %** (déplacement seul) à
-**160 %**, avec **140 %** par défaut. **Texte des missions (vertical)**
+**160 %**, avec **140 %** par défaut. **Texte des missions**
 redimensionne séparément les objectifs sous la mini-carte, de **100 %**
 à **200 %**, avec **160 %** par défaut.
 
-**Textes et boutons (vertical)** règle les indications d’interaction, les
+**Textes et boutons** règle les indications d’interaction, les
 icônes de manette, les messages multijoueurs et les dialogues de **100 %**
 à **200 %** (défaut **160 %**). À **100 %**, les indications gardent leur
 taille d’origine. Pour rester dans la fenêtre, les fiches de tutoriel et de
-contenu débloqué sont limitées à **160 %**, les dialogues à **165 %**.
+contenu débloqué sont limitées à **160 %** en vertical et à environ **127 %**
+en horizontal. Le texte de ces fiches conserve le même réglage dans les deux cas.
+Les dialogues sont limités à **165 %**.
 Les bandeaux d’aide sont limités à **170 %**. Les missions gardent leur réglage séparé.
 
 À **140 %** de HUD, le nom et la barre du coéquipier passent à **200 %**
-dans la liste et sur le personnage. Les roues de sélection passent à **180 %**.
+dans la liste et sur le personnage. Les roues de sélection passent à **180 %**
+en vertical et à environ **161 %** en horizontal.
 À **100 %** de HUD, ces éléments gardent leur taille d’origine.
 
-**Textes et boutons (vertical)** agit aussi sur la carte, les quêtes,
+**Textes et boutons** agit aussi sur la carte, les quêtes,
 l’inventaire, les plans, les compétences, le stockage et les tenues.
-À **160 %**, les menus gagnent **4 %** en largeur et les libellés du
-curseur de carte **40 %** dans leur panneau. Dans **Quêtes**, le résumé,
+À **160 %**, PartyDeck agrandit les menus de **4 %** en vertical et de **24 %**
+en horizontal, autour de leur centre. Les libellés du curseur de carte
+gagnent **40 %** dans leur panneau. Dans **Quêtes**, le résumé,
 le journal et les objectifs utilisent des caractères plus grands. Le résumé
 est aussi plus clair. Les listes gardent leur hauteur
 de défilement d’origine avec des caractères et des icônes plus grands.
@@ -289,7 +296,7 @@ pour garder leur apparence d’origine tout en conservant le placement du HUD.
 Relancez la session après un changement. Pour retrouver la disposition et
 les textes d’origine, choisissez **Réglage du jeu** pour la taille du HUD.
 Le viseur, les repères du monde et le menu principal gardent leurs positions.
-Ces réglages du HUD vertical ne modifient ni le solo, ni le partage horizontal, ni les grilles.
+Le solo, les écrans individuels et les grilles conservent leur interface d’origine.
 
 Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
 `hud_overlay.xui`, les menus de jeu et les polices des fiches de tutoriel dans une copie privée

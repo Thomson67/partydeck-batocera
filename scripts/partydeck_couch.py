@@ -180,11 +180,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=()):
                     (f'{adapter}.auto_join', tr('Rejoindre automatiquement l’hôte'), [False, True]),
                     (f'{adapter}.language', tr('Langue du jeu'), list(dying.LANGUAGES))]
         return [(f'{adapter}.horizontal_fov', tr('Champ de vision en partage horizontal'), list(dying.FOV_CHOICES['horizontal_fov'])),
-                (f'{adapter}.vertical_mode', tr('Préréglage du partage vertical'), list(dying.VERTICAL_MODES)),
+                (f'{adapter}.vertical_mode', tr('Préréglage d’affichage'), list(dying.VERTICAL_MODES)),
                 (f'{adapter}.vertical_fov', tr('Champ de vision en partage vertical'), list(dying.FOV_CHOICES['vertical_fov'])),
-                (f'{adapter}.vertical_hud_scale', tr('Taille du HUD (vertical)'), list(dying.hud.HUD_SCALES)),
-                (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
-                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
+                (f'{adapter}.vertical_hud_scale', tr('Taille du HUD'), list(dying.hud.HUD_SCALES)),
+                (f'{adapter}.vertical_text_scale', tr('Texte des missions'), list(dying.hud.TEXT_SCALES)),
+                (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
@@ -2588,9 +2588,9 @@ class App:
                     settings = self.model.data[dying.ADAPTER]
                     if selected == 'dying-light.vertical_mode':
                         if settings['vertical_mode'] == 'auto':
-                            subtitle = tr('À deux en vertical · +45° · HUD 140 % · Missions 160 % · Textes et boutons 160 %')
+                            subtitle = tr('HUD 140 % · Missions, textes et boutons 160 % · +45° en vertical')
                         elif settings['vertical_mode'] == 'game':
-                            subtitle = tr('Champ de vision et HUD du jeu. La résolution reste adaptée au partage.')
+                            subtitle = tr('HUD et menus du jeu. Le champ de vision horizontal reste indépendant.')
                         else:
                             subtitle = tr('Les valeurs personnalisées sont conservées lors des changements de préréglage.')
                     elif selected == 'dying-light.language':
@@ -2600,7 +2600,7 @@ class App:
                     elif selected == 'dying-light.vertical_hud_scale':
                         subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
                     elif selected == 'dying-light.vertical_text_scale':
-                        subtitle = tr('Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')
+                        subtitle = tr('Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.')
                     elif selected == 'dying-light.vertical_prompt_scale':
                         subtitle = tr('Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.')
                     elif selected in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):

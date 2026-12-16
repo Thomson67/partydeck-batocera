@@ -44,6 +44,20 @@ def adjusted(data, h, t):
 for w, h in ((0, 0), (0, 1080), (1920, 540), (1920, 1080), (960, -1), (960, 65535)):
     assert not hud.layout(w, h, 140, 160)
 assert not hud.layout(960, 1080, 0, 160)
+for w, h in ((1280, 360), (1920, 540), (2560, 720), (3840, 1080)):
+    stacked = hud.layout(w, h, 140, 160, horizontal=True)
+    portrait = hud.layout(h*8//9, h, 140, 160)
+    for key in ('HudRadar', 'StackObjectives', 'HudTrigger/G_Trigger', 'HudPlayersList', hud.RADAR_POINTS):
+        assert stacked[key][2] == portrait[key][2]
+    assert stacked['HudRadar'][1] == 8 and stacked['StackObjectives'][1] == 281
+    assert stacked['HudPrimaryWeaponIndicator'][1] + 48*1.4 == 690
+    assert 216*stacked[hud.WHEELS[0]][2] <= 348
+    extras = hud.extra_scenes(w, h, 160)
+    assert extras[hud.OVERLAY_FILE][1]['HudMessages'] == (99, 349, 1.6)
+    assert 275*extras[hud.TUTORIAL_FILE][1]['G_Content/G_Normal/G_Info'][2] <= 348
+for w, h in ((960, 1080), (1920, 1080), (0, 0)):
+    assert not hud.layout(w, h, 140, 160, horizontal=True)
+assert not hud.layout(1920, 540, 0, 160, horizontal=True)
 for size in hud.HUD_SCALES[1:]:
     for text in hud.TEXT_SCALES:
         layout = hud.layout(960, 1080, size, text)
@@ -193,6 +207,10 @@ quests = panel('MenuQuestLog', widget('3dmenu', root3d, rows + journal + synopsi
 assert hud.adjust_menu(quests, 'MenuQuestLog', 100) == (quests, 0)
 result, count = hud.adjust_menu(quests, 'MenuQuestLog', 160)
 assert count == 4 and hud.adjust_menu(result, 'MenuQuestLog', 160) == (result, 0)
+wide, count = hud.adjust_menu(quests, 'MenuQuestLog', 160, horizontal=True)
+assert count == 4 and wide == result.replace(b'1.040000,1.040000', b'1.240000,1.240000')
+assert b'1.240000,1.240000' in wide and hud.adjust_menu(wide, 'MenuQuestLog', 200, horizontal=True) == (wide, 0)
+assert hud.adjust_menu(quests, 'MenuQuestLog', 100, horizontal=True) == (quests, 0)
 assert rows.encode() in result and b'<NavRight>Details' in result
 for percent, fonts in ((130, ['boxed_r_i_13', 'boxed_r_13', 'boxed_r_14']),
                        (160, ['boxed_r_i_17', 'boxed_r_15', 'boxed_r_17']),
@@ -278,7 +296,7 @@ with tempfile.TemporaryDirectory() as tmp:
                PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080')
     with patch.dict(os.environ, env, clear=True), patch.object(umu, 'GAME_MOUNTS', root/'receipt'), \
             patch.object(dl, 'prepare_video'), patch.object(hud, 'mount_hud') as mount:
-        for key, value in (('PARTYDECK_SESSION_SPLIT', 'horizontal'), ('PARTYDECK_SCREEN_PLAYERS', '1'),
+        for key, value in (('PARTYDECK_SESSION_SPLIT', 'grid'), ('PARTYDECK_SCREEN_PLAYERS', '1'),
                            ('PARTYDECK_SESSION_PLAYERS', '3'), ('PARTYDECK_SCREEN_PLAYERS', '4')):
             with patch.dict(os.environ, {key: value}):
                 dl.prepare(player, game, root, True, hud_scale=140, text_scale=160)
@@ -287,6 +305,12 @@ with tempfile.TemporaryDirectory() as tmp:
         mount.assert_not_called()
         dl.prepare(player, game, root, True, hud_scale=130, text_scale=180)
         mount.assert_called_once_with(player, game, 130, 180, 160, join=None)
+        mount.reset_mock()
+        with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT='horizontal',
+                        PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540'):
+            dl.prepare(player, game, root, True, hud_scale=0, text_scale=160)
+            dl.prepare(player, game, root, True, hud_scale=140, text_scale=160)
+            mount.assert_called_once_with(player, game, 140, 160, 160, join=None)
 
     # A controller overlay can already have a recursive DW mount. When
     # Data3.pak is missing, UMU needs the entire replacement DW view.
@@ -385,6 +409,17 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert b'1.280000' in a.read(map_key)
                 assert b'boxed_r_i_17' in a.read('data/menu/scr/menuquestlog.xui')
 
+    wide_env = dict(env, PARTYDECK_SESSION_SPLIT='horizontal',
+                    PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
+    with patch.dict(os.environ, wide_env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
+        hud.mount_hud(player, game, 140, 160)
+    with ZipFile(BytesIO(copies[-1])) as a:
+        assert a.read(hud.FONT_FILE) == new_styles
+        assert b'1.265455,1.265455' in a.read(hud.TUTORIAL_FILE)
+        assert b'1.240000,1.240000' in a.read(map_key)
+        assert a.read('data/menu/scr/menuquestlog.xui') == wide
+        assert b'1.400000,1.400000' in a.read(hud.HUD_FILE)
+
     for invalid in (b'not xml', xml.replace(b'HUD_DI', b'UNKNOWN'), b'<!DOCTYPE x>' + xml,
                     xml.replace(b'StackObjectives', b'Other'), xml.replace(b'98.5', b'nan')):
         with ZipFile(mod, 'w') as archive:
@@ -395,4 +430,4 @@ with tempfile.TemporaryDirectory() as tmp:
             command.assert_not_called()
             assert 'HUD: original' in log.getvalue()
 
-print('Dying Light: vertical HUD, objective scaling, private archives and fallback verified.')
+print('Dying Light: vertical and horizontal HUD, objective scaling, private archives and fallback verified.')

@@ -127,16 +127,16 @@ for language, left, right, lan in (
     assert fields(2, 'dying-light') == [
         ('dying-light.horizontal_fov', 'Champ de vision en partage horizontal' if fr
          else 'Horizontal split-screen field of view', [*range(-25, 0, 5), -1, *range(0, 51, 5)]),
-        ('dying-light.vertical_mode', 'Préréglage du partage vertical' if fr else 'Vertical split preset',
+        ('dying-light.vertical_mode', 'Préréglage d’affichage' if fr else 'Display preset',
          ['auto', 'game', 'custom']),
         ('dying-light.vertical_fov', 'Champ de vision en partage vertical' if fr
          else 'Vertical split-screen field of view', [-1, *range(0, 61, 5)]),
-        ('dying-light.vertical_hud_scale', 'Taille du HUD (vertical)' if language == 'fr'
-         else 'HUD size (vertical split)', [0, *range(100, 161, 10)]),
-        ('dying-light.vertical_text_scale', 'Texte des missions (vertical)' if language == 'fr'
-         else 'Mission text (vertical split)', list(range(100, 201, 10))),
-        ('dying-light.vertical_prompt_scale', 'Textes et boutons (vertical)' if language == 'fr'
-         else 'Text and buttons (vertical split)', list(range(100, 201, 10)))]
+        ('dying-light.vertical_hud_scale', 'Taille du HUD' if language == 'fr'
+         else 'HUD size', [0, *range(100, 161, 10)]),
+        ('dying-light.vertical_text_scale', 'Texte des missions' if language == 'fr'
+         else 'Mission text', list(range(100, 201, 10))),
+        ('dying-light.vertical_prompt_scale', 'Textes et boutons' if language == 'fr'
+         else 'Text and buttons', list(range(100, 201, 10)))]
     assert label_value('dying-light.vertical_hud_scale', 0) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
     assert label_value('dying-light.vertical_hud_scale', 140) == '140 %'
     assert label_value('dying-light.vertical_text_scale', 160) == '160 %'
@@ -147,9 +147,9 @@ for language, left, right, lan in (
     hint = 'À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.'
     assert lang.tr(hint) == (hint if language == 'fr' else
                               'With two players and resolution fitting, “In-game setting” restores the original HUD and text.')
-    hint = 'Avec le HUD vertical actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.'
+    hint = 'Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.'
     assert lang.tr(hint) == (hint if language == 'fr' else
-                              'With the vertical HUD enabled, resize objectives below the minimap independently of the icons.')
+                              'With the HUD enabled, resize objectives below the minimap independently of the icons.')
     for key in ('dying-light.horizontal_fov', 'dying-light.vertical_fov'):
         assert label_value(key, -1) == ('Réglage du jeu' if language == 'fr' else 'In-game setting')
         assert label_value(key, 0) == '+0°'

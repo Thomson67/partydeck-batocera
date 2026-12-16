@@ -1,4 +1,4 @@
-"""Per-seat Dying Light HUD for two side-by-side windows."""
+"""Per-seat Dying Light HUD for side-by-side and stacked windows."""
 from copy import copy
 from math import isfinite
 import os
@@ -36,13 +36,18 @@ DEFAULT_PROMPTS = 160
 MAX_XML = 16 * 1024 * 1024
 
 
-def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS):
+def layout(width, height, hud, text, prompts=DEFAULT_PROMPTS, *, horizontal=False):
     """Visual top-left corners in HUD_DI's centered 1280 × 720 coordinate system."""
-    if not (0 < width <= 16384 and 0 < height <= 16384 and width * 9 < height * 16):
+    if not (0 < width <= 16384 and 0 < height <= 16384):
+        return {}
+    aspect = width * 9 - height * 16
+    if not aspect or (aspect > 0) != horizontal:
         return {}
     if not hud or hud not in HUD_SCALES or text not in TEXT_SCALES or prompts not in TEXT_SCALES:
         return {}
-    top = 360 - 640 * height / width
+    # Stacked windows have extra space along X, never along Y. The game
+    # centres its 16:9 canvas and fits it to the full height of the seat.
+    top = 0 if horizontal else 360 - 640 * height / width
     bottom = 720 - top
     s, t = hud / 100, text / 100
     # Reserve the full health wrap (legend, HP, boosters). At large scales the
@@ -129,7 +134,7 @@ def extra_scenes(width, height, prompts):
     if prompts == 100:
         return {}
     scale = prompts / 100
-    half_height = 640 * height / width
+    half_height = max(360, 640 * height / width)
     # Keep the last line and the input underneath it together as the log grows up.
     baseline = 525 + (half_height - 360) * .55
     feed = {
@@ -430,7 +435,7 @@ def menu_text(p, strength, scene):
     return changed
 
 
-def adjust_menu(data, scene, prompts):
+def adjust_menu(data, scene, prompts, *, horizontal=False):
     """Only gameplay tabs. Preserve map coordinates, masks and control bindings."""
     if prompts <= 100:
         return data, 0
@@ -450,7 +455,9 @@ def adjust_menu(data, scene, prompts):
             changed = list_row(path, p, strength) or changed
         elif '/' not in path and kind == 'UI3dRotatingGroup':
             # The tabs and the individual pages are separate 3D scenes.
-            changed = zoom_widget(p, 1 + .04*strength, centre=True)
+            # At 1920x540 a native tab is ~400 px tall. Leave ~20 px at
+            # both edges for perspective motion and the controller footer.
+            changed = zoom_widget(p, 1 + (.24 if horizontal else .04)*strength, centre=True)
         elif kind in ('UIListBox', 'UiBlueprintDevList'):
             # Scaling this control also scales the visible rows *again* after
             # the game computes the last item. It then paints over the footer.
@@ -548,7 +555,8 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
     label = f'PartyDeck Dying Light {player.name.upper()} HUD:'
     try:
         width, height = (int(os.environ.get('PARTYDECK_PLAYER_' + k, '0')) for k in ('WIDTH', 'HEIGHT'))
-        targets = layout(width, height, hud, text, prompts)
+        horizontal = os.environ.get('PARTYDECK_SESSION_SPLIT') == 'horizontal'
+        targets = layout(width, height, hud, text, prompts, horizontal=horizontal)
         if not targets and not join:
             return
         dw = child(directory, 'DW')
@@ -577,8 +585,9 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 result, changed = adjust(raw, widgets, scene, required)
                 if key == TUTORIAL_FILE and FONT_FILE in scenes:
                     font_path, styles = scenes[FONT_FILE]
-                    card = widgets['G_Content/G_Normal/G_Info'][2]
-                    scaled = tutorial_fonts(styles, card, result)
+                    # The game's HTML presenter uses font atlases independently
+                    # of the panel zoom. Keep its type legible on a shorter card.
+                    scaled = tutorial_fonts(styles, min(1.6, prompts / 100), result)
                     if scaled != styles:
                         changes[FONT_FILE] = (font_path, scaled)
                         applied.append('TutorialFonts')
@@ -594,7 +603,7 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 continue
             path, raw = scenes[key]
             try:
-                result, changed = adjust_menu(raw, scene, prompts)
+                result, changed = adjust_menu(raw, scene, prompts, horizontal=horizontal)
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} {key} unchanged ({error})', flush=True)
                 continue

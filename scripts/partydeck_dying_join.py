@@ -25,6 +25,9 @@ DIALOGS = {'data/menu/scr/' + name.lower() + '.xui': name for name in (
 DIALOGS['data/menu/scr/menuyesnodialog.xui'] = 'MenuYesNoDialogDw'
 # Consecutive clear samples, not a timer started when the campaign loads.
 PLAY_SAMPLES = 6
+# Maximum observation gaps while waiting for the other campaign to load.
+HOST_GRACE = 60
+NOTICE_GRACE = 8
 
 
 def marker(color, width, height, y, x=3):
@@ -148,18 +151,24 @@ def marked_scenes(scenes, changes, role):
     return result
 
 
-# Little-endian BGRX. Allow slight colour changes and a blended pixel at edges.
-def band(rgb):
-    pixel = b''.join(rb'[\x98-\xff]' if c == '1' else rb'[\x00-\x63]' for c in rgb[::-1])
-    return b'(?:' + pixel + rb'.){2,40}'
+# Quantise aligned BGRX pixels once for all vetoes and buttons. A fourth
+# bit marks uncertain colours. Avoid scanning every byte as a possible blue
+# channel, especially costly on bright scenes with a zero padding byte.
+CHANNELS = tuple(bytes(0 if v <= 99 else mask if v >= 152 else 8 for v in range(256))
+                 for mask in (1, 2, 4))
 
 
-def pattern(middle):
-    return re.compile(rb'(?:.{4}){0,2}'.join(map(band, ('011', '101', middle, '101', '011'))), re.S)
+def indexed(frame):
+    bits = 0
+    for i, table in enumerate(CHANNELS):
+        bits |= int.from_bytes(frame[i::4].translate(table), 'little')
+    return bits.to_bytes(len(frame)//4, 'little')
 
 
 def color_pattern(color):
-    return pattern(''.join('1' if v else '0' for v in bytes.fromhex(color)))
+    middle = sum(bit for bit, channel in zip((4, 2, 1), bytes.fromhex(color)) if channel)
+    bands = (bytes([code, code, code])+b'{0,38}' for code in (3, 5, middle, 5, 3))
+    return re.compile(b'.{0,2}'.join(bands), re.S)
 
 
 PATTERNS = {s: color_pattern(control[3]) for s, control in CONTROLS.items()}
@@ -174,9 +183,9 @@ def locate(frame, stride, stage):
     for match in PATTERNS[stage].finditer(frame):
         y, left = divmod(match.start(), stride)
         edge, right = divmod(match.end(), stride)
-        if edge != y or left % 4 or (right-left) < 4*12:
+        if edge != y or right-left < 12:
             continue
-        x, width = (right + left)//8, (right-left)//4
+        x, width = (right + left)//2, right-left
         if hits and (abs(x-hits[0][0]) > 3 or not 1 <= y-hits[-1][1] <= 2):
             return None
         hits.append((x, y, width))
@@ -187,16 +196,115 @@ def locate(frame, stride, stage):
     return None
 
 
-def check_frame(frame, stride, stage):
+def notice_line(frame, stride, pos, rows):
+    """Match the word spacing of 'Mode multijoueur activé - Réseau local.'
+
+    The feed reuses the same widget for every notification. Measure columns
+    of light ink over the dark backing, normalised by the vertical rule at
+    the start of the row. Reference units are pixels at 960 x 1080.
+    """
+    # One row is 16.44 UI units high. Allow for fractional pixel rounding
+    # of the rule, and for the HUD text scale set by the player.
+    margin = max(1.4, .05 * rows)
+    lo, hi = (round(184 * (rows + delta) / 12.33) for delta in (-margin, margin))
+    length = min(round(hi * 196 / 184), (stride - pos % stride) // 4)
+    if length < lo or lo < 1:
+        return False
+    ink = bytearray()
+    for i in range(pos, pos + length*4, 4):
+        column = frame[i+1:i+rows*stride:stride]
+        peak = max(column)
+        ink.append(peak > 130 and peak - min(column) > 85)
+    for size in range(lo, hi + 1):
+        def filled(a, b):
+            part = ink[round(a*size/184):round(b*size/184)]
+            return sum(part) / max(len(part), 1)
+
+        if size*196 > length*184 or filled(185, 196) > .2 or filled(117, 122) < .3:
+            continue
+        # A separate dash between the third and fourth words is essential.
+        if filled(115, 117) > .25 or filled(122, 125) > .25:
+            continue
+        if (all(filled(*gap) < .3 for gap in ((30, 33), (85, 87), (160, 163)))
+                and all(filled(*word) > .5 for word in ((5, 29), (34, 84), (88, 114),
+                                                        (126, 159), (164, 184)))):
+            return True
+    return False
+
+
+def lan_notice(frame, stride, width, height):
+    scale = min(width / 1280, height / 720)
+    start = height // 3
+    # HudMessages is at x=99 on the centred canvas. Its baseline changes
+    # with the split, and new lines push earlier notifications upward.
+    x = round(width/2 - (640 - 99)*scale)
+    for col in range(x-1, x+3):
+        rule = frame[start*stride+col*4+1::stride]
+        for m in re.finditer(rb'[\x9c-\xff]{6,}', rule):
+            rows = m.end() - m.start()
+            if not 16.44*scale-2 <= rows <= 33*scale+2:
+                continue
+            pos = (start + m.start())*stride + col*4
+            # Solid white rule against the semi-transparent black background.
+            if min(frame[pos+2:pos+rows*stride:stride]) < 145 or min(frame[pos:pos+rows*stride:stride]) < 145:
+                continue
+            gutter = pos + 4*round(rows/4) + 1
+            if max(frame[gutter:gutter+rows*stride:stride]) < 150 and notice_line(frame, stride, pos, rows):
+                return True
+    return False
+
+
+def faded_play(frame, stride, width, height):
+    """The health indicator fades. Only accept its five bands in the HUD corner."""
+    scale = min(width / 1280, height / 720)
+    x0 = round(width/2 - 640*scale)
+    y0 = round(height/2 - 360*scale)
+    # The unmodified HUD uses the centred canvas, the adjusted one the top.
+    # Round each band independently (e.g. 4.5 pixels at 540p).
+    offsets = [tuple(round(span*i/4)*4 for i in range(5))
+               for span in range(round(22*scale), round(39*scale)+1)]
+    for top in {0, y0}:
+        previous = set()
+        for y in range(top + round(14*scale), top + round(116*scale)):
+            row = frame[y*stride+x0*4:y*stride+(x0+round(220*scale))*4]
+            hits = set()
+            # Start on a magenta band to avoid checking every sky pixel.
+            for pink in range(0, len(row), 4):
+                if row[pink+2]-row[pink+1] < 35 or row[pink]-row[pink+1] < 14:
+                    continue
+                for dx in offsets:
+                    i = pink - dx[1]
+                    if i < 0 or i + dx[-1] >= len(row):
+                        continue
+                    if row[i+1]-row[i+2] < 25 or row[i]-row[i+2] < 10:
+                        continue
+                    b, g, r = zip(*(row[i+d:i+d+3] for d in dx))
+                    if (g[4]-r[4] >= 25 and b[4]-r[4] >= 10
+                            and r[3]-g[3] >= 35 and b[3]-g[3] >= 14
+                            and min(b[2], g[2], r[2]) >= 130 and abs(r[2]-g[2]) < 28):
+                        if (i, dx) in previous:
+                            return x0 + (i+dx[2])//4, y
+                        hits.add((i, dx))
+            previous = hits
+    return None
+
+
+def check_frame(frame, stride, stage, viewport=None):
     # Check vetoes and the target on the very same frame, including after hover.
     # Multiple or partially visible dialog strips also veto input.
-    if DIALOG.search(frame):
+    colors = indexed(frame)
+    if DIALOG.search(colors):
         return 'dialog'
-    if stage in VISUALS and DISABLED.search(frame):
+    if stage in VISUALS and DISABLED.search(colors):
         return 'disabled'
-    point = locate(frame, stride, stage)
-    if point and stage == 'play' and any(PATTERNS[s + '_menu'].search(frame) for s in VISUALS):
-        return 'menu'
+    if stage == 'play':
+        if any(PATTERNS[s + '_menu'].search(colors) for s in VISUALS):
+            return 'menu'
+        if viewport and lan_notice(frame, stride, *viewport):
+            return 'lan'
+    point = locate(colors, stride//4, stage)
+    if not point and stage == 'play' and viewport:
+        return faded_play(frame, stride, *viewport)
     return point
 
 
@@ -231,7 +339,8 @@ def read_marker(env, window, width, height, stage):
         return None
     try:
         # All markers are on the left of the 16:9 canvas.
-        w, h = width//2, height*2//3
+        # Include the bottom of the message feed during gameplay.
+        w, h = width//2, height*5//6 if stage == 'play' else height*2//3
         image = lib.XGetImage(display, window, 0, 0, w, h, 0xffffffff, 2)
         if not image:
             return None
@@ -239,7 +348,7 @@ def read_marker(env, window, width, height, stage):
             frame = image.contents
             if (frame.bpp, frame.order, frame.stride) != (32, 0, 4*w):
                 return None
-            return check_frame(C.string_at(frame.data, h*frame.stride), frame.stride, stage)
+            return check_frame(C.string_at(frame.data, h*frame.stride), frame.stride, stage, (width, height))
         finally:
             lib.XDestroyImage(image)
     finally:
@@ -257,6 +366,8 @@ class Seat:
         self.env = env
         self.origin = (0, 0)
         self.blocked = None
+        self.window = None
+        self.notice = False
 
     def x(self, *args):
         return subprocess.check_output(['xdotool', *args], env=self.env, text=True,
@@ -275,6 +386,8 @@ class Seat:
 
     def observe(self, stage):
         self.blocked = None
+        self.window = None
+        self.notice = False
         try:
             window = self.focused()
             if not window:
@@ -285,6 +398,11 @@ class Seat:
             if not (320 <= w <= 7680 and 240 <= h <= 4320):
                 return None
             point = read_marker(self.env, int(window), w, h, stage)
+            self.window = window
+            if stage == 'play' and point == 'lan':
+                self.notice = True
+                # Escape is a keypress. The notice is never a click target.
+                return window, 0, 0
             if isinstance(point, str):
                 self.blocked = point
                 return None
@@ -298,13 +416,13 @@ class Seat:
         if stage not in CONTROLS or self.focused() != target[0]:
             return False
         current = self.observe(stage)
-        if not same_target(target, current) or self.focused() != target[0]:
+        if not current or current[0] != target[0] or self.focused() != target[0]:
             return False
         window, x, y = current
         if stage == 'play':
             # Keep the key down across slow frames while both campaigns finish loading.
             self.x('keydown', 'Escape', 'sleep', '0.16', 'keyup', 'Escape')
-        else:
+        elif same_target(target, current):
             self.x('mousemove', '--window', window, str(x), str(y))
             time.sleep(.2)
             if not same_target(current, self.observe(stage)) or self.focused() != window:
@@ -317,6 +435,8 @@ class Seat:
                     or abs(int(cursor['Y']) - top - y) > 3 or self.focused() != window):
                 return False
             self.x('mousedown', '1', 'sleep', '0.10', 'mouseup', '1')
+        else:
+            return False
         return True
 
 
@@ -327,6 +447,8 @@ def log(message):
 def attempt(host, guest, active, wait=time.sleep):
     # Never choose a save, dismiss a dialog, or loop through a failed join.
     guest_window = None
+    host_window = notice_window = None
+    host_seen = notice_seen = 0
     for stage, interval in [('play', 1), ('pause', .3), ('quick', .3)]:
         previous = None
         waiting = None
@@ -339,10 +461,35 @@ def attempt(host, guest, active, wait=time.sleep):
             target = guest.observe(stage)
             barrier = guest.blocked
             side = 'guest'
-            # Once both campaigns are loaded, the host HUD can fade independently.
-            if stage == 'play' and target and not host.observe('play'):
-                barrier, side = host.blocked, 'host'
-                target = None
+            needed = 2
+            if stage == 'play':
+                # Sample the host even while the guest is reading a tutorial.
+                # Its health bar can fade before the guest returns to the game.
+                other = host.observe('play')
+                if other:
+                    if not host_window:
+                        log('play: host gameplay detected')
+                    host_window, host_seen = other[0], index
+                elif host.blocked or host.window != host_window or index - host_seen > HOST_GRACE:
+                    host_window = None
+                if barrier or guest.window != notice_window or index - notice_seen > NOTICE_GRACE:
+                    notice_window = None
+                if target and guest.notice is True:
+                    if not notice_window:
+                        log('play: guest LAN notice detected')
+                    notice_window, notice_seen = target[0], index
+                if index and index % 20 == 0 and not barrier:
+                    log(f'play: host={"seen" if host_window else "waiting"}, '
+                        f'guest={"seen" if target else "waiting"}, stable={stable}')
+                if not host_window:
+                    if not barrier:
+                        barrier, side = host.blocked, 'host'
+                    target = None
+                # The guest must still be in the game on every sample. When
+                # the notice fades into the HUD, only the window must match.
+                if target:
+                    target = (target[0], 0, 0)
+                needed = 2 if notice_window else PLAY_SAMPLES
             if barrier in ('dialog', 'disabled', 'menu'):
                 if waiting != (side, barrier):
                     reason = {'dialog': 'waiting for player to dismiss dialog',
@@ -354,7 +501,7 @@ def attempt(host, guest, active, wait=time.sleep):
                 stable = checks = 0
                 wait(1)
                 continue
-            if waiting and target:
+            if waiting:
                 log(f'{stage}: {waiting[0]} clear, checking stability')
                 waiting = None
             if guest_window and target and target[0] != guest_window:
@@ -368,7 +515,7 @@ def attempt(host, guest, active, wait=time.sleep):
                     witness = guest.observe(stage + '_menu')
                     menu_seen = bool(witness and witness[0] == guest_window)
             stable = stable + 1 if same_target(previous, target) else int(bool(target))
-            if stable >= (PLAY_SAMPLES if stage == 'play' else 2):
+            if stable >= needed:
                 if not active():
                     return False
                 try:
@@ -382,21 +529,22 @@ def attempt(host, guest, active, wait=time.sleep):
                               'quick': 'Quick Join clicked'}[stage]
                     log(f'{stage}: {action}')
                     break
-                # A second dialog can appear between the last sample and Escape.
-                if guest.blocked in ('dialog', 'disabled', 'menu'):
+                # The HUD may fade or a dialog appear on the final check.
+                # No input was sent. Resume observation in the same session.
+                if stage == 'play' or guest.blocked in ('dialog', 'disabled', 'menu'):
                     previous = None
+                    notice_window = None
                     stable = 0
                     wait(interval)
                     continue
-                # No key or click was sent. Allow one more hover, never chase the cursor.
-                if interrupted or stage == 'play':
-                    check = 'focus or HUD changed' if stage == 'play' else 'hover or focus check failed'
-                    log(f'{stage} interrupted ({check}), use matchmaking')
+                # Allow one more hover, never chase the cursor.
+                if interrupted:
+                    log(f'{stage} interrupted (hover or focus check failed), use matchmaking')
                     return False
                 interrupted = True
                 stable = 0
             previous = target
-            wait(interval)
+            wait(.25 if stage == 'play' and notice_window and target else interval)
         if not sent:
             if waiting:
                 reason = f'{waiting[0]} {waiting[1]} still blocking'
@@ -411,7 +559,7 @@ def attempt(host, guest, active, wait=time.sleep):
             elif stage == 'quick' and guest.observe('pause'):
                 reason = 'still on pause menu after Matchmaking'
             else:
-                reason = 'both HUDs required' if stage == 'play' else 'menu not detected'
+                reason = 'waiting for gameplay or LAN notice' if stage == 'play' else 'menu not detected'
             log(f'{stage} not confirmed ({reason}), use matchmaking')
             return False
         wait(.5)

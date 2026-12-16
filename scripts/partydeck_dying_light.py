@@ -408,11 +408,10 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
         return
     pad.mount_mod(player, directory)
     lan = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
-    # Only the side-by-side HUD needs the portrait layout.
-    vertical = (fit and hud_scale and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
-                and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
-                and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
-    if lan or vertical:
+    split_hud = (fit and hud_scale and os.environ.get('PARTYDECK_SESSION_SPLIT') in ('vertical', 'horizontal')
+                 and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
+                 and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
+    if lan or split_hud:
         with remember_game_mounts(directory, player, exe.name) as remounted:
             if lan:
                 try:
@@ -424,8 +423,8 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
                     and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
                     and lan == '192.168.247.1' + player.name[1]):
                 join = 'host' if player.name == f'j{host_slot()}' else 'guest'
-            if vertical or join:
-                target = hud.mount_hud(player, directory, hud_scale if vertical else 0,
+            if split_hud or join:
+                target = hud.mount_hud(player, directory, hud_scale if split_hud else 0,
                                        text_scale, prompt_scale, join=join)
                 if target is not None:
                     remounted.add(target)
