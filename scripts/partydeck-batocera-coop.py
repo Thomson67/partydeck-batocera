@@ -2170,7 +2170,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 and dying.auto_join_enabled(profile[adapter], len(players))):
             try:
                 dying_join = subprocess.Popen([sys.executable, __file__, '_dying-join',
-                                               str(profile[adapter]['host_player']), *map(str, states)])
+                                               str(profile[adapter]['host_player']), *map(str, states),
+                                               *(str(p.pid) for p in network.holders)])
             except OSError as error:
                 print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
         dying_windows = {}
@@ -2368,10 +2369,11 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
 
 
 def main():
-    if len(sys.argv) == 5 and sys.argv[1] == '_dying-join':
+    if len(sys.argv) == 7 and sys.argv[1] == '_dying-join':
         from partydeck_dying_join import run
         try:
-            run(int(sys.argv[2]), list(map(Path, sys.argv[3:])), nested_x_environment)
+            run(int(sys.argv[2]), list(map(Path, sys.argv[3:5])), nested_x_environment,
+                tuple(map(int, sys.argv[5:7])))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
         return 0

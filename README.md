@@ -199,18 +199,22 @@ Le LAN privé est activé par défaut pour deux à quatre joueurs.
 À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
 un essai de connexion rapide dans le sens choisi. Cette option expérimentale
 est désactivée par défaut. Validez vous-même les écrans de démarrage des deux
-joueurs, puis laissez les commandes de l’invité au repos. PartyDeck surveille
-les deux fenêtres séparément. Il attend d’avoir reconnu le message français
-« Mode multijoueur activé – Réseau local » chez **les deux joueurs**, même
-s’ils chargent à des moments différents. La barre de vie peut déjà apparaître
-en solo. Elle ne suffit donc plus à déclencher la pause.
+joueurs, puis laissez les commandes de l’invité au repos. PartyDeck peut
+ouvrir la pause de l’invité dès qu’il a reconnu le message français
+« Mode multijoueur activé – Réseau local » chez les deux joueurs.
+Si un message passe inaperçu ou si le jeu utilise une autre langue, PartyDeck
+attend **12 secondes** pendant lesquelles les deux HUD restent visibles
+sans dialogue et les deux instances ont ouvert les ports UDP 20101 et 20111
+du LAN privé. Un écran de démarrage interrompt ce décompte.
 
 Les petits traits bleus et violets permettent à PartyDeck de repérer le HUD,
 les dialogues et les boutons. PartyDeck attend que **Matchmaking**, puis
-**Connexion rapide**, soient actifs avant de cliquer. Si vous revenez en jeu
-après un bouton grisé, PartyDeck peut rouvrir la pause une fois, après un
-nouveau message LAN chez l’invité. Si le message passe inaperçu ou si le jeu
-utilise une autre langue, rejoignez la partie manuellement. Désactivez
+**Connexion rapide**, soient actifs avant de cliquer. Si **Matchmaking**
+reste grisé dans la pause que PartyDeck vient d’ouvrir, PartyDeck revient
+en jeu uniquement si **Reprendre** reste sélectionné. Il peut rouvrir
+la pause deux fois au maximum, après un nouveau message LAN de l’invité
+ou après 20 secondes de jeu stable avec les ports ouverts. Si vous entrez
+vous-même dans **Matchmaking**, PartyDeck vous laisse la main. Désactivez
 l’auto-jonction et relancez le jeu pour retirer les repères.
 À trois ou quatre, utilisez le matchmaking manuel.
 

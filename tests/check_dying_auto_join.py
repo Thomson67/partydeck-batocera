@@ -1,6 +1,7 @@
 """Private Dying Light quick join: scene ownership, visual gates and reversed host."""
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 
@@ -197,7 +198,8 @@ for stage in join.CONTROLS:
     assert join.check_frame(picture('dialog', stage, 'dialog'), stride, stage) == 'dialog'
 for stage in join.VISUALS:
     assert join.check_frame(picture('disabled', stage + '_menu'), stride, stage) == 'disabled'
-    assert join.check_frame(picture('play', stage + '_menu'), stride, 'play') == 'menu'
+    assert join.check_frame(picture('play', stage + '_menu'), stride, 'play') == (
+        'matchmaking' if stage == 'quick' else 'menu')
 
 
 def connected_seats():
@@ -284,7 +286,7 @@ with patch.object(seat, 'focused', return_value='100'), patch.object(seat, 'x', 
     assert x.call_args.args == ('keydown', 'Escape', 'sleep', '0.16', 'keyup', 'Escape')
 
 
-def simulate(guest_frames, host_frames=('lan',)):
+def simulate(guest_frames, host_frames=('lan',), network=None):
     # Each entry is one capture, including all focus and hover rechecks.
     host = join.Seat({'DISPLAY': ':1'})
     guest = join.Seat({'DISPLAY': ':2'})
@@ -292,6 +294,11 @@ def simulate(guest_frames, host_frames=('lan',)):
     frames = iter(guest_frames)
     host_frames = iter(host_frames)
     captured = 0
+    now = 0
+
+    def wait(seconds):
+        nonlocal now
+        now += seconds
 
     def observe(env, window, width, height, stage):
         nonlocal captured
@@ -302,6 +309,8 @@ def simulate(guest_frames, host_frames=('lan',)):
             tags = next(frames, 'play')
         if tags == 'lan':
             return 'lan'
+        if tags == 'grey':
+            return join.check_frame(grey, stride, stage, (1920, 540))
         return join.check_frame(picture(*tags.split()), stride, stage)
 
     def command(*args):
@@ -314,7 +323,7 @@ def simulate(guest_frames, host_frames=('lan',)):
     with patch.object(join, 'read_marker', side_effect=observe), patch.object(join.time, 'sleep'), \
             patch.object(join.Seat, 'focused', return_value='100'), \
             patch.object(guest, 'x', side_effect=command), patch.object(host, 'x', side_effect=x11):
-        result = join.attempt(host, guest, lambda: True, wait=lambda _: None)
+        result = join.attempt(host, guest, lambda: True, wait=wait, network=network, clock=lambda: now)
     return result, events
 
 
@@ -366,13 +375,78 @@ assert [key for _, key in events].count('mousedown') == 2
 with patch.object(join, 'log'):
     assert simulate(back) == (False, [(len(ready), 'keydown')])
 
+# Reproduce a stacked guest's pause menu, with Resume still selected.
+grey = bytearray(stride*160)
+for row, x, name in [(77, 608, 'pause_menu'), (121, 612, 'disabled')]:
+    for y in range(row, row+5):
+        offset = y*stride + x*4
+        grey[offset:offset+100] = strip(name, 5)
+assert not join.check_frame(grey, stride, 'resume', (1920, 540))
+for y in range(86, 93):
+    offset = y*stride + 612*4
+    grey[offset:offset+800] = bytes((20, 128, 250, 0))*200
+assert join.check_frame(grey, stride, 'resume', (1920, 540)) == (620, 79)
+assert join.check_frame(grey, stride, 'pause', (1920, 540)) == 'disabled'
+assert join.check_frame(grey + picture('dialog'), stride, 'resume', (1920, 540)) == 'dialog'
+assert not join.check_frame(grey + picture('quick_menu'), stride, 'resume', (1920, 540))
+assert not join.check_frame(grey + picture('pause'), stride, 'resume', (1920, 540))
+
+with TemporaryDirectory() as tmp:
+    directory = Path(tmp)/'101/net'
+    directory.mkdir(parents=True)
+    udp = directory/'udp'
+    game = ' 12: 00000000:4E85 00000000:0000 07\n'
+    discovery = ' 13: 0BF7A8C0:4E8F 00000000:0000 07\n'
+    for row in ['', game, discovery.replace('0BF7A8C0', '0100007F'),
+                discovery.replace('00000000:0000', '0CF7A8C0:4E8F'), discovery.replace(' 07', ' 01')]:
+        udp.write_text(game + row)
+        assert not join.lan_ports(101, 1, Path(tmp))
+    udp.write_text(game + discovery)
+    assert join.lan_ports(101, 1, Path(tmp))
+    assert not join.lan_ports(101, 2, Path(tmp))
+    assert not join.lan_ports(102, 1, Path(tmp))
+
+# Reproduce missing notices on both seats. Even with both socket pairs
+# already open, startup dialogs and a return to the menu reset the delay.
+def ports():
+    return True, True
+
+
+delay = ['play'] * (2 * join.LAN_GRACE + 3)
+retry_delay = ['play'] * (2 * join.RETRY_GRACE + 3)
+startup = (['play']*16 + ['play dialog']*3 + ['play']*20 + ['pause_menu']*4)
+with patch.object(join, 'log'):
+    done, events = simulate(startup + delay + menus, [], ports)
+    assert done and events[0] == (len(startup + delay), 'keydown')
+    assert simulate(delay + menus, [], lambda: (True, False)) == (False, [])
+    assert simulate(delay + menus, ['']*1200, ports) == (False, [])
+    assert simulate(['quick_menu'] + delay + menus, [], ports) == (False, [])
+    assert simulate(['grey']*60, [], ports)[1][0][0] > 60
+    done, events = simulate(delay + ['grey']*5 + retry_delay + menus, [], ports)
+    assert done and [c for c, k in events if k == 'keydown'] == [
+        len(delay), len(delay)+5, len(delay)+5+len(retry_delay)]
+    assert [k for c, k in events].count('mousedown') == 2
+    # Losing focus on Resume or opening a dialog must never send Escape.
+    done, events = simulate(delay + ['grey']*4 + ['dialog']*60, [], ports)
+    assert not done and events == [(len(delay), 'keydown')]
+    done, events = simulate(delay + ['grey']*5 + (retry_delay + ['grey']*5)*3, [], ports)
+    assert not done and [k for _, k in events] == ['keydown'] * (2*(1+join.MAX_RETRIES))
+
+timer = join.Gameplay()
+assert [timer.seconds(t, ports(), ('1',), ('2',)) for t in (0, 1, 2, 6, 7)] == [0, 1, 2, 0, 1]
+assert timer.seconds(8, ports(), ('1',), ('3',)) == 0
+assert timer.seconds(9, (False, True), ('1',), ('3',)) == 0
+assert timer.seconds(10, ports(), ('1',), ('3',)) == 0
+
 paths = [Path('j1/session-a.json'), Path('j2/session-b.json')]
 with patch.object(Path, 'is_file', return_value=True), patch.object(join, 'attempt') as attempt:
     join.run(1, paths, lambda s: {'DISPLAY': ':1'})
     attempt.assert_not_called()
     for number in (1, 2):
-        join.run(number, paths, lambda s: {'DISPLAY': ':' + s.parent.name[1]})
+        join.run(number, paths, lambda s: {'DISPLAY': ':' + s.parent.name[1]}, (101, 102))
         host, guest, _ = attempt.call_args.args
         assert host.env['DISPLAY'] == f':{number}' and guest.env['DISPLAY'] == f':{3-number}'
+        with patch.object(join, 'lan_ports', side_effect=lambda pid, seat: (pid, seat)):
+            assert attempt.call_args.kwargs['network']() == ((100+number, number), (103-number, 3-number))
     assert attempt.call_count == 2
 print('Dying Light: auto-join role, scene gates, missing focus and fallback verified.')

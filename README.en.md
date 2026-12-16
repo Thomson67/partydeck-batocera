@@ -133,16 +133,20 @@ is enabled by default for two to four players.
 For two players on a private LAN, **Options → Automatically join the host**
 enables one experimental Quick Join attempt in the selected direction.
 This is off by default. Dismiss startup prompts on both screens yourself,
-then leave the guest controls idle. PartyDeck watches each window independently.
-PartyDeck waits for the French “Mode multijoueur activé – Réseau local”
-notice in **both windows**, even if the players finish loading at different
-times. A health bar can appear during solo play, so it no longer triggers pause.
+then leave the guest controls idle. PartyDeck can open the guest pause menu
+as soon as both windows show the French “Mode multijoueur activé – Réseau local”
+notice. If it misses a notice or you play in another language, PartyDeck
+waits for **12 seconds** of uninterrupted gameplay with both HUDs visible,
+no dialogs and UDP ports 20101 and 20111 bound in both private LAN instances.
+A startup dialog resets this timer.
 
 Small blue and purple marks identify the HUD, dialogs and buttons. PartyDeck
 checks that **Matchmaking** and then **Quick Join** are enabled before
-clicking each one. If you resume play after seeing a disabled button,
-PartyDeck can reopen pause once after a new LAN notice on the guest screen.
-If the notice is missed or you play in another language, join manually.
+clicking each one. If **Matchmaking** stays grey in a pause menu PartyDeck
+just opened, PartyDeck resumes play only if **Resume** is still selected.
+It can reopen pause up to twice, after a fresh guest LAN notice or after
+20 seconds of steady gameplay with the ports open. If you enter
+**Matchmaking** yourself, PartyDeck leaves control to you.
 Turn off automatic joining and relaunch the game to remove the marks.
 With three or four players, join manually.
 
