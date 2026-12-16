@@ -559,7 +559,7 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
         menus = {**MENUS, SKIN_FILE: None} if targets and prompts > 100 else {}
         names = {HUD_FILE, *extras, *menus}
         if join == 'guest':
-            names.update((joining.PAUSE_FILE, joining.MATCH_FILE))
+            names.update((joining.PAUSE_FILE, joining.MATCH_FILE, SKIN_FILE))
         if TUTORIAL_FILE in extras:
             names.add(FONT_FILE)
         scenes = read_scenes(dw, names)

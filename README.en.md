@@ -133,9 +133,11 @@ is enabled by default for two to four players.
 For two players on a private LAN, **Options → Automatically join the host**
 enables one experimental Quick Join attempt in the selected direction.
 This is off by default. PartyDeck waits for both HUDs, then pauses the guest.
-Small coloured marks on the health panel and two buttons identify each screen.
-Leave the guest controls idle for a few seconds. Take over manually if the game
-asks for confirmation or a step fails. With three or four players, join manually.
+Small coloured marks identify the health panel, guest menus and buttons.
+PartyDeck verifies each button before clicking. Leave the guest controls idle
+for a few seconds. The log shows the last input sent to the game window.
+Take over manually if the game asks for confirmation or a step fails.
+With three or four players, join manually.
 
 **Options → Game language** applies at the next launch. Select an installed
 language or leave **In-game setting** selected. PartyDeck downloads no language packs.

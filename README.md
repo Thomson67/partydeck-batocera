@@ -199,10 +199,12 @@ Le LAN privé est activé par défaut pour deux à quatre joueurs.
 À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
 un essai de connexion rapide dans le sens choisi. Cette option expérimentale
 est désactivée par défaut. PartyDeck attend que les deux HUD apparaissent,
-puis ouvre le menu de pause de l’invité. De petits repères colorés sur la vie
-et les deux boutons permettent de reconnaître les écrans. Laissez l’invité
-au repos quelques secondes. Si une étape échoue ou si le jeu demande une
-confirmation, reprenez la main. À trois ou quatre, utilisez le matchmaking manuel.
+puis ouvre le menu de pause de l’invité. De petits repères colorés identifient
+la barre de vie, les menus et les boutons de l’invité. PartyDeck vérifie chaque
+bouton avant de cliquer. Laissez les commandes de l’invité au repos quelques
+secondes. Le journal indique la dernière action envoyée à la fenêtre du jeu.
+Si une étape échoue ou si le jeu demande une confirmation, reprenez la main.
+À trois ou quatre, utilisez le matchmaking manuel.
 
 **Options → Langue du jeu** s’applique aux deux fenêtres au prochain lancement.
 Choisissez une langue installée ou laissez **Réglage du jeu**. PartyDeck

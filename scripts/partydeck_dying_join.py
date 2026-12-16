@@ -5,10 +5,9 @@ import os
 import re
 import subprocess
 import time
+import xml.etree.ElementTree as ET
 
-# A short coloured rule on the health panel and on the two actual buttons.
-# Its centre band identifies the control without OCR or translated labels.
-# Only the guest needs menu rules. Unrecognised game resources stay untouched.
+# The centre band identifies a control without OCR or translated labels.
 PAUSE_FILE = 'data/menu/scr/menuingame.xui'
 MATCH_FILE = 'data/menu/scr/menumultiplayer.xui'
 CONTROLS = {
@@ -16,38 +15,83 @@ CONTROLS = {
     'pause': ('MenuIngame', 'G_MenuGroup/stack/B_Multiplayer', 'UiButtonMainDi', 'ffff00'),
     'quick': ('MenuMultiplayer', 'G_MenuGroup/G_Buttons/B_QuickJoin', 'UiButtonMainDi', '00ff00'),
 }
+VISUALS = {'pause': 'PartyDeckMatchV', 'quick': 'PartyDeckQuickV'}
+MENU_COLORS = {'pause': 'ff0000', 'quick': '0000ff'}
+
+
+def marker(color, width, height, y):
+    pieces = []
+    for i, rgb in enumerate(('00ffff', 'ff00ff', color, 'ff00ff', '00ffff')):
+        pieces.append(f'<MyImage><Properties><Id>PartyDeckJoin{i}</Id><Width>{width}</Width>'
+                      f'<Height>{height}</Height><Position>{3+i*width},{y},0</Position>'
+                      '<KeepWidthOnParentSizeChange>true</KeepWidthOnParentSizeChange>'
+                      '<KeepHeightOnParentSizeChange>true</KeepHeightOnParentSizeChange>'
+                      '<KeepPosXOnParentSizeChange>true</KeepPosXOnParentSizeChange>'
+                      '<KeepPosYOnParentSizeChange>true</KeepPosYOnParentSizeChange>'
+                      f'<ImagePath>white</ImagePath><Color>0xff{rgb}</Color></Properties></MyImage>')
+    return ''.join(pieces).encode('ascii')
+
+
+def button_visuals(data):
+    """Draw inside the button's actual skin, above its animated focus background."""
+    ident = b'<Id>ButtonMainNewV</Id>'
+    if data.count(ident) != 1 or any(v.encode('ascii') in data for v in VISUALS.values()) or b'<!DOCTYPE' in data:
+        raise ValueError('unknown button skin')
+    start = data.rindex(b'<XuiVisual>', 0, data.index(ident))
+    stop = data.index(b'</XuiVisual>', start) + len(b'</XuiVisual>')
+    source = data[start:stop]
+    original = ET.fromstring(source)
+    if (original.findtext('Properties/Id') != 'ButtonMainNewV'
+            or float(original.findtext('Properties/Height', '0')) != 54
+            or original.findtext('AdvGroup/Properties/Id') != 'grp'
+            or original.find('AdvGroup/Timelines') is None or source.count(b'<AdvGroup>') != 1):
+        raise ValueError('unknown button layout')
+    pos = source.index(b'<Timelines>', source.index(b'<AdvGroup>'))
+    clones = []
+    for stage, name in VISUALS.items():
+        # 0.8 menu scale x 0.75 viewport at 960x1080: about 27 x 5 px.
+        clone = source[:pos] + marker(CONTROLS[stage][3], 9, 8, 2) + source[pos:]
+        clones.append(clone.replace(ident, f'<Id>{name}</Id>'.encode('ascii')))
+    return data[:stop] + b''.join(clones) + data[stop:]
 
 
 def mark(data, stage):
     from partydeck_dying_hud import blocks_for
 
     scene, target, kind, color = CONTROLS[stage]
-    paths = {target, 'health_wrap/' + target} if stage == 'play' else {target}
-    found = [(end, p) for key, _, end, p in blocks_for(data, scene, paths) if key in paths]
-    if (len(found) != 1 or found[0][1].findtext('ClassOverride') != kind
+    paths = {target, 'health_wrap/' + target} if stage == 'play' else {target, 'G_MenuGroup'}
+    blocks = blocks_for(data, scene, paths)
+    found = [(a, b, p) for key, a, b, p in blocks if key in (target, 'health_wrap/' + target)]
+    if (len(found) != 1 or found[0][2].findtext('ClassOverride') != kind
             or b'PartyDeckJoin' in data):
         raise ValueError(f'unknown {scene} control')
-    pos, properties = found[0]
-    if stage != 'play' and float(properties.findtext('Height', '0')) != 54:
-        raise ValueError('unknown button height')
-    y = -5 if stage == 'play' else 2
-    pieces = []
-    for i, rgb in enumerate(('00ffff', 'ff00ff', color, 'ff00ff', '00ffff')):
-        pieces.append(f'<MyImage><Properties><Id>PartyDeckJoin{i}</Id><Width>6</Width>'
-                      f'<Height>5</Height><Position>{3+i*6},{y},0</Position>'
-                      f'<ImagePath>white</ImagePath><Color>0xff{rgb}</Color></Properties></MyImage>')
-    return data[:pos] + ''.join(pieces).encode('ascii') + data[pos:]
+    begin, end, properties = found[0]
+    if stage == 'play':
+        return data[:end] + marker(color, 6, 5, -5) + data[end:]
+    groups = [b for key, _, b, _ in blocks if key == 'G_MenuGroup']
+    if (len(groups) != 1 or groups[0] > begin or float(properties.findtext('Height', '0')) != 54
+            or properties.findtext('Visual') != 'ButtonMainNewV'
+            or data[begin:end].count(b'<Visual>ButtonMainNewV</Visual>') != 1):
+        raise ValueError('unknown menu button')
+    updated = data[begin:end].replace(b'<Visual>ButtonMainNewV</Visual>',
+                                      f'<Visual>{VISUALS[stage]}</Visual>'.encode('ascii'))
+    # Independent menu witness, never a click target. Keep it outside UIStackPanel.
+    pos = groups[0]
+    return data[:pos] + marker(MENU_COLORS[stage], 7, 7, -10) + data[pos:begin] + updated + data[end:]
 
 
 def marked_scenes(scenes, changes, role):
-    from partydeck_dying_hud import HUD_FILE
+    from partydeck_dying_hud import HUD_FILE, SKIN_FILE
 
     targets = {HUD_FILE: 'play'}
     if role == 'guest':
         targets.update({PAUSE_FILE: 'pause', MATCH_FILE: 'quick'})
-    if targets.keys() - scenes.keys():
+    if targets.keys() - scenes.keys() or (role == 'guest' and SKIN_FILE not in scenes):
         raise ValueError('missing join scenes')
     result = {}
+    if role == 'guest':
+        path, data = changes.get(SKIN_FILE, scenes[SKIN_FILE])
+        result[SKIN_FILE] = (path, button_visuals(data))
     for key, stage in targets.items():
         path, data = changes.get(key, scenes[key])
         result[key] = (path, mark(data, stage))
@@ -64,7 +108,12 @@ def pattern(middle):
     return re.compile(rb'(?:.{4}){0,2}'.join(map(band, ('011', '101', middle, '101', '011'))), re.S)
 
 
-PATTERNS = {s: pattern(rgb) for s, rgb in (('play', '111'), ('pause', '110'), ('quick', '010'))}
+def color_pattern(color):
+    return pattern(''.join('1' if v else '0' for v in bytes.fromhex(color)))
+
+
+PATTERNS = {s: color_pattern(control[3]) for s, control in CONTROLS.items()}
+PATTERNS.update({s + '_menu': color_pattern(rgb) for s, rgb in MENU_COLORS.items()})
 
 
 def locate(frame, stride, stage):
@@ -76,12 +125,13 @@ def locate(frame, stride, stage):
         if edge != y or left % 4 or (right-left) < 4*12:
             continue
         x, width = (right + left)//8, (right-left)//4
-        if hits and (abs(x-hits[0][0]) > 3 or y-hits[-1][1] > 2):
+        if hits and (abs(x-hits[0][0]) > 3 or not 1 <= y-hits[-1][1] <= 2):
             return None
         hits.append((x, y, width))
     if len(hits) >= 2:
         x, y, width = hits[len(hits)//2]
-        return x, y + round(width * .72) if stage != 'play' else y
+        # Centre of the 54-unit button, measured from the 45-unit strip at y=6.
+        return x, y + round(width * (27-6)/45) if stage in VISUALS else y
     return None
 
 
@@ -115,7 +165,7 @@ def read_marker(env, window, width, height, stage):
     if not display:
         return None
     try:
-        # All three widgets are on the left of the 16:9 canvas.
+        # All markers are on the left of the 16:9 canvas.
         w, h = width//2, height*2//3
         image = lib.XGetImage(display, window, 0, 0, w, h, 0xffffffff, 2)
         if not image:
@@ -131,9 +181,16 @@ def read_marker(env, window, width, height, stage):
         lib.XCloseDisplay(display)
 
 
+def same_target(previous, target):
+    """A menu can still drift by a couple of pixels during the focus animation."""
+    return bool(previous and target and previous[0] == target[0]
+                and abs(previous[1] - target[1]) <= 3 and abs(previous[2] - target[2]) <= 3)
+
+
 class Seat:
     def __init__(self, env):
         self.env = env
+        self.origin = (0, 0)
 
     def x(self, *args):
         return subprocess.check_output(['xdotool', *args], env=self.env, text=True,
@@ -161,50 +218,101 @@ class Seat:
             if not (320 <= w <= 7680 and 240 <= h <= 4320):
                 return None
             point = read_marker(self.env, int(window), w, h, stage)
-            if point and geometry.get('X') == geometry.get('Y') == '0':
+            if point and 0 <= point[0] < w and 0 <= point[1] < h:
+                self.origin = int(geometry['X']), int(geometry['Y'])
                 return window, *point
         except (subprocess.SubprocessError, KeyError, ValueError):
             return None
 
     def activate(self, stage, target):
-        window, x, y = target
-        if self.focused() != window or self.observe(stage) != target:
+        if stage not in CONTROLS or self.focused() != target[0]:
             return False
+        current = self.observe(stage)
+        if not same_target(target, current) or self.focused() != target[0]:
+            return False
+        window, x, y = current
         if stage == 'play':
-            self.x('key', '--delay', '85', 'Escape')
+            # Keep the key down across slow frames while both campaigns finish loading.
+            self.x('keydown', 'Escape', 'sleep', '0.16', 'keyup', 'Escape')
         else:
             self.x('mousemove', '--window', window, str(x), str(y))
             time.sleep(.2)
-            if self.observe(stage) != target or self.focused() != window:
+            if not same_target(current, self.observe(stage)) or self.focused() != window:
                 return False
             cursor = dict(line.split('=', 1) for line in
                           self.x('getmouselocation', '--shell').splitlines() if '=' in line)
-            if (abs(int(cursor.get('X', -999)) - x) > 3 or abs(int(cursor.get('Y', -999)) - y) > 3):
+            # mousemove --window is relative, getmouselocation returns root coordinates.
+            left, top = self.origin
+            if ('X' not in cursor or 'Y' not in cursor or abs(int(cursor['X']) - left - x) > 3
+                    or abs(int(cursor['Y']) - top - y) > 3 or self.focused() != window):
                 return False
-            self.x('click', '1')
+            self.x('mousedown', '1', 'sleep', '0.10', 'mouseup', '1')
         return True
+
+
+def log(message):
+    print(f'PartyDeck Dying Light auto-join: {message}', flush=True)
 
 
 def attempt(host, guest, active, wait=time.sleep):
     # Never choose a save, dismiss a dialog, or loop through a failed join.
+    guest_window = None
     for stage, limit, interval in [('play', 600, 1), ('pause', 24, .3), ('quick', 24, .3)]:
         previous = None
-        for _ in range(limit):
+        stable = 0
+        menu_seen = button_seen = interrupted = False
+        for index in range(limit):
             if not active():
                 return False
             target = guest.observe(stage)
-            if target and not host.observe('play'):
+            # Once both campaigns are loaded, the host HUD can fade independently.
+            if stage == 'play' and target and not host.observe('play'):
                 target = None
-            if target and target == previous:
-                if not active() or not guest.activate(stage, target):
-                    print(f'PartyDeck Dying Light auto-join: {stage} interrupted, use matchmaking', flush=True)
+            if guest_window and target and target[0] != guest_window:
+                target = None
+            if stage != 'play':
+                button_seen |= bool(target)
+                if not menu_seen and not target and index % 4 == 0:
+                    witness = guest.observe(stage + '_menu')
+                    menu_seen = bool(witness and witness[0] == guest_window)
+            stable = stable + 1 if same_target(previous, target) else int(bool(target))
+            if stable >= (3 if stage == 'play' else 2):
+                if not active():
                     return False
-                print(f'PartyDeck Dying Light auto-join: {stage}', flush=True)
-                break
+                try:
+                    sent = guest.activate(stage, target)
+                except (subprocess.SubprocessError, ValueError) as error:
+                    log(f'{stage} input failed ({type(error).__name__}), use matchmaking')
+                    return False
+                if sent:
+                    guest_window = target[0]
+                    action = {'play': 'Escape sent', 'pause': 'Matchmaking clicked',
+                              'quick': 'Quick Join clicked'}[stage]
+                    log(f'{stage}: {action}')
+                    break
+                # No key or click was sent. Allow one more hover, never chase the cursor.
+                if interrupted or stage == 'play':
+                    check = 'focus or HUD changed' if stage == 'play' else 'hover or focus check failed'
+                    log(f'{stage} interrupted ({check}), use matchmaking')
+                    return False
+                interrupted = True
+                stable = 0
             previous = target
             wait(interval)
         else:
-            print(f'PartyDeck Dying Light auto-join: {stage} not confirmed, use matchmaking', flush=True)
+            if interrupted:
+                reason = 'button seen, hover or focus check failed'
+            elif button_seen:
+                reason = 'button unstable'
+            elif menu_seen:
+                reason = 'menu visible, button not detected'
+            elif stage == 'pause' and guest.observe('play'):
+                reason = 'guest HUD still visible after Escape'
+            elif stage == 'quick' and guest.observe('pause'):
+                reason = 'still on pause menu after Matchmaking'
+            else:
+                reason = 'both HUDs required' if stage == 'play' else 'menu not detected'
+            log(f'{stage} not confirmed ({reason}), use matchmaking')
             return False
         wait(.5)
     return True
@@ -230,5 +338,5 @@ def run(host, states, get_env):
     envs = [get_env(s) for s in states]
     if not all(envs) or len({e['DISPLAY'].split('.')[0] for e in envs}) != 2:
         return
-    print(f'PartyDeck Dying Light auto-join: J{3-host} -> J{host}, waiting for gameplay', flush=True)
+    log(f'J{3-host} -> J{host}, waiting for gameplay')
     attempt(Seat(envs[host-1]), Seat(envs[2-host]), active)
