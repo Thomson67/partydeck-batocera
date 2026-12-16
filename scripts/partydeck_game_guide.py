@@ -122,7 +122,7 @@ PROFILES = {
             ('Invités', 'Appuyez sur A avec chaque manette invitée pour rejoindre le salon. Appuyez sur B pour le quitter.'),
         ),
         (
-            (1, 'Le mode automatique installe le mod 2.7.0. Pour personnaliser les noms de J1 à J4, utilisez la version 2.8.0 du ZIP Nexus ou celle déjà installée dans le jeu.'),
+            (1, 'Auto utilise le mod 2.8.0 de LocalPlayer123 inclus dans PartyDeck. Personnalisez les noms de J1 à J4. En cas de blocage, testez ezz seul.'),
         ),
     ),
     'sm64coopdx': Profile(

@@ -214,14 +214,28 @@ manette par joueur et choisissez **Auto** ou le nombre de manettes dans
 **Session**. PartyDeck lance une seule instance dans une vue privée du jeu.
 BO3 gère le découpage de l’écran. Le lancement solo habituel reste disponible.
 
-Au premier lancement, prévoyez une connexion Internet. En mode automatique,
-PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
-et [BO3 Local Splitscreen 2.7.0](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC/releases/tag/v2.7.0)
-et vérifie les empreintes SHA-256. Le client peut demander une mise à jour de
-`BlackOps3.exe` dans la vue privée. Pour personnaliser les noms de J1 à J4,
-sélectionnez **ZIP Nexus · 2.8.0** et placez le [ZIP du mod 53](https://www.nexusmods.com/callofdutyblackops3/mods/53?tab=files)
-seul, sans le décompresser, dans `/userdata/system/windows-party/bo3/`.
-Si ezz et le mod 2.8.0 sont déjà présents, choisissez **Déjà installé dans le jeu**.
+**Automatique · 2.8.0** utilise [BO3 Local Splitscreen de LocalPlayer123](https://www.nexusmods.com/callofdutyblackops3/mods/53)
+fourni avec PartyDeck et vérifié par SHA-256. Les profils automatiques existants
+passent à cette version. Vous pouvez nommer les quatre joueurs dans **Options**.
+L’archive originale publiée par MaxiMods11 est incluse avec autorisation.
+Voir les [crédits et licences](plugins/BO3/README.md).
+
+Au premier lancement, une connexion Internet reste nécessaire pour
+[ezz BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
+et ses données. Le client peut proposer une version compatible de
+`BlackOps3.exe` dans la vue privée. La version 2.7.0 reste disponible pour
+comparaison. Les options de ZIP manuel dans `/userdata/system/windows-party/bo3/`
+et de mod déjà installé dans le jeu restent disponibles.
+
+Si BO3 plante avant le menu, relancez une fois après le téléchargement de
+l’exécutable compatible. Si le problème persiste, sélectionnez **Options →
+Version du mod → Diagnostic · ezz seul**. Ce test désactive les plugins et les
+scripts d’interface personnalisés d’ezz tant que cette option reste active. Pour retrouver
+l’écran scindé à quatre, resélectionnez le mod. Après chaque session BO3,
+consultez `/userdata/system/windows-party/logs/bo3-last.txt` avant la suivante.
+Si le jeu reste bloqué, consultez ce même fichier après 30 secondes.
+Ce rapport local reprend les journaux disponibles de la session (`plugins.log`
+et `info.txt` du dernier crash), sans copier le fichier mémoire.
 
 Dans BO3, choisissez **Jouer hors ligne** puis **Zombies** ou **Multijoueur**.
 Dans le salon, chaque invité appuie sur **A** pour rejoindre ou **B** pour quitter.

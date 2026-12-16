@@ -61,14 +61,28 @@ with TemporaryDirectory() as folder:
 
     with patch.dict(deps.RESOURCES, fixtures):
         with patch.object(deps, 'urlopen', request):
-            bo3.provision(base, 'github')
+            bo3.provision(base, 'legacy')
         with patch.object(deps, 'urlopen', side_effect=AssertionError('unexpected network')):
+            bo3.provision(base, 'legacy')
+            assert set(bo3.packages(base, 'legacy', fetch=False)) == {*bo3.CORE, bo3.CLIENT}
+            bundled = base / bo3.BUNDLED
+            bundled.parent.mkdir(parents=True)
+            shutil.copyfile(scripts.parent / bo3.BUNDLED, bundled)
+            assert bo3.BUNDLED in (scripts / 'install-windows-party.sh').read_text()
+            assert 'LocalPlayer123' in (scripts.parent / bo3.BUNDLED).with_name('README.md').read_text()
             bo3.provision(base, 'github')
-            assert set(bo3.packages(base, 'github', fetch=False)) == {*bo3.CORE, bo3.CLIENT}
+            auto = bo3.packages(base, 'github', fetch=False)
+            assert set(auto) == {*bo3.FILES, bo3.CLIENT}
+            assert sha256(auto[bo3.PLUGIN]).hexdigest() == '630a22bfc0ffd13f444bb3cbf6f741768eae2e7f1b7c4c8bd67ef99a75a9041e'
+            bundled.write_bytes(b'X' + bundled.read_bytes()[1:])
+            with raises(ValueError):
+                bo3.provision(base, 'github')
             cache = fixtures[bo3.MOD].path(base)
             cache.write_bytes(b'wrong')
+            bo3.provision(base, 'client')
+            assert bo3.packages(base, 'client', fetch=False) == {bo3.CLIENT: client}
             with raises(ValueError):
-                bo3.packages(base, 'github', fetch=False)
+                bo3.packages(base, 'legacy', fetch=False)
             with raises(ValueError):
                 bo3.provision(base, 'nexus')
             (base / 'bo3/mod.ZIP').write_bytes(archive.getvalue())
@@ -116,6 +130,8 @@ with TemporaryDirectory() as folder:
         model.save()
     settings = read_profile(base, rom)['bo3']
     assert settings == {'source': 'nexus', 'names': ['Thomson', 'Léa', 'J3', 'J4']}
+    (base / bo3.BUNDLED).parent.mkdir(parents=True)
+    shutil.copyfile(scripts.parent / bo3.BUNDLED, base / bo3.BUNDLED)
     (base / 'bo3').mkdir()
     for asset in fixtures.values():
         cached = asset.path(base)
@@ -164,11 +180,31 @@ with TemporaryDirectory() as folder:
             assert (game / 'BLACKOPS3.EXE').read_bytes() == pe
             assert not (game / 'boiii/plugins/other.dll').exists()
             assert not (root.parent / 'outside.exe').exists()
+        # On an existing installation, the diagnostic must skip both loaders
+        # and preserve the previous player's names and all existing mod files.
+        before = {p: p.read_bytes() for p in game.rglob('*') if p.is_file()}
+        model.data['bo3']['source'] = 'client'
+        with patch('partydeck_couch.subprocess.run'):
+            model.save()
+        run = subprocess.run(command, env=env, text=True, capture_output=True)
+        assert run.returncode == 0, run.stderr
+        assert run.stdout.splitlines() == [str(game), './boiii.exe', '-launch', '-noupdate',
+                                           '-noplugins', '-nouiscripts']
+        assert 'PE=06531394' in run.stderr
+        assert {p: p.read_bytes() for p in game.rglob('*') if p.is_file()} == before
+        model.data['bo3']['source'] = 'nexus'
+        with patch('partydeck_couch.subprocess.run'):
+            model.save()
         with patch.dict(os.environ, env):
             bo3.prepare(base, seat, game, root, dict(source='game'))
             assert (game / 'boiii_players/splitscreen_names.cfg').read_bytes() == b'splitscreen_names_v1\n\n\n\n\n'
             with patch.dict(deps.RESOURCES, fixtures), patch('subprocess.run') as mount:
                 bo3.prepare(base, seat, game, root, bo3.defaults())
+                mount.assert_not_called()
+                assert (game / bo3.PLUGIN).read_bytes() == auto[bo3.PLUGIN]
+                for name in bo3.EXTRA:
+                    assert (game / name).read_bytes() == auto[name]
+                bo3.prepare(base, seat, game, root, dict(source='legacy'))
                 assert mount.call_count == 2
             with raises(ValueError):
                 bo3.prepare(base, seat, root.parent, root, settings)
@@ -181,4 +217,39 @@ with TemporaryDirectory() as folder:
         with raises(ValueError):
             bo3.check_error(seat, token)
         assert not (seat / f'bo3-{token}.error').exists()
+with TemporaryDirectory() as folder:
+    base = Path(folder)
+    area = base / 'bottle'
+    plugins = area / 'content/upper/drive_c/game/boiii_players/plugins.log'
+    plugins.parent.mkdir(parents=True)
+    plugins.write_text('Loaded: BO3 Local Splitscreen')
+    dump = area / 'prefixes/GE/drive_c/users/root/AppData/Local/boiii/minidumps/ezz-crash-test.zip'
+    dump.parent.mkdir(parents=True)
+    with ZipFile(dump, 'w') as archive:
+        archive.writestr('info.txt', 'Exception: 0xC0000005')
+        archive.writestr('crash.dmp', b'private memory')
+    linked = dump.with_name('ezz-crash-linked.zip')
+    linked.symlink_to(dump)
+    report = base / 'logs/bo3-last.txt'
+    player = base / 'runtime/example/j1'
+    startup = bo3.Startup(base, 'nexus', 0)
+    assert 'start' in report.read_text()
+    bo3.start_trace(player, bo3.CHECKSUM, './boiii.exe -launch')
+    startup.deadline = 0
+    with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, 'BOIII')) as query:
+        startup.poll(player/'state.json', lambda state: {'DISPLAY': ':2'})
+        startup.poll(player/'state.json', lambda state: None)
+        query.assert_called_once()
+    assert 'PE=06531394' in report.read_text() and 'BOIII' in report.read_text()
+    startup.report(player, area)
+    text = report.read_text()
+    assert '0xC0000005' in text and 'Loaded: BO3' in text and 'private memory' not in text
+    assert not (base / 'crash.dmp').exists()
+    bo3.Startup(base, 'client', max(dump.stat().st_mtime_ns, plugins.stat().st_mtime_ns)+1).report(None, area)
+    text = report.read_text()
+    assert 'ezz seul' in text and 'Exception' not in text and 'Loaded:' not in text
+    dump.write_bytes(b'incomplete')
+    bo3.Startup(base, 'client', 0).report(None, area)
+    assert 'BadZipFile' in report.read_text()
+
 print('BO3: catalog, names, cache, ZIP, mount boundaries and six Wine launch paths passed.')

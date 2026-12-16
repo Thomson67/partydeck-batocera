@@ -228,8 +228,8 @@ EN = {
         'Play Offline → Zombies or Multiplayer\nOpen the lobby in the shared window.',
     'Appuyez sur A avec chaque manette invitée pour rejoindre le salon. Appuyez sur B pour le quitter.':
         'Press A on each guest controller to join the lobby. Press B to leave.',
-    'Le mode automatique installe le mod 2.7.0. Pour personnaliser les noms de J1 à J4, utilisez la version 2.8.0 du ZIP Nexus ou celle déjà installée dans le jeu.':
-        'Automatic mode installs mod version 2.7.0. To customize names for P1 through P4, use version 2.8.0 from the Nexus ZIP or an existing installation in the game folder.',
+    'Auto utilise le mod 2.8.0 de LocalPlayer123 inclus dans PartyDeck. Personnalisez les noms de J1 à J4. En cas de blocage, testez ezz seul.':
+        'Auto uses the bundled 2.8.0 mod by LocalPlayer123. Set names for P1 through P4. If startup stalls, try ezz alone.',
     'Réglages de Black Ops III invalides.': 'Invalid Black Ops III settings.',
     'BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).':
         'BO3 · Invalid name (up to 31 UTF-8 bytes, no double quotes, semicolons or backslashes).',
@@ -249,7 +249,13 @@ EN = {
     'BO3 · Choisissez Jouer hors ligne, puis Zombies ou Multijoueur. Appuyez sur A avec chaque manette invitée.':
         'BO3 · Choose Play Offline, then Zombies or Multiplayer. Press A on each guest controller.',
     'Version du mod': 'Mod version',
-    'Automatique · 2.7.0': 'Automatic · 2.7.0',
+    'Automatique · 2.8.0': 'Automatic · 2.8.0',
+    'Version précédente · 2.7.0': 'Previous version · 2.7.0',
+    'BO3 · Archive 2.8.0 absente ou altérée. Réinstallez PartyDeck.':
+        'BO3 · Missing or damaged 2.8.0 archive. Reinstall PartyDeck.',
+    'Diagnostic · ezz seul': 'Diagnostic · ezz only',
+    'Test du démarrage sans plugins ni scripts d’interface personnalisés':
+        'Test startup without plugins or custom UI scripts',
     'ZIP Nexus · 2.8.0': 'Nexus ZIP · 2.8.0',
     'Déjà installé dans le jeu · 2.8.0': 'Already installed in the game · 2.8.0',
     'Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre':

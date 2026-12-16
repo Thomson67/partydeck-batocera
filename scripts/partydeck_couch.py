@@ -1327,7 +1327,7 @@ class App:
                     self.model.celeste_skins, self.model.story_skins,
                     gpus=getattr(self, 'gpus', ()), saved_gpu=(self.model.data or {}).get('gpu', 'auto'))
         if self.tab == 1 and self.model.data and self.model.data.get('adapter') == bo3.ADAPTER:
-            if self.model.data['bo3']['source'] == 'github':
+            if self.model.data['bo3']['source'] in ('legacy', 'client'):
                 return rows[:1]
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
             settings = self.model.data[dying.ADAPTER]
@@ -2710,9 +2710,13 @@ class App:
                                     if self.model.data[nfsu2.PROFILE]['private_lan'] else
                                     tr('Réseau partagé : connexion au LAN du PC'))
                 if self.model.data['adapter'] == bo3.ADAPTER:
-                    subtitle = (tr('Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre')
-                                if self.model.data['bo3']['source'] != 'nexus' else
-                                tr('Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/'))
+                    source = self.model.data['bo3']['source']
+                    if source == 'client':
+                        subtitle = tr('Test du démarrage sans plugins ni scripts d’interface personnalisés')
+                    elif source == 'nexus':
+                        subtitle = tr('Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/')
+                    else:
+                        subtitle = tr('Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):

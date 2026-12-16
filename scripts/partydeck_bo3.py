@@ -1,4 +1,6 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
+from datetime import datetime
+from hashlib import sha256
 from http.client import HTTPException
 import os
 from pathlib import Path
@@ -6,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import zlib
 from zipfile import BadZipFile, ZipFile
 
 from partydeck_borderlands2 import child, write_bytes
@@ -19,8 +23,13 @@ CORE = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua'
                   for name in ('table_insert', 'splitscreen', 'mplan')))
 EXTRA = tuple(f'boiii/ui_scripts/zz_splitscreen_{name}/__init__.lua' for name in ('roster', 'settings'))
 FILES = CORE + EXTRA
+BUNDLED = 'plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip'
+BUNDLED_SHA256 = 'db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376'
 MOD = 'BO3-Local-Splitscreen-2.7.0.zip'
-SOURCES = {'github': 'Automatique · 2.7.0', 'nexus': 'ZIP Nexus · 2.8.0', 'game': 'Déjà installé dans le jeu · 2.8.0'}
+# Keep the original 'github' key for profiles saved in automatic mode.
+SOURCES = {'github': 'Automatique · 2.8.0', 'client': 'Diagnostic · ezz seul',
+           'legacy': 'Version précédente · 2.7.0', 'nexus': 'ZIP Nexus · 2.8.0',
+           'game': 'Déjà installé dans le jeu · 2.8.0'}
 CHECKSUM = 0x06531394
 
 
@@ -57,7 +66,7 @@ def local_path(root, relative):
 
 def mod_files(path, source):
     """Only take the plugin and its UI entry points, never unpack arbitrary paths."""
-    expected = CORE if source == "github" else FILES
+    expected = CORE if source == "legacy" else FILES
     result = {}
     if path.stat().st_size > 16 * 1024**2:
         raise ValueError(tr('Archive invalide : {p0}', p0=path))
@@ -76,7 +85,14 @@ def mod_files(path, source):
 
 def packages(base, source, *, fetch):
     from partydeck_dependencies import RESOURCES, ensure
-    if source == 'nexus':
+    if source == 'client':
+        return {CLIENT: ensure(base, RESOURCES[CLIENT], fetch=fetch).read_bytes()}
+    if source == 'github':
+        archive = local_path(base, BUNDLED)
+        if (not archive.is_file() or archive.stat().st_size != 188804
+                or sha256(archive.read_bytes()).hexdigest() != BUNDLED_SHA256):
+            raise ValueError(tr('BO3 · Archive 2.8.0 absente ou altérée. Réinstallez PartyDeck.'))
+    elif source == 'nexus':
         manual = local_path(base, 'bo3')
         archives = [p for p in manual.glob('*') if p.suffix.lower() == '.zip' and p.is_file()]
         if len(archives) != 1:
@@ -134,16 +150,19 @@ def prepare(base, player, directory, root, options):
     if version != CHECKSUM:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
-    paths = {name: local_path(game, name) for name in (CLIENT, *FILES)}
-    if settings['source'] == 'game':
+    source = settings['source']
+    print(f"BO3 · BlackOps3.exe PE={version:08X} · {tr(SOURCES[source])}", file=sys.stderr, flush=True)
+    targets = (CLIENT,) if source == 'client' else (CLIENT, *FILES)
+    paths = {name: local_path(game, name) for name in targets}
+    if source == 'game':
         for path in paths.values():
             if not path.is_file() or not path.stat().st_size:
                 raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=path))
     else:
-        files = packages(base, settings['source'], fetch=False)
+        files = packages(base, source, fetch=False)
         # A previous Nexus session can have left 2.8-only scripts in the
         # persistent overlay. Hide these for 2.7 without deleting user files.
-        if settings['source'] == 'github':
+        if source == 'legacy':
             for name in EXTRA:
                 if paths[name].is_file():
                     empty = local_path(player, 'bo3-empty')
@@ -153,9 +172,16 @@ def prepare(base, player, directory, root, options):
             dest = paths[name]
             if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
                 write_bytes(dest, data)
+    command = './' + paths[CLIENT].name + ' -launch -noupdate'
+    if source == 'client':
+        # The previous plugin and Lua files can still exist in the persistent
+        # overlay. Disable both ezz loaders without moving any user files.
+        command += ' -noplugins -nouiscripts'
+        start_trace(player, version, command)
+        return game, command
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
     names = settings['names']
-    if settings['source'] != 'github':
+    if source != 'legacy':
         config = local_path(game, 'boiii_players/splitscreen_names.cfg')
         last = local_path(player, 'bo3-names.last')
         if any(names) or (last.is_file() and config.is_file() and config.read_bytes() == last.read_bytes()):
@@ -166,7 +192,98 @@ def prepare(base, player, directory, root, options):
           file=sys.stderr, flush=True)
     # The command is evaluated by batocera-wine. Do not copy arguments from
     # the solo autorun (in particular splitscreen_playerCount 2 or -noplugins).
-    return game, './' + paths[CLIENT].name + ' -launch -noupdate -splitscreen_noupdate'
+    command += ' -splitscreen_noupdate'
+    start_trace(player, version, command)
+    return game, command
+
+
+def start_trace(player, version, command):
+    from partydeck_profiles import atomic_write
+    try:
+        atomic_write(local_path(player, 'logs/bo3-launch.txt'),
+                     f'BlackOps3.exe PE={version:08X}\n{command}\n')
+    except (OSError, ValueError) as error:
+        print(f'BO3 · bo3-launch.txt · {error}', file=sys.stderr, flush=True)
+
+
+class Startup:
+    """One read-only snapshot on the game's own Xwayland, even if Wine hangs."""
+
+    def __init__(self, base, source, started):
+        self.base, self.source, self.started = base, source, started
+        self.windows = ''
+        self.captured = False
+        self.deadline = None
+        self.report(None, None, 'start')
+
+    def poll(self, state, nested_env):
+        if self.deadline is None:
+            self.deadline = time.monotonic() + 25
+        if self.captured or time.monotonic() < self.deadline:
+            return
+        self.captured = True
+        try:
+            env = nested_env(state)
+            if env:
+                result = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '.',
+                                         'getwindowname', '%@'], env=env, timeout=1,
+                                        capture_output=True, text=True, errors='replace')
+                self.windows = '[Xwayland]\n' + result.stdout[:1024].strip()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            self.windows = f'Xwayland · {type(error).__name__}'
+        self.report(state.parent, None, 'running')
+
+    def report(self, player, area, stage='end'):
+        from partydeck_profiles import atomic_write
+        try:
+            stamp = datetime.fromtimestamp(self.started / 1e9).isoformat(timespec='seconds')
+            lines = [f"BO3 · {tr(SOURCES[self.source])} · {stamp} · {stage}"]
+            if player:
+                trace = local_path(player, 'logs/bo3-launch.txt')
+                if trace.is_file() and trace.stat().st_mtime_ns >= self.started:
+                    with trace.open('rb') as stream:
+                        lines.append(stream.read(512).decode('utf-8', errors='replace').strip())
+            if self.windows:
+                lines.append(self.windows)
+            if area:
+                session_logs(area, self.started, lines)
+            atomic_write(local_path(self.base, 'logs/bo3-last.txt'), '\n'.join(lines) + '\n')
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f'BO3 · bo3-last.txt · {error}', file=sys.stderr, flush=True)
+
+
+def session_logs(area, started, lines):
+    """Read only this session's text logs after the private mounts are gone."""
+    from partydeck_storage import files, mounted_paths
+    newest = {}
+    mounts = mounted_paths()
+    for root in (area / 'content/upper', area / 'prefixes'):
+        for path, stat in files(root, mounts):
+            if stat.st_mtime_ns < started:
+                continue
+            if path.name.lower() == 'plugins.log' and path.parent.name.lower() == 'boiii_players':
+                kind = 'plugins.log'
+            elif (path.match('ezz-crash-*.zip') and path.parent.name.lower() == 'minidumps'
+                  and path.parent.parent.name.lower() == 'boiii'):
+                kind = 'info.txt'
+            else:
+                continue
+            if kind not in newest or stat.st_mtime_ns > newest[kind][0]:
+                newest[kind] = (stat.st_mtime_ns, path)
+    limit = 64 * 1024
+    for kind, (_, path) in sorted(newest.items()):
+        lines.append(f'[{kind}]')
+        try:
+            if kind == 'plugins.log':
+                with path.open('rb') as stream:
+                    data = stream.read(limit)
+            else:
+                # No crash.dmp extraction or collection of memory contents.
+                with ZipFile(path) as archive, archive.open('info.txt') as stream:
+                    data = stream.read(limit)
+            lines.append(data.decode('utf-8', errors='replace'))
+        except (BadZipFile, EOFError, KeyError, OSError, RuntimeError, ValueError, zlib.error) as error:
+            lines.append(type(error).__name__)
 
 
 def check_error(player, token):

@@ -923,7 +923,7 @@ for language, title, install, last in (
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': adapter}))) == (0, 1)
     assert tab_title(adapter, 1) == 'Options'
     assert 'Black Ops III' in PROFILES[adapter].title
-    for source in ('github', 'nexus', 'game'):
+    for source in ('github', 'client', 'legacy', 'nexus', 'game'):
         page = GameGuide(Mock(), {'adapter': adapter, 'bo3': {'source': source}}, tab_title)
         assert page.summary == [(install, label_value('bo3.source', source))]
         assert page.options[0][0] == 'Options'
@@ -931,13 +931,19 @@ for language, title, install, last in (
     assert set(session) == {'players', 'gpu', 'configure_before_launch', 'adapter'}
     assert adapter in session['adapter'] and '4' in session['players']
     options = fields(1, adapter)
-    assert options[0] == ('bo3.source', install, ['github', 'nexus', 'game'])
+    assert options[0] == ('bo3.source', install, ['github', 'client', 'legacy', 'nexus', 'game'])
     assert options[-1] == ('bo3.names.3', last, None)
     model = SimpleNamespace(data=defaults(Path('BO3.wine')), celeste_skins=(), story_skins=())
     screen = SimpleNamespace(tab=1, model=model)
+    assert App.current_fields(screen) == options
+    model.data['bo3']['source'] = 'legacy'
     assert App.current_fields(screen) == options[:1]
+    assert label_value('bo3.source', 'legacy') == ('Version précédente · 2.7.0' if language == 'fr' else 'Previous version · 2.7.0')
+    model.data['bo3']['source'] = 'client'
+    assert App.current_fields(screen) == options[:1]
+    assert label_value('bo3.source', 'client') == ('Diagnostic · ezz seul' if language == 'fr' else 'Diagnostic · ezz only')
     model.data['bo3']['source'] = 'nexus'
     assert App.current_fields(screen) == options
-    assert label_value('bo3.source', 'github') == ('Automatique · 2.7.0' if language == 'fr' else 'Automatic · 2.7.0')
+    assert label_value('bo3.source', 'github') == ('Automatique · 2.8.0' if language == 'fr' else 'Automatic · 2.8.0')
     assert label_value('bo3.names.0', 'Thomson') == 'Thomson'
 lang.set_language('fr')

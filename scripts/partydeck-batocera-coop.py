@@ -1797,7 +1797,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if adapter == fable3.ADAPTER and count in ('3', '4'):
         raise ValueError(tr('Fable III : le mod coop est limité à deux joueurs.'))
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
+    bo3_startup = None
     if adapter == bo3.ADAPTER:
+        bo3_startup = bo3.Startup(base, profile['bo3']['source'], time.time_ns())
         # Keep all selected evdev/js/hidraw devices in one Gamescope + Wine view.
         # From here on, layout, storage and cleanup count processes, not pads.
         if profile['bo3']['source'] != 'game':
@@ -2174,6 +2176,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 nfsu2_lobby_search.poll()
             if d2r_ready is not None:
                 sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
+            if bo3_startup:
+                bo3_startup.poll(states[0], nested_x_environment)
             result = session_result(processes,states,wayland)
             if result is not None:
                 if adapter == bo3.ADAPTER:
@@ -2268,6 +2272,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
                 nfsu2_lobby_search.poll()
+            if bo3_startup:
+                bo3_startup.poll(states[0], nested_x_environment)
             result = session_result(processes,states,wayland)
             if result is not None:
                 if adapter == bo3.ADAPTER:
@@ -2404,6 +2410,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     ensure_idle(base)
                     for player,saves in bottle_players:
                         area = prepare(player,saves,original,target)
+                        if bo3_startup:
+                            bo3_startup.report(player, area)
                         if player in fable_requested_exits:
                             fable3.clear_requested_exit_markers(area, player, started)
                         freed = prune_inherited_dependencies(area,target)
