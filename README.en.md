@@ -83,6 +83,13 @@ Use `dependances lister` to see the available groups. Append group names to the 
 
 Open **Configure Windows Party** in EmulationStation. A new library starts empty. Press **Insert / Select → Add** and choose **From the catalogue** for a predefined profile or **Manually** for a standard profile. Select your game, set the player count and split-screen layout, then save to create its Windows Party entry.
 
+On any profile, select **GUIDE** at the bottom right or press **F1**.
+On a controller, press **Up** then **A** from the first setting.
+The guide lists the available modes, when guests can join and what to do on
+each screen. The right column explains the game-specific tabs. The footer
+reflects current profile choices, including unsaved edits. Press **B** or
+**Escape** to return to the same row without changing your settings.
+
 ```bash
 /userdata/system/windows-party/windows-party verifier
 /userdata/system/windows-party/windows-party configurer
@@ -306,11 +313,9 @@ same cursor. To play with one controller and a physical keyboard, enable
 **Allow keyboard/mouse as a player** in **Session** and select
 **Keyboard/mouse · P2** under **Input assignment**.
 
-In **Session** or **Options**, select **CONTROLS** at the bottom right or
-press **F1**. From the first setting, press **Up** then **A** to open the
-guide. Use **Left / Right** or **LB / RB** to switch between the standard
-controls and the LB shortcuts. Press **B** or **Escape** to go back without
-losing unsaved changes.
+In **GUIDE**, select **View controls** with **A** or **Enter**.
+Use **Left / Right** or **LB / RB** to switch between the standard controls
+and the LB shortcuts. Press **B** or **Escape** to return to the game guide.
 
 The buttons follow the Xbox layout. Hold **LB** before pressing a button.
 Keep **LB** held to use several shortcuts in a row.

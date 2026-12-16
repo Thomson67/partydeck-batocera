@@ -111,6 +111,14 @@ Pour emporter les ressources sur un autre PC déjà équipé de PartyDeck, adapt
 
 Ouvrez **Configurer Windows Party** dans EmulationStation pour ajouter votre jeu, choisir le nombre de joueurs et régler le partage d’écran.
 
+Sur chaque profil, sélectionnez **GUIDE** en bas à droite ou appuyez sur **F1**.
+À la manette, depuis le premier réglage, appuyez sur **Haut** puis **A**.
+La fiche indique les modes disponibles, le moment où les invités peuvent
+rejoindre et les étapes à suivre sur chaque écran. La colonne de droite
+résume les onglets propres au jeu. Les valeurs en bas reprennent les choix
+du profil, même avant l’enregistrement. **B** ou **Échap** revient à la
+ligne de départ sans modifier vos réglages.
+
 ```bash
 /userdata/system/windows-party/windows-party verifier
 /userdata/system/windows-party/windows-party configurer
@@ -383,11 +391,9 @@ déplacent le même curseur. Pour jouer avec une manette et un clavier physique,
 **Clavier/souris utilisable comme joueur** dans **Session** et choisissez
 **Clavier/souris · J2** dans **Attribution des contrôles**.
 
-Dans **Session** ou **Options**, sélectionnez **COMMANDES** en bas à droite
-ou appuyez sur **F1**. Depuis le premier réglage, appuyez sur **Haut** puis
-**A** pour ouvrir le guide. Passez du schéma des commandes à celui des
-combinaisons avec **Gauche / Droite** ou **LB / RB**. **B** ou **Échap**
-ferme le guide en conservant vos réglages en cours.
+Dans **GUIDE**, sélectionnez **Ouvrir les commandes** avec **A** ou **Entrée**.
+Passez du schéma des commandes à celui des combinaisons avec **Gauche / Droite**
+ou **LB / RB**. **B** ou **Échap** revient à la fiche du jeu.
 
 Les boutons suivent les repères Xbox. Maintenez **LB** avant d’appuyer sur
 le bouton voulu. Vous pouvez enchaîner les raccourcis en gardant **LB** enfoncé.

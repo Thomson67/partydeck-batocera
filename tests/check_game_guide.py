@@ -1,0 +1,103 @@
+"""Render every page in both languages, then exercise the configurator modal."""
+import copy
+import os
+from pathlib import Path
+import sys
+import tempfile
+from unittest.mock import patch
+
+os.environ['SDL_VIDEODRIVER'] = 'dummy'
+repo = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(repo / 'scripts'))
+from partydeck_catalog import COMMON
+from partydeck_couch import App, tab_title, control_label
+from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, connection_summary
+from partydeck_i18n import set_language
+from partydeck_profiles import defaults, save_profile
+
+
+class MeasuredGuide(GameGuide):
+    def layout(self, blocks, width, height, size):
+        result = super().layout(blocks, width, height, size)
+        font_size, advance, lines, heights, extra = result
+        assert extra >= 0 and font_size >= 24, (self.adapter, font_size, extra)
+        assert all(self.font(font_size).size(s)[0] <= width for group in lines for s in group)
+        return result
+
+    def text(self, message, x, y, size, color=(247, 250, 255), bold=False, align='midleft'):
+        bounds = self.pg.Rect((0, 0), self.font(size, bold).size(message))
+        setattr(bounds, align, (x, y))
+        if 240 < y < 950:
+            area = self.pg.Rect(68, 242, 1002, 700) if x < 1100 else self.pg.Rect(1100, 242, 750, 696)
+            assert area.contains(bounds), (self.adapter, message, bounds)
+        elif y < 215:
+            assert bounds.right < 1430, (self.adapter, message, bounds)
+        else:
+            assert bounds.right <= 1850, (self.adapter, message, bounds)
+        for other in self.labels:
+            assert not bounds.colliderect(other), (self.adapter, message, bounds, other)
+        self.labels.append(bounds)
+        super().text(message, x, y, size, color, bold, align)
+
+
+assert 'partydeck_game_guide.py' in (repo / 'scripts/install-windows-party.sh').read_text()
+with tempfile.TemporaryDirectory() as directory:
+    base = Path(directory)
+    rom = base / 'Dying Light.wsquashfs'
+    rom.touch()
+    save_profile(base, rom, defaults(rom))
+    app = App(base, rom, windowed=True)
+    pg = app.pg
+    for language in ('fr', 'en'):
+        set_language(language)
+        for adapter in PROFILES:
+            data = dict(app.model.data, adapter=adapter)
+            guide = MeasuredGuide(pg, data, tab_title)
+            for mode in ('keyboard', 'ps', 'xbox'):
+                guide.labels = []
+                art = (pg.Surface((120, 166)), pg.Surface((170, 80)))
+                guide.render(control_label('back', mode), control_label('ok', mode),
+                             art[:('keyboard', 'ps', 'xbox').index(mode)], None)
+    data = {'players': '2', 'dying-light': {'host_player': 2, 'private_lan': True, 'auto_join': True}}
+    assert list(connection_summary('dying-light', data)) == [
+        ('Private LAN', 'Enabled'), ('Host player', 'P2'), ('Automatic joining', 'Enabled')]
+    data['players'] = '3'
+    assert len(list(connection_summary('dying-light', data))) == 2
+    data['dying-light']['private_lan'] = False
+    assert list(connection_summary('dying-light', data)) == [('Private LAN', 'Disabled')]
+    app.action('next')
+    app.action('right')
+    original = copy.deepcopy(app.model.data)
+    tab, row = app.tab, app.row
+    assert app.model.dirty()
+    app.action('guide')
+    assert app.guide.adapter == 'dying-light'
+    with patch.object(app, 'launch') as launch, patch.object(app, 'save') as save:
+        for action in ('launch', 'ok', 'save', 'prev', 'next', 'up', 'down', 'add', 'search'):
+            app.action(action)
+        assert app.help_context() == 'guide'
+        launch.assert_not_called()
+        save.assert_not_called()
+    for size in ((1280, 720), (1024, 768), (1920, 800)):
+        app.screen = pg.display.set_mode(size)
+        app.draw()
+        app.guide_click((0, 0))
+        assert app.help_context() == 'guide'
+        area = pg.Rect((0, 0), SIZE).fit(app.screen.get_rect())
+        app.guide_click(tuple(start + v * length // full for v, length, full, start in
+                              zip(pg.Rect(CLOSE).center, area.size, SIZE, area.topleft)))
+        assert app.guide is None and (app.tab, app.row) == (tab, row)
+        assert app.model.data == original and app.model.dirty()
+        app.action('guide')
+    app.action('guide')
+    assert app.guide is None
+    app.model.select(COMMON[0])
+    app.model.rows = [COMMON[0]]
+    app.library, app.pane = 0, 'library'
+    app.action('next')
+    app.draw()
+    assert app.guide.adapter == COMMON[0].adapter and app.model.data is None
+    app.action('back')
+    assert app.guide is None and app.model.rom is None
+
+print('Game guide — layout, both locales, mouse, controller, keyboard and pending edits OK')

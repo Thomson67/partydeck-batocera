@@ -17,6 +17,24 @@ from partydeck_anchor import graphics_defaults
 from partydeck_story_coop import defaults as story_defaults
 from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
+from partydeck_couch import tab_title
+from partydeck_game_guide import PROFILES, GameGuide
+
+assert set(PROFILES) == {game.adapter for game in COMMON} | {'standard'}
+for adapter, guide in PROFILES.items():
+    data = {'adapter': adapter}
+    dummy = SimpleNamespace(model=SimpleNamespace(data=data))
+    assert tuple(i for i, _ in guide.options) == App.available_tabs(dummy)[1:], adapter
+    strings = [guide.modes, guide.ready, *(s for step in guide.steps for s in step),
+               *(s for _, s in guide.options)]
+    for locale in ('fr', 'en'):
+        lang.set_language(locale)
+        page = GameGuide(Mock(), data, tab_title)
+        assert page.options == [(tab_title(adapter, i), lang.tr(s)) for i, s in guide.options]
+        for s in strings:
+            assert s in lang.EN, (adapter, s)
+            assert lang.tr(s) == (s if locale == 'fr' else lang.EN[s])
+        assert lang.tr('Guide de jeu') == ('Guide de jeu' if locale == 'fr' else 'Game guide')
 
 for language, title, restart in (
         ('fr', 'METTRE À JOUR PARTYDECK', 'Relancer PartyDeck'),

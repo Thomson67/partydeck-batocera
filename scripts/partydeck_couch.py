@@ -65,6 +65,7 @@ from partydeck_display import (settings as desktop_settings, save_settings as sa
 import partydeck_dying_light as dying
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
+from partydeck_game_guide import GameGuide
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
                            TEXT_SIZES as DST_TEXT_SIZES, CAMERA_DISTANCES as DST_CAMERA_DISTANCES,
                            defaults as dst_defaults)
@@ -161,6 +162,27 @@ KEYS = [list('azertyuiop'), list('qsdfghjklm'), list('wxcvbn0123'),
         list("'\";<>^~{}|"), ['Maj', 'Espace', 'Effacer', 'Vider', 'Valider']]
 EN_KEYS = [list('qwertyuiop'), list('asdfghjkl'), list('zxcvbnm012'),
            list('3456789 .-_'), *KEYS[4:]]
+
+
+def tab_title(adapter, index):
+    """Use one set of tab names for the profile editor and its guide."""
+    if adapter in WILLOW_TITLES and index == 1:
+        return tr('Image')
+    names = {
+        'sm64coopdx': ('Session', 'Graphismes', 'Gameplay', 'Options', 'Son'),
+        'hollowknight-hkmultiplayer': ('Session', 'Réseau', 'Coop', 'Image & contrôles'),
+        D2R: ('Session', 'Réseau et langue', 'Affichage', 'HUD', 'Graphismes'),
+        nfsu2.ADAPTER: ('Session', 'Réseau', 'Options'),
+        'nfsmw-lan': ('Session', 'Courses LAN', 'Campagne Together', 'Options'),
+        dying.ADAPTER: ('Session', 'Options', 'Affichage'),
+        element.ADAPTER: ('Session', 'Options'),
+        fable3.ADAPTER: {0: 'Session', 1: 'Options', 3: 'Image & son'},
+        BO1: BO1_TABS,
+        BO2: ('Session', 'Options'),
+        'celestenet': ('Session', 'Options', 'Joueurs'),
+        'l4d2-goldberg': ('Session', 'Joueurs', 'Options'),
+    }
+    return tr(names.get(adapter, TABS)[index])
 
 
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=(), saved_gpu='auto'):
@@ -1437,8 +1459,7 @@ class App:
             self.artwork_cache.popitem(last=False)
         return True
 
-    def draw_cover(self):
-        self.box((24, 22, 340, 226), (12, 19, 31))
+    def artwork(self):
         rom = self.model.rom
         areas = tuple(self.pg.Rect(self.layout_rect(rect)) for rect in
                       ((194, 38, 156, 194), (38, 30, 144, 210), (38, 30, 312, 210)))
@@ -1452,6 +1473,12 @@ class App:
         cover, logo = self.artwork_cache.get(key, (None, None))
         if key in self.artwork_cache:
             self.artwork_cache.move_to_end(key)
+        return cover, logo, areas
+
+    def draw_cover(self):
+        self.box((24, 22, 340, 226), (12, 19, 31))
+        cover, logo, areas = self.artwork()
+        rom = self.model.rom
         for surface, area in ((logo, areas[0]), (cover, areas[1 if logo is not None else 2])):
             if surface is not None:
                 self.canvas.blit(surface, surface.get_rect(center=area.center))
@@ -1566,7 +1593,7 @@ class App:
                 'desktop' if self.desktop_open else 'storage' if self.storage_open else 'main')
 
     def has_guide(self):
-        return bool(self.model.data and self.model.data.get('adapter') == element.ADAPTER)
+        return bool(self.model.data) or isinstance(self.model.selected, CommonGame)
 
     def footer_rect(self, index):
         step = 245 if self.has_guide() else 327
@@ -1575,13 +1602,21 @@ class App:
     def open_guide(self):
         if not self.has_guide():
             return
+        data = self.model.data or {'adapter': self.model.selected.adapter}
+        self.guide = GameGuide(self.pg, data, tab_title)
+
+    def open_controls(self):
         try:
             self.guide = ElementGuide(self.pg, self.model.base)
         except (OSError, self.pg.error):
-            self.toast(tr('Guide de la manette indisponible.'))
+            self.guide.error = tr('Guide de la manette indisponible.')
 
     def guide_click(self, position):
-        if self.guide is not None:
+        if isinstance(self.guide, GameGuide):
+            action = self.guide.click(self.screen, position)
+            if action:
+                self.action(action)
+        elif self.guide is not None:
             if self.guide.click(self.screen, position):
                 self.action('back')
         elif self.has_guide() and self.help_context() == 'main' and not self.launch_pending:
@@ -2222,8 +2257,13 @@ class App:
 
     def action(self, action, held_for=0):
         if self.guide is not None:
-            if action in ('back', 'guide', 'quit'):
+            if action == 'back' and isinstance(self.guide, ElementGuide):
+                self.open_guide()
+            elif action in ('back', 'guide', 'quit'):
                 self.guide = None
+            elif isinstance(self.guide, GameGuide):
+                if action == 'ok' and self.guide.controls:
+                    self.open_controls()
             elif action in ('left', 'right'):
                 self.guide.shifted = action == 'right'
             elif action in ('prev', 'next', 'ok'):
@@ -2408,7 +2448,10 @@ class App:
             self.tab = available[(current + (1 if action == 'next' else -1)) % len(available)]
             self.row, self.pane = 0, 'settings'
         elif self.pane == 'library':
-            if action in ('up', 'down'):
+            if (action == 'next' and self.library < len(self.model.rows)
+                    and isinstance(self.model.selected, CommonGame)):
+                self.open_guide()
+            elif action in ('up', 'down'):
                 index = (self.library + (1 if action == 'down' else -1)) % (len(self.model.rows)+2)
                 def select():
                     self.library = index
@@ -2500,7 +2543,13 @@ class App:
         if self.layout_target != self.screen.get_size():
             self.resize_layout(self.screen.get_size())
         if self.guide is not None:
-            self.guide.draw(self.screen, control_label('back', self.input_mode))
+            back = control_label('back', self.input_mode)
+            if isinstance(self.guide, GameGuide):
+                cover, logo, _ = self.artwork()
+                self.guide.draw(self.screen, back, control_label('ok', self.input_mode),
+                                tuple(image for image in (cover, logo) if image is not None), self.logo)
+            else:
+                self.guide.draw(self.screen, back)
             self.pg.display.flip()
             return
         if self.tab not in self.available_tabs():
@@ -2543,30 +2592,7 @@ class App:
                       418, 208, 16, (144, 160, 186))
             tab_width = min(241,970//len(self.available_tabs()))
             for position, i in enumerate(self.available_tabs()):
-                if self.model.data.get('adapter') == 'sm64coopdx':
-                    title = tr(('Session','Graphismes','Gameplay','Options','Son')[i])
-                elif self.model.data.get('adapter') == 'hollowknight-hkmultiplayer':
-                    title=tr(('Session','Réseau','Coop','Image & contrôles')[i])
-                elif self.model.data.get('adapter') == D2R:
-                    title=tr(('Session','Réseau et langue','Affichage','HUD','Graphismes')[i])
-                elif self.model.data.get('adapter') == nfsu2.ADAPTER:
-                    title=tr(('Session','Réseau','Options')[i])
-                elif self.model.data.get('adapter') == 'nfsmw-lan':
-                    title=tr(('Session','Courses LAN','Campagne Together','Options')[i])
-                elif self.model.data.get('adapter') in (dying.ADAPTER, element.ADAPTER):
-                    title = tr(('Session', 'Options', 'Affichage')[i])
-                elif self.model.data.get('adapter') == fable3.ADAPTER:
-                    title = tr({0: 'Session', 1: 'Options', 3: 'Image & son'}[i])
-                elif self.model.data.get('adapter') == BO1:
-                    title = tr(BO1_TABS[i])
-                elif self.model.data.get('adapter') == BO2:
-                    title = tr(('Session', 'Options')[i])
-                elif self.model.data.get('adapter') == 'celestenet':
-                    title = tr(('Session','Options','Joueurs')[i])
-                elif self.model.data.get('adapter') == 'l4d2-goldberg':
-                    title = tr(('Session','Joueurs','Options')[i])
-                else:
-                    title = tr('Image') if i == 1 and self.model.data.get('adapter') in WILLOW_TITLES else tr(TABS[i])
+                title = tab_title(self.model.data.get('adapter'), i)
                 self.box((416+position*tab_width, 248, tab_width-13, 45), (41, 102, 127) if i == self.tab else (29, 36, 54))
                 if i == self.tab:
                     self.pg.draw.line(self.canvas, (100,222,237), self.layout_point(430+position*tab_width,291), self.layout_point(416+(position+1)*tab_width-27,291), 3)
@@ -2687,7 +2713,7 @@ class App:
             remove_label = tr('DISSOCIER LE JEU') if recipe_for(self.model.rom,self.model.data.get('adapter')) else tr('RETIRER LE JEU')
             labels = [tr('LANCER LA PARTIE'), tr('ENREGISTRER'), remove_label]
             if self.has_guide():
-                labels.append(tr('COMMANDES'))
+                labels.append(tr('GUIDE'))
             for i, label in enumerate(labels):
                 active = self.pane == 'settings' and self.row == len(rows)+i
                 rect = self.footer_rect(i)
@@ -2701,6 +2727,11 @@ class App:
                 self.text(tr(self.model.selected.name), 430, 365, 28, width=900)
                 self.text(tr('Profil prêt · le jeu doit être présent sur votre Batocera.'), 430, 420, 20, width=900)
                 self.text(tr('Choisissez le jeu pour préparer votre session.'), 430, 470, 20, width=900)
+                rect = self.footer_rect(3)
+                shortcut = 'F1' if self.input_mode == 'keyboard' else ('R1' if self.input_mode == 'ps' else 'RB')
+                self.box(rect, (39,46,66))
+                self.text(tr('GUIDE'), rect[0]+14, 757, 16, width=rect[2]-70)
+                self.text(shortcut, rect[0]+rect[2]-46, 757, 16, (144, 223, 234), 40)
             else:
                 self.text(tr('Préparez votre première partie'), 430, 365, 36, width=900)
                 self.text(start_label + tr(' : choisir un jeu .wine, .pc ou .wsquashfs'), 430, 430, 24, width=900)

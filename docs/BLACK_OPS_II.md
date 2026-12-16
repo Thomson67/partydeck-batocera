@@ -17,9 +17,9 @@ Utilisez le client Plutonium en mode LAN pour jouer quand le menu
    nécessaire. Si le téléchargement a échoué, Windows Party réessaie au
    lancement, avant de créer le LAN privé. L’archive du jeu est fournie
    séparément par l’utilisateur.
-2. Choisissez **Options → Mode de jeu → Multijoueur · Plutonium LAN** ou
+2. Au lancement, choisissez **Multijoueur · Plutonium LAN** ou
    **Zombies · Plutonium LAN**. Pour le premier essai, choisissez deux joueurs.
-3. Sur **J1**, choisissez **Partie personnalisée** et lancez la carte.
+3. Sur **J1**, ouvrez le salon de partie personnalisée si nécessaire et lancez la carte.
    Laissez **J2** et les autres invités au menu, console fermée. Windows Party
    saisit la commande de connexion dans la console de chaque invité dès que
    la partie est prête. En Zombies, J1 peut attendre les invités pendant le

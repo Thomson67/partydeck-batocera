@@ -12,6 +12,7 @@ sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_couch import App
 from partydeck_profiles import defaults, save_profile
 from partydeck_element_td2_guide import TABS, CLOSE, SIZE
+from partydeck_game_guide import GameGuide, CONTROLS
 import partydeck_element_td2_guide as guide
 
 installer = (repo / 'scripts/install-windows-party.sh').read_text()
@@ -25,7 +26,10 @@ with tempfile.TemporaryDirectory() as directory:
     app = App(base, rom, windowed=True)
     pg = app.pg
     app.action('guide')
-    assert app.guide is None and app.notice  # missing artwork must not break the configurator
+    app.action('ok')
+    assert isinstance(app.guide, GameGuide) and app.guide.error
+    app.draw()  # missing artwork must leave the guide usable
+    app.action('back')
     (base / 'assets').symlink_to(repo / 'assets')
     app.action('next')
     app.action('right')
@@ -36,6 +40,8 @@ with tempfile.TemporaryDirectory() as directory:
     app.action('right')
     assert app.row == len(app.current_fields())
     app.action('left')
+    app.action('ok')
+    assert isinstance(app.guide, GameGuide) and app.guide.controls
     app.action('ok')
     assert app.help_context() == 'guide' and not app.guide.shifted
     with patch.object(guide, 'view_symbol', wraps=guide.view_symbol) as symbol, \
@@ -59,6 +65,8 @@ with tempfile.TemporaryDirectory() as directory:
         launch.assert_not_called()
         save.assert_not_called()
     app.action('back')
+    assert isinstance(app.guide, GameGuide)
+    app.action('back')
     assert app.help_context() == 'main' and app.model.data == original and app.model.dirty()
     assert app.tab == 1 and app.row == len(app.current_fields()) + 3
     app.action('next')
@@ -73,23 +81,26 @@ with tempfile.TemporaryDirectory() as directory:
         rect = pg.Rect(app.layout_rect(app.footer_rect(3)))
         app.guide_click(tuple(v * target // logical for v, target, logical in
                               zip(rect.center, size, app.canvas.get_size())))
-        assert app.guide and not app.guide.shifted
+        assert isinstance(app.guide, GameGuide)
         app.draw()
         area = pg.Rect((0, 0), SIZE).fit(app.screen.get_rect())
-        for target in (TABS[1], CLOSE):
+        for target in (CONTROLS, TABS[1], CLOSE, CLOSE):
             point = tuple(start + v * length // full for v, length, full, start in
                           zip(pg.Rect(target).center, area.size, SIZE, area.topleft))
             app.guide_click(point)
+            if target == CONTROLS:
+                assert isinstance(app.guide, guide.Guide) and not app.guide.shifted
             if target == TABS[1]:
                 assert app.guide.shifted
                 app.draw()
         assert app.guide is None and app.model.data == original
     app.model.data['adapter'] = 'standard'
     app.action('guide')
-    assert app.guide is None
+    assert isinstance(app.guide, GameGuide) and not app.guide.controls
+    app.action('back')
     app.row = 0
     app.action('up')
-    assert app.row == len(app.current_fields()) + 2
+    assert app.row == len(app.current_fields()) + 3
     app.model.data = original
     app.model.saved = copy.deepcopy(original)
     # F1 opens the guide, Escape closes it, a second Escape exits single-game mode.

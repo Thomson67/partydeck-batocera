@@ -1,0 +1,477 @@
+"""Offline profile guides. Option IDs refer to the same tabs as the configurator."""
+from dataclasses import dataclass
+
+from partydeck_i18n import tr
+
+
+@dataclass(frozen=True)
+class Profile:
+    title: str
+    accent: str
+    modes: str
+    ready: str
+    steps: tuple
+    options: tuple
+
+
+PROFILES = {
+    'dying-light': Profile(
+        'Dying Light', 'ffad51',
+        'Campagne en coop • LAN privé',
+        'Après la première nuit, fermez « Mode Coop » et attendez « Mode multijoueur activé – Réseau local » sur chaque écran.',
+        (
+            ('Tous les joueurs', 'Jouer → LAN\nUne fois le prologue terminé par chacun, choisissez LAN et chargez vos campagnes.'),
+            ('Invité · connexion manuelle', 'Pause → Matchmaking → Partie rapide\nValidez le message. Si le choix est grisé, reprenez le jeu et attendez le réseau local.'),
+            ('Invité · connexion automatique', 'Si elle est activée, fermez les dialogues et laissez la manette de l’invité au repos. À trois ou quatre, utilisez le menu.'),
+        ),
+        (
+            (1, 'Activez le LAN privé, choisissez l’hôte et la langue. La jonction automatique à deux est expérimentale et désactivée par défaut.'),
+            (2, 'Réglez séparément le partage horizontal et vertical. En mode personnalisé, ajustez le champ de vision, le HUD, les objectifs, les textes et les boutons.'),
+        ),
+    ),
+    'fable3-coop': Profile(
+        'Fable III', '73d8ff',
+        'Campagne à deux • Coop en LAN privé',
+        'Avancez dans l’introduction avec chaque héros jusqu’à pouvoir ouvrir le Sanctuaire. La connexion attend que les deux mondes soient disponibles.',
+        (
+            ('Préparation', 'Choisissez l’hôte dans Options. Lancez le jeu et chargez un héros dans chaque fenêtre.'),
+            ('Jonction automatique', 'Laissez les deux héros en jeu. PartyDeck envoie l’invitation depuis l’hôte et l’accepte pour l’invité.'),
+            ('Jonction manuelle', 'Sanctuaire → Friends and Invitations\nSur l’écran de l’invité, sélectionnez l’hôte puis « Join ».'),
+        ),
+        (
+            (1, 'Choisissez la langue et le joueur hôte. Vous pouvez passer les logos au démarrage et activer la jonction automatique.'),
+            (3, 'Réglez la VSync, le champ de vision et la taille des textes et menus. Gardez la musique sur J1 ou atténuez les voix en double chez l’invité.'),
+        ),
+    ),
+    'borderlands-goty': Profile(
+        'Borderlands GOTY Enhanced', 'ffcb5c',
+        'Campagne en coop • Connexion LAN privée',
+        'Chaque joueur doit pouvoir contrôler son personnage dans sa campagne. La connexion démarre dès que le profil de l’invité est chargé.',
+        (
+            ('Hôte', 'Activez la connexion automatique en LAN privé dans Joueurs. L’hôte lance sa campagne hors ligne.'),
+            ('Invités', 'Dans chaque salon, choisissez ou créez un personnage. Validez, puis appuyez sur Jouer si le salon reste ouvert.'),
+            ('En jeu', 'Laissez la campagne locale démarrer. PartyDeck rejoint l’hôte dès que les personnages sont prêts, sans recherche de salon LAN.'),
+        ),
+        (
+            (1, 'Choisissez la qualité graphique, la VSync, la taille du HUD et les champs de vision du décor et de l’arme.'),
+            (2, 'Choisissez l’hôte et activez la connexion automatique pour réunir les campagnes. Réglez la langue commune et le nom de chaque joueur.'),
+        ),
+    ),
+    'borderlands2': Profile(
+        'Borderlands 2', 'ffcb5c',
+        'Campagne en coop • Réseau local',
+        'Les invités peuvent rejoindre dès que l’hôte a lancé sa campagne et que son salon LAN apparaît. Ils n’ont pas besoin d’être à la même mission.',
+        (
+            ('Hôte', 'Choisissez un personnage, puis Continuer. Pour une nouvelle campagne, terminez la création du personnage.'),
+            ('Invités', 'En connexion automatique, restez au menu. PartyDeck ouvre la liste LAN et cherche le nom de l’hôte.'),
+            ('Jonction manuelle', 'Options de réseau → Réseau local\nSur chaque écran invité, ouvrez « Trouver des parties » et sélectionnez le salon de l’hôte.'),
+        ),
+        (
+            (1, 'Réglez qualité, VSync et PhysX. Les préréglages par sens de partage ajustent le champ de vision, le HUD et les menus. En vertical, ajustez aussi l’arme à l’écran.'),
+            (2, 'Donnez un nom distinct à chacun. Choisissez la langue, l’hôte, le port et la connexion automatique via le SDK privé.'),
+        ),
+    ),
+    'element-td2': Profile(
+        'Element TD 2', '65edc4',
+        'Défense de tours • Coop et affrontements en LAN',
+        'Attendez que tout le monde soit au menu principal. Un salon auto-hébergé peut rester invisible dans la liste des parties.',
+        (
+            ('Hôte', 'Multijoueur → Créer partie\nAvec le LAN privé activé dans Options, un seul joueur doit créer le salon.'),
+            ('Invitation', 'Cliquez sur « Inviter » sous la liste des joueurs. Les invités restent au menu principal. PartyDeck accepte pour eux.'),
+            ('Départ', 'Vérifiez que tous les noms figurent dans le salon. Choisissez les règles et lancez la partie.'),
+        ),
+        (
+            (1, 'Réglez la vitesse de chaque stick et affichez les icônes manette. En partage horizontal, agrandissez le HUD. Le LAN privé prépare les invitations. La musique peut rester sur J1 uniquement.'),
+        ),
+    ),
+    'black-ops-1': Profile(
+        'Call of Duty: Black Ops', 'ff9c6a',
+        'Multijoueur et Zombies • Plutonium T5 en LAN',
+        'Les invités rejoignent quand J1 lance la carte. Ouvrir le salon privé ne suffit pas.',
+        (
+            ('Mode de jeu', 'Au lancement, choisissez Multijoueur ou Zombies dans le sélecteur PartyDeck.'),
+            ('J1', 'Ouvrez le salon privé si nécessaire, choisissez la carte et les règles, puis lancez la partie.'),
+            ('Invités', 'Avec la jonction automatique, restez au menu, console fermée. En Zombies, laissez le chargement se terminer.'),
+        ),
+        (
+            (1, 'Choisissez la langue et automatisez l’ouverture du salon privé et la connexion à J1.'),
+            (2, 'Adaptez le rendu horizontal, la résolution verticale et le champ de vision de chaque partage.'),
+            (3, 'Réglez les bots en chacun-pour-soi, l’équilibrage ou les effectifs par équipe et les alliés en Zombies.'),
+        ),
+    ),
+    'black-ops-2': Profile(
+        'Call of Duty: Black Ops II', 'ff9c6a',
+        'Multijoueur et Zombies • Plutonium T6 en LAN',
+        'La connexion se déclenche au lancement de la carte par J1. En Zombies, J1 peut attendre les invités pendant le chargement.',
+        (
+            ('Mode de jeu', 'Au lancement, choisissez Multijoueur ou Zombies dans le sélecteur PartyDeck.'),
+            ('J1', 'En ligne → Parties personnalisées\nSi le salon ne s’ouvre pas automatiquement, suivez ce chemin. Choisissez la carte et lancez la partie.'),
+            ('Invités', 'Restez au menu, console fermée, pour rejoindre automatiquement. Si J1 change de carte, revenez au menu.'),
+        ),
+        (
+            (1, 'Choisissez la langue et automatisez l’ouverture de Parties personnalisées et la jonction à J1. Réglez le rendu horizontal et le champ de vision de chaque partage. En Zombies, choisissez le nombre de bots alliés.'),
+        ),
+    ),
+    'sm64coopdx': Profile(
+        'SM64CoopDX', '74ddf7',
+        'Plateforme en coop • Connexion directe',
+        'Les invités rejoignent quand l’hôte a ouvert sa sauvegarde et que son serveur répond.',
+        (
+            ('Préparation', 'Dans Options, choisissez l’hôte et le fichier de sauvegarde à utiliser pour la partie commune.'),
+            ('Connexion automatique', 'Laissez l’hôte démarrer. Les invités se connectent à son serveur sans avoir à saisir d’adresse.'),
+            ('Connexion manuelle', 'Héberger → Connexion Directe\nCôté invité, ouvrez Rejoindre → Connexion Directe et saisissez l’adresse et le port de l’hôte.'),
+        ),
+        (
+            (1, 'Réglez la VSync, l’anticrénelage, le filtrage des textures et la distance d’affichage.'),
+            (2, 'Ajustez la caméra libre, sa sensibilité et le sens des axes.'),
+            (3, 'Choisissez la langue, les noms et personnages, la connexion automatique, l’hôte, le port et la sauvegarde.'),
+            (4, 'Réglez les volumes et limitez la musique à J1 pour éviter l’écho.'),
+        ),
+    ),
+    'l4d2-goldberg': Profile(
+        'Left 4 Dead 2', 'a7e589',
+        'Campagne, Réalisme, Versus, Versus Réalisme, Survie, Survie versus, Collecte et Mutation',
+        'La connexion commence quand la carte est chargée et que le serveur local répond. Les invités peuvent donc attendre pendant que l’hôte prépare la partie.',
+        (
+            ('Avant de lancer', 'Choisissez un mode et une campagne ou une carte dans PartyDeck. En Campagne et en Réalisme, réglez aussi la difficulté.'),
+            ('Hôte', 'Si vous avez choisi « Choisir dans le jeu », créez un salon dans le mode voulu, choisissez un serveur local et lancez la partie.'),
+            ('Invités', 'En connexion automatique, laissez PartyDeck lancer les invités et les connecter à la carte de l’hôte.'),
+        ),
+        (
+            (1, 'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.'),
+            (2, 'Choisissez la langue, la prise en charge des manettes, la taille du HUD et le champ de vision de chaque partage. Réglez la connexion automatique, l’hôte et le port.'),
+        ),
+    ),
+    'nfsmw-lan': Profile(
+        'NFS Most Wanted (2005)', 'ffd269',
+        'Courses LAN • Campagne avec Most Wanted Together',
+        'Pour une course, attendez que le serveur de J1 apparaisse dans le réseau local. En campagne, tous les joueurs doivent passer par Together.',
+        (
+            ('Courses LAN', 'Ouvrez le menu LAN. J1 crée le serveur. J2 peut le rejoindre automatiquement s’il est seul dans la liste. Les autres le sélectionnent.'),
+            ('Dans le salon', 'J1 crée une course. Les invités entrent dans le salon, choisissent une voiture et se préparent pour le départ.'),
+            ('Campagne Together', 'Sur chaque écran, sélectionnez l’icône Together du menu principal. J1 héberge. Lancez une nouvelle carrière ensemble ou reprenez en ville.'),
+        ),
+        (
+            (1, 'Automatisez la création du serveur de J1 et la connexion de J2. Réglez la fréquence du serveur LAN.'),
+            (2, 'Passez le prologue avec Extra Options et chargez les alentours de vos partenaires en ville.'),
+            (3, 'Choisissez la langue, le contenu débloqué et la musique sur J1. LB + RB ou L1 + R1 saisit et valide le nom du joueur.'),
+        ),
+    ),
+    'nfsu2-lan': Profile(
+        'NFS Underground 2', '93baff',
+        'Courses multijoueurs • Réseau local',
+        'La connexion se fait en deux temps. Les invités rejoignent d’abord le serveur de J1, puis le salon de la course.',
+        (
+            ('J1', 'Activez le LAN privé et l’automatisation dans Réseau. Depuis le menu principal du jeu, choisissez Réseau local.'),
+            ('Invités', 'Attendez au menu principal pendant la connexion automatique. En manuel, ouvrez le réseau local et sélectionnez le serveur créé par J1.'),
+            ('Départ', 'J1 crée le salon et choisit les règles. Rejoignez la course, choisissez vos voitures et confirmez que vous êtes prêts.'),
+        ),
+        (
+            (1, 'Automatisez la connexion au serveur et au salon en LAN privé. Actualisez la liste et affichez toutes les courses. LB + RB ou L1 + R1 saisit le nom et le valide.'),
+            (2, 'Débloquez le contenu via Extra Options, gardez la musique sur J1 et réglez le champ de vision pour chaque sens de partage.'),
+        ),
+    ),
+    'hollowknight-hkmultiplayer': Profile(
+        'Hollow Knight', 'abbfff',
+        'Aventure en coop • HKMultiplayer',
+        'Les invités peuvent entrer dès que J1 a ouvert le monde coop. Les sauvegardes solo restent séparées.',
+        (
+            ('Préparation', 'Activez la connexion automatique dans Réseau et sélectionnez le monde commun dans Coop.'),
+            ('J1', 'Laissez le jeu démarrer normalement. J1 ouvre le dernier monde coop ou celui choisi dans le profil.'),
+            ('Invités', 'Restez au menu principal. PartyDeck utilise le même code pour tous les joueurs et rejoint le monde de J1.'),
+        ),
+        (
+            (1, 'Réglez la connexion automatique, le port et les noms des joueurs.'),
+            (2, 'Choisissez le monde et les règles de réanimation, le coût en ÂME, le partage de la carte et les voyages en groupe.'),
+            (3, 'Ajustez la caméra et les manettes. Affichez les noms et la vie des alliés. Modifiez les PV des ennemis et des boss.'),
+        ),
+    ),
+    'celestenet': Profile(
+        'Celeste', 'ffa4c3',
+        'Plateforme à plusieurs • Serveur local CelesteNet',
+        'Vous pouvez vous retrouver dès que les jeux sont connectés au serveur. Chacun garde sa progression et doit entrer dans le même chapitre pour voir les autres.',
+        (
+            ('Connexion automatique', 'Lancez les jeux et laissez Everest charger les mods. PartyDeck démarre le serveur et connecte chaque écran.'),
+            ('Connexion manuelle', 'Dans les options de CelesteNet, choisissez la connexion au serveur local (« Connect to local server » en anglais).'),
+            ('Rendez-vous', 'Chargez vos sauvegardes et rejoignez la même salle de la montagne. Vérifiez les noms au-dessus des personnages.'),
+        ),
+        (
+            (1, 'Choisissez la langue et la musique sur J1. Passez la recherche de mises à jour des mods et activez la connexion automatique via le mode débogage d’Everest.'),
+            (2, 'Donnez un nom à chacun. Si des apparences sont installées, choisissez-en une par joueur.'),
+        ),
+    ),
+    'dont-starve-together': Profile(
+        'Don’t Starve Together', 'ffbe80',
+        'Survie en coop • Monde hors ligne en LAN',
+        'Les invités rejoignent quand le monde de J1 est ouvert. PartyDeck adapte le nombre de places dans la limite du mode choisi.',
+        (
+            ('J1', 'Créez un monde hors ligne ou reprenez un monde existant. Laissez le chargement se terminer.'),
+            ('Invités', 'Restez au menu principal. PartyDeck recherche le monde de J1 et vous y connecte automatiquement.'),
+            ('Ensemble', 'Choisissez chacun un survivant. Si le monde est complet, vérifiez le nombre de places et le mode choisis par J1.'),
+        ),
+        (
+            (1, 'Relancez automatiquement le dernier monde de J1. Désactivez cette option pour en choisir un autre à chaque partie.'),
+            (3, 'Choisissez la langue, le plein écran et la musique sur J1. Ajustez la taille de l’interface et des textes. En vertical, vous pouvez aussi éloigner la caméra.'),
+        ),
+    ),
+    'ocarina-story-coop': Profile(
+        'Ship of Harkinian', '79e2b9',
+        'Zelda Ocarina of Time • Aventure partagée avec Story Co-op',
+        'Le groupe se forme au démarrage du serveur local. Chaque joueur doit ensuite choisir un fichier de sauvegarde sur son écran.',
+        (
+            ('Préparation', 'Dans Réseau, activez la formation automatique du groupe. Gardez le même code de campagne pour reprendre votre aventure.'),
+            ('Tous les joueurs', 'PartyDeck démarre le serveur. J1 crée le groupe et les invités le rejoignent. Choisissez une sauvegarde par écran.'),
+            ('Vérifier le groupe', 'Network → Zelda Online → Open Window\nAppuyez sur Échap puis suivez ce chemin pour rouvrir le panneau de connexion.'),
+        ),
+        (
+            (1, 'Réglez le groupe, le code, le port, le fichier SoH, les positions, la téléportation, le cycle jour/nuit et le partage des ressources et de la progression.'),
+            (2, 'Choisissez le nom et l’apparence de chaque joueur.'),
+            (4, 'Ajustez la caméra libre, la distance, les axes de visée et les bandes noires.'),
+            (3, 'Ajustez la résolution, les textures, la VSync, l’anticrénelage, le HUD, les menus et le son.'),
+        ),
+    ),
+    'd2rloader': Profile(
+        'Diablo II: Resurrected', 'ff987e',
+        'Campagne en LAN • Personnages hors ligne avec D2RLoader',
+        'Chaque joueur doit choisir un personnage hors ligne. Les invités peuvent entrer une fois que la partie LAN de J1 est ouverte.',
+        (
+            ('Tous les joueurs', 'Créez ou sélectionnez vos personnages hors ligne. Choisissez Multijoueur sur chaque écran.'),
+            ('J1', 'Avec l’hébergement automatique, laissez J1 ouvrir la partie. En manuel, créez une seule partie LAN sur J1.'),
+            ('Invités', 'Attendez la connexion directe à J1. En manuel, choisissez le mode LAN et rejoignez la partie de J1.'),
+        ),
+        (
+            (1, 'Automatisez l’hébergement et la connexion. Choisissez la langue des voix et des textes. Limitez la musique à J1.'),
+            (2, 'Réglez résolution classique, carte, mode ultralarge et zoom fin. Maintenez L3 + R3 pour changer de zoom.'),
+            (4, 'Choisissez la qualité, l’échelle de résolution, la résolution dynamique, la VSync et l’anticrénelage.'),
+            (3, 'Adaptez textes, chat, barre d’action, potions, panneaux et menus.'),
+        ),
+    ),
+    'standard': Profile(
+        'Profil standard', '79def1',
+        'Parties indépendantes • Réseau local selon le jeu',
+        'Ce profil lance une fenêtre par joueur. Pour jouer ensemble, il faut que le jeu propose lui-même un mode multijoueur compatible.',
+        (
+            ('Préparation', 'Vérifiez que chaque joueur peut ouvrir le menu du jeu et contrôler sa propre fenêtre.'),
+            ('Hôte', 'Si le jeu propose un réseau local, créez une partie dans son menu multijoueur. Notez le nom du salon.'),
+            ('Invités', 'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.'),
+        ),
+        (),
+    ),
+}
+
+
+SIZE = (1920, 1080)
+CLOSE = (1530, 971, 320, 80)
+CONTROLS = (997, 971, 505, 80)
+INK = (11, 19, 34)
+WHITE = (247, 250, 255)
+TEXT = (214, 225, 238)
+DIVIDER = (50, 67, 87)
+
+
+def connection_summary(adapter, data):
+    """Display pending profile choices, never infer a live network state."""
+    section = {'l4d2-goldberg': 'l4d2', 'hollowknight-hkmultiplayer': 'hkmultiplayer',
+               'black-ops-1': 'bo1', 'black-ops-2': 'bo2', 'nfsu2-lan': 'nfsu2',
+               'nfsmw-lan': 'nfsmw'}.get(adapter, adapter)
+    options = data.get(section, {})
+    players = data.get('players')
+    if players == '1':
+        return
+    if 'private_lan' in options:
+        yield tr('LAN privé'), tr('Activé') if options['private_lan'] else tr('Désactivé')
+        if not options['private_lan']:
+            return
+    if 'host_player' in options:
+        yield tr('Joueur hôte'), tr('J{p0}', p0=options['host_player'])
+    if adapter == 'dying-light' and (players in ('3', '4') or options.get('host_player', 1) > 2):
+        return
+    for key in ('automatic', 'auto_join', 'automatic_join', 'private_matchmaking', 'auto_lan'):
+        if key in options:
+            label = tr('Automatisation LAN') if key == 'auto_lan' else tr('Jonction automatique')
+            yield label, tr('Activée') if options[key] else tr('Désactivée')
+            break
+
+
+def wrap(font, message, width):
+    """Wrap by rendered width, preserving menu paths and non-breaking spaces."""
+    message = message.replace('« ', '«\u00a0').replace(' »', '\u00a0»')
+    lines = []
+    line = ''
+    for word in message.split(' '):
+        candidate = line + ' ' + word if line else word
+        if line and font.size(candidate)[0] > width:
+            lines.append(line)
+            line = word
+        else:
+            line = candidate
+    return [*lines, line]
+
+
+class GameGuide:
+    """One modal page per game. Repaint only if artwork or input device changes."""
+
+    def __init__(self, pg, data, tab_title):
+        self.pg = pg
+        self.adapter = data.get('adapter', 'standard')
+        self.profile = PROFILES.get(self.adapter, PROFILES['standard'])
+        self.accent = pg.Color('#' + self.profile.accent)
+        self.controls = self.adapter == 'element-td2'
+        self.summary = list(connection_summary(self.adapter, data))
+        self.options = [(tab_title(self.adapter, i), tr(text)) for i, text in self.profile.options]
+        self.fonts = {}
+        self.cache_key = None
+        self.error = ''
+
+    def font(self, size, bold=False):
+        if (size, bold) not in self.fonts:
+            self.fonts[size, bold] = self.pg.font.SysFont('DejaVu Sans', size, bold=bold)
+        return self.fonts[size, bold]
+
+    def text(self, message, x, y, size, color=WHITE, bold=False, align='midleft'):
+        glyph = self.font(size, bold).render(message, True, color)
+        self.surface.blit(glyph, glyph.get_rect(**{align: (x, y)}))
+
+    def header(self, artwork):
+        pg, draw, surface = self.pg, self.pg.draw, self.surface
+        accent = self.accent
+        # A low-contrast wash behind the game art, with a diagonal halftone.
+        for x in range(1920):
+            color = pg.Color(*INK).lerp(accent, .025 + .18 * (x / 1920)**3)
+            draw.line(surface, color, (x, 0), (x, 216))
+        for x in range(1200, 2110, 22):
+            for y in range(10, 216, 22):
+                draw.circle(surface, pg.Color(*INK).lerp(accent, .29), (x - y//2, y), 1 if x < 1450 else 2)
+        draw.line(surface, DIVIDER, (0, 216), (1920, 216), 2)
+        draw.line(surface, accent, (70, 216), (255, 216), 4)
+        # Open-book icon.
+        for direction in (-1, 1):
+            points = [(90 + direction*dx, 49 + dy) for dx, dy in
+                      ((0, -9), (8, -13), (19, -13), (19, 9), (9, 9), (0, 13))]
+            draw.lines(surface, accent, True, points, 3)
+        self.text('PARTYDECK    /    ' + tr('Guide de jeu').upper(), 130, 50, 24, accent, True)
+        self.text(tr(self.profile.title), 66, 111, 58, bold=True)
+        self.text(tr(self.profile.modes), 70, 174, 30, TEXT)
+        if artwork:
+            areas = [(1430, 16, 410, 184)] if len(artwork) == 1 else [(1430, 16, 143, 184), (1590, 16, 250, 184)]
+            for image, area in zip(artwork, areas):
+                rect = image.get_rect().fit(pg.Rect(area))
+                surface.blit(pg.transform.smoothscale(image, rect.size), rect)
+        else:
+            # Local fallback for games without a box or a marquee.
+            for x, y, col in ((1540, 83, accent), (1660, 83, WHITE), (1780, 83, accent)):
+                draw.circle(surface, col, (x, y), 23, 5)
+                draw.arc(surface, col, (x-42, y+37, 84, 70), 0, 3.142, 5)
+            for x in (1600, 1720):
+                draw.line(surface, WHITE, (x-10, 110), (x+10, 110), 4)
+                draw.line(surface, WHITE, (x, 100), (x, 120), 4)
+
+    def layout(self, blocks, width, height, size):
+        # Fit each column as a unit so the smallest text stays consistent.
+        while True:
+            font = self.font(size)
+            advance = font.get_linesize() + 2
+            lines = [[line for part in body.splitlines() for line in wrap(font, part, width)]
+                     for title, body in blocks]
+            heights = [49 + len(row)*advance for row in lines]
+            extra = height - sum(heights)
+            if extra >= 0 or size <= 18:
+                return size, advance, lines, heights, extra
+            size -= 1
+
+    def instructions(self):
+        draw, surface, accent = self.pg.draw, self.surface, self.accent
+        heading = tr('Quand rejoindre ?') if self.profile.options else tr('Avant de commencer')
+        blocks = [(heading, tr(self.profile.ready))]
+        blocks.extend((tr(role), tr(body)) for role, body in self.profile.steps)
+        size, advance, lines, heights, extra = self.layout(blocks, 886, 590, 31)
+        y = 273
+        gap = min(61, 25 + max(0, extra)//3)
+        color = self.pg.Color(*INK).lerp(accent, .10)
+        draw.rect(surface, color, (68, 243, 1002, heights[0]+38), border_radius=18)
+        for i, (title, _) in enumerate(blocks):
+            if not i:
+                draw.circle(surface, accent, (113, y), 21, 4)
+                draw.lines(surface, accent, False, [(113, y-12), (113, y), (122, y+5)], 4)
+            else:
+                draw.circle(surface, accent, (113, y), 25)
+                self.text(str(i), 113, y, 29, INK, True, 'center')
+                if i > 1:
+                    draw.line(surface, DIVIDER, (160, y-gap//2-10), (1060, y-gap//2-10), 2)
+            self.text(title, 160, y, 31, WHITE if i else accent, True)
+            for j, line in enumerate(lines[i]):
+                self.text(line, 160, y + 44 + j*advance, size,
+                          accent if '→' in line else (TEXT if i else WHITE))
+            y += heights[i] + gap + (19 if i == 0 else 0)
+
+    def settings(self):
+        draw, surface, accent = self.pg.draw, self.surface, self.accent
+        draw.rect(surface, (23, 36, 55), (1100, 243, 750, 694), border_radius=21)
+        for i, x in enumerate((1160, 1146, 1167)):
+            y = 281 + i*12
+            draw.line(surface, accent, (1136, y), (1176, y), 3)
+            draw.circle(surface, accent, (x, y), 6)
+        self.text(tr('Réglages du profil'), 1200, 293, 35, bold=True)
+        draw.line(surface, DIVIDER, (1136, 340), (1814, 340), 2)
+        blocks = self.options or [(tr('Profil standard'), tr(
+            'Ce profil ne propose aucun réglage propre au jeu. Utilisez les menus du jeu pour choisir les règles et les options réseau.'))]
+        size, advance, lines, heights, extra = self.layout(blocks, 674, 536, 29)
+        gap = min(54, max(0, extra)//max(1, len(blocks)-1))
+        y = 383
+        for i, (title, _) in enumerate(blocks):
+            self.text(title, 1136, y, 29, accent, True)
+            for j, line in enumerate(lines[i]):
+                self.text(line, 1136, y + 41 + j*advance, size, TEXT)
+            y += heights[i] + gap
+
+    def button(self, rect, key, label, active):
+        area = self.pg.Rect(rect)
+        fill = self.accent if active else (30, 47, 68)
+        self.pg.draw.rect(self.surface, fill, area, border_radius=16)
+        badge = self.pg.Rect(area.x+18, area.y+14, max(52, self.font(24, True).size(key)[0]+28), 52)
+        self.pg.draw.rect(self.surface, INK, badge, border_radius=12)
+        self.text(key, *badge.center, 24, self.accent if active else WHITE, True, 'center')
+        self.text(label, badge.right+18, area.centery, 27, INK if active else WHITE, True)
+
+    def render(self, back, ok, artwork, logo):
+        self.surface = self.pg.Surface(SIZE, depth=32)
+        self.surface.fill(INK)
+        self.header(artwork)
+        self.instructions()
+        self.settings()
+        self.pg.draw.line(self.surface, DIVIDER, (70, 953), (1850, 953), 2)
+        if self.error:
+            self.text(self.error, 70, 1011, 28, (255, 184, 135), True)
+        elif self.summary:
+            x = 70
+            for label, value in self.summary:
+                self.text(label, x, 1011, 26, TEXT)
+                x += self.font(26).size(label)[0] + 16
+                self.text(value, x, 1011, 26, self.accent, True)
+                x += self.font(26, True).size(value)[0] + 56
+        elif logo is not None:
+            self.surface.blit(logo, logo.get_rect(midleft=(70, 1011)))
+        if self.controls:
+            self.button(CONTROLS, ok, tr('Ouvrir les commandes'), True)
+        self.button(CLOSE, back, tr('Retour'), False)
+        return self.surface
+
+    def draw(self, screen, back, ok, artwork, logo):
+        area = self.pg.Rect((0, 0), SIZE).fit(screen.get_rect())
+        key = (back, ok, artwork, logo, area.size, self.error)
+        if key != self.cache_key:
+            image = self.render(back, ok, artwork, logo)
+            self.page = image if area.size == SIZE else self.pg.transform.smoothscale(image, area.size)
+            self.cache_key = key
+        screen.fill(INK)
+        screen.blit(self.page, area)
+
+    def click(self, screen, position):
+        area = self.pg.Rect((0, 0), SIZE).fit(screen.get_rect())
+        if area.collidepoint(position):
+            point = tuple((v-start)*full//length for v, start, full, length in
+                          zip(position, area.topleft, SIZE, area.size))
+            if self.pg.Rect(CLOSE).collidepoint(point):
+                return 'back'
+            if self.controls and self.pg.Rect(CONTROLS).collidepoint(point):
+                return 'ok'
