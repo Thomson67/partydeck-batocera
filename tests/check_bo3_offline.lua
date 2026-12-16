@@ -1,9 +1,9 @@
 -- Run from the repository root with Lua 5.1 or later.
 local script = "plugins/BO3/partydeck_offline/__init__.lua"
-local function frontend()
+local function frontend(late)
     __partydeck_offline = nil
-    local state = {nav = 12, mode = 2, count = 1, ready = true, calls = 0, refreshed = 0}
-    Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LAN = 1, LOBBY_NETWORKMODE_LIVE = 2},
+    local state = {nav = 1, mode = 2, count = 1, ready = true, calls = 0, refreshed = 0}
+    Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LOCAL = 0, LOBBY_NETWORKMODE_LAN = 1, LOBBY_NETWORKMODE_LIVE = 2},
             LobbyType = {LOBBY_TYPE_PRIVATE = 0}}
     Engine = {
         GetCurrentMap = function() return "core_frontend" end,
@@ -25,8 +25,9 @@ local function frontend()
         return {tick = callback, close = function() state.closed = true end}
     end}}
     LuaUtils = {LobbyProcessQueueEmpty = function() return state.ready end}
-    LobbyData = {UITargets = {UI_MODESELECT = {id = 12}}, GetLobbyNav = function() return state.nav end}
+    LobbyData = {UITargets = {UI_MAIN = {id = 0}, UI_MODESELECT = {id = 1}}, GetLobbyNav = function() return state.nav end}
     CoD = {LobbyButtons = {PLAY_ONLINE = {}, PLAY_LOCAL = {}}}
+    if not late then CoD.LobbyBase = {ShouldBeginLAN = function() return false end} end
     ForceLobbyButtonUpdate = function(id)
         assert(id == 3)
         state.refreshed = state.refreshed + 1
@@ -36,12 +37,31 @@ local function frontend()
     return state
 end
 
-local s = frontend()
+-- The title-screen decision must work even before the UI timer can be attached.
+Engine = {}
+CoD = {LobbyBase = {ShouldBeginLAN = function() return false end}}
+dofile(script)
+assert(CoD.LobbyBase.ShouldBeginLAN(0))
+
+local s = frontend(true)
+s.nav, s.mode = 0, 0
+CoD.LobbyBase = {ShouldBeginLAN = function() return false end}
+s.timer.tick()
+assert(CoD.LobbyBase.ShouldBeginLAN(0) and not s.closed)
+s.mode = 2
+s.timer.tick()
+assert(s.calls == 0 and not s.closed)
+s.nav, s.playing = 1, 0
+s.timer.tick()
+assert(s.calls == 1)
+
+s = frontend()
+assert(CoD.LobbyBase.ShouldBeginLAN(0))
 s.ready = false
 s.timer.tick()
 s.ready, s.nav = true, 44
 s.timer.tick()
-s.nav, s.inactive = 12, true
+s.nav, s.inactive = 1, true
 s.timer.tick()
 s.inactive, s.playing = false, true
 s.timer.tick()
@@ -55,6 +75,10 @@ s.timer.tick()
 assert(s.closed and s.refreshed == 1 and not CoD.LobbyButtons.PLAY_ONLINE.visibleFunc())
 assert(not CoD.LobbyButtons.PLAY_LOCAL.visibleFunc)
 
+s = frontend()
+s.mode = 0
+s.timer.tick()
+assert(s.closed and s.calls == 0)
 s = frontend()
 s.mode = 1
 s.timer.tick()
