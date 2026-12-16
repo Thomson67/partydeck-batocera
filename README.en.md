@@ -136,11 +136,14 @@ This is off by default. Dismiss startup prompts on both screens yourself,
 then leave the guest controls idle. PartyDeck can open the guest pause menu
 as soon as both windows show the French “Mode multijoueur activé – Réseau local”
 notice. If it misses a notice, PartyDeck waits for both HUDs to remain visible
-with no dialogs and UDP ports 20101 and 20111 open on both sides. On the first
-attempt, it waits **4 seconds** if, for each player, it saw either the LAN
-notice or the ports come up during startup with a dialog still visible.
-Otherwise it keeps the **12-second** wait. A dialog or a missing HUD resets
-the timer.
+with no dialogs and UDP ports 20101 and 20111 open on both sides. The first
+attempt waits **2 seconds** before pausing if PartyDeck saw at least one sign
+of startup for each player (a LAN notice, a dialog or the ports opening).
+You can dismiss prompts as soon as they appear. If a player’s ports were
+already open and no other startup signal was seen for that player, the wait
+remains **12 seconds**. A dialog, a missing HUD or a closed port resets the
+timer. The log shows the time before pause separately from the time spent
+navigating the menus up to confirmation.
 
 Both players load the same UI markers in their private files. Small blue and
 purple marks identify the HUD, dialogs and buttons. Only the guest receives

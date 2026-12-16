@@ -28,7 +28,7 @@ DIALOGS[YESNO_FILE] = 'MenuYesNoDialogDw'
 YES_PATH = '3dgroup/DialogWindow/stack/buttons/ButtonYes'
 # A stable HUD alone can still mean solo play, even after the prologue.
 PLAY_SAMPLES = 2
-STARTUP_GRACE = 4
+STARTUP_GRACE = 2
 LAN_GRACE = 12
 RETRY_GRACE = 20
 MAX_RETRIES = 2
@@ -59,28 +59,22 @@ class Gameplay:
         self.windows = None
         self.since = None
         self.last = None
-        self.offline = {}
-        self.dialogs = {}
+        self.startup = {}
 
     def grace(self, ports, seats, ready):
-        """Shorten the first wait only after observing both players start LAN."""
-        for connected, (name, seat, point) in zip(ports, seats):
+        """A startup dialog and the socket transition need not coincide."""
+        for connected, (name, seat, _) in zip(ports, seats):
             window = seat.window
-            blocked = not window or seat.blocked in ('menu', 'matchmaking')
-            if blocked or self.offline.get(name) != window:
-                self.offline.pop(name, None)
-                self.dialogs.pop(name, None)
-            if blocked:
-                continue
-            if not connected:
-                self.dialogs.pop(name, None)
-                if point or seat.blocked == 'dialog':
-                    self.offline[name] = window
-            elif seat.blocked == 'dialog' and self.offline.get(name) == window:
-                # The two players can dismiss their dialogs minutes apart.
-                # Count the stable interval only after both HUDs return.
-                self.dialogs[name] = window
-        if all(ports) and all(seat.window and seat.window in (ready.get(name), self.dialogs.get(name))
+            # Either the ports were still closed in this game window or we
+            # saw a startup prompt. Require both ports and clear HUDs *now*
+            # via seconds(), even if the prompt closed before the ports opened.
+            if not window or seat.blocked in ('menu', 'matchmaking'):
+                self.startup.pop(name, None)
+            elif not connected or seat.blocked == 'dialog':
+                self.startup[name] = window
+            elif self.startup.get(name) != window:
+                self.startup.pop(name, None)
+        if all(ports) and all(seat.window and seat.window in (ready.get(name), self.startup.get(name))
                               for name, seat, _ in seats):
             return STARTUP_GRACE
         return LAN_GRACE
@@ -574,7 +568,7 @@ def log(message):
     print(f'PartyDeck Dying Light auto-join: {message}', flush=True)
 
 
-def confirm_join(guest, window, active, wait):
+def confirm_join(guest, window, active, wait, clock, paused_at):
     """Only accept a new Yes prompt immediately following our Quick Join."""
     previous = None
     for _ in range(24):
@@ -588,7 +582,7 @@ def confirm_join(guest, window, active, wait):
         if same_target(previous, target) and target[0] == window:
             if not active() or not guest.activate('confirm', target):
                 break
-            log('confirm: Yes visible, Return sent')
+            log(f'confirm: Yes visible, Return sent ({clock()-paused_at:.2f}s after Escape)')
             cleared = 0
             for _ in range(12):
                 wait(.25)
@@ -611,6 +605,7 @@ def confirm_join(guest, window, active, wait):
 def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.monotonic):
     # Only the pause step may be retried. Never repeat a validation.
     guest_window = None
+    paused_at = None
     ready = {}
     retries = 0
     stage = 'play'
@@ -736,14 +731,18 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                     return False
                 if sent:
                     guest_window = target[0]
+                    if stage == 'play':
+                        paused_at = clock()
                     if key in ('Down', 'Up'):
                         log(f'{stage}: {key} sent, waiting for selection')
                         moved, sent = True, False
                         previous, stable = None, 0
-                        wait(.5)
+                        wait(.2)
                         continue
                     action = {'play': 'Escape sent', 'pause': 'Matchmaking selected, Return sent',
                               'quick': 'Quick Join selected, Return sent'}[stage]
+                    if stage == 'play' and not notices:
+                        action += f' ({paused_at - play.since:.2f}s after stable HUDs + UDP)'
                     log(f'{stage}: {action}')
                     break
                 # The HUD may fade or a dialog appear on the final check.
@@ -765,7 +764,10 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                 interrupted = True
                 stable = 0
             previous = target
-            wait(.25 if stage == 'play' and target else interval)
+            # Recheck an identified button quickly. Keep the full polling
+            # window for slow menu transitions and the final pre-key check.
+            recheck = .25 if stage == 'play' else .15
+            wait(recheck if target else interval)
         if rearm:
             if retries >= MAX_RETRIES:
                 log('pause: Matchmaking still unavailable, use matchmaking manually')
@@ -795,9 +797,9 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
             log(f'{stage} not confirmed ({reason}), use matchmaking')
             return False
         if stage == 'quick':
-            return confirm_join(guest, guest_window, active, wait)
+            return confirm_join(guest, guest_window, active, wait, clock, paused_at)
         stage = 'pause' if stage == 'play' else 'quick'
-        wait(.5)
+        wait(.25)
 
 
 def run(host, states, get_env, holders=()):

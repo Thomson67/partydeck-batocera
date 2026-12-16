@@ -307,7 +307,7 @@ def x11(*args):
     return 'WIDTH=960\nHEIGHT=1080' if args[0] == 'getwindowgeometry' else ''
 
 
-def simulate(guest_frames, host_frames=('lan',), network=None):
+def simulate(guest_frames, host_frames=('lan',), network=None, *, times=None):
     # Each entry is one capture, including all focus and selection rechecks.
     host = join.Seat({'DISPLAY': ':1'})
     guest = join.Seat({'DISPLAY': ':2'})
@@ -337,6 +337,8 @@ def simulate(guest_frames, host_frames=('lan',), network=None):
     def command(*args):
         if args[0] == 'keydown':
             events.append((captured, args[1]))
+            if times is not None:
+                times.append(now)
         return x11(*args)
 
     with patch.object(join, 'read_marker', side_effect=observe), patch.object(join.time, 'sleep'), \
@@ -459,8 +461,8 @@ retry_delay = ['play'] * (2 * join.RETRY_GRACE + 3)
 startup = (['play']*16 + ['play dialog']*3 + ['play']*20 + ['pause_menu']*4)
 with patch.object(join, 'log'):
     # Both sockets initially missing, then the host clears first, then
-    # both HUDs return. A new overlay must restart the full four seconds.
-    assert join.STARTUP_GRACE == 4 and join.LAN_GRACE == 12
+    # both HUDs return. A new overlay must restart the full two seconds.
+    assert join.STARTUP_GRACE == 2 and join.LAN_GRACE == 12
     first = ['play', 'dialog', 'play']
     last = ['play', 'dialog', 'dialog', 'dialog', 'play dialog']
     for guest, host in [(last, first), (first, last)]:
@@ -475,9 +477,36 @@ with patch.object(join, 'log'):
     # A LAN notice on one seat can replace its observed startup sequence.
     done, events = simulate(last + short + menus, ['play', 'lan'], opening())
     assert done and events[0] == (len(last + short), 'Escape')
-    # Already bound at launch, evidence on only one seat, or a return to
-    # the menu: keep the original delay. Never accelerate a grey retry.
-    for guest, host, network in [(last, first, ports), (last, [], opening()),
+    # Socket opens before, during or after the last dialog, including when
+    # both prompts close between two probes. Measure the navigation waits too.
+    for network in (ports, opening()):
+        times = []
+        done, events = simulate(last + short + menus, first, network, times=times)
+        assert done and events[0] == (len(last + short), 'Escape')
+        assert 2 <= times[0] - .5*len(last) < 3 and times[-1] - times[0] < 2
+    # Both dialogs already closed when UDP binding completes (no overlap).
+    for guest, host in ((first, last), (last, first)):
+        states = iter([(False, False)] * len(last))
+        done, events = simulate(guest + ['play']*(len(last)-len(guest)) + short + menus, host,
+                                lambda: next(states, (True, True)))
+        assert done and events[0] == (len(last + short), 'Escape')
+    # No dialog on one or both seats, but we witnessed both sockets open.
+    for guest in (last, ['play']*2):
+        done, events = simulate(guest + short + menus, [], opening())
+        assert done and events[0] == (len(guest + short), 'Escape')
+    # A missing socket or an obscured HUD restarts the full timer even on
+    # the last sample, before Escape is sent.
+    for missing in ((True, False), (False, True)):
+        states = iter([(True, True)]*(len(last)+len(short)-2) + [missing])
+        prefix = last + short[:-1]
+        done, events = simulate(prefix + short + menus, first, lambda: next(states, (True, True)))
+        assert done and events[0] == (len(prefix + short), 'Escape')
+    prefix = last + short[:-2] + ['']
+    done, events = simulate(prefix + short + menus, first, ports)
+    assert done and events[0] == (len(prefix + short), 'Escape')
+    # Already bound on one seat with no startup signal, or a return to the
+    # menu: keep the original delay. Never accelerate a grey retry.
+    for guest, host, network in [(last, [], ports), (['play']*2, first, ports),
                                  (last + ['pause_menu'], first, opening())]:
         done, events = simulate(guest + delay + menus, host, network)
         assert done and events[0] == (len(guest + delay), 'Escape')
