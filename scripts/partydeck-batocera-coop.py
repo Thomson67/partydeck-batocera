@@ -125,6 +125,24 @@ def read_input_devices(dev=Path("/dev/input"), sys_input=Path("/sys/class/input"
                                             int(dev.node.name[5:])))
 
 
+def wayland_mouse_capture(count):
+    # install-windows-party verifies the host Wayland socket before launch.
+    # Gamescope also creates a nested Wayland display on Xorg, so check here.
+    return (count > 1 and bool(os.environ.get("WAYLAND_DISPLAY"))
+            and os.environ.get("PARTYDECK_WAYLAND_MOUSE") != "0")
+
+
+def mouse_priority(device):
+    # Some keyboards and virtual input devices also advertise ID_INPUT_MOUSE.
+    # Prefer a real XY mouse. Keep the stable udev order for equivalent nodes.
+    try:
+        rel = int((device.sysfs / "capabilities/rel").read_text().split()[-1], 16)
+    except (OSError, ValueError, IndexError):
+        rel = 0
+    virtual = device.sysfs.is_relative_to("/sys/devices/virtual/input")
+    return ((rel & 3) == 3, not virtual, bool(rel & (1 << 8)))  # REL_X/Y, REL_WHEEL
+
+
 def assign_players(devices, count, input_mode, allow_keyboard_player=True):
     pads = [d for d in devices if d.category == GAMEPADS]
     if not allow_keyboard_player:
@@ -154,6 +172,8 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True):
                p0=count, p1=len(pads)),
             tr('Vérifiez les manettes, le clavier et la souris dans les réglages de l’onglet Session.'),
         )))
+    if use_keyboard and wayland_mouse_capture(count):
+        keyboard_mouse[1] = max((d for d in devices if d.category == MICE), key=mouse_priority)
     return [keyboard_mouse if use_keyboard and i == keyboard_index else [pads.pop(0)]
             for i in range(count)]
 
@@ -304,6 +324,15 @@ def place_window(window, rectangle):
         subprocess.run(command, check=True, timeout=2)
     time.sleep(0.15)
     return window_geometry(window) == rectangle
+
+
+def focus_startup_window(windows, players):
+    # Only hand off focus once after placement. Never chase the cursor or
+    # undo an intentional focus change (e.g. the toolbox virtual keyboard).
+    index = min(windows)
+    if wayland_mouse_capture(len(players)):
+        index = next((i for i in windows if any(d.category == MICE for d in players[i])), index)
+    focus_window(windows[index])
 
 
 def focus_window(window):
@@ -1149,7 +1178,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
-                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None):
+                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
+                 virtual_input=False):
     screen_count = player_count if screen_count is None else screen_count
     _, _, width, height = rectangle
     bo2_resolution = None
@@ -1234,11 +1264,19 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             args.extend(['-w', str(width), '-h', str(height)])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
-    if kb_mouse or not shared_keyboard_mouse:
+    if kb_mouse or not (shared_keyboard_mouse or virtual_input):
         args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
     elif element_pad:
         # Allow text entry in the selected window without moving its private pointer.
         args.append("--backend-disable-mouse")
+    if wayland_mouse_capture(player_count) and not element_pad and (kb_mouse or shared_keyboard_mouse):
+        # Under labwc the outer SDL windows are Xwayland clients. In absolute
+        # mode even an unfocused window forwards desktop motion as a touch.
+        # Relative mode confines the focused window and forwards only deltas.
+        # A dedicated seat still reads exclusively via libinput (SDL muted).
+        args.append("--force-grab-cursor")
+        route = "libinput " + ",".join(kb_mouse) if kb_mouse else "focused SDL"
+        print(f"PartyDeck Wayland mouse {player.name.upper()}: relative requested ({route})", flush=True)
     helper = str(Path(__file__).resolve())
     sandbox = []
     if adapter == element.ADAPTER:
@@ -2044,7 +2082,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             state = player/f'session-{uuid.uuid4().hex}.json'
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],
-                             shared_keyboard_mouse=shared_keyboard_mouse or virtual_input, saves=saves, exit_state=state,
+                             shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
+                             saves=saves, exit_state=state,
                              network=network, network_index=0 if shared_lan else index - 1,
                              session_token=session_token, player_count=len(players),
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
@@ -2150,7 +2189,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 except (OSError, subprocess.SubprocessError):
                     pass  # The window can disappear during startup.
             if not pending and seen_windows and focus_pending:
-                focus_window(seen_windows[min(seen_windows)])
+                focus_startup_window(seen_windows, players)
                 focus_pending = False
             if pending or gamescope_startup:
                 time.sleep(0.5)
@@ -2160,7 +2199,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             else:
                 print(f"Fenêtre J{index + 1} non repérée : {window_classes[index]}", flush=True)
         if seen_windows and focus_pending:
-            focus_window(seen_windows[min(seen_windows)])
+            focus_startup_window(seen_windows, players)
         story_startup = StoryStartup(states, time.monotonic()) if story_coop else None
         next_story_check = 0
         story_placement = {}
@@ -2218,6 +2257,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                 seen_windows[index] = window
                             if place_window(window, boxes[index]):
                                 del story_placement[index]
+                                if not shared_keyboard_mouse and wayland_mouse_capture(len(players)):
+                                    focus_startup_window(seen_windows, players)
                                 print(tr('Story Co-op {p0} : fenêtre replacée après relance.', p0=states[index].parent.name.upper()), flush=True)
                     except (OSError, subprocess.SubprocessError):
                         pass

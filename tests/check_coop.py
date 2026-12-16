@@ -95,6 +95,25 @@ assert coop.assign_players([keyboard, mouse], "auto", "auto") == [[keyboard, mou
 assert coop.assign_players([pad, another, keyboard, mouse], "auto", "auto") == [[pad], [another]]
 assert coop.assign_players([pad, keyboard, mouse], "1", "auto") == [[pad]]
 assert coop.assign_players([pad, keyboard, mouse], "2", "clavier-j1") == [[keyboard, mouse], [pad]]
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0", PARTYDECK_WAYLAND_MOUSE="1"):
+    root = Path(temp)
+    (root / "capabilities").mkdir()
+    (root / "capabilities/rel").write_text("103\n")
+    xy = coop.Device(Path("/dev/input/event4"), coop.MICE, "", root)
+    devices = [pad, keyboard, mouse, xy]
+    assert coop.assign_players(devices, "2", "clavier-j1") == [[keyboard, xy], [pad]]
+    assert coop.assign_players(devices, "2", "clavier-j2") == [[pad], [keyboard, xy]]
+    assert coop.assign_players(devices, "auto", "auto") == [[pad], [keyboard, xy]]
+    assert coop.assign_players(devices, "1", "clavier-j1") == [[keyboard, mouse]]
+    with patch.object(coop, "focus_window") as focus:
+        players = [[pad], [another], [keyboard, xy]]
+        coop.focus_startup_window({1: "811", 0: "810", 2: "812"}, players)
+        focus.assert_called_once_with("812")
+        # If not all windows appeared before the timeout, use one we know.
+        coop.focus_startup_window({1: "811", 0: "810"}, players)
+        focus.assert_called_with("810")
+    with patch.dict(os.environ, WAYLAND_DISPLAY=""):
+        assert coop.assign_players(devices, "2", "clavier-j2") == [[pad], [keyboard, mouse]]
 assert coop.assign_players([pad, keyboard, mouse], "auto", "auto", False) == [[pad]]
 assert coop.assign_players([pad, another, keyboard, mouse], "auto", "auto", False) == [[pad], [another]]
 assert coop.assign_players([pad, another, keyboard, mouse], "2", "clavier-j2", False) == [[pad], [another]]
@@ -195,6 +214,32 @@ with tempfile.TemporaryDirectory() as temp, \
                       (0, 540, 1920, 540), "test-j2", shared_keyboard_mouse=True)
     physical = popen.call_args.args[0]
     assert "--backend-disable-mouse" in physical and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in physical
+    with patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0", PARTYDECK_WAYLAND_MOUSE="1"):
+        def pointer_args(devices, shared, virtual=False, count=2):
+            coop.start_player(base, base/"j2", game, game, devices, (0, 540, 1920, 540), "test-j2",
+                              shared_keyboard_mouse=shared, player_count=count, virtual_input=virtual)
+            cmd = popen.call_args.args[0]
+            return cmd[:cmd.index("--")]
+
+        # Both controller windows use relative movement only on focus.
+        for controller in (pad, another):
+            cmd = pointer_args([controller], True)
+            assert cmd.count("--force-grab-cursor") == 1
+            assert "--backend-disable-mouse" not in cmd and "--grab" not in cmd
+        # Dedicated keyboard/mouse keeps one libinput path. The other
+        # player can use the toolbox without grabbing the desktop pointer.
+        for virtual in (False, True):
+            cmd = pointer_args([keyboard, mouse], False, virtual)
+            assert "--force-grab-cursor" in cmd and "--backend-disable-mouse" in cmd
+            assert "--grab" in cmd and "--libinput-hold-dev=/dev/input/event2,/dev/input/event3," in cmd
+            cmd = pointer_args([pad], False, virtual)
+            assert "--force-grab-cursor" not in cmd and "--grab" not in cmd
+            assert ("--backend-disable-mouse" in cmd) == (not virtual)
+        assert "--force-grab-cursor" not in pointer_args([pad], True, count=1)
+        for override in (dict(WAYLAND_DISPLAY=""), dict(PARTYDECK_WAYLAND_MOUSE="0")):
+            with patch.dict(os.environ, **override):
+                assert "--force-grab-cursor" not in pointer_args([pad], True)
+                assert "--force-grab-cursor" not in pointer_args([keyboard, mouse], False)
     network=Mock(fds=[200]);network.prefix.return_value=['python3','partydeck_private_lan.py','_enter','200','1','2','--']
     network.child_prefix.return_value=['python3','partydeck_private_lan.py','_enter-path','/proc/123/ns/net','1','2','1','3','--']
     network.address.return_value='192.168.247.11'
@@ -290,6 +335,7 @@ with tempfile.TemporaryDirectory() as temp, \
     et_profile['element-td2'].update(cursor_speed=125, right_cursor_speed=50, horizontal_hud_scale=150)
     with patch('partydeck_profiles.profile_path', return_value=base), \
          patch('partydeck_profiles.read_profile', return_value=et_profile), \
+         patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0", PARTYDECK_WAYLAND_MOUSE="1"), \
          patch.object(coop.element, 'controls') as controls:
         for i, device in enumerate((pad, another)):
             seat = controls.return_value.__enter__.return_value
@@ -304,6 +350,7 @@ with tempfile.TemporaryDirectory() as temp, \
             assert [arg for arg in command if arg.startswith('--libinput-hold-dev=')] == [
                 '--libinput-hold-dev=' + ','.join(seat.nodes) + ',']
             assert '--grab' in command
+            assert '--force-grab-cursor' not in command
             assert env['gamescope_cursor_composite'] == '2'
             assert command[command.index(coop.element.PAD_HUD)+1] == '1'
             if i == 0:
@@ -478,6 +525,9 @@ for split, second_position, inputs, shared, party, virtual, title in [
         bo2 = title.startswith("Black Ops II")
         custom_lobby = title == "Black Ops II lobby"
         story = title == "Ocarina Story Co-op"
+        wayland = title == "Game" and (split == "horizontal" or virtual)
+        stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY="wayland-0" if wayland else "",
+                                       PARTYDECK_WAYLAND_MOUSE="1"))
         most_wanted = title == "Need for Speed Most Wanted 2005"
         if party:
             profile = defaults(game)
@@ -573,7 +623,9 @@ for split, second_position, inputs, shared, party, virtual, title in [
         expected_windows = classes + classes[1:] if story else classes
         assert [call.args[0] for call in windows.call_args_list] == expected_windows
         assert [call.args[-1] for call in starts.call_args_list] == expected_windows
-        assert all(call.kwargs["shared_keyboard_mouse"] is (shared or virtual)
+        if not story:
+            assert window_actions[-1] == ("focus", "811" if wayland and not shared else "810")
+        assert all(call.kwargs["shared_keyboard_mouse"] is shared and call.kwargs["virtual_input"] is virtual
                    for call in starts.call_args_list)
         if party and not virtual:
             assert all(d.category == coop.GAMEPADS for call in starts.call_args_list for d in call.args[4])

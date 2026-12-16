@@ -93,6 +93,16 @@ Source games stay in `/userdata/roms/windows`. Windows Party entries are small l
 
 When Wine Toolbox’s virtual controls are enabled, **HK + Select** opens the keyboard and **HK + L3** enables the mouse. **HK + Start** exits the game. Control profiles are separate for each player.
 
+In multiplayer sessions on Wayland, Windows Party asks Gamescope to keep the
+mouse in the focused window and send relative motion to the game. To dedicate
+the mouse to one player, enable **Allow keyboard/mouse as a player** in
+**Session**, then select **Keyboard/mouse · P1** or **Keyboard/mouse · P2**
+under **Input assignment**. That player's window gets focus after placement.
+With a controller for every player, the mouse follows window focus. Pad2Key
+pointers remain independent. To compare with the previous behavior, launch
+the session with `PARTYDECK_WAYLAND_MOUSE=0`. The session log shows the
+requested mode on lines containing `PartyDeck Wayland mouse`.
+
 ## Games in the catalogue
 
 - Borderlands GOTY Enhanced and Borderlands 2

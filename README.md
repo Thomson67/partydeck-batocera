@@ -158,6 +158,17 @@ Les contrôles virtuels clavier/souris de la Wine Toolbox installée sont
 réutilisés lorsqu’ils sont activés : HK+Select pour le clavier, HK+L3 pour la
 souris. HK+Start reste la sortie du jeu. Les profils sont isolés par joueur.
 
+Sous Wayland en multijoueur, Windows Party demande à Gamescope de garder la
+souris dans la fenêtre active et de transmettre les mouvements relatifs au jeu.
+Pour réserver la souris à un joueur, activez **Clavier/souris utilisable comme
+joueur** dans **Session**, puis choisissez **Clavier/souris · J1** ou
+**Clavier/souris · J2** dans **Attribution des contrôles**. Cette fenêtre prend
+le focus après le placement. Si tous les joueurs utilisent une manette, la
+souris suit la fenêtre active. Les curseurs Pad2Key restent indépendants.
+Pour comparer avec le fonctionnement précédent, lancez la session avec
+`PARTYDECK_WAYLAND_MOUSE=0`. Le journal de session indique le mode demandé
+sur les lignes `PartyDeck Wayland mouse`.
+
 ## Jeux du catalogue
 
 - Borderlands GOTY Enhanced et Borderlands 2
