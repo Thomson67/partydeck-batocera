@@ -19,17 +19,11 @@ ADAPTER = 'black-ops-3'
 LABEL = 'COD Black Ops III · Écran scindé 4 joueurs'
 CLIENT = 'boiii.exe'
 PLUGIN = 'boiii/plugins/bo3_local_splitscreen.dll'
-CORE = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua'
-                  for name in ('table_insert', 'splitscreen', 'mplan')))
-EXTRA = tuple(f'boiii/ui_scripts/zz_splitscreen_{name}/__init__.lua' for name in ('roster', 'settings'))
-FILES = CORE + EXTRA
+FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
+                   ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
 BUNDLED = 'plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip'
 BUNDLED_SHA256 = 'db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376'
-MOD = 'BO3-Local-Splitscreen-2.7.0.zip'
-# Keep the original 'github' key for profiles saved in automatic mode.
-SOURCES = {'github': 'Automatique · 2.8.0', 'client': 'Diagnostic · ezz seul',
-           'legacy': 'Version précédente · 2.7.0', 'nexus': 'ZIP Nexus · 2.8.0',
-           'game': 'Déjà installé dans le jeu · 2.8.0'}
+MOD_LABEL = 'BO3 Local Splitscreen 2.8.0'
 CHECKSUM = 0x06531394
 OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
 # BO3 uses two-letter zone prefixes, not the Steam language codes.
@@ -48,13 +42,13 @@ def matches(rom):
 
 
 def defaults():
-    return dict(source='github', language='keep', offline=False, names=[''] * 4)
+    return dict(language='keep', offline=False, names=[''] * 4)
 
 
 def validate(options):
     if options is None:
         return defaults()
-    if (not isinstance(options, dict) or options.get('source', 'github') not in tuple(SOURCES)
+    if (not isinstance(options, dict)
             or options.get('language', 'keep') not in tuple(LANGUAGES)
             or type(options.get('offline', False)) is not bool):
         raise ValueError(tr('Réglages de Black Ops III invalides.'))
@@ -63,7 +57,7 @@ def validate(options):
             any(not isinstance(n, str) or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029";\\]', n)
                 or len(n.encode()) > 31 for n in names)):
         raise ValueError(tr('BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).'))
-    return dict(source=options.get('source', 'github'), names=names.copy(),
+    return dict(names=names.copy(),
                 language=options.get('language', 'keep'), offline=options.get('offline', False))
 
 
@@ -76,53 +70,22 @@ def local_path(root, relative):
     return path
 
 
-def mod_files(path, source):
-    """Only take the plugin and its UI entry points, never unpack arbitrary paths."""
-    expected = CORE if source == "legacy" else FILES
-    result = {}
-    if path.stat().st_size > 16 * 1024**2:
-        raise ValueError(tr('Archive invalide : {p0}', p0=path))
-    with ZipFile(path) as archive:
-        for entry in archive.infolist():
-            name = entry.filename.replace('\\', '/').casefold()
-            for item in expected:
-                if name == item or name.endswith('/' + item):
-                    if item in result or not 0 < entry.file_size <= 4 * 1024**2:
-                        raise ValueError(tr('Archive invalide : {p0}', p0=path))
-                    result[item] = archive.read(entry)
-    if set(result) != set(expected) or not result[PLUGIN].startswith(b'MZ'):
-        raise ValueError(tr('BO3 · Plugin ou scripts Lua manquants dans le ZIP du mod.'))
-    return result
-
-
-def packages(base, source, *, fetch):
+def packages(base, *, fetch):
     from partydeck_dependencies import RESOURCES, ensure
-    if source == 'client':
-        return {CLIENT: ensure(base, RESOURCES[CLIENT], fetch=fetch).read_bytes()}
-    if source == 'github':
-        archive = local_path(base, BUNDLED)
-        if (not archive.is_file() or archive.stat().st_size != 188804
-                or sha256(archive.read_bytes()).hexdigest() != BUNDLED_SHA256):
-            raise ValueError(tr('BO3 · Archive 2.8.0 absente ou altérée. Réinstallez PartyDeck.'))
-    elif source == 'nexus':
-        manual = local_path(base, 'bo3')
-        archives = [p for p in manual.glob('*') if p.suffix.lower() == '.zip' and p.is_file()]
-        if len(archives) != 1:
-            raise ValueError(tr('BO3 · Déposez uniquement le ZIP du mod Nexus 53 v2.8.0 dans {p0}.', p0=manual))
-        archive = local_path(manual, archives[0].name)
-    else:
-        archive = ensure(base, RESOURCES[MOD], fetch=fetch)
-    files = mod_files(archive, source)
+    archive = local_path(base, BUNDLED)
+    if (not archive.is_file() or archive.stat().st_size != 188804
+            or sha256(archive.read_bytes()).hexdigest() != BUNDLED_SHA256):
+        raise ValueError(tr('BO3 · Archive 2.8.0 absente ou altérée. Réinstallez PartyDeck.'))
+    # Read only the six known paths from the verified original archive.
+    with ZipFile(archive) as package:
+        files = {name: package.read(name) for name in FILES}
     files[CLIENT] = ensure(base, RESOURCES[CLIENT], fetch=fetch).read_bytes()
     return files
 
 
-def provision(base, source):
-    from partydeck_bottles import regular_directory
-    if source == 'nexus':
-        regular_directory(base / 'bo3')
+def provision(base):
     try:
-        packages(base, source, fetch=True)
+        packages(base, fetch=True)
     except (OSError, BadZipFile, HTTPException, RuntimeError) as error:
         raise ValueError(tr('BO3 · Préparation du client ou du mod impossible ({p0}).', p0=error)) from error
 
@@ -279,8 +242,7 @@ def apply_language(player, game, language):
 def session_options(base, player, game, executable, settings):
     from partydeck_umu import remember_game_mounts
     language = settings['language']
-    # Diagnostic mode explicitly disables every custom UI script.
-    offline = settings['offline'] and settings['source'] != 'client'
+    offline = settings['offline']
     if offline or language != 'keep':
         with remember_game_mounts(game, player, executable):
             if language != 'keep':
@@ -305,28 +267,13 @@ def prepare(base, player, directory, root, options):
     if version != CHECKSUM:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
-    source = settings['source']
-    print(f"BO3 · BlackOps3.exe PE={version:08X} · {tr(SOURCES[source])}", file=sys.stderr, flush=True)
-    targets = (CLIENT,) if source == 'client' else (CLIENT, *FILES)
-    paths = {name: local_path(game, name) for name in targets}
-    if source == 'game':
-        for path in paths.values():
-            if not path.is_file() or not path.stat().st_size:
-                raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=path))
-    else:
-        files = packages(base, source, fetch=False)
-        # A previous Nexus session can have left 2.8-only scripts in the
-        # persistent overlay. Hide these for 2.7 without deleting user files.
-        if source == 'legacy':
-            for name in EXTRA:
-                if paths[name].is_file():
-                    empty = local_path(player, 'bo3-empty')
-                    empty.mkdir(exist_ok=True)
-                    subprocess.run(['mount', '--bind', str(empty), str(paths[name].parent)], check=True)
-        for name, data in files.items():
-            dest = paths[name]
-            if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
-                write_bytes(dest, data)
+    print(f"BO3 · BlackOps3.exe PE={version:08X} · {MOD_LABEL}", file=sys.stderr, flush=True)
+    files = packages(base, fetch=False)
+    paths = {name: local_path(game, name) for name in files}
+    for name, data in files.items():
+        dest = paths[name]
+        if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
+            write_bytes(dest, data)
     details = session_options(base, player, game, paths[CLIENT].name, settings)
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
     if 'wine-proton' in Path(wine).parts:
@@ -337,21 +284,14 @@ def prepare(base, player, directory, root, options):
         details += f'\nWine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
         print('BO3 · ' + details, file=sys.stderr, flush=True)
     command = './' + paths[CLIENT].name + ' -launch -noupdate'
-    if source == 'client':
-        # The previous plugin and Lua files can still exist in the persistent
-        # overlay. Disable both ezz loaders without moving any user files.
-        command += ' -noplugins -nouiscripts'
-        start_trace(player, version, command, details)
-        return game, command
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
     names = settings['names']
-    if source != 'legacy':
-        config = local_path(game, 'boiii_players/splitscreen_names.cfg')
-        last = local_path(player, 'bo3-names.last')
-        if any(names) or (last.is_file() and config.is_file() and config.read_bytes() == last.read_bytes()):
-            data = ('splitscreen_names_v1\n' + '\n'.join(names) + '\n').encode()
-            write_bytes(config, data)
-            write_bytes(last, data)
+    config = local_path(game, 'boiii_players/splitscreen_names.cfg')
+    last = local_path(player, 'bo3-names.last')
+    if any(names) or (last.is_file() and config.is_file() and config.read_bytes() == last.read_bytes()):
+        data = ('splitscreen_names_v1\n' + '\n'.join(names) + '\n').encode()
+        write_bytes(config, data)
+        write_bytes(last, data)
     print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
           file=sys.stderr, flush=True)
     # The command is evaluated by batocera-wine. Do not copy arguments from
@@ -398,8 +338,8 @@ def start_trace(player, version, command, details=''):
 class Startup:
     """One read-only snapshot on the game's own Xwayland, even if Wine hangs."""
 
-    def __init__(self, base, source, started, pads=(), selected=()):
-        self.base, self.source, self.started = base, source, started
+    def __init__(self, base, started, pads=(), selected=()):
+        self.base, self.started = base, started
         self.pads = pad_selection(pads, selected)
         self.windows = ''
         self.captured = False
@@ -427,7 +367,7 @@ class Startup:
         from partydeck_profiles import atomic_write
         try:
             stamp = datetime.fromtimestamp(self.started / 1e9).isoformat(timespec='seconds')
-            lines = [f"BO3 · {tr(SOURCES[self.source])} · {stamp} · {stage}", self.pads]
+            lines = [f"BO3 · {MOD_LABEL} · {stamp} · {stage}", self.pads]
             if player:
                 trace = local_path(player, 'logs/bo3-launch.txt')
                 if trace.is_file() and trace.stat().st_mtime_ns >= self.started:

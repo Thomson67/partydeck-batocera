@@ -147,17 +147,16 @@ controller per player and choose **Auto** or the controller count in
 **Session**. PartyDeck launches one instance in a private view of the game.
 BO3 handles the screen layout. Your usual solo launch remains available.
 
-**Automatic · 2.8.0** uses [BO3 Local Splitscreen by LocalPlayer123](https://www.nexusmods.com/callofdutyblackops3/mods/53)
-bundled with PartyDeck and verified by SHA-256. Existing automatic profiles
-switch to this version. Set all four player names in **Options**. The original
-archive uploaded by MaxiMods11 is included with permission.
+PartyDeck uses [BO3 Local Splitscreen 2.8.0 by LocalPlayer123](https://www.nexusmods.com/callofdutyblackops3/mods/53)
+for all BO3 profiles. The original ZIP uploaded by MaxiMods11 is bundled with
+permission, verified by SHA-256 and also available on the
+[dependency mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 See [credits and licenses](plugins/BO3/README.md).
 
-The first launch still requires internet access for
-[ezz BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
-and its data. The client may offer a compatible `BlackOps3.exe` in the
-private view. Version 2.7.0 remains available for comparison. The manual
-ZIP in `/userdata/system/windows-party/bo3/` and preinstalled options remain available.
+On first launch, PartyDeck downloads [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)
+from the mirror, falling back to the [official release](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0).
+PartyDeck verifies and caches the download. ezz may download its own data
+and offer a compatible `BlackOps3.exe` in the private view.
 
 With **Wine-Proton**, ezz checks Steam in the P1 bottle registry.
 PartyDeck preserves custom paths and can restore a standard registration
@@ -172,10 +171,8 @@ When the DLL pair matches, it temporarily uses the Valve API from
 Check `bo3-last.txt` for the Steam result.
 
 If BO3 crashes before reaching the menu, retry once after the compatible
-executable downloads. If it still crashes, select **Options → Mod version →
-Diagnostic · ezz only**. This disables ezz plugins and custom UI scripts for
-as long as this option is selected. Reselect the mod to restore four-player split screen. After each
-BO3 session, check `/userdata/system/windows-party/logs/bo3-last.txt` before
+executable downloads. If it still crashes,
+check `/userdata/system/windows-party/logs/bo3-last.txt` before
 launching again. If startup stalls, check this file after 30 seconds.
 This local report includes the available session logs
 (`plugins.log` and the latest crash’s `info.txt`) without copying the memory dump.
@@ -187,8 +184,7 @@ lobby, each guest presses **A** to join or **B** to leave.
 
 In **Options**, **Start offline** requests local mode when the menu is ready and
 hides the Play Online button. To play online again, turn it off and relaunch.
-The ezz client retains network access. **Diagnostic · ezz only** also disables
-automatic offline startup.
+The ezz client retains network access.
 
 **Game language** keeps the in-game setting by default. Choose an installed
 language pack to override it. PartyDeck checks the core files in `zone` and

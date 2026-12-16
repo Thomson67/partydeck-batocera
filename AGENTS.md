@@ -13,3 +13,8 @@
 - When a mod provides LAN support, let PartyDeck provision its version and
   give that copy priority in multiplayer sessions. Keep the original game
   files and each player's settings and saves available across mod updates.
+- Publish each new or updated redistributable third-party dependency in
+  Thomson67/partydeck-dependencies, including bundled dependencies. Include
+  credits, license notices and corresponding source where applicable. Verify
+  the published asset size and SHA-256. For downloads, prefer the mirror and
+  keep the upstream release as a fallback when available.

@@ -122,7 +122,7 @@ PROFILES = {
             ('Invités', 'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.'),
         ),
         (
-            (1, 'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nLe mode Automatique utilise le mod 2.8.0 de LocalPlayer123. Le diagnostic « ezz seul » désactive le mod et le démarrage hors ligne.'),
+            (1, 'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nPartyDeck utilise BO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
         ),
     ),
     'sm64coopdx': Profile(
@@ -285,10 +285,10 @@ DIVIDER = (50, 67, 87)
 def connection_summary(adapter, data):
     """Display pending profile choices, never infer a live network state."""
     if adapter == 'black-ops-3':
-        from partydeck_bo3 import SOURCES
-        source = data.get('bo3', {}).get('source')
-        if source in SOURCES:
-            yield tr('Version du mod'), tr(SOURCES[source])
+        from partydeck_bo3 import LANGUAGES
+        options = data.get('bo3', {})
+        yield tr('Démarrer hors ligne'), tr('Activé') if options.get('offline') else tr('Désactivé')
+        yield tr('Langue du jeu'), tr(LANGUAGES[options.get('language', 'keep')])
         return
     section = {'l4d2-goldberg': 'l4d2', 'hollowknight-hkmultiplayer': 'hkmultiplayer',
                'black-ops-1': 'bo1', 'black-ops-2': 'bo2', 'nfsu2-lan': 'nfsu2',

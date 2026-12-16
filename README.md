@@ -214,18 +214,16 @@ manette par joueur et choisissez **Auto** ou le nombre de manettes dans
 **Session**. PartyDeck lance une seule instance dans une vue privée du jeu.
 BO3 gère le découpage de l’écran. Le lancement solo habituel reste disponible.
 
-**Automatique · 2.8.0** utilise [BO3 Local Splitscreen de LocalPlayer123](https://www.nexusmods.com/callofdutyblackops3/mods/53)
-fourni avec PartyDeck et vérifié par SHA-256. Les profils automatiques existants
-passent à cette version. Vous pouvez nommer les quatre joueurs dans **Options**.
-L’archive originale publiée par MaxiMods11 est incluse avec autorisation.
+PartyDeck utilise [BO3 Local Splitscreen 2.8.0 de LocalPlayer123](https://www.nexusmods.com/callofdutyblackops3/mods/53)
+pour tous les profils BO3. Le ZIP original publié par MaxiMods11 est inclus
+avec autorisation et vérifié par SHA-256. Il est également disponible sur le
+[miroir des dépendances](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 Voir les [crédits et licences](plugins/BO3/README.md).
 
-Au premier lancement, une connexion Internet reste nécessaire pour
-[ezz BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
-et ses données. Le client peut proposer une version compatible de
-`BlackOps3.exe` dans la vue privée. La version 2.7.0 reste disponible pour
-comparaison. Les options de ZIP manuel dans `/userdata/system/windows-party/bo3/`
-et de mod déjà installé dans le jeu restent disponibles.
+Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)
+depuis le miroir et utilise la [publication officielle](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
+en secours. Le téléchargement est vérifié puis mis en cache. ezz peut récupérer
+ses données et proposer un `BlackOps3.exe` compatible dans la vue privée.
 
 Avec **Wine-Proton**, ezz cherche Steam dans le registre de la bottle J1.
 PartyDeck conserve les chemins personnalisés et peut rétablir le chemin standard
@@ -240,11 +238,8 @@ Si la paire de DLL est reconnue, la session utilise temporairement l’API Valve
 Le rapport `bo3-last.txt` indique le résultat du contrôle Steam.
 
 Si BO3 plante avant le menu, relancez une fois après le téléchargement de
-l’exécutable compatible. Si le problème persiste, sélectionnez **Options →
-Version du mod → Diagnostic · ezz seul**. Ce test désactive les plugins et les
-scripts d’interface personnalisés d’ezz tant que cette option reste active. Pour retrouver
-l’écran scindé à quatre, resélectionnez le mod. Après chaque session BO3,
-consultez `/userdata/system/windows-party/logs/bo3-last.txt` avant la suivante.
+l’exécutable compatible. Si le problème persiste,
+consultez `/userdata/system/windows-party/logs/bo3-last.txt` avant de relancer le jeu.
 Si le jeu reste bloqué, consultez ce même fichier après 30 secondes.
 Ce rapport local reprend les journaux disponibles de la session (`plugins.log`
 et `info.txt` du dernier crash), sans copier le fichier mémoire.
@@ -258,8 +253,7 @@ rejoindre ou sur **B** pour quitter.
 Dans **Options**, **Démarrer hors ligne** demande le passage en mode local dès
 que le menu est prêt et masque le bouton de retour en ligne. Pour retrouver le
 jeu en ligne, désactivez cette option et relancez le jeu. Ce réglage laisse les
-connexions réseau du client ezz disponibles. Le mode **Diagnostic · ezz seul**
-désactive aussi cette automatisation.
+connexions réseau du client ezz disponibles.
 
 **Langue du jeu** conserve le réglage du jeu par défaut. Pour changer de langue,
 choisissez un pack déjà installé. PartyDeck vérifie les fichiers de base dans

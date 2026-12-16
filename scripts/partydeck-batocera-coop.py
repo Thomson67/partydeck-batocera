@@ -1803,18 +1803,17 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     except ValueError:
         if adapter == bo3.ADAPTER:
             # Do not leave an earlier successful session's input report behind.
-            bo3.Startup(base, profile['bo3']['source'], time.time_ns(),
+            bo3.Startup(base, time.time_ns(),
                         [d for d in detected if d.category == GAMEPADS])
         raise
     if adapter == bo3.ADAPTER:
         # Keep all selected evdev/js/hidraw devices in one Gamescope + Wine view.
         # From here on, layout, storage and cleanup count processes, not pads.
         players = [[pad for seat in players for pad in seat]]
-        bo3_startup = bo3.Startup(base, profile['bo3']['source'], time.time_ns(),
+        bo3_startup = bo3.Startup(base, time.time_ns(),
                                   [d for d in detected if d.category == GAMEPADS],
                                   [d.node for d in players[0]])
-        if profile['bo3']['source'] != 'game':
-            bo3.provision(base, profile['bo3']['source'])
+        bo3.provision(base)
         print(tr('BO3 · Une instance, {p0} manette(s).', p0=len(players[0])), flush=True)
     if adapter == fable3.ADAPTER:
         players = players[:2]

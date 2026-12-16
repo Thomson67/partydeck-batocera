@@ -230,8 +230,8 @@ EN = {
         'Online play is available by default. For solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
-    'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nLe mode Automatique utilise le mod 2.8.0 de LocalPlayer123. Le diagnostic « ezz seul » désactive le mod et le démarrage hors ligne.':
-        'Enable “Start offline” to switch to local play at the menu. Turn it off to play online.\n\nChoose an installed language and set names for P1 through P4.\n\nAutomatic uses the 2.8.0 mod by LocalPlayer123. The “ezz only” diagnostic disables both the mod and automatic offline startup.',
+    'Activez « Démarrer hors ligne » pour passer en mode local dès le menu. Désactivez cette option pour jouer en ligne.\n\nChoisissez une langue installée et les noms de J1 à J4.\n\nPartyDeck utilise BO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
+        'Enable “Start offline” to switch to local play at the menu. Turn it off to play online.\n\nChoose an installed language and set names for P1 through P4.\n\nPartyDeck uses BO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
     'Activez pour le solo ou l’écran scindé. Désactivez pour retrouver le jeu en ligne.':
@@ -250,9 +250,6 @@ EN = {
     'BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).':
         'BO3 · Invalid name (up to 31 UTF-8 bytes, no double quotes, semicolons or backslashes).',
     'BO3 · Lien symbolique interdit pour {p0}.': 'BO3 · Symbolic link not allowed for {p0}.',
-    'BO3 · Plugin ou scripts Lua manquants dans le ZIP du mod.': 'BO3 · Missing plugin or Lua scripts in the mod ZIP.',
-    'BO3 · Déposez uniquement le ZIP du mod Nexus 53 v2.8.0 dans {p0}.':
-        'BO3 · Put only the ZIP for Nexus mod 53 v2.8.0 in {p0}.',
     'BO3 · Préparation du client ou du mod impossible ({p0}).': 'BO3 · Could not prepare the client or mod ({p0}).',
     'BO3 · Une seule instance privée est nécessaire.': 'BO3 · A single private instance is required.',
     'BO3 · Dossier hors de la vue privée du jeu.': 'BO3 · Folder outside the private game view.',
@@ -262,18 +259,8 @@ EN = {
     'BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.':
         'BO3 · Detected build {p0}. ezz BOIII may offer compatible build 06531394.',
     'BO3 · Fichier manquant dans le jeu ({p0}).': 'BO3 · Missing game file ({p0}).',
-    'Version du mod': 'Mod version',
-    'Automatique · 2.8.0': 'Automatic · 2.8.0',
-    'Version précédente · 2.7.0': 'Previous version · 2.7.0',
     'BO3 · Archive 2.8.0 absente ou altérée. Réinstallez PartyDeck.':
         'BO3 · Missing or damaged 2.8.0 archive. Reinstall PartyDeck.',
-    'Diagnostic · ezz seul': 'Diagnostic · ezz only',
-    'Test du démarrage sans plugins ni scripts d’interface personnalisés':
-        'Test startup without plugins or custom UI scripts',
-    'ZIP Nexus · 2.8.0': 'Nexus ZIP · 2.8.0',
-    'Déjà installé dans le jeu · 2.8.0': 'Already installed in the game · 2.8.0',
-    'Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/':
-        'Put the Nexus 53 ZIP in /userdata/system/windows-party/bo3/',
     'BO3 · Une instance, {p0} manette(s).': 'BO3 · One instance, {p0} controller(s).',
     'Actualisation du thème différée ({p0}).': 'Theme refresh postponed ({p0}).',
     'Fichier local présent': 'Local file present',

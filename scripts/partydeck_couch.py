@@ -201,8 +201,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=()
             return [row for row in options if row[0] not in ('split', 'input', 'keyboard_player')]
         return options
     if adapter == bo3.ADAPTER:
-        return [('bo3.source', tr('Version du mod'), list(bo3.SOURCES)),
-                ('bo3.language', tr('Langue du jeu'), list(bo3.LANGUAGES)),
+        return [('bo3.language', tr('Langue du jeu'), list(bo3.LANGUAGES)),
                 ('bo3.offline', tr('Démarrer hors ligne'), [False, True]),
                 *[(f'bo3.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None)
                   for i in range(4)]] if tab == 1 else []
@@ -585,8 +584,6 @@ def label_value(key, value, *, gpus=()):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
         return tr(BO2_LANGUAGES[value])
-    if key == 'bo3.source':
-        return tr(bo3.SOURCES[value])
     if key == 'bo3.language':
         return tr(bo3.LANGUAGES[value])
     if key.startswith('bo3.names.') and not value:
@@ -1330,10 +1327,6 @@ class App:
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins,
                     gpus=getattr(self, 'gpus', ()), saved_gpu=(self.model.data or {}).get('gpu', 'auto'))
-        if self.tab == 1 and self.model.data and self.model.data.get('adapter') == bo3.ADAPTER:
-            source = self.model.data['bo3']['source']
-            if source in ('legacy', 'client'):
-                return rows[:2] if source == 'client' else rows[:3]
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
             settings = self.model.data[dying.ADAPTER]
             if self.tab == 1:
@@ -2716,15 +2709,10 @@ class App:
                                     tr('Réseau partagé : connexion au LAN du PC'))
                 if self.model.data['adapter'] == bo3.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
-                    source = self.model.data['bo3']['source']
-                    if source == 'client':
-                        subtitle = tr('Test du démarrage sans plugins ni scripts d’interface personnalisés')
-                    elif selected == 'bo3.language':
+                    if selected == 'bo3.language':
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'bo3.offline':
                         subtitle = tr('Activez pour le solo ou l’écran scindé. Désactivez pour retrouver le jeu en ligne.')
-                    elif source == 'nexus':
-                        subtitle = tr('Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/')
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)

@@ -1141,7 +1141,7 @@ for count, available, expected in (('2', 5, 2), ('3', 5, 3), ('4', 5, 4), ('auto
                                    'wait.return_value': 0})
         start = stack.enter_context(patch.object(coop, 'start_player', return_value=process))
         assert coop.run_session(base, base, game, game, count, 'vertical', 'clavier-j1', party=True) == 0
-        assert packages.call_count == (0 if count == '3' else 1)
+        packages.assert_called_once_with(base)
         network.assert_not_called()
         start.assert_called_once()
         assert start.call_args.args[4:6] == (pads[:expected], (0, 0, 1920, 1080))
