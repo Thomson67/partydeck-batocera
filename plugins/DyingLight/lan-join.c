@@ -27,6 +27,7 @@ static int guest;
 static unsigned host = 1;
 static in_addr_t host_ip;
 static atomic_flag discovery = ATOMIC_FLAG_INIT;
+static atomic_flag received = ATOMIC_FLAG_INIT;
 static atomic_flag direct = ATOMIC_FLAG_INIT;
 static atomic_flag corrected = ATOMIC_FLAG_INIT;
 static atomic_flag returned = ATOMIC_FLAG_INIT;
@@ -85,10 +86,7 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
     memcpy(dest, address, sizeof(*dest));
     if (dest->sin_family != AF_INET) return 0;
     unsigned port = ntohs(dest->sin_port);
-    if (port == 20111) {
-        report(&discovery, port, "discovery");
-        return 0;
-    }
+    if (port == 20111) return 0;
     if (dest->sin_addr.s_addr != host_ip) return 0;
     if (port == 20101) {
         uint64_t previous = atomic_load(&translated);
@@ -109,10 +107,20 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
     return 1;
 }
 
+static ssize_t sent(ssize_t n, const struct sockaddr_in *dest)
+{
+    if (n >= 0 && guest && dest->sin_family == AF_INET && dest->sin_port == htons(20111)) {
+        int saved = errno;
+        report(&discovery, 20111, "discovery");
+        errno = saved;
+    }
+    return n;
+}
+
 ssize_t sendmsg(int fd, const struct msghdr *msg, int flags)
 {
     int saved = errno;
-    struct sockaddr_in dest;
+    struct sockaddr_in dest = {0};
     struct msghdr copy;
     if (msg && redirect(fd, msg->msg_name, msg->msg_namelen, &dest)) {
         copy = *msg;
@@ -120,29 +128,35 @@ ssize_t sendmsg(int fd, const struct msghdr *msg, int flags)
         msg = &copy;
     }
     errno = saved;
-    return next_sendmsg(fd, msg, flags);
+    return sent(next_sendmsg(fd, msg, flags), &dest);
 }
 
 ssize_t sendto(int fd, const void *buf, size_t size, int flags,
                const struct sockaddr *addr, socklen_t len)
 {
     int saved = errno;
-    struct sockaddr_in dest;
+    struct sockaddr_in dest = {0};
     if (redirect(fd, addr, len, &dest)) addr = (const struct sockaddr *)&dest;
     errno = saved;
-    return next_sendto(fd, buf, size, flags, addr, len);
+    return sent(next_sendto(fd, buf, size, flags, addr, len), &dest);
 }
 
 /* Pair the outbound translation with the address the Windows client used.
- * Keep packets, source port on the wire and discovery untouched. */
+ * Keep packets, source port on the wire and discovery traffic unchanged. */
 static void reply(int fd, void *address, socklen_t len)
 {
-    uint64_t id = atomic_load(&translated);
-    if (!id || !address || len != sizeof(struct sockaddr_in)) return;
+    if (!guest || !address || len != sizeof(struct sockaddr_in)) return;
     struct sockaddr_in peer;
     memcpy(&peer, address, sizeof(peer));
-    if (peer.sin_family != AF_INET || peer.sin_addr.s_addr != host_ip ||
-        peer.sin_port != htons(20101) || game_socket(fd) != id) return;
+    if (peer.sin_family != AF_INET || peer.sin_addr.s_addr != host_ip) return;
+    /* A bound socket does not prove that the chosen host is visible.
+     * Report just the first datagram from its discovery port, unchanged. */
+    if (peer.sin_port == htons(20111)) {
+        report(&received, 20111, "received from host");
+        return;
+    }
+    uint64_t id = atomic_load(&translated);
+    if (!id || peer.sin_port != htons(20101) || game_socket(fd) != id) return;
     peer.sin_port = 0;
     memcpy(address, &peer, sizeof(peer));
     report(&returned, 20101, "-> 0");

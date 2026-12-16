@@ -140,9 +140,14 @@ waits for **12 seconds** of uninterrupted gameplay with both HUDs visible,
 no dialogs and UDP ports 20101 and 20111 bound in both private LAN instances.
 A startup dialog resets this timer.
 
-Small blue and purple marks identify the HUD, dialogs and buttons. PartyDeck
-checks that **Matchmaking** and then **Quick Join** are enabled before
-clicking each one. If **Matchmaking** stays grey in a pause menu PartyDeck
+Both players load the same UI markers in their private files. Small blue and
+purple marks identify the HUD, dialogs and buttons. Only the guest receives
+keystrokes. PartyDeck uses the arrow keys if needed and waits for **Matchmaking**
+and then **Quick Join** to be highlighted before pressing Enter. For the next
+six seconds it can confirm once if both a Yes/No dialog and its Yes button
+are visible. It does not read the question. Confirm other prompts yourself.
+A closed prompt alone does not confirm a connection.
+If **Matchmaking** stays grey in a pause menu PartyDeck
 just opened, PartyDeck resumes play only if **Resume** is still selected.
 It can reopen pause up to twice, after a fresh guest LAN notice or after
 20 seconds of steady gameplay with the ports open. If you enter
@@ -157,6 +162,11 @@ On the private LAN, PartyDeck handles the guest connection issue reported
 for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 When a guest tries to join the host on UDP port 0 (or 9 after Wine translation),
 PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
+If manual search finds no games, check that both campaigns show **LAN**.
+With P1 hosting, P2 logs `UDP 20111 discovery` on the first successful send
+and `UDP 20111 received from host (J1)` on the first packet received from P1's
+discovery port. The game may still filter the session. With automatic joining
+enabled, compare the two `UI fingerprint` values to check that the UI edits match.
 For a translated connection between two sockets on port 20101, PartyDeck
 presents replies from the host with the port the game originally requested.
 With P1 hosting, the guest log reports `UDP 20101 -> 0 (J1 reply)` on the first translated

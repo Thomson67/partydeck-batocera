@@ -109,6 +109,8 @@ for host, seat in ((1, 2), (1, 1), (1, 0), (2, 1), (2, 2), (3, 1), (4, 1)):
     result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
                             env=env, text=True, stderr=subprocess.PIPE)
     assert result.returncode == 0, result.stderr
+    assert result.stderr.count('20111 discovery') == enabled, result.stderr
+    assert result.stderr.count(f'20111 received from host (J{host})') == enabled, result.stderr
     assert result.stderr.count(f'-> 20101 (J{host})') == enabled, result.stderr
     assert result.stderr.count(f'-> 0 (J{host} reply)') == enabled, result.stderr
 print('Dying Light: guest-only LAN UDP port handling, discovery and replies verified.')

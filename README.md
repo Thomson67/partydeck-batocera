@@ -207,9 +207,14 @@ attend **12 secondes** pendant lesquelles les deux HUD restent visibles
 sans dialogue et les deux instances ont ouvert les ports UDP 20101 et 20111
 du LAN privé. Un écran de démarrage interrompt ce décompte.
 
-Les petits traits bleus et violets permettent à PartyDeck de repérer le HUD,
-les dialogues et les boutons. PartyDeck attend que **Matchmaking**, puis
-**Connexion rapide**, soient actifs avant de cliquer. Si **Matchmaking**
+Les deux joueurs chargent les mêmes repères visuels dans leur interface privée.
+Les petits traits bleus et violets indiquent à PartyDeck l’état des menus.
+Seul l’invité reçoit des touches. PartyDeck utilise les flèches si nécessaire
+et attend que **Matchmaking**, puis **Partie rapide**, soient sélectionnés
+avant d’envoyer Entrée. Dans les six secondes suivantes, il valide une seule
+fois si la boîte Oui/Non et son bouton Oui sont visibles ensemble. Il ne lit
+pas le texte de la question. Si la fenêtre est différente, validez vous-même.
+La fermeture du message ne confirme pas la connexion. Si **Matchmaking**
 reste grisé dans la pause que PartyDeck vient d’ouvrir, PartyDeck revient
 en jeu uniquement si **Reprendre** reste sélectionné. Il peut rouvrir
 la pause deux fois au maximum, après un nouveau message LAN de l’invité
@@ -226,6 +231,12 @@ En LAN privé, PartyDeck applique côté invité un correctif pour le problème
 de connexion signalé sur la version 1.55 par [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 Si le jeu tente de rejoindre l’hôte sur le port UDP 0 (ou 9 après conversion par Wine),
 PartyDeck utilise le port 20101. Le port de découverte 20111 reste inchangé.
+Si la recherche manuelle ne trouve rien, vérifiez que les deux campagnes
+indiquent bien **Réseau local**. Avec J1 comme hôte, le journal de J2 indique
+`UDP 20111 discovery` au premier envoi réussi et `UDP 20111 received from host (J1)`
+au premier paquet reçu du port de découverte de J1. Le jeu peut encore
+filtrer la session. En auto-jonction, comparez les deux empreintes `UI fingerprint`
+pour vérifier que les modifications d’interface correspondent.
 Pour une connexion corrigée entre les deux ports 20101, PartyDeck présente
 les réponses de l’hôte à l’invité avec le port initialement attendu par le jeu.
 Avec J1 comme hôte, le journal indique `UDP 20101 -> 0 (J1 reply)` à la première

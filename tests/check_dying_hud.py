@@ -286,28 +286,41 @@ for pct in hud.TEXT_SCALES:
     factor = 1 + .24 * min(1, (pct - 100) / 60)
     styled, names = hud.horizontal_list_skins(list_skin, factor)
     assert visual in styled and hud.horizontal_list_skins(styled, factor) == (styled, {})
-    assert set(names) == ({520, 484, 324} if pct > 100 else set())
+    assert set(names) == ({520, 484, 396, 324} if pct > 100 else set())
     visuals = {node.findtext('Properties/Id'): node for node in ET.fromstring(styled)}
     for scene, key, width, height in (('MenuCraftItem', 'L_LstCraftplans', 448, 520),
                                        ('MenuCraftItem', 'L_LstWeapons', 448, 520),
                                        ('MenuInventory', 'L_Backpack', 448, 520),
                                        ('MenuInventory', 'L_QuickSlots', 560, 324),
+                                       ('MenuBlueprintDevelopment', 'L_ComponentsList', 448, 396),
                                        ('MenuStorage', 'L_List', 448, 520),
                                        ('MenuStorage', 'L_ListStorage', 560, 324),
                                        ('MenuStorage', 'L_Wardrobe', 448, 520),
                                        ('MenuStorage', 'L_Wardrobe', 448, 484)):
         box = scroller.replace('L_LstCraftplans', key).replace('448', str(width)).replace('520', str(height))
+        if key == 'L_ComponentsList':
+            box = box.replace('UIListBox', 'UiBlueprintDevList')
         screen = panel(scene, widget('screen', root3d, box + footer))
         changed, _ = hud.adjust_menu(screen, scene, pct, horizontal=True, list_skins=names)
         assert hud.adjust_menu(changed, scene, pct, horizontal=True) == (changed, 0)
         parts = {p.findtext('Id'): p for _, _, _, p in hud.blocks_for(changed, scene)}
         size = float(parts[key].findtext('Height'))
         zoom = 1 if pct == 100 else hud.vector(parts['screen'], 'Scale')[0]
-        extent = 484 if key == 'L_Wardrobe' and pct > 100 else height
-        assert extent - zoom < size*zoom <= extent
-        assert parts[key].find('Scale') is None and parts[key].findtext('NavRight') == 'Details'
-        assert float(parts[key].findtext('Width')) == width
-        assert hud.vector(parts[key], 'Position')[1] + size*zoom < hud.vector(parts['G_MenuButtons'], 'Position')[1]
+        outfit = key == 'L_Wardrobe' and pct > 100
+        extent = 484 if outfit else height
+        assert parts[key].findtext('NavRight') == 'Details'
+        if outfit:
+            sx, sy, _ = hud.vector(parts[key], 'Scale')
+            assert sx == sy and abs(zoom*sy-1) < .000001
+            assert abs(float(parts[key].findtext('Width'))*sx-width) < .001
+            assert size == 484
+        else:
+            assert extent - zoom < size*zoom <= extent, (key, pct, size, zoom, extent)
+            assert parts[key].find('Scale') is None
+            assert float(parts[key].findtext('Width')) == width
+        if scene == 'MenuInventory':
+            assert parts['G_MenuButtons'].find('Scale') is None
+            assert float(parts['G_MenuButtons'].findtext('Width')) == (1110 if pct > 100 else 1014)
         if pct == 100:
             assert changed == screen
             continue
@@ -321,8 +334,27 @@ for pct in hud.TEXT_SCALES:
             assert float(layers[part].findtext('Height')) == size - 36
         for part in ('bg', 'bg_left', 'LBScrollBar'):
             bottom = 36 + float(layers[part].findtext('Height'))
-            assert (size - 36)*zoom + 36 <= bottom <= extent
-            assert 113 + (36 if key == 'L_Wardrobe' else 0) + bottom < 647
+            if outfit:
+                # The game reinstates the filter height while scrolling.
+                assert 482 <= bottom*sy <= 484.001
+                assert 113 + 36 + max(bottom*sy, size) < 647
+            else:
+                assert (size - 36)*zoom + 36 <= bottom <= extent
+                assert 113 + bottom < 647
+
+module = widget('T_Info', '<Width>168.337</Width><Height>14</Height><Font>boxed_r_10</Font>')
+module_skin = ('<XuiCanvas><XuiVisual><Properties><Id>UIBDevSlotButton</Id></Properties>'
+               + module.replace('100,40,0', '81,47,0') + '</XuiVisual></XuiCanvas>').encode()
+slot, n = hud.adjust_menu(module_skin, None, 160, horizontal=True)
+assert n == 1 and b'boxed_r_14' in slot and b'352.000000' in slot and b'24.000000' in slot
+assert hud.adjust_menu(slot, None, 160, horizontal=True) == (slot, 0)
+upgrades = panel('MenuBlueprintDevelopment', widget('G_Content', root3d,
+                 widget('txt5', '<Font>boxed_l_10</Font><TextColor>0xff3e3e3e</TextColor>')))
+for horiz, expected in [(False, 1.20), (True, 1.40)]:
+    data, n = hud.adjust_menu(upgrades, 'MenuBlueprintDevelopment', 160, horizontal=horiz)
+    assert n == 2 and b'boxed_r_14' in data and b'0xffbcbcbc' in data
+    assert hud.vector(hud.blocks_for(data, 'MenuBlueprintDevelopment')[0][-1], 'Scale')[0] == expected
+    assert hud.adjust_menu(upgrades, 'MenuBlueprintDevelopment', 100, horizontal=horiz) == (upgrades, 0)
 
 modded = page.replace(b'<Height>520</Height>', b'<Height>490</Height>')
 assert b'<Height>490</Height>' in hud.adjust_menu(modded, 'MenuCraftItem', 160, horizontal=True)[0]

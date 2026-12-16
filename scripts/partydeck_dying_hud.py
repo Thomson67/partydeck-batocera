@@ -1,5 +1,6 @@
 """Per-seat Dying Light HUD for side-by-side and stacked windows."""
 from copy import copy
+from hashlib import sha256
 from math import isfinite
 import os
 import re
@@ -26,7 +27,7 @@ MENUS['data/menu/scr/menubackgroundgameplaytabs.xui'] = 'MenuBackgroundTab'
 MENU_VISUALS = frozenset((
     'ListButtonWeaponCraftingV', 'ListButtonCraftingV', 'ListButtonGroupCraftingV',
     'ListButtonOutfitV', 'ListButtonQuestsV', 'ListBoxQuestsV', 'ListBoxCraftingV',
-    'UiInvItemInfoV'))
+    'UiInvItemInfoV', 'UIBDevSlotButton'))
 PLAYER_TAG = 'HudPlayerInfo/PlayerInfoElement/G_Inner'
 RADAR_POINTS = 'HudRadar/G_Group/G_ParentPoints'
 WHEELS = ('HudWeaponSelection', 'HudEquipmentSelection', 'HudArrowsSelection', 'HudBoltSelection')
@@ -360,7 +361,7 @@ def zoom_widget(p, factor, *, fit=False, centre=False):
     return True
 
 
-def list_row(path, p, strength):
+def list_row(path, p, strength, horizontal=False):
     """Enlarge the contents of a row without changing the list's scroll units."""
     visual = path.split('/', 1)[0]
     if not visual.startswith('ListButton'):
@@ -374,6 +375,9 @@ def list_row(path, p, strength):
     # Category strips are only 16 units high, versus 32 for selectable rows.
     if visual == 'ListButtonGroupCraftingV':
         sizes = {'boxed_r_i_10': 'boxed_r_i_11'}
+    elif visual == 'ListButtonOutfitV' and horizontal and strength == 1:
+        # L_Wardrobe cancels its parent zoom to keep native row pitch.
+        sizes = {'boxed_r_12': 'boxed_r_17', 'boxed_b_12': 'boxed_b_17'}
     else:
         sizes = {'boxed_r_12': 'boxed_r_14', 'boxed_b_12': 'boxed_b_14',
                  'boxed_r_11': 'boxed_r_13', 'boxed_m_13': 'boxed_m_15'}
@@ -381,6 +385,21 @@ def list_row(path, p, strength):
     if font not in sizes:
         return False
     set_property(p, 'Font', sizes[font])
+    return True
+
+
+def upgrade_slot(p, strength):
+    """The 448 x 87 upgrade slot reserves the first 81 units for its icon."""
+    fonts = {'T_Info': ('boxed_r_10', 'boxed_r_14'), 'T_EmptySlot': ('boxed_b_12', 'boxed_b_17'),
+             'T_ItemName': ('boxed_b_12', 'boxed_b_17')}
+    pair = fonts.get(p.findtext('Id'))
+    if not pair or strength < .5 or p.findtext('Font') != pair[0]:
+        return False
+    if vector(p, 'Position')[0] != 81 or not 168 <= float(p.findtext('Width', '0')) <= 169:
+        return False
+    set_property(p, 'Font', pair[1])
+    set_property(p, 'Width', '352.000000')
+    set_property(p, 'Height', '24.000000')
     return True
 
 
@@ -407,6 +426,14 @@ def menu_text(p, strength, scene):
                 set_property(p, 'Width', '84.000000')
                 set_property(p, 'Position', f'{x+w-84:.6f},{y:.6f},{z:.6f}')
         sizes = {'boxed_l_12': 'boxed_r_14'}
+    elif scene == 'MenuBlueprintDevelopment' and key in ('txt5', 'txt6', 'txt7'):
+        # Leave room for two lines in each 52-unit panel.
+        if colour == '0xff3e3e3e':
+            set_property(p, 'TextColor', '0xffbcbcbc')
+            changed = True
+        sizes = {'boxed_l_10': 'boxed_r_14'}
+    elif scene == 'MenuBlueprintDevelopment' and key in ('txt2', 'txt3', 'txt4'):
+        sizes = {'boxed_r_11': 'boxed_m_14'}
     elif scene == 'MenuQuestLog' and key in ('T_Description', 'T_Journal', 'T_Objective'):
         # These fields wrap in the scrollable detail pane. The DLC synopsis
         # uses a blue-grey tint that bypasses the neutral greys above.
@@ -446,6 +473,12 @@ def menu_scale(prompts, horizontal):
     return strength, 1 + (.24 if horizontal else .04)*strength
 
 
+def upgrade_zoom(zoom):
+    # The standalone module page has no tabs and a shorter 542-unit body.
+    # At full strength its horizontal zoom increases from 1.24 to 1.40.
+    return round(1 + (zoom - 1) * 5/3, 6)
+
+
 def horizontal_list_skins(data, zoom):
     """Keep the panel and its scroll track independent of the visible row count."""
     ident = b'<Id>ListBoxCraftingV</Id>'
@@ -477,14 +510,18 @@ def horizontal_list_skins(data, zoom):
     # Give each stock panel its own visual. Other pages can still use the
     # original skin. Anchor to the top and preserve the horizontal anchors.
     clones, names = [], {}
-    for height in (520, 324, 484):
+    for height in (520, 324, 484, 396):
         names[height] = f'PartyDeckList{height}V'
         set_property(template.find('Properties'), 'Id', names[height])
         for key in panels + groups:
             p = parts[key]
-            # The wardrobe can resize the list when its filter appears. Cap
-            # both item extents, including the one used before scrolling.
-            extent = int(height / zoom) if key in groups else height
+            # The wardrobe restores its own height at runtime. Its list
+            # cancels the parent scale, so extend only the painted panel.
+            if height == 484:
+                extent = height if key in groups else int(height * zoom)
+            else:
+                scale = upgrade_zoom(zoom) if height == 396 else zoom
+                extent = int(height / scale) if key in groups else height
             inset = 37 if key == 'bg_left' else 36
             set_property(p, 'Height', f'{extent - inset:.6f}')
         clones.append(ET.tostring(template, encoding='utf-8', short_empty_elements=False))
@@ -496,6 +533,8 @@ def adjust_menu(data, scene, prompts, *, horizontal=False, list_skins=None):
     if prompts <= 100:
         return data, 0
     strength, zoom = menu_scale(prompts, horizontal)
+    if scene == 'MenuBlueprintDevelopment':
+        zoom = upgrade_zoom(zoom) if horizontal else 1 + .20 * strength
     zoomed = set()
     blocks = blocks_for(data, scene)
     if scene is not None and not any('/' not in path and p.findtext('ClassOverride') == 'UI3dRotatingGroup'
@@ -509,7 +548,9 @@ def adjust_menu(data, scene, prompts, *, horizontal=False, list_skins=None):
         changed = False
         if scene is None:
             changed = menu_text(p, strength, scene)
-            changed = list_row(path, p, strength) or changed
+            changed = list_row(path, p, strength, horizontal) or changed
+            if path.startswith('UIBDevSlotButton/'):
+                changed = upgrade_slot(p, strength) or changed
         elif '/' not in path and kind == 'UI3dRotatingGroup':
             # The tabs and the individual pages are separate 3D scenes.
             # At 1920x540 a native tab is ~400 px tall. Leave ~20 px at
@@ -521,19 +562,35 @@ def adjust_menu(data, scene, prompts, *, horizontal=False, list_skins=None):
             # The crafting list spaces rows at the parent zoom, but counts
             # visible items using unscaled units. Keep the shortened scroll
             # window even if a custom skin prevents installing panel visuals.
-            if (horizontal and path.partition('/')[0] in zoomed and kind == 'UIListBox'
+            if (horizontal and path.partition('/')[0] in zoomed
                     and visual == 'ListBoxCraftingV' and p.find('Scale') is None):
                 w, h = (float(p.findtext(k, '0')) for k in ('Width', 'Height'))
-                if scene == 'MenuStorage' and key == 'L_Wardrobe' and w == 448 and h in (520, 484):
-                    h = 484  # reserve the extra 36-unit outfit selector
+                if kind == 'UiBlueprintDevList':
+                    if scene != 'MenuBlueprintDevelopment' or key != 'L_ComponentsList' or (w, h) != (448, 396):
+                        continue
+                elif scene == 'MenuStorage' and key == 'L_Wardrobe' and w == 448 and h in (520, 484):
+                    # The filter rebuilds this viewport even if we shorten
+                    # Height. Prevent a second zoom on each row at the source.
+                    h = 484
+                    set_property(p, 'Width', f'{w*zoom:.6f}')
+                    set_property(p, 'Scale', f'{1/zoom:.6f},{1/zoom:.6f},1.000000')
                 elif (w, h) not in ((448, 520), (560, 324)):
                     continue
                 if list_skins and h in list_skins:
                     set_property(p, 'Visual', list_skins[h])
-                set_property(p, 'Height', f'{int(h/zoom):.6f}')
+                set_property(p, 'Height', f'{int(h if h == 484 else h/zoom):.6f}')
                 changed = True
         elif kind == 'UIVerticalGroup' and key in ('G_MenuButtons', 'G_Buttons', 'G_Menu'):
-            changed = zoom_widget(p, 1 + .16*strength, fit=True)
+            if scene == 'MenuInventory' and key == 'G_MenuButtons':
+                # The two right-anchored hints share the line with as many
+                # as six auto-sized left hints. Use the spare money column
+                # and the page zoom alone, preserving all button bindings.
+                if (float(p.findtext('Width', '0')) == 1014 and vector(p, 'Position') == (75, 647, 0)
+                        and p.find('Scale') is None):
+                    set_property(p, 'Width', '1110.000000')
+                    changed = True
+            else:
+                changed = zoom_widget(p, 1 + .16*strength, fit=True)
         elif visual in ('SkillButtonBigV', 'SkillButtonLegend'):
             changed = zoom_widget(p, 1 + .16*strength, centre=True)
         elif scene == 'MenuMap' and '/G_Map/indicators_layer/' in path and key in ('INDICATOR_DUMMY', 'G_Ping'):
@@ -638,7 +695,6 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
         names = {HUD_FILE, *extras, *menus}
         if join:
             names.update(joining.DIALOGS)
-        if join == 'guest':
             names.update((joining.PAUSE_FILE, joining.MATCH_FILE, SKIN_FILE))
         if TUTORIAL_FILE in extras:
             names.add(FONT_FILE)
@@ -695,6 +751,12 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 print(f'{label} auto-join unavailable ({error})', flush=True)
         if not changes:
             return dest if source == dest else None
+        if join:
+            fingerprint = sha256()
+            for name, (_, content) in sorted(changes.items()):
+                fingerprint.update(name.encode('utf-8'))
+                fingerprint.update(sha256(content).digest())
+            print(f'{label} UI fingerprint={fingerprint.hexdigest()[:16]}', flush=True)
         target = dest if dest.exists() else dw
         if target == dest:
             with private_game_file(player, dest) as tmp:
