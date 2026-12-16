@@ -30,6 +30,7 @@ from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
 import partydeck_fable3 as fable3
 import partydeck_dying_light as dying
+import partydeck_bo3 as bo3
 import partydeck_element_td2 as element
 from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
@@ -949,6 +950,8 @@ def _run_wine(original, target, player, saves=None):
         base=Path(__file__).resolve().parent
         if profile_path(base,original).exists():
             profile=read_profile(base,original)
+            if profile.get('adapter') == bo3.ADAPTER:
+                bo3.install_hook(base, player, original)
             if profile.get('adapter') == dying.ADAPTER:
                 dying.install_hook(base, player, profile[dying.ADAPTER], original)
             if profile.get('adapter') == element.ADAPTER:
@@ -1794,6 +1797,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if adapter == fable3.ADAPTER and count in ('3', '4'):
         raise ValueError(tr('Fable III : le mod coop est limité à deux joueurs.'))
     players = assign_players(read_input_devices(), count, input_mode, keyboard_player)
+    if adapter == bo3.ADAPTER:
+        # Keep all selected evdev/js/hidraw devices in one Gamescope + Wine view.
+        # From here on, layout, storage and cleanup count processes, not pads.
+        if profile['bo3']['source'] != 'game':
+            bo3.provision(base, profile['bo3']['source'])
+        players = [[pad for seat in players for pad in seat]]
+        print(tr('BO3 · Une instance, {p0} manette(s).', p0=len(players[0])), flush=True)
     if adapter == fable3.ADAPTER:
         players = players[:2]
         if len(players) == 2:
@@ -1890,8 +1900,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         else:
             prepare_sdk(base,profile)
     print(tr('Écran demandé : {p0} · zone active : {p1}',p0=desktop['output'],p1=boxes),flush=True)
-    print(f"Joueurs : {len(players)} | demande : {count} | entrées : {input_mode} | "
-          f"partage : {split}", flush=True)
+    if adapter != bo3.ADAPTER:
+        print(f"Joueurs : {len(players)} | demande : {count} | entrées : {input_mode} | "
+              f"partage : {split}", flush=True)
     if shared_keyboard_mouse and adapter != element.ADAPTER:
         print("Clavier et souris disponibles sur la fenêtre sélectionnée.", flush=True)
     from partydeck_virtual_input import probe as virtual_input_probe, Watcher
@@ -2165,6 +2176,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
             result = session_result(processes,states,wayland)
             if result is not None:
+                if adapter == bo3.ADAPTER:
+                    bo3.check_error(states[0].parent, session_token)
                 return result
             now = time.monotonic()
             # Xorg startup checks can outlast the first menu. Recheck after
@@ -2257,6 +2270,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 nfsu2_lobby_search.poll()
             result = session_result(processes,states,wayland)
             if result is not None:
+                if adapter == bo3.ADAPTER:
+                    bo3.check_error(states[0].parent, session_token)
                 return result
             now = time.monotonic()
             if story_startup is not None and now >= next_story_check:

@@ -112,6 +112,19 @@ PROFILES = {
             (1, 'Choisissez la langue et automatisez l’ouverture de Parties personnalisées et la jonction à J1. Réglez le rendu horizontal et le champ de vision de chaque partage. En Zombies, choisissez le nombre de bots alliés.'),
         ),
     ),
+    'black-ops-3': Profile(
+        'Call of Duty: Black Ops III', 'ff913c',
+        'Zombies et Multijoueur • Écran scindé • Jusqu’à 4 joueurs',
+        'Les invités rejoignent J1 dans le salon, avant le lancement de la partie. Le jeu partage lui-même l’écran.',
+        (
+            ('Préparation', 'Branchez une manette par joueur. Dans Session, choisissez Auto ou le nombre de manettes, puis lancez le jeu.'),
+            ('J1', 'Jouer hors ligne → Zombies ou Multijoueur\nOuvrez le salon dans la fenêtre commune.'),
+            ('Invités', 'Appuyez sur A avec chaque manette invitée pour rejoindre le salon. Appuyez sur B pour le quitter.'),
+        ),
+        (
+            (1, 'Le mode automatique installe le mod 2.7.0. Pour personnaliser les noms de J1 à J4, utilisez la version 2.8.0 du ZIP Nexus ou celle déjà installée dans le jeu.'),
+        ),
+    ),
     'sm64coopdx': Profile(
         'SM64CoopDX', '74ddf7',
         'Plateforme en coop • Connexion directe',
@@ -271,6 +284,12 @@ DIVIDER = (50, 67, 87)
 
 def connection_summary(adapter, data):
     """Display pending profile choices, never infer a live network state."""
+    if adapter == 'black-ops-3':
+        from partydeck_bo3 import SOURCES
+        source = data.get('bo3', {}).get('source')
+        if source in SOURCES:
+            yield tr('Version du mod'), tr(SOURCES[source])
+        return
     section = {'l4d2-goldberg': 'l4d2', 'hollowknight-hkmultiplayer': 'hkmultiplayer',
                'black-ops-1': 'bo1', 'black-ops-2': 'bo2', 'nfsu2-lan': 'nfsu2',
                'nfsmw-lan': 'nfsmw'}.get(adapter, adapter)

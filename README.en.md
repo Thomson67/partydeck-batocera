@@ -127,6 +127,7 @@ requested mode on lines containing `PartyDeck Wayland mouse`.
 
 - Borderlands GOTY Enhanced and Borderlands 2
 - Call of Duty Black Ops and Black Ops II
+- Call of Duty Black Ops III · 4-player split screen (test)
 - Celeste
 - Diablo II: Resurrected
 - Don’t Starve Together
@@ -138,6 +139,27 @@ requested mode on lines containing `PartyDeck Wayland mouse`.
 - Need for Speed Most Wanted (2005) and Underground 2
 - Ship of Harkinian (Zelda OoT)
 - SM64CoopDX
+
+### Black Ops III · 4-player split screen (test)
+
+Link the profile to your `.wine`, `.pc` or `.wsquashfs` game. Connect one
+controller per player and choose **Auto** or the controller count in
+**Session**. PartyDeck launches one instance in a private view of the game.
+BO3 handles the screen layout. Your usual solo launch remains available.
+
+The first launch needs an internet connection. In automatic mode, PartyDeck
+downloads [ezz BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
+and [BO3 Local Splitscreen 2.7.0](https://github.com/LocalPlayer123/BO3-4-Player-Local-Splitscreen-on-PC/releases/tag/v2.7.0)
+and checks their SHA-256 hashes. The client may prompt you to update
+`BlackOps3.exe` in the private view. To customize player names, select the
+Nexus 2.8.0 option and place the [mod 53 ZIP](https://www.nexusmods.com/callofdutyblackops3/mods/53?tab=files)
+in `/userdata/system/windows-party/bo3/`. Leave it zipped and keep only one ZIP
+in that folder. If ezz and mod 2.8.0 are already present, select the preinstalled option.
+
+Choose **Play Offline**, then **Zombies** or **Multiplayer**. In the lobby,
+each guest presses **A** to join or **B** to leave. Four-player campaign
+is outside the scope of the mod. The author specifies Steam Input for their
+Steam setup. Four-controller detection under Wine on Batocera still needs testing.
 
 ### Don’t Starve Together
 

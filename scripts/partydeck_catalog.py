@@ -10,6 +10,7 @@ from partydeck_celestenet import matches as matches_celeste
 from partydeck_d2rloader import ADAPTER as D2R, LABEL as D2R_LABEL, matches as matches_d2r
 from partydeck_dst import matches as matches_dst
 import partydeck_dying_light as dying
+import partydeck_bo3 as bo3
 import partydeck_element_td2 as element
 from partydeck_hkmultiplayer import matches as matches_multi
 from partydeck_i18n import tr
@@ -44,6 +45,7 @@ COMMON = (CommonGame(BL2, 'Borderlands 2 · profil commun', BL2),
           CommonGame(element.ADAPTER, element.LABEL, element.ADAPTER),
           CommonGame('bo1', 'COD Black Ops · Plutonium LAN', BO1),
           CommonGame('bo2', 'COD Black Ops II · LAN', BO2),
+          CommonGame('bo3', bo3.LABEL, bo3.ADAPTER),
           CommonGame('ocarina-story-coop', STORY_LABEL, STORY_COOP),
           CommonGame(D2R, D2R_LABEL, D2R),
           CommonGame(nfsu2.PROFILE, nfsu2.LABEL, nfsu2.ADAPTER),
@@ -59,7 +61,8 @@ def is_rom(path):
 
 # The first matching adapter is used if a title matches more than one profile.
 MATCHERS = {
-    'ocarina-story-coop': matches_story_coop, 'bo1': matches_bo1, 'bo2': matches_bo2,
+    'ocarina-story-coop': matches_story_coop, 'bo3': bo3.matches,
+    'bo1': lambda rom: matches_bo1(rom) and not bo3.matches(rom), 'bo2': matches_bo2,
     D2R: matches_d2r, nfsu2.PROFILE: nfsu2.matches, 'dst': matches_dst,
     dying.ADAPTER: dying.matches, element.ADAPTER: element.matches,
     'hkmultiplayer': matches_multi, 'celestenet': matches_celeste,

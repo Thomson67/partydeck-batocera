@@ -89,7 +89,7 @@ def instrument_native(source, hook, prefix_argument=False, *, dll_override=None,
             # A private directory was mounted over $PWD after the first cd.
             # Enable native loading only for the DLL staged in this view.
             filename = PurePosixPath(version_source).name
-            if filename not in ('version.dll', 'xinput1_3.dll'):
+            if filename not in ('version.dll', 'xinput1_3.dll', 'td2lan.dll'):
                 raise ValueError('unsupported loader')
             check = shlex.quote(str(version_source)) + f' -ef "$PWD/{filename}"'
             append = f'if [[ {check} ]]; then cd -P -- "$PWD" && {append}; fi'

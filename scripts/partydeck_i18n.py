@@ -217,6 +217,46 @@ EN = {
     'Si le jeu propose un réseau local, créez une partie dans son menu multijoueur. Notez le nom du salon.': 'If the game supports LAN, create a game in its multiplayer menu. Note the lobby name.',
     'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.': 'Open the server list on the same network and choose the host’s lobby. Joining is manual.',
 
+    'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
+    'Zombies et Multijoueur • Écran scindé • Jusqu’à 4 joueurs':
+        'Zombies and Multiplayer • Split screen • Up to 4 players',
+    'Les invités rejoignent J1 dans le salon, avant le lancement de la partie. Le jeu partage lui-même l’écran.':
+        'Guests join P1 in the lobby before the match starts. The game handles the split screen.',
+    'Branchez une manette par joueur. Dans Session, choisissez Auto ou le nombre de manettes, puis lancez le jeu.':
+        'Connect one controller per player. Under Session, select Auto or the number of controllers, then launch the game.',
+    'Jouer hors ligne → Zombies ou Multijoueur\nOuvrez le salon dans la fenêtre commune.':
+        'Play Offline → Zombies or Multiplayer\nOpen the lobby in the shared window.',
+    'Appuyez sur A avec chaque manette invitée pour rejoindre le salon. Appuyez sur B pour le quitter.':
+        'Press A on each guest controller to join the lobby. Press B to leave.',
+    'Le mode automatique installe le mod 2.7.0. Pour personnaliser les noms de J1 à J4, utilisez la version 2.8.0 du ZIP Nexus ou celle déjà installée dans le jeu.':
+        'Automatic mode installs mod version 2.7.0. To customize names for P1 through P4, use version 2.8.0 from the Nexus ZIP or an existing installation in the game folder.',
+    'Réglages de Black Ops III invalides.': 'Invalid Black Ops III settings.',
+    'BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).':
+        'BO3 · Invalid name (up to 31 UTF-8 bytes, no double quotes, semicolons or backslashes).',
+    'BO3 · Lien symbolique interdit pour {p0}.': 'BO3 · Symbolic link not allowed for {p0}.',
+    'BO3 · Plugin ou scripts Lua manquants dans le ZIP du mod.': 'BO3 · Missing plugin or Lua scripts in the mod ZIP.',
+    'BO3 · Déposez uniquement le ZIP du mod Nexus 53 v2.8.0 dans {p0}.':
+        'BO3 · Put only the ZIP for Nexus mod 53 v2.8.0 in {p0}.',
+    'BO3 · Préparation du client ou du mod impossible ({p0}).': 'BO3 · Could not prepare the client or mod ({p0}).',
+    'BO3 · Une seule instance privée est nécessaire.': 'BO3 · A single private instance is required.',
+    'BO3 · Dossier hors de la vue privée du jeu.': 'BO3 · Folder outside the private game view.',
+    'BO3 · BlackOps3.exe introuvable. Vérifiez DIR dans autorun.cmd.':
+        'BO3 · BlackOps3.exe not found. Check DIR in autorun.cmd.',
+    'BO3 · BlackOps3.exe x64 invalide.': 'BO3 · Invalid x64 BlackOps3.exe.',
+    'BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.':
+        'BO3 · Detected build {p0}. ezz BOIII may offer compatible build 06531394.',
+    'BO3 · Fichier manquant dans le jeu ({p0}).': 'BO3 · Missing game file ({p0}).',
+    'BO3 · Choisissez Jouer hors ligne, puis Zombies ou Multijoueur. Appuyez sur A avec chaque manette invitée.':
+        'BO3 · Choose Play Offline, then Zombies or Multiplayer. Press A on each guest controller.',
+    'Version du mod': 'Mod version',
+    'Automatique · 2.7.0': 'Automatic · 2.7.0',
+    'ZIP Nexus · 2.8.0': 'Nexus ZIP · 2.8.0',
+    'Déjà installé dans le jeu · 2.8.0': 'Already installed in the game · 2.8.0',
+    'Une seule fenêtre · Jouer hors ligne → Zombies ou Multijoueur · A pour rejoindre':
+        'One window · Play Offline → Zombies or Multiplayer · Press A to join',
+    'Placez le ZIP Nexus 53 dans /userdata/system/windows-party/bo3/':
+        'Put the Nexus 53 ZIP in /userdata/system/windows-party/bo3/',
+    'BO3 · Une instance, {p0} manette(s).': 'BO3 · One instance, {p0} controller(s).',
     'Actualisation du thème différée ({p0}).': 'Theme refresh postponed ({p0}).',
     'Fichier local présent': 'Local file present',
     'Aucun fichier local': 'No local file',
