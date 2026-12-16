@@ -193,7 +193,7 @@ for language, left, right, lan in (
     for key in ('dying-light.horizontal_mode', 'dying-light.vertical_mode'):
         assert [label_value(key, v) for v in dying.DISPLAY_MODES] == (
             ['Automatique', 'Réglages par défaut du jeu', 'Personnalisé'] if fr else ['Automatic', 'Game defaults', 'Custom'])
-    for hint in ('Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.',
+    for hint in ('Après le prologue, fermez les dialogues. PartyDeck attend que les deux joueurs soient en LAN.',
                  'HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu',
                  'HUD, menus et champ de vision du jeu pour ce partage uniquement.'):
         assert (lang.tr(hint) == hint) == fr

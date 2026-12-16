@@ -505,7 +505,7 @@ def dying_seat(player, devices, inputs, sandbox):
     # Replace only this seat's pad and keep the supervisor assignment.
     virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
     sandbox.extend(['--bind', frame, FRAME_PATH])
-    print(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}', flush=True)
+    dying.debug(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}')
     return [virtual if d is pad else d for d in devices], 'virtual-x360'
 
 
@@ -680,11 +680,13 @@ def check_dying_window(state, size, attempts, expired):
     actual = fit_nested_window(state, *size, selectors, resize=retry)
     label = f'PartyDeck Dying Light {state.parent.name.upper()} window:'
     if actual == size:
-        print(f'{label} {size[0]}x{size[1]} confirmed', flush=True)
+        dying.debug(f'{label} {size[0]}x{size[1]} confirmed')
         return None
     if actual is not None:
-        action = 'requesting' if retry else 'could not apply'
-        print(f'{label} {actual[0]}x{actual[1]}, {action} {size[0]}x{size[1]}', flush=True)
+        if retry:
+            dying.debug(f'{label} {actual[0]}x{actual[1]}, requesting {size[0]}x{size[1]}')
+        else:
+            print(f'{label} {actual[0]}x{actual[1]}, could not apply {size[0]}x{size[1]}', flush=True)
         return attempts + 1 if retry else None
     if expired:
         print(f'{label} no unique game window found', flush=True)

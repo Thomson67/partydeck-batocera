@@ -24,6 +24,7 @@ static ssize_t (*next_sendto)(int, const void *, size_t, int, const struct socka
 static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
 static ssize_t (*next_recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static int guest;
+static int diagnostics;
 static unsigned host = 1;
 static in_addr_t host_ip;
 static atomic_flag discovery = ATOMIC_FLAG_INIT;
@@ -40,6 +41,8 @@ static void setup(void)
     next_sendto = dlsym(RTLD_NEXT, "sendto");
     next_recvmsg = dlsym(RTLD_NEXT, "recvmsg");
     next_recvfrom = dlsym(RTLD_NEXT, "recvfrom");
+    const char *debug = getenv("PARTYDECK_DYING_DEBUG");
+    diagnostics = debug && !strcmp(debug, "1");
     const char *ip = getenv("PARTYDECK_PRIVATE_LAN_IP");
     const char *selected = getenv("PARTYDECK_DYING_HOST");
     if (selected) {
@@ -56,7 +59,7 @@ static void setup(void)
 
 static void report(atomic_flag *seen, unsigned port, const char *action)
 {
-    if (atomic_flag_test_and_set(seen)) return;
+    if (!diagnostics || atomic_flag_test_and_set(seen)) return;
     if (seen == &discovery)
         fprintf(stderr, "PartyDeck Dying Light J%d LAN: UDP %u discovery\n", guest, port);
     else
@@ -109,7 +112,7 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
 
 static ssize_t sent(ssize_t n, const struct sockaddr_in *dest)
 {
-    if (n >= 0 && guest && dest->sin_family == AF_INET && dest->sin_port == htons(20111)) {
+    if (diagnostics && n >= 0 && guest && dest->sin_family == AF_INET && dest->sin_port == htons(20111)) {
         int saved = errno;
         report(&discovery, 20111, "discovery");
         errno = saved;

@@ -8,6 +8,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from partydeck_dying_log import diagnostics_enabled
+
 # The centre band identifies a control without OCR or translated labels.
 PAUSE_FILE = 'data/menu/scr/menuingame.xui'
 MATCH_FILE = 'data/menu/scr/menumultiplayer.xui'
@@ -59,25 +61,20 @@ class Gameplay:
         self.windows = None
         self.since = None
         self.last = None
-        self.startup = {}
+        self.startup = [None, None]
 
-    def grace(self, ports, seats, ready):
-        """A startup dialog and the socket transition need not coincide."""
-        for connected, (name, seat, _) in zip(ports, seats):
+    def grace(self, ports, host, guest):
+        """Recognize startup without interpreting the translated notification feed."""
+        for i, seat in enumerate((host, guest)):
             window = seat.window
-            # Either the ports were still closed in this game window or we
-            # saw a startup prompt. Require both ports and clear HUDs *now*
-            # via seconds(), even if the prompt closed before the ports opened.
             if not window or seat.blocked in ('menu', 'matchmaking'):
-                self.startup.pop(name, None)
-            elif not connected or seat.blocked == 'dialog':
-                self.startup[name] = window
-            elif self.startup.get(name) != window:
-                self.startup.pop(name, None)
-        if all(ports) and all(seat.window and seat.window in (ready.get(name), self.startup.get(name))
-                              for name, seat, _ in seats):
-            return STARTUP_GRACE
-        return LAN_GRACE
+                self.startup[i] = None
+            elif not ports[i] or seat.blocked == 'dialog':
+                # The dialogs may close before the two ports open or vice versa.
+                self.startup[i] = window
+            elif self.startup[i] != window:
+                self.startup[i] = None
+        return STARTUP_GRACE if all(ports) and all(self.startup) else LAN_GRACE
 
     def seconds(self, now, ports, host, guest):
         if not (host and guest and all(ports)):
@@ -286,64 +283,6 @@ def locate(frame, stride, stage):
     return None
 
 
-def notice_line(frame, stride, pos, rows):
-    """Match the word spacing of 'Mode multijoueur activé - Réseau local.'
-
-    The feed reuses the same widget for every notification. Measure columns
-    of light ink over the dark backing, normalised by the vertical rule at
-    the start of the row. Reference units are pixels at 960 x 1080.
-    """
-    # One row is 16.44 UI units high. Allow for fractional pixel rounding
-    # of the rule, and for the HUD text scale set by the player.
-    margin = max(1.4, .05 * rows)
-    lo, hi = (round(184 * (rows + delta) / 12.33) for delta in (-margin, margin))
-    length = min(round(hi * 196 / 184), (stride - pos % stride) // 4)
-    if length < lo or lo < 1:
-        return False
-    ink = bytearray()
-    for i in range(pos, pos + length*4, 4):
-        column = frame[i+1:i+rows*stride:stride]
-        peak = max(column)
-        ink.append(peak > 130 and peak - min(column) > 85)
-    for size in range(lo, hi + 1):
-        def filled(a, b):
-            part = ink[round(a*size/184):round(b*size/184)]
-            return sum(part) / max(len(part), 1)
-
-        if size*196 > length*184 or filled(185, 196) > .2 or filled(117, 122) < .3:
-            continue
-        # A separate dash between the third and fourth words is essential.
-        if filled(115, 117) > .25 or filled(122, 125) > .25:
-            continue
-        if (all(filled(*gap) < .3 for gap in ((30, 33), (85, 87), (160, 163)))
-                and all(filled(*word) > .5 for word in ((5, 29), (34, 84), (88, 114),
-                                                        (126, 159), (164, 184)))):
-            return True
-    return False
-
-
-def lan_notice(frame, stride, width, height):
-    scale = min(width / 1280, height / 720)
-    start = height // 3
-    # HudMessages is at x=99 on the centred canvas. Its baseline changes
-    # with the split, and new lines push earlier notifications upward.
-    x = round(width/2 - (640 - 99)*scale)
-    for col in range(x-1, x+3):
-        rule = frame[start*stride+col*4+1::stride]
-        for m in re.finditer(rb'[\x9c-\xff]{6,}', rule):
-            rows = m.end() - m.start()
-            if not 16.44*scale-2 <= rows <= 33*scale+2:
-                continue
-            pos = (start + m.start())*stride + col*4
-            # Solid white rule against the semi-transparent black background.
-            if min(frame[pos+2:pos+rows*stride:stride]) < 145 or min(frame[pos:pos+rows*stride:stride]) < 145:
-                continue
-            gutter = pos + 4*round(rows/4) + 1
-            if max(frame[gutter:gutter+rows*stride:stride]) < 150 and notice_line(frame, stride, pos, rows):
-                return True
-    return False
-
-
 def faded_play(frame, stride, width, height):
     """The health indicator fades. Only accept its five bands in the HUD corner."""
     scale = min(width / 1280, height / 720)
@@ -433,8 +372,6 @@ def check_frame(frame, stride, stage, viewport=None):
             return 'matchmaking'
         if PATTERNS['pause_menu'].search(colors):
             return 'menu'
-        if viewport and lan_notice(frame, stride, *viewport):
-            return 'lan'
     point = locate(colors, stride//4, stage)
     if not point and stage == 'play' and viewport:
         return faded_play(frame, stride, *viewport)
@@ -472,7 +409,7 @@ def read_marker(env, window, width, height, stage):
         return None
     try:
         # All markers are on the left of the 16:9 canvas.
-        # Include the bottom of the message feed during gameplay.
+        # Include low dialog markers when checking either gameplay or confirmation.
         w, h = width//2, height*5//6 if stage in ('play', 'confirm') else height*2//3
         image = lib.XGetImage(display, window, 0, 0, w, h, 0xffffffff, 2)
         if not image:
@@ -499,7 +436,6 @@ class Seat:
         self.env = env
         self.blocked = None
         self.window = None
-        self.notice = False
 
     def x(self, *args):
         return subprocess.check_output(['xdotool', *args], env=self.env, text=True,
@@ -519,7 +455,6 @@ class Seat:
     def observe(self, stage):
         self.blocked = None
         self.window = None
-        self.notice = False
         try:
             window = self.focused()
             if not window:
@@ -531,10 +466,6 @@ class Seat:
                 return None
             point = read_marker(self.env, int(window), w, h, stage)
             self.window = window
-            if stage == 'play' and point == 'lan':
-                self.notice = True
-                # Escape is a keypress. The notice is never a click target.
-                return window, 0, 0
             if isinstance(point, str):
                 self.blocked = point
                 return None
@@ -568,6 +499,11 @@ def log(message):
     print(f'PartyDeck Dying Light auto-join: {message}', flush=True)
 
 
+def trace(message):
+    if diagnostics_enabled():
+        log(message)
+
+
 def confirm_join(guest, window, active, wait, clock, paused_at):
     """Only accept a new Yes prompt immediately following our Quick Join."""
     previous = None
@@ -582,7 +518,7 @@ def confirm_join(guest, window, active, wait, clock, paused_at):
         if same_target(previous, target) and target[0] == window:
             if not active() or not guest.activate('confirm', target):
                 break
-            log(f'confirm: Yes visible, Return sent ({clock()-paused_at:.2f}s after Escape)')
+            trace(f'confirm: Yes visible, Return sent ({clock()-paused_at:.2f}s after Escape)')
             cleared = 0
             for _ in range(12):
                 wait(.25)
@@ -602,11 +538,10 @@ def confirm_join(guest, window, active, wait, clock, paused_at):
     return False
 
 
-def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.monotonic):
+def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monotonic):
     # Only the pause step may be retried. Never repeat a validation.
     guest_window = None
     paused_at = None
-    ready = {}
     retries = 0
     stage = 'play'
     while True:
@@ -631,50 +566,31 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                 if barrier == 'matchmaking':
                     log('play: guest opened matchmaking manually, stopping auto-join')
                     return False
-                # The two notices are transient and may be minutes apart.
-                # Latch them independently, including while the other seat
-                # is in a tutorial. A different window must prove LAN again.
                 other = host.observe('play')
-                seats = (('host', host, other), ('guest', guest, target))
-                for name, seat, point in seats:
-                    if seat.blocked == 'menu' or (seat.window and ready.get(name) != seat.window):
-                        ready.pop(name, None)
-                    if point and seat.notice is True and name not in ready:
-                        log(f'play: {name} LAN notice detected')
-                        ready[name] = point[0]
                 if not barrier and host.blocked:
                     barrier, side = host.blocked, 'host'
-                # Ports alone can be present at the title screen. Require
-                # continuous in-game HUDs with neither seat in a menu/dialog.
-                ports = network() if network else (False, False)
-                delay = RETRY_GRACE if retries else play.grace(ports, seats, ready)
+                # The same gate in every language: sockets can be open at
+                # the title screen, and a health bar alone can mean solo.
+                ports = network()
+                delay = RETRY_GRACE if retries else play.grace(ports, host, guest)
                 elapsed = play.seconds(clock(), ports, other, target if not barrier else None)
-                notices = (target and target[0] == ready.get('guest')
-                           and host.window and host.window == ready.get('host'))
-                if (ports, delay) != status or index % 24 == 0:
+                if diagnostics_enabled() and ((ports, delay) != status or index % 24 == 0):
                     status = ports, delay
                     log(f'play: UDP host={int(ports[0])} guest={int(ports[1])}, '
-                        f'HUD host={int(bool(other))} guest={int(bool(target))}, '
-                        f'notices={len(ready)}/2, stable={elapsed}/{delay}s')
-                if notices or elapsed >= delay:
-                    if not stable and not barrier:
-                        log('play: both LAN notices' if notices else
-                            f'play: both UDP pairs and HUDs stable for {delay}s')
-                    target = (target[0], 0, 0)
-                else:
-                    target = None
+                        f'HUD host={int(bool(other))} guest={int(bool(target))}, stable={elapsed}/{delay}s')
+                # Escape needs a stable window, not a fixed health bar position.
+                target = (target[0], 0, 0) if elapsed >= delay else None
                 needed = PLAY_SAMPLES
             elif stage == 'pause' and barrier == 'disabled' and guest.window == guest_window:
                 disabled_seen = True
                 grey += 1
                 # Only close a pause page opened by this attempt. A separate
                 # capture must confirm grey Matchmaking AND highlighted Resume.
-                if network and grey == 3:
+                if grey == 3:
                     resume = guest.observe('resume')
                     if (resume and resume[0] == guest_window and active()
                             and guest.activate('resume', resume)):
-                        log('pause: Matchmaking disabled, returning to gameplay')
-                        ready.pop('guest', None)
+                        trace('pause: Matchmaking disabled, returning to gameplay')
                         rearm = True
                         break
             elif stage == 'pause' and disabled_seen and not target and not barrier:
@@ -682,10 +598,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                 # time out looking for the button while the game is running.
                 gameplay = guest.observe('play')
                 if gameplay and gameplay[0] == guest_window:
-                    ready.pop('guest', None)
-                    if guest.notice is True:
-                        log('play: guest LAN notice detected after pause')
-                        ready['guest'] = guest_window
                     rearm = True
                     break
             if barrier != 'disabled':
@@ -696,14 +608,14 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                               'disabled': 'waiting for enabled button',
                               'menu': 'waiting for player to return to gameplay',
                               'matchmaking': 'waiting for player to return to gameplay'}[barrier]
-                    log(f'{stage}: {side} {reason}')
+                    trace(f'{stage}: {side} {reason}')
                     waiting = side, barrier
                 previous = None
                 stable = checks = 0
                 wait(.5 if stage == 'play' else 1)
                 continue
             if waiting:
-                log(f'{stage}: {waiting[0]} clear, checking stability')
+                trace(f'{stage}: {waiting[0]} clear, checking stability')
                 waiting = None
             if guest_window and target and target[0] != guest_window:
                 target = None
@@ -734,16 +646,16 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                     if stage == 'play':
                         paused_at = clock()
                     if key in ('Down', 'Up'):
-                        log(f'{stage}: {key} sent, waiting for selection')
+                        trace(f'{stage}: {key} sent, waiting for selection')
                         moved, sent = True, False
                         previous, stable = None, 0
                         wait(.2)
                         continue
                     action = {'play': 'Escape sent', 'pause': 'Matchmaking selected, Return sent',
                               'quick': 'Quick Join selected, Return sent'}[stage]
-                    if stage == 'play' and not notices:
+                    if stage == 'play':
                         action += f' ({paused_at - play.since:.2f}s after stable HUDs + UDP)'
-                    log(f'{stage}: {action}')
+                    trace(f'{stage}: {action}')
                     break
                 # The HUD may fade or a dialog appear on the final check.
                 # No input was sent. Resume observation in the same session.
@@ -773,7 +685,7 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
                 log('pause: Matchmaking still unavailable, use matchmaking manually')
                 return False
             retries += 1
-            log(f'pause: waiting for gameplay and LAN again (retry {retries}/{MAX_RETRIES})')
+            trace(f'pause: waiting for gameplay and LAN again (retry {retries}/{MAX_RETRIES})')
             stage = 'play'
             wait(.5)
             continue
@@ -802,7 +714,7 @@ def attempt(host, guest, active, wait=time.sleep, *, network=None, clock=time.mo
         wait(.25)
 
 
-def run(host, states, get_env, holders=()):
+def run(host, states, get_env, holders):
     # These are the two private Xwayland displays from the current session.
     parent = os.getppid()
 
@@ -811,7 +723,7 @@ def run(host, states, get_env, holders=()):
 
     if host not in (1, 2) or [s.parent.name for s in states] != ['j1', 'j2']:
         return
-    if holders and (len(holders) != 2 or len(set(holders)) != 2 or min(holders) < 2):
+    if len(holders) != 2 or len(set(holders)) != 2 or min(holders) < 2:
         return
 
     def network():
@@ -830,5 +742,5 @@ def run(host, states, get_env, holders=()):
     if not all(envs) or len({e['DISPLAY'].split('.')[0] for e in envs}) != 2:
         log('missing separate displays, use matchmaking')
         return
-    log(f'J{3-host} -> J{host}, checking LAN notices and private UDP sockets')
-    attempt(Seat(envs[host-1]), Seat(envs[2-host]), active, network=network if holders else None)
+    log(f'J{3-host} -> J{host}, waiting for LAN and gameplay')
+    attempt(Seat(envs[host-1]), Seat(envs[2-host]), active, network=network)

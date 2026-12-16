@@ -76,7 +76,7 @@ EN = {
     'Ce profil ne propose aucun réglage propre au jeu. Utilisez les menus du jeu pour choisir les règles et les options réseau.': 'This profile has no game-specific settings. Use the in-game menus to choose the rules and network options.',
     'Ouvrir les commandes': 'View controls',
     'Campagne en coop • LAN privé': 'Co-op campaign • Private LAN',
-    'Après la première nuit, fermez « Mode Coop » et attendez « Mode multijoueur activé – Réseau local » sur chaque écran.': 'Finish the prologue on every screen. After the first night, close the co-op tutorial and wait for LAN confirmation.',
+    'Après la première nuit, chaque joueur doit fermer le tutoriel de coopération et attendre que le jeu confirme l’activation du LAN.': 'After the first night, each player must close the co-op tutorial and wait for the game to confirm that LAN is active.',
     'Tous les joueurs': 'All players',
     'Jouer → LAN\nUne fois le prologue terminé par chacun, choisissez LAN et chargez vos campagnes.': 'Play → LAN\nAfter the prologue, select LAN on every screen and load your campaigns.',
     'Invité · connexion manuelle': 'Guest · manual connection',
@@ -760,8 +760,8 @@ EN = {
         'Switching presets keeps your custom values.',
     'La langue sélectionnée doit être installée dans le jeu.':
         'The selected language must be installed in the game.',
-    'Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.':
-        'After the prologue, PartyDeck waits for the French LAN notice on both screens.',
+    'Après le prologue, fermez les dialogues. PartyDeck attend que les deux joueurs soient en LAN.':
+        'After the prologue, dismiss the prompts. PartyDeck waits for both players to be on LAN.',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':
         'For two players on one screen, this value adds to the game’s base field of view.',
     'Après le prologue, choisissez LAN. Hôte de la partie · J{p0}':

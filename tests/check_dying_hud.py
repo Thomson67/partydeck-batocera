@@ -454,7 +454,9 @@ with tempfile.TemporaryDirectory() as tmp:
             for seat in ('j1', 'j2'):
                 (root/seat).mkdir(exist_ok=True)
                 os.environ['PARTYDECK_PRIVATE_PLAYER'] = str(root/seat)
-                hud.mount_hud(root/seat, game, 140, 160)
+                with redirect_stdout(StringIO()) as log:
+                    hud.mount_hud(root/seat, game, 140, 160)
+                assert not log.getvalue(), log.getvalue()
         assert copies[-1] == copies[-2] and len(copies) == (4 if custom else 2)
         assert sources[-1] != sources[-2] and all(path.is_file() for path in sources)
         with ZipFile(BytesIO(copies[-1])) as archive:
@@ -465,6 +467,19 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (b'CustomCrosshair' in data) == custom
             assert b'1.600000,1.600000,1.000000' in data
         assert mod.read_bytes() == before and not list(player.iterdir())
+
+    # A quiet launch must not compute the UI digest or change the mounted data.
+    for debug in ('0', '1'):
+        with patch.dict(os.environ, env, clear=True), patch.object(umu, 'GAME_MOUNTS', root/'receipt'), \
+                patch.object(hud.subprocess, 'run', side_effect=capture), \
+                patch('partydeck_dying_join.marked_scenes', return_value={}), \
+                patch.object(hud, 'sha256', wraps=hud.sha256) as digest, redirect_stdout(StringIO()) as log:
+            os.environ['PARTYDECK_DYING_DEBUG'] = debug
+            os.environ['PARTYDECK_PRIVATE_PLAYER'] = str(root/'j1')
+            hud.mount_hud(root/'j1', game, 140, 160, join='host')
+            assert digest.called == (debug == '1')
+            assert ('UI fingerprint=' in log.getvalue()) == (debug == '1')
+    assert copies[-2] == copies[-1] and mod.read_bytes() == before
 
     # Resolve each member separately. A modified overlay in Data3 wins over
     # Data0, with its original spelling preserved and zero duplicate members.
@@ -527,7 +542,9 @@ with tempfile.TemporaryDirectory() as tmp:
     wide_env = dict(env, PARTYDECK_SESSION_SPLIT='horizontal',
                     PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540')
     with patch.dict(os.environ, wide_env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
-        hud.mount_hud(player, game, 140, 160)
+        with patch.dict(os.environ, PARTYDECK_DYING_DEBUG='1'), redirect_stdout(StringIO()) as log:
+            hud.mount_hud(player, game, 140, 160)
+        assert 'widgets, extras=' in log.getvalue()
     with ZipFile(BytesIO(copies[-1])) as a:
         assert a.read(hud.FONT_FILE) == wide_styles
         assert b'1.265455,1.265455' in a.read(hud.TUTORIAL_FILE)

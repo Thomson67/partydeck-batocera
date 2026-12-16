@@ -9,6 +9,7 @@ import struct
 import tempfile
 import threading
 
+from partydeck_dying_log import diagnostics_enabled
 from partydeck_uinput import (ABSINFO, EVENT, SETUP, SYN, UI_DEV_CREATE, UI_DEV_SETUP,
                               UI_GET_SYSNAME_64, UI_SET_EVBIT, UI_SET_KEYBIT, event_node)
 
@@ -81,6 +82,7 @@ class XInput:
         self.sequence = self.seen = 0
         self.axes = dict.fromkeys(AXES, 0)
         self.buttons = 0
+        self.diagnostics = diagnostics_enabled()
         self.pressed = False
         self.last = None
 
@@ -93,7 +95,7 @@ class XInput:
                 self.axes[code] = value
         a = self.axes
         dpad = {-1: 1, 0: 0, 1: 2}[a[17]] | {-1: 4, 0: 0, 1: 8}[a[16]]
-        if not self.pressed and (self.buttons or dpad):
+        if self.diagnostics and not self.pressed and (self.buttons or dpad):
             self.pressed = True
             print(f'PartyDeck Dying Light {self.label} XInput: button forwarded', flush=True)
         # Y is positive down under evdev and positive up under XInput.
@@ -109,6 +111,8 @@ class XInput:
         struct.pack_into('<I', self.data, 4, self.sequence)
 
     def report(self):
+        if not self.diagnostics:
+            return
         flags = self.data[32]
         for mask, label in ((1, 'bridge active'), (2, 'slot 0 polled'), (4, 'button read')):
             if (flags & mask) and not (self.seen & mask):

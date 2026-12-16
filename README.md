@@ -231,19 +231,14 @@ Le LAN privé est activé par défaut pour deux à quatre joueurs.
 À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
 un essai de connexion rapide dans le sens choisi. Cette option expérimentale
 est désactivée par défaut. Validez vous-même les écrans de démarrage des deux
-joueurs, puis laissez les commandes de l’invité au repos. PartyDeck peut
-ouvrir la pause de l’invité dès qu’il a reconnu le message français
-« Mode multijoueur activé – Réseau local » chez les deux joueurs.
-Si un message passe inaperçu, PartyDeck attend que les deux HUD restent
-visibles sans dialogue, avec les ports UDP 20101 et 20111 ouverts des deux côtés.
-Au premier essai, le délai avant la pause est de **2 secondes** si PartyDeck
-a détecté chez chaque joueur au moins un signe de démarrage (message LAN,
-dialogue ou ouverture des ports). Vous pouvez donc fermer les dialogues dès
-qu’ils apparaissent. Si les ports d’un joueur sont déjà ouverts et qu’aucun
-autre signe n’a été détecté pour lui, le délai reste de **12 secondes**.
-Un dialogue, la disparition d’un HUD ou la fermeture d’un port remet le
-compteur à zéro. Le journal indique séparément le délai avant la pause
-et le temps de navigation jusqu’à la validation.
+joueurs, puis laissez les commandes de l’invité au repos.
+
+Quelle que soit la langue du jeu, PartyDeck attend que les deux HUD soient
+visibles sans dialogue et que les ports UDP 20101 et 20111 soient ouverts
+chez chaque joueur. Il attend **2 secondes** de jeu stable s’il a vu, pour
+chacun, un dialogue de démarrage ou l’ouverture des ports. Sinon, il attend
+**12 secondes**. Un dialogue, la disparition d’un HUD ou la fermeture
+d’un port remet le compteur à zéro. PartyDeck ne lit aucun texte à l’écran.
 
 Les deux joueurs chargent les mêmes repères visuels dans leur interface privée.
 Les petits traits bleus et violets indiquent à PartyDeck l’état des menus.
@@ -255,8 +250,8 @@ pas le texte de la question. Si la fenêtre est différente, validez vous-même.
 La fermeture du message ne confirme pas la connexion. Si **Matchmaking**
 reste grisé dans la pause que PartyDeck vient d’ouvrir, PartyDeck revient
 en jeu uniquement si **Reprendre** reste sélectionné. Il peut rouvrir
-la pause deux fois au maximum, après un nouveau message LAN de l’invité
-ou après 20 secondes de jeu stable avec les ports ouverts. Si vous entrez
+la pause deux fois au maximum, après 20 secondes de jeu stable avec les ports
+ouverts à chaque essai. Si vous entrez
 vous-même dans **Matchmaking**, PartyDeck vous laisse la main. Désactivez
 l’auto-jonction et relancez le jeu pour retirer les repères.
 À trois ou quatre, utilisez le matchmaking manuel.
@@ -270,15 +265,15 @@ de connexion signalé sur la version 1.55 par [Gyom03](https://github.com/Gyom03
 Si le jeu tente de rejoindre l’hôte sur le port UDP 0 (ou 9 après conversion par Wine),
 PartyDeck utilise le port 20101. Le port de découverte 20111 reste inchangé.
 Si la recherche manuelle ne trouve rien, vérifiez que les deux campagnes
-indiquent bien **Réseau local**. Avec J1 comme hôte, le journal de J2 indique
-`UDP 20111 discovery` au premier envoi réussi et `UDP 20111 received from host (J1)`
-au premier paquet reçu du port de découverte de J1. Le jeu peut encore
-filtrer la session. En auto-jonction, comparez les deux empreintes `UI fingerprint`
+indiquent bien **Réseau local**. Confirmez la connexion dans le jeu.
+
+Les journaux conservent le début et le résultat de la tentative ainsi que
+les erreurs. Pour afficher les détails du LAN, de l’interface et des manettes,
+lancez PartyDeck avec `PARTYDECK_DYING_DEBUG=1` pour la session à examiner.
+Avec J1 comme hôte, `UDP 20111 received from host (J1)` dans le journal de
+J2 indique que la découverte a reçu une réponse. Le jeu peut encore filtrer
+la session. En auto-jonction, comparez les deux valeurs `UI fingerprint`
 pour vérifier que les modifications d’interface correspondent.
-Pour une connexion corrigée entre les deux ports 20101, PartyDeck présente
-les réponses de l’hôte à l’invité avec le port initialement attendu par le jeu.
-Avec J1 comme hôte, le journal indique `UDP 20101 -> 0 (J1 reply)` à la première
-réponse adaptée. La connexion reste à confirmer dans le jeu.
 
 Le jeu doit proposer le mode LAN. La découverte des parties peut dépendre de
 la version du jeu. Si `NemirtingasEpicEmu.json` existe déjà à côté du jeu ou
@@ -368,7 +363,7 @@ Le solo, les écrans individuels et les grilles conservent leur interface d’or
 Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
 `hud_overlay.xui`, les menus de jeu et les polices des fiches de tutoriel dans une copie privée
 de `DW/Data3.pak`. Une fenêtre supplémentaire inconnue garde son aspect
-d’origine sans désactiver le HUD. Les journaux indiquent le résultat pour chaque joueur avec la
+d’origine sans désactiver le HUD. En mode diagnostic, cherchez la
 mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.
 
 #### Manette DualSense

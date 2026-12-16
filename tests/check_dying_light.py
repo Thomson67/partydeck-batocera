@@ -202,6 +202,11 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
         dl.prepare(player, game, prefix, False)
         offline.assert_called_once()
         bind.assert_called_once_with(player, config, dl.local_config(source, 2))
+        assert not log.getvalue(), log.getvalue()
+        with patch.dict(os.environ, PARTYDECK_DYING_DEBUG='1'):
+            dl.prepare(player, game, prefix, True)
+            dl.prepare(player, game, prefix, False)
+        assert 'persistent private video.scr' in log.getvalue()
         assert 'NEpice_Settings' in log.getvalue() and not any(
             seat[key] in log.getvalue() for seat in seats for key in ('username','epicid','productuserid'))
         assert config.read_bytes() == source and scr.read_bytes() == video.encode()

@@ -163,17 +163,13 @@ is enabled by default for two to four players.
 For two players on a private LAN, **Options → Automatically join the host**
 enables one experimental Quick Join attempt in the selected direction.
 This is off by default. Dismiss startup prompts on both screens yourself,
-then leave the guest controls idle. PartyDeck can open the guest pause menu
-as soon as both windows show the French “Mode multijoueur activé – Réseau local”
-notice. If it misses a notice, PartyDeck waits for both HUDs to remain visible
-with no dialogs and UDP ports 20101 and 20111 open on both sides. The first
-attempt waits **2 seconds** before pausing if PartyDeck saw at least one sign
-of startup for each player (a LAN notice, a dialog or the ports opening).
-You can dismiss prompts as soon as they appear. If a player’s ports were
-already open and no other startup signal was seen for that player, the wait
-remains **12 seconds**. A dialog, a missing HUD or a closed port resets the
-timer. The log shows the time before pause separately from the time spent
-navigating the menus up to confirmation.
+then leave the guest controls idle.
+
+In every game language, PartyDeck waits for both HUDs to remain visible
+with no dialogs and UDP ports 20101 and 20111 open on both sides. It waits
+**2 seconds** if it saw a startup prompt or the ports opening for each
+player. Otherwise, it waits **12 seconds**. A dialog, a missing HUD or a closed
+port resets the timer. PartyDeck does not read on-screen text.
 
 Both players load the same UI markers in their private files. Small blue and
 purple marks identify the HUD, dialogs and buttons. Only the guest receives
@@ -184,8 +180,8 @@ are visible. It does not read the question. Confirm other prompts yourself.
 A closed prompt alone does not confirm a connection.
 If **Matchmaking** stays grey in a pause menu PartyDeck
 just opened, PartyDeck resumes play only if **Resume** is still selected.
-It can reopen pause up to twice, after a fresh guest LAN notice or after
-20 seconds of steady gameplay with the ports open. If you enter
+It can reopen pause up to twice, each time after 20 seconds of steady
+gameplay with the ports open. If you enter
 **Matchmaking** yourself, PartyDeck leaves control to you.
 Turn off automatic joining and relaunch the game to remove the marks.
 With three or four players, join manually.
@@ -198,14 +194,14 @@ for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 When a guest tries to join the host on UDP port 0 (or 9 after Wine translation),
 PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
 If manual search finds no games, check that both campaigns show **LAN**.
-With P1 hosting, P2 logs `UDP 20111 discovery` on the first successful send
-and `UDP 20111 received from host (J1)` on the first packet received from P1's
-discovery port. The game may still filter the session. With automatic joining
-enabled, compare the two `UI fingerprint` values to check that the UI edits match.
-For a translated connection between two sockets on port 20101, PartyDeck
-presents replies from the host with the port the game originally requested.
-With P1 hosting, the guest log reports `UDP 20101 -> 0 (J1 reply)` on the first translated
-reply. Confirm successful joining in the game.
+Confirm the connection in the game.
+
+Normal logs record the start and outcome of the attempt and any errors.
+To include networking, UI and controller details, launch PartyDeck with
+`PARTYDECK_DYING_DEBUG=1` for the session you want to inspect. With P1 hosting,
+`UDP 20111 received from host (J1)` in P2’s log indicates a discovery reply.
+The game can still filter the session. With automatic joining enabled, compare
+the two `UI fingerprint` values to check that the UI edits match.
 
 Your build must offer LAN mode. Lobby discovery may depend on the game
 version. If an existing `NemirtingasEpicEmu.json` is found beside the game
@@ -290,7 +286,7 @@ and grids keep their original interface.
 
 PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui`, gameplay
 menus and tutorial fonts in a private copy of `DW/Data3.pak` for the
-session. Unrecognized optional panels keep their original appearance. Look for
+session. Unrecognized optional panels keep their original appearance. In diagnostic mode, look for
 `Dying Light J1 HUD` and `Dying Light J2 HUD` in the logs for each result.
 
 #### DualSense controller

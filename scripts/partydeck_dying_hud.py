@@ -12,6 +12,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 import zlib
 
 from partydeck_borderlands2 import child
+from partydeck_dying_log import debug, diagnostics_enabled
 
 HUD_SCALES = (0, *range(100, 161, 10))
 TEXT_SCALES = tuple(range(100, 201, 10))
@@ -751,7 +752,7 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
                 print(f'{label} auto-join unavailable ({error})', flush=True)
         if not changes:
             return dest if source == dest else None
-        if join:
+        if join and diagnostics_enabled():
             fingerprint = sha256()
             for name, (_, content) in sorted(changes.items()):
                 fingerprint.update(name.encode('utf-8'))
@@ -766,9 +767,9 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
             with (view/dest.name).open('xb') as tmp:
                 write_pak(tmp, dest, changes)
             activate(view, dw)
-        print(f'{label} {width}x{height} {hud}% missions={text}% prompts={prompts}% '
+        debug(f'{label} {width}x{height} {hud}% missions={text}% prompts={prompts}% '
               f'({count} widgets, extras={",".join(applied) or "-"}, '
-              f'{source.name} -> private {dest.name})', flush=True)
+              f'{source.name} -> private {dest.name})')
         return target
     except (OSError, ValueError, RuntimeError, LookupError, BadZipFile, EOFError, zlib.error, ET.ParseError,
             expat.ExpatError, subprocess.SubprocessError) as error:

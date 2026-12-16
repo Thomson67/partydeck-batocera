@@ -2637,7 +2637,7 @@ class App:
                     elif selected == 'dying-light.language':
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'dying-light.auto_join':
-                        subtitle = tr('Après le prologue, PartyDeck attend le message LAN en français chez les deux joueurs.')
+                        subtitle = tr('Après le prologue, fermez les dialogues. PartyDeck attend que les deux joueurs soient en LAN.')
                     elif option.endswith('_hud_scale'):
                         subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
                     elif option.endswith('_text_scale'):

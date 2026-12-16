@@ -106,11 +106,19 @@ for host, seat in ((1, 2), (1, 1), (1, 0), (2, 1), (2, 2), (3, 1), (4, 1)):
     if host != 1:
         env[dl.HOST_ENV] = str(host)
     enabled = bool(seat and seat != host)
-    result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
-                            env=env, text=True, stderr=subprocess.PIPE)
-    assert result.returncode == 0, result.stderr
-    assert result.stderr.count('20111 discovery') == enabled, result.stderr
-    assert result.stderr.count(f'20111 received from host (J{host})') == enabled, result.stderr
-    assert result.stderr.count(f'-> 20101 (J{host})') == enabled, result.stderr
-    assert result.stderr.count(f'-> 0 (J{host} reply)') == enabled, result.stderr
+    for debug in (None, '0', '1'):
+        if debug is None:
+            env.pop('PARTYDECK_DYING_DEBUG', None)
+        else:
+            env['PARTYDECK_DYING_DEBUG'] = debug
+        result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
+                                env=env, text=True, stderr=subprocess.PIPE)
+        assert result.returncode == 0, result.stderr
+        if debug != '1' or not enabled:
+            assert not result.stderr, result.stderr
+            continue
+        assert result.stderr.count('20111 discovery') == 1, result.stderr
+        assert result.stderr.count(f'20111 received from host (J{host})') == 1, result.stderr
+        assert result.stderr.count(f'-> 20101 (J{host})') == 1, result.stderr
+        assert result.stderr.count(f'-> 0 (J{host} reply)') == 1, result.stderr
 print('Dying Light: guest-only LAN UDP port handling, discovery and replies verified.')

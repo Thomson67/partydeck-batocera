@@ -18,7 +18,7 @@ PROFILES = {
     'dying-light': Profile(
         'Dying Light', 'ffad51',
         'Campagne en coop • LAN privé',
-        'Après la première nuit, fermez « Mode Coop » et attendez « Mode multijoueur activé – Réseau local » sur chaque écran.',
+        'Après la première nuit, chaque joueur doit fermer le tutoriel de coopération et attendre que le jeu confirme l’activation du LAN.',
         (
             ('Tous les joueurs', 'Jouer → LAN\nUne fois le prologue terminé par chacun, choisissez LAN et chargez vos campagnes.'),
             ('Invité · connexion manuelle', 'Pause → Matchmaking → Partie rapide\nValidez le message. Si le choix est grisé, reprenez le jeu et attendez le réseau local.'),

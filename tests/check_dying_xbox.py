@@ -1,4 +1,5 @@
 """Synthetic Linux DualSense packets. No physical pad or /dev/uinput required."""
+from contextlib import redirect_stdout
 import io
 import os
 import struct
@@ -9,6 +10,15 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_dying_xbox as xbox
+
+for mode in ('0', 'yes', '1'):
+    with patch.dict(os.environ, PARTYDECK_DYING_DEBUG=mode), redirect_stdout(io.StringIO()) as output:
+        bridge = xbox.XInput(bytearray(36), 'J1')
+        bridge.data[32] = 7
+        for _ in range(2):
+            bridge.publish([(1, 304, 1)])
+            bridge.report()
+        assert len(output.getvalue().splitlines()) == (4 if mode == '1' else 0)
 
 setup = {}
 axes = {}
