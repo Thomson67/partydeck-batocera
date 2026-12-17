@@ -2104,6 +2104,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 saves.mkdir(parents=True, exist_ok=True)
                 area = prepare(player,saves,original,target)
                 bottle_players.append((player,saves))
+                if bo3_startup:
+                    bo3.prefix_exe(base, area, original, launch=True)
                 if d2r_profile:
                     from partydeck_bottles import stage_d2r_archives
                     try:
@@ -2420,6 +2422,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                     for player,saves in bottle_players:
                         area = prepare(player,saves,original,target)
                         if bo3_startup:
+                            bo3.prefix_exe(base, area, original, launch=False)
                             bo3_startup.report(player, area)
                         if player in fable_requested_exits:
                             fable3.clear_requested_exit_markers(area, player, started)

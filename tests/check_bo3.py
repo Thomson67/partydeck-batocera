@@ -398,6 +398,47 @@ with TemporaryDirectory() as folder:
                 bo3.prepare(base, seat, private, private, settings)
             mount.assert_not_called()
         supplied.write_bytes(pe)
+        # Existing Wine-Proton upper for a NAS archive. Only the test EXE
+        # may be removed, even after an interrupted launch or a replacement.
+        area = base / 'bottles/j1'
+        archive = windows / 'Black Ops III.wsquashfs'
+        upper = area/'prefixes/wine-proton'/(archive.name + '.wine')/'drive_c/game'
+        upper.mkdir(parents=True)
+        staged = upper/'BlackOps3.exe'
+        with patch.dict(os.environ, PARTYDECK_BO3_PREFIX_EXE='1'):
+            bo3.prefix_exe(base, area, archive, launch=True)
+            assert staged.read_bytes() == pe and not staged.samefile(supplied)
+            with patch('subprocess.run') as mount:
+                bo3.prepare(base, seat, upper, upper, settings)
+                assert 'source=prefix-test' in (seat/'logs/bo3-launch.txt').read_text()
+                with raises(ValueError):
+                    bo3.prepare(base, seat, private, private, settings)
+                mount.assert_not_called()
+            bo3.prefix_exe(base, area, archive, launch=False)
+            assert not staged.exists() and supplied.read_bytes() == pe
+            staged.write_bytes(old)
+            with raises(FileExistsError):
+                bo3.prefix_exe(base, area, archive, launch=True)
+            assert staged.read_bytes() == old
+            staged.unlink()
+            staged.symlink_to(supplied)
+            with raises(ValueError):
+                bo3.prefix_exe(base, area, archive, launch=True)
+            staged.unlink()
+            supplied.write_bytes(pe[:-1] + b'x')
+            with raises(ValueError):
+                bo3.prefix_exe(base, area, archive, launch=True)
+            assert not staged.exists()
+            supplied.write_bytes(pe)
+            bo3.prefix_exe(base, area, archive, launch=True)
+            staged.unlink()
+            staged.write_bytes(old)
+            bo3.prefix_exe(base, area, archive, launch=False)
+            assert staged.read_bytes() == old
+            staged.unlink()
+            bo3.prefix_exe(base, area, archive, launch=True)
+        bo3.prefix_exe(base, area, archive, launch=True)
+        assert not staged.exists() and supplied.read_bytes() == pe
         events.clear()
         assert bo3.compatible_patch(base, seat, True, observe) == (supplied, 'local')
         assert events == [('local', 0)]

@@ -30,6 +30,7 @@ MOD_LABEL = 'BO3 Local Splitscreen 2.8.0'
 CHECKSUM = 0x06531394
 # ezz 3.1.0, src/client/main.cpp. Game data stays local to the owner.
 PATCH_FILE = 'bo3/BlackOps3.exe'
+PREFIX_TEST = 'PARTYDECK_BO3_PREFIX_EXE'
 PATCH_SIZE = 106059256
 PATCH_SHA256 = '51ca63bbc660e0826943c60da67606f6bcb4b3b519528b5e0548c68c9423a323'
 PATCH_URLS = ('https://archive.org/download/black-ops-3_20260926/BlackOps3.exe',
@@ -142,6 +143,48 @@ def verify_patch(path, *, label=None):
         if digest.hexdigest() == PATCH_SHA256:
             return
     raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=label or path))
+
+
+def prefix_exe(base, area, rom, *, launch):
+    """Test a regular EXE in the existing private wsquashfs upper while Wine is stopped."""
+    from partydeck_storage import ensure_idle, mounted_paths
+    marker = area / '.partydeck-bo3-prefix-exe'
+    requested = launch and os.environ.get(PREFIX_TEST) == '1'
+    if not requested and not marker.exists():
+        return
+    ensure_idle(base)
+    if rom.suffix.lower() != '.wsquashfs' or area.name != 'j1' or area.resolve() != area:
+        raise ValueError(f'BO3 · {PREFIX_TEST}: {rom}')
+    game = local_path(area, f'prefixes/wine-proton/{rom.name}.wine/drive_c/game')
+    target = local_path(game, 'BlackOps3.exe')
+    if (marker.is_symlink() or not game.is_dir() or
+            any(m == marker or m == target or (area in m.parents and m in target.parents)
+                for m in mounted_paths())):
+        raise ValueError(f'BO3 · {PREFIX_TEST}: {game}')
+    # A second name outside the prefix identifies our exact inode even after
+    # an interrupted session. Never unlink a replacement made by Wine.
+    if marker.exists():
+        verify_patch(marker)
+        if target.is_file() and target.samefile(marker):
+            target.unlink()
+        marker.unlink()
+        print('BO3 · prefix test: cleanup', flush=True)
+    if not requested:
+        return
+    if target.exists():
+        raise FileExistsError(target)
+    source = local_path(base, PATCH_FILE)
+    if not source.is_file() or source.stat().st_size != PATCH_SIZE:
+        raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=source))
+    with tempfile.NamedTemporaryFile(dir=area) as tmp:
+        with source.open('rb') as stream:
+            shutil.copyfileobj(stream, tmp, length=1024 * 1024)
+        tmp.flush()
+        verify_patch(Path(tmp.name), label=source)
+        os.chmod(tmp.name, 0o700)
+        os.link(tmp.name, marker)
+        os.link(marker, target)
+    print('BO3 · prefix test: BlackOps3.exe SHA-256 OK', flush=True)
 
 
 @contextmanager
@@ -417,7 +460,12 @@ def prepare(base, player, directory, root, options):
 def prepare_launch(base, player, game, settings, original, update):
     version = original
     patch, origin = None, 'game'
-    if original != CHECKSUM:
+    if os.environ.get(PREFIX_TEST) == '1':
+        # Refuse a silent fallback to the bind mount if the runner used a
+        # different directory or the archive used a different filename.
+        verify_patch(local_path(game, 'BlackOps3.exe'))
+        origin = 'prefix-test'
+    elif original != CHECKSUM:
         patch, origin = compatible_patch(base, player, settings['native_download'], update)
     if original != CHECKSUM and not patch:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
