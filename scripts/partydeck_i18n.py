@@ -234,6 +234,15 @@ EN = {
         'Enable “Start offline” to go straight to local play.\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
+    'Télécharger l’EXE via PartyDeck': 'Download the EXE via PartyDeck',
+    'PartyDeck récupère l’EXE compatible (106 Mo) si nécessaire. Désactivez pour laisser BOIII le proposer.':
+        'PartyDeck downloads the compatible EXE (106 MB) if needed. Disable to let BOIII offer it instead.',
+    'BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).':
+        'BO3 · Incompatible or incomplete copy of BlackOps3.exe ({p0}).',
+    'BO3 · Téléchargement de BlackOps3.exe via Batocera ({p0}/2)…':
+        'BO3 · Downloading BlackOps3.exe via Batocera ({p0}/2)…',
+    'BO3 · Échec du téléchargement de BlackOps3.exe via Batocera ({p0}).':
+        'BO3 · Could not download BlackOps3.exe via Batocera ({p0}).',
     'À deux': 'Two players',
     'Orientation à deux': 'Two-player orientation',
     'Affichage à deux': 'Two-player view',

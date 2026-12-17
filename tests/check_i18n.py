@@ -941,7 +941,11 @@ for language, title, last in (
     assert set(session) == {'players', 'gpu', 'configure_before_launch', 'adapter'}
     assert adapter in session['adapter'] and '4' in session['players']
     options = fields(1, adapter)
-    assert [row[0] for row in options] == ['bo3.language', 'bo3.offline', 'bo3.orientation', 'bo3.view', *[f'bo3.names.{i}' for i in range(4)]]
+    assert [row[0] for row in options] == ['bo3.language', 'bo3.offline', 'bo3.orientation', 'bo3.view',
+                                          'bo3.native_download', *[f'bo3.names.{i}' for i in range(4)]]
+    assert options[4] == ('bo3.native_download', 'Télécharger l’EXE via PartyDeck' if language == 'fr'
+                          else 'Download the EXE via PartyDeck', [False, True])
+    assert label_value('bo3.native_download', True) == ('Activé' if language == 'fr' else 'Enabled')
     assert options[0][:2] == ('bo3.language', 'Langue du jeu' if language == 'fr' else 'Game language')
     assert options[1] == ('bo3.offline', 'Démarrer hors ligne' if language == 'fr' else 'Start offline', [False, True])
     assert options[2] == ('bo3.orientation', 'Orientation à deux' if language == 'fr' else 'Two-player orientation',

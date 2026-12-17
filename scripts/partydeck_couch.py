@@ -207,6 +207,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=()
                 ('bo3.offline', tr('Démarrer hors ligne'), [False, True]),
                 ('bo3.orientation', tr('Orientation à deux'), list(bo3.ORIENTATIONS)),
                 ('bo3.view', tr('Affichage à deux'), list(bo3.VIEWS)),
+                ('bo3.native_download', tr('Télécharger l’EXE via PartyDeck'), [False, True]),
                 *[(f'bo3.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None)
                   for i in range(4)]] if tab == 1 else []
     if adapter == dying.ADAPTER:
@@ -2727,6 +2728,8 @@ class App:
                         subtitle = tr('À deux hors ligne, jouez en haut et en bas ou côte à côte.')
                     elif selected == 'bo3.view':
                         subtitle = tr('Sur écran large, remplissez chaque moitié ou gardez le cadrage d’origine avec des bandes noires.')
+                    elif selected == 'bo3.native_download':
+                        subtitle = tr('PartyDeck récupère l’EXE compatible (106 Mo) si nécessaire. Désactivez pour laisser BOIII le proposer.')
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)

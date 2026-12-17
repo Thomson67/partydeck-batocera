@@ -40,8 +40,8 @@ for names in (None, {}, [1] * 4, ['Jack'], ['x\nx'] * 4, ['é' * 16] * 4, ['a;b'
 
 for previous in ('github', 'game', 'client', 'legacy', 'nexus'):
     selected = dict(names=['A', 'B', '', ''], language='english', offline=True)
-    assert bo3.validate(dict(source=previous, **selected)) == dict(selected, orientation='keep', view='keep')
-for invalid in ({'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'},
+    assert bo3.validate(dict(source=previous, **selected)) == dict(selected, orientation='keep', view='keep', native_download=True)
+for invalid in ({'native_download': 1}, {'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'},
                 {'orientation': 'auto'}, {'view': []}, {'view': 'fullscreen'}, {'orientation': 1}):
     with raises(ValueError):
         bo3.validate(invalid)
@@ -298,9 +298,10 @@ with TemporaryDirectory() as folder:
     settings = read_profile(base, rom)['bo3']
     assert settings == dict(bo3.defaults(), names=['Thomson', 'Léa', 'J3', 'J4'])
     with patch('partydeck_couch.subprocess.run'):
-        model.data['bo3'].update(language='french', offline=True, orientation='vertical', view='fill')
+        model.data['bo3'].update(language='french', offline=True, orientation='vertical', view='fill', native_download=False)
         model.save()
-        assert read_profile(base, rom)['bo3'] == dict(settings, language='french', offline=True, orientation='vertical', view='fill')
+        assert read_profile(base, rom)['bo3'] == dict(settings, language='french', offline=True, orientation='vertical',
+                                                      view='fill', native_download=False)
         model.data['bo3'].update(settings)
         model.save()
     (base / bo3.BUNDLED).parent.mkdir(parents=True)
@@ -334,6 +335,74 @@ with TemporaryDirectory() as folder:
     pe[60:64] = (96).to_bytes(4, 'little')
     pe[96:102] = b'PE\0\0\x64\x86'
     pe[184:188] = bo3.CHECKSUM.to_bytes(4, 'little')
+    # The game's 06517980 build needs the older one. Simulate the
+    # transfer and the private bind without shipping or running either binary.
+    private = base / 'patch-test'
+    private.mkdir()
+    exe = private/'BLACKOPS3.EXE'
+    old = pe.copy()
+    old[184:188] = (0x06517980).to_bytes(4, 'little')
+    exe.write_bytes(old)
+    supplied = base / bo3.PATCH_FILE
+    cached = seat / bo3.PATCH_FILE
+    attempts = []
+    def transfer(args, **kw):
+        assert args[0] == 'curl' and args[args.index('--proto')+1] == '=https'
+        assert '--insecure' not in args and kw['timeout'] == 185
+        attempts.append(args[-1])
+        Path(args[args.index('--output')+1]).write_bytes(pe if len(attempts) == 2 else pe[:-1])
+        return subprocess.CompletedProcess(args, 0)
+    with patch.dict(os.environ, dict(env, DISPLAY='')), patch.dict(deps.RESOURCES, fixtures), \
+            patch.object(bo3, 'PATCH_SHA256', sha256(pe).hexdigest()), patch.object(bo3, 'PATCH_SIZE', len(pe)), \
+            patch('partydeck_umu.GAME_MOUNTS', base/'mounts.json'):
+        with patch('subprocess.run', side_effect=transfer):
+            assert bo3.compatible_patch(base, seat, False) == (None, 'ezz') and not attempts
+            assert bo3.compatible_patch(base, seat, True) == (cached, 'curl')
+            assert tuple(attempts) == bo3.PATCH_URLS and cached.read_bytes() == pe
+            assert bo3.compatible_patch(base, seat, True) == (cached, 'cache') and len(attempts) == 2
+            cached.write_bytes(pe[:-1] + b'x')
+            with raises(ValueError):
+                bo3.compatible_patch(base, seat, True)
+            assert cached.read_bytes() == pe[:-1] + b'x' and list(cached.parent.iterdir()) == [cached]
+        cached.unlink()
+        attempts.clear()
+        def startup_call(args, **kw):
+            if args[0] == 'curl':
+                return transfer(args, **kw)
+            assert args[:2] == ['mount', '--bind'] and args[-1] == str(exe)
+            assert Path(args[2]).read_bytes() == pe
+            return subprocess.CompletedProcess(args, 0)
+        with patch('subprocess.run', side_effect=startup_call):
+            for expected in ('curl', 'cache'):
+                bo3.prepare(base, seat, private, private, {})
+                assert ('source=' + expected) in (seat/'logs/bo3-launch.txt').read_text()
+                assert tuple(attempts) == bo3.PATCH_URLS and exe.read_bytes() == old
+        cached.unlink()
+        supplied.write_bytes(pe[:-1] + b'x')
+        with patch('subprocess.run') as mount:
+            with raises(ValueError):
+                bo3.prepare(base, seat, private, private, settings)
+            mount.assert_not_called()
+        supplied.write_bytes(pe)
+        with patch('subprocess.run') as mount, \
+                patch('partydeck_storage.mounted_paths', side_effect=lambda: {exe} if mount.called else set()):
+            bo3.prepare(base, seat, private, private, settings)
+            mount.assert_called_once()
+            cmd = mount.call_args.args[0]
+            assert cmd[:2] == ['mount', '--bind'] and cmd[-1] == str(exe)
+            assert Path(cmd[2]).read_bytes() == pe and exe.read_bytes() == old
+            assert json.loads((base/'mounts.json').read_text())['paths'] == [exe.name]
+            trace = (seat/'logs/bo3-launch.txt').read_text()
+            assert 'original=06517980 source=local' in trace and 'PE=06531394' in trace
+        supplied.unlink()
+        supplied.symlink_to(exe)
+        with raises(ValueError):
+            bo3.compatible_patch(base, seat, True)
+        exe.write_bytes(pe)
+        with patch('subprocess.run') as run:
+            bo3.prepare(base, seat, private, private, dict(settings, native_download=True))
+            run.assert_not_called()
+        supplied.unlink()
     for mode in ('play_wine', 'play_pc', 'play_squashfs'):
         root = base / mode
         game = root if mode == 'play_pc' else root / 'drive_c/game'
@@ -420,6 +489,26 @@ with TemporaryDirectory() as folder:
         query.assert_called_once()
     assert 'PE=06531394' in report.read_text() and 'BOIII' in report.read_text()
     assert '[BO3 /dev/input]' in report.read_text()
+    # An error after the initial downloader window stays black on some Xorg
+    # systems until the small dialog is raised. Do not approve it for the user.
+    for titles, expected in [('Error', 3), ('Error\nError', 2), ('EZZ - karan', 2)]:
+        watch = bo3.Startup(base, 0)
+        watch.deadline = 0
+        screen = {'DISPLAY': ':1'}
+        with patch('subprocess.run', side_effect=[
+                subprocess.CompletedProcess([], 0, 'BOIII Updater\n'),
+                subprocess.CompletedProcess([], 0, titles + '\n'),
+                subprocess.CompletedProcess([], 0)]) as query, \
+                patch('time.monotonic', side_effect=[30, 31, 36]):
+            for _ in range(4):
+                watch.poll(player/'state.json', lambda state: screen)
+            assert query.call_count == expected
+            if expected == 3:
+                cmd = query.call_args
+                assert cmd.kwargs['env'] == screen
+                assert cmd.args[0] == ['xdotool', 'search', '--onlyvisible', '--name', '^Error$',
+                                      'windowraise', '%1', 'windowfocus', '%1']
+                assert '[Xwayland]\nError' in report.read_text()
     startup.report(player, area)
     text = report.read_text()
     assert '0xC0000005' in text and 'Loaded: BO3' in text and 'private memory' not in text

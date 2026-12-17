@@ -26,6 +26,12 @@ BUNDLED = 'plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip'
 BUNDLED_SHA256 = 'db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376'
 MOD_LABEL = 'BO3 Local Splitscreen 2.8.0'
 CHECKSUM = 0x06531394
+# ezz 3.1.0, src/client/main.cpp. Game data stays local to the owner.
+PATCH_FILE = 'bo3/BlackOps3.exe'
+PATCH_SIZE = 106059256
+PATCH_SHA256 = '51ca63bbc660e0826943c60da67606f6bcb4b3b519528b5e0548c68c9423a323'
+PATCH_URLS = ('https://archive.org/download/black-ops-3_20260926/BlackOps3.exe',
+              'https://archive.org/download/black-ops-3_20260927/BlackOps3.exe')
 DISPLAY_SCRIPT = 'plugins/BO3/partydeck_display.lua'
 ORIENTATIONS = {'keep': 'Réglage du jeu', 'horizontal': 'Horizontal', 'vertical': 'Vertical'}
 VIEWS = {'keep': 'Réglage du jeu', 'fill': 'Plein écran', 'bars': 'Bandes noires'}
@@ -46,7 +52,7 @@ def matches(rom):
 
 
 def defaults():
-    return dict(language='keep', offline=False, orientation='keep', view='keep', names=[''] * 4)
+    return dict(language='keep', offline=False, orientation='keep', view='keep', native_download=True, names=[''] * 4)
 
 
 def validate(options):
@@ -56,6 +62,7 @@ def validate(options):
             or options.get('language', 'keep') not in tuple(LANGUAGES)
             or options.get('orientation', 'keep') not in tuple(ORIENTATIONS)
             or options.get('view', 'keep') not in tuple(VIEWS)
+            or type(options.get('native_download', True)) is not bool
             or type(options.get('offline', False)) is not bool):
         raise ValueError(tr('Réglages de Black Ops III invalides.'))
     names = options.get('names', [''] * 4)
@@ -63,7 +70,8 @@ def validate(options):
             any(not isinstance(n, str) or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029";\\]', n)
                 or len(n.encode()) > 31 for n in names)):
         raise ValueError(tr('BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).'))
-    return dict(names=names.copy(), orientation=options.get('orientation', 'keep'), view=options.get('view', 'keep'),
+    return dict(names=names.copy(), native_download=options.get('native_download', True),
+                orientation=options.get('orientation', 'keep'), view=options.get('view', 'keep'),
                 language=options.get('language', 'keep'), offline=options.get('offline', False))
 
 
@@ -121,6 +129,73 @@ def checksum(exe):
             if len(header) == 92 and header[:6] == b'PE\0\0\x64\x86':
                 return int.from_bytes(header[88:92], 'little')
     raise ValueError(tr('BO3 · BlackOps3.exe x64 invalide.'))
+
+
+def verify_patch(path, *, label=None):
+    if path.is_file() and path.stat().st_size == PATCH_SIZE and checksum(path) == CHECKSUM:
+        digest = sha256()
+        with path.open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+        if digest.hexdigest() == PATCH_SHA256:
+            return
+    raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=label or path))
+
+
+def compatible_patch(base, player, download):
+    """Prefer a user-supplied copy. Only the private seat is writable inside bwrap."""
+    supplied = local_path(base, PATCH_FILE)
+    if supplied.exists():
+        return supplied, 'local'
+    if not download:
+        return None, 'ezz'
+    cached = local_path(player, PATCH_FILE)
+    if cached.is_file():
+        try:
+            verify_patch(cached)
+            return cached, 'cache'
+        except ValueError:
+            pass
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    errors = []
+    for index, url in enumerate(PATCH_URLS, 1):
+        notice = tr('BO3 · Téléchargement de BlackOps3.exe via Batocera ({p0}/2)…', p0=index)
+        print(notice, file=sys.stderr, flush=True)
+        progress = None
+        if os.environ.get('DISPLAY') and shutil.which('yad'):
+            try:
+                progress = subprocess.Popen(['yad', '--center', '--on-top', '--no-buttons', '--title=PartyDeck BO3',
+                                             '--info', '--text=' + notice], stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.DEVNULL, env=dict(os.environ, GDK_BACKEND='x11'))
+            except OSError:
+                pass
+        try:
+            with tempfile.TemporaryDirectory(dir=cached.parent) as work:
+                temp = Path(work) / 'BlackOps3.exe'
+                result = subprocess.run(['curl', '-q', '-fsSL', '--proto', '=https', '--connect-timeout', '10',
+                                         '--max-time', '180', '--max-filesize', str(PATCH_SIZE),
+                                         '--output', str(temp), url], capture_output=True, timeout=185)
+                if result.returncode:
+                    errors.append(f'curl {result.returncode}')
+                    continue
+                try:
+                    verify_patch(temp)
+                except ValueError:
+                    errors.append('PE / SHA-256')
+                    continue
+                os.replace(temp, cached)
+                return cached, 'curl'
+        except subprocess.TimeoutExpired:
+            errors.append('timeout')
+        finally:
+            if progress is not None:
+                progress.terminate()
+                try:
+                    progress.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    progress.kill()
+                    progress.wait()
+    raise ValueError(tr('BO3 · Échec du téléchargement de BlackOps3.exe via Batocera ({p0}).', p0=', '.join(errors)))
 
 
 # ezz 3.1 checks the 32-bit Steam registration even with -nosteam.
@@ -274,13 +349,21 @@ def apply_display(base, player, game, orientation, view):
     mount_ui(game, 'partydeck_display', source)
 
 
-def session_options(base, player, game, executable, settings):
-    from partydeck_umu import remember_game_mounts
+def session_options(base, player, game, executable, settings, patch=None):
+    from partydeck_umu import private_game_file, remember_game_mounts
     language, offline = settings['language'], settings['offline']
     orientation, view = settings['orientation'], settings['view']
     display = orientation != 'keep' or view != 'keep'
-    if offline or language != 'keep' or display:
+    if patch or offline or language != 'keep' or display:
         with remember_game_mounts(game, player, executable):
+            if patch:
+                target = local_path(game, 'BlackOps3.exe')
+                if not patch.is_file() or patch.stat().st_size != PATCH_SIZE:
+                    raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=patch))
+                with private_game_file(player, target) as output, patch.open('rb') as source:
+                    shutil.copyfileobj(source, output, length=1024 * 1024)
+                    output.flush()
+                    verify_patch(Path(output.name), label=patch)
             if language != 'keep':
                 apply_language(player, game, language)
             if offline:
@@ -297,18 +380,24 @@ def prepare(base, player, directory, root, options):
     """Runs after Batocera has mounted its private Wine, PC or squashfs view."""
     settings = validate(options)
     game = game_directory(player, directory, root)
-    version = checksum(local_path(game, 'BlackOps3.exe'))
-    if version != CHECKSUM:
+    original = version = checksum(local_path(game, 'BlackOps3.exe'))
+    patch, origin = None, 'game'
+    if original != CHECKSUM:
+        patch, origin = compatible_patch(base, player, settings['native_download'])
+    if original != CHECKSUM and not patch:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
-    print(f"BO3 · BlackOps3.exe PE={version:08X} · {MOD_LABEL}", file=sys.stderr, flush=True)
     files = packages(base, fetch=False)
     paths = {name: local_path(game, name) for name in files}
     for name, data in files.items():
         dest = paths[name]
         if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
             write_bytes(dest, data)
-    details = session_options(base, player, game, paths[CLIENT].name, settings)
+    details = session_options(base, player, game, paths[CLIENT].name, settings, patch)
+    if patch:
+        version = CHECKSUM
+    details += f'\n[BlackOps3.exe] original={original:08X} source={origin}'
+    print(f"BO3 · BlackOps3.exe PE={version:08X} · {MOD_LABEL}", file=sys.stderr, flush=True)
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
     if 'wine-proton' in Path(wine).parts:
         prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
@@ -370,7 +459,7 @@ def start_trace(player, version, command, details=''):
 
 
 class Startup:
-    """One read-only snapshot on the game's own Xwayland, even if Wine hangs."""
+    """Observe BOIII only on the game's private Xwayland."""
 
     def __init__(self, base, started, pads=(), selected=()):
         self.base, self.started = base, started
@@ -378,24 +467,45 @@ class Startup:
         self.windows = ''
         self.captured = False
         self.deadline = None
+        self.recheck_until = 0
         self.report(None, None, 'start')
 
     def poll(self, state, nested_env):
+        if self.captured:
+            return
+        now = time.monotonic()
         if self.deadline is None:
-            self.deadline = time.monotonic() + 25
-        if self.captured or time.monotonic() < self.deadline:
+            self.deadline = now + 25
+        if now < self.deadline:
             return
         self.captured = True
+        previous = self.windows
         try:
             env = nested_env(state)
             if env:
                 result = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '.',
                                          'getwindowname', '%@'], env=env, timeout=1,
                                         capture_output=True, text=True, errors='replace')
-                self.windows = '[Xwayland]\n' + result.stdout[:1024].strip()
+                titles = result.stdout[:1024].strip()
+                self.windows = '[Xwayland]\n' + titles
+                # The download can outlive the first snapshot. Stop monitoring
+                # once the game takes over, even if a later dialog says Error.
+                updating = titles in ('PartyDeck BO3', 'BOIII Patch Installer', 'BOIII Updater')
+                if not self.recheck_until:
+                    self.recheck_until = now + 390
+                if titles == 'Error':
+                    # Wine maps this small modal but Gamescope can stay black
+                    # after the progress window closes. Never send a key/click.
+                    subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '^Error$',
+                                    'windowraise', '%1', 'windowfocus', '%1'],
+                                   env=env, timeout=1, capture_output=True)
+                elif (not titles or updating) and now < self.recheck_until:
+                    self.deadline = now + 5
+                    self.captured = False
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             self.windows = f'Xwayland · {type(error).__name__}'
-        self.report(state.parent, None, 'running')
+        if self.windows != previous or self.captured:
+            self.report(state.parent, None, 'running')
 
     def report(self, player, area, stage='end'):
         from partydeck_profiles import atomic_write

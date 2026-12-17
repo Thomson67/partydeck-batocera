@@ -231,8 +231,19 @@ Voir les [crédits et licences](plugins/BO3/README.md).
 
 Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)
 depuis le miroir et utilise la [publication officielle](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)
-en secours. Le téléchargement est vérifié puis mis en cache. ezz peut récupérer
-ses données et proposer un `BlackOps3.exe` compatible dans la vue privée.
+en secours. Le téléchargement est vérifié puis mis en cache.
+
+**Options → Télécharger l’EXE via PartyDeck** est activé par défaut.
+Si votre `BlackOps3.exe` est incompatible, PartyDeck utilise directement
+les sources d’ezz depuis Batocera et conserve la copie vérifiée (106 Mo)
+pour les prochains lancements. Désactivez cette option pour laisser BOIII
+proposer lui-même le téléchargement sous Wine.
+
+Vous pouvez aussi déposer votre propre copie compatible dans
+`/userdata/system/windows-party/bo3/BlackOps3.exe`. Elle est prioritaire
+même si l’option est désactivée. PartyDeck contrôle la taille, le SHA-256 et
+la version PE `06531394` avant de monter la copie pour la session.
+Le jeu d’origine et le fichier `.wsquashfs` restent intacts.
 
 Avec **Wine-Proton**, ezz cherche Steam dans le registre de la bottle J1.
 PartyDeck conserve les chemins personnalisés et peut rétablir le chemin standard
