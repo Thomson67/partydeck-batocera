@@ -100,6 +100,42 @@ resource_copy() {
     fi
 }
 
+use_bundled_amd_mesa() {
+    # Keep hybrid systems, other drivers and the native Wayland path untouched.
+    local dev class vendor found=0
+    [[ $session == Xorg && -x $base/partydeck-xwayland &&
+       -r /usr/share/glvnd/egl_vendor.d/50_mesa.json &&
+       -r $appdir/lib/libEGL_mesa.so.0 && -r $appdir/lib/libgbm.so.1 &&
+       -r $appdir/lib/gbm/dri_gbm.so && -r $appdir/lib/dri/radeonsi_dri.so ]] || return 1
+    for dev in /sys/bus/pci/devices/*; do
+        [[ -r $dev/class ]] || continue
+        read -r class < "$dev/class" || return 1
+        [[ $class == 0x03* ]] || continue
+        read -r vendor < "$dev/vendor" || return 1
+        [[ $vendor == 0x1002 ]] || return 1
+        if [[ $(readlink "$dev/driver") == */amdgpu ]]; then
+            found=1
+        fi
+    done
+    (( found ))
+}
+
+stage_xwayland_launcher() {
+    # AppRun can rewrite graphics paths. Set them in the Xwayland child,
+    # never in Gamescope or Wine. Delegate to the existing portable loader
+    # so already installed runtimes work without replacing their files.
+    cat > "$1/partydeck-xwayland" <<'XW_MESA'
+#!/bin/sh
+set -eu
+lib="$PARTYDECK_XWAYLAND_APPDIR/lib"
+export GBM_BACKENDS_PATH="$lib/gbm"
+export LIBGL_DRIVERS_PATH="$lib/dri"
+export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+exec "$PARTYDECK_XWAYLAND_REAL" "$@"
+XW_MESA
+    chmod 0755 "$1/partydeck-xwayland"
+}
+
 install_portable_xwayland() {
     local staging checksum path package
     staging=$(mktemp -d "$base/releases/.xwayland-XXXXXX")
@@ -477,7 +513,8 @@ if [[ ${1:-verifier} == installer ]]; then
     for file in "${templates[@]}"; do
         chmod 0600 "$staging/$file"
     done
-    for file in "${modules[@]}" partydeck_bo1_zombies.gsc; do
+    stage_xwayland_launcher "$staging"
+    for file in "${modules[@]}" partydeck_bo1_zombies.gsc partydeck-xwayland; do
         mv -fT -- "$staging/$file" "$base/$file"
     done
     for file in "${assets[@]}"; do
@@ -576,6 +613,11 @@ else
         install_portable_xwayland
     fi
     export WLR_XWAYLAND="$xwayland_dir/Xwayland"
+    if use_bundled_amd_mesa; then
+        export PARTYDECK_XWAYLAND_REAL="$WLR_XWAYLAND"
+        export WLR_XWAYLAND="$base/partydeck-xwayland"
+        printf 'Xwayland portable AMD · Mesa, GBM et DRI de PartyDeck\n'
+    fi
 fi
 printf 'Xwayland utilisé par Gamescope : %s\n' "$WLR_XWAYLAND"
 "$WLR_XWAYLAND" -version || die 'Le Xwayland sélectionné ne démarre pas.'
