@@ -2544,6 +2544,8 @@ def main():
         os.set_inheritable(report_fd, False)
     try:
         original, target = rom_path(args.rom)
+        if args.mode == 'play-party' and os.environ.get(bo3.RUNNER_TEST):
+            bo3.runner_test(args.base, original, PARTY_SAVES)
         status = run_session(args.app, args.base, original, target, args.count,
                              args.split, args.input_mode, party=args.mode == "play-party")
         if status == 0:

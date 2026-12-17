@@ -23,6 +23,70 @@ from partydeck_i18n import set_language
 
 set_language('fr')
 raises = TestCase().assertRaises
+
+# Test Wine selection in an isolated fake filesystem. No privileged mounts,
+# downloads, real runner or changes to the host's mount namespace.
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    host, alt = root/'builtin', root/'Wine Proton 44'
+    base, bottles, saves = root/'base', root/'bottles', root/'saves'
+    rom = root/'Black Ops III.wsquashfs'
+    for lib in (host, alt):
+        (lib/'bin').mkdir(parents=True)
+        for binary in ('wine', 'wineserver'):
+            path = lib/'bin'/binary
+            path.write_text('#!/bin/sh\necho test-wine\n')
+            path.chmod(0o755)
+    for d in (bottles, saves, base/'runtime'):
+        d.mkdir(parents=True)
+        (d/'untouched').write_text('v43')
+    mounted = {}
+    def fake_mount(cmd, **kw):
+        assert cmd[0] == 'mount' and kw['check']
+        if cmd[1] == '--bind':
+            mounted[Path(cmd[3])] = Path(cmd[2])
+    def same_view(left, right):
+        return mounted.get(left, left) == mounted.get(right, right)
+    def ns_link(path, *args, **kw):
+        if path == Path('/proc/self/ns/mnt'):
+            return f'mnt:[{unshare.call_count}]'
+        return original_readlink(path, *args, **kw)
+    original_readlink = os.readlink
+    with patch.object(bo3, 'SYSTEM_WINE', host), patch('partydeck_bottles.ROOT', bottles), \
+            patch('partydeck_profiles.read_profile', return_value={'adapter': bo3.ADAPTER}), \
+            patch('partydeck_profiles.selected_party_runner', return_value='wine-proton'), \
+            patch('partydeck_storage.ensure_idle'), patch('os.unshare', create=True) as unshare, \
+            patch('os.CLONE_NEWNS', 0x20000, create=True), patch('os.readlink', side_effect=ns_link), \
+            patch('subprocess.run', side_effect=fake_mount) as mount, \
+            patch('subprocess.check_output', return_value='test-wine\n'), \
+            patch.object(Path, 'samefile', same_view), patch.dict(os.environ, PARTYDECK_BO3_TEST_WINE=''):
+        bo3.runner_test(base, rom, saves)
+        unshare.assert_not_called()
+        os.environ[bo3.RUNNER_TEST] = str(alt)
+        with raises(ValueError):
+            bo3.runner_test(base, rom.with_suffix('.wine'), saves)
+        with patch('os.readlink', return_value='mnt:[1]'), raises(RuntimeError):
+            bo3.runner_test(base, rom, saves)
+        mount.assert_not_called()
+        os.environ[bo3.PREFIX_TEST] = '1'
+        bo3.runner_test(base, rom, saves)
+        assert mount.call_args_list[0].args[0] == ['mount', '--make-rprivate', '/']
+        assert mount.call_args_list[2].args[0] == ['mount', '-o', 'remount,bind,ro', str(host)]
+        assert mounted[host] == alt and bo3.PREFIX_TEST not in os.environ
+        assert set(mounted) == {host, bottles, saves, base/'runtime'}
+        with patch.dict(os.environ, PARTYDECK_BO3_WINE='/usr/wine/wine-tkg/bin/wine'), raises(RuntimeError):
+            bo3.prepare_launch(base, root, root, {}, bo3.CHECKSUM, None)
+        trial = mounted[bottles].parent
+        assert trial.parent == base/'bo3/runner-tests'
+        assert mounted[saves] == trial/'saves' and mounted[base/'runtime'] == trial/'runtime'
+        mounted.clear()
+        with patch.dict(os.environ, PARTYDECK_BO3_WINE=str(host/'bin/wine')), raises(RuntimeError):
+            bo3.prepare_launch(base, root, root, {}, bo3.CHECKSUM, None)
+        os.environ[bo3.RUNNER_TEST] = 'system'
+        bo3.runner_test(base, rom, saves)
+        assert host not in mounted and mounted[bottles].parent != trial
+        assert all((d/'untouched').read_text() == 'v43' for d in (bottles, saves, base/'runtime'))
+
 for title in ('Call of Duty - Black Ops III [GE-Proton]', 'Black.Ops.3', 'BO3', 'BlackOpsIII',
               'Black Ops.III', 'CallOfDutyBlackOpsIII', 'BOIII'):
     for suffix in ('.wine', '.pc', '.wsquashfs'):

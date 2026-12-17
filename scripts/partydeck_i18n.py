@@ -249,6 +249,10 @@ EN = {
         'PartyDeck downloads the compatible EXE (106 MB) if needed. Disable to let BOIII offer it instead.',
     'BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).':
         'BO3 · Incompatible or incomplete copy of BlackOps3.exe ({p0}).',
+    'BO3 · Cet essai exige le profil BOIII en .wsquashfs avec Wine-Proton.':
+        'BO3 · This test requires the BOIII profile with a .wsquashfs game and Wine-Proton.',
+    'BO3 · Dossier Wine-Proton invalide ({p0}).': 'BO3 · Invalid Wine-Proton directory ({p0}).',
+    'BO3 · Isolation du runner impossible.': 'BO3 · Could not isolate the runner.',
     'BO3 · Téléchargement de BlackOps3.exe via Batocera ({p0}/2)…':
         'BO3 · Downloading BlackOps3.exe via Batocera ({p0}/2)…',
     'BO3 · Échec du téléchargement de BlackOps3.exe via Batocera ({p0}).':
