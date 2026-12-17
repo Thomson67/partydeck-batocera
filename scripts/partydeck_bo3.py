@@ -243,6 +243,10 @@ def solo_api(player, game):
     data = original.read_bytes()
     if (sha256(current.read_bytes()).hexdigest(), sha256(data).hexdigest()) != API_PAIR:
         return 'unchanged'
+    # One-launch comparison with the game's normal Wine startup. Keep the
+    # verified EXE and all other ezz settings identical for this test.
+    if os.environ.get('PARTYDECK_BO3_KEEP_GAME_API') == '1':
+        return 'steam_api64.dll (game)'
     with private_game_file(player, current) as stream:
         stream.write(data)
     return 'steam_api64_o.dll (session)'

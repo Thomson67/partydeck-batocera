@@ -136,6 +136,12 @@ with TemporaryDirectory() as folder:
     assert bo3.solo_api(root, game) == 'unchanged'
     with patch('partydeck_umu.private_game_file', temporary_view), patch.object(
             bo3, 'API_PAIR', tuple(sha256(item.read_bytes()).hexdigest() for item in (api, original))):
+        with patch.dict(os.environ, PARTYDECK_BO3_KEEP_GAME_API='1'), \
+                patch('partydeck_umu.private_game_file') as bind:
+            assert bo3.solo_api(root, game) == 'steam_api64.dll (game)'
+            bind.assert_not_called()
+        with patch.dict(os.environ, PARTYDECK_BO3_KEEP_GAME_API='0'):
+            assert bo3.solo_api(root, game).startswith('steam_api64_o.dll')
         assert bo3.solo_api(root, game).startswith('steam_api64_o.dll')
     assert api.read_bytes() == b'A'*11429288
 
