@@ -234,6 +234,16 @@ EN = {
         'Enable “Start offline” to go straight to local play.\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
+    'Mo': 'MB',
+    'Source {p0}/{p1}': 'Source {p0}/{p1}',
+    'Téléchargement de l’EXE': 'Downloading the EXE',
+    'Téléchargement de secours': 'Downloading from backup',
+    'Vérification du téléchargement': 'Verifying download',
+    'Vérification de la copie locale': 'Verifying local copy',
+    'Vérification du cache': 'Verifying cached copy',
+    'Préparation de la session': 'Preparing session',
+    'Lancement de BOIII': 'Starting BOIII',
+    'Exécutable compatible vérifié': 'Compatible executable verified',
     'Télécharger l’EXE via PartyDeck': 'Download the EXE via PartyDeck',
     'PartyDeck récupère l’EXE compatible (106 Mo) si nécessaire. Désactivez pour laisser BOIII le proposer.':
         'PartyDeck downloads the compatible EXE (106 MB) if needed. Disable to let BOIII offer it instead.',

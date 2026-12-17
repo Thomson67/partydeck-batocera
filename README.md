@@ -239,6 +239,10 @@ les sources d’ezz depuis Batocera et conserve la copie vérifiée (106 Mo)
 pour les prochains lancements. Désactivez cette option pour laisser BOIII
 proposer lui-même le téléchargement sous Wine.
 
+L’écran de PartyDeck indique le pourcentage, le volume reçu, le débit moyen
+et la source utilisée. Avec une copie locale ou en cache, il passe directement
+à la vérification, puis au lancement de BOIII.
+
 Vous pouvez aussi déposer votre propre copie compatible dans
 `/userdata/system/windows-party/bo3/BlackOps3.exe`. Elle est prioritaire
 même si l’option est désactivée. PartyDeck contrôle la taille, le SHA-256 et

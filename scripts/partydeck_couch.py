@@ -2987,6 +2987,107 @@ def configure(base, rom=None, single=False):
                            'Ancienne interface : PARTYDECK_UI=legacy windows-party configurer')) from error
 
 
+def bo3_progress_labels(stage, source, received, rate):
+    """Only curl's byte count advances the transfer bar."""
+    if stage == 'download':
+        received = max(0, min(received, bo3.PATCH_SIZE))
+        ratio = received / bo3.PATCH_SIZE
+        unit = tr('Mo')
+        def mb(value):
+            amount = f'{value/1_000_000:.1f}'
+            return amount.replace('.', ',') if get_language() == 'fr' else amount
+        detail = f'{mb(received)} / {mb(bo3.PATCH_SIZE)} {unit}'
+        if rate:
+            detail += f'   ·   {mb(rate)} {unit}/s'
+        heading = tr('Téléchargement de l’EXE') if source == 1 else tr('Téléchargement de secours')
+        return heading, detail, ratio
+    if stage == 'verify':
+        return tr('Vérification du téléchargement'), 'BlackOps3.exe   ·   SHA-256', None
+    if stage == 'local':
+        return tr('Vérification de la copie locale'), 'BlackOps3.exe   ·   SHA-256', None
+    if stage == 'cache':
+        return tr('Vérification du cache'), 'BlackOps3.exe   ·   SHA-256', None
+    if stage == 'prepare':
+        return tr('Préparation de la session'), 'Wine   /   Proton', None
+    return tr('Lancement de BOIII'), tr('Exécutable compatible vérifié'), None
+
+
+def draw_bo3_progress(pg, screen, fonts, stage, source, received, rate, elapsed):
+    heading, detail, ratio = bo3_progress_labels(stage, source, received, rate)
+    width, height = screen.get_size()
+    scale = min(width/1280, height/720)
+    cx, cy = width//2, height//2
+    cyan, white, muted = (102, 225, 238), (244, 249, 255), (166, 188, 206)
+    def rect(x, y, w, h, color, radius=0):
+        pg.draw.rect(screen, color, (cx+round(x*scale), cy+round(y*scale),
+                                     round(w*scale), round(h*scale)), border_radius=round(radius*scale))
+    def label(value, x, y, size, color, right=False):
+        text = fonts[size].render(value, True, color)
+        screen.blit(text, (cx+round(x*scale)-(text.get_width() if right else 0), cy+round(y*scale)))
+    screen.fill((13, 19, 30))
+    rect(-474, -195, 948, 390, (28, 40, 56), 22)
+    label('PARTYDECK', -418, -150, 21, cyan)
+    label('Black Ops III', -418, -113, 44, white)
+    for x in (357, 380, 403):
+        rect(x, -138, 12, 72, (255, 142, 59), 2)
+    rect(-418, -30, 836, 2, (50, 67, 87))
+    label(heading, -418, 4, 29, white)
+    rect(-418, 69, 836, 14, (52, 74, 94), 7)
+    if ratio is not None:
+        label(f'{int(ratio*100)} %', 418, 4, 29, cyan, True)
+        rect(-418, 69, int(836*ratio), 14, cyan, 7)
+        label(tr('Source {p0}/{p1}', p0=source, p1=len(bo3.PATCH_URLS)), 418, 112, 21, muted, True)
+    elif stage == 'launch':
+        rect(-418, 69, 836, 14, (104, 221, 175), 7)
+    else:
+        rect(-418 + 342*(1-math.cos(elapsed*3)), 69, 152, 14, cyan, 7)
+    label(detail, -418, 112, 21, muted)
+
+
+def bo3_progress():
+    """Run on the private X11 display. EOF also closes the UI if the launcher exits."""
+    import pygame as pg
+    import select
+    try:
+        pg.display.init()
+        pg.font.init()
+        pg.display.set_caption('PartyDeck BO3')
+        screen = pg.display.set_mode((0, 0), pg.FULLSCREEN)
+        pg.mouse.set_visible(False)
+        scale = min(screen.get_width()/1280, screen.get_height()/720)
+        fonts = {s: pg.font.SysFont('DejaVu Sans', max(1, round(s*scale)), bold=s != 21)
+                 for s in (21, 29, 44)}
+        pipe = sys.stdin.buffer.raw
+        stage = None
+        clock = pg.time.Clock()
+        while True:
+            if any(e.type == pg.QUIT for e in pg.event.get()):
+                return
+            now = time.monotonic()
+            # Keep short verification steps legible even with a warm cache.
+            if (not stage or now - started >= minimum) and select.select([pipe], [], [], 0)[0]:
+                line = pipe.readline()
+                if not line:
+                    return
+                stage, source, path = json.loads(line)
+                started = now
+                minimum = 0.45 if stage in ('verify', 'local', 'cache', 'launch') else 0
+                received = 0
+            if stage:
+                if path:
+                    try:
+                        received = os.stat(path).st_size
+                    except FileNotFoundError:
+                        pass  # curl is connecting or the verified file has moved.
+                elapsed = now - started
+                rate = received / elapsed if elapsed >= 0.5 else 0
+                draw_bo3_progress(pg, screen, fonts, stage, source, received, rate, elapsed)
+                pg.display.flip()
+            clock.tick(12)
+    finally:
+        pg.quit()
+
+
 def launch_error_dialog(title, message):
     import pygame as pg
 

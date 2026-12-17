@@ -172,6 +172,10 @@ copy directly from ezz's sources on Batocera and caches the verified file
 (106 MB) for future launches. Disable the option to let BOIII offer
 the download under Wine instead.
 
+PartyDeck shows the percentage, bytes received, average speed and active
+source. With a local or cached copy, it goes straight to verification
+and then starts BOIII.
+
 You can also place your own compatible copy at
 `/userdata/system/windows-party/bo3/BlackOps3.exe`. This takes priority
 even with the option off. PartyDeck verifies the size, SHA-256 and PE

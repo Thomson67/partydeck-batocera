@@ -357,9 +357,17 @@ with TemporaryDirectory() as folder:
             patch('partydeck_umu.GAME_MOUNTS', base/'mounts.json'):
         with patch('subprocess.run', side_effect=transfer):
             assert bo3.compatible_patch(base, seat, False) == (None, 'ezz') and not attempts
-            assert bo3.compatible_patch(base, seat, True) == (cached, 'curl')
+            events = []
+            def observe(stage, source=0, path=None):
+                events.append((stage, source))
+                if stage == 'download':
+                    assert path.name == 'BlackOps3.exe' and not path.exists()
+            assert bo3.compatible_patch(base, seat, True, observe) == (cached, 'curl')
+            assert events == [('download', 1), ('verify', 1), ('download', 2), ('verify', 2)]
             assert tuple(attempts) == bo3.PATCH_URLS and cached.read_bytes() == pe
-            assert bo3.compatible_patch(base, seat, True) == (cached, 'cache') and len(attempts) == 2
+            events.clear()
+            assert bo3.compatible_patch(base, seat, True, observe) == (cached, 'cache') and len(attempts) == 2
+            assert events == [('cache', 0)]
             cached.write_bytes(pe[:-1] + b'x')
             with raises(ValueError):
                 bo3.compatible_patch(base, seat, True)
@@ -384,6 +392,9 @@ with TemporaryDirectory() as folder:
                 bo3.prepare(base, seat, private, private, settings)
             mount.assert_not_called()
         supplied.write_bytes(pe)
+        events.clear()
+        assert bo3.compatible_patch(base, seat, True, observe) == (supplied, 'local')
+        assert events == [('local', 0)]
         with patch('subprocess.run') as mount, \
                 patch('partydeck_storage.mounted_paths', side_effect=lambda: {exe} if mount.called else set()):
             bo3.prepare(base, seat, private, private, settings)
@@ -401,6 +412,10 @@ with TemporaryDirectory() as folder:
         exe.write_bytes(pe)
         with patch('subprocess.run') as run:
             bo3.prepare(base, seat, private, private, dict(settings, native_download=True))
+            with patch.dict(os.environ, PARTYDECK_BO3_NO_PLUGINS='1'):
+                _, probe = bo3.prepare(base, seat, private, private, settings)
+                assert probe.endswith(' -noplugins')
+            assert '-noplugins' not in bo3.prepare(base, seat, private, private, settings)[1]
             run.assert_not_called()
         supplied.unlink()
     for mode in ('play_wine', 'play_pc', 'play_squashfs'):
@@ -496,7 +511,7 @@ with TemporaryDirectory() as folder:
         watch.deadline = 0
         screen = {'DISPLAY': ':1'}
         with patch('subprocess.run', side_effect=[
-                subprocess.CompletedProcess([], 0, 'BOIII Updater\n'),
+                subprocess.CompletedProcess([], 0, 'PartyDeck BO3\n'),
                 subprocess.CompletedProcess([], 0, titles + '\n'),
                 subprocess.CompletedProcess([], 0)]) as query, \
                 patch('time.monotonic', side_effect=[30, 31, 36]):

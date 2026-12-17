@@ -946,6 +946,16 @@ for language, title, last in (
     assert options[4] == ('bo3.native_download', 'Télécharger l’EXE via PartyDeck' if language == 'fr'
                           else 'Download the EXE via PartyDeck', [False, True])
     assert label_value('bo3.native_download', True) == ('Activé' if language == 'fr' else 'Enabled')
+    from partydeck_couch import bo3_progress_labels
+    import partydeck_bo3 as bo3
+    title, amount, ratio = bo3_progress_labels('download', 1, bo3.PATCH_SIZE//2, 1_500_000)
+    assert ratio == .5 and title == ('Téléchargement de l’EXE' if language == 'fr' else 'Downloading the EXE')
+    assert amount == ('53,0 / 106,1 Mo   ·   1,5 Mo/s' if language == 'fr' else '53.0 / 106.1 MB   ·   1.5 MB/s')
+    assert bo3_progress_labels('download', 2, 0, 0)[2] == 0
+    assert bo3_progress_labels('download', 2, bo3.PATCH_SIZE, 0)[2] == 1
+    for stage in ('local', 'cache', 'verify', 'prepare', 'launch'):
+        title, detail, ratio = bo3_progress_labels(stage, 0, 0, 0)
+        assert ratio is None and title in (lang.EN if language == 'fr' else lang.EN.values())
     assert options[0][:2] == ('bo3.language', 'Langue du jeu' if language == 'fr' else 'Game language')
     assert options[1] == ('bo3.offline', 'Démarrer hors ligne' if language == 'fr' else 'Start offline', [False, True])
     assert options[2] == ('bo3.orientation', 'Orientation à deux' if language == 'fr' else 'Two-player orientation',

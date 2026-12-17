@@ -1,7 +1,9 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
+from contextlib import contextmanager
 from datetime import datetime
 from hashlib import sha256
 from http.client import HTTPException
+import json
 import os
 from pathlib import Path
 import re
@@ -142,15 +144,50 @@ def verify_patch(path, *, label=None):
     raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=label or path))
 
 
-def compatible_patch(base, player, download):
+@contextmanager
+def progress_screen(player, version, enabled):
+    """Keep SDL and its output separate from batocera-wine's two-line protocol."""
+    child = None
+    if enabled and os.environ.get('DISPLAY'):
+        try:
+            child = subprocess.Popen([sys.executable, __file__, '--progress'], stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL, bufsize=0,
+                                     env=dict(os.environ, SDL_VIDEODRIVER='x11', PYGAME_HIDE_SUPPORT_PROMPT='1'))
+        except OSError as error:
+            print(f'BO3 · UI · {error}', file=sys.stderr)
+
+    def update(stage, source=0, path=None):
+        if stage != 'launch':
+            start_trace(player, version, f'[PartyDeck] stage={stage} source={source or "-"}')
+        if child is not None and child.poll() is None:
+            try:
+                child.stdin.write((json.dumps([stage, source, str(path or '')]) + '\n').encode())
+            except OSError:
+                pass  # The display may disappear before the game starts.
+
+    try:
+        yield update
+    finally:
+        if child is not None:
+            child.stdin.close()
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+
+
+def compatible_patch(base, player, download, update=lambda *args: None):
     """Prefer a user-supplied copy. Only the private seat is writable inside bwrap."""
     supplied = local_path(base, PATCH_FILE)
     if supplied.exists():
+        update('local')
         return supplied, 'local'
     if not download:
         return None, 'ezz'
     cached = local_path(player, PATCH_FILE)
     if cached.is_file():
+        update('cache')
         try:
             verify_patch(cached)
             return cached, 'cache'
@@ -161,23 +198,17 @@ def compatible_patch(base, player, download):
     for index, url in enumerate(PATCH_URLS, 1):
         notice = tr('BO3 · Téléchargement de BlackOps3.exe via Batocera ({p0}/2)…', p0=index)
         print(notice, file=sys.stderr, flush=True)
-        progress = None
-        if os.environ.get('DISPLAY') and shutil.which('yad'):
-            try:
-                progress = subprocess.Popen(['yad', '--center', '--on-top', '--no-buttons', '--title=PartyDeck BO3',
-                                             '--info', '--text=' + notice], stdin=subprocess.DEVNULL,
-                                            stdout=subprocess.DEVNULL, env=dict(os.environ, GDK_BACKEND='x11'))
-            except OSError:
-                pass
         try:
             with tempfile.TemporaryDirectory(dir=cached.parent) as work:
                 temp = Path(work) / 'BlackOps3.exe'
+                update('download', index, temp)
                 result = subprocess.run(['curl', '-q', '-fsSL', '--proto', '=https', '--connect-timeout', '10',
                                          '--max-time', '180', '--max-filesize', str(PATCH_SIZE),
                                          '--output', str(temp), url], capture_output=True, timeout=185)
                 if result.returncode:
                     errors.append(f'curl {result.returncode}')
                     continue
+                update('verify', index)
                 try:
                     verify_patch(temp)
                 except ValueError:
@@ -187,14 +218,6 @@ def compatible_patch(base, player, download):
                 return cached, 'curl'
         except subprocess.TimeoutExpired:
             errors.append('timeout')
-        finally:
-            if progress is not None:
-                progress.terminate()
-                try:
-                    progress.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    progress.kill()
-                    progress.wait()
     raise ValueError(tr('BO3 · Échec du téléchargement de BlackOps3.exe via Batocera ({p0}).', p0=', '.join(errors)))
 
 
@@ -380,10 +403,18 @@ def prepare(base, player, directory, root, options):
     """Runs after Batocera has mounted its private Wine, PC or squashfs view."""
     settings = validate(options)
     game = game_directory(player, directory, root)
-    original = version = checksum(local_path(game, 'BlackOps3.exe'))
+    original = checksum(local_path(game, 'BlackOps3.exe'))
+    with progress_screen(player, original, original != CHECKSUM and settings['native_download']) as update:
+        result = prepare_launch(base, player, game, settings, original, update)
+        update('launch')
+        return result
+
+
+def prepare_launch(base, player, game, settings, original, update):
+    version = original
     patch, origin = None, 'game'
     if original != CHECKSUM:
-        patch, origin = compatible_patch(base, player, settings['native_download'])
+        patch, origin = compatible_patch(base, player, settings['native_download'], update)
     if original != CHECKSUM and not patch:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
@@ -396,6 +427,7 @@ def prepare(base, player, directory, root, options):
     details = session_options(base, player, game, paths[CLIENT].name, settings, patch)
     if patch:
         version = CHECKSUM
+        update('prepare')
     details += f'\n[BlackOps3.exe] original={original:08X} source={origin}'
     print(f"BO3 · BlackOps3.exe PE={version:08X} · {MOD_LABEL}", file=sys.stderr, flush=True)
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
@@ -417,9 +449,11 @@ def prepare(base, player, directory, root, options):
         write_bytes(last, data)
     print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
           file=sys.stderr, flush=True)
-    # The command is evaluated by batocera-wine. Do not copy arguments from
-    # the solo autorun (in particular splitscreen_playerCount 2 or -noplugins).
+    # Keep the solo autorun isolated. Only an explicit one-shot SSH test
+    # may disable the native plugins, without changing the saved profile.
     command += ' -splitscreen_noupdate'
+    if os.environ.get('PARTYDECK_BO3_NO_PLUGINS') == '1':
+        command += ' -noplugins'
     start_trace(player, version, command, details)
     return game, command
 
@@ -480,6 +514,7 @@ class Startup:
             return
         self.captured = True
         previous = self.windows
+        updating = False
         try:
             env = nested_env(state)
             if env:
@@ -504,7 +539,7 @@ class Startup:
                     self.captured = False
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             self.windows = f'Xwayland · {type(error).__name__}'
-        if self.windows != previous or self.captured:
+        if self.windows != previous or self.captured or updating:
             self.report(state.parent, None, 'running')
 
     def report(self, player, area, stage='end'):
@@ -600,6 +635,10 @@ partydeck_bo3_wine() {
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--progress']:
+        from partydeck_couch import bo3_progress
+        bo3_progress()
+        raise SystemExit(0)
     from partydeck_profiles import atomic_write, read_profile
     seat, rom, mode, directory, root = sys.argv[1:]
     player = Path(seat)
