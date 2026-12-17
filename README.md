@@ -16,6 +16,12 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
+## Version 1.4.1
+
+- **Black Ops III** — Si `BlackOps3.exe` est incompatible, PartyDeck télécharge par défaut une version compatible directement depuis Batocera. L’écran affiche la progression, le volume reçu et le débit. PartyDeck vérifie la copie et la conserve pour les prochains lancements. Le jeu d’origine reste intact.
+- **Choix du runner** — Le profil BO3 reconnaît aussi les dossiers Wine-Proton dont le nom contient un numéro de version. Vous installez le runner de votre choix et le sélectionnez dans EmulationStation.
+- **Xorg sur AMD** — Sur les PC équipés uniquement de GPU AMD avec le pilote `amdgpu`, le serveur Xwayland portable de Gamescope utilise les bibliothèques Mesa fournies avec PartyDeck lorsqu’elles sont disponibles. Ce correctif ne modifie ni Wayland ni le serveur Xwayland du système.
+
 ## Version 1.4.0
 
 - **Black Ops III** rejoint le catalogue avec [BO3 Local Splitscreen 2.8.0 de LocalPlayer123](plugins/BO3/README.md) et ezz BOIII 3.1.0. En ligne, un seul joueur peut participer par PC. Hors ligne, la campagne accueille jusqu’à deux joueurs, Zombies et Multijoueur jusqu’à quatre. Allumez les manettes avant de lancer le jeu, puis appuyez sur **A** avec chaque manette invitée dans le salon. La détection de quatre manettes sous Batocera reste à confirmer.

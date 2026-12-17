@@ -14,6 +14,12 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
+## Version 1.4.1
+
+- **Black Ops III** — If your copy of `BlackOps3.exe` is incompatible, PartyDeck now downloads a compatible version directly from Batocera by default. The screen shows progress, data received and transfer speed. PartyDeck verifies the copy and caches it for future launches. Your original game stays intact.
+- **Runner selection** — The BO3 profile also recognises versioned Wine-Proton folder names. You install your preferred runner and select it in EmulationStation.
+- **Xorg on AMD** — On PCs with only AMD GPUs using the `amdgpu` driver, Gamescope’s portable Xwayland server uses PartyDeck’s bundled Mesa libraries when available. This change leaves Wayland and the system Xwayland server untouched.
+
 ## Version 1.4.0
 
 - **Black Ops III** joins the catalogue with [BO3 Local Splitscreen 2.8.0 by LocalPlayer123](plugins/BO3/README.md) and ezz BOIII 3.1.0. Online play is limited to one player per PC. Offline, Campaign supports up to two players and Zombies and Multiplayer up to four. Turn on the controllers before launch, then press **A** on each guest controller in the lobby. Four-controller detection on Batocera still needs confirmation.
