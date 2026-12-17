@@ -182,6 +182,9 @@ even with the option off. PartyDeck verifies the size, SHA-256 and PE
 checksum `06531394` before mounting the copy for this session.
 The original game and `.wsquashfs` stay intact.
 
+Choose your installed runner in the game's advanced options under
+Windows Party in EmulationStation.
+
 With **Wine-Proton**, ezz checks Steam in the P1 bottle registry.
 PartyDeck preserves custom paths and can restore a standard registration
 for an existing install. If `steam.exe` is missing, it looks for a compatibility

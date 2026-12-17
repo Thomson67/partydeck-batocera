@@ -23,70 +23,6 @@ from partydeck_i18n import set_language
 
 set_language('fr')
 raises = TestCase().assertRaises
-
-# Test Wine selection in an isolated fake filesystem. No privileged mounts,
-# downloads, real runner or changes to the host's mount namespace.
-with TemporaryDirectory() as folder:
-    root = Path(folder)
-    host, alt = root/'builtin', root/'Wine Proton 44'
-    base, bottles, saves = root/'base', root/'bottles', root/'saves'
-    rom = root/'Black Ops III.wsquashfs'
-    for lib in (host, alt):
-        (lib/'bin').mkdir(parents=True)
-        for binary in ('wine', 'wineserver'):
-            path = lib/'bin'/binary
-            path.write_text('#!/bin/sh\necho test-wine\n')
-            path.chmod(0o755)
-    for d in (bottles, saves, base/'runtime'):
-        d.mkdir(parents=True)
-        (d/'untouched').write_text('v43')
-    mounted = {}
-    def fake_mount(cmd, **kw):
-        assert cmd[0] == 'mount' and kw['check']
-        if cmd[1] == '--bind':
-            mounted[Path(cmd[3])] = Path(cmd[2])
-    def same_view(left, right):
-        return mounted.get(left, left) == mounted.get(right, right)
-    def ns_link(path, *args, **kw):
-        if path == Path('/proc/self/ns/mnt'):
-            return f'mnt:[{unshare.call_count}]'
-        return original_readlink(path, *args, **kw)
-    original_readlink = os.readlink
-    with patch.object(bo3, 'SYSTEM_WINE', host), patch('partydeck_bottles.ROOT', bottles), \
-            patch('partydeck_profiles.read_profile', return_value={'adapter': bo3.ADAPTER}), \
-            patch('partydeck_profiles.selected_party_runner', return_value='wine-proton'), \
-            patch('partydeck_storage.ensure_idle'), patch('os.unshare', create=True) as unshare, \
-            patch('os.CLONE_NEWNS', 0x20000, create=True), patch('os.readlink', side_effect=ns_link), \
-            patch('subprocess.run', side_effect=fake_mount) as mount, \
-            patch('subprocess.check_output', return_value='test-wine\n'), \
-            patch.object(Path, 'samefile', same_view), patch.dict(os.environ, PARTYDECK_BO3_TEST_WINE=''):
-        bo3.runner_test(base, rom, saves)
-        unshare.assert_not_called()
-        os.environ[bo3.RUNNER_TEST] = str(alt)
-        with raises(ValueError):
-            bo3.runner_test(base, rom.with_suffix('.wine'), saves)
-        with patch('os.readlink', return_value='mnt:[1]'), raises(RuntimeError):
-            bo3.runner_test(base, rom, saves)
-        mount.assert_not_called()
-        os.environ[bo3.PREFIX_TEST] = '1'
-        bo3.runner_test(base, rom, saves)
-        assert mount.call_args_list[0].args[0] == ['mount', '--make-rprivate', '/']
-        assert mount.call_args_list[2].args[0] == ['mount', '-o', 'remount,bind,ro', str(host)]
-        assert mounted[host] == alt and bo3.PREFIX_TEST not in os.environ
-        assert set(mounted) == {host, bottles, saves, base/'runtime'}
-        with patch.dict(os.environ, PARTYDECK_BO3_WINE='/usr/wine/wine-tkg/bin/wine'), raises(RuntimeError):
-            bo3.prepare_launch(base, root, root, {}, bo3.CHECKSUM, None)
-        trial = mounted[bottles].parent
-        assert trial.parent == base/'bo3/runner-tests'
-        assert mounted[saves] == trial/'saves' and mounted[base/'runtime'] == trial/'runtime'
-        mounted.clear()
-        with patch.dict(os.environ, PARTYDECK_BO3_WINE=str(host/'bin/wine')), raises(RuntimeError):
-            bo3.prepare_launch(base, root, root, {}, bo3.CHECKSUM, None)
-        os.environ[bo3.RUNNER_TEST] = 'system'
-        bo3.runner_test(base, rom, saves)
-        assert host not in mounted and mounted[bottles].parent != trial
-        assert all((d/'untouched').read_text() == 'v43' for d in (bottles, saves, base/'runtime'))
-
 for title in ('Call of Duty - Black Ops III [GE-Proton]', 'Black.Ops.3', 'BO3', 'BlackOpsIII',
               'Black Ops.III', 'CallOfDutyBlackOpsIII', 'BOIII'):
     for suffix in ('.wine', '.pc', '.wsquashfs'):
@@ -180,6 +116,17 @@ with TemporaryDirectory() as folder:
         assert bo3.steam_registration(prefix, wine, [], runner.parent) == 'registered (Proton)'
         assert (steam.parent / 'steam.exe').read_bytes() == b'MZproton'
     (steam.parent/'steam.exe').unlink()
+    custom = runner.parent / 'Vanilla-Proton-11.0-1'
+    component = custom / 'lib/wine/x86_64-windows/steam.exe'
+    component.parent.mkdir(parents=True)
+    component.write_bytes(b'MZnative')
+    for executable in ('bin/wine', 'lib/wine/i386-unix/wine'):
+        selected = str(custom / executable)
+        with patch('subprocess.run', return_value=found) as run:
+            assert bo3.steam_registration(prefix, selected, [], runner.parent) == 'registered (Proton)'
+            assert run.call_args.args[0][0] == selected
+            assert (steam.parent / 'steam.exe').read_bytes() == b'MZnative'
+        (steam.parent/'steam.exe').unlink()
     steam.symlink_to(root / 'outside')
     with patch('subprocess.run', return_value=found):
         assert bo3.steam_registration(prefix, wine, [home]) == 'ValueError'
@@ -200,12 +147,6 @@ with TemporaryDirectory() as folder:
     assert bo3.solo_api(root, game) == 'unchanged'
     with patch('partydeck_umu.private_game_file', temporary_view), patch.object(
             bo3, 'API_PAIR', tuple(sha256(item.read_bytes()).hexdigest() for item in (api, original))):
-        with patch.dict(os.environ, PARTYDECK_BO3_KEEP_GAME_API='1'), \
-                patch('partydeck_umu.private_game_file') as bind:
-            assert bo3.solo_api(root, game) == 'steam_api64.dll (game)'
-            bind.assert_not_called()
-        with patch.dict(os.environ, PARTYDECK_BO3_KEEP_GAME_API='0'):
-            assert bo3.solo_api(root, game).startswith('steam_api64_o.dll')
         assert bo3.solo_api(root, game).startswith('steam_api64_o.dll')
     assert api.read_bytes() == b'A'*11429288
 
@@ -462,47 +403,6 @@ with TemporaryDirectory() as folder:
                 bo3.prepare(base, seat, private, private, settings)
             mount.assert_not_called()
         supplied.write_bytes(pe)
-        # Existing Wine-Proton upper for a NAS archive. Only the test EXE
-        # may be removed, even after an interrupted launch or a replacement.
-        area = base / 'bottles/j1'
-        archive = windows / 'Black Ops III.wsquashfs'
-        upper = area/'prefixes/wine-proton'/(archive.name + '.wine')/'drive_c/game'
-        upper.mkdir(parents=True)
-        staged = upper/'BlackOps3.exe'
-        with patch.dict(os.environ, PARTYDECK_BO3_PREFIX_EXE='1'):
-            bo3.prefix_exe(base, area, archive, launch=True)
-            assert staged.read_bytes() == pe and not staged.samefile(supplied)
-            with patch('subprocess.run') as mount:
-                bo3.prepare(base, seat, upper, upper, settings)
-                assert 'source=prefix-test' in (seat/'logs/bo3-launch.txt').read_text()
-                with raises(ValueError):
-                    bo3.prepare(base, seat, private, private, settings)
-                mount.assert_not_called()
-            bo3.prefix_exe(base, area, archive, launch=False)
-            assert not staged.exists() and supplied.read_bytes() == pe
-            staged.write_bytes(old)
-            with raises(FileExistsError):
-                bo3.prefix_exe(base, area, archive, launch=True)
-            assert staged.read_bytes() == old
-            staged.unlink()
-            staged.symlink_to(supplied)
-            with raises(ValueError):
-                bo3.prefix_exe(base, area, archive, launch=True)
-            staged.unlink()
-            supplied.write_bytes(pe[:-1] + b'x')
-            with raises(ValueError):
-                bo3.prefix_exe(base, area, archive, launch=True)
-            assert not staged.exists()
-            supplied.write_bytes(pe)
-            bo3.prefix_exe(base, area, archive, launch=True)
-            staged.unlink()
-            staged.write_bytes(old)
-            bo3.prefix_exe(base, area, archive, launch=False)
-            assert staged.read_bytes() == old
-            staged.unlink()
-            bo3.prefix_exe(base, area, archive, launch=True)
-        bo3.prefix_exe(base, area, archive, launch=True)
-        assert not staged.exists() and supplied.read_bytes() == pe
         events.clear()
         assert bo3.compatible_patch(base, seat, True, observe) == (supplied, 'local')
         assert events == [('local', 0)]
@@ -522,11 +422,8 @@ with TemporaryDirectory() as folder:
             bo3.compatible_patch(base, seat, True)
         exe.write_bytes(pe)
         with patch('subprocess.run') as run:
-            bo3.prepare(base, seat, private, private, dict(settings, native_download=True))
-            with patch.dict(os.environ, PARTYDECK_BO3_NO_PLUGINS='1'):
-                _, probe = bo3.prepare(base, seat, private, private, settings)
-                assert probe.endswith(' -noplugins')
-            assert '-noplugins' not in bo3.prepare(base, seat, private, private, settings)[1]
+            _, command = bo3.prepare(base, seat, private, private, dict(settings, native_download=True))
+            assert command == './boiii.exe -launch -noupdate -splitscreen_noupdate'
             run.assert_not_called()
         supplied.unlink()
     for mode in ('play_wine', 'play_pc', 'play_squashfs'):
@@ -578,17 +475,31 @@ with TemporaryDirectory() as folder:
         bo3.install_hook(base, seat, rom)
     hooked = (seat/'batocera-wine-bo3').read_text()
     assert hooked.count('partydeck_bo3_wine "${WINE}"') == 6
-    wrapper = hooked[hooked.index('partydeck_bo3_wine()'):hooked.index('play_wine() {')]
+    assert hooked.count('partydeck_bo3_environment "${WINE:-}"') == 3
+    wrapper = hooked[hooked.index('partydeck_bo3_environment()'):hooked.index('play_wine() {')]
     (base / 't7patchloader.dll').touch()
     (base / 'dsound.dll').touch()
-    for runner, expected in [('wine-proton', 'dxgi=n;dsound=n,b;dsound=b'), ('wine-tkg', 'dxgi=n;dsound=n,b')]:
-        probe = wrapper + """
+    probe = wrapper + """
+partydeck_bo3_environment "$1" "$PWD"
+printf '%s\\n' "$PARTYDECK_BO3_WINE" "$PARTYDECK_BO3_PREFIX"
 show_overrides() { printf '%s' "$WINEDLLOVERRIDES"; }
 WINEDLLOVERRIDES='dxgi=n;dsound=n,b' partydeck_bo3_wine show_overrides
 """
-        result = subprocess.run(['bash', '-c', probe], cwd=base, capture_output=True, text=True, check=True,
-                                env=dict(os.environ, PARTYDECK_BO3_WINE=f'/usr/wine/{runner}/bin/wine'))
-        assert result.stdout == expected
+    for runner, native_proton in (
+            ('/usr/wine/wine-proton/bin/wine', True),
+            ('/userdata/system/wine/custom/wine-proton-v44/bin/wine', True),
+            ('/userdata/system/wine/custom/Vanilla-Proton-11.0-1/lib/wine/i386-unix/wine', True),
+            ('/userdata/system/wine/custom/Wine-Proton-9.0-4-amd64/bin/wine64', True),
+            ('/userdata/system/wine/custom/proton-11.0-1/lib64/wine/x86_64-unix/wine64', True),
+            ('/usr/wine/wine-tkg/bin/wine', False),
+            ('/userdata/system/wine/custom/GE-Proton11-16-UMU/bin/wine', False),
+            ('/userdata/system/wine/custom/Vanilla-Proton-9.0-4-UMU/bin/wine', False),
+            ('/wine-proton/other/bin/wine', False),
+            ('', False)):
+        result = subprocess.run(['bash', '-c', probe, 'bash', runner], cwd=base, capture_output=True,
+                                text=True, check=True, env=dict(os.environ, PARTYDECK_BO3_WINE='stale'))
+        expected = 'dxgi=n;dsound=n,b' + (';dsound=b' if native_proton else '')
+        assert result.stdout.splitlines() == [runner if native_proton else '', str(base), expected], runner
 
 with TemporaryDirectory() as folder:
     base = Path(folder)

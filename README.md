@@ -249,6 +249,9 @@ même si l’option est désactivée. PartyDeck contrôle la taille, le SHA-256 
 la version PE `06531394` avant de monter la copie pour la session.
 Le jeu d’origine et le fichier `.wsquashfs` restent intacts.
 
+Dans les options avancées du jeu sous Windows Party (EmulationStation),
+sélectionnez le runner que vous avez installé.
+
 Avec **Wine-Proton**, ezz cherche Steam dans le registre de la bottle J1.
 PartyDeck conserve les chemins personnalisés et peut rétablir le chemin standard
 d’une installation existante. Si `steam.exe` manque, PartyDeck cherche un

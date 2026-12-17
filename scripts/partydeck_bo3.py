@@ -30,9 +30,6 @@ MOD_LABEL = 'BO3 Local Splitscreen 2.8.0'
 CHECKSUM = 0x06531394
 # ezz 3.1.0, src/client/main.cpp. Game data stays local to the owner.
 PATCH_FILE = 'bo3/BlackOps3.exe'
-PREFIX_TEST = 'PARTYDECK_BO3_PREFIX_EXE'
-RUNNER_TEST = 'PARTYDECK_BO3_TEST_WINE'
-SYSTEM_WINE = Path('/usr/wine/wine-proton')
 PATCH_SIZE = 106059256
 PATCH_SHA256 = '51ca63bbc660e0826943c60da67606f6bcb4b3b519528b5e0548c68c9423a323'
 PATCH_URLS = ('https://archive.org/download/black-ops-3_20260926/BlackOps3.exe',
@@ -147,104 +144,6 @@ def verify_patch(path, *, label=None):
     raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=label or path))
 
 
-def runner_test(base, rom, saves):
-    """CLI only, in the session supervisor before any Wine or storage work."""
-    from partydeck_bottles import ROOT as bottles, regular_directory
-    from partydeck_profiles import read_profile, selected_party_runner
-    from partydeck_storage import ensure_idle
-
-    choice = os.environ.get(RUNNER_TEST)
-    if not choice:
-        return
-    if (rom.suffix.lower() != '.wsquashfs' or read_profile(base, rom)['adapter'] != ADAPTER
-            or selected_party_runner(rom) not in (None, 'wine-proton', 'proton')):
-        raise ValueError(tr('BO3 · Cet essai exige le profil BOIII en .wsquashfs avec Wine-Proton.'))
-    ensure_idle(base)
-    source = SYSTEM_WINE if choice == 'system' else Path(choice)
-    if not source.is_absolute():
-        raise ValueError(tr('BO3 · Dossier Wine-Proton invalide ({p0}).', p0=source))
-    source = source.resolve(strict=True)
-    targets = (bottles, saves, base/'runtime')
-    if (not all((source/'bin'/name).is_file() and os.access(source/'bin'/name, os.X_OK)
-                for name in ('wine', 'wineserver'))
-            or any(source.is_relative_to(path) for path in targets)
-            or (choice != 'system' and source.samefile(SYSTEM_WINE))):
-        raise ValueError(tr('BO3 · Dossier Wine-Proton invalide ({p0}).', p0=source))
-    # Do not let an ordinary mount ever propagate to the host, even if a
-    # later command fails. All mounts die with the supervisor and children.
-    ns = Path('/proc/self/ns/mnt')
-    before = os.readlink(ns)
-    if not hasattr(os, 'unshare') or not hasattr(os, 'CLONE_NEWNS'):
-        raise RuntimeError(tr('BO3 · Isolation du runner impossible.'))
-    os.unshare(os.CLONE_NEWNS)
-    if os.readlink(ns) == before:
-        raise RuntimeError(tr('BO3 · Isolation du runner impossible.'))
-    subprocess.run(['mount', '--make-rprivate', '/'], check=True)
-    if choice != 'system':
-        subprocess.run(['mount', '--bind', str(source), str(SYSTEM_WINE)], check=True)
-        subprocess.run(['mount', '-o', 'remount,bind,ro', str(SYSTEM_WINE)], check=True)
-        if not source.samefile(SYSTEM_WINE):
-            raise RuntimeError(tr('BO3 · Isolation du runner impossible.'))
-    env = dict(os.environ, LD_LIBRARY_PATH=f'{SYSTEM_WINE}/lib64:{SYSTEM_WINE}/lib')
-    version = subprocess.check_output([str(SYSTEM_WINE/'bin/wine'), '--version'],
-                                      text=True, timeout=10, env=env).strip()
-    key = sha256(os.fsencode(source) + b'\0' + version.encode()).hexdigest()[:16]
-    area = regular_directory(base/'bo3'/'runner-tests'/key)
-    for path, name in zip(targets, ('bottles', 'saves', 'runtime')):
-        trial = regular_directory(area/name)
-        regular_directory(path)
-        subprocess.run(['mount', '--bind', str(trial), str(path)], check=True)
-        if not trial.samefile(path):
-            raise RuntimeError(tr('BO3 · Isolation du runner impossible.'))
-    for flag in (PREFIX_TEST, 'PARTYDECK_BO3_KEEP_GAME_API', 'PARTYDECK_BO3_NO_PLUGINS'):
-        os.environ.pop(flag, None)
-    os.environ[RUNNER_TEST] = str(source)
-    os.environ['PARTYDECK_BO3_TEST_VERSION'] = version
-    print(f'BO3 · Wine-Proton [{key}] {version} · {source}', flush=True)
-
-
-def prefix_exe(base, area, rom, *, launch):
-    """Test a regular EXE in the existing private wsquashfs upper while Wine is stopped."""
-    from partydeck_storage import ensure_idle, mounted_paths
-    marker = area / '.partydeck-bo3-prefix-exe'
-    requested = launch and os.environ.get(PREFIX_TEST) == '1'
-    if not requested and not marker.exists():
-        return
-    ensure_idle(base)
-    if rom.suffix.lower() != '.wsquashfs' or area.name != 'j1' or area.resolve() != area:
-        raise ValueError(f'BO3 · {PREFIX_TEST}: {rom}')
-    game = local_path(area, f'prefixes/wine-proton/{rom.name}.wine/drive_c/game')
-    target = local_path(game, 'BlackOps3.exe')
-    if (marker.is_symlink() or not game.is_dir() or
-            any(m == marker or m == target or (area in m.parents and m in target.parents)
-                for m in mounted_paths())):
-        raise ValueError(f'BO3 · {PREFIX_TEST}: {game}')
-    # A second name outside the prefix identifies our exact inode even after
-    # an interrupted session. Never unlink a replacement made by Wine.
-    if marker.exists():
-        verify_patch(marker)
-        if target.is_file() and target.samefile(marker):
-            target.unlink()
-        marker.unlink()
-        print('BO3 · prefix test: cleanup', flush=True)
-    if not requested:
-        return
-    if target.exists():
-        raise FileExistsError(target)
-    source = local_path(base, PATCH_FILE)
-    if not source.is_file() or source.stat().st_size != PATCH_SIZE:
-        raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=source))
-    with tempfile.NamedTemporaryFile(dir=area) as tmp:
-        with source.open('rb') as stream:
-            shutil.copyfileobj(stream, tmp, length=1024 * 1024)
-        tmp.flush()
-        verify_patch(Path(tmp.name), label=source)
-        os.chmod(tmp.name, 0o700)
-        os.link(tmp.name, marker)
-        os.link(marker, target)
-    print('BO3 · prefix test: BlackOps3.exe SHA-256 OK', flush=True)
-
-
 @contextmanager
 def progress_screen(player, version, enabled):
     """Keep SDL and its output separate from batocera-wine's two-line protocol."""
@@ -344,21 +243,23 @@ def solo_api(player, game):
     data = original.read_bytes()
     if (sha256(current.read_bytes()).hexdigest(), sha256(data).hexdigest()) != API_PAIR:
         return 'unchanged'
-    # One-launch comparison with the game's normal Wine startup. Keep the
-    # verified EXE and all other ezz settings identical for this test.
-    if os.environ.get('PARTYDECK_BO3_KEEP_GAME_API') == '1':
-        return 'steam_api64.dll (game)'
     with private_game_file(player, current) as stream:
         stream.write(data)
     return 'steam_api64_o.dll (session)'
 
 
-def steam_components(homes, runners):
+def steam_components(homes, runners, wine):
     """Locate only installed Valve/Proton compatibility binaries, never user data."""
     for home in homes:
         # Same source and target names used by Valve's Proton prefix setup.
         yield 'legacycompat', home/'legacycompat/SteamService.exe'
+    # Check the user's active native build before other installed copies.
     roots = [Path('/usr/wine/wine-proton')]
+    for folder in Path(wine).parents:
+        if folder.name in ('bin', 'lib', 'lib32', 'lib64'):
+            if folder.parent.is_absolute() and folder.parent not in roots:
+                roots.insert(0, folder.parent)
+            break
     if runners.is_dir():
         roots.extend(p/'files' for p in sorted(runners.glob('*-UMU'), reverse=True)
                      if (p/'proton').is_file())
@@ -401,7 +302,7 @@ def steam_registration(prefix, wine, homes=STEAM_HOMES, runners=Path('/userdata/
             if exe.is_file() and exe.stat().st_size:
                 break
         else:
-            for label, service in steam_components(homes, runners):
+            for label, service in steam_components(homes, runners, wine):
                 if not service.is_file() or service.is_symlink() or not 0 < service.stat().st_size < 32 << 20:
                     continue
                 data = service.read_bytes()
@@ -516,19 +417,9 @@ def prepare(base, player, directory, root, options):
 
 
 def prepare_launch(base, player, game, settings, original, update):
-    trial = os.environ.get(RUNNER_TEST)
-    if trial:
-        runner = Path(os.environ.get('PARTYDECK_BO3_WINE', ''))
-        if not runner.is_relative_to(SYSTEM_WINE) or not SYSTEM_WINE.samefile(trial):
-            raise RuntimeError(tr('BO3 · Isolation du runner impossible.'))
     version = original
     patch, origin = None, 'game'
-    if os.environ.get(PREFIX_TEST) == '1':
-        # Refuse a silent fallback to the bind mount if the runner used a
-        # different directory or the archive used a different filename.
-        verify_patch(local_path(game, 'BlackOps3.exe'))
-        origin = 'prefix-test'
-    elif original != CHECKSUM:
+    if original != CHECKSUM:
         patch, origin = compatible_patch(base, player, settings['native_download'], update)
     if original != CHECKSUM and not patch:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
@@ -544,18 +435,16 @@ def prepare_launch(base, player, game, settings, original, update):
         version = CHECKSUM
         update('prepare')
     details += f'\n[BlackOps3.exe] original={original:08X} source={origin}'
-    if trial:
-        details += f'\n[Wine-Proton] {os.environ.get("PARTYDECK_BO3_TEST_VERSION", "?")} · {trial}'
     print(f"BO3 · BlackOps3.exe PE={version:08X} · {MOD_LABEL}", file=sys.stderr, flush=True)
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
-    if 'wine-proton' in Path(wine).parts:
+    if wine:
         prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
         steam = steam_registration(prefix, wine)
         api = solo_api(player, game)
         t7 = (game/'dsound.dll').is_file() and (game/'t7patchloader.dll').is_file()
         details += f'\nWine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
         print('BO3 · ' + details, file=sys.stderr, flush=True)
-    command = './' + paths[CLIENT].name + ' -launch -noupdate'
+    command = './' + paths[CLIENT].name + ' -launch -noupdate -splitscreen_noupdate'
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
     names = settings['names']
     config = local_path(game, 'boiii_players/splitscreen_names.cfg')
@@ -566,11 +455,6 @@ def prepare_launch(base, player, game, settings, original, update):
         write_bytes(last, data)
     print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
           file=sys.stderr, flush=True)
-    # Keep the solo autorun isolated. Only an explicit one-shot SSH test
-    # may disable the native plugins, without changing the saved profile.
-    command += ' -splitscreen_noupdate'
-    if os.environ.get('PARTYDECK_BO3_NO_PLUGINS') == '1':
-        command += ' -noplugins'
     start_trace(player, version, command, details)
     return game, command
 
@@ -731,13 +615,30 @@ def install_hook(base, player, rom):
     launcher = player / 'batocera-wine-bo3'
     source = instrument_native(binary.read_text(), hook, ADAPTER)
     source = source.replace('    partydeck_bo2_launch=$(',
-                            '    export PARTYDECK_BO3_WINE="${WINE:-}" PARTYDECK_BO3_PREFIX="${WINEPOINT:-}"\n'
+                            '    partydeck_bo3_environment "${WINE:-}" "${WINEPOINT:-}"\n'
                             '    partydeck_bo2_launch=$(')
+    # Batocera selects the runner. Use the same native Wine-Proton check for
+    # the Python setup and the T7 override, including toolbox directory names.
     # The solo game's ENV can force its local dsound/T7 loader. Apply Wine's
     # built-in dsound after ENV, without replacing DXVK or the other overrides.
     wrapper = """
+partydeck_bo3_environment() {
+    local root name
+    export PARTYDECK_BO3_WINE= PARTYDECK_BO3_PREFIX="$2"
+    case "$1" in
+        /*/bin/wine|/*/bin/wine64) root=${1%/bin/*} ;;
+        /*/lib*/wine/*-unix/wine|/*/lib*/wine/*-unix/wine64) root=${1%/lib*/wine/*-unix/*} ;;
+        *) return 0 ;;
+    esac
+    name=${root##*/}
+    case "${name,,}" in
+        *-umu) return 0 ;;
+        wine-proton|wine-proton-*|vanilla-proton-*|proton-[0-9]*) PARTYDECK_BO3_WINE="$1" ;;
+    esac
+}
+
 partydeck_bo3_wine() {
-    if [[ ${PARTYDECK_BO3_WINE:-} == */wine-proton/* && -f dsound.dll && -f t7patchloader.dll ]]; then
+    if [[ -n ${PARTYDECK_BO3_WINE:-} && -f dsound.dll && -f t7patchloader.dll ]]; then
         export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-};dsound=b"
     fi
     "$@"
