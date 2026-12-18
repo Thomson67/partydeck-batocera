@@ -284,6 +284,14 @@ DIVIDER = (50, 67, 87)
 
 def connection_summary(adapter, data):
     """Display pending profile choices, never infer a live network state."""
+    if data.get('play_mode') == 'lan':
+        from partydeck_lan import settings
+        from copy import deepcopy
+        data = settings(deepcopy(data))
+        data['players'] = 'auto'
+        yield tr('Mode de jeu'), tr('LAN')
+        yield tr('Rôle de ce PC'), tr('Héberger la partie') if data['lan_role'] == 'host' else tr('Rejoindre la partie')
+        yield tr('Joueurs sur ce PC'), data['lan_players']
     if adapter == 'black-ops-3':
         from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS
         options = data.get('bo3', {})

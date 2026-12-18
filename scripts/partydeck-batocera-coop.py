@@ -31,6 +31,7 @@ from partydeck_migrate import PARTY_ROMS
 import partydeck_fable3 as fable3
 import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
+import partydeck_lan as lan
 import partydeck_element_td2 as element
 from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
 
@@ -1226,7 +1227,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         from partydeck_profiles import profile_path, read_profile
         base = Path(__file__).resolve().parent
         if profile_path(base,original).exists():
-            profile = read_profile(base,original)
+            profile = lan.settings(read_profile(base,original))
             adapter = profile.get('adapter')
             if adapter in BLACK_OPS_PROFILES:
                 bo2_settings = bo2_settings if bo2_settings is not None else profile[BLACK_OPS_PROFILES[adapter]]
@@ -1287,7 +1288,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             args.extend(['-w', str(width), '-h', str(height)])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
-    relative = wayland_mouse_capture(player_count)
+    link = network.link if network and (profile or {}).get('play_mode') == 'lan' else None
+    relative = wayland_mouse_capture(len(link.slots) if link else player_count)
     # On a Wayland desktop use the focused SDL window for both controls.
     # A libinput grab can select a secondary HID interface and prevents the
     # desktop from delivering the same events to SDL. Never enable both.
@@ -1375,7 +1377,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                     sandbox.extend(['--bind' if is_host else '--ro-bind',
                                     str(Path(audio_state) / name), str(player / f'fable3-{name}.state')])
                 sandbox.extend(['--setenv', fable3.MOVIE_ROLE, role])
-            if not is_host and profile[fable3.ADAPTER]['nearby_voice']:
+            if not link and not is_host and profile[fable3.ADAPTER]['nearby_voice']:
                 sandbox.extend(['--setenv', fable3.NEARBY_VOICE, '1'])
             if profile[fable3.ADAPTER]['auto_join']:
                 sandbox.extend(['--setenv', fable3.AUTOJOIN, role])
@@ -1396,6 +1398,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
+    environment.pop('PARTYDECK_TWO_PC', None)
+    if link:
+        environment['PARTYDECK_TWO_PC'] = '1'
     environment.pop(dying.HOST_ENV, None)
     environment.pop(dying.JOIN_ENV, None)
     environment.pop(element.PEERS, None)
@@ -1472,7 +1477,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_STORY_LOCAL_SKIN', None)
     if story_coop:
         from partydeck_story_coop import client_host
-        host = client_host(int(player.name.removeprefix('j')))
+        host = client_host(int(player.name.removeprefix('j')), linked=bool(link))
         environment.update(PARTYDECK_STORY_COOP=session_token, OOT_SERVER=f'{host}:{story_coop["port"]}')
         if story_coop.get('local_skin'):
             environment['PARTYDECK_STORY_LOCAL_SKIN'] = story_coop['local_skin']
@@ -1770,6 +1775,14 @@ def run_session(app, base, original, target, count, split, input_mode, party=Fal
 
 
 def _run_session(app, base, original, target, count, split, input_mode, party=False):
+    with ExitStack() as cleanup:
+        try:
+            return launch_session(app, base, original, target, count, split, input_mode, party, cleanup)
+        except lan.Cancelled:
+            return 0
+
+
+def launch_session(app, base, original, target, count, split, input_mode, party, cleanup):
     for tool in ("batocera-wine", "xdotool", "mount"):
         if not shutil.which(tool):
             raise RuntimeError(f"Commande indisponible : {tool}")
@@ -1783,9 +1796,13 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         if profile_path(base, original).exists():
             profile=read_profile(base, original)
             keyboard_player = profile.get("keyboard_player", True)
-            if profile.get('gpu','auto')!='auto':gpu=profile['gpu']
+            if profile.get('play_mode') == 'lan':
+                lan.settings(profile)
+                count = profile['lan_players']
+                if count == '1' and input_mode == 'clavier-j2':
+                    input_mode = 'clavier-j1'
     from partydeck_nfsmw import prepare_together, together_enabled
-    adapter = profile.get('adapter') if profile else None
+    adapter = profile.get('adapter', 'standard') if profile else None
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
@@ -1806,6 +1823,22 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             bo3.Startup(base, time.time_ns(),
                         [d for d in detected if d.category == GAMEPADS])
         raise
+    link = None
+    if profile and profile.get('play_mode') == 'lan':
+        with lan.waiting(profile, tr('En attente du second PC avec le même code LAN…')) as pump:
+            link = cleanup.enter_context(lan.connected(profile, pump))
+            if adapter == dying.ADAPTER and link.total == 2:
+                link.publish(quick_join=profile[adapter]['auto_join'])
+            link.publish(paired=True)
+            link.wait('paired', pump, timeout=20)
+            if (adapter == dying.ADAPTER and link.total == 2
+                    and link.remote.get('quick_join') is not profile[adapter]['auto_join']):
+                raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
+        if adapter == 'hollowknight-hkmultiplayer':
+            from partydeck_hkmultiplayer import CODE_ALPHABET
+            os.environ['PARTYDECK_HKMULTIPLAYER_CODE'] = ''.join(
+                CODE_ALPHABET[n % len(CODE_ALPHABET)] for n in bytes.fromhex(link.token)[:8])
+    hosting = link is None or link.host
     if adapter == bo3.ADAPTER:
         # Keep all selected evdev/js/hidraw devices in one Gamescope + Wine view.
         # From here on, layout, storage and cleanup count processes, not pads.
@@ -1817,18 +1850,23 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         print(tr('BO3 · Une instance, {p0} manette(s).', p0=len(players[0])), flush=True)
     if adapter == fable3.ADAPTER:
         players = players[:2]
-        if len(players) == 2:
-            if os.environ.get('PARTYDECK_PRIVATE_LAN') == '0':
+        if link or len(players) == 2:
+            if not link and os.environ.get('PARTYDECK_PRIVATE_LAN') == '0':
                 raise ValueError(tr('Fable III : le coop local exige le LAN privé de PartyDeck.'))
             fable3.prepare_dependency(base)
+    total = link.total if link else len(players)
+    # BO3 always runs one local game with the native pad roster.
+    offset = link.offset if link and adapter != bo3.ADAPTER else 0
+    signal_relay = None
+    relay_port = None
     from partydeck_managed_mods import prepare as prepare_managed_mod
-    managed = adapter if party and len(players) > 1 and adapter != 'd2rloader' else None
+    managed = adapter if party and total > 1 and adapter != 'd2rloader' else None
     prepare_managed_mod(base, managed)
-    goty_matchmaking = adapter == GOTY and len(players) > 1 and profile[GOTY]['private_matchmaking']
+    goty_matchmaking = adapter == GOTY and total > 1 and profile[GOTY]['private_matchmaking']
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
         print(tr('Borderlands GOTY Enhanced : mode réseau {p0}.', p0=mode), flush=True)
-    mw_together = together_enabled(profile, len(players))
+    mw_together = together_enabled(profile, total)
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
     # Keep a dedicated keyboard player distinct from shared menu input.
@@ -1836,7 +1874,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                                     for devices in players for d in devices)
     boxes, screen_counts = session_layout(desktop, len(players), split)
     paired = 2 in screen_counts
-    session_token=uuid.uuid4().hex
+    session_token=link.token if link else uuid.uuid4().hex
     started = time.time_ns()
     from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES,
                                PLUTONIUM_MODES, AutoJoin, automatic_path, custom_lobby_enabled, startup_ready)
@@ -1847,8 +1885,17 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if adapter in BLACK_OPS_PROFILES:
         from partydeck_couch import choose_bo2_mode
         options = profile[BLACK_OPS_PROFILES[adapter]]
-        selected_mode = (choose_bo2_mode(options, len(players)) if adapter == BO2
-                         else choose_bo2_mode(options, len(players), adapter))
+        if hosting:
+            selected_mode = (choose_bo2_mode(options, total) if adapter == BO2
+                             else choose_bo2_mode(options, total, adapter))
+            if link:
+                link.publish(mode=selected_mode)
+        else:
+            from partydeck_bo2 import SELECTABLE_MODES
+            with lan.waiting(profile, tr('L’hôte choisit le mode de jeu…')) as pump:
+                selected_mode = link.wait('mode', pump)
+            if selected_mode not in SELECTABLE_MODES[adapter]:
+                raise ValueError(tr('Réglages LAN invalides.'))
         if selected_mode is None:
             return 0
         bo2_settings = options | {'mode': selected_mode}
@@ -1856,52 +1903,54 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
     if bo2_mode:
         from partydeck_plutonium import prepare as prepare_plutonium
         prepare_plutonium(base, bo2_mode)
-        if bo2_mode == 't6zm' and len(players) < 4 and bo2_settings.get('zombie_bots', 0):
+        if bo2_mode == 't6zm' and total < 4 and bo2_settings.get('zombie_bots', 0):
             from partydeck_bo2 import prepare_t6_zombie_bots
             prepare_t6_zombie_bots(base)
     track_runner = party and original.suffix.lower() == '.wsquashfs'
     keep_latest_runner = track_runner and storage_settings(base)['keep_latest_runner']
     from partydeck_celestenet import ADAPTER as CELESTENET
     celeste_options = profile[CELESTENET] if party and (profile or {}).get('adapter') == CELESTENET else None
-    celestenet = celeste_options is not None and len(players) > 1
+    celestenet = celeste_options is not None and total > 1
     from partydeck_story_coop import (ADAPTER as STORY_COOP, VERSION as STORY_VERSION,
                                      prepare_game_skin,
                                      session_config as story_session_config, start_server as start_story_server,
                                      stop_server as stop_story_server)
-    story_coop = profile[STORY_COOP] if party and len(players) > 1 and (profile or {}).get('adapter') == STORY_COOP else None
-    shared_lan = celestenet or bool(story_coop)
+    story_coop = profile[STORY_COOP] if party and total > 1 and (profile or {}).get('adapter') == STORY_COOP else None
+    shared_lan = not link and (celestenet or bool(story_coop))
     from partydeck_dst import ADAPTER as DST
-    dst = party and len(players) > 1 and (profile or {}).get('adapter') == DST
+    dst = party and total > 1 and (profile or {}).get('adapter') == DST
     from partydeck_d2rloader import (ADAPTER as D2R, prepare_ultrawide, ultrawide_mode,
                                      readiness_dir as d2r_readiness_dir, sync_readiness)
     d2r_profile = party and (profile or {}).get('adapter') == D2R
-    d2r = d2r_profile and len(players) > 1
+    d2r = d2r_profile and total > 1
     willow_lan=None
     l4d2_launch=None
     from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
     if goty_matchmaking:
         host_number = profile[GOTY]['host_player']
-        if host_number > len(players):
+        if host_number > total:
             raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
         from partydeck_dependencies import prepare_goldberg
         prepare_goldberg(base, 'Borderlands GOTY Enhanced')
         prepare_sdk(base,profile)
-    elif (adapter == GOTY and len(players) > 1
+    elif (adapter == GOTY and total > 1
           and ((paired and split == 'horizontal') or any(w < h for _, _, w, h in boxes) or (paired and goty_split_camera(profile[GOTY], 2, split)))):
         prepare_sdk(base, profile)
-    elif party and len(players)>1 and adapter != GOTY:
+    elif party and total>1 and adapter != GOTY:
         kind=ADAPTERS.get((profile or {}).get('adapter'))
         if kind:
             automatic=session_options(profile[kind],kind)
-            if automatic['automatic'] and automatic['host_player']>len(players):
+            if automatic['automatic'] and automatic['host_player']>total:
                 raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
-            if automatic['automatic'] and udp_bound(automatic['port']):
+            if not link and automatic['automatic'] and udp_bound(automatic['port']):
                 raise ValueError(tr('Le port de la partie est déjà occupé. Changez le port dans le profil.'))
-            if kind == BL2 and automatic['automatic']:
+            if link and kind in (BL2, 'sm64coopdx') and automatic['automatic']:
+                relay_port = automatic['port']
+            elif kind == BL2 and automatic['automatic']:
                 willow_lan=(automatic['host_player'],automatic['port'],bl2_lan_address(),kind)
-            if kind=='l4d2' and automatic['automatic']:
+            if kind=='l4d2' and automatic['automatic'] and hosting:
                 from partydeck_couch import choose_l4d2_session
-                l4d2_launch=choose_l4d2_session(profile[kind],len(players))
+                l4d2_launch=choose_l4d2_session(profile[kind],total)
                 if l4d2_launch is None:
                     return 0
         if (kind == BL2 and paired
@@ -1943,7 +1992,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             clean_umu_work(base/'runtime'/game_id, resume=True)
         except (OSError, RuntimeError) as error:
             print(f"UMU: deferred prefix cleanup: {error}", flush=True)
-    for index in range(1,len(players)+1):
+    for index in range(1 + offset, len(players) + offset + 1):
         (base / ('runtime' if party else 'coop') / game_id / f'j{index}').mkdir(parents=True,exist_ok=True)
     save_name = f"{original.stem[:90]} [{game_id[:10]}]"
     processes, states, launchers = [], [], []
@@ -1996,8 +2045,10 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             willow_host=WillowHost(base/'runtime'/game_id/f'j{host}',port,session_token,address,kind)
         from partydeck_profiles import private_lan_enabled,PRIVATE_LAN_PROFILES
         requested=os.environ.get('PARTYDECK_PRIVATE_LAN',os.environ.get('PARTYDECK_NFSMW_PRIVATE_LAN'))
-        use_private=private_lan_enabled(profile,len(players))
-        if requested=='1':
+        use_private=private_lan_enabled(profile,total)
+        if link:
+            use_private=True
+        elif requested=='1':
             if not (shared_lan or dst or goty_matchmaking) and (not profile or profile.get('adapter') not in PRIVATE_LAN_PROFILES):
                 raise ValueError(tr('Le LAN privé exige un profil compatible.'))
             use_private=True
@@ -2005,21 +2056,32 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         if adapter == 'nfsmw-lan':
             use_private = mw_together
         elif adapter == fable3.ADAPTER:
-            use_private = len(players) == 2
+            use_private = total == 2
         elif shared_lan or dst or goty_matchmaking:
             use_private=True
         if use_private:
-            if adapter == element.ADAPTER and len(players) > 1:
+            if adapter == element.ADAPTER and total > 1:
                 element.prepare_invites(base, original)
             from partydeck_private_lan import PrivateLAN
-            if adapter == dying.ADAPTER:
+            if link:
+                network = PrivateLAN(total, subnet_broadcast=True, link=link)
+            elif adapter == dying.ADAPTER:
                 if len(players) > 1 and profile[adapter]['host_player'] > len(players):
                     raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
                 network = PrivateLAN(len(players), subnet_broadcast=True)
             else:
                 network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
-            if goty_matchmaking:
+            if link:
+                with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…')) as pump:
+                    network.verify_link(pump)
+                if goty_matchmaking:
+                    relay_port = session_options(profile[GOTY], GOTY)['port']
+                if hosting and relay_port and not goty_matchmaking:
+                    willow_host = WillowHost(base/'runtime'/game_id/'j1', relay_port, session_token,
+                                             network.address(0), adapter,
+                                             udp_table=Path(f'/proc/{network.holders[0].pid}/net/udp'))
+            if goty_matchmaking and hosting:
                 port = session_options(profile[GOTY], GOTY)['port']
                 host_index = host_number - 1
                 willow_host = WillowHost(base/'runtime'/game_id/f'j{host_number}', port, session_token,
@@ -2049,7 +2111,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 nfsu2_lobby_search.start()
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
-            bo2_custom_lobby = custom_lobby_enabled(bo2_settings)
+            bo2_custom_lobby = hosting and custom_lobby_enabled(bo2_settings)
         d2r = d2r and network is not None
         if d2r:
             print(tr('D2RLoader : lancez Multijoueur après avoir choisi votre personnage hors ligne. Adresse LAN de J1 : {p0}.',
@@ -2069,22 +2131,36 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 d2r_ready.mkdir(exist_ok=False)
         if celestenet:
             from partydeck_celestenet import start_server, start_join
-            celeste_processes.append(start_server(base,base/'runtime'/game_id/'celestenet',network))
+            if hosting:
+                celeste_processes.append(start_server(base,base/'runtime'/game_id/'celestenet',network))
         if story_coop:
             cache = base / 'dependencies' / STORY_COOP / STORY_VERSION
-            if '' in story_coop['skins'][:len(players)]:
+            if '' in story_coop['skins'][:total]:
                 story_coop = story_coop | {'local_skin': prepare_game_skin(target, cache)}
-            story_settings = story_session_config(base / 'runtime' / game_id / 'j1', session_token)
-            story_server = start_story_server(target, PARTY_SAVES / save_name / 'story-coop',
-                                             network, cache, story_coop, len(players), story_settings)
+            if hosting:
+                story_settings = story_session_config(base / 'runtime' / game_id / 'j1', session_token)
+                story_server = start_story_server(target, PARTY_SAVES / save_name / 'story-coop',
+                                                 network, cache, story_coop, total, story_settings)
+            else:
+                from partydeck_story_coop import skins
+                skins.prepare(story_coop['skins'][:total], cache / 'skins')
         if dst:
             from partydeck_dst import WorldSignal, readiness_dir, vertical_size
             dst_ready = readiness_dir(base/'runtime'/game_id/'j1', session_token)
             dst_ready.mkdir(parents=True, exist_ok=False)
-            dst_signal = WorldSignal(PARTY_SAVES/save_name/'j1'/'windows', dst_ready, session_token)
+            if hosting:
+                dst_signal = WorldSignal(PARTY_SAVES/save_name/'j1'/'windows', dst_ready, session_token)
             if split == 'vertical' and profile['dst']['fullscreen']:
                 dst_windows = {i: vertical_size(*box[2:]) for i, box in enumerate(boxes)
                                if screen_counts[i] == 2}
+        if link:
+            marker = (dst_ready/'ready.txt' if dst_ready else d2r_ready/'ready' if d2r_ready
+                      else nfsu2_ready/'ready' if nfsu2_ready else None)
+            signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
+            cleanup.callback(signal_relay.close)
+            link.publish(launch=True)
+            with lan.waiting(profile, tr('Préparation du jeu sur le second PC…')) as pump:
+                link.wait('launch', pump)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
@@ -2096,8 +2172,9 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             from partydeck_d2r_blocks import WHEEL
             casc_blocks = package(WHEEL, base)
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
-            player = base / ("runtime" if party else "coop") / game_id / f"j{index}"
-            saves = PARTY_SAVES / save_name / f"j{index}" if party else None
+            slot = index + offset
+            player = base / ("runtime" if party else "coop") / game_id / f"j{slot}"
+            saves = PARTY_SAVES / save_name / f"j{slot}" if party else None
             player.mkdir(parents=True, exist_ok=True)
             if saves is not None:
                 from partydeck_bottles import prepare
@@ -2116,7 +2193,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                             d2r_clones[player] = cloned
                             print(tr('Diablo II {p0} : {p1} archives préparées en reflink.',
                                      p0=player.name.upper(), p1=len(cloned)), flush=True)
-            print(f"J{index} : {', '.join(str(d.node) for d in devices)} → {rectangle}", flush=True)
+            print(f"J{slot} : {', '.join(str(d.node) for d in devices)} → {rectangle}", flush=True)
             if bo2_mode and processes:
                 previous = states[-1].parent
                 print(tr('Black Ops II {p0} : attente de l’initialisation de {p1}.',
@@ -2136,8 +2213,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                              window_classes[index - 1],
                              shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
                              saves=saves, exit_state=state,
-                             network=network, network_index=0 if shared_lan else index - 1,
-                             session_token=session_token, player_count=len(players),
+                             network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
+                             session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
@@ -2148,7 +2225,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                 bo2_startup_deadline = time.monotonic() + 10
             launchers.append(launch)
             if celestenet and celeste_options['automatic']:
-                celeste_processes.append(start_join(network,index-1))
+                celeste_processes.append(start_join(network,slot-1))
             states.append(state)
         if mw_together and profile['nfsmw']['auto_lan']:
             from partydeck_controls import MostWantedLAN
@@ -2159,6 +2236,8 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             bo2_join = AutoJoin([state.parent for state in watched_players], session_token,
                                 bo2_settings['mode'], os.environ.get('DISPLAY', ''), started,
                                 open_custom_lobby=bo2_custom_lobby)
+            if link and bo2_automatic:
+                bo2_join.use_link(link)
             bo2_join.start()
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes,
@@ -2177,13 +2256,14 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
             if willow_host is not None:willow_host.poll()
+            if signal_relay is not None:signal_relay.poll()
             if dying_join is not None and dying_join.poll() is not None:
                 dying_join = None
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
                 nfsu2_lobby_search.poll()
-            if d2r_ready is not None:
+            if d2r_ready is not None and hosting:
                 sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
             if bo3_startup:
                 bo3_startup.poll(states[0], nested_x_environment)
@@ -2262,8 +2342,12 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
         story_placement = {}
         next_output_check=time.monotonic()+2
         fit_deadline = next_output_check + 90
-        if (adapter == dying.ADAPTER and network is not None
-                and dying.auto_join_enabled(profile[adapter], len(players))):
+        if (adapter == dying.ADAPTER and link and dying.auto_join_enabled(profile[adapter], total)):
+            from partydeck_dying_join import network_join
+            cleanup.enter_context(network_join(link, states[0], nested_x_environment,
+                                               network.holders[link.offset].pid))
+        elif (adapter == dying.ADAPTER and network is not None
+                and dying.auto_join_enabled(profile[adapter], len(players)) and not link):
             try:
                 dying_join = subprocess.Popen([sys.executable, __file__, '_dying-join',
                                                str(profile[adapter]['host_player']), *map(str, states),
@@ -2275,6 +2359,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
             dying_windows = {i: 0 for i, count in enumerate(screen_counts) if count == 2}
         while True:
             if willow_host is not None:willow_host.poll()
+            if signal_relay is not None:signal_relay.poll()
             if dying_join is not None and dying_join.poll() is not None:
                 dying_join = None
             if race_routing is not None:
@@ -2341,7 +2426,7 @@ def _run_session(app, base, original, target, count, split, input_mode, party=Fa
                         del dying_windows[index]
                     else:
                         dying_windows[index] = result
-                if d2r_ready is not None:
+                if d2r_ready is not None and hosting:
                     sync_readiness(d2r_ready / 'ready', network.holders[0].pid)
                 try:
                     current, _ = session_layout(desktop, len(players), split)

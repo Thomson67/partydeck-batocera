@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Persistent Windows Party profiles and their optional graphical editor."""
 from partydeck_i18n import tr, choice_label
-from partydeck_display import valid_gpu
+import partydeck_lan as lan
 import hashlib
 import fcntl
 import copy
@@ -57,7 +57,7 @@ def profile_path(base, rom):
 
 def defaults(rom):
     data = dict(version=1, rom=str(rom), players="auto", split="horizontal",
-                input="auto", configure_before_launch=False, keyboard_player=True,gpu='auto')
+                input="auto", configure_before_launch=False, keyboard_player=True, **lan.DEFAULTS)
     if matches_bl2(rom):
         data.update(adapter=BL2, **{BL2: willow_defaults()})
     elif matches_goty(rom):
@@ -112,8 +112,8 @@ def validate(data, rom):
         raise ValueError(tr("Option clavier comme joueur invalide."))
     # A previous test stored this option per game. It now belongs to storage.json.
     data.pop('keep_latest_runner', None)
-    if not valid_gpu(data.get('gpu', 'auto')):
-        raise ValueError(tr('Choix du GPU invalide.'))
+    data.pop('gpu', None)  # Rendering now always follows desktop.json.
+    lan.validate(data)
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
     adapter = data.get("adapter", "standard")

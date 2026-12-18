@@ -135,8 +135,8 @@ def valid_text(value, limit, *, optional=False):
             and all(char.isprintable() for char in value) and len(value.encode()) <= limit)
 
 
-def client_host(index):
-    return f'127.0.0.{index}'
+def client_host(index, *, linked=False):
+    return f'192.168.247.{200 + index}' if linked else f'127.0.0.{index}'
 
 
 def session_config(player, token):
@@ -365,6 +365,11 @@ def start_server(rom, work, lan, cache, options, players, host_settings):
     log = work / 'server.log'
     relay_options = {key: options[key] for key in ('automatic', 'locations', 'teleport', 'consumables')}
     relay_options['original_time'] = original_time
+    if getattr(lan, 'link', None):
+        # The lobby identifies each seat by the listener it connected to.
+        relay_options['linked'] = True
+        for slot in range(1, players + 1):
+            lan.command(0, ['ip', 'addr', 'add', client_host(slot, linked=True) + '/32', 'dev', 'br0'])
     reference = options.get('local_skin', '')
     if reference:
         relay_options['local_skins'] = [reference if not skin else '' for skin in options['skins'][:players]]
@@ -515,7 +520,7 @@ def configure_client(player, rom, directory, root, options, skin_cache, controll
                                               options.get('camera_distance', DEFAULT_DISTANCE),
                                               persistent=source == path)
     online = cvars.setdefault('gZeldaOnline', {})
-    host, port = client_host(index), options['port']
+    host, port = client_host(index, linked=os.environ.get('PARTYDECK_TWO_PC') == '1'), options['port']
     online.update(Enabled=1, AutoConnect=1, Host=host, Port=port, Nickname=options['names'][index - 1])
     skin = options['skins'][index - 1]
     if not skin:

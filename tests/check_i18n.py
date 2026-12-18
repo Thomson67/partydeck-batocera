@@ -94,7 +94,7 @@ for language, lan, together in (
     assert lang.tr('Courses LAN') == lan
     assert lang.tr('Campagne Together') == together
     assert label_value('adapter', 'nfsmw-lan') == 'NFS Most Wanted 2005 · LAN + Together'
-    assert fields(0, 'nfsmw-lan')[0] == ('players', 'Joueurs' if language == 'fr' else 'Players',
+    assert fields(0, 'nfsmw-lan')[1] == ('players', 'Joueurs' if language == 'fr' else 'Players',
                                              ['auto', '1', '2', '3', '4'])
     assert fields(1, 'nfsmw-lan') == [
         ('nfsmw.auto_lan', 'Héberger sur J1 et rejoindre sur J2 automatiquement' if language == 'fr'
@@ -578,15 +578,23 @@ for language, name, label, chord, unlock, music in (
     app.tab = 2
     assert App.current_fields(app) == nfsu2_options
 
-from partydeck_display import GPU
+from partydeck_display import GPU, gpu_label
 radeon = GPU('0000:03:00.0', '1002:7550', 'AMD Radeon RX 9070 XT', 'DISCRETE_GPU')
-for language,title,choice in (('fr','GPU de rendu','Configuration système'),('en','Rendering GPU','System configuration')):
+for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en','Game mode','System configuration')):
     lang.set_language(language)
-    assert next(label for key,label,_ in fields(0) if key=='gpu')==title
-    assert label_value('gpu','system')==choice
-    assert radeon.key in next(values for key, _, values in fields(0, gpus=[radeon]) if key == 'gpu')
-    assert label_value('gpu', radeon.key, gpus=[radeon]) == 'AMD Radeon RX 9070 XT · 0000:03:00.0'
-    assert ('indisponible' if language == 'fr' else 'unavailable') in label_value('gpu', radeon.key)
+    for game in ['standard', *(entry.adapter for entry in COMMON)]:
+        assert fields(0, game)[0] == ('play_mode', title, ['split', 'lan'])
+        assert not any(key == 'gpu' for key, *_ in fields(0, game))
+        rows = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1'))
+        assert rows[1][1] == ('Rôle de ce PC' if language == 'fr' else 'This PC’s role')
+        assert rows[2][1] == ('Code LAN commun' if language == 'fr' else 'Shared LAN code')
+        assert rows[3][0] == 'lan_address' and not any(k in ('split','players','gpu') for k,*_ in rows)
+    assert label_value('lan_role','host') == ('Héberger la partie' if language == 'fr' else 'Host game')
+    assert label_value('lan_role','guest') == ('Rejoindre la partie' if language == 'fr' else 'Join game')
+    assert label_value('lan_players','2') == '2 · Split + LAN'
+    assert gpu_label([], 'system') == choice
+    assert gpu_label([radeon], radeon.key) == 'AMD Radeon RX 9070 XT · 0000:03:00.0'
+    assert ('indisponible' if language == 'fr' else 'unavailable') in gpu_label([], radeon.key)
     assert ('vide' if language == 'fr' else 'empty') in lang.tr(
         'UMU {player} · point de montage vide libéré pour {game}.', player='J2', game='Fable III')
 
@@ -938,7 +946,7 @@ for language, title, last in (
     guests = lang.tr(page.profile.steps[2][1])
     assert ' A ' in guests and ' B ' in guests and '2' in guests and '4' in lang.tr(page.profile.modes)
     session = {key: choices for key, _, choices in fields(0, adapter)}
-    assert set(session) == {'players', 'gpu', 'configure_before_launch', 'adapter'}
+    assert set(session) == {'players', 'play_mode', 'configure_before_launch', 'adapter'}
     assert adapter in session['adapter'] and '4' in session['players']
     options = fields(1, adapter)
     assert [row[0] for row in options] == ['bo3.language', 'bo3.offline', 'bo3.orientation', 'bo3.view',

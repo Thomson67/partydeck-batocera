@@ -433,7 +433,7 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
     pad.mount_mod(player, directory)
     lan = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
     split_hud = (fit and hud_scale and os.environ.get('PARTYDECK_SESSION_SPLIT') in ('vertical', 'horizontal')
-                 and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
+                 and (os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2' or os.environ.get('PARTYDECK_TWO_PC') == '1')
                  and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
     if lan or split_hud:
         with remember_game_mounts(directory, player, exe.name) as remounted:

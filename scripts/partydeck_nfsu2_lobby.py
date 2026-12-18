@@ -154,7 +154,8 @@ class LobbySearchRelay:
         # namespace. A separate local listener keeps each original destination.
         addresses = [self.network.address(index) for index in range(self.network.count)]
         hosts = [*addresses, '127.0.0.1']
-        for index, address in enumerate(addresses):
+        for index in getattr(self.network, 'indices', range(len(addresses))):
+            address = addresses[index]
             process = None
             try:
                 command = [sys.executable, __file__, address, *hosts]

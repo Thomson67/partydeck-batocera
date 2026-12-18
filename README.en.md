@@ -2,7 +2,7 @@
 
 [Français](README.md) · [English](README.en.md)
 
-Play a Windows game in split screen on a single Batocera PC. Each player gets a separate game instance, window and controller.
+Play Windows games in split screen on one Batocera PC or test LAN play across two PCs.
 
 - Supports one to four players, with horizontal or vertical split screen for two.
 - Uses existing `.wine`, `.pc` and `.wsquashfs` games from the Windows system.
@@ -13,6 +13,23 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 - Supports Xorg, Wayland, multiple displays and reconnecting a dock.
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
+
+## Two-PC LAN test
+
+This experimental branch builds on 1.4.2. Close the games and configurator, then install it on both PCs. Use matching game builds and mods.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
+```
+
+1. Under **Session → Game mode**, change **Split** (the default) to **LAN** on each PC.
+2. Select **Host game** on one PC. Select **Join game** on the other and copy the **Shared LAN code**. Leave the host IPv4 field blank for automatic discovery.
+3. Choose **Players on this PC** independently. Start with 1 + 1. On one screen, two players use horizontal or vertical split and three players use a grid. Black Ops III uses its native layout. Try 2 + 1, 1 + 2, 2 + 2, 3 + 1 or 1 + 3 if supported by the game.
+4. Match game ports and network options on both sides. Start both profiles within 150 seconds of each other. PartyDeck tests the link before starting Wine.
+
+The host PC gets the first player numbers. With 2 + 1, the host uses P1 and P2, and the second PC uses P3. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
+
+**[Game profiles and standalone SSH test](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
 
 ## Version 1.4.2
 
@@ -41,7 +58,7 @@ Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. 
 
 ## Version 1.2.1
 
-- **Dedicated GPU priority.** Automatic mode prefers a detected dedicated GPU even when the display is connected to the integrated GPU. Choose a card under **Settings → Default GPU** or override it for one game under **Session → Rendering GPU**. Choose **System configuration** to keep Batocera’s GPU settings.
+- **Dedicated GPU priority.** Automatic mode prefers a detected dedicated GPU even when the display is connected to the integrated GPU. Choose a card under **Settings → Default GPU**. Choose **System configuration** to keep Batocera’s GPU settings.
 - **Resuming after an interrupted UMU session.** PartyDeck can clear the empty mount point that blocked a player from restarting with exit code 96, including in Fable III. Game files and saves are preserved.
 
 ## Version 1.2.0
@@ -125,7 +142,7 @@ Source games stay in `/userdata/roms/windows`. Windows Party entries are small l
 - **MangoHud** offers the same three choices. Auto inherits the Windows or toolbox setting. An explicit choice applies to every player. PartyDeck uses the installed toolbox MangoHud runtime when available, otherwise Vulkan support depends on the layers installed on Batocera.
 - **MangoHud profile** offers Standard (the default when explicitly enabled), Minimal (FPS) and Detailed (CPU/GPU, temperatures, RAM/VRAM and frame times). Each player gets separate Vulkan layer manifests for 32-bit and 64-bit games, including under UMU.
 
-**Settings** below the library sets the default display and GPU. Games set to Auto inherit that GPU. If a display disconnects, Windows Party moves the windows to an active display and remembers the preference for reconnection. Docking or undocking repositions the windows. Internal game resolution changes on the next launch. [Display and GPU settings](docs/GLOBAL_DISPLAY_GPU.md)
+**Settings** below the library sets the default display and GPU. This setting applies to every game on this PC. If a display disconnects, Windows Party moves the windows to an active display and remembers the preference for reconnection. Docking or undocking repositions the windows. Internal game resolution changes on the next launch. [Display and GPU settings](docs/GLOBAL_DISPLAY_GPU.md)
 
 **Storage** shows disk usage and lets you clean caches and logs. Saves and settings have no quota. Under **Games by size**, cleaning bottles only preserves externalized saves. Cleaning bottles and saves removes both. Either option removes saves that still reside inside the prefixes. The source game and its profile are retained.
 

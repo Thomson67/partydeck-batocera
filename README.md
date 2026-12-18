@@ -2,8 +2,7 @@
 
 [Français](README.md) · [English](README.en.md)
 
-Lancer plusieurs instances d’un jeu Windows sur un seul PC, avec des contrôles
-attribués à chaque joueur et des fenêtres disposées en écran partagé.
+Jouez à plusieurs sur un PC en écran partagé ou testez une partie en LAN sur deux PC Batocera.
 
 - Formats `.wine`, `.pc` et `.wsquashfs`, conservés dans le système Windows.
 - De un à quatre joueurs ; partage horizontal ou vertical à deux joueurs.
@@ -15,6 +14,23 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
+
+## Test LAN sur deux PC
+
+Cette branche expérimentale part de la version 1.4.2. Installez-la sur les deux PC, avec la même version du jeu et des mods. Fermez d’abord les jeux et le configurateur.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
+```
+
+1. Dans **Session → Mode de jeu**, passez de **Split** (par défaut) à **LAN** sur les deux PC.
+2. Sur le premier, choisissez **Héberger la partie**. Sur le second, choisissez **Rejoindre la partie** et recopiez le **Code LAN commun**. Laissez le champ IPv4 vide pour la détection automatique.
+3. Réglez **Joueurs sur ce PC** séparément sur chaque machine. Commencez à 1 + 1. Sur un même écran, deux joueurs utilisent le partage horizontal ou vertical et trois joueurs utilisent une grille. Black Ops III conserve son propre affichage. Vous pouvez essayer 2 + 1, 1 + 2, 2 + 2, 3 + 1 ou 1 + 3 si le jeu le permet.
+4. Utilisez les mêmes options réseau et ports de jeu des deux côtés. Lancez le profil sur les deux PC à moins de 150 secondes d’intervalle. PartyDeck teste la liaison avant de démarrer Wine.
+
+Le PC hôte reçoit les premiers numéros de joueur. Avec 2 + 1, les joueurs de l’hôte utilisent J1 et J2, celui du second PC utilise J3. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
+
+**[Guide des 17 profils et test SSH sans jeu](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
 
 ## Version 1.4.2
 
@@ -43,7 +59,7 @@ Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucle
 
 ## Version 1.2.1
 
-- **GPU dédié prioritaire.** En mode Automatique, PartyDeck privilégie la carte dédiée détectée, même si l’écran est branché sur le GPU intégré. Choisissez une carte dans **Paramètres → GPU par défaut** ou, pour un seul jeu, dans **Session → GPU de rendu**. Choisissez **Configuration système** pour conserver les réglages GPU de Batocera.
+- **GPU dédié prioritaire.** En mode Automatique, PartyDeck privilégie la carte dédiée détectée, même si l’écran est branché sur le GPU intégré. Choisissez une carte dans **Paramètres → GPU par défaut**. Choisissez **Configuration système** pour conserver les réglages GPU de Batocera.
 - **Reprise après une interruption avec UMU.** PartyDeck peut libérer le dossier de montage vide qui bloquait la relance d’un joueur avec le code 96, notamment sur Fable III. Les fichiers du jeu et les sauvegardes sont préservés.
 
 ## Version 1.2.0
@@ -179,7 +195,7 @@ propres à chaque joueur, également exposés au runtime UMU. Auto sans réglage
 de profil conserve le fonctionnement Windows/toolbox existant.
 
 **Paramètres**, en bas de la bibliothèque, propose le choix global de l’écran et
-du GPU. Le GPU du jeu sur Automatique hérite de ce choix. Un écran indisponible
+du GPU. Ce réglage vaut pour tous les jeux de ce PC. Un écran indisponible
 entraîne un repli sur un écran actif ; la préférence reste conservée. Le
 branchement/débranchement d’une station entraîne un replacement des fenêtres.
 Les sorties du système ne sont pas activées/désactivées par Windows Party.

@@ -1,0 +1,71 @@
+# Essais LAN sur deux PC Batocera
+
+[English](#english) · [Installation de la branche de test](../README.md#test-lan-sur-deux-pc)
+
+## Vérifier la liaison sans jeu
+
+Dans deux terminaux SSH, exécutez la première commande sur l’hôte puis la seconde sur l’invité. Recopiez le code temporaire quand le second PC le demande. Ce test indépendant ne modifie aucun profil.
+
+```bash
+python3 /userdata/system/windows-party/partydeck_lan.py host
+```
+
+```bash
+python3 /userdata/system/windows-party/partydeck_lan.py guest
+```
+
+Attendez **LAN vérifié entre les deux PC** sur les deux terminaux. Le test ouvre le même port UDP dans deux réseaux privés, contrôle les échanges dans les deux sens et libère les interfaces. En cas d’échec, gardez les deux sorties.
+
+- **Second PC introuvable** — vérifiez le code, les rôles opposés et la communication entre appareils sur le réseau. Si la diffusion est filtrée, relancez le test avec l’IPv4 réelle de l’hôte après `guest`, par exemple `guest 192.168.1.40`. La même option existe dans Session.
+- **Pont indisponible** — vérifiez `ls -l /dev/net/tun` et la disponibilité des espaces réseau, du bridge et de veth sur chaque version de Batocera.
+- **Association réussie, trafic du jeu bloqué** — transmettez les deux sorties du test avec les compteurs TX/RX. En jeu, les journaux sont dans `/userdata/system/windows-party/logs/`.
+
+Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. Le code authentifie les échanges, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Quittez la session sur chaque PC avant un nouvel essai.
+
+## Essais en jeu
+
+Installez les mêmes versions de jeu et de mods. Utilisez le même profil, le même port et les mêmes choix d’automatisation. En LAN le premier joueur du PC hôte est J1. Quand le jeu demande une adresse pour rejoindre J1, entrez **192.168.247.11**. Le champ IPv4 de PartyDeck sert à localiser le PC physique sur votre réseau domestique.
+
+Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul ne valide aucun jeu.
+
+| Profil | Premier essai conseillé |
+| --- | --- |
+| SM64CoopDX | Activez l’hébergement automatique. Vérifiez la connexion de J2, puis essayez 2 + 1. |
+| Left 4 Dead 2 | Choisissez la campagne sur l’hôte. Les invités attendent la carte jouable. |
+| Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
+| Borderlands GOTY Enhanced | Activez la connexion automatique en LAN privé. Chaque invité valide son personnage. |
+| Black Ops et Black Ops II | L’hôte choisit Multijoueur ou Zombies. Avec la jonction automatique, démarrez la partie sur J1, puis essayez une seconde carte. |
+| NFS Underground 2 | Activez le serveur automatique, ouvrez Réseau local sur J1 et testez une course après le salon. |
+| NFS Most Wanted 2005 | Testez le salon LAN automatique J1/J2 puis Together. Les joueurs supplémentaires choisissent le salon dans le jeu. |
+| Hollow Knight HKMultiplayer | J1 ouvre le monde. Le code interne du mod est commun aux deux PC. |
+| CelesteNet et Zelda Story Co-op | Un seul serveur sur le PC hôte. Vérifiez les noms, l’arrivée des invités et le groupe Zelda. |
+| Don’t Starve Together | J1 charge un monde hors ligne. Les invités attendent que le monde soit prêt. |
+| Diablo II Resurrected | Choisissez les personnages hors ligne, puis ouvrez Multijoueur. Le suivi du serveur pilote la connexion automatique. |
+| Fable III | Un joueur par PC. Chargez les deux héros et attendez la jonction. |
+| Dying Light | Après le prologue, activez LAN dans le jeu. Jonction automatique facultative à deux, manuelle à trois ou quatre. |
+| Element TD 2 | Région LAN, salon auto-hébergé sur J1. Vérifiez l’invitation puis le lancement de la carte. |
+| Black Ops III | Une instance native sur chaque PC, avec sa propre bottle J1. Préparez d’abord BOIII en Split sur chaque machine. Le mod local ne garantit pas la connexion entre deux salons. Liaison expérimentale, sans autojonction. |
+| Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
+
+## English
+
+[Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. This tests matching UDP ports inside two private networks, independently of any game or profile. Save both outputs on failure.
+
+If discovery fails, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. The code authenticates traffic without encrypting it. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. After a disconnect, save and exit on both PCs before retrying. Game logs are under `/userdata/system/windows-party/logs/`.
+
+Use matching game builds, profiles, ports and automation settings. The first player on the host PC is P1. Enter **192.168.247.11** for P1 when a game asks for the server IP. PartyDeck’s own IPv4 field refers to the physical host. These scenarios still require testing on two machines.
+
+| Profile | Suggested check |
+| --- | --- |
+| SM64CoopDX | Enable automatic hosting. Check P2, then try 2 + 1. |
+| Left 4 Dead 2 | Choose a campaign on the host. Guests wait for a playable map. |
+| Borderlands 2 and GOTY Enhanced | Enable SDK or private LAN auto-join. Load the host campaign and confirm guest characters in GOTY. |
+| Black Ops and Black Ops II | The host selects Multiplayer or Zombies. Start a game on P1 and check automatic joining across two maps. |
+| NFS Underground 2 and Most Wanted | Test the lobby and race. Most Wanted automates P1/P2 only. Test Together separately. |
+| Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
+| Don’t Starve Together and Diablo II Resurrected | Load an offline world or choose offline characters. Guests wait for world or server readiness. |
+| Fable III | One player per PC. Load both heroes before joining. |
+| Dying Light | Choose LAN after the prologue. Optional two-player quick join, manual for larger groups. |
+| Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
+| Black Ops III | One native instance and P1 bottle per PC. Set up BOIII in Split first. The local mod may not link two lobbies. Experimental, no auto-join. |
+| Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |

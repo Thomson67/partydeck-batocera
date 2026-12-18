@@ -957,6 +957,8 @@ class AutoJoin:
     """Track host matches for the lifetime of the split-screen session."""
 
     def __init__(self, players, token, mode, outer_display, started, *, open_custom_lobby=False):
+        self.link = None
+        self.round = 0
         self.host, *self.guests = players
         self.token = token
         self.mode = mode
@@ -976,6 +978,37 @@ class AutoJoin:
         self.retry_at = dict.fromkeys(self.attempts, 0)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def use_link(self, link):
+        self.link = link
+        if not link.host:
+            self.guests.insert(0, self.host)
+            self.host = None
+            self.lobby_button = None
+            self.attempts = dict.fromkeys((guest.name for guest in self.guests), 0)
+            self.retry_at = dict.fromkeys(self.attempts, 0)
+
+    def sync_match(self, now):
+        if self.link.host:
+            self.link.publish(match=self.round if self.host_ready is not None else 0,
+                              joined=sorted(self.connected))
+            return
+        status = self.link.remote
+        match, joined = status.get('match'), status.get('joined')
+        if (self.link.stopped.is_set() or time.monotonic() - self.link.updated > 2
+                or type(match) is not int or match <= 0 or not isinstance(joined, list)):
+            self.host_ready = None
+            return
+        if match != self.round:
+            self.round = match
+            self.attempts = dict.fromkeys(self.attempts, 0)
+            self.retry_at = dict.fromkeys(self.attempts, 0)
+            self.connected.clear()
+        if self.host_ready is None:
+            self.host_ready = now + 2
+        for name in self.connected - set(n for n in self.attempts if n in joined):
+            self.attempts[name] = 4
+        self.connected = {name for name in self.attempts if name in joined}
 
     def start(self):
         if self.guests:
@@ -1064,6 +1097,7 @@ class AutoJoin:
             ready = player == 'j1'
 
         if ready and self.host_ready is None:
+            self.round += 1
             self.host_ready = now + 2
             self.attempts = dict.fromkeys(self.attempts, 0)
             self.retry_at = dict.fromkeys(self.retry_at, 0)
@@ -1152,10 +1186,10 @@ class AutoJoin:
         if (self.lobby_button is not None and self.mode == 'plutonium-zm'
                 and automatic_path(self.host, self.token, 'native-lobby').is_file()):
             self.lobby_button = None
-        for path, line in self.host_output():
+        for path, line in self.host_output() if self.host is not None else ():
             if self.lobby_button is not None:
                 self.observe_lobby(line, now)
-            if self.guests and self.observe_host(line, now):
+            if (self.guests or self.link) and self.observe_host(line, now):
                 # A runner can echo a frontend shutdown while the native
                 # Wine tee reports the real map. Lock to the stream that
                 # reports a match, once the first Zombies map is observed.
@@ -1163,6 +1197,8 @@ class AutoJoin:
                     self.host_log = path
         if self.lobby_button is not None:
             self.poll_lobby(now)
+        if self.link:
+            self.sync_match(now)
         if self.host_ready is None or now < self.host_ready:
             return
 
@@ -1191,7 +1227,7 @@ class AutoJoin:
                          p0=player.name.upper()), flush=True)
 
     def run(self):
-        while not self.stop.is_set() and (self.guests or self.lobby_button is not None):
+        while not self.stop.is_set() and (self.guests or self.link or self.lobby_button is not None):
             self.poll(time.monotonic())
             self.stop.wait(1)
 

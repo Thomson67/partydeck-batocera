@@ -265,7 +265,7 @@ def tcp_table(*connections):
     return '\n'.join(lines)
 
 
-network = Mock(count=3, holders=[SimpleNamespace(pid=100 + index) for index in range(3)])
+network = Mock(count=3, indices=range(3), holders=[SimpleNamespace(pid=100 + index) for index in range(3)])
 network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
 routing = u2.RaceRouting(network)
 local_server = tcp_table(('127.0.0.1', 49000, 9900, '01'))

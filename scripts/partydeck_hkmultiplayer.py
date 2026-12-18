@@ -96,6 +96,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     index, width, height = payload['index'], payload['width'], payload['height']
     check_dimensions(width, height, index)
     options = validate(payload['settings'])
+    address = '192.168.247.11' if payload.get('linked') else '127.0.0.1'
     code = payload['code']
     if not isinstance(code, str) or not re.fullmatch('[' + CODE_ALPHABET + ']{8}', code):
         raise ValueError(tr('Code de session HKMultiplayer invalide.'))
@@ -134,7 +135,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         if not isinstance(data, dict):
             raise ValueError(tr('Réglages HKMultiplayer invalides.'))
         data.update(PlayerKey=saved['key'], PlayerName=options['names'][index],
-                    LastAddress='127.0.0.1', Port=options['port'], SteamAccess=2, CheckForUpdates=False)
+                    LastAddress=address, Port=options['port'], SteamAccess=2, CheckForUpdates=False)
         if target not in [p for p, _ in targets]:
             targets.append((target, data))
     if not targets:
@@ -148,7 +149,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         write_bytes(doorstop, patch_ini(text, {'General': {'enabled': 'false'}}).encode(codec))
     bridge_dir = path(mods, 'WindowsPartyHKMultiplayer')
     configuration = dict(Enabled='true', Automatic=str(options['automatic']).lower(), Player=index + 1,
-                         Width=width, Height=height, Address='127.0.0.1', Port=options['port'], Code=code,
+                         Width=width, Height=height, Address=address, Port=options['port'], Code=code,
                          Username=options['names'][index], World=options['world'], WorldName=options['world_name'],
                          FixControllers=str(options['fix_controllers']).lower())
     configuration.update({'Host.' + k: v for k, v in options['host'].items()})
@@ -188,7 +189,7 @@ def install_hook(base, rom, player):
     result = player / f'hkmultiplayer-result-{uuid.uuid4().hex}.json'
     payload = player / 'hkmultiplayer-launch.json'
     atomic_write(payload, json.dumps(dict(player=str(player), settings=options, index=index, width=width,
-                                         height=height, code=code, result=str(result),
+                                         height=height, code=code, result=str(result), linked=profile.get('play_mode') == 'lan',
                                          plugin=str(base / 'plugins' / 'WindowsParty.HKMultiplayer.dll'),
                                          wide_plugin=str(base / 'plugins' / 'WindowsParty.NativeWide.dll'))))
     binary = shutil.which('batocera-wine')

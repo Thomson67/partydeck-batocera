@@ -34,18 +34,25 @@ def enter_path(path,expected,host,command):
 
 
 class PrivateLAN:
-    def __init__(self,count,*,shared=False,subnet_broadcast=False):
+    def __init__(self,count,*,shared=False,subnet_broadcast=False,link=None):
         if type(count) is not int or count not in (2,3,4):
             raise ValueError(tr('LAN privé : choisissez de 2 à 4 joueurs.'))
         self.count=1 if shared else count
         self.shared=shared
         self.subnet_broadcast=subnet_broadcast
-        self.holders=[];self.fds=[]
+        self.link = link
+        self.indices = link.slots if link else range(self.count)
+        if link and (shared or link.total != count or not self.indices):
+            raise ValueError(tr('Réglages LAN invalides.'))
+        # Global player indices, only local slots have a namespace.
+        self.holders = [None] * self.indices.start
+        self.fds = [None] * self.indices.start
         self.host=os.stat('/proc/self/ns/net')
 
     def address(self,index):return '127.0.0.1' if self.shared else f'192.168.247.{11+index}'
 
     def prefix(self,index):
+        if index not in self.indices:raise ValueError(tr('Réglages LAN invalides.'))
         fd=self.fds[index];stat=os.fstat(fd)
         if (stat.st_dev,stat.st_ino)==(self.host.st_dev,self.host.st_ino):
             raise RuntimeError(tr('LAN privé : espace réseau hôte refusé.'))
@@ -70,7 +77,7 @@ class PrivateLAN:
         for tool in ('ip',):
             if not shutil.which(tool):raise RuntimeError(tr('LAN privé : commande absente ({p0}).',p0=tool))
         try:
-            for index in range(self.count):
+            for index in self.indices:
                 process=subprocess.Popen([sys.executable,__file__,'_hold'],stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True,close_fds=True)
                 self.holders.append(process)
@@ -84,35 +91,100 @@ class PrivateLAN:
             if self.shared:
                 return self
             # Some LAN discovery clients use the broadcast advertised by each interface.
+            first = self.indices.start
             broadcast = ['brd', '+'] if self.subnet_broadcast else []
-            self.command(0,['ip','link','add','br0','type','bridge'])
-            self.command(0,['ip','addr','add',self.address(0)+'/24',*broadcast,'dev','br0'])
-            self.command(0,['ip','link','set','br0','up'])
-            for index in range(1,self.count):
+            self.command(first,['ip','link','add','br0','type','bridge'])
+            self.command(first,['ip','addr','add',self.address(first)+'/24',*broadcast,'dev','br0'])
+            self.command(first,['ip','link','set','br0','up'])
+            for index in self.indices[1:]:
                 port,peer=f'p{index}',f'e{index}'
-                # Both veth ends are born inside player 1's private namespace.
-                self.command(0,['ip','link','add',port,'type','veth','peer','name',peer])
-                self.command(0,['ip','link','set',peer,'netns',str(self.holders[index].pid)])
-                self.command(0,['ip','link','set',port,'master','br0'])
-                self.command(0,['ip','link','set',port,'up'])
+                # Both veth ends are born in the first local game namespace.
+                self.command(first,['ip','link','add',port,'type','veth','peer','name',peer])
+                self.command(first,['ip','link','set',peer,'netns',str(self.holders[index].pid)])
+                self.command(first,['ip','link','set',port,'master','br0'])
+                self.command(first,['ip','link','set',port,'up'])
                 self.command(index,['ip','link','set',peer,'name','eth0'])
                 self.command(index,['ip','addr','add',self.address(index)+'/24',*broadcast,'dev','eth0'])
                 self.command(index,['ip','link','set','eth0','up'])
-            for index in range(self.count):
-                interface='br0' if index==0 else 'eth0'
+            for index in self.indices:
+                interface='br0' if index==first else 'eth0'
+                if self.link:
+                    self.command(index, ['ip', 'link', 'set', interface, 'mtu', '1360'])
                 self.command(index,['ip','route','add','255.255.255.255/32','dev',interface])
                 # No default route: Linux returns ENETUNREACH, which UMU
                 # recognises as offline. An explicit unreachable route returns
                 # EHOSTUNREACH instead and aborts UMU 1.4.4 before Proton.
                 print(tr('LAN privé J{p0} : {p1} ; Internet désactivé pour cette instance.',p0=index+1,p1=self.address(index)),flush=True)
+            if self.link:
+                self.attach(first)
             return self
         except BaseException:
             self.close();raise
 
+    def attach(self, first):
+        # The helper creates the TAP *after* entering a pinned game namespace.
+        # Only the FD crosses back. Neither bridge nor TAP touches the PC LAN.
+        local, remote = socket.socketpair()
+        with local, remote:
+            command = self.prefix(first) + [sys.executable, __file__, '_tap', str(remote.fileno())]
+            try:
+                subprocess.run(command, pass_fds=(self.fds[first], remote.fileno()),
+                               stdin=subprocess.DEVNULL, check=True, timeout=10)
+                local.settimeout(2)
+                _, fds, _, _ = socket.recv_fds(local, 1, 2)
+                if len(fds) != 2:
+                    for fd in fds:
+                        os.close(fd)
+                    raise OSError('TAP')
+            except (OSError, subprocess.SubprocessError) as error:
+                raise RuntimeError(tr('Impossible de créer le pont LAN. Vérifiez /dev/net/tun et le module tun.')) from error
+        try:
+            for fd in fds:
+                os.set_inheritable(fd, False)
+            self.probe = socket.socket(fileno=fds[1])
+        except OSError:
+            for fd in fds:
+                os.close(fd)
+            raise
+        self.link.tap = fds[0]
+
+    def verify_link(self, pump):
+        import time
+        link = self.link
+        link.publish(bridge=True)
+        link.wait('bridge', pump)
+        # Both endpoints bind the same port inside their local namespaces.
+        # Check actual cross-PC game traffic before starting Wine.
+        peer = self.address(len(self.indices) if link.host else 0)
+        data = bytes.fromhex(link.token)
+        deadline = time.monotonic() + 15
+        seen = False
+        with self.probe as probe:
+            probe.settimeout(.2)
+            while time.monotonic() < deadline:
+                pump()
+                link.check()
+                if seen and link.remote.get('verified') is True:
+                    print(tr('LAN vérifié entre les deux PC. Mêmes ports UDP disponibles.'), flush=True)
+                    return
+                probe.sendto(data, (peer, 39755))
+                try:
+                    packet, source = probe.recvfrom(128)
+                except socket.timeout:
+                    continue
+                if packet == data and source == (peer, 39755):
+                    seen = True
+                    link.publish(verified=True)
+                time.sleep(.05)
+        raise RuntimeError(tr('Les PC sont associés mais le trafic du jeu ne passe pas entre les deux réseaux privés.'))
+
     def close(self):
-        for fd in self.fds:os.close(fd)
+        if hasattr(self, "probe"):self.probe.close()
+        for fd in self.fds:
+            if fd is not None:os.close(fd)
         self.fds=[]
         for process in reversed(self.holders):
+            if process is None:continue
             try:
                 if process.stdin:process.stdin.close()
                 if process.poll() is None:
@@ -123,6 +195,19 @@ class PrivateLAN:
                 if process.stdout:process.stdout.close()
             except OSError:pass
         self.holders=[]
+
+
+def open_tap(channel):
+    import fcntl, struct
+    verify_offline()
+    fd = os.open('/dev/net/tun', os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
+    # Linux TUNSETIFF, IFF_TAP | IFF_NO_PI. No persistent device.
+    fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', b'pdlan', 0x1002))
+    subprocess.run(['ip', 'link', 'set', 'pdlan', 'mtu', '1360', 'master', 'br0', 'up'], check=True)
+    with socket.socket(fileno=channel) as pipe, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(('', 39755))
+        socket.send_fds(pipe, [b'1'], [fd, probe.fileno()])
+    os.close(fd)
 
 
 def verify_offline():
@@ -181,6 +266,7 @@ if __name__=='__main__':
         elif len(sys.argv)>=9 and sys.argv[1]=='_enter-path' and sys.argv[7]=='--':
             enter_path(sys.argv[2],(int(sys.argv[3]),int(sys.argv[4])),
                        (int(sys.argv[5]),int(sys.argv[6])),sys.argv[8:])
+        elif len(sys.argv)==3 and sys.argv[1]=='_tap':open_tap(int(sys.argv[2]))
         elif sys.argv[1:]==['_verify-offline']:verify_offline()
         elif sys.argv[1:2]==['verifier']:verify(int(sys.argv[2]) if len(sys.argv)>2 else 2)
         else:raise ValueError('Usage: partydeck_private_lan.py verifier [2|3|4]')

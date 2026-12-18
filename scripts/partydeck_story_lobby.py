@@ -279,7 +279,7 @@ async def serve(program, port, count, host_settings, options):
             for slot in range(1, count + 1):
                 await listeners.enter_async_context(await asyncio.start_server(
                     lambda reader, writer, slot=slot: lobby.connect(slot, reader, writer),
-                    client_host(slot), port))
+                    client_host(slot, linked=options.get('linked', False)), port))
             print(f'Story Co-op READY {port}', flush=True)
             await asyncio.wait((waiter, stopped), return_when=asyncio.FIRST_COMPLETED)
             return waiter.result() if waiter.done() else 0

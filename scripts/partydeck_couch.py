@@ -64,6 +64,7 @@ from partydeck_display import (settings as desktop_settings, save_settings as sa
                                discover_outputs, output_choices, output_label, PLAYER_OUTPUT_KEYS)
 import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
+import partydeck_lan as lan
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_game_guide import GameGuide
@@ -189,16 +190,29 @@ def tab_title(adapter, index):
     return tr(names.get(adapter, TABS)[index])
 
 
-def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, gpus=(), saved_gpu='auto'):
+def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session=None):
     if tab == 0:
         players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
-        options = [('players', tr('Joueurs'), players),
+        session = session or {}
+        network = session.get('play_mode') == 'lan'
+        options = [('play_mode', tr('Mode de jeu'), ['split', 'lan'])]
+        if network:
+            options.extend([('lan_role', tr('Rôle de ce PC'), ['host', 'guest']),
+                            ('lan_code', tr('Code LAN commun'), None)])
+            if session.get('lan_role') == 'guest':
+                options.append(('lan_address', tr('IPv4 de l’hôte (facultatif)'), None))
+            if adapter != fable3.ADAPTER:
+                options.append(('lan_players', tr('Joueurs sur ce PC'), ['1', '2', '3']))
+        else:
+            options.append(('players', tr('Joueurs'), players))
+        options.extend([
                 ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
                 ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
-                ('gpu',tr('GPU de rendu'),gpu_choices(gpus, saved_gpu)),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])]
+                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])])
+        if network and (session.get('lan_players') == '1' or adapter == fable3.ADAPTER):
+            options = [row for row in options if row[0] != 'split']
         if adapter == bo3.ADAPTER:
             return [row for row in options if row[0] not in ('split', 'input', 'keyboard_player')]
         return options
@@ -508,7 +522,7 @@ def put(data, key, value):
         node[parts[-1]] = value
 
 
-def label_value(key, value, *, gpus=()):
+def label_value(key, value):
     section, _, setting = key.partition('.')
     if section == dying.ADAPTER and setting in dying.HUD_CHOICES:
         return f'{value} %' if value else tr('Réglage du jeu')
@@ -540,8 +554,14 @@ def label_value(key, value, *, gpus=()):
         if type(value) is int:
             return f'{value} %'
         return tr({'original': 'D’origine', 'adjusted': 'Ajustés', 'compact': 'Compacts', 'wide': 'Large'}[value])
-    if key=='gpu':
-        return gpu_label(gpus, value)
+    if key == 'play_mode':
+        return tr('Split') if value == 'split' else tr('LAN')
+    if key == 'lan_role':
+        return tr('Héberger la partie') if value == 'host' else tr('Rejoindre la partie')
+    if key in ('lan_code', 'lan_address') and not value:
+        return tr('Détection automatique') if key == 'lan_address' else tr('Saisir le code de l’hôte')
+    if key == 'lan_players' and value != '1':
+        return tr('{p0} · Split + LAN', p0=value)
     if key in ('players','input') and value == 'auto':
         return tr('Automatique')
     if key == 'split':
@@ -752,7 +772,6 @@ class Model:
             self.data = defaults(rom)
         self.data.setdefault('adapter', 'standard')
         self.data.setdefault('keyboard_player', True)
-        self.data.setdefault('gpu','auto')
         for kind in WILLOW_TITLES:
             self.data.setdefault(kind, willow_defaults(kind))
         self.data.setdefault('sm64coopdx', sm64_defaults())
@@ -789,6 +808,8 @@ class Model:
 
     def save(self):
         validate(self.data, self.rom)
+        if self.data['play_mode'] == 'lan':
+            lan.validate(self.data, launching=True)
         old = profile_path(self.base, self.rom)
         previous = old.read_bytes() if old.exists() else None
         stored = copy.deepcopy(self.data)
@@ -1337,12 +1358,20 @@ class App:
     def current_fields(self):
         rows=fields(self.tab,self.model.data.get('adapter','standard') if self.model.data else 'standard',
                     self.model.celeste_skins, self.model.story_skins,
-                    gpus=getattr(self, 'gpus', ()), saved_gpu=(self.model.data or {}).get('gpu', 'auto'))
+                    session=self.model.data)
+        network = (self.model.data or {}).get('play_mode') == 'lan'
+        if network:
+            rows = [r for r in rows if not r[0].endswith(('.host_player', '.private_lan'))]
+            if self.model.data.get('adapter') == fable3.ADAPTER:
+                rows = [r for r in rows if not r[0].endswith('.nearby_voice')]
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
             settings = self.model.data[dying.ADAPTER]
             if self.tab == 1:
                 players = self.model.data.get('players', 'auto')
-                if not settings['private_lan'] or players == '1':
+                if network:
+                    if self.model.data['lan_players'] != '1':
+                        rows = [r for r in rows if r[0] != 'dying-light.auto_join']
+                elif not settings['private_lan'] or players == '1':
                     rows = [r for r in rows if r[0] not in ('dying-light.host_player', 'dying-light.auto_join')]
                 else:
                     if players in ('2', '3'):
@@ -1378,7 +1407,7 @@ class App:
             profile = self.model.data
             mode = profile[D2R]['hud_mode']
             visible = {'hud_mode', 'large_font', 'chat_font'}
-            if profile['split'] == 'horizontal' and profile['players'] in ('auto', '2'):
+            if profile['split'] == 'horizontal' and profile['lan_players' if network else 'players'] in ('auto', '2'):
                 visible.add('ultrawide_hud')
             if mode in ('custom', 'original'):
                 visible.add('text_scale')
@@ -1805,7 +1834,7 @@ class App:
             self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
             self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
         else:
-            self.text(tr('Automatique privilégie le GPU dédié. Le choix du jeu est prioritaire au prochain lancement.'),418,760,16,width=950)
+            self.text(tr('Le GPU choisi s’applique à tous les jeux. Automatique privilégie le GPU dédié.'),418,760,16,width=950)
 
     def start_update(self, *, integration=False):
         if self.storage_future is not None:
@@ -2541,7 +2570,17 @@ class App:
                 elif choices:
                     index = choices.index(value) if value in choices else 0
                     put(self.model.data, key, choices[(index + (-1 if action == 'left' else 1)) % len(choices)])
-                    if key == 'adapter' and bo3.ADAPTER in (value, self.model.data[key]):
+                    if key == 'play_mode' and self.model.data[key] == 'lan':
+                        if not self.model.data['lan_code'] and self.model.data['lan_role'] == 'host':
+                            self.model.data['lan_code'] = lan.new_code()
+                    if key == 'lan_role':
+                        if self.model.data[key] == 'guest':
+                            self.model.data['lan_code'] = ''
+                        elif not self.model.data['lan_code']:
+                            self.model.data['lan_code'] = lan.new_code()
+                    if key == 'adapter' and self.model.data[key] == fable3.ADAPTER:
+                        self.model.data['lan_players'] = '1'
+                    if key == 'adapter':
                         self.row = next(i for i, row in enumerate(self.current_fields()) if row[0] == 'adapter')
                     if key == 'adapter' and self.model.data[key] == STORY_COOP:
                         self.model.story_skins = story_skin_choices(self.model.base, self.model.rom)
@@ -2557,6 +2596,11 @@ class App:
                             raise ValueError(tr('Port : de 1025 à 65534.'))
                         if key == 'hkmultiplayer.port' and not 1024 <= result <= 65535:
                             raise ValueError(tr('Réglages Hollow Knight HKMultiplayer invalides.'))
+                        if key in ('lan_code', 'lan_address'):
+                            result = text.strip().lower()
+                            if key == 'lan_code' and not result and self.model.data['lan_role'] == 'host':
+                                result = lan.new_code()
+                            lan.validate(self.model.data | {key: result})
                         put(self.model.data, key, result)
                     self.edit(title, value, update)
 
@@ -2629,13 +2673,14 @@ class App:
                 self.text(title, 434+position*tab_width, 258, 20,width=tab_width-40)
             rows = self.current_fields()
             if self.tab:
+                linked = self.model.data.get('play_mode') == 'lan'
                 subtitle = (tr('Borderlands 2 · affichage automatique · VSync et PhysX indépendants') if self.model.data['adapter'] == 'borderlands2' else '')
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
                     if self.model.data[GOTY]['private_matchmaking']:
                         subtitle = tr('J{p0} lance sa campagne. Chaque invité valide son personnage dans son salon.',
-                                      p0=self.model.data[GOTY]['host_player'])
+                                      p0=1 if linked else self.model.data[GOTY]['host_player'])
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':
@@ -2676,8 +2721,8 @@ class App:
                         subtitle = tr('Ajustez les interactions, les messages, les menus et la carte. Menus et tutoriels limités à 160 %.')
                     elif option in dying.FOV_CHOICES:
                         subtitle = tr('À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.')
-                    elif settings['private_lan']:
-                        subtitle = tr('Après le prologue, choisissez LAN. Hôte de la partie · J{p0}', p0=settings['host_player'])
+                    elif linked or settings['private_lan']:
+                        subtitle = tr('Après le prologue, choisissez LAN. Hôte de la partie · J{p0}', p0=1 if linked else settings['host_player'])
                     else:
                         subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == element.ADAPTER:
@@ -2712,11 +2757,11 @@ class App:
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
                     if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')
-                    elif self.model.data[nfsu2.PROFILE]['private_lan'] and self.model.data[nfsu2.PROFILE]['auto_lan']:
+                    elif (linked or self.model.data[nfsu2.PROFILE]['private_lan']) and self.model.data[nfsu2.PROFILE]['auto_lan']:
                         subtitle = tr('J1 choisit Réseau local · J2 à J4 le rejoignent depuis le menu principal.')
                     else:
                         subtitle = (tr('Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.')
-                                    if self.model.data[nfsu2.PROFILE]['private_lan'] else
+                                    if linked or self.model.data[nfsu2.PROFILE]['private_lan'] else
                                     tr('Réseau partagé : connexion au LAN du PC'))
                 if self.model.data['adapter'] == bo3.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
@@ -2733,6 +2778,15 @@ class App:
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
+            elif self.model.data.get('play_mode') == 'lan':
+                subtitle = tr('Même code sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC')
+                if self.model.data['adapter'] == fable3.ADAPTER:
+                    subtitle = tr('Fable III accepte un seul joueur par PC en LAN.')
+                elif self.model.data['adapter'] == bo3.ADAPTER:
+                    subtitle = tr('BO3 · Liaison expérimentale, connexion manuelle selon les modes du jeu.')
+                elif self.model.data['lan_role'] == 'guest' and self.row in (2, 3):
+                    subtitle = tr('Recopiez le code de l’hôte. Indiquez son IPv4 si la détection échoue.')
+                self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):
                 y = 348+(i-offset)*57
@@ -2744,7 +2798,7 @@ class App:
                     self.slider(key, 958, y, i == self.row and self.pane == 'settings')
                 else:
                     value = (tr('Rétablir') if key == D2R_RESTORE_DISPLAY
-                             else label_value(key, get(self.model.data, key), gpus=self.gpus))
+                             else label_value(key, get(self.model.data, key)))
                     if key == 'input' and not self.model.data.get('keyboard_player', True):
                         value = tr('Manettes uniquement')
                     if choices:

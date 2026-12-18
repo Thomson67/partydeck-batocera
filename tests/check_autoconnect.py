@@ -320,6 +320,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert not auto.bl2_owns_port(player,'192.168.247.11',7777,proc,private_udp)
     (sample/'fd/5').symlink_to('socket:[96]')
     assert auto.bl2_owns_port(player,'192.168.247.11',7777,proc,private_udp)
+    private_udp.with_name('udp6').write_text('header\n  0: ' + '0'*32 + ':1E62 00000000:0000 07 0 0 0 0 0 97\n')
+    assert not auto.bl2_owns_port(player,'192.168.247.11',7778,proc,private_udp)
+    (sample/'fd/6').symlink_to('socket:[97]')
+    assert auto.bl2_owns_port(player,'192.168.247.11',7778,proc,private_udp)
     host=auto.WillowHost(player,7777,blplan['token'],'192.168.1.141')
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()

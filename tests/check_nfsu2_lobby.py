@@ -68,7 +68,7 @@ async def tcp_test():
 
 
 asyncio.run(tcp_test())
-network = MagicMock(count=4)
+network = MagicMock(count=4, indices=range(4))
 network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
 network.child_prefix.side_effect = lambda index: ['namespace', str(index)]
 processes = [MagicMock() for _ in range(network.count)]

@@ -543,8 +543,9 @@ def join(address, player, timeout=150):
 
 
 def start_join(lan, index):
-    return subprocess.Popen(lan.prefix(0) + [sys.executable,__file__,'_join',lan.address(0),f'j{index+1}'],
-                            pass_fds=(lan.fds[0],),stdin=subprocess.DEVNULL)
+    namespace = index if getattr(lan, 'link', None) else 0
+    return subprocess.Popen(lan.prefix(namespace) + [sys.executable,__file__,'_join',lan.address(0),f'j{index+1}'],
+                            pass_fds=(lan.fds[namespace],),stdin=subprocess.DEVNULL)
 
 
 if __name__ == '__main__':

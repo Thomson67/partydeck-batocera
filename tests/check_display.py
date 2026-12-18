@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert coop.graphics_environment({}, discrete.key) == {}
     rom = pci/'Game.wsquashfs'
     save_profile(pci, rom, dict(defaults(rom), gpu=integrated.key))
-    assert read_profile(pci, rom)['gpu'] == integrated.key
+    assert 'gpu' not in read_profile(pci, rom)
     for invalid in (None, [], '0', '1002:7550@0000:03:00.0!', '1002:7550@0000:03:00.8'):
         assert not d.valid_gpu(invalid)
 
@@ -165,18 +165,17 @@ with tempfile.TemporaryDirectory() as temp:
         assert d.settings(base)['gpu']=='system'
         app.action('right')
         assert d.settings(base)['gpu'] == discrete.key
-        assert integrated.key in next(values for key, _, values in app.current_fields() if key == 'gpu')
+        assert 'gpu' not in {row[0] for row in app.current_fields()}
         app.draw()
         app.action('back');assert not app.desktop_open
         assert profile_path(base,rom).read_bytes()==before
         app.model.select(rom)
         app.pane = 'settings'
-        app.row = next(i for i, row in enumerate(app.current_fields()) if row[0] == 'gpu')
-        app.action('left')
-        assert app.model.data['gpu'] == integrated.key
+        assert app.current_fields()[0][0] == 'play_mode'
+        assert 'gpu' not in app.model.data
         with patch('partydeck_profiles.subprocess.run'):
             app.model.save()
-        assert read_profile(base, rom)['gpu'] == integrated.key
+        assert 'gpu' not in read_profile(base, rom)
         assert d.settings(base)['gpu'] == discrete.key
         with patch('partydeck_couch.discover_gpus', return_value=[integrated]):
             app.open_desktop()

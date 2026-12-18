@@ -21,8 +21,7 @@ sont enregistrés immédiatement dans `/userdata/system/windows-party/desktop.js
   et le réglage reste enregistré pour la reconnexion.
 - **Écrans des joueurs → Actualiser les écrans** : relire la liste après branchement d’une station.
 
-Dans **Session → GPU de rendu**, **Automatique** reprend le réglage global.
-Un choix manuel dans le profil est prioritaire pour ce jeu.
+Le GPU est commun à tous les jeux de ce PC, en Split comme en LAN. Les anciens choix par jeu sont ignorés.
 
 Pendant une partie, la zone de l’écran choisi est vérifiée toutes les deux
 secondes. Après débranchement/reconnexion, les fenêtres Gamescope détenues par
@@ -62,8 +61,7 @@ GPUs, it prefers an active display, then a removable card, then PCI address orde
 **System configuration** keeps Batocera’s GPU selectors. To force a Mesa card,
 choose its model and PCI address. When unplugged, it falls back to automatic
 selection for the session and remembers the preference for reconnection.
-Under **Session → Rendering GPU**, **Automatic** inherits the global choice.
-An explicit choice in a game profile takes priority for that game.
+The GPU applies to every game on this PC in both Split and LAN modes. Legacy per-game settings are ignored.
 
 In that submenu, **Player 1–4 display** selects an output for each player. Each defaults to **Game display**. A lone player fills the display, two share it horizontally or vertically, and three or four share a grid. If an assigned display disconnects, its players share the game display until it reconnects.
 

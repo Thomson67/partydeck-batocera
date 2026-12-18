@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory() as temp:
             app.tab = tab
             app.draw()
     app.pg.quit()
-    assert '1' in fields(0, 'nfsmw-lan')[0][2]
+    assert '1' in fields(0, 'nfsmw-lan')[1][2]
 
     # A stock solo installation needs neither the Together downloads nor any
     # LAN support files. Exercise both the native wrapper setup and its hook.
@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert not (game / 'scripts').exists()
 
     players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3')]
-    network = Mock(holders=[Mock(pid=number) for number in (11, 12, 13)],
+    network = Mock(link=None, holders=[Mock(pid=number) for number in (11, 12, 13)],
                    address=lambda index: f'192.168.247.{index + 11}')
     automation = MostWantedLAN(players, network)
     header = ' sl local_address rem_address st\n'

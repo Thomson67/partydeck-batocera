@@ -145,10 +145,11 @@ class MostWantedLanMenu:
 
 class MostWantedLAN:
     def __init__(self, states, network):
-        self.states = states[:2]
+        self.link = getattr(network, 'link', None)
+        self.states = [s for s in states if s.parent.name in ('j1', 'j2')] if self.link else states[:2]
         self.listeners = [(Path(f'/proc/{holder.pid}/net/tcp'),
                            int.from_bytes(IPv4Address(network.address(index)).packed, 'little'))
-                          for index, holder in enumerate(network.holders)]
+                          for index, holder in enumerate(network.holders) if holder is not None]
         self.stop = threading.Event()
         self.worker = threading.Thread(target=self.run, name='Most Wanted LAN', daemon=True)
 
@@ -170,6 +171,8 @@ class MostWantedLAN:
                         break
         except OSError:
             return False
+        if self.link and not self.link.host:
+            return not hosts and not self.link.stopped.is_set() and self.link.remote.get('mw') is True
         return hosts == [0]
 
     def discover(self, players):
@@ -187,15 +190,17 @@ class MostWantedLAN:
 
     def run(self):
         markers = {state: b'PARTYDECK_PRIVATE_PLAYER=' + os.fsencode(state.parent) for state in self.states}
-        menus = {state: MostWantedLanMenu(index == 0) for index, state in enumerate(self.states)}
+        menus = {state: MostWantedLanMenu(state.parent.name == 'j1' if self.link else index == 0) for index, state in enumerate(self.states)}
         processes, next_scan = {}, 0
         while not self.stop.is_set():
             now = time.monotonic()
             if now >= next_scan:
+                if self.link and self.link.host:
+                    self.link.publish(mw=self.host_ready())
                 observed = self.discover(markers)
                 for index, state in enumerate(self.states):
                     if observed.get(state) != processes.get(state):
-                        menus[state] = MostWantedLanMenu(index == 0)
+                        menus[state] = MostWantedLanMenu(state.parent.name == 'j1' if self.link else index == 0)
                 processes, next_scan = observed, now + 1
             for state, proc in processes.items():
                 screen, editing = mw_screen(proc)

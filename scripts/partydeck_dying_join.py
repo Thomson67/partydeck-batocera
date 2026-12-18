@@ -1,5 +1,7 @@
 """One opt-in Quick Join attempt in a private two-player Dying Light session."""
 import ctypes as C
+from contextlib import contextmanager
+import threading
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -744,3 +746,52 @@ def run(host, states, get_env, holders):
         return
     log(f'J{3-host} -> J{host}, waiting for LAN and gameplay')
     attempt(Seat(envs[host-1]), Seat(envs[2-host]), active, network=network)
+
+
+class RemoteHost:
+    """Only local game controls are actionable. No input arrives over the link."""
+    window = blocked = None
+
+    def __init__(self, link):
+        self.link = link
+
+    def observe(self, stage):
+        if (stage == 'play' and time.monotonic() - self.link.updated < 1.5
+                and self.link.remote.get('playing') is True):
+            self.window = 'host'
+            return ('host', 0, 0)
+        self.window = None
+        return None
+
+
+@contextmanager
+def network_join(link, state, get_env, holder):
+    stop = threading.Event()
+
+    def active():
+        return (not stop.is_set() and not link.stopped.is_set()
+                and state.with_suffix('.display').is_file())
+
+    def run_local():
+        env = get_env(state)
+        if not env:
+            return
+        seat = Seat(env)
+        if link.host:
+            while active():
+                playing = bool(seat.observe('play')) and not seat.blocked
+                link.publish(playing=playing, ports=lan_ports(holder, 1))
+                stop.wait(.5)
+            link.publish(playing=False, ports=False)
+        else:
+            def ports():
+                return link.remote.get('ports') is True, lan_ports(holder, 2)
+            attempt(RemoteHost(link), seat, active, wait=stop.wait, network=ports)
+
+    worker = threading.Thread(target=run_local, name='Dying Light LAN', daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=3)

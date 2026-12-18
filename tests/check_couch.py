@@ -50,13 +50,20 @@ with tempfile.TemporaryDirectory() as directory:
         assert app.running and not app.desktop_open
     assert not app.model.dirty()
     app.action('right')
+    assert app.model.data['play_mode'] == 'split'
+    app.action('ok')
+    assert app.model.data['play_mode'] == 'lan' and app.model.data['lan_players'] == '1'
+    assert len(app.model.data['lan_code']) == 12
+    app.draw()
+    app.action('left')
+    app.action('down')
     app.action('ok')
     assert app.model.data['players'] == '1' and app.model.dirty()
     app.model.data['input'] = 'clavier-j2'
-    app.row = 3
+    app.row = 4
     app.action('ok')
     assert not app.model.data['keyboard_player'] and app.model.data['input'] == 'auto'
-    app.row = 2
+    app.row = 3
     app.action('right')
     assert app.model.data['input'] == 'auto'
     assert app.available_tabs() == (0,)

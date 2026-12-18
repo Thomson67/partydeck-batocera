@@ -579,7 +579,11 @@ def lan_settings(player, settings, peers):
     text, codec = decode(user.read_bytes())
     seed = value(text, 'user::general', 'account_steamid') or ''
     seed = re.split('[#;]', seed, 1)[0].strip()
-    if not valid_id(seed):
+    if os.environ.get('PARTYDECK_TWO_PC') == '1':
+        # The two installations can carry different IDs or ROM filenames.
+        # Derive the same four invitation targets inside this isolated LAN.
+        seed = str(STEAM64_BASE + int.from_bytes(b'ETD2', 'big'))
+    elif not valid_id(seed):
         digest = hashlib.sha256(os.fsencode(player.parent)).digest()
         seed = str(STEAM64_BASE + int.from_bytes(digest[:8], 'big') % ACCOUNT_MAX + 1)
     index = int(player.name[1:]) - 1

@@ -72,7 +72,7 @@ def game_arguments(plan):
     host = plan['index']+1==plan['host_player']
     port = str(plan['port'])
     if plan['kind']=='sm64coopdx':
-        return ['--server',port] if host else ['--client','127.0.0.1',port]
+        return ['--server',port] if host else ['--client',plan.get('lan_host', '127.0.0.1'),port]
     if plan['kind']=='l4d2':
         result=['-port',port if host else str(0),'+con_logfile',SOURCE_LOG,
                 '+sv_lan','1','+sv_allow_lobby_connect_only','0']
@@ -169,16 +169,21 @@ def bl2_lan_address():
 
 def bl2_owns_port(player, address, port, proc=Path('/proc'), udp_table=None):
     """Match the port in the host's network namespace to a player-owned socket."""
-    try:
-        rows=(udp_table or proc/'net/udp').read_text().splitlines()[1:]
-    except OSError:
-        return False
+    table = udp_table or proc/'net/udp'
     local={f'00000000:{port:04X}',f'{socket.inet_aton(address)[::-1].hex().upper()}:{port:04X}'}
+    # SM64CoopDX may bind a dual-stack socket in J1's game namespace.
+    if udp_table is not None:
+        local.add(f'{0:032X}:{port:04X}')
     sockets=set()
-    for row in rows:
-        fields=row.split()
-        if len(fields)>9 and fields[1] in local and fields[3]=='07':
-            sockets.add(f'socket:[{fields[9]}]')
+    for path in ((table, table.with_name('udp6')) if udp_table is not None else (table,)):
+        try:
+            rows = path.read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            fields=row.split()
+            if len(fields)>9 and fields[1] in local and fields[3]=='07':
+                sockets.add(f'socket:[{fields[9]}]')
     if not sockets:return False
     identity=b'PARTYDECK_PRIVATE_PLAYER='+os.fsencode(player)
     for process in proc.glob('[0-9]*/environ'):
@@ -226,7 +231,7 @@ class WillowHost:
                 data['campaign']=campaign
             write_bytes(self.path,json.dumps(data).encode())
             print(tr('{p0} : {p1} écoute sur {p2}:{p3}.',
-                     p0=TITLES[self.kind],p1=self.player.name.upper(),p2=self.address,p3=self.port),flush=True)
+                     p0=TITLES.get(self.kind, 'SM64CoopDX'),p1=self.player.name.upper(),p2=self.address,p3=self.port),flush=True)
         else:
             self.path.unlink(missing_ok=True)
         self.ready=ready
@@ -273,6 +278,11 @@ def wait_host(plan, timeout=120):
     print(tr('J{p0} : attente de la partie de J{p1}.',p0=plan['index']+1,p1=plan['host_player']),
           file=sys.stderr,flush=True)
     while time.monotonic()<deadline:
+        if plan.get('lan_host') and plan['kind'] == 'l4d2':
+            if source_ready(plan['port'], address=plan['lan_host']):
+                return plan['lan_host']
+            time.sleep(.5)
+            continue
         try:host=json.loads(marker(plan).read_text())
         except (OSError,ValueError):host=None
         if isinstance(host,dict) and host.get('token')==plan['token']:
@@ -282,6 +292,9 @@ def wait_host(plan, timeout=120):
                 for candidate in dict.fromkeys((address,'127.0.0.1')):
                     if source_ready(plan['port'],address=candidate):
                         return candidate
+            elif plan.get('lan_host'):
+                if host.get('ready') is True:
+                    return True
             elif udp_bound(plan['port']):
                 return True
         time.sleep(.5)
@@ -388,7 +401,8 @@ def prepare_game(directory, prefix, plan):
         if plan['kind']=='l4d2':
             configure_source_host(source_cfg(directory,allowed),allowed)
             host_data['address']=lan_ipv4_address() or '127.0.0.1'
-        write_bytes(marker(plan),json.dumps(host_data).encode())
+        if not plan.get('lan_host'):
+            write_bytes(marker(plan),json.dumps(host_data).encode())
     elif not willow and plan['kind']!='l4d2' and not wait_host(plan):
         # A batch can fall back cleanly; direct EXE arguments already include
         # connect, which the game can cancel back to its main menu.
@@ -520,7 +534,8 @@ def install_hook(base, rom, player):
     from partydeck_profiles import read_profile,profile_path,atomic_write
     from partydeck_anchor import instrument_native
     if not profile_path(base,rom).exists():return
-    profile=read_profile(base,rom);kind=ADAPTERS.get(profile.get('adapter'))
+    from partydeck_lan import settings as session_settings
+    profile=session_settings(read_profile(base,rom));kind=ADAPTERS.get(profile.get('adapter'))
     session=context(player)
     if kind is None:
         # Switching back to the default profile also restores our private edits.
@@ -539,6 +554,8 @@ def install_hook(base, rom, player):
         session=dict(token='0'*32,count=1,player=str(player))
     plan=dict(session,**options(settings,kind),kind=kind,base=str(base),
         index=int(player.name.removeprefix('j'))-1,campaign=settings.get('campaign','menu'))
+    if profile.get('play_mode') == 'lan':
+        plan['lan_host'] = '192.168.247.11'
     if kind == BL2 and profile.get('adapter') == BL2:
         plan['host_name'] = settings['names'][plan['host_player'] - 1].strip()
     screen_count = int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', session['count']))

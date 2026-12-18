@@ -105,7 +105,7 @@ class RaceRouting:
         self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', operation, *rule])
 
     def rules(self, index, server):
-        device = 'eth0' if index else 'br0'
+        device = 'br0' if index == getattr(self.network, 'indices', range(1)).start else 'eth0'
         snat = ['POSTROUTING', '-o', device, '-s', '127.0.0.1', '-d', server,
                 '-p', 'udp', '--dport', '3658', '-j', 'SNAT', '--to-source', self.addresses[index]]
         dnat = ['OUTPUT', '-s', '127.0.0.1', '-d', '127.0.0.1',
@@ -123,7 +123,7 @@ class RaceRouting:
         if not server:
             return
 
-        device = 'eth0' if index else 'br0'
+        device = 'br0' if index == getattr(self.network, 'indices', range(1)).start else 'eth0'
         self.network.command(index, ['sh', '-c', 'echo 1 > "$1"', 'partydeck',
                                      f'/proc/sys/net/ipv4/conf/{device}/route_localnet'])
         snat, dnat = self.rules(index, server)
@@ -143,7 +143,7 @@ class RaceRouting:
             return
         self.next_poll = now + 0.25
         for index, holder in enumerate(self.network.holders):
-            if index in self.disabled:
+            if holder is None or index in self.disabled:
                 continue
             try:
                 tcp = Path(f'/proc/{holder.pid}/net/tcp').read_text()
