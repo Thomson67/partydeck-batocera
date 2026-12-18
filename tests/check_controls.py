@@ -16,7 +16,7 @@ for buttons,expected in (([],False),([310],False),([311],False),([310,311],True)
   assert request==c.EVIOCGKEY
   for code in buttons:data[code//8]|=1<<(code%8)
  with patch.object(c.fcntl,'ioctl',side_effect=ioctl):assert c.held(1)==expected
-for player in ('j1','j2','j3','j4'):
+for player in ('j1','j2','j3','j4','j5','j6','j7','j8'):
  with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=0,stdout='123\n'),*[Mock(returncode=0)]*3]) as run,patch.object(c.time,'sleep') as sleep:
   events=Mock()
   events.attach_mock(run,'run');events.attach_mock(sleep,'sleep')
@@ -48,7 +48,7 @@ for code in (1,2):
  with patch.object(c.subprocess,'run',side_effect=[Mock(returncode=0,stdout='123\n')]+[Mock(returncode=0)]*(code-1)+[Mock(returncode=1)]) as run,patch.object(c.time,'sleep'):
   assert not c.send_enter('j2') and run.call_count==code+1
 with patch.object(c.subprocess,'run') as run:
- try:c.send_enter('j5');raise AssertionError('invalid player accepted')
+ try:c.send_enter('j9');raise AssertionError('invalid player accepted')
  except ValueError:pass
  run.assert_not_called()
 for result in (Mock(returncode=1,stdout=''),Mock(returncode=0,stdout='12\n13\n')):

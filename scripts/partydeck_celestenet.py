@@ -54,13 +54,13 @@ def validate(options):
             or any(type(result[key]) is not bool for key in ('skip_setup', 'automatic', 'music_j1_only'))):
         raise ValueError(tr('Options Celeste invalides.'))
     names = result['names']
-    if (not isinstance(names, list) or len(names) != 4
+    if (not isinstance(names, list) or len(names) not in (4, 8)
             or any(not isinstance(name, str) or len(name.strip().encode('utf-16-le')) > 60
                    or any(not char.isprintable() for char in name) for name in names)):
         raise ValueError(tr('CelesteNet : les noms doivent faire au maximum 30 caractères imprimables.'))
     result['names'] = [name.strip() or f'J{index}' for index, name in enumerate(names, 1)]
     skins = result['skins']
-    if (not isinstance(skins, list) or len(skins) != 4
+    if (not isinstance(skins, list) or len(skins) not in (4, 8)
             or any(not isinstance(skin, str) or len(skin) > 128
                    or any(not char.isprintable() for char in skin) for skin in skins)):
         raise ValueError(tr('Options Celeste invalides.'))

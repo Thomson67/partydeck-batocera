@@ -64,10 +64,16 @@ def get_language():
 EN = {
     'Le GPU choisi s’applique à tous les jeux. Automatique privilégie le GPU dédié.': 'The GPU selection applies to all games. Automatic prefers the dedicated GPU.',
     'Rôle de ce PC': 'This PC’s role',
+    'Campagne jusqu’à 4 · Versus et Collecte jusqu’à 8 · Choix du mode sur l’hôte': 'Campaign up to 4 · Versus and Scavenge up to 8 · Host chooses the mode',
+    'Jusqu’à 4 en course classique · 5 ou 6 uniquement en mode URL': 'Up to 4 in regular races · 5 or 6 in URL mode only',
+    'Jusqu’à 4 en course LAN · Jusqu’à 8 en campagne Together': 'Up to 4 for LAN races · Up to 8 for the Together campaign',
+    'Jusqu’à 8 joueurs sur les deux PC si le jeu le permet': 'Up to 8 players across both PCs if supported by the game',
+    'Multijoueur jusqu’à 8 · Zombies à 5–8 expérimental sur les cartes compatibles': 'Multiplayer up to 8 · Experimental 5–8 player Zombies on compatible maps',
+    'Zombies · 5–8 joueurs · cartes compatibles uniquement': 'Zombies · 5–8 players · Compatible maps only',
     'Association LAN': 'LAN pairing',
     'Association automatique': 'Automatic pairing',
     'Code manuel': 'Manual code',
-    'Même jeu sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC': 'Same game on both PCs · P1 hosts · 4 players total, split with 2 or more on this PC',
+    'J1 héberge · Jusqu’à {total} joueurs sur les deux PC · Grille à 3 ou 4 sur un écran': 'P1 hosts · Up to {total} players across both PCs · Grid for 3 or 4 on one screen',
     'Réseau de confiance uniquement. Lancez le même jeu sur les deux PC, sans code à saisir.': 'Trusted networks only. Start the same game on both PCs. No code needed.',
     'Laissez vide pour détecter les parties ou indiquez l’IPv4 du PC hôte.': 'Leave blank to find games or enter the host PC’s IPv4 address.',
     'Choisissez le PC hôte': 'Choose the host PC',
@@ -90,12 +96,12 @@ EN = {
     'Saisissez une adresse IPv4 locale ou laissez le champ vide.': 'Enter a local IPv4 address or leave this field empty.',
     'Utilisez le même code LAN sur les deux PC (10 à 24 lettres ou chiffres).': 'Use the same LAN code on both PCs (10–24 letters or digits).',
     'Fable III accepte un seul joueur par PC en LAN.': 'Fable III supports one player per PC over LAN.',
-    'BO3 · Liaison expérimentale, connexion manuelle selon les modes du jeu.': 'BO3 · Experimental link, join manually if the game mode supports it.',
-    'Même code sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC': 'Same code on both PCs · P1 hosts · 4 players total, split with 2 or more on this PC',
+    'BO3 expérimental · 4 par PC en Multijoueur, 4 au total en Zombies, 2 par PC en campagne': 'Experimental BO3 · Multiplayer 4 per PC, Zombies 4 total, campaign 2 per PC',
+    'Multijoueur jusqu’à 8 · Zombies jusqu’à 4 · L’hôte choisit le mode au lancement': 'Multiplayer up to 8 · Zombies up to 4 · The host selects a mode at launch',
     'Recopiez le code de l’hôte. Indiquez son IPv4 si la détection échoue.': 'Copy the host code. Enter the host IPv4 address if discovery fails.',
     'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux PC.': 'LAN disconnected. Check the connection and restart the game on both PCs.',
     'Choisissez le même profil et les mêmes options réseau sur les deux PC.': 'Choose the same profile and network options on both PCs.',
-    'Le LAN accepte au maximum quatre joueurs sur les deux PC.': 'LAN supports up to four players across both PCs.',
+    'Ce jeu ou ce mode accepte {limit} joueurs au total. Vous en avez sélectionné {total}.': 'This game or mode supports {limit} players in total. You selected {total}.',
     'LAN · PC distant {ip} · {total} joueurs · premier joueur local J{first}': 'LAN · Peer {ip} · {total} players · first local player P{first}',
     'Second PC introuvable. Vérifiez le code, les rôles et le port UDP 39754.': 'Second PC not found. Check the code, roles and UDP port 39754.',
     'En attente du second PC avec le même code LAN…': 'Waiting for the second PC with the same LAN code…',
@@ -659,8 +665,8 @@ EN = {
     'Story Co-op {p0} : démarrage au choix de la sauvegarde, connexion automatique à {p1}.':
         'Story Co-op {p0}: starting at file select, automatic connection to {p1}.',
     'Profil Story Co-op invalide.': 'Invalid Story Co-op profile.',
-    'Story Co-op : définissez quatre noms de joueur différents (63 octets maximum).':
-        'Story Co-op: set four different player names (63 bytes maximum).',
+    'Story Co-op : définissez des noms de joueur différents (63 octets maximum).':
+        'Story Co-op: set different player names (63 bytes maximum).',
     'Story Co-op : identifiant de skin invalide.': 'Story Co-op: invalid skin reference.',
     'Story Co-op : J{p0} a rejoint le groupe {p1}.': 'Story Co-op: P{p0} joined party {p1}.',
     'Story Co-op : liaison locale interrompue ({p0}).': 'Story Co-op: local connection ended ({p0}).',
@@ -958,7 +964,7 @@ EN = {
         'Unlocking content requires Extra Options and its INI file.',
     'Most Wanted 2005 v1.3 · J1 héberge, les autres joueurs se connectent automatiquement':
         'Most Wanted 2005 v1.3 · P1 hosts, other players join automatically',
-    'La campagne Together exige de 2 à 4 joueurs.':'Together campaign requires 2 to 4 players.',
+    'La campagne Together exige de 2 à 8 joueurs.': 'Together campaign requires 2 to 8 players.',
     'Together exige le réseau privé de PartyDeck.':'Together requires PartyDeck’s private network.',
     'Together exige speed.exe de Most Wanted 2005 sur PC (v1.3).':
         'Together requires speed.exe from Most Wanted 2005 for PC (v1.3).',
@@ -1029,8 +1035,8 @@ EN = {
     'Underground 2 {p0} : demande de liste élargie transmise au serveur.':
         'Underground 2 {p0}: expanded race search sent to the server.',
     'Héberger sur J1 et rejoindre automatiquement': 'Host on J1 and join automatically',
-    'J1 choisit Réseau local · J2 à J4 le rejoignent depuis le menu principal.':
-        'J1 selects LAN · J2 to J4 join from the main menu.',
+    'J1 choisit Réseau local · les invités le rejoignent depuis le menu principal.':
+        'J1 selects LAN · guests join from the main menu.',
     'Afficher tous les types de courses': 'Show all race types',
     'Rafraîchir automatiquement la liste des salons': 'Automatically refresh the race lobby list',
     'Rejoindre automatiquement le serveur LAN': 'Automatically join the LAN server',
@@ -1075,7 +1081,7 @@ EN = {
     'MangoHud : profil {p0} ; couches privées {p1}.':'MangoHud: profile {p0}; private layers {p1}.',
     'Valider avec LB + RB / L1 + R1 (Entrée)':'Confirm with LB + RB / L1 + R1 (Enter)',
     'Most Wanted : LB + RB / L1 + R1 envoie Entrée au joueur concerné.':'Most Wanted: LB + RB / L1 + R1 sends Enter to the corresponding player.',
-    'LB + RB / L1 + R1 : nom J1–J4 et validation':'LB + RB / L1 + R1: name J1–J4 and confirm',
+    'LB + RB / L1 + R1 : nom du joueur et validation':'LB + RB / L1 + R1: enter player name and confirm',
     'Most Wanted : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.':'Most Wanted: LB + RB / L1 + R1 replaces the field with {p0}, then confirms.',
     'Underground 2 : LB + RB / L1 + R1 remplace le champ par {p0} puis valide.':
         'Underground 2: LB + RB / L1 + R1 replaces the field with {p0}, then confirms.',
@@ -1115,7 +1121,7 @@ EN = {
     'Profil Goldberg non appliqué ; échec conservé malgré le code natif {p0}.':'Goldberg profile was not applied; preserving the failure despite native exit code {p0}.',
     'Left 4 Dead 2 · profil commun':'Left 4 Dead 2 · shared profile',
     'Left 4 Dead 2 · Steam ID distincts et persistants · noms personnalisables':'Left 4 Dead 2 · distinct persistent Steam IDs · customizable names',
-    'Left 4 Dead 2 : quatre noms différents, non vides, de 63 octets UTF-8 maximum, sans caractères de contrôle ni ; #.':'Left 4 Dead 2: four different, non-empty names, up to 63 UTF-8 bytes, without control characters or ; #.',
+    'Left 4 Dead 2 : noms différents, non vides, de 63 octets UTF-8 maximum, sans caractères de contrôle ni ; #.':'Left 4 Dead 2: different, non-empty names, up to 63 UTF-8 bytes, without control characters or ; #.',
     'Identifiant ou numéro de joueur Goldberg invalide pour Left 4 Dead 2.':'Invalid Goldberg identity or player number for Left 4 Dead 2.',
     'Configuration Goldberg hors de la vue privée : {p0}':'Goldberg configuration is outside the private view: {p0}',
     'Configuration Goldberg destinée à un autre jeu : {p0}':'Goldberg configuration is for a different game: {p0}',
@@ -1150,7 +1156,7 @@ EN = {
     ' : valeur de la configuration commune':': shared configuration value',
     'Réglages SM64CoopDX invalides.':'Invalid SM64CoopDX settings.',
     'Langue SM64CoopDX invalide.':'Invalid SM64CoopDX language.',
-    'SM64CoopDX : quatre noms différents, non vides, de 63 octets UTF-8 maximum, sans espaces (utilisez _).':'SM64CoopDX: four different, non-empty names, up to 63 UTF-8 bytes, without spaces (use _).',
+    'SM64CoopDX : noms différents, non vides, de 63 octets UTF-8 maximum, sans espaces (utilisez _).':'SM64CoopDX: different, non-empty names, up to 63 UTF-8 bytes, without spaces (use _).',
     'Les volumes SM64CoopDX doivent être des entiers de 0 à 100 %.':'SM64CoopDX volumes must be integers from 0 to 100%.',
     'Numéro de joueur SM64CoopDX invalide.':'Invalid SM64CoopDX player number.',
     'Dimensions de la fenêtre SM64CoopDX indisponibles.':'SM64CoopDX window dimensions are unavailable.',

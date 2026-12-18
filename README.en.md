@@ -4,7 +4,7 @@
 
 Play Windows games in split screen on one Batocera PC or test LAN play across two PCs.
 
-- Supports one to four players, with horizontal or vertical split screen for two.
+- Supports one to four players per PC and up to eight on LAN, depending on the game and mode.
 - Uses existing `.wine`, `.pc` and `.wsquashfs` games from the Windows system.
 - Configure games with a controller or keyboard. An on-screen keyboard is available.
 - The interface follows Batocera’s language setting for French and uses English otherwise.
@@ -24,12 +24,12 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 
 1. Under **Session → Game mode**, change **Split** (the default) to **LAN** on each PC.
 2. Select **Host game** on one PC and **Join game** on the other. On a trusted network, leave **LAN pairing → Automatic** on both PCs and keep the IPv4 field blank. No code is required. If several games match, choose the host IP using a controller or keyboard.
-3. Choose **Players on this PC** independently. Start with 1 + 1. On one screen, two players use horizontal or vertical split and three players use a grid. Black Ops III uses its native layout. Try 2 + 1, 1 + 2, 2 + 2, 3 + 1 or 1 + 3 if supported by the game.
+3. Choose **Players on this PC** independently. The displayed limit covers both PCs combined. Try 4 + 1, then 4 + 4 with SM64CoopDX. A four-player game allows up to 3 + 1, 2 + 2 or 1 + 3. On one screen, two players use horizontal or vertical split and three or four players use a grid. Black Ops III uses its native layout.
 4. Match game ports and network options on both sides. Start both profiles within 150 seconds of each other. PartyDeck tests the link before starting Wine.
 
 Automatic pairing also applies to existing test profiles. To restrict access to players who know the code, select **Manual code** on both PCs. Any previously saved code remains available.
 
-The host PC gets the first player numbers. With 2 + 1, the host uses P1 and P2, and the second PC uses P3. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
+The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 and the second PC uses P5 to P8. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 
 **[Game profiles and standalone SSH test](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
 

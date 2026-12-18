@@ -53,7 +53,7 @@ def defaults():
 
 
 def together_enabled(profile, count):
-    return bool(profile and profile.get('adapter') == 'nfsmw-lan' and count in (2, 3, 4))
+    return bool(profile and profile.get('adapter') == 'nfsmw-lan' and count in range(2, 9))
 
 
 def validate(data):
@@ -108,8 +108,8 @@ def configure_asi_loader(directory, player, base):
 
 def configure_together(directory, scripts, player, payload, base):
     index, count = payload['index'], payload['count']
-    if type(count) is not int or not 2 <= count <= 4 or index >= count:
-        raise ValueError(tr('La campagne Together exige de 2 à 4 joueurs.'))
+    if type(count) is not int or not 2 <= count <= 8 or index >= count:
+        raise ValueError(tr('La campagne Together exige de 2 à 8 joueurs.'))
     host = address(payload['host'])
     if not safe_path(child(directory, 'speed.exe'), (directory,)).is_file():
         raise ValueError(tr('Together exige speed.exe de Most Wanted 2005 sur PC (v1.3).'))
@@ -326,7 +326,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     allowed=tuple(p.resolve() for p in (prefix,player,*private_binds))
     directory=safe_path(directory,allowed)
     options=validate(payload['settings']);index,count=payload['index'],payload['count']
-    if type(count) is not int or not 1 <= count <= 4 or type(index) is not int or not 0 <= index < count:
+    if type(count) is not int or not 1 <= count <= 8 or type(index) is not int or not 0 <= index < count:
         raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
     multiplayer = count > 1
     width,height=payload['width'],payload['height']
@@ -400,7 +400,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         disable_together(scripts, player)
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
-    configure_startup(scripts, base, allowed, index, options['auto_lan'], width, height,
+    configure_startup(scripts, base, allowed, index, options['auto_lan'] and count <= 4, width, height,
                       private_lan=multiplayer, together_assets=together_assets)
     print(tr('Most Wanted J{p0} · écran joueur {p1} × {p2}.', p0=index + 1, p1=width, p2=height), flush=True)
     if multiplayer:
@@ -437,7 +437,7 @@ def install_hook(base,rom,player):
         game='nfsmw'
         settings=profile['nfsmw'];index=int(player.name.removeprefix('j'))-1
         count=int(os.environ.get('PARTYDECK_SESSION_PLAYERS','1'))
-        if not 1 <= count <= 4 or not 0 <= index < count:
+        if not 1 <= count <= 8 or not 0 <= index < count:
             raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
         host = os.environ.get(TOGETHER_HOST) or None
         if count > 1 and not (private_ip and host):

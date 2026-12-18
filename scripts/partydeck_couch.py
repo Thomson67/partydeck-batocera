@@ -191,6 +191,7 @@ def tab_title(adapter, index):
 
 
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session=None):
+    roster = range(lan.capacity(adapter) if (session or {}).get('play_mode') == 'lan' else 4)
     if tab == 0:
         players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
         session = session or {}
@@ -204,7 +205,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             if session.get('lan_role') == 'guest':
                 options.append(('lan_address', tr('IPv4 de l’hôte (facultatif)'), None))
             if adapter != fable3.ADAPTER:
-                options.append(('lan_players', tr('Joueurs sur ce PC'), ['1', '2', '3']))
+                options.append(('lan_players', tr('Joueurs sur ce PC'), lan.local_counts(adapter)))
         else:
             options.append(('players', tr('Joueurs'), players))
         options.extend([
@@ -213,7 +214,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
                 ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
                 ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])])
-        if network and (session.get('lan_players') == '1' or adapter == fable3.ADAPTER):
+        if network and (session.get('lan_players') in ('1', '3', '4') or adapter == fable3.ADAPTER):
             options = [row for row in options if row[0] != 'split']
         if adapter == bo3.ADAPTER:
             return [row for row in options if row[0] not in ('split', 'input', 'keyboard_player')]
@@ -339,7 +340,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                       for key, label in STORY_CONSUMABLES.items()]]
         if tab == 2:
             return [(f'{adapter}.{key}.{index}', tr('J{p0} · {p1}', p0=index + 1, p1=tr(label)), choices)
-                    for index in range(4)
+                    for index in roster
                     for key, label, choices in [('names', 'Nom', None),
                                                 ('skins', 'Skin', ['', *dict.fromkeys((*STORY_SKINS, *story_skins))])]]
         if tab == 4:
@@ -355,10 +356,10 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
     if adapter == 'celestenet':
         if tab == 2:
             rows = [(f'celestenet.names.{index}', tr('J{p0} · {p1}', p0=index + 1, p1=tr('Nom')), None)
-                    for index in range(4)]
+                    for index in roster]
             if celeste_skins:
                 rows.extend((f'celestenet.skins.{index}', tr('J{p0} · {p1}', p0=index + 1, p1=tr('Skin')),
-                             ['', 'Original', *celeste_skins]) for index in range(4))
+                             ['', 'Original', *celeste_skins]) for index in roster)
             return rows
         return [('celestenet.language', tr('Langue du jeu'), list(CELESTE_LANGUAGES)),
                 ('celestenet.skip_setup', tr('Ignorer les mises à jour des mods au démarrage'), [True, False]),
@@ -386,7 +387,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
     if adapter == nfsu2.ADAPTER and tab == 1:
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
                 (f'{nfsu2.PROFILE}.auto_lan', tr('Héberger sur J1 et rejoindre automatiquement'), [False, True]),
-                (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False]),
+                (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom du joueur et validation'), [True, False]),
                 (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses'), [False, True]),
                 (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons'), [False, True]),
                 (f'{nfsu2.PROFILE}.auto_join_server', tr('Rejoindre automatiquement le serveur LAN'), [False, True]),
@@ -406,7 +407,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         return [('nfsmw.language', tr('Langue du jeu'), list(MW_LANGUAGES)),
                 ('nfsmw.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 ('nfsmw.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
-                ('nfsmw.controller_enter', tr('LB + RB / L1 + R1 : nom J1–J4 et validation'), [True, False])]
+                ('nfsmw.controller_enter', tr('LB + RB / L1 + R1 : nom du joueur et validation'), [True, False])]
     if adapter == 'l4d2-goldberg':
         if tab==2:
             return [('l4d2.language',tr('Langue du jeu'),list(L4D2_LANGUAGES)),
@@ -417,7 +418,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                     ('l4d2.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
                     ('l4d2.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     ('l4d2.port',tr('Port de la partie'),None)]
-        return [(f'l4d2.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
+        return [(f'l4d2.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in roster]
     if adapter == 'sm64coopdx':
         if tab == 1:
             return [('sm64coopdx.vsync',tr('VSync'),[False,True]),
@@ -432,9 +433,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                     ('sm64coopdx.invert_y',tr('Inverser la caméra · axe Y'),[False,True])]
         if tab == 3:
             return [('sm64coopdx.language',tr('Langue du jeu'),list(SM64_LANGUAGES)),
-                    *[(f'sm64coopdx.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)],
+                    *[(f'sm64coopdx.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in roster],
                     *[(f'sm64coopdx.characters.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Personnage')),
-                       ['auto', *SM64_CHARACTERS]) for i in range(4)],
+                       ['auto', *SM64_CHARACTERS]) for i in roster],
                     ('sm64coopdx.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
                     ('sm64coopdx.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     ('sm64coopdx.port',tr('Port de la partie'),None),
@@ -800,6 +801,7 @@ class Model:
         if recipe:
             self.data['adapter'] = recipe.adapter
             self.common_for_rom[rom] = recipe
+        lan.expand_roster(self.data)
         if self.data['adapter'] == 'celestenet' or matches_celeste(rom):
             self.celeste_skins = skin_choices(self.base, rom)
         if self.data['adapter'] == STORY_COOP:
@@ -1034,13 +1036,22 @@ def choose_session_screen(draw, settings, count, fallback, warning):
         pg.quit()
 
 
+def l4d2_modes(count):
+    compatible = lambda mode: count <= lan.capacity('l4d2-goldberg', mode)
+    modes = tuple(mode for mode in SESSION_MODES if mode == 'mutation' or compatible(mode))
+    mutations = tuple(mode for mode in MUTATIONS if compatible(mode))
+    return (('menu', *modes) if count <= 4 else modes), mutations
+
+
 def choose_l4d2_session(settings, count):
+    if count > 4 and (settings['campaign'] == 'menu' or settings['campaign_mode'] != 'versus'):
+        settings = settings | dict(campaign='c1m1_hotel', campaign_mode='versus')
     return choose_session_screen(l4d2_session_screen, settings, count, l4d2_launch_options(settings),
                                  tr('Interface de partie Left 4 Dead 2 indisponible ; réglages du profil utilisés.'))
 
 
 def choose_bo2_mode(settings, count, adapter=BO2):
-    modes = SELECTABLE_MODES[adapter]
+    modes = tuple(mode for mode in SELECTABLE_MODES[adapter] if count <= lan.capacity(adapter, mode))
     mode = settings['mode'] if settings['mode'] in modes else modes[0]
     title = BLACK_OPS_TITLES[adapter]
     return choose_session_screen(bo2_session_screen, {'mode': mode, 'adapter': adapter}, count, mode,
@@ -1055,7 +1066,7 @@ def draw_session_frame(pg, canvas, title, subtitle, text, orange, white, muted):
     text(subtitle,23,muted,77,158)
 
 
-def bo2_session_screen(pg, screen, settings, _count):
+def bo2_session_screen(pg, screen, settings, count):
     adapter = settings.get('adapter', BO2)
     title = BLACK_OPS_TITLES[adapter]
     pg.display.set_caption(f'{title} · Windows Party')
@@ -1071,7 +1082,7 @@ def bo2_session_screen(pg, screen, settings, _count):
     family = pads.family if pads.devices else 'keyboard'
     fonts = {size: pg.font.SysFont('DejaVu Sans', size, bold=size >= 28) for size in (20, 23, 28, 52)}
     orange, white, muted = (255, 177, 97), (239, 243, 246), (179, 194, 206)
-    modes = SELECTABLE_MODES[adapter]
+    modes = tuple(mode for mode in SELECTABLE_MODES[adapter] if count <= lan.capacity(adapter, mode))
     row = modes.index(settings['mode'])
     keymap = {pg.K_UP: 'up', pg.K_DOWN: 'down', pg.K_RETURN: 'ok', pg.K_ESCAPE: 'back', pg.K_F5: 'launch'}
     subtitle = tr('Choisir le mode de jeu')
@@ -1109,7 +1120,9 @@ def bo2_session_screen(pg, screen, settings, _count):
             pg.draw.rect(canvas, (56, 68, 83) if index == row else (34, 46, 60), rect, border_radius=12)
             if index == row:
                 pg.draw.rect(canvas, orange, rect, width=2, border_radius=12)
-            text(tr(BO2_MODES[mode]), 28, orange if index == row else white, 102, y + 18)
+            label = (tr('Zombies · 5–8 joueurs · cartes compatibles uniquement')
+                     if mode == 'plutonium-zm' and count > 4 else tr(BO2_MODES[mode]))
+            text(label, 28, orange if index == row else white, 102, y + 18)
         text(tr('{p0}  Lancer', p0=control_label('ok', family)), 20, muted, 78, 571)
         text(tr('{p0}  Retour', p0=control_label('back', family)), 20, muted, 1000, 571, right=True)
         screen.fill((15, 22, 32))
@@ -1138,18 +1151,21 @@ def l4d2_session_screen(pg, screen, settings, count):
         image=fonts[size].render(value,True,color)
         canvas.blit(image,(x-image.get_width() if right else x,y))
 
+    modes, mutations = l4d2_modes(count)
     selected=dict(mode=settings['campaign_mode'] if settings['campaign']!='menu' else 'menu',
                   campaign=settings['campaign'] if settings['campaign']!='menu' else 'c1m1_hotel',
-                  arena=None,mutation=next(iter(MUTATIONS)),difficulty='normal')
+                  arena=None,mutation=mutations[0],difficulty='normal')
+    if selected['mode'] not in modes:
+        selected['mode'] = 'versus'
     keymap={pg.K_UP:'up',pg.K_DOWN:'down',pg.K_LEFT:'left',pg.K_RIGHT:'right',
             pg.K_RETURN:'ok',pg.K_ESCAPE:'back',pg.K_F5:'launch'}
     row=0
     while True:
         mode=selected['mode']
         source_mode=selected['mutation'] if mode=='mutation' else mode
-        choices=[('mode',tr('Mode de jeu'),('menu',*SESSION_MODES))]
+        choices=[('mode',tr('Mode de jeu'),modes)]
         if mode=='mutation':
-            choices.append(('mutation',tr('Mutation'),tuple(MUTATIONS)))
+            choices.append(('mutation',tr('Mutation'),mutations))
         if mode!='menu':
             maps=mode_maps(source_mode)
             map_key='arena' if source_mode in ARENA_MODES else 'campaign'
@@ -2579,8 +2595,11 @@ class App:
                             self.model.data['lan_code'] = ''
                         elif self.model.data['lan_role'] == 'host' and not self.model.data['lan_code']:
                             self.model.data['lan_code'] = lan.new_code()
-                    if key == 'adapter' and self.model.data[key] == fable3.ADAPTER:
-                        self.model.data['lan_players'] = '1'
+                    if key in ('adapter', 'play_mode'):
+                        allowed = lan.local_counts(self.model.data['adapter'])
+                        if self.model.data['lan_players'] not in allowed:
+                            self.model.data['lan_players'] = allowed[-1]
+                        lan.expand_roster(self.model.data)
                     if key == 'adapter':
                         self.row = next(i for i, row in enumerate(self.current_fields()) if row[0] == 'adapter')
                     if key == 'adapter' and self.model.data[key] == STORY_COOP:
@@ -2759,7 +2778,7 @@ class App:
                     if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')
                     elif (linked or self.model.data[nfsu2.PROFILE]['private_lan']) and self.model.data[nfsu2.PROFILE]['auto_lan']:
-                        subtitle = tr('J1 choisit Réseau local · J2 à J4 le rejoignent depuis le menu principal.')
+                        subtitle = tr('J1 choisit Réseau local · les invités le rejoignent depuis le menu principal.')
                     else:
                         subtitle = (tr('Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.')
                                     if linked or self.model.data[nfsu2.PROFILE]['private_lan'] else
@@ -2782,8 +2801,21 @@ class App:
             elif self.model.data.get('play_mode') == 'lan':
                 selected = rows[self.row][0] if self.row < len(rows) else ''
                 manual = self.model.data['lan_pairing'] == 'code'
-                subtitle = (tr('Même code sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC')
-                            if manual else tr('Même jeu sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC'))
+                adapter = self.model.data['adapter']
+                subtitle = tr('J1 héberge · Jusqu’à {total} joueurs sur les deux PC · Grille à 3 ou 4 sur un écran',
+                              total=lan.capacity(adapter))
+                if adapter == BO2:
+                    subtitle = tr('Multijoueur jusqu’à 8 · Zombies à 5–8 expérimental sur les cartes compatibles')
+                elif adapter == BO1:
+                    subtitle = tr('Multijoueur jusqu’à 8 · Zombies jusqu’à 4 · L’hôte choisit le mode au lancement')
+                elif adapter == 'l4d2-goldberg':
+                    subtitle = tr('Campagne jusqu’à 4 · Versus et Collecte jusqu’à 8 · Choix du mode sur l’hôte')
+                elif adapter == nfsu2.ADAPTER:
+                    subtitle = tr('Jusqu’à 4 en course classique · 5 ou 6 uniquement en mode URL')
+                elif adapter == 'nfsmw-lan':
+                    subtitle = tr('Jusqu’à 4 en course LAN · Jusqu’à 8 en campagne Together')
+                elif adapter == 'standard':
+                    subtitle = tr('Jusqu’à 8 joueurs sur les deux PC si le jeu le permet')
                 if selected == 'lan_pairing' and not manual:
                     subtitle = tr('Réseau de confiance uniquement. Lancez le même jeu sur les deux PC, sans code à saisir.')
                 elif selected == 'lan_address':
@@ -2793,7 +2825,7 @@ class App:
                 elif self.model.data['adapter'] == fable3.ADAPTER:
                     subtitle = tr('Fable III accepte un seul joueur par PC en LAN.')
                 elif self.model.data['adapter'] == bo3.ADAPTER:
-                    subtitle = tr('BO3 · Liaison expérimentale, connexion manuelle selon les modes du jeu.')
+                    subtitle = tr('BO3 expérimental · 4 par PC en Multijoueur, 4 au total en Zombies, 2 par PC en campagne')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):

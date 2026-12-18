@@ -117,8 +117,8 @@ for language, lan, together in (
          [True, False]),
         ('nfsmw.music_j1_only', 'Musique uniquement pour J1' if language == 'fr' else 'Music on player 1 only',
          [True, False]),
-        ('nfsmw.controller_enter', 'LB + RB / L1 + R1 : nom J1–J4 et validation' if language == 'fr'
-         else 'LB + RB / L1 + R1: name J1–J4 and confirm', [True, False]),
+        ('nfsmw.controller_enter', 'LB + RB / L1 + R1 : nom du joueur et validation' if language == 'fr'
+         else 'LB + RB / L1 + R1: enter player name and confirm', [True, False]),
     ]
     assert tuple(label_value('nfsmw.language', choice) for choice in fields(3, 'nfsmw-lan')[0][2]) == (
         ('Conserver', 'Français', 'Anglais (États-Unis)', 'Anglais (Royaume-Uni)', 'Allemand', 'Italien',
@@ -537,10 +537,10 @@ for language,title in (('fr','RUNNER WINE'),('en','WINE RUNNER')):
 
 for language, name, label, chord, unlock, music in (
     ('fr', 'NFS Underground 2 · LAN privé', 'LAN privé local (sans Internet)',
-     'LB + RB / L1 + R1 : nom J1–J4 et validation',
+     'LB + RB / L1 + R1 : nom du joueur et validation',
      'Débloquer tous les contenus', 'Musique uniquement pour J1'),
     ('en', 'NFS Underground 2 · private LAN', 'Local private LAN (no Internet)',
-     'LB + RB / L1 + R1: name J1–J4 and confirm',
+     'LB + RB / L1 + R1: enter player name and confirm',
      'Unlock all content', 'Music on player 1 only'),
 ):
     lang.set_language(language)
@@ -589,6 +589,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         assert rows[1][1] == ('Rôle de ce PC' if language == 'fr' else 'This PC’s role')
         assert rows[2] == ('lan_pairing', 'Association LAN' if language == 'fr' else 'LAN pairing', ['auto','code'])
         assert rows[3][0] == 'lan_address' and not any(k in ('split','players','gpu','lan_code') for k,*_ in rows)
+        numbers = {k:v for k,_,v in rows}.get('lan_players', ['1'])
+        assert numbers == (['1'] if game == 'fable3-coop' else ['1','2','3'] if game in (
+            'hollowknight-hkmultiplayer', 'borderlands2', 'borderlands-goty', 'dying-light') else ['1','2','3','4'])
         manual = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1', lan_pairing='code'))
         assert manual[3][1] == ('Code LAN commun' if language == 'fr' else 'Shared LAN code')
         assert manual[4][0] == 'lan_address'
@@ -598,6 +601,14 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert label_value('lan_role','host') == ('Héberger la partie' if language == 'fr' else 'Host game')
     assert label_value('lan_role','guest') == ('Rejoindre la partie' if language == 'fr' else 'Join game')
     assert label_value('lan_players','2') == '2 · Split + LAN'
+    assert label_value('lan_players','4') == '4 · Split + LAN'
+    split = dict(play_mode='split')
+    linked = dict(play_mode='lan')
+    for game, tab in (('sm64coopdx',3), ('l4d2-goldberg',3), ('celestenet',2), ('ocarina-story-coop',2)):
+        names = {k:v for k,v,_ in fields(tab, game, session=linked) if '.names.' in k}
+        assert len(names) == 8
+        assert list(names.values())[-1] == ('J8 · Nom' if language == 'fr' else 'Player 8 · Name')
+        assert len([k for k,*_ in fields(tab, game, session=split) if '.names.' in k]) == 4
     assert gpu_label([], 'system') == choice
     assert gpu_label([radeon], radeon.key) == 'AMD Radeon RX 9070 XT · 0000:03:00.0'
     assert ('indisponible' if language == 'fr' else 'unavailable') in gpu_label([], radeon.key)

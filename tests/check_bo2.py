@@ -133,6 +133,7 @@ with TemporaryDirectory() as folder:
         pack = bo2.t6_zombie_bots_archive(base)
         for humans, slot, mode, requested, expected in (
                 ('1', 'j1', 'zm', 3, 3), ('2', 'j1', 'zm', 3, 2), ('3', 'j1', 'zm', 3, 1),
+                ('8', 'j1', 'zm', 3, 0), ('8', 'j8', 'zm', 3, 0),
                 ('4', 'j1', 'zm', 3, 0), ('2', 'j2', 'zm', 3, 0),
                 ('2', 'j1', 'mp', 3, 0), ('2', 'j1', 'zm', 0, 0)):
             player = base / f't6-bots-{humans}-{mode}-{requested}' / slot
@@ -147,6 +148,7 @@ with TemporaryDirectory() as folder:
                 folder = cwd / 'storage/t6/scripts/zm'
                 marker = folder / bo2.T6_ZOMBIE_BOT_MARKER
                 assert marker.exists() == bool(expected)
+                assert ('+set party_maxplayers 8' in command) == (int(humans)>4 and mode=='zm' and slot=='j1')
                 if expected:
                     assert f'+set zm_bots {expected} +set zm_bots_fill 0' in command
                     assert f'+set sp_minplayers {humans}' in command

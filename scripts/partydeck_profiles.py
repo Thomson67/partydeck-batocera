@@ -162,6 +162,7 @@ def validate(data, rom):
         data[D2R] = validate_d2r(data.get(D2R))
     if data.get('adapter') == STORY_COOP:
         data[STORY_COOP] = validate_story(data.get(STORY_COOP))
+    lan.expand_roster(data)
     return data
 
 

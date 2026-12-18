@@ -136,7 +136,7 @@ static unsigned private_lan_player(const char *address)
         memcmp(name, prefix, sizeof(prefix) - 1) || name[sizeof(name) - 1] != '\0')
         return 0;
     char player = name[sizeof(prefix) - 1];
-    return player >= '1' && player <= '4' ? 10 + (unsigned)(player - '0') : 0;
+    return player >= '1' && player <= '8' ? 10 + (unsigned)(player - '0') : 0;
 }
 
 static bool __thiscall begin_lan_join(void *session, const char *address, uint16_t port, uint32_t timeout)

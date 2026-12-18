@@ -39,7 +39,7 @@ def game_window(game, environment=None):
 
 
 def send_enter(player, game='nfsmw', *, environment=None, guard=None):
-    if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid player for Need for Speed naming')
+    if player not in tuple(f'j{i}' for i in range(1, 7 if game == 'nfsu2' else 9)):raise ValueError('Invalid player for Need for Speed naming')
     window = game_window(game, environment)
     if not window:
         return False
@@ -252,7 +252,7 @@ class MostWantedLAN:
 
 class Confirmation:
     def __init__(self,enabled,inputs=Path('/dev/input'),player='j1',game='nfsmw'):
-        if player not in ('j1','j2','j3','j4'):raise ValueError('Invalid Need for Speed player')
+        if player not in tuple(f'j{i}' for i in range(1, 7 if game == 'nfsu2' else 9)):raise ValueError('Invalid Need for Speed player')
         self.game=game
         self.player=player
         self.enabled=enabled;self.inputs=inputs;self.stop=threading.Event();self.thread=None

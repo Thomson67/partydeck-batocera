@@ -85,7 +85,7 @@ T5_MENU_DVAR = re.compile(rb'"(zombiemode|ui_skipMainLockout)"\s+is:\s+"(0|1|tru
 T5_ZOMBIES_HOST_LOBBY = ('setclientbeingusedandprimary; set ui_gametype zom; '
                          'xblive_privatematch 1; xblive_rankedmatch 0; xstartpartyhost; '
                          'closemenu main_online; closemenu menu_xboxlive; openmenu menu_xboxlive_privatelobby')
-PLAYER_CONNECTION = re.compile(rb"client 'Player ([1-4])' (connected|disconnected)\b")
+PLAYER_CONNECTION = re.compile(rb"client 'Player ([1-8])' (connected|disconnected)\b")
 T5_ZOMBIES_CLIENT_LOADING = re.compile(rb'Going from CS_CONNECTED to CS_CLIENTLOADING for Player ([1-4])\b')
 T5_LOBBY_COMMANDS = {
     # Match the Multiplayer "Private Match" action in ui_mp/main.menu.
@@ -272,11 +272,13 @@ def find_game(directory, root, mode, allowed):
 
 
 def identity(player):
-    if player.name not in ('j1', 'j2', 'j3', 'j4'):
+    if not re.fullmatch(r'j[1-8]', player.name):
         raise ValueError(tr('Black Ops II : joueur privé invalide.'))
     index = int(player.name[1:]) - 1
     digest = hashlib.sha256(os.fsencode(player.parent)).digest()
-    account = int.from_bytes(digest[:8], 'big') % (ACCOUNT_MAX // 4) * 4 + index + 1
+    # Keep existing J1–J4 accounts and wrap the second block at the ID boundary.
+    base = int.from_bytes(digest[:8], 'big') % (ACCOUNT_MAX // 4) * 4
+    account = (base + index) % ACCOUNT_MAX + 1
     return account, STEAM64_BASE + account, f'Player {index + 1}'
 
 
@@ -608,7 +610,7 @@ def configure_t5_zombie_bots(runtime, count, humans):
     private_child(folder, T5_ZOMBIE_BOT_SCRIPT).unlink(missing_ok=True)
     zombies = private_child(private_child(folder, 'sp'), 'zom')
     script = private_child(zombies, T5_ZOMBIE_BOT_SCRIPT)
-    count = min(count, 4 - humans)
+    count = min(count, max(0, 4 - humans))
     if not count:
         script.unlink(missing_ok=True)
         return []
@@ -735,13 +737,13 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
         except (OSError, ValueError) as exc:
             print(f'PartyDeck T6 LUI: {exc}', file=sys.stderr, flush=True)
     session_players = os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')
-    humans = int(session_players) if session_players in ('1', '2', '3', '4') else 1
+    humans = int(session_players) if re.fullmatch('[1-8]', session_players) else 1
     zombie_args = []
     if t5:
         configure_t5_bots(runtime, bot_counts if mode == 't5mp' and player.name == 'j1' else ())
         zombie_count = zombie_bots if mode == 't5sp' and player.name == 'j1' else 0
         zombie_args = configure_t5_zombie_bots(runtime, zombie_count, humans)
-    elif mode == 't6zm' and player.name == 'j1' and (count := min(zombie_bots, 4 - humans)):
+    elif mode == 't6zm' and player.name == 'j1' and (count := min(zombie_bots, max(0, 4 - humans))):
         zombie_args = configure_t6_zombie_bots(runtime, zombie_pack, count)
     if language != 'keep':
         apply_language(game, mode, language)
@@ -774,6 +776,10 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
             args += ['+set', 'cg_fov_default', fov, '+set', 'cg_fov', fov, '+set', 'cg_fovScale', '1']
     if mode in ('t6zm', 't5sp') and player.name == 'j1':
         count = session_players
+        if mode == 't6zm' and humans > 4:
+            # T6 maps and modes with eight slots only. Leave the normal four
+            # player settings and the existing bot budget untouched otherwise.
+            args += ['+set', 'party_maxplayers', '8']
         if count in ('1', '2', '3', '4'):
             args += ['+set', 'sp_minplayers', count]
         if (mode == 't5sp' and count in ('2', '3', '4')

@@ -66,15 +66,15 @@ def validate(options):
     if normalized['language'] not in LANGUAGES:
         raise ValueError(tr('Langue SM64CoopDX invalide.'))
     characters = normalized['characters']
-    if (not isinstance(characters, list) or len(characters) != 4
+    if (not isinstance(characters, list) or len(characters) not in (4, 8)
             or any(value not in ('auto', *CHARACTERS) for value in characters)):
         raise ValueError(tr('Réglages SM64CoopDX invalides.'))
     names = normalized['names']
-    if (not isinstance(names,list) or len(names) != 4
+    if (not isinstance(names,list) or len(names) not in (4, 8)
             or any(not isinstance(name,str) or not name.strip() or len(name.encode('utf-8')) > 63
                    or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in name) for name in names)
-            or len(set(names)) != 4):
-        raise ValueError(tr('SM64CoopDX : quatre noms différents, non vides, de 63 octets UTF-8 maximum, sans espaces (utilisez _).'))
+            or len(set(names)) != len(names)):
+        raise ValueError(tr('SM64CoopDX : noms différents, non vides, de 63 octets UTF-8 maximum, sans espaces (utilisez _).'))
     volumes = normalized['volumes']
     if (not isinstance(volumes,dict) or any(key not in BASE_VOLUMES for key in volumes)
             or any(type(value) is not int or not 0 <= value <= 100 for value in volumes.values())):
@@ -105,7 +105,7 @@ def patch_config(text, values):
 
 def configured_template(template, settings, index, width, height):
     options = validate(settings)
-    if type(index) is not int or index not in range(4):
+    if type(index) is not int or index not in range(min(len(options['names']), len(options['characters']))):
         raise ValueError(tr('Numéro de joueur SM64CoopDX invalide.'))
     if (type(width) is not int or type(height) is not int
             or not 64 <= width <= 32768 or not 64 <= height <= 32768):
@@ -210,7 +210,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         paths.extend(config_targets(candidate,directory if candidate==prefix else None,allowed))
     # Validate all redirects/read originals before changing any private file.
     edits = [(path,path.read_bytes() if path.exists() else b'') for path in dict.fromkeys(paths)]
-    character = payload['settings'].get('characters', ['auto'] * 4)[payload['index']]
+    character = payload['settings'].get('characters', ['auto'] * 8)[payload['index']]
     changes = [(path, before, after) for path, before in edits]
     if character != 'auto' and re.search(r'^enable-mod:\s+character-select-coop\s*$', payload['template'], re.M):
         for path, _ in edits:

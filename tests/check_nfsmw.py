@@ -397,6 +397,8 @@ with tempfile.TemporaryDirectory() as temp:
             assert 'AutoConnect=0\n' not in text
             if index == 0:
                 assert 'StreamAroundPeer=0\n' in text and 'Perf=' not in text
+                mw.apply_config(game, prefix, payload | {'count': 8}, private_binds=(), base=base)
+                assert 'MaxPlayers=8\n' in ini.read_text() and 'AutoConnect=1\n' in ini.read_text()
                 performance = payload | {'settings': payload['settings'] | {
                     'together_peer_stream': 'on', 'together_perf': 'on'}}
                 mw.apply_config(game, prefix, performance, private_binds=(), base=base)

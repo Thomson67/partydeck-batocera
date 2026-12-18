@@ -42,7 +42,7 @@ GAME_RECEIPT = 'partydeck-game.json'
 
 def location(player, root=None):
     player = Path(player)
-    if player.name not in ('j1', 'j2', 'j3', 'j4') or not GAME_ID.fullmatch(player.parent.name):
+    if not re.fullmatch('j[1-8]', player.name) or not GAME_ID.fullmatch(player.parent.name):
         raise ValueError(tr('Identité de bottle Windows Party invalide.'))
     return game_directory(player.parent.name, root) / player.name
 
@@ -156,13 +156,13 @@ def _finish_game_move(base, saves, folder, data, mounts):
 
     # Old Windows views can be linked from both the private bottle and a
     # retained UMU prefix. Neither tree is traversed through symlinks.
-    for root in (folder, *(runtime/f'j{i}'/'umu-private' for i in range(1, 5))):
+    for root in (folder, *(runtime/f'j{i}'/'umu-private' for i in range(1, 9))):
         if not root.is_dir() or root.resolve() != root.absolute():
             continue
         for directory, dirs, files in os.walk(root, onerror=propagate):
             for name in (*dirs, *files):
                 _retarget_link(Path(directory)/name, old, folder)
-    for i in range(1, 5):
+    for i in range(1, 9):
         player = saved / f'j{i}'
         if player.resolve() == player.absolute():
             for name in ('prefixes', 'content'):

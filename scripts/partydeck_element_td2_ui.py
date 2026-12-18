@@ -289,7 +289,7 @@ def _top_panels(data, rects, players):
     # The scoreboard's 435-unit template shrinks to the active player rows
     # at runtime. Reserve the header and two rows, plus 40 units per extra
     # player when this screen is one half of a multi-monitor session.
-    row = 176 + 40 * (min(4, max(2, players)) - 2)
+    row = 176 + 40 * (min(8, max(2, players)) - 2)
     # Original anchor/pivot X, new anchor X, then scaled offsets from the top.
     # Leave room for the FPS counter before the board. The gear, wave arrows
     # (65 units beyond each edge) and start button share the row below it.
@@ -436,7 +436,7 @@ def fit_interface(player, directory, width, height, *, vertical=True, icons=Fals
     adjust_hud = None
     if vertical:
         players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
-        adjust_hud = partial(hud_layout, players=int(players) if players in ('3', '4') else 2)
+        adjust_hud = partial(hud_layout, players=int(players) if players in ('3', '4', '5', '6', '7', '8') else 2)
     elif horizontal_scale > 100:
         adjust_hud = partial(horizontal_hud_layout, scale=horizontal_scale)
     for name, adjust in (('level1', menu_scale if vertical else None), ('sharedassets2.assets', adjust_hud)):

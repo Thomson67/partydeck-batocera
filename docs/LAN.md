@@ -14,7 +14,19 @@ python3 /userdata/system/windows-party/partydeck_lan.py host
 python3 /userdata/system/windows-party/partydeck_lan.py guest
 ```
 
-Attendez **LAN vérifié entre les deux PC** sur les deux terminaux. Le test ouvre le même port UDP dans deux réseaux privés, contrôle les échanges dans les deux sens et libère les interfaces. En cas d’échec, gardez les deux sorties.
+Pour tester les huit joueurs sans manettes ni jeu, utilisez ces commandes à la place. Le nombre après `--players` peut varier de 1 à 4 indépendamment sur chaque PC.
+
+```bash
+# Hôte / Host
+python3 /userdata/system/windows-party/partydeck_lan.py host --players 4
+```
+
+```bash
+# Invité / Guest
+python3 /userdata/system/windows-party/partydeck_lan.py guest --players 4
+```
+
+Attendez **LAN vérifié entre les deux PC** sur les deux terminaux. Le test ouvre le même port UDP pour chaque joueur, vérifie que chacun reçoit les messages de tous les autres et libère les interfaces. En cas d’échec, gardez les deux sorties.
 
 - **Second PC introuvable** — vérifiez que les deux PC sont à jour, les rôles opposés et la communication entre appareils sur le réseau. Si la diffusion est filtrée, relancez le test avec l’IPv4 réelle de l’hôte après `guest`, par exemple `guest 192.168.1.40`. La même option existe dans Session.
 - **Pont indisponible** — vérifiez `ls -l /dev/net/tun` et la disponibilité des espaces réseau, du bridge et de veth sur chaque version de Batocera.
@@ -23,6 +35,26 @@ Attendez **LAN vérifié entre les deux PC** sur les deux terminaux. Le test ouv
 Si plusieurs hôtes sont disponibles en SSH, ajoutez l’IP choisie après `guest`. Pour tester le mode manuel, lancez `host --manual` et `guest --manual` puis recopiez le code temporaire.
 
 Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. En automatique, tout PC du réseau local qui lance un profil compatible peut rejoindre la partie pendant l’attente. La clé temporaire est envoyée directement à l’invité. Le code manuel enregistré reste sur le PC. Pour contrôler les accès, choisissez **Association LAN → Code manuel** sur les deux PC. Dans les deux modes, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Quittez la session sur chaque PC avant un nouvel essai.
+
+## Limites LAN par profil
+
+Dans **Session**, choisissez de un à quatre joueurs par PC. PartyDeck réserve au moins une place au second PC et vérifie la somme lors de l’association. Par exemple, un profil à six accepte 4 + 2, 3 + 3 et 2 + 4. En Split seul, le plafond reste de quatre sur un PC, dans la limite du jeu.
+
+| Profil ou mode | Total sur les deux PC | Conditions |
+| --- | ---: | --- |
+| Fable III | 2 | Un joueur par PC. |
+| Borderlands 2, Borderlands GOTY Enhanced, Dying Light, Hollow Knight HKMultiplayer | 4 | Jusqu’à 3 + 1 ou 2 + 2. |
+| Don’t Starve Together | 6 | Vérifiez les places disponibles dans le monde hors ligne. |
+| NFS Underground 2 | 6 | Choisissez une course URL à cinq ou six. Les autres courses sont limitées à quatre. |
+| SM64CoopDX, CelesteNet, Zelda Story Co-op, Diablo II Resurrected, Element TD 2 | 8 | Les réglages du serveur ou du salon peuvent limiter le nombre de places. |
+| NFS Most Wanted 2005 | 8 | Utilisez Together au-delà de quatre. Le salon LAN natif automatisé est alors désactivé. |
+| Left 4 Dead 2 | 4 ou 8 | Campagne et coopération à quatre. Au-delà, le sélecteur propose les modes compatibles à deux équipes. |
+| Black Ops | 4 ou 8 | Zombies à quatre. Au-delà, seul Multijoueur est proposé. |
+| Black Ops II | 8 | Zombies à cinq ou plus reste expérimental sur les cartes compatibles Plutonium, sans bots. Revenez à quatre si la carte échoue. |
+| Black Ops III | 8 en test | Multijoueur expérimental. Limitez Zombies à quatre au total et la campagne à deux par PC. Le jeu gère les modes et la liaison des salons reste à vérifier. |
+| Standard | 8 en test | Respectez la limite du jeu et du serveur. PartyDeck ne peut pas la détecter automatiquement. |
+
+Ces plafonds indiquent ce que PartyDeck autorise sur la branche de test. Pour les modes choisis dans le jeu, vérifiez directement les places du salon. Avec 4 + 4, conservez J1 à J4 sur l’hôte et J5 à J8 sur l’invité pour retrouver vos sauvegardes. Black Ops III utilise une seule instance par PC.
 
 ## Essais en jeu
 
@@ -34,7 +66,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 | Profil | Premier essai conseillé |
 | --- | --- |
-| SM64CoopDX | Activez l’hébergement automatique. Vérifiez la connexion de J2, puis essayez 2 + 1. |
+| SM64CoopDX | Activez l’hébergement automatique. Essayez 4 + 1, puis 4 + 4 et vérifiez les noms de J5 à J8. |
 | Left 4 Dead 2 | Choisissez la campagne sur l’hôte. Les invités attendent la carte jouable. |
 | Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
 | Borderlands GOTY Enhanced | Activez la connexion automatique en LAN privé. Chaque invité valide son personnage. |
@@ -53,7 +85,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 ## English
 
-[Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. This tests matching UDP ports inside two private networks, independently of any game or profile. Save both outputs on failure.
+[Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. Use `host --players 4` and `guest --players 4` to test all eight players without controllers or a game. Choose 1–4 independently per PC. Each player uses the same UDP port and must receive packets from every other player. Save both outputs on failure.
 
 If discovery fails or SSH lists multiple hosts, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. With **LAN pairing → Automatic**, any compatible client on the LAN can join while the host is waiting. The temporary key goes directly to the guest. The saved code stays on the PC. Select **Manual code** on both PCs to require the shared code. Game traffic is unencrypted in both modes. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. After a disconnect, save and exit on both PCs before retrying. Game logs are under `/userdata/system/windows-party/logs/`.
 
@@ -61,9 +93,31 @@ Under **Session**, select **Host game** and **Join game**. Leave **LAN pairing �
 
 Use matching game builds, profiles, ports and automation settings. The first player on the host PC is P1. Enter **192.168.247.11** for P1 when a game asks for the server IP. PartyDeck’s own IPv4 field refers to the physical host. These scenarios still require testing on two machines.
 
+### LAN player limits
+
+PartyDeck reserves one seat for the other PC and checks the combined count when pairing. A six-player game can use 4 + 2, 3 + 3 or 2 + 4. Split alone still supports up to four local players within the game’s limit.
+
+| Profile or mode | Both PCs combined | Conditions |
+| --- | ---: | --- |
+| Fable III | 2 | One player per PC. |
+| Borderlands 2, Borderlands GOTY Enhanced, Dying Light, Hollow Knight HKMultiplayer | 4 | Up to 3 + 1 or 2 + 2. |
+| Don’t Starve Together | 6 | Check available slots in the offline world. |
+| NFS Underground 2 | 6 | Use URL races with five or six players. Other races allow four. |
+| SM64CoopDX, CelesteNet, Zelda Story Co-op, Diablo II Resurrected, Element TD 2 | 8 | Server and lobby settings may lower the limit. |
+| NFS Most Wanted 2005 | 8 | Use Together above four. Native LAN lobby automation is disabled for these groups. |
+| Left 4 Dead 2 | 4 or 8 | Campaign and co-op allow four. Larger groups can choose compatible two-team modes. |
+| Black Ops | 4 or 8 | Zombies allows four. Only Multiplayer is offered above four. |
+| Black Ops II | 8 | Five or more in Zombies is experimental on compatible Plutonium maps, without bots. Try four if a map fails. |
+| Black Ops III | 8 experimental | Test Multiplayer. Keep Zombies to four total and campaign to two per PC. Mode selection is in-game and linking lobbies is unverified. |
+| Standard | 8 experimental | Check the game and server limits manually. |
+
+These are PartyDeck limits for the test branch. Check the lobby for modes selected in-game. With 4 + 4, keep P1–P4 on the host and P5–P8 on the guest to reuse the same saves. Black Ops III uses a single instance per PC.
+
+### In-game checks
+
 | Profile | Suggested check |
 | --- | --- |
-| SM64CoopDX | Enable automatic hosting. Check P2, then try 2 + 1. |
+| SM64CoopDX | Enable automatic hosting. Try 4 + 1 and then 4 + 4. Check P5–P8 names. |
 | Left 4 Dead 2 | Choose a campaign on the host. Guests wait for a playable map. |
 | Borderlands 2 and GOTY Enhanced | Enable SDK or private LAN auto-join. Load the host campaign and confirm guest characters in GOTY. |
 | Black Ops and Black Ops II | The host selects Multiplayer or Zombies. Start a game on P1 and check automatic joining across two maps. |

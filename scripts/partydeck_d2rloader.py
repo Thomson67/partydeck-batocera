@@ -675,7 +675,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     if automatic and supported_core:
         address = str(ipaddress.IPv4Address(os.environ['PARTYDECK_D2R_HOST']))
         count = int(os.environ['PARTYDECK_SESSION_PLAYERS'])
-        if not 2 <= count <= 4:
+        if not 2 <= count <= 8:
             raise ValueError(tr('Réglages D2RLoader invalides.'))
         state_path = path(path(loader_dir, 'data'), 'state.json')
         state = json.loads(state_path.read_text(encoding='utf-8-sig')) if state_path.is_file() else {'version': 1}

@@ -36,7 +36,7 @@ SOURCE_LOG = 'partydeck_l4d2_console.log'
 def context(player):
     token = os.environ.get('PARTYDECK_SESSION_TOKEN', '')
     count = os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')
-    if not re.fullmatch('[0-9a-f]{32}', token) or count not in ('2','3','4'):
+    if not re.fullmatch('[0-9a-f]{32}', token) or count not in ('2','3','4','5','6','7','8'):
         return None
     return dict(token=token, count=int(count), player=str(player))
 

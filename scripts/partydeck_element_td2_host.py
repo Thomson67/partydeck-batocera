@@ -110,7 +110,8 @@ def prepare_host_connection(player, directory, wine):
     # Use the runner Batocera actually selected, including per-game overrides.
     runner = Path(wine)
     players = os.environ.get('PARTYDECK_SESSION_PLAYERS')
-    if (players not in ('2', '3', '4') or player.name not in ('j1', 'j2', 'j3', 'j4')[:int(players)]
+    if (players not in ('2', '3', '4', '5', '6', '7', '8')
+            or player.name not in {f'j{i}' for i in range(1, int(players)+1)}
             or os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
             or os.environ.get('PARTYDECK_PRIVATE_LAN_IP') != f'192.168.247.1{player.name[1]}'
             or not runner.is_absolute() or not any(runner.match(f'{RUNNER}/{suffix}') for suffix in

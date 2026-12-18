@@ -1316,7 +1316,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         # mouse. A shared keyboard for chat does not replace a player's pad.
         icons = element_pad and profile[element.ADAPTER]['controller_icons']
         sandbox.extend(['--setenv', element.PAD_HUD, '1' if icons else '0'])
-        if player_count > 1 and player.name in ('j2', 'j3', 'j4'):
+        if player_count > 1 and player.name != 'j1':
             mute = profile[element.ADAPTER]['music_j1_only']
             sandbox.extend(['--setenv', element.MUTE_MUSIC, '1' if mute else '0'])
         if screen_count == 2 and split == 'horizontal':
@@ -1827,6 +1827,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     if profile and profile.get('play_mode') == 'lan':
         with lan.waiting(profile, lan.waiting_message(profile)) as pump:
             link = cleanup.enter_context(lan.connected(profile, pump))
+            lan.check_capacity(adapter, link.total)
             if adapter == dying.ADAPTER and link.total == 2:
                 link.publish(quick_join=profile[adapter]['auto_join'])
             link.publish(paired=True)
@@ -1898,6 +1899,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 raise ValueError(tr('Réglages LAN invalides.'))
         if selected_mode is None:
             return 0
+        lan.check_capacity(adapter, total, selected_mode)
         bo2_settings = options | {'mode': selected_mode}
         bo2_mode = PLUTONIUM_MODES.get(selected_mode)
     if bo2_mode:
@@ -1953,6 +1955,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 l4d2_launch=choose_l4d2_session(profile[kind],total)
                 if l4d2_launch is None:
                     return 0
+                if l4d2_launch.get('campaign') != 'menu':
+                    lan.check_capacity(adapter, total, l4d2_launch['campaign_mode'])
         if (kind == BL2 and paired
                 and ((split == 'horizontal' and profile[BL2]['horizontal_mode'] != 'game')
                      or (split == 'vertical' and any(w < h for _, _, w, h in boxes)))):
@@ -2038,7 +2042,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             for folder in (base / 'runtime', base / 'coop'):
                 for game in folder.glob('*'):
                     if re.fullmatch('[0-9a-f]{16}', game.name):
-                        for index in range(1, 5):
+                        for index in range(1, 9):
                             clean_shared_steam_runtimes(game / f'j{index}', shared_runtimes)
         if willow_lan is not None:
             host,port,address,kind=willow_lan
@@ -2227,7 +2231,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if celestenet and celeste_options['automatic']:
                 celeste_processes.append(start_join(network,slot-1))
             states.append(state)
-        if mw_together and profile['nfsmw']['auto_lan']:
+        if mw_together and total <= 4 and profile['nfsmw']['auto_lan']:
             from partydeck_controls import MostWantedLAN
             mw_lan = MostWantedLAN(states, network)
             mw_lan.start()

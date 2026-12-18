@@ -53,7 +53,7 @@ def validate(settings):
 
 def lobby_flags(settings, player):
     """Match the flags understood by the LAN menu ASI module."""
-    if player not in ('j1', 'j2', 'j3', 'j4'):
+    if player not in ('j1', 'j2', 'j3', 'j4', 'j5', 'j6'):
         return 0
     server = AUTO_LAN if settings['auto_lan'] else int(settings['auto_join_server']) << 1
     return server | int(settings['lobby_refresh']) | int(settings['auto_join_race']) << 2
@@ -63,7 +63,7 @@ def extra_options(settings, player):
     changes = {}
     if settings['unlock_content']:
         changes['Gameplay'] = {'UnlockAllThings': int(settings['unlock_content'])}
-    if settings['music_j1_only'] and player in ('j2', 'j3', 'j4'):
+    if settings['music_j1_only'] and player in ('j2', 'j3', 'j4', 'j5', 'j6'):
         changes['Misc'] = {'EnableMusic': 0}
     return changes
 

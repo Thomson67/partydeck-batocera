@@ -118,11 +118,11 @@ def validate(options):
     options['camera_axes'] = dict.fromkeys(CAMERA_AXES, 'keep') | camera_axes
     validate_config(options['config'])
     names, skins = options['names'], options['skins']
-    if (not isinstance(names, list) or len(names) != 4
+    if (not isinstance(names, list) or len(names) not in (4, 8)
             or any(not valid_text(name, 63) for name in names)
-            or len({name.strip() for name in names}) != 4):
-        raise ValueError(tr('Story Co-op : définissez quatre noms de joueur différents (63 octets maximum).'))
-    if (not isinstance(skins, list) or len(skins) != 4
+            or len({name.strip() for name in names}) != len(names)):
+        raise ValueError(tr('Story Co-op : définissez des noms de joueur différents (63 octets maximum).'))
+    if (not isinstance(skins, list) or len(skins) not in (4, 8)
             or any(not valid_text(skin, 255, optional=True) for skin in skins)):
         raise ValueError(tr('Story Co-op : identifiant de skin invalide.'))
     options['names'] = [name.strip() for name in names]

@@ -47,7 +47,7 @@
 #define ACCEPT_NAME     0x0054c7f0u
 
 enum { REFRESH_LIST = 1, JOIN_SERVER = 2, JOIN_RACE = 4, AUTO_LAN = 8 };
-enum { MAX_PEERS = 3 };
+enum { MAX_PEERS = 5 };
 
 #define U32(address) (*(volatile uint32_t *)(uintptr_t)(address))
 #define U16(address) (*(volatile uint16_t *)(uintptr_t)(address))
@@ -483,7 +483,7 @@ static BOOL load_settings(HMODULE self)
     BOOL ok = ReadFile(file, line, sizeof(line), &size, NULL);
     CloseHandle(file);
     if (!ok || size <= 5 || size >= sizeof(line) ||
-        line[1] != '\n' || line[2] != 'J' || line[3] < '1' || line[3] > '4' ||
+        line[1] != '\n' || line[2] != 'J' || line[3] < '1' || line[3] > '6' ||
         line[4] != '\n' || line[size - 1] != '\n')
         return FALSE;
     player_name[0] = line[2];

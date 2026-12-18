@@ -124,7 +124,7 @@ def players(base):
     for mode in ('runtime', 'coop'):
         for game in sorted((Path(base) / mode).glob('*')):
             if re.fullmatch(r'[a-f0-9]{16}', game.name) and not game.is_symlink():
-                for index in range(1, 5):
+                for index in range(1, 9):
                     path = game / f'j{index}'
                     if path.is_dir() and not path.is_symlink():
                         yield path
@@ -296,7 +296,7 @@ def reclaim_d2r_archives(base, game_id):
             raise ValueError(tr('Chemin de jeu Windows Party invalide.'))
         target = rom.resolve(strict=True)
         return {f'j{i}': human(prune_d2r_archives(location(base/'runtime'/game_id/f'j{i}'), target, original=rom))
-                for i in range(1, 5)}
+                for i in range(1, 9)}
 
 
 def release_umu_mountpoint(player, prefix, record):
@@ -334,8 +334,8 @@ def clean_umu_work(game, *, discard_recovery=False, resume=False):
     """Under the session lock, collect closed materialized prefixes for this game."""
     if game.resolve() != game or not re.fullmatch('[0-9a-f]{16}', game.name):
         raise ValueError(f'Invalid UMU game directory: {game}')
-    players = [(game/f'j{i}') for i in range(1, 5)]
-    if not any(game.glob('j[1-4]/umu-private/materialized-prefixes/*')):
+    players = [(game/f'j{i}') for i in range(1, 9)]
+    if not any(game.glob('j[1-8]/umu-private/materialized-prefixes/*')):
         return {'removed': 0, 'retained': 0}
     mounts = umu_mounts()
     result = {'removed': 0, 'retained': 0}
@@ -424,7 +424,7 @@ def clean_game(base, rom, *, include_saves=False):
 
         if include_saves:
             check(saves, saves)
-        for index in range(1, 5):
+        for index in range(1, 9):
             player = f'j{index}'
             if not include_saves:
                 # Older installations put these directories under saves. Remove
@@ -458,7 +458,7 @@ def reset_l4d2_config(base, rom):
         bottles = game_directory(digest)
         mounts = mounted_paths()
         count = 0
-        for index in range(1, 5):
+        for index in range(1, 9):
             player = f'j{index}'
             private = bottles/player
             legacy = SAVES/name/player
@@ -562,7 +562,7 @@ def snapshot(base, saves=None):
                 continue
             mapped.add(digest)
             cache = logs = 0
-            for index in range(1, 5):
+            for index in range(1, 9):
                 player = base / 'runtime' / digest / f'j{index}'
                 cache += size(player / 'cache')
                 logs += sum(size(player / item) for item in ('logs', 'umu-logs', 'proton-logs'))

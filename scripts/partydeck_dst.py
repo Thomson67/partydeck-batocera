@@ -508,7 +508,7 @@ def patch_camera(data, distance):
 
 def patch_host_slots(data, players):
     """Keep enough offline slots for the full PartyDeck session, including J1."""
-    if players not in (2, 3, 4):
+    if players not in (2, 3, 4, 5, 6):
         return data
     # Apply before DST's own game mode cap, for both Create and Resume.
     assignments = list(re.finditer(rb'(?m)^[ \t]*(cluster_info\.settings\.GAMEPLAY\.max_players[ \t]*=)', data))

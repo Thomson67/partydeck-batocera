@@ -61,7 +61,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     original = (b'# server settings\r\nLAN_THROTTLE=30\r\nMASTER=1\r\n'
                 b' #ADDR=unchanged comment\r\n addr = 192.0.2.2\r\n'
                 b'[SERVER]\r\nPORT=9000\r\nTRUST_MATCH=192.0.2.2\r\n')
-    for index in range(4):
+    for index in range(6):
         host = f'192.168.247.{11 + index}'
         player = base / f'j{index + 1}'
         prefix = player / 'prefix'
@@ -174,7 +174,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     profile[u2.PROFILE].update(lobby_refresh=True, auto_join_server=True, auto_join_race=True)
     save_profile(base, rom, profile)
 
-    addresses = [f'192.168.247.{index}' for index in range(11, 15)]
+    addresses = [f'192.168.247.{index}' for index in range(11, 17)]
     slots = [(f'j{index}', ip) for index, ip in enumerate(addresses, 1)]
     for slot, ip in [*slots, ('j2', '')]:
         peers = [address for address in addresses if address != ip] if ip else []
@@ -187,7 +187,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert nfs.finish_launch(result, 1) == 1
 
     # Opt-in host mode wins over the previous any-peer join option. Every
-    # guest receives J1 as its first peer, including in a four-player LAN.
+    # guest receives J1 as its first peer, including in a six-player LAN.
     profile[u2.PROFILE]['auto_lan'] = True
     save_profile(base, rom, profile)
     for slot, ip in slots:
@@ -215,12 +215,12 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     view.mkdir()
     with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
             patch.object(u2, 'mkdtemp', return_value=str(view)), patch.object(u2.subprocess, 'run') as run:
-        u2.configure_plugins(game, (prefix,), u2.AUTO_LAN | 5, 'j4', addresses[:3], 85, portrait=True)
+        u2.configure_plugins(game, (prefix,), u2.AUTO_LAN | 5, 'j6', addresses[:5], 85, portrait=True)
     assert (view / 'partydeck-nfsu2-lobby.hud').read_bytes() == b'1\n'
     assert (view / 'partydeck-nfsu2-fov.ini').read_bytes() == b'[Camera]\r\nDegrees=85\r\n'
     assert (view / u2.FOV_PLUGIN).read_bytes() == (compiled.parent / u2.FOV_PLUGIN).read_bytes()
     assert (view / u2.LOBBY_PLUGIN).read_bytes() == compiled.read_bytes()
-    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == b'D\nJ4\n192.168.247.11\n192.168.247.12\n192.168.247.13\n'
+    assert (view / u2.LOBBY_PLUGIN).with_suffix('.cfg').read_bytes() == ('D\nJ6\n' + '\n'.join(addresses[:5]) + '\n').encode()
     assert not (scripts / u2.LOBBY_PLUGIN).exists()
     assert {tuple(call.args[0]) for call in run.call_args_list} == {
         ('mount', '--rbind', str(assets), str(view / assets.name)),

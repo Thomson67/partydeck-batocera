@@ -422,7 +422,7 @@ def horizontal_hud_scale():
 
 
 def private_lan():
-    return (os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4')
+    return (os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4', '5', '6', '7', '8')
             and bool(os.environ.get('PARTYDECK_PRIVATE_LAN_IP')) and bool(os.environ.get(PEERS)))
 
 
@@ -472,8 +472,8 @@ def set_lan_region(player, prefix, wine):
 
 def guest_music_request(player):
     """True to mute, False to restore, None outside a managed guest launch."""
-    if (player.name in ('j2', 'j3', 'j4')
-            and os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4')):
+    if (re.fullmatch('j[2-8]', player.name)
+            and os.environ.get('PARTYDECK_SESSION_PLAYERS') in ('2', '3', '4', '5', '6', '7', '8')):
         return {'1': True, '0': False}.get(os.environ.get(MUTE_MUSIC))
 
 
@@ -581,13 +581,13 @@ def lan_settings(player, settings, peers):
     seed = re.split('[#;]', seed, 1)[0].strip()
     if os.environ.get('PARTYDECK_TWO_PC') == '1':
         # The two installations can carry different IDs or ROM filenames.
-        # Derive the same four invitation targets inside this isolated LAN.
+        # Derive the same invitation targets inside this isolated LAN.
         seed = str(STEAM64_BASE + int.from_bytes(b'ETD2', 'big'))
     elif not valid_id(seed):
         digest = hashlib.sha256(os.fsencode(player.parent)).digest()
         seed = str(STEAM64_BASE + int.from_bytes(digest[:8], 'big') % ACCOUNT_MAX + 1)
     index = int(player.name[1:]) - 1
-    if not 1 <= len(peers) <= 3 or not 0 <= index <= len(peers):
+    if not 1 <= len(peers) <= 7 or not 0 <= index <= len(peers):
         raise ValueError('invalid LAN player count')
     ids = [player_id(seed, slot) for slot in range(len(peers) + 1)]
     general = {'account_steamid': ids[index], 'account_name': f'PartyDeck J{index + 1}'}
@@ -643,7 +643,7 @@ def prepare(player, directory, prefix, wine):
 
     exe = directory/'Element TD 2.exe'
     if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
-            or not re.fullmatch('j[1-4]', player.name) or player.resolve() != player
+            or not re.fullmatch('j[1-8]', player.name) or player.resolve() != player
             or not exe.is_file() or exe.resolve() != exe or not directory.is_relative_to(prefix)):
         raise ValueError('invalid private Element TD 2 directory')
     with remember_game_mounts(directory, player, exe.name):

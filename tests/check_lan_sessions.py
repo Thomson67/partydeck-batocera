@@ -97,7 +97,7 @@ def session(adapter, host, seats, remote):
             assert call.kwargs['screen_count'] == (1 if native else seats)
             expected = [(0,0,1920,1080)] if seats == 1 or native else (
                 [(0,0,960,1080), (960,0,960,1080)] if seats == 2 else
-                [(0,0,960,540), (960,0,960,540), (0,540,960,540)])
+                [(0,0,960,540), (960,0,960,540), (0,540,960,540), (960,540,960,540)])
             assert call.args[5] == expected[i]
             assert call.kwargs['session_token'] == link.token
             if mode:
@@ -114,7 +114,9 @@ def session(adapter, host, seats, remote):
 cases = 0
 for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):
-        for seats, remote in ([(1,1)] if adapter == 'fable3-coop' else [(1,1),(2,1),(1,2),(2,2),(3,1),(1,3)]):
+        for seats, remote in ((a,b) for a in range(1,5) for b in range(1,5)):
+            if seats + remote > lan.capacity(adapter):
+                continue
             session(adapter, host, seats, remote)
             cases += 1
 print(f'LAN: {cases} simulated starts across {len(COMMON)+1} adapters passed.')

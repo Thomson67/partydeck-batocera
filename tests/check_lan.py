@@ -16,6 +16,10 @@ import partydeck_private_lan as private
 import partydeck_bo2 as bo
 import partydeck_autoconnect as auto
 import partydeck_profiles as profiles
+import partydeck_bottles as bottles
+import partydeck_storage as storage
+import partydeck_sm64coopdx as sm64
+from partydeck_couch import l4d2_modes
 import partydeck_element_td2 as td
 from partydeck_story_coop import client_host
 
@@ -23,12 +27,12 @@ def idle():
     pass
 
 
-def peers(stack, first=1, second=1, *, pairing='auto', **change):
+def peers(stack, first=1, second=1, *, pairing='auto', game='sm64coopdx', **change):
     sockets = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in range(2)]
     for sock in sockets:
         sock.bind(('127.0.0.1', 0))
     target = sockets[0].getsockname()
-    host = lan.DEFAULTS | dict(adapter='sm64coopdx', lan_pairing=pairing, lan_code=lan.new_code() if pairing == 'code' else '', play_mode='lan',
+    host = lan.DEFAULTS | dict(adapter=game, lan_pairing=pairing, lan_code=lan.new_code() if pairing == 'code' else '', play_mode='lan',
                                lan_players=str(first))
     guest = host | dict(lan_role='guest', lan_players=str(second)) | change
     with ThreadPoolExecutor(2) as pool:
@@ -45,7 +49,7 @@ def wait(test):
         time.sleep(.02)
 
 
-for settings in (dict(lan_address='8.8.8.8'), dict(lan_address='127.0.0.1'), dict(lan_players=2),
+for settings in (dict(lan_address='8.8.8.8'), dict(lan_address='127.0.0.1'), dict(lan_players=2), dict(lan_players='5'),
                  dict(lan_role='visitor'), dict(lan_pairing='unknown'), dict(lan_pairing='code', lan_code=''), dict(play_mode='online'), dict(lan_code='bad\nvalue\n'),
                  dict(lan_code='a'*12, adapter='fable3-coop', lan_players='2')):
     try:
@@ -54,7 +58,7 @@ for settings in (dict(lan_address='8.8.8.8'), dict(lan_address='127.0.0.1'), dic
     except ValueError:
         pass
 
-for count, change, error in ((3, {}, ValueError), (1, dict(adapter='celestenet', pairing='code'), ValueError),
+for count, change, error in ((3, {'game':'borderlands2'}, ValueError), (3, {'game':'dying-light','pairing':'code'}, ValueError), (1, dict(adapter='celestenet', pairing='code'), ValueError),
                              (1, dict(lan_code=lan.new_code(), pairing='code'), RuntimeError)):
     with ExitStack() as stack:
         try:
@@ -113,7 +117,7 @@ with ExitStack() as stack:
     controls.choose_host = choose
     profiles_to_offer = [saved, saved | dict(lan_players='2'), saved | dict(adapter='diagnostic'),
                          saved | dict(rom='/nas/Other.wine'), saved | dict(lan_pairing='code'),
-                         saved | dict(lan_players='3')]
+                         saved | dict(lan_players='5')]
     with ThreadPoolExecutor(len(hosts)) as pool:
         servers = [pool.submit(lan.pair, sock, profile, idle, 2.5, destination=target)
                    for sock, profile in zip(hosts, profiles_to_offer)]
@@ -135,7 +139,7 @@ except RuntimeError as err:
     assert '192.168.1.3' in str(err) and '192.168.1.4' in str(err)
 print('LAN: automatic selection, multiple hosts, seat limit, manual fallback and standard ROM matching passed.')
 
-for first, second in ((1,1), (2,1), (1,2), (2,2), (3,1), (1,3)):
+for first, second in ((a,b) for a in range(1,5) for b in range(1,5)):
     with ExitStack() as stack:
         a, b = peers(stack, first, second)
         assert a.total == b.total == first + second and a.token == b.token
@@ -177,6 +181,72 @@ for first, second in ((1,1), (2,1), (1,2), (2,2), (3,1), (1,3)):
         b.remote.clear()
         b.receive(good)
         assert not b.remote
+
+# Exercise the eight diagnostic sockets using one UDP port and eight local IPs.
+with ExitStack() as stack:
+    endpoints = {}
+    port = 0
+    for i in range(8):
+        sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        sock.bind((f'127.0.0.{11+i}', port))
+        port = sock.getsockname()[1]
+        endpoints[i] = sock
+    a, b = peers(stack, 4, 4, pairing='code', game='diagnostic')
+    networks = []
+    for link in (a, b):
+        stack.callback(link.close)
+        link.worker.start()
+        network = private.PrivateLAN(8, link=link)
+        network.address = lambda i: f'127.0.0.{11+i}'
+        networks.append(network)
+    with ThreadPoolExecutor(2) as pool:
+        futures = [pool.submit(net.check_routes, {i:endpoints[i] for i in net.indices}, range(8), idle, port)
+                   for net in networks]
+        for future in futures:
+            future.result(timeout=6)
+    assert a.remote['verified'] and b.remote['verified']
+
+assert lan.capacity(bo.BO1, 't5sp') == 4 and lan.capacity(bo.BO1, 't5mp') == 8
+assert lan.capacity(bo.ADAPTER, 'plutonium-zm') == 8
+assert lan.capacity('l4d2-goldberg','coop') == 4
+modes, mutations = l4d2_modes(8)
+assert 'versus' in modes and 'coop' not in modes and 'survival' not in modes
+assert mutations and all(lan.capacity('l4d2-goldberg', mode) == 8 for mode in mutations)
+for adapter, maximum in [('fable3-coop',2), ('borderlands2',4), ('nfsu2-lan',6), ('dont-starve-together',6),
+                         ('sm64coopdx',8), ('element-td2',8), ('nfsmw-lan',8)]:
+    lan.check_capacity(adapter, maximum)
+    try:
+        lan.check_capacity(adapter, maximum+1)
+        raise AssertionError(adapter)
+    except ValueError:
+        pass
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    rom = root / 'Super Mario 64 Coop Deluxe.wsquashfs'
+    data = profiles.defaults(rom)
+    data.update(play_mode='lan', lan_role='guest', lan_players='4')
+    data['sm64coopdx']['names'][0] = 'Joueur5'
+    profiles.save_profile(root, rom, data)
+    data = profiles.read_profile(root, rom)
+    options = data['sm64coopdx']
+    assert options['names'][0] == 'Joueur5' and len(set(options['names'])) == len(options['characters']) == 8
+    options['names'][7] = 'Luigi8'
+    template = (Path(__file__).resolve().parents[1]/'templates/sm64coopdx-common.txt').read_text()
+    assert 'Luigi8' in sm64.configured_template(template, options, 7, 960, 540)
+    folder = root / 'runtime' / ('a'*16)
+    seats = [folder / f'j{n}' for n in range(1,9)]
+    for slot in seats:
+        slot.mkdir(parents=True)
+    assert list(storage.players(root)) == seats
+    assert len({bottles.location(slot, root/'bottles') for slot in seats}) == 8
+    try:
+        bottles.location(folder/'j9', root/'bottles')
+        raise AssertionError('unexpected bottle J9')
+    except ValueError:
+        pass
+    with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='8', PARTYDECK_SESSION_TOKEN='a'*32):
+        assert auto.context(seats[-1])['count'] == 8
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
@@ -251,10 +321,19 @@ with tempfile.TemporaryDirectory() as tmp:
         for i in range(2):
             assert generated[i][td.SEND_INVITE].strip() in generated[1-i]['configs.user.ini']
 
+        addresses = [f'192.168.247.{11+i}' for i in range(8)]
+        people = [td.lan_settings(root/f'j{i+1}', settings, [peer for peer in addresses if peer != address])
+                  for i, address in enumerate(addresses)]
+        for i, person in enumerate(people):
+            invites = set(person[td.SEND_INVITE].splitlines())
+            assert len(invites) == 7
+            for j, other in enumerate(people):
+                assert any(ident in other['configs.user.ini'] for ident in invites) == (i != j)
+
 assert client_host(2) == '127.0.0.2' and client_host(2, linked=True) == '192.168.247.202'
 plan = dict(kind='sm64coopdx', host_player=1,index=1,lan_host='192.168.247.11',port=7777)
 assert auto.game_arguments(plan) == ['--client','192.168.247.11','7777']
 with patch.object(auto, 'source_ready', return_value=True) as ready:
     assert auto.wait_host(plan | dict(kind='l4d2',port=27015)) == plan['lan_host']
     ready.assert_called_once_with(27015, address=plan['lan_host'])
-print('Two-PC LAN: six layouts, pairing, Ethernet frames, replay rejection, match and ready signals passed.')
+print('Two-PC LAN: sixteen layouts, pairing, Ethernet frames, replay rejection, match and ready signals passed.')

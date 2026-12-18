@@ -139,7 +139,7 @@ def retire_hkmp_copies(base, checksum):
         except (OSError, ValueError, RuntimeError, TypeError, KeyError):
             continue
         for game in (bottle, SAVES / save_name):
-            for index in range(1, 5):
+            for index in range(1, 9):
                 player = game / f'j{index}'
                 for root in (player / 'prefixes', player / 'content' / 'upper'):
                     for path, _ in files(root, mounts):
@@ -172,7 +172,7 @@ def retire_borderlands_traces(base):
             runtime = game if game.parent.name == 'runtime' else game/'runtime'
             if game.parent.name == 'runtime':
                 candidates.append(runtime/'bl2-auto-lan.mode')
-            for player in runtime.glob('j[1-4]'):
+            for player in runtime.glob('j[1-8]'):
                 candidates.extend(player/name for name in names)
                 if game.parent.name == 'runtime':
                     candidates.extend(player/name for name in (

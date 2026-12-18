@@ -131,7 +131,7 @@ print('UMU : sonde hors ligne ENETUNREACH, refus de EHOSTUNREACH et absence de r
 
 # Linked sessions only provision local seats. The guest's first interface
 # must be br0, even when the first local game is J3 or J4.
-for offset, count, total in ((0,1,2), (1,1,2), (0,2,4), (2,2,4), (1,3,4), (3,1,4)):
+for offset, count, total in ((0,1,2), (1,1,2), (0,2,4), (2,2,4), (1,3,4), (3,1,4), (0,4,8), (4,4,8), (4,1,5)):
     link = SimpleNamespace(slots=range(offset, offset+count), total=total)
     lan = n.PrivateLAN(total, link=link, subnet_broadcast=True)
     holders = [holder(100+i) for i in link.slots]

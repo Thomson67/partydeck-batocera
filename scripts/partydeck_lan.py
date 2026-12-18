@@ -28,6 +28,59 @@ CODE = re.compile('[a-z0-9]{10,24}')
 CLOSED = 'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux PC.'
 
 
+LOCAL_MAX = 4
+# Maximum across both PCs. A game mode can lower this at launch.
+CAPACITIES = {
+    'standard': 8, 'sm64coopdx': 8, 'celestenet': 8, 'ocarina-story-coop': 8,
+    'd2rloader': 8, 'element-td2': 8, 'nfsmw-lan': 8, 'l4d2-goldberg': 8,
+    'black-ops-1': 8, 'black-ops-2': 8, 'black-ops-3': 8,
+    'dont-starve-together': 6, 'nfsu2-lan': 6,
+    'borderlands2': 4, 'borderlands-goty': 4, 'hollowknight-hkmultiplayer': 4,
+    'dying-light': 4, 'fable3-coop': 2, 'diagnostic': 8,
+}
+
+
+def capacity(adapter, mode=None):
+    if adapter == 'black-ops-1' and mode == 't5sp':
+        return 4
+    if adapter == 'l4d2-goldberg' and mode is not None:
+        from partydeck_l4d2 import mode_capacity
+        return mode_capacity(mode)
+    return CAPACITIES.get(adapter, LOCAL_MAX)
+
+
+def local_counts(adapter):
+    # The other PC must have at least one player.
+    return [str(n) for n in range(1, min(LOCAL_MAX, capacity(adapter) - 1) + 1)]
+
+
+def check_capacity(adapter, total, mode=None):
+    limit = capacity(adapter, mode)
+    if total > limit:
+        raise ValueError(tr('Ce jeu ou ce mode accepte {limit} joueurs au total. Vous en avez sélectionné {total}.',
+                            limit=limit, total=total))
+
+
+def expand_roster(profile):
+    """Keep global save numbers and the existing J1–J4 customizations."""
+    if profile.get('play_mode') != 'lan':
+        return
+    adapter = profile.get('adapter')
+    if adapter not in ('sm64coopdx', 'l4d2-goldberg', 'celestenet', 'ocarina-story-coop'):
+        return
+    options = profile['l4d2' if adapter == 'l4d2-goldberg' else adapter]
+    names = list(options['names'])
+    for number in range(len(names) + 1, capacity(adapter) + 1):
+        name = tr('Joueur{p0}', p0=number) if adapter in ('sm64coopdx','l4d2-goldberg') else f'J{number}'
+        while name in names:
+            name += '_'
+        names.append(name)
+    options['names'] = names
+    for key, default in (('skins',''), ('characters','auto')):
+        if key in options:
+            options[key] = list(options[key]) + [default] * (len(names) - len(options[key]))
+
+
 def new_code():
     return ''.join(secrets.choice(ALPHABET) for _ in range(12))
 
@@ -42,7 +95,7 @@ def validate(data, *, launching=False):
         if not isinstance(data[key], str):
             raise ValueError(tr('Réglages LAN invalides.'))
     if (data['play_mode'] not in ('split', 'lan') or data['lan_role'] not in ('host', 'guest')
-            or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('1', '2', '3')):
+            or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('1', '2', '3', '4')):
         raise ValueError(tr('Réglages LAN invalides.'))
     if data['lan_address']:
         try:
@@ -53,8 +106,8 @@ def validate(data, *, launching=False):
     if data['lan_code'] or (launching and data['lan_pairing'] == 'code'):
         if not CODE.fullmatch(data['lan_code']):
             raise ValueError(tr('Utilisez le même code LAN sur les deux PC (10 à 24 lettres ou chiffres).'))
-    if launching and data.get('adapter') == 'fable3-coop' and data['lan_players'] != '1':
-        raise ValueError(tr('Fable III accepte un seul joueur par PC en LAN.'))
+    if launching:
+        check_capacity(data.get('adapter', 'standard'), int(data['lan_players']) + 1)
 
 
 def settings(profile):
@@ -250,6 +303,8 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
     """Challenge, response and confirmation. Retries tolerate either launch order."""
     host = profile['lan_role'] == 'host'
     seats = int(profile['lan_players'])
+    adapter = profile.get('adapter', 'standard')
+    limit = capacity(adapter)
     signature = game_signature(profile)
     automatic = profile['lan_pairing'] == 'auto'
     secret = secrets.token_bytes(32) if automatic and host else None
@@ -261,7 +316,7 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
     offers = {}
     choose_at = None
     renew_at = None
-    too_many = False
+    too_many = None
     while time.monotonic() < deadline:
         pump()
         if renew_at is not None and time.monotonic() >= renew_at:
@@ -269,7 +324,7 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
             # Refresh its offer without switching to another PC.
             offers.clear()
             key = renew_at = None
-            too_many = False
+            too_many = None
             retry = 0
         if choose_at is not None and time.monotonic() >= choose_at:
             if not offers:
@@ -295,22 +350,22 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
             continue
         if automatic and host:
             guest = data[5:5+len(hello)]
-            if len(guest) != len(hello) or guest[17:] != signature or not 1 <= guest[16] <= 3:
+            if len(guest) != len(hello) or guest[17:] != signature or not 1 <= guest[16] <= LOCAL_MAX:
                 continue
             key = offer_key(secret, address, guest)
             if data == DISCOVERY + b'?' + guest:
                 sock.sendto(DISCOVERY + b'!' + OFFER.pack(guest, seats, key), address)
                 continue
-            if guest[16] + seats > 4 or (profile.get('adapter') == 'fable3-coop' and guest[16] != 1):
+            if guest[16] + seats > limit:
                 continue
         elif automatic and key is None:
             if len(data) != 5 + OFFER.size or not data.startswith(DISCOVERY + b'!'):
                 continue
             echoed, host_seats, proposed = OFFER.unpack_from(data, 5)
-            if echoed != hello or not 1 <= host_seats <= 3:
+            if echoed != hello or not 1 <= host_seats <= LOCAL_MAX:
                 continue
-            if seats + host_seats > 4 or (profile.get('adapter') == 'fable3-coop' and host_seats != 1):
-                too_many = True
+            if seats + host_seats > limit:
+                too_many = seats + host_seats
             elif len(offers) < 32 or address in offers:
                 offers[address] = proposed
             # Collect replies across more than one broadcast before choosing.
@@ -337,10 +392,9 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
             continue
         if peer[17:] != signature:
             raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
-        if not 1 <= peer[16] <= 3 or seats + peer[16] > 4:
-            raise ValueError(tr('Le LAN accepte au maximum quatre joueurs sur les deux PC.'))
-        if profile.get('adapter') == 'fable3-coop' and peer[16] != 1:
-            raise ValueError(tr('Fable III accepte un seul joueur par PC en LAN.'))
+        if not 1 <= peer[16] <= LOCAL_MAX:
+            raise ValueError(tr('Réglages LAN invalides.'))
+        check_capacity(adapter, seats + peer[16])
         sock.connect(address)
         sock.setblocking(False)
         link = Link(sock, host, seats, peer[16], hmac.digest(key, body, 'sha256'))
@@ -348,7 +402,7 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
                  ip=address[0], total=link.total, first=link.offset + 1), flush=True)
         return link
     if too_many and not offers:
-        raise ValueError(tr('Le LAN accepte au maximum quatre joueurs sur les deux PC.'))
+        check_capacity(adapter, too_many)
     if automatic:
         raise RuntimeError(tr('Aucune partie compatible. Vérifiez le jeu, les options réseau, les rôles et l’association automatique sur les deux PC.'))
     raise RuntimeError(tr('Second PC introuvable. Vérifiez le code, les rôles et le port UDP 39754.'))
@@ -521,7 +575,7 @@ class Signals:
             self.path.unlink(missing_ok=True)
 
 
-def diagnose(role, address='', *, manual=False):
+def diagnose(role, address='', *, manual=False, players='1'):
     """Exercise the same namespaces and data path without a ROM, pad or Wine."""
     from partydeck_private_lan import PrivateLAN
     code = ''
@@ -530,14 +584,14 @@ def diagnose(role, address='', *, manual=False):
         print(tr('Code à saisir sur le second PC · {code}', code=code), flush=True)
     elif manual:
         code = input(tr('Code LAN commun') + ' > ').strip().lower()
-    profile = DEFAULTS | dict(adapter='diagnostic', lan_role=role, lan_address=address,
+    profile = DEFAULTS | dict(adapter='diagnostic', lan_players=players, lan_role=role, lan_address=address,
                               lan_pairing='code' if manual else 'auto', lan_code=code, play_mode='lan')
     print(waiting_message(profile), flush=True)
     with connected(profile, lambda: None) as link:
-        network = PrivateLAN(2, subnet_broadcast=True, link=link)
+        network = PrivateLAN(link.total, subnet_broadcast=True, link=link)
         try:
             network.start()
-            network.verify_link(lambda: None)
+            network.verify_link(lambda: None, all_players=True)
             link.publish(done=True)
             link.wait('done', lambda: None, timeout=10)
             time.sleep(.8)
@@ -551,9 +605,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('role', choices=('host', 'guest'))
     parser.add_argument('address', nargs='?', default='')
+    parser.add_argument('--players', choices=local_counts('diagnostic'), default='1', help=tr('Joueurs sur ce PC'))
     parser.add_argument('--manual', action='store_true', help=tr('Code manuel'))
     args = parser.parse_args()
     try:
-        diagnose(args.role, args.address, manual=args.manual)
+        diagnose(args.role, args.address, manual=args.manual, players=args.players)
     except (OSError, EOFError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'PartyDeck LAN · {error}\n')

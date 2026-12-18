@@ -68,6 +68,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert dst.patch_camera(camera, 100) == camera
     assert dst.patch_camera(b'unknown', 130) == b'unknown'
     assert dst.patch_host_slots(creation, 1) == creation
+    assert b'math.max(tonumber(serverdata.max_players) or 1, 6)' in dst.patch_host_slots(creation, 6)
+    assert dst.patch_host_slots(creation, 7) == creation
     assert dst.patch_host_slots(b'unknown', 2) == b'unknown'
     assert dst.validate({'language': 'keep', 'music_j1_only': False})['music_j1_only'] is False
     assert not dst.defaults()['resume_last_world']

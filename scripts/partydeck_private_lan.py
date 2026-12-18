@@ -35,14 +35,18 @@ def enter_path(path,expected,host,command):
 
 class PrivateLAN:
     def __init__(self,count,*,shared=False,subnet_broadcast=False,link=None):
-        if type(count) is not int or count not in (2,3,4):
+        if type(count) is not int or not 2 <= count <= (8 if link else 4):
+            if link:
+                raise ValueError(tr('Réglages LAN invalides.'))
             raise ValueError(tr('LAN privé : choisissez de 2 à 4 joueurs.'))
         self.count=1 if shared else count
         self.shared=shared
         self.subnet_broadcast=subnet_broadcast
         self.link = link
         self.indices = link.slots if link else range(self.count)
-        if link and (shared or link.total != count or not self.indices):
+        if link and (shared or link.total != count or not 1 <= len(self.indices) <= 4
+                     or not 1 <= count - len(self.indices) <= 4 or self.indices.step != 1
+                     or self.indices.start not in (0, count - len(self.indices))):
             raise ValueError(tr('Réglages LAN invalides.'))
         # Global player indices, only local slots have a namespace.
         self.holders = [None] * self.indices.start
@@ -122,17 +126,19 @@ class PrivateLAN:
             self.close();raise
 
     def attach(self, first):
-        # The helper creates the TAP *after* entering a pinned game namespace.
-        # Only the FD crosses back. Neither bridge nor TAP touches the PC LAN.
+        self.probe = self.open_probe(first, tap=True)
+
+    def open_probe(self, index, *, tap=False):
+        # Create interfaces and sockets only after entering the pinned namespace.
         local, remote = socket.socketpair()
         with local, remote:
-            command = self.prefix(first) + [sys.executable, __file__, '_tap', str(remote.fileno())]
+            command = self.prefix(index) + [sys.executable, __file__, '_tap' if tap else '_probe', str(remote.fileno())]
             try:
-                subprocess.run(command, pass_fds=(self.fds[first], remote.fileno()),
+                subprocess.run(command, pass_fds=(self.fds[index], remote.fileno()),
                                stdin=subprocess.DEVNULL, check=True, timeout=10)
                 local.settimeout(2)
                 _, fds, _, _ = socket.recv_fds(local, 1, 2)
-                if len(fds) != 2:
+                if len(fds) != (2 if tap else 1):
                     for fd in fds:
                         os.close(fd)
                     raise OSError('TAP')
@@ -141,41 +147,62 @@ class PrivateLAN:
         try:
             for fd in fds:
                 os.set_inheritable(fd, False)
-            self.probe = socket.socket(fileno=fds[1])
+            probe = socket.socket(fileno=fds[-1])
         except OSError:
             for fd in fds:
                 os.close(fd)
             raise
-        self.link.tap = fds[0]
+        if tap:
+            self.link.tap = fds[0]
+        return probe
 
-    def verify_link(self, pump):
+    def verify_link(self, pump, *, all_players=False):
+        from contextlib import ExitStack
+        # The launcher checks the two bridges. The standalone diagnostic can
+        # also exercise every veth and every local and remote pair of seats.
+        with ExitStack() as stack:
+            first = self.indices.start
+            probes = {first: stack.enter_context(self.probe)}
+            if all_players:
+                for index in self.indices[1:]:
+                    probes[index] = stack.enter_context(self.open_probe(index))
+            other = len(self.indices) if self.link.host else 0
+            seats = range(self.count) if all_players else (first, other)
+            self.check_routes(probes, seats, pump)
+
+    def check_routes(self, probes, seats, pump, port=39755):
         import time
         link = self.link
         link.publish(bridge=True)
         link.wait('bridge', pump)
-        # Both endpoints bind the same port inside their local namespaces.
-        # Check actual cross-PC game traffic before starting Wine.
-        peer = self.address(len(self.indices) if link.host else 0)
         data = bytes.fromhex(link.token)
+        targets = {probe: {(self.address(peer), port) for peer in seats if peer != index}
+                   for index, probe in probes.items()}
+        missing = {probe: destinations.copy() for probe, destinations in targets.items()}
+        for probe in targets:
+            probe.setblocking(False)
         deadline = time.monotonic() + 15
-        seen = False
-        with self.probe as probe:
-            probe.settimeout(.2)
-            while time.monotonic() < deadline:
-                pump()
-                link.check()
-                if seen and link.remote.get('verified') is True:
+        next_send = 0
+        while time.monotonic() < deadline:
+            pump()
+            link.check()
+            if time.monotonic() >= next_send:
+                for probe, destinations in targets.items():
+                    for destination in destinations:
+                        probe.sendto(data, destination)
+                next_send = time.monotonic() + .2
+            for probe in select.select(list(targets), [], [], .05)[0]:
+                packet, source = probe.recvfrom(128)
+                if packet == data:
+                    missing[probe].discard(source)
+            if not any(missing.values()):
+                link.publish(verified=True)
+                if link.remote.get('verified') is True:
                     print(tr('LAN vérifié entre les deux PC. Mêmes ports UDP disponibles.'), flush=True)
                     return
-                probe.sendto(data, (peer, 39755))
-                try:
-                    packet, source = probe.recvfrom(128)
-                except socket.timeout:
-                    continue
-                if packet == data and source == (peer, 39755):
-                    seen = True
-                    link.publish(verified=True)
-                time.sleep(.05)
+        for index, probe in probes.items():
+            if missing[probe]:
+                print(f'PartyDeck LAN J{index+1} · RX ? {sorted(missing[probe])}', flush=True)
         raise RuntimeError(tr('Les PC sont associés mais le trafic du jeu ne passe pas entre les deux réseaux privés.'))
 
     def close(self):
@@ -204,10 +231,16 @@ def open_tap(channel):
     # Linux TUNSETIFF, IFF_TAP | IFF_NO_PI. No persistent device.
     fcntl.ioctl(fd, 0x400454ca, struct.pack('16sH22x', b'pdlan', 0x1002))
     subprocess.run(['ip', 'link', 'set', 'pdlan', 'mtu', '1360', 'master', 'br0', 'up'], check=True)
+    try:
+        send_probe(channel, [fd])
+    finally:
+        os.close(fd)
+
+
+def send_probe(channel, extra=()):
     with socket.socket(fileno=channel) as pipe, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.bind(('', 39755))
-        socket.send_fds(pipe, [b'1'], [fd, probe.fileno()])
-    os.close(fd)
+        socket.send_fds(pipe, [b'1'], [*extra, probe.fileno()])
 
 
 def verify_offline():
@@ -267,6 +300,7 @@ if __name__=='__main__':
             enter_path(sys.argv[2],(int(sys.argv[3]),int(sys.argv[4])),
                        (int(sys.argv[5]),int(sys.argv[6])),sys.argv[8:])
         elif len(sys.argv)==3 and sys.argv[1]=='_tap':open_tap(int(sys.argv[2]))
+        elif len(sys.argv)==3 and sys.argv[1]=='_probe':send_probe(int(sys.argv[2]))
         elif sys.argv[1:]==['_verify-offline']:verify_offline()
         elif sys.argv[1:2]==['verifier']:verify(int(sys.argv[2]) if len(sys.argv)>2 else 2)
         else:raise ValueError('Usage: partydeck_private_lan.py verifier [2|3|4]')

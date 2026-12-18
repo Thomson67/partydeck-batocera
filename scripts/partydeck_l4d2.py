@@ -93,6 +93,15 @@ CAMPAIGN_MAPS = tuple(key for key in CAMPAIGNS if key!='menu')
 SOURCE_MODES = (SESSION_MODES.keys() - {'mutation'}) | MUTATIONS.keys()
 
 
+# Modes with two teams of four. Other supported modes are co-op.
+EIGHT_PLAYER_MODES = frozenset(('versus', 'scavenge', 'mutation12', 'mutation15', 'mutation11',
+                                'mutation13', 'mutation18', 'mutation19', 'community3', 'community6'))
+
+
+def mode_capacity(mode):
+    return 8 if mode in EIGHT_PLAYER_MODES else 4
+
+
 def mode_maps(mode):
     return ARENA_MODES.get(mode,CAMPAIGN_MAPS)
 
@@ -129,11 +138,11 @@ def launch_options(data):
 
 def validate(options):
     names = options.get('names') if isinstance(options,dict) else None
-    if (not isinstance(names,list) or len(names)!=4
+    if (not isinstance(names,list) or len(names) not in (4,8)
             or any(not isinstance(name,str) or not name.strip() or len(name.encode('utf-8'))>63
                    or any(ord(c)<32 or ord(c)==127 or c in ';#' for c in name) for name in names)
-            or len(set(names))!=4):
-        raise ValueError(tr('Left 4 Dead 2 : quatre noms différents, non vides, de 63 octets UTF-8 maximum, sans caractères de contrôle ni ; #.'))
+            or len(set(names)) != len(names)):
+        raise ValueError(tr('Left 4 Dead 2 : noms différents, non vides, de 63 octets UTF-8 maximum, sans caractères de contrôle ni ; #.'))
     language=options.get('language','keep')
     gamepad=options.get('gamepad',True)
     if not isinstance(language,str) or language not in LANGUAGES or type(gamepad) is not bool:
@@ -158,7 +167,7 @@ def valid_id(value):
 
 
 def player_id(seed, index):
-    if not valid_id(seed) or type(index) is not int or index not in range(4):
+    if not valid_id(seed) or type(index) is not int or index not in range(8):
         raise ValueError(tr('Identifiant ou numéro de joueur Goldberg invalide pour Left 4 Dead 2.'))
     account = (int(seed)-STEAM64_BASE+index-1)%ACCOUNT_MAX+1
     return str(STEAM64_BASE+account)
@@ -501,7 +510,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     allowed=tuple(p.resolve() for p in (prefix,player,*private_binds))
     options=validate(payload['settings'])
     index=payload['index']
-    if type(index) is not int or index not in range(4):
+    if type(index) is not int or index not in range(len(options['names'])):
         raise ValueError(tr('Identifiant ou numéro de joueur Goldberg invalide pour Left 4 Dead 2.'))
     targets=config_files(directory,allowed)
     if not targets:
@@ -647,7 +656,7 @@ def install_hook(base, rom, player):
         return
     settings=validate(profile['l4d2'])
     index=int(player.name.removeprefix('j'))-1
-    if index not in range(4):
+    if index not in range(len(settings['names'])):
         raise ValueError(tr('Identifiant ou numéro de joueur Goldberg invalide pour Left 4 Dead 2.'))
     payload=player/'l4d2-goldberg-launch.json'
     result=player/f'l4d2-result-{uuid.uuid4().hex}.json'
