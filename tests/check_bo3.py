@@ -153,6 +153,74 @@ with TemporaryDirectory() as folder:
     with patch('subprocess.run', return_value=found):
         assert bo3.steam_registration(prefix, chosen, [], base=root) == 'registered'
     (steam.parent/'steam.exe').unlink()
+
+    # Native Wine-Proton v44 with no Steam install and unrelated GE builds nearby.
+    player = root/'runtime/j1'
+    cached_service = player/'bo3'/bo3.STEAM_MEMBER
+    installed = steam.parent/'steam.exe'
+    service = steam_pe(b'Valve', b'\x4c\x01')
+    stream = BytesIO()
+    with ZipFile(stream, 'w') as archive:
+        archive.writestr(bo3.STEAM_MEMBER, service)
+        archive.writestr('../outside.exe', b'never extract other files')
+    package = stream.getvalue()
+    lock = bo3.steam_manifest()
+    assert lock['distribution'] == 'upstream-only' and lock['profile'] == bo3.ADAPTER
+    assert list(lock['files']) == [bo3.STEAM_MEMBER]
+    urls = lock['package']['urls']
+    assert len(urls) == 2 and all(u.startswith('https://') and '.steamstatic.com/' in u for u in urls)
+    bo3.steam_manifest.cache_clear()
+    with patch.object(bo3, 'STEAM_MANIFEST_SHA256', '0'*64), raises(RuntimeError):
+        bo3.steam_manifest()
+    events, requests = [], []
+    def fallback():
+        return bo3.valve_component(player, lambda *args: events.append(args[:2]))
+    def launch_steam():
+        return bo3.steam_registration(prefix, chosen, [], base=root, fallback=fallback)
+    def valve_call(args, **kw):
+        if args[0] == chosen:
+            assert args[1] == 'reg' and '/reg:32' in args and kw['env']['WINEPREFIX'] == str(prefix)
+            return missing if args[2] == 'query' else found
+        assert args[:2] == ['curl', '-q'] and args[args.index('--proto-redir')+1] == '=https'
+        assert args[args.index('--max-filesize')+1] == str(len(package))
+        requests.append(args[-1])
+        target = Path(args[args.index('--output')+1])
+        assert target.is_relative_to(player)
+        target.write_bytes(b'X' * len(package) if len(requests) == 1 else package)
+        return subprocess.CompletedProcess(args, 0)
+    with patch.dict(lock['package'], size=len(package), sha256=sha256(package).hexdigest()), \
+            patch.dict(lock['files'][bo3.STEAM_MEMBER], size=len(service), sha256=sha256(service).hexdigest()), \
+            patch.object(bo3, 'steam_manifest', return_value=lock):
+        with patch('subprocess.run', side_effect=valve_call):
+            assert launch_steam() == 'registered by Wine (Valve)'
+        assert requests == urls and events == [('steam_download', 1), ('steam_verify', 1),
+                                               ('steam_download', 2), ('steam_verify', 2)]
+        assert installed.read_bytes() == cached_service.read_bytes() == service
+        assert not list(player.rglob('*.zip')) and not list(root.rglob('outside.exe'))
+        assert not local.exists() and foreign.read_bytes() == steam_pe(b'unrelated')
+        with patch('subprocess.run', return_value=found), \
+                patch.object(bo3, 'curl_download', side_effect=AssertionError('unexpected network')):
+            assert launch_steam() == 'registered'
+            installed.unlink()
+            assert launch_steam() == 'registered (Valve cache)'
+        installed.unlink()
+        cached_service.write_bytes(b'X' * len(service))
+        with patch('subprocess.run', side_effect=valve_call), \
+                patch.dict(lock['files'][bo3.STEAM_MEMBER], sha256='0'*64), raises(RuntimeError):
+            launch_steam()
+        assert not installed.exists() and cached_service.read_bytes() == b'X' * len(service)
+        cached_service.unlink()
+        with patch('subprocess.run', return_value=found), \
+                patch.object(bo3, 'curl_download', side_effect=[subprocess.TimeoutExpired('curl', 125), missing]), \
+                raises(RuntimeError) as error:
+            launch_steam()
+        assert 'TimeoutExpired, curl 1' in str(error.exception)
+        assert not installed.exists() and not list(cached_service.parent.iterdir())
+        cached_service.symlink_to(helper)
+        with patch('subprocess.run', return_value=found):
+            assert launch_steam() == 'ValueError'
+        assert not installed.exists() and helper.read_bytes() == steam_pe(b'proton')
+
     component = custom / 'lib/wine/x86_64-windows/steam.exe'
     component.parent.mkdir(parents=True)
     component.write_bytes(steam_pe(b'native'))
@@ -461,6 +529,29 @@ with TemporaryDirectory() as folder:
             _, command = bo3.prepare(base, seat, private, private, dict(settings, native_download=True))
             assert command == './boiii.exe -launch -noupdate -splitscreen_noupdate'
             run.assert_not_called()
+        # Also show the Steam transfer when the game already has the right EXE.
+        prefix = seat/'bottle'
+        (prefix/'drive_c').mkdir(parents=True)
+        def fake_valve(player, update):
+            assert player == seat
+            update('steam_download', 1, seat/'steam.zip')
+            update('steam_verify', 1)
+            return 'Valve', service
+        with patch.dict(os.environ, PARTYDECK_BO3_WINE=chosen, PARTYDECK_BO3_PREFIX=str(prefix), DISPLAY=':1'), \
+                patch.object(bo3, 'steam_components', return_value=()), \
+                patch('subprocess.run', return_value=found), patch('subprocess.Popen') as ui:
+            with patch.object(bo3, 'valve_component', side_effect=RuntimeError('curl 28')), raises(RuntimeError):
+                bo3.prepare(base, seat, private, private, settings)
+            assert 'Steam=failed\ncurl 28' in (seat/'logs/bo3-launch.txt').read_text()
+            ui.return_value.poll.return_value = None
+            with patch.object(bo3, 'valve_component', side_effect=fake_valve):
+                bo3.prepare(base, seat, private, private, settings)
+            assert 'Steam=registered (Valve)' in (seat/'logs/bo3-launch.txt').read_text()
+            assert [json.loads(c.args[0])[0] for c in ui.return_value.stdin.write.call_args_list] == [
+                'steam_download', 'steam_verify', 'launch']
+            with patch.object(bo3, 'valve_component', side_effect=AssertionError('unexpected download')):
+                bo3.prepare(base, seat, private, private, settings)
+            assert ui.call_count == 1
         supplied.unlink()
     for mode in ('play_wine', 'play_pc', 'play_squashfs'):
         root = base / mode

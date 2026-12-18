@@ -179,8 +179,8 @@ copy directly from ezz's sources on Batocera and caches the verified file
 the download under Wine instead.
 
 PartyDeck shows the percentage, bytes received, average speed and active
-source. With a local or cached copy, it goes straight to verification
-and then starts BOIII.
+source. PartyDeck reuses a verified local or cached copy without downloading
+the EXE again.
 
 You can also place your own compatible copy at
 `/userdata/system/windows-party/bo3/BlackOps3.exe`. This takes priority
@@ -191,18 +191,20 @@ The original game and `.wsquashfs` stay intact.
 Choose your installed runner in the game's advanced options under
 Windows Party in EmulationStation.
 
-With **Wine-Proton**, ezz checks Steam in the P1 bottle registry.
-PartyDeck preserves custom paths and can restore a standard registration
-for an existing install. If `steam.exe` is missing, PartyDeck checks Steam for
-Linux and then the selected runner for the compatibility component.
-It does not search other runners for this file.
+With **Wine-Proton**, BOIII can start without installing the Steam client on
+Batocera. PartyDeck preserves custom Steam paths and checks P1’s private bottle,
+Steam for Linux and the selected runner. It never searches other runners.
+You can also supply your own copy of `SteamService.exe` in
+`/userdata/system/windows-party/bo3/legacycompat/`.
 
-If `logs/bo3-last.txt` shows `Steam=steam.exe missing`, you can copy
-`legacycompat/SteamService.exe` from your own Steam for Linux installation
-to `/userdata/system/windows-party/bo3/legacycompat/SteamService.exe`.
-Create the directory if needed, then relaunch the game. PartyDeck uses this
-copy as a last resort, only for P1’s private bottle. This step does not
-install the full Steam client or provide Steam Input.
+If the component is missing, keep Batocera online for the first launch.
+PartyDeck shows progress while downloading a 29.4 MB package from Valve.
+It checks the package and extracted file against the SHA-256 hashes in the
+[dependency manifest](https://github.com/Thomson67/partydeck-dependencies/blob/9aa0cdaf9a64a740600fe1d4d1576ac2bf42855f/externes/BO3-Steam-legacycompat-1792618285.json).
+PartyDeck caches only `legacycompat/SteamService.exe` and registers it as
+`steam.exe` in P1’s private bottle. Later launches can reuse the file offline.
+This step is independent of the `BlackOps3.exe` download option and does not
+enable Steam Input.
 
 For games with T7 Patch, the ezz session prefers Wine’s built-in sound library.
 When the DLL pair matches, it temporarily uses the Valve API from

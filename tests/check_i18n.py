@@ -953,7 +953,15 @@ for language, title, last in (
     assert amount == ('53,0 / 106,1 Mo   ·   1,5 Mo/s' if language == 'fr' else '53.0 / 106.1 MB   ·   1.5 MB/s')
     assert bo3_progress_labels('download', 2, 0, 0)[2] == 0
     assert bo3_progress_labels('download', 2, bo3.PATCH_SIZE, 0)[2] == 1
-    for stage in ('local', 'cache', 'verify', 'prepare', 'launch'):
+    title, amount, ratio = bo3_progress_labels('steam_download', 2, bo3.steam_manifest()['package']['size']//2, 0)
+    assert title == ('Téléchargement du composant Steam' if language == 'fr' else 'Downloading the Steam component')
+    assert ratio == .5 and amount == ('14,7 / 29,4 Mo' if language == 'fr' else '14.7 / 29.4 MB')
+    assert 'SteamService.exe' in bo3_progress_labels('steam_verify', 1, 0, 0)[1]
+    for msg in ('BO3 · Manifeste Steam absent ou altéré. Réinstallez PartyDeck.',
+                'BO3 · Téléchargement du composant Steam impossible ({p0}). Vérifiez la connexion et relancez le jeu.',
+                'BO3 · Préparation du composant Steam impossible dans la bottle de J1 ({p0}).'):
+        assert lang.tr(msg, p0='test') == (msg if language == 'fr' else lang.EN[msg]).format(p0='test')
+    for stage in ('local', 'cache', 'verify', 'prepare', 'launch', 'steam_verify'):
         title, detail, ratio = bo3_progress_labels(stage, 0, 0, 0)
         assert ratio is None and title in (lang.EN if language == 'fr' else lang.EN.values())
     assert options[0][:2] == ('bo3.language', 'Langue du jeu' if language == 'fr' else 'Game language')

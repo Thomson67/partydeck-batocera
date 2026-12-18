@@ -237,6 +237,14 @@ EN = {
     'Mo': 'MB',
     'Source {p0}/{p1}': 'Source {p0}/{p1}',
     'Téléchargement de l’EXE': 'Downloading the EXE',
+    'Téléchargement du composant Steam': 'Downloading the Steam component',
+    'Vérification du composant Steam': 'Verifying the Steam component',
+    'BO3 · Manifeste Steam absent ou altéré. Réinstallez PartyDeck.':
+        'BO3 · Steam manifest missing or damaged. Reinstall PartyDeck.',
+    'BO3 · Téléchargement du composant Steam impossible ({p0}). Vérifiez la connexion et relancez le jeu.':
+        'BO3 · Could not download the Steam component ({p0}). Check your connection and start the game again.',
+    'BO3 · Préparation du composant Steam impossible dans la bottle de J1 ({p0}).':
+        'BO3 · Could not prepare the Steam component in the P1 bottle ({p0}).',
     'Téléchargement de secours': 'Downloading from backup',
     'Vérification du téléchargement': 'Verifying download',
     'Vérification de la copie locale': 'Verifying local copy',

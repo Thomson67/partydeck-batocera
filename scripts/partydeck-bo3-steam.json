@@ -1,0 +1,24 @@
+{
+  "name": "Steam Linux legacycompat",
+  "version": "1792618285",
+  "author": "Valve Corporation",
+  "profile": "black-ops-3",
+  "source": "https://client-update.steamstatic.com/steam_client_ubuntu12",
+  "terms": "https://store.steampowered.com/subscriber_agreement/",
+  "distribution": "upstream-only",
+  "package": {
+    "name": "bins_misc_ubuntu12.zip.f8ced8ce928c1195f7176b442c2a8f8a731d3a2a",
+    "urls": [
+      "https://client-update.steamstatic.com/bins_misc_ubuntu12.zip.f8ced8ce928c1195f7176b442c2a8f8a731d3a2a",
+      "https://cdn.akamai.steamstatic.com/client/bins_misc_ubuntu12.zip.f8ced8ce928c1195f7176b442c2a8f8a731d3a2a"
+    ],
+    "size": 29388966,
+    "sha256": "81cead844fbd7bc88ad089d26503fd6871c298d89e26a38bf90cacf855ff66e4"
+  },
+  "files": {
+    "legacycompat/SteamService.exe": {
+      "size": 2812312,
+      "sha256": "a12c6c9ed617bf7c804227cb494666487c9d185daf61940af498980f6937387e"
+    }
+  }
+}

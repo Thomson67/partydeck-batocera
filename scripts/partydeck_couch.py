@@ -2989,18 +2989,24 @@ def configure(base, rom=None, single=False):
 
 def bo3_progress_labels(stage, source, received, rate):
     """Only curl's byte count advances the transfer bar."""
-    if stage == 'download':
-        received = max(0, min(received, bo3.PATCH_SIZE))
-        ratio = received / bo3.PATCH_SIZE
+    if stage in ('download', 'steam_download'):
+        size = bo3.steam_manifest()['package']['size'] if stage == 'steam_download' else bo3.PATCH_SIZE
+        received = max(0, min(received, size))
+        ratio = received / size
         unit = tr('Mo')
         def mb(value):
             amount = f'{value/1_000_000:.1f}'
             return amount.replace('.', ',') if get_language() == 'fr' else amount
-        detail = f'{mb(received)} / {mb(bo3.PATCH_SIZE)} {unit}'
+        detail = f'{mb(received)} / {mb(size)} {unit}'
         if rate:
             detail += f'   ·   {mb(rate)} {unit}/s'
-        heading = tr('Téléchargement de l’EXE') if source == 1 else tr('Téléchargement de secours')
+        if stage == 'steam_download':
+            heading = tr('Téléchargement du composant Steam')
+        else:
+            heading = tr('Téléchargement de l’EXE') if source == 1 else tr('Téléchargement de secours')
         return heading, detail, ratio
+    if stage == 'steam_verify':
+        return tr('Vérification du composant Steam'), 'SteamService.exe   ·   SHA-256', None
     if stage == 'verify':
         return tr('Vérification du téléchargement'), 'BlackOps3.exe   ·   SHA-256', None
     if stage == 'local':
@@ -3036,7 +3042,8 @@ def draw_bo3_progress(pg, screen, fonts, stage, source, received, rate, elapsed)
     if ratio is not None:
         label(f'{int(ratio*100)} %', 418, 4, 29, cyan, True)
         rect(-418, 69, int(836*ratio), 14, cyan, 7)
-        label(tr('Source {p0}/{p1}', p0=source, p1=len(bo3.PATCH_URLS)), 418, 112, 21, muted, True)
+        urls = bo3.steam_manifest()['package']['urls'] if stage == 'steam_download' else bo3.PATCH_URLS
+        label(tr('Source {p0}/{p1}', p0=source, p1=len(urls)), 418, 112, 21, muted, True)
     elif stage == 'launch':
         rect(-418, 69, 836, 14, (104, 221, 175), 7)
     else:
@@ -3071,7 +3078,7 @@ def bo3_progress():
                     return
                 stage, source, path = json.loads(line)
                 started = now
-                minimum = 0.45 if stage in ('verify', 'local', 'cache', 'launch') else 0
+                minimum = 0.45 if stage in ('verify', 'steam_verify', 'local', 'cache', 'launch') else 0
                 received = 0
             if stage:
                 if path:

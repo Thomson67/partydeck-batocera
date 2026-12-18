@@ -1,6 +1,7 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
 from contextlib import contextmanager
 from datetime import datetime
+from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPException
 import json
@@ -133,14 +134,18 @@ def checksum(exe):
     raise ValueError(tr('BO3 · BlackOps3.exe x64 invalide.'))
 
 
+def file_sha256(path):
+    digest = sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def verify_patch(path, *, label=None):
-    if path.is_file() and path.stat().st_size == PATCH_SIZE and checksum(path) == CHECKSUM:
-        digest = sha256()
-        with path.open('rb') as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b''):
-                digest.update(block)
-        if digest.hexdigest() == PATCH_SHA256:
-            return
+    if (path.is_file() and path.stat().st_size == PATCH_SIZE and checksum(path) == CHECKSUM
+            and file_sha256(path) == PATCH_SHA256):
+        return
     raise ValueError(tr('BO3 · Copie incompatible ou incomplète de BlackOps3.exe ({p0}).', p0=label or path))
 
 
@@ -148,15 +153,17 @@ def verify_patch(path, *, label=None):
 def progress_screen(player, version, enabled):
     """Keep SDL and its output separate from batocera-wine's two-line protocol."""
     child = None
-    if enabled and os.environ.get('DISPLAY'):
-        try:
-            child = subprocess.Popen([sys.executable, __file__, '--progress'], stdin=subprocess.PIPE,
-                                     stdout=subprocess.DEVNULL, bufsize=0,
-                                     env=dict(os.environ, SDL_VIDEODRIVER='x11', PYGAME_HIDE_SUPPORT_PROMPT='1'))
-        except OSError as error:
-            print(f'BO3 · UI · {error}', file=sys.stderr)
 
     def update(stage, source=0, path=None):
+        nonlocal child
+        # A compatible game EXE can still need the Valve component on first use.
+        if child is None and (enabled or stage == 'steam_download') and os.environ.get('DISPLAY'):
+            try:
+                child = subprocess.Popen([sys.executable, __file__, '--progress'], stdin=subprocess.PIPE,
+                                         stdout=subprocess.DEVNULL, bufsize=0,
+                                         env=dict(os.environ, SDL_VIDEODRIVER='x11', PYGAME_HIDE_SUPPORT_PROMPT='1'))
+            except OSError as error:
+                print(f'BO3 · UI · {error}', file=sys.stderr)
         if stage != 'launch':
             start_trace(player, version, f'[PartyDeck] stage={stage} source={source or "-"}')
         if child is not None and child.poll() is None:
@@ -175,6 +182,12 @@ def progress_screen(player, version, enabled):
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
+
+
+def curl_download(url, destination, size, seconds):
+    return subprocess.run(['curl', '-q', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
+                           '--connect-timeout', '10', '--max-time', str(seconds), '--max-filesize', str(size),
+                           '--output', str(destination), url], capture_output=True, timeout=seconds + 5)
 
 
 def compatible_patch(base, player, download, update=lambda *args: None):
@@ -202,9 +215,7 @@ def compatible_patch(base, player, download, update=lambda *args: None):
             with tempfile.TemporaryDirectory(dir=cached.parent) as work:
                 temp = Path(work) / 'BlackOps3.exe'
                 update('download', index, temp)
-                result = subprocess.run(['curl', '-q', '-fsSL', '--proto', '=https', '--connect-timeout', '10',
-                                         '--max-time', '180', '--max-filesize', str(PATCH_SIZE),
-                                         '--output', str(temp), url], capture_output=True, timeout=185)
+                result = curl_download(url, temp, PATCH_SIZE, 180)
                 if result.returncode:
                     errors.append(f'curl {result.returncode}')
                     continue
@@ -226,6 +237,10 @@ STEAM_KEY = r'HKLM\Software\Valve\Steam'
 STEAM_DIR = 'Program Files (x86)/Steam'
 STEAM_HOMES = (Path('/userdata/saves/flatpak/data/.var/app/com.valvesoftware.Steam/.local/share/Steam'),
                Path('/userdata/system/.local/share/Steam'))
+# Thomson67/partydeck-dependencies @ 9aa0cdaf, externes/BO3-Steam-legacycompat-1792618285.json.
+# Ship the manifest only. Keep the upstream-only package out of portable packs.
+STEAM_MANIFEST_SHA256 = '4b5b235a67eb312035b17d750f74978ac0d339b8813df79c46caad02e21a982a'
+STEAM_MEMBER = 'legacycompat/SteamService.exe'
 API_PAIR = ('8b1bd0bea955aaeccd6de92d2a8c6208757dde038fd3c074113f0c2609e04de1',
             '71af8666392acad2080a816b9f1196fe9ccb950e1db8a549f8312c4d231f55a8')
 
@@ -253,7 +268,7 @@ def steam_components(homes, wine, base=None):
     for home in homes:
         # Valve's Proton maps Steam Linux's legacycompat/SteamService.exe to steam.exe.
         if not (home/'legacycompat').is_symlink():
-            yield 'legacycompat', home/'legacycompat/SteamService.exe'
+            yield 'legacycompat', home/STEAM_MEMBER
     binary = Path(wine)
     folder = binary.parent
     if folder.name.endswith('-unix') and folder.parent.name == 'wine':
@@ -271,10 +286,67 @@ def steam_components(homes, wine, base=None):
                 continue
     if base is not None:
         # Optional user-provided copy. Never search game directories or other prefixes.
-        yield 'local legacycompat', local_path(base, 'bo3/legacycompat/SteamService.exe')
+        yield 'local legacycompat', local_path(base, 'bo3/' + STEAM_MEMBER)
 
 
-def steam_registration(prefix, wine, homes=STEAM_HOMES, *, base=None):
+@lru_cache(maxsize=1)
+def steam_manifest():
+    """Load the pinned local manifest only when the Steam fallback is needed."""
+    try:
+        raw = Path(__file__).with_name('partydeck-bo3-steam.json').read_bytes()
+    except OSError:
+        raw = b''
+    if sha256(raw).hexdigest() != STEAM_MANIFEST_SHA256:
+        raise RuntimeError(tr('BO3 · Manifeste Steam absent ou altéré. Réinstallez PartyDeck.'))
+    return json.loads(raw)
+
+
+def valve_component(player, update):
+    """Keep only Valve's verified legacycompat file in the private seat."""
+    manifest = steam_manifest()
+    asset = manifest['package']
+    service = manifest['files'][STEAM_MEMBER]
+    cache = local_path(player, 'bo3/' + STEAM_MEMBER)
+    if cache.is_file() and cache.stat().st_size == service['size']:
+        data = cache.read_bytes()
+        if sha256(data).hexdigest() == service['sha256']:
+            return 'Valve cache', data
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    errors = []
+    for index, url in enumerate(asset['urls'], 1):
+        with tempfile.TemporaryDirectory(dir=cache.parent) as work:
+            package = Path(work) / 'steam.zip'
+            update('steam_download', index, package)
+            print(f"BO3 · Valve · {asset['name']} ({index}/{len(asset['urls'])})", file=sys.stderr, flush=True)
+            try:
+                result = curl_download(url, package, asset['size'], 120)
+                if result.returncode:
+                    errors.append(f'curl {result.returncode}')
+                    continue
+                update('steam_verify', index)
+                if (not package.is_file() or package.stat().st_size != asset['size']
+                        or file_sha256(package) != asset['sha256']):
+                    errors.append('ZIP / SHA-256')
+                    continue
+                with ZipFile(package) as archive:
+                    if (archive.namelist().count(STEAM_MEMBER) != 1
+                            or archive.getinfo(STEAM_MEMBER).file_size != service['size']):
+                        errors.append(STEAM_MEMBER)
+                        continue
+                    data = archive.read(STEAM_MEMBER)
+                if len(data) != service['size'] or sha256(data).hexdigest() != service['sha256']:
+                    errors.append('SteamService.exe / SHA-256')
+                    continue
+            except (subprocess.TimeoutExpired, BadZipFile, EOFError, zlib.error) as error:
+                errors.append(type(error).__name__)
+                continue
+            write_bytes(cache, data)
+            return 'Valve', data
+    raise RuntimeError(tr('BO3 · Téléchargement du composant Steam impossible ({p0}). Vérifiez la connexion et relancez le jeu.',
+                          p0=', '.join(errors)))
+
+
+def steam_registration(prefix, wine, homes=STEAM_HOMES, *, base=None, fallback=None):
     """Use the active native Wine runner and the same prefix as the game."""
     if (not wine or not prefix.is_absolute() or not (prefix/'drive_c').is_dir()
             or (prefix/'drive_c').is_symlink()):
@@ -317,15 +389,17 @@ def steam_registration(prefix, wine, homes=STEAM_HOMES, *, base=None):
                         or data[offset:offset+4] != b'PE\0\0'
                         or data[offset+4:offset+6] not in (b'\x4c\x01', b'\x64\x86')):
                     continue
-                name = STEAM_DIR
-                exe = local_path(prefix, 'drive_c/' + name + '/steam.exe')
-                if exe.exists():
-                    return 'empty Steam executable'
-                write_bytes(exe, data)
-                origin = ' (' + label + ')'
                 break
             else:
-                return 'steam.exe missing'
+                if fallback is None:
+                    return 'steam.exe missing'
+                label, data = fallback()
+            name = STEAM_DIR
+            exe = local_path(prefix, 'drive_c/' + name + '/steam.exe')
+            if exe.exists():
+                return 'empty Steam executable'
+            write_bytes(exe, data)
+            origin = ' (' + label + ')'
         path = 'C:\\' + name.replace('/', '\\')
         if installed and winpath.casefold() == path.replace('\\', '/').casefold():
             return 'registered' + origin
@@ -420,9 +494,7 @@ def prepare(base, player, directory, root, options):
     game = game_directory(player, directory, root)
     original = checksum(local_path(game, 'BlackOps3.exe'))
     with progress_screen(player, original, original != CHECKSUM and settings['native_download']) as update:
-        result = prepare_launch(base, player, game, settings, original, update)
-        update('launch')
-        return result
+        return prepare_launch(base, player, game, settings, original, update)
 
 
 def prepare_launch(base, player, game, settings, original, update):
@@ -448,7 +520,15 @@ def prepare_launch(base, player, game, settings, original, update):
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
     if wine:
         prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
-        steam = steam_registration(prefix, wine, base=base)
+        try:
+            steam = steam_registration(prefix, wine, base=base, fallback=lambda: valve_component(player, update))
+            # Keep the existing behaviour when Wine owns an unfamiliar prefix or path.
+            if not steam.startswith('registered') and steam not in ('custom InstallPath', 'unknown InstallPath', 'not probed'):
+                raise RuntimeError(tr('BO3 · Préparation du composant Steam impossible dans la bottle de J1 ({p0}).',
+                                      p0=steam))
+        except RuntimeError as error:
+            start_trace(player, version, 'Wine-Proton · Steam=failed', str(error))
+            raise
         api = solo_api(player, game)
         t7 = (game/'dsound.dll').is_file() and (game/'t7patchloader.dll').is_file()
         details += f'\nWine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
@@ -465,6 +545,8 @@ def prepare_launch(base, player, game, settings, original, update):
     print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
           file=sys.stderr, flush=True)
     start_trace(player, version, command, details)
+    if version == CHECKSUM:
+        update('launch')
     return game, command
 
 
