@@ -18,6 +18,38 @@ from partydeck_bo2 import SELECTABLE_MODES
 coop = importlib.import_module('partydeck-batocera-coop')
 
 
+def check_display(launch, call, profile, total):
+    """Build the real Gamescope command, stopping before hardware access."""
+    count = call.kwargs['screen_count']
+    adapter = profile.get('adapter')
+    if adapter == 'fable3-coop':
+        profile[adapter].update(fov=80, text_scale=125, portrait_menu_scale=120)
+    if adapter == 'd2rloader':
+        profile[adapter]['fine_zoom'] = 4
+    with (patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
+          patch('partydeck_profiles.read_profile', return_value=profile),
+          patch.object(coop, 'sandbox_arguments', return_value=[]),
+          patch.object(coop, 'dying_seat', return_value=([], '')),
+          patch.object(coop.element, 'controls', return_value=nullcontext(Mock(nodes=[]))),
+          patch.object(coop, 'start_compositor') as start,
+          redirect_stdout(io.StringIO())):
+        for orientation in ('vertical', 'horizontal'):
+            launch(*call.args, **(call.kwargs | {'exit_state': None, 'split': orientation}))
+            args, env = start.call_args.args[:2]
+            assert env['PARTYDECK_TWO_PC'] == '1', adapter
+            assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
+            assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
+            assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
+            if adapter == 'fable3-coop':
+                for key, value in (('FOV', '0'), ('TEXT_SCALE', '100'), ('PORTRAIT_MENU_SCALE', '100')):
+                    assert args[args.index('PARTYDECK_FABLE3_' + key) + 1] == value
+                assert coop.fable3.PEER in args
+            if adapter == 'd2rloader':
+                assert env.get('PARTYDECK_D2R_ZOOM') == ('4' if count > 1 else None)
+                assert env['PARTYDECK_D2R_HOST'] == '192.168.247.11'
+                assert ('PARTYDECK_D2R_HORIZONTAL' in env) == (count == 2 and orientation == 'horizontal')
+
+
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
             allow_keyboard=True, input_mode='auto'):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
@@ -76,6 +108,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         network.holders = [Mock(pid=i+50) if i in link.slots else None for i in range(link.total)]
         network.address.side_effect = lambda i: f'192.168.247.{11 + i}'
         network.link = link
+        network.count = link.total
+        network.child_prefix.return_value = []
         if pad_count is None:
             pad_count = seats
         pads = [coop.Device(base/str(i), coop.GAMEPADS, str(i), base/'sys') for i in range(pad_count)]
@@ -88,6 +122,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             (coop, 'session_result', Mock(return_value=0)), (coop.shutil, 'which', Mock(return_value='/tool')),
             (coop.subprocess, 'run', Mock(return_value=Mock(returncode=0))), (coop.signal,'signal',Mock())):
             stack.enter_context(patch.object(owner, name, value))
+        launch = coop.start_player
         start = stack.enter_context(patch.object(coop, 'start_player'))
         with redirect_stdout(io.StringIO()):
             assert coop._run_session(base, base, rom, rom, '4', 'vertical', input_mode, party=True) == 0
@@ -130,6 +165,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
                 [(0,0,960,540), (960,0,960,540), (0,540,960,540), (960,540,960,540)])
             assert call.args[5] == expected[i]
             assert call.kwargs['session_token'] == link.token
+            if automatic and not keyboard and remote <= 2:
+                check_display(launch, call, stored, link.total)
             if mode:
                 assert call.kwargs['bo2_settings']['mode'] == mode
         assert select.called == (host and mode is not None)

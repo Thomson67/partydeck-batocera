@@ -244,6 +244,14 @@ with TemporaryDirectory() as folder:
                     current = cvars['gSettings']
                     assert {section: current[section] for section in expected} == expected
                     assert cvars['gEnhancements'] == {'DisableBlackBars': 1, 'Unrelated': 1}
+                with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='1'):
+                    story.configure_client(player, archive, private, player, configured, base / 'skins')
+                    current = json.loads(path.read_text())['CVars']['gSettings']
+                    assert current['FreeLook'] == original_camera | {'InvertXAxis': 1, 'InvertYAxis': 0}
+                    assert current['Controls'] == expected['Controls']
+                    os.environ['PARTYDECK_SCREEN_PLAYERS'] = '2'
+                    story.configure_client(player, archive, private, player, configured, base / 'skins')
+                    assert json.loads(path.read_text())['CVars']['gSettings']['FreeLook'] == expected['FreeLook']
                 story.configure_client(player, archive, private, player,
                                        options | {'camera_distance_mode': 'game'}, base / 'skins')
                 adaptive = json.loads(path.read_text())['CVars']['gSettings']['FreeLook']

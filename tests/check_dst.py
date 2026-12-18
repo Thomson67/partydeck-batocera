@@ -141,6 +141,22 @@ with tempfile.TemporaryDirectory() as folder:
         assert not dst.vertical_pair()
         os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_SCREEN_PLAYERS='2')
         assert not dst.vertical_pair()
+    for peer in (None, '192.168.247.11'):
+        dst.patch_bundle(bundle, guest, peer, shared_screen=False, players=3, vertical=True,
+                         fullscreen_size=(1920, 1080), hud_scale=125, text_scale=120,
+                         session_token=token, vertical_camera_distance=160)
+        with zipfile.ZipFile(guest) as output, zipfile.ZipFile(bundle) as original:
+            for name in (dst.FRONTEND, dst.TEXT, 'scripts/'+dst.CAMERA, 'scripts/'+dst.PLAYER_STATUS,
+                         'scripts/'+dst.PLAYER_INFO):
+                assert output.read(name) == original.read(name)
+            client = output.read(dst.MENU)
+            assert b'SetHUDSize' not in client and b'SetCraftingMenuSize' not in client
+            assert b'w == 1920 and h == 1080' in client
+            if peer:
+                assert b'JoinServer(selected)' in client
+            else:
+                assert output.read(dst.SERVER_CREATION) == dst.patch_host_slots(creation, 3)
+                assert token.encode() in output.read(dst.PLAYER_HUD)
     dst.patch_bundle(bundle, guest, '192.168.247.11', language='french', mute_music=True,
                      fullscreen_size=(1920, 540), hud_scale=125, text_scale=120, session_token=token,
                      vertical_camera_distance=160, players=2)

@@ -4,6 +4,7 @@ The LAN configuration follows the Nucleus handler v10 settings.
 No Nucleus code, game binaries, saves or mod binaries are redistributed.
 """
 from partydeck_i18n import tr
+from partydeck_lan import fullscreen_lan
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
 from partydeck_display import import_wine_registry, native_mode_registry, native_mode_sections, patch_wine_setting
@@ -209,6 +210,10 @@ def check_language(directory, fusion, allowed, language):
                                 p0=candidates[0]))
 
 
+def settings_backup(player, path):
+    return safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'), (player,))
+
+
 def prepare_game_settings(directory, scripts, prefix, width, height, language, allowed, prepare, stage, *, wine, player):
     wide = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.ini'), allowed)
     classic = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
@@ -224,8 +229,17 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
     changes = {}
     if not dynamic_modes and (using_classic or wide.is_file()):
         changes['MAIN'] = dict(ResX=width, ResY=height)
-    elif dynamic_modes and not using_fusion and re.match(r'^0\s*(?:[;#]|$)', value(text, 'MAIN', 'FixHUD') or ''):
-        changes['MAIN'] = {'FixHUD': 1}
+    elif dynamic_modes and not using_fusion:
+        # Undo a previous Split override only if it still matches our edit.
+        if fullscreen_lan():
+            backup = settings_backup(player, config)
+            if backup.is_file():
+                saved = decode(backup.read_bytes())[0]
+                if (re.match(r'^0\s*(?:[;#]|$)', value(saved, 'MAIN', 'FixHUD') or '')
+                        and text == patch_ini(saved, {'MAIN': {'FixHUD': 1}})):
+                    changes['MAIN'] = {'FixHUD': 0}
+        elif re.match(r'^0\s*(?:[;#]|$)', value(text, 'MAIN', 'FixHUD') or ''):
+            changes['MAIN'] = {'FixHUD': 1}
     if language and (using_fusion or using_classic):
         changes['LANGUAGE'] = {'Language': language}
         # Older launches could prefix the next comment or section with one or
@@ -292,7 +306,7 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
     files = {**(together_assets or {}), STARTUP_PLUGIN: (base / 'plugins' / STARTUP_PLUGIN).read_bytes(),
              STARTUP_CONFIG: config.encode('ascii')}
     omit = set()
-    if fix_mode and private_lan and width * 3 < height * 4:
+    if fix_mode and private_lan and width * 3 < height * 4 and not fullscreen_lan():
         ini = child(scripts, 'NFSMostWanted.WidescreenFix.ini')
         original = safe_path(ini, allowed)
         text, codec = decode(original.read_bytes() if original.is_file() else b'')
@@ -333,10 +347,8 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     if any(type(v) is not int or not 64<=v<=16384 for v in (width,height)):
         raise ValueError(tr('Dimensions Most Wanted invalides.'))
     edits=[]
-    def backup_path(path):
-        return safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'),(player,))
     def stage(path, original, after):
-        edits.append((path, original, after, backup_path(path)))
+        edits.append((path, original, after, settings_backup(player, path)))
     def prepare(path, changes, *, create=False):
         path=safe_path(path,allowed)
         original=path.read_bytes() if path.exists() or not create else b''
@@ -355,7 +367,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         native_addr = value(text, None, 'ADDR') or ''
         if re.split(r'[;#]', native_addr, 1)[0].strip() == host and value(text, 'SERVER', 'ADDR') == host:
             # Restore the native address in bottles migrated by the literal-ADDR patch.
-            backup = backup_path(cfg)
+            backup = settings_backup(player, cfg)
             previous = value(decode(backup.read_bytes())[0], None, 'ADDR') if backup.is_file() else None
             restored = re.split(r'[;#]', previous or '', 1)[0].strip() or '%%bind("159.153.253.82")'
             root = {'ADDR': restored}

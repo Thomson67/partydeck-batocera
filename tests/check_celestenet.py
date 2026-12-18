@@ -147,6 +147,8 @@ with tempfile.TemporaryDirectory() as name:
         with patch.object(celeste.subprocess, 'run') as mount:
             for width, height in ((1920, 1080), (960, 540)):
                 celeste.configure_viewport_variant(game, (prefix,), player.name, width, height)
+            with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='1'):
+                celeste.configure_viewport_variant(game, (prefix,), player.name, *dimensions)
             mount.assert_not_called()
             celeste.configure_viewport_variant(game, (prefix,), player.name, *dimensions)
             assert [call.args[0] for call in mount.call_args_list] == [

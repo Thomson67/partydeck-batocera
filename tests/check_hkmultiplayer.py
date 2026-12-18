@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_hkmultiplayer as h
 from partydeck_profiles import defaults, save_profile, read_profile
@@ -91,6 +92,14 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'enabled=false' in (game / 'doorstop_config.ini').read_text()
         h.apply_config(game, prefix, payload, private_binds=())
         assert json.loads(settings.read_text())['PlayerKey'] == key
+        camera = mods / 'WindowsPartyNativeWide/WindowsParty.NativeWide.dll'
+        with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='1'):
+            h.apply_config(game, prefix, payload, private_binds=())
+            assert not camera.exists() and 'Automatic=true' in cfg.read_text()
+            assert json.loads(settings.read_text())['PlayerKey'] == key
+            os.environ['PARTYDECK_SCREEN_PLAYERS'] = '2'
+            h.apply_config(game, prefix, payload, private_binds=())
+            assert camera.read_bytes() == b'WIDE'
         payload['settings'].update(automatic=False, fix_controllers=False, ultrawide=False)
         h.apply_config(game, prefix, payload, private_binds=())
         assert 'FixControllers=false' in cfg.read_text() and 'Automatic=false' in cfg.read_text()

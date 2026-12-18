@@ -10,6 +10,8 @@ import sys
 import tempfile
 import zipfile
 
+from partydeck_lan import fullscreen_lan
+
 
 ADAPTER = 'dont-starve-together'
 BUNDLE = Path('data/databundles/scripts.zip')
@@ -297,14 +299,15 @@ def vertical_display(size):
 """.encode('ascii')
 
 
-def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume_last_world=False, vertical=False):
+def patch_menu(data, host, size=None, signal=False, resume_token=None, *,
+               resume_last_world=False, vertical=False, shared_screen=True):
     code = b'''
     if not self.partydeck_ui_size and TheFrontEnd:GetActiveScreen() == self then
         self.partydeck_ui_size = true
         Profile:SetHUDSize(10)
         Profile:SetCraftingMenuSize(10)
     end
-'''
+''' if shared_screen else b''
     if vertical and size:
         code += vertical_display(size)
     elif size:
@@ -342,7 +345,7 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *, resume
     if not host:
         if resume_token:
             code += resume_code(resume_token)
-        return insert(data, b'function MultiplayerMainScreen:OnUpdate(dt)', code)
+        return insert(data, b'function MultiplayerMainScreen:OnUpdate(dt)', code) if code else data
     gate = b''
     if signal:
         gate = b'''
@@ -538,12 +541,17 @@ def patch_host_slots(data, players):
 
 def patch_bundle(source, destination, host=None, *, language='keep', mute_music=False,
                  fullscreen_size=None, hud_scale=100, text_scale=100, session_token=None, resume_token=None,
-                 resume_last_world=False, vertical=False, vertical_camera_distance=100, players=1):
+                 resume_last_world=False, vertical=False, vertical_camera_distance=100, players=1,
+                 shared_screen=True):
+    if not shared_screen:
+        hud_scale = text_scale = 100
+        vertical = False
     changes = {TITLE: lambda data: patch_title(data, mute_music)}
     if language != 'keep' or mute_music:
         changes[MAIN] = lambda data: patch_startup(data, language, mute_music)
     changes[MENU] = lambda data: patch_menu(data, host, fullscreen_size, bool(session_token), resume_token,
-                                            resume_last_world=resume_last_world, vertical=vertical)
+                                            resume_last_world=resume_last_world, vertical=vertical,
+                                            shared_screen=shared_screen)
     if session_token and not host:
         changes[PLAYER_HUD] = lambda data: patch_host_ready(data, session_token)
     if hud_scale != 100:
@@ -695,7 +703,7 @@ def prepare(player, directory, prefix, settings):
                 print(f'PartyDeck DST: guest signal unavailable: {error}', flush=True)
                 token = None
         patch_bundle(bundle, temp, None if is_host else '192.168.247.11',
-                     language=settings['language'], vertical=vertical,
+                     language=settings['language'], vertical=vertical, shared_screen=not fullscreen_lan(),
                      players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
                      vertical_camera_distance=settings['vertical_camera_distance'],
                      mute_music=settings['music_j1_only'] and player.name != 'j1',

@@ -205,6 +205,11 @@ with tempfile.TemporaryDirectory() as temp:
             assert mount.call_args.kwargs['omit'] == {ini.name, adapter.name}
             assert adapter.name not in overlays
             assert b'HudAspectRatioConstraint = Auto ; default' in ini.read_bytes()
+            with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='1'):
+                mw.configure_startup(scripts, base, (root,), 0, True, 960, 1080)
+                startup = mount.call_args.args[1]
+                assert startup[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=1\nWidth=960\nHeight=1080\n'
+                assert ini.name not in startup and adapter.name not in mount.call_args.kwargs['omit']
             for setting in (b'AutoFitFE=0', b'FEScale=1.1'):
                 ini.write_bytes(b'[MAIN]\r\n' + setting + b'\r\n')
                 mw.configure_startup(scripts, base, (root,), 1, True, 960, 1080)
@@ -373,6 +378,12 @@ with tempfile.TemporaryDirectory() as temp:
                 assert b'"g_RacingResolution"=dword:00000002' in registry.read_bytes()
                 assert wide.read_bytes() == original_wide.replace(b'FixHUD = 0', b'FixHUD = 1')
                 assert any(p.read_bytes() == original_wide for p in (player / 'nfsmw-before').glob('*.bak'))
+                with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='1'):
+                    mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+                    assert wide.read_bytes() == original_wide
+                    os.environ['PARTYDECK_SCREEN_PLAYERS'] = '2'
+                    mw.apply_config(game, prefix, payload, private_binds=(), base=base)
+                    assert wide.read_bytes() == original_wide.replace(b'FixHUD = 0', b'FixHUD = 1')
             else:
                 settings = documents / 'NFS Most Wanted' / 'Settings.ini'
                 assert 'g_RacingResolution=2273313308\n' in settings.read_text()

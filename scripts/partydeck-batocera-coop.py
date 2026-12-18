@@ -1214,6 +1214,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
                  virtual_input=False):
     screen_count = player_count if screen_count is None else screen_count
+    # Orientation describes the tiles on this monitor, not the other PC.
+    if screen_count == 1:
+        split = None
     _, _, width, height = rectangle
     bo2_resolution = None
     bo2_desktop = None
@@ -1229,7 +1232,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     d2r_display = None
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
-    wide_mode = ultrawide_mode(width, height) if d2r_ultrawide else None
+    wide_mode = ultrawide_mode(width, height) if d2r_ultrawide and screen_count == 2 else None
     if wide_mode:
         args.extend(['-w', str(wide_mode[0]), '-h', str(wide_mode[1]), '-S', 'fit'])
     if saves is not None:
@@ -1290,14 +1293,15 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             pass
     elif dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
-    if celestenet:
+    link = network.link if network and (profile or {}).get('play_mode') == 'lan' else None
+    fullscreen_lan = bool(link) and screen_count == 1
+    if celestenet and not fullscreen_lan:
         from partydeck_celestenet import viewport_variant
         if viewport_variant(width, height):
             # The game's XWayland display must match the output as well.
             args.extend(['-w', str(width), '-h', str(height)])
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
-    link = network.link if network and (profile or {}).get('play_mode') == 'lan' else None
     relative = wayland_mouse_capture(len(link.slots) if link else player_count)
     # On a Wayland desktop use the focused SDL window for both controls.
     # A libinput grab can select a secondary HID interface and prevents the
@@ -1349,7 +1353,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--setenv', fable3.LANGUAGE, settings['language']])
         for key in fable3.DISPLAY_OPTIONS:
             value = settings[key]
-            if key == 'fov' and value == -1:
+            if fullscreen_lan:
+                value = 0 if key == 'fov' else 100
+            elif key == 'fov' and value == -1:
                 value = {'vertical': 80, 'horizontal': 50}[split] if split_window else 0
             elif key == 'text_scale' and value == 0:
                 value = 125 if split_window else 100
@@ -1472,7 +1478,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
     if d2r:
         environment.update(PARTYDECK_D2R='manual', PARTYDECK_D2R_HOST=network.address(0))
-        if d2r_display and d2r_display['fine_zoom']:
+        if d2r_display and not fullscreen_lan and d2r_display['fine_zoom']:
             environment['PARTYDECK_D2R_ZOOM'] = str(d2r_display['fine_zoom'])
         if wide_mode:
             environment['PARTYDECK_D2R_ULTRAWIDE'] = '1'

@@ -47,6 +47,10 @@ Mettez les deux PC à jour. Dans **Session → Joueurs sur ce PC**, sélectionne
 - Si le jeu manque de places, PartyDeck conserve les nombres fixes. Quand les deux côtés sont automatiques, les manettes passent avant un duo clavier/souris ajouté automatiquement en deuxième place. PartyDeck équilibre ensuite les places. Pour un jeu à quatre, trois manettes de chaque côté donnent 2 + 2. Avec trois places fixes sur un PC, l’autre en obtient une. Deux nombres fixes incompatibles déclenchent une erreur.
 - L’écran d’attente affiche les commandes locales, puis le nombre retenu de chaque côté. Le premier numéro sur le second PC dépend du nombre de joueurs chez l’hôte. Gardez une répartition fixe pour retrouver les mêmes numéros de sauvegarde.
 
+## Affichage en LAN et en hybride
+
+PartyDeck applique les réglages visuels du Split selon le nombre de joueurs **sur chaque écran**. Dans une partie à 1 + 2, le joueur seul garde l’affichage du jeu. Les deux autres retrouvent leurs réglages de Split pour le HUD, les textes et la caméra. Inverser les rôles hôte et invité ne change rien à cette règle. Les choix du profil restent enregistrés pour la prochaine partie en écran partagé.
+
 ## Limites LAN par profil
 
 Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. PartyDeck réserve au moins une place au second PC et vérifie la somme lors de l’association. Par exemple, un profil à six accepte 4 + 2, 3 + 3 et 2 + 4. En Split seul, le plafond reste de quatre sur un PC, dans la limite du jeu.
@@ -113,6 +117,10 @@ Update both PCs. Under **Session → Players on this PC**, choose **Automatic** 
 - If the game is full, fixed counts take priority. With two automatic PCs, controllers take priority over a keyboard and mouse added automatically as a second player. PartyDeck then balances the remaining seats. In a four-player game, three controllers on each side give 2 + 2. Three fixed seats on one PC leave one for the other. Two incompatible fixed counts cause an error.
 - The waiting screen shows local inputs followed by the final counts. The host count determines player numbers on the guest. Keep the same distribution to reuse the same saves.
 - To test actual detection over SSH without a game, use `host --players auto` and `guest --players auto`. Add `--pads-only` on either PC for controllers only. This check uses automatic input assignment and an eight-player limit without loading any game profile.
+
+### LAN and hybrid display
+
+PartyDeck applies Split display settings based on the number of players **on each screen**. In a 1 + 2 game, the single player keeps the game’s normal view. The other two players use their Split HUD, text and camera settings. Either PC can host. The profile keeps its settings for the next split-screen session.
 
 ### LAN player limits
 

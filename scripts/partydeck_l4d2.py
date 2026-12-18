@@ -4,6 +4,7 @@ No emulator, Steam binary or user-supplied configuration is distributed.
 Identity, language, controller and viewport settings are applied privately.
 """
 from partydeck_i18n import tr
+from partydeck_lan import fullscreen_lan
 import hashlib
 import json
 import os
@@ -402,20 +403,20 @@ def portrait_hud(folder, payload, allowed):
     root = folder.parent
     target = safe_path(root/'update'/'scripts'/'hudlayout.res', allowed)
     marker = b'// PartyDeck L4D2 portrait HUD'
-    if target.exists() and not target.read_bytes().startswith(marker + b'\n'):
-        return
     addon = safe_path(folder/'addons'/'partydeck_l4d2_portrait.vpk', allowed)
-    if addon.exists():
-        existing = archived_hud(addon)
-        if not existing or not existing.startswith(marker + b'\n'):
-            return
+    own_target = target.is_file() and target.read_bytes().startswith(marker + b'\n')
+    own_addon = addon.is_file() and (archived_hud(addon) or b'').startswith(marker + b'\n')
     split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
     width, height = dimensions(payload)
     portrait = split == 'vertical' and width < height
     scale = payload['settings'].get('hud_scale', 100)
     if not portrait and scale == 100:
-        target.unlink(missing_ok=True)
-        addon.unlink(missing_ok=True)
+        if own_target:
+            target.unlink()
+        if own_addon:
+            addon.unlink()
+        return
+    if (target.exists() and not own_target) or (addon.exists() and not own_addon):
         return
     if not (root/'update').is_dir():
         return
@@ -453,6 +454,30 @@ def portrait_hud(folder, payload, allowed):
         return
 
 
+def restore_archived_fov(text, autoexec, backup):
+    """Source can archive our fov_desired outside the managed block on exit."""
+    if not autoexec.is_file() or not backup.is_file() or BEGIN in text:
+        return text
+    previous = decode(autoexec.read_bytes())[0].splitlines()
+    if previous.count(BEGIN) != 1 or previous.count(END) != 1:
+        return text
+    block = previous[previous.index(BEGIN) + 1:previous.index(END)]
+    applied = [line.split()[-1] for line in block if re.fullmatch(r'fov_desired [0-9]+', line)]
+    if len(applied) != 1:
+        return text
+    archived = re.compile(r'(?im)^[ \t]*fov_desired[ \t]+"?(\d+)(?:\.0+)?"?[ \t]*(?:\r?\n|$)')
+    matches = list(archived.finditer(text))
+    if len(matches) != 1 or matches[0][1] != applied[0]:
+        return text
+    original = decode(backup.read_bytes())[0]
+    saved = archived.findall(original)
+    if BEGIN in original or len(saved) > 1 or (not saved and 'fov_desired' in original.lower()):
+        return text
+    if not saved:
+        return archived.sub('', text)
+    return text[:matches[0].start(1)] + saved[0] + text[matches[0].end(1):]
+
+
 def game_edits(directory, player, payload, allowed):
     width,height=dimensions(payload)
     options=validate(payload['settings'])
@@ -468,6 +493,7 @@ def game_edits(directory, player, payload, allowed):
     edits=[]
     for name in ('video.txt','config.cfg','autoexec.cfg'):
         path=safe_path(child(cfg,name),allowed)
+        backup=safe_path(player/'l4d2-settings-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'-'+name),(player,))
         before=path.read_bytes() if path.exists() else b''
         if name=='video.txt':
             try:
@@ -485,13 +511,14 @@ def game_edits(directory, player, payload, allowed):
             if name=='autoexec.cfg':
                 commands.append(f'mat_setvideomode {width} {height} 1')
             split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
+            if name == 'config.cfg' and payload.get('fullscreen_lan'):
+                text = restore_archived_fov(text, safe_path(child(cfg, 'autoexec.cfg'), allowed), backup)
             if split in ('vertical', 'horizontal') and options[f'{split}_fov']:
                 fov = options[f'{split}_fov']
                 commands.append(f'fov_desired {fov}')
                 if name == 'autoexec.cfg':
                     commands.extend(('echo PARTYDECK_L4D2_FOV', 'fov_desired'))
             after=managed_cfg(text,commands).encode(encoding)
-        backup=safe_path(player/'l4d2-settings-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'-'+name),(player,))
         edits.append((path,before,after,backup))
     batch=safe_path(child(directory,'start.bat'),allowed)
     if batch.is_file():
@@ -655,6 +682,11 @@ def install_hook(base, rom, player):
     if profile.get('adapter')!='l4d2-goldberg':
         return
     settings=validate(profile['l4d2'])
+    split = os.environ.get('PARTYDECK_SESSION_SPLIT')
+    full = fullscreen_lan()
+    if full:
+        settings.update(hud_scale=100, horizontal_fov=0, vertical_fov=0)
+        split = ''
     index=int(player.name.removeprefix('j'))-1
     if index not in range(len(settings['names'])):
         raise ValueError(tr('Identifiant ou numéro de joueur Goldberg invalide pour Left 4 Dead 2.'))
@@ -663,7 +695,8 @@ def install_hook(base, rom, player):
     width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0'))
     height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0'))
     dimensions(dict(width=width,height=height))
-    atomic_write(payload,json.dumps(dict(player=str(player),index=index,settings=settings,result=str(result),width=width,height=height,split=os.environ.get('PARTYDECK_SESSION_SPLIT')),ensure_ascii=False))
+    atomic_write(payload,json.dumps(dict(player=str(player),index=index,settings=settings,result=str(result),
+                                         width=width,height=height,split=split,fullscreen_lan=full),ensure_ascii=False))
     binary=shutil.which('batocera-wine')
     if not binary:
         raise RuntimeError(tr('batocera-wine introuvable.'))

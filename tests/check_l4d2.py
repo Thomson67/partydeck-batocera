@@ -276,6 +276,39 @@ with tempfile.TemporaryDirectory() as folder:
         assert (player/'batocera-wine-l4d2').read_text().count('WINE_LANG=fr_FR.UTF-8')==3
         assert json.loads(result.read_text())['code']==1
         assert Path(json.loads((player/'l4d2-goldberg-launch.json').read_text())['result'])==result
+    # Source rewrites config.cfg on exit. Keep custom commands and recover
+    # the previous FOV only when it matches the last managed autoexec.
+    profile['l4d2'].update(hud_scale=80, vertical_fov=105, horizontal_fov=90)
+    save_profile(base,rom,profile)
+    update = game/'update'
+    update.mkdir()
+    (update/'pak01_dir.vpk').write_bytes(l4d2.hud_addon(b'CHudLocalPlayerDisplay\n{\n "ypos" "r20"\n}\n'))
+    addon = game/'left4dead2/addons/partydeck_l4d2_portrait.vpk'
+    cfg = game/'left4dead2/cfg'
+    config = cfg/'config.cfg'
+    autoexec = cfg/'autoexec.cfg'
+    with (patch.dict(os.environ, PARTYDECK_PLAYER_WIDTH='960', PARTYDECK_PLAYER_HEIGHT='1080',
+                     PARTYDECK_TWO_PC='1', PARTYDECK_SESSION_PLAYERS='3', PARTYDECK_SESSION_SPLIT='vertical'),
+          patch.object(l4d2.shutil, 'which', return_value=str(native)), patch.object(l4d2.subprocess, 'run')):
+        for count in (2, 1, 2, 1):
+            os.environ['PARTYDECK_SCREEN_PLAYERS'] = str(count)
+            l4d2.install_hook(base,rom,player)
+            plan = json.loads((player/'l4d2-goldberg-launch.json').read_text())
+            l4d2.apply_config(game,prefix,plan,private_binds=())
+            assert addon.exists() == (count == 2)
+            assert ('fov_desired 105' in autoexec.read_text()) == (count == 2)
+            assert plan['settings']['language'] == 'french'
+            if count == 2:
+                config.write_text('bind "w" "+forward"\nfov_desired "105.000000"\n')
+            else:
+                assert 'fov_desired' not in config.read_text() and '+forward' in config.read_text()
+        assert read_profile(base,rom)['l4d2']['hud_scale'] == 80
+    saved = player/'saved-fov.cfg'
+    saved.write_text('fov_desired "85"\n')
+    previous = player/'split-auto.cfg'
+    previous.write_text(l4d2.managed_cfg('', ['fov_desired 105']))
+    for initial, expected in ((105,85), (90,90)):
+        assert l4d2.restore_archived_fov(f'fov_desired "{initial}"', previous, saved) == f'fov_desired "{expected}"'
     rejected=subprocess.run([sys.executable,str(Path(l4d2.__file__)),str(payload_file),str(game),str(prefix)],
                             env=dict(os.environ,PARTYDECK_PRIVATE_PLAYER='wrong'),capture_output=True)
     assert rejected.returncode==1

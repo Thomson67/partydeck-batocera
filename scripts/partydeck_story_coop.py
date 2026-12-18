@@ -18,6 +18,7 @@ import zipfile
 from partydeck_dependencies import package as resource_package
 from partydeck_anchor import apply_graphics, config_path, graphics_defaults, validate_config, validate_graphics, VOLUME_FIELDS
 from partydeck_i18n import tr
+from partydeck_lan import fullscreen_lan
 from partydeck_soh_camera import (CAMERA_AXES, DEFAULT_DISTANCE, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE,
                                   configure_camera_settings, configure_freecam)
 import partydeck_story_skins as skins
@@ -515,8 +516,8 @@ def configure_client(player, rom, directory, root, options, skin_cache, controll
     # Keep using the same backup so profiles with active axis overrides migrate.
     settings_backup = config_path(directory, 'partydeck-camera-axes-original.json')
     camera_modes = options.get('camera_axes', {}) | {'remove_black_bars': options.get('remove_black_bars', 'keep')}
-    saved_camera = configure_camera_settings(cvars, settings_backup, camera_modes,
-                                              options.get('camera_distance_mode', 'keep'),
+    distance_mode = 'keep' if fullscreen_lan() else options.get('camera_distance_mode', 'keep')
+    saved_camera = configure_camera_settings(cvars, settings_backup, camera_modes, distance_mode,
                                               options.get('camera_distance', DEFAULT_DISTANCE),
                                               persistent=source == path)
     online = cvars.setdefault('gZeldaOnline', {})

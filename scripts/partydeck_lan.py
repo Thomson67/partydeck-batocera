@@ -159,6 +159,11 @@ def validate(data, *, launching=False):
         check_capacity(data.get('adapter', 'standard'), int(data['lan_players']) + 1)
 
 
+def fullscreen_lan():
+    """A Wine hook sees one display, even on a PC with several monitors."""
+    return os.environ.get('PARTYDECK_TWO_PC') == '1' and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '1'
+
+
 def settings(profile):
     """Override Split-only choices in memory, including in the Wine hooks."""
     if profile.get('play_mode') == 'lan':

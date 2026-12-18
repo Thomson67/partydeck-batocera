@@ -20,6 +20,7 @@ from partydeck_bottles import private_windows_paths
 from partydeck_dependencies import RESOURCES, package
 from partydeck_managed_mods import D2R_RUNTIME, D2R_WIDE_RUNTIME, ENV, verified
 from partydeck_i18n import tr
+from partydeck_lan import fullscreen_lan
 from partydeck_l4d2 import safe_path
 
 
@@ -588,7 +589,12 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     def path(parent, name):
         return safe_path(child(parent, name), allowed)
 
-    display = resolve_hud(validate(display), players, horizontal)
+    display = validate(display)
+    if fullscreen_lan():
+        # Keep the loader and the stock layout restore path active after Split.
+        display.update(hud_mode='stock', fine_zoom=0, horizontal_ultrawide=False, ultrawide_hud='keep')
+        ultrawide = None
+    display = resolve_hud(display, players, horizontal)
     ultrawide_hud = display['ultrawide_hud'] if players == 2 and horizontal else 'keep'
     mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None
     loader_dir = path(directory, 'd2rloader')

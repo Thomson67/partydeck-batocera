@@ -1,5 +1,6 @@
 """HKMultiplayerMOD 0.53.2: native API bridge in each player's existing COW view."""
 from partydeck_i18n import tr
+from partydeck_lan import fullscreen_lan
 import json
 import os
 from pathlib import Path
@@ -116,7 +117,8 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         raise ValueError(tr('HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.53.2 et son API.'))
     companion = Path(payload['plugin'])
     wide = Path(payload['wide_plugin'])
-    if not companion.is_file() or (options['ultrawide'] and not wide.is_file()):
+    use_wide = options['ultrawide'] and not fullscreen_lan()
+    if not companion.is_file() or (use_wide and not wide.is_file()):
         raise ValueError(tr('Plugin compagnon Hollow Knight absent.'))
     identity = path(prefix, 'drive_c', 'windows', 'windows-party-hkmultiplayer-identity.json')
     saved = json.loads(identity.read_text()) if identity.is_file() else {}
@@ -158,7 +160,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
                 ''.join(f'{k}={v}\n' for k, v in configuration.items()).encode())
     wide_dll = path(mods, 'WindowsPartyNativeWide', 'WindowsParty.NativeWide.dll')
     disabled_wide = path(mods, 'WindowsPartyNativeWide', 'WindowsParty.NativeWide.dll.windows-party-disabled')
-    if options['ultrawide']:
+    if use_wide:
         write_bytes(wide_dll, wide.read_bytes())
         disabled_wide.unlink(missing_ok=True)
     elif wide_dll.is_file():

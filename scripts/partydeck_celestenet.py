@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 from partydeck_dependencies import package as resource_package
 from partydeck_borderlands2 import PRIVATE_BINDS, child, safe_path, write_bytes
 from partydeck_i18n import tr
+from partydeck_lan import fullscreen_lan
 
 ADAPTER = 'celestenet'
 PORT = 17230
@@ -162,6 +163,8 @@ def patch_settings(data, values):
 
 
 def configure_viewport_variant(directory, allowed, player, width, height, *, accept_existing_mounts=False):
+    if fullscreen_lan():
+        return
     ratio = viewport_variant(width, height)
     if ratio is None:
         return

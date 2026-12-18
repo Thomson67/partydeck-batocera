@@ -227,6 +227,12 @@ with TemporaryDirectory() as tmp:
                     for path in (layout, controller)
                 ]
                 mount.reset_mock()
+            with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='1'):
+                custom = {'hud_mode': 'custom', 'text_scale': 115, 'fine_zoom': 4}
+                assert d2r.prepare(game, prefix, player, plugin, False, original, players=1,
+                                   lan=False, wine_command=vanilla, display=custom) == 'D2RLoader.exe -w -mod D2RMM'
+                assert custom == {'hud_mode': 'custom', 'text_scale': 115, 'fine_zoom': 4}
+                mount.assert_not_called()
             assert d2r.prepare(game, prefix, player, plugin, False, original, lan=False,
                                wine_command='D2RLoader.exe -mod Reimagined -w',
                                display={'hud_mode': 'stock'}) == 'D2RLoader.exe -mod D2RMM -w'
