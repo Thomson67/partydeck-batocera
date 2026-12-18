@@ -15,7 +15,8 @@ with tempfile.TemporaryDirectory() as folder:
     for kind in ('sdl','es'):
         mapping={} if kind=='sdl' else {'start':dict(type='button',id='7',value='1'),
             'select':dict(type='button',id='8',value='1'), 'hotkeyenable':dict(type='button',id='9',value='1')}
-        app.pads.devices=[(kind,pad,mapping)];app.pads.raw=[] if kind=='sdl' else [(pad,mapping)]
+        app.pads.devices=[(kind,pad,mapping,'ps' if kind=='sdl' else 'xbox')]
+        app.pads.raw=[] if kind=='sdl' else [(pad,mapping)]
         pressed.clear();app.pads.previous.clear()
         start=6 if kind=='sdl' else 7;select=4 if kind=='sdl' else 8;hotkey=5 if kind=='sdl' else 9
         pressed.add(start);assert app.pads.poll()==['launch'];assert app.pads.poll()==[]

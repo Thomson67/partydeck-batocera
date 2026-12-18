@@ -905,6 +905,9 @@ class Pads:
             from pygame._sdl2 import controller
             self.controllers = controller
             controller.init()
+            # LAN reopens SDL for pairing, link verification and startup.
+            # Close game controllers before pygame tears down their joysticks.
+            pg.register_quit(controller.quit)
         except ImportError:
             self.controllers = None
         self.refresh()
@@ -923,17 +926,16 @@ class Pads:
             profile = next((c for c in configs if c.get('deviceGUID', '').lower() == stick.get_guid().lower()), None)
             mapping = {n.get('name'): n.attrib for n in profile} if profile is not None else {}
             self.raw.append((stick, mapping))
+            # Pygame 2.6.1 can segfault on Controller.name after an SDL restart.
+            # Read the joystick name once while opening the device.
+            name = stick.get_name().lower()
+            family = 'ps' if any(n in name for n in ('dualsense', 'dualshock', 'playstation', 'sony', 'ps4', 'ps5')) else 'xbox'
             if i == 0 and not self.previous:
-                name = stick.get_name().lower()
-                self.family = 'ps' if any(n in name for n in ('dualsense', 'dualshock', 'playstation', 'sony', 'ps4', 'ps5')) else 'xbox'
+                self.family = family
             if self.controllers and self.controllers.is_controller(i):
-                self.devices.append(('sdl', self.controllers.Controller(i), mapping))
+                self.devices.append(('sdl', self.controllers.Controller(i), mapping, family))
             else:
-                stick = self.pg.joystick.Joystick(i)
-                stick.init()
-                profile = next((c for c in configs if c.get('deviceGUID', '').lower() == stick.get_guid().lower()), None)
-                mapping = {n.get('name'): n.attrib for n in profile} if profile is not None else {}
-                self.devices.append(('es', stick, mapping))
+                self.devices.append(('es', stick, mapping, family))
         self.previous.clear()
 
     @staticmethod
@@ -952,12 +954,12 @@ class Pads:
 
     def poll(self, repeat_pages=False):
         held = set()
-        for kind, pad, mapping in self.devices:
+        for kind, pad, mapping, family in self.devices:
             try:
-                device_name = str(getattr(pad, 'name', '')) if kind == 'sdl' else pad.get_name()
-                family = 'ps' if any(n in device_name.lower() for n in ('dualsense', 'dualshock', 'playstation', 'sony', 'ps4', 'ps5')) else 'xbox'
                 was_held = held.copy()
                 if kind == 'sdl':
+                    if not pad.attached():
+                        continue
                     if not (mapping.get('hotkey') or mapping.get('hotkeyenable')) and pad.get_button(5) and pad.get_button(6):
                         held.add('quit')
                     for action, button in [('ok', 0), ('back', 1), ('save', 2), ('search', 3), ('add', 4), ('launch', 6),

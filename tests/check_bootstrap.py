@@ -28,7 +28,8 @@ with tempfile.TemporaryDirectory() as temp:
      binary.parent.mkdir(parents=True, exist_ok=True)
      binary.write_text('#!/bin/sh\nexit 0\n')
      binary.chmod(0o755)
- (base/'partydeck-batocera-coop.py').write_text('''import os,sys
+ (base/'partydeck-batocera-coop.py').write_text('''import faulthandler,os,sys
+assert faulthandler.is_enabled()
 print('Wine output')
 assert os.environ['PARTYDECK_LAUNCH_ERROR_FD'] == '3'
 os.write(3, 'Espace insuffisant.\\n'.encode())

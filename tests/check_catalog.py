@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as folder:
         fake.get_button.side_effect=lambda n:n in buttons
         app.pads.devices=[(kind,fake,{} if kind=='sdl' else {
             'pageup':dict(type='button',id='4',value='1'),
-            'pagedown':dict(type='button',id='5',value='1')})]
+            'pagedown':dict(type='button',id='5',value='1')},'ps' if kind=='sdl' else 'xbox')]
         app.pads.raw=[];app.pads.previous.clear();app.row=0
         def held(at):
             with patch('partydeck_couch.time.monotonic',return_value=at):

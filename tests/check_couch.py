@@ -157,15 +157,24 @@ with tempfile.TemporaryDirectory() as directory:
     assert app.model.rom.name.startswith('Super Mario') and app.browser is None
     # Fake standardized SDL controller: held buttons trigger once; hat navigation repeats.
     fake = Mock()
-    fake.name = 'DualSense Wireless Controller'
-    fake.get_name.return_value = '8BitDo Ultimate'
+    fake.get_name.return_value = 'DualSense Wireless Controller'
+    fake.get_guid.return_value = '0'*32
     buttons = {0}
     fake.get_button.side_effect = lambda n: n in buttons
     fake.get_axis.return_value = 0
-    app.pads.devices = [('sdl', fake, {})]
-    app.pads.previous.clear()
+    with patch.object(app.pg.joystick, 'get_count', return_value=1), \
+         patch.object(app.pg.joystick, 'Joystick', return_value=fake), \
+         patch.object(app.pads.controllers, 'is_controller', return_value=True), \
+         patch.object(app.pads.controllers, 'Controller', return_value=fake):
+        app.pads.refresh()
+    fake.attached.return_value = False
+    assert app.pads.poll() == []
+    fake.get_button.assert_not_called()
+    fake.attached.return_value = True
+    app.pads.family = 'xbox'
     assert app.pads.poll() == ['ok']
     assert app.pads.family == 'ps'
+    fake.get_name.assert_called_once()
     assert app.pads.poll() == []
     buttons.clear()
     app.pads.poll()
@@ -195,12 +204,12 @@ with tempfile.TemporaryDirectory() as directory:
     app.pads.poll()
     # ES fallback reads hat/button indices instead of assuming model-specific numbers.
     fake.get_hat.return_value = (1, 0)
-    app.pads.devices = [('es', fake, {'right':dict(type='hat',id='0',value='2')})]
+    app.pads.devices = [('es', fake, {'right':dict(type='hat',id='0',value='2')}, 'xbox')]
     app.pads.previous.clear()
     assert app.pads.poll() == ['right']
     assert app.pads.family == 'xbox'
     fake.get_hat.return_value = (0, 0)
-    app.pads.devices = [('es', fake, {'r3':dict(type='button', id='17', value='1')})]
+    app.pads.devices = [('es', fake, {'r3':dict(type='button', id='17', value='1')}, 'xbox')]
     buttons.add(8)
     assert app.pads.poll() == []
     buttons.add(17)

@@ -647,7 +647,7 @@ if [[ ${1:-verifier} == coop || ${1:-verifier} == party ]]; then
     # Keep the error detail separate from Wine output without a file on the
     # data partition, which can be full. The shell still owns the session lock.
     {
-        if reason=$(PARTYDECK_LAUNCH_ERROR_FD=3 python3 "$coop_helper" "$mode" "$appdir" "$base" \
+        if reason=$(PARTYDECK_LAUNCH_ERROR_FD=3 python3 -X faulthandler "$coop_helper" "$mode" "$appdir" "$base" \
                      "$ports_dir" "$@" 3>&1 1>&4 4>&- 9>&-); then
             exit 0
         else
