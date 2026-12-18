@@ -2053,6 +2053,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     bo2_join = None
     dying_join = None
     bo2_automatic = False
+    zombies_first_map = None
     bo2_custom_lobby = False
     mw_lan = None
     willow_host=None
@@ -2203,8 +2204,17 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 open_host.start(network)
             else:
                 link.publish(launch=True)
-                with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
-                    link.wait('launch', pump)
+                if bo2_automatic and not link.host and bo2_mode == 't5sp':
+                    from partydeck_bo2 import HOST_PORT, wait_zombies_map
+                    with lan.waiting(profile, tr('Black Ops démarrera ici dès que J1 lancera la carte Zombies.'),
+                                     tr('Carte déjà lancée ? Validez pour démarrer maintenant.')) as pump:
+                        link.wait('launch', pump)
+                        zombies_first_map = wait_zombies_map(link, pump)
+                    link.game_udp = lan.GameUDP(network.address(0), HOST_PORT,
+                                                {network.address(i): f'j{i+1}' for i in link.slots})
+                else:
+                    with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
+                        link.wait('launch', pump)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
@@ -2281,7 +2291,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                 bo2_settings['mode'], os.environ.get('DISPLAY', ''), started,
                                 open_custom_lobby=bo2_custom_lobby)
             if link and bo2_automatic:
-                bo2_join.use_link(link)
+                bo2_join.use_link(link, first_map=zombies_first_map)
             bo2_join.start()
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes,

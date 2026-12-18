@@ -227,6 +227,30 @@ class Cancelled(Exception):
     pass
 
 
+class GameUDP:
+    """Track only first traffic to/from a game endpoint on the private bridge."""
+
+    def __init__(self, address, port, players):
+        self.address = IPv4Address(address).packed
+        self.port = struct.pack('!H', port)
+        self.players = {IPv4Address(ip).packed: name for ip, name in players.items()}
+        self.sent, self.replied = set(), set()
+
+    def observe(self, frame, outgoing):
+        if (len(frame) < 42 or frame[12:14] != b'\x08\x00' or frame[14] >> 4 != 4
+                or frame[23] != 17 or frame[20] & 31 or frame[21]):
+            return
+        header = (frame[14] & 15) * 4
+        if header < 20 or len(frame) < 22 + header:
+            return
+        local, peer, port = (26, 30, 16 + header) if outgoing else (30, 26, 14 + header)
+        if frame[peer:peer+4] != self.address or frame[port:port+2] != self.port:
+            return
+        name = self.players.get(frame[local:local+4])
+        if name:
+            (self.sent if outgoing else self.replied).add(name)
+
+
 class Link:
     """Authenticated, sequenced datagrams. A fresh challenge binds both directions."""
     def __init__(self, sock, host, seats, peer_seats, key):
@@ -244,6 +268,7 @@ class Link:
         self.error = None
         self.tap = None
         self.sent = self.received = 0
+        self.game_udp = None
         self.worker = threading.Thread(target=self.run, name='PartyDeck LAN', daemon=True)
 
     def publish(self, **fields):
@@ -283,6 +308,8 @@ class Link:
             if payload[12:14] in (b'\x08\x00', b'\x08\x06'):
                 os.write(self.tap, payload)
                 self.received += 1
+                if self.game_udp is not None:
+                    self.game_udp.observe(payload, False)
         elif kind == b'X':
             self.error = tr(CLOSED)
             self.stopped.set()
@@ -308,6 +335,8 @@ class Link:
                             if frame[12:14] in (b'\x08\x00', b'\x08\x06'):
                                 self.send(b'E', frame)
                                 self.sent += 1
+                                if self.game_udp is not None:
+                                    self.game_udp.observe(frame, True)
                     except (BlockingIOError, ConnectionRefusedError):
                         continue
         except OSError as error:

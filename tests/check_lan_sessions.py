@@ -13,7 +13,7 @@ import partydeck_lan as lan
 import partydeck_couch as couch
 from partydeck_catalog import COMMON
 from partydeck_profiles import save_profile, read_profile
-from partydeck_bo2 import SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY
+from partydeck_bo2 import SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY, wait_zombies_map
 
 coop = importlib.import_module('partydeck-batocera-coop')
 
@@ -81,6 +81,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mode = 't5sp' if zombies else SELECTABLE_MODES.get(adapter, (None,))[0]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
+        if zombies and not host:
+            link.remote.update(match=3, joined=[])
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
         waiting = mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
         listen = mock('partydeck_lan.OpenHost.start', autospec=True)
@@ -90,7 +92,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_managed_mods.prepare')
         mock('partydeck_bo3.Startup')
         mock('partydeck_bo3.provision')
-        mock('partydeck_bo2.AutoJoin')
+        monitor = mock('partydeck_bo2.AutoJoin')
+        wait_map = mock('partydeck_bo2.wait_zombies_map', wraps=wait_zombies_map)
         mock('partydeck_bo2.startup_ready', return_value=True)
         mock('partydeck_plutonium.prepare')
         select = mock('partydeck_couch.choose_bo2_mode', return_value=mode)
@@ -134,6 +137,14 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         with redirect_stdout(io.StringIO()):
             assert coop._run_session(base, base, rom, rom, '4', 'vertical', input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if zombies and not host:
+            wait_map.assert_called_once()
+            assert link.local['launch'] and link.game_udp is not None
+            assert set(link.game_udp.players.values()) == {f'j{i+1}' for i in link.slots}
+            monitor.return_value.use_link.assert_called_once_with(link, first_map=3)
+        else:
+            wait_map.assert_not_called()
+            assert link.game_udp is None
         if early and host and adapter in lan.OPEN_HOSTS:
             waiting.assert_not_called()
             pairing.assert_not_called()
@@ -253,8 +264,9 @@ for host in (True, False):
                 allow_keyboard=allow, input_mode=inputs)
         cases += 1
 for host in (True, False):
-    session('black-ops-1', host, 2 if host else 1, 1 if host else 2, automatic=True, zombies=True)
-    cases += 1
+    for local, remote in ((1,1), (2,1), (1,2), (2,2), (3,1), (1,3)):
+        session('black-ops-1', host, local, remote, automatic=True, zombies=True)
+        cases += 1
 for game in sorted(lan.OPEN_HOSTS):
     for local in (1, 2):
         session(game, True, local, 1, early=True, automatic=True)

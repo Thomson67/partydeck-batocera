@@ -42,7 +42,6 @@ T5_BOT_COUNTS = tuple(range(13))
 T5_TEAM_BOT_COUNTS = tuple(range(7))
 T5_FOV_OVERRIDE = 'PARTYDECK_BO1_FOV'
 T5_REMOTE_JOIN = 'PARTYDECK_BO1_REMOTE_JOIN'
-T5_JOIN_VAR = 'pdjoin'
 ZOMBIE_BOT_COUNTS = tuple(range(4))
 T5_ZOMBIE_BOT_SCRIPT = 'partydeck_bo1_zombies.gsc'
 T6_ZOMBIE_BOT_RELEASE = ('https://github.com/supergamer9787/'
@@ -60,7 +59,8 @@ T6_FOV_LINE = re.compile(rb'^[ \t]*seta?[ \t]+"?cg_fov(?:_default|scale)?"?[ \t]
 T5_FOV_CHOICES = (0, *range(65, 111, 5))
 T5_CONFIG_NAMES = {'config.cfg', 'config_mp.cfg', 'conlzm.cfg'}
 T5_FOV_LINE = re.compile(rb'^[ \t]*seta?[ \t]+"?cg_fov(?:_default)?"?[ \t]+', re.I)
-JOIN_HOST = f'connect 192.168.247.11:{HOST_PORT}'
+HOST_ENDPOINT = f'192.168.247.11:{HOST_PORT}'
+JOIN_HOST = 'connect ' + HOST_ENDPOINT
 PUBLISH_DISPLAY = 'PARTYDECK_BO2_AUTO_JOIN'
 SESSION_MODE = 'PARTYDECK_BO2_MODE'
 GAME_WINDOW = (r'^Plutonium T[56][ :_]+(MP|SP|ZM|Singleplayer|Single Player|Multiplayer|Multijoueur|Zombies)([^a-z0-9]|$)'
@@ -793,11 +793,14 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
                      '+set', 'con_errormessagetime', '0']
     if player.name != 'j1':
         if mode == 't5sp' and os.environ.get(T5_REMOTE_JOIN) == '1':
-            # Pass the endpoint as one argument. Only letters and a space
-            # have to cross the guest's Xwayland / Wine keyboard layouts.
-            args += ['+set', T5_JOIN_VAR, JOIN_HOST]
-        print(tr('Black Ops II {p0} : rejoindre J1 avec {p1}.', p0=player.name.upper(),
-                 p1=JOIN_HOST).replace('Black Ops II', title), file=sys.stderr, flush=True)
+            # The guest launcher has waited for J1's actual Zombies map.
+            # Keep the fixed private endpoint independent of the keyboard.
+            args += ['+connect', HOST_ENDPOINT]
+            print(tr('Black Ops {player} · Lancement de Plutonium avec +connect {address}.',
+                     player=player.name.upper(), address=HOST_ENDPOINT), file=sys.stderr, flush=True)
+        else:
+            print(tr('Black Ops II {p0} : rejoindre J1 avec {p1}.', p0=player.name.upper(),
+                     p1=JOIN_HOST).replace('Black Ops II', title), file=sys.stderr, flush=True)
     print(tr('{p0} {p1} · Plutonium LAN ({p2}, port {p3}).',
              p0=title, p1=player.name.upper(), p2=mode, p3=port), file=sys.stderr, flush=True)
     print(tr('Black Ops II : dossier transmis à Plutonium {p0}.', p0=game_path).replace('Black Ops II', title, 1),
@@ -895,7 +898,7 @@ def join_window(display_file, outer_display):
     return send_console_command(display_file, outer_display, JOIN_HOST)
 
 
-def send_console_command(display_file, outer_display, text):
+def send_console_command(display_file, outer_display, text, *, guest_ready=None):
     env = game_display(display_file, outer_display)
     if env is None:
         return False
@@ -906,12 +909,18 @@ def send_console_command(display_file, outer_display, text):
         # Gameplay binds are ignored in the main menu. Use the console with
         # XTEST on this guest's display. Passing --window to key/type would
         # make xdotool send synthetic XSendEvent events instead.
+        opening = ['windowfocus', '--sync', window, 'sleep', '0.2',
+                   'key', '--clearmodifiers', CONSOLE_KEYCODE, 'sleep', '0.3']
+        if guest_ready:
+            # Give Wine time to open the console and clear a possible AZERTY ².
+            opening += ['sleep', '0.3', 'key', '--clearmodifiers', 'BackSpace', 'sleep', '0.15']
         for command in (
-            ['windowfocus', '--sync', window, 'sleep', '0.2',
-             'key', '--clearmodifiers', CONSOLE_KEYCODE, 'sleep', '0.3'],
+            opening,
             ['type', '--clearmodifiers', '--delay', '20', text],
             ['key', '--clearmodifiers', '--delay', '50', 'Return', CONSOLE_KEYCODE],
         ):
+            if guest_ready and not guest_ready():
+                return False
             timeout = max(2, len(text) * .02 + 1) if command[0] == 'type' else 2
             subprocess.run(['xdotool', *command], env=env, timeout=timeout, capture_output=True, check=True)
         return True
@@ -919,116 +928,32 @@ def send_console_command(display_file, outer_display, text):
         return False
 
 
-# The r5369 in-game prompt starts with a yellow title and a green build
-# number. Inspect just that corner of the player's private game window.
-T5_BAND = (480, 64)
+def live_match(link):
+    """Only trust a recent status from this session, never the frontend."""
+    status = link.remote
+    match = status.get('match')
+    if (not link.stopped.is_set() and time.monotonic() - link.updated <= 2
+            and type(match) is int and match > 0 and isinstance(status.get('joined'), list)):
+        return match, status['joined']
+    return None, []
 
 
-def t5_prompt(frame):
-    """Distinguish a missing frame, a closed console and its input line."""
-    width, height = T5_BAND
-    if len(frame) != width * height * 4 or max(frame[1::4]) < 32:
-        return None
-    yellow, green, ink = [], [], []
-    for y in range(5, height):
-        for x in range(5, width):
-            i = 4 * (y * width + x)
-            b, g, r = frame[i:i+3]
-            if g > 135 and g > max(r, b) + 40:
-                green.append((x, y))
-            elif min(r, g) > 160 and min(r, g) > b + 40:
-                yellow.append((x, y))
-            if min(r, g, b) > 170:
-                ink.append((x, y))
-    if len(green) < 12 or len(yellow) < 30:
-        return 'closed'
-    # Size the input area in font cells, not as a fraction of screen width.
-    # Plutonium can use the same font on a full display or in a split.
-    for y in range(8, height - 4, 4):
-        title = {x for x, row in yellow if x < 240 and abs(row-y) <= 5}
-        version = {x for x, row in green if x < 340 and abs(row-y) <= 5}
-        if len(title) < 25 or len(version) < 9 or min(title) > 40:
-            continue
-        start = min(title)
-        left = min(version)
-        cell = (left - start) / len('Plutonium T5 ')
-        if not 4 <= cell <= 17 or not 3.5*cell <= max(version)-left <= 6*cell:
-            continue
-        if sum(x < left for x in title) < 5 * cell or not any(left-2*cell < x < left for x in title):
-            continue
-        # The '>' and a space separate the build from the command. Allow
-        # a blinking caret and the single ² generated by the AZERTY key.
-        end = max(version)
-        rows = [row for x, row in green if left <= x <= end and abs(row-y) <= 5]
-        center = (min(rows) + max(rows)) / 2
-        chars = {(x-end)/cell for x, row in ink if abs(row-center) <= cell and x > end+2.6*cell}
-        if not chars or max(chars) < 5.2:
-            return 'prompt'
-        if len(chars) >= 3*cell and 12 <= max(chars) <= 16:
-            return 'text'
-        return 'busy'
-    return 'closed'
-
-
-def t5_console_state(env, window):
-    # A disappearing Xwayland display can terminate the Xlib client.
-    # Keep it isolated from PartyDeck and never write frame data to disk.
-    if subprocess.check_output(['xdotool', 'getwindowfocus'], env=env, text=True, timeout=1).strip() != window:
-        return None
-    result = subprocess.run([sys.executable, '-c',
-                             'import os, sys; from partydeck_display import read_x11_region; '
-                             'sys.stdout.buffer.write(read_x11_region(os.environ, *map(int, sys.argv[1:])) or b"")',
-                             window, *map(str, T5_BAND)], cwd=Path(__file__).parent, env=env,
-                            capture_output=True, timeout=2, check=True)
-    return t5_prompt(result.stdout)
-
-
-def join_t5_guest(display_file, outer_display, active):
-    """Submit one short LAN command only inside a verified Plutonium prompt."""
-    env = game_display(display_file, outer_display)
-    if env is None:
-        return 'wait'
-    try:
-        window = game_window(env)
-        if not window:
-            return 'wait'
-
-        def send(*args):
-            subprocess.run(['xdotool', *args], env=env, timeout=2, capture_output=True, check=True)
-
-        def state():
-            current = t5_console_state(env, window)
-            return current if active() else None
-
-        if not active():
-            return 'wait'
-        send('windowfocus', '--sync', window, 'sleep', '0.2')
-        current = state()
-        if current is None:
-            return 'wait'
-        if current == 'closed':
-            send('key', '--clearmodifiers', CONSOLE_KEYCODE, 'sleep', '0.5')
-            current = state()
-        if current != 'prompt':
-            return 'retry' if current in ('closed', None) else 'blocked'
-        send('key', '--clearmodifiers', 'BackSpace', 'sleep', '0.15')
-        if state() != 'prompt':
-            return 'blocked'
-        send('type', '--clearmodifiers', '--delay', '50', 'vstr ' + T5_JOIN_VAR)
-        time.sleep(.25)
-        if state() != 'text':
-            return 'blocked'
-        send('key', '--clearmodifiers', 'Return')
-    except (OSError, subprocess.SubprocessError):
-        return 'blocked'
-    # The game may have already closed the console while loading.
-    try:
-        time.sleep(.3)
-        if state() == 'prompt':
-            send('key', '--clearmodifiers', CONSOLE_KEYCODE)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return 'sent'
+def wait_zombies_map(link, pump):
+    """Wait after the launch handshake, so J1 is free to start the map."""
+    started = time.monotonic()
+    while True:
+        link.check()
+        actions = pump() or ()
+        match, _ = live_match(link)
+        if match:
+            return match
+        # Some Wine runners do not forward the server's map log. Allow
+        # explicit confirmation on the guest without changing either profile.
+        if ('ok' in actions and time.monotonic() - started >= 1
+                and time.monotonic() - link.updated <= 2):
+            print(tr('Black Ops · Lancement de la carte confirmé sur le PC invité.'), flush=True)
+            return None
+        time.sleep(.05)
 
 
 def press_menu_keys(display_file, outer_display, keys):
@@ -1129,7 +1054,10 @@ class AutoJoin:
         self.lobby_click_at = None
         self.lobby_deadline = None
         self.t5_lobby = T5ZombiesMenu()
-        self.t5_checks = {}
+        self.t5_first_map = None
+        self.t5_frontend = {}
+        self.t5_sent = set()
+        self.t5_replied = set()
         self.t5_startup = {}
         self.t5_visible = {}
         self.t5_prepared = {}
@@ -1145,8 +1073,9 @@ class AutoJoin:
             message = message.replace('Black Ops II', TITLES[BO1], 1)
         print(message, flush=True)
 
-    def use_link(self, link):
+    def use_link(self, link, *, first_map=None):
         self.link = link
+        self.t5_first_map = first_map
         if not link.host:
             self.guests.insert(0, self.host)
             self.host = None
@@ -1159,15 +1088,14 @@ class AutoJoin:
             self.link.publish(match=self.round if self.host_ready is not None else 0,
                               joined=sorted(self.connected))
             return
-        status = self.link.remote
-        match, joined = status.get('match'), status.get('joined')
-        if (self.link.stopped.is_set() or time.monotonic() - self.link.updated > 2
-                or type(match) is not int or match <= 0 or not isinstance(joined, list)):
+        match, joined = live_match(self.link)
+        if match is None:
             self.host_ready = None
             return
         if match != self.round:
             self.round = match
-            self.t5_checks.clear()
+            if self.mode == 't5sp' and self.t5_first_map is None:
+                self.t5_first_map = match
             # Two status snapshots can span a full shutdown/restart. Don't
             # reuse the previous map's 90-second deadline in that case.
             self.host_ready = None
@@ -1177,12 +1105,16 @@ class AutoJoin:
             self.report(tr('Black Ops II : signal de J1 reçu pour la partie {n}.', n=match))
         if self.host_ready is None:
             self.host_ready = now + 2
-        for name in self.connected - set(n for n in self.attempts if n in joined):
+        acknowledged = {name for name in self.attempts if name in joined}
+        for name in self.connected - acknowledged:
             self.attempts[name] = 4
-        self.connected = {name for name in self.attempts if name in joined}
+        if self.mode == 't5sp':
+            for name in sorted(acknowledged - self.connected):
+                self.report(tr('Black Ops II {p0} : connexion confirmée par J1.', p0=name.upper()))
+        self.connected = acknowledged
 
     def start(self):
-        if self.guests:
+        if self.guests and not (self.link and not self.link.host and self.mode == 't5sp'):
             self.report(tr('Black Ops II : les invités attendent le lancement de la partie de J1.'))
         if self.lobby_button is not None:
             self.report(tr('Black Ops II J1 : ouverture automatique du salon activée.'))
@@ -1306,6 +1238,14 @@ class AutoJoin:
         # The other PC can reach its map before this player even sees a menu.
         # T5 gets only one connect per match, so wait for the local frontend.
         zombies = self.mode == 't5sp'
+        if zombies and self.link.game_udp is not None:
+            traffic = self.link.game_udp
+            if player.name in traffic.sent and player not in self.t5_sent:
+                self.t5_sent.add(player)
+                self.report(tr('Black Ops {player} · Premier envoi UDP vers J1.', player=player.name.upper()))
+            if player.name in traffic.replied and player not in self.t5_replied:
+                self.t5_replied.add(player)
+                self.report(tr('Black Ops {player} · Réponse UDP de J1 reçue.', player=player.name.upper()))
         for _, line in self.player_output(player):
             if zombies and b'Server: frontend' in line:
                 # The guest returned to the frontend. The next match will
@@ -1313,11 +1253,13 @@ class AutoJoin:
                 if player in self.t5_loading:
                     self.t5_loading.remove(player)
                     self.t5_prepared.pop(player, None)
+                self.t5_frontend[player] = now
                 self.t5_startup[player] = now + 5
             elif zombies and (b'LOADING... maps/' in line or b'Server: ' in line) and T5_ZOMBIES_MAP.search(line):
                 if player not in self.t5_loading:
                     self.report(tr('Black Ops {player} : chargement de la carte Zombies détecté.', player=player.name.upper()))
                 self.t5_loading.add(player)
+                self.t5_frontend.pop(player, None)
             elif STARTUP_MARKERS[self.mode].search(line):
                 self.t5_startup[player] = now + 5
         if (self.host_ready is None or now < self.host_ready or player in self.t5_prepared
@@ -1344,29 +1286,18 @@ class AutoJoin:
             return
         self.t5_prepared[player] = now
 
-    def join_remote_zombies(self, player, display, now):
-        match = self.round
-        name = player.name
-
-        def active():
-            remote = self.link.remote
-            joined = remote.get('joined')
-            return (not self.stop.is_set() and not self.link.stopped.is_set()
-                    and time.monotonic() - self.link.updated <= 2
-                    and remote.get('match') == match and isinstance(joined, list) and name not in joined)
-
-        status = join_t5_guest(display, self.outer_display, active)
-        if status == 'sent':
-            self.report(tr('Black Ops {player} · Commande validée dans la console Plutonium.', player=name.upper()))
+    def allow_console_join(self, player, now):
+        """Suppress keyboard input during the native connection and loading."""
+        match, joined = live_match(self.link)
+        if self.stop.is_set() or match != self.round or player.name in joined:
+            return False
+        if self.round != self.t5_first_map:
             return True
-        if status == 'retry':
-            self.t5_checks[name] = self.t5_checks.get(name, 0) + 1
-            self.retry_at[name] = now + 5
-        if status == 'blocked' or self.t5_checks.get(name, 0) >= 3:
-            self.attempts[name] = 4
-            self.report(tr('Black Ops {player} · Saisie non confirmée. Entrez {command} dans la console Plutonium.',
-                           player=name.upper(), command=JOIN_HOST))
-        return False
+        # Only fall back to the split command on a confirmed idle frontend.
+        # Startup can be slow and host acknowledgement is not guaranteed.
+        traffic = self.link.game_udp
+        return (traffic is not None and player.name not in traffic.sent and player.name not in traffic.replied
+                and player in self.t5_frontend and now >= self.t5_frontend[player] + 30)
 
     def poll_lobby(self, now):
         if self.lobby_deadline is None or self.stop.is_set():
@@ -1439,7 +1370,7 @@ class AutoJoin:
                 continue
             deadline = max(self.host_ready, self.t5_prepared.get(player, 0)) + 90
             if attempts == 3 or now >= deadline:
-                if attempts:
+                if attempts or self.round == self.t5_first_map:
                     self.report(tr('Black Ops II {p0} : connexion automatique non confirmée. Utilisez {p1}.',
                              p0=player.name.upper(), p1=JOIN_HOST))
                 else:
@@ -1452,9 +1383,18 @@ class AutoJoin:
             if self.mode in T5_EXECUTABLES and attempts:
                 continue
             display = automatic_path(player, self.token, 'display')
-            sent = (self.join_remote_zombies(player, display, now)
-                    if self.link and not self.link.host and self.mode == 't5sp'
-                    else join_window(display, self.outer_display))
+            if self.link and not self.link.host and self.mode == 't5sp':
+                if not self.allow_console_join(player, now):
+                    continue
+                sent = send_console_command(display, self.outer_display, JOIN_HOST,
+                                            guest_ready=lambda: self.allow_console_join(player, now))
+                if not sent:
+                    # Do not toggle the console repeatedly after a partial command.
+                    self.attempts[name] = 4
+                    self.report(tr('Black Ops II {p0} : connexion automatique non confirmée. Utilisez {p1}.',
+                                   p0=name.upper(), p1=JOIN_HOST))
+            else:
+                sent = join_window(display, self.outer_display)
             if sent:
                 self.attempts[name] += 1
                 self.retry_at[name] = now + 18

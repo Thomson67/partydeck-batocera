@@ -387,16 +387,25 @@ for language, multiplayer, original, horizontal, automatic in (
         'fr': 'Black Ops II J1 : rendu demandé 1920x540, écran virtuel 2560x720, fenêtre 1920x540.',
         'en': 'Black Ops II J1: requested render size 1920x540, virtual display 2560x720, window 1920x540.',
     }[language]
-    assert lang.tr('Black Ops {player} · Commande validée dans la console Plutonium.', player='J3') == (
-        'Black Ops J3 · Commande validée dans la console Plutonium.' if language == 'fr'
-        else 'Black Ops J3 · Command submitted in the Plutonium console.')
+    for fr, en in (
+        ('Black Ops démarrera ici dès que J1 lancera la carte Zombies.',
+         'Black Ops will start here when P1 launches the Zombies map.'),
+        ('Carte déjà lancée ? Validez pour démarrer maintenant.',
+         'Map already started? Confirm to launch now.'),
+        ('Black Ops · Lancement de la carte confirmé sur le PC invité.',
+         'Black Ops · Map launch confirmed on the guest PC.'),
+        ('Black Ops {player} · Lancement de Plutonium avec +connect {address}.',
+         'Black Ops {player} · Starting Plutonium with +connect {address}.'),
+        ('Black Ops {player} · Premier envoi UDP vers J1.',
+         'Black Ops {player} · First UDP packet sent to P1.'),
+        ('Black Ops {player} · Réponse UDP de J1 reçue.',
+         'Black Ops {player} · UDP reply received from P1.'),
+    ):
+        values = dict(player='J3', address='192.168.247.11:1111')
+        assert lang.tr(fr, **values) == (fr if language == 'fr' else en).format(**values)
     assert lang.tr('Black Ops {player} : chargement de la carte Zombies détecté.', player='J3') == (
         'Black Ops J3 : chargement de la carte Zombies détecté.' if language == 'fr'
         else 'Black Ops J3: Zombies map loading detected.')
-    assert lang.tr('Black Ops {player} · Saisie non confirmée. Entrez {command} dans la console Plutonium.',
-                   player='J3', command='connect') == (
-        'Black Ops J3 · Saisie non confirmée. Entrez connect dans la console Plutonium.' if language == 'fr'
-        else 'Black Ops J3 · Input not confirmed. Enter connect in the Plutonium console.')
     assert lang.tr('Black Ops II : signal de J1 reçu pour la partie {n}.', n=2) == (
         'Black Ops II : signal de J1 reçu pour la partie 2.' if language == 'fr'
         else 'Black Ops II: received P1’s signal for match 2.')

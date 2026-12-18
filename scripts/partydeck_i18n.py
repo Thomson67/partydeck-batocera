@@ -616,10 +616,18 @@ EN = {
     'Black Ops II {p0} : initialisation de {p1} non confirmée après 10 s.':
         'Black Ops II {p0}: {p1} initialization not confirmed after 10 s.',
     'Black Ops II : signal de J1 reçu pour la partie {n}.': 'Black Ops II: received P1’s signal for match {n}.',
-    'Black Ops {player} · Commande validée dans la console Plutonium.':
-        'Black Ops {player} · Command submitted in the Plutonium console.',
-    'Black Ops {player} · Saisie non confirmée. Entrez {command} dans la console Plutonium.':
-        'Black Ops {player} · Input not confirmed. Enter {command} in the Plutonium console.',
+    'Black Ops démarrera ici dès que J1 lancera la carte Zombies.':
+        'Black Ops will start here when P1 launches the Zombies map.',
+    'Carte déjà lancée ? Validez pour démarrer maintenant.':
+        'Map already started? Confirm to launch now.',
+    'Black Ops · Lancement de la carte confirmé sur le PC invité.':
+        'Black Ops · Map launch confirmed on the guest PC.',
+    'Black Ops {player} · Lancement de Plutonium avec +connect {address}.':
+        'Black Ops {player} · Starting Plutonium with +connect {address}.',
+    'Black Ops {player} · Premier envoi UDP vers J1.':
+        'Black Ops {player} · First UDP packet sent to P1.',
+    'Black Ops {player} · Réponse UDP de J1 reçue.':
+        'Black Ops {player} · UDP reply received from P1.',
     'Black Ops {player} : chargement de la carte Zombies détecté.': 'Black Ops {player}: Zombies map loading detected.',
     'Black Ops II : partie de J1 détectée.': 'Black Ops II: P1’s match detected.',
     'Black Ops II J1 : clic sur En ligne envoyé.': 'Black Ops II P1: Online button click sent.',
