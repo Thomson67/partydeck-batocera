@@ -193,10 +193,16 @@ Windows Party in EmulationStation.
 
 With **Wine-Proton**, ezz checks Steam in the P1 bottle registry.
 PartyDeck preserves custom paths and can restore a standard registration
-for an existing install. If `steam.exe` is missing, it looks for a compatibility
-component provided by an existing Linux Steam installation or Proton runner.
-Only the private bottle receives that copy. This step does not install the
-full Steam client or provide Steam Input.
+for an existing install. If `steam.exe` is missing, PartyDeck checks Steam for
+Linux and then the selected runner for the compatibility component.
+It does not search other runners for this file.
+
+If `logs/bo3-last.txt` shows `Steam=steam.exe missing`, you can copy
+`legacycompat/SteamService.exe` from your own Steam for Linux installation
+to `/userdata/system/windows-party/bo3/legacycompat/SteamService.exe`.
+Create the directory if needed, then relaunch the game. PartyDeck uses this
+copy as a last resort, only for P1’s private bottle. This step does not
+install the full Steam client or provide Steam Input.
 
 For games with T7 Patch, the ezz session prefers Wine’s built-in sound library.
 When the DLL pair matches, it temporarily uses the Valve API from

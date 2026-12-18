@@ -260,10 +260,16 @@ sélectionnez le runner que vous avez installé.
 
 Avec **Wine-Proton**, ezz cherche Steam dans le registre de la bottle J1.
 PartyDeck conserve les chemins personnalisés et peut rétablir le chemin standard
-d’une installation existante. Si `steam.exe` manque, PartyDeck cherche un
-composant de compatibilité fourni par Steam Linux ou par un runner Proton
-déjà présent. Seule la bottle privée reçoit cette copie. Cette opération n’installe
-pas le client Steam complet et ne fournit pas Steam Input.
+d’une installation existante. Si `steam.exe` manque, PartyDeck cherche le
+composant de compatibilité dans Steam Linux, puis dans le runner sélectionné.
+Les autres runners ne sont pas utilisés pour cette recherche.
+
+Si `logs/bo3-last.txt` indique `Steam=steam.exe missing`, vous pouvez copier
+`legacycompat/SteamService.exe` depuis votre propre installation Steam Linux
+vers `/userdata/system/windows-party/bo3/legacycompat/SteamService.exe`.
+Créez le dossier si nécessaire, puis relancez le jeu. PartyDeck utilise cette
+copie en dernier recours, uniquement pour la bottle privée de J1. Cette étape
+n’installe pas le client Steam complet et n’active pas Steam Input.
 
 Pour le jeu avec T7 Patch, la session ezz privilégie le son intégré de Wine.
 Si la paire de DLL est reconnue, la session utilise temporairement l’API Valve

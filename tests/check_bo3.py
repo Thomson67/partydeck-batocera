@@ -78,7 +78,7 @@ with TemporaryDirectory() as folder:
     drive.mkdir(parents=True)
     steam = drive / bo3.STEAM_DIR / 'Steam.exe'
     home = root / 'steam'
-    wine = '/usr/wine/wine-proton/bin/wine'
+    wine = str(root / 'system/wine-proton/bin/wine')
     missing = subprocess.CompletedProcess([], 1, b'')
     found = subprocess.CompletedProcess([], 0, rb'    InstallPath    REG_SZ    C:\Program Files (x86)\Steam')
     with patch('subprocess.run', return_value=missing) as run:
@@ -102,30 +102,66 @@ with TemporaryDirectory() as folder:
     steam.unlink()
     compat = home / 'legacycompat'
     compat.mkdir(parents=True)
-    (compat / 'SteamService.exe').write_bytes(b'MZlegacy')
+    def steam_pe(label, machine=b'\x64\x86'):
+        return b'MZ' + bytes(58) + (96).to_bytes(4, 'little') + bytes(32) + b'PE\0\0' + machine + bytes(256) + label
+    (compat / 'SteamService.exe').write_bytes(steam_pe(b'legacy'))
     with patch('subprocess.run', return_value=found):
         assert bo3.steam_registration(prefix, wine, [home]) == 'registered (legacycompat)'
-        assert (steam.parent / 'steam.exe').read_bytes() == b'MZlegacy'
+        assert (steam.parent / 'steam.exe').read_bytes() == steam_pe(b'legacy')
     (steam.parent/'steam.exe').unlink()
     runner = root / 'custom/GE-Proton11-12-UMU'
     helper = runner/'files/lib64/wine/x86_64-windows/steam.exe'
     helper.parent.mkdir(parents=True)
     (runner/'proton').touch()
-    helper.write_bytes(b'MZproton')
+    helper.write_bytes(steam_pe(b'proton'))
+    # A new v44 bottle must not depend on other native, system or UMU runners.
+    custom = runner.parent / 'wine-proton-v44'
+    foreign = runner.parent / 'GE-Proton10-34/lib/wine/x86_64-windows/steam.exe'
+    builtin = root / 'system/wine-proton/lib64/wine/x86_64-windows/steam.exe'
+    for path in (foreign, builtin):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(steam_pe(b'unrelated'))
+    chosen = str(custom/'bin/wine')
+    custom.mkdir()
+    with patch('subprocess.run', return_value=found) as run, patch.object(
+            Path, 'glob', side_effect=AssertionError('unexpected runner scan')):
+        assert bo3.steam_registration(prefix, chosen, [], base=root) == 'steam.exe missing'
+        assert run.call_count == 1 and run.call_args.args[0][0] == chosen
+        assert not (steam.parent/'steam.exe').exists()
+    (custom/'lib64').symlink_to(runner/'files/lib64')
     with patch('subprocess.run', return_value=found):
-        assert bo3.steam_registration(prefix, wine, [], runner.parent) == 'registered (Proton)'
-        assert (steam.parent / 'steam.exe').read_bytes() == b'MZproton'
+        assert bo3.steam_registration(prefix, chosen, [], base=root) == 'steam.exe missing'
+        assert bo3.steam_registration(prefix, wine, []) == 'registered (Proton)'
+        assert (steam.parent/'steam.exe').read_bytes() == steam_pe(b'unrelated')
     (steam.parent/'steam.exe').unlink()
-    custom = runner.parent / 'Vanilla-Proton-11.0-1'
+    local = root/'bo3/legacycompat/SteamService.exe'
+    local.parent.mkdir(parents=True)
+    with patch('subprocess.run', return_value=found):
+        local.write_bytes(b'MZbad')
+        assert bo3.steam_registration(prefix, chosen, [], base=root) == 'steam.exe missing'
+        local.unlink()
+        local.symlink_to(helper)
+        assert bo3.steam_registration(prefix, chosen, [], base=root) == 'ValueError'
+        assert not (steam.parent/'steam.exe').exists()
+        local.unlink()
+    local.write_bytes(steam_pe(b'local', b'\x4c\x01'))
+    with patch('subprocess.run', side_effect=[missing, found]) as run:
+        assert bo3.steam_registration(prefix, chosen, [], base=root) == 'registered by Wine (local legacycompat)'
+        assert run.call_args.args[0][0] == chosen and '/reg:32' in run.call_args.args[0]
+        assert (steam.parent/'steam.exe').read_bytes() == local.read_bytes()
+    local.unlink()
+    with patch('subprocess.run', return_value=found):
+        assert bo3.steam_registration(prefix, chosen, [], base=root) == 'registered'
+    (steam.parent/'steam.exe').unlink()
     component = custom / 'lib/wine/x86_64-windows/steam.exe'
     component.parent.mkdir(parents=True)
-    component.write_bytes(b'MZnative')
+    component.write_bytes(steam_pe(b'native'))
     for executable in ('bin/wine', 'lib/wine/i386-unix/wine'):
         selected = str(custom / executable)
         with patch('subprocess.run', return_value=found) as run:
-            assert bo3.steam_registration(prefix, selected, [], runner.parent) == 'registered (Proton)'
+            assert bo3.steam_registration(prefix, selected, [], base=root) == 'registered (Proton)'
             assert run.call_args.args[0][0] == selected
-            assert (steam.parent / 'steam.exe').read_bytes() == b'MZnative'
+            assert (steam.parent / 'steam.exe').read_bytes() == steam_pe(b'native')
         (steam.parent/'steam.exe').unlink()
     steam.symlink_to(root / 'outside')
     with patch('subprocess.run', return_value=found):

@@ -248,27 +248,33 @@ def solo_api(player, game):
     return 'steam_api64_o.dll (session)'
 
 
-def steam_components(homes, runners, wine):
-    """Locate only installed Valve/Proton compatibility binaries, never user data."""
+def steam_components(homes, wine, base=None):
+    """Only the selected Wine build and the user's own Steam Linux files."""
     for home in homes:
-        # Same source and target names used by Valve's Proton prefix setup.
-        yield 'legacycompat', home/'legacycompat/SteamService.exe'
-    # Check the user's active native build before other installed copies.
-    roots = [Path('/usr/wine/wine-proton')]
-    for folder in Path(wine).parents:
-        if folder.name in ('bin', 'lib', 'lib32', 'lib64'):
-            if folder.parent.is_absolute() and folder.parent not in roots:
-                roots.insert(0, folder.parent)
-            break
-    if runners.is_dir():
-        roots.extend(p/'files' for p in sorted(runners.glob('*-UMU'), reverse=True)
-                     if (p/'proton').is_file())
-    for root in roots:
+        # Valve's Proton maps Steam Linux's legacycompat/SteamService.exe to steam.exe.
+        if not (home/'legacycompat').is_symlink():
+            yield 'legacycompat', home/'legacycompat/SteamService.exe'
+    binary = Path(wine)
+    folder = binary.parent
+    if folder.name.endswith('-unix') and folder.parent.name == 'wine':
+        folder = folder.parent.parent
+    if (binary.is_absolute() and binary.name in ('wine', 'wine64')
+            and folder.name in ('bin', 'lib', 'lib32', 'lib64')):
+        root = folder.parent.resolve()
         for lib, arch in (('lib64', 'x86_64'), ('lib', 'x86_64'), ('lib', 'i386')):
-            yield 'Proton', root/lib/'wine'/f'{arch}-windows/steam.exe'
+            service = root/lib/'wine'/f'{arch}-windows/steam.exe'
+            # Allow lib64 -> lib within this runner, never a link into another build.
+            try:
+                if service.resolve().is_relative_to(root):
+                    yield 'Proton', service
+            except (OSError, RuntimeError):
+                continue
+    if base is not None:
+        # Optional user-provided copy. Never search game directories or other prefixes.
+        yield 'local legacycompat', local_path(base, 'bo3/legacycompat/SteamService.exe')
 
 
-def steam_registration(prefix, wine, homes=STEAM_HOMES, runners=Path('/userdata/system/wine/custom')):
+def steam_registration(prefix, wine, homes=STEAM_HOMES, *, base=None):
     """Use the active native Wine runner and the same prefix as the game."""
     if (not wine or not prefix.is_absolute() or not (prefix/'drive_c').is_dir()
             or (prefix/'drive_c').is_symlink()):
@@ -302,11 +308,14 @@ def steam_registration(prefix, wine, homes=STEAM_HOMES, runners=Path('/userdata/
             if exe.is_file() and exe.stat().st_size:
                 break
         else:
-            for label, service in steam_components(homes, runners, wine):
+            for label, service in steam_components(homes, wine, base):
                 if not service.is_file() or service.is_symlink() or not 0 < service.stat().st_size < 32 << 20:
                     continue
                 data = service.read_bytes()
-                if not data.startswith(b'MZ'):
+                offset = int.from_bytes(data[60:64], 'little')
+                if (not data.startswith(b'MZ') or not 64 <= offset <= len(data) - 24
+                        or data[offset:offset+4] != b'PE\0\0'
+                        or data[offset+4:offset+6] not in (b'\x4c\x01', b'\x64\x86')):
                     continue
                 name = STEAM_DIR
                 exe = local_path(prefix, 'drive_c/' + name + '/steam.exe')
@@ -439,7 +448,7 @@ def prepare_launch(base, player, game, settings, original, update):
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
     if wine:
         prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
-        steam = steam_registration(prefix, wine)
+        steam = steam_registration(prefix, wine, base=base)
         api = solo_api(player, game)
         t7 = (game/'dsound.dll').is_file() and (game/'t7patchloader.dll').is_file()
         details += f'\nWine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
