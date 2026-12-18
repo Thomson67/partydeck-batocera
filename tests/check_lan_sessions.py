@@ -13,7 +13,7 @@ import partydeck_lan as lan
 import partydeck_couch as couch
 from partydeck_catalog import COMMON
 from partydeck_profiles import save_profile, read_profile
-from partydeck_bo2 import SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY, wait_zombies_map
+from partydeck_bo2 import SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY
 
 coop = importlib.import_module('partydeck-batocera-coop')
 
@@ -41,8 +41,9 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
             if adapter == 'black-ops-1':
-                assert env[PUBLISH_DISPLAY] == '1'
-                assert (T5_REMOTE_JOIN in env) == (not call.kwargs['network'].link.host and
+                enabled = call.kwargs['bo2_settings']['automatic_join']
+                assert (PUBLISH_DISPLAY in env) == enabled
+                assert (T5_REMOTE_JOIN in env) == (enabled and not call.kwargs['network'].link.host and
                                                    call.kwargs['bo2_settings']['mode'] == 't5sp')
             if adapter == 'fable3-coop':
                 for key, value in (('FOV', '0'), ('TEXT_SCALE', '100'), ('PORTRAIT_MENU_SCALE', '100')):
@@ -55,7 +56,7 @@ def check_display(launch, call, profile, total):
 
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
-            allow_keyboard=True, input_mode='auto', early=False, zombies=False):
+            allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -71,6 +72,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if early:
             profile['lan_start'] = 'early'
         profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
+        if zombies:
+            profile['bo1']['automatic_join'] = auto_join
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
         profile['dying-light'].update(private_lan=False, auto_join=True, host_player=2)
@@ -81,7 +84,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mode = 't5sp' if zombies else SELECTABLE_MODES.get(adapter, (None,))[0]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
-        if zombies and not host:
+        if zombies and auto_join and not host:
             link.remote.update(match=3, joined=[])
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
         waiting = mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
@@ -93,7 +96,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_bo3.Startup')
         mock('partydeck_bo3.provision')
         monitor = mock('partydeck_bo2.AutoJoin')
-        wait_map = mock('partydeck_bo2.wait_zombies_map', wraps=wait_zombies_map)
+        wait_map = mock('partydeck_bo2.wait_zombies_map', return_value=3)
         mock('partydeck_bo2.startup_ready', return_value=True)
         mock('partydeck_plutonium.prepare')
         select = mock('partydeck_couch.choose_bo2_mode', return_value=mode)
@@ -137,14 +140,16 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         with redirect_stdout(io.StringIO()):
             assert coop._run_session(base, base, rom, rom, '4', 'vertical', input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
-        if zombies and not host:
+        if zombies and auto_join:
+            slots = range(seats, link.total) if host else link.slots
+            assert link.local['launch'] and set(link.game_udp.players.values()) == {f'j{i+1}' for i in slots}
+            monitor.return_value.use_link.assert_called_once_with(link, first_map=None if host else 3)
+        else:
+            assert link.game_udp is None
+        if zombies and auto_join and not host:
             wait_map.assert_called_once()
-            assert link.local['launch'] and link.game_udp is not None
-            assert set(link.game_udp.players.values()) == {f'j{i+1}' for i in link.slots}
-            monitor.return_value.use_link.assert_called_once_with(link, first_map=3)
         else:
             wait_map.assert_not_called()
-            assert link.game_udp is None
         if early and host and adapter in lan.OPEN_HOSTS:
             waiting.assert_not_called()
             pairing.assert_not_called()
@@ -267,6 +272,8 @@ for host in (True, False):
     for local, remote in ((1,1), (2,1), (1,2), (2,2), (3,1), (1,3)):
         session('black-ops-1', host, local, remote, automatic=True, zombies=True)
         cases += 1
+    session('black-ops-1', host, 1, 1, automatic=True, zombies=True, auto_join=False)
+    cases += 1
 for game in sorted(lan.OPEN_HOSTS):
     for local in (1, 2):
         session(game, True, local, 1, early=True, automatic=True)

@@ -2204,17 +2204,21 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 open_host.start(network)
             else:
                 link.publish(launch=True)
-                if bo2_automatic and not link.host and bo2_mode == 't5sp':
-                    from partydeck_bo2 import HOST_PORT, wait_zombies_map
+                zombies_lan = bo2_automatic and bo2_mode == 't5sp'
+                if zombies_lan and not link.host:
+                    from partydeck_bo2 import wait_zombies_map
                     with lan.waiting(profile, tr('Black Ops démarrera ici dès que J1 lancera la carte Zombies.'),
-                                     tr('Carte déjà lancée ? Validez pour démarrer maintenant.')) as pump:
+                                     tr('Démarrage automatique. Aucune validation nécessaire.')) as pump:
                         link.wait('launch', pump)
                         zombies_first_map = wait_zombies_map(link, pump)
-                    link.game_udp = lan.GameUDP(network.address(0), HOST_PORT,
-                                                {network.address(i): f'j{i+1}' for i in link.slots})
                 else:
                     with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
                         link.wait('launch', pump)
+                if zombies_lan:
+                    from partydeck_bo2 import HOST_PORT
+                    guests = range(link.slots.stop, link.total) if link.host else link.slots
+                    link.game_udp = lan.GameUDP(network.address(0), HOST_PORT,
+                                                {network.address(i): f'j{i+1}' for i in guests})
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):

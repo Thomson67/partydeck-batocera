@@ -618,10 +618,14 @@ EN = {
     'Black Ops II : signal de J1 reçu pour la partie {n}.': 'Black Ops II: received P1’s signal for match {n}.',
     'Black Ops démarrera ici dès que J1 lancera la carte Zombies.':
         'Black Ops will start here when P1 launches the Zombies map.',
-    'Carte déjà lancée ? Validez pour démarrer maintenant.':
-        'Map already started? Confirm to launch now.',
-    'Black Ops · Lancement de la carte confirmé sur le PC invité.':
-        'Black Ops · Map launch confirmed on the guest PC.',
+    'Démarrage automatique. Aucune validation nécessaire.':
+        'The game will start automatically. No input needed.',
+    'Black Ops · Carte Zombies de J1 détectée. Démarrage du jeu.':
+        'Black Ops · P1’s Zombies map detected. Starting the game.',
+    'Black Ops {player} · Paquet UDP reçu sur le PC hôte.':
+        'Black Ops {player} · UDP packet received on the host PC.',
+    'Black Ops {player} · Aucune réponse de J1. Nouvelle tentative depuis le menu.':
+        'Black Ops {player} · No reply from P1. Retrying from the menu.',
     'Black Ops {player} · Lancement de Plutonium avec +connect {address}.':
         'Black Ops {player} · Starting Plutonium with +connect {address}.',
     'Black Ops {player} · Premier envoi UDP vers J1.':

@@ -940,19 +940,19 @@ def live_match(link):
 
 def wait_zombies_map(link, pump):
     """Wait after the launch handshake, so J1 is free to start the map."""
-    started = time.monotonic()
+    candidate = since = None
     while True:
         link.check()
-        actions = pump() or ()
+        # Pump for cancellation only. Confirm/Enter can still be held from
+        # the previous screen and cannot establish that J1 has a server.
+        pump()
         match, _ = live_match(link)
-        if match:
+        if match != candidate:
+            candidate, since = match, link.updated
+        elif match and link.updated - since >= 2:
+            # Require freshly received reports, not a single cached status.
+            print(tr('Black Ops · Carte Zombies de J1 détectée. Démarrage du jeu.'), flush=True)
             return match
-        # Some Wine runners do not forward the server's map log. Allow
-        # explicit confirmation on the guest without changing either profile.
-        if ('ok' in actions and time.monotonic() - started >= 1
-                and time.monotonic() - link.updated <= 2):
-            print(tr('Black Ops · Lancement de la carte confirmé sur le PC invité.'), flush=True)
-            return None
         time.sleep(.05)
 
 
@@ -1057,6 +1057,7 @@ class AutoJoin:
         self.t5_first_map = None
         self.t5_frontend = {}
         self.t5_sent = set()
+        self.t5_delivered = set()
         self.t5_replied = set()
         self.t5_startup = {}
         self.t5_visible = {}
@@ -1085,6 +1086,10 @@ class AutoJoin:
 
     def sync_match(self, now):
         if self.link.host:
+            if self.mode == 't5sp' and self.link.game_udp is not None:
+                # Report receipt at the host bridge separately from a game
+                # reply. A datagram leaving the guest proves neither.
+                self.link.publish(t5_received=sorted(self.link.game_udp.sent.copy()))
             self.link.publish(match=self.round if self.host_ready is not None else 0,
                               joined=sorted(self.connected))
             return
@@ -1243,6 +1248,10 @@ class AutoJoin:
             if player.name in traffic.sent and player not in self.t5_sent:
                 self.t5_sent.add(player)
                 self.report(tr('Black Ops {player} · Premier envoi UDP vers J1.', player=player.name.upper()))
+            received = self.link.remote.get('t5_received')
+            if isinstance(received, list) and player.name in received and player not in self.t5_delivered:
+                self.t5_delivered.add(player)
+                self.report(tr('Black Ops {player} · Paquet UDP reçu sur le PC hôte.', player=player.name.upper()))
             if player.name in traffic.replied and player not in self.t5_replied:
                 self.t5_replied.add(player)
                 self.report(tr('Black Ops {player} · Réponse UDP de J1 reçue.', player=player.name.upper()))
@@ -1293,11 +1302,12 @@ class AutoJoin:
             return False
         if self.round != self.t5_first_map:
             return True
-        # Only fall back to the split command on a confirmed idle frontend.
-        # Startup can be slow and host acknowledgement is not guaranteed.
+        # A startup request can leave J3 before the server will answer.
+        # Count the grace period from the later of guest menu and J1 readiness.
         traffic = self.link.game_udp
-        return (traffic is not None and player.name not in traffic.sent and player.name not in traffic.replied
-                and player in self.t5_frontend and now >= self.t5_frontend[player] + 30)
+        return (traffic is not None and player.name not in traffic.replied
+                and self.host_ready is not None and player in self.t5_frontend
+                and now >= max(self.t5_frontend[player], self.host_ready) + 20)
 
     def poll_lobby(self, now):
         if self.lobby_deadline is None or self.stop.is_set():
@@ -1386,6 +1396,9 @@ class AutoJoin:
             if self.link and not self.link.host and self.mode == 't5sp':
                 if not self.allow_console_join(player, now):
                     continue
+                if self.round == self.t5_first_map:
+                    self.report(tr('Black Ops {player} · Aucune réponse de J1. Nouvelle tentative depuis le menu.',
+                                   player=name.upper()))
                 sent = send_console_command(display, self.outer_display, JOIN_HOST,
                                             guest_ready=lambda: self.allow_console_join(player, now))
                 if not sent:

@@ -38,7 +38,7 @@ def append(player, data):
 def session(hosts, guests, mode='t5sp', first_map=None):
     status = {}
     server = bo.AutoJoin(hosts, token, mode, ':0', 0)
-    server.use_link(SimpleNamespace(host=True, publish=status.update))
+    server.use_link(SimpleNamespace(host=True, publish=status.update, game_udp=traffic()))
     guest = bo.AutoJoin(guests, token, mode, ':0', 0)
     guest.use_link(SimpleNamespace(host=False, remote=status, updated=time.monotonic(),
                                    game_udp=traffic(), stopped=threading.Event()), first_map=first_map)
@@ -64,16 +64,21 @@ for value in (0, False, True, None, -1, '1'):
 link.remote.update(match=1, joined=[])
 link.updated -= 10
 assert bo.live_match(link)[0] is None
+
+# A held confirm key must not launch ahead of J1, even after 1 second.
+# Stale status, transient maps and a return to the frontend reset the wait.
+sequence = iter([(0, 0), (2, 0), (3, 1), (4, 0), (5, 2), (6, 3), (6.5, 3),
+                 (7, 3), (8, 3)])
+
+
 def pump():
-    link.updated = time.monotonic()
-    link.remote.update(match=next(sequence))
-sequence = iter([0, 0, 3])
-with patch.object(bo.time, 'sleep') as sleep:
-    assert bo.wait_zombies_map(link, pump) == 3 and sleep.call_count == 2
-link.remote.update(match=0)
-with patch.object(bo.time, 'monotonic', side_effect=[10, 10.1, 10.1, 12, 12, 12]), patch.object(bo.time, 'sleep') as sleep:
-    link.updated = 10
-    assert bo.wait_zombies_map(link, lambda: ['ok']) is None and sleep.call_count == 1
+    link.updated, link.remote['match'] = next(sequence)
+    return ['ok']
+
+
+with patch.object(bo.time, 'monotonic', side_effect=lambda: link.updated), patch.object(bo.time, 'sleep') as sleep:
+    assert bo.wait_zombies_map(link, pump) == 3 and sleep.call_count == 8
+
 for error in (lan.Cancelled, RuntimeError):
     if error is RuntimeError:
         link.stopped.set()
@@ -114,7 +119,10 @@ with tempfile.TemporaryDirectory() as tmp:
         append(j3, front)
         guest.poll(10)
         guest.link.game_udp.observe(packet(3), True)
+        server.link.game_udp.observe(packet(3), True)
+        server.poll(14)
         guest.poll(15)
+        assert 'Paquet UDP reçu sur le PC hôte' in output.getvalue()
         guest.link.game_udp.observe(packet(3, reply=True), False)
         guest.poll(45)
         send.assert_not_called()
@@ -150,6 +158,34 @@ with tempfile.TemporaryDirectory() as tmp:
         keys.assert_not_called()
         assert 'Black Ops II' not in output.getvalue()
 
+    # Hybrid 2+1: J3 saw frontend, sent UDP before the first map
+    # status and never heard back. Delivery alone must not prevent a retry.
+    token = '5'*32
+    server, guest = session([j1, j2], [j3])
+    append(j3, front)
+    d3 = bo.automatic_path(j3, token, 'display')
+    with (patch.object(bo, 'send_console_command', return_value=True) as send,
+          patch.object(bo, 'press_menu_keys') as keys):
+        guest.link.game_udp.observe(packet(3), True)
+        server.link.game_udp.observe(packet(3), True)
+        server.poll(0)
+        guest.poll(0)
+        guest.poll(35)
+        send.assert_not_called()
+        append(j1, first)
+        server.poll(36)
+        guest.poll(36)
+        guest.poll(38)
+        guest.poll(57)
+        send.assert_not_called()
+        guest.poll(58)
+        guest.poll(80)
+        send.assert_called_once_with(d3, ':0', bo.JOIN_HOST, guest_ready=ANY)
+        assert send.call_args.kwargs['guest_ready']()
+        guest.link.game_udp.observe(packet(3, reply=True), False)
+        assert not send.call_args.kwargs['guest_ready']()
+        keys.assert_not_called()
+
     # With no traffic on J4, fall back only for that instance and only once.
     token = '2'*32
     server, guest = session([j1, j2], [j3, j4])
@@ -162,6 +198,7 @@ with tempfile.TemporaryDirectory() as tmp:
         server.poll(0)
         guest.poll(0)
         guest.link.game_udp.observe(packet(3), True)
+        guest.link.game_udp.observe(packet(3, reply=True), False)
         guest.poll(5)
         guest.poll(91)
         send.assert_not_called()
@@ -170,15 +207,18 @@ with tempfile.TemporaryDirectory() as tmp:
         runner.write_bytes(front)
         guest.poll(115)
         guest.poll(120)
-        guest.poll(144)
+        guest.poll(134)
         send.assert_not_called()
         guest.link.updated -= 10
-        guest.poll(145)
+        guest.poll(135)
         send.assert_not_called()
         guest.link.updated = time.monotonic()
         guest.poll(150)
         guest.poll(152)
         guest.poll(170)
+        send.assert_not_called()
+        guest.poll(172)
+        guest.poll(199)
         send.assert_called_once_with(d4, ':0', bo.JOIN_HOST, guest_ready=ANY)
         keys.assert_not_called()
         runner.unlink()
@@ -221,4 +261,4 @@ with tempfile.TemporaryDirectory() as tmp:
         join.assert_not_called()
         guest.poll(20)
         join.assert_called_once_with(bo.automatic_path(j2, token, 'display'), ':0')
-print('BO1 LAN: native launch, cancellation, traffic, split, slow UMU, restart and MP passed.')
+print('BO1 LAN: held buttons, unanswered request, cancellation, traffic, split, slow UMU, restart and MP passed.')

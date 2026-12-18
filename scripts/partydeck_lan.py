@@ -236,19 +236,19 @@ class GameUDP:
         self.players = {IPv4Address(ip).packed: name for ip, name in players.items()}
         self.sent, self.replied = set(), set()
 
-    def observe(self, frame, outgoing):
+    def observe(self, frame, to_host):
         if (len(frame) < 42 or frame[12:14] != b'\x08\x00' or frame[14] >> 4 != 4
                 or frame[23] != 17 or frame[20] & 31 or frame[21]):
             return
         header = (frame[14] & 15) * 4
         if header < 20 or len(frame) < 22 + header:
             return
-        local, peer, port = (26, 30, 16 + header) if outgoing else (30, 26, 14 + header)
-        if frame[peer:peer+4] != self.address or frame[port:port+2] != self.port:
+        guest, host, port = (26, 30, 16 + header) if to_host else (30, 26, 14 + header)
+        if frame[host:host+4] != self.address or frame[port:port+2] != self.port:
             return
-        name = self.players.get(frame[local:local+4])
+        name = self.players.get(frame[guest:guest+4])
         if name:
-            (self.sent if outgoing else self.replied).add(name)
+            (self.sent if to_host else self.replied).add(name)
 
 
 class Link:
@@ -309,7 +309,7 @@ class Link:
                 os.write(self.tap, payload)
                 self.received += 1
                 if self.game_udp is not None:
-                    self.game_udp.observe(payload, False)
+                    self.game_udp.observe(payload, to_host=self.host)
         elif kind == b'X':
             self.error = tr(CLOSED)
             self.stopped.set()
@@ -336,7 +336,7 @@ class Link:
                                 self.send(b'E', frame)
                                 self.sent += 1
                                 if self.game_udp is not None:
-                                    self.game_udp.observe(frame, True)
+                                    self.game_udp.observe(frame, to_host=not self.host)
                     except (BlockingIOError, ConnectionRefusedError):
                         continue
         except OSError as error:
