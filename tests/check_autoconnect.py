@@ -1185,6 +1185,19 @@ with tempfile.TemporaryDirectory() as folder:
         assert 'WINEDEBUG=' not in launcher.read_text()
         subprocess.run(['bash','-n',str(launcher)],check=True)
         profile[GOTY]['private_matchmaking'] = False
+        # A guest may reuse this Split profile with a different host and auto-join off.
+        linked = dict(profile, play_mode='lan', lan_role='guest')
+        with patch('partydeck_profiles.profile_path',return_value=rom), \
+             patch('partydeck_profiles.read_profile',return_value=linked), \
+             patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
+             patch.dict(os.environ,env | dict(PARTYDECK_GOTY_HOST='192.168.247.11', PARTYDECK_SCREEN_PLAYERS='1')):
+            auto.install_hook(Path(auto.__file__).parent,rom,player)
+        guest = json.loads((player/'autoconnect-launch.json').read_text())
+        assert guest['automatic'] and guest['private_matchmaking'] and guest['host_player'] == 1
+        assert guest['host_address'] == guest['lan_host'] == '192.168.247.11'
+        assert auto.marker(guest) == player.parent/'j1/autoconnect-host.json'
+        assert not linked[GOTY]['private_matchmaking'] and linked[GOTY]['host_player'] == 2
+
         with patch('partydeck_profiles.profile_path',return_value=rom), \
              patch('partydeck_profiles.read_profile',return_value=profile), \
              patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \

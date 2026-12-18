@@ -602,6 +602,11 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert label_value('lan_role','guest') == ('Rejoindre la partie' if language == 'fr' else 'Join game')
     linked = dict(play_mode='lan', lan_players='auto', lan_role='host')
     assert any(k == 'split' for k,*_ in fields(0, 'sm64coopdx', session=linked))
+    goty = 'borderlands-goty'
+    assert fields(2, goty, session=linked) == fields(2, goty)[2:]
+    assert lang.tr('Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.') == (
+        'Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.' if language == 'fr'
+        else 'Up to 4 players · Automatically join P1 after starting the campaigns.')
     assert label_value('lan_players','auto') == ('Automatique' if language == 'fr' else 'Automatic')
     assert lang.tr('Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}', local=3, remote=2, total=5) == (
         'Joueurs sur ce PC : 3 · Autre PC : 2 · Total : 5' if language == 'fr'

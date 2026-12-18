@@ -162,6 +162,12 @@ def validate(data, *, launching=False):
 def settings(profile):
     """Override Split-only choices in memory, including in the Wine hooks."""
     if profile.get('play_mode') == 'lan':
+        # The launcher, Wine hooks and guide must not overwrite saved Split choices.
+        profile = {k: v.copy() if isinstance(v, dict) else v for k, v in profile.items()}
+        if profile.get('adapter') == 'borderlands-goty':
+            # Enhanced needs the same private lobby and SDK on both PCs. A
+            # standard Split launch cannot serve or join this LAN campaign.
+            profile.setdefault('borderlands-goty', {})['private_matchmaking'] = True
         for section in profile.values():
             if isinstance(section, dict):
                 if 'host_player' in section:
@@ -177,7 +183,7 @@ def game_signature(profile):
     section = {'l4d2-goldberg': 'l4d2', 'hollowknight-hkmultiplayer': 'hkmultiplayer',
                'black-ops-1': 'bo1', 'black-ops-2': 'bo2', 'nfsmw-lan': 'nfsmw',
                'nfsu2-lan': 'nfsu2'}.get(adapter, adapter)
-    options = profile.get(section, {})
+    options = settings(profile).get(section, {})
     keys = ('port', 'automatic', 'automatic_join', 'private_matchmaking', 'auto_lan')
     # Dying Light quick join only applies at two players. Check it after pairing.
     if adapter != 'dying-light':

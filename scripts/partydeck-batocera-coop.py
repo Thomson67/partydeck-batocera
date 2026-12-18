@@ -1806,7 +1806,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             profile=read_profile(base, original)
             keyboard_player = profile.get("keyboard_player", True)
             if profile.get('play_mode') == 'lan':
-                lan.settings(profile)
+                profile = lan.settings(profile)
                 count = profile['lan_players']
                 if profile.get('adapter') == fable3.ADAPTER and count == 'auto':
                     count = '1'

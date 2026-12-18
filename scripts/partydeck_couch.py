@@ -446,9 +446,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         if tab == 2:
             names = [(f'{adapter}.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in range(4)]
             if adapter == GOTY:
+                rows = [(f'{GOTY}.language', tr('Langue du jeu'), list(GOTY_LANGUAGES)), *names]
+                if (session or {}).get('play_mode') == 'lan':
+                    return rows
                 return [(f'{GOTY}.private_matchmaking', tr('Connexion automatique en LAN privé'), [False, True]),
-                        (f'{GOTY}.host_player', tr('Joueur hôte'), [1, 2, 3, 4]),
-                        (f'{GOTY}.language', tr('Langue du jeu'), list(GOTY_LANGUAGES)), *names]
+                        (f'{GOTY}.host_player', tr('Joueur hôte'), [1, 2, 3, 4]), *rows]
             return [*names, (f'{BL2}.game_language', tr('Langue du jeu'), list(BL2_LANGUAGES)),
                     (f'{adapter}.automatic',tr('Connexion automatique à l’hôte (SDK privé)'),[True,False]),
                     (f'{adapter}.host_player',tr('Joueur hôte'),[1,2,3,4]),
@@ -2698,9 +2700,11 @@ class App:
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
-                    if self.model.data[GOTY]['private_matchmaking']:
+                    if linked:
+                        subtitle = tr('Connexion automatique à J1 · Chaque joueur valide son personnage et lance sa campagne.')
+                    elif self.model.data[GOTY]['private_matchmaking']:
                         subtitle = tr('J{p0} lance sa campagne. Chaque invité valide son personnage dans son salon.',
-                                      p0=1 if linked else self.model.data[GOTY]['host_player'])
+                                      p0=self.model.data[GOTY]['host_player'])
                 if self.model.data['adapter'] == 'sm64coopdx':
                     subtitle = tr('SM64CoopDX · configuration commune · réglages privés pour chaque joueur')
                 if self.model.data['adapter'] == 'l4d2-goldberg':
@@ -2804,7 +2808,9 @@ class App:
                 adapter = self.model.data['adapter']
                 subtitle = tr('J1 héberge · Jusqu’à {total} joueurs sur les deux PC · Grille à 3 ou 4 sur un écran',
                               total=lan.capacity(adapter))
-                if adapter == BO2:
+                if adapter == GOTY:
+                    subtitle = tr('Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.')
+                elif adapter == BO2:
                     subtitle = tr('Multijoueur jusqu’à 8 · Zombies à 5–8 expérimental sur les cartes compatibles')
                 elif adapter == BO1:
                     subtitle = tr('Multijoueur jusqu’à 8 · Zombies jusqu’à 4 · L’hôte choisit le mode au lancement')

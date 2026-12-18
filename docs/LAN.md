@@ -80,7 +80,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | SM64CoopDX | Activez l’hébergement automatique. Essayez 4 + 1, puis 4 + 4 et vérifiez les noms de J5 à J8. |
 | Left 4 Dead 2 | Choisissez la campagne sur l’hôte. Les invités attendent la carte jouable. |
 | Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
-| Borderlands GOTY Enhanced | Activez la connexion automatique en LAN privé. Chaque invité valide son personnage. |
+| Borderlands GOTY Enhanced | La connexion automatique est active sur les deux PC, quel que soit le réglage Split. J1 lance sa campagne hors ligne. Chaque invité valide son personnage et appuie sur Jouer si le salon reste ouvert. Attendez de pouvoir bouger dans chaque campagne, sans mettre en pause. |
 | Black Ops et Black Ops II | L’hôte choisit Multijoueur ou Zombies. Avec la jonction automatique, démarrez la partie sur J1, puis essayez une seconde carte. |
 | NFS Underground 2 | Activez le serveur automatique, ouvrez Réseau local sur J1 et testez une course après le salon. |
 | NFS Most Wanted 2005 | Testez le salon LAN automatique J1/J2 puis Together. Les joueurs supplémentaires choisissent le salon dans le jeu. |
@@ -140,7 +140,8 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | --- | --- |
 | SM64CoopDX | Enable automatic hosting. Try 4 + 1 and then 4 + 4. Check P5–P8 names. |
 | Left 4 Dead 2 | Choose a campaign on the host. Guests wait for a playable map. |
-| Borderlands 2 and GOTY Enhanced | Enable SDK or private LAN auto-join. Load the host campaign and confirm guest characters in GOTY. |
+| Borderlands 2 | Enable SDK auto-join and load the host campaign. |
+| Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
 | Black Ops and Black Ops II | The host selects Multiplayer or Zombies. Start a game on P1 and check automatic joining across two maps. |
 | NFS Underground 2 and Most Wanted | Test the lobby and race. Most Wanted automates P1/P2 only. Test Together separately. |
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |

@@ -17,6 +17,7 @@ import partydeck_bo2 as bo
 import partydeck_autoconnect as auto
 import partydeck_profiles as profiles
 import partydeck_bottles as bottles
+import partydeck_bl2_session as willow
 import partydeck_storage as storage
 import partydeck_sm64coopdx as sm64
 from partydeck_couch import l4d2_modes
@@ -98,6 +99,59 @@ for bad in (None, True, 0, '1', 5):
         raise AssertionError(bad)
     except ValueError:
         pass
+
+# GOTY uses the private lobby on both PCs even when the previous Split
+# choices differ. The authenticated game signature still includes the effective
+# feature flag so that an older, unprepared peer cannot join by mistake.
+for pairing in ('auto', 'code'):
+    for host_choice, guest_choice in ((True,False), (False,True), (False,False), (True,True)):
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp)
+            rom = root / 'Borderlands GOTY Enhanced.wsquashfs'
+            code = lan.new_code() if pairing == 'code' else ''
+            raw, effective, sockets = [], [], []
+            for role, choice in (('host',host_choice), ('guest',guest_choice)):
+                data = profiles.defaults(rom)
+                data.update(play_mode='lan', lan_role=role, lan_pairing=pairing, lan_code=code)
+                data[willow.GOTY].update(private_matchmaking=choice, host_player=2)
+                profiles.save_profile(root/role, rom, data)
+                saved = profiles.read_profile(root/role, rom)
+                raw.append(saved)
+                effective.append(lan.settings(saved))
+                sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+                sock.bind(('127.0.0.1', 0))
+                sockets.append(sock)
+            assert lan.game_signature(raw[0]) == lan.game_signature(raw[1])
+            for i, choice in enumerate((host_choice,guest_choice)):
+                assert effective[i][willow.GOTY]['private_matchmaking'] is True
+                assert effective[i][willow.GOTY]['host_player'] == 1
+                split = lan.settings(raw[i] | dict(play_mode='split'))
+                assert split[willow.GOTY]['private_matchmaking'] is choice
+                assert split[willow.GOTY]['host_player'] == 2
+            with ThreadPoolExecutor(2) as pool:
+                results = [pool.submit(lan.pair, sock, profile, idle, 2, destination=sockets[0].getsockname(),
+                                       detected=1) for sock, profile in zip(sockets, effective)]
+                a,b = [result.result() for result in results]
+            for link in (a,b):
+                stack.callback(link.close)
+                link.worker.start()
+            assert a.total == b.total == 2 and a.token == b.token and b.offset == 1
+            owner = lan.Signals(a, root/'host', willow.GOTY, 7777)
+            guest = lan.Signals(b, root/'guest', willow.GOTY, 7777)
+            stack.callback(guest.close)
+            owner.path.parent.mkdir(exist_ok=True)
+            server = auto.WillowHost(owner.path.parent, 7777, a.token, owner.address, willow.GOTY)
+            stack.callback(server.close)
+            server.gameplay.write_text('a'*32)
+            with patch.object(auto, 'bl2_owns_port', return_value=True):
+                server.poll()
+            owner.poll()
+            wait(lambda: b.remote.get('campaign') == 'a'*32)
+            guest.poll()
+            plan = dict(kind=willow.GOTY, index=1, host_player=1, token=b.token, port=7777,
+                        host_address=owner.address, player=str(root/'guest'/'j2'))
+            plan['host_marker'] = str(auto.marker(plan))
+            assert willow.join_endpoint(plan) == ('192.168.247.11','a'*32)
 
 # The manual option retains the original protocol. Auto never reuses a saved code.
 with ExitStack() as stack:

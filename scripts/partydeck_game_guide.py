@@ -48,13 +48,13 @@ PROFILES = {
         'Campagne en coop • Connexion LAN privée',
         'Chaque joueur doit pouvoir contrôler son personnage dans sa campagne. La connexion démarre dès que le profil de l’invité est chargé.',
         (
-            ('Hôte', 'Activez la connexion automatique en LAN privé dans Joueurs. L’hôte lance sa campagne hors ligne.'),
+            ('Hôte', 'En LAN, J1 héberge automatiquement. En Split, activez la connexion dans Joueurs. Lancez la campagne hors ligne.'),
             ('Invités', 'Dans chaque salon, choisissez ou créez un personnage. Validez, puis appuyez sur Jouer si le salon reste ouvert.'),
             ('En jeu', 'Laissez la campagne locale démarrer. PartyDeck rejoint l’hôte dès que les personnages sont prêts, sans recherche de salon LAN.'),
         ),
         (
             (1, 'Choisissez la qualité graphique, la VSync, la taille du HUD et les champs de vision du décor et de l’arme.'),
-            (2, 'Choisissez l’hôte et activez la connexion automatique pour réunir les campagnes. Réglez la langue commune et le nom de chaque joueur.'),
+            (2, 'Réglez la langue et les noms. En Split, choisissez aussi l’hôte et la connexion automatique.'),
         ),
     ),
     'borderlands2': Profile(
@@ -286,8 +286,7 @@ def connection_summary(adapter, data):
     """Display pending profile choices, never infer a live network state."""
     if data.get('play_mode') == 'lan':
         from partydeck_lan import settings
-        from copy import deepcopy
-        data = settings(deepcopy(data))
+        data = settings(data)
         data['players'] = 'auto'
         yield tr('Mode de jeu'), tr('LAN')
         yield tr('Rôle de ce PC'), tr('Héberger la partie') if data['lan_role'] == 'host' else tr('Rejoindre la partie')

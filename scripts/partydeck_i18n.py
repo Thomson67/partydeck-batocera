@@ -156,13 +156,19 @@ EN = {
     'Campagne en coop • Connexion LAN privée': 'Co-op campaign • Private LAN connection',
     'Chaque joueur doit pouvoir contrôler son personnage dans sa campagne. La connexion démarre dès que le profil de l’invité est chargé.': 'Everyone must be able to control their character in their own campaign. Joining starts once the guest profile has loaded.',
     'Hôte': 'Host',
-    'Activez la connexion automatique en LAN privé dans Joueurs. L’hôte lance sa campagne hors ligne.': 'Enable private LAN auto-join under Players. The host starts an offline campaign.',
+    'En LAN, J1 héberge automatiquement. En Split, activez la connexion dans Joueurs. Lancez la campagne hors ligne.':
+        'On LAN, P1 hosts automatically. In Split, enable auto-join under Players. Start the offline campaign.',
+    'Connexion automatique à J1 · Chaque joueur valide son personnage et lance sa campagne.':
+        'Auto-join P1 · Each player confirms a character and starts their campaign.',
+    'Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.':
+        'Up to 4 players · Automatically join P1 after starting the campaigns.',
     'Invités': 'Guests',
     'Dans chaque salon, choisissez ou créez un personnage. Validez, puis appuyez sur Jouer si le salon reste ouvert.': 'Choose or create a character in each lobby. Confirm and select Play if the lobby stays open.',
     'En jeu': 'In game',
     'Laissez la campagne locale démarrer. PartyDeck rejoint l’hôte dès que les personnages sont prêts, sans recherche de salon LAN.': 'Let the local campaign load. PartyDeck connects to the host when the characters are ready. No LAN browser is needed.',
     'Choisissez la qualité graphique, la VSync, la taille du HUD et les champs de vision du décor et de l’arme.': 'Set graphics quality, VSync, HUD size and separate fields of view for the world and weapon.',
-    'Choisissez l’hôte et activez la connexion automatique pour réunir les campagnes. Réglez la langue commune et le nom de chaque joueur.': 'Choose the host and enable auto-join to bring the players together. Set one language and a name for each player.',
+    'Réglez la langue et les noms. En Split, choisissez aussi l’hôte et la connexion automatique.':
+        'Set the language and names. In Split, also choose the host and auto-join setting.',
     'Campagne en coop • Réseau local': 'Co-op campaign • Local network',
     'Les invités peuvent rejoindre dès que l’hôte a lancé sa campagne et que son salon LAN apparaît. Ils n’ont pas besoin d’être à la même mission.': 'Guests can join once the host has started the campaign and the LAN lobby appears. Their mission progress can differ.',
     'Choisissez un personnage, puis Continuer. Pour une nouvelle campagne, terminez la création du personnage.': 'Choose a character and select Continue. For a new campaign, finish character creation first.',

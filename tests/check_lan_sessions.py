@@ -32,7 +32,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         profile.update(play_mode='lan', lan_players=choice, players='4', split='vertical',
                        keyboard_player=allow_keyboard, input=input_mode,
                        adapter=adapter, lan_role='host' if host else 'guest', lan_code=lan.new_code())
-        profile['borderlands-goty'].update(private_matchmaking=True, host_player=2)
+        profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
         profile['dying-light'].update(private_lan=False, auto_join=True, host_player=2)
@@ -59,8 +59,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_fable3.prepare_dependency')
         mock('partydeck_nfsmw.prepare_together')
         mock('partydeck_element_td2.prepare_invites')
-        mock('partydeck_dependencies.prepare_goldberg')
-        mock('partydeck_autoconnect.prepare_sdk')
+        goldberg = mock('partydeck_dependencies.prepare_goldberg')
+        sdk = mock('partydeck_autoconnect.prepare_sdk')
         mock('partydeck_autoconnect.bl2_owns_port', return_value=False)
         mock('partydeck_nfsu2.RaceRouting')
         mock('partydeck_story_coop.prepare_game_skin', return_value='')
@@ -103,6 +103,12 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         assert requested['detected'] == initial
         stored = read_profile(base, rom)
         assert stored['lan_players'] == choice and stored['players'] == '4'
+        if adapter == 'borderlands-goty':
+            actual = pairing.call_args.args[0][adapter]
+            assert actual['private_matchmaking'] and actual['host_player'] == 1
+            assert stored[adapter]['private_matchmaking'] is host and stored[adapter]['host_player'] == 2
+            goldberg.assert_called_once()
+            sdk.assert_called_once()
         network.start.assert_called_once()
         network.verify_link.assert_called_once()
         network.close.assert_called_once()
