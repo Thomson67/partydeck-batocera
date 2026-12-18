@@ -1224,7 +1224,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     adapter = None
     profile = None
     split_fov = 0
-    from partydeck_bo2 import (BO1, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
+    from partydeck_bo2 import (BO1, T5_REMOTE_JOIN, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, T6_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options
@@ -1444,9 +1444,12 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if split_fov:
         environment[T5_FOV_OVERRIDE if adapter == BO1 else T6_FOV_OVERRIDE] = str(split_fov)
     environment.pop(PUBLISH_DISPLAY, None)
+    environment.pop(T5_REMOTE_JOIN, None)
     environment.pop(SESSION_MODE, None)
     if bo2_publish_display:
         environment[PUBLISH_DISPLAY] = '1'
+        if link and not link.host and bo2_settings['mode'] == 't5sp':
+            environment[T5_REMOTE_JOIN] = '1'
     environment.pop('PARTYDECK_BO2_ZM_OPEN_LOBBY', None)
     if bo2_resolution is not None:
         if player.name == 'j1' and bo2_settings['mode'] == 'plutonium-zm' and custom_lobby_enabled(bo2_settings):

@@ -387,6 +387,17 @@ for language, multiplayer, original, horizontal, automatic in (
         'fr': 'Black Ops II J1 : rendu demandé 1920x540, écran virtuel 2560x720, fenêtre 1920x540.',
         'en': 'Black Ops II J1: requested render size 1920x540, virtual display 2560x720, window 1920x540.',
     }[language]
+    assert lang.tr('Black Ops {player} : mode Zombies confirmé.', player='J3') == (
+        'Black Ops J3 : mode Zombies confirmé.' if language == 'fr' else 'Black Ops J3: Zombies mode confirmed.')
+    assert lang.tr('Black Ops {player} : chargement de la carte Zombies détecté.', player='J3') == (
+        'Black Ops J3 : chargement de la carte Zombies détecté.' if language == 'fr'
+        else 'Black Ops J3: Zombies map loading detected.')
+    assert lang.tr('Black Ops {player} : menu Zombies non confirmé, tentative de connexion directe.', player='J3') == (
+        'Black Ops J3 : menu Zombies non confirmé, tentative de connexion directe.' if language == 'fr'
+        else 'Black Ops J3: Zombies menu not confirmed, trying a direct connection.')
+    assert lang.tr('Black Ops II : signal de J1 reçu pour la partie {n}.', n=2) == (
+        'Black Ops II : signal de J1 reçu pour la partie 2.' if language == 'fr'
+        else 'Black Ops II: received P1’s signal for match 2.')
     assert lang.tr('Black Ops II {p0} : connexion confirmée par J1.', p0='J2') == {
         'fr': 'Black Ops II J2 : connexion confirmée par J1.',
         'en': 'Black Ops II J2: P1 confirmed the connection.',

@@ -96,7 +96,8 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Left 4 Dead 2 | Choisissez la campagne sur l’hôte. Les invités attendent la carte jouable. |
 | Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
 | Borderlands GOTY Enhanced | La connexion automatique est active sur les deux PC, quel que soit le réglage Split. J1 lance sa campagne hors ligne. Chaque invité valide son personnage et appuie sur Jouer si le salon reste ouvert. Attendez de pouvoir bouger dans chaque campagne, sans mettre en pause. |
-| Black Ops et Black Ops II | L’hôte choisit Multijoueur ou Zombies. Avec la jonction automatique, démarrez la partie sur J1, puis essayez une seconde carte. |
+| Black Ops | En Zombies, laissez la console fermée sur le PC invité. J1 lance la carte. PartyDeck vérifie le menu de chaque invité puis envoie `vstr pdjoin`. Si nécessaire, utilisez `connect 192.168.247.11:1111` dans la console du jeu. |
+| Black Ops II | L’hôte choisit Multijoueur ou Zombies. Avec la jonction automatique, démarrez la partie sur J1, puis essayez une seconde carte. |
 | NFS Underground 2 | Activez le serveur automatique, ouvrez Réseau local sur J1 et testez une course après le salon. |
 | NFS Most Wanted 2005 | Testez le salon LAN automatique J1/J2 puis Together. Les joueurs supplémentaires choisissent le salon dans le jeu. |
 | Hollow Knight HKMultiplayer | J1 ouvre le monde. Le code interne du mod est commun aux deux PC. |
@@ -172,7 +173,8 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Left 4 Dead 2 | Choose a campaign on the host. Guests wait for a playable map. |
 | Borderlands 2 | Enable SDK auto-join and load the host campaign. |
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
-| Black Ops and Black Ops II | The host selects Multiplayer or Zombies. Start a game on P1 and check automatic joining across two maps. |
+| Black Ops | In Zombies, leave the guest console closed. P1 launches the map. PartyDeck checks each guest menu and sends `vstr pdjoin`. If needed, use `connect 192.168.247.11:1111` in the game console. |
+| Black Ops II | The host selects Multiplayer or Zombies. Start a game on P1 and check automatic joining across two maps. |
 | NFS Underground 2 and Most Wanted | Test the lobby and race. Most Wanted automates P1/P2 only. Test Together separately. |
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
 | Don’t Starve Together and Diablo II Resurrected | Load an offline world or choose offline characters. Guests wait for world or server readiness. |

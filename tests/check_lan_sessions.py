@@ -13,7 +13,7 @@ import partydeck_lan as lan
 import partydeck_couch as couch
 from partydeck_catalog import COMMON
 from partydeck_profiles import save_profile, read_profile
-from partydeck_bo2 import SELECTABLE_MODES
+from partydeck_bo2 import SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY
 
 coop = importlib.import_module('partydeck-batocera-coop')
 
@@ -40,6 +40,10 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
+            if adapter == 'black-ops-1':
+                assert env[PUBLISH_DISPLAY] == '1'
+                assert (T5_REMOTE_JOIN in env) == (not call.kwargs['network'].link.host and
+                                                   call.kwargs['bo2_settings']['mode'] == 't5sp')
             if adapter == 'fable3-coop':
                 for key, value in (('FOV', '0'), ('TEXT_SCALE', '100'), ('PORTRAIT_MENU_SCALE', '100')):
                     assert args[args.index('PARTYDECK_FABLE3_' + key) + 1] == value
@@ -51,7 +55,7 @@ def check_display(launch, call, profile, total):
 
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
-            allow_keyboard=True, input_mode='auto', early=False):
+            allow_keyboard=True, input_mode='auto', early=False, zombies=False):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -74,7 +78,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if adapter == 'standard':
             profile.pop('adapter')
             save_profile(base, rom, profile)
-        mode = SELECTABLE_MODES.get(adapter, (None,))[0]
+        mode = 't5sp' if zombies else SELECTABLE_MODES.get(adapter, (None,))[0]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
@@ -248,6 +252,9 @@ for host in (True, False):
         session(game, host, seats, remote, automatic=True, pad_count=pads, keyboard=keys,
                 allow_keyboard=allow, input_mode=inputs)
         cases += 1
+for host in (True, False):
+    session('black-ops-1', host, 2 if host else 1, 1 if host else 2, automatic=True, zombies=True)
+    cases += 1
 for game in sorted(lan.OPEN_HOSTS):
     for local in (1, 2):
         session(game, True, local, 1, early=True, automatic=True)

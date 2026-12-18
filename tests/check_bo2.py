@@ -194,6 +194,21 @@ with TemporaryDirectory() as folder:
         assert ('+set con_errormessagetime 0' in private_command) == (mode == 't5sp')
         assert (game / 'localization.txt').read_bytes() == b'french\r\n'
 
+        # Only the remote T5 Zombies guest receives the short console alias.
+        remote = base / mode / 'j3'
+        for enabled in ('0', '1'):
+            with patch.dict(os.environ, {'PARTYDECK_PRIVATE_PLAYER': str(remote),
+                                         'PARTYDECK_SESSION_PLAYERS': '3', bo2.T5_REMOTE_JOIN: enabled}):
+                _, guest_args = bo2.prepare(remote, mode, game, prefix, installed_client)
+            tokens = shlex.split(guest_args)
+            assert tokens[tokens.index('net_port') + 1] == '1113'
+            if mode == 't5sp' and enabled == '1':
+                idx = tokens.index('pdjoin')
+                assert tokens[idx-1:idx+2] == ['+set', 'pdjoin', 'connect 192.168.247.11:1111']
+            else:
+                assert 'pdjoin' not in tokens
+        assert 'pdjoin' not in private_command
+
         configs = cwd / 'storage/t5/players'
         configs.mkdir(parents=True)
         file = configs / ('config_mp.cfg' if mode == 't5mp' else 'conLZM.cfg')

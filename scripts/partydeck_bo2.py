@@ -41,6 +41,8 @@ HOST_PORT = 1111
 T5_BOT_COUNTS = tuple(range(13))
 T5_TEAM_BOT_COUNTS = tuple(range(7))
 T5_FOV_OVERRIDE = 'PARTYDECK_BO1_FOV'
+T5_REMOTE_JOIN = 'PARTYDECK_BO1_REMOTE_JOIN'
+T5_JOIN_VAR = 'pdjoin'
 ZOMBIE_BOT_COUNTS = tuple(range(4))
 T5_ZOMBIE_BOT_SCRIPT = 'partydeck_bo1_zombies.gsc'
 T6_ZOMBIE_BOT_RELEASE = ('https://github.com/supergamer9787/'
@@ -790,11 +792,16 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
             args += ['+set', 'developer', '1', '+set', 'con_minicon', '0',
                      '+set', 'con_errormessagetime', '0']
     if player.name != 'j1':
+        if mode == 't5sp' and os.environ.get(T5_REMOTE_JOIN) == '1':
+            # Pass the endpoint as one argument. Only letters and a space
+            # have to cross the guest's Xwayland / Wine keyboard layouts.
+            args += ['+set', T5_JOIN_VAR, JOIN_HOST]
         print(tr('Black Ops II {p0} : rejoindre J1 avec {p1}.', p0=player.name.upper(),
-                 p1=JOIN_HOST), file=sys.stderr, flush=True)
+                 p1=JOIN_HOST).replace('Black Ops II', title), file=sys.stderr, flush=True)
     print(tr('{p0} {p1} · Plutonium LAN ({p2}, port {p3}).',
              p0=title, p1=player.name.upper(), p2=mode, p3=port), file=sys.stderr, flush=True)
-    print(tr('Black Ops II : dossier transmis à Plutonium {p0}.', p0=game_path), file=sys.stderr, flush=True)
+    print(tr('Black Ops II : dossier transmis à Plutonium {p0}.', p0=game_path).replace('Black Ops II', title, 1),
+          file=sys.stderr, flush=True)
     return runtime, shlex.join(args)
 
 
@@ -959,8 +966,41 @@ def click_menu_button(display_file, outer_display, button):
         return False
 
 
+class T5ZombiesMenu:
+    """Drive the native Zombies menu independently on each nested display."""
+
+    def __init__(self):
+        self.dvars = {}
+        self.keys = set()
+        self.queried = False
+        self.next_action = 0
+
+    def observe(self, line):
+        if self.queried and (state := T5_MENU_DVAR.search(line)):
+            self.dvars[state[1].lower()] = state[2].lower() in (b'1', b'true')
+
+    def ready(self, display, outer, now):
+        if now < self.next_action:
+            return False
+        if self.dvars.get(b'zombiemode'):
+            return True
+        if b'zombiemode' in self.dvars and b'ui_skipmainlockout' in self.dvars:
+            # Only act on a positive reply from this game. Never set the
+            # read-only zombiemode/onlinegame dvars from the console.
+            keys = ('Down', 'Return') if self.dvars[b'ui_skipmainlockout'] else ('Return',)
+            if keys not in self.keys and press_menu_keys(display, outer, keys):
+                self.keys.add(keys)
+                self.queried = False
+                self.dvars.clear()
+                self.next_action = now + 2
+        elif not self.queried:
+            self.queried = send_console_command(display, outer, 'zombiemode; ui_skipMainLockout')
+            self.next_action = now + 3
+        return False
+
+
 class AutoJoin:
-    """Track host matches for the lifetime of the split-screen session."""
+    """Track local and remote players for the lifetime of the session."""
 
     def __init__(self, players, token, mode, outer_display, started, *, open_custom_lobby=False):
         self.link = None
@@ -976,19 +1016,29 @@ class AutoJoin:
         self.lobby_button = ONLINE_BUTTON if open_custom_lobby and mode in CUSTOM_LOBBY_MODES else None
         self.lobby_click_at = None
         self.lobby_deadline = None
-        self.t5_menu_dvars = {}
-        self.t5_menu_keys = set()
-        self.t5_menu_query = False
+        self.t5_lobby = T5ZombiesMenu()
+        self.t5_guests = {}
+        self.t5_startup = {}
+        self.t5_visible = {}
+        self.t5_prepared = {}
+        self.t5_loading = set()
         self.connected = set()
         self.attempts = dict.fromkeys((guest.name for guest in self.guests), 0)
         self.retry_at = dict.fromkeys(self.attempts, 0)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
 
+    def report(self, message):
+        if self.mode in T5_EXECUTABLES:
+            message = message.replace('Black Ops II', TITLES[BO1], 1)
+        print(message, flush=True)
+
     def use_link(self, link):
         self.link = link
         if not link.host:
             self.guests.insert(0, self.host)
+            if self.mode == 't5sp':
+                self.t5_guests = {player: T5ZombiesMenu() for player in self.guests}
             self.host = None
             self.lobby_button = None
             self.attempts = dict.fromkeys((guest.name for guest in self.guests), 0)
@@ -1007,9 +1057,13 @@ class AutoJoin:
             return
         if match != self.round:
             self.round = match
+            # Two status snapshots can span a full shutdown/restart. Don't
+            # reuse the previous map's 90-second deadline in that case.
+            self.host_ready = None
             self.attempts = dict.fromkeys(self.attempts, 0)
             self.retry_at = dict.fromkeys(self.attempts, 0)
             self.connected.clear()
+            self.report(tr('Black Ops II : signal de J1 reçu pour la partie {n}.', n=match))
         if self.host_ready is None:
             self.host_ready = now + 2
         for name in self.connected - set(n for n in self.attempts if n in joined):
@@ -1018,20 +1072,20 @@ class AutoJoin:
 
     def start(self):
         if self.guests:
-            print(tr('Black Ops II : les invités attendent le lancement de la partie de J1.'), flush=True)
+            self.report(tr('Black Ops II : les invités attendent le lancement de la partie de J1.'))
         if self.lobby_button is not None:
-            print(tr('Black Ops II J1 : ouverture automatique du salon activée.'), flush=True)
+            self.report(tr('Black Ops II J1 : ouverture automatique du salon activée.'))
         self.thread.start()
 
     def close(self):
         self.stop.set()
         self.thread.join(timeout=5)
 
-    def host_output(self):
+    def player_output(self, player):
         # Wine normally writes to our tee. UMU captures Proton output in
         # separate per-player runner logs, so include only logs of this run.
-        logs = ([self.host_log] if self.host_log is not None else
-                session_logs(self.host, self.token, self.started))
+        logs = ([self.host_log] if player == self.host and self.host_log is not None else
+                session_logs(player, self.token, self.started))
         for path in logs:
             try:
                 with path.open('rb') as stream:
@@ -1054,7 +1108,7 @@ class AutoJoin:
                 yield path, TERMINAL_CSI.sub(b'', line)
             # Stick to the stream that reports the game events. A runner log
             # can repeat the native tee's output later and replay an old match.
-            if self.host_log is not None:
+            if player == self.host and self.host_log is not None:
                 return
 
     def match_starting(self, line):
@@ -1090,15 +1144,17 @@ class AutoJoin:
                 if player == 'j1':
                     self.connected.clear()
                     self.host_ready = None
-                elif player in self.connected and player in self.attempts:
-                    # A guest can leave deliberately. Re-arm on the next map.
-                    self.attempts[player] = 4
+                elif player in self.connected:
+                    # Remote guests have no entry in the host's local attempts.
+                    # Publish their departure too, so the next map re-arms them.
                     self.connected.remove(player)
+                    if player in self.attempts:
+                        self.attempts[player] = 4
                 return True
             if self.mode == 't5sp' and (player == 'j1' or self.host_ready is None):
                 return False
             if player != 'j1' and player not in self.connected:
-                print(tr('Black Ops II {p0} : connexion confirmée par J1.', p0=player.upper()), flush=True)
+                self.report(tr('Black Ops II {p0} : connexion confirmée par J1.', p0=player.upper()))
             self.connected.add(player)
             ready = player == 'j1'
 
@@ -1107,7 +1163,7 @@ class AutoJoin:
             self.host_ready = now + 2
             self.attempts = dict.fromkeys(self.attempts, 0)
             self.retry_at = dict.fromkeys(self.retry_at, 0)
-            print(tr('Black Ops II : partie de J1 détectée.'), flush=True)
+            self.report(tr('Black Ops II : partie de J1 détectée.'))
         return True
 
     def observe_lobby(self, line, now):
@@ -1117,8 +1173,7 @@ class AutoJoin:
             if self.lobby_click_at is None and STARTUP_MARKERS['t5sp'].search(line):
                 self.lobby_click_at = now + 5
                 self.lobby_deadline = self.lobby_click_at + 25
-            elif self.t5_menu_query and (state := T5_MENU_DVAR.search(line)):
-                self.t5_menu_dvars[state[1].lower()] = state[2].lower() in (b'1', b'true')
+            self.t5_lobby.observe(line)
         elif ONLINE_MENU_MARKER.search(line):
             if self.lobby_button == ONLINE_BUTTON:
                 # J1 already navigated manually.
@@ -1136,63 +1191,98 @@ class AutoJoin:
                 self.lobby_click_at = now + 5
                 self.lobby_deadline = self.lobby_click_at + 20
 
-    def poll_t5_zombies_lobby(self, display, now):
-        dvars = self.t5_menu_dvars
-        if dvars.get(b'zombiemode'):
-            # The native menu action sets this read-only dvar. Only open the
-            # lobby after the engine confirms it will load Zombies assets.
-            if send_console_command(display, self.outer_display, T5_ZOMBIES_HOST_LOBBY):
-                print(tr('Black Ops J1 : ouverture du salon demandée.'), flush=True)
-                self.lobby_button = None
+    def prepare_remote_t5(self, player, now):
+        # The other PC can reach its map before this player even sees a menu.
+        # T5 gets only one connect per match, so wait for the local frontend.
+        menu = self.t5_guests.get(player)
+        for _, line in self.player_output(player):
+            if menu and b'Server: frontend' in line:
+                # The guest returned to the frontend. The next match will
+                # need a fresh menu check even if the host restarted quickly.
+                if player in self.t5_loading:
+                    self.t5_loading.remove(player)
+                    self.t5_prepared.pop(player, None)
+                    self.t5_guests[player] = menu = T5ZombiesMenu()
+                self.t5_startup[player] = now + 5
+            elif menu and (b'LOADING... maps/' in line or b'Server: ' in line) and T5_ZOMBIES_MAP.search(line):
+                if player not in self.t5_loading:
+                    self.report(tr('Black Ops {player} : chargement de la carte Zombies détecté.', player=player.name.upper()))
+                self.t5_loading.add(player)
+            elif STARTUP_MARKERS[self.mode].search(line):
+                self.t5_startup[player] = now + 5
+            if menu:
+                menu.observe(line)
+        if (self.host_ready is None or now < self.host_ready or player in self.t5_prepared
+                or player in self.t5_loading or player.name in self.connected or self.attempts[player.name]):
             return
-        if b'zombiemode' in dvars and b'ui_skipmainlockout' in dvars:
-            keys = ('Down', 'Return') if dvars[b'ui_skipmainlockout'] else ('Return',)
-            if keys not in self.t5_menu_keys:
-                if press_menu_keys(display, self.outer_display, keys):
-                    self.t5_menu_keys.add(keys)
-                    self.t5_menu_query = False
-                    dvars.clear()
-                    self.lobby_click_at = now + 2
+        display = automatic_path(player, self.token, 'display')
+        ready_at = self.t5_startup.get(player)
+        if ready_at is None:
+            # Some UMU setups capture no console log. Require an actual game
+            # window, not just the display file written before Wine starts.
+            try:
+                env = game_display(display, self.outer_display)
+                visible = game_window(env) if env else None
+            except (OSError, subprocess.SubprocessError):
+                visible = None
+            if not visible:
+                self.t5_visible.pop(player, None)
                 return
-        if self.t5_menu_query:
+            if self.t5_visible.get(player, (None,))[0] != visible:
+                self.t5_visible[player] = (visible, now)
+            if now < self.t5_visible[player][1] + 12:
+                return
+        elif now < ready_at:
             return
-        self.t5_menu_query = send_console_command(display, self.outer_display, 'zombiemode; ui_skipMainLockout')
-        self.lobby_click_at = now + 3
+        if menu:
+            if ready_at is not None and menu.ready(display, self.outer_display, now):
+                self.report(tr('Black Ops {player} : mode Zombies confirmé.', player=player.name.upper()))
+            else:
+                # A runner may not forward the console's dvar replies. Keep
+                # joining available without pressing menu keys blindly.
+                if ready_at is not None and (now < max(ready_at, self.host_ready) + 20 or now < menu.next_action):
+                    return
+                self.report(tr('Black Ops {player} : menu Zombies non confirmé, tentative de connexion directe.',
+                               player=player.name.upper()))
+        self.t5_prepared[player] = now
 
     def poll_lobby(self, now):
         if self.lobby_deadline is None or self.stop.is_set():
             return
         if now >= self.lobby_deadline:
             self.lobby_button = None
-            print(tr('Black Ops II J1 : passage automatique au salon interrompu.'), flush=True)
+            self.report(tr('Black Ops II J1 : passage automatique au salon interrompu.'))
             return
         if self.lobby_click_at is None or now < self.lobby_click_at:
             return
         display = automatic_path(self.host, self.token, 'display')
         if self.mode == 't5sp':
-            self.poll_t5_zombies_lobby(display, now)
+            if (self.t5_lobby.ready(display, self.outer_display, now)
+                    and send_console_command(display, self.outer_display, T5_ZOMBIES_HOST_LOBBY)):
+                self.report(tr('Black Ops J1 : ouverture du salon demandée.'))
+                self.lobby_button = None
             return
         if self.mode in T5_LOBBY_COMMANDS:
             if send_console_command(display, self.outer_display, T5_LOBBY_COMMANDS[self.mode]):
-                print(tr('Black Ops J1 : ouverture du salon demandée.'), flush=True)
+                self.report(tr('Black Ops J1 : ouverture du salon demandée.'))
                 self.lobby_button = None
             return
         if not click_menu_button(display, self.outer_display, self.lobby_button):
             return
         if self.lobby_button == ONLINE_BUTTON:
-            print(tr('Black Ops II J1 : clic sur En ligne envoyé.'), flush=True)
+            self.report(tr('Black Ops II J1 : clic sur En ligne envoyé.'))
             self.lobby_button = CUSTOM_GAMES_BUTTONS[self.mode]
             self.lobby_click_at = None
             self.lobby_deadline = now + 20
         else:
-            print(tr('Black Ops II J1 : clic sur Parties personnalisées envoyé.'), flush=True)
+            self.report(tr('Black Ops II J1 : clic sur Parties personnalisées envoyé.'))
             self.lobby_button = None
 
     def poll(self, now):
         if (self.lobby_button is not None and self.mode == 'plutonium-zm'
                 and automatic_path(self.host, self.token, 'native-lobby').is_file()):
             self.lobby_button = None
-        for path, line in self.host_output() if self.host is not None else ():
+        for path, line in self.player_output(self.host) if self.host is not None else ():
             if self.lobby_button is not None:
                 self.observe_lobby(line, now)
             if (self.guests or self.link) and self.observe_host(line, now):
@@ -1205,6 +1295,11 @@ class AutoJoin:
             self.poll_lobby(now)
         if self.link:
             self.sync_match(now)
+            if not self.link.host and self.mode in T5_EXECUTABLES:
+                for player in self.guests:
+                    if self.stop.is_set():
+                        return
+                    self.prepare_remote_t5(player, now)
         if self.host_ready is None or now < self.host_ready:
             return
 
@@ -1215,22 +1310,33 @@ class AutoJoin:
             attempts = self.attempts[name]
             if name in self.connected or now < self.retry_at[name] or attempts > 3:
                 continue
-            if attempts == 3 or now >= self.host_ready + 90:
+            if player in self.t5_loading:
+                continue
+            if (self.link and not self.link.host and self.mode in T5_EXECUTABLES
+                    and player not in self.t5_prepared and now < self.host_ready + 180):
+                continue
+            deadline = max(self.host_ready, self.t5_prepared.get(player, 0)) + 90
+            if attempts == 3 or now >= deadline:
                 if attempts:
-                    print(tr('Black Ops II {p0} : connexion automatique non confirmée. Utilisez {p1}.',
-                             p0=player.name.upper(), p1=JOIN_HOST), flush=True)
+                    self.report(tr('Black Ops II {p0} : connexion automatique non confirmée. Utilisez {p1}.',
+                             p0=player.name.upper(), p1=JOIN_HOST))
                 else:
-                    print(tr('Black Ops II {p0} : impossible d’envoyer la commande de connexion à la console.',
-                             p0=player.name.upper()), flush=True)
+                    self.report(tr('Black Ops II {p0} : impossible d’envoyer la commande de connexion à la console.',
+                             p0=player.name.upper()))
                 self.attempts[name] = 4
+                continue
             # T5 may not acknowledge a guest in the host log while it is loading
             # or even after it has joined. Avoid interrupting it with another connect.
-            elif (self.mode not in T5_EXECUTABLES or attempts == 0) and join_window(
-                    automatic_path(player, self.token, 'display'), self.outer_display):
+            if self.mode in T5_EXECUTABLES and attempts:
+                continue
+            display = automatic_path(player, self.token, 'display')
+            sent = (send_console_command(display, self.outer_display, 'vstr ' + T5_JOIN_VAR)
+                    if player in self.t5_guests else join_window(display, self.outer_display))
+            if sent:
                 self.attempts[name] += 1
                 self.retry_at[name] = now + 18
-                print(tr('Black Ops II {p0} : connexion à la partie de J1 demandée.',
-                         p0=player.name.upper()), flush=True)
+                self.report(tr('Black Ops II {p0} : connexion à la partie de J1 demandée.',
+                         p0=player.name.upper()))
 
     def run(self):
         while not self.stop.is_set() and (self.guests or self.link or self.lobby_button is not None):
