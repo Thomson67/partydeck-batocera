@@ -604,6 +604,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert any(k == 'split' for k,*_ in fields(0, 'sm64coopdx', session=linked))
     goty = 'borderlands-goty'
     assert fields(2, goty, session=linked) == fields(2, goty)[2:]
+    assert lang.tr('Ces réglages s’appliquent uniquement si plusieurs joueurs partagent le même écran.') == (
+        'Ces réglages s’appliquent uniquement si plusieurs joueurs partagent le même écran.' if language == 'fr'
+        else 'These settings only apply when multiple players share the same screen.')
     assert lang.tr('Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.') == (
         'Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.' if language == 'fr'
         else 'Up to 4 players · Automatically join P1 after starting the campaigns.')

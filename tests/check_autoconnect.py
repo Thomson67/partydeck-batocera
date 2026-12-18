@@ -899,12 +899,12 @@ with tempfile.TemporaryDirectory() as folder:
         controller.IsLocalPlayerController.return_value = True
         world_fov(controller, None, None, None)
         controller.ConsoleCommand.assert_called_once_with('FOV 100', False)
-        # UE3 reads the old horizontal value on a later profile restore.
-        restore_world = registered_goty['WillowGame.WillowPlayerController:SetFOVFromProfile', 'pre']
-        saved = {'FOV': 75}
-        controller.ProfileSettings.SetProfileSettingValueIntByName.side_effect = saved.__setitem__
+        # Restore the split camera in memory only, even after profile reloads.
+        restore_world = registered_goty['WillowGame.WillowPlayerController:SetFOVFromProfile', 'post']
+        controller.ConsoleCommand.reset_mock()
         restore_world(controller, None, None, None)
-        assert saved['FOV'] == 100
+        controller.ConsoleCommand.assert_called_once_with('FOV 100', False)
+        controller.ProfileSettings.SetProfileSettingValueIntByName.assert_not_called()
         # Exact native menu order: store the slider value, restore from profile,
         # then reapply character defaults on travel.
         slider = registered_goty['WillowGame.WillowGFxMenu:SetIntProfileValue', 'pre']
@@ -912,13 +912,14 @@ with tempfile.TemporaryDirectory() as folder:
         slider(menu_owner, SimpleNamespace(SettingName='FOV', IValue=105), None, None)
         slider(menu_owner, SimpleNamespace(SettingName='Brightness', IValue=75), None, None)
         restore_world(controller, None, None, None)
-        assert saved['FOV'] == 105
+        controller.ConsoleCommand.assert_called_with('FOV 105', False)
         world_fov(controller, None, None, None)
         controller.ConsoleCommand.assert_called_with('FOV 105', False)
-        saved['FOV'] = 75
+        controller.ProfileSettings.SetProfileSettingValueIntByName.assert_not_called()
+        controller.ConsoleCommand.reset_mock()
         controller.IsLocalPlayerController.return_value = False
         restore_world(controller, None, None, None)
-        assert saved['FOV'] == 75
+        controller.ConsoleCommand.assert_not_called()
         weapon = registered_goty['WillowGame.WillowPlayerController:GetFOVAngleForeground', 'pre']
         assert weapon(armed, None, Ellipsis, lambda:80.0) == ('block', 96.0)
         assert weapon(armed, None, Ellipsis, lambda:75.0) == ('block', 90.0)
@@ -1194,6 +1195,7 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(Path(auto.__file__).parent,rom,player)
         guest = json.loads((player/'autoconnect-launch.json').read_text())
         assert guest['automatic'] and guest['private_matchmaking'] and guest['host_player'] == 1
+        assert not {'camera', 'auto_world_fov', 'portrait_resolution', 'horizontal_resolution'} & guest.keys()
         assert guest['host_address'] == guest['lan_host'] == '192.168.247.11'
         assert auto.marker(guest) == player.parent/'j1/autoconnect-host.json'
         assert not linked[GOTY]['private_matchmaking'] and linked[GOTY]['host_player'] == 2

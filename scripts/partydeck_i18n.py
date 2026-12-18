@@ -166,7 +166,10 @@ EN = {
     'Dans chaque salon, choisissez ou créez un personnage. Validez, puis appuyez sur Jouer si le salon reste ouvert.': 'Choose or create a character in each lobby. Confirm and select Play if the lobby stays open.',
     'En jeu': 'In game',
     'Laissez la campagne locale démarrer. PartyDeck rejoint l’hôte dès que les personnages sont prêts, sans recherche de salon LAN.': 'Let the local campaign load. PartyDeck connects to the host when the characters are ready. No LAN browser is needed.',
-    'Choisissez la qualité graphique, la VSync, la taille du HUD et les champs de vision du décor et de l’arme.': 'Set graphics quality, VSync, HUD size and separate fields of view for the world and weapon.',
+    'Ces réglages s’appliquent uniquement si plusieurs joueurs partagent le même écran.':
+        'These settings only apply when multiple players share the same screen.',
+    'Le HUD, les champs de vision, la qualité graphique et la VSync suivent les réglages du jeu avec un seul joueur par écran.':
+        'With one player per screen, the game controls HUD size, field of view, graphics quality and VSync.',
     'Réglez la langue et les noms. En Split, choisissez aussi l’hôte et la connexion automatique.':
         'Set the language and names. In Split, also choose the host and auto-join setting.',
     'Campagne en coop • Réseau local': 'Co-op campaign • Local network',

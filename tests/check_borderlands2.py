@@ -352,6 +352,80 @@ with tempfile.TemporaryDirectory() as folder:
         assert run.call_args_list[-1].args[0]==['mount','--bind',str(root/'j1/batocera-wine-borderlands2'),str(native)]
         assert json.loads((root/'j1/borderlands2-launch.json').read_text())['index']==0
     assert native.read_text()==source
+    # The same player can be fullscreen on the host while the guests share a
+    # monitor. Only players sharing a screen use the profile's image controls.
+    goty = root/'Borderlands GOTY Enhanced.wsquashfs'
+    data = defaults(goty)
+    data[bl2.GOTY].update(chosen, vsync='off')
+    data.update(play_mode='lan', lan_role='host')
+    save_profile(root, goty, data)
+    solo = root/'goty-display-test'/'j1'
+    solo.mkdir(parents=True)
+    view = solo/'prefix'
+    game = view/'drive_c/game'
+    template = game/'WillowGame/Config/DefaultEngine.ini'
+    template.parent.mkdir(parents=True)
+    template.write_bytes(b'[SystemSettings]\r\nTextureQuality=1\r\nFOVAngle=82\r\n')
+    ini = view/'drive_c/users/root/Documents/My Games/Borderlands Game of the Year/WillowGame/Config/WillowEngine.ini'
+    ini.parent.mkdir(parents=True)
+    personal = ORIGINAL.replace('TextureQuality=1', 'TextureQuality=1\r\nFOVAngle=87 ; native\r\nFramerateMode=8')
+    ini.write_bytes(personal.encode())
+    def display(local, total, width, height):
+        env = dict(PARTYDECK_SCREEN_PLAYERS=str(local), PARTYDECK_SESSION_PLAYERS=str(total),
+                   PARTYDECK_PLAYER_WIDTH=str(width), PARTYDECK_PLAYER_HEIGHT=str(height))
+        with patch.dict(os.environ, env), patch.object(bl2.shutil, 'which', return_value=str(native)), \
+             patch.object(bl2.subprocess, 'run'), patch('partydeck_goty_hud.bind_gameplay_hud') as hud:
+            bl2.install_hook(root, goty, solo)
+            plan = json.loads((solo/'borderlands-goty-launch.json').read_text())
+            assert plan['screen_players'] == local and plan['session_players'] == total
+            bl2.apply_config(view, plan, private_binds=(), directory=game)
+            if local == 1:
+                hud.assert_not_called()
+            else:
+                hud.assert_called_once()
+                assert hud.call_args.args[-3:] == (width, height, 140)
+            return ini.read_text()
+    for local, dimensions in ((2, (960,1080)), (2, (1920,540)), (3, (960,540)), (4, (960,540))):
+        split_text = display(local, 4, *dimensions)
+        assert 'FOVAngle=95' in split_text and 'UseVsync=False' in split_text and 'MaxShadowResolution=2048' in split_text
+        # A player change unrelated to the layout survives a switch back to fullscreen.
+        ini.write_bytes(ini.read_bytes().replace(b'PhysXLevel=0', b'PhysXLevel=2'))
+        full = display(1, 3, 1920, 1080)
+        assert 'FOVAngle=87 ; native' in full and 'UseVsync=True' in full and 'MaxShadowResolution' not in full
+        assert 'PhysXLevel=2' in full and 'ResX=1920\nResY=1080' in full and 'FramerateMode=3' in full
+        assert 'FOVAngle=82' in (solo/'goty-coop-DefaultEngine.ini').read_text()
+    # Fullscreen on a portrait monitor, and true single-player without co-op settings.
+    display(2, 2, 960, 1080)
+    ini.write_bytes(ini.read_bytes().replace(b'FOVAngle=95', b'FOVAngle=91'))
+    data['play_mode'] = 'split'
+    save_profile(root, goty, data)
+    full = display(1, 1, 1080, 1920)
+    assert 'FOVAngle=91' in full and 'FramerateMode=8' in full and 'bHasVoiceEnabled' not in full
+    assert 'ResX=1080\nResY=1920' in full and 'UseVsync=True' in full and 'TextureQuality=1' in full
+    assert read_profile(root, goty)[bl2.GOTY] == data[bl2.GOTY]
+    assert bl2.backup_path(solo, ini, bl2.GOTY).read_bytes() == personal.encode()
+
+    # Upgrade an old overlay that had no per-layout record yet. Restore only
+    # identifiable overrides and preserve the player's own later changes.
+    backup = bl2.backup_path(solo, ini, bl2.GOTY)
+    record = backup.with_suffix('.display.json')
+    record.unlink()
+    old_changes = bl2.goty_overrides(data[bl2.GOTY], 960, 1080)
+    private = solo/'goty-coop-DefaultEngine.ini'
+    private.write_text(bl2.patch_ini(template.read_text(), old_changes))
+    ini.write_text(bl2.patch_ini(personal, old_changes).replace('MaxShadowResolution=2048', 'MaxShadowResolution=512'))
+    full = display(1, 1, 1920, 1080)
+    assert 'FOVAngle=87 ; native' in full and 'MaxShadowResolution=512' in full and 'UseVsync=True' in full
+    assert 'ShadowSplit=0.1\nShadowSplit=0.5' in full and 'FramerateMode=8' in full
+    # The first game-generated INI may have inherited the Split template.
+    record.unlink()
+    backup.unlink()
+    private.write_text(bl2.patch_ini(template.read_text(), old_changes))
+    ini.write_bytes(private.read_bytes())
+    full = display(1, 2, 1920, 1080)
+    assert 'FOVAngle=82' in full and 'TextureQuality=1' in full and 'UseVsync=' not in full
+    assert 'FramerateMode=3' in full and 'MaxShadowResolution=' not in full
+
     spec=importlib.util.spec_from_file_location('bl2_coop',Path(bl2.__file__).parent/'partydeck-batocera-coop.py')
     coop=importlib.util.module_from_spec(spec);sys.modules[spec.name]=coop;spec.loader.exec_module(coop)
     with patch('partydeck_profiles.profile_path',return_value=root/'profiles'/'exists'), \

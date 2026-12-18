@@ -2701,6 +2701,8 @@ class App:
                 subtitle = (tr('Borderlands 2 · affichage automatique · VSync et PhysX indépendants') if self.model.data['adapter'] == 'borderlands2' else '')
                 if self.model.data['adapter'] == 'borderlands2' and self.tab == 2:
                     subtitle = tr('Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel')
+                if self.model.data['adapter'] == GOTY and self.tab == 1:
+                    subtitle = tr('Ces réglages s’appliquent uniquement si plusieurs joueurs partagent le même écran.')
                 if self.model.data['adapter'] == GOTY and self.tab == 2:
                     if linked:
                         subtitle = tr('Connexion automatique à J1 · Chaque joueur valide son personnage et lance sa campagne.')

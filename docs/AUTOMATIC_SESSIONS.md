@@ -10,7 +10,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Faites Continuer sur l’hôte. Les invités ouvrent le navigateur LAN du jeu et sélectionnent le salon de l’hôte. |
-| Borderlands GOTY Enhanced | Joueurs → Connexion automatique en LAN privé | Le joueur hôte lance sa campagne. Chaque invité valide son personnage dans son salon. PartyDeck lance sa campagne locale avant la connexion. |
+| Borderlands GOTY Enhanced | Activée en LAN. En Split, voir Joueurs → Connexion automatique en LAN privé. | Le joueur hôte lance sa campagne. Chaque invité valide son personnage dans son salon. PartyDeck lance sa campagne locale avant la connexion. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
@@ -53,8 +53,8 @@ session empêche de reprendre un ancien signal de disponibilité.
 ## Borderlands GOTY Enhanced
 
 Le profil reconnaît l’édition Enhanced et son exécutable
-`Binaries/Win64/BorderlandsGOTY.exe`. Activez **Connexion automatique en LAN privé**.
-Dans **Joueurs → Joueur hôte**, choisissez un participant de J1 à J4. Ce joueur lance sa campagne hors ligne. PartyDeck ouvre le salon des invités sur leur écran.
+`Binaries/Win64/BorderlandsGOTY.exe`. En LAN, J1 héberge automatiquement.
+En Split, activez **Connexion automatique en LAN privé** et choisissez un participant de J1 à J4 dans **Joueurs → Joueur hôte**. L’hôte lance sa campagne hors ligne. PartyDeck ouvre le salon des invités sur leur écran.
 Choisissez ou créez un personnage dans chaque salon invité. PartyDeck lance la campagne
 locale après la validation du choix. Si vous êtes revenu au salon avec votre choix affiché,
 vous pouvez aussi sélectionner **Jouer** à la manette.
@@ -68,8 +68,7 @@ leur personnage. Si le jeu a vidé le profil en mémoire, l’invité retrouve l
 
 L’onglet **Joueurs** permet de nommer chaque identité Goldberg et de choisir la langue commune à tous les joueurs. **Conserver** réutilise la
 langue de la configuration Steam du jeu lorsqu’elle est disponible.
-Dans **Image**, vous pouvez aussi régler le champ de vision de 60° à 120° et choisir un
-préréglage graphique commun aux joueurs. Le préréglage graphique conserve les réglages du jeu par défaut.
+Les options de l’onglet **Image** s’appliquent uniquement aux écrans partagés. Avec un joueur en plein écran sur le premier PC et deux sur le second, seul le second utilise les réglages de HUD, de champ de vision, de qualité graphique et de VSync de PartyDeck. Le premier conserve ceux du jeu. Le champ de vision en écran partagé est réglable de 60° à 120°.
 En partage vertical à deux sur un écran 1920 × 1080, PartyDeck demande 960 × 1080 par joueur. Avec l’exécutable ultralarge WSGF reconnu, PartyDeck corrige le rendu dans la copie privée de chaque joueur et démarre en fenêtre sans bordure. Le menu Vidéo mémorise ensuite le mode choisi par chaque joueur. Le jeu gère le réticule, le guidon et la lunette dans tous les modes de partage.
 En partage vertical à deux, **Automatique** règle le champ de vision à 100° et augmente celui de l’arme de 20 % hors visée, pour chaque joueur. En partage horizontal à deux, le champ de vision automatique est de 75° et l’arme garde son cadrage d’origine. En mode automatique, le curseur du menu Vidéo permet ensuite de régler le champ de vision pour la session en cours. Les deux options sont indépendantes. Pour l’arme, les valeurs manuelles ajoutent de 5° à 30°.
 Dans **Image → Taille du HUD en jeu**, le mode automatique utilise 125 % en portrait et 100 % ailleurs.
@@ -139,15 +138,14 @@ then open the native LAN browser and select the uniquely matching host name. If 
 manual LAN fallback. The host chooses their character before starting the game.
 Under **Players → Game language**, select an installed language for all instances in manual or automatic mode. **Keep current** uses the game’s usual language.
 
-For Borderlands GOTY Enhanced, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.
+In Borderlands GOTY Enhanced, P1 automatically hosts LAN sessions. In Split, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.
 The selected host starts the offline campaign. PartyDeck opens the lobby on each guest screen.
 Each guest selects or creates a character in that lobby. PartyDeck starts the local campaign
 after confirmation. If the lobby still shows the chosen character, select **Play** on that controller.
 Once the host is ready and listening on UDP, each guest joins with `open` when their own
 character is playable and the save manager has confirmed the character profile. Guests can
 continue playing locally while waiting for their profile. Player names and the game language
-can be configured under **Players**. The **Graphics** tab also offers a 60°–120° field of view and
-graphics presets for all players. The default graphics preset keeps the game’s settings. For two-player vertical split on a 1920 × 1080 screen, PartyDeck requests 960 × 1080 per player. With the recognized WSGF ultrawide executable, PartyDeck corrects the viewport in each player’s private copy and starts in borderless mode. The Video menu then remembers each player’s choice. The game handles the crosshair, iron sights and scope in every layout.
+can be configured under **Players**. The **Graphics** tab applies only to shared screens. With one player on the first PC and two on the second, only the second PC uses the PartyDeck HUD, field of view, graphics quality and VSync settings. The first uses the game's own settings. The split-screen field of view ranges from 60° to 120°. For two-player vertical split on a 1920 × 1080 screen, PartyDeck requests 960 × 1080 per player. With the recognized WSGF ultrawide executable, PartyDeck corrects the viewport in each player’s private copy and starts in borderless mode. The Video menu then remembers each player’s choice. The game handles the crosshair, iron sights and scope in every layout.
 In two-player vertical split, **Automatic** sets the field of view to 100° and increases the hip-fire weapon field of view by 20% for each player. In two-player horizontal split, **Automatic** sets the field of view to 75° and keeps the original weapon framing. In Automatic mode, the in-game Video slider can then change the field of view for the current session. The two options are independent. Manual weapon offsets add 5° to 30°.
 **In-game HUD size** defaults to 125% in portrait and 100% elsewhere. Choose 100% to 150%
 to adjust the stock gameplay HUD, with portrait anchors for health on the left, ammunition on the right and the minimap in the upper right.

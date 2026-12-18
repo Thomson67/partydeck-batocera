@@ -226,11 +226,19 @@ def goty_split_camera(options, count, split):
     return camera
 
 
-def goty_overrides(options, width, height):
+def goty_overrides(options, width, height, *, shared=True, coop=True):
+    if not shared:
+        # A player can have an entire screen even in a four-player LAN game.
+        options = dict(options, preset='keep', vsync='keep', fov=-1)
     changes = overrides(options, width, height, GOTY)
-    for section, values in GOTY_COOP_SETTINGS.items():
-        changes.setdefault(section, {}).update(values)
     video = changes['SystemSettings']
+    if coop:
+        for section, values in GOTY_COOP_SETTINGS.items():
+            changes.setdefault(section, {}).update(values)
+    else:
+        # Keep the resolution in sync with Gamescope after leaving Split.
+        del changes['WillowGame.WillowGameEngine']
+        del video['bAutoDetectSettings']
     if options['fov'] > 0:
         video['FOVAngle'] = options['fov']
     if options['preset'] != 'keep':
@@ -425,6 +433,90 @@ def restore_goty_aspects(text, changes):
     return ''.join(lines)
 
 
+def goty_optional_values(changes):
+    # Resolution follows the current viewport on every launch. Other overrides
+    # are temporary and can disappear as the player moves to another layout.
+    return {(section + '/' + key).casefold(): str(value)
+            for section, entries in changes.items() for key, value in entries.items()
+            if key not in ('ResX', 'ResY', 'StartupResolutionX', 'StartupResolutionY')}
+
+
+def goty_scalars(text, keys):
+    """Locate only PartyDeck's scalar settings, never UE3's repeated array keys."""
+    section = ''
+    for i, line in enumerate(text.splitlines(keepends=True)):
+        header = re.match(r'^\s*\[([^\]]+)\]', line)
+        if header:
+            section = header[1].casefold()
+            continue
+        entry = re.match(r'^[ \t]*([^;#=\s]+)[ \t]*=[ \t]*([^;#\s]+)', line)
+        if entry:
+            key = section + '/' + entry[1].casefold()
+            if key in keys:
+                yield key, i, entry
+
+
+def goty_previous_template(private, original, options, width, height):
+    """Recover overrides from older launches and first runs without a player INI."""
+    if not private.is_file() or not original.is_file():
+        return {}, {}
+    keys = goty_optional_values(goty_overrides(options, width, height))
+
+    def values(path):
+        return {k: m[2] for k, _, m in goty_scalars(decode(path.read_bytes())[0], keys)}
+
+    stock, prior = values(original), values(private)
+    return {k: v for k, v in prior.items() if v == keys[k] and v != stock.get(k)}, stock
+
+
+def goty_display_record(record, width, height):
+    """Only accept scalar pairs for keys this version can actually override."""
+    try:
+        data = json.loads(record.read_text())
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    # A non-default preset, FOV and VSync include all optional graphics keys.
+    custom = dict(defaults(GOTY), preset='high', fov=90, vsync='on')
+    allowed = goty_optional_values(goty_overrides(custom, width, height))
+    return {k: pair for k, pair in data.items()
+            if k in allowed and isinstance(pair, list) and len(pair) == 2
+            and all(v is None or isinstance(v, str) and re.fullmatch(r'[-+.\w]+', v) for v in pair)}
+
+
+def goty_restore_display(player, path, text, changes, template, records):
+    """Undo just the settings still equal to what PartyDeck applied last time."""
+    backup = safe_path(backup_path(player, path, GOTY), (player,))
+    record = safe_path(backup.with_suffix('.display.json'), (player,))
+    applied = goty_optional_values(changes)
+    prior, stock = template
+    video = changes['SystemSettings']
+    if record.is_file():
+        previous = goty_display_record(record, video['ResX'], video['ResY'])
+    else:
+        original = stock
+        if prior and backup.is_file():
+            saved = decode(backup.read_bytes())[0]
+            if not is_partial_goty_engine(saved, video['ResX'], video['ResY']):
+                original = {k: m[2] for k, _, m in goty_scalars(saved, prior)}
+        previous = {k: [v, original.get(k)] for k, v in prior.items()}
+    lines = text.splitlines(keepends=True)
+    current = {}
+    for key, i, entry in goty_scalars(text, applied.keys() | previous.keys()):
+        value = entry[2]
+        if key in previous and value == previous[key][0]:
+            value = previous[key][1]
+            if key not in applied:
+                line = lines[i]
+                lines[i] = '' if value is None else line[:entry.start(2)] + value + line[entry.end(2):]
+        current[key] = value
+    updated = {key: [value, current.get(key)] for key, value in applied.items()}
+    if previous != updated or not record.exists():
+        records.append((record, json.dumps(updated).encode()))
+    return ''.join(lines)
+
+
 def bind_goty_defaults(target, private, changes):
     """Let the game generate a complete first-run INI at the split resolution."""
     info = target.stat()
@@ -508,8 +600,16 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
     game_roots = (*allowed, Path(payload['pc_content']).resolve()) if payload.get('pc_content') else allowed
     default_ini = None
     old_aspects = {}
+    template = ({}, {})
+    records = []
+    preset = options['preset']
     if kind == GOTY:
-        changes = goty_overrides(options, width, height)
+        screen_players = payload.get('screen_players', 2)
+        shared = screen_players > 1
+        coop = payload.get('session_players', screen_players) > 1
+        if not shared:
+            preset = 'keep'
+        changes = goty_overrides(options, width, height, shared=shared, coop=coop)
         if directory is not None:
             game = directory
             if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':
@@ -518,8 +618,9 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             default_ini = safe_path(child(child(child(game, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), game_roots)
             private = safe_path(player/'goty-coop-DefaultEngine.ini', (player,))
             old_aspects = retired_goty_aspects(private, default_ini)
+            template = goty_previous_template(private, default_ini, options, width, height)
             scale = options['hud_scale'] or (125 if width < height else 100)
-            if width < height or scale != 100:
+            if shared and (width < height or scale != 100):
                 from partydeck_goty_hud import bind_gameplay_hud
                 bind_gameplay_hud(game, player, game_roots, width, height, scale)
         if wine:
@@ -551,6 +652,8 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         if kind == GOTY and is_partial_goty_engine(text, payload['width'], payload['height']):
             incomplete.append((path, before))
             continue
+        if kind == GOTY:
+            text = goty_restore_display(player, path, text, changes, template, records)
         after = patch_ini(restore_goty_aspects(text, old_aspects), changes).encode(encoding)
         edits.append((path,before,after))
     for path, before in incomplete:
@@ -559,6 +662,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             original = backup.read_bytes()
             text, encoding = decode(original)
             if not is_partial_goty_engine(text, payload['width'], payload['height']):
+                text = goty_restore_display(player, path, text, changes, ({}, {}), records)
                 write_bytes(path, patch_ini(restore_goty_aspects(text, old_aspects), changes).encode(encoding))
                 continue
         elif before:
@@ -573,7 +677,9 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         if before and not backup.exists():
             write_bytes(backup,before)
         write_bytes(path,after)
-        print(f'{TITLES[kind]} {player.name} : {path} · {PRESET_LABELS[options.get("preset","keep")]} · {payload["width"]}×{payload["height"]}', flush=True)
+        print(f'{TITLES[kind]} {player.name} : {path} · {PRESET_LABELS[preset]} · {width}×{height}', flush=True)
+    for record, content in records:
+        write_bytes(record, content)
     if default_ini is not None and default_ini.is_file():
         # Keep the previous template until all existing player INIs have been migrated.
         bind_goty_defaults(default_ini, private, changes)
@@ -600,6 +706,9 @@ def install_hook(base, rom, player):
     if index not in range(4):
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
     launch = dict(kind=kind, settings=options, player=str(player), index=index, width=width, height=height)
+    if kind == GOTY:
+        launch['session_players'] = int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1'))
+        launch['screen_players'] = int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', launch['session_players']))
     if rom.suffix.lower() == '.pc':
         launch['pc_content'] = str(rom.resolve())
     atomic_write(payload, json.dumps(launch))

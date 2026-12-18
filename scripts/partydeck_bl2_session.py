@@ -1107,10 +1107,6 @@ def load():
         from unrealsdk.hooks import Type
 
         if 'world' in camera:
-            def sync_profile_fov(pc):
-                if pc.ProfileSettings is not None:
-                    pc.ProfileSettings.SetProfileSettingValueIntByName('FOV', world_fov)
-
             if config.get('auto_world_fov'):
                 # extSliderChanged calls SetIntProfileValue and then SetFOVFromProfile.
                 # Remember the local choice before our profile restore hook runs.
@@ -1123,21 +1119,16 @@ def load():
 
                 argument_hooks.append(remember_slider_fov)
 
-            @hook('WillowGame.WillowPlayerController:SetFOVFromProfile', Type.PRE)
-            def before_fov_restore(obj, args, ret, func):
-                # The game reads the integer named FOV, then issues its own FOV command.
-                if obj.IsLocalPlayerController():
-                    sync_profile_fov(obj)
-
-
+            # Reapply the split camera after the game reads the profile. Writing
+            # the split angle into ProfileSettings leaks it into fullscreen play.
+            @hook('WillowGame.WillowPlayerController:SetFOVFromProfile', Type.POST)
             @hook('WillowGame.WillowPlayerController:ApplyCharacterClassDefaults', Type.POST)
             @hook('WillowGame.WillowPlayerController:OnPlayerClassChange', Type.POST)
             def set_world_fov(obj, args, ret, func):
                 if obj.IsLocalPlayerController():
-                    sync_profile_fov(obj)
                     obj.ConsoleCommand(f'FOV {world_fov}', False)
 
-            argument_hooks.extend((before_fov_restore, set_world_fov))
+            argument_hooks.append(set_world_fov)
 
         offset = camera.get('weapon_degrees', 0)
         percent = camera.get('weapon_percent', 0)
@@ -1398,7 +1389,6 @@ def load():
             if pc is not None and pc==obj and pc.WorldInfo is not None:
                 if initial_world_fov and getattr(pc, 'ProfileSettings', None) is not None:
                     # The main menu may already have restored the profile before mod startup.
-                    sync_profile_fov(pc)
                     pc.ConsoleCommand(f'FOV {world_fov}', False)
                     initial_world_fov = False
                 if video is not None and (video.request_at is not None or video.check_at is not None):

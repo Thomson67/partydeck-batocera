@@ -53,7 +53,7 @@ PROFILES = {
             ('En jeu', 'Laissez la campagne locale démarrer. PartyDeck rejoint l’hôte dès que les personnages sont prêts, sans recherche de salon LAN.'),
         ),
         (
-            (1, 'Choisissez la qualité graphique, la VSync, la taille du HUD et les champs de vision du décor et de l’arme.'),
+            (1, 'Le HUD, les champs de vision, la qualité graphique et la VSync suivent les réglages du jeu avec un seul joueur par écran.'),
             (2, 'Réglez la langue et les noms. En Split, choisissez aussi l’hôte et la connexion automatique.'),
         ),
     ),
