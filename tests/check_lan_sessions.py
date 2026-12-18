@@ -51,7 +51,7 @@ def check_display(launch, call, profile, total):
 
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
-            allow_keyboard=True, input_mode='auto'):
+            allow_keyboard=True, input_mode='auto', early=False):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -64,6 +64,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         profile.update(play_mode='lan', lan_players=choice, players='4', split='vertical',
                        keyboard_player=allow_keyboard, input=input_mode,
                        adapter=adapter, lan_role='host' if host else 'guest', lan_code=lan.new_code())
+        if early:
+            profile['lan_start'] = 'early'
         profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
@@ -76,7 +78,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
-        mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
+        waiting = mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
+        listen = mock('partydeck_lan.OpenHost.start', autospec=True)
         stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_PRIVATE_LAN='0'))
         mock('partydeck_bottles.ROOT', base/'bottles')
         mock('partydeck_virtual_input.probe', return_value=False)
@@ -127,6 +130,25 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         with redirect_stdout(io.StringIO()):
             assert coop._run_session(base, base, rom, rom, '4', 'vertical', input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if early and host and adapter in lan.OPEN_HOSTS:
+            waiting.assert_not_called()
+            pairing.assert_not_called()
+            network.verify_link.assert_not_called()
+            listen.assert_called_once()
+            opened, bridge = listen.call_args.args
+            assert bridge is network and opened.stopped.is_set()
+            assert opened.total == min(lan.capacity(adapter), seats + 4)
+            assert opened.slots == range(seats) and opened.profile['lan_players'] == str(seats)
+            assert start.call_count == seats
+            for i, call in enumerate(start.call_args_list):
+                assert call.args[1].name == f'j{i+1}'
+                assert call.kwargs['session_token'] == opened.token
+                assert call.kwargs['screen_count'] == seats
+                assert call.kwargs['network_index'] == i
+            assert read_profile(base, rom)['lan_players'] == choice
+            network.close.assert_called_once()
+            return
+        listen.assert_not_called()
         pairing.assert_called_once()
         requested = pairing.call_args.kwargs
         assert pairing.call_args.args[0]['lan_players'] == choice
@@ -226,4 +248,13 @@ for host in (True, False):
         session(game, host, seats, remote, automatic=True, pad_count=pads, keyboard=keys,
                 allow_keyboard=allow, input_mode=inputs)
         cases += 1
+for game in sorted(lan.OPEN_HOSTS):
+    for local in (1, 2):
+        session(game, True, local, 1, early=True, automatic=True)
+        cases += 1
+    session(game, False, 1, 2, early=True)
+    cases += 1
+session('borderlands-goty', True, 3, 1, early=True, automatic=True, pad_count=4)
+session('dying-light', True, 1, 1, early=True)
+cases += 2
 print(f'LAN: {cases} simulated starts across {len(COMMON)+1} adapters passed.')

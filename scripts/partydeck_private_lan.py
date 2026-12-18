@@ -170,9 +170,10 @@ class PrivateLAN:
             seats = range(self.count) if all_players else (first, other)
             self.check_routes(probes, seats, pump)
 
-    def check_routes(self, probes, seats, pump, port=39755):
+    def check_routes(self, probes, seats, pump, port=39755, *, link=None):
         import time
-        link = self.link
+        if link is None:
+            link = self.link
         link.publish(bridge=True)
         link.wait('bridge', pump)
         data = bytes.fromhex(link.token)

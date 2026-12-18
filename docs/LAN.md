@@ -36,7 +36,18 @@ Attendez **LAN vérifié entre les deux PC** sur les deux terminaux. Le test ouv
 
 Si plusieurs hôtes sont disponibles en SSH, ajoutez l’IP choisie après `guest`. Pour tester le mode manuel, lancez `host --manual` et `guest --manual` puis recopiez le code temporaire.
 
-Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. En automatique, tout PC du réseau local qui lance un profil compatible peut rejoindre la partie pendant l’attente. La clé temporaire est envoyée directement à l’invité. Le code manuel enregistré reste sur le PC. Pour contrôler les accès, choisissez **Association LAN → Code manuel** sur les deux PC. Dans les deux modes, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Quittez la session sur chaque PC avant un nouvel essai.
+Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. En automatique, tout PC du réseau local qui lance un profil compatible peut rejoindre la partie pendant l’attente. La clé temporaire est envoyée directement à l’invité. Le code manuel enregistré reste sur le PC. Pour contrôler les accès, choisissez **Association LAN → Code manuel** sur les deux PC. Dans les deux modes, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Avec le démarrage synchronisé, quittez la session sur chaque PC avant un nouvel essai.
+
+## Rejoindre J1 en cours de jeu
+
+Sur le PC de J1, choisissez **Session → Mode de jeu → LAN**, **Héberger la partie**, puis **Démarrage de l’hôte → Démarrer sans attendre**. Chargez la campagne ou le monde comme d’habitude. Sur le second PC, choisissez **LAN → Rejoindre la partie** et lancez le même jeu quand vous voulez. Pour Borderlands GOTY Enhanced, attendez que J1 puisse se déplacer, puis validez le personnage de l’invité. La jonction automatique reste active.
+
+Cette option expérimentale est disponible pour SM64CoopDX, Borderlands GOTY Enhanced, Borderlands 2, CelesteNet, Zelda Story Co-op, Don’t Starve Together et Diablo II Resurrected. Elle se choisit avant le lancement. Une session lancée en Split seul ne peut pas passer en LAN en cours de jeu.
+
+- **Attendre l’invité** reste le réglage par défaut. Les deux PC peuvent alors équilibrer les places avant de lancer le jeu.
+- **Démarrer sans attendre** fixe les places de l’hôte au lancement. Si le jeu accepte quatre joueurs et que J1 et J2 partagent le premier PC, il reste deux places. Sur le second PC, **Automatique** limite les joueurs à ces places. Un nombre fixe trop élevé empêche la connexion.
+- Un seul PC invité peut se connecter à la fois. Après son départ, l’hôte reste disponible tant que la session PartyDeck est ouverte. Relancez le jeu côté invité pour réessayer. Après une coupure réseau, la détection du départ peut prendre une vingtaine de secondes. Le jeu doit encore accepter de nouveaux joueurs.
+- En association automatique, un autre PC compatible du réseau local peut prendre la place libre. Utilisez le code manuel sur les deux PC pour réserver la partie aux personnes qui le connaissent.
 
 ## Détection des joueurs
 
@@ -102,7 +113,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 [Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. Use `host --players 4` and `guest --players 4` to test all eight players without controllers or a game. Choose 1–4 independently per PC. Each player uses the same UDP port and must receive packets from every other player. Save both outputs on failure.
 
-If discovery fails or SSH lists multiple hosts, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. With **LAN pairing → Automatic**, any compatible client on the LAN can join while the host is waiting. The temporary key goes directly to the guest. The saved code stays on the PC. Select **Manual code** on both PCs to require the shared code. Game traffic is unencrypted in both modes. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. After a disconnect, save and exit on both PCs before retrying. Game logs are under `/userdata/system/windows-party/logs/`.
+If discovery fails or SSH lists multiple hosts, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. With **LAN pairing → Automatic**, any compatible client on the LAN can join while the host is waiting. The temporary key goes directly to the guest. The saved code stays on the PC. Select **Manual code** on both PCs to require the shared code. Game traffic is unencrypted in both modes. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. With synchronized startup, save and exit on both PCs after a disconnect before retrying. Game logs are under `/userdata/system/windows-party/logs/`.
 
 Under **Session**, select **Host game** and **Join game**. Leave **LAN pairing → Automatic** on both PCs. If multiple games match, select the host IPv4 address with the arrow keys or D-pad and confirm. With the standard profile, use matching game file names excluding extensions, or choose **Manual code** on both PCs.
 
@@ -117,6 +128,17 @@ Update both PCs. Under **Session → Players on this PC**, choose **Automatic** 
 - If the game is full, fixed counts take priority. With two automatic PCs, controllers take priority over a keyboard and mouse added automatically as a second player. PartyDeck then balances the remaining seats. In a four-player game, three controllers on each side give 2 + 2. Three fixed seats on one PC leave one for the other. Two incompatible fixed counts cause an error.
 - The waiting screen shows local inputs followed by the final counts. The host count determines player numbers on the guest. Keep the same distribution to reuse the same saves.
 - To test actual detection over SSH without a game, use `host --players auto` and `guest --players auto`. Add `--pads-only` on either PC for controllers only. This check uses automatic input assignment and an eight-player limit without loading any game profile.
+
+### Joining a running game
+
+On P1’s PC, choose **Session → Game mode → LAN**, **Host game**, then **Host startup → Start immediately**. Load the campaign or world as usual. On the other PC, select **LAN → Join game** and launch the same game later. For Borderlands GOTY Enhanced, let P1 enter the campaign and move, then confirm the guest character. Auto-join still runs.
+
+This experimental option is available for SM64CoopDX, Borderlands GOTY Enhanced, Borderlands 2, CelesteNet, Zelda Story Co-op, Don’t Starve Together and Diablo II Resurrected. Select it before launching. A running Split-only game cannot switch to LAN.
+
+- **Wait for guest** remains the default. Both PCs can balance seats before the game starts.
+- **Start immediately** fixes the host seats at launch. In a four-player game with two local players, two seats remain. Automatic detection on the guest respects that limit. A higher fixed count prevents pairing.
+- One guest PC can connect at a time. When it leaves, the host stays available while PartyDeck is running. Relaunch the guest game to retry. Network loss can take about 20 seconds to detect. The game must still accept new players.
+- With automatic pairing, another compatible PC on the LAN may take the open slot. Use a manual code on both PCs to limit access to people with the code.
 
 ### LAN and hybrid display
 

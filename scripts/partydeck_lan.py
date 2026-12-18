@@ -22,7 +22,7 @@ DISCOVERY = b'PDA1'
 OFFER = struct.Struct('!33sB32s')  # echoed guest hello, host seat count, temporary key
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16')))
 DEFAULTS = dict(play_mode='split', lan_role='host', lan_players='auto', lan_pairing='auto',
-                lan_code='', lan_address='')
+                lan_code='', lan_address='', lan_start='together')
 ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
 CODE = re.compile('[a-z0-9]{10,24}')
 CLOSED = 'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux PC.'
@@ -38,6 +38,17 @@ CAPACITIES = {
     'borderlands2': 4, 'borderlands-goty': 4, 'hollowknight-hkmultiplayer': 4,
     'dying-light': 4, 'fable3-coop': 2, 'diagnostic': 8,
 }
+
+
+# These adapters can start their server or listen for a campaign without
+# knowing the exact remote roster. Other games need the normal lobby handshake.
+OPEN_HOSTS = frozenset({'sm64coopdx', 'borderlands2', 'borderlands-goty', 'dont-starve-together',
+                       'd2rloader', 'celestenet', 'ocarina-story-coop'})
+
+
+def host_starts_first(profile):
+    return (profile.get('play_mode') == 'lan' and profile.get('lan_role') == 'host'
+            and profile.get('lan_start') == 'early' and profile.get('adapter') in OPEN_HOSTS)
 
 
 def capacity(adapter, mode=None):
@@ -144,6 +155,7 @@ def validate(data, *, launching=False):
         if not isinstance(data[key], str):
             raise ValueError(tr('Réglages LAN invalides.'))
     if (data['play_mode'] not in ('split', 'lan') or data['lan_role'] not in ('host', 'guest')
+            or data['lan_start'] not in ('together', 'early')
             or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('auto', '1', '2', '3', '4')):
         raise ValueError(tr('Réglages LAN invalides.'))
     if data['lan_address']:
@@ -471,19 +483,117 @@ def pair(sock, profile, pump, timeout=150, *, destination=None, detected=None, e
     raise RuntimeError(tr('Second PC introuvable. Vérifiez le code, les rôles et le port UDP 39754.'))
 
 
+def session_socket(host):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, 1)
+        sock.bind(('', PORT if host else 0))
+        return sock
+    except OSError:
+        sock.close()
+        raise
+
+
 @contextmanager
 def connected(profile, pump, *, detected=None, extra_second=False):
     validate(profile, launching=True)
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, 1)
-        sock.bind(('', PORT if profile['lan_role'] == 'host' else 0))
+    with session_socket(profile['lan_role'] == 'host') as sock:
         link = pair(sock, profile, pump, detected=detected, extra_second=extra_second)
         try:
             link.worker.start()
             yield link
         finally:
             link.close()
+
+
+class OpenHost:
+    """Keep local seats and the game bridge alive across guest connections."""
+    host = True
+    offset = 0
+
+    def __init__(self, profile, detected):
+        validate(profile, launching=True)
+        if not host_starts_first(profile):
+            raise ValueError(tr('Réglages LAN invalides.'))
+        seats = seat_request(profile, detected, extra_second=False) & 0x0f
+        # Once the game starts, no guest may displace a local player. Reserve
+        # only addresses, never additional local players, controllers or saves.
+        self.profile = profile | {'lan_players': str(seats)}
+        self.slots = range(seats)
+        self.total = min(seats + LOCAL_MAX, capacity(profile['adapter']))
+        # Local readiness files outlive an individual negotiated connection.
+        # Signals translates them for each guest using its own session token.
+        self.token = secrets.token_hex(16)
+        self.tap = self.peer = self.worker = None
+        self.stopped = threading.Event()
+
+    def publish(self, **fields):
+        peer = self.peer
+        if peer is not None:
+            peer.publish(**fields)
+
+    def check(self):
+        if self.stopped.is_set():
+            raise Cancelled()
+
+    def start(self, network):
+        # Report a busy port to the launcher before starting Wine.
+        sock = session_socket(True)
+        self.worker = threading.Thread(target=self.listen, args=(network, sock),
+                                       name='PartyDeck LAN host', daemon=True)
+        try:
+            self.worker.start()
+        except RuntimeError:
+            sock.close()
+            raise
+
+    def listen(self, network, sock):
+        while True:
+            try:
+                if sock is None:
+                    sock = session_socket(True)
+                with sock:
+                    print(tr('En attente d’un invité sur le réseau local…'), flush=True)
+                    peer = pair(sock, self.profile, self.check, timeout=float('inf'))
+                    try:
+                        self.serve(network, peer)
+                    finally:
+                        self.peer = None
+                        peer.close()
+            except Cancelled:
+                return
+            except (OSError, ValueError, RuntimeError) as error:
+                print(f'PartyDeck LAN · {error}', flush=True)
+            sock = None
+            if self.stopped.wait(.25):
+                return
+
+    def serve(self, network, peer):
+        # Drop frames queued before this guest paired. The TAP is nonblocking.
+        for _ in range(1024):
+            try:
+                if not os.read(self.tap, 2048):
+                    return
+            except BlockingIOError:
+                break
+        peer.tap = os.dup(self.tap)
+        peer.publish(paired=True)
+        peer.worker.start()
+        peer.wait('paired', self.check, timeout=20)
+        network.check_routes({0: network.probe}, (0, len(self.slots)), self.check, link=peer)
+        self.peer = peer
+        peer.publish(launch=True)
+        while not peer.stopped.wait(.1):
+            self.check()
+
+    def close(self):
+        self.stopped.set()
+        if self.worker is not None and self.worker.ident is not None:
+            self.worker.join()
+        if self.tap is not None:
+            os.close(self.tap)
+            self.tap = None
 
 
 @contextmanager

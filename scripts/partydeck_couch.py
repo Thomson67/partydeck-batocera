@@ -204,6 +204,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 options.append(('lan_code', tr('Code LAN commun'), None))
             if session.get('lan_role') == 'guest':
                 options.append(('lan_address', tr('IPv4 de l’hôte (facultatif)'), None))
+            elif adapter in lan.OPEN_HOSTS:
+                options.append(('lan_start', tr('Démarrage de l’hôte'), ['together', 'early']))
             if adapter != fable3.ADAPTER:
                 options.append(('lan_players', tr('Joueurs sur ce PC'), ['auto', *lan.local_counts(adapter)]))
         else:
@@ -563,6 +565,8 @@ def label_value(key, value):
         return tr('Split') if value == 'split' else tr('LAN')
     if key == 'lan_role':
         return tr('Héberger la partie') if value == 'host' else tr('Rejoindre la partie')
+    if key == 'lan_start':
+        return tr('Attendre l’invité') if value == 'together' else tr('Démarrer sans attendre')
     if key == 'lan_pairing':
         return tr('Automatique') if value == 'auto' else tr('Code manuel')
     if key in ('lan_code', 'lan_address') and not value:
@@ -2831,6 +2835,8 @@ class App:
                                    total=lan.capacity(adapter)) if not self.model.data.get('keyboard_player', True)
                                 else tr('Détection comme en Split sur chaque PC · Clavier et souris autorisés · {total} joueurs max.',
                                         total=lan.capacity(adapter)))
+                elif selected == 'lan_start':
+                    subtitle = tr('En démarrage immédiat, les joueurs de l’hôte gardent leur place. L’invité peut rejoindre en cours de jeu.')
                 elif selected == 'lan_pairing' and not manual:
                     subtitle = tr('Réseau de confiance uniquement. Lancez le même jeu sur les deux PC, sans code à saisir.')
                 elif selected == 'lan_address':

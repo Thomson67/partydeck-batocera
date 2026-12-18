@@ -578,6 +578,7 @@ for language, name, label, chord, unlock, music in (
     app.tab = 2
     assert App.current_fields(app) == nfsu2_options
 
+from partydeck_lan import OPEN_HOSTS
 from partydeck_display import GPU, gpu_label
 radeon = GPU('0000:03:00.0', '1002:7550', 'AMD Radeon RX 9070 XT', 'DISCRETE_GPU')
 for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en','Game mode','System configuration')):
@@ -595,6 +596,13 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         manual = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1', lan_pairing='code'))
         assert manual[3][1] == ('Code LAN commun' if language == 'fr' else 'Shared LAN code')
         assert manual[4][0] == 'lan_address'
+        assert 'lan_start' not in {k for k,*_ in manual + rows + fields(0, game)}
+        host = fields(0, game, session=dict(play_mode='lan', lan_role='host'))
+        startup = [item for item in host if item[0] == 'lan_start']
+        name = 'Démarrage de l’hôte' if language == 'fr' else 'Host startup'
+        assert startup == ([('lan_start', name, ['together', 'early'])] if game in OPEN_HOSTS else [])
+    assert label_value('lan_start', 'together') == ('Attendre l’invité' if language == 'fr' else 'Wait for guest')
+    assert label_value('lan_start', 'early') == ('Démarrer sans attendre' if language == 'fr' else 'Start immediately')
     assert label_value('lan_pairing', 'auto') == ('Automatique' if language == 'fr' else 'Automatic')
     assert label_value('lan_pairing', 'code') == ('Code manuel' if language == 'fr' else 'Manual code')
     assert lang.tr('Choisissez le PC hôte') == ('Choisissez le PC hôte' if language == 'fr' else 'Choose the host PC')

@@ -26,7 +26,9 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 1. Dans **Session → Mode de jeu**, passez de **Split** (par défaut) à **LAN** sur les deux PC.
 2. Choisissez **Héberger la partie** sur un PC et **Rejoindre la partie** sur l’autre. Sur un réseau de confiance, laissez **Association LAN → Automatique** sur les deux PC et le champ IPv4 vide. Aucun code à saisir. Si plusieurs hôtes correspondent, choisissez l’adresse de votre hôte à la manette ou au clavier.
 3. Pour **Joueurs sur ce PC**, sélectionnez **Automatique** sur chaque PC ou fixez un nombre. Les nouveaux profils utilisent la détection automatique. Les choix déjà enregistrés sont conservés. Allumez vos manettes avant de lancer le jeu. Comme en Split, une manette avec clavier et souris peut compter pour deux joueurs. Pour jouer uniquement à la manette, désactivez **Clavier/souris utilisable comme joueur**.
-4. Utilisez les mêmes options réseau et ports de jeu des deux côtés. Lancez le profil sur les deux PC à moins de 150 secondes d’intervalle. PartyDeck teste la liaison avant de démarrer Wine.
+4. Utilisez les mêmes options réseau et ports de jeu des deux côtés. Par défaut, lancez le profil sur les deux PC à moins de 150 secondes d’intervalle. PartyDeck teste la liaison avant de démarrer Wine.
+
+Pour commencer avec J1 et laisser le second PC arriver plus tard, choisissez **Session → Démarrage de l’hôte → Démarrer sans attendre** avant de lancer le jeu. Sur les [profils compatibles](docs/LAN.md#rejoindre-j1-en-cours-de-jeu), l’hôte garde ses places et vérifie la liaison à l’arrivée de l’invité. Le jeu doit encore accepter de nouveaux joueurs.
 
 L’association automatique s’applique aussi aux anciens profils de test. Pour réserver la partie à quelqu’un qui connaît le code, sélectionnez **Code manuel** sur les deux PC. Le code précédemment enregistré reste disponible.
 

@@ -25,7 +25,9 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 1. Under **Session → Game mode**, change **Split** (the default) to **LAN** on each PC.
 2. Select **Host game** on one PC and **Join game** on the other. On a trusted network, leave **LAN pairing → Automatic** on both PCs and keep the IPv4 field blank. No code is required. If several games match, choose the host IP using a controller or keyboard.
 3. Set **Players on this PC** to **Automatic** on each PC or choose a fixed number. New profiles use automatic detection. Existing choices are preserved. Turn on your controllers before launching the game. As in Split, one controller plus a keyboard and mouse may count as two players. For controllers only, disable **Allow keyboard/mouse as a player**.
-4. Match game ports and network options on both sides. Start both profiles within 150 seconds of each other. PartyDeck tests the link before starting Wine.
+4. Match game ports and network options on both sides. By default, start both profiles within 150 seconds of each other. PartyDeck tests the link before starting Wine.
+
+To start with P1 and let the other PC join later, choose **Session → Host startup → Start immediately** before launching. On [supported profiles](docs/LAN.md#joining-a-running-game), the host keeps its local seats and checks the connection when the guest arrives. The game must still accept new players.
 
 Automatic pairing also applies to existing test profiles. To restrict access to players who know the code, select **Manual code** on both PCs. Any previously saved code remains available.
 

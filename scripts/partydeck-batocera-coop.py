@@ -1840,14 +1840,16 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             bo3.Startup(base, time.time_ns(),
                         [d for d in detected if d.category == GAMEPADS])
         raise
-    link = None
+    link = open_host = None
     if profile and profile.get('play_mode') == 'lan':
         # Use the same input snapshot as Split. The two PCs only exchange
         # seat counts and whether those seats can yield to the game limit.
         available = len(players)
         inputs, extra_second = lan_inputs(players, input_mode)
-        with lan.waiting(profile, lan.waiting_message(profile), inputs) as pump:
-            link = cleanup.enter_context(lan.connected(profile, pump, detected=available, extra_second=extra_second))
+        if lan.host_starts_first(profile):
+            open_host = lan.OpenHost(profile, available)
+        with (nullcontext() if open_host else lan.waiting(profile, lan.waiting_message(profile), inputs)) as pump:
+            link = open_host or cleanup.enter_context(lan.connected(profile, pump, detected=available, extra_second=extra_second))
             lan.check_capacity(adapter, link.total)
             local = len(link.slots)
             if local != available:
@@ -1856,15 +1858,16 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 if local == 1 and input_mode == 'clavier-j2':
                     input_mode = 'clavier-j1'
                 players = assign_players(detected, str(local), input_mode, keyboard_player)
-            distribution = tr('Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}',
-                              local=local, remote=link.total - local, total=link.total)
-            if adapter == dying.ADAPTER and link.total == 2:
-                link.publish(quick_join=profile[adapter]['auto_join'])
-            link.publish(paired=True)
-            link.wait('paired', pump, timeout=20)
-            if (adapter == dying.ADAPTER and link.total == 2
-                    and link.remote.get('quick_join') is not profile[adapter]['auto_join']):
-                raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
+            if not open_host:
+                distribution = tr('Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}',
+                                  local=local, remote=link.total - local, total=link.total)
+                if adapter == dying.ADAPTER and link.total == 2:
+                    link.publish(quick_join=profile[adapter]['auto_join'])
+                link.publish(paired=True)
+                link.wait('paired', pump, timeout=20)
+                if (adapter == dying.ADAPTER and link.total == 2
+                        and link.remote.get('quick_join') is not profile[adapter]['auto_join']):
+                    raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
         if adapter == 'hollowknight-hkmultiplayer':
             from partydeck_hkmultiplayer import CODE_ALPHABET
             os.environ['PARTYDECK_HKMULTIPLAYER_CODE'] = ''.join(
@@ -2107,8 +2110,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
             if link:
-                with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…'), distribution) as pump:
-                    network.verify_link(pump)
+                if not open_host:
+                    with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…'), distribution) as pump:
+                        network.verify_link(pump)
                 if goty_matchmaking:
                     relay_port = session_options(profile[GOTY], GOTY)['port']
                 if hosting and relay_port and not goty_matchmaking:
@@ -2192,9 +2196,12 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                       else nfsu2_ready/'ready' if nfsu2_ready else None)
             signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
             cleanup.callback(signal_relay.close)
-            link.publish(launch=True)
-            with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
-                link.wait('launch', pump)
+            if open_host:
+                open_host.start(network)
+            else:
+                link.publish(launch=True)
+                with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
+                    link.wait('launch', pump)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
@@ -2515,6 +2522,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                             if nfsu2_lobby_search is not None:
                                 nfsu2_lobby_search.close()
                         finally:
+                            if open_host is not None:
+                                open_host.close()
                             if network is not None:network.close()
         finally:
             hotkey.close()
