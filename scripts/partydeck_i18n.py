@@ -626,6 +626,10 @@ EN = {
         'Black Ops {player} · UDP packet received on the host PC.',
     'Black Ops {player} · Aucune réponse de J1. Nouvelle tentative depuis le menu.':
         'Black Ops {player} · No reply from P1. Retrying from the menu.',
+    'Black Ops {player} · Commande non lue par Plutonium. Dans la console du jeu, entrez {command}.':
+        'Black Ops {player} · Plutonium did not read the command. Enter {command} in the game console.',
+    'Black Ops {player} · Commande {command} envoyée au terminal de Plutonium.':
+        'Black Ops {player} · Sent {command} to the Plutonium terminal.',
     'Black Ops {player} · Lancement de Plutonium avec +connect {address}.':
         'Black Ops {player} · Starting Plutonium with +connect {address}.',
     'Black Ops {player} · Premier envoi UDP vers J1.':

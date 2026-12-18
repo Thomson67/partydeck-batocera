@@ -45,6 +45,12 @@ def check_display(launch, call, profile, total):
                 assert (PUBLISH_DISPLAY in env) == enabled
                 assert (T5_REMOTE_JOIN in env) == (enabled and not call.kwargs['network'].link.host and
                                                    call.kwargs['bo2_settings']['mode'] == 't5sp')
+                if T5_REMOTE_JOIN in env:
+                    with patch.object(coop.subprocess, 'Popen') as wine:
+                        launch(*call.args, **call.kwargs)
+                        wine.assert_called_once()
+                        assert '_await-display' in wine.call_args.args[0]
+                        assert wine.call_args.kwargs['stdin'] == call.kwargs['t5_terminal'].slave
             if adapter == 'fable3-coop':
                 for key, value in (('FOV', '0'), ('TEXT_SCALE', '100'), ('PORTRAIT_MENU_SCALE', '100')):
                     assert args[args.index('PARTYDECK_FABLE3_' + key) + 1] == value
@@ -143,7 +149,11 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if zombies and auto_join:
             slots = range(seats, link.total) if host else link.slots
             assert link.local['launch'] and set(link.game_udp.players.values()) == {f'j{i+1}' for i in slots}
-            monitor.return_value.use_link.assert_called_once_with(link, first_map=None if host else 3)
+            terminals = {} if host else {c.args[1]: c.kwargs['t5_terminal'] for c in start.call_args_list}
+            assert all(terminals.values())
+            assert len({t.slave for t in terminals.values()}) == len(terminals)
+            monitor.return_value.use_link.assert_called_once_with(
+                link, first_map=None if host else 3, terminals=terminals)
         else:
             assert link.game_udp is None
         if zombies and auto_join and not host:
@@ -200,6 +210,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             slot = 'j1' if native else f'j{link.offset+i+1}'
             assert call.args[1].name == call.kwargs['saves'].name == slot
             assert call.kwargs['network_index'] == link.offset + i
+            assert (call.kwargs['t5_terminal'] is not None) == (zombies and auto_join and not host)
             assert call.kwargs['player_count'] == (1 if native else seats + remote)
             assert call.kwargs['screen_count'] == (1 if native else seats)
             expected = [(0,0,1920,1080)] if seats == 1 or native else (

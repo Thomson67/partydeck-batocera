@@ -1212,7 +1212,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
-                 virtual_input=False):
+                 virtual_input=False, t5_terminal=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
     if screen_count == 1:
@@ -1507,7 +1507,10 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         environment['PARTYDECK_TRACK_RUNNER'] = '1'
     if exit_state is not None:
         environment['PARTYDECK_EXIT_STATE'] = str(exit_state)
-    supervise_wine = exit_state is not None and (UMU_HOME.is_dir() or story_coop)
+    # Give only an automatic remote T5 Zombies client an interactive stdin.
+    # Gamescope, the host and the other players keep their original inputs.
+    terminal = t5_terminal if T5_REMOTE_JOIN in environment else None
+    supervise_wine = exit_state is not None and (UMU_HOME.is_dir() or story_coop or terminal is not None)
     log = player / 'logs' / 'gamescope.log'
     if exit_state is not None:
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -1562,7 +1565,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             try:
                 process.wine_sandbox = subprocess.Popen(
                     [sys.executable, helper, "_await-display", str(exit_state), *wine_command],
-                    env=sandbox_environment, start_new_session=True, stdin=subprocess.DEVNULL)
+                    env=sandbox_environment, start_new_session=True,
+                    stdin=terminal.slave if terminal is not None else subprocess.DEVNULL)
             except BaseException:
                 stop_players([process])
                 exit_state.with_suffix('.display').unlink(missing_ok=True)
@@ -2054,6 +2058,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     dying_join = None
     bo2_automatic = False
     zombies_first_map = None
+    zombies_terminals = {}
     bo2_custom_lobby = False
     mw_lan = None
     willow_host=None
@@ -2267,10 +2272,13 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         break
                     time.sleep(min(.25, remaining))
             state = player/f'session-{uuid.uuid4().hex}.json'
+            if zombies_first_map is not None:
+                from partydeck_bo2 import guest_terminal
+                zombies_terminals[player] = cleanup.enter_context(guest_terminal())
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],
                              shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
-                             saves=saves, exit_state=state,
+                             saves=saves, exit_state=state, t5_terminal=zombies_terminals.get(player),
                              network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
                              session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
@@ -2295,7 +2303,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                 bo2_settings['mode'], os.environ.get('DISPLAY', ''), started,
                                 open_custom_lobby=bo2_custom_lobby)
             if link and bo2_automatic:
-                bo2_join.use_link(link, first_map=zombies_first_map)
+                bo2_join.use_link(link, first_map=zombies_first_map, terminals=zombies_terminals)
             bo2_join.start()
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes,

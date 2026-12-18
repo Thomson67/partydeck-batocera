@@ -228,13 +228,14 @@ class Cancelled(Exception):
 
 
 class GameUDP:
-    """Track only first traffic to/from a game endpoint on the private bridge."""
+    """Track per-player game traffic on the private bridge, without storing payloads."""
 
     def __init__(self, address, port, players):
         self.address = IPv4Address(address).packed
         self.port = struct.pack('!H', port)
         self.players = {IPv4Address(ip).packed: name for ip, name in players.items()}
         self.sent, self.replied = set(), set()
+        self.activity = {}
 
     def observe(self, frame, to_host):
         if (len(frame) < 42 or frame[12:14] != b'\x08\x00' or frame[14] >> 4 != 4
@@ -249,6 +250,7 @@ class GameUDP:
         name = self.players.get(frame[guest:guest+4])
         if name:
             (self.sent if to_host else self.replied).add(name)
+            self.activity[name] = self.activity.get(name, 0) + 1
 
 
 class Link:
