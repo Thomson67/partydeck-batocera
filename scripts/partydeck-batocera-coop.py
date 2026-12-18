@@ -198,6 +198,15 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True):
             for i in range(count)]
 
 
+def lan_inputs(players, input_mode):
+    has_keyboard = any(d.category == KEYBOARDS for seat in players for d in seat)
+    if has_keyboard:
+        summary = tr('Sur ce PC · Manettes : {pads} · Clavier et souris', pads=len(players) - 1)
+    else:
+        summary = tr('Sur ce PC · Manettes : {pads}', pads=len(players))
+    return summary, input_mode == 'auto' and len(players) == 2 and has_keyboard
+
+
 def layout(monitor, count, split):
     x, y, width, height = monitor
     columns = 2 if count > 2 or (count == 2 and split == "vertical") else 1
@@ -1799,6 +1808,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if profile.get('play_mode') == 'lan':
                 lan.settings(profile)
                 count = profile['lan_players']
+                if profile.get('adapter') == fable3.ADAPTER and count == 'auto':
+                    count = '1'
                 if count == '1' and input_mode == 'clavier-j2':
                     input_mode = 'clavier-j1'
     from partydeck_nfsmw import prepare_together, together_enabled
@@ -1825,9 +1836,22 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         raise
     link = None
     if profile and profile.get('play_mode') == 'lan':
-        with lan.waiting(profile, lan.waiting_message(profile)) as pump:
-            link = cleanup.enter_context(lan.connected(profile, pump))
+        # Use the same input snapshot as Split. The two PCs only exchange
+        # seat counts and whether those seats can yield to the game limit.
+        available = len(players)
+        inputs, extra_second = lan_inputs(players, input_mode)
+        with lan.waiting(profile, lan.waiting_message(profile), inputs) as pump:
+            link = cleanup.enter_context(lan.connected(profile, pump, detected=available, extra_second=extra_second))
             lan.check_capacity(adapter, link.total)
+            local = len(link.slots)
+            if local != available:
+                if profile['lan_players'] != 'auto' or not 1 <= local < available:
+                    raise ValueError(tr('Réglages LAN invalides.'))
+                if local == 1 and input_mode == 'clavier-j2':
+                    input_mode = 'clavier-j1'
+                players = assign_players(detected, str(local), input_mode, keyboard_player)
+            distribution = tr('Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}',
+                              local=local, remote=link.total - local, total=link.total)
             if adapter == dying.ADAPTER and link.total == 2:
                 link.publish(quick_join=profile[adapter]['auto_join'])
             link.publish(paired=True)
@@ -2077,7 +2101,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 network=PrivateLAN(len(players),shared=True) if shared_lan else PrivateLAN(len(players))
             network.start()
             if link:
-                with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…')) as pump:
+                with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…'), distribution) as pump:
                     network.verify_link(pump)
                 if goty_matchmaking:
                     relay_port = session_options(profile[GOTY], GOTY)['port']
@@ -2163,7 +2187,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
             cleanup.callback(signal_relay.close)
             link.publish(launch=True)
-            with lan.waiting(profile, tr('Préparation du jeu sur le second PC…')) as pump:
+            with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
                 link.wait('launch', pump)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')

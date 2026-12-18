@@ -205,7 +205,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             if session.get('lan_role') == 'guest':
                 options.append(('lan_address', tr('IPv4 de l’hôte (facultatif)'), None))
             if adapter != fable3.ADAPTER:
-                options.append(('lan_players', tr('Joueurs sur ce PC'), lan.local_counts(adapter)))
+                options.append(('lan_players', tr('Joueurs sur ce PC'), ['auto', *lan.local_counts(adapter)]))
         else:
             options.append(('players', tr('Joueurs'), players))
         options.extend([
@@ -565,10 +565,10 @@ def label_value(key, value):
         return tr('Automatique') if value == 'auto' else tr('Code manuel')
     if key in ('lan_code', 'lan_address') and not value:
         return tr('Détection automatique') if key == 'lan_address' else tr('Saisir le code de l’hôte')
+    if key in ('players','lan_players','input') and value == 'auto':
+        return tr('Automatique')
     if key == 'lan_players' and value != '1':
         return tr('{p0} · Split + LAN', p0=value)
-    if key in ('players','input') and value == 'auto':
-        return tr('Automatique')
     if key == 'split':
         return tr('Horizontal') if value == 'horizontal' else tr('Vertical')
     if key == 'input' and value in ('clavier-j1','clavier-j2'):
@@ -1389,7 +1389,7 @@ class App:
             if self.tab == 1:
                 players = self.model.data.get('players', 'auto')
                 if network:
-                    if self.model.data['lan_players'] != '1':
+                    if self.model.data['lan_players'] not in ('auto', '1'):
                         rows = [r for r in rows if r[0] != 'dying-light.auto_join']
                 elif not settings['private_lan'] or players == '1':
                     rows = [r for r in rows if r[0] not in ('dying-light.host_player', 'dying-light.auto_join')]
@@ -2597,7 +2597,7 @@ class App:
                             self.model.data['lan_code'] = lan.new_code()
                     if key in ('adapter', 'play_mode'):
                         allowed = lan.local_counts(self.model.data['adapter'])
-                        if self.model.data['lan_players'] not in allowed:
+                        if self.model.data['lan_players'] != 'auto' and self.model.data['lan_players'] not in allowed:
                             self.model.data['lan_players'] = allowed[-1]
                         lan.expand_roster(self.model.data)
                     if key == 'adapter':
@@ -2816,7 +2816,12 @@ class App:
                     subtitle = tr('Jusqu’à 4 en course LAN · Jusqu’à 8 en campagne Together')
                 elif adapter == 'standard':
                     subtitle = tr('Jusqu’à 8 joueurs sur les deux PC si le jeu le permet')
-                if selected == 'lan_pairing' and not manual:
+                if selected == 'lan_players' and self.model.data['lan_players'] == 'auto':
+                    subtitle = (tr('Détection des manettes au lancement sur chaque PC · Jusqu’à {total} joueurs au total',
+                                   total=lan.capacity(adapter)) if not self.model.data.get('keyboard_player', True)
+                                else tr('Détection comme en Split sur chaque PC · Clavier et souris autorisés · {total} joueurs max.',
+                                        total=lan.capacity(adapter)))
+                elif selected == 'lan_pairing' and not manual:
                     subtitle = tr('Réseau de confiance uniquement. Lancez le même jeu sur les deux PC, sans code à saisir.')
                 elif selected == 'lan_address':
                     subtitle = tr('Laissez vide pour détecter les parties ou indiquez l’IPv4 du PC hôte.')

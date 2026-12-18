@@ -291,7 +291,8 @@ def connection_summary(adapter, data):
         data['players'] = 'auto'
         yield tr('Mode de jeu'), tr('LAN')
         yield tr('Rôle de ce PC'), tr('Héberger la partie') if data['lan_role'] == 'host' else tr('Rejoindre la partie')
-        yield tr('Joueurs sur ce PC'), data['lan_players']
+        local = '1' if adapter == 'fable3-coop' else data['lan_players']
+        yield tr('Joueurs sur ce PC'), tr('Automatique') if local == 'auto' else local
     if adapter == 'black-ops-3':
         from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS
         options = data.get('bo3', {})

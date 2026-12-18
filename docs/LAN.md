@@ -14,6 +14,8 @@ python3 /userdata/system/windows-party/partydeck_lan.py host
 python3 /userdata/system/windows-party/partydeck_lan.py guest
 ```
 
+Pour tester la détection des périphériques sans lancer de jeu, allumez les manettes puis utilisez `host --players auto` et `guest --players auto`. Ajoutez `--pads-only` pour ignorer le clavier et la souris sur le PC concerné. Le diagnostic utilise les règles du Split avec attribution automatique et un plafond de huit joueurs. Il ne lit aucun profil.
+
 Pour tester les huit joueurs sans manettes ni jeu, utilisez ces commandes à la place. Le nombre après `--players` peut varier de 1 à 4 indépendamment sur chaque PC.
 
 ```bash
@@ -36,9 +38,18 @@ Si plusieurs hôtes sont disponibles en SSH, ajoutez l’IP choisie après `gues
 
 Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. En automatique, tout PC du réseau local qui lance un profil compatible peut rejoindre la partie pendant l’attente. La clé temporaire est envoyée directement à l’invité. Le code manuel enregistré reste sur le PC. Pour contrôler les accès, choisissez **Association LAN → Code manuel** sur les deux PC. Dans les deux modes, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Quittez la session sur chaque PC avant un nouvel essai.
 
+## Détection des joueurs
+
+Mettez les deux PC à jour. Dans **Session → Joueurs sur ce PC**, sélectionnez **Automatique** sur l’un des PC ou sur les deux. Ce réglage est indépendant de l’association LAN automatique ou par code. Les nouveaux profils démarrent avec ce choix. Les nombres déjà enregistrés restent fixes jusqu’à ce que vous les changiez.
+
+- Allumez les manettes avant le lancement. PartyDeck détecte jusqu’à quatre joueurs locaux. Le nombre retenu pour cette partie ne remplace jamais le réglage automatique.
+- Avec **Attribution des contrôles → Automatique**, une manette plus un clavier et une souris autorisés donnent deux joueurs. Sans manette, le duo clavier/souris peut jouer seul. Avec au moins deux manettes, seules les manettes sont affectées aux joueurs. Pour compter uniquement les manettes, désactivez **Clavier/souris utilisable comme joueur**.
+- Si le jeu manque de places, PartyDeck conserve les nombres fixes. Quand les deux côtés sont automatiques, les manettes passent avant un duo clavier/souris ajouté automatiquement en deuxième place. PartyDeck équilibre ensuite les places. Pour un jeu à quatre, trois manettes de chaque côté donnent 2 + 2. Avec trois places fixes sur un PC, l’autre en obtient une. Deux nombres fixes incompatibles déclenchent une erreur.
+- L’écran d’attente affiche les commandes locales, puis le nombre retenu de chaque côté. Le premier numéro sur le second PC dépend du nombre de joueurs chez l’hôte. Gardez une répartition fixe pour retrouver les mêmes numéros de sauvegarde.
+
 ## Limites LAN par profil
 
-Dans **Session**, choisissez de un à quatre joueurs par PC. PartyDeck réserve au moins une place au second PC et vérifie la somme lors de l’association. Par exemple, un profil à six accepte 4 + 2, 3 + 3 et 2 + 4. En Split seul, le plafond reste de quatre sur un PC, dans la limite du jeu.
+Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. PartyDeck réserve au moins une place au second PC et vérifie la somme lors de l’association. Par exemple, un profil à six accepte 4 + 2, 3 + 3 et 2 + 4. En Split seul, le plafond reste de quatre sur un PC, dans la limite du jeu.
 
 | Profil ou mode | Total sur les deux PC | Conditions |
 | --- | ---: | --- |
@@ -92,6 +103,16 @@ If discovery fails or SSH lists multiple hosts, append the host’s actual LAN I
 Under **Session**, select **Host game** and **Join game**. Leave **LAN pairing → Automatic** on both PCs. If multiple games match, select the host IPv4 address with the arrow keys or D-pad and confirm. With the standard profile, use matching game file names excluding extensions, or choose **Manual code** on both PCs.
 
 Use matching game builds, profiles, ports and automation settings. The first player on the host PC is P1. Enter **192.168.247.11** for P1 when a game asks for the server IP. PartyDeck’s own IPv4 field refers to the physical host. These scenarios still require testing on two machines.
+
+### Automatic player detection
+
+Update both PCs. Under **Session → Players on this PC**, choose **Automatic** on either or both PCs. This works with both automatic and code pairing. New profiles default to automatic detection. Saved counts stay fixed until changed.
+
+- Turn on controllers before launching. Each PC detects up to four local players and keeps the automatic setting for the next launch.
+- With automatic input assignment, a single controller plus an enabled keyboard and mouse gives two players. Without a controller, a keyboard and mouse together can play alone. With two or more controllers, only controllers count. Disable **Allow keyboard/mouse as a player** for controllers only.
+- If the game is full, fixed counts take priority. With two automatic PCs, controllers take priority over a keyboard and mouse added automatically as a second player. PartyDeck then balances the remaining seats. In a four-player game, three controllers on each side give 2 + 2. Three fixed seats on one PC leave one for the other. Two incompatible fixed counts cause an error.
+- The waiting screen shows local inputs followed by the final counts. The host count determines player numbers on the guest. Keep the same distribution to reuse the same saves.
+- To test actual detection over SSH without a game, use `host --players auto` and `guest --players auto`. Add `--pads-only` on either PC for controllers only. This check uses automatic input assignment and an eight-player limit without loading any game profile.
 
 ### LAN player limits
 

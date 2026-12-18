@@ -21,7 +21,7 @@ MAGIC = b'PDL1'
 DISCOVERY = b'PDA1'
 OFFER = struct.Struct('!33sB32s')  # echoed guest hello, host seat count, temporary key
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16')))
-DEFAULTS = dict(play_mode='split', lan_role='host', lan_players='1', lan_pairing='auto',
+DEFAULTS = dict(play_mode='split', lan_role='host', lan_players='auto', lan_pairing='auto',
                 lan_code='', lan_address='')
 ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
 CODE = re.compile('[a-z0-9]{10,24}')
@@ -61,6 +61,55 @@ def check_capacity(adapter, total, mode=None):
                             limit=limit, total=total))
 
 
+# The hello and discovery offer carry the same one-byte seat request. Keep
+# numeric requests unchanged. Only a game with fewer than eight slots needs
+# to distinguish a flexible request from a fixed one.
+FLEXIBLE = 0x80
+# Split can add a keyboard/mouse seat to a single pad. This second seat
+# yields to a real pad on the other PC when the lobby is full.
+EXTRA_SECOND = FLEXIBLE | 0x40 | 2
+
+
+def seat_request(profile, detected, extra_second):
+    choice = profile['lan_players']
+    if choice != 'auto':
+        if choice not in local_counts(profile.get('adapter', 'standard')):
+            raise ValueError(tr('Réglages LAN invalides.'))
+        return int(choice)
+    if type(detected) is not int or not 1 <= detected <= LOCAL_MAX:
+        raise ValueError(tr('Réglages LAN invalides.'))
+    limit = capacity(profile.get('adapter', 'standard'))
+    seats = min(detected, limit - 1)
+    if seats == 1 or limit >= 2 * LOCAL_MAX:
+        return seats
+    return EXTRA_SECOND if extra_second and seats == 2 else FLEXIBLE | seats
+
+
+def valid_request(value):
+    return (1 <= value <= LOCAL_MAX or FLEXIBLE + 2 <= value <= FLEXIBLE + LOCAL_MAX
+            or value == EXTRA_SECOND)
+
+
+def allocate(host, guest, limit):
+    """Both PCs compute the same layout from the two authenticated requests."""
+    left, right = host & 0x0f, guest & 0x0f
+    if left + right <= limit or not (host | guest) & FLEXIBLE:
+        # Keep incompatible fixed requests intact for check_capacity().
+        return left, right
+    if not host & FLEXIBLE:
+        return left, max(1, limit - left)
+    if not guest & FLEXIBLE:
+        return max(1, limit - right), right
+    if host == EXTRA_SECOND:
+        left = 1
+    if guest == EXTRA_SECOND:
+        right = 1
+    if left + right > limit:
+        left = max(limit - right, min(left, (limit + 1) // 2))
+        right = limit - left
+    return left, right
+
+
 def expand_roster(profile):
     """Keep global save numbers and the existing J1–J4 customizations."""
     if profile.get('play_mode') != 'lan':
@@ -95,7 +144,7 @@ def validate(data, *, launching=False):
         if not isinstance(data[key], str):
             raise ValueError(tr('Réglages LAN invalides.'))
     if (data['play_mode'] not in ('split', 'lan') or data['lan_role'] not in ('host', 'guest')
-            or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('1', '2', '3', '4')):
+            or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('auto', '1', '2', '3', '4')):
         raise ValueError(tr('Réglages LAN invalides.'))
     if data['lan_address']:
         try:
@@ -106,7 +155,7 @@ def validate(data, *, launching=False):
     if data['lan_code'] or (launching and data['lan_pairing'] == 'code'):
         if not CODE.fullmatch(data['lan_code']):
             raise ValueError(tr('Utilisez le même code LAN sur les deux PC (10 à 24 lettres ou chiffres).'))
-    if launching:
+    if launching and data['lan_players'] != 'auto':
         check_capacity(data.get('adapter', 'standard'), int(data['lan_players']) + 1)
 
 
@@ -299,17 +348,17 @@ def offer_key(secret, address, guest):
     return hmac.digest(secret, DISCOVERY + peer + guest, 'sha256')
 
 
-def pair(sock, profile, pump, timeout=150, *, destination=None):
+def pair(sock, profile, pump, timeout=150, *, destination=None, detected=None, extra_second=False):
     """Challenge, response and confirmation. Retries tolerate either launch order."""
     host = profile['lan_role'] == 'host'
-    seats = int(profile['lan_players'])
+    request = seat_request(profile, detected, extra_second)
     adapter = profile.get('adapter', 'standard')
     limit = capacity(adapter)
     signature = game_signature(profile)
     automatic = profile['lan_pairing'] == 'auto'
     secret = secrets.token_bytes(32) if automatic and host else None
     key = None if automatic else hashlib.pbkdf2_hmac('sha256', profile['lan_code'].encode(), MAGIC, 120000)
-    hello = secrets.token_bytes(16) + bytes([seats]) + signature
+    hello = secrets.token_bytes(16) + bytes([request]) + signature
     deadline = time.monotonic() + timeout
     retry = 0
     target = destination or (profile['lan_address'] or '255.255.255.255', PORT)
@@ -350,22 +399,23 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
             continue
         if automatic and host:
             guest = data[5:5+len(hello)]
-            if len(guest) != len(hello) or guest[17:] != signature or not 1 <= guest[16] <= LOCAL_MAX:
+            if len(guest) != len(hello) or guest[17:] != signature or not valid_request(guest[16]):
                 continue
             key = offer_key(secret, address, guest)
             if data == DISCOVERY + b'?' + guest:
-                sock.sendto(DISCOVERY + b'!' + OFFER.pack(guest, seats, key), address)
+                sock.sendto(DISCOVERY + b'!' + OFFER.pack(guest, request, key), address)
                 continue
-            if guest[16] + seats > limit:
+            if sum(allocate(request, guest[16], limit)) > limit:
                 continue
         elif automatic and key is None:
             if len(data) != 5 + OFFER.size or not data.startswith(DISCOVERY + b'!'):
                 continue
-            echoed, host_seats, proposed = OFFER.unpack_from(data, 5)
-            if echoed != hello or not 1 <= host_seats <= LOCAL_MAX:
+            echoed, owner_request, proposed = OFFER.unpack_from(data, 5)
+            if echoed != hello or not valid_request(owner_request):
                 continue
-            if seats + host_seats > limit:
-                too_many = seats + host_seats
+            total = sum(allocate(owner_request, request, limit))
+            if total > limit:
+                too_many = total
             elif len(offers) < 32 or address in offers:
                 offers[address] = proposed
             # Collect replies across more than one broadcast before choosing.
@@ -392,12 +442,14 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
             continue
         if peer[17:] != signature:
             raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
-        if not 1 <= peer[16] <= LOCAL_MAX:
+        if not valid_request(peer[16]):
             raise ValueError(tr('Réglages LAN invalides.'))
-        check_capacity(adapter, seats + peer[16])
+        first, second = allocate(owner[16], guest[16], limit)
+        check_capacity(adapter, first + second)
+        seats, remote = (first, second) if host else (second, first)
         sock.connect(address)
         sock.setblocking(False)
-        link = Link(sock, host, seats, peer[16], hmac.digest(key, body, 'sha256'))
+        link = Link(sock, host, seats, remote, hmac.digest(key, body, 'sha256'))
         print(tr('LAN · PC distant {ip} · {total} joueurs · premier joueur local J{first}',
                  ip=address[0], total=link.total, first=link.offset + 1), flush=True)
         return link
@@ -409,13 +461,13 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
 
 
 @contextmanager
-def connected(profile, pump):
+def connected(profile, pump, *, detected=None, extra_second=False):
     validate(profile, launching=True)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, 1)
         sock.bind(('', PORT if profile['lan_role'] == 'host' else 0))
-        link = pair(sock, profile, pump)
+        link = pair(sock, profile, pump, detected=detected, extra_second=extra_second)
         try:
             link.worker.start()
             yield link
@@ -424,9 +476,11 @@ def connected(profile, pump):
 
 
 @contextmanager
-def waiting(profile, message):
+def waiting(profile, message, summary=''):
     """Cancellable pairing on the same display used by the game selectors."""
     print(message, flush=True)
+    if summary:
+        print(summary, flush=True)
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
         yield lambda: None
         return
@@ -457,8 +511,11 @@ def waiting(profile, message):
                      (223, 28, title, (228,234,247)),
                      (285, 42, value, (255,177,97)),
                      (389, 24, detail, (228,234,247)),
-                     (515, 22, hint, (179,194,206))]
+                     (443, 23, summary, (144,223,234)),
+                     (525, 22, hint, (179,194,206))]
             for y, size, text, color in lines:
+                if not text:
+                    continue
                 surface = pg.font.SysFont('DejaVu Sans', size, bold=size > 30).render(text, True, color)
                 canvas.blit(surface, surface.get_rect(center=(540, y)))
             area = canvas.get_rect().fit(screen.get_rect())
@@ -575,9 +632,16 @@ class Signals:
             self.path.unlink(missing_ok=True)
 
 
-def diagnose(role, address='', *, manual=False, players='1'):
+def diagnose(role, address='', *, manual=False, players='1', pads_only=False):
     """Exercise the same namespaces and data path without a ROM, pad or Wine."""
     from partydeck_private_lan import PrivateLAN
+    detected = None
+    if players == 'auto':
+        from importlib import import_module
+        coop = import_module('partydeck-batocera-coop')
+        assigned = coop.assign_players(coop.read_input_devices(), 'auto', 'auto', not pads_only)
+        print(coop.lan_inputs(assigned, 'auto')[0], flush=True)
+        detected = len(assigned)
     code = ''
     if manual and role == 'host':
         code = new_code()
@@ -587,7 +651,7 @@ def diagnose(role, address='', *, manual=False, players='1'):
     profile = DEFAULTS | dict(adapter='diagnostic', lan_players=players, lan_role=role, lan_address=address,
                               lan_pairing='code' if manual else 'auto', lan_code=code, play_mode='lan')
     print(waiting_message(profile), flush=True)
-    with connected(profile, lambda: None) as link:
+    with connected(profile, lambda: None, detected=detected) as link:
         network = PrivateLAN(link.total, subnet_broadcast=True, link=link)
         try:
             network.start()
@@ -605,10 +669,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('role', choices=('host', 'guest'))
     parser.add_argument('address', nargs='?', default='')
-    parser.add_argument('--players', choices=local_counts('diagnostic'), default='1', help=tr('Joueurs sur ce PC'))
+    parser.add_argument('--players', choices=['auto', *local_counts('diagnostic')], default='1',
+                        help=tr('Joueurs sur ce PC'))
+    parser.add_argument('--pads-only', action='store_true', help=tr('Manettes uniquement'))
     parser.add_argument('--manual', action='store_true', help=tr('Code manuel'))
     args = parser.parse_args()
+    if args.pads_only and args.players != 'auto':
+        parser.error(tr('Utilisez --pads-only avec --players auto.'))
     try:
-        diagnose(args.role, args.address, manual=args.manual, players=args.players)
+        diagnose(args.role, args.address, manual=args.manual, players=args.players, pads_only=args.pads_only)
     except (OSError, EOFError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'PartyDeck LAN · {error}\n')

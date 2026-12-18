@@ -590,8 +590,8 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         assert rows[2] == ('lan_pairing', 'Association LAN' if language == 'fr' else 'LAN pairing', ['auto','code'])
         assert rows[3][0] == 'lan_address' and not any(k in ('split','players','gpu','lan_code') for k,*_ in rows)
         numbers = {k:v for k,_,v in rows}.get('lan_players', ['1'])
-        assert numbers == (['1'] if game == 'fable3-coop' else ['1','2','3'] if game in (
-            'hollowknight-hkmultiplayer', 'borderlands2', 'borderlands-goty', 'dying-light') else ['1','2','3','4'])
+        assert numbers == (['1'] if game == 'fable3-coop' else ['auto','1','2','3'] if game in (
+            'hollowknight-hkmultiplayer', 'borderlands2', 'borderlands-goty', 'dying-light') else ['auto','1','2','3','4'])
         manual = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1', lan_pairing='code'))
         assert manual[3][1] == ('Code LAN commun' if language == 'fr' else 'Shared LAN code')
         assert manual[4][0] == 'lan_address'
@@ -600,6 +600,12 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert lang.tr('Choisissez le PC hôte') == ('Choisissez le PC hôte' if language == 'fr' else 'Choose the host PC')
     assert label_value('lan_role','host') == ('Héberger la partie' if language == 'fr' else 'Host game')
     assert label_value('lan_role','guest') == ('Rejoindre la partie' if language == 'fr' else 'Join game')
+    linked = dict(play_mode='lan', lan_players='auto', lan_role='host')
+    assert any(k == 'split' for k,*_ in fields(0, 'sm64coopdx', session=linked))
+    assert label_value('lan_players','auto') == ('Automatique' if language == 'fr' else 'Automatic')
+    assert lang.tr('Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}', local=3, remote=2, total=5) == (
+        'Joueurs sur ce PC : 3 · Autre PC : 2 · Total : 5' if language == 'fr'
+        else 'Players on this PC: 3 · Other PC: 2 · Total: 5')
     assert label_value('lan_players','2') == '2 · Split + LAN'
     assert label_value('lan_players','4') == '4 · Split + LAN'
     split = dict(play_mode='split')

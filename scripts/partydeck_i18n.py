@@ -85,6 +85,15 @@ EN = {
     'Code LAN commun': 'Shared LAN code',
     'IPv4 de l’hôte (facultatif)': 'Host IPv4 address (optional)',
     'Joueurs sur ce PC': 'Players on this PC',
+    'Utilisez --pads-only avec --players auto.': 'Use --pads-only with --players auto.',
+    'Détection des manettes au lancement sur chaque PC · Jusqu’à {total} joueurs au total':
+        'Controllers detected on each PC at launch · Up to {total} players in total',
+    'Détection comme en Split sur chaque PC · Clavier et souris autorisés · {total} joueurs max.':
+        'Split detection on each PC · Keyboard and mouse allowed · Up to {total} players',
+    'Sur ce PC · Manettes : {pads}': 'This PC · Controllers: {pads}',
+    'Sur ce PC · Manettes : {pads} · Clavier et souris': 'This PC · Controllers: {pads} · Keyboard and mouse',
+    'Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}':
+        'Players on this PC: {local} · Other PC: {remote} · Total: {total}',
     'Split': 'Split',
     'LAN': 'LAN',
     'Héberger la partie': 'Host game',

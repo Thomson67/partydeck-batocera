@@ -65,6 +65,9 @@ with tempfile.TemporaryDirectory() as directory:
                 assert len(subtitle) == len(tr(guide.profile.modes).split('•'))
                 for left, right in zip(subtitle, subtitle[1:]):
                     assert guide.surface.get_at(((left.right + right.left)//2, 174)) == guide.accent
+    network = dict(play_mode='lan', lan_role='host', lan_players='auto')
+    assert dict(connection_summary('sm64coopdx', network))['Players on this PC'] == 'Automatic'
+    assert dict(connection_summary('fable3-coop', network))['Players on this PC'] == '1'
     data = {'players': '2', 'dying-light': {'host_player': 2, 'private_lan': True, 'auto_join': True}}
     assert list(connection_summary('dying-light', data)) == [
         ('Private LAN', 'Enabled'), ('Host player', 'P2'), ('Automatic joining', 'Enabled')]

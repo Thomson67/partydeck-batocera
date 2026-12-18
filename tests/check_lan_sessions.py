@@ -18,7 +18,8 @@ from partydeck_bo2 import SELECTABLE_MODES
 coop = importlib.import_module('partydeck-batocera-coop')
 
 
-def session(adapter, host, seats, remote):
+def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
+            allow_keyboard=True, input_mode='auto'):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -27,7 +28,9 @@ def session(adapter, host, seats, remote):
         rom = base/'Game.wine'
         rom.mkdir()
         profile = couch.Model(base, rom).data
-        profile.update(play_mode='lan', lan_players=str(seats), players='4', split='vertical',
+        choice = 'auto' if automatic else str(seats)
+        profile.update(play_mode='lan', lan_players=choice, players='4', split='vertical',
+                       keyboard_player=allow_keyboard, input=input_mode,
                        adapter=adapter, lan_role='host' if host else 'guest', lan_code=lan.new_code())
         profile['borderlands-goty'].update(private_matchmaking=True, host_player=2)
         profile['sm64coopdx']['host_player'] = 2
@@ -40,7 +43,7 @@ def session(adapter, host, seats, remote):
         mode = SELECTABLE_MODES.get(adapter, (None,))[0]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
-        mock('partydeck_lan.connected', return_value=nullcontext(link))
+        pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
         mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
         stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_PRIVATE_LAN='0'))
         mock('partydeck_bottles.ROOT', base/'bottles')
@@ -73,22 +76,43 @@ def session(adapter, host, seats, remote):
         network.holders = [Mock(pid=i+50) if i in link.slots else None for i in range(link.total)]
         network.address.side_effect = lambda i: f'192.168.247.{11 + i}'
         network.link = link
-        pads = [coop.Device(base/str(i), coop.GAMEPADS, str(i), base/'sys') for i in range(seats)]
+        if pad_count is None:
+            pad_count = seats
+        pads = [coop.Device(base/str(i), coop.GAMEPADS, str(i), base/'sys') for i in range(pad_count)]
+        keys = [coop.Device(base/tag, tag, tag, base/'sys') for tag in (coop.KEYBOARDS, coop.MICE)]
+        detected = pads + keys if keyboard else pads
         for owner, name, value in (
             (coop, 'PARTY_SAVES', base/'saves'), (coop, 'primary_monitor', Mock(return_value=(0,0,1920,1080))),
-            (coop, 'read_input_devices', Mock(return_value=pads)),
+            (coop, 'read_input_devices', Mock(return_value=detected)),
             (coop, 'graphics_environment', Mock(return_value={})), (coop, 'stop_players', Mock()),
             (coop, 'session_result', Mock(return_value=0)), (coop.shutil, 'which', Mock(return_value='/tool')),
             (coop.subprocess, 'run', Mock(return_value=Mock(returncode=0))), (coop.signal,'signal',Mock())):
             stack.enter_context(patch.object(owner, name, value))
         start = stack.enter_context(patch.object(coop, 'start_player'))
         with redirect_stdout(io.StringIO()):
-            assert coop._run_session(base, base, rom, rom, '4', 'vertical', 'auto', party=True) == 0
+            assert coop._run_session(base, base, rom, rom, '4', 'vertical', input_mode, party=True) == 0
+        coop.read_input_devices.assert_called_once()
+        pairing.assert_called_once()
+        requested = pairing.call_args.kwargs
+        assert pairing.call_args.args[0]['lan_players'] == choice
+        initial = seats
+        if automatic and adapter != 'fable3-coop':
+            use_keys = keyboard and allow_keyboard and (pad_count < 2 or input_mode != 'auto')
+            initial = min(4, pad_count + int(use_keys))
+            assert requested['extra_second'] == (use_keys and initial == 2 and input_mode == 'auto')
+        assert requested['detected'] == initial
+        stored = read_profile(base, rom)
+        assert stored['lan_players'] == choice and stored['players'] == '4'
         network.start.assert_called_once()
         network.verify_link.assert_called_once()
         network.close.assert_called_once()
         native = adapter == 'black-ops-3'
         assert start.call_count == (1 if native else seats)
+        if keyboard:
+            needs_keys = allow_keyboard and (seats > pad_count or input_mode != 'auto')
+            key_seat = 0 if seats == 1 or input_mode == 'clavier-j1' else 1
+            for i, call in enumerate(start.call_args_list):
+                assert (call.args[4] == keys) == (needs_keys and i == key_seat)
         for i, call in enumerate(start.call_args_list):
             slot = 'j1' if native else f'j{link.offset+i+1}'
             assert call.args[1].name == call.kwargs['saves'].name == slot
@@ -111,12 +135,52 @@ def session(adapter, host, seats, remote):
         assert read_profile(base, rom)['sm64coopdx']['host_player'] == 2
 
 
+# The SSH diagnostic detects the same inputs without opening a game. Reject
+# an empty local setup before creating any sockets or private namespaces.
+with ExitStack() as stack:
+    root = Path('/tmp')
+    devices = [coop.Device(root/tag, tag, tag, root) for tag in (coop.GAMEPADS, coop.KEYBOARDS, coop.MICE)]
+    inputs = stack.enter_context(patch.object(coop, 'read_input_devices', return_value=devices))
+    pairing = stack.enter_context(patch.object(lan, 'connected', return_value=nullcontext(Mock(total=3))))
+    net = stack.enter_context(patch('partydeck_private_lan.PrivateLAN')).return_value
+    stack.enter_context(patch.object(lan.time, 'sleep'))
+    for pads_only, count in ((False,2), (True,1)):
+        lan.diagnose('guest', players='auto', pads_only=pads_only)
+        assert pairing.call_args.kwargs['detected'] == count
+        assert net.verify_link.call_args.kwargs['all_players']
+    inputs.return_value = []
+    pairing.reset_mock()
+    try:
+        lan.diagnose('host', players='auto')
+        raise AssertionError('no local controls')
+    except ValueError:
+        pass
+    pairing.assert_not_called()
+
+
 cases = 0
 for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):
         for seats, remote in ((a,b) for a in range(1,5) for b in range(1,5)):
             if seats + remote > lan.capacity(adapter):
                 continue
-            session(adapter, host, seats, remote)
-            cases += 1
+            for automatic in (False, True):
+                session(adapter, host, seats, remote, automatic=automatic)
+                cases += 1
+
+for host in (True, False):
+    for game, seats, remote, pads, keys, allow, inputs in (
+        ('sm64coopdx', 1, 2, 0, True, True, 'auto'),
+        ('sm64coopdx', 2, 1, 1, True, True, 'auto'),
+        ('sm64coopdx', 1, 4, 1, True, False, 'auto'),
+        ('sm64coopdx', 4, 4, 6, False, True, 'auto'),
+        ('dying-light', 1, 3, 1, True, True, 'auto'),
+        ('borderlands2', 1, 3, 2, True, True, 'clavier-j2'),
+        ('borderlands2', 2, 2, 4, False, True, 'auto'),
+        ('dont-starve-together', 3, 3, 4, False, True, 'auto'),
+        ('fable3-coop', 1, 1, 3, False, True, 'auto'),
+    ):
+        session(game, host, seats, remote, automatic=True, pad_count=pads, keyboard=keys,
+                allow_keyboard=allow, input_mode=inputs)
+        cases += 1
 print(f'LAN: {cases} simulated starts across {len(COMMON)+1} adapters passed.')

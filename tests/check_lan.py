@@ -27,7 +27,8 @@ def idle():
     pass
 
 
-def peers(stack, first=1, second=1, *, pairing='auto', game='sm64coopdx', **change):
+def peers(stack, first=1, second=1, *, pairing='auto', game='sm64coopdx',
+          detected=(None, None), extra=(False, False), **change):
     sockets = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in range(2)]
     for sock in sockets:
         sock.bind(('127.0.0.1', 0))
@@ -36,8 +37,9 @@ def peers(stack, first=1, second=1, *, pairing='auto', game='sm64coopdx', **chan
                                lan_players=str(first))
     guest = host | dict(lan_role='guest', lan_players=str(second)) | change
     with ThreadPoolExecutor(2) as pool:
-        futures = [pool.submit(lan.pair, sock, profile, idle, 1.8, destination=target)
-                   for sock, profile in zip(sockets, (host, guest))]
+        futures = [pool.submit(lan.pair, sock, profile, idle, 1.8, destination=target,
+                               detected=number, extra_second=optional)
+                   for sock, profile, number, optional in zip(sockets, (host, guest), detected, extra)]
         guest_link = futures[1].result()
         return [futures[0].result(), guest_link]
 
@@ -67,6 +69,36 @@ for count, change, error in ((3, {'game':'borderlands2'}, ValueError), (3, {'gam
         except error:
             pass
 
+# Both pairing methods must agree on the final split before creating namespaces.
+for pairing in ('auto', 'code'):
+    for game, counts, detected, extra, expected in (
+        ('sm64coopdx', ('auto','auto'), (4,4), (False,False), (4,4)),
+        ('sm64coopdx', ('auto','auto'), (1,3), (False,False), (1,3)),
+        ('borderlands2', ('auto','auto'), (4,4), (False,False), (2,2)),
+        ('borderlands2', ('auto','auto'), (4,1), (False,False), (3,1)),
+        ('dying-light', ('auto','auto'), (2,3), (True,False), (1,3)),
+        ('dying-light', ('auto','auto'), (3,2), (False,True), (3,1)),
+        ('borderlands2', ('auto','3'), (4,3), (False,False), (1,3)),
+        ('borderlands2', ('3','auto'), (3,4), (False,False), (3,1)),
+        ('dont-starve-together', ('auto','auto'), (4,4), (False,False), (3,3)),
+        ('nfsu2-lan', ('auto','auto'), (4,2), (False,False), (4,2)),
+        ('fable3-coop', ('auto','auto'), (4,3), (False,False), (1,1)),
+    ):
+        with ExitStack() as stack:
+            a, b = peers(stack, *counts, pairing=pairing, game=game, detected=detected, extra=extra)
+            stack.callback(a.close)
+            stack.callback(b.close)
+            assert a.token == b.token and a.total == b.total == sum(expected)
+            assert (len(a.slots), len(b.slots)) == expected and b.offset == expected[0]
+
+assert {n for n in range(256) if lan.valid_request(n)} == {1,2,3,4,0x82,0x83,0x84,0xc2}
+for bad in (None, True, 0, '1', 5):
+    try:
+        lan.seat_request(lan.DEFAULTS, bad, False)
+        raise AssertionError(bad)
+    except ValueError:
+        pass
+
 # The manual option retains the original protocol. Auto never reuses a saved code.
 with ExitStack() as stack:
     a, b = peers(stack, pairing='code')
@@ -74,7 +106,7 @@ with ExitStack() as stack:
     a.close()
     b.close()
 
-saved = dict(play_mode='lan', lan_code=lan.new_code(), adapter='standard', rom='/local/Game.wine')
+saved = dict(play_mode='lan', lan_players='1', lan_code=lan.new_code(), adapter='standard', rom='/local/Game.wine')
 lan.validate(saved, launching=True)
 assert saved['lan_pairing'] == 'auto'
 assert lan.game_signature(saved) == lan.game_signature(saved | dict(rom='/nas/game.wsquashfs'))
@@ -130,7 +162,7 @@ with ExitStack() as stack:
         server.close()
         for i, result in enumerate(servers):
             if i != 1:
-                assert isinstance(result.exception(), RuntimeError)
+                assert isinstance(result.exception(), ValueError if i == 5 else RuntimeError)
 
 try:
     lan.choose_host({('192.168.1.3',42): b'a', ('192.168.1.4',42): b'b'}, idle)
@@ -255,7 +287,7 @@ with tempfile.TemporaryDirectory() as tmp:
     legacy.update(gpu='system', players='4', split='vertical')
     profiles.atomic_write(profiles.profile_path(root, rom), json.dumps(legacy))
     profile = profiles.read_profile(root, rom)
-    assert 'gpu' not in profile and profile['play_mode'] == 'split' and profile['lan_players'] == '1'
+    assert 'gpu' not in profile and profile['play_mode'] == 'split' and profile['lan_players'] == 'auto'
     assert profile['players'] == '4' and profile['split'] == 'vertical'
     with ExitStack() as stack:
         a, b = peers(stack)

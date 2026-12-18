@@ -52,9 +52,16 @@ with tempfile.TemporaryDirectory() as directory:
     app.action('right')
     assert app.model.data['play_mode'] == 'split'
     app.action('ok')
-    assert app.model.data['play_mode'] == 'lan' and app.model.data['lan_players'] == '1'
+    assert app.model.data['play_mode'] == 'lan' and app.model.data['lan_players'] == 'auto'
     assert app.model.data['lan_pairing'] == 'auto' and not app.model.data['lan_code']
     assert 'lan_code' not in [r[0] for r in app.current_fields()]
+    app.row = next(i for i, row in enumerate(app.current_fields()) if row[0] == 'lan_players')
+    app.draw()
+    app.action('right')
+    assert app.model.data['lan_players'] == '1'
+    app.action('left')
+    assert app.model.data['lan_players'] == 'auto'
+    assert 'split' in [r[0] for r in app.current_fields()]
     app.row = 2
     app.draw()
     app.action('ok')
