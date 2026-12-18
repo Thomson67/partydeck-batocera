@@ -14,6 +14,11 @@ Play a Windows game in split screen on a single Batocera PC. Each player gets a 
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
+## Version 1.4.2
+
+- **Black Ops III with Wine-Proton** — The game could stop at “Steam must be installed” even with the correct runner. PartyDeck now prepares the missing component in P1’s private bottle. You can keep your current runner without installing Steam or adding another runner.
+- **First launch** — If the component is missing, PartyDeck downloads a 29.4 MB package directly from Valve and shows progress. After verification, it keeps only the component needed for future launches, including offline play.
+
 ## Version 1.4.1
 
 - **Black Ops III** — If your copy of `BlackOps3.exe` is incompatible, PartyDeck now downloads a compatible version directly from Batocera by default. The screen shows progress, data received and transfer speed. PartyDeck verifies the copy and caches it for future launches. Your original game stays intact.

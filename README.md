@@ -16,6 +16,11 @@ attribués à chaque joueur et des fenêtres disposées en écran partagé.
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
+## Version 1.4.2
+
+- **Black Ops III avec Wine-Proton** — Le lancement pouvait s’arrêter sur « Steam must be installed » même avec le bon runner. PartyDeck prépare désormais le composant manquant dans la bottle privée de J1. Vous pouvez garder votre runner actuel sans installer Steam ni ajouter un autre runner.
+- **Premier lancement** — Si le composant est absent, PartyDeck télécharge un paquet de 29,4 Mo directement chez Valve et affiche la progression. Après vérification, il conserve uniquement le composant nécessaire pour les prochains lancements, y compris hors ligne.
+
 ## Version 1.4.1
 
 - **Black Ops III** — Si `BlackOps3.exe` est incompatible, PartyDeck télécharge par défaut une version compatible directement depuis Batocera. L’écran affiche la progression, le volume reçu et le débit. PartyDeck vérifie la copie et la conserve pour les prochains lancements. Le jeu d’origine reste intact.
