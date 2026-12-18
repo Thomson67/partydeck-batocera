@@ -24,9 +24,11 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 ```
 
 1. Dans **Session → Mode de jeu**, passez de **Split** (par défaut) à **LAN** sur les deux PC.
-2. Sur le premier, choisissez **Héberger la partie**. Sur le second, choisissez **Rejoindre la partie** et recopiez le **Code LAN commun**. Laissez le champ IPv4 vide pour la détection automatique.
+2. Choisissez **Héberger la partie** sur un PC et **Rejoindre la partie** sur l’autre. Sur un réseau de confiance, laissez **Association LAN → Automatique** sur les deux PC et le champ IPv4 vide. Aucun code à saisir. Si plusieurs hôtes correspondent, choisissez l’adresse de votre hôte à la manette ou au clavier.
 3. Réglez **Joueurs sur ce PC** séparément sur chaque machine. Commencez à 1 + 1. Sur un même écran, deux joueurs utilisent le partage horizontal ou vertical et trois joueurs utilisent une grille. Black Ops III conserve son propre affichage. Vous pouvez essayer 2 + 1, 1 + 2, 2 + 2, 3 + 1 ou 1 + 3 si le jeu le permet.
 4. Utilisez les mêmes options réseau et ports de jeu des deux côtés. Lancez le profil sur les deux PC à moins de 150 secondes d’intervalle. PartyDeck teste la liaison avant de démarrer Wine.
+
+L’association automatique s’applique aussi aux anciens profils de test. Pour réserver la partie à quelqu’un qui connaît le code, sélectionnez **Code manuel** sur les deux PC. Le code précédemment enregistré reste disponible.
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 2 + 1, les joueurs de l’hôte utilisent J1 et J2, celui du second PC utilise J3. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 

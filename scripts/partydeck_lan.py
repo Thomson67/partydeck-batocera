@@ -5,6 +5,7 @@ import hmac
 from ipaddress import IPv4Address, IPv4Network
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import select
@@ -17,8 +18,11 @@ from partydeck_i18n import tr
 
 PORT = 39754
 MAGIC = b'PDL1'
+DISCOVERY = b'PDA1'
+OFFER = struct.Struct('!33sB32s')  # echoed guest hello, host seat count, temporary key
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16')))
-DEFAULTS = dict(play_mode='split', lan_role='host', lan_players='1', lan_code='', lan_address='')
+DEFAULTS = dict(play_mode='split', lan_role='host', lan_players='1', lan_pairing='auto',
+                lan_code='', lan_address='')
 ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
 CODE = re.compile('[a-z0-9]{10,24}')
 CLOSED = 'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux PC.'
@@ -38,7 +42,7 @@ def validate(data, *, launching=False):
         if not isinstance(data[key], str):
             raise ValueError(tr('Réglages LAN invalides.'))
     if (data['play_mode'] not in ('split', 'lan') or data['lan_role'] not in ('host', 'guest')
-            or data['lan_players'] not in ('1', '2', '3')):
+            or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('1', '2', '3')):
         raise ValueError(tr('Réglages LAN invalides.'))
     if data['lan_address']:
         try:
@@ -46,7 +50,7 @@ def validate(data, *, launching=False):
                 raise ValueError
         except ValueError:
             raise ValueError(tr('Saisissez une adresse IPv4 locale ou laissez le champ vide.')) from None
-    if data['lan_code'] or launching:
+    if data['lan_code'] or (launching and data['lan_pairing'] == 'code'):
         if not CODE.fullmatch(data['lan_code']):
             raise ValueError(tr('Utilisez le même code LAN sur les deux PC (10 à 24 lettres ou chiffres).'))
     if launching and data.get('adapter') == 'fable3-coop' and data['lan_players'] != '1':
@@ -77,6 +81,12 @@ def game_signature(profile):
     if adapter != 'dying-light':
         keys += ('auto_join',)
     fields = [adapter, *(options.get(k) for k in keys)]
+    if profile.get('lan_pairing') == 'auto':
+        if adapter == 'standard':
+            # A generic adapter by itself cannot distinguish two different games.
+            fields.append(Path(profile.get('rom', '')).stem.casefold().strip())
+        if adapter == 'nfsu2-lan':
+            fields.append(options.get('all_race_types'))
     return hashlib.sha256(json.dumps(fields).encode()).digest()[:16]
 
 
@@ -210,27 +220,102 @@ class Link:
         print(f'PartyDeck LAN · TX={self.sent} RX={self.received}', flush=True)
 
 
+def waiting_message(profile):
+    if profile['lan_pairing'] == 'code':
+        return tr('En attente du second PC avec le même code LAN…')
+    if profile['lan_role'] == 'host':
+        return tr('En attente d’un invité sur le réseau local…')
+    return tr('Recherche d’une partie compatible sur le réseau local…')
+
+
+def choose_host(offers, pump):
+    addresses = sorted(offers, key=lambda a: IPv4Address(a[0]))
+    if len(addresses) == 1:
+        return addresses[0]
+    chooser = getattr(pump, 'choose_host', None)
+    if chooser is None:
+        raise RuntimeError(tr('Plusieurs hôtes détectés. Précisez l’IPv4 de l’hôte parmi {ips}.',
+                              ips=', '.join(ip for ip, _ in addresses)))
+    return addresses[chooser([ip for ip, _ in addresses])]
+
+
+def offer_key(secret, address, guest):
+    # Trusted LAN only. A unicast offer is valid for one guest socket, nonce
+    # and host launch. Neither the saved code nor the host secret is sent.
+    peer = socket.inet_aton(address[0]) + struct.pack('!H', address[1])
+    return hmac.digest(secret, DISCOVERY + peer + guest, 'sha256')
+
+
 def pair(sock, profile, pump, timeout=150, *, destination=None):
     """Challenge, response and confirmation. Retries tolerate either launch order."""
     host = profile['lan_role'] == 'host'
     seats = int(profile['lan_players'])
     signature = game_signature(profile)
-    key = hashlib.pbkdf2_hmac('sha256', profile['lan_code'].encode(), MAGIC, 120000)
+    automatic = profile['lan_pairing'] == 'auto'
+    secret = secrets.token_bytes(32) if automatic and host else None
+    key = None if automatic else hashlib.pbkdf2_hmac('sha256', profile['lan_code'].encode(), MAGIC, 120000)
     hello = secrets.token_bytes(16) + bytes([seats]) + signature
     deadline = time.monotonic() + timeout
     retry = 0
     target = destination or (profile['lan_address'] or '255.255.255.255', PORT)
+    offers = {}
+    choose_at = None
+    renew_at = None
+    too_many = False
     while time.monotonic() < deadline:
         pump()
+        if renew_at is not None and time.monotonic() >= renew_at:
+            # The selected host may have relaunched while the picker was open.
+            # Refresh its offer without switching to another PC.
+            offers.clear()
+            key = renew_at = None
+            too_many = False
+            retry = 0
+        if choose_at is not None and time.monotonic() >= choose_at:
+            if not offers:
+                break
+            target = choose_host(offers, pump)
+            key = offers[target]
+            renew_at = time.monotonic() + 3
+            choose_at = None
+            retry = 0
         if not host and time.monotonic() >= retry:
-            sock.sendto(tagged(key, MAGIC + b'?' + hello), target)
-            retry = time.monotonic() + .6
+            if key is None:
+                sock.sendto(DISCOVERY + b'?' + hello, target)
+                retry = time.monotonic() + .35
+            else:
+                sock.sendto(tagged(key, MAGIC + b'?' + hello), target)
+                retry = time.monotonic() + .6
         if not select.select([sock], [], [], .08)[0]:
             continue
         data, address = sock.recvfrom(256)
         if destination is None and not local_address(address[0]):
             continue
         if not host and (target[1] != address[1] or target[0] not in ('255.255.255.255', address[0])):
+            continue
+        if automatic and host:
+            guest = data[5:5+len(hello)]
+            if len(guest) != len(hello) or guest[17:] != signature or not 1 <= guest[16] <= 3:
+                continue
+            key = offer_key(secret, address, guest)
+            if data == DISCOVERY + b'?' + guest:
+                sock.sendto(DISCOVERY + b'!' + OFFER.pack(guest, seats, key), address)
+                continue
+            if guest[16] + seats > 4 or (profile.get('adapter') == 'fable3-coop' and guest[16] != 1):
+                continue
+        elif automatic and key is None:
+            if len(data) != 5 + OFFER.size or not data.startswith(DISCOVERY + b'!'):
+                continue
+            echoed, host_seats, proposed = OFFER.unpack_from(data, 5)
+            if echoed != hello or not 1 <= host_seats <= 3:
+                continue
+            if seats + host_seats > 4 or (profile.get('adapter') == 'fable3-coop' and host_seats != 1):
+                too_many = True
+            elif len(offers) < 32 or address in offers:
+                offers[address] = proposed
+            # Collect replies across more than one broadcast before choosing.
+            if choose_at is None:
+                choose_at = time.monotonic() + (.85 if target[0] == '255.255.255.255' else 0)
             continue
         if not data.startswith(MAGIC) or not valid(key, data):
             continue
@@ -262,6 +347,10 @@ def pair(sock, profile, pump, timeout=150, *, destination=None):
         print(tr('LAN · PC distant {ip} · {total} joueurs · premier joueur local J{first}',
                  ip=address[0], total=link.total, first=link.offset + 1), flush=True)
         return link
+    if too_many and not offers:
+        raise ValueError(tr('Le LAN accepte au maximum quatre joueurs sur les deux PC.'))
+    if automatic:
+        raise RuntimeError(tr('Aucune partie compatible. Vérifiez le jeu, les options réseau, les rôles et l’association automatique sur les deux PC.'))
     raise RuntimeError(tr('Second PC introuvable. Vérifiez le code, les rôles et le port UDP 39754.'))
 
 
@@ -302,35 +391,65 @@ def waiting(profile, message):
         pads.poll()
         pg.mouse.set_visible(False)
         canvas = pg.Surface((1080, 660))
-        canvas.fill((15, 22, 32))
-        pg.draw.rect(canvas, (27,39,53), (36,26,1008,608), border_radius=26)
         family = pads.family if pads.devices else 'keyboard'
         role = tr('Héberger la partie') if profile['lan_role'] == 'host' else tr('Rejoindre la partie')
-        lines = [(128, 42, 'PartyDeck   /   LAN', (144,223,234)),
-                 (223, 28, role, (228,234,247)),
-                 (285, 42, profile['lan_code'], (255,177,97)),
-                 (389, 24, message, (228,234,247)),
-                 (515, 22, control_label('back', family) + '   ' + tr('Annuler'), (179,194,206))]
-        for y, size, text, color in lines:
-            surface = pg.font.SysFont('DejaVu Sans', size, bold=size > 30).render(text, True, color)
-            canvas.blit(surface, surface.get_rect(center=(540, y)))
-        area = canvas.get_rect().fit(screen.get_rect())
-        screen.blit(pg.transform.smoothscale(canvas, area.size), area)
-        pg.display.flip()
+        pairing = tr('Association automatique') if profile['lan_pairing'] == 'auto' else profile['lan_code']
+        cancel = control_label('back', family) + '   ' + tr('Annuler')
+
+        def draw(title=role, value=pairing, detail=message, hint=cancel):
+            canvas.fill((15, 22, 32))
+            pg.draw.rect(canvas, (27,39,53), (36,26,1008,608), border_radius=26)
+            lines = [(128, 42, 'PartyDeck   /   LAN', (144,223,234)),
+                     (223, 28, title, (228,234,247)),
+                     (285, 42, value, (255,177,97)),
+                     (389, 24, detail, (228,234,247)),
+                     (515, 22, hint, (179,194,206))]
+            for y, size, text, color in lines:
+                surface = pg.font.SysFont('DejaVu Sans', size, bold=size > 30).render(text, True, color)
+                canvas.blit(surface, surface.get_rect(center=(540, y)))
+            area = canvas.get_rect().fit(screen.get_rect())
+            screen.blit(pg.transform.smoothscale(canvas, area.size), area)
+            pg.display.flip()
+
+        draw()
     except pg.error:
         pg.quit()
         yield lambda: None
         return
 
     def pump():
+        actions = []
         for event in pg.event.get():
             if event.type == pg.QUIT or event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
                 raise Cancelled
+            if event.type == pg.KEYDOWN:
+                actions.append({pg.K_LEFT:'left', pg.K_RIGHT:'right', pg.K_UP:'up', pg.K_DOWN:'down',
+                                pg.K_RETURN:'ok', pg.K_KP_ENTER:'ok'}.get(event.key))
             if event.type in (pg.JOYDEVICEADDED, pg.JOYDEVICEREMOVED):
                 pads.refresh()
-        if 'back' in pads.poll():
+        actions.extend(pads.poll())
+        if 'back' in actions or 'quit' in actions:
             raise Cancelled
+        return actions
 
+    def select_address(addresses):
+        index = 0
+        shown = None
+        hint = control_label('ok', family) + '   ' + tr('Choisir') + '       ' + cancel
+        while True:
+            if shown != index:
+                draw(tr('Choisissez le PC hôte'), '‹   ' + addresses[index] + '   ›',
+                     f'{index + 1} / {len(addresses)}', hint)
+                shown = index
+            for action in pump():
+                if action == 'ok':
+                    draw()
+                    return index
+                if action in ('left','up','right','down'):
+                    index = (index + (-1 if action in ('left','up') else 1)) % len(addresses)
+            time.sleep(.025)
+
+    pump.choose_host = select_address
     try:
         yield pump
     finally:
@@ -402,17 +521,18 @@ class Signals:
             self.path.unlink(missing_ok=True)
 
 
-def diagnose(role, address=''):
+def diagnose(role, address='', *, manual=False):
     """Exercise the same namespaces and data path without a ROM, pad or Wine."""
     from partydeck_private_lan import PrivateLAN
-    if role == 'host':
+    code = ''
+    if manual and role == 'host':
         code = new_code()
         print(tr('Code à saisir sur le second PC · {code}', code=code), flush=True)
-    else:
+    elif manual:
         code = input(tr('Code LAN commun') + ' > ').strip().lower()
     profile = DEFAULTS | dict(adapter='diagnostic', lan_role=role, lan_address=address,
-                               lan_code=code, play_mode='lan')
-    print(tr('En attente du second PC avec le même code LAN…'), flush=True)
+                              lan_pairing='code' if manual else 'auto', lan_code=code, play_mode='lan')
+    print(waiting_message(profile), flush=True)
     with connected(profile, lambda: None) as link:
         network = PrivateLAN(2, subnet_broadcast=True, link=link)
         try:
@@ -431,8 +551,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('role', choices=('host', 'guest'))
     parser.add_argument('address', nargs='?', default='')
+    parser.add_argument('--manual', action='store_true', help=tr('Code manuel'))
     args = parser.parse_args()
     try:
-        diagnose(args.role, args.address)
+        diagnose(args.role, args.address, manual=args.manual)
     except (OSError, EOFError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'PartyDeck LAN · {error}\n')

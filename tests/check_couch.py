@@ -53,7 +53,22 @@ with tempfile.TemporaryDirectory() as directory:
     assert app.model.data['play_mode'] == 'split'
     app.action('ok')
     assert app.model.data['play_mode'] == 'lan' and app.model.data['lan_players'] == '1'
-    assert len(app.model.data['lan_code']) == 12
+    assert app.model.data['lan_pairing'] == 'auto' and not app.model.data['lan_code']
+    assert 'lan_code' not in [r[0] for r in app.current_fields()]
+    app.row = 2
+    app.draw()
+    app.action('ok')
+    assert app.model.data['lan_pairing'] == 'code' and app.current_fields()[3][0] == 'lan_code'
+    manual = app.model.data['lan_code']
+    assert len(manual) == 12
+    app.action('ok')
+    assert app.model.data['lan_pairing'] == 'auto' and app.model.data['lan_code'] == manual
+    app.row = 1
+    app.action('ok')
+    assert app.model.data['lan_role'] == 'guest' and app.current_fields()[3][0] == 'lan_address'
+    app.draw()
+    app.action('ok')
+    app.row = 0
     app.draw()
     app.action('left')
     app.action('down')
@@ -314,3 +329,21 @@ with tempfile.TemporaryDirectory() as directory:
     app.pg.quit()
 
 print('Interface : navigation, clavier virtuel, volumes, annulation, sauvegarde, navigateur et mappings vérifiés.')
+
+# Joining a single host needs no input. Ambiguous games use the same keyboard
+# and controller navigation as the configurator, including cancellation.
+import pygame as pg
+import partydeck_lan as lan
+with patch.dict(os.environ, DISPLAY=':0'):
+    settings = lan.DEFAULTS | dict(play_mode='lan', lan_role='guest')
+    with lan.waiting(settings, lan.waiting_message(settings)) as pump:
+        options = {('192.168.1.141',39754):b'a', ('192.168.1.138',39754):b'b'}
+        for key in (pg.K_RIGHT, pg.K_RETURN):
+            pg.event.post(pg.event.Event(pg.KEYDOWN, key=key))
+        assert lan.choose_host(options, pump) == ('192.168.1.141',39754)
+        pg.event.post(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE))
+        try:
+            lan.choose_host(options, pump)
+            raise AssertionError('cancel ignored')
+        except lan.Cancelled:
+            pass

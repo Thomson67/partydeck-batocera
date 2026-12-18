@@ -23,9 +23,11 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 ```
 
 1. Under **Session → Game mode**, change **Split** (the default) to **LAN** on each PC.
-2. Select **Host game** on one PC. Select **Join game** on the other and copy the **Shared LAN code**. Leave the host IPv4 field blank for automatic discovery.
+2. Select **Host game** on one PC and **Join game** on the other. On a trusted network, leave **LAN pairing → Automatic** on both PCs and keep the IPv4 field blank. No code is required. If several games match, choose the host IP using a controller or keyboard.
 3. Choose **Players on this PC** independently. Start with 1 + 1. On one screen, two players use horizontal or vertical split and three players use a grid. Black Ops III uses its native layout. Try 2 + 1, 1 + 2, 2 + 2, 3 + 1 or 1 + 3 if supported by the game.
 4. Match game ports and network options on both sides. Start both profiles within 150 seconds of each other. PartyDeck tests the link before starting Wine.
+
+Automatic pairing also applies to existing test profiles. To restrict access to players who know the code, select **Manual code** on both PCs. Any previously saved code remains available.
 
 The host PC gets the first player numbers. With 2 + 1, the host uses P1 and P2, and the second PC uses P3. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 

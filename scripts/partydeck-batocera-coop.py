@@ -1825,7 +1825,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         raise
     link = None
     if profile and profile.get('play_mode') == 'lan':
-        with lan.waiting(profile, tr('En attente du second PC avec le même code LAN…')) as pump:
+        with lan.waiting(profile, lan.waiting_message(profile)) as pump:
             link = cleanup.enter_context(lan.connected(profile, pump))
             if adapter == dying.ADAPTER and link.total == 2:
                 link.publish(quick_join=profile[adapter]['auto_join'])

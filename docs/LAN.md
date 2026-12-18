@@ -4,7 +4,7 @@
 
 ## Vérifier la liaison sans jeu
 
-Dans deux terminaux SSH, exécutez la première commande sur l’hôte puis la seconde sur l’invité. Recopiez le code temporaire quand le second PC le demande. Ce test indépendant ne modifie aucun profil.
+Dans deux terminaux SSH, exécutez la première commande sur l’hôte puis la seconde sur l’invité. Le diagnostic recherche automatiquement l’autre PC, sans code à saisir. Ce test indépendant ne modifie aucun profil.
 
 ```bash
 python3 /userdata/system/windows-party/partydeck_lan.py host
@@ -16,13 +16,17 @@ python3 /userdata/system/windows-party/partydeck_lan.py guest
 
 Attendez **LAN vérifié entre les deux PC** sur les deux terminaux. Le test ouvre le même port UDP dans deux réseaux privés, contrôle les échanges dans les deux sens et libère les interfaces. En cas d’échec, gardez les deux sorties.
 
-- **Second PC introuvable** — vérifiez le code, les rôles opposés et la communication entre appareils sur le réseau. Si la diffusion est filtrée, relancez le test avec l’IPv4 réelle de l’hôte après `guest`, par exemple `guest 192.168.1.40`. La même option existe dans Session.
+- **Second PC introuvable** — vérifiez que les deux PC sont à jour, les rôles opposés et la communication entre appareils sur le réseau. Si la diffusion est filtrée, relancez le test avec l’IPv4 réelle de l’hôte après `guest`, par exemple `guest 192.168.1.40`. La même option existe dans Session.
 - **Pont indisponible** — vérifiez `ls -l /dev/net/tun` et la disponibilité des espaces réseau, du bridge et de veth sur chaque version de Batocera.
 - **Association réussie, trafic du jeu bloqué** — transmettez les deux sorties du test avec les compteurs TX/RX. En jeu, les journaux sont dans `/userdata/system/windows-party/logs/`.
 
-Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. Le code authentifie les échanges, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Quittez la session sur chaque PC avant un nouvel essai.
+Si plusieurs hôtes sont disponibles en SSH, ajoutez l’IP choisie après `guest`. Pour tester le mode manuel, lancez `host --manual` et `guest --manual` puis recopiez le code temporaire.
+
+Utilisez un réseau local de confiance. La découverte passe par UDP 39754 sur l’hôte. En automatique, tout PC du réseau local qui lance un profil compatible peut rejoindre la partie pendant l’attente. La clé temporaire est envoyée directement à l’invité. Le code manuel enregistré reste sur le PC. Pour contrôler les accès, choisissez **Association LAN → Code manuel** sur les deux PC. Dans les deux modes, le trafic du jeu reste en clair. Aucune redirection de port sur la box n’est nécessaire. Les jeux utilisent un réseau virtuel commun isolé d’Internet. Préparez sur chaque PC les téléchargements de premier lancement qui nécessitent Internet dans le jeu. Une perte de liaison laisse les jeux ouverts pour permettre de sauvegarder. Quittez la session sur chaque PC avant un nouvel essai.
 
 ## Essais en jeu
+
+Dans **Session**, choisissez **Héberger la partie** et **Rejoindre la partie**, puis laissez **Association LAN → Automatique** sur les deux PC. S’il y a plusieurs parties compatibles, sélectionnez l’IPv4 de l’hôte avec les flèches ou la croix directionnelle et validez. Avec le profil standard, les fichiers de jeu doivent avoir le même nom hors extension. Si leurs noms diffèrent, choisissez **Code manuel** sur les deux PC.
 
 Installez les mêmes versions de jeu et de mods. Utilisez le même profil, le même port et les mêmes choix d’automatisation. En LAN le premier joueur du PC hôte est J1. Quand le jeu demande une adresse pour rejoindre J1, entrez **192.168.247.11**. Le champ IPv4 de PartyDeck sert à localiser le PC physique sur votre réseau domestique.
 
@@ -49,9 +53,11 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 ## English
 
-[Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. This tests matching UDP ports inside two private networks, independently of any game or profile. Save both outputs on failure.
+[Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. This tests matching UDP ports inside two private networks, independently of any game or profile. Save both outputs on failure.
 
-If discovery fails, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. The code authenticates traffic without encrypting it. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. After a disconnect, save and exit on both PCs before retrying. Game logs are under `/userdata/system/windows-party/logs/`.
+If discovery fails or SSH lists multiple hosts, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. With **LAN pairing → Automatic**, any compatible client on the LAN can join while the host is waiting. The temporary key goes directly to the guest. The saved code stays on the PC. Select **Manual code** on both PCs to require the shared code. Game traffic is unencrypted in both modes. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. After a disconnect, save and exit on both PCs before retrying. Game logs are under `/userdata/system/windows-party/logs/`.
+
+Under **Session**, select **Host game** and **Join game**. Leave **LAN pairing → Automatic** on both PCs. If multiple games match, select the host IPv4 address with the arrow keys or D-pad and confirm. With the standard profile, use matching game file names excluding extensions, or choose **Manual code** on both PCs.
 
 Use matching game builds, profiles, ports and automation settings. The first player on the host PC is P1. Enter **192.168.247.11** for P1 when a game asks for the server IP. PartyDeck’s own IPv4 field refers to the physical host. These scenarios still require testing on two machines.
 

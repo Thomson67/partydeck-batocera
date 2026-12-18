@@ -198,7 +198,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         options = [('play_mode', tr('Mode de jeu'), ['split', 'lan'])]
         if network:
             options.extend([('lan_role', tr('Rôle de ce PC'), ['host', 'guest']),
-                            ('lan_code', tr('Code LAN commun'), None)])
+                            ('lan_pairing', tr('Association LAN'), ['auto', 'code'])])
+            if session.get('lan_pairing') == 'code':
+                options.append(('lan_code', tr('Code LAN commun'), None))
             if session.get('lan_role') == 'guest':
                 options.append(('lan_address', tr('IPv4 de l’hôte (facultatif)'), None))
             if adapter != fable3.ADAPTER:
@@ -558,6 +560,8 @@ def label_value(key, value):
         return tr('Split') if value == 'split' else tr('LAN')
     if key == 'lan_role':
         return tr('Héberger la partie') if value == 'host' else tr('Rejoindre la partie')
+    if key == 'lan_pairing':
+        return tr('Automatique') if value == 'auto' else tr('Code manuel')
     if key in ('lan_code', 'lan_address') and not value:
         return tr('Détection automatique') if key == 'lan_address' else tr('Saisir le code de l’hôte')
     if key == 'lan_players' and value != '1':
@@ -2570,13 +2574,10 @@ class App:
                 elif choices:
                     index = choices.index(value) if value in choices else 0
                     put(self.model.data, key, choices[(index + (-1 if action == 'left' else 1)) % len(choices)])
-                    if key == 'play_mode' and self.model.data[key] == 'lan':
-                        if not self.model.data['lan_code'] and self.model.data['lan_role'] == 'host':
-                            self.model.data['lan_code'] = lan.new_code()
-                    if key == 'lan_role':
-                        if self.model.data[key] == 'guest':
+                    if key in ('lan_pairing', 'lan_role', 'play_mode') and self.model.data['lan_pairing'] == 'code':
+                        if key == 'lan_role' and self.model.data['lan_role'] == 'guest':
                             self.model.data['lan_code'] = ''
-                        elif not self.model.data['lan_code']:
+                        elif self.model.data['lan_role'] == 'host' and not self.model.data['lan_code']:
                             self.model.data['lan_code'] = lan.new_code()
                     if key == 'adapter' and self.model.data[key] == fable3.ADAPTER:
                         self.model.data['lan_players'] = '1'
@@ -2779,13 +2780,20 @@ class App:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             elif self.model.data.get('play_mode') == 'lan':
-                subtitle = tr('Même code sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC')
-                if self.model.data['adapter'] == fable3.ADAPTER:
+                selected = rows[self.row][0] if self.row < len(rows) else ''
+                manual = self.model.data['lan_pairing'] == 'code'
+                subtitle = (tr('Même code sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC')
+                            if manual else tr('Même jeu sur les deux PC · J1 héberge · 4 joueurs au total, split dès 2 sur ce PC'))
+                if selected == 'lan_pairing' and not manual:
+                    subtitle = tr('Réseau de confiance uniquement. Lancez le même jeu sur les deux PC, sans code à saisir.')
+                elif selected == 'lan_address':
+                    subtitle = tr('Laissez vide pour détecter les parties ou indiquez l’IPv4 du PC hôte.')
+                elif selected == 'lan_code' and self.model.data['lan_role'] == 'guest':
+                    subtitle = tr('Recopiez le code de l’hôte. Indiquez son IPv4 si la détection échoue.')
+                elif self.model.data['adapter'] == fable3.ADAPTER:
                     subtitle = tr('Fable III accepte un seul joueur par PC en LAN.')
                 elif self.model.data['adapter'] == bo3.ADAPTER:
                     subtitle = tr('BO3 · Liaison expérimentale, connexion manuelle selon les modes du jeu.')
-                elif self.model.data['lan_role'] == 'guest' and self.row in (2, 3):
-                    subtitle = tr('Recopiez le code de l’hôte. Indiquez son IPv4 si la détection échoue.')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):

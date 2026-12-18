@@ -587,8 +587,14 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         assert not any(key == 'gpu' for key, *_ in fields(0, game))
         rows = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1'))
         assert rows[1][1] == ('Rôle de ce PC' if language == 'fr' else 'This PC’s role')
-        assert rows[2][1] == ('Code LAN commun' if language == 'fr' else 'Shared LAN code')
-        assert rows[3][0] == 'lan_address' and not any(k in ('split','players','gpu') for k,*_ in rows)
+        assert rows[2] == ('lan_pairing', 'Association LAN' if language == 'fr' else 'LAN pairing', ['auto','code'])
+        assert rows[3][0] == 'lan_address' and not any(k in ('split','players','gpu','lan_code') for k,*_ in rows)
+        manual = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1', lan_pairing='code'))
+        assert manual[3][1] == ('Code LAN commun' if language == 'fr' else 'Shared LAN code')
+        assert manual[4][0] == 'lan_address'
+    assert label_value('lan_pairing', 'auto') == ('Automatique' if language == 'fr' else 'Automatic')
+    assert label_value('lan_pairing', 'code') == ('Code manuel' if language == 'fr' else 'Manual code')
+    assert lang.tr('Choisissez le PC hôte') == ('Choisissez le PC hôte' if language == 'fr' else 'Choose the host PC')
     assert label_value('lan_role','host') == ('Héberger la partie' if language == 'fr' else 'Host game')
     assert label_value('lan_role','guest') == ('Rejoindre la partie' if language == 'fr' else 'Join game')
     assert label_value('lan_players','2') == '2 · Split + LAN'
