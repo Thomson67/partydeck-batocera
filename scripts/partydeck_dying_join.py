@@ -1,8 +1,6 @@
 """One opt-in Quick Join attempt in a private two-player Dying Light session."""
-import ctypes as C
 from contextlib import contextmanager
 import threading
-from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -10,6 +8,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from partydeck_display import read_x11_region
 from partydeck_dying_log import diagnostics_enabled
 
 # The centre band identifies a control without OCR or translated labels.
@@ -380,51 +379,13 @@ def check_frame(frame, stride, stage, viewport=None):
     return point
 
 
-class Image(C.Structure):
-    _fields_ = [('width', C.c_int), ('height', C.c_int), ('xoffset', C.c_int), ('format', C.c_int),
-                ('data', C.c_void_p), ('order', C.c_int), ('unit', C.c_int), ('bits', C.c_int),
-                ('pad', C.c_int), ('depth', C.c_int), ('stride', C.c_int), ('bpp', C.c_int)]
-
-
-@lru_cache(maxsize=1)
-def library():
-    lib = C.CDLL('libX11.so.6')
-    display, window, integer = C.c_void_p, C.c_ulong, C.c_int
-    lib.XOpenDisplay.argtypes = [C.c_char_p]
-    lib.XOpenDisplay.restype = display
-    lib.XCloseDisplay.argtypes = [display]
-    lib.XGetImage.argtypes = [display, window, integer, integer, C.c_uint, C.c_uint, window, integer]
-    lib.XGetImage.restype = C.POINTER(Image)
-    lib.XDestroyImage.argtypes = [C.POINTER(Image)]
-    return lib
-
-
 def read_marker(env, window, width, height, stage):
-    # Kept in a separate process: Xlib can exit if Gamescope closes a display.
-    lib = library()
-    if 'XAUTHORITY' in env:
-        os.environ['XAUTHORITY'] = env['XAUTHORITY']
-    else:
-        os.environ.pop('XAUTHORITY', None)
-    display = lib.XOpenDisplay(env['DISPLAY'].encode('ascii'))
-    if not display:
-        return None
-    try:
-        # All markers are on the left of the 16:9 canvas.
-        # Include low dialog markers when checking either gameplay or confirmation.
-        w, h = width//2, height*5//6 if stage in ('play', 'confirm') else height*2//3
-        image = lib.XGetImage(display, window, 0, 0, w, h, 0xffffffff, 2)
-        if not image:
-            return None
-        try:
-            frame = image.contents
-            if (frame.bpp, frame.order, frame.stride) != (32, 0, 4*w):
-                return None
-            return check_frame(C.string_at(frame.data, h*frame.stride), frame.stride, stage, (width, height))
-        finally:
-            lib.XDestroyImage(image)
-    finally:
-        lib.XCloseDisplay(display)
+    # All markers are on the left of the 16:9 canvas.
+    # Include low dialog markers when checking either gameplay or confirmation.
+    w, h = width//2, height*5//6 if stage in ('play', 'confirm') else height*2//3
+    frame = read_x11_region(env, window, w, h)
+    if frame is not None:
+        return check_frame(frame, 4*w, stage, (width, height))
 
 
 def same_target(previous, target):

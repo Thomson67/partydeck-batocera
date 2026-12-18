@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import call, patch
+from unittest.mock import ANY, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_bo2 as bo
@@ -41,15 +41,14 @@ with tempfile.TemporaryDirectory() as tmp:
     first = b'Server: zombie_theater\r\n'
     second = b'----- Server Shutdown -----\nServer: zombie_coast\n'
     front = b"Loading fastfile 'plutonium_ui'\nServer: frontend\n"
-    off = b'"zombiemode" is: "0^7" default: "0^7"\n'
     on = b'\x1b[2K"zombiemode" is: "1^7"\r\n'
-    query = call(display, ':0', 'zombiemode; ui_skipMainLockout')
-    connect = call(display, ':0', 'vstr pdjoin')
+    connect = call(display, ':0', ANY)
     server, guest = session([j1, j2], [j3])
     output = io.StringIO()
-    with (patch.object(bo, 'send_console_command', return_value=True) as send,
+    with (patch.object(bo, 'join_t5_guest', return_value='sent') as send,
+          patch.object(bo, 'send_console_command') as raw,
           patch.object(bo, 'join_window', return_value=True) as join,
-          patch.object(bo, 'press_menu_keys', return_value=True) as keys, redirect_stdout(output)):
+          patch.object(bo, 'press_menu_keys') as keys, redirect_stdout(output)):
         append(j1, front)
         server.poll(0)
         guest.poll(0)
@@ -69,18 +68,9 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.poll(14)
         send.assert_not_called()
         guest.poll(15)
-        assert send.call_args_list == [query]
-        append(j3, off + b'"ui_skipMainLockout" is: "0^7"\n')
-        guest.poll(18)
-        keys.assert_called_once_with(display, ':0', ('Return',))
-        guest.poll(20)
-        append(j3, off + b'"ui_skipMainLockout" is: "1^7"\n')
-        guest.poll(23)
-        assert keys.call_args_list[-1] == call(display, ':0', ('Down', 'Return'))
-        guest.poll(25)
-        append(j3, on)
-        guest.poll(28)
-        assert send.call_args_list == [query, query, query, connect]
+        assert send.call_args_list == [connect] and send.call_args.args[2]()
+        keys.assert_not_called()
+        raw.assert_not_called()
         append(j3, b'Error: onlinegame cannot be modified via the console\nLOADING... maps/zombie_theater.d3dbsp\n')
         guest.poll(50)
         # No second connect while J3 is loading, including on a transient server restart.
@@ -106,9 +96,10 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.poll(200)
         assert guest.host_ready == 202
         guest.poll(202)
-        append(j3, on)
         guest.poll(205)
-        assert send.call_args_list.count(connect) == 2
+        assert send.call_args_list == [connect, connect]
+        raw.assert_not_called()
+        keys.assert_not_called()
         assert 'Black Ops II' not in output.getvalue()
 
     # Each remote player uses only their own status. A slow UMU launch can
@@ -118,7 +109,7 @@ with tempfile.TemporaryDirectory() as tmp:
     append(j1, first)
     append(j3, front)
     d3, d4 = [bo.automatic_path(p, token, 'display') for p in (j3, j4)]
-    with (patch.object(bo, 'send_console_command', return_value=True) as send,
+    with (patch.object(bo, 'join_t5_guest', return_value='sent') as send,
           patch.object(bo, 'game_display', return_value=None),
           patch.object(bo, 'press_menu_keys') as keys):
         server.poll(0)
@@ -127,7 +118,7 @@ with tempfile.TemporaryDirectory() as tmp:
         append(j3, on)
         guest.poll(8)
         guest.poll(91)
-        assert send.call_args_list == [call(d3, ':0', query.args[2]), call(d3, ':0', 'vstr pdjoin')]
+        assert send.call_args_list == [call(d3, ':0', ANY)]
         (j4/'umu-logs').mkdir()
         runner = j4/'umu-logs/runner-t5.log'
         runner.write_bytes(front)
@@ -135,33 +126,43 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.poll(120)
         runner.write_bytes(front + on)
         guest.poll(123)
-        assert send.call_args_list[-1] == call(d4, ':0', 'vstr pdjoin')
+        assert send.call_args_list == [call(d3, ':0', ANY), call(d4, ':0', ANY)]
         keys.assert_not_called()
         runner.unlink()
 
-    # Some UMU setups omit console replies. Never navigate blindly, and
-    # never inject a join after losing the host's readiness signal.
+    # No keyboard fallback if the prompt is missing, even after 20s.
+    # A new map gets a new chance. Losing J1 cancels ongoing input.
     token = '4'*32
-    server, guest = session([j1, j2], [j3])
+    server, guest = session([j1], [j2])
     append(j1, first)
-    append(j3, front)
-    with (patch.object(bo, 'send_console_command', return_value=True) as send,
+    append(j2, front)
+    with (patch.object(bo, 'join_t5_guest', return_value='retry') as send,
+          patch.object(bo, 'send_console_command') as raw,
           patch.object(bo, 'press_menu_keys') as keys):
         server.poll(0)
         guest.poll(0)
         guest.poll(5)
-        guest.poll(18)
+        guest.poll(8)
         assert send.call_count == 1
+        check = send.call_args.args[2]
+        assert check()
         guest.link.updated -= 10
-        guest.poll(26)
+        assert not check()
+        guest.poll(12)
         assert send.call_count == 1
         guest.link.updated = time.monotonic()
-        guest.poll(28)
-        guest.poll(52)
-        assert send.call_count == 2 and send.call_args.args[-1] == 'vstr pdjoin'
-        guest.poll(72)
-        assert send.call_count == 2
+        for tick in (15, 17, 22, 52, 72):
+            guest.poll(tick)
+        assert send.call_count == 3 and guest.attempts['j2'] == 4
+        append(j1, second)
+        server.poll(80)
+        assert not check()
+        guest.poll(80)
+        send.return_value = 'sent'
+        guest.poll(82)
+        assert send.call_count == 4 and guest.attempts['j2'] == 1
         keys.assert_not_called()
+        raw.assert_not_called()
 
     token = '3'*32
     server, guest = session([j1], [j2], 't5mp')
@@ -175,4 +176,68 @@ with tempfile.TemporaryDirectory() as tmp:
         join.assert_not_called()
         guest.poll(20)
         join.assert_called_once_with(bo.automatic_path(j2, token, 'display'), ':0')
-print('BO1 LAN: remote Zombies menu, 2+1 and 2+2, delayed UMU, map restart and MP passed.')
+
+    # T5 r5369 has yellow title text and a green build number followed
+    # by the input area. Model the color layout without shipping game art.
+    def band(text='', cell=8, version=True):
+        w, h = bo.T5_BAND
+        frame = bytearray(b'\x11\x28\x20\xff' * (w * h))
+        for index, glyph in enumerate('Plutonium T5 r5369 > ' + text):
+            if glyph == ' ' or not version and 13 <= index < 18:
+                continue
+            color = (b'\x30\xe0\x30' if 13 <= index < 18 else
+                     b'\x00\xff\xff' if index < 20 else b'\xff\xff\xff')
+            x = 14 + index * cell
+            for y in range(17, 17 + cell):
+                for col in range(x, x + max(3, cell - 2)):
+                    i = 4 * (y*w + col)
+                    frame[i:i+3] = color
+        return bytes(frame)
+
+    assert bo.t5_prompt(b'') is None
+    assert bo.t5_prompt(bytes(480*64*4)) is None
+    assert bo.t5_prompt(band(version=False)) == 'closed'
+    for size in (6, 8, 12):
+        assert bo.t5_prompt(band('²', size)) == 'prompt'
+        assert bo.t5_prompt(band('', size)) == 'prompt'
+        assert bo.t5_prompt(band('vstr', size)) == 'busy'
+        assert bo.t5_prompt(band('vstr pdjoin', size)) == 'text'
+
+    def enter(states, active=lambda: True):
+        display.write_text('{"DISPLAY":":83","XAUTHORITY":"/tmp/guest"}')
+        with (patch.object(bo, 'game_window', return_value='31'),
+              patch.object(bo, 't5_console_state', side_effect=states),
+              patch.object(bo.subprocess, 'run') as run, patch.object(bo.time, 'sleep')):
+            result = bo.join_t5_guest(display, ':0', active)
+            commands = []
+            for item in run.call_args_list:
+                assert item.kwargs['env']['DISPLAY'] == ':83'
+                assert item.kwargs['env']['XAUTHORITY'] == '/tmp/guest'
+                args = item.args[0]
+                if args[1] == 'key':
+                    commands.append(args[3])
+                if args[1] == 'type':
+                    commands.append(args[-1])
+            return result, commands
+
+    assert enter([], lambda: False) == ('wait', [])
+    assert enter([None]) == ('wait', [])
+    assert enter(['closed', 'closed']) == ('retry', ['49'])
+    assert enter(['busy']) == ('blocked', [])
+    assert enter(['prompt', None]) == ('blocked', ['BackSpace'])
+    assert enter(['prompt', 'prompt', 'closed']) == ('blocked', ['BackSpace', 'vstr pdjoin'])
+    assert enter(['prompt', 'prompt', 'text'], iter((True, True, True, False)).__next__) == (
+        'blocked', ['BackSpace', 'vstr pdjoin'])
+    assert enter(['prompt', 'prompt', 'text', 'closed']) == ('sent', ['BackSpace', 'vstr pdjoin', 'Return'])
+    assert enter(['closed', 'prompt', 'prompt', 'text', 'prompt']) == (
+        'sent', ['49', 'BackSpace', 'vstr pdjoin', 'Return', '49'])
+    display.write_text('{"DISPLAY":":0.0"}')
+    with patch.object(bo.subprocess, 'run') as run:
+        assert bo.join_t5_guest(display, ':0', lambda: True) == 'wait'
+        run.assert_not_called()
+    with (patch.object(bo.subprocess, 'check_output', return_value='32'),
+          patch.object(bo.subprocess, 'run') as run):
+        assert bo.t5_console_state({'DISPLAY':':83'}, '31') is None
+        run.assert_not_called()
+
+print('BO1 LAN: remote Zombies prompt, no blind input, 1+1, 2+1, 2+2, delayed UMU, restart and MP passed.')
