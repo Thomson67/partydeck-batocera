@@ -97,7 +97,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
 | Borderlands GOTY Enhanced | La connexion automatique est active sur les deux PC, quel que soit le réglage Split. J1 lance sa campagne hors ligne. Chaque invité valide son personnage et appuie sur Jouer si le salon reste ouvert. Attendez de pouvoir bouger dans chaque campagne, sans mettre en pause. |
 | Black Ops | En Zombies et en Multijoueur, laissez les invités passer l’intro et atteindre le menu pendant que J1 prépare la carte. La jonction automatique fonctionne aussi pour les joueurs en Split sur le PC hôte. |
-| Black Ops II | J1 choisit Multijoueur ou Zombies. Laissez les invités au menu, puis lancez la partie sur J1. Pour essayer la reconnexion, quittez la carte et lancez-en une autre sans fermer BO2. |
+| Black Ops II | J1 choisit Multijoueur ou Zombies. Après la vérification du LAN, les deux PC lancent BO2 en parallèle. Les invités peuvent passer l’intro et rester au menu pendant que J1 prépare la carte. Pour tester la reconnexion, changez de carte sur J1 sans fermer BO2. |
 | NFS Underground 2 | Activez le serveur automatique, ouvrez Réseau local sur J1 et testez une course après le salon. |
 | NFS Most Wanted 2005 | Testez le salon LAN automatique J1/J2 puis Together. Les joueurs supplémentaires choisissent le salon dans le jeu. |
 | Hollow Knight HKMultiplayer | J1 ouvre le monde. Le code interne du mod est commun aux deux PC. |
@@ -182,7 +182,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Borderlands 2 | Enable SDK auto-join and load the host campaign. |
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
 | Black Ops | In Zombies and Multiplayer, guests can skip the intro and reach the menu while P1 prepares the map. Auto-join also covers split-screen guests on the host PC. |
-| Black Ops II | P1 chooses Multiplayer or Zombies. Leave guests at the menu and start a match on P1. To test reconnecting, leave the map and start another one without closing BO2. |
+| Black Ops II | P1 chooses Multiplayer or Zombies. After the LAN check, both PCs launch BO2 in parallel. Guests can skip the intro and stay at the menu while P1 sets up the match. To test reconnection, have P1 leave the map and start another without closing BO2. |
 | NFS Underground 2 and Most Wanted | Test the lobby and race. Most Wanted automates P1/P2 only. Test Together separately. |
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
 | Don’t Starve Together and Diablo II Resurrected | Load an offline world or choose offline characters. Guests wait for world or server readiness. |

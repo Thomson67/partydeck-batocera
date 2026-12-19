@@ -81,15 +81,27 @@ with TemporaryDirectory() as folder:
     native.write_text(source)
     player = base / 'mode-hook' / 'j1'
     player.mkdir(parents=True)
+    mount_dirs = [player / 'wine-run' / name for name in (rom.name, 'squashfs_' + rom.name)]
+    for path in mount_dirs:
+        path.mkdir(parents=True)
+    other = player / 'wine-run' / 'Other.wsquashfs'
+    other.mkdir()
     with patch.dict(os.environ, {bo2.SESSION_MODE: 'plutonium-zm'}), \
          patch.object(bo2.shutil, 'which', return_value=str(native)), \
          patch.object(bo2, 'client_path', return_value=None) as client, \
          patch.object(bo2.subprocess, 'run'):
         bo2.install_hook(base, rom, player)
         client.assert_called_once_with(base, 't6zm')
+        assert other.is_dir() and not any(path.exists() for path in mount_dirs)
         assert "--language english" in (player / 'batocera-wine-bo2').read_text()
         assert "plutonium-zm" in (player / 'batocera-wine-bo2').read_text()
         assert read_profile(base, rom)['bo2']['mode'] == 'plutonium-mp'
+        # Leave nonempty directories and links to the native launcher.
+        mount_dirs[0].mkdir()
+        (mount_dirs[0] / 'marker').touch()
+        mount_dirs[1].symlink_to(other, target_is_directory=True)
+        bo2.install_hook(base, rom, player)
+        assert (mount_dirs[0] / 'marker').is_file() and mount_dirs[1].is_symlink() and other.is_dir()
 
     bo1_rom = base / 'Black Ops.wsquashfs'
     bo1_profile = defaults(bo1_rom)

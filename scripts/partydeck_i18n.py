@@ -612,6 +612,10 @@ EN = {
     'Option d’ouverture du salon Black Ops II invalide.': 'Invalid Black Ops II startup lobby setting.',
     'Démarrez la partie personnalisée sur J1. Les autres joueurs la rejoignent automatiquement.': 'Start the custom game on P1. The other players join automatically.',
     'Black Ops II : les invités attendent le lancement de la partie de J1.': 'Black Ops II: guests are waiting for P1 to start the match.',
+    'Black Ops II · Démarrage en parallèle. Connexion automatique dès que J1 lance une carte.':
+        'Black Ops II · Starting in parallel. Guests will automatically join when P1 starts a map.',
+    'Black Ops II {player} · Jeu détecté sur ce PC. En attente de la carte de J1.':
+        'Black Ops II {player} · Game detected on this PC. Waiting for P1 to start a map.',
     'Black Ops II {p0} : attente de l’initialisation de {p1}.': 'Black Ops II {p0}: waiting for {p1} to initialize.',
     'Black Ops II {p0} : initialisation de {p1} non confirmée après 10 s.':
         'Black Ops II {p0}: {p1} initialization not confirmed after 10 s.',

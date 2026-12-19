@@ -85,6 +85,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
         if adapter in SELECTABLE_MODES:
             profile[PROFILE_KEYS[adapter]]['automatic_join'] = auto_join
+        if adapter == 'black-ops-2' and zombies:
+            profile['bo2']['zombie_bots'] = 1
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
         profile['dying-light'].update(private_lan=False, auto_join=True, host_player=2)
@@ -95,6 +97,22 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mode = SELECTABLE_MODES.get(adapter, (None,))[int(zombies)]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
+        parallel_t6 = adapter == 'black-ops-2' and not split_only
+        if parallel_t6:
+            # The other PC is still preparing its client after verification.
+            del link.remote['launch']
+            pending_mode = not host and not automatic
+            if pending_mode:
+                del link.remote['mode']
+            wait = link.wait
+
+            def wait_for_peer(key, pump, **kwargs):
+                assert key not in ('launch', 'match'), key
+                if key == 'mode':
+                    link.remote['mode'] = mode
+                return wait(key, pump, **kwargs)
+
+            link.wait = wait_for_peer
         # Guests must launch even before J1 starts a map.
         if no_pty:
             mock('partydeck_bo2.guest_terminal', side_effect=lambda: nullcontext(None))
@@ -110,7 +128,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         monitor = mock('partydeck_bo2.AutoJoin')
         wait_map = mock('partydeck_bo2.wait_zombies_map', return_value=3)
         mock('partydeck_bo2.startup_ready', return_value=True)
-        mock('partydeck_plutonium.prepare')
+        client = mock('partydeck_plutonium.prepare')
+        bots = mock('partydeck_bo2.prepare_t6_zombie_bots')
         select = mock('partydeck_couch.choose_bo2_mode', return_value=mode)
         campaign = mock('partydeck_couch.choose_l4d2_session', return_value={'campaign':'menu'})
         mock('partydeck_fable3.prepare_dependency')
@@ -130,6 +149,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_mono.prepare_mono')
         mock('partydeck_d2rloader.sync_readiness')
         network = mock('partydeck_private_lan.PrivateLAN').return_value
+        if parallel_t6:
+            client.side_effect = lambda *_: network.verify_link.assert_called_once()
         network.holders = [Mock(pid=i+50) if i in link.slots else None for i in range(link.total)]
         network.address.side_effect = lambda i: f'192.168.247.{11 + i}'
         network.link = None if split_only else link
@@ -154,6 +175,12 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert coop._run_session(base, base, rom, rom, count, 'vertical', input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
         active = mode is not None and auto_join
+        if parallel_t6:
+            assert link.local['launch'] and 'match' not in link.remote
+            client.assert_called_once_with(base, 't6zm' if zombies else 't6mp')
+            assert bots.called == (zombies and host and link.total < 4)
+            # Pairing and the LAN check suffice when the mode is already known.
+            assert waiting.call_count == 2 + int(pending_mode)
         delayed = mode == 't5sp' and active and not host and no_pty
         if active:
             terminals = {c.args[1]: c.kwargs['join_terminal'] for c in start.call_args_list

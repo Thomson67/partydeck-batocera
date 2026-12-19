@@ -1248,7 +1248,9 @@ class AutoJoin:
         self.connected = acknowledged
 
     def start(self):
-        if self.guests and not (self.link and not self.link.host and self.mode == 't5sp'):
+        if self.host is None and self.mode in SELECTABLE_MODES[ADAPTER]:
+            self.report(tr('Black Ops II · Démarrage en parallèle. Connexion automatique dès que J1 lance une carte.'))
+        elif self.guests and not (self.link and not self.link.host and self.mode == 't5sp'):
             self.report(tr('Black Ops II : les invités attendent le lancement de la partie de J1.'))
         if self.lobby_button is not None:
             self.report(tr('Black Ops II J1 : ouverture automatique du salon activée.'))
@@ -1372,6 +1374,11 @@ class AutoJoin:
     def prepare_guest(self, player, now):
         # Even two instances on the same PC can finish the intro far apart.
         zombies = self.mode == 't5sp'
+        parallel_t6 = self.host is None and self.mode in SELECTABLE_MODES[ADAPTER]
+        # A slow archive may start loading another DLC while P1 is still
+        # choosing a map. Honour late startup markers until the first join.
+        starting_t6 = (parallel_t6 and not self.attempts[player.name]
+                       and player.name not in self.previously_joined)
         if zombies and self.host is None and self.link.game_udp is not None:
             traffic = self.link.game_udp
             if player.name in traffic.sent and player not in self.t5_sent:
@@ -1408,16 +1415,19 @@ class AutoJoin:
                 # even without a remote UDP bridge.
                 self.pending[player].rejected = True
                 self.retry_at[player.name] = now
-            elif player not in self.prepared:
-                if STARTUP_MARKERS[PLUTONIUM_MODES[self.mode]].search(line):
-                    self.startup_at[player] = now + 5
-                elif (self.mode == 'plutonium-zm' and player in self.startup_at
-                      and ZOMBIES_DLC_LOAD.search(line)):
+            elif player not in self.prepared or starting_t6:
+                if (STARTUP_MARKERS[PLUTONIUM_MODES[self.mode]].search(line)
+                        or (self.mode == 'plutonium-zm' and player in self.startup_at
+                            and ZOMBIES_DLC_LOAD.search(line))):
+                    self.prepared.pop(player, None)
                     self.startup_at[player] = now + 5
                 elif self.mode not in T5_EXECUTABLES and ONLINE_MENU_MARKER.search(line):
                     self.startup_at[player] = now + 1
-        if (self.host_ready is None or now < self.host_ready or player in self.prepared
-                or player in self.t5_loading or player.name in self.connected
+        # T6 on the second PC can finish its intro before the first match.
+        # poll() still gates every connection on the host's map signal.
+        if not parallel_t6 and (self.host_ready is None or now < self.host_ready):
+            return
+        if (player in self.prepared or player in self.t5_loading or player.name in self.connected
                 or (self.attempts[player.name] and player not in self.pending)):
             return
         if zombies and player not in self.t5_frontend:
@@ -1442,6 +1452,9 @@ class AutoJoin:
         elif now < ready_at:
             return
         self.prepared[player] = now
+        if parallel_t6 and self.host_ready is None:
+            self.report(tr('Black Ops II {player} · Jeu détecté sur ce PC. En attente de la carte de J1.',
+                           player=player.name.upper()))
 
     def cancel_command(self, player):
         if self.pending.pop(player, None) is not None:
@@ -1642,6 +1655,17 @@ def install_hook(base, rom, player):
     atomic_write(replacement, instrument_native(binary.read_text(), hook, mode, log=log), 0o755)
     subprocess.run(['bash', '-n', str(replacement)], check=True)
     subprocess.run(['mount', '--bind', str(replacement), str(binary)], check=True)
+    if mode in SELECTABLE_MODES[ADAPTER] and rom.suffix.lower() == '.wsquashfs':
+        # Batocera tries three unmounts per leftover directory even if the
+        # previous namespace has already gone away. Only remove empty stubs
+        # in this player's private /var/run/wine. Leave actual mounts to Wine.
+        run = player / 'wine-run'
+        if not run.is_symlink():
+            for name in (rom.name, 'squashfs_' + rom.name):
+                try:
+                    (run / name).rmdir()
+                except OSError:
+                    pass
 
 
 if __name__ == '__main__':

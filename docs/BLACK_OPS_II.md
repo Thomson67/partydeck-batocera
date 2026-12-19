@@ -16,10 +16,12 @@ Utilisez le client Plutonium en mode LAN pour jouer quand le menu
    profil **Black Ops II**. Windows Party récupère le client T6 depuis le
    serveur officiel de Plutonium en arrière-plan si l’installation est
    nécessaire. Si le téléchargement a échoué, Windows Party réessaie au
-   lancement, avant de créer le LAN privé. L’archive du jeu est fournie
-   séparément par l’utilisateur.
+   lancement. L’archive du jeu est fournie séparément par l’utilisateur.
 2. Au lancement, choisissez **Multijoueur · Plutonium LAN** ou
    **Zombies · Plutonium LAN**. Pour le premier essai, choisissez deux joueurs.
+   Sur deux PC, J1 choisit le mode pour tous.
+   Une fois la liaison vérifiée, chaque PC lance BO2 à son rythme.
+   J2 peut passer l’intro et rester au menu pendant que J1 prépare la carte.
 3. Sur **J1**, ouvrez le salon de partie personnalisée si nécessaire et lancez la carte.
    Laissez **J2** et les autres invités au menu. Windows Party envoie
    `connect 192.168.247.11:1111` au terminal Plutonium de chaque invité
@@ -33,8 +35,10 @@ Utilisez le client Plutonium en mode LAN pour jouer quand le menu
 **Options → Rejoindre automatiquement la partie de J1** est activé par
 défaut. Si la connexion échoue, ouvrez la
 [console de jeu](https://plutonium.pw/docs/opening-console/) sur le joueur
-invité et saisissez `connect 192.168.247.11:1111`. Le journal de session indique
-quand la partie de J1 est détectée et quand J1 confirme la connexion de l’invité.
+invité et saisissez `connect 192.168.247.11:1111`. Dans le journal du second PC,
+« Jeu détecté sur ce PC » indique que PartyDeck a repéré le démarrage de BO2
+avant de recevoir le signal de J1. La confirmation de connexion apparaît
+quand J1 a accepté l’invité.
 
 Une installation manuelle existante dans
 `/userdata/system/windows-party/plutonium/` garde la priorité. Le détail

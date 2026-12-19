@@ -1961,8 +1961,13 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 link.publish(mode=selected_mode)
         else:
             from partydeck_bo2 import SELECTABLE_MODES
-            with lan.waiting(profile, tr('L’hôte choisit le mode de jeu…')) as pump:
-                selected_mode = link.wait('mode', pump)
+            peer = link.remote
+            if adapter == BO2 and 'mode' in peer:
+                link.check()
+                selected_mode = peer['mode']
+            else:
+                with lan.waiting(profile, tr('L’hôte choisit le mode de jeu…')) as pump:
+                    selected_mode = link.wait('mode', pump)
             if selected_mode not in SELECTABLE_MODES[adapter]:
                 raise ValueError(tr('Réglages LAN invalides.'))
         if selected_mode is None:
@@ -1970,12 +1975,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         lan.check_capacity(adapter, total, selected_mode)
         bo2_settings = options | {'mode': selected_mode}
         bo2_mode = PLUTONIUM_MODES.get(selected_mode)
-    if bo2_mode:
-        from partydeck_plutonium import prepare as prepare_plutonium
-        prepare_plutonium(base, bo2_mode)
-        if bo2_mode == 't6zm' and total < 4 and bo2_settings.get('zombie_bots', 0):
-            from partydeck_bo2 import prepare_t6_zombie_bots
-            prepare_t6_zombie_bots(base)
+    parallel_t6 = link is not None and adapter == BO2 and bo2_mode in ('t6zm', 't6mp')
     track_runner = party and original.suffix.lower() == '.wsquashfs'
     keep_latest_runner = track_runner and storage_settings(base)['keep_latest_runner']
     from partydeck_celestenet import ADAPTER as CELESTENET
@@ -2101,20 +2101,31 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     dst_windows = {}
     d2r_ready = None
     d2r_ultrawide = False
-    try:
+
+    def prepare_local_runtime():
+        if bo2_mode:
+            from partydeck_plutonium import prepare as prepare_plutonium
+            prepare_plutonium(base, bo2_mode)
+            if hosting and bo2_mode == 't6zm' and total < 4 and bo2_settings.get('zombie_bots', 0):
+                from partydeck_bo2 import prepare_t6_zombie_bots
+                prepare_t6_zombie_bots(base)
         if party:
             from partydeck_mono import prepare_mono
             prepare_mono(original, base/'mono-cache')
-        shared_runtimes = prepare_shared_steam_runtimes(
-            UMU_HOME, player_root)
-        if shared_runtimes:
+        runtimes = prepare_shared_steam_runtimes(UMU_HOME, player_root)
+        if runtimes:
             from partydeck_storage import ensure_idle
             ensure_idle(base)
             for folder in (base / 'runtime', base / 'coop'):
                 for game in folder.glob('*'):
                     if re.fullmatch('[0-9a-f]{16}', game.name):
                         for index in range(1, 9):
-                            clean_shared_steam_runtimes(game / f'j{index}', shared_runtimes)
+                            clean_shared_steam_runtimes(game / f'j{index}', runtimes)
+        return runtimes
+
+    try:
+        if not parallel_t6:
+            shared_runtimes = prepare_local_runtime()
         if willow_lan is not None:
             host,port,address,kind=willow_lan
             willow_host=WillowHost(base/'runtime'/game_id/f'j{host}',port,session_token,address,kind)
@@ -2185,6 +2196,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 from partydeck_nfsu2_lobby import LobbySearchRelay
                 nfsu2_lobby_search = LobbySearchRelay(network)
                 nfsu2_lobby_search.start()
+        if parallel_t6:
+            # A local download must not hold the other PC at the LAN check.
+            shared_runtimes = prepare_local_runtime()
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
             if bo2_automatic:
@@ -2246,7 +2260,11 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             else:
                 link.publish(launch=True)
                 remote_zombies = bo2_automatic and bo2_mode == 't5sp' and not link.host
-                if remote_zombies and any(terminal is None for terminal in join_terminals.values()):
+                if parallel_t6:
+                    # The mode and private routes are agreed. Keep publishing
+                    # launch for older peers, but only AutoJoin needs a map.
+                    link.check()
+                elif remote_zombies and any(terminal is None for terminal in join_terminals.values()):
                     # Only builds without PTY support need the old delayed +connect.
                     from partydeck_bo2 import wait_zombies_map
                     with lan.waiting(profile, tr('Black Ops démarrera ici dès que J1 lancera la carte Zombies.'),
@@ -2409,7 +2427,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             for index, process in list(pending.items()):
                 status = process.poll()
                 if status is not None:
-                    print(f"J{index + 1} a quitté avant l’affichage (code {status}).", flush=True)
+                    print(f"J{offset + index + 1} a quitté avant l’affichage (code {status}).", flush=True)
                     del pending[index]
                     continue
                 if time.monotonic() < next_attempt[index]:
@@ -2420,10 +2438,10 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         if seen_windows.get(index) != window:
                             seen_windows[index] = window
                             focus_window(window)
-                            print(f"Fenêtre J{index + 1} repérée : {window}", flush=True)
+                            print(f"Fenêtre J{offset + index + 1} repérée : {window}", flush=True)
                         next_attempt[index] = time.monotonic() + 1
                         if place_window(window, boxes[index]):
-                            print(f"Fenêtre J{index + 1} placée : {window}", flush=True)
+                            print(f"Fenêtre J{offset + index + 1} placée : {window}", flush=True)
                             del pending[index]
                 except (OSError, subprocess.SubprocessError):
                     pass  # The window can disappear during startup.
@@ -2434,9 +2452,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 time.sleep(0.5)
         for index in pending:
             if index in seen_windows:
-                print(f"Placement J{index + 1} non confirmé : {seen_windows[index]}", flush=True)
+                print(f"Placement J{offset + index + 1} non confirmé : {seen_windows[index]}", flush=True)
             else:
-                print(f"Fenêtre J{index + 1} non repérée : {window_classes[index]}", flush=True)
+                print(f"Fenêtre J{offset + index + 1} non repérée : {window_classes[index]}", flush=True)
         if seen_windows and focus_pending:
             focus_startup_window(seen_windows, players)
         story_startup = StoryStartup(states, time.monotonic()) if story_coop else None

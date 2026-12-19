@@ -40,6 +40,46 @@ def read(terminal, expected=None):
         assert not terminal.unread()
 
 
+def early_guest(mode, *, logless=False):
+    """The guest can finish the intro before P1 even starts Plutonium."""
+    with tempfile.TemporaryDirectory() as tmp, bo.guest_terminal() as terminal:
+        j2 = Path(tmp) / 'j2'
+        j2.mkdir()
+        client = bo.AutoJoin([j2], TOKEN, mode, ':0', 0, terminals={j2: terminal})
+        status = {}
+        client.use_link(SimpleNamespace(host=False, remote=status, updated=time.monotonic(),
+                                        stopped=threading.Event(), game_udp=None))
+        if not logless:
+            append(j2, MENU[mode])
+        with patch.object(bo, 'game_display', return_value={'DISPLAY': ':1'}), \
+                patch.object(bo, 'game_window', return_value='123'):
+            client.poll(0)
+            client.poll(12)
+        assert j2 in client.prepared and not client.pending
+        client.poll(240)  # Waiting in the menu must not consume any attempts.
+        assert not client.attempts['j2']
+        read(terminal)
+        slow_dlc = mode == 'plutonium-zm' and not logless
+        if slow_dlc:
+            append(j2, b"Loading fastfile 'dlc1_load_zm'\n")
+        status.update(match=1, joined=[])
+        client.poll(241)
+        client.poll(243)
+        if slow_dlc:
+            read(terminal)
+            client.poll(246)
+        read(terminal, CONNECT)
+        status.update(joined=['j2'])
+        client.poll(247)
+        status.update(match=0, joined=[])
+        client.poll(248)
+        read(terminal)
+        status.update(match=2)
+        client.poll(260)
+        client.poll(262)
+        read(terminal, RECONNECT)
+
+
 def run(mode, hybrid):
     zombies = mode == 't5sp'
     t6 = mode.startswith('plutonium-')
@@ -159,6 +199,9 @@ def run(mode, hybrid):
 
 with patch.object(bo, 'join_window', side_effect=AssertionError('unexpected keyboard join')):
     for mode in MENU:
+        if mode in bo.SELECTABLE_MODES[bo.ADAPTER]:
+            early_guest(mode)
+            early_guest(mode, logless=True)
         for hybrid in (False, True):
             output = io.StringIO()
             with redirect_stdout(output):
