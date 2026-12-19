@@ -371,9 +371,12 @@ def check_frame(frame, stride, stage, viewport=None):
             return (*point, True)
         return None
     if stage == 'play':
-        if PATTERNS['quick_menu'].search(colors):
+        # A button can appear before the page marker during a transition.
+        # Never toggle pause on a HUD still visible behind a menu.
+        if any(PATTERNS[key].search(colors) for key in ('quick_menu', 'quick', 'quick_focus')):
             return 'matchmaking'
-        if PATTERNS['pause_menu'].search(colors):
+        if DISABLED.search(colors) or any(PATTERNS[key].search(colors)
+                                         for key in ('pause_menu', 'pause', 'pause_focus')):
             return 'menu'
     point = locate(colors, stride//4, stage)
     if not point and stage == 'play' and viewport:
@@ -435,8 +438,9 @@ def same_target(previous, target):
 
 
 class Seat:
-    def __init__(self, env):
+    def __init__(self, env, *, direct_keys=False):
         self.env = env
+        self.direct_keys = direct_keys
         self.blocked = None
         self.window = None
 
@@ -486,7 +490,12 @@ class Seat:
         if stage != 'play' and not same_target(target, current):
             return False
         key = action_key(stage, current)
-        self.x('keydown', key, 'sleep', '0.16' if key == 'Escape' else '0.10', 'keyup', key)
+        if self.direct_keys:
+            # XSendEvent targets the verified Wine window for press AND release.
+            self.x('keydown', '--window', current[0], key, 'sleep', '0.32' if key == 'Escape' else '0.16',
+                   'keyup', '--window', current[0], key)
+        else:
+            self.x('keydown', key, 'sleep', '0.16' if key == 'Escape' else '0.10', 'keyup', key)
         return True
 
 
@@ -544,11 +553,31 @@ def confirm_join(guest, window, active, wait, clock, paused_at):
     return False
 
 
+def retry_pause(host, guest, window, active, wait, network):
+    """Only try the other key path if both campaigns are still playable."""
+    for sample in range(PLAY_SAMPLES):
+        if sample:
+            wait(.3)
+        if not active() or not host.observe('play') or host.blocked or not all(network()):
+            return False
+        target = guest.observe('play')
+        if not target or target[0] != window or guest.blocked:
+            return False
+    if not active():
+        return False
+    guest.direct_keys = not guest.direct_keys
+    try:
+        return guest.activate('play', target)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
 def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monotonic, stagger=0):
     # Only the pause step may be retried. Never repeat a validation.
     guest_window = None
     paused_at = None
     retries = 0
+    switched_keys = False
     stage = 'play'
     while True:
         interval = .5 if stage == 'play' else .3
@@ -559,6 +588,7 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
         play = Gameplay()
         status = None
         sent = rearm = False
+        untouched = True
         moved = False
         menu_seen = disabled_seen = button_seen = interrupted = False
         for index in range(1200 if stage == 'play' else 60):
@@ -566,6 +596,8 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                 return False
             target = guest.observe(stage)
             barrier = guest.blocked
+            if stage == 'pause' and (target or barrier or guest.window != guest_window):
+                untouched = False
             side = 'guest'
             needed = 2
             if stage == 'play':
@@ -635,6 +667,8 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                 if not menu_seen and not target and index % 4 == 0:
                     witness = guest.observe(stage + '_menu')
                     menu_seen = bool(witness and witness[0] == guest_window)
+                    if witness or guest.blocked or guest.window != guest_window:
+                        untouched = False
             stable = stable + 1 if same_target(previous, target) else int(bool(target))
             if stable >= needed:
                 if not active():
@@ -698,6 +732,16 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
             wait(.5)
             continue
         if not sent:
+            # Wait out the normal menu timeout. Do not retry a page that
+            # opened even briefly, or repeat navigation, Return or confirmation.
+            if (stage == 'pause' and untouched and not switched_keys and checks > 24
+                    and retry_pause(host, guest, guest_window, active, wait, network)):
+                switched_keys = True
+                paused_at = clock()
+                method = 'window' if guest.direct_keys else 'XTest'
+                log(f'pause: guest HUD still visible, retrying Escape ({method})')
+                wait(.25)
+                continue
             if waiting:
                 reason = f'{waiting[0]} {waiting[1]} still blocking'
             elif interrupted:
@@ -759,8 +803,8 @@ class HostView:
             return (window, 0, 0)
 
 
-def watch(channel, host, number, holder):
-    seat = Seat(dict(os.environ))
+def watch(channel, host, number, holder, *, direct_keys=False):
+    seat = Seat(dict(os.environ), direct_keys=direct_keys)
     channel.setblocking(False)
     if number == host:
         while True:
@@ -780,7 +824,8 @@ def watch(channel, host, number, holder):
     # Offset guests that become ready together, without making one wait for
     # another player to finish a tutorial or confirm a dialog.
     rank = number - 1 - int(number > host)
-    log(f'waiting for J{host}, LAN and gameplay')
+    method = 'window' if direct_keys else 'XTest'
+    log(f'waiting for J{host}, LAN and gameplay (keys: {method})')
     attempt(view, seat, active, network=network, stagger=rank * 3)
 
 
@@ -808,6 +853,8 @@ class QuickJoin:
         displays = {e['DISPLAY'].split('.')[0] for e in envs.values() if e}
         if len(displays) != len(self.players):
             raise ValueError('missing separate displays')
+        # Pick by PC role, independent of how many local players the host has.
+        options = ['--window'] if self.link and not self.link.host else []
         for n, env in envs.items():
             parent, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
             try:
@@ -816,7 +863,7 @@ class QuickJoin:
                     fd = child.fileno()
                     holder = self.players[n][1]
                     process = subprocess.Popen([sys.executable, __file__, str(fd), str(self.host),
-                                                str(n), str(holder)], pass_fds=(fd,), env=env)
+                                                str(n), str(holder), *options], pass_fds=(fd,), env=env)
                 self.workers[n] = process, parent
             except BaseException:
                 parent.close()
@@ -891,11 +938,11 @@ class QuickJoin:
 
 
 if __name__ == '__main__':
-    fd, host, number, holder = map(int, sys.argv[1:])
+    fd, host, number, holder = map(int, sys.argv[1:5])
     label = f'J{number} · '
     try:
         with socket.socket(fileno=fd) as channel:
-            watch(channel, host, number, holder)
+            watch(channel, host, number, holder, direct_keys=sys.argv[5:] == ['--window'])
     except (EOFError, BrokenPipeError, ConnectionResetError):
         pass
     except (OSError, ValueError, subprocess.SubprocessError) as error:

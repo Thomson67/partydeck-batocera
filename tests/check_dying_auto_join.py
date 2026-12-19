@@ -234,13 +234,15 @@ for stage in join.CONTROLS:
     assert join.check_frame(picture('dialog', stage, 'dialog'), stride, stage) == 'dialog'
 for stage in join.VISUALS:
     assert join.check_frame(picture('disabled', stage + '_menu'), stride, stage) == 'disabled'
-    assert join.check_frame(picture('play', stage + '_menu'), stride, 'play') == (
-        'matchmaking' if stage == 'quick' else 'menu')
+    for visible in (stage, stage + '_menu', stage + '_focus'):
+        assert join.check_frame(picture('play', visible), stride, 'play') == (
+            'matchmaking' if stage == 'quick' else 'menu')
+assert join.check_frame(picture('play', 'disabled'), stride, 'play') == 'menu'
 
 
 def connected_seats():
     host = Mock(window='1', blocked=None)
-    guest = Mock(window='2', blocked=None)
+    guest = Mock(window='2', blocked=None, direct_keys=False)
     return host, guest
 
 
@@ -277,12 +279,12 @@ all_steps = ['play', 'pause', 'quick', 'confirm']
 assert trial(all_steps) == (True, all_steps)
 assert trial(all_steps, ready=False) == (False, [])
 assert trial(all_steps, active=False) == (False, [])
-assert trial(['play', 'quick']) == (False, ['play'])
+assert trial(['play', 'quick']) == (False, ['play', 'play'])
 assert trial(['play', 'pause']) == (False, ['play', 'pause'])
 with patch.object(join, 'log') as log:
     assert trial(['play', 'pause_menu']) == (False, ['play'])
     assert 'menu visible, button not detected' in log.call_args.args[0]
-    assert trial(['play']) == (False, ['play'])
+    assert trial(['play']) == (False, ['play', 'play'])
     assert 'guest HUD still visible' in log.call_args.args[0]
 
 # The host can hide its health indicator after Escape. Menu animations may move
@@ -340,10 +342,10 @@ def x11(*args):
     return 'WIDTH=960\nHEIGHT=1080' if args[0] == 'getwindowgeometry' else ''
 
 
-def simulate(guest_frames, host_frames=(), network=ports, *, times=None):
+def simulate(guest_frames, host_frames=(), network=ports, *, times=None, direct=False, methods=None):
     # Each entry is one capture, including all focus and selection rechecks.
     host = join.Seat({'DISPLAY': ':1'})
-    guest = join.Seat({'DISPLAY': ':2'})
+    guest = join.Seat({'DISPLAY': ':2'}, direct_keys=direct)
     events = []
     frames = iter(guest_frames)
     host_frames = iter(host_frames)
@@ -367,7 +369,15 @@ def simulate(guest_frames, host_frames=(), network=ports, *, times=None):
 
     def command(*args):
         if args[0] == 'keydown':
-            events.append((captured, args[1]))
+            targeted = args[1] == '--window'
+            key = args[3] if targeted else args[1]
+            if targeted:
+                hold = '0.32' if key == 'Escape' else '0.16'
+                assert args == ('keydown', '--window', '100', key, 'sleep', hold,
+                                'keyup', '--window', '100', key)
+            if methods is not None:
+                methods.append(targeted)
+            events.append((captured, key))
             if times is not None:
                 times.append(now)
         return x11(*args)
@@ -383,6 +393,29 @@ pause = ['pause']*3 + ['pause_focus']*3
 quick = ['quick_focus']*3
 prompt = ['yesno confirm']*3 + ['']*2
 menus = pause + quick + prompt
+with patch.object(join, 'log'):
+    # Each remote player uses its own Wine window for the entire sequence.
+    # A missing menu may switch transport once, never a repeated validation.
+    for direct in (True, False):
+        methods = []
+        done, events = simulate(delay + menus, direct=direct, methods=methods)
+        assert done and methods == [direct]*5
+        ignored = ['play'] * (25 + 6)  # 25 pause checks and 6 menu witnesses
+        retry = ['play'] * (join.PLAY_SAMPLES + 1)
+        methods, times = [], []
+        done, events = simulate(delay + ignored + retry + menus, direct=direct, methods=methods, times=times)
+        assert done and [k for _, k in events] == ['Escape', 'Escape', 'Down', 'Return', 'Return', 'Return']
+        assert methods == [direct] + [not direct]*5 and times[1] - times[0] >= 7
+        done, events = simulate(delay + ['play']*100, direct=direct)
+        assert not done and [k for _, k in events] == ['Escape', 'Escape']
+        for veto in ('pause_menu', 'quick_menu', 'pause_focus', 'disabled', 'dialog', ''):
+            done, events = simulate(delay + ignored + ['play', veto], direct=direct)
+            assert not done and events == [(len(delay), 'Escape')], veto
+        done, events = simulate(delay + ['play', 'pause_menu'] + ignored, direct=direct)
+        assert not done and events == [(len(delay), 'Escape')]
+        states = iter([ports()] * (len(delay) - 1))
+        done, events = simulate(delay + ignored + retry, network=lambda: next(states, (False, True)), direct=direct)
+        assert not done and events == [(len(delay), 'Escape')]
 for debug in ('', '0', '1'):
     with patch.dict(os.environ, PARTYDECK_DYING_DEBUG=debug), redirect_stdout(StringIO()) as output:
         done, events = simulate(delay + menus)
@@ -585,7 +618,8 @@ def verify_split(count, local, host):
     nodes, children, processes = [], {}, {}
     with ExitStack() as stack:
         def spawn(command, *, pass_fds, env):
-            fd, selected, n, pid = map(int, command[2:])
+            fd, selected, n, pid = map(int, command[2:6])
+            assert command[6:] == (['--window'] if n > local else [])
             assert selected == host and n not in children and pid == 100+n
             assert env['DISPLAY'] == f':{n}' and pass_fds == (fd,)
             children[n] = stack.enter_context(socket.socket(fileno=os.dup(fd)))
@@ -646,6 +680,7 @@ for count in range(2, 5):
 
 
 def inspect_guest(view, seat, active, *, network, stagger):
+    assert seat.direct_keys
     assert active() and not view.observe('play')  # stale host
     assert stagger == 3*(n-2)
     assert network() == (True, False)
@@ -659,7 +694,7 @@ for n in (2, 3, 4):
     with parent, child, patch.object(join, 'attempt', side_effect=inspect_guest) as attempt, \
             patch.object(join, 'lan_ports', side_effect=[False, True]) as checked:
         join.notify(parent, (time.monotonic()-10, 19, True, True))
-        join.watch(child, 1, n, n+100)
+        join.watch(child, 1, n, n+100, direct_keys=True)
         attempt.assert_called_once()
         assert [c.args for c in checked.call_args_list] == [(100+n, n)]*2
 print('Dying Light: auto-join, LAN seat routing, split, visual gates and fallback verified.')
