@@ -31,16 +31,16 @@ PROFILES = {
     ),
     'fable3-coop': Profile(
         'Fable III', '73d8ff',
-        'Campagne à deux • Coop en LAN privé',
-        'Avancez dans l’introduction avec chaque héros jusqu’à pouvoir ouvrir le Sanctuaire. La connexion attend que les deux mondes soient disponibles.',
+        '2 joueurs maximum • Split sur un seul PC • Un joueur par PC en LAN • Pas de mode hybride',
+        'Chargez un héros par joueur et avancez dans l’introduction. Vous pouvez vous rejoindre dès que les deux mondes sont chargés et que chaque héros a accès au Sanctuaire.',
         (
-            ('Préparation', 'Choisissez l’hôte dans Options. Lancez le jeu et chargez un héros dans chaque fenêtre.'),
+            ('Session', 'En Split, réglez « Partage de l’écran » sur Horizontal ou Vertical. En LAN, cette option est masquée et chacun joue en plein écran.'),
             ('Jonction automatique', 'Laissez les deux héros en jeu. PartyDeck envoie l’invitation depuis l’hôte et l’accepte pour l’invité.'),
             ('Jonction manuelle', 'Sanctuaire → Friends and Invitations\nSur l’écran de l’invité, sélectionnez l’hôte puis « Join ».'),
         ),
         (
-            (1, 'Choisissez la langue et le joueur hôte. Vous pouvez passer les logos au démarrage et activer la jonction automatique.'),
-            (3, 'Réglez la VSync, le champ de vision et la taille des textes et menus. Gardez la musique sur J1 ou atténuez les voix en double chez l’invité.'),
+            (1, 'En Split, choisissez le joueur hôte. En LAN, J1 héberge la partie. Vous pouvez choisir la langue, passer les logos et activer la jonction automatique.'),
+            (3, 'Réglez la VSync, le champ de vision et la taille des textes et menus. Limitez la musique à J1. En Split, vous pouvez aussi atténuer les voix en double chez l’invité.'),
         ),
     ),
     'borderlands-goty': Profile(
@@ -401,10 +401,13 @@ class GameGuide:
                 surface.blit(pg.transform.smoothscale(image, rect.size), rect)
         else:
             # Local fallback for games without a box or a marquee.
-            for x, y, col in ((1540, 83, accent), (1660, 83, WHITE), (1780, 83, accent)):
+            centers = (1600, 1720) if self.adapter == 'fable3-coop' else (1540, 1660, 1780)
+            for x, col in zip(centers, (accent, WHITE, accent)):
+                y = 83
                 draw.circle(surface, col, (x, y), 23, 5)
                 draw.arc(surface, col, (x-42, y+37, 84, 70), 0, 3.142, 5)
-            for x in (1600, 1720):
+            for left, right in zip(centers, centers[1:]):
+                x = (left + right) // 2
                 draw.line(surface, WHITE, (x-10, 110), (x+10, 110), 4)
                 draw.line(surface, WHITE, (x, 100), (x, 120), 4)
 

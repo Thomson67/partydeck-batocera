@@ -174,15 +174,20 @@ EN = {
     'Fermez les dialogues et laissez les commandes des invités au repos. Chacun tente de rejoindre l’hôte dès que sa campagne est prête.': 'Dismiss prompts and leave guest controls idle. Each guest tries to join the host once their campaign is ready.',
     'Jonction automatique de 2 à 4 joueurs, désactivée par défaut. En LAN, activez-la sur les deux PC. J1 héberge la partie.': 'Auto-join supports 2–4 players and is off by default. On LAN, enable it on both PCs. P1 hosts the game.',
     'Réglez séparément le partage horizontal et vertical. En mode personnalisé, ajustez le champ de vision, le HUD, les objectifs, les textes et les boutons.': 'Set up each split direction independently. Custom mode adjusts field of view, HUD, objective text and menu text.',
-    'Campagne à deux • Coop en LAN privé': 'Two-player campaign • Private LAN co-op',
-    'Avancez dans l’introduction avec chaque héros jusqu’à pouvoir ouvrir le Sanctuaire. La connexion attend que les deux mondes soient disponibles.': 'Play the introduction with both heroes until each can enter the Sanctuary. Both worlds must be available before joining.',
+    '2 joueurs maximum • Split sur un seul PC • Un joueur par PC en LAN • Pas de mode hybride':
+        '2 players maximum • Split on one PC • One player per PC over LAN • No hybrid mode',
+    'Chargez un héros par joueur et avancez dans l’introduction. Vous pouvez vous rejoindre dès que les deux mondes sont chargés et que chaque héros a accès au Sanctuaire.':
+        'Load one hero per player and play through the introduction. You can join once both worlds have loaded and each hero can enter the Sanctuary.',
     'Préparation': 'Setup',
-    'Choisissez l’hôte dans Options. Lancez le jeu et chargez un héros dans chaque fenêtre.': 'Choose the host in Options. Launch the game and load a hero in each window.',
+    'En Split, réglez « Partage de l’écran » sur Horizontal ou Vertical. En LAN, cette option est masquée et chacun joue en plein écran.':
+        'In Split mode, set “Split-screen layout” to Horizontal or Vertical. On LAN, this option is hidden and each player uses the full screen.',
     'Laissez les deux héros en jeu. PartyDeck envoie l’invitation depuis l’hôte et l’accepte pour l’invité.': 'Keep both heroes in the game. The host invites the other player and PartyDeck accepts for the guest.',
     'Jonction manuelle': 'Manual joining',
     'Sanctuaire → Friends and Invitations\nSur l’écran de l’invité, sélectionnez l’hôte puis « Join ».': 'Sanctuary → Friends and Invitations\nOn the guest screen, select the host, then Join.',
-    'Choisissez la langue et le joueur hôte. Vous pouvez passer les logos au démarrage et activer la jonction automatique.': 'Choose the language and host. You can skip the startup logos and enable automatic joining.',
-    'Réglez la VSync, le champ de vision et la taille des textes et menus. Gardez la musique sur J1 ou atténuez les voix en double chez l’invité.': 'Adjust VSync, field of view, text and menu sizes. Limit music to P1 or reduce duplicate dialogue on the guest screen.',
+    'En Split, choisissez le joueur hôte. En LAN, J1 héberge la partie. Vous pouvez choisir la langue, passer les logos et activer la jonction automatique.':
+        'In Split mode, choose the host. On LAN, P1 hosts the game. You can select the language, skip startup logos and enable automatic joining.',
+    'Réglez la VSync, le champ de vision et la taille des textes et menus. Limitez la musique à J1. En Split, vous pouvez aussi atténuer les voix en double chez l’invité.':
+        'Adjust VSync, field of view, text and menu sizes. Limit music to P1. In Split mode, you can also reduce duplicate dialogue for the guest.',
     'Campagne en coop • Connexion LAN privée': 'Co-op campaign • Private LAN connection',
     'Chaque joueur doit pouvoir contrôler son personnage dans sa campagne. La connexion démarre dès que le profil de l’invité est chargé.': 'Everyone must be able to control their character in their own campaign. Joining starts once the guest profile has loaded.',
     'Hôte': 'Host',

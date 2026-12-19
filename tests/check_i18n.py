@@ -35,6 +35,11 @@ for adapter, guide in PROFILES.items():
         assert control_label('guide', 'ps') == control_label('guide', 'xbox') == 'R3'
         page = GameGuide(Mock(), data, tab_title)
         assert page.options == [(tab_title(adapter, i), lang.tr(s)) for i, s in guide.options]
+        if adapter == 'fable3-coop':
+            limits = ('2 joueurs maximum', 'Un joueur par PC en LAN', 'Pas de mode hybride') if locale == 'fr' else (
+                '2 players maximum', 'One player per PC over LAN', 'No hybrid mode')
+            assert all(limit in lang.tr(guide.modes) for limit in limits)
+            assert lang.tr(es.OPTIONS['split'][0]) in lang.tr(guide.steps[0][1])
         for s in strings:
             assert s in lang.EN, (adapter, s)
             assert lang.tr(s) == (s if locale == 'fr' else lang.EN[s])
