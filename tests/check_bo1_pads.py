@@ -43,10 +43,10 @@ suffix = (b'seta gpad_enabled "1"\nseta gpad_sticksConfig "thumbstick_default"\n
 
 def launch(player, mode='t5sp', remote=False):
     env = {'PARTYDECK_PRIVATE_PLAYER': str(player), 'PARTYDECK_SESSION_PLAYERS': '3',
-           bo.T5_REMOTE_JOIN: '1' if remote else '0', bo.T5_FOV_OVERRIDE: '0'}
+           bo.T5_REMOTE_JOIN: 'terminal' if remote else '0', bo.T5_FOV_OVERRIDE: '0'}
     with patch.dict(os.environ, env), redirect_stderr(StringIO()) as log:
         _, command = bo.prepare(player, mode, player/'drive_c/game', player, client)
-    assert ('+connect ' + bo.HOST_ENDPOINT in command) == remote
+    assert '+connect' not in command
     assert 'buttons_' not in command and 'bind ' not in command
     return log.getvalue()
 

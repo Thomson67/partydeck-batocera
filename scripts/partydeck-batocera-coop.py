@@ -1449,7 +1449,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if bo2_publish_display:
         environment[PUBLISH_DISPLAY] = '1'
         if link and not link.host and bo2_settings['mode'] == 't5sp':
-            environment[T5_REMOTE_JOIN] = '1'
+            environment[T5_REMOTE_JOIN] = 'terminal' if t5_terminal is not None else 'startup'
     environment.pop('PARTYDECK_BO2_ZM_OPEN_LOBBY', None)
     if bo2_resolution is not None:
         if player.name == 'j1' and bo2_settings['mode'] == 'plutonium-zm' and custom_lobby_enabled(bo2_settings):
@@ -2030,6 +2030,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             raise RuntimeError(tr('Le disque des bottles ne permet pas la copie privée Windows. Aucune migration effectuée.'))
         prepare_game_directory(base, PARTY_SAVES, original)
     game_id = hashlib.sha256(os.fsencode(original)).hexdigest()[:16]
+    player_root = base / ("runtime" if party else "coop") / game_id
     if party and UMU_HOME.is_dir():
         from partydeck_storage import clean_umu_work
         try:
@@ -2037,7 +2038,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         except (OSError, RuntimeError) as error:
             print(f"UMU: deferred prefix cleanup: {error}", flush=True)
     for index in range(1 + offset, len(players) + offset + 1):
-        (base / ('runtime' if party else 'coop') / game_id / f'j{index}').mkdir(parents=True,exist_ok=True)
+        (player_root / f'j{index}').mkdir(parents=True,exist_ok=True)
     save_name = f"{original.stem[:90]} [{game_id[:10]}]"
     processes, states, launchers = [], [], []
     fable_requested_exits = set()
@@ -2057,7 +2058,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     bo2_join = None
     dying_join = None
     bo2_automatic = False
-    zombies_first_map = None
+    zombies_startup_map = None
     zombies_terminals = {}
     bo2_custom_lobby = False
     mw_lan = None
@@ -2077,7 +2078,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             from partydeck_mono import prepare_mono
             prepare_mono(original, base/'mono-cache')
         shared_runtimes = prepare_shared_steam_runtimes(
-            UMU_HOME, base / ('runtime' if party else 'coop') / game_id)
+            UMU_HOME, player_root)
         if shared_runtimes:
             from partydeck_storage import ensure_idle
             ensure_idle(base)
@@ -2211,11 +2212,20 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 link.publish(launch=True)
                 zombies_lan = bo2_automatic and bo2_mode == 't5sp'
                 if zombies_lan and not link.host:
+                    # Check all guest seats before bringing up any game windows.
+                    # A working terminal lets BO1 run its intro alongside J1.
+                    from partydeck_bo2 import guest_terminal
+                    zombies_terminals = {player_root / f'j{i+1}': cleanup.enter_context(guest_terminal())
+                                         for i in link.slots}
+                if any(terminal is None for terminal in zombies_terminals.values()):
+                    # Only builds without PTY support need the old delayed +connect.
                     from partydeck_bo2 import wait_zombies_map
                     with lan.waiting(profile, tr('Black Ops démarrera ici dès que J1 lancera la carte Zombies.'),
                                      tr('Démarrage automatique. Aucune validation nécessaire.')) as pump:
                         link.wait('launch', pump)
-                        zombies_first_map = wait_zombies_map(link, pump)
+                        zombies_startup_map = wait_zombies_map(link, pump)
+                elif zombies_terminals and 'launch' in link.remote:
+                    link.check()
                 else:
                     with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
                         link.wait('launch', pump)
@@ -2236,7 +2246,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             casc_blocks = package(WHEEL, base)
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             slot = index + offset
-            player = base / ("runtime" if party else "coop") / game_id / f"j{slot}"
+            player = player_root / f"j{slot}"
             saves = PARTY_SAVES / save_name / f"j{slot}" if party else None
             player.mkdir(parents=True, exist_ok=True)
             if saves is not None:
@@ -2272,9 +2282,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         break
                     time.sleep(min(.25, remaining))
             state = player/f'session-{uuid.uuid4().hex}.json'
-            if zombies_first_map is not None:
-                from partydeck_bo2 import guest_terminal
-                zombies_terminals[player] = cleanup.enter_context(guest_terminal())
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],
                              shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
@@ -2303,7 +2310,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                 bo2_settings['mode'], os.environ.get('DISPLAY', ''), started,
                                 open_custom_lobby=bo2_custom_lobby)
             if link and bo2_automatic:
-                bo2_join.use_link(link, first_map=zombies_first_map, terminals=zombies_terminals)
+                bo2_join.use_link(link, startup_map=zombies_startup_map, terminals=zombies_terminals)
             bo2_join.start()
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes,

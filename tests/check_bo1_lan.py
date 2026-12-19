@@ -1,4 +1,4 @@
-"""BO1 LAN: native startup and per-player terminal reconnect after the frontend returns."""
+"""BO1 LAN: parallel launch, first connection and per-player reconnect through a terminal."""
 from contextlib import redirect_stdout
 import io
 import os
@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_bo2 as bo
@@ -38,13 +38,13 @@ def append(player, data):
         stream.write(data)
 
 
-def session(hosts, guests, mode='t5sp', first_map=None):
+def session(hosts, guests, mode='t5sp', startup_map=None):
     status = {}
     server = bo.AutoJoin(hosts, token, mode, ':0', 0)
     server.use_link(SimpleNamespace(host=True, publish=status.update, game_udp=traffic()))
     guest = bo.AutoJoin(guests, token, mode, ':0', 0)
     guest.use_link(SimpleNamespace(host=False, remote=status, updated=time.monotonic(),
-                                   game_udp=traffic(), stopped=threading.Event()), first_map=first_map)
+                                   game_udp=traffic(), stopped=threading.Event()), startup_map=startup_map)
     guest.t5_terminals = {player: Mock() for player in guests}
     for terminal in guest.t5_terminals.values():
         terminal.unread.return_value = False
@@ -71,7 +71,7 @@ link.remote.update(match=1, joined=[])
 link.updated -= 10
 assert bo.live_match(link)[0] is None
 
-# A held confirm key must not launch ahead of J1, even after 1 second.
+# Without PTY support a held confirm key cannot launch +connect before a map.
 # Stale status, transient maps and a return to the frontend reset the wait.
 sequence = iter([(0, 0), (2, 0), (3, 1), (4, 0), (5, 2), (6, 3), (6.5, 3),
                  (7, 3), (8, 3)])
@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as tmp:
     first = b'Server: zombie_theater\r\n'
     second = b'----- Server Shutdown -----\nServer: zombie_coast\n'
     front = b"Loading fastfile 'plutonium_ui'\nServer: frontend\n"
-    server, guest = session([j1, j2], [j3], first_map=1)
+    server, guest = session([j1, j2], [j3])
     output = io.StringIO()
     with (patch.object(bo, 'send_console_command', return_value=True) as send,
           patch.object(bo, 'join_window', return_value=True) as join,
@@ -121,12 +121,17 @@ with tempfile.TemporaryDirectory() as tmp:
         join.assert_called_once_with(local, ':0')
         append(j1, b'Going from CS_CONNECTED to CS_CLIENTLOADING for Player 2\n')
         server.poll(5)
+        terminal = guest.t5_terminals[j3]
         append(j3, front)
         guest.poll(10)
+        guest.poll(14)
+        terminal.join.assert_not_called()
+        guest.poll(15)
+        terminal.join.assert_called_once_with(reconnect=False)
         guest.link.game_udp.observe(packet(3), True)
         server.link.game_udp.observe(packet(3), True)
-        server.poll(14)
-        guest.poll(15)
+        server.poll(16)
+        guest.poll(16)
         assert 'Paquet UDP reçu sur le PC hôte' in output.getvalue()
         guest.link.game_udp.observe(packet(3, reply=True), False)
         guest.poll(45)
@@ -139,7 +144,7 @@ with tempfile.TemporaryDirectory() as tmp:
         server.poll(51)
         guest.poll(51)
         guest.poll(57)
-        guest.t5_terminals[j3].join.assert_not_called()
+        terminal.join.assert_called_once_with(reconnect=False)
         send.assert_not_called()
         append(j1, b'Going from CS_CONNECTED to CS_CLIENTLOADING for Player 3\n')
         server.poll(60)
@@ -154,8 +159,8 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.poll(66)
         send.assert_not_called()
         # Only the local guest uses XTEST. The remote instance has a private terminal.
-        terminal = guest.t5_terminals[j3]
-        terminal.join.assert_not_called()
+        terminal.join.assert_called_once_with(reconnect=False)
+        terminal.join.reset_mock()
         append(j1, second)
         server.poll(200)
         guest.poll(200)
@@ -170,76 +175,78 @@ with tempfile.TemporaryDirectory() as tmp:
         send.assert_not_called()
         assert 'Black Ops II' not in output.getvalue()
 
-    # Hybrid 2+1: J3 saw frontend, sent UDP before the first map
-    # status and never heard back. Delivery alone must not prevent a retry.
+    # Guest first. Finishing the intro cannot issue a command by itself.
+    # An aborted host launch also cannot make us reconnect to an unknown map.
     token = '5'*32
     server, guest = session([j1, j2], [j3])
     append(j3, front)
     terminal = guest.t5_terminals[j3]
-    with (patch.object(bo, 'send_console_command', return_value=True) as send,
-          patch.object(bo, 'press_menu_keys') as keys):
-        guest.link.game_udp.observe(packet(3), True)
-        server.link.game_udp.observe(packet(3), True)
+    with (patch.object(bo, 'send_console_command', side_effect=AssertionError('unexpected keyboard')),
+          patch.object(bo, 'press_menu_keys', side_effect=AssertionError('unexpected menu keys'))):
         server.poll(0)
         guest.poll(0)
-        guest.poll(35)
-        send.assert_not_called()
-        append(j1, first)
-        server.poll(36)
-        guest.poll(36)
-        guest.poll(38)
-        guest.poll(57)
+        guest.poll(240)
+        assert j3 in guest.t5_frontend
         terminal.join.assert_not_called()
-        send.assert_not_called()
-        guest.poll(58)
-        guest.poll(80)
+        append(j1, first)
+        server.poll(241)
+        guest.poll(241)
+        append(j1, b'----- Server Shutdown -----\nServer: frontend\n')
+        server.poll(242)
+        guest.poll(242)
+        guest.poll(248)
+        terminal.join.assert_not_called()
+        append(j1, first)
+        server.poll(250)
+        guest.poll(250)
+        guest.poll(251)
+        terminal.join.assert_not_called()
+        guest.poll(252)
         terminal.join.assert_called_once_with(reconnect=False)
-        guest.link.game_udp.observe(packet(3, reply=True), False)
-        guest.poll(82)
+        guest.poll(263)
         terminal.join.assert_called_once_with(reconnect=False)
-        send.assert_not_called()
-        keys.assert_not_called()
+        # One bounded retry with no traffic. Never type in chat.
+        for tick in (264, 280, 300):
+            guest.poll(tick)
+        assert terminal.join.call_args_list == [call(reconnect=False)] * 2
 
-    # With no traffic on J4, fall back only for that instance and only once.
+    # Two local guests on the second PC. J3 joins as soon as its menu is
+    # ready while J4 is still loading. A stale host status blocks J4.
     token = '2'*32
     server, guest = session([j1, j2], [j3, j4])
     append(j1, first)
     append(j3, front)
     terminal = guest.t5_terminals[j4]
-    with (patch.object(bo, 'send_console_command', return_value=True) as send,
-          patch.object(bo, 'game_display', return_value=None),
-          patch.object(bo, 'press_menu_keys') as keys):
+    with (patch.object(bo, 'send_console_command', side_effect=AssertionError('unexpected keyboard')),
+          patch.object(bo, 'game_display', side_effect=AssertionError('unexpected display access'))):
         server.poll(0)
         guest.poll(0)
+        guest.poll(5)
+        guest.t5_terminals[j3].join.assert_called_once_with(reconnect=False)
         guest.link.game_udp.observe(packet(3), True)
         guest.link.game_udp.observe(packet(3, reply=True), False)
-        guest.poll(5)
         guest.poll(91)
-        send.assert_not_called()
+        terminal.join.assert_not_called()
         (j4/'umu-logs').mkdir()
         runner = j4/'umu-logs/runner-t5.log'
         runner.write_bytes(front)
         guest.poll(115)
-        guest.poll(120)
-        guest.poll(134)
-        send.assert_not_called()
         guest.link.updated -= 10
-        guest.poll(135)
-        send.assert_not_called()
+        guest.poll(120)
+        terminal.join.assert_not_called()
         guest.link.updated = time.monotonic()
         guest.poll(150)
-        guest.poll(152)
-        guest.poll(170)
+        guest.poll(151)
         terminal.join.assert_not_called()
-        send.assert_not_called()
-        guest.poll(172)
-        guest.poll(199)
+        guest.poll(152)
         terminal.join.assert_called_once_with(reconnect=False)
-        guest.t5_terminals[j3].join.assert_not_called()
-        send.assert_not_called()
-        keys.assert_not_called()
+        guest.link.game_udp.observe(packet(4), True)
+        guest.poll(170)
+        terminal.join.assert_called_once_with(reconnect=False)
+        guest.t5_terminals[j3].join.assert_called_once_with(reconnect=False)
         runner.unlink()
 
+    # A guest already loading into J1's game must never receive another connect.
     token = '4'*32
     server, guest = session([j1], [j2])
     append(j1, first)
@@ -247,18 +254,57 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.object(bo, 'send_console_command') as send:
         server.poll(0)
         guest.poll(0)
-        guest.poll(5)
         append(j2, first)
-        guest.poll(8)
+        guest.poll(4)
         guest.poll(40)
         send.assert_not_called()
-
         guest.t5_terminals[j2].join.assert_not_called()
+
+    # No join timeout during a long first load. A solo guest map in the
+    # meantime must not make the first command a reconnect to that map.
+    token = '9'*32
+    server, guest = session([j1], [j2])
+    append(j2, front + first)
+    guest.poll(0)
+    append(j1, first)
+    server.poll(1)
+    guest.poll(1)
+    guest.poll(5)
+    append(j2, front)
+    guest.poll(6)
+    guest.poll(11)
+    guest.t5_terminals[j2].join.assert_called_once_with(reconnect=False)
+
+    token = 'a'*32
+    server, guest = session([j1], [j2])
+    append(j1, first)
+    server.poll(0)
+    guest.poll(0)
+    guest.poll(215)
+    guest.t5_terminals[j2].join.assert_not_called()
+    append(j2, front)
+    guest.poll(225)
+    guest.poll(230)
+    guest.t5_terminals[j2].join.assert_called_once_with(reconnect=False)
+
+    # Only a missing PTY uses native +connect. Never send a duplicate command.
+    token = '8'*32
+    server, guest = session([j1], [j2], startup_map=1)
+    guest.t5_terminals[j2] = None
+    append(j1, first)
+    append(j2, front)
+    with patch.object(bo, 'send_console_command') as send:
+        server.poll(0)
+        guest.poll(0)
+        guest.poll(5)
+        guest.poll(40)
+        send.assert_not_called()
+        assert guest.attempts['j2'] == 0
 
     # Replay T5 r5369: the shutdown at first launch is the menu server.
     # After the real disconnect, J3 and J4 may reach their menus at different times.
     token = '6'*32
-    server, guest = session([j1, j2], [j3, j4], first_map=1)
+    server, guest = session([j1, j2], [j3, j4])
     loaded = b'LOADING... maps/zombie_theater.d3dbsp\n'
     returned = (b'Com_ERROR: EXE_DISCONNECTED\nDisconnecting: Session lost\n'
                 b'SV_Shutdown: EXE_DISCONNECTED\nServer: frontend\nLOADING... maps/frontend.d3dbsp\n')
@@ -276,10 +322,23 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 assert not ready
 
-        append(j1, first + confirmed)
-        server.poll(0)
+        append(j3, front)
+        append(j4, front)
+        guest.poll(0)
+        guest.poll(8)
+        read(three)
+        read(four)
+        append(j1, first)
+        server.poll(9)
+        guest.poll(9)
+        guest.poll(11)
+        read(three, (bo.JOIN_HOST+'\r').encode())
+        read(four, (bo.JOIN_HOST+'\r').encode())
+        append(j1, confirmed)
+        server.poll(12)
+        host_join.reset_mock()
         for player in (j3, j4):
-            append(player, front + b'SV_Shutdown: EXE_SERVERKILLED\n0:Player 3 EXE_DISCONNECTED\n' + loaded)
+            append(player, b'SV_Shutdown: EXE_SERVERKILLED\n0:Player 3 EXE_DISCONNECTED\n' + loaded)
         guest.poll(0)
         guest.poll(25)
         read(three)
@@ -341,7 +400,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # A wrapper ignoring its standard input must not leave a queued command.
     token = '7'*32
-    server, guest = session([j1], [j2], first_map=1)
+    server, guest = session([j1], [j2])
     output = io.StringIO()
     with bo.guest_terminal() as terminal, redirect_stdout(output):
         guest.t5_terminals = {j2: terminal}
@@ -349,9 +408,9 @@ with tempfile.TemporaryDirectory() as tmp:
         append(j2, front)
         server.poll(0)
         guest.poll(0)
-        guest.poll(22)
+        guest.poll(5)
         assert terminal.unread()
-        guest.poll(34)
+        guest.poll(17)
         assert not terminal.unread() and not guest.t5_pending
         assert 'Commande non lue par Plutonium' in output.getvalue()
 
@@ -391,4 +450,4 @@ with tempfile.TemporaryDirectory() as tmp:
         join.assert_not_called()
         guest.poll(20)
         join.assert_called_once_with(bo.automatic_path(j2, token, 'display'), ':0')
-print('BO1 LAN: held buttons, unanswered request, cancellation, traffic, split, slow UMU, guest terminals, three maps and MP passed.')
+print('BO1 LAN: parallel launch, slow guest/host, fallback, cancellation, split, terminals, three maps and MP passed.')

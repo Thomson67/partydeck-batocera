@@ -46,6 +46,9 @@ def check_display(launch, call, profile, total):
                 assert (T5_REMOTE_JOIN in env) == (enabled and not call.kwargs['network'].link.host and
                                                    call.kwargs['bo2_settings']['mode'] == 't5sp')
                 if T5_REMOTE_JOIN in env:
+                    expected = 'terminal' if call.kwargs['t5_terminal'] else 'startup'
+                    assert env[T5_REMOTE_JOIN] == expected
+                if env.get(T5_REMOTE_JOIN) == 'terminal':
                     with patch.object(coop.subprocess, 'Popen') as wine:
                         launch(*call.args, **call.kwargs)
                         wine.assert_called_once()
@@ -62,7 +65,7 @@ def check_display(launch, call, profile, total):
 
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
-            allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True):
+            allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True, no_pty=False):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -90,8 +93,9 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mode = 't5sp' if zombies else SELECTABLE_MODES.get(adapter, (None,))[0]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
-        if zombies and auto_join and not host:
-            link.remote.update(match=3, joined=[])
+        # No map has started on the host. A regular T5 guest must still launch.
+        if no_pty:
+            mock('partydeck_bo2.guest_terminal', side_effect=lambda: nullcontext(None))
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
         waiting = mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
         listen = mock('partydeck_lan.OpenHost.start', autospec=True)
@@ -150,13 +154,17 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             slots = range(seats, link.total) if host else link.slots
             assert link.local['launch'] and set(link.game_udp.players.values()) == {f'j{i+1}' for i in slots}
             terminals = {} if host else {c.args[1]: c.kwargs['t5_terminal'] for c in start.call_args_list}
-            assert all(terminals.values())
-            assert len({t.slave for t in terminals.values()}) == len(terminals)
+            if no_pty:
+                assert terminals and all(t is None for t in terminals.values())
+            else:
+                assert all(terminals.values())
+                assert len({t.slave for t in terminals.values()}) == len(terminals)
+                assert 'match' not in link.remote
             monitor.return_value.use_link.assert_called_once_with(
-                link, first_map=None if host else 3, terminals=terminals)
+                link, startup_map=3 if no_pty else None, terminals=terminals)
         else:
             assert link.game_udp is None
-        if zombies and auto_join and not host:
+        if no_pty:
             wait_map.assert_called_once()
         else:
             wait_map.assert_not_called()
@@ -210,7 +218,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             slot = 'j1' if native else f'j{link.offset+i+1}'
             assert call.args[1].name == call.kwargs['saves'].name == slot
             assert call.kwargs['network_index'] == link.offset + i
-            assert (call.kwargs['t5_terminal'] is not None) == (zombies and auto_join and not host)
+            assert (call.kwargs['t5_terminal'] is not None) == (zombies and auto_join and not host and not no_pty)
             assert call.kwargs['player_count'] == (1 if native else seats + remote)
             assert call.kwargs['screen_count'] == (1 if native else seats)
             expected = [(0,0,1920,1080)] if seats == 1 or native else (
@@ -285,6 +293,8 @@ for host in (True, False):
         cases += 1
     session('black-ops-1', host, 1, 1, automatic=True, zombies=True, auto_join=False)
     cases += 1
+session('black-ops-1', False, 1, 2, automatic=True, zombies=True, no_pty=True)
+cases += 1
 for game in sorted(lan.OPEN_HOSTS):
     for local in (1, 2):
         session(game, True, local, 1, early=True, automatic=True)

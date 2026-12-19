@@ -632,6 +632,8 @@ EN = {
         'Black Ops {player} · Plutonium did not read the command. Enter {command} in the game console.',
     'Black Ops {player} · Commande {command} envoyée au terminal de Plutonium.':
         'Black Ops {player} · Sent {command} to the Plutonium terminal.',
+    'Black Ops {player} · Démarrage en parallèle. Jonction automatique depuis le menu.':
+        'Black Ops {player} · Starting in parallel. The game will join automatically from the menu.',
     'Black Ops {player} · Lancement de Plutonium avec +connect {address}.':
         'Black Ops {player} · Starting Plutonium with +connect {address}.',
     'Black Ops {player} · Premier envoi UDP vers J1.':

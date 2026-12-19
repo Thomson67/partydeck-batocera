@@ -853,9 +853,12 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
             args += ['+set', 'developer', '1', '+set', 'con_minicon', '0',
                      '+set', 'con_errormessagetime', '0']
     if player.name != 'j1':
-        if mode == 't5sp' and os.environ.get(T5_REMOTE_JOIN) == '1':
-            # The guest launcher has waited for J1's actual Zombies map.
-            # Keep the fixed private endpoint independent of the keyboard.
+        remote_join = os.environ.get(T5_REMOTE_JOIN) if mode == 't5sp' else None
+        if remote_join == 'terminal':
+            print(tr('Black Ops {player} · Démarrage en parallèle. Jonction automatique depuis le menu.',
+                     player=player.name.upper()), file=sys.stderr, flush=True)
+        elif remote_join == 'startup':
+            # Only the fallback launcher has already waited for a live map.
             args += ['+connect', HOST_ENDPOINT]
             print(tr('Black Ops {player} · Lancement de Plutonium avec +connect {address}.',
                      player=player.name.upper(), address=HOST_ENDPOINT), file=sys.stderr, flush=True)
@@ -1054,7 +1057,7 @@ def live_match(link):
 
 
 def wait_zombies_map(link, pump):
-    """Wait after the launch handshake, so J1 is free to start the map."""
+    """Fallback for a guest that cannot open a terminal for Plutonium."""
     candidate = since = None
     while True:
         link.check()
@@ -1169,11 +1172,11 @@ class AutoJoin:
         self.lobby_click_at = None
         self.lobby_deadline = None
         self.t5_lobby = T5ZombiesMenu()
-        self.t5_first_map = None
+        self.t5_startup_map = None
         self.t5_terminals = {}
         self.t5_previous = set()
         self.t5_pending = {}
-        self.t5_frontend = {}
+        self.t5_frontend = set()
         self.t5_sent = set()
         self.t5_delivered = set()
         self.t5_replied = set()
@@ -1192,9 +1195,9 @@ class AutoJoin:
             message = message.replace('Black Ops II', TITLES[BO1], 1)
         print(message, flush=True)
 
-    def use_link(self, link, *, first_map=None, terminals=None):
+    def use_link(self, link, *, startup_map=None, terminals=None):
         self.link = link
-        self.t5_first_map = first_map
+        self.t5_startup_map = startup_map
         self.t5_terminals = terminals or {}
         if not link.host:
             self.guests.insert(0, self.host)
@@ -1221,8 +1224,6 @@ class AutoJoin:
             return
         if match != self.round:
             self.round = match
-            if self.mode == 't5sp' and self.t5_first_map is None:
-                self.t5_first_map = match
             # Two status snapshots can span a full shutdown/restart. Don't
             # reuse the previous map's 90-second deadline in that case.
             self.host_ready = None
@@ -1384,15 +1385,18 @@ class AutoJoin:
                 # need a fresh startup delay even if the host restarted quickly.
                 self.t5_loading.discard(player)
                 self.t5_prepared.pop(player, None)
-                self.t5_frontend[player] = now
+                self.t5_frontend.add(player)
                 self.t5_startup[player] = now + 5
             elif zombies and (b'LOADING... maps/' in line or b'Server: ' in line) and T5_ZOMBIES_MAP.search(line):
                 if player not in self.t5_loading:
                     self.report(tr('Black Ops {player} : chargement de la carte Zombies détecté.', player=player.name.upper()))
+                # A local solo map during the host's intro is not evidence
+                # of a previous connection to J1.
+                if self.attempts[player.name] in (1, 2) or self.round == self.t5_startup_map:
+                    self.t5_previous.add(player.name)
                 self.cancel_t5_command(player)
-                self.t5_previous.add(player.name)
                 self.t5_loading.add(player)
-                self.t5_frontend.pop(player, None)
+                self.t5_frontend.discard(player)
             elif STARTUP_MARKERS[self.mode].search(line):
                 self.t5_startup[player] = now + 5
         if (self.host_ready is None or now < self.host_ready or player in self.t5_prepared
@@ -1435,8 +1439,12 @@ class AutoJoin:
             return
         traffic = self.link.game_udp
         activity = traffic.activity.get(name, 0) if traffic is not None else None
-        reconnect = self.round != self.t5_first_map and name in self.t5_previous
+        # Each seat needs its own first connection, including a slow guest
+        # that missed the first map entirely. Only reuse a known server.
+        reconnect = name in self.t5_previous
         terminal = self.t5_terminals.get(player)
+        if terminal is None and self.round == self.t5_startup_map:
+            return  # This seat already started with +connect.
         pending = self.t5_pending.get(player)
         if pending:
             previous, used_reconnect = pending
@@ -1447,20 +1455,15 @@ class AutoJoin:
                 self.report(tr('Black Ops {player} · Commande non lue par Plutonium. Dans la console du jeu, entrez {command}.',
                                player=name.upper(), command='reconnect' if used_reconnect else JOIN_HOST))
                 return
-            # If T5 forgot its previous server, try the fixed endpoint once.
-            # Even one fresh game packet is enough to suppress a second try.
-            if not used_reconnect or activity is None or activity != previous:
+            # T5 can ignore a command during the intro or forget the last
+            # server. Retry once from an idle menu, never over game traffic.
+            if self.attempts[name] >= 2 or activity is None or activity != previous:
                 return
             reconnect = False
-        elif self.attempts[name]:
-            return
-        elif self.round == self.t5_first_map:
-            # Give native +connect priority on the first map.
-            if (traffic is None or name in traffic.replied
-                    or now < max(self.t5_frontend[player], self.host_ready) + 20):
-                return
             self.report(tr('Black Ops {player} · Aucune réponse de J1. Nouvelle tentative depuis le menu.',
                            player=name.upper()))
+        elif self.attempts[name]:
+            return
         if not terminal or not terminal.join(reconnect=reconnect):
             self.attempts[name] = 4
             self.report(tr('Black Ops II {p0} : connexion automatique non confirmée. Utilisez {p1}.',
@@ -1539,12 +1542,15 @@ class AutoJoin:
             if player in self.t5_loading:
                 continue
             if (self.link and not self.link.host and self.mode in T5_EXECUTABLES
-                    and player not in self.t5_prepared and now < self.host_ready + 180):
+                    and player not in self.t5_prepared
+                    and (self.mode == 't5sp' or now < self.host_ready + 180)):
+                # Don't expire the first command before a slow guest even
+                # finishes its intro. The join deadline starts at the menu.
                 continue
             deadline = max(self.host_ready, self.t5_prepared.get(player, 0)) + 90
             if attempts == 3 or now >= deadline:
                 self.cancel_t5_command(player)
-                if attempts or self.round == self.t5_first_map:
+                if attempts or self.round == self.t5_startup_map:
                     self.report(tr('Black Ops II {p0} : connexion automatique non confirmée. Utilisez {p1}.',
                              p0=player.name.upper(), p1=JOIN_HOST))
                 else:

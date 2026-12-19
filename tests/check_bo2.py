@@ -194,15 +194,15 @@ with TemporaryDirectory() as folder:
         assert ('+set con_errormessagetime 0' in private_command) == (mode == 't5sp')
         assert (game / 'localization.txt').read_bytes() == b'french\r\n'
 
-        # Only the remote T5 Zombies guest gets a startup command.
+        # Only the no-PTY fallback may send +connect during startup.
         remote = base / mode / 'j3'
-        for enabled in ('0', '1'):
+        for enabled in ('0', 'terminal', 'startup'):
             with patch.dict(os.environ, {'PARTYDECK_PRIVATE_PLAYER': str(remote),
                                          'PARTYDECK_SESSION_PLAYERS': '3', bo2.T5_REMOTE_JOIN: enabled}):
                 _, guest_args = bo2.prepare(remote, mode, game, prefix, installed_client)
             tokens = shlex.split(guest_args)
             assert tokens[tokens.index('net_port') + 1] == '1113'
-            if mode == 't5sp' and enabled == '1':
+            if mode == 't5sp' and enabled == 'startup':
                 assert tokens[-2:] == ['+connect', '192.168.247.11:1111']
                 assert tokens.count('+connect') == 1
             else:

@@ -96,7 +96,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Left 4 Dead 2 | Choisissez la campagne sur l’hôte. Les invités attendent la carte jouable. |
 | Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
 | Borderlands GOTY Enhanced | La connexion automatique est active sur les deux PC, quel que soit le réglage Split. J1 lance sa campagne hors ligne. Chaque invité valide son personnage et appuie sur Jouer si le salon reste ouvert. Attendez de pouvoir bouger dans chaque campagne, sans mettre en pause. |
-| Black Ops | En Zombies avec jonction automatique, l’invité reste sur l’écran d’attente PartyDeck jusqu’au lancement de la carte par J1. Le jeu démarre alors avec `+connect 192.168.247.11:1111`. Pour changer de carte, laissez BO1 ouvert sur les deux PC. Quittez la partie sur J1 puis lancez la suivante. Après le retour au menu de chaque invité, PartyDeck envoie `reconnect` au terminal de Plutonium sans saisir de texte dans le jeu. Si le terminal lit la commande mais qu’aucun paquet de jeu ne circule pendant 12 s, PartyDeck tente une fois l’adresse de J1. Au premier lancement, cette tentative intervient après 20 s au menu sans réponse. Si le lanceur ignore le terminal, entrez `reconnect` ou `connect 192.168.247.11:1111` dans la console du jeu. |
+| Black Ops | En Zombies avec jonction automatique, les deux PC lancent BO1 en parallèle après la préparation LAN. Vous pouvez passer l’intro sur l’invité et le laisser au menu. Dès que J1 lance une carte et que chaque invité arrive au menu, PartyDeck envoie `connect 192.168.247.11:1111` au terminal de ce joueur. Pour changer de carte, laissez BO1 ouvert sur les deux PC. Les joueurs déjà connectés rejoignent la partie suivante avec `reconnect`. |
 | Black Ops II | L’hôte choisit Multijoueur ou Zombies. Avec la jonction automatique, démarrez la partie sur J1, puis essayez une seconde carte. |
 | NFS Underground 2 | Activez le serveur automatique, ouvrez Réseau local sur J1 et testez une course après le salon. |
 | NFS Most Wanted 2005 | Testez le salon LAN automatique J1/J2 puis Together. Les joueurs supplémentaires choisissent le salon dans le jeu. |
@@ -109,6 +109,8 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Element TD 2 | Région LAN, salon auto-hébergé sur J1. Vérifiez l’invitation puis le lancement de la carte. |
 | Black Ops III | Une instance native sur chaque PC, avec sa propre bottle J1. Préparez d’abord BOIII en Split sur chaque machine. Le mod local ne garantit pas la connexion entre deux salons. Liaison expérimentale, sans autojonction. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
+
+**Jonction dans Black Ops Zombies.** Si le terminal lit la commande mais qu’aucun paquet de jeu ne circule pendant 12 s, PartyDeck essaie une seconde fois l’adresse de J1. Si le lanceur ignore le terminal, entrez `connect 192.168.247.11:1111` dans la console du jeu. Si PartyDeck ne peut pas ouvrir un terminal pour chaque joueur invité, le second PC attend la carte de J1 pour que les joueurs concernés puissent démarrer avec `+connect`.
 
 **Manettes dans Black Ops Zombies.** Si la gâchette droite fait sauter au lieu de tirer, quittez BO1 puis relancez-le. Au démarrage, PartyDeck vérifie séparément les commandes de chaque joueur. Si le jeu a conservé le préréglage `buttons_zombietron` et ses cinq affectations d’origine, PartyDeck sauvegarde le fichier à côté de l’original avec le suffixe `.partydeck-zombietron.bak`, puis rétablit les boutons standard. Les dispositions personnalisées et les réglages des sticks restent intacts.
 
@@ -175,7 +177,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Left 4 Dead 2 | Choose a campaign on the host. Guests wait for a playable map. |
 | Borderlands 2 | Enable SDK auto-join and load the host campaign. |
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
-| Black Ops | With Zombies auto-join enabled, the guest stays on the PartyDeck waiting screen until P1 starts the map. The game then starts with `+connect 192.168.247.11:1111`. To change maps, leave BO1 open on both PCs. End the match on P1 and start the next one. Once each guest returns to the menu, PartyDeck sends `reconnect` to the Plutonium terminal without typing in the game. If the terminal reads the command but there is no game traffic for 12 seconds, PartyDeck tries P1’s address once. On first launch, it does this after 20 seconds at the menu without a reply. If the launcher ignores terminal input, enter `reconnect` or `connect 192.168.247.11:1111` in the game console. |
+| Black Ops | With Zombies auto-join enabled, both PCs launch BO1 in parallel after LAN setup. Skip the intro on the guest and leave it at the menu. Once P1 starts a map and a guest reaches the menu, PartyDeck sends `connect 192.168.247.11:1111` to that player’s terminal. Keep BO1 open on both PCs when switching maps. Players who previously joined use `reconnect` for the next match. |
 | Black Ops II | The host selects Multiplayer or Zombies. Start a game on P1 and check automatic joining across two maps. |
 | NFS Underground 2 and Most Wanted | Test the lobby and race. Most Wanted automates P1/P2 only. Test Together separately. |
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
@@ -185,5 +187,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
 | Black Ops III | One native instance and P1 bottle per PC. Set up BOIII in Split first. The local mod may not link two lobbies. Experimental, no auto-join. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |
+
+**Joining Black Ops Zombies.** If the terminal reads a command but there is no game traffic for 12 seconds, PartyDeck tries P1’s address once more. If the launcher ignores terminal input, enter `connect 192.168.247.11:1111` in the game console. If PartyDeck cannot open a terminal for each guest, the second PC waits for P1’s map so the affected players can start with `+connect`.
 
 **Black Ops Zombies controllers.** If the right trigger makes you jump instead of firing, exit BO1 and start it again. PartyDeck checks each player’s controls at launch. If the game saved the `buttons_zombietron` preset with its five original bindings, PartyDeck backs up the file alongside the original with the suffix `.partydeck-zombietron.bak` and restores the standard buttons. Custom layouts and stick settings are preserved.
