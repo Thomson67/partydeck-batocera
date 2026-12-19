@@ -180,9 +180,6 @@ def read_profile(base, rom):
     selected = es.overrides(rom, data)
     if not selected:
         return data
-    if selected.get('adapter', 'standard') not in ('standard', data.get('adapter')):
-        from partydeck_couch import fill_profile_options
-        fill_profile_options(data, rom)
     data.update(selected)
     return validate(data, rom)
 

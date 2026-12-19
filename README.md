@@ -25,9 +25,11 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 
 Redémarrez EmulationStation après la mise à jour. La rubrique **Session** apparaît dans les options avancées du système **Windows Party** et de chaque jeu. Dans **PartyDeck → Paramètres**, **Mode de jeu global** et **Rôle LAN de ce PC** règlent directement les deux options système correspondantes.
 
-Pour chaque option, le choix du jeu dans ES est prioritaire, suivi du réglage système, puis du profil PartyDeck. **Auto** dans ES rétablit cet héritage. Pour compter les manettes même si le système impose un nombre de joueurs, choisissez **Détection automatique**. Un profil de jeu spécifique défini au niveau système s’applique uniquement aux jeux correspondants.
+Pour chacune des dix options partagées, le choix du jeu dans ES est prioritaire, suivi du réglage système, puis du profil PartyDeck. **Auto** dans ES rétablit cet héritage. Pour compter les manettes même si le système impose un nombre de joueurs, choisissez **Détection automatique**.
 
-L’onglet **Session** de PartyDeck affiche les valeurs utilisées au lancement. Enregistrer une modification crée une exception dans ES pour ce jeu et cette option uniquement. ES peut nécessiter un redémarrage pour afficher les changements faits depuis PartyDeck. Le code LAN saisi dans ES ou synchronisé depuis PartyDeck est enregistré en clair dans `batocera.conf`. Masquez-le avant de partager ce fichier.
+L’onglet **Session** de PartyDeck affiche les valeurs utilisées au lancement. Enregistrer une modification d’une option partagée crée une exception dans ES pour ce jeu et cette option uniquement. ES peut nécessiter un redémarrage pour afficher les changements faits depuis PartyDeck.
+
+**Profil du jeu**, **IPv4 de l’hôte** et **Code LAN commun** se règlent uniquement dans PartyDeck. Les anciennes valeurs ES de ces trois champs sont ignorées. Si vous aviez saisi une adresse ou un code uniquement dans ES, renseignez-les dans PartyDeck pour les réutiliser.
 
 1. Dans **Session → Mode de jeu**, passez de **Split** (par défaut) à **LAN** sur les deux PC.
 2. Choisissez **Héberger la partie** sur un PC et **Rejoindre la partie** sur l’autre. Sur un réseau de confiance, laissez **Association LAN → Automatique** sur les deux PC et le champ IPv4 vide. Aucun code à saisir. Si plusieurs hôtes correspondent, choisissez l’adresse de votre hôte à la manette ou au clavier.

@@ -70,7 +70,6 @@ EN = {
     'Auto reprend le choix du système, puis celui du profil PartyDeck.': 'Auto uses the system setting, then the PartyDeck profile.',
     'Choisissez un PC hôte et un PC client.': 'Choose one host PC and one client PC.',
     'Le démarrage immédiat s’applique aux jeux compatibles.': 'Start immediately applies to supported games.',
-    'Au niveau système, un profil spécifique s’applique uniquement aux jeux reconnus.': 'At system level, a specific profile only applies to matching games.',
     'Partagé avec EmulationStation. Le choix du jeu est prioritaire.': 'Shared with EmulationStation. Game settings take priority.',
     'Par jeu rétablit les réglages des profils.': 'Per game restores individual profile settings.',
     'Nom de jeu Windows Party invalide.': 'Invalid Windows Party game name.',

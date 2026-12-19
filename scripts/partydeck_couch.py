@@ -21,7 +21,7 @@ from partydeck_profiles import (defaults, stored_profile, save_profile, profile_
                                validate, ROM_TYPES, remove_profile, relink_profile, atomic_write,
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
-from partydeck_catalog import CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
+from partydeck_catalog import COMMON, CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
 from partydeck_borderlands2 import (BL2, BL2_HORIZONTAL_CHOICES, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, BL2_SPLIT_MODES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
                                    TITLES as WILLOW_TITLES,
                                    defaults as willow_defaults, PRESETS, PRESET_LABELS)
@@ -91,6 +91,12 @@ DISPLAY_MENU = 'Écrans des joueurs'
 DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
 AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
 SESSION_ROWS = {title: key for key, title in es.GLOBAL.items()}
+# Keep connection details and the adapter in the local game profile.
+SESSION_OPTIONS = es.OPTIONS | {
+    'lan_code': ('Code LAN commun', None),
+    'lan_address': ('IPv4 de l’hôte (facultatif)', None),
+    'adapter': ('Profil du jeu', ('standard', *(game.adapter for game in COMMON))),
+}
 DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', *SESSION_ROWS, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
                   'METTRE À JOUR LE RUNTIME', 'Sauvegardes PartyDeck', 'DÉSINSTALLER WINDOWS PARTY')
 
@@ -213,7 +219,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         keys.extend(('split', 'input', 'keyboard_player', 'configure_before_launch', 'adapter'))
         options = []
         for key in keys:
-            title, values = es.OPTIONS[key]
+            title, values = SESSION_OPTIONS[key]
             if key == 'players':
                 title = 'Joueurs'
                 if adapter == fable3.ADAPTER:
@@ -825,12 +831,8 @@ class Model:
             self.data['adapter'] = recipe.adapter
             self.common_for_rom[rom] = recipe
         self.local_session = {key: self.data[key] for key in es.OPTIONS}
-        selected = es.overrides(rom, self.data)
-        # Leave free text from ES editable even if it needs correcting.
-        text = {key: selected.pop(key) for key in ('lan_code', 'lan_address') if key in selected}
-        self.data.update(selected)
+        self.data.update(es.overrides(rom, self.data))
         validate(self.data, rom)
-        self.data.update(text)
         if self.data['adapter'] == 'celestenet' or matches_celeste(rom):
             self.celeste_skins = skin_choices(self.base, rom)
         if self.data['adapter'] == STORY_COOP:
@@ -841,8 +843,9 @@ class Model:
         # The user can reach Settings with a game still being edited.
         if self.data is None:
             return
-        selected = self.local_session | es.overrides(self.rom, self.local_session)
-        for key in (*es.GLOBAL, 'lan_players', 'lan_code', 'lan_address'):
+        local = self.local_session | {'adapter': self.data['adapter']}
+        selected = local | es.overrides(self.rom, local)
+        for key in (*es.GLOBAL, 'lan_players'):
             if self.data[key] == self.saved[key]:
                 self.data[key] = selected[key]
             self.saved[key] = selected[key]
@@ -854,6 +857,9 @@ class Model:
         return self.saved != self.data
 
     def save(self):
+        # Compare before validation applies adapter requirements such as
+        # BO3's gamepad-only inputs. Only user edits should become ES keys.
+        changes = {key: self.data[key] for key in es.OPTIONS if self.data[key] != self.saved[key]}
         validate(self.data, self.rom)
         if self.data['play_mode'] == 'lan':
             lan.validate(self.data, launching=True)
@@ -862,11 +868,9 @@ class Model:
         stored = copy.deepcopy(self.data)
         # Launching also runs save(). Never turn inherited ES settings into
         # permanent per-game overrides just because the user launched a game.
-        changes = {key: self.data[key] for key in es.OPTIONS if self.data[key] != self.saved[key]}
         stored.update(self.local_session | changes)
-        # Keep the original adapter's private settings for a return to Auto.
-        for recipe in es.COMMON:
-            if recipe.adapter not in (stored['adapter'], self.data['adapter']):
+        for recipe in COMMON:
+            if recipe.adapter != stored['adapter']:
                 stored.pop(recipe.id, None)
         save_profile(self.base, self.rom, stored)
         try:
@@ -881,12 +885,7 @@ class Model:
             else:
                 atomic_write(old, previous.decode())
             raise
-        self.local_session.update(changes)
-        if any(changes.get(key) == '' for key in ('lan_code', 'lan_address')):
-            # Clearing an ES field restores its system value, if one exists.
-            effective = self.local_session | es.overrides(self.rom, self.local_session)
-            for key in ('lan_code', 'lan_address'):
-                self.data[key] = effective[key]
+        self.local_session = {key: stored[key] for key in es.OPTIONS}
         self.saved = copy.deepcopy(self.data)
         self.reload()
         recipe = recipe_for(self.rom,self.data.get('adapter'))
@@ -905,7 +904,7 @@ class Model:
                 changes.append((path,path.read_bytes() if path.exists() else None))
             stored = copy.deepcopy(self.data)
             stored.update({key: value for key, value in self.local_session.items()
-                           if key != 'adapter' and self.data[key] == self.saved[key]})
+                           if self.data[key] == self.saved[key]})
             stored.pop('rom')
             atomic_write(changes[1][0],json.dumps(stored,ensure_ascii=False,indent=2)+'\n')
             set_unlinked(self.base,recipe,True)
@@ -2361,7 +2360,6 @@ class App:
         self.model.select(rom, self.pending_common)
         if manual_new:
             self.model.data['adapter'] = 'standard'
-            self.model.local_session['adapter'] = 'standard'
             self.model.common_for_rom.pop(rom,None)
             self.model.saved = copy.deepcopy(self.model.data)
         self.pending_common = None

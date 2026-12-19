@@ -59,18 +59,18 @@ for language, title, restart in (
     session_keys = {key for profile in ('standard', 'sm64coopdx')
                     for mode, role in (('split','host'), ('lan','host'), ('lan','guest'))
                     for key, _, _ in fields(0, profile, session=dict(play_mode=mode, lan_role=role, lan_pairing='code'))}
-    assert session_keys == set(es.OPTIONS) == {node.get('value')[6:] for node in system}
+    assert len(system) == 10
+    assert set(es.OPTIONS) == {node.get('value')[6:] for node in system}
+    assert session_keys - set(es.OPTIONS) == {'adapter', 'lan_address', 'lan_code'}
+    assert set(es.OPTIONS) <= session_keys
     for node in system:
         key = node.get('value')[6:]
         name, values = es.OPTIONS[key]
         assert node.get('group') == 'Session' and name in lang.EN
         assert node.get('name') == (name if language == 'fr' else lang.EN[name])
-        if values is None:
-            assert node.get('preset') == ('input' if key == 'lan_address' else 'password')
-        else:
-            assert 'auto' not in [item.get('value') for item in node]
-            assert [item.get('value') for item in node] == [es.encode(v) for v in values]
-            assert all(item.get('name') for item in node)
+        assert 'auto' not in [item.get('value') for item in node]
+        assert [item.get('value') for item in node] == [es.encode(v) for v in values]
+        assert all(item.get('name') for item in node)
     assert [item.get('name') for item in system.find("feature[@value='party_lan_role']")] == (
         ['Héberger la partie', 'Rejoindre la partie'] if language == 'fr' else ['Host game', 'Join game'])
     assert lang.tr('Mise à jour de PartyDeck en cours…') == ('Mise à jour de PartyDeck en cours…' if language == 'fr' else 'Updating PartyDeck…')
