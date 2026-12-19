@@ -361,6 +361,37 @@ L’auteur indique que sa configuration Steam utilise Steam Input.
 La détection des quatre manettes
 sous Wine sur Batocera reste à vérifier.
 
+### NFS Most Wanted (2005) · Campagne Together en split
+
+Utilisez le jeu PC **1.3**. En mode **Split**, PartyDeck prépare
+[Most Wanted Together 1.16.0 de StCost](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
+pour chaque joueur. Ouvrez **Together** sur les deux écrans. J1 héberge,
+J2 rejoint automatiquement. Le menu LAN du jeu sert aux courses.
+
+Commencez le prologue ensemble ou reprenez chacun votre carrière après le
+prologue, en circulation libre. Si un seul joueur a terminé le prologue,
+Together peut afficher une connexion sans faire apparaître l’autre voiture.
+
+Si la jonction bloque, attendez 30 secondes en jeu. Avec le clavier, **F8**
+affiche l’état de Together dans la fenêtre active. Gardez les deux fenêtres
+ouvertes et lancez cette commande en SSH sur Batocera.
+
+```bash
+python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
+```
+
+Le rapport résume le dernier lancement et les journaux privés du mod en cours
+sans recopier les pseudos ni les adresses. Lisez les événements dans l’ordre
+pour chaque joueur. Une erreur initiale peut être suivie d’une connexion réussie.
+
+| État | Vérification |
+|---|---|
+| `NO_LIVE_VIEW` ou `NO_LOG` | Vérifiez que les deux fenêtres sont ouvertes et que l’icône Together apparaît sur chacune. Les journaux privés sont temporaires. |
+| `speed.exe=UNSUPPORTED` ou `Game=AI_HOOK_CONFLICT` | Vérifiez la version PC 1.3 et les autres mods installés. |
+| `Net=VERSION_MISMATCH` | Comparez les versions chargées sur les deux écrans et vérifiez les éventuelles copies supplémentaires du mod. |
+| `Net=NO_HOST_REPLY` | Cherchez `Host=LISTEN UDP=47555` sur J1 et `Client=J1:47555` sur J2. Le réseau est privé en split. |
+| `Net=CONNECTED` puis `Co-op=PROLOGUE_MISMATCH` ou `PEER_IN_PROLOGUE` | Terminez le prologue restant et retrouvez-vous en ville. |
+
 ### Don’t Starve Together
 
 À deux côte à côte, laissez **Plein écran** activé pour remplir chaque moitié

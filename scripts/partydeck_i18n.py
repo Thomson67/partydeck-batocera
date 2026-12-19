@@ -235,7 +235,7 @@ EN = {
     'Ouvrez le menu LAN. J1 crée le serveur. J2 peut le rejoindre automatiquement s’il est seul dans la liste. Les autres le sélectionnent.': 'Open the LAN menu. P1 creates the server. P2 can automatically join the only server in the list. Other players select it.',
     'Dans le salon': 'In the lobby',
     'J1 crée une course. Les invités entrent dans le salon, choisissent une voiture et se préparent pour le départ.': 'P1 creates a race. Guests enter the lobby, choose a car and get ready to race.',
-    'Sur chaque écran, sélectionnez l’icône Together du menu principal. J1 héberge. Lancez une nouvelle carrière ensemble ou reprenez en ville.': 'Select the Together icon on every main menu. P1 hosts. Start a career together or resume in free roam.',
+    'Ouvrez Together sur chaque écran. J1 héberge. Démarrez ensemble le prologue ou reprenez tous en ville. F8 affiche la connexion.': 'Open Together on each screen. P1 hosts. Start the prologue together or all resume in free roam. Press F8 to check the connection.',
     'Automatisez la création du serveur de J1 et la connexion de J2. Réglez la fréquence du serveur LAN.': 'Automate server creation for P1 and connection for P2. Set the LAN server frequency.',
     'Passez le prologue avec Extra Options et chargez les alentours de vos partenaires en ville.': 'Skip the prologue with Extra Options and load the area around your partners in the city.',
     'Choisissez la langue, le contenu débloqué et la musique sur J1. LB + RB ou L1 + R1 saisit et valide le nom du joueur.': 'Set language, unlocks and music on P1. Use LB + RB or L1 + R1 to enter and confirm the player name.',

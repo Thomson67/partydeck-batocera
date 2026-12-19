@@ -292,6 +292,37 @@ relaunch. Restore the previous setting if this does not help.
 The author specifies Steam Input for their Steam setup.
 Four-controller detection under Wine on Batocera still needs testing.
 
+### NFS Most Wanted (2005) · Split-screen Together campaign
+
+Use the **1.3** PC game. In **Split** mode, PartyDeck prepares
+[StCost’s Most Wanted Together 1.16.0](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
+for each player. Open **Together** on both screens. P1 hosts and P2 joins
+automatically. The game’s LAN menu is for races.
+
+Start the prologue together or both resume your own careers in free roam
+after the prologue. If only one player has finished the prologue, Together
+can show a connection while the other car stays invisible.
+
+If joining stalls, wait 30 seconds in the game. Press **F8** to show the
+Together status in the active window. Keep both windows open and run this
+command over SSH on Batocera.
+
+```bash
+python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
+```
+
+The report summarises the latest launch and live private mod logs without
+printing names or addresses. J1 and J2 refer to P1 and P2. Read each player’s
+events in order. An early error may be followed by a successful connection.
+
+| Status | What to check |
+|---|---|
+| `NO_LIVE_VIEW` or `NO_LOG` | Check that both windows are open and show the Together icon. Private logs are temporary. |
+| `speed.exe=UNSUPPORTED` or `Game=AI_HOOK_CONFLICT` | Check the PC game version (1.3) and other installed mods. |
+| `Net=VERSION_MISMATCH` | Compare the versions loaded on the two screens and check for extra copies of the mod. |
+| `Net=NO_HOST_REPLY` | Look for `Host=LISTEN UDP=47555` on P1 and `Client=J1:47555` on P2. Split mode uses a private network. |
+| `Net=CONNECTED` followed by `Co-op=PROLOGUE_MISMATCH` or `PEER_IN_PROLOGUE` | Finish the remaining prologue and meet in free roam. |
+
 ### Don’t Starve Together
 
 When two players share a screen side by side, leave **Fullscreen** on to fill

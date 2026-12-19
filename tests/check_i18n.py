@@ -107,6 +107,8 @@ for language, lan, together in (
     assert lang.tr('Courses LAN') == lan
     assert lang.tr('Campagne Together') == together
     assert label_value('adapter', 'nfsmw-lan') == 'NFS Most Wanted 2005 · LAN + Together'
+    together_guide = lang.tr(PROFILES['nfsmw-lan'].steps[2][1])
+    assert ('F8 affiche' if language == 'fr' else 'Press F8') in together_guide
     assert fields(0, 'nfsmw-lan')[1] == ('players', 'Joueurs' if language == 'fr' else 'Players',
                                              ['auto', '1', '2', '3', '4'])
     assert fields(1, 'nfsmw-lan') == [

@@ -61,10 +61,10 @@ GOLDBERG_X64 = Asset('borderlands-goty', '', '', 'steam_api64.dll', 'goty-goldbe
                      MIRROR + '/goldberg-2026_09_27/steam_api64.dll')
 FABLE = Asset('fable3', 'LunalFresh/Fable3-Coop', '2.5.1', 'Fable3-Coop-v2.5.1.zip', '',
               3444187, 'a22d4bab9de874ba7378c7c37e3336350d5024385f46f99f89937d5c13435eeb')
-TOGETHER = Asset('nfsmw', 'StCost/nfs-most-wanted-together', '1.15.0', 'MWTogether.zip',
-                 'nfsmw-together/1.15.0', 531408, 'f1d2b100270d4fb648f49ca642f548ba9f75db31a0550c48872a4deb06ff7540',
-                 origin='https://github.com/StCost/nfs-most-wanted-together/releases/download/v1.15.0/MWTogether.zip',
-                 mirror='nfs-most-wanted-together-v1.15.0/MWTogether.zip')
+TOGETHER = Asset('nfsmw', 'StCost/nfs-most-wanted-together', '1.16.0', 'MWTogether.zip',
+                 'nfsmw-together/1.16.0', 540688, 'ae2225ff62e117ea8c1f2086982c2d51de7b4487d2fde46e12b1703f255c869c',
+                 origin='https://github.com/StCost/nfs-most-wanted-together/releases/download/v1.16.0/MWTogether.zip',
+                 mirror='nfs-most-wanted-together-v1.16.0/MWTogether.zip')
 LOADER = Asset('nfsmw', 'ThirteenAG/Ultimate-ASI-Loader', '10.0.4', 'Ultimate-ASI-Loader-NoPDB.zip',
                'nfsmw-together/1.13.0', 1098902, 'b329e2b1fec9a64e051f4bac4d5530c6092327a090564db2c25488c47a4865d6')
 BASE = Path('/userdata/system/windows-party')

@@ -162,7 +162,7 @@ PROFILES = {
         (
             ('Courses LAN', 'Ouvrez le menu LAN. J1 crée le serveur. J2 peut le rejoindre automatiquement s’il est seul dans la liste. Les autres le sélectionnent.'),
             ('Dans le salon', 'J1 crée une course. Les invités entrent dans le salon, choisissent une voiture et se préparent pour le départ.'),
-            ('Campagne Together', 'Sur chaque écran, sélectionnez l’icône Together du menu principal. J1 héberge. Lancez une nouvelle carrière ensemble ou reprenez en ville.'),
+            ('Campagne Together', 'Ouvrez Together sur chaque écran. J1 héberge. Démarrez ensemble le prologue ou reprenez tous en ville. F8 affiche la connexion.'),
         ),
         (
             (1, 'Automatisez la création du serveur de J1 et la connexion de J2. Réglez la fréquence du serveur LAN.'),
