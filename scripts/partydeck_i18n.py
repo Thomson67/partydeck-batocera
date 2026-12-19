@@ -622,6 +622,8 @@ EN = {
         'The game will start automatically. No input needed.',
     'Black Ops · Carte Zombies de J1 détectée. Démarrage du jeu.':
         'Black Ops · P1’s Zombies map detected. Starting the game.',
+    'Black Ops {player} · Commandes manette par défaut restaurées après détection de buttons_zombietron.':
+        'Black Ops {player} · Restored default controller bindings after detecting buttons_zombietron.',
     'Black Ops {player} · Paquet UDP reçu sur le PC hôte.':
         'Black Ops {player} · UDP packet received on the host PC.',
     'Black Ops {player} · Aucune réponse de J1. Nouvelle tentative depuis le menu.':

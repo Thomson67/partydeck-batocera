@@ -60,6 +60,20 @@ T6_FOV_LINE = re.compile(rb'^[ \t]*seta?[ \t]+"?cg_fov(?:_default|scale)?"?[ \t]
 T5_FOV_CHOICES = (0, *range(65, 111, 5))
 T5_CONFIG_NAMES = {'config.cfg', 'config_mp.cfg', 'conlzm.cfg'}
 T5_FOV_LINE = re.compile(rb'^[ \t]*seta?[ \t]+"?cg_fov(?:_default)?"?[ \t]+', re.I)
+# T5 can persist the five Dead Ops Arcade binds in its shared SP/Zombies
+# config. Match the entire layout before replacing any player's controls.
+T5_ARCADE_BUTTONS = {
+    'BUTTON_A': '+activate', 'BUTTON_START': 'togglemenu', 'BUTTON_BACK': '+scores',
+    'BUTTON_LTRIG': '+frag', 'BUTTON_RTRIG': '+gostand',
+}
+T5_DEFAULT_BUTTONS = {
+    'BUTTON_A': '+gostand', 'BUTTON_B': '+stance', 'BUTTON_X': '+usereload', 'BUTTON_Y': 'weapnext',
+    'BUTTON_LSHLDR': '+smoke', 'BUTTON_RSHLDR': '+frag', 'BUTTON_START': 'togglemenu',
+    'BUTTON_BACK': '+scores', 'BUTTON_LSTICK': '+breath_sprint', 'BUTTON_RSTICK': '+melee',
+    'BUTTON_LTRIG': '+speed_throw', 'BUTTON_RTRIG': '+attack',
+    'DPAD_UP': '+actionslot 1', 'DPAD_DOWN': '+actionslot 2',
+    'DPAD_LEFT': '+actionslot 3', 'DPAD_RIGHT': '+actionslot 4',
+}
 HOST_ENDPOINT = f'192.168.247.11:{HOST_PORT}'
 JOIN_HOST = 'connect ' + HOST_ENDPOINT
 PUBLISH_DISPLAY = 'PARTYDECK_BO2_AUTO_JOIN'
@@ -393,6 +407,50 @@ def apply_language(game, mode, language):
             changes.append((path, updated))
     for path, updated in changes:
         write_bytes(path, updated)
+
+
+def repair_t5_buttons(runtime, player):
+    """Repair only a saved arcade preset, before T5 selects its next map."""
+    folder = runtime
+    for name in ('storage', 't5', 'players'):
+        folder = private_child(folder, name)
+    for name in ('config.cfg', 'conLZM.cfg'):
+        path = private_child(folder, name)
+        if not path.is_file():
+            continue
+        original = path.read_bytes()
+        if b'buttons_zombietron' not in original.lower():
+            continue
+        # Latin-1 is a byte-preserving view even for localized game files.
+        bom = b'\xef\xbb\xbf' if original.startswith(b'\xef\xbb\xbf') else b''
+        lines = original[len(bom):].decode('latin-1').splitlines(keepends=True)
+        presets = [i for i, line in enumerate(lines)
+                   if re.match(r'^\s*seta?\s+"?gpad_buttonsConfig"?\s+', line, re.I)]
+        if len(presets) != 1:
+            continue
+        preset = presets[0]
+        if not re.fullmatch(r'\s*seta?\s+"?gpad_buttonsConfig"?\s+"?buttons_zombietron"?\s*',
+                            lines[preset], re.I):
+            continue
+        bindings = {}
+        for i, line in enumerate(lines):
+            match = re.match(r'^\s*bind\s+"?((?:BUTTON|DPAD)_\w+)"?\s+(.+?)\s*$', line, re.I)
+            if match:
+                bindings[i] = (match[1].upper(), match[2].strip('"').lower())
+        if len(bindings) != len(T5_ARCADE_BUTTONS) or dict(bindings.values()) != T5_ARCADE_BUTTONS:
+            continue
+        newline = '\r\n' if b'\r\n' in original else '\n'
+        lines[preset] = re.sub('buttons_zombietron', 'buttons_default', lines[preset], flags=re.I)
+        for i in bindings:
+            lines[i] = ''
+        lines[min(bindings)] = ''.join(f'bind {button} "{action}"{newline}'
+                                       for button, action in T5_DEFAULT_BUTTONS.items())
+        backup = private_child(folder, path.name + '.partydeck-zombietron.bak')
+        if not backup.exists():
+            write_bytes(backup, original)
+        write_bytes(path, bom + ''.join(lines).encode('latin-1'))
+        print(tr('Black Ops {player} · Commandes manette par défaut restaurées après détection de buttons_zombietron.',
+                 player=player.name.upper()), file=sys.stderr, flush=True)
 
 
 def preserve_fov(runtime, override, family, config_names, fov_line):
@@ -764,6 +822,8 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
             write_bytes(automatic_path(player, token, 'native-lobby'), b'1')
     if t5:
         args += ['+set', 'gpad_enabled', '1']
+        if mode == 't5sp':
+            repair_t5_buttons(runtime, player)
         fov = os.environ.get(T5_FOV_OVERRIDE, '0')
         override_fov = fov in {str(value) for value in T5_FOV_CHOICES if value}
         preserve_fov(runtime, override_fov, 't5', T5_CONFIG_NAMES, T5_FOV_LINE)

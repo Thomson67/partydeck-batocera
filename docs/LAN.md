@@ -110,6 +110,8 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Black Ops III | Une instance native sur chaque PC, avec sa propre bottle J1. Préparez d’abord BOIII en Split sur chaque machine. Le mod local ne garantit pas la connexion entre deux salons. Liaison expérimentale, sans autojonction. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
 
+**Manettes dans Black Ops Zombies.** Si la gâchette droite fait sauter au lieu de tirer, quittez BO1 puis relancez-le. Au démarrage, PartyDeck vérifie séparément les commandes de chaque joueur. Si le jeu a conservé le préréglage `buttons_zombietron` et ses cinq affectations d’origine, PartyDeck sauvegarde le fichier à côté de l’original avec le suffixe `.partydeck-zombietron.bak`, puis rétablit les boutons standard. Les dispositions personnalisées et les réglages des sticks restent intacts.
+
 ## English
 
 [Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. Use `host --players 4` and `guest --players 4` to test all eight players without controllers or a game. Choose 1–4 independently per PC. Each player uses the same UDP port and must receive packets from every other player. Save both outputs on failure.
@@ -183,3 +185,5 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
 | Black Ops III | One native instance and P1 bottle per PC. Set up BOIII in Split first. The local mod may not link two lobbies. Experimental, no auto-join. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |
+
+**Black Ops Zombies controllers.** If the right trigger makes you jump instead of firing, exit BO1 and start it again. PartyDeck checks each player’s controls at launch. If the game saved the `buttons_zombietron` preset with its five original bindings, PartyDeck backs up the file alongside the original with the suffix `.partydeck-zombietron.bak` and restores the standard buttons. Custom layouts and stick settings are preserved.
