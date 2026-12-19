@@ -367,11 +367,14 @@ returns, only its own players attempt to rejoin.
 
 In every game language, PartyDeck checks each guest and the host separately.
 Both HUDs must remain visible with no dialogs and UDP ports 20101 and 20111
-open on both sides. It waits **2 seconds** if it saw a startup prompt or the
-ports opening for each player. Otherwise, it waits **12 seconds**. It adds
-three seconds per preceding guest in player order to stagger attempts. A
-dialog, a missing HUD or a closed port resets the affected timer. PartyDeck
-does not read on-screen text.
+open on both sides. If PartyDeck detected both campaigns starting, the base
+delay is **2 seconds** of stable gameplay. Otherwise, it is **4 seconds on
+the guest PC** and **12 seconds on the host PC** or in local Split. Attempts
+on the same PC are staggered by two seconds on the guest PC and three seconds
+elsewhere. In a 2 + 2 session, P3 and P4 typically open the pause menu after
+**4 and 6 seconds** of stable gameplay. Game loading time is additional.
+A dialog, a missing HUD or a closed port resets the affected timer.
+PartyDeck does not read on-screen text.
 
 All players load the same UI markers in their private files. Small blue and
 purple marks identify the HUD, dialogs and buttons. Only the guest receives

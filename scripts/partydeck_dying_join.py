@@ -35,6 +35,8 @@ YES_PATH = '3dgroup/DialogWindow/stack/buttons/ButtonYes'
 PLAY_SAMPLES = 2
 STARTUP_GRACE = 2
 LAN_GRACE = 12
+GUEST_PC_GRACE = 4
+GUEST_PC_SPACING = 2
 RETRY_GRACE = 20
 MAX_RETRIES = 2
 
@@ -572,7 +574,8 @@ def retry_pause(host, guest, window, active, wait, network):
         return False
 
 
-def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monotonic, stagger=0):
+def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monotonic,
+            stagger=0, grace_limit=LAN_GRACE):
     # Only the pause step may be retried. Never repeat a validation.
     guest_window = None
     paused_at = None
@@ -610,9 +613,10 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                 # The same gate in every language: sockets can be open at
                 # the title screen, and a health bar alone can mean solo.
                 ports = network()
-                delay = RETRY_GRACE if retries else play.grace(ports, host, guest)
-                if not retries:
-                    delay += stagger
+                if retries:
+                    delay = RETRY_GRACE
+                else:
+                    delay = min(play.grace(ports, host, guest), grace_limit) + stagger
                 elapsed = play.seconds(clock(), ports, other, target if not barrier else None)
                 if diagnostics_enabled() and ((ports, delay) != status or index % 24 == 0):
                     status = ports, delay
@@ -803,8 +807,8 @@ class HostView:
             return (window, 0, 0)
 
 
-def watch(channel, host, number, holder, *, direct_keys=False):
-    seat = Seat(dict(os.environ), direct_keys=direct_keys)
+def watch(channel, host, number, holder, *, guest_seat=0):
+    seat = Seat(dict(os.environ), direct_keys=bool(guest_seat))
     channel.setblocking(False)
     if number == host:
         while True:
@@ -821,12 +825,17 @@ def watch(channel, host, number, holder, *, direct_keys=False):
     def network():
         return view.status[3], lan_ports(holder, number)
 
-    # Offset guests that become ready together, without making one wait for
-    # another player to finish a tutorial or confirm a dialog.
-    rank = number - 1 - int(number > host)
-    method = 'window' if direct_keys else 'XTest'
+    # The remote feed only reports gameplay and ports, so startup dialogs
+    # on J1 are normally invisible here. Stagger only seats on this PC.
+    if guest_seat:
+        grace_limit = GUEST_PC_GRACE
+        stagger = (guest_seat - 1) * GUEST_PC_SPACING
+    else:
+        grace_limit = LAN_GRACE
+        stagger = (number - 1 - int(number > host)) * 3
+    method = 'window' if seat.direct_keys else 'XTest'
     log(f'waiting for J{host}, LAN and gameplay (keys: {method})')
-    attempt(view, seat, active, network=network, stagger=rank * 3)
+    attempt(view, seat, active, network=network, stagger=stagger, grace_limit=grace_limit)
 
 
 class QuickJoin:
@@ -853,9 +862,10 @@ class QuickJoin:
         displays = {e['DISPLAY'].split('.')[0] for e in envs.values() if e}
         if len(displays) != len(self.players):
             raise ValueError('missing separate displays')
-        # Pick by PC role, independent of how many local players the host has.
-        options = ['--window'] if self.link and not self.link.host else []
         for n, env in envs.items():
+            # Zero identifies the host PC or local split. Seats on the guest
+            # PC are numbered from one, regardless of J1's local roster.
+            guest_seat = n - self.link.offset if self.link and not self.link.host else 0
             parent, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
             try:
                 with child:
@@ -863,7 +873,7 @@ class QuickJoin:
                     fd = child.fileno()
                     holder = self.players[n][1]
                     process = subprocess.Popen([sys.executable, __file__, str(fd), str(self.host),
-                                                str(n), str(holder), *options], pass_fds=(fd,), env=env)
+                                                str(n), str(holder), str(guest_seat)], pass_fds=(fd,), env=env)
                 self.workers[n] = process, parent
             except BaseException:
                 parent.close()
@@ -938,11 +948,11 @@ class QuickJoin:
 
 
 if __name__ == '__main__':
-    fd, host, number, holder = map(int, sys.argv[1:5])
+    fd, host, number, holder, guest_seat = map(int, sys.argv[1:])
     label = f'J{number} · '
     try:
         with socket.socket(fileno=fd) as channel:
-            watch(channel, host, number, holder, direct_keys=sys.argv[5:] == ['--window'])
+            watch(channel, host, number, holder, guest_seat=guest_seat)
     except (EOFError, BrokenPipeError, ConnectionResetError):
         pass
     except (OSError, ValueError, subprocess.SubprocessError) as error:

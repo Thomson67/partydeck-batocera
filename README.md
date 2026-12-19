@@ -438,12 +438,15 @@ les tentatives de ses seuls joueurs.
 
 Quelle que soit la langue du jeu, PartyDeck vérifie séparément chaque invité
 et l’hôte. Leurs HUD doivent être visibles sans dialogue et leurs ports UDP
-20101 et 20111 ouverts. Il attend **2 secondes** de jeu stable s’il a vu, pour
-chacun, un dialogue de démarrage ou l’ouverture des ports. Sinon, il attend
-**12 secondes**. Il ajoute trois secondes par invité précédent dans l’ordre
-des joueurs pour espacer les tentatives. Un dialogue, la disparition d’un HUD
-ou la fermeture d’un port remet le compteur concerné à zéro. PartyDeck ne lit
-aucun texte à l’écran.
+20101 et 20111 ouverts. Si PartyDeck a détecté le démarrage des deux campagnes,
+le délai de base est de **2 secondes** de jeu stable. Sinon, il est de
+**4 secondes sur le PC invité** et de **12 secondes sur le PC hôte** ou en
+split local. Les tentatives sur un même PC sont décalées de deux secondes
+sur le PC invité et de trois secondes ailleurs. En 2 + 2, J3 et J4 ouvrent
+donc généralement la pause après **4 et 6 secondes** de jeu stable. Le temps
+de chargement de la partie s’ajoute à ce délai. Un dialogue, la disparition
+d’un HUD ou la fermeture d’un port remet le compteur concerné à zéro.
+PartyDeck ne lit aucun texte à l’écran.
 
 Chaque joueur charge les mêmes repères visuels dans son interface privée.
 Les petits traits bleus et violets indiquent à PartyDeck l’état des menus.

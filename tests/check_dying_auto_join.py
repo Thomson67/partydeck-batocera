@@ -342,7 +342,8 @@ def x11(*args):
     return 'WIDTH=960\nHEIGHT=1080' if args[0] == 'getwindowgeometry' else ''
 
 
-def simulate(guest_frames, host_frames=(), network=ports, *, times=None, direct=False, methods=None):
+def simulate(guest_frames, host_frames=(), network=ports, *, times=None, direct=False, methods=None,
+             grace_limit=join.LAN_GRACE, stagger=0):
     # Each entry is one capture, including all focus and selection rechecks.
     host = join.Seat({'DISPLAY': ':1'})
     guest = join.Seat({'DISPLAY': ':2'}, direct_keys=direct)
@@ -385,7 +386,8 @@ def simulate(guest_frames, host_frames=(), network=ports, *, times=None, direct=
     with patch.object(join, 'read_marker', side_effect=observe), patch.object(join.time, 'sleep'), \
             patch.object(join.Seat, 'focused', return_value='100'), \
             patch.object(guest, 'x', side_effect=command), patch.object(host, 'x', side_effect=x11):
-        result = join.attempt(host, guest, lambda: True, wait=wait, network=network, clock=lambda: now)
+        result = join.attempt(host, guest, lambda: True, wait=wait, network=network, clock=lambda: now,
+                              grace_limit=grace_limit, stagger=stagger)
     return result, events
 
 
@@ -618,8 +620,8 @@ def verify_split(count, local, host):
     nodes, children, processes = [], {}, {}
     with ExitStack() as stack:
         def spawn(command, *, pass_fds, env):
-            fd, selected, n, pid = map(int, command[2:6])
-            assert command[6:] == (['--window'] if n > local else [])
+            fd, selected, n, pid, guest_seat = map(int, command[2:])
+            assert guest_seat == max(0, n - local)
             assert selected == host and n not in children and pid == 100+n
             assert env['DISPLAY'] == f':{n}' and pass_fds == (fd,)
             children[n] = stack.enter_context(socket.socket(fileno=os.dup(fd)))
@@ -679,22 +681,43 @@ for count in range(2, 5):
         verify_split(count, local, 1)
 
 
-def inspect_guest(view, seat, active, *, network, stagger):
-    assert seat.direct_keys
+def inspect_guest(view, seat, active, *, network, stagger, grace_limit):
+    assert seat.direct_keys == bool(guest_seat)
     assert active() and not view.observe('play')  # stale host
-    assert stagger == 3*(n-2)
+    if guest_seat:
+        assert grace_limit == 4 and stagger == 2*(guest_seat-1)
+    else:
+        assert grace_limit == 12 and stagger == 3*(n-2)
     assert network() == (True, False)
     join.notify(parent, (time.monotonic(), 19, True, True))
     assert active() and view.observe('play')
     assert network() == (True, True)
 
 
-for n in (2, 3, 4):
+for n, guest_seat in ((2, 0), (3, 0), (4, 0), (2, 1), (3, 1), (4, 1), (3, 2), (4, 2), (4, 3)):
     parent, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
     with parent, child, patch.object(join, 'attempt', side_effect=inspect_guest) as attempt, \
             patch.object(join, 'lan_ports', side_effect=[False, True]) as checked:
         join.notify(parent, (time.monotonic()-10, 19, True, True))
-        join.watch(child, 1, n, n+100, direct_keys=True)
+        join.watch(child, 1, n, n+100, guest_seat=guest_seat)
         attempt.assert_called_once()
         assert [c.args for c in checked.call_args_list] == [(100+n, n)]*2
-print('Dying Light: auto-join, LAN seat routing, split, visual gates and fallback verified.')
+
+# The first Escape follows stable gameplay on both PCs, not process launch.
+with patch.object(join, 'log'):
+    for seat, seconds in enumerate((4, 6, 8), 1):
+        opts = dict(direct=True, grace_limit=join.GUEST_PC_GRACE, stagger=(seat-1)*join.GUEST_PC_SPACING)
+        ready = ['play']*(2*seconds + join.PLAY_SAMPLES + 1)
+        times = []
+        done, events = simulate(ready + menus, times=times, **opts)
+        assert done and events[0][1] == 'Escape' and seconds <= times[0] < seconds + .5
+        prefix = ready[:-3]
+        for lost in ('host', 'guest', 'ports'):
+            network = iter([ports()]*len(prefix) + [(True, lost != 'ports')])
+            done, events = simulate(prefix + ['dialog' if lost == 'guest' else 'play'] + ready + menus,
+                                    prefix + ['' if lost == 'host' else 'play'],
+                                    lambda: next(network, ports()), **opts)
+            assert done and events[0] == (len(prefix)+1+len(ready), 'Escape')
+        done, events = simulate(ready + ['grey']*5 + retry_delay + menus, **opts)
+        assert done and [c for c, k in events if k == 'Escape'][-1] == len(ready + retry_delay) + 5
+print('Dying Light: auto-join, LAN seat routing and timing, split, visual gates and fallback verified.')
