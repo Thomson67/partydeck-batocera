@@ -17,7 +17,7 @@ import tarfile
 import zipfile
 import xml.etree.ElementTree as ET
 
-from partydeck_profiles import (defaults, read_profile, save_profile, profile_path,
+from partydeck_profiles import (defaults, stored_profile, save_profile, profile_path,
                                validate, ROM_TYPES, remove_profile, relink_profile, atomic_write,
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
@@ -65,6 +65,7 @@ from partydeck_display import (settings as desktop_settings, save_settings as sa
 import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
 import partydeck_lan as lan
+import partydeck_es as es
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_game_guide import GameGuide
@@ -89,7 +90,8 @@ STORAGE_GAME_ROW = len(STORAGE_OPTIONS) + len(STORAGE_ACTIONS)
 DISPLAY_MENU = 'Écrans des joueurs'
 DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
 AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
-DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
+SESSION_ROWS = {title: key for key, title in es.GLOBAL.items()}
+DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', *SESSION_ROWS, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
                   'METTRE À JOUR LE RUNTIME', 'Sauvegardes PartyDeck', 'DÉSINSTALLER WINDOWS PARTY')
 
 
@@ -194,28 +196,31 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
     network = (session or {}).get('play_mode') == 'lan'
     roster = range(lan.capacity(adapter) if network else 4)
     if tab == 0:
-        players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
         session = session or {}
-        options = [('play_mode', tr('Mode de jeu'), ['split', 'lan'])]
+        keys = ['play_mode']
         if network:
-            options.extend([('lan_role', tr('Rôle de ce PC'), ['host', 'guest']),
-                            ('lan_pairing', tr('Association LAN'), ['auto', 'code'])])
+            keys.extend(('lan_role', 'lan_pairing'))
             if session.get('lan_pairing') == 'code':
-                options.append(('lan_code', tr('Code LAN commun'), None))
+                keys.append('lan_code')
             if session.get('lan_role') == 'guest':
-                options.append(('lan_address', tr('IPv4 de l’hôte (facultatif)'), None))
+                keys.append('lan_address')
             elif adapter in lan.OPEN_HOSTS:
-                options.append(('lan_start', tr('Démarrage de l’hôte'), ['together', 'early']))
+                keys.append('lan_start')
             if adapter != fable3.ADAPTER:
-                options.append(('lan_players', tr('Joueurs sur ce PC'), ['auto', *lan.local_counts(adapter)]))
+                keys.append('lan_players')
         else:
-            options.append(('players', tr('Joueurs'), players))
-        options.extend([
-                ('split', tr('Partage de l’écran'), ['horizontal', 'vertical']),
-                ('input', tr('Attribution des contrôles'), ['auto', 'clavier-j1', 'clavier-j2']),
-                ('keyboard_player', tr('Clavier/souris utilisable comme joueur'), [True, False]),
-                ('configure_before_launch', tr('Configurer avant chaque lancement'), [False, True]),
-                ('adapter', tr('Profil du jeu'), ['standard', BL2, GOTY, 'sm64coopdx', 'l4d2-goldberg', 'nfsmw-lan', nfsu2.ADAPTER, 'hollowknight-hkmultiplayer', 'celestenet', DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER])])
+            keys.append('players')
+        keys.extend(('split', 'input', 'keyboard_player', 'configure_before_launch', 'adapter'))
+        options = []
+        for key in keys:
+            title, values = es.OPTIONS[key]
+            if key == 'players':
+                title = 'Joueurs'
+                if adapter == fable3.ADAPTER:
+                    values = ('auto', '1', '2')
+            elif key == 'lan_players':
+                title, values = 'Joueurs sur ce PC', ('auto', *lan.local_counts(adapter))
+            options.append((key, tr(title), list(values) if values else None))
         if network and (session.get('lan_players') in ('1', '3', '4') or adapter == fable3.ADAPTER):
             options = [row for row in options if row[0] != 'split']
         if adapter == bo3.ADAPTER:
@@ -727,6 +732,33 @@ def label_value(key, value):
     return str(value) if value != '' else tr('JSON commun')
 
 
+def fill_profile_options(data, rom):
+    """Initialize game-specific choices when associating a different adapter."""
+    data.setdefault('adapter', 'standard')
+    data.setdefault('keyboard_player', True)
+    for kind in WILLOW_TITLES:
+        data.setdefault(kind, willow_defaults(kind))
+    data.setdefault('sm64coopdx', sm64_defaults())
+    data.setdefault('l4d2',l4d2_defaults())
+    data.setdefault('nfsmw',mw_defaults())
+    data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
+    data.setdefault('hkmultiplayer',multi_defaults())
+    data.setdefault('celestenet',celeste_defaults())
+    fable = data.setdefault(fable3.ADAPTER, {})
+    for key, value in fable3.DEFAULTS.items():
+        fable.setdefault(key, value)
+    data.setdefault('dst', dst_defaults())
+    dying_settings = data.setdefault(dying.ADAPTER, {})
+    for key, value in dying.DEFAULTS.items():
+        dying_settings.setdefault(key, value)
+    data.setdefault(element.ADAPTER, element.defaults())
+    data.setdefault('bo1', bo2_defaults(rom, BO1))
+    data.setdefault('bo2', bo2_defaults(rom))
+    data.setdefault('bo3', bo3.defaults())
+    data.setdefault(D2R, d2r_defaults())
+    data.setdefault(STORY_COOP, story_defaults())
+
+
 class Model:
     def __init__(self, base, rom=None, windows=Path('/userdata/roms/windows')):
         self.base, self.rom = Path(base), rom
@@ -781,45 +813,41 @@ class Model:
         recipe = common or self.common_for_rom.get(rom)
         detached = self.base/'detached-profiles'/f'{recipe.id}.json' if recipe else None
         if profile_path(self.base,rom).exists():
-            self.data = read_profile(self.base,rom)
+            self.data = stored_profile(self.base,rom)
         elif detached is not None and detached.exists():
             self.data = json.loads(detached.read_text())
             self.data['rom'] = str(rom)
             validate(self.data,rom)
         else:
             self.data = defaults(rom)
-        self.data.setdefault('adapter', 'standard')
-        self.data.setdefault('keyboard_player', True)
-        for kind in WILLOW_TITLES:
-            self.data.setdefault(kind, willow_defaults(kind))
-        self.data.setdefault('sm64coopdx', sm64_defaults())
-        self.data.setdefault('l4d2',l4d2_defaults())
-        self.data.setdefault('nfsmw',mw_defaults())
-        self.data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
-        self.data.setdefault('hkmultiplayer',multi_defaults())
-        self.data.setdefault('celestenet',celeste_defaults())
-        fable = self.data.setdefault(fable3.ADAPTER, {})
-        for key, value in fable3.DEFAULTS.items():
-            fable.setdefault(key, value)
-        self.data.setdefault('dst', dst_defaults())
-        dying_settings = self.data.setdefault(dying.ADAPTER, {})
-        for key, value in dying.DEFAULTS.items():
-            dying_settings.setdefault(key, value)
-        self.data.setdefault(element.ADAPTER, element.defaults())
-        self.data.setdefault('bo1', bo2_defaults(rom, BO1))
-        self.data.setdefault('bo2', bo2_defaults(rom))
-        self.data.setdefault('bo3', bo3.defaults())
-        self.data.setdefault(D2R, d2r_defaults())
-        self.data.setdefault(STORY_COOP, story_defaults())
+        fill_profile_options(self.data, rom)
         if recipe:
             self.data['adapter'] = recipe.adapter
             self.common_for_rom[rom] = recipe
-        lan.expand_roster(self.data)
+        self.local_session = {key: self.data[key] for key in es.OPTIONS}
+        selected = es.overrides(rom, self.data)
+        # Leave free text from ES editable even if it needs correcting.
+        text = {key: selected.pop(key) for key in ('lan_code', 'lan_address') if key in selected}
+        self.data.update(selected)
+        validate(self.data, rom)
+        self.data.update(text)
         if self.data['adapter'] == 'celestenet' or matches_celeste(rom):
             self.celeste_skins = skin_choices(self.base, rom)
         if self.data['adapter'] == STORY_COOP:
             self.story_skins = story_skin_choices(self.base, rom)
         self.saved = copy.deepcopy(self.data)
+
+    def refresh_session(self):
+        # The user can reach Settings with a game still being edited.
+        if self.data is None:
+            return
+        selected = self.local_session | es.overrides(self.rom, self.local_session)
+        for key in (*es.GLOBAL, 'lan_players', 'lan_code', 'lan_address'):
+            if self.data[key] == self.saved[key]:
+                self.data[key] = selected[key]
+            self.saved[key] = selected[key]
+        for data in (self.data, self.saved):
+            lan.expand_roster(data)
 
     def dirty(self):
         # Defaults displayed by the UI do not by themselves count as an edit.
@@ -832,38 +860,33 @@ class Model:
         old = profile_path(self.base, self.rom)
         previous = old.read_bytes() if old.exists() else None
         stored = copy.deepcopy(self.data)
-        for kind in WILLOW_TITLES:
-            if stored.get('adapter') != kind:
-                stored.pop(kind, None)
-        if stored.get('adapter') != 'sm64coopdx':
-            stored.pop('sm64coopdx', None)
-        if stored.get('adapter') != 'l4d2-goldberg':
-            stored.pop('l4d2',None)
-        if stored.get('adapter') != 'nfsmw-lan':stored.pop('nfsmw',None)
-        if stored.get('adapter') != nfsu2.ADAPTER:stored.pop(nfsu2.PROFILE, None)
-        if stored.get('adapter') != 'hollowknight-hkmultiplayer':stored.pop('hkmultiplayer',None)
-        if stored.get('adapter') != 'celestenet':stored.pop('celestenet', None)
-        if stored.get('adapter') != fable3.ADAPTER:stored.pop(fable3.ADAPTER, None)
-        if stored.get('adapter') != DST:stored.pop('dst', None)
-        if stored.get('adapter') != dying.ADAPTER:stored.pop(dying.ADAPTER, None)
-        if stored.get('adapter') != element.ADAPTER:stored.pop(element.ADAPTER, None)
-        if stored.get('adapter') != BO1:stored.pop('bo1', None)
-        if stored.get('adapter') != BO2:stored.pop('bo2', None)
-        if stored.get('adapter') != bo3.ADAPTER:stored.pop('bo3', None)
-        if stored.get('adapter') != D2R:stored.pop(D2R, None)
-        if stored.get('adapter') != STORY_COOP:stored.pop(STORY_COOP, None)
+        # Launching also runs save(). Never turn inherited ES settings into
+        # permanent per-game overrides just because the user launched a game.
+        changes = {key: self.data[key] for key in es.OPTIONS if self.data[key] != self.saved[key]}
+        stored.update(self.local_session | changes)
+        # Keep the original adapter's private settings for a return to Auto.
+        for recipe in es.COMMON:
+            if recipe.adapter not in (stored['adapter'], self.data['adapter']):
+                stored.pop(recipe.id, None)
         save_profile(self.base, self.rom, stored)
         try:
             subprocess.run([str(self.base / 'windows-party'), 'ajouter', str(self.rom),
-                            self.data['players'], self.data['split'], self.data['input']], check=True,
+                            stored['players'], stored['split'], stored['input']], check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        except (OSError, subprocess.CalledProcessError):
+            es.write(changes, self.rom)
+        except (OSError, ValueError, subprocess.CalledProcessError):
             from partydeck_profiles import atomic_write
             if previous is None:
                 old.unlink(missing_ok=True)
             else:
                 atomic_write(old, previous.decode())
             raise
+        self.local_session.update(changes)
+        if any(changes.get(key) == '' for key in ('lan_code', 'lan_address')):
+            # Clearing an ES field restores its system value, if one exists.
+            effective = self.local_session | es.overrides(self.rom, self.local_session)
+            for key in ('lan_code', 'lan_address'):
+                self.data[key] = effective[key]
         self.saved = copy.deepcopy(self.data)
         self.reload()
         recipe = recipe_for(self.rom,self.data.get('adapter'))
@@ -881,6 +904,8 @@ class Model:
                     raise ValueError(tr('Métadonnées de catalogue liées à un autre emplacement ; dissociation refusée.'))
                 changes.append((path,path.read_bytes() if path.exists() else None))
             stored = copy.deepcopy(self.data)
+            stored.update({key: value for key, value in self.local_session.items()
+                           if key != 'adapter' and self.data[key] == self.saved[key]})
             stored.pop('rom')
             atomic_write(changes[1][0],json.dumps(stored,ensure_ascii=False,indent=2)+'\n')
             set_unlinked(self.base,recipe,True)
@@ -1720,6 +1745,7 @@ class App:
     def open_desktop(self):
         try:
             self.desktop_config=desktop_settings(self.model.base)
+            self.desktop_session = es.read()[0]
             self.desktop_outputs=discover_outputs()
             self.gpus = discover_gpus()
             self.desktop_runtime=runtime_version(self.model.base)
@@ -1763,6 +1789,19 @@ class App:
             if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
                 self.gpus = discover_gpus()
+                return
+            if row in SESSION_ROWS:
+                key = SESSION_ROWS[row]
+                choices = (None, *es.OPTIONS[key][1])
+                index = choices.index(self.desktop_session.get(key))
+                value = choices[(index + (-1 if action == 'left' else 1)) % len(choices)]
+                try:
+                    es.write({key: value})
+                    self.desktop_session = es.read()[0]
+                    self.model.refresh_session()
+                    self.row = 0
+                except (OSError, ValueError) as error:
+                    self.toast(str(error))
                 return
             if row == AUTO_UPDATE:
                 key, values = 'auto_update', [False, True]
@@ -1851,6 +1890,11 @@ class App:
             self.text(label,430,y,24,width=925)
             if title == DISPLAY_MENU:
                 self.text('›',1350,y,24)
+            if title in SESSION_ROWS:
+                key = SESSION_ROWS[title]
+                selected = self.desktop_session.get(key)
+                value = label_value(key, selected) if selected else tr('Par jeu')
+                self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if title == AUTO_UPDATE:
                 value = label_value('auto_update', self.desktop_config['auto_update'])
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
@@ -1868,6 +1912,9 @@ class App:
         if self.display_menu_open:
             self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
             self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
+        elif rows[self.desktop_row] in SESSION_ROWS:
+            self.text(tr('Partagé avec EmulationStation. Le choix du jeu est prioritaire.'),418,710,16,width=950)
+            self.text(tr('Par jeu rétablit les réglages des profils.'),418,735,16,width=950)
         else:
             self.text(tr('Le GPU choisi s’applique à tous les jeux. Automatique privilégie le GPU dédié.'),418,760,16,width=950)
 
@@ -2314,6 +2361,7 @@ class App:
         self.model.select(rom, self.pending_common)
         if manual_new:
             self.model.data['adapter'] = 'standard'
+            self.model.local_session['adapter'] = 'standard'
             self.model.common_for_rom.pop(rom,None)
             self.model.saved = copy.deepcopy(self.model.data)
         self.pending_common = None
@@ -2635,7 +2683,7 @@ class App:
                             result = text.strip().lower()
                             if key == 'lan_code' and not result and self.model.data['lan_role'] == 'host':
                                 result = lan.new_code()
-                            lan.validate(self.model.data | {key: result})
+                            lan.validate({key: result})
                         put(self.model.data, key, result)
                     self.edit(title, value, update)
 

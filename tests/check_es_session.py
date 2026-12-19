@@ -1,0 +1,193 @@
+"""Simulate native ES game/system keys and real PartyDeck editor round trips."""
+from pathlib import Path
+import importlib
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+os.environ['SDL_VIDEODRIVER'] = 'dummy'
+os.environ['PARTYDECK_LANGUAGE'] = 'fr'
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import partydeck_couch as ui
+import partydeck_es as es
+import partydeck_profiles as p
+from partydeck_catalog import COMMON
+from partydeck_i18n import set_language
+
+
+with tempfile.TemporaryDirectory() as tmp, patch.object(es, 'CONFIG', Path(tmp)/'batocera.conf'):
+    base = Path(tmp)/'windows-party'
+    rom = Path(tmp)/'Super Mario 64 Coop Deluxe #= test.wsquashfs'
+    other = Path(tmp)/'Other.pc'
+    rom.touch()
+    other.mkdir()
+    original = p.defaults(rom) | dict(players='2', lan_role='host', split='horizontal')
+    p.save_profile(base, rom, original)
+    p.save_profile(base, other, p.defaults(other))
+    prefix = 'windows-party["' + p.party_entry_name(rom).replace('#','').replace('=','') + '"].party_'
+    assert es.prefix(rom) == prefix
+    untouched = b'# unchanged\r\nwindows.party_play_mode=lan\n;windows-party.party_play_mode=split\nother.key=\xff\n'
+    es.CONFIG.write_bytes(untouched)
+    es.CONFIG.chmod(0o640)
+    app = ui.App(base, rom, windowed=True)
+    with patch.object(ui, 'discover_outputs', return_value=[]), patch.object(ui, 'discover_gpus', return_value=[]):
+        app.open_desktop()
+    for key, action in [('play_mode', 'left'), ('lan_role', 'left')]:
+        app.desktop_row = ui.DESKTOP_TITLES.index(es.GLOBAL[key])
+        app.action(action)
+        for language in ('fr', 'en'):
+            set_language(language)
+            app.draw()
+    app.action('back')
+    assert not app.desktop_open and not app.model.dirty()
+    assert app.model.data['play_mode'] == 'lan' and app.model.data['lan_role'] == 'guest'
+    assert len(app.model.data['sm64coopdx']['names']) == 8
+    assert 'lan_address' in [row[0] for row in app.current_fields()]
+    assert es.read()[0] == {'play_mode':'lan', 'lan_role':'guest'}
+    assert p.read_profile(base, other)['lan_role'] == 'guest'
+    assert p.stored_profile(base, other)['play_mode'] == 'split'
+    assert stat.S_IMODE(es.CONFIG.stat().st_mode) == 0o640
+    assert es.CONFIG.read_bytes().startswith(untouched)
+    before = es.CONFIG.read_bytes()
+    with patch('partydeck_couch.subprocess.run'):
+        app.model.save()
+    assert es.CONFIG.read_bytes() == before and not es.read(rom)[1]
+    assert p.stored_profile(base, rom)['play_mode'] == 'split'
+    # Game values take precedence independently, including 0 and detect.
+    with es.CONFIG.open('a') as out:
+        out.write('windows-party.party_players=4\nwindows-party.party_input=clavier-j1\n'
+                  'windows-party.party_configure_before_launch=1\nwindows-party.party_lan_pairing=code\n')
+        for key, value in dict(play_mode='split', players='detect', input='detect', keyboard_player='0',
+                               configure_before_launch='0', split='vertical', lan_players='3',
+                               lan_role='host', lan_start='early', lan_pairing='detect',
+                               lan_code='abcd1234abcd', lan_address='192.168.1.40').items():
+            out.write(prefix + key + '=' + value + '\n')
+    app.model.select(rom)
+    settings = p.read_profile(base, rom)
+    assert all(settings[k] == app.model.data[k] for k in es.OPTIONS)
+    assert settings['input'] == settings['players'] == settings['lan_pairing'] == 'auto'
+    assert settings['play_mode'] == 'split' and not settings['keyboard_player']
+    assert settings['lan_start'] == 'early' and settings['lan_address'] == '192.168.1.40'
+    with patch.object(p,'edit_profile') as editor, patch.object(p.os,'execv') as launch:
+        p.launch_profile(base, rom)
+        assert launch.call_args.args[1][-3:] == ['auto','vertical','auto']
+        editor.assert_not_called()
+        editor.return_value = False
+        p.launch_profile(base, other)
+        editor.assert_called_once_with(base, other)
+    # A change in the configurator updates only this game's ES settings.
+    app.row = app.tab = 0
+    app.action('right')
+    assert app.model.data['play_mode'] == 'lan'
+    app.action('down')
+    app.action('right')
+    assert app.model.data['lan_role'] == 'guest'
+    prior = p.profile_path(base,rom).read_bytes(), es.CONFIG.read_bytes()
+    with patch('partydeck_couch.subprocess.run', side_effect=subprocess.CalledProcessError(1,'ajouter')):
+        try:
+            app.model.save()
+            raise AssertionError('failed registration')
+        except subprocess.CalledProcessError:
+            pass
+    assert prior == (p.profile_path(base,rom).read_bytes(), es.CONFIG.read_bytes())
+    with patch('partydeck_couch.subprocess.run'):
+        app.model.save()
+    assert es.read(rom)[1]['play_mode'] == 'lan'
+    assert es.read(rom)[1]['lan_role'] == 'guest'
+    assert es.read(rom)[1]['keyboard_player'] is False
+    assert es.read(other)[1] == {}
+    es.write({'play_mode':'split', 'lan_role':'host'})
+    assert p.read_profile(base, rom)['play_mode'] == 'lan'
+    assert p.read_profile(base, other)['play_mode'] == 'split'
+    es.write({'play_mode': None, 'lan_role': None}, rom)
+    assert p.read_profile(base, rom)['play_mode'] == 'split'
+    es.write({'play_mode': None, 'lan_role': None})
+    assert p.read_profile(base, rom)['play_mode'] == p.stored_profile(base, rom)['play_mode']
+    # A bad ES address must be editable, and must not silently launch an
+    # automatic search instead. Split does not require the address.
+    es.write({'play_mode':'lan', 'lan_role':'guest', 'lan_address':'invalid'}, rom)
+    app.model.select(rom)
+    assert app.model.data['lan_address'] == 'invalid'
+    try:
+        p.read_profile(base, rom)
+        raise AssertionError('invalid address accepted')
+    except ValueError as exc:
+        assert 'IPv4' in str(exc)
+    # Exercise the actual registration path before committing the repair.
+    coop = importlib.import_module('partydeck-batocera-coop')
+    def register(argv, **kwargs):
+        assert argv[1] == 'ajouter'
+        with patch.object(coop, 'PARTY_ROMS', base/'games'), patch.object(
+                sys, 'argv', ['coop', 'prepare-party', 'app', str(base), 'ports', *argv[2:]]):
+            assert coop.main() == 0
+    app.model.data['lan_address'] = '192.168.1.42'
+    with patch('partydeck_couch.subprocess.run', side_effect=register):
+        app.model.save()
+    assert (base/'games'/p.party_entry_name(rom)).is_file()
+    assert p.read_profile(base, rom)['lan_address'] == '192.168.1.42'
+    es.write({'lan_address':'invalid'}, rom)
+    es.write({'play_mode':'split'}, rom)
+    assert p.read_profile(base, rom)['play_mode'] == 'split'
+    with es.CONFIG.open('a') as out:
+        out.write('windows-party.party_lan_address=192.168.1.41\n')
+    es.write({'play_mode':'lan', 'lan_address':'192.168.1.42'}, rom)
+    app.model.select(rom)
+    app.model.data['lan_address'] = ''
+    with patch('partydeck_couch.subprocess.run'):
+        app.model.save()
+    assert 'lan_address' not in es.read(rom)[1]
+    assert app.model.data['lan_address'] == p.read_profile(base, rom)['lan_address'] == '192.168.1.41'
+    # The legacy editor must leave inherited settings untouched on save.
+    es.CONFIG.write_text('windows-party.party_players=3\nwindows-party.party_split=vertical\n')
+    result = subprocess.CompletedProcess([], 0, '3\x1fvertical\x1fclavier-j2\x1fFALSE\n')
+    with patch.object(p, 'yad', return_value=result):
+        assert p.edit_profile_legacy(base, other)
+    assert es.read(other)[1] == {'input': 'clavier-j2'}
+    assert p.stored_profile(base, other)['players'] == 'auto'
+    app.pg.quit()
+
+    # Real catalogue adapters can be activated on renamed archives. The
+    # fallback profile is not reassigned or stripped of its original options.
+    es.CONFIG.write_bytes(untouched + b'windows-party.party_play_mode=lan\nwindows-party.party_lan_players=4\n'
+                          b'windows-party.party_adapter=sm64coopdx\n')
+    assert p.read_profile(base, other).get('adapter', 'standard') == 'standard'
+    for game in COMMON:
+        es.write({'adapter': game.adapter}, other)
+        model = ui.Model(base, other)
+        effective = p.read_profile(base, other)
+        assert model.data['adapter'] == effective['adapter'] == game.adapter
+        assert model.data[game.id] == effective[game.id]
+        assert effective['lan_players'] in ui.lan.local_counts(game.adapter)
+        assert effective['play_mode'] == 'lan'
+        if game.adapter == 'black-ops-3':
+            assert not effective['keyboard_player']
+        if game.adapter == 'fable3-coop':
+            assert effective['lan_players'] == '1'
+    es.write({'adapter':'standard'}, rom)
+    model = ui.Model(base, rom)
+    with patch('partydeck_couch.subprocess.run'):
+        model.save()
+    assert p.read_profile(base, rom)['adapter'] == 'standard'
+    es.write({'adapter':None}, rom)
+    assert p.read_profile(base, rom)['adapter'] == 'sm64coopdx'
+    before = es.CONFIG.read_bytes()
+    for changes in ({'play_mode':'invalid'}, {'lan_code':'bad\nwindows.key=1'}, {'foreign':'1'}):
+        try:
+            es.write(changes, other)
+            raise AssertionError(changes)
+        except ValueError:
+            pass
+    assert es.CONFIG.read_bytes() == before
+    linked = es.CONFIG.with_suffix('.linked')
+    linked.symlink_to(es.CONFIG)
+    with patch.object(es, 'CONFIG', linked):
+        try:
+            es.write({'play_mode':'lan'})
+            raise AssertionError('symlink')
+        except ValueError:
+            pass
+    assert es.CONFIG.read_bytes() == before
+print('ES: system/game inheritance, UI, native launch, rollback and all catalogue profiles verified.')

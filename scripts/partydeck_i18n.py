@@ -62,6 +62,20 @@ def get_language():
 
 
 EN = {
+    'Mode de jeu global': 'Global game mode',
+    'Rôle LAN de ce PC': 'This PC’s LAN role',
+    'Par jeu': 'Per game',
+    'Joueurs en Split': 'Split-screen players',
+    'Joueurs sur ce PC en LAN': 'LAN players on this PC',
+    'Auto reprend le choix du système, puis celui du profil PartyDeck.': 'Auto uses the system setting, then the PartyDeck profile.',
+    'Choisissez un PC hôte et un PC client.': 'Choose one host PC and one client PC.',
+    'Le démarrage immédiat s’applique aux jeux compatibles.': 'Start immediately applies to supported games.',
+    'Au niveau système, un profil spécifique s’applique uniquement aux jeux reconnus.': 'At system level, a specific profile only applies to matching games.',
+    'Partagé avec EmulationStation. Le choix du jeu est prioritaire.': 'Shared with EmulationStation. Game settings take priority.',
+    'Par jeu rétablit les réglages des profils.': 'Per game restores individual profile settings.',
+    'Nom de jeu Windows Party invalide.': 'Invalid Windows Party game name.',
+    'Réglages de session invalides.': 'Invalid session settings.',
+    'Batocera a modifié les réglages. Réessayez.': 'Batocera has changed the settings. Try again.',
     'Le GPU choisi s’applique à tous les jeux. Automatique privilégie le GPU dédié.': 'The GPU selection applies to all games. Automatic prefers the dedicated GPU.',
     'Rôle de ce PC': 'This PC’s role',
     'Campagne jusqu’à 4 · Versus et Collecte jusqu’à 8 · Choix du mode sur l’hôte': 'Campaign up to 4 · Versus and Scavenge up to 8 · Host chooses the mode',

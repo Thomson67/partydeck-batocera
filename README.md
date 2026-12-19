@@ -23,6 +23,12 @@ Cette branche expérimentale part de la version 1.4.2. Installez-la sur les deux
 curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
 ```
 
+Redémarrez EmulationStation après la mise à jour. La rubrique **Session** apparaît dans les options avancées du système **Windows Party** et de chaque jeu. Dans **PartyDeck → Paramètres**, **Mode de jeu global** et **Rôle LAN de ce PC** règlent directement les deux options système correspondantes.
+
+Pour chaque option, le choix du jeu dans ES est prioritaire, suivi du réglage système, puis du profil PartyDeck. **Auto** dans ES rétablit cet héritage. Pour compter les manettes même si le système impose un nombre de joueurs, choisissez **Détection automatique**. Un profil de jeu spécifique défini au niveau système s’applique uniquement aux jeux correspondants.
+
+L’onglet **Session** de PartyDeck affiche les valeurs utilisées au lancement. Enregistrer une modification crée une exception dans ES pour ce jeu et cette option uniquement. ES peut nécessiter un redémarrage pour afficher les changements faits depuis PartyDeck. Le code LAN saisi dans ES ou synchronisé depuis PartyDeck est enregistré en clair dans `batocera.conf`. Masquez-le avant de partager ce fichier.
+
 1. Dans **Session → Mode de jeu**, passez de **Split** (par défaut) à **LAN** sur les deux PC.
 2. Choisissez **Héberger la partie** sur un PC et **Rejoindre la partie** sur l’autre. Sur un réseau de confiance, laissez **Association LAN → Automatique** sur les deux PC et le champ IPv4 vide. Aucun code à saisir. Si plusieurs hôtes correspondent, choisissez l’adresse de votre hôte à la manette ou au clavier.
 3. Pour **Joueurs sur ce PC**, sélectionnez **Automatique** sur chaque PC ou fixez un nombre. Les nouveaux profils utilisent la détection automatique. Les choix déjà enregistrés sont conservés. Allumez vos manettes avant de lancer le jeu. Comme en Split, une manette avec clavier et souris peut compter pour deux joueurs. Pour jouer uniquement à la manette, désactivez **Clavier/souris utilisable comme joueur**.

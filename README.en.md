@@ -22,6 +22,12 @@ This experimental branch builds on 1.4.2. Close the games and configurator, then
 curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
 ```
 
+Restart EmulationStation after updating. **Session** appears in the advanced options for the **Windows Party** system and for each game. In **PartyDeck → Settings**, **Global game mode** and **This PC’s LAN role** edit the same two system options.
+
+For each option, ES uses the game setting first, then the system setting, then the PartyDeck profile. Select **Auto** in ES to restore inheritance. To count controllers even when the system sets a fixed player count, select **Automatic discovery**. A game-specific profile set at system level only applies to matching games.
+
+The PartyDeck **Session** tab shows the settings used at launch. Saving an edit creates an ES override for that game and option only. You may need to restart ES to see changes made in PartyDeck. A LAN code entered in ES or synced from PartyDeck is stored in plain text in `batocera.conf`. Redact it before sharing the file.
+
 1. Under **Session → Game mode**, change **Split** (the default) to **LAN** on each PC.
 2. Select **Host game** on one PC and **Join game** on the other. On a trusted network, leave **LAN pairing → Automatic** on both PCs and keep the IPv4 field blank. No code is required. If several games match, choose the host IP using a controller or keyboard.
 3. Set **Players on this PC** to **Automatic** on each PC or choose a fixed number. New profiles use automatic detection. Existing choices are preserved. Turn on your controllers before launching the game. As in Split, one controller plus a keyboard and mouse may count as two players. For controllers only, disable **Allow keyboard/mouse as a player**.

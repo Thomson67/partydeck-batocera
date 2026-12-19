@@ -2,6 +2,7 @@
 """Persistent Windows Party profiles and their optional graphical editor."""
 from partydeck_i18n import tr, choice_label
 import partydeck_lan as lan
+import partydeck_es as es
 import hashlib
 import fcntl
 import copy
@@ -166,11 +167,24 @@ def validate(data, rom):
     return data
 
 
-def read_profile(base, rom):
+def stored_profile(base, rom):
     path = profile_path(base, rom)
     if path.is_symlink():
         raise ValueError(tr('Le profil est un lien symbolique : {p0}', p0=path))
     return validate(json.loads(path.read_text()), rom)
+
+
+def read_profile(base, rom):
+    """Resolve the same session for direct launches and each player's Wine hooks."""
+    data = stored_profile(base, rom)
+    selected = es.overrides(rom, data)
+    if not selected:
+        return data
+    if selected.get('adapter', 'standard') not in ('standard', data.get('adapter')):
+        from partydeck_couch import fill_profile_options
+        fill_profile_options(data, rom)
+    data.update(selected)
+    return validate(data, rom)
 
 
 def atomic_write(path, text, mode=0o600):
@@ -197,9 +211,10 @@ def save_profile(base, rom, data):
 
 def prepare_profile(base, rom, count, split, input_mode):
     path = profile_path(base, rom)
-    data = read_profile(base, rom) if path.exists() or path.is_symlink() else defaults(rom)
+    data = stored_profile(base, rom) if path.exists() or path.is_symlink() else defaults(rom)
     data.update(players=count, split=split, input=input_mode)
     save_profile(base, rom, data)
+    return data
 
 
 def managed_entry(base, rom, roms):
@@ -229,9 +244,9 @@ def relink_profile(base, old, rom, roms=None):
         entry = managed_entry(base, rom, roms)
         old_profile = profile_path(base, old)
         profile = profile_path(base, rom)
-        data = read_profile(base, old) if old_profile.exists() or old_profile.is_symlink() else defaults(old)
+        data = stored_profile(base, old) if old_profile.exists() or old_profile.is_symlink() else defaults(old)
         if profile.exists() or profile.is_symlink():
-            read_profile(base, rom)
+            stored_profile(base, rom)
         data['rom'] = str(rom)
         validate(data, rom)
         previous = {path: path.read_text() if path.exists() else None
@@ -262,7 +277,7 @@ def remove_profile(base, rom, roms=None):
             raise RuntimeError(tr('Attendez la fin de la session ou de l’installation avant de retirer ce jeu.')) from None
         path = profile_path(base,rom)
         if path.exists() or path.is_symlink():
-            read_profile(base,rom)
+            stored_profile(base,rom)
         entry = managed_entry(base, rom, roms)
         previous = entry.read_text() if entry.exists() else None
         entry.unlink(missing_ok=True)
@@ -448,6 +463,7 @@ def install_runner_editor(config_dir):
         description=tr('Standard par défaut lorsque MangoHud est activé dans Windows Party.'))
     for value,label in (('default','Standard'),('minimal','Minimal'),('detailed','Détaillé')):
         ET.SubElement(feature,'choice',name=tr(label),value=value)
+    es.install(system)
     ET.indent(root,space='  ')
     atomic_write(path,ET.tostring(root,encoding='unicode')+'\n',0o644)
     return path
@@ -583,7 +599,8 @@ def edit_profile_legacy(base, rom):
     if shutil.which("batocera-mouse"):
         subprocess.run(["batocera-mouse", "show"], check=False)
     path = profile_path(base, rom)
-    data = read_profile(base, rom) if path.exists() or path.is_symlink() else defaults(rom)
+    stored = stored_profile(base, rom) if path.exists() or path.is_symlink() else defaults(rom)
+    data = stored | es.overrides(rom, stored)
     def choices(key, values):
         return "!".join(choice_label(key,v) for v in [data[key], *(v for v in values if v != data[key])])
     result = yad(["--form", "--width=620", "--separator=\x1f",
@@ -606,9 +623,19 @@ def edit_profile_legacy(base, rom):
     for index,(key,raw) in enumerate((('players',['auto','1','2','3','4']),('split',['horizontal','vertical']),
                                       ('input',['auto','clavier-j1','clavier-j2']))):
         fields[index] = {choice_label(key,v):v for v in raw}.get(fields[index],fields[index])
-    data.update(players=fields[0], split=fields[1], input=fields[2],
-                configure_before_launch=fields[3].upper() == "TRUE")
-    save_profile(base, rom, data)
+    edited = dict(players=fields[0], split=fields[1], input=fields[2],
+                  configure_before_launch=fields[3].upper() == "TRUE")
+    changes = {key: value for key, value in edited.items() if value != data[key]}
+    previous = path.read_text() if path.exists() else None
+    save_profile(base, rom, stored | changes)
+    try:
+        es.write(changes, rom)
+    except (OSError, ValueError):
+        if previous is None:
+            path.unlink(missing_ok=True)
+        else:
+            atomic_write(path, previous)
+        raise
     return True
 
 
@@ -650,7 +677,7 @@ def install_menu(base, roms=PARTY_ROMS):
         if not path.exists() and not path.is_symlink():
             prepare_profile(base, rom, *command[4:])
         else:
-            read_profile(base, rom)
+            stored_profile(base, rom)
         atomic_write(entry, f"#!/bin/bash\n{MARKER}\nexec " +
                      shlex.join([str(base / "windows-party"), "profil", str(rom)]) + "\n", 0o755)
     sync_library_scrapes(base,roms)
@@ -723,7 +750,7 @@ def configure_legacy(base, rom=None):
         else:
             selected = rom
         if selected is not None and edit_profile(base, selected):
-            data = read_profile(base, selected)
+            data = stored_profile(base, selected)
             subprocess.run([str(base / "windows-party"), "ajouter", str(selected),
                             data["players"], data["split"], data["input"]], check=True)
         if rom is not None:

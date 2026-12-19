@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_lan as lan
+import partydeck_es as es
 import partydeck_couch as couch
 import partydeck_d2rloader as d2r
 from partydeck_catalog import COMMON
@@ -71,12 +72,13 @@ def check_display(launch, call, profile, total):
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
             allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True, no_pty=False,
-            wide=False, peer_wide=False, pinned=None, expect_wide_runtime=False):
+            wide=False, peer_wide=False, pinned=None, expect_wide_runtime=False, via_es=False):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
 
         base = Path(tmp)
+        stack.enter_context(patch.object(es, 'CONFIG', base/'batocera.conf'))
         rom = base/'Game.wine'
         rom.mkdir()
         profile = couch.Model(base, rom).data
@@ -102,6 +104,13 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if adapter == 'standard':
             profile.pop('adapter')
             save_profile(base, rom, profile)
+        if via_es:
+            # Opposite saved choices. Host inherits the system, guest uses
+            # explicit game keys. Exercise the normal launcher and Wine plan.
+            save_profile(base, rom, profile | dict(play_mode='split', lan_role='guest' if host else 'host'))
+            es.CONFIG.write_text('windows-party.party_play_mode=lan\nwindows-party.party_lan_role=host\n')
+            if not host:
+                es.write({'lan_role':'guest'}, rom)
         mode = SELECTABLE_MODES.get(adapter, (None,))[int(zombies)]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
@@ -276,6 +285,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         else:
             listen.assert_not_called()
         pairing.assert_called_once()
+        assert pairing.call_args.args[0]['lan_role'] == ('host' if host else 'guest')
         requested = pairing.call_args.kwargs
         assert pairing.call_args.args[0]['lan_players'] == choice
         initial = seats
@@ -354,6 +364,8 @@ with ExitStack() as stack:
 cases = 0
 for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):
+        session(adapter, host, 1, 1, automatic=True, via_es=True)
+        cases += 1
         for seats, remote in ((a,b) for a in range(1,5) for b in range(1,5)):
             if seats + remote > lan.capacity(adapter):
                 continue

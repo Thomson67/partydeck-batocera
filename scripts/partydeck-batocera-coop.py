@@ -2764,15 +2764,15 @@ def main():
         party = args.mode == "prepare-party"
         if party:
             from partydeck_profiles import prepare_profile
-            prepare_profile(args.base, original, args.count, args.split, args.input_mode)
+            # Registration runs before the editor commits its ES changes.
+            # Prefetch from the profile just saved, not the old ES session.
+            profile = prepare_profile(args.base, original, args.count, args.split, args.input_mode)
         port = write_port(PARTY_ROMS if party else args.ports,
                           args.base / "windows-party", original,
                           args.count, args.split, args.input_mode,
                           mode="party" if party else "coop", profile=party)
         if party:
             from partydeck_bo2 import PROFILE_KEYS as BLACK_OPS_PROFILES, PLUTONIUM_MODES
-            from partydeck_profiles import read_profile
-            profile = read_profile(args.base, original)
             section = BLACK_OPS_PROFILES.get(profile.get('adapter'))
             if section is not None:
                 mode = PLUTONIUM_MODES.get(profile[section]['mode'])

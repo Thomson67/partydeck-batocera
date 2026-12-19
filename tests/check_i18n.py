@@ -5,10 +5,12 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest.mock import patch,Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_i18n as lang
+import partydeck_es as es
 import partydeck_dying_light as dying
 import partydeck_element_td2_guide as gamepad
 from partydeck_couch import App,AUTO_UPDATE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
@@ -48,6 +50,29 @@ for language, title, restart in (
     assert lang.tr('Actualisation du thème différée ({p0}).', p0='ES') == (
         'Actualisation du thème différée (ES).' if language == 'fr' else 'Theme refresh postponed (ES).')
     assert lang.tr(AUTO_UPDATE) == ('Mise à jour automatique de PartyDeck' if language == 'fr' else 'Automatic PartyDeck updates')
+    assert tuple(lang.tr(s) for s in es.GLOBAL.values()) == (
+        ('Mode de jeu global', 'Rôle LAN de ce PC') if language == 'fr'
+        else ('Global game mode', 'This PC’s LAN role'))
+    assert lang.tr('Par jeu') == ('Par jeu' if language == 'fr' else 'Per game')
+    system = ET.Element('system')
+    es.install(system)
+    session_keys = {key for profile in ('standard', 'sm64coopdx')
+                    for mode, role in (('split','host'), ('lan','host'), ('lan','guest'))
+                    for key, _, _ in fields(0, profile, session=dict(play_mode=mode, lan_role=role, lan_pairing='code'))}
+    assert session_keys == set(es.OPTIONS) == {node.get('value')[6:] for node in system}
+    for node in system:
+        key = node.get('value')[6:]
+        name, values = es.OPTIONS[key]
+        assert node.get('group') == 'Session' and name in lang.EN
+        assert node.get('name') == (name if language == 'fr' else lang.EN[name])
+        if values is None:
+            assert node.get('preset') == ('input' if key == 'lan_address' else 'password')
+        else:
+            assert 'auto' not in [item.get('value') for item in node]
+            assert [item.get('value') for item in node] == [es.encode(v) for v in values]
+            assert all(item.get('name') for item in node)
+    assert [item.get('name') for item in system.find("feature[@value='party_lan_role']")] == (
+        ['Héberger la partie', 'Rejoindre la partie'] if language == 'fr' else ['Host game', 'Join game'])
     assert lang.tr('Mise à jour de PartyDeck en cours…') == ('Mise à jour de PartyDeck en cours…' if language == 'fr' else 'Updating PartyDeck…')
     assert context_hints('update-running', 'keyboard') == []
     assert dict(context_hints('update-done', 'keyboard'))['ok'] == restart
