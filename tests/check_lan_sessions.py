@@ -195,7 +195,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
                 assert len({t.slave for t in terminals.values()}) == len(terminals)
                 assert 'match' not in link.remote
             if not split_only:
-                monitor.return_value.use_link.assert_called_once_with(link, startup_map=3 if delayed else None)
+                monitor.return_value.use_link.assert_called_once_with(network.link, startup_map=3 if delayed else None)
         if active and not split_only and (not host or mode == 't5sp'):
             slots = range(seats, link.total) if host else link.slots
             assert link.local['launch'] and set(link.game_udp.players.values()) == {f'j{i+1}' for i in slots}
@@ -235,7 +235,19 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert read_profile(base, rom)['lan_players'] == choice
             network.close.assert_called_once()
             return
-        listen.assert_not_called()
+        if host:
+            listen.assert_called_once_with(network.link, network)
+            assert network.link.peer is link and network.link.token == link.token
+            assert network.link.total == link.total and network.link.slots == link.slots
+            assert network.link.setup['return_seats'] == remote and network.link.stopped.is_set()
+            if mode:
+                assert network.link.setup['mode'] == mode
+            if adapter == 'dying-light' and link.total == 2:
+                assert network.link.setup['quick_join']
+            if adapter == 'hollowknight-hkmultiplayer':
+                assert network.link.setup['hk_room'] == os.environ['PARTYDECK_HKMULTIPLAYER_CODE']
+        else:
+            listen.assert_not_called()
         pairing.assert_called_once()
         requested = pairing.call_args.kwargs
         assert pairing.call_args.args[0]['lan_players'] == choice

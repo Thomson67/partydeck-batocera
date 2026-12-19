@@ -162,7 +162,11 @@ class PrivateLAN:
         # also exercise every veth and every local and remote pair of seats.
         with ExitStack() as stack:
             first = self.indices.start
-            probes = {first: stack.enter_context(self.probe)}
+            # The host verifies the same bridge again on every guest return.
+            # close() owns the primary probe for the lifetime of that bridge.
+            probes = {first: self.probe}
+            if not self.link.host or all_players:
+                stack.enter_context(self.probe)
             if all_players:
                 for index in self.indices[1:]:
                     probes[index] = stack.enter_context(self.open_probe(index))

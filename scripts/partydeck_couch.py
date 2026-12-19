@@ -2835,6 +2835,8 @@ class App:
                                    total=lan.capacity(adapter)) if not self.model.data.get('keyboard_player', True)
                                 else tr('Détection comme en Split sur chaque PC · Clavier et souris autorisés · {total} joueurs max.',
                                         total=lan.capacity(adapter)))
+                elif selected == 'lan_role' and self.model.data['lan_role'] == 'host' and not lan.host_starts_first(self.model.data):
+                    subtitle = tr('Après un départ, le PC invité peut revenir avec le même nombre de joueurs. Gardez le jeu ouvert.')
                 elif selected == 'lan_start':
                     subtitle = tr('En démarrage immédiat, les joueurs de l’hôte gardent leur place. L’invité peut rejoindre en cours de jeu.')
                 elif selected == 'lan_pairing' and not manual:

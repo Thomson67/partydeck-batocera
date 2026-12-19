@@ -28,7 +28,9 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/l
 3. Pour **Joueurs sur ce PC**, sélectionnez **Automatique** sur chaque PC ou fixez un nombre. Les nouveaux profils utilisent la détection automatique. Les choix déjà enregistrés sont conservés. Allumez vos manettes avant de lancer le jeu. Comme en Split, une manette avec clavier et souris peut compter pour deux joueurs. Pour jouer uniquement à la manette, désactivez **Clavier/souris utilisable comme joueur**.
 4. Utilisez les mêmes options réseau et ports de jeu des deux côtés. Par défaut, lancez le profil sur les deux PC à moins de 150 secondes d’intervalle. PartyDeck teste la liaison avant de démarrer Wine.
 
-Pour commencer avec J1 et laisser le second PC arriver plus tard, choisissez **Session → Démarrage de l’hôte → Démarrer sans attendre** avant de lancer le jeu. Sur les [profils compatibles](docs/LAN.md#rejoindre-j1-en-cours-de-jeu), l’hôte garde ses places et vérifie la liaison à l’arrivée de l’invité. Le jeu doit encore accepter de nouveaux joueurs.
+**Revenir après avoir quitté le jeu.** Après un démarrage à deux PC, J1 peut rester en jeu. Relancez le même profil sur le PC invité avec le même nombre de joueurs. En association automatique, gardez la même adresse IPv4 sur ce PC. PartyDeck rétablit le LAN pour tous les profils. Le jeu doit encore accepter les joueurs dans la partie ou le salon.
+
+Pour commencer avec J1 avant la première connexion de l’invité, choisissez **Session → Démarrage de l’hôte → Démarrer sans attendre** sur les [profils compatibles](docs/LAN.md#rejoindre-j1-en-cours-de-jeu).
 
 L’association automatique s’applique aussi aux anciens profils de test. Pour réserver la partie à quelqu’un qui connaît le code, sélectionnez **Code manuel** sur les deux PC. Le code précédemment enregistré reste disponible.
 

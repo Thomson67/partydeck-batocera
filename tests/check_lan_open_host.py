@@ -1,5 +1,6 @@
 """Start P1 first, then pair real UDP guests. Datagram pairs stand in for TAPs."""
 from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 import json
 import os
@@ -13,6 +14,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_lan as lan
 import partydeck_private_lan as private
+import partydeck_bo2 as bo
+from partydeck_hkmultiplayer import lan_room
 from partydeck_bl2_session import join_endpoint, GOTY
 
 
@@ -62,6 +65,122 @@ def listen(profile, count, stack):
 
 def idle():
     pass
+
+
+def synchronized_game(adapter, pairing, seats):
+    """Keep the original host side alive across two separate guest launches."""
+    profile = lan.DEFAULTS | dict(adapter=adapter, play_mode='lan', lan_pairing=pairing,
+                                  lan_code=lan.new_code() if pairing == 'code' else '')
+    guest = profile | {'lan_role': 'guest'}
+    with ExitStack() as stack, ThreadPoolExecutor(2) as pool:
+        host_sock = stack.enter_context(udp())
+        target = host_sock.getsockname()
+        stack.enter_context(patch.object(lan, 'session_socket', side_effect=lambda host: udp(*target)))
+        stack.enter_context(patch.object(lan, 'local_address', side_effect=lambda ip: ip.startswith('127.')))
+        pending = pool.submit(lan.pair, host_sock, profile, idle, 4, destination=target, detected=seats)
+        tokens = set()
+        for attempt in range(3):
+            with ExitStack() as client:
+                sock = client.enter_context(udp())
+                peer = lan.pair(sock, guest, idle, 4, destination=target, detected=seats)
+                client.callback(peer.close)
+                assert peer.token not in tokens and peer.slots == range(seats, 2 * seats)
+                tokens.add(peer.token)
+                remote = client.enter_context(attach(peer))
+                peer.publish(paired=True)
+                peer.worker.start()
+                if attempt == 0:
+                    first = pending.result()
+                    stack.callback(first.close)
+                    assert first.token == peer.token
+                    local = stack.enter_context(attach(first))
+                    bridge = private.PrivateLAN(first.total, link=first)
+                    bridge.address = address
+                    bridge.probe = stack.enter_context(udp(address(0)))
+                    port = bridge.probe.getsockname()[1]
+                    bridge.check_routes = partial(bridge.check_routes, port=port)
+                    if adapter == 'black-ops-1':
+                        first.publish(mode='t5sp')
+                        first.game_udp = lan.GameUDP('192.168.247.11', 1111, {'192.168.247.12': 'j2'})
+                    if adapter == 'hollowknight-hkmultiplayer':
+                        room = lan_room(first)
+                    first.publish(paired=True)
+                    first.worker.start()
+                    first.wait('paired', idle, timeout=3)
+                    verified = pool.submit(bridge.verify_link, idle)
+                peer.wait('paired', idle, timeout=3)
+                lan.check_return_seats(peer)
+                if adapter == 'hollowknight-hkmultiplayer':
+                    assert lan_room(peer) == room
+                if adapter == 'black-ops-1':
+                    assert peer.remote['mode'] == 't5sp'
+                other = private.PrivateLAN(peer.total, link=peer)
+                other.address = address
+                probe = client.enter_context(udp(address(seats), port))
+                other.check_routes({seats: probe}, (seats, 0), idle, port)
+                peer.publish(launch=True)
+                if not attempt:
+                    verified.result(timeout=3)
+                    assert bridge.probe.fileno() >= 0
+                    first.publish(launch=True)
+                    owner = lan.OpenHost(profile, seats, initial=first)
+                    bridge.link = owner
+                    owner.start(bridge)
+                    stack.callback(owner.close)
+                    if adapter == 'black-ops-1':
+                        monitor = bo.AutoJoin([Path('j1')], owner.token, 't5sp', ':0', 0)
+                        monitor.use_link(owner)
+                        monitor.host_ready, monitor.round = 1, 3
+                peer.wait('launch', idle, timeout=3)
+                assert owner.token == first.token and owner.peer.token == peer.token
+                assert owner.generation == attempt
+                if adapter == 'black-ops-1':
+                    # BO1 can miss the departure. Don't tell a fresh guest
+                    # it has already joined or sent traffic to this map.
+                    monitor.sync_match(10)
+                    wait(lambda: peer.remote.get('match') == 3)
+                    assert peer.remote['joined'] == [] and peer.remote['t5_received'] == []
+                    monitor.connected.add('j2')
+                    owner.game_udp.sent.add('j2')
+                    monitor.sync_match(11)
+                    wait(lambda: peer.remote.get('joined') == ['j2'])
+                for source, dest in ((local, remote), (remote, local)):
+                    frame = os.urandom(12) + b'\x08\x00' + os.urandom(64)
+                    source.send(frame)
+                    assert dest.recv(2048) == frame
+                if attempt == 2:
+                    owner.close()
+                    wait(peer.stopped.is_set)
+                    break
+            wait(lambda: owner.peer is None and first.sock.fileno() == -1)
+            assert owner.worker.is_alive()
+            if attempt == 0 and adapter == 'celestenet':
+                with udp('127.0.0.2') as stranger:
+                    try:
+                        lan.pair(stranger, guest, idle, .6, destination=target, detected=seats)
+                        raise AssertionError('other PC accepted in automatic mode')
+                    except RuntimeError:
+                        pass
+                with udp() as wrong:
+                    mismatch = lan.pair(wrong, guest, idle, 3, destination=target, detected=seats + 1)
+                    try:
+                        mismatch.publish(paired=True)
+                        mismatch.worker.start()
+                        mismatch.wait('paired', idle, timeout=3)
+                        lan.check_return_seats(mismatch)
+                        raise AssertionError('different roster accepted')
+                    except ValueError as exc:
+                        assert str(seats) in str(exc)
+                    finally:
+                        mismatch.close()
+        assert not owner.worker.is_alive() and owner.tap is None
+        with udp(*target):
+            pass
+
+
+for game, mode, count in (('celestenet', 'auto', 1), ('celestenet', 'auto', 2),
+                          ('black-ops-1', 'code', 1), ('hollowknight-hkmultiplayer', 'auto', 1)):
+    synchronized_game(game, mode, count)
 
 
 for mode, seats in (('auto', 1), ('code', 2)):

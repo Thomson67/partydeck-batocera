@@ -234,6 +234,9 @@ class GameUDP:
         self.address = IPv4Address(address).packed
         self.port = struct.pack('!H', port)
         self.players = {IPv4Address(ip).packed: name for ip, name in players.items()}
+        self.reset()
+
+    def reset(self):
         self.sent, self.replied = set(), set()
         self.activity = {}
 
@@ -362,6 +365,10 @@ class Link:
         return self.remote[key]
 
     def close(self):
+        # A synchronized host releases its first socket as soon as the
+        # guest leaves. The connected() context can outlive that socket.
+        if self.sock.fileno() == -1:
+            return
         self.stopped.set()
         if self.worker.ident is not None:
             self.worker.join()
@@ -402,7 +409,8 @@ def offer_key(secret, address, guest):
     return hmac.digest(secret, DISCOVERY + peer + guest, 'sha256')
 
 
-def pair(sock, profile, pump, timeout=150, *, destination=None, detected=None, extra_second=False):
+def pair(sock, profile, pump, timeout=150, *, destination=None, detected=None, extra_second=False,
+         guest_ip=None):
     """Challenge, response and confirmation. Retries tolerate either launch order."""
     host = profile['lan_role'] == 'host'
     request = seat_request(profile, detected, extra_second)
@@ -447,6 +455,8 @@ def pair(sock, profile, pump, timeout=150, *, destination=None, detected=None, e
         if not select.select([sock], [], [], .08)[0]:
             continue
         data, address = sock.recvfrom(256)
+        if host and guest_ip is not None and address[0] != guest_ip:
+            continue
         if destination is None and not local_address(address[0]):
             continue
         if not host and (target[1] != address[1] or target[0] not in ('255.255.255.255', address[0])):
@@ -538,25 +548,52 @@ def connected(profile, pump, *, detected=None, extra_second=False):
             link.close()
 
 
+def check_return_seats(link):
+    """Keep the original player numbers and game-specific lobby size."""
+    expected = link.remote.get('return_seats')
+    if not link.host and expected is not None:
+        if type(expected) is not int or not 1 <= expected <= LOCAL_MAX:
+            raise ValueError(tr('Réglages LAN invalides.'))
+        if len(link.slots) != expected:
+            raise ValueError(tr('Pour revenir dans cette partie, réglez « Joueurs sur ce PC » sur {count}.',
+                                count=expected))
+
+
 class OpenHost:
     """Keep local seats and the game bridge alive across guest connections."""
     host = True
     offset = 0
 
-    def __init__(self, profile, detected):
+    def __init__(self, profile, detected, *, initial=None):
         validate(profile, launching=True)
-        if not host_starts_first(profile):
-            raise ValueError(tr('Réglages LAN invalides.'))
-        seats = seat_request(profile, detected, extra_second=False) & 0x0f
+        self.setup = {}
+        self.guest_ip = None
+        self.generation = 0
+        self.game_udp = None
+        if initial is None:
+            if not host_starts_first(profile):
+                raise ValueError(tr('Réglages LAN invalides.'))
+            seats = seat_request(profile, detected, extra_second=False) & 0x0f
+            self.total = min(seats + LOCAL_MAX, capacity(profile['adapter']))
+            self.token = secrets.token_hex(16)
+        else:
+            if not initial.host or profile['lan_role'] != 'host' or profile['play_mode'] != 'lan':
+                raise ValueError(tr('Réglages LAN invalides.'))
+            seats = len(initial.slots)
+            self.total, self.token = initial.total, initial.token
+            self.game_udp = initial.game_udp
+            # Only these launch choices survive a guest process. Pairing,
+            # route verification and game acknowledgements must all be fresh.
+            self.setup = {k: initial.local[k] for k in ('mode', 'quick_join', 'hk_room') if k in initial.local}
+            self.setup['return_seats'] = self.total - seats
         # Once the game starts, no guest may displace a local player. Reserve
         # only addresses, never additional local players, controllers or saves.
         self.profile = profile | {'lan_players': str(seats)}
         self.slots = range(seats)
-        self.total = min(seats + LOCAL_MAX, capacity(profile['adapter']))
         # Local readiness files outlive an individual negotiated connection.
         # Signals translates them for each guest using its own session token.
-        self.token = secrets.token_hex(16)
-        self.tap = self.peer = self.worker = None
+        self.peer = initial
+        self.tap = self.worker = None
         self.stopped = threading.Event()
 
     def publish(self, **fields):
@@ -569,24 +606,42 @@ class OpenHost:
             raise Cancelled()
 
     def start(self, network):
-        # Report a busy port to the launcher before starting Wine.
-        sock = session_socket(True)
+        if self.peer is None:
+            # Report a busy port to the launcher before starting Wine.
+            sock = session_socket(True)
+        else:
+            # The first link still owns the port. Keep the same kernel
+            # bridge when its worker exits and closes its own descriptor.
+            sock = None
+            if self.profile['lan_pairing'] == 'auto':
+                self.guest_ip = self.peer.sock.getpeername()[0]
+            self.tap = os.dup(self.peer.tap)
         self.worker = threading.Thread(target=self.listen, args=(network, sock),
                                        name='PartyDeck LAN host', daemon=True)
         try:
             self.worker.start()
         except RuntimeError:
-            sock.close()
+            if sock is not None:
+                sock.close()
             raise
 
     def listen(self, network, sock):
+        if self.peer is not None:
+            first = self.peer
+            try:
+                self.wait_for_departure(first)
+            except Cancelled:
+                return
+            finally:
+                self.peer = None
+                first.close()
         while True:
             try:
                 if sock is None:
                     sock = session_socket(True)
                 with sock:
                     print(tr('En attente d’un invité sur le réseau local…'), flush=True)
-                    peer = pair(sock, self.profile, self.check, timeout=float('inf'))
+                    peer = pair(sock, self.profile, self.check, timeout=float('inf'), guest_ip=self.guest_ip)
                     try:
                         self.serve(network, peer)
                     finally:
@@ -601,6 +656,15 @@ class OpenHost:
                 return
 
     def serve(self, network, peer):
+        if 'return_seats' in self.setup and peer.total != self.total:
+            # Deliver the required seat count before the guest starts Wine.
+            peer.publish(paired=True, return_seats=self.setup['return_seats'])
+            peer.worker.start()
+            for _ in range(20):
+                if peer.stopped.wait(.1):
+                    break
+                self.check()
+            return
         # Drop frames queued before this guest paired. The TAP is nonblocking.
         for _ in range(1024):
             try:
@@ -609,14 +673,23 @@ class OpenHost:
             except BlockingIOError:
                 break
         peer.tap = os.dup(self.tap)
-        peer.publish(paired=True)
+        if self.game_udp is not None:
+            self.game_udp.reset()
+            peer.game_udp = self.game_udp
+        peer.publish(paired=True, **self.setup)
         peer.worker.start()
         peer.wait('paired', self.check, timeout=20)
         network.check_routes({0: network.probe}, (0, len(self.slots)), self.check, link=peer)
+        self.generation += 1
         self.peer = peer
         peer.publish(launch=True)
+        self.wait_for_departure(peer)
+
+    def wait_for_departure(self, peer):
         while not peer.stopped.wait(.1):
             self.check()
+        self.check()
+        print(tr('PC invité déconnecté. La partie reste ouverte sur ce PC.'), flush=True)
 
     def close(self):
         self.stopped.set()
@@ -741,7 +814,8 @@ class Signals:
         link = self.link
         if link.stopped.is_set() and not self.disconnected:
             self.disconnected = True
-            print(tr(CLOSED), flush=True)
+            print(tr(CLOSED) if link.host else tr('LAN interrompu. Si J1 est toujours en jeu, relancez le jeu sur ce PC pour le rejoindre.'),
+                  flush=True)
             link.remote = {}
         if self.marker:
             if link.host:

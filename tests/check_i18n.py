@@ -641,6 +641,18 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         assert startup == ([('lan_start', name, ['together', 'early'])] if game in OPEN_HOSTS else [])
     assert label_value('lan_start', 'together') == ('Attendre l’invité' if language == 'fr' else 'Wait for guest')
     assert label_value('lan_start', 'early') == ('Démarrer sans attendre' if language == 'fr' else 'Start immediately')
+    assert lang.tr('PC invité déconnecté. La partie reste ouverte sur ce PC.') == (
+        'PC invité déconnecté. La partie reste ouverte sur ce PC.' if language == 'fr'
+        else 'Guest PC disconnected. The game stays open on this PC.')
+    assert lang.tr('LAN interrompu. Si J1 est toujours en jeu, relancez le jeu sur ce PC pour le rejoindre.') == (
+        'LAN interrompu. Si J1 est toujours en jeu, relancez le jeu sur ce PC pour le rejoindre.' if language == 'fr'
+        else 'LAN disconnected. If P1 is still playing, restart the game on this PC to rejoin.')
+    assert lang.tr('Après un départ, le PC invité peut revenir avec le même nombre de joueurs. Gardez le jeu ouvert.') == (
+        'Après un départ, le PC invité peut revenir avec le même nombre de joueurs. Gardez le jeu ouvert.' if language == 'fr'
+        else 'Keep the game open. The guest PC can rejoin with the same number of players.')
+    assert lang.tr('Pour revenir dans cette partie, réglez « Joueurs sur ce PC » sur {count}.', count=2) == (
+        'Pour revenir dans cette partie, réglez « Joueurs sur ce PC » sur 2.' if language == 'fr'
+        else 'To rejoin this game, set “Players on this PC” to 2.')
     assert label_value('lan_pairing', 'auto') == ('Automatique' if language == 'fr' else 'Automatic')
     assert label_value('lan_pairing', 'code') == ('Code manuel' if language == 'fr' else 'Manual code')
     assert lang.tr('Choisissez le PC hôte') == ('Choisissez le PC hôte' if language == 'fr' else 'Choose the host PC')

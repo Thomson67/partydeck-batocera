@@ -1900,13 +1900,13 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     link.publish(quick_join=profile[adapter]['auto_join'])
                 link.publish(paired=True)
                 link.wait('paired', pump, timeout=20)
+                lan.check_return_seats(link)
                 if (adapter == dying.ADAPTER and link.total == 2
                         and link.remote.get('quick_join') is not profile[adapter]['auto_join']):
                     raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
         if adapter == 'hollowknight-hkmultiplayer':
-            from partydeck_hkmultiplayer import CODE_ALPHABET
-            os.environ['PARTYDECK_HKMULTIPLAYER_CODE'] = ''.join(
-                CODE_ALPHABET[n % len(CODE_ALPHABET)] for n in bytes.fromhex(link.token)[:8])
+            from partydeck_hkmultiplayer import lan_room
+            os.environ['PARTYDECK_HKMULTIPLAYER_CODE'] = lan_room(link)
     hosting = link is None or link.host
     if adapter == bo3.ADAPTER:
         # Keep all selected evdev/js/hidraw devices in one Gamescope + Wine view.
@@ -2253,11 +2253,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         if link:
             marker = (dst_ready/'ready.txt' if dst_ready else d2r_ready/'ready' if d2r_ready
                       else nfsu2_ready/'ready' if nfsu2_ready else None)
-            signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
-            cleanup.callback(signal_relay.close)
-            if open_host:
-                open_host.start(network)
-            else:
+            if not open_host:
                 link.publish(launch=True)
                 remote_zombies = bo2_automatic and bo2_mode == 't5sp' and not link.host
                 if parallel_t6:
@@ -2281,6 +2277,15 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     guests = range(link.slots.stop, link.total) if link.host else link.slots
                     link.game_udp = lan.GameUDP(network.address(0), HOST_PORT,
                                                 {network.address(i): f'j{i+1}' for i in guests})
+                if link.host:
+                    # Hand the verified connection to the persistent host.
+                    # Keep local game processes, namespaces and saves intact.
+                    open_host = lan.OpenHost(profile, available, initial=link)
+                    network.link = link = open_host
+            signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
+            cleanup.callback(signal_relay.close)
+            if open_host:
+                open_host.start(network)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):

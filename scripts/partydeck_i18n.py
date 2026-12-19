@@ -113,6 +113,13 @@ EN = {
     'Multijoueur jusqu’à 8 · Zombies jusqu’à 4 · L’hôte choisit le mode au lancement': 'Multiplayer up to 8 · Zombies up to 4 · The host selects a mode at launch',
     'Recopiez le code de l’hôte. Indiquez son IPv4 si la détection échoue.': 'Copy the host code. Enter the host IPv4 address if discovery fails.',
     'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux PC.': 'LAN disconnected. Check the connection and restart the game on both PCs.',
+    'PC invité déconnecté. La partie reste ouverte sur ce PC.': 'Guest PC disconnected. The game stays open on this PC.',
+    'LAN interrompu. Si J1 est toujours en jeu, relancez le jeu sur ce PC pour le rejoindre.':
+        'LAN disconnected. If P1 is still playing, restart the game on this PC to rejoin.',
+    'Après un départ, le PC invité peut revenir avec le même nombre de joueurs. Gardez le jeu ouvert.':
+        'Keep the game open. The guest PC can rejoin with the same number of players.',
+    'Pour revenir dans cette partie, réglez « Joueurs sur ce PC » sur {count}.':
+        'To rejoin this game, set “Players on this PC” to {count}.',
     'Choisissez le même profil et les mêmes options réseau sur les deux PC.': 'Choose the same profile and network options on both PCs.',
     'Ce jeu ou ce mode accepte {limit} joueurs au total. Vous en avez sélectionné {total}.': 'This game or mode supports {limit} players in total. You selected {total}.',
     'LAN · PC distant {ip} · {total} joueurs · premier joueur local J{first}': 'LAN · Peer {ip} · {total} players · first local player P{first}',

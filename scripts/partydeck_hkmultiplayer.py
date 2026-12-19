@@ -72,6 +72,19 @@ def session_code():
     return ''.join(secrets.choice(CODE_ALPHABET) for _ in range(8))
 
 
+def lan_room(link):
+    # Keep the existing game's room across new transport sessions. The
+    # original connection also works with peers that derive it locally.
+    code = ''.join(CODE_ALPHABET[n % len(CODE_ALPHABET)] for n in bytes.fromhex(link.token)[:8])
+    if link.host:
+        link.publish(hk_room=code)
+    else:
+        code = link.remote.get('hk_room', code)
+        if not isinstance(code, str) or not re.fullmatch('[' + CODE_ALPHABET + ']{8}', code):
+            raise ValueError(tr('Code de session HKMultiplayer invalide.'))
+    return code
+
+
 def instrument_display(source, width, height):
     check_dimensions(width, height, 0)
     pattern = re.compile(r'(?m)^([ \t]*)WINE_CMD=\$\(getWine_var [^\r\n]+\)[ \t]*$')

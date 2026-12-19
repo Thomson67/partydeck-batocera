@@ -1169,6 +1169,7 @@ class AutoJoin:
 
     def __init__(self, players, token, mode, outer_display, started, *, open_custom_lobby=False, terminals=None):
         self.link = None
+        self.guest_generation = 0
         self.round = 0
         self.host, *self.guests = players
         self.token = token
@@ -1217,6 +1218,12 @@ class AutoJoin:
 
     def sync_match(self, now):
         if self.link.host:
+            generation = getattr(self.link, 'generation', 0)
+            if generation != self.guest_generation:
+                # The game can miss a disconnect when the guest PC quits.
+                # Only keep acknowledgements for players still on this PC.
+                self.connected.intersection_update(f'j{i+1}' for i in self.link.slots)
+                self.guest_generation = generation
             if self.mode == 't5sp' and self.link.game_udp is not None:
                 # Report receipt at the host bridge separately from a game
                 # reply. A datagram leaving the guest proves neither.
