@@ -18,6 +18,8 @@ BUNDLE = Path('data/databundles/scripts.zip')
 TITLE = 'screens/redux/mainscreen.lua'
 MENU = 'screens/redux/multiplayermainscreen.lua'
 SERVER_CREATION = 'screens/redux/servercreationscreen.lua'
+INPUT = 'input.lua'
+KEYBOARD_SEAT = 'PARTYDECK_DST_KEYBOARD'
 MAIN = 'main.lua'
 FRONTEND = 'frontend.lua'
 TEXT = 'widgets/text.lua'
@@ -68,7 +70,7 @@ def insert(data, anchor, addition):
     return data.replace(anchor, anchor + addition, 1)
 
 
-def patch_title(data, mute_music=False):
+def patch_title(data, mute_music=False, *, keyboard_display=None):
     audio = b''
     if mute_music:
         audio = b'''
@@ -77,7 +79,9 @@ def patch_title(data, mute_music=False):
         TheMixer:SetLevel("set_music", 0)
     end
 '''
-    data = insert(data, b'function MainScreen:OnUpdate(dt)', audio + b'''
+    # Handle a restored window size before entering the multiplayer menu.
+    display = fit_display(keyboard_display, vertical=False) if keyboard_display else b''
+    data = insert(data, b'function MainScreen:OnUpdate(dt)', audio + display + b'''
     if not self.partydeck_started and TheFrontEnd:GetActiveScreen() == self then
         self.partydeck_delay = (self.partydeck_delay or 0) + dt
         if self.partydeck_delay >= 2 then
@@ -245,6 +249,53 @@ def vertical_size(width, height):
     return 1280, round(height * 1280 / width)
 
 
+def split_display(width, height, split, players, keyboard):
+    """Return the private fullscreen mode shared by Gamescope, Wine and DST."""
+    if players != 2 or min(width, height) <= 0:
+        return None
+    if split == 'vertical':
+        return vertical_size(width, height)
+    if split == 'horizontal' and keyboard:
+        # Keep a 1:1 pointer mapping. DST handles its own menu letterboxing.
+        return width, height
+    return None
+
+
+def tile_size():
+    return tuple(int(os.environ.get(f'PARTYDECK_PLAYER_{axis}', '0')) for axis in ('WIDTH', 'HEIGHT'))
+
+
+def private_display(settings):
+    if not settings['fullscreen']:
+        return None
+    return split_display(*tile_size(),
+                         os.environ.get('PARTYDECK_SESSION_SPLIT'),
+                         int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', '1')),
+                         os.environ.get(KEYBOARD_SEAT) == '1')
+
+
+def patch_keyboard(data):
+    # Keep the original line numbers for DST's native input callbacks. The
+    # game caches the last controller ID again on entering the world.
+    anchor = b'return Input'
+    if not re.search(rb'\bTheInput\s*=\s*Input\(\)', data) or not data.rstrip().endswith(anchor):
+        return data
+    return data.rstrip()[:-len(anchor)] + b'''
+if not TheNet:IsDedicated() then
+    function TheInput:ControllerAttached() return false end
+    function TheInput:ControllerConnected() return false end
+    function TheInput:GetControllerID() return 0 end
+    function TheInput:CacheController()
+        self.controllerid_cached = 0
+        return 0
+    end
+    TheInput.EnableAllControllers = TheInput.DisableAllControllers
+    TheInput:EnableMouse(true)
+end
+return Input
+'''
+
+
 def fit_menu_background(data):
     # Only enlarge the artwork behind the controls. Some screens add their own bars.
     backgrounds = (
@@ -262,8 +313,12 @@ def fit_menu_background(data):
     return data
 
 
-def vertical_display(size):
+def fit_display(size, *, vertical):
     width, height = size
+    banner = '''
+                    if self.banner_root then
+                        self.banner_root:SetScale(math.max(1, RESOLUTION_X * h / (RESOLUTION_Y * w)))
+                    end''' if vertical else ''
     return f"""
     if not self.partydeck_display and TheFrontEnd:GetActiveScreen() == self then
         self.partydeck_display = true
@@ -274,10 +329,7 @@ def vertical_display(size):
             end
             local ok, err = pcall(function()
                 local w, h = TheSim:GetScreenSize()
-                if w == {width} and h == {height} then
-                    if self.banner_root then
-                        self.banner_root:SetScale(math.max(1, RESOLUTION_X * h / (RESOLUTION_Y * w)))
-                    end
+                if w == {width} and h == {height} then{banner}
                     return
                 end
                 if attempt >= 2 then return end
@@ -309,7 +361,7 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *,
     end
 ''' if shared_screen else b''
     if vertical and size:
-        code += vertical_display(size)
+        code += fit_display(size, vertical=True)
     elif size:
         width, height = size
         code += f'''
@@ -542,11 +594,12 @@ def patch_host_slots(data, players):
 def patch_bundle(source, destination, host=None, *, language='keep', mute_music=False,
                  fullscreen_size=None, hud_scale=100, text_scale=100, session_token=None, resume_token=None,
                  resume_last_world=False, vertical=False, vertical_camera_distance=100, players=1,
-                 shared_screen=True):
+                 shared_screen=True, keyboard=False, horizontal_pair=False):
     if not shared_screen:
         hud_scale = text_scale = 100
         vertical = False
-    changes = {TITLE: lambda data: patch_title(data, mute_music)}
+    keyboard_display = fullscreen_size if keyboard and shared_screen and horizontal_pair else None
+    changes = {TITLE: lambda data: patch_title(data, mute_music, keyboard_display=keyboard_display)}
     if language != 'keep' or mute_music:
         changes[MAIN] = lambda data: patch_startup(data, language, mute_music)
     changes[MENU] = lambda data: patch_menu(data, host, fullscreen_size, bool(session_token), resume_token,
@@ -570,6 +623,11 @@ def patch_bundle(source, destination, host=None, *, language='keep', mute_music=
             if entry.filename in members:
                 data = members[entry.filename](data)
             name = entry.filename.removeprefix('scripts/')
+            if keyboard and name == INPUT:
+                patched = patch_keyboard(data)
+                if patched == data:
+                    print(f'PartyDeck DST: unrecognized {name}, keeping original controls.', flush=True)
+                data = patched
             if not host and name == SERVER_CREATION:
                 data = patch_host_slots(data, players)
             if vertical and name == CAMERA:
@@ -580,7 +638,7 @@ def patch_bundle(source, destination, host=None, *, language='keep', mute_music=
                 elif name == PLAYER_HUD:
                     anchor = b'function PlayerHud:OnUpdate(dt)'
                     if data.count(anchor) == 1:
-                        data = insert(data, anchor, vertical_display(fullscreen_size))
+                        data = insert(data, anchor, fit_display(fullscreen_size, vertical=True))
             if hud_scale != 100 and entry.filename in (PLAYER_STATUS, 'scripts/' + PLAYER_STATUS):
                 data = patch_player_status(data, hud_scale)
             if hud_scale != 100 and entry.filename in (PLAYER_INFO, 'scripts/' + PLAYER_INFO):
@@ -690,10 +748,12 @@ def prepare(player, directory, prefix, settings):
     os.close(fd)
     temp = Path(tmp)
     try:
-        size = tuple(int(os.environ.get(f'PARTYDECK_PLAYER_{axis}', '0')) for axis in ('WIDTH', 'HEIGHT'))
         vertical = vertical_pair()
-        if vertical and settings['fullscreen'] and min(size) > 0:
-            size = vertical_size(*size)
+        keyboard = os.environ.get(KEYBOARD_SEAT) == '1'
+        private_size = private_display(settings)
+        size = private_size or tile_size()
+        if keyboard:
+            print(f'PartyDeck DST {player.name.upper()}: keyboard/mouse, target {size[0]}x{size[1]}', flush=True)
         token = os.environ.get('PARTYDECK_SESSION_TOKEN')
         is_host = player.name == 'j1'
         if not is_host:
@@ -704,6 +764,7 @@ def prepare(player, directory, prefix, settings):
                 token = None
         patch_bundle(bundle, temp, None if is_host else '192.168.247.11',
                      language=settings['language'], vertical=vertical, shared_screen=not fullscreen_lan(),
+                     keyboard=keyboard, horizontal_pair=bool(private_size and not vertical),
                      players=int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')),
                      vertical_camera_distance=settings['vertical_camera_distance'],
                      mute_music=settings['music_j1_only'] and player.name != 'j1',
@@ -761,7 +822,7 @@ def install_hook(base, player, rom):
     settings = read_profile(base, rom)['dst']
     hook = [sys.executable, str(base/'partydeck_dst.py'), str(player), json.dumps(settings)]
     try:
-        native = vertical_pair() and settings['fullscreen']
+        native = private_display(settings) is not None
         atomic_write(launcher, instrument_native(binary.read_text(), hook, prefix_argument=True,
                                                  native_display=native), 0o755)
         subprocess.run(['bash', '-n', str(launcher)], check=True)

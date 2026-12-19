@@ -477,6 +477,35 @@ with tempfile.TemporaryDirectory() as temp, \
         '960', '1080', '1280', '1440']
     assert command[command.index('-S')+1] == 'fit'
     assert '--ro-bind' in command
+    with patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_WAYLAND_MOUSE='1',
+                    PARTYDECK_DST_KEYBOARD='1'):
+        os.environ.pop('gamescope_cursor_composite', None)
+        # J4 on the second PC is the second local player. SDL hides the raw
+        # devices, but DST must still know who owns the keyboard and mouse.
+        for owner, devices, split, tile, game_size in (
+                ('j4', [keyboard, mouse], 'horizontal', (0, 540, 1920, 540), (1920, 540)),
+                ('j1', [keyboard, mouse], 'vertical', (0, 0, 960, 1080), (1280, 1440)),
+                ('j2', [pad], 'horizontal', (0, 540, 1920, 540), (1920, 540))):
+            coop.start_player(base, base/owner, game, game, devices, tile, 'dst-' + owner,
+                              dst=True, player_count=4, screen_count=2, split=split, session_token='a'*32)
+            command = popen.call_args.args[0]
+            env = popen.call_args.kwargs['env']
+            assert tuple(int(command[command.index(f)+1]) for f in ('-W', '-H')) == tile[2:]
+            assert tuple(int(command[command.index(f)+1]) for f in ('-w', '-h')) == game_size
+            assert (env.get(coop.DST_KEYBOARD) == '1') == (mouse in devices)
+            assert (env.get('gamescope_cursor_composite') == '2') == (mouse in devices)
+            if mouse in devices:
+                assert command[command.index('-S')+1] == 'fit'
+                assert '--force-grab-cursor' in command and '--grab' not in command
+        coop.start_player(base, base/'j2', game, game, [keyboard, mouse], (0, 0, 1920, 1080),
+                          'dst-j2', dst=True, player_count=2, screen_count=1, split='horizontal',
+                          session_token='a'*32)
+        command = popen.call_args.args[0]
+        assert popen.call_args.kwargs['env'][coop.DST_KEYBOARD] == '1'
+        assert 'gamescope_cursor_composite' not in popen.call_args.kwargs['env']
+        assert '-S' not in command and command[command.index('-h')+1] == '1080'
+        coop.start_player(base, base/'j1', game, game, [keyboard, mouse], (0, 0, 1920, 540), 'other')
+        assert coop.DST_KEYBOARD not in popen.call_args.kwargs['env']
     with patch.object(Path, 'read_text', return_value='  --force-windows-fullscreen  Force fullscreen'):
         for split, expected in [('vertical', True), ('horizontal', False)]:
             coop.start_player(base, base/'j1', game, game, [pad], (0, 0, 960, 1080), 'dst-j1',
@@ -500,6 +529,17 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, DISPLAY=':0')
     assert coop.fit_dst_window(state, 1280, 1440)
     assert all(call.kwargs['env']['DISPLAY'] == ':2' for call in run.call_args_list + geometry.call_args_list)
     assert run.call_args.args[0][1] == 'search'
+    # The lower player's outer offset must never become part of the private
+    # screen. Even a small offset leaves the last rows outside pointer reach.
+    for offset in ((0, 36), (0, 540), (12, -6)):
+        geometry.side_effect = [(*offset, 1920, 540), (0, 0, 1920, 540)]
+        assert not coop.fit_dst_window(state, 1920, 540)
+        assert run.call_args.args[0] == ['xdotool', 'windowmove', '123', '0', '0']
+        assert run.call_args.kwargs['env']['DISPLAY'] == ':2'
+        assert coop.fit_dst_window(state, 1920, 540)
+        assert run.call_args.args[0][1] == 'search'
+    geometry.side_effect = [(0, 0, 1280, 360)]
+    assert coop.fit_dst_window(state, 1280, 360)
 
     # Only the Wine-Proton player that requested a vertical fit is eligible.
     run.reset_mock()

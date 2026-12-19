@@ -25,6 +25,7 @@ from urllib.parse import unquote_to_bytes
 
 from partydeck_borderlands2 import BL2, GOTY, goty_split_camera
 from partydeck_display import GPU_SELECTORS, discover_gpus, selected_gpu
+from partydeck_dst import KEYBOARD_SEAT as DST_KEYBOARD, split_display as dst_split_display
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
@@ -670,7 +671,7 @@ def nested_x_environment(state):
     return env
 
 
-def fit_nested_window(state, width, height, selectors, *, resize=True):
+def fit_nested_window(state, width, height, selectors, *, resize=True, align_origin=False):
     """Resize the Wine client on this player's Xwayland, never the outer desktop."""
     try:
         env = nested_x_environment(state)
@@ -688,12 +689,20 @@ def fit_nested_window(state, width, height, selectors, *, resize=True):
             return None
         window = ids[0]
         geometry = window_geometry(window, env=env)
-        if not geometry or min(geometry[2:]) < 480:
+        # A horizontal half of a 720p display is only 360 pixels high.
+        if not geometry or min(geometry[2:]) < (min(width, height, 480) if align_origin else 480):
             return None
-        if resize and geometry[2:] != (width, height):
-            subprocess.run(['xdotool', 'windowsize', window, str(width), str(height),
-                            'windowmove', window, '0', '0'], check=True, env=env,
-                           capture_output=True, timeout=1)
+        wrong_size = geometry[2:] != (width, height)
+        # Gamescope can present the whole surface while Xwayland still clips
+        # the pointer to its desktop. A matching size alone misses that case.
+        if resize and (wrong_size or (align_origin and geometry[:2] != (0, 0))):
+            command = ['xdotool']
+            if wrong_size:
+                command.extend(['windowsize', window, str(width), str(height)])
+            command.extend(['windowmove', window, '0', '0'])
+            subprocess.run(command, check=True, env=env, capture_output=True, timeout=1)
+            if align_origin:
+                return None
         # Report the measured size. Confirm any resize on a later poll.
         return geometry[2:]
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -703,7 +712,7 @@ def fit_nested_window(state, width, height, selectors, *, resize=True):
 def fit_dst_window(state, width, height):
     selectors = (('--class', r'^dontstarve_steam(_x64)?(\.exe)?$'),
                  ('--name', r"^Don.?t Starve Together( |$)"))
-    return fit_nested_window(state, width, height, selectors) == (width, height)
+    return fit_nested_window(state, width, height, selectors, align_origin=True) == (width, height)
 
 
 def check_dying_window(state, size, attempts, expired):
@@ -1306,9 +1315,12 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
                     args.extend(['-S', 'fit'])
-    if dst and screen_count == 2 and split == 'vertical' and (profile or {}).get('dst', {}).get('fullscreen', True):
-        from partydeck_dst import vertical_size
-        game_width, game_height = vertical_size(width, height)
+    kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
+    dst_display = None
+    if dst and (profile or {}).get('dst', {}).get('fullscreen', True):
+        dst_display = dst_split_display(width, height, split, screen_count, bool(kb_mouse))
+    if dst_display:
+        game_width, game_height = dst_display
         args.extend(['-w', str(game_width), '-h', str(game_height), '-S', 'fit'])
         try:
             help_log = Path(__file__).resolve().parent/'logs'/'gamescope-help.log'
@@ -1325,7 +1337,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if viewport_variant(width, height):
             # The game's XWayland display must match the output as well.
             args.extend(['-w', str(width), '-h', str(height)])
-    kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
     relative = wayland_mouse_capture(len(link.slots) if link else player_count)
     # A raw grab of one pair misses Sunshine events on other nodes. Keep
@@ -1497,8 +1508,15 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         environment['PARTYDECK_CELESTE_OPTIONS'] = json.dumps(celeste_options)
     environment.pop('PARTYDECK_CELESTENET',None)
     environment.pop('PARTYDECK_DST', None)
+    environment.pop(DST_KEYBOARD, None)
     if dst:
         environment['PARTYDECK_DST'] = '1'
+        # SDL removes raw devices below. Record the assigned seat first,
+        # independently of the player number or the shared menu keyboard.
+        if kb_mouse:
+            environment[DST_KEYBOARD] = '1'
+            if dst_display:
+                environment.setdefault('gamescope_cursor_composite', '2')
     for key in ('PARTYDECK_D2R', 'PARTYDECK_D2R_HOST', 'PARTYDECK_D2R_READY', 'PARTYDECK_D2R_ULTRAWIDE',
                 'PARTYDECK_D2R_ZOOM', 'PARTYDECK_D2R_HORIZONTAL'):
         environment.pop(key, None)
@@ -2252,14 +2270,17 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 from partydeck_story_coop import skins
                 skins.prepare(story_coop['skins'][:total], cache / 'skins')
         if dst:
-            from partydeck_dst import WorldSignal, readiness_dir, vertical_size
+            from partydeck_dst import WorldSignal, readiness_dir
             dst_ready = readiness_dir(base/'runtime'/game_id/'j1', session_token)
             dst_ready.mkdir(parents=True, exist_ok=False)
             if hosting:
                 dst_signal = WorldSignal(PARTY_SAVES/save_name/'j1'/'windows', dst_ready, session_token)
-            if split == 'vertical' and profile['dst']['fullscreen']:
-                dst_windows = {i: vertical_size(*box[2:]) for i, box in enumerate(boxes)
-                               if screen_counts[i] == 2}
+            if profile['dst']['fullscreen']:
+                for i, box in enumerate(boxes):
+                    keyboard = any(d.category in {KEYBOARDS, MICE} for d in players[i])
+                    size = dst_split_display(*box[2:], split, screen_counts[i], keyboard)
+                    if size:
+                        dst_windows[i] = size
         if link:
             marker = (dst_ready/'ready.txt' if dst_ready else d2r_ready/'ready' if d2r_ready
                       else nfsu2_ready/'ready' if nfsu2_ready else None)
@@ -2412,9 +2433,10 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             now = time.monotonic()
             # Xorg startup checks can outlast the first menu. Recheck after
             # startup too, since Gamescope can restart a player's display.
-            if dst_signal is not None and now >= next_dst_check:
+            if (dst_signal is not None or dst_windows) and now >= next_dst_check:
                 next_dst_check = now + 3
-                dst_signal.poll()
+                if dst_signal is not None:
+                    dst_signal.poll()
                 for index, size in dst_windows.items():
                     fit_dst_window(states[index], *size)
             for index, startup in list(gamescope_startup.items()):
@@ -2552,10 +2574,12 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 if dst_signal is not None:
                     dst_signal.poll()
                 for index, (width, height) in list(dst_windows.items()):
-                    if not fit_dst_window(states[index], width, height):
-                        if now < fit_deadline:
-                            continue
-                        print(f'PartyDeck DST J{index+1}: window {width}x{height} not confirmed', flush=True)
+                    aligned = fit_dst_window(states[index], width, height)
+                    if not aligned and now < fit_deadline:
+                        continue
+                    seat = states[index].parent.name.upper()
+                    result = 'aligned at (0,0)' if aligned else 'not confirmed'
+                    print(f'PartyDeck DST {seat}: window {width}x{height} {result}', flush=True)
                     del dst_windows[index]
                 for index, attempts in list(dying_windows.items()):
                     result = check_dying_window(states[index], boxes[index][2:], attempts, now >= fit_deadline)

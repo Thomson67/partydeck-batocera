@@ -400,6 +400,11 @@ règle le recul initial de 100 à 160 %, par pas de 10 %. La valeur par défaut
 est de 130 %. Le zoom manuel reste disponible et ce réglage ne modifie pas
 la vue en partage horizontal.
 
+Si le joueur du bas utilise la souris, choisissez **Session → Attribution des
+contrôles → Clavier/souris · J2** sur son PC et laissez **Plein écran** activé.
+PartyDeck aligne la fenêtre du jeu sur sa moitié d’écran dès le menu de
+démarrage. En LAN, J2 désigne ici le deuxième joueur de ce PC.
+
 J1 crée ou reprend un monde hors ligne. PartyDeck adapte le nombre de places
 au nombre de joueurs de la session, dans la limite du mode de jeu choisi.
 Les invités attendent au menu et rejoignent le monde dès que J1 est prêt.

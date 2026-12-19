@@ -330,6 +330,11 @@ each half. In the profile options, **Camera distance in vertical split-screen**
 sets the initial distance from 100% to 160% in 10% steps. The default is 130%.
 Manual zoom still works and this setting leaves horizontal split-screen unchanged.
 
+If the bottom player uses the mouse, choose **Session → Input assignment →
+Keyboard/mouse · P2** on that PC and leave **Fullscreen** on. PartyDeck aligns
+the game window with its half of the screen from the title menu onward.
+In LAN play, P2 here means the second player on that PC.
+
 Player 1 creates or resumes an offline world. PartyDeck makes room for the
 players in the session up to the game mode’s limit. Guests wait at the menu
 and join automatically once Player 1 is ready.

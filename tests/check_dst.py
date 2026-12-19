@@ -27,6 +27,9 @@ end
 function MultiplayerMainScreen:OnUpdate(dt)
 end
 '''
+input_script = b'''TheInput = Input()
+return Input
+'''
 camera = b'''function FollowCamera:SetDefault()
     self.distancetarget = 30
     self.maxdist = 50
@@ -84,6 +87,7 @@ with tempfile.TemporaryDirectory() as folder:
     with zipfile.ZipFile(bundle, 'w') as archive:
         archive.writestr('scripts/'+dst.TITLE, title)
         archive.writestr(dst.MENU, menu)
+        archive.writestr('scripts/'+dst.INPUT, input_script)
         archive.writestr('scripts/'+dst.CAMERA, camera)
         archive.writestr(dst.SERVER_CREATION, creation)
         archive.writestr(dst.PLAYER_HUD, 'function PlayerHud:SetMainCharacter(maincharacter) end\nfunction PlayerHud:OnDestroy() end\nfunction PlayerHud:OnUpdate(dt) end\n')
@@ -141,6 +145,26 @@ with tempfile.TemporaryDirectory() as folder:
         assert not dst.vertical_pair()
         os.environ.update(PARTYDECK_SESSION_SPLIT='horizontal', PARTYDECK_SCREEN_PLAYERS='2')
         assert not dst.vertical_pair()
+        os.environ.update(PARTYDECK_PLAYER_WIDTH='1920', PARTYDECK_PLAYER_HEIGHT='540',
+                          PARTYDECK_DST_KEYBOARD='1', PARTYDECK_SESSION_PLAYERS='4')
+        assert dst.private_display(dst.defaults()) == (1920, 540)
+        assert dst.private_display({'fullscreen': False}) is None
+        os.environ['PARTYDECK_SCREEN_PLAYERS'] = '1'
+        assert dst.private_display(dst.defaults()) is None
+    assert dst.split_display(3840, 1080, 'horizontal', 2, True) == (3840, 1080)
+    assert dst.split_display(1920, 540, 'horizontal', 2, False) is None
+    assert dst.split_display(960, 540, 'horizontal', 4, True) is None
+    assert dst.patch_keyboard(b'unknown') == b'unknown'
+    for peer in (None, '192.168.247.11'):
+        dst.patch_bundle(bundle, guest, peer, keyboard=True, horizontal_pair=True,
+                         fullscreen_size=(1920, 540), players=4)
+        with zipfile.ZipFile(guest) as output:
+            assert b'w == 1920 and h == 540' in output.read(dst.MENU)
+            first = output.read('scripts/'+dst.TITLE)
+            assert b'mw == 1920 and mh == 540' in first and b'banner_root:SetScale' not in first
+            assert (b'JoinServer(selected)' in output.read(dst.MENU)) == bool(peer)
+            kb_script = output.read('scripts/'+dst.INPUT)
+            assert b'TheInput:ControllerAttached() return false' in kb_script
     for peer in (None, '192.168.247.11'):
         dst.patch_bundle(bundle, guest, peer, shared_screen=False, players=3, vertical=True,
                          fullscreen_size=(1920, 1080), hud_scale=125, text_scale=120,
@@ -163,6 +187,7 @@ with tempfile.TemporaryDirectory() as folder:
     dst.patch_bundle(bundle, host, language='french', session_token=token, players=2)
     with zipfile.ZipFile(guest) as output:
         assert output.read('scripts/'+dst.CAMERA) == camera
+        assert output.read('scripts/'+dst.INPUT) == input_script
         assert output.read(dst.SERVER_CREATION) == creation
         assert b'server.ip == "192.168.247.11"' in output.read(dst.MENU)
         assert b'GetServerListingFromActualIndex(index)' in output.read(dst.MENU)
@@ -195,6 +220,46 @@ with tempfile.TemporaryDirectory() as folder:
     # Execute the generated callback when a Lua interpreter is available.
     lua = shutil.which('lua') or shutil.which('texlua')
     if lua:
+        controls = root/'controls.lua'
+        controls.write_bytes(b'''
+TheNet = { IsDedicated = function() return false end }
+function Input()
+    return {controllerid_cached=1, EnableMouse=function(self, flag) self.mouse=flag end,
+            DisableAllControllers=function(self) self.off=true end}
+end
+local function boot()
+''' + kb_script + b'''
+end
+boot()
+TheInput:EnableAllControllers()
+assert(TheInput.mouse and TheInput.off and not TheInput:ControllerAttached())
+assert(not TheInput:ControllerConnected() and TheInput:GetControllerID()==0)
+assert(TheInput:CacheController()==0 and TheInput.controllerid_cached==0)
+local title, tasks, changes = {}, {}, 0
+local w, h = 1280, 720
+TheSim = {GetScreenSize=function() return w,h end}
+TheFrontEnd = {GetActiveScreen=function() return title end, GetGraphicsOptions=function()
+    return {GetNumDisplayModes=function() return 2 end,
+            GetDisplayMode=function(_,_,i) if i==0 then return 1280,720 else return 1920,540 end end,
+            SetDisplayMode=function(_,display,i,full)
+                assert(display==0 and i==1 and full)
+                changes=changes+1
+            end}
+end}
+title.inst={DoTaskInTime=function(self, delay, action) tasks[#tasks+1]=action end}
+local function onupdate(self)
+''' + dst.fit_display((1920,540), vertical=False) + b'''
+end
+onupdate(title)
+onupdate(title)
+assert(#tasks==1)
+tasks[1]()
+assert(changes==1 and #tasks==2)
+w,h=1920,540
+tasks[2]()
+assert(changes==1 and #tasks==2)
+''')
+        subprocess.run([lua, str(controls)], check=True)
         host_script = root/'slots.lua'
         host_script.write_bytes(b'Host = {}\n' + dst.patch_host_slots(creation, 2) + b'''
 function GetGameModeMaxPlayers(mode) return mode == "limited" and 3 or nil end
