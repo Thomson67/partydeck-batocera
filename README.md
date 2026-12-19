@@ -232,6 +232,16 @@ Pour comparer avec le fonctionnement précédent, lancez la session avec
 `PARTYDECK_WAYLAND_MOUSE=0`. Le journal de session indique le mode demandé
 sur les lignes `PartyDeck Wayland mouse`.
 
+**Sunshine et Moonlight.** Connectez Moonlight avant de lancer le jeu. Pour
+jouer au clavier depuis le PC client, activez **Clavier/souris utilisable
+comme joueur** dans **Session** et choisissez **Clavier/souris · J1** ou
+**Clavier/souris · J2** dans **Attribution des contrôles**. En LAN, le choix
+désigne le joueur local sur le PC concerné. Sur les profils compatibles, le
+journal indique `Sunshine/Moonlight (SDL)` quand PartyDeck reconnaît les
+périphériques de Sunshine et active cette méthode. Le clavier et la souris
+branchés sur Batocera peuvent alors piloter le même joueur. Chaque manette
+locale ou transmise par Moonlight garde sa propre attribution.
+
 ## Jeux du catalogue
 
 - Borderlands GOTY Enhanced et Borderlands 2

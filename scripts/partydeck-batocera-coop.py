@@ -41,6 +41,16 @@ PARTY_SAVES = Path("/userdata/saves/windows-party")
 GAMEPADS = "ID_INPUT_JOYSTICK"
 KEYBOARDS = "ID_INPUT_KEYBOARD"
 MICE = "ID_INPUT_MOUSE"
+# Sunshine presents one logical mouse through two Linux input devices.
+# An absolute pointer can even have a js* node. It must not claim a pad seat.
+STREAM_INPUTS = {
+    'libvirtualhid keyboard': KEYBOARDS,
+    'libvirtualhid mouse': MICE,
+    'libvirtualhid mouse (absolute)': MICE,
+    'keyboard passthrough': KEYBOARDS,
+    'mouse passthrough': MICE,
+    'mouse passthrough (absolute)': MICE,
+}
 WRITABLE = {
     "/userdata/system/wine-bottles/windows": "bottles",
     "/userdata/saves/windows": "saves",
@@ -115,6 +125,7 @@ class Device:
     category: str
     identity: str
     sysfs: Path
+    streamed: bool = False
 
     @property
     def joystick_nodes(self):
@@ -130,17 +141,24 @@ def read_input_devices(dev=Path("/dev/input"), sys_input=Path("/sys/class/input"
             stable[link.resolve()] = str(link)
     devices = []
     for node in dev.glob("event[0-9]*"):
-        n = node.stat().st_rdev
-        path = database / f"c{os.major(n)}:{os.minor(n)}"
+        sysfs = (sys_input / node.name / "device").resolve()
         try:
-            tags = set(path.read_text().splitlines())
-        except FileNotFoundError:
-            continue
-        category = next((kind for kind in (GAMEPADS, KEYBOARDS, MICE)
-                         if f"E:{kind}=1" in tags), None)
+            name = (sysfs / 'name').read_text(errors='replace').strip().casefold()
+        except OSError:
+            name = ''
+        stream_kind = STREAM_INPUTS.get(name)
+        category = stream_kind
+        if not category:
+            try:
+                n = node.stat().st_rdev
+                path = database / f"c{os.major(n)}:{os.minor(n)}"
+                tags = set(path.read_text().splitlines())
+            except FileNotFoundError:
+                continue
+            category = next((kind for kind in (GAMEPADS, KEYBOARDS, MICE)
+                             if f"E:{kind}=1" in tags), None)
         if category:
-            sysfs = (sys_input / node.name / "device").resolve()
-            devices.append(Device(node, category, stable.get(node, ""), sysfs))
+            devices.append(Device(node, category, stable.get(node, ""), sysfs, streamed=bool(stream_kind)))
     return sorted(devices, key=lambda dev: (not dev.identity, dev.identity,
                                             int(dev.node.name[5:])))
 
@@ -150,6 +168,10 @@ def wayland_mouse_capture(count):
     # Gamescope also creates a nested Wayland display on Xorg, so check here.
     return (count > 1 and bool(os.environ.get("WAYLAND_DISPLAY"))
             and os.environ.get("PARTYDECK_WAYLAND_MOUSE") != "0")
+
+
+def keyboard_focus(players):
+    return wayland_mouse_capture(len(players)) or any(d.streamed for seat in players for d in seat)
 
 
 def mouse_priority(device):
@@ -174,7 +196,9 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True):
                 tr('Reconnectez les manettes ou vérifiez les réglages de l’onglet Session.'),
             )))
         return [[pad] for pad in pads[:wanted]]
-    keyboard_mouse = [next((d for d in devices if d.category == kind), None)
+    # Prefer the streamed pair as representatives of one desktop seat,
+    # even with a USB keyboard/mouse plugged in. SDL handles both sources.
+    keyboard_mouse = [max((d for d in devices if d.category == kind), key=lambda d: d.streamed, default=None)
                       for kind in (KEYBOARDS, MICE)]
     available = all(keyboard_mouse)
     if count == "auto":
@@ -192,8 +216,9 @@ def assign_players(devices, count, input_mode, allow_keyboard_player=True):
                p0=count, p1=len(pads)),
             tr('Vérifiez les manettes, le clavier et la souris dans les réglages de l’onglet Session.'),
         )))
-    if use_keyboard and wayland_mouse_capture(count):
-        keyboard_mouse[1] = max((d for d in devices if d.category == MICE), key=mouse_priority)
+    if use_keyboard and (wayland_mouse_capture(count) or keyboard_mouse[1].streamed):
+        keyboard_mouse[1] = max((d for d in devices if d.category == MICE),
+                                key=lambda d: (d.streamed, mouse_priority(d)))
     return [keyboard_mouse if use_keyboard and i == keyboard_index else [pads.pop(0)]
             for i in range(count)]
 
@@ -359,7 +384,7 @@ def focus_startup_window(windows, players):
     # Only hand off focus once after placement. Never chase the cursor or
     # undo an intentional focus change (e.g. the toolbox virtual keyboard).
     index = min(windows)
-    if wayland_mouse_capture(len(players)):
+    if keyboard_focus(players):
         index = next((i for i in windows if any(d.category == MICE for d in players[i])), index)
     focus_window(windows[index])
 
@@ -1303,16 +1328,19 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     kb_mouse = [str(d.node) for d in devices if d.category in {KEYBOARDS, MICE}]
     element_pad = adapter == element.ADAPTER and not kb_mouse
     relative = wayland_mouse_capture(len(link.slots) if link else player_count)
-    # On a Wayland desktop use the focused SDL window for both controls.
-    # A libinput grab can select a secondary HID interface and prevents the
-    # desktop from delivering the same events to SDL. Never enable both.
-    sdl_player = relative and bool(kb_mouse) and adapter != element.ADAPTER
+    # A raw grab of one pair misses Sunshine events on other nodes. Keep
+    # the desktop path on Xorg and with a single local player as well.
+    streamed = any(d.streamed for d in devices)
+    sdl_player = streamed or (relative and bool(kb_mouse) and adapter != element.ADAPTER)
     if not sdl_player and (kb_mouse or not (shared_keyboard_mouse or virtual_input)):
         args.extend(["--backend-disable-keyboard", "--backend-disable-mouse"])
     elif element_pad:
         # Allow text entry in the selected window without moving its private pointer.
         args.append("--backend-disable-mouse")
-    if relative and not element_pad and (kb_mouse or shared_keyboard_mouse):
+    if streamed:
+        args.append("--force-grab-cursor")
+        print(f"PartyDeck input {player.name.upper()}: Sunshine/Moonlight (SDL)", flush=True)
+    elif relative and not element_pad and (kb_mouse or shared_keyboard_mouse):
         # Under labwc the outer SDL windows are Xwayland clients. In absolute
         # mode even an unfocused window forwards desktop motion as a touch.
         # Relative mode confines the focused window and forwards only deltas.
@@ -2315,7 +2343,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             bo2_join.start()
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes,
-                                    restore_keyboard=wayland_mouse_capture(len(players)) and not shared_keyboard_mouse)
+                                    restore_keyboard=keyboard_focus(players) and not shared_keyboard_mouse)
             virtual_watcher.start()
         gamescope_startup = {}
         gamescope_retried = set()
@@ -2477,7 +2505,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                 seen_windows[index] = window
                             if place_window(window, boxes[index]):
                                 del story_placement[index]
-                                if not shared_keyboard_mouse and wayland_mouse_capture(len(players)):
+                                if not shared_keyboard_mouse and keyboard_focus(players):
                                     focus_startup_window(seen_windows, players)
                                 print(tr('Story Co-op {p0} : fenêtre replacée après relance.', p0=states[index].parent.name.upper()), flush=True)
                     except (OSError, subprocess.SubprocessError):

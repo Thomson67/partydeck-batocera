@@ -166,6 +166,16 @@ pointers remain independent. To compare with the previous behavior, launch
 the session with `PARTYDECK_WAYLAND_MOUSE=0`. The session log shows the
 requested mode on lines containing `PartyDeck Wayland mouse`.
 
+**Sunshine and Moonlight.** Connect Moonlight before launching the game.
+To play from the client PC, enable **Allow keyboard/mouse as a player**
+in **Session** and select **Keyboard/mouse · P1** or **Keyboard/mouse · P2**
+under **Input assignment**. In LAN mode, the choice refers to the local
+player on that PC. For supported profiles, the session log shows
+`Sunshine/Moonlight (SDL)` when PartyDeck detects Sunshine devices and
+enables this input path. A keyboard and mouse plugged into Batocera can
+then control the same player. Each local or Moonlight controller keeps
+its own player assignment.
+
 ## Games in the catalogue
 
 - Borderlands GOTY Enhanced and Borderlands 2
