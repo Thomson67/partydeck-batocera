@@ -42,6 +42,11 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
+            if adapter == 'dying-light':
+                assert args[args.index(coop.dying.HOST_ENV)+1] == '1'
+                assert (coop.dying.JOIN_ENV in args) == profile[adapter]['auto_join']
+                if profile[adapter]['auto_join']:
+                    assert args[args.index(coop.dying.JOIN_ENV)+1] == '1'
             if adapter in SELECTABLE_MODES:
                 enabled = call.kwargs['bo2_settings']['automatic_join']
                 assert (PUBLISH_DISPLAY in env) == enabled
@@ -99,7 +104,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             profile['bo2']['zombie_bots'] = 1
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
-        profile['dying-light'].update(private_lan=False, auto_join=True, host_player=2)
+        profile['dying-light'].update(private_lan=False, auto_join=auto_join, host_player=2)
         save_profile(base, rom, profile)
         if adapter == 'standard':
             profile.pop('adapter')
@@ -114,7 +119,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
                 es.write({'lan_role':'guest'}, rom)
         mode = SELECTABLE_MODES.get(adapter, (None,))[int(zombies)]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
-        link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
+        link.remote.update(paired=True, mode=mode, launch=True, quick_join=auto_join)
         if adapter == d2r.ADAPTER:
             if pinned is not None:
                 link.remote['d2r_runtime'] = pinned
@@ -279,8 +284,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert network.link.setup['return_seats'] == remote and network.link.stopped.is_set()
             if mode:
                 assert network.link.setup['mode'] == mode
-            if adapter == 'dying-light' and link.total == 2:
-                assert network.link.setup['quick_join']
+            if adapter == 'dying-light':
+                assert network.link.setup['quick_join'] is auto_join
             if adapter == 'hollowknight-hkmultiplayer':
                 assert network.link.setup['hk_room'] == os.environ['PARTYDECK_HKMULTIPLAYER_CODE']
         else:
@@ -416,6 +421,9 @@ for game in sorted(lan.OPEN_HOSTS):
     session(game, False, 1, 2, early=True)
     cases += 1
 session('borderlands-goty', True, 3, 1, early=True, automatic=True, pad_count=4)
+for hosting in (True, False):
+    session('dying-light', hosting, 2, 2, automatic=True, auto_join=False)
+    cases += 1
 session('dying-light', True, 1, 1, early=True)
 cases += 2
 # One fullscreen PC and one horizontal split, in either direction. A saved

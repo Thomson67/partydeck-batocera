@@ -171,8 +171,8 @@ EN = {
     'Pause → Matchmaking → Partie rapide\nValidez le message. Si le choix est grisé, reprenez le jeu et attendez le réseau local.': 'Pause → Matchmaking → Quick Join\nConfirm the prompt. If greyed out, resume play and wait for LAN to become available.',
     'Jonction automatique': 'Automatic joining',
     'Invité · connexion automatique': 'Guest · automatic connection',
-    'Si elle est activée, fermez les dialogues et laissez la manette de l’invité au repos. À trois ou quatre, utilisez le menu.': 'If enabled, dismiss the prompts and leave guest controls idle. With three or four players, use the menu.',
-    'Activez le LAN privé, choisissez l’hôte et la langue. La jonction automatique à deux est expérimentale et désactivée par défaut.': 'Enable private LAN and choose the host and language. Two-player auto-join is experimental and off by default.',
+    'Fermez les dialogues et laissez les commandes des invités au repos. Chacun tente de rejoindre l’hôte dès que sa campagne est prête.': 'Dismiss prompts and leave guest controls idle. Each guest tries to join the host once their campaign is ready.',
+    'Jonction automatique de 2 à 4 joueurs, désactivée par défaut. En LAN, activez-la sur les deux PC. J1 héberge la partie.': 'Auto-join supports 2–4 players and is off by default. On LAN, enable it on both PCs. P1 hosts the game.',
     'Réglez séparément le partage horizontal et vertical. En mode personnalisé, ajustez le champ de vision, le HUD, les objectifs, les textes et les boutons.': 'Set up each split direction independently. Custom mode adjusts field of view, HUD, objective text and menu text.',
     'Campagne à deux • Coop en LAN privé': 'Two-player campaign • Private LAN co-op',
     'Avancez dans l’introduction avec chaque héros jusqu’à pouvoir ouvrir le Sanctuaire. La connexion attend que les deux mondes soient disponibles.': 'Play the introduction with both heroes until each can enter the Sanctuary. Both worlds must be available before joining.',
@@ -955,6 +955,8 @@ EN = {
         'With two players and resolution fitting, “In-game setting” restores the original HUD and text.',
     'Avec le HUD actif, ajustez les objectifs sous la mini-carte indépendamment des icônes.':
         'With the HUD enabled, resize objectives below the minimap independently of the icons.',
+    'Dying Light · Choisissez la même valeur pour « Rejoindre automatiquement l’hôte » sur les deux PC.':
+        'Dying Light · Use the same “Automatically join the host” setting on both PCs.',
     'Réglages de Dying Light invalides.':'Invalid Dying Light settings.',
     'Grec': 'Greek', 'Thaï': 'Thai', 'Turc': 'Turkish',
     'HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu':
@@ -967,8 +969,8 @@ EN = {
         'Switching presets keeps your custom values.',
     'La langue sélectionnée doit être installée dans le jeu.':
         'The selected language must be installed in the game.',
-    'Après le prologue, fermez les dialogues. PartyDeck attend que les deux joueurs soient en LAN.':
-        'After the prologue, dismiss the prompts. PartyDeck waits for both players to be on LAN.',
+    'Après le prologue, choisissez LAN et fermez les dialogues sur chaque écran.':
+        'After the prologue, select LAN and dismiss the prompts on each screen.',
     'À deux sur le même écran, cette valeur s’ajoute au champ de vision de base du jeu.':
         'For two players on one screen, this value adds to the game’s base field of view.',
     'Après le prologue, choisissez LAN. Hôte de la partie · J{p0}':

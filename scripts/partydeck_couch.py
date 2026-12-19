@@ -1427,19 +1427,13 @@ class App:
                 rows = [r for r in rows if not r[0].endswith('.nearby_voice')]
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
             settings = self.model.data[dying.ADAPTER]
-            if self.tab == 1:
+            if self.tab == 1 and not network:
                 players = self.model.data.get('players', 'auto')
-                if network:
-                    if self.model.data['lan_players'] not in ('auto', '1'):
-                        rows = [r for r in rows if r[0] != 'dying-light.auto_join']
-                elif not settings['private_lan'] or players == '1':
+                if not settings['private_lan'] or players == '1':
                     rows = [r for r in rows if r[0] not in ('dying-light.host_player', 'dying-light.auto_join')]
-                else:
-                    if players in ('2', '3'):
-                        rows = [(k, label, values[:int(players)] if k == 'dying-light.host_player' else values)
-                                for k, label, values in rows]
-                    if players in ('3', '4') or settings['host_player'] > 2:
-                        rows = [r for r in rows if r[0] != 'dying-light.auto_join']
+                elif players in ('2', '3'):
+                    rows = [(k, label, values[:int(players)] if k == 'dying-light.host_player' else values)
+                            for k, label, values in rows]
             elif self.tab == 2:
                 def visible(key):
                     split, _, field = key.partition('.')[2].partition('_')
@@ -2821,7 +2815,7 @@ class App:
                     elif selected == 'dying-light.language':
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'dying-light.auto_join':
-                        subtitle = tr('Après le prologue, fermez les dialogues. PartyDeck attend que les deux joueurs soient en LAN.')
+                        subtitle = tr('Après le prologue, choisissez LAN et fermez les dialogues sur chaque écran.')
                     elif option.endswith('_hud_scale'):
                         subtitle = tr('À deux avec résolution adaptée, « Réglage du jeu » rétablit le HUD et les textes d’origine.')
                     elif option.endswith('_text_scale'):

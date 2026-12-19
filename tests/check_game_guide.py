@@ -11,7 +11,7 @@ repo = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_catalog import COMMON
 from partydeck_couch import App, tab_title, control_label
-from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, connection_summary
+from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, CONTROLS, connection_summary
 from partydeck_i18n import set_language, tr
 from partydeck_profiles import defaults, save_profile
 
@@ -35,6 +35,10 @@ class MeasuredGuide(GameGuide):
             assert bounds.right < 1430, (self.adapter, message, bounds)
         else:
             assert bounds.right <= 1850, (self.adapter, message, bounds)
+            button = CONTROLS if self.controls else CLOSE
+            if x < button[0]:
+                assert size >= 24
+                assert bounds.right <= button[0] - 28 and bounds.bottom <= 1070, (self.adapter, message, bounds)
         for other in self.labels:
             assert not bounds.colliderect(other), (self.adapter, message, bounds, other)
         self.labels.append(bounds)
@@ -65,6 +69,17 @@ with tempfile.TemporaryDirectory() as directory:
                 assert len(subtitle) == len(tr(guide.profile.modes).split('•'))
                 for left, right in zip(subtitle, subtitle[1:]):
                     assert guide.surface.get_at(((left.right + right.left)//2, 174)) == guide.accent
+            for role, count in (('host', 'auto'), ('guest', '2')):
+                lan = dict(data, play_mode='lan', lan_role=role, lan_players=count)
+                guide = MeasuredGuide(pg, lan, tab_title)
+                guide.labels = []
+                guide.render('B', 'A', (), None)
+                limit = (CONTROLS if guide.controls else CLOSE)[0]
+                footer = [r for r in guide.labels if r.top >= 955 and r.left < limit]
+                assert len(footer) == 2*len(guide.summary), (adapter, role, guide.summary)
+                assert len({r.centery for r in footer}) <= 2
+                if adapter == 'borderlands2' and language == 'fr' and role == 'host':
+                    assert len(guide.summary) == 5 and len({r.centery for r in footer}) == 2
     network = dict(play_mode='lan', lan_role='host', lan_players='auto')
     assert dict(connection_summary('sm64coopdx', network))['Players on this PC'] == 'Automatic'
     assert dict(connection_summary('fable3-coop', network))['Players on this PC'] == '1'
@@ -72,7 +87,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert list(connection_summary('dying-light', data)) == [
         ('Private LAN', 'Enabled'), ('Host player', 'P2'), ('Automatic joining', 'Enabled')]
     data['players'] = '3'
-    assert len(list(connection_summary('dying-light', data))) == 2
+    assert len(list(connection_summary('dying-light', data))) == 3
     data['dying-light']['private_lan'] = False
     assert list(connection_summary('dying-light', data)) == [('Private LAN', 'Disabled')]
     app.action('next')

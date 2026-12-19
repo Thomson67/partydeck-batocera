@@ -22,10 +22,10 @@ PROFILES = {
         (
             ('Tous les joueurs', 'Jouer → LAN\nUne fois le prologue terminé par chacun, choisissez LAN et chargez vos campagnes.'),
             ('Invité · connexion manuelle', 'Pause → Matchmaking → Partie rapide\nValidez le message. Si le choix est grisé, reprenez le jeu et attendez le réseau local.'),
-            ('Invité · connexion automatique', 'Si elle est activée, fermez les dialogues et laissez la manette de l’invité au repos. À trois ou quatre, utilisez le menu.'),
+            ('Invité · connexion automatique', 'Fermez les dialogues et laissez les commandes des invités au repos. Chacun tente de rejoindre l’hôte dès que sa campagne est prête.'),
         ),
         (
-            (1, 'Activez le LAN privé, choisissez l’hôte et la langue. La jonction automatique à deux est expérimentale et désactivée par défaut.'),
+            (1, 'Jonction automatique de 2 à 4 joueurs, désactivée par défaut. En LAN, activez-la sur les deux PC. J1 héberge la partie.'),
             (2, 'Réglez séparément le partage horizontal et vertical. En mode personnalisé, ajustez le champ de vision, le HUD, les objectifs, les textes et les boutons.'),
         ),
     ),
@@ -315,8 +315,6 @@ def connection_summary(adapter, data):
             return
     if 'host_player' in options:
         yield tr('Joueur hôte'), tr('J{p0}', p0=options['host_player'])
-    if adapter == 'dying-light' and (players in ('3', '4') or options.get('host_player', 1) > 2):
-        return
     for key in ('automatic', 'auto_join', 'automatic_join', 'private_matchmaking', 'auto_lan'):
         if key in options:
             label = tr('Automatisation LAN') if key == 'auto_lan' else tr('Jonction automatique')
@@ -477,6 +475,41 @@ class GameGuide:
         self.text(key, *badge.center, 24, self.accent if active else WHITE, True, 'center')
         self.text(label, badge.right+18, area.centery, 27, INK if active else WHITE, True)
 
+    def footer(self):
+        # Keep each label with its value, including when a second button is present.
+        width = (CONTROLS if self.controls else CLOSE)[0] - 70 - 28
+
+        def span(row):
+            return sum(row) + 48 * (len(row) - 1)
+
+        for size in range(26, 17, -1):
+            normal, bold = self.font(size), self.font(size, True)
+            widths = [normal.size(label)[0] + 16 + bold.size(value)[0]
+                      for label, value in self.summary]
+            if span(widths) <= width:
+                rows = [self.summary]
+                break
+            # Find the most balanced break rather than leaving one short item alone.
+            cuts = range(1, len(widths))
+            needed, cut = min(((max(span(widths[:i]), span(widths[i:])), i) for i in cuts),
+                              default=(span(widths), 0))
+            if needed <= width:
+                rows = [self.summary[:cut], self.summary[cut:]]
+                break
+        else:
+            # Compact fallback for a wide substitute font. At most six pairs
+            # are shown, so two per row will still clear the divider.
+            rows = [self.summary[i:i+2] for i in range(0, len(self.summary), 2)]
+        step = 32 if len(rows) > 2 else 42
+        for i, row in enumerate(rows):
+            x = 70
+            y = 1011 + step*i - (step//2)*(len(rows)-1)
+            for label, value in row:
+                self.text(label, x, y, size, TEXT)
+                x += normal.size(label)[0] + 16
+                self.text(value, x, y, size, self.accent, True)
+                x += bold.size(value)[0] + 48
+
     def render(self, back, ok, artwork, logo):
         self.surface = self.pg.Surface(SIZE, depth=32)
         self.surface.fill(INK)
@@ -487,12 +520,7 @@ class GameGuide:
         if self.error:
             self.text(self.error, 70, 1011, 28, (255, 184, 135), True)
         elif self.summary:
-            x = 70
-            for label, value in self.summary:
-                self.text(label, x, 1011, 26, TEXT)
-                x += self.font(26).size(label)[0] + 16
-                self.text(value, x, 1011, 26, self.accent, True)
-                x += self.font(26, True).size(value)[0] + 56
+            self.footer()
         elif logo is not None:
             self.surface.blit(logo, logo.get_rect(midleft=(70, 1011)))
         if self.controls:

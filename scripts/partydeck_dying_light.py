@@ -132,7 +132,8 @@ def language_command(command, language):
 
 
 def auto_join_enabled(settings, count):
-    return count == 2 and settings['private_lan'] and settings['auto_join'] and settings['host_player'] in (1, 2)
+    return (2 <= count <= 4 and 1 <= settings['host_player'] <= count
+            and settings['private_lan'] and settings['auto_join'])
 
 
 def host_slot():
@@ -443,10 +444,12 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                     print(f'PartyDeck Dying Light {player.name.upper()} LAN: setup failed ({error})', flush=True)
             join = None
-            if (lan and os.environ.get(JOIN_ENV) == '1' and host_slot() in (1, 2)
-                    and os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2'
+            count = os.environ.get('PARTYDECK_SESSION_PLAYERS')
+            host = host_slot()
+            if (lan and os.environ.get(JOIN_ENV) == '1' and count in ('2', '3', '4')
+                    and host is not None and max(host, int(player.name[1])) <= int(count)
                     and lan == '192.168.247.1' + player.name[1]):
-                join = 'host' if player.name == f'j{host_slot()}' else 'guest'
+                join = 'host' if player.name == f'j{host}' else 'guest'
             if split_hud or join:
                 target = hud.mount_hud(player, directory, hud_scale if split_hud else 0,
                                        text_scale, prompt_scale, join=join)

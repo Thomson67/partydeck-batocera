@@ -1914,14 +1914,14 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if not open_host:
                 distribution = tr('Joueurs sur ce PC : {local} · Autre PC : {remote} · Total : {total}',
                                   local=local, remote=link.total - local, total=link.total)
-                if adapter == dying.ADAPTER and link.total == 2:
+                if adapter == dying.ADAPTER:
                     link.publish(quick_join=profile[adapter]['auto_join'])
                 link.publish(paired=True)
                 link.wait('paired', pump, timeout=20)
                 lan.check_return_seats(link)
-                if (adapter == dying.ADAPTER and link.total == 2
-                        and link.remote.get('quick_join') is not profile[adapter]['auto_join']):
-                    raise ValueError(tr('Choisissez le même profil et les mêmes options réseau sur les deux PC.'))
+                if (adapter == dying.ADAPTER
+                        and link.remote.get('quick_join', False) is not profile[adapter]['auto_join']):
+                    raise ValueError(tr('Dying Light · Choisissez la même valeur pour « Rejoindre automatiquement l’hôte » sur les deux PC.'))
         if adapter == 'hollowknight-hkmultiplayer':
             from partydeck_hkmultiplayer import lan_room
             os.environ['PARTYDECK_HKMULTIPLAYER_CODE'] = lan_room(link)
@@ -2415,8 +2415,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         while (pending or gamescope_startup) and time.monotonic() < deadline:
             if willow_host is not None:willow_host.poll()
             if signal_relay is not None:signal_relay.poll()
-            if dying_join is not None and dying_join.poll() is not None:
-                dying_join = None
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -2501,26 +2499,18 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         story_placement = {}
         next_output_check=time.monotonic()+2
         fit_deadline = next_output_check + 90
-        if (adapter == dying.ADAPTER and link and dying.auto_join_enabled(profile[adapter], total)):
-            from partydeck_dying_join import network_join
-            cleanup.enter_context(network_join(link, states[0], nested_x_environment,
-                                               network.holders[link.offset].pid))
-        elif (adapter == dying.ADAPTER and network is not None
-                and dying.auto_join_enabled(profile[adapter], len(players)) and not link):
-            try:
-                dying_join = subprocess.Popen([sys.executable, __file__, '_dying-join',
-                                               str(profile[adapter]['host_player']), *map(str, states),
-                                               *(str(p.pid) for p in network.holders)])
-            except OSError as error:
-                print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
+        if adapter == dying.ADAPTER and network is not None and dying.auto_join_enabled(profile[adapter], total):
+            from partydeck_dying_join import QuickJoin
+            slots = link.slots if link else range(total)
+            dying_join = QuickJoin(profile[adapter]['host_player'], states, nested_x_environment,
+                                   [network.holders[i].pid for i in slots], link)
         dying_windows = {}
         if adapter == dying.ADAPTER and split == 'vertical':
             dying_windows = {i: 0 for i, count in enumerate(screen_counts) if count == 2}
         while True:
             if willow_host is not None:willow_host.poll()
             if signal_relay is not None:signal_relay.poll()
-            if dying_join is not None and dying_join.poll() is not None:
-                dying_join = None
+            if dying_join is not None:dying_join.poll()
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:
@@ -2615,13 +2605,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             try:
                 if mw_lan is not None:
                     mw_lan.close()
-                if dying_join is not None and dying_join.poll() is None:
-                    dying_join.terminate()
-                    try:
-                        dying_join.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        dying_join.kill()
-                        dying_join.wait()
+                if dying_join is not None:
+                    dying_join.close()
                 if bo2_join is not None:
                     bo2_join.close()
                 if virtual_watcher is not None:virtual_watcher.close()
@@ -2721,14 +2706,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
 
 
 def main():
-    if len(sys.argv) == 7 and sys.argv[1] == '_dying-join':
-        from partydeck_dying_join import run
-        try:
-            run(int(sys.argv[2]), list(map(Path, sys.argv[3:5])), nested_x_environment,
-                tuple(map(int, sys.argv[5:7])))
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f'PartyDeck Dying Light auto-join unavailable ({error})', flush=True)
-        return 0
     if sys.argv[1:] == ["_close-fable-window"]:
         return close_fable_window()
     if len(sys.argv) > 2 and sys.argv[1] == "_gamescope":

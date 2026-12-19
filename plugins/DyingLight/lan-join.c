@@ -24,6 +24,7 @@ static ssize_t (*next_sendto)(int, const void *, size_t, int, const struct socka
 static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
 static ssize_t (*next_recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 static int guest;
+static int host_discovery;
 static int diagnostics;
 static unsigned host = 1;
 static in_addr_t host_ip;
@@ -54,6 +55,13 @@ static void setup(void)
     if (ip && inet_pton(AF_INET, ip, &addr) == 1) {
         unsigned offset = ntohl(addr.s_addr) - 0xc0a8f70aU; /* 192.168.247.10 */
         if (offset >= 1 && offset <= 4 && offset != host) guest = offset;
+    }
+    const char *automatic = getenv("PARTYDECK_DYING_AUTO_JOIN");
+    const char *count = getenv("PARTYDECK_SESSION_PLAYERS");
+    if (guest && automatic && !strcmp(automatic, "1") && count &&
+        (!strcmp(count, "3") || !strcmp(count, "4"))) {
+        unsigned total = *count - '0';
+        host_discovery = host <= total && (unsigned)guest <= total;
     }
 }
 
@@ -89,7 +97,18 @@ static int redirect(int fd, const void *address, socklen_t len, struct sockaddr_
     memcpy(dest, address, sizeof(*dest));
     if (dest->sin_family != AF_INET) return 0;
     unsigned port = ntohs(dest->sin_port);
-    if (port == 20111) return 0;
+    /* Quick Join does not present a host picker. Keep guests from
+     * advertising their own campaigns to each other during discovery. */
+    if (port == 20111) {
+        if (!host_discovery || (dest->sin_addr.s_addr != htonl(INADDR_BROADCAST) &&
+                                dest->sin_addr.s_addr != htonl(0xc0a8f7ffU))) return 0;
+        int protocol;
+        socklen_t size = sizeof(protocol);
+        if (getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &size) || protocol != IPPROTO_UDP)
+            return 0;
+        dest->sin_addr.s_addr = host_ip;
+        return 1;
+    }
     if (dest->sin_addr.s_addr != host_ip) return 0;
     if (port == 20101) {
         uint64_t previous = atomic_load(&translated);

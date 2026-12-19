@@ -1,12 +1,13 @@
-"""One opt-in Quick Join attempt in a private two-player Dying Light session."""
+"""One opt-in Quick Join attempt per guest in a private Dying Light session."""
 import ctypes as C
-from contextlib import contextmanager
-import threading
 from functools import lru_cache
 import os
 from pathlib import Path
 import re
+import socket
+import struct
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -497,8 +498,11 @@ def action_key(stage, target):
     return {'pause': 'Down', 'quick': 'Up'}[stage]
 
 
+label = ''
+
+
 def log(message):
-    print(f'PartyDeck Dying Light auto-join: {message}', flush=True)
+    print(f'PartyDeck Dying Light auto-join: {label}{message}', flush=True)
 
 
 def trace(message):
@@ -540,7 +544,7 @@ def confirm_join(guest, window, active, wait, clock, paused_at):
     return False
 
 
-def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monotonic):
+def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monotonic, stagger=0):
     # Only the pause step may be retried. Never repeat a validation.
     guest_window = None
     paused_at = None
@@ -575,6 +579,8 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                 # the title screen, and a health bar alone can mean solo.
                 ports = network()
                 delay = RETRY_GRACE if retries else play.grace(ports, host, guest)
+                if not retries:
+                    delay += stagger
                 elapsed = play.seconds(clock(), ports, other, target if not barrier else None)
                 if diagnostics_enabled() and ((ports, delay) != status or index % 24 == 0):
                     status = ports, delay
@@ -716,82 +722,181 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
         wait(.25)
 
 
-def run(host, states, get_env, holders):
-    # These are the two private Xwayland displays from the current session.
-    parent = os.getppid()
-
-    def active():
-        return parent > 1 and os.getppid() == parent and all(s.with_suffix('.display').is_file() for s in states)
-
-    if host not in (1, 2) or [s.parent.name for s in states] != ['j1', 'j2']:
-        return
-    if len(holders) != 2 or len(set(holders)) != 2 or min(holders) < 2:
-        return
-
-    def network():
-        return tuple(lan_ports(holders[slot-1], slot) for slot in (host, 3-host))
-
-    for _ in range(120):
-        if os.getppid() != parent:
-            return
-        if active():
-            break
-        time.sleep(1)
-    else:
-        log('private displays not ready, use matchmaking')
-        return
-    envs = [get_env(s) for s in states]
-    if not all(envs) or len({e['DISPLAY'].split('.')[0] for e in envs}) != 2:
-        log('missing separate displays, use matchmaking')
-        return
-    log(f'J{3-host} -> J{host}, waiting for LAN and gameplay')
-    attempt(Seat(envs[host-1]), Seat(envs[2-host]), active, network=network)
+# One process per private display. Xlib may terminate its caller when a display
+# disappears, and XAUTHORITY must never leak to a different player. Only the
+# host's readiness is relayed, never screenshots, keys or display names.
+STATUS = struct.Struct('!dQ??')  # local monotonic time, window, playable, ports
+OFFLINE = (0., 0, False, False)
 
 
-class RemoteHost:
-    """Only local game controls are actionable. No input arrives over the link."""
-    window = blocked = None
+def latest(channel, status):
+    while True:
+        try:
+            packet = channel.recv(STATUS.size)
+        except BlockingIOError:
+            return status
+        if not packet:
+            raise EOFError
+        status = STATUS.unpack(packet)
 
-    def __init__(self, link):
-        self.link = link
+
+def notify(channel, status):
+    try:
+        channel.send(STATUS.pack(*status))
+    except BlockingIOError:
+        pass  # The next sample supersedes this one.
+
+
+class HostView:
+    blocked = window = None
+    status = OFFLINE
 
     def observe(self, stage):
-        if (stage == 'play' and time.monotonic() - self.link.updated < 1.5
-                and self.link.remote.get('playing') is True):
-            self.window = 'host'
-            return ('host', 0, 0)
-        self.window = None
-        return None
+        stamp, window, playing, _ = self.status
+        fresh = time.monotonic() - stamp < 1.5
+        self.window = window if fresh and window else None
+        if stage == 'play' and self.window and playing:
+            return (window, 0, 0)
 
 
-@contextmanager
-def network_join(link, state, get_env, holder):
-    stop = threading.Event()
+def watch(channel, host, number, holder):
+    seat = Seat(dict(os.environ))
+    channel.setblocking(False)
+    if number == host:
+        while True:
+            target = seat.observe('play')
+            notify(channel, (time.monotonic(), int(seat.window or 0), bool(target), lan_ports(holder, number)))
+            time.sleep(.5)
+
+    view = HostView()
 
     def active():
-        return (not stop.is_set() and not link.stopped.is_set()
-                and state.with_suffix('.display').is_file())
+        view.status = latest(channel, view.status)
+        return True
 
-    def run_local():
-        env = get_env(state)
-        if not env:
-            return
-        seat = Seat(env)
-        if link.host:
-            while active():
-                playing = bool(seat.observe('play')) and not seat.blocked
-                link.publish(playing=playing, ports=lan_ports(holder, 1))
-                stop.wait(.5)
-            link.publish(playing=False, ports=False)
+    def network():
+        return view.status[3], lan_ports(holder, number)
+
+    # Offset guests that become ready together, without making one wait for
+    # another player to finish a tutorial or confirm a dialog.
+    rank = number - 1 - int(number > host)
+    log(f'waiting for J{host}, LAN and gameplay')
+    attempt(view, seat, active, network=network, stagger=rank * 3)
+
+
+class QuickJoin:
+    """Route the host's readiness to all local guests and the other PC."""
+    def __init__(self, host, states, get_env, holders, link=None):
+        self.host, self.link, self.get_env = host, link, get_env
+        self.workers = {}
+        self.status = OFFLINE
+        self.next_poll = 0
+        self.deadline = time.monotonic() + 120
+        total = link.total if link else len(states)
+        numbers = [i+1 for i in link.slots] if link else list(range(1, total+1))
+        if (not 2 <= total <= 4 or not 1 <= host <= total or (link and host != 1)
+                or [s.parent.name for s in states] != [f'j{i}' for i in numbers]
+                or len(holders) != len(numbers) or len(set(holders)) != len(numbers)
+                or not all(pid > 1 for pid in holders)):
+            log('invalid player mapping, use matchmaking')
+            self.players = {}
         else:
-            def ports():
-                return link.remote.get('ports') is True, lan_ports(holder, 2)
-            attempt(RemoteHost(link), seat, active, wait=stop.wait, network=ports)
+            self.players = {n: (state, pid) for n, state, pid in zip(numbers, states, holders)}
 
-    worker = threading.Thread(target=run_local, name='Dying Light LAN', daemon=True)
-    worker.start()
+    def start(self):
+        envs = {n: self.get_env(s) for n, (s, _) in self.players.items()}
+        displays = {e['DISPLAY'].split('.')[0] for e in envs.values() if e}
+        if len(displays) != len(self.players):
+            raise ValueError('missing separate displays')
+        for n, env in envs.items():
+            parent, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
+            try:
+                with child:
+                    parent.setblocking(False)
+                    fd = child.fileno()
+                    holder = self.players[n][1]
+                    process = subprocess.Popen([sys.executable, __file__, str(fd), str(self.host),
+                                                str(n), str(holder)], pass_fds=(fd,), env=env)
+                self.workers[n] = process, parent
+            except BaseException:
+                parent.close()
+                raise
+
+    def poll(self):
+        now = time.monotonic()
+        if not self.players or now < self.next_poll:
+            return
+        self.next_poll = now + .25
+        if self.link and self.link.stopped.is_set():
+            self.close()
+            return
+        if not all(s.with_suffix('.display').is_file() for s, _ in self.players.values()):
+            if self.workers or now > self.deadline:
+                log('private displays unavailable, use matchmaking')
+                self.close()
+            return
+        if not self.workers:
+            try:
+                self.start()
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                log(f'{error}, use matchmaking')
+                self.close()
+                return
+        if self.host in self.workers:
+            try:
+                self.status = latest(self.workers[self.host][1], self.status)
+            except (EOFError, OSError):
+                log('host display closed, stopping auto-join')
+                self.close()
+                return
+            if self.link:
+                stamp, _, playing, ports = self.status
+                self.link.publish(playing=playing and now - stamp < 1.5, ports=ports)
+        else:
+            remote = self.link.remote
+            playing = remote.get('playing') is True
+            # The remote PC publishes only booleans, never its window ID.
+            self.status = (self.link.updated, int(playing), playing, remote.get('ports') is True)
+        for n, (process, channel) in list(self.workers.items()):
+            if n == self.host:
+                continue
+            if process.poll() is not None:
+                if process.returncode:
+                    log(f'J{n} helper exited ({process.returncode}), use matchmaking')
+                channel.close()
+                del self.workers[n]
+            else:
+                try:
+                    notify(channel, self.status)
+                except OSError:
+                    pass  # The helper can exit just before the next poll.
+        if not self.workers or (not self.link and len(self.workers) == 1):
+            self.close()
+
+    def close(self):
+        if self.link and self.link.host:
+            self.link.publish(playing=False, ports=False)
+        for process, channel in self.workers.values():
+            channel.close()
+            if process.poll() is None:
+                process.terminate()
+        for process, _ in self.workers.values():
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        self.workers.clear()
+        self.players.clear()
+
+
+if __name__ == '__main__':
+    fd, host, number, holder = map(int, sys.argv[1:])
+    label = f'J{number} · '
     try:
-        yield
-    finally:
-        stop.set()
-        worker.join(timeout=3)
+        with socket.socket(fileno=fd) as channel:
+            watch(channel, host, number, holder)
+    except (EOFError, BrokenPipeError, ConnectionResetError):
+        pass
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        log(f'{error}, use matchmaking')

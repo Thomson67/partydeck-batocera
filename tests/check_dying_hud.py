@@ -424,6 +424,19 @@ with tempfile.TemporaryDirectory() as tmp:
             dl.prepare(player, game, root, True, hud_scale=140, text_scale=160)
             mount.assert_called_once_with(player, game, 140, 160, 160, join=None)
 
+        for n in range(1, 5):
+            seat = root/f'j{n}'
+            seat.mkdir(exist_ok=True)
+            for local in (1, 2, 3):
+                mount.reset_mock()
+                with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SESSION_PLAYERS='4',
+                                PARTYDECK_SCREEN_PLAYERS=str(local), PARTYDECK_PRIVATE_PLAYER=str(seat),
+                                PARTYDECK_DYING_AUTO_JOIN='1', PARTYDECK_DYING_HOST='1',
+                                PARTYDECK_PRIVATE_LAN_IP=f'192.168.247.1{n}'), patch.object(dl, 'prepare_lan'):
+                    dl.prepare(seat, game, root, local > 1, hud_scale=140, text_scale=160)
+                    mount.assert_called_once_with(seat, game, 140 if local == 2 else 0, 160, 160,
+                                                  join='host' if n == 1 else 'guest')
+
     # A controller overlay can already have a recursive DW mount. When
     # Data3.pak is missing, UMU needs the entire replacement DW view.
     with patch.dict(os.environ, env, clear=True), patch.object(umu, 'GAME_MOUNTS', root/'receipt'), \

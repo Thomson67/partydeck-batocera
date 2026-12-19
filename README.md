@@ -425,23 +425,27 @@ Profil expérimental pour le premier Dying Light (`DyingLightGame.exe`).
 Sélectionnez **Dying Light · LAN** dans le catalogue et associez votre jeu.
 Le LAN privé est activé par défaut pour deux à quatre joueurs.
 
-1. Dans **Options → Joueur hôte**, choisissez le joueur dont vous voulez rejoindre la campagne. J1 est sélectionné au départ. Chaque joueur garde ses manettes, son identifiant et sa sauvegarde.
+1. En split local, choisissez la campagne à rejoindre dans **Options → Joueur hôte**. En LAN sur deux PC, J1 du PC hôte héberge la partie. Chaque joueur garde ses commandes, son identifiant et sa sauvegarde.
 2. Terminez le prologue avec chaque joueur. Dans **Jouer**, choisissez **LAN** dans chaque fenêtre (Y sur une manette Xbox).
-3. Chargez la campagne de l’hôte et celle de chaque invité. Par défaut, les invités ouvrent le menu de pause et rejoignent l’hôte via **Matchmaking**.
+3. Chargez la campagne de chaque joueur et fermez les tutoriels et les dialogues. Par défaut, les invités ouvrent le menu de pause et rejoignent l’hôte via **Matchmaking**.
 
-À deux en LAN privé, **Options → Rejoindre automatiquement l’hôte** permet
-un essai de connexion rapide dans le sens choisi. Cette option expérimentale
-est désactivée par défaut. Validez vous-même les écrans de démarrage des deux
-joueurs, puis laissez les commandes de l’invité au repos.
+**Options → Rejoindre automatiquement l’hôte** permet un essai de connexion
+rapide par invité, de deux à quatre joueurs. Cette option expérimentale est
+désactivée par défaut. Sur deux PC, activez-la des deux côtés et laissez les
+commandes des invités au repos. En 2 + 2, J2 sur le PC hôte et J3 et J4 sur
+le PC invité tentent chacun de rejoindre J1. Le retour du PC invité relance
+les tentatives de ses seuls joueurs.
 
-Quelle que soit la langue du jeu, PartyDeck attend que les deux HUD soient
-visibles sans dialogue et que les ports UDP 20101 et 20111 soient ouverts
-chez chaque joueur. Il attend **2 secondes** de jeu stable s’il a vu, pour
+Quelle que soit la langue du jeu, PartyDeck vérifie séparément chaque invité
+et l’hôte. Leurs HUD doivent être visibles sans dialogue et leurs ports UDP
+20101 et 20111 ouverts. Il attend **2 secondes** de jeu stable s’il a vu, pour
 chacun, un dialogue de démarrage ou l’ouverture des ports. Sinon, il attend
-**12 secondes**. Un dialogue, la disparition d’un HUD ou la fermeture
-d’un port remet le compteur à zéro. PartyDeck ne lit aucun texte à l’écran.
+**12 secondes**. Il ajoute trois secondes par invité précédent dans l’ordre
+des joueurs pour espacer les tentatives. Un dialogue, la disparition d’un HUD
+ou la fermeture d’un port remet le compteur concerné à zéro. PartyDeck ne lit
+aucun texte à l’écran.
 
-Les deux joueurs chargent les mêmes repères visuels dans leur interface privée.
+Chaque joueur charge les mêmes repères visuels dans son interface privée.
 Les petits traits bleus et violets indiquent à PartyDeck l’état des menus.
 Seul l’invité reçoit des touches. PartyDeck utilise les flèches si nécessaire
 et attend que **Matchmaking**, puis **Partie rapide**, soient sélectionnés
@@ -455,17 +459,18 @@ la pause deux fois au maximum, après 20 secondes de jeu stable avec les ports
 ouverts à chaque essai. Si vous entrez
 vous-même dans **Matchmaking**, PartyDeck vous laisse la main. Désactivez
 l’auto-jonction et relancez le jeu pour retirer les repères.
-À trois ou quatre, utilisez le matchmaking manuel.
 
-**Options → Langue du jeu** s’applique aux deux fenêtres au prochain lancement.
+**Options → Langue du jeu** s’applique à chaque fenêtre au prochain lancement.
 Choisissez une langue installée ou laissez **Réglage du jeu**. PartyDeck
 ne télécharge aucun pack de langue.
 
 En LAN privé, PartyDeck applique côté invité un correctif pour le problème
 de connexion signalé sur la version 1.55 par [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 Si le jeu tente de rejoindre l’hôte sur le port UDP 0 (ou 9 après conversion par Wine),
-PartyDeck utilise le port 20101. Le port de découverte 20111 reste inchangé.
-Si la recherche manuelle ne trouve rien, vérifiez que les deux campagnes
+PartyDeck utilise le port 20101. À trois ou quatre en jonction automatique,
+les diffusions UDP des invités sur le port 20111 sont dirigées vers l’hôte
+pour éviter qu’ils découvrent les campagnes des autres invités.
+Si la recherche manuelle ne trouve rien, vérifiez que toutes les campagnes
 indiquent bien **Réseau local**. Confirmez la connexion dans le jeu.
 
 Les journaux conservent le début et le résultat de la tentative ainsi que

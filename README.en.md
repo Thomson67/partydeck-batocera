@@ -355,22 +355,25 @@ Experimental profile for the original Dying Light (`DyingLightGame.exe`).
 Select **Dying Light · LAN** in the catalogue and link your game. Private LAN
 is enabled by default for two to four players.
 
-1. Under **Options → Host player**, select whose campaign to join. P1 is the default. Players keep their controllers, identities and saves.
+1. In local Split, select the campaign to join under **Options → Host player**. On two PCs, P1 on the host PC hosts the game. Players keep their controls, identities and saves.
 2. Finish the prologue with each player. Under **Play**, select **LAN** in each window (Y on an Xbox controller).
-3. Load each player’s campaign. By default, guests pause and join the selected host through **Matchmaking**.
+3. Load each player’s campaign and dismiss tutorials and dialogs. By default, guests pause and join the selected host through **Matchmaking**.
 
-For two players on a private LAN, **Options → Automatically join the host**
-enables one experimental Quick Join attempt in the selected direction.
-This is off by default. Dismiss startup prompts on both screens yourself,
-then leave the guest controls idle.
+**Options → Automatically join the host** enables one experimental Quick Join
+attempt per guest for two to four players. This is off by default. Enable it
+on both PCs and leave guest controls idle. In a 2 + 2 session, P2 on the host
+PC and P3 and P4 on the guest PC each try to join P1. When the guest PC
+returns, only its own players attempt to rejoin.
 
-In every game language, PartyDeck waits for both HUDs to remain visible
-with no dialogs and UDP ports 20101 and 20111 open on both sides. It waits
-**2 seconds** if it saw a startup prompt or the ports opening for each
-player. Otherwise, it waits **12 seconds**. A dialog, a missing HUD or a closed
-port resets the timer. PartyDeck does not read on-screen text.
+In every game language, PartyDeck checks each guest and the host separately.
+Both HUDs must remain visible with no dialogs and UDP ports 20101 and 20111
+open on both sides. It waits **2 seconds** if it saw a startup prompt or the
+ports opening for each player. Otherwise, it waits **12 seconds**. It adds
+three seconds per preceding guest in player order to stagger attempts. A
+dialog, a missing HUD or a closed port resets the affected timer. PartyDeck
+does not read on-screen text.
 
-Both players load the same UI markers in their private files. Small blue and
+All players load the same UI markers in their private files. Small blue and
 purple marks identify the HUD, dialogs and buttons. Only the guest receives
 keystrokes. PartyDeck uses the arrow keys if needed and waits for **Matchmaking**
 and then **Quick Join** to be highlighted before pressing Enter. For the next
@@ -383,7 +386,6 @@ It can reopen pause up to twice, each time after 20 seconds of steady
 gameplay with the ports open. If you enter
 **Matchmaking** yourself, PartyDeck leaves control to you.
 Turn off automatic joining and relaunch the game to remove the marks.
-With three or four players, join manually.
 
 **Options → Game language** applies at the next launch. Select an installed
 language or leave **In-game setting** selected. PartyDeck downloads no language packs.
@@ -391,8 +393,10 @@ language or leave **In-game setting** selected. PartyDeck downloads no language 
 On the private LAN, PartyDeck handles the guest connection issue reported
 for version 1.55 by [Gyom03](https://github.com/Gyom03/DL-LAN-join-fix).
 When a guest tries to join the host on UDP port 0 (or 9 after Wine translation),
-PartyDeck uses port 20101. Discovery on port 20111 stays unchanged.
-If manual search finds no games, check that both campaigns show **LAN**.
+PartyDeck uses port 20101. With three or four players and auto-join enabled,
+PartyDeck directs guest UDP broadcasts on port 20111 to the host to keep
+guests from discovering each other’s campaigns.
+If manual search finds no games, check that all campaigns show **LAN**.
 Confirm the connection in the game.
 
 Normal logs record the start and outcome of the attempt and any errors.

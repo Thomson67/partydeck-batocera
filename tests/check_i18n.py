@@ -237,7 +237,7 @@ for language, left, right, lan in (
     for key in ('dying-light.horizontal_mode', 'dying-light.vertical_mode'):
         assert [label_value(key, v) for v in dying.DISPLAY_MODES] == (
             ['Automatique', 'Réglages par défaut du jeu', 'Personnalisé'] if fr else ['Automatic', 'Game defaults', 'Custom'])
-    for hint in ('Après le prologue, fermez les dialogues. PartyDeck attend que les deux joueurs soient en LAN.',
+    for hint in ('Après le prologue, choisissez LAN et fermez les dialogues sur chaque écran.',
                  'HUD 140 % · Missions, textes et boutons 160 % · Champ de vision du jeu',
                  'HUD, menus et champ de vision du jeu pour ce partage uniquement.'):
         assert (lang.tr(hint) == hint) == fr
@@ -268,7 +268,9 @@ for language, left, right, lan in (
     for count in (2, 3, 4):
         app.model.data['players'] = str(count)
         assert App.current_fields(app)[1][2] == list(range(1, count+1))
-        assert ('dying-light.auto_join' in [r[0] for r in App.current_fields(app)]) == (count == 2)
+        assert 'dying-light.auto_join' in [r[0] for r in App.current_fields(app)]
+    with patch.dict(app.model.data, play_mode='lan', lan_players='2'):
+        assert [r[0] for r in App.current_fields(app)] == ['dying-light.auto_join', 'dying-light.language']
     setting['private_lan'] = False
     assert [r[0] for r in App.current_fields(app)] == ['dying-light.private_lan', 'dying-light.language']
     assert 'element-td2' in dict((key, choices) for key, _, choices in fields(0, 'element-td2'))['adapter']

@@ -115,7 +115,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Don’t Starve Together | J1 charge un monde hors ligne. Les invités attendent que le monde soit prêt. |
 | Diablo II Resurrected | Choisissez les personnages hors ligne, puis ouvrez Multijoueur. Le suivi du serveur pilote la connexion automatique. |
 | Fable III | Un joueur par PC. Chargez les deux héros et attendez la jonction. |
-| Dying Light | Après le prologue, activez LAN dans le jeu. Jonction automatique facultative à deux, manuelle à trois ou quatre. |
+| Dying Light | Activez la jonction automatique sur les deux PC pour 2 à 4 joueurs. Après le prologue, choisissez LAN, chargez chaque campagne et fermez les dialogues. Les invités tentent de rejoindre J1. |
 | Element TD 2 | Région LAN, salon auto-hébergé sur J1. Vérifiez l’invitation puis le lancement de la carte. |
 | Black Ops III | Une instance native sur chaque PC, avec sa propre bottle J1. Préparez d’abord BOIII en Split sur chaque machine. Le mod local ne garantit pas la connexion entre deux salons. Liaison expérimentale, sans autojonction. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
@@ -215,7 +215,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
 | Don’t Starve Together and Diablo II Resurrected | Load an offline world or choose offline characters. Guests wait for world or server readiness. |
 | Fable III | One player per PC. Load both heroes before joining. |
-| Dying Light | Choose LAN after the prologue. Optional two-player quick join, manual for larger groups. |
+| Dying Light | For 2–4 players, enable auto-join on both PCs. After the prologue, choose LAN, load each campaign and dismiss dialogs. Guests try to join P1. |
 | Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
 | Black Ops III | One native instance and P1 bottle per PC. Set up BOIII in Split first. The local mod may not link two lobbies. Experimental, no auto-join. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |

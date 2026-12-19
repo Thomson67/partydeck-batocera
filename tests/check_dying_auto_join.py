@@ -1,9 +1,11 @@
 """Private Dying Light quick join: scene ownership, visual gates and reversed host."""
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from io import StringIO
 import os
 from pathlib import Path
+import socket
 import sys
+import time
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
@@ -11,12 +13,13 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_dying_join as join
 import partydeck_dying_light as dl
+from partydeck_lan import Link
 from partydeck_dying_hud import HUD_FILE, SKIN_FILE, TUTORIAL_FILE
 
-for count in range(1, 5):
+for count in range(1, 6):
     for host in range(1, 5):
         settings = dict(dl.DEFAULTS, auto_join=True, host_player=host)
-        assert dl.auto_join_enabled(settings, count) == (count == 2 and host in (1, 2))
+        assert dl.auto_join_enabled(settings, count) == (2 <= count <= 4 and host <= count)
         assert not dl.auto_join_enabled(dict(settings, private_lan=False), count)
         assert not dl.auto_join_enabled(dict(settings, auto_join=False), count)
 
@@ -559,17 +562,104 @@ assert timer.seconds(8, ports(), ('1',), ('3',)) == 0
 assert timer.seconds(9, (False, True), ('1',), ('3',)) == 0
 assert timer.seconds(10, ports(), ('1',), ('3',)) == 0
 
-paths = [Path('j1/session-a.json'), Path('j2/session-b.json')]
-with patch.object(Path, 'is_file', return_value=True), patch.object(join, 'attempt') as attempt:
-    join.run(1, paths, lambda s: {'DISPLAY': ':1'}, (101, 102))
+# Keep the real local IPC, substituting only the game processes and the two-PC link.
+
+
+def display(s):
+    return {'DISPLAY': ':' + s.parent.name[1]}
+
+
+paths = [Path(f'j{i}/session-a.json') for i in range(1, 5)]
+with patch.object(Path, 'is_file', return_value=True), patch.object(join.subprocess, 'Popen') as launch:
     for holders in [(), (5,), (101, 101), (0, 101)]:
-        join.run(1, paths, lambda s: {'DISPLAY': ':' + s.parent.name[1]}, holders)
-    attempt.assert_not_called()
-    for number in (1, 2):
-        join.run(number, paths, lambda s: {'DISPLAY': ':' + s.parent.name[1]}, (101, 102))
-        host, guest, _ = attempt.call_args.args
-        assert host.env['DISPLAY'] == f':{number}' and guest.env['DISPLAY'] == f':{3-number}'
-        with patch.object(join, 'lan_ports', side_effect=lambda pid, seat: (pid, seat)):
-            assert attempt.call_args.kwargs['network']() == ((100+number, number), (103-number, 3-number))
-    assert attempt.call_count == 2
-print('Dying Light: auto-join role, scene gates, missing focus and fallback verified.')
+        join.QuickJoin(1, paths[:2], display, holders).poll()
+    join.QuickJoin(1, paths[:2], lambda s: {'DISPLAY': ':1'}, (101, 102)).poll()
+    join.QuickJoin(1, paths[2:], display, (101, 102)).poll()
+    launch.assert_not_called()
+
+
+def verify_split(count, local, host):
+    links = []
+    if local < count:
+        links = [Link(None, True, local, count-local, b'key'), Link(None, False, count-local, local, b'key')]
+    nodes, children, processes = [], {}, {}
+    with ExitStack() as stack:
+        def spawn(command, *, pass_fds, env):
+            fd, selected, n, pid = map(int, command[2:])
+            assert selected == host and n not in children and pid == 100+n
+            assert env['DISPLAY'] == f':{n}' and pass_fds == (fd,)
+            children[n] = stack.enter_context(socket.socket(fileno=os.dup(fd)))
+            children[n].setblocking(False)
+            processes[n] = Mock()
+            processes[n].poll.return_value = None
+            return processes[n]
+
+        stack.enter_context(patch.object(join.subprocess, 'Popen', side_effect=spawn))
+        ready = stack.enter_context(patch.object(Path, 'is_file', return_value=False))
+        for link in links or [None]:
+            slots = link.slots if link else range(count)
+            q = join.QuickJoin(host, [paths[i] for i in slots], display, [101+i for i in slots], link)
+            stack.callback(q.close)
+            nodes.append(q)
+            q.poll()
+        assert not children
+        ready.return_value = True
+
+        def poll():
+            for node in nodes:
+                if node.link and not node.link.host:
+                    node.link.remote = links[0].local.copy()
+                    node.link.updated = time.monotonic()
+                node.next_poll = 0
+                node.poll()
+
+        poll()
+        assert sorted(children) == list(range(1, count+1))
+        guests = sorted(set(children) - {host})
+        for playing, ports in [(False, True), (True, False), (True, True)]:
+            join.notify(children[host], (time.monotonic(), 99, playing, ports))
+            poll()
+            for n in guests:
+                view = join.HostView()
+                view.status = join.latest(children[n], join.OFFLINE)
+                assert bool(view.observe('play')) == playing and view.status[3] == ports
+        if links and local > 1:
+            # The host must keep advertising even once its own guest is finished.
+            processes[2].returncode = processes[2].poll.return_value = 0
+            poll()
+            assert 2 not in nodes[0].workers and 1 in nodes[0].workers
+            join.notify(children[host], (time.monotonic(), 99, False, True))
+            poll()
+            assert links[0].local['playing'] is False
+        for node in nodes:
+            node.close()
+            node.poll()
+            assert not node.workers
+        assert all(p.wait.called or p.poll.return_value == 0 for p in processes.values())
+
+
+for count in range(2, 5):
+    for host in range(1, count+1):
+        verify_split(count, count, host)
+    for local in range(1, count):
+        verify_split(count, local, 1)
+
+
+def inspect_guest(view, seat, active, *, network, stagger):
+    assert active() and not view.observe('play')  # stale host
+    assert stagger == 3*(n-2)
+    assert network() == (True, False)
+    join.notify(parent, (time.monotonic(), 19, True, True))
+    assert active() and view.observe('play')
+    assert network() == (True, True)
+
+
+for n in (2, 3, 4):
+    parent, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
+    with parent, child, patch.object(join, 'attempt', side_effect=inspect_guest) as attempt, \
+            patch.object(join, 'lan_ports', side_effect=[False, True]) as checked:
+        join.notify(parent, (time.monotonic()-10, 19, True, True))
+        join.watch(child, 1, n, n+100)
+        attempt.assert_called_once()
+        assert [c.args for c in checked.call_args_list] == [(100+n, n)]*2
+print('Dying Light: auto-join, LAN seat routing, split, visual gates and fallback verified.')

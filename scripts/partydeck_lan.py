@@ -228,7 +228,7 @@ def game_signature(profile):
                'nfsu2-lan': 'nfsu2'}.get(adapter, adapter)
     options = settings(profile).get(section, {})
     keys = ('port', 'automatic', 'automatic_join', 'private_matchmaking', 'auto_lan')
-    # Dying Light quick join only applies at two players. Check it after pairing.
+    # Check Dying Light quick join after pairing so a mismatch can explain which setting to change.
     if adapter != 'dying-light':
         keys += ('auto_join',)
     fields = [adapter, *(options.get(k) for k in keys)]
