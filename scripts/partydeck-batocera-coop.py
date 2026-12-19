@@ -1212,7 +1212,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
-                 virtual_input=False, t5_terminal=None):
+                 virtual_input=False, join_terminal=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
     if screen_count == 1:
@@ -1449,7 +1449,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if bo2_publish_display:
         environment[PUBLISH_DISPLAY] = '1'
         if link and not link.host and bo2_settings['mode'] == 't5sp':
-            environment[T5_REMOTE_JOIN] = 'terminal' if t5_terminal is not None else 'startup'
+            environment[T5_REMOTE_JOIN] = 'terminal' if join_terminal is not None else 'startup'
     environment.pop('PARTYDECK_BO2_ZM_OPEN_LOBBY', None)
     if bo2_resolution is not None:
         if player.name == 'j1' and bo2_settings['mode'] == 'plutonium-zm' and custom_lobby_enabled(bo2_settings):
@@ -1507,9 +1507,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         environment['PARTYDECK_TRACK_RUNNER'] = '1'
     if exit_state is not None:
         environment['PARTYDECK_EXIT_STATE'] = str(exit_state)
-    # Give only an automatic remote T5 Zombies client an interactive stdin.
-    # Gamescope, the host and the other players keep their original inputs.
-    terminal = t5_terminal if T5_REMOTE_JOIN in environment else None
+    # Only the guest bootstrapper gets this seat's private stdin. Gamescope
+    # and J1 keep their normal inputs, including the host's lobby controls.
+    terminal = join_terminal if bo2_publish_display and player.name != 'j1' else None
     supervise_wine = exit_state is not None and (UMU_HOME.is_dir() or story_coop or terminal is not None)
     log = player / 'logs' / 'gamescope.log'
     if exit_state is not None:
@@ -2059,7 +2059,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     dying_join = None
     bo2_automatic = False
     zombies_startup_map = None
-    zombies_terminals = {}
+    join_terminals = {}
     bo2_custom_lobby = False
     mw_lan = None
     willow_host=None
@@ -2159,6 +2159,13 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 nfsu2_lobby_search.start()
         if bo2_mode:
             bo2_automatic = network is not None and bo2_settings['automatic_join']
+            if bo2_automatic:
+                from partydeck_bo2 import guest_terminal
+                # Global seat numbers cover split, the host's local guests
+                # and the first player on the second PC (never J1).
+                for slot in range(offset + 1, offset + len(players) + 1):
+                    if slot != 1:
+                        join_terminals[player_root / f'j{slot}'] = cleanup.enter_context(guest_terminal())
             bo2_custom_lobby = hosting and custom_lobby_enabled(bo2_settings)
         d2r = d2r and network is not None
         if d2r:
@@ -2210,26 +2217,20 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 open_host.start(network)
             else:
                 link.publish(launch=True)
-                zombies_lan = bo2_automatic and bo2_mode == 't5sp'
-                if zombies_lan and not link.host:
-                    # Check all guest seats before bringing up any game windows.
-                    # A working terminal lets BO1 run its intro alongside J1.
-                    from partydeck_bo2 import guest_terminal
-                    zombies_terminals = {player_root / f'j{i+1}': cleanup.enter_context(guest_terminal())
-                                         for i in link.slots}
-                if any(terminal is None for terminal in zombies_terminals.values()):
+                remote_zombies = bo2_automatic and bo2_mode == 't5sp' and not link.host
+                if remote_zombies and any(terminal is None for terminal in join_terminals.values()):
                     # Only builds without PTY support need the old delayed +connect.
                     from partydeck_bo2 import wait_zombies_map
                     with lan.waiting(profile, tr('Black Ops démarrera ici dès que J1 lancera la carte Zombies.'),
                                      tr('Démarrage automatique. Aucune validation nécessaire.')) as pump:
                         link.wait('launch', pump)
                         zombies_startup_map = wait_zombies_map(link, pump)
-                elif zombies_terminals and 'launch' in link.remote:
+                elif join_terminals and not link.host and 'launch' in link.remote:
                     link.check()
                 else:
                     with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
                         link.wait('launch', pump)
-                if zombies_lan:
+                if bo2_automatic and (not link.host or bo2_mode == 't5sp'):
                     from partydeck_bo2 import HOST_PORT
                     guests = range(link.slots.stop, link.total) if link.host else link.slots
                     link.game_udp = lan.GameUDP(network.address(0), HOST_PORT,
@@ -2285,7 +2286,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],
                              shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
-                             saves=saves, exit_state=state, t5_terminal=zombies_terminals.get(player),
+                             saves=saves, exit_state=state, join_terminal=join_terminals.get(player),
                              network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
                              session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
                              l4d2_launch=l4d2_launch, celestenet=celestenet,
@@ -2308,9 +2309,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             watched_players = states if bo2_automatic else states[:1]
             bo2_join = AutoJoin([state.parent for state in watched_players], session_token,
                                 bo2_settings['mode'], os.environ.get('DISPLAY', ''), started,
-                                open_custom_lobby=bo2_custom_lobby)
+                                open_custom_lobby=bo2_custom_lobby, terminals=join_terminals)
             if link and bo2_automatic:
-                bo2_join.use_link(link, startup_map=zombies_startup_map, terminals=zombies_terminals)
+                bo2_join.use_link(link, startup_map=zombies_startup_map)
             bo2_join.start()
         if virtual_input:
             virtual_watcher=Watcher(base,original,processes,players,window_classes,

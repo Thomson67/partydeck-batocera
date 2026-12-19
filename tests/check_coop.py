@@ -675,7 +675,8 @@ for split, second_position, inputs, shared, party, virtual, title in [
                 observer.assert_called_once()
                 assert [player.name for player in observer.call_args.args[0]] == ['j1']
                 assert observer.call_args.args[2] == 'plutonium-zm'
-                assert observer.call_args.kwargs == {'open_custom_lobby': True}
+                assert observer.call_args.kwargs == {'open_custom_lobby': True, 'terminals': {}}
+                assert all(call.kwargs['join_terminal'] is None for call in starts.call_args_list)
                 observer.return_value.start.assert_called_once()
             else:
                 observer.assert_not_called()

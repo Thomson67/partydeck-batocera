@@ -13,7 +13,7 @@ import partydeck_lan as lan
 import partydeck_couch as couch
 from partydeck_catalog import COMMON
 from partydeck_profiles import save_profile, read_profile
-from partydeck_bo2 import SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY
+from partydeck_bo2 import PROFILE_KEYS, SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY
 
 coop = importlib.import_module('partydeck-batocera-coop')
 
@@ -36,24 +36,25 @@ def check_display(launch, call, profile, total):
         for orientation in ('vertical', 'horizontal'):
             launch(*call.args, **(call.kwargs | {'exit_state': None, 'split': orientation}))
             args, env = start.call_args.args[:2]
-            assert env['PARTYDECK_TWO_PC'] == '1', adapter
+            assert (env.get('PARTYDECK_TWO_PC') == '1') == (profile['play_mode'] == 'lan'), adapter
             assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
-            if adapter == 'black-ops-1':
+            if adapter in SELECTABLE_MODES:
                 enabled = call.kwargs['bo2_settings']['automatic_join']
                 assert (PUBLISH_DISPLAY in env) == enabled
-                assert (T5_REMOTE_JOIN in env) == (enabled and not call.kwargs['network'].link.host and
+                assert (T5_REMOTE_JOIN in env) == (enabled and profile['play_mode'] == 'lan'
+                                                   and not call.kwargs['network'].link.host and
                                                    call.kwargs['bo2_settings']['mode'] == 't5sp')
                 if T5_REMOTE_JOIN in env:
-                    expected = 'terminal' if call.kwargs['t5_terminal'] else 'startup'
+                    expected = 'terminal' if call.kwargs['join_terminal'] else 'startup'
                     assert env[T5_REMOTE_JOIN] == expected
-                if env.get(T5_REMOTE_JOIN) == 'terminal':
+                if call.kwargs['join_terminal'] is not None:
                     with patch.object(coop.subprocess, 'Popen') as wine:
                         launch(*call.args, **call.kwargs)
                         wine.assert_called_once()
                         assert '_await-display' in wine.call_args.args[0]
-                        assert wine.call_args.kwargs['stdin'] == call.kwargs['t5_terminal'].slave
+                        assert wine.call_args.kwargs['stdin'] == call.kwargs['join_terminal'].slave
             if adapter == 'fable3-coop':
                 for key, value in (('FOV', '0'), ('TEXT_SCALE', '100'), ('PORTRAIT_MENU_SCALE', '100')):
                     assert args[args.index('PARTYDECK_FABLE3_' + key) + 1] == value
@@ -75,14 +76,15 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         rom.mkdir()
         profile = couch.Model(base, rom).data
         choice = 'auto' if automatic else str(seats)
-        profile.update(play_mode='lan', lan_players=choice, players='4', split='vertical',
+        split_only = remote == 0
+        profile.update(play_mode='split' if split_only else 'lan', lan_players=choice, players='4', split='vertical',
                        keyboard_player=allow_keyboard, input=input_mode,
                        adapter=adapter, lan_role='host' if host else 'guest', lan_code=lan.new_code())
         if early:
             profile['lan_start'] = 'early'
         profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
-        if zombies:
-            profile['bo1']['automatic_join'] = auto_join
+        if adapter in SELECTABLE_MODES:
+            profile[PROFILE_KEYS[adapter]]['automatic_join'] = auto_join
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
         profile['dying-light'].update(private_lan=False, auto_join=True, host_player=2)
@@ -90,16 +92,16 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if adapter == 'standard':
             profile.pop('adapter')
             save_profile(base, rom, profile)
-        mode = 't5sp' if zombies else SELECTABLE_MODES.get(adapter, (None,))[0]
+        mode = SELECTABLE_MODES.get(adapter, (None,))[int(zombies)]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
-        # No map has started on the host. A regular T5 guest must still launch.
+        # Guests must launch even before J1 starts a map.
         if no_pty:
             mock('partydeck_bo2.guest_terminal', side_effect=lambda: nullcontext(None))
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
         waiting = mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
         listen = mock('partydeck_lan.OpenHost.start', autospec=True)
-        stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_PRIVATE_LAN='0'))
+        stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_PRIVATE_LAN='' if split_only else '0'))
         mock('partydeck_bottles.ROOT', base/'bottles')
         mock('partydeck_virtual_input.probe', return_value=False)
         mock('partydeck_managed_mods.prepare')
@@ -130,7 +132,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         network = mock('partydeck_private_lan.PrivateLAN').return_value
         network.holders = [Mock(pid=i+50) if i in link.slots else None for i in range(link.total)]
         network.address.side_effect = lambda i: f'192.168.247.{11 + i}'
-        network.link = link
+        network.link = None if split_only else link
         network.count = link.total
         network.child_prefix.return_value = []
         if pad_count is None:
@@ -148,26 +150,46 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         launch = coop.start_player
         start = stack.enter_context(patch.object(coop, 'start_player'))
         with redirect_stdout(io.StringIO()):
-            assert coop._run_session(base, base, rom, rom, '4', 'vertical', input_mode, party=True) == 0
+            count = str(seats) if split_only else '4'
+            assert coop._run_session(base, base, rom, rom, count, 'vertical', input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
-        if zombies and auto_join:
-            slots = range(seats, link.total) if host else link.slots
-            assert link.local['launch'] and set(link.game_udp.players.values()) == {f'j{i+1}' for i in slots}
-            terminals = {} if host else {c.args[1]: c.kwargs['t5_terminal'] for c in start.call_args_list}
+        active = mode is not None and auto_join
+        delayed = mode == 't5sp' and active and not host and no_pty
+        if active:
+            terminals = {c.args[1]: c.kwargs['join_terminal'] for c in start.call_args_list
+                         if c.args[1].name != 'j1'}
+            assert monitor.call_args.kwargs['terminals'] == terminals
+            assert len(terminals) == seats - int(host)
+            monitor.return_value.start.assert_called_once()
             if no_pty:
                 assert terminals and all(t is None for t in terminals.values())
             else:
                 assert all(terminals.values())
                 assert len({t.slave for t in terminals.values()}) == len(terminals)
                 assert 'match' not in link.remote
-            monitor.return_value.use_link.assert_called_once_with(
-                link, startup_map=3 if no_pty else None, terminals=terminals)
+            if not split_only:
+                monitor.return_value.use_link.assert_called_once_with(link, startup_map=3 if delayed else None)
+        if active and not split_only and (not host or mode == 't5sp'):
+            slots = range(seats, link.total) if host else link.slots
+            assert link.local['launch'] and set(link.game_udp.players.values()) == {f'j{i+1}' for i in slots}
         else:
             assert link.game_udp is None
-        if no_pty:
+        if delayed:
             wait_map.assert_called_once()
         else:
             wait_map.assert_not_called()
+        if split_only:
+            pairing.assert_not_called()
+            waiting.assert_not_called()
+            monitor.return_value.use_link.assert_not_called()
+            network.start.assert_called_once()
+            network.verify_link.assert_not_called()
+            network.close.assert_called_once()
+            assert monitor.called == active and start.call_count == seats
+            for i, call in enumerate(start.call_args_list):
+                assert (call.kwargs['join_terminal'] is not None) == (active and i > 0 and not no_pty)
+                check_display(launch, call, profile, seats)
+            return
         if early and host and adapter in lan.OPEN_HOSTS:
             waiting.assert_not_called()
             pairing.assert_not_called()
@@ -218,7 +240,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             slot = 'j1' if native else f'j{link.offset+i+1}'
             assert call.args[1].name == call.kwargs['saves'].name == slot
             assert call.kwargs['network_index'] == link.offset + i
-            assert (call.kwargs['t5_terminal'] is not None) == (zombies and auto_join and not host and not no_pty)
+            assert (call.kwargs['join_terminal'] is not None) == (active and slot != 'j1' and not no_pty)
             assert call.kwargs['player_count'] == (1 if native else seats + remote)
             assert call.kwargs['screen_count'] == (1 if native else seats)
             expected = [(0,0,1920,1080)] if seats == 1 or native else (
@@ -287,14 +309,19 @@ for host in (True, False):
         session(game, host, seats, remote, automatic=True, pad_count=pads, keyboard=keys,
                 allow_keyboard=allow, input_mode=inputs)
         cases += 1
-for host in (True, False):
-    for local, remote in ((1,1), (2,1), (1,2), (2,2), (3,1), (1,3)):
-        session('black-ops-1', host, local, remote, automatic=True, zombies=True)
+for game in SELECTABLE_MODES:
+    for zombies in (True, False):
+        for enabled, no_pty in ((True, False), (False, False), (True, True)):
+            for local in (2, 4):
+                session(game, True, local, 0, zombies=zombies, auto_join=enabled, no_pty=no_pty)
+            session(game, False, 2, 2, automatic=True, zombies=zombies, auto_join=enabled, no_pty=no_pty)
+            cases += 3
+    for host in (True, False):
+        for local, remote in ((1,1), (2,1), (1,2), (2,2), (3,1), (1,3)):
+            session(game, host, local, remote, automatic=True, zombies=True)
+            cases += 1
+        session(game, host, 1, 1, automatic=True, zombies=True, auto_join=False)
         cases += 1
-    session('black-ops-1', host, 1, 1, automatic=True, zombies=True, auto_join=False)
-    cases += 1
-session('black-ops-1', False, 1, 2, automatic=True, zombies=True, no_pty=True)
-cases += 1
 for game in sorted(lan.OPEN_HOSTS):
     for local in (1, 2):
         session(game, True, local, 1, early=True, automatic=True)

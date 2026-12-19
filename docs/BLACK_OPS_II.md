@@ -7,7 +7,8 @@ dans le même dossier. Le profil **COD Black Ops II · LAN** accepte
 
 ## Plutonium T6 en LAN
 
-Le réseau privé de Windows Party relie les joueurs sur la même machine.
+Le réseau privé de Windows Party relie les joueurs en Split sur un seul PC
+ou en [LAN et en hybride sur deux PC](LAN.md).
 Utilisez le client Plutonium en mode LAN pour jouer quand le menu
 « Online » du client d’origine reste bloqué sur la connexion.
 
@@ -20,11 +21,14 @@ Utilisez le client Plutonium en mode LAN pour jouer quand le menu
 2. Au lancement, choisissez **Multijoueur · Plutonium LAN** ou
    **Zombies · Plutonium LAN**. Pour le premier essai, choisissez deux joueurs.
 3. Sur **J1**, ouvrez le salon de partie personnalisée si nécessaire et lancez la carte.
-   Laissez **J2** et les autres invités au menu, console fermée. Windows Party
-   saisit la commande de connexion dans la console de chaque invité dès que
-   la partie est prête. En Zombies, J1 peut attendre les invités pendant le
-   chargement. J1 peut quitter la partie et en lancer une autre dans la même
-   session Windows Party. Les invités revenus au menu la rejoignent aussi.
+   Laissez **J2** et les autres invités au menu. Windows Party envoie
+   `connect 192.168.247.11:1111` au terminal Plutonium de chaque invité
+   dès que la partie et le joueur sont prêts. En Zombies, J1 peut attendre
+   les invités pendant le chargement.
+4. Pour changer de carte, quittez la partie sur **J1** et lancez la suivante
+   sans fermer le jeu. Les invités qui avaient rejoint J1 se reconnectent
+   avec `reconnect`. Ceux qui ont manqué la première carte utilisent
+   `connect`. Une rotation de carte conserve les joueurs déjà connectés.
 
 **Options → Rejoindre automatiquement la partie de J1** est activé par
 défaut. Si la connexion échoue, ouvrez la

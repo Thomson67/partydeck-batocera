@@ -45,8 +45,8 @@ def session(hosts, guests, mode='t5sp', startup_map=None):
     guest = bo.AutoJoin(guests, token, mode, ':0', 0)
     guest.use_link(SimpleNamespace(host=False, remote=status, updated=time.monotonic(),
                                    game_udp=traffic(), stopped=threading.Event()), startup_map=startup_map)
-    guest.t5_terminals = {player: Mock() for player in guests}
-    for terminal in guest.t5_terminals.values():
+    guest.terminals = {player: Mock() for player in guests}
+    for terminal in guest.terminals.values():
         terminal.unread.return_value = False
     return server, guest
 
@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory() as tmp:
         join.assert_called_once_with(local, ':0')
         append(j1, b'Going from CS_CONNECTED to CS_CLIENTLOADING for Player 2\n')
         server.poll(5)
-        terminal = guest.t5_terminals[j3]
+        terminal = guest.terminals[j3]
         append(j3, front)
         guest.poll(10)
         guest.poll(14)
@@ -158,7 +158,7 @@ with tempfile.TemporaryDirectory() as tmp:
         append(j3, front)
         guest.poll(66)
         send.assert_not_called()
-        # Only the local guest uses XTEST. The remote instance has a private terminal.
+        # Only the local guest without a PTY uses the legacy fallback here.
         terminal.join.assert_called_once_with(reconnect=False)
         terminal.join.reset_mock()
         append(j1, second)
@@ -180,7 +180,7 @@ with tempfile.TemporaryDirectory() as tmp:
     token = '5'*32
     server, guest = session([j1, j2], [j3])
     append(j3, front)
-    terminal = guest.t5_terminals[j3]
+    terminal = guest.terminals[j3]
     with (patch.object(bo, 'send_console_command', side_effect=AssertionError('unexpected keyboard')),
           patch.object(bo, 'press_menu_keys', side_effect=AssertionError('unexpected menu keys'))):
         server.poll(0)
@@ -216,13 +216,13 @@ with tempfile.TemporaryDirectory() as tmp:
     server, guest = session([j1, j2], [j3, j4])
     append(j1, first)
     append(j3, front)
-    terminal = guest.t5_terminals[j4]
+    terminal = guest.terminals[j4]
     with (patch.object(bo, 'send_console_command', side_effect=AssertionError('unexpected keyboard')),
           patch.object(bo, 'game_display', side_effect=AssertionError('unexpected display access'))):
         server.poll(0)
         guest.poll(0)
         guest.poll(5)
-        guest.t5_terminals[j3].join.assert_called_once_with(reconnect=False)
+        guest.terminals[j3].join.assert_called_once_with(reconnect=False)
         guest.link.game_udp.observe(packet(3), True)
         guest.link.game_udp.observe(packet(3, reply=True), False)
         guest.poll(91)
@@ -243,7 +243,7 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.link.game_udp.observe(packet(4), True)
         guest.poll(170)
         terminal.join.assert_called_once_with(reconnect=False)
-        guest.t5_terminals[j3].join.assert_called_once_with(reconnect=False)
+        guest.terminals[j3].join.assert_called_once_with(reconnect=False)
         runner.unlink()
 
     # A guest already loading into J1's game must never receive another connect.
@@ -258,7 +258,7 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.poll(4)
         guest.poll(40)
         send.assert_not_called()
-        guest.t5_terminals[j2].join.assert_not_called()
+        guest.terminals[j2].join.assert_not_called()
 
     # No join timeout during a long first load. A solo guest map in the
     # meantime must not make the first command a reconnect to that map.
@@ -273,7 +273,7 @@ with tempfile.TemporaryDirectory() as tmp:
     append(j2, front)
     guest.poll(6)
     guest.poll(11)
-    guest.t5_terminals[j2].join.assert_called_once_with(reconnect=False)
+    guest.terminals[j2].join.assert_called_once_with(reconnect=False)
 
     token = 'a'*32
     server, guest = session([j1], [j2])
@@ -281,16 +281,16 @@ with tempfile.TemporaryDirectory() as tmp:
     server.poll(0)
     guest.poll(0)
     guest.poll(215)
-    guest.t5_terminals[j2].join.assert_not_called()
+    guest.terminals[j2].join.assert_not_called()
     append(j2, front)
     guest.poll(225)
     guest.poll(230)
-    guest.t5_terminals[j2].join.assert_called_once_with(reconnect=False)
+    guest.terminals[j2].join.assert_called_once_with(reconnect=False)
 
     # Only a missing PTY uses native +connect. Never send a duplicate command.
     token = '8'*32
     server, guest = session([j1], [j2], startup_map=1)
-    guest.t5_terminals[j2] = None
+    guest.terminals[j2] = None
     append(j1, first)
     append(j2, front)
     with patch.object(bo, 'send_console_command') as send:
@@ -314,7 +314,7 @@ with tempfile.TemporaryDirectory() as tmp:
           patch.object(bo, 'send_console_command', side_effect=AssertionError('unexpected keyboard')),
           patch.object(bo, 'game_display', side_effect=AssertionError('unexpected display access'))):
         assert three and four
-        guest.t5_terminals = {j3: three, j4: four}
+        guest.terminals = {j3: three, j4: four}
         def read(terminal, expected=None):
             ready = select.select([terminal.slave], [], [], .1 if expected else 0)[0]
             if expected:
@@ -390,7 +390,7 @@ with tempfile.TemporaryDirectory() as tmp:
         # Stale and stopped sessions must discard any unread input.
         guest.link.updated -= 5
         guest.poll(101)
-        assert not guest.t5_pending
+        assert not guest.pending
         read(four)
         guest.link.updated = time.monotonic()
         guest.link.stopped.set()
@@ -403,7 +403,7 @@ with tempfile.TemporaryDirectory() as tmp:
     server, guest = session([j1], [j2])
     output = io.StringIO()
     with bo.guest_terminal() as terminal, redirect_stdout(output):
-        guest.t5_terminals = {j2: terminal}
+        guest.terminals = {j2: terminal}
         append(j1, first)
         append(j2, front)
         server.poll(0)
@@ -411,7 +411,7 @@ with tempfile.TemporaryDirectory() as tmp:
         guest.poll(5)
         assert terminal.unread()
         guest.poll(17)
-        assert not terminal.unread() and not guest.t5_pending
+        assert not terminal.unread() and not guest.pending
         assert 'Commande non lue par Plutonium' in output.getvalue()
 
     # Exercise a real child through the display handoff instead of a key mock.
@@ -440,6 +440,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     token = '3'*32
     server, guest = session([j1], [j2], 't5mp')
+    guest.terminals = {}  # Exercise the fallback for a missing PTY.
     append(j1, bo.GAME_INITIALIZATION+b'\n')
     with (patch.object(bo, 'game_display', return_value={'DISPLAY': ':2'}),
           patch.object(bo, 'game_window', side_effect=['21', None, '22', '22', '22']),
