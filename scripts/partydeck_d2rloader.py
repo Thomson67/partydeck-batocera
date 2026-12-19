@@ -98,6 +98,12 @@ HUD_PROFILES = ('auto', 'stock', *HUD_PRESETS, 'custom')
 HUD_MANIFEST = 'partydeck-hud-options.json'
 D2RMM_BACKUP = '.partydeck-default-mod.json'
 DISPLAY_RESET_STAMP = '.partydeck-d2r-display-reset'
+HORIZONTAL_BACKUP = '.partydeck-d2r-horizontal.json'
+HORIZONTAL_DEFAULTS = {
+    'legacy_resolution': '800x600', 'fine_zoom': 3, 'automap': 'right',
+    'large_font': 'on', 'chat_font': 'medium',
+}
+HORIZONTAL_STOCK = dict.fromkeys(HORIZONTAL_DEFAULTS, 'keep') | {'fine_zoom': 0}
 MUSIC_VOLUME = 'Music Volume'
 MUSIC_BACKUP = '.partydeck-d2r-music.json'
 TEXT_LAYOUTS = (
@@ -134,6 +140,7 @@ GRAPHICS_QUALITY = {
     'Vfx Quality': (0, 1, 2, 4), 'Vfx Lighting Quality': (0, 1, 2, 2),
 }
 DISPLAY_RESET_KEYS = GRAPHICS_QUALITY.keys() | {key for key, _ in DISPLAY_VALUES.values()}
+HORIZONTAL_SETTINGS = {DISPLAY_VALUES[key][0] for key in HORIZONTAL_DEFAULTS if key in DISPLAY_VALUES}
 WINDOWS_SAVES = Path('/userdata/saves/windows')
 
 
@@ -143,15 +150,17 @@ def matches(rom):
 
 
 def defaults():
-    return {'automatic': True, 'horizontal_ultrawide': False, 'fine_zoom': 0,
+    return {'automatic': True, 'horizontal_ultrawide': True, 'fine_zoom': 0,
             'text_scale': 0, 'hud_mode': 'auto', 'display_reset': '',
             'music_j1_only': True, **HUD_HORIZONTAL, **dict.fromkeys(LANGUAGE_FIELDS, 'keep'),
-            **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()}}
+            **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()},
+            'ultrawide_hud': 'full', 'horizontal': HORIZONTAL_DEFAULTS.copy()}
 
 
 def restore_display_defaults(options):
     return options | dict.fromkeys(DISPLAY_CHOICES, 'keep') | {
         'horizontal_ultrawide': False, 'fine_zoom': 0, 'text_scale': 100, 'hud_mode': 'stock',
+        'horizontal': HORIZONTAL_STOCK.copy(),
         **HUD_STOCK,
         'display_reset': uuid4().hex,
     }
@@ -179,7 +188,28 @@ def validate(options):
                    for key, choices in DISPLAY_CHOICES.items())
             or any(not isinstance(values[key], str) or values[key] not in LANGUAGES for key in LANGUAGE_FIELDS)):
         raise ValueError(tr('Réglages D2RLoader invalides.'))
+    if 'horizontal' not in options:
+        # Older profiles stored one set of display choices for every layout.
+        previous = {key: values[key] for key in HORIZONTAL_DEFAULTS}
+        if previous == HORIZONTAL_STOCK and not values['display_reset'] and values['hud_mode'] == 'auto':
+            if values['ultrawide_hud'] == 'keep':
+                values.update(horizontal_ultrawide=True, ultrawide_hud='full')
+        elif previous == HORIZONTAL_DEFAULTS and values['horizontal_ultrawide'] and values['ultrawide_hud'] == 'full':
+            values.update(HORIZONTAL_STOCK)
+        else:
+            values['horizontal'].update({key: options[key] for key in HORIZONTAL_DEFAULTS if key in options})
+    horizontal = values['horizontal']
+    if (not isinstance(horizontal, dict) or horizontal.keys() != HORIZONTAL_DEFAULTS.keys()
+            or type(horizontal['fine_zoom']) is not int or horizontal['fine_zoom'] not in ZOOM_STEPS
+            or any(not isinstance(horizontal[key], str) or horizontal[key] not in DISPLAY_CHOICES[key]
+                   for key in horizontal if key != 'fine_zoom')):
+        raise ValueError(tr('Réglages D2RLoader invalides.'))
+    values['horizontal'] = horizontal.copy()
     return values
+
+
+def screen_options(options, players, horizontal):
+    return options | options['horizontal'] if players == 2 and horizontal else options
 
 
 def resolve_hud(options, players, horizontal):
@@ -347,15 +377,30 @@ def sync_readiness(marker, namespace_pid, proc=Path('/proc')):
     marker.unlink(missing_ok=True)
 
 
-def configure_display(prefix, player, options, allowed, *, mute_music=None, active_mod=''):
+def restore_horizontal(settings, backup):
+    """Undo only values that the last horizontal session actually supplied."""
+    data = json.loads(backup.read_bytes())
+    if (not isinstance(data, dict) or not isinstance(data.get('before'), dict)
+            or not isinstance(data.get('applied'), dict)
+            or (data['before'].keys() | data['applied'].keys()) - HORIZONTAL_SETTINGS):
+        raise ValueError(tr('Settings.json invalide.'))
+    for key, value in data['applied'].items():
+        if settings.get(key) == value:
+            if key in data['before']:
+                settings[key] = data['before'][key]
+            else:
+                settings.pop(key, None)
+
+
+def configure_display(prefix, player, options, allowed, *, mute_music=None, active_mod='', horizontal=False):
     overrides = {setting: lookup[options[key]] for key, (setting, lookup) in DISPLAY_VALUES.items()
                  if options[key] in lookup}
     preset = overrides.get('Graphic Presets')
     if preset is not None:
         overrides.update({key: values[preset] for key, values in GRAPHICS_QUALITY.items()})
     reset_token = options['display_reset'].encode('ascii')
-    if not overrides and mute_music is None and not reset_token:
-        return
+    applied = {key: overrides[key] for key in HORIZONTAL_SETTINGS if horizontal and key in overrides}
+    restore_only = not overrides and mute_music is None and not reset_token
     # Batocera's SAVEDIR may point into this player's private /userdata/saves/windows mount.
     settings_roots = (*allowed, WINDOWS_SAVES.resolve())
     users = safe_path(child(child(prefix, 'drive_c'), 'users'), settings_roots)
@@ -365,6 +410,8 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None, acti
     if child(WINDOWS_SAVES, 'Diablo II Resurrected').is_dir():
         candidates.append(WINDOWS_SAVES)
     if not candidates:
+        if restore_only:
+            return
         raise ValueError(tr('Dossier Saved Games introuvable.'))
     checked = set()
     for saved_games in candidates:
@@ -382,6 +429,11 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None, acti
                 if target in checked or (folder not in (game, active) and not target.is_file() and not reset_token):
                     continue
                 checked.add(target)
+                previous = target.with_name(HORIZONTAL_BACKUP)
+                if previous.is_symlink():
+                    raise ValueError(tr('Settings.json invalide.'))
+                if restore_only and not previous.is_file():
+                    continue
                 current = json.loads(target.read_text(encoding='utf-8-sig')) if target.is_file() else {}
                 if not isinstance(current, dict):
                     raise ValueError(tr('Settings.json invalide.'))
@@ -391,9 +443,14 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None, acti
                     if not marker.is_file() or marker.read_bytes() != reset_token:
                         stamp = marker
                 updated = current.copy()
+                if previous.is_file():
+                    restore_horizontal(updated, previous)
                 if stamp is not None:
                     for setting in DISPLAY_RESET_KEYS:
                         updated.pop(setting, None)
+                if applied:
+                    before = {key: updated[key] for key in applied if key in updated}
+                    write_bytes(previous, json.dumps({'before': before, 'applied': applied}).encode())
                 updated.update(overrides)
                 backup = None
                 if mute_music is not None:
@@ -409,6 +466,8 @@ def configure_display(prefix, player, options, allowed, *, mute_music=None, acti
                         updated.update(original)
                 if updated != current:
                     write_bytes(target, (json.dumps(updated, indent=4, ensure_ascii=False) + '\n').encode())
+                if not applied:
+                    previous.unlink(missing_ok=True)
                 if stamp is not None:
                     write_bytes(stamp, reset_token)
                 if backup is not None and not mute_music:
@@ -606,13 +665,14 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     def path(parent, name):
         return safe_path(child(parent, name), allowed)
 
-    display = validate(display)
+    split_pair = players == 2 and horizontal and not fullscreen_lan()
+    display = screen_options(validate(display), players, split_pair)
     if fullscreen_lan():
         # Keep the loader and the stock layout restore path active after Split.
         display.update(hud_mode='stock', fine_zoom=0, horizontal_ultrawide=False, ultrawide_hud='keep')
         ultrawide = None
     display = resolve_hud(display, players, horizontal)
-    ultrawide_hud = display['ultrawide_hud'] if players == 2 and horizontal else 'keep'
+    ultrawide_hud = display['ultrawide_hud'] if split_pair else 'keep'
     mute_music = display['music_j1_only'] if lan and player.name != 'j1' else None
     loader_dir = path(directory, 'd2rloader')
     settings = path(path(loader_dir, 'config'), 'd2rloader.toml')
@@ -648,18 +708,20 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
         if args and re.search(r'(?:^|[\\/])d2r\.exe$', args[0], re.IGNORECASE):
             command = shlex.join([loader.name, *args[1:]])
     launches_loader = lan or 'd2rloader.exe' in command.casefold()
-    if mute_music is not None or display['display_reset'] or any(display[key] != 'keep' for key in DISPLAY_VALUES):
-        try:
+    try:
+        active_mod = ''
+        if mute_music is not None or display['display_reset'] or any(display[key] != 'keep' for key in DISPLAY_VALUES):
             args = shlex.split(command)
             active_mod = next((value for flag, value in zip(args, args[1:]) if flag.lower() == '-mod'), '')
             if not active_mod and launches_loader and settings.is_file():
                 active_mod = tomllib.loads(settings.read_text(encoding='utf-8-sig')).get('d2rloader', {}).get('default_mod', '')
             if not isinstance(active_mod, str) or active_mod in ('.', '..') or re.search(r'[\\/:\x00-\x1f]', active_mod):
                 active_mod = ''
-            configure_display(prefix, player, display, allowed, mute_music=mute_music, active_mod=active_mod)
-        except (OSError, ValueError) as error:
-            print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
-                     p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
+        configure_display(prefix, player, display, allowed, mute_music=mute_music, active_mod=active_mod,
+                          horizontal=split_pair)
+    except (OSError, ValueError) as error:
+        print(tr('Diablo II {p0} : réglages d’affichage non appliqués ({p1}).',
+                 p0=player.name.upper(), p1=error), file=sys.stderr, flush=True)
     if not launches_loader:
         if locales:
             print(tr('Diablo II {p0} : les réglages de langue nécessitent D2RLoader.', p0=player.name.upper()),

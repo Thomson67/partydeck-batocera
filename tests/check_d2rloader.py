@@ -20,16 +20,38 @@ from partydeck_i18n import set_language
 rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs')
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
-display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'keep',
+horizontal = {'legacy_resolution': '800x600', 'fine_zoom': 3, 'automap': 'right',
+              'large_font': 'on', 'chat_font': 'medium'}
+display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'full',
+                    'horizontal': horizontal,
                     'fine_zoom': 0, 'automap': 'keep', 'text_scale': 0,
                     'hud_mode': 'auto', 'display_reset': '', 'music_j1_only': True, 'hudScale': 120, 'potionScale': 110,
                     'promptScale': 125, 'hudBottomGap': 6, 'panelScale': 108,
                     'menuTextFit': 'adjusted', 'menuLayout': 'wide', 'resolution_scale': 'keep', 'anti_aliasing': 'keep',
                     'graphics_preset': 'keep', 'dynamic_resolution': 'keep', 'vsync': 'keep',
                     'text_locale': 'keep', 'audio_locale': 'keep'}
-assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': False, **display_defaults}
-assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': False, **display_defaults}
-assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {'fine_zoom': 4}
+assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': True, **display_defaults}
+assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': True, **display_defaults}
+assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {
+    'fine_zoom': 4, 'horizontal': horizontal | {'fine_zoom': 4}}
+legacy = d2r.defaults()
+legacy.pop('horizontal')
+assert d2r.validate(legacy | horizontal) == d2r.defaults()
+assert d2r.validate(legacy | {'horizontal_ultrawide': False, 'ultrawide_hud': 'keep'}) == d2r.defaults()
+assert d2r.validate(legacy | {'horizontal_ultrawide': True, 'ultrawide_hud': 'keep'}) == d2r.defaults()
+assert d2r.validate(legacy | {'ultrawide_hud': 'centered'})['ultrawide_hud'] == 'centered'
+disabled = d2r.defaults() | {'horizontal_ultrawide': False, 'ultrawide_hud': 'keep'}
+assert d2r.validate(disabled) == disabled
+custom = d2r.validate(legacy | {'automap': 'left', 'horizontal_ultrawide': False, 'large_font': 'off'})
+assert custom['horizontal']['automap'] == 'left' and custom['horizontal']['large_font'] == 'off'
+assert not custom['horizontal_ultrawide'] and d2r.validate(custom) == custom
+assert d2r.validate(d2r.restore_display_defaults(custom))['horizontal'] == d2r.HORIZONTAL_STOCK
+for bad in (None, {}, horizontal | {'automap': 'bad'}, horizontal | {'fine_zoom': True}, horizontal | {'vsync': 'off'}):
+    try:
+        d2r.validate({'horizontal': bad})
+        raise AssertionError('Invalid horizontal options accepted')
+    except ValueError:
+        pass
 assert d2r.validate({'anti_aliasing': 'smaa_t2x'})['anti_aliasing'] == 'taa'
 for key, value in (('resolution_scale', '0'), ('anti_aliasing', 'unknown'), ('vsync', True), ('audio_locale', 'unknown')):
     try:
@@ -112,6 +134,27 @@ with TemporaryDirectory() as tmp:
         before = native_settings.read_bytes()
         d2r.prepare(prefix, prefix, player, plugin, False, rom, lan=False)
         assert native_settings.read_bytes() == before
+        # A horizontal game may run twice before returning to the same player's
+        # fullscreen, vertical or grid save. Restore absent and existing keys.
+        original_settings = {'Framerate Target': 60, 'Game Resolution': 0, 'AutoMapMode': 1}
+        for count, horizontal_split in ((1, False), (2, False), (3, True), (4, True)):
+            for target in (native_settings, mod_settings):
+                target.write_text(json.dumps(original_settings))
+            for _ in range(2):
+                d2r.prepare(prefix, prefix, player, plugin, False, rom, lan=False, players=2, horizontal=True)
+                for target in (native_settings, mod_settings):
+                    assert json.loads(target.read_bytes()) == original_settings | {
+                        'Game Resolution': 1, 'AutoMapMode': 2, 'Low Vision Mode': 1, 'Chat Font Size': 1}
+            edited = json.loads(mod_settings.read_bytes()) | {'Chat Font Size': 3, 'Framerate Target': 120}
+            mod_settings.write_text(json.dumps(edited))
+            with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS=str(count)):
+                d2r.prepare(prefix, prefix, player, plugin, False, rom, lan=False,
+                            players=count, horizontal=horizontal_split)
+            assert json.loads(native_settings.read_bytes()) == original_settings
+            assert json.loads(mod_settings.read_bytes()) == original_settings | {'Chat Font Size': 3, 'Framerate Target': 120}
+            assert not native_settings.with_name(d2r.HORIZONTAL_BACKUP).exists()
+            assert not mod_settings.with_name(d2r.HORIZONTAL_BACKUP).exists()
+        native_settings.write_bytes(before)
         originals = {native_settings: json.loads(before) | {d2r.MUSIC_VOLUME: 36, 'Sound Volume': 72},
                      mod_settings: json.loads(mod_settings.read_bytes())}
         for target, settings_data in originals.items():

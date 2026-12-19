@@ -310,6 +310,34 @@ with tempfile.TemporaryDirectory() as directory:
     base = Path(directory)
     rom = base / 'Diablo II Resurrected.wsquashfs'
     rom.touch()
+    app = App(base, rom, windowed=True)
+    app.pane = 'settings'
+    def display_rows(tab):
+        app.tab, app.row = tab, 0
+        app.draw()
+        return [get(app.model.data, key) for key, _, choices in app.current_fields() if choices]
+    assert display_rows(3) == ['auto', 'on', 'medium', 'full']
+    assert display_rows(2) == ['800x600', 3, 'right', True]
+    app.row = 1
+    app.action('right')
+    assert display_rows(2)[1] == 4
+    app.model.data.update(play_mode='lan', players='2', lan_players='1')
+    assert display_rows(2)[:3] == ['keep', 0, 'keep']
+    assert display_rows(3) == ['auto', 'keep', 'keep']
+    app.model.data.update(lan_players='2', split='vertical')
+    assert display_rows(2)[:3] == ['keep', 0, 'keep']
+    app.model.data.update(split='horizontal')
+    assert display_rows(2)[1] == 4
+    with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
+        app.action('save')
+    saved = read_profile(base, rom)['d2rloader']
+    assert saved['horizontal']['fine_zoom'] == 4 and saved['fine_zoom'] == 0
+    app.pg.quit()
+
+with tempfile.TemporaryDirectory() as directory:
+    base = Path(directory)
+    rom = base / 'Diablo II Resurrected.wsquashfs'
+    rom.touch()
     profile = defaults(rom)
     profile.update(players='2', split='vertical')
     profile['d2rloader'].update(automatic=False, music_j1_only=False,

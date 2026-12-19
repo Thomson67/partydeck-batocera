@@ -63,6 +63,12 @@ for language, titles in (
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
     assert App.available_tabs(d2r_app) == (0, 1, 2, 4, 3)
     assert tuple(label for _, label, _ in fields(2, 'd2rloader')) == titles
+    for tab in (2, 3):
+        horizontal = fields(tab, 'd2rloader', session={'split': 'horizontal', 'players': '2'})
+        for key, _, choices in horizontal:
+            if key.startswith('d2rloader.horizontal.'):
+                for choice in choices:
+                    assert label_value(key, choice) == label_value(key.replace('.horizontal.', '.'), choice)
     from partydeck_d2rloader import lan_runtime
     for remote in ({}, {'d2r_wide': 1}, {'d2r_runtime': 'unknown'}, {'d2r_runtime': []}):
         try:

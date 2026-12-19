@@ -61,7 +61,8 @@ def check_display(launch, call, profile, total):
                     assert args[args.index('PARTYDECK_FABLE3_' + key) + 1] == value
                 assert coop.fable3.PEER in args
             if adapter == 'd2rloader':
-                assert env.get('PARTYDECK_D2R_ZOOM') == ('4' if count > 1 else None)
+                zoom = '3' if count == 2 and orientation == 'horizontal' else '4' if count > 1 else None
+                assert env.get('PARTYDECK_D2R_ZOOM') == zoom
                 assert env['PARTYDECK_D2R_HOST'] == '192.168.247.11'
                 assert ('PARTYDECK_D2R_HORIZONTAL' in env) == (count == 2 and orientation == 'horizontal')
                 assert ('PARTYDECK_D2R_ULTRAWIDE' in env) == call.kwargs['d2r_ultrawide']

@@ -191,11 +191,11 @@ def tab_title(adapter, index):
 
 
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session=None):
-    roster = range(lan.capacity(adapter) if (session or {}).get('play_mode') == 'lan' else 4)
+    network = (session or {}).get('play_mode') == 'lan'
+    roster = range(lan.capacity(adapter) if network else 4)
     if tab == 0:
         players = ['auto', '1', '2'] if adapter == fable3.ADAPTER else ['auto', '1', '2', '3', '4']
         session = session or {}
-        network = session.get('play_mode') == 'lan'
         options = [('play_mode', tr('Mode de jeu'), ['split', 'lan'])]
         if network:
             options.extend([('lan_role', tr('Rôle de ce PC'), ['host', 'guest']),
@@ -276,20 +276,25 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 ('graphics_preset', 'Préréglage graphique'), ('resolution_scale', 'Échelle de résolution'),
                 ('anti_aliasing', 'Anticrénelage'), ('dynamic_resolution', 'Résolution dynamique'), ('vsync', 'VSync'),
             )]
+        screen = D2R
+        if session and session.get('split') == 'horizontal':
+            count = session.get('lan_players' if network else 'players', 'auto')
+            if count in ('auto', '2'):
+                screen += '.horizontal'
         if tab == 3:
             labels = ('Barre du bas', 'Potions de la ceinture', 'Touches d’action',
                       'Remonter la barre du bas', 'Panneaux manette', 'Libellés des menus',
                       'Options et compétences')
             return [(f'{D2R}.hud_mode', tr('Préréglage du HUD'), list(D2R_HUD_PROFILES)),
-                    (f'{D2R}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
-                    (f'{D2R}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
+                    (f'{screen}.large_font', tr('Grandes polices'), list(D2R_DISPLAY['large_font'])),
+                    (f'{screen}.chat_font', tr('Taille de la police du chat'), list(D2R_DISPLAY['chat_font'])),
                     (f'{D2R}.ultrawide_hud', tr('Disposition du HUD Ultrawide'), list(D2R_DISPLAY['ultrawide_hud'])),
                     (f'{D2R}.text_scale', tr('Taille des textes D2RMM'), [0, *D2R_TEXT_SCALES]),
                     *[(f'{D2R}.{key}', tr(label), list(values))
                       for (key, values), label in zip(D2R_HUD.items(), labels)]]
-        return [(f'{D2R}.legacy_resolution', tr('Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
-                (f'{D2R}.fine_zoom', tr('Zoom fin · maintenir L3 + R3 pour basculer'), list(D2R_ZOOM_STEPS)),
-                (f'{D2R}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
+        return [(f'{screen}.legacy_resolution', tr('Résolution classique'), list(D2R_DISPLAY['legacy_resolution'])),
+                (f'{screen}.fine_zoom', tr('Zoom fin · maintenir L3 + R3 pour basculer'), list(D2R_ZOOM_STEPS)),
+                (f'{screen}.automap', tr('Placement de la carte'), list(D2R_DISPLAY['automap'])),
                 (f'{D2R}.horizontal_ultrawide', tr('Ultrawide en partage horizontal à deux'), [False, True]),
                 (D2R_RESTORE_DISPLAY, tr('Rétablir l’affichage d’origine'), None)] if tab == 2 else []
     if adapter == DST:
@@ -530,6 +535,8 @@ def put(data, key, value):
 
 
 def label_value(key, value):
+    if key.startswith(f'{D2R}.horizontal.'):
+        key = f'{D2R}.' + key.rsplit('.', 1)[1]
     section, _, setting = key.partition('.')
     if section == dying.ADAPTER and setting in dying.HUD_CHOICES:
         return f'{value} %' if value else tr('Réglage du jeu')
@@ -1441,7 +1448,7 @@ class App:
                 visible.add('text_scale')
             if mode == 'custom':
                 visible.update(D2R_HUD)
-            rows = [row for row in rows if row[0].partition('.')[2] in visible]
+            rows = [row for row in rows if row[0].rsplit('.', 1)[-1] in visible]
         return rows
 
     def resize_layout(self, size):
