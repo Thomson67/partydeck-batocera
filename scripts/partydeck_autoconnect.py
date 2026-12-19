@@ -653,7 +653,10 @@ if __name__=='__main__':
         if action=='_args':
             result=launch_command(args[0],plan)
             write_bytes(path,json.dumps(plan).encode());print(result)
-        elif action=='_prepare':prepare_game(Path(args[0]),Path(args[1]),plan)
+        elif action=='_prepare':
+            from partydeck_borderlands2 import goty_mounts
+            with goty_mounts(Path(args[0]), plan):
+                prepare_game(Path(args[0]), Path(args[1]), plan)
         else:raise ValueError('unknown action')
     except (OSError,ValueError,KeyError,TypeError) as error:
         print(str(error),file=sys.stderr);raise SystemExit(1)

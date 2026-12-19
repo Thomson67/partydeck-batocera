@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from textwrap import indent
 from partydeck_i18n import tr
 
 
@@ -234,31 +235,122 @@ def private_game_file(player, target):
             Path(tmp.name).unlink(missing_ok=True)
 
 
+# Only these adapters can replace the game directory itself, including files
+# which do not exist at all in the underlying game (e.g. pdnet.dll).
+ROOT_VIEWS = {'fable3.exe', 'dyinglightgame.exe', 'element td 2.exe'}
+GAME_VIEWS = ROOT_VIEWS | {'speed.exe', 'speed2.exe', 'd2r.exe', 'boiii.exe',
+                            'celeste.exe', 'hollow_knight.exe', 'soh.exe', 'borderlandsgoty.exe',
+                            'dontstarve_steam.exe'}
+
+
+def directory_id(path):
+    info = path.stat()
+    return [info.st_dev, info.st_ino]
+
+
 @contextmanager
 def remember_game_mounts(directory, player, executable):
-    """Record only the mounts the native game adapter adds under its game directory."""
+    """Record mounts created in the native game view, before UMU aliases it."""
     from partydeck_profiles import atomic_write
     from partydeck_storage import mounted_paths
 
-    directory = directory.resolve()
+    directory = directory.resolve(strict=True)
+    identity = directory_id(directory)
+    record = dict(player=str(player), directory=str(directory), executable=executable)
+    # GOTY runs two native hooks (display and matchmaking) in either order.
+    previous = set()
+    if executable.casefold() == 'borderlandsgoty.exe' and GAME_MOUNTS.is_file() and not GAME_MOUNTS.is_symlink():
+        old = json.loads(GAME_MOUNTS.read_text())
+        if all(old.get(key) == value for key, value in record.items()) and old.get('view') == identity:
+            previous = {directory / path for path in old['paths']}
     GAME_MOUNTS.unlink(missing_ok=True)
     before = mounted_paths()
     # A private mod view can already bind a path that the game adapter covers
     # with a second mount. A set of mount paths alone misses that replacement.
     remounted = set()
     yield remounted
-    added = [path for path in mounted_paths() - (before - remounted) if directory in path.parents]
-    if added:
-        atomic_write(GAME_MOUNTS, json.dumps({
-            'player': str(player), 'directory': str(directory), 'executable': executable,
-            'paths': sorted(str(path.relative_to(directory)) for path in added),
-        }))
+    after = mounted_paths()
+    view = directory_id(directory)
+    if directory in after and identity != view:
+        # A plain prefix bind loses the overlay/tmpfs itself. One recursive
+        # bind restores both the new files and every mount below it.
+        paths = ['.']
+    else:
+        changes = (after - before) | (after & (remounted | previous))
+        paths = sorted(str(path.relative_to(directory)) for path in changes if directory in path.parents)
+    if paths:
+        atomic_write(GAME_MOUNTS, json.dumps(dict(record, native=identity, view=view, paths=paths)))
+
+
+def game_directories(original, record):
+    """Match the native directory or its underlying inode, never just a game name."""
+    cwd = Path.cwd()
+    if (original.resolve() != original or original == original.parent
+            or directory_id(original) != record['view']):
+        raise ValueError(tr('Montages de jeu UMU invalides.'))
+    identities = (record['native'], record['view'])
+    # Some launchers start below the game root (e.g. Binaries/Win64).
+    directory = next((p for p in (cwd, *cwd.parents) if directory_id(p) in identities), None)
+    if directory is None:
+        executable = record['executable']
+        # Older split prefixes can share just the executable. Never use
+        # that fallback to replace an entire directory or a staged EXE.
+        if not (cwd / executable).is_file():
+            return ()  # Wine utility, not the game.
+        if '.' in record['paths'] or not (original / executable).samefile(cwd / executable):
+            raise ValueError(tr('Montages de jeu UMU invalides.'))
+        directory = cwd
+    # UMU_DIRECT_GAME retains the alias as cwd but also creates a C: view
+    # for games which use absolute paths. Restore both when they match.
+    prefix = Path(os.environ.get('WINEPREFIX', ''))
+    if prefix.is_absolute():
+        drive = (prefix / 'pfx' / 'drive_c').resolve()
+        source_drive = next((p for p in directory.parents if p.name == 'drive_c'), directory.parent)
+        other = drive / directory.relative_to(source_drive)
+        if (other != directory and other.resolve() == other and other.is_dir()
+                and directory_id(other) in identities):
+            return directory, other
+    return (directory,)
+
+
+def restore_game_view(original, directory, paths, visible, mounts):
+    """Rebind only top-level changes, exporting their nested mounts as well."""
+    targets = set()
+    for relative in sorted(map(Path, paths), key=lambda path: (len(path.parts), path)):
+        source, target = original / relative, directory / relative
+        if (relative.is_absolute() or '..' in relative.parts or source not in visible
+                or source.resolve() != source or target.resolve() != target
+                or any(c in str(target) for c in ':\n\r')):
+            raise ValueError(tr('Montages de jeu UMU invalides.'))
+        if target in targets:
+            continue
+        if source != target:
+            if source in target.parents or target in source.parents:
+                raise ValueError(tr('Montages de jeu UMU invalides.'))
+            option = '--rbind' if source.is_dir() else '--bind'
+            subprocess.run(['mount', option, str(source), str(target)], check=True)
+            mounts.append(target)
+        targets.update(target / path.relative_to(source) for path in visible
+                       if source == path or source in path.parents)
+    return targets
+
+
+def writable_mount(exe, relative, target):
+    # Preserve private settings, movie synchronization and writable mod
+    # directories. The guest signal and individual mod files stay read-only.
+    if exe == 'fable3.exe':
+        return str(relative) in ('.', 'pdmovie.dat', 'pdguild.dat')
+    if exe in ('celeste.exe', 'hollow_knight.exe', 'soh.exe'):
+        return target.is_dir()
+    if exe == 'd2r.exe' and os.environ.get('PARTYDECK_D2R_BLOCK_WHEEL'):
+        from partydeck_bottles import d2r_archive
+        return d2r_archive(relative)
+    return False
 
 
 def prepare_game_mounts(player):
     """Restore adapter mounts in the working directory Proton will actually use."""
     from partydeck_celestenet import unmount_variant
-    from partydeck_l4d2 import safe_path
     from partydeck_storage import mounted_paths
 
     if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player) or
@@ -268,47 +360,43 @@ def prepare_game_mounts(player):
     if record['player'] != str(player):
         return ()
     original = Path(record['directory'])
-    directory = Path.cwd()
-    executable = Path(record['executable'])
-    if (executable.name.casefold() not in ('speed.exe', 'speed2.exe', 'd2r.exe', 'element td 2.exe', 'dyinglightgame.exe', 'boiii.exe')
-            or executable.parent != Path('.')):
+    exe = record['executable'].casefold()
+    paths = record['paths']
+    if exe not in GAME_VIEWS or not paths:
         raise ValueError(tr('Montages de jeu UMU invalides.'))
-    if not (directory / executable).is_file():
-        # Wine utilities may invoke UMU before the actual game.
+    root_view = any(Path(p) == Path('.') for p in paths)
+    if root_view and (paths != ['.'] or exe not in ROOT_VIEWS or record['native'] == record['view']):
+        raise ValueError(tr('Montages de jeu UMU invalides.'))
+    directories = game_directories(original, record)
+    if not directories:
         return ()
-    if not (original / executable).samefile(directory / executable):
-        raise ValueError(tr('Montages de jeu UMU invalides.'))
-
     visible = mounted_paths()
-    mounts = []
-    targets = []
+    mounts, targets, writable = [], set(), set()
+    cwd = Path.cwd()
     try:
-        for relative in sorted(map(Path, record['paths']), key=lambda path: (len(path.parts), path)):
-            source = safe_path(original / relative, (original,))
-            target = safe_path(directory / relative, (directory,))
-            if (source not in visible or source == original or target == directory or
-                    any(character in str(target) for character in ':\n\r')):
-                raise ValueError(tr('Montages de jeu UMU invalides.'))
-            bindings = [path for path in visible if source == path or source in path.parents]
-            if source != target and not any(parent in target.parents for parent in mounts):
-                option = '--rbind' if source.is_dir() else '--bind'
-                subprocess.run(['mount', option, str(source), str(target)], check=True)
-                mounts.append(target)
-            targets.extend(target / path.relative_to(source) for path in sorted(bindings))
-        if any(character in str(target) for target in targets for character in ':\n\r'):
-            raise ValueError(tr('Montages de jeu UMU invalides.'))
-        from partydeck_bottles import d2r_archive
-        writable = {path for path in targets if os.environ.get('PARTYDECK_D2R_BLOCK_WHEEL')
-                    and executable.name.casefold() == 'd2r.exe' and d2r_archive(path.relative_to(directory))}
-        for paths, rw in ((writable, True), (set(targets) - writable, False)):
-            if paths:
+        for directory in directories:
+            restored = restore_game_view(original, directory, paths, visible, mounts)
+            for target in restored:
+                relative = target.relative_to(directory)
+                if any(c in str(target) for c in ':\n\r'):
+                    raise ValueError(tr('Montages de jeu UMU invalides.'))
+                if not target.samefile(original / relative):
+                    raise ValueError(tr('Montages de jeu UMU invalides.'))
+                if writable_mount(exe, relative, target):
+                    writable.add(target)
+            targets.update(restored)
+        # Replacing a directory does not move the inherited cwd handle.
+        if any(cwd == p or p in cwd.parents for p in mounts):
+            os.chdir(cwd)
+        for entries, rw in ((writable, True), (targets - writable, False)):
+            if entries:
                 key = 'PRESSURE_VESSEL_FILESYSTEMS_RW' if rw else 'PRESSURE_VESSEL_FILESYSTEMS_RO'
-                os.environ[key] = pressure_vessel_environment(sorted(paths), writable=rw)[key]
+                os.environ[key] = pressure_vessel_environment(sorted(entries), writable=rw)[key]
     except (OSError, ValueError, subprocess.SubprocessError):
         unmount_variant(mounts)
         raise
     print(tr('UMU {p0} : montages du profil transmis au jeu ({p1}).',
-             p0=player.name.upper(), p1=len(set(targets))), flush=True)
+             p0=player.name.upper(), p1=len(targets)), flush=True)
     return tuple(mounts)
 
 
@@ -356,12 +444,12 @@ def launcher_relay(original, aliases, player=None, shared_runtimes=()):
             f"aliases={aliases!r}\n"
             "mounted=()\n"
             "selected=os.path.realpath(os.environ.get('PROTONPATH',''))\n"
-            "if selected in aliases:\n"
-            "    os.environ['PROTONPATH']=aliases[selected]\n"
-            "    print('Windows Party UMU PROTONPATH='+aliases[selected],flush=True)\n"
-            + hook +
-            f"sys.argv[0]={str(original)!r}\n"
             "try:\n"
+            "    if selected in aliases:\n"
+            "        os.environ['PROTONPATH']=aliases[selected]\n"
+            "        print('Windows Party UMU PROTONPATH='+aliases[selected],flush=True)\n"
+            + indent(hook, '    ') +
+            f"    sys.argv[0]={str(original)!r}\n"
             "    runpy.run_path(sys.argv[0],run_name='__main__')\n"
             "finally:\n"
             "    if mounted:\n"

@@ -26,6 +26,14 @@ sauvegardes. Une partie solo existante peut nécessiter l’import de sauvegarde
 décrit dans la [documentation du mod](https://github.com/LunalFresh/Fable3-Coop/blob/v2.5.1/docs/INSTALLATION.md).
 Les tests en jeu publiés par l’auteur ont été effectués sous Windows 11.
 
+Avec Wine comme avec UMU, cherchez les héros dans
+`/userdata/saves/windows-party/<jeu [identifiant]>/j1/windows/Fable 3/<identifiant du profil>/`
+et dans le dossier équivalent de `j2`. Le nom du profil coop détermine
+l’identifiant du dossier. Conservez le dossier complet de chaque joueur.
+Si le jeu propose de choisir un prince ou une princesse malgré la présence des
+sauvegardes, quittez sans créer de héros et vérifiez que le mod coop est chargé.
+Évitez de copier les sauvegardes dans les préfixes temporaires d’UMU.
+
 En coop, PartyDeck règle la résolution du jeu sur la taille de chaque fenêtre.
 Sur un écran Full HD, cela donne **1920 × 540** en partage horizontal et
 **960 × 1080** en vertical. Au premier lancement, PartyDeck crée le fichier vidéo de chaque joueur
@@ -52,6 +60,13 @@ startup logos and toggle automatic joining. Load a hero on each instance. With
 automatic joining enabled, the guest enters the host’s world. To join manually,
 open **Friends and Invitations** in the guest’s Sanctuary, select the host and
 choose **Join**. Each slot keeps its own hero when you switch hosts.
+
+With either Wine or UMU, look for heroes under
+`/userdata/saves/windows-party/<game [id]>/j1/windows/Fable 3/<profile id>/`
+and the equivalent `j2` folder. The co-op profile name determines the folder ID.
+Keep each player's entire folder. If the game asks you to choose a prince or
+princess despite existing saves, quit without creating a hero and check that
+the co-op mod loaded. Keep saves outside UMU’s temporary prefixes.
 
 In co-op, PartyDeck sets the game resolution to each player's window size.
 On a Full HD display this is **1920 × 540** for top/bottom and **960 × 1080**

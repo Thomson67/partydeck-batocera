@@ -220,6 +220,11 @@ def configure_viewport_variant(directory, allowed, player, width, height, *, acc
 
 def unmount_variant(paths):
     for target in reversed(paths):
+        # A recursive UMU bind can contain submounts and the relay's cwd.
+        # Detach that clone as one tree, leaving the native view untouched.
+        if target.is_dir():
+            subprocess.run(['umount', '-l', '--', str(target)], check=True)
+            continue
         result = subprocess.run(['umount', '--', str(target)], check=False)
         if result.returncode:
             subprocess.run(['umount', '-l', '--', str(target)], check=True)
@@ -559,7 +564,9 @@ if __name__ == '__main__':
             if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
                 raise ValueError(tr('Contexte de connexion automatique invalide.'))
             options = validate(json.loads(os.environ['PARTYDECK_CELESTE_OPTIONS']))
-            configure_client(directory, prefix, player, options, os.environ.get('PARTYDECK_CELESTENET') == '1')
+            from partydeck_umu import remember_game_mounts
+            with remember_game_mounts(directory, player, child(directory, 'Celeste.exe').name):
+                configure_client(directory, prefix, player, options, os.environ.get('PARTYDECK_CELESTENET') == '1')
         elif action == '_join':
             join(*args)
         else:

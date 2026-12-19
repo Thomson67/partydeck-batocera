@@ -234,7 +234,10 @@ if __name__ == '__main__':
                 or not re.fullmatch(r'hkmultiplayer-result-[0-9a-f]{32}\.json', result.name)):
             raise ValueError(tr('Contexte privé Hollow Knight invalide.'))
         write_bytes(result, b'{"version":1,"code":1}\n')
-        apply_config(Path(sys.argv[2]), Path(sys.argv[3]), data)
+        from partydeck_umu import remember_game_mounts
+        directory = Path(sys.argv[2])
+        with remember_game_mounts(directory, player, child(directory, 'hollow_knight.exe').name):
+            apply_config(directory, Path(sys.argv[3]), data)
         write_bytes(result, b'{"version":1,"code":0}\n')
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'Windows Party / HKMultiplayer : {error}', file=sys.stderr)

@@ -612,8 +612,10 @@ if __name__ == '__main__':
             from partydeck_profiles import read_profile
             base, player, rom, directory, root = map(Path, sys.argv[2:])
             skin_cache = base / 'dependencies' / ADAPTER / VERSION / 'skins'
-            configure_client(player, rom, directory, root, read_profile(base, rom)[ADAPTER], skin_cache,
-                             base / 'templates' / 'soh-common.json')
+            from partydeck_umu import remember_game_mounts
+            with remember_game_mounts(directory, player, 'soh.exe'):
+                configure_client(player, rom, directory, root, read_profile(base, rom)[ADAPTER], skin_cache,
+                                 base / 'templates' / 'soh-common.json')
         else:
             parser = argparse.ArgumentParser(description=LABEL)
             parser.add_argument('source', type=Path)

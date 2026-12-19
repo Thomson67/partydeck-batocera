@@ -472,41 +472,43 @@ if __name__ == '__main__':
         width = int(os.environ['PARTYDECK_PLAYER_WIDTH'])
         height = int(os.environ['PARTYDECK_PLAYER_HEIGHT'])
         clear_shutdown_markers(bottles, player, active_prefix=prefix)
-        movie_audio = False
-        if peer:
-            prepare_game(directory, prefix, original, archive, player, IPv4Address(peer),
-                         width, height, (bottles, saves), vsync)
-            try:
-                movie_audio = prepare_movie_audio(directory, player)
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(tr('Fable III : son des vidéos indépendant ({p0}).', p0=error), flush=True)
-        else:
-            configure_video(prefix, player, width, height, (bottles, saves), vsync)
-        split_window = os.environ.get(SPLIT_WINDOW) == '1'
-        vertical = split_window and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
-        scale = portrait_scale(width, height, vertical)
-        nearby_voice = bool(peer and os.environ.get(NEARBY_VOICE) == '1')
-        guild_publisher = movie_audio and os.environ.get(MOVIE_ROLE) == 'j1'
-        menu_scale = 0
-        fallback_hud_scale = 100
-        try:
-            text_scale = int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100'))
-            desired_menu = int(os.environ.get('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE', '120')) if scale != 1 else 100
-            fallback_hud_scale = text_scale if text_scale in TEXT_SCALE else 100
-            mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1',
-                             text_scale, desired_menu, nearby_voice, split_movies=split_window, coop=bool(peer),
-                             movie_audio=movie_audio, language=os.environ.get(LANGUAGE, 'auto'))
+        from partydeck_umu import remember_game_mounts
+        with remember_game_mounts(directory, player, child(directory, 'Fable3.exe').name):
+            movie_audio = False
+            if peer:
+                prepare_game(directory, prefix, original, archive, player, IPv4Address(peer),
+                             width, height, (bottles, saves), vsync)
+                try:
+                    movie_audio = prepare_movie_audio(directory, player)
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    print(tr('Fable III : son des vidéos indépendant ({p0}).', p0=error), flush=True)
+            else:
+                configure_video(prefix, player, width, height, (bottles, saves), vsync)
+            split_window = os.environ.get(SPLIT_WINDOW) == '1'
+            vertical = split_window and os.environ.get('PARTYDECK_SESSION_SPLIT') == 'vertical'
+            scale = portrait_scale(width, height, vertical)
+            nearby_voice = bool(peer and os.environ.get(NEARBY_VOICE) == '1')
+            guild_publisher = movie_audio and os.environ.get(MOVIE_ROLE) == 'j1'
+            menu_scale = 0
             fallback_hud_scale = 100
-            if scale != 1:
-                menu_scale = desired_menu
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
-            nearby_voice = guild_publisher = False
-            print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
-        try:
-            mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
-                          fallback_hud_scale, menu_scale, nearby_voice or guild_publisher)
-        except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
-            print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
+            try:
+                text_scale = int(os.environ.get('PARTYDECK_FABLE3_TEXT_SCALE', '100'))
+                desired_menu = int(os.environ.get('PARTYDECK_FABLE3_PORTRAIT_MENU_SCALE', '120')) if scale != 1 else 100
+                fallback_hud_scale = text_scale if text_scale in TEXT_SCALE else 100
+                mount_game_image(directory, player, scale, os.environ.get(SKIP_INTRO) == '1',
+                                 text_scale, desired_menu, nearby_voice, split_movies=split_window, coop=bool(peer),
+                                 movie_audio=movie_audio, language=os.environ.get(LANGUAGE, 'auto'))
+                fallback_hud_scale = 100
+                if scale != 1:
+                    menu_scale = desired_menu
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                nearby_voice = guild_publisher = False
+                print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
+            try:
+                mount_display(directory, int(os.environ.get('PARTYDECK_FABLE3_FOV', '0')),
+                              fallback_hud_scale, menu_scale, nearby_voice or guild_publisher)
+            except (OSError, ValueError, subprocess.SubprocessError, zlib.error) as error:
+                print(tr('Fable III : réglages de caméra et de texte ignorés ({p0}).', p0=error), flush=True)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr, flush=True)
         sys.exit(1)

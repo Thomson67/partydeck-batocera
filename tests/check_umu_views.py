@@ -122,7 +122,15 @@ with tempfile.TemporaryDirectory(prefix='umu game view ') as temp:
     with u.remember_game_mounts(original,player,exe):
      pass
    assert json.loads(receipt.read_text())['paths']==sorted(str(path.relative_to(original)) for path in changes)
-   with patch('partydeck_storage.mounted_paths',return_value=mounted),patch.object(u.subprocess,'run') as run:
+   # This fixture mocks mount(8). Only the requested targets should
+   # acquire the source inode. The executable check still uses real links.
+   samefile=Path.samefile
+   def bound(path, other):
+    if other in changes:
+     return path == game/other.relative_to(original)
+    return samefile(path,other)
+   with patch('partydeck_storage.mounted_paths',return_value=mounted),patch.object(u.subprocess,'run') as run, \
+        patch.object(Path,'samefile',bound):
     applied=u.prepare_game_mounts(player)
    roots=tuple(path for path in changes if path.parent not in changes)
    assert applied==tuple(game/path.relative_to(original) for path in roots)

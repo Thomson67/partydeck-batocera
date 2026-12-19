@@ -740,6 +740,15 @@ def prepare(player, directory, prefix, settings):
     if bundle is None:
         print('PartyDeck DST: private script bundle not found; manual LAN available.', flush=True)
         return
+    # The direct UMU alias may be outside compatdata. Track both the
+    # script archive and the guest's ready signal from the native game root.
+    from partydeck_umu import remember_game_mounts
+    root = bundle.parents[2]
+    with remember_game_mounts(root, player, 'dontstarve_steam.exe'):
+        prepare_bundle(player, bundle, source, settings)
+
+
+def prepare_bundle(player, bundle, source, settings):
     try:
         configure_goldberg(player, bundle.parents[2])
     except (OSError, ValueError) as error:

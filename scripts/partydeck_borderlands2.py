@@ -273,6 +273,20 @@ def child(directory, name):
     return directory / name
 
 
+def goty_root(directory):
+    if directory.name.casefold() == 'win64' and directory.parent.name.casefold() == 'binaries':
+        return directory.parent.parent
+    return directory
+
+
+def goty_mounts(directory, plan):
+    from contextlib import nullcontext
+    from partydeck_umu import remember_game_mounts
+    if plan.get('kind') != GOTY:
+        return nullcontext()
+    return remember_game_mounts(goty_root(directory), Path(plan['player']), 'BorderlandsGOTY.exe')
+
+
 def targets(prefix, allowed, kind=BL2):
     users = safe_path(child(child(prefix, 'drive_c'), 'users'), allowed)
     excluded = {'public', 'default', 'default user', 'all users'}
@@ -611,9 +625,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
             preset = 'keep'
         changes = goty_overrides(options, width, height, shared=shared, coop=coop)
         if directory is not None:
-            game = directory
-            if game.name.casefold() == 'win64' and game.parent.name.casefold() == 'binaries':
-                game = game.parent.parent
+            game = goty_root(directory)
             # .pc keeps its mounted game content outside the separate Wine prefix.
             default_ini = safe_path(child(child(child(game, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), game_roots)
             private = safe_path(player/'goty-coop-DefaultEngine.ini', (player,))
@@ -732,8 +744,10 @@ if __name__ == '__main__':
         if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != payload['player']:
             raise ValueError(tr('Le profil {p0} doit être appliqué dans la session Wine privée du joueur.', p0=title))
         # Arguments: payload, current game directory, native Wine prefix.
-        apply_config(Path(sys.argv[3]),payload,directory=Path(sys.argv[2]),
-                     wine=sys.argv[4] if len(sys.argv) > 4 else None)
+        directory = Path(sys.argv[2])
+        with goty_mounts(directory, payload):
+            apply_config(Path(sys.argv[3]), payload, directory=directory,
+                         wine=sys.argv[4] if len(sys.argv) > 4 else None)
     except (OSError,ValueError,KeyError,TypeError) as error:
         print(f'Windows Party / {title} : {error}',file=sys.stderr)
         raise SystemExit(1)

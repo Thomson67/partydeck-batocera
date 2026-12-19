@@ -431,13 +431,13 @@ def prepare(player, directory, prefix, fit, pc_content=None, fov=KEEP_FOV, wine=
         # Only undo outstanding display overrides, without any co-op mods.
         prepare_video(player, prefix, False, KEEP_FOV)
         return
-    pad.mount_mod(player, directory)
     lan = os.environ.get('PARTYDECK_PRIVATE_LAN_IP')
     split_hud = (fit and hud_scale and os.environ.get('PARTYDECK_SESSION_SPLIT') in ('vertical', 'horizontal')
                  and (os.environ.get('PARTYDECK_SESSION_PLAYERS') == '2' or os.environ.get('PARTYDECK_TWO_PC') == '1')
                  and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2')
-    if lan or split_hud:
+    if lan or split_hud or os.environ.get(pad.MODE) == 'virtual-x360':
         with remember_game_mounts(directory, player, exe.name) as remounted:
+            pad.mount_mod(player, directory)
             if lan:
                 try:
                     prepare_lan(player, directory, language)
