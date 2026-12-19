@@ -1989,10 +1989,17 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     shared_lan = not link and (celestenet or bool(story_coop))
     from partydeck_dst import ADAPTER as DST
     dst = party and total > 1 and (profile or {}).get('adapter') == DST
-    from partydeck_d2rloader import (ADAPTER as D2R, prepare_ultrawide, ultrawide_mode,
+    from partydeck_d2rloader import (ADAPTER as D2R, D2R_WIDE_RUNTIME, lan_runtime as d2r_lan_runtime,
+                                     prepare_ultrawide, ultrawide_mode,
                                      readiness_dir as d2r_readiness_dir, sync_readiness)
     d2r_profile = party and (profile or {}).get('adapter') == D2R
     d2r = d2r_profile and total > 1
+    wide_requested = (d2r and paired and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
+                      and any(n == 2 and ultrawide_mode(w, h) for n, (_, _, w, h) in zip(screen_counts, boxes)))
+    if d2r and link and not open_host:
+        # Every verified status includes this request. A running host instead
+        # advertises its already selected loader in OpenHost.setup.
+        link.publish(d2r_wide=wide_requested)
     willow_lan=None
     l4d2_launch=None
     from partydeck_autoconnect import prepare_sdk, options as session_options, ADAPTERS, udp_bound, bl2_lan_address, WillowHost
@@ -2213,10 +2220,13 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         if d2r:
             print(tr('D2RLoader : lancez Multijoueur après avoir choisi votre personnage hors ligne. Adresse LAN de J1 : {p0}.',
                      p0=network.address(0)), flush=True)
-            wide_requested = (paired and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
-                    and any(n == 2 and ultrawide_mode(w, h) for n, (_, _, w, h) in zip(screen_counts, boxes)))
-            prepare_managed_mod(base, D2R, d2r_wide=wide_requested)
-            if wide_requested:
+            wide_runtime = wide_requested
+            if link:
+                d2r_runtime = d2r_lan_runtime(wide_requested, hosting=hosting, peer=None if open_host else link.remote)
+                wide_runtime = d2r_runtime == D2R_WIDE_RUNTIME
+                print(f'PartyDeck LAN · D2RLoader = {d2r_runtime} · Ultrawide = {int(wide_requested and wide_runtime)}', flush=True)
+            prepare_managed_mod(base, D2R, d2r_wide=wide_runtime, required=link is not None)
+            if wide_requested and wide_runtime:
                 try:
                     prepare_ultrawide(base)
                     d2r_ultrawide = True
@@ -2285,6 +2295,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
             cleanup.callback(signal_relay.close)
             if open_host:
+                if d2r:
+                    open_host.setup['d2r_runtime'] = d2r_runtime
                 open_host.start(network)
         if adapter == fable3.ADAPTER and len(players) == 2 and profile[adapter]['nearby_voice']:
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')

@@ -536,6 +536,8 @@ EN = {
     'Passer les logos au démarrage': 'Skip startup logos',
     'Rejoindre automatiquement la partie de J1': 'Automatically join P1’s match',
     'Hébergement et jonction LAN automatiques': 'Automatic LAN hosting and joining',
+    'Diablo II · L’hôte joue déjà sans Ultrawide. Relancez la session sur les deux PC pour l’activer.': 'Diablo II · The host is already playing without Ultrawide. Restart the session on both PCs to enable it.',
+    'Diablo II · Mettez PartyDeck à jour sur les deux PC pour utiliser la même version de D2RLoader.': 'Diablo II · Update PartyDeck on both PCs to use the same D2RLoader version.',
     'Ultrawide en partage horizontal à deux': 'Ultrawide for two players in horizontal split',
     'Zoom fin · maintenir L3 + R3 pour basculer': 'Fine zoom · hold L3 + R3 to toggle',
     '{p0} cran(s) de molette': '{p0} mouse wheel step(s)',

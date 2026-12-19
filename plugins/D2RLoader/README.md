@@ -5,9 +5,14 @@ opens Multiplayer with their offline character. PartyDeck sets LAN Only and
 the Direct Join address in the player's private D2RLoader state. Guests wait
 for PartyDeck to observe the host's TCP listener.
 
-For multiplayer, PartyDeck downloads 1.4.0-beta for horizontal Ultrawide sessions and 1.4.1-beta otherwise, checks the
-archive and installs its executable, core and MPQ in each player's private game
-view. The original game archive can keep its older loader. The launcher logs the selected runtime version.
+PartyDeck chooses one loader per session. Horizontal Ultrawide on either PC
+requires 1.4.0-beta on both PCs. Early hosts also use this version to support
+guests who join later. Other sessions use 1.4.1-beta. Returning guests follow
+the running host. Only players on the requesting split screen use Ultrawide.
+
+PartyDeck checks the archive and installs its executable, core and MPQ in each
+player's private game view. The original game archive can keep its older loader.
+The launcher logs the selected runtime version.
 
 Fine zoom sets the game's camera level after `LocalPlayerReady`, including
 with manual LAN joining. Hold L3 and R3 for half a second to toggle between

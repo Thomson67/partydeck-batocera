@@ -202,6 +202,23 @@ def ultrawide_mode(width, height):
     return render_width, render_height
 
 
+def lan_runtime(wide_requested, *, hosting, peer):
+    """Choose one loader for the session, independently of local display hooks."""
+    if peer is None:
+        # An early host cannot change its loader when a split guest arrives.
+        return D2R_WIDE_RUNTIME
+    if not hosting and 'd2r_runtime' in peer:
+        # A returning guest follows the running game, even after a layout change.
+        pinned = peer['d2r_runtime']
+        if pinned in (D2R_RUNTIME, D2R_WIDE_RUNTIME):
+            if wide_requested and pinned != D2R_WIDE_RUNTIME:
+                print(tr('Diablo II · L’hôte joue déjà sans Ultrawide. Relancez la session sur les deux PC pour l’activer.'), flush=True)
+            return pinned
+    elif type(peer.get('d2r_wide')) is bool:
+        return D2R_WIDE_RUNTIME if wide_requested or peer['d2r_wide'] else D2R_RUNTIME
+    raise ValueError(tr('Diablo II · Mettez PartyDeck à jour sur les deux PC pour utiliser la même version de D2RLoader.'))
+
+
 def ultrawide_archive(base):
     return RESOURCES[ultrawide_package()].path(base)
 

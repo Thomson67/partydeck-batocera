@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_lan as lan
 import partydeck_couch as couch
+import partydeck_d2rloader as d2r
 from partydeck_catalog import COMMON
 from partydeck_profiles import save_profile, read_profile
 from partydeck_bo2 import PROFILE_KEYS, SELECTABLE_MODES, T5_REMOTE_JOIN, PUBLISH_DISPLAY
@@ -63,10 +64,13 @@ def check_display(launch, call, profile, total):
                 assert env.get('PARTYDECK_D2R_ZOOM') == ('4' if count > 1 else None)
                 assert env['PARTYDECK_D2R_HOST'] == '192.168.247.11'
                 assert ('PARTYDECK_D2R_HORIZONTAL' in env) == (count == 2 and orientation == 'horizontal')
+                assert ('PARTYDECK_D2R_ULTRAWIDE' in env) == call.kwargs['d2r_ultrawide']
+                assert env['PARTYDECK_D2R'] == 'automatic'
 
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
-            allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True, no_pty=False):
+            allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True, no_pty=False,
+            wide=False, peer_wide=False, pinned=None, expect_wide_runtime=False):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -77,11 +81,14 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         profile = couch.Model(base, rom).data
         choice = 'auto' if automatic else str(seats)
         split_only = remote == 0
-        profile.update(play_mode='split' if split_only else 'lan', lan_players=choice, players='4', split='vertical',
+        orientation = 'horizontal' if wide else 'vertical'
+        profile.update(play_mode='split' if split_only else 'lan', lan_players=choice, players='4', split=orientation,
                        keyboard_player=allow_keyboard, input=input_mode,
                        adapter=adapter, lan_role='host' if host else 'guest', lan_code=lan.new_code())
         if early:
             profile['lan_start'] = 'early'
+        if adapter == d2r.ADAPTER:
+            profile[adapter]['horizontal_ultrawide'] = wide
         profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
         if adapter in SELECTABLE_MODES:
             profile[PROFILE_KEYS[adapter]]['automatic_join'] = auto_join
@@ -97,6 +104,11 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mode = SELECTABLE_MODES.get(adapter, (None,))[int(zombies)]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=True)
+        if adapter == d2r.ADAPTER:
+            if pinned is not None:
+                link.remote['d2r_runtime'] = pinned
+            else:
+                link.remote['d2r_wide'] = peer_wide
         parallel_t6 = adapter == 'black-ops-2' and not split_only
         if parallel_t6:
             # The other PC is still preparing its client after verification.
@@ -122,7 +134,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_PRIVATE_LAN='' if split_only else '0'))
         mock('partydeck_bottles.ROOT', base/'bottles')
         mock('partydeck_virtual_input.probe', return_value=False)
-        mock('partydeck_managed_mods.prepare')
+        managed = mock('partydeck_managed_mods.prepare')
+        ultrawide = mock('partydeck_d2rloader.prepare_ultrawide')
         mock('partydeck_bo3.Startup')
         mock('partydeck_bo3.provision')
         monitor = mock('partydeck_bo2.AutoJoin')
@@ -172,8 +185,21 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         start = stack.enter_context(patch.object(coop, 'start_player'))
         with redirect_stdout(io.StringIO()):
             count = str(seats) if split_only else '4'
-            assert coop._run_session(base, base, rom, rom, count, 'vertical', input_mode, party=True) == 0
+            assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == d2r.ADAPTER:
+            local_wide = wide and seats == 2
+            shared_wide = expect_wide_runtime or (early and host)
+            managed.assert_called_with(base, adapter, d2r_wide=shared_wide, required=not split_only)
+            assert ultrawide.called == (local_wide and shared_wide)
+            assert all(call.kwargs['d2r_ultrawide'] == ultrawide.called for call in start.call_args_list)
+            if not split_only:
+                if not (host and early):
+                    assert link.local['d2r_wide'] is local_wide
+                if host:
+                    runtime = d2r.D2R_WIDE_RUNTIME if shared_wide else d2r.D2R_RUNTIME
+                    assert listen.call_args.args[0].setup['d2r_runtime'] == runtime
+            assert read_profile(base, rom)[adapter]['horizontal_ultrawide'] is wide
         active = mode is not None and auto_join
         if parallel_t6:
             assert link.local['launch'] and 'match' not in link.remote
@@ -283,6 +309,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert call.kwargs['player_count'] == (1 if native else seats + remote)
             assert call.kwargs['screen_count'] == (1 if native else seats)
             expected = [(0,0,1920,1080)] if seats == 1 or native else (
+                [(0,0,1920,540), (0,540,1920,540)] if seats == 2 and wide else
                 [(0,0,960,1080), (960,0,960,1080)] if seats == 2 else
                 [(0,0,960,540), (960,0,960,540), (0,540,960,540), (960,540,960,540)])
             assert call.args[5] == expected[i]
@@ -370,4 +397,20 @@ for game in sorted(lan.OPEN_HOSTS):
 session('borderlands-goty', True, 3, 1, early=True, automatic=True, pad_count=4)
 session('dying-light', True, 1, 1, early=True)
 cases += 2
+# One fullscreen PC and one horizontal split, in either direction. A saved
+# preference alone must not select the older loader on a fullscreen display.
+for host in (True, False):
+    session(d2r.ADAPTER, host, 1, 2, automatic=True, wide=True, peer_wide=True, expect_wide_runtime=True)
+    session(d2r.ADAPTER, host, 2, 1, automatic=True, wide=True, expect_wide_runtime=True)
+    session(d2r.ADAPTER, host, 1, 1, automatic=True, wide=True)
+    session(d2r.ADAPTER, host, 2, 2, automatic=True, wide=True, peer_wide=True, expect_wide_runtime=True)
+    session(d2r.ADAPTER, host, 2, 2, automatic=True, peer_wide=True, expect_wide_runtime=True)
+    cases += 5
+session(d2r.ADAPTER, True, 2, 0, wide=True, expect_wide_runtime=True)
+session(d2r.ADAPTER, True, 1, 2, early=True)
+for pinned in (d2r.D2R_WIDE_RUNTIME, d2r.D2R_RUNTIME):
+    use_wide = pinned == d2r.D2R_WIDE_RUNTIME
+    session(d2r.ADAPTER, False, 2, 1, wide=True, pinned=pinned, automatic=True, expect_wide_runtime=use_wide)
+    session(d2r.ADAPTER, False, 1, 2, pinned=pinned, automatic=True, expect_wide_runtime=use_wide)
+cases += 6
 print(f'LAN: {cases} simulated starts across {len(COMMON)+1} adapters passed.')

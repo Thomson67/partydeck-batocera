@@ -63,6 +63,13 @@ for language, titles in (
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
     assert App.available_tabs(d2r_app) == (0, 1, 2, 4, 3)
     assert tuple(label for _, label, _ in fields(2, 'd2rloader')) == titles
+    from partydeck_d2rloader import lan_runtime
+    for remote in ({}, {'d2r_wide': 1}, {'d2r_runtime': 'unknown'}, {'d2r_runtime': []}):
+        try:
+            lan_runtime(False, hosting=False, peer=remote)
+            raise AssertionError('Unrecognized LAN runtime')
+        except ValueError as error:
+            assert ('Mettez PartyDeck à jour' if language == 'fr' else 'Update PartyDeck') in str(error)
     assert label_value('d2rloader.legacy_resolution', '640x480') == '640×480'
     assert label_value('d2rloader.fine_zoom', 4) == ('4 cran(s) de molette' if language == 'fr' else '4 mouse wheel step(s)')
     assert label_value('d2rloader.large_font', 'keep') == ('Réglage du jeu' if language == 'fr' else 'In-game setting')

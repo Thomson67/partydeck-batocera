@@ -27,6 +27,15 @@ with TemporaryDirectory() as tmp:
         assert ultrawide_package() == ULTRAWIDE_140
         mods.prepare(root, 'd2rloader')
         assert os.environ[mods.ENV] == mods.D2R_RUNTIME
+        with patch.object(mods, 'ensure', side_effect=OSError('missing loader')):
+            for wide in (False, True):
+                try:
+                    mods.prepare(root, 'd2rloader', d2r_wide=wide, required=True)
+                    raise AssertionError('Two-PC sessions must not fall back to a different local loader')
+                except OSError:
+                    assert mods.ENV not in os.environ
+            mods.prepare(root, 'd2rloader')
+            assert mods.ENV not in os.environ
         mods.prepare(root, 'celestenet')
         assert os.environ[mods.ENV] == mods.CELESTE
         os.environ['PARTYDECK_PRIVATE_PLAYER'] = str(root)

@@ -118,6 +118,12 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Black Ops III | Une instance native sur chaque PC, avec sa propre bottle J1. Préparez d’abord BOIII en Split sur chaque machine. Le mod local ne garantit pas la connexion entre deux salons. Liaison expérimentale, sans autojonction. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
 
+**Diablo II Resurrected et Ultrawide**
+
+Mettez PartyDeck à jour sur les deux PC. Activez **Ultrawide en partage horizontal à deux** sur le ou les PC concernés. Avec **Attendre l’invité**, PartyDeck choisit D2RLoader 1.4.0-beta pour les deux PC si un écran utilise Ultrawide, et 1.4.1-beta dans les autres cas. Seuls les écrans en partage horizontal compatibles reçoivent le plugin.
+
+Avec **Démarrer sans attendre**, l’hôte utilise 1.4.0-beta pour accueillir un invité en Ultrawide. À chaque reconnexion, l’invité reprend la version de l’hôte. Si la session a commencé en 1.4.1-beta et que vous souhaitez passer en Ultrawide, relancez le jeu sur les deux PC.
+
 **Jonction automatique dans Black Ops et Black Ops II**
 
 En Split local, en LAN et en hybride, chaque invité dispose de son propre terminal Plutonium. Une fois la partie de J1 détectée et le jeu de l’invité prêt, PartyDeck lui envoie `connect 192.168.247.11:1111`. Gardez les jeux ouverts entre deux parties. Les invités déjà entrés dans la partie de J1 utilisent ensuite `reconnect`. Si une rotation de carte conserve les joueurs connectés, ils ne reçoivent aucune commande.
@@ -207,6 +213,12 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
 | Black Ops III | One native instance and P1 bottle per PC. Set up BOIII in Split first. The local mod may not link two lobbies. Experimental, no auto-join. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |
+
+**Diablo II Resurrected and Ultrawide**
+
+Update PartyDeck on both PCs. Enable **Ultrawide for two players in horizontal split** on either or both PCs as needed. When starting together, PartyDeck selects D2RLoader 1.4.0-beta on both PCs if any screen uses Ultrawide, and 1.4.1-beta otherwise. Only compatible horizontal split screens receive the plugin.
+
+When starting before the guest, the host uses 1.4.0-beta so the guest can use Ultrawide. Reconnecting guests use the running host’s version. If you started a session with 1.4.1-beta, restart the game on both PCs to switch to Ultrawide.
 
 **Auto-join in Black Ops and Black Ops II**
 

@@ -17,7 +17,7 @@ PACKAGES = {'d2rloader': D2R_RUNTIME,
 ENV = 'PARTYDECK_MANAGED_MOD'
 
 
-def prepare(base, adapter, *, d2r_wide=False):
+def prepare(base, adapter, *, d2r_wide=False, required=False):
     os.environ.pop(ENV, None)
     os.environ.pop(ENV + '_HOST_NS', None)
     if adapter not in PACKAGES:
@@ -26,7 +26,8 @@ def prepare(base, adapter, *, d2r_wide=False):
     try:
         ensure(base, RESOURCES[name])
     except (OSError, ValueError) as error:
-        if d2r_wide:
+        # A local fallback can silently put one PC on a different loader.
+        if d2r_wide or required:
             raise
         print(f'{name}: {error}\nUsing installed game mod / Utilisation du mod du jeu.', flush=True)
         return

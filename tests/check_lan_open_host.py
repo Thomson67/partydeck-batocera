@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_lan as lan
 import partydeck_private_lan as private
 import partydeck_bo2 as bo
+import partydeck_d2rloader as d2r
 from partydeck_hkmultiplayer import lan_room
 from partydeck_bl2_session import join_endpoint, GOTY
 
@@ -104,6 +105,8 @@ def synchronized_game(adapter, pairing, seats):
                         first.game_udp = lan.GameUDP('192.168.247.11', 1111, {'192.168.247.12': 'j2'})
                     if adapter == 'hollowknight-hkmultiplayer':
                         room = lan_room(first)
+                    if adapter == d2r.ADAPTER:
+                        first.publish(d2r_wide=False)
                     first.publish(paired=True)
                     first.worker.start()
                     first.wait('paired', idle, timeout=3)
@@ -114,16 +117,25 @@ def synchronized_game(adapter, pairing, seats):
                     assert lan_room(peer) == room
                 if adapter == 'black-ops-1':
                     assert peer.remote['mode'] == 't5sp'
+                if adapter == d2r.ADAPTER:
+                    # The guest changes its layout after the first launch.
+                    peer.publish(d2r_wide=not attempt)
                 other = private.PrivateLAN(peer.total, link=peer)
                 other.address = address
                 probe = client.enter_context(udp(address(seats), port))
                 other.check_routes({seats: probe}, (seats, 0), idle, port)
+                if adapter == d2r.ADAPTER:
+                    chosen = d2r.lan_runtime(not attempt, hosting=False, peer=peer.remote)
+                    assert chosen == d2r.D2R_WIDE_RUNTIME
                 peer.publish(launch=True)
                 if not attempt:
                     verified.result(timeout=3)
                     assert bridge.probe.fileno() >= 0
                     first.publish(launch=True)
                     owner = lan.OpenHost(profile, seats, initial=first)
+                    if adapter == d2r.ADAPTER:
+                        owner.setup['d2r_runtime'] = d2r.lan_runtime(False, hosting=True, peer=first.remote)
+                        assert owner.setup['d2r_runtime'] == chosen
                     bridge.link = owner
                     owner.start(bridge)
                     stack.callback(owner.close)
@@ -178,7 +190,7 @@ def synchronized_game(adapter, pairing, seats):
             pass
 
 
-for game, mode, count in (('celestenet', 'auto', 1), ('celestenet', 'auto', 2),
+for game, mode, count in (('celestenet', 'auto', 1), ('celestenet', 'auto', 2), (d2r.ADAPTER, 'auto', 2),
                           ('black-ops-1', 'code', 1), ('hollowknight-hkmultiplayer', 'auto', 1)):
     synchronized_game(game, mode, count)
 
