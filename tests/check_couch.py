@@ -317,7 +317,7 @@ with tempfile.TemporaryDirectory() as directory:
         app.draw()
         return [get(app.model.data, key) for key, _, choices in app.current_fields() if choices]
     assert display_rows(3) == ['auto', 'on', 'medium', 'full']
-    assert display_rows(2) == ['800x600', 3, 'right', True]
+    assert display_rows(2) == ['640x480', 3, 'right', True]
     app.row = 1
     app.action('right')
     assert display_rows(2)[1] == 4
@@ -327,10 +327,12 @@ with tempfile.TemporaryDirectory() as directory:
     app.model.data.update(lan_players='2', split='vertical')
     assert display_rows(2)[:3] == ['keep', 0, 'keep']
     app.model.data.update(split='horizontal')
-    assert display_rows(2)[1] == 4
+    assert display_rows(2)[:2] == ['640x480', 4]
+    app.action('right')
     with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
         app.action('save')
     saved = read_profile(base, rom)['d2rloader']
+    assert saved['horizontal']['legacy_resolution'] == '800x600' and saved['legacy_resolution'] == 'keep'
     assert saved['horizontal']['fine_zoom'] == 4 and saved['fine_zoom'] == 0
     app.pg.quit()
 

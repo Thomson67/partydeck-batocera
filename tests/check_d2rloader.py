@@ -20,7 +20,7 @@ from partydeck_i18n import set_language
 rom = Path('/userdata/roms/windows/Diablo II Resurrected [Reimagined].wsquashfs')
 profile = defaults(rom)
 assert recipe_for(rom).adapter == profile['adapter'] == d2r.ADAPTER
-horizontal = {'legacy_resolution': '800x600', 'fine_zoom': 3, 'automap': 'right',
+horizontal = {'legacy_resolution': '640x480', 'fine_zoom': 3, 'automap': 'right',
               'large_font': 'on', 'chat_font': 'medium'}
 display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_font': 'keep', 'ultrawide_hud': 'full',
                     'horizontal': horizontal,
@@ -37,6 +37,9 @@ assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {
 legacy = d2r.defaults()
 legacy.pop('horizontal')
 assert d2r.validate(legacy | horizontal) == d2r.defaults()
+old_horizontal = horizontal | {'legacy_resolution': '800x600'}
+assert d2r.validate(legacy | old_horizontal) == d2r.defaults() | {'horizontal': old_horizontal}
+assert d2r.validate({'horizontal': old_horizontal}) == d2r.defaults() | {'horizontal': old_horizontal}
 assert d2r.validate(legacy | {'horizontal_ultrawide': False, 'ultrawide_hud': 'keep'}) == d2r.defaults()
 assert d2r.validate(legacy | {'horizontal_ultrawide': True, 'ultrawide_hud': 'keep'}) == d2r.defaults()
 assert d2r.validate(legacy | {'ultrawide_hud': 'centered'})['ultrawide_hud'] == 'centered'
@@ -136,7 +139,7 @@ with TemporaryDirectory() as tmp:
         assert native_settings.read_bytes() == before
         # A horizontal game may run twice before returning to the same player's
         # fullscreen, vertical or grid save. Restore absent and existing keys.
-        original_settings = {'Framerate Target': 60, 'Game Resolution': 0, 'AutoMapMode': 1}
+        original_settings = {'Framerate Target': 60, 'Game Resolution': 1, 'AutoMapMode': 1}
         for count, horizontal_split in ((1, False), (2, False), (3, True), (4, True)):
             for target in (native_settings, mod_settings):
                 target.write_text(json.dumps(original_settings))
@@ -144,7 +147,7 @@ with TemporaryDirectory() as tmp:
                 d2r.prepare(prefix, prefix, player, plugin, False, rom, lan=False, players=2, horizontal=True)
                 for target in (native_settings, mod_settings):
                     assert json.loads(target.read_bytes()) == original_settings | {
-                        'Game Resolution': 1, 'AutoMapMode': 2, 'Low Vision Mode': 1, 'Chat Font Size': 1}
+                        'Game Resolution': 0, 'AutoMapMode': 2, 'Low Vision Mode': 1, 'Chat Font Size': 1}
             edited = json.loads(mod_settings.read_bytes()) | {'Chat Font Size': 3, 'Framerate Target': 120}
             mod_settings.write_text(json.dumps(edited))
             with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS=str(count)):

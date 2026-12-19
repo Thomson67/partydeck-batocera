@@ -100,7 +100,7 @@ D2RMM_BACKUP = '.partydeck-default-mod.json'
 DISPLAY_RESET_STAMP = '.partydeck-d2r-display-reset'
 HORIZONTAL_BACKUP = '.partydeck-d2r-horizontal.json'
 HORIZONTAL_DEFAULTS = {
-    'legacy_resolution': '800x600', 'fine_zoom': 3, 'automap': 'right',
+    'legacy_resolution': '640x480', 'fine_zoom': 3, 'automap': 'right',
     'large_font': 'on', 'chat_font': 'medium',
 }
 HORIZONTAL_STOCK = dict.fromkeys(HORIZONTAL_DEFAULTS, 'keep') | {'fine_zoom': 0}
@@ -194,8 +194,10 @@ def validate(options):
         if previous == HORIZONTAL_STOCK and not values['display_reset'] and values['hud_mode'] == 'auto':
             if values['ultrawide_hud'] == 'keep':
                 values.update(horizontal_ultrawide=True, ultrawide_hud='full')
-        elif previous == HORIZONTAL_DEFAULTS and values['horizontal_ultrawide'] and values['ultrawide_hud'] == 'full':
-            values.update(HORIZONTAL_STOCK)
+        elif (previous in (HORIZONTAL_DEFAULTS, HORIZONTAL_DEFAULTS | {'legacy_resolution': '800x600'})
+              and values['horizontal_ultrawide'] and values['ultrawide_hud'] == 'full'):
+            # Keep the saved horizontal preset (including the old 800x600 one) out of other layouts.
+            values.update(HORIZONTAL_STOCK, horizontal=previous)
         else:
             values['horizontal'].update({key: options[key] for key in HORIZONTAL_DEFAULTS if key in options})
     horizontal = values['horizontal']

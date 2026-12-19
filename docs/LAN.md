@@ -120,7 +120,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 **Diablo II Resurrected et Ultrawide**
 
-Par défaut, le partage horizontal à deux utilise la résolution classique 800×600, un zoom de 3 crans, la minicarte en haut à droite et Ultrawide. Le HUD automatique utilise les grandes polices, le chat en taille moyenne et le HUD Ultrawide en pleine largeur. Ces réglages s’appliquent en local et en LAN selon le nombre de joueurs sur chaque écran.
+Par défaut, le partage horizontal à deux utilise la résolution classique 640×480, un zoom de 3 crans, la minicarte en haut à droite et Ultrawide. Le HUD automatique utilise les grandes polices, le chat en taille moyenne et le HUD Ultrawide en pleine largeur. Ces réglages s’appliquent en local et en LAN selon le nombre de joueurs sur chaque écran.
 
 Mettez PartyDeck à jour sur les deux PC. Avec **Attendre l’invité**, PartyDeck choisit D2RLoader 1.4.0-beta pour les deux PC si un écran utilise Ultrawide, et 1.4.1-beta dans les autres cas. Seuls les écrans en partage horizontal compatibles reçoivent le plugin. Vous pouvez désactiver **Ultrawide en partage horizontal à deux** dans **Affichage**.
 
@@ -218,7 +218,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 
 **Diablo II Resurrected and Ultrawide**
 
-Two players sharing a screen horizontally default to 800×600 legacy resolution, three zoom steps, the minimap in the top right and Ultrawide. The automatic HUD uses large fonts, medium chat text and a full-width Ultrawide HUD. These defaults follow the number of players on each screen in local and LAN sessions.
+Two players sharing a screen horizontally default to 640×480 legacy resolution, three zoom steps, the minimap in the top right and Ultrawide. The automatic HUD uses large fonts, medium chat text and a full-width Ultrawide HUD. These defaults follow the number of players on each screen in local and LAN sessions.
 
 Update PartyDeck on both PCs. When starting together, PartyDeck selects D2RLoader 1.4.0-beta on both PCs if any screen uses Ultrawide, and 1.4.1-beta otherwise. Only compatible horizontal split screens receive the plugin. To turn it off, disable **Ultrawide for two players in horizontal split** under **Display**.
 
