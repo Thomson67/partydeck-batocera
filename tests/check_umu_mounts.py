@@ -1,8 +1,9 @@
 """Linux integration test. Run with python3 tests/check_umu_mounts.py.
 
-Exercise real unprivileged OverlayFS and bind mounts, never a user's prefix.
+Exercise real unprivileged OverlayFS, bind mounts and bwrap, never a user's prefix.
 Use a fresh user and mount namespace even when invoked by a privileged test runner.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,22 @@ def mount(*args):
     subprocess.run(['mount', *args], check=True)
 
 
+def runtime_command():
+    # Steam Runtime exports each path separately, even inside a previously
+    # rebound directory. Only checking the recursive mount misses ENOENT on
+    # files that the native adapter unlinked before bwrap started.
+    command = ['bwrap', '--ro-bind', '/', '/']
+    exports = {}
+    for mode, option in (('RW', '--bind'), ('RO', '--ro-bind')):
+        for path in os.environ['PRESSURE_VESSEL_FILESYSTEMS_' + mode].split(':'):
+            if path:
+                exports[path] = option
+    assert exports
+    for path in sorted(exports):
+        command.extend([exports[path], path, path])
+    return [*command, '--']
+
+
 def aliases(root, game):
     """Reproduce prefix -> merged alias -> gameview -> compatdata C:."""
     alias, view, prefix = root/'alias', root/'gameview', root/'compatdata'
@@ -39,7 +56,8 @@ def aliases(root, game):
 def check_game(root, player, executable, direct):
     game = root/'native/drive_c/Game with spaces'
     game.mkdir(parents=True)
-    (game/executable).write_text('stock')
+    stock = b'stock\x72\x05' if executable == 'Fable3.exe' else b'stock'
+    (game/executable).write_bytes(stock)
     (game/'xlive.dll').write_text('2014')
     (game/'saves').mkdir()
     (game/'saves/hero.bin').write_text(player.name)
@@ -56,24 +74,42 @@ def check_game(root, player, executable, direct):
             state = root/'state'
             state.write_text('audio')
             mount('--bind', state, game/'pdmovie.dat')
-            staged = root/'staged'
-            staged.write_text('private')
-            mount('--bind', staged, game/executable)
-            staged.unlink()
+            import partydeck_fable3_display as display
+            with patch.multiple(display, GAME_HASH=hashlib.sha256(stock).hexdigest(),
+                                STARTUP_PLAY_NEXT_OFFSET=5):
+                display.mount_game_image(game, player, 1, True)
+            (game/'data').mkdir()
+            for name in ('guiscripts.bnk', 'guiscripts.bnk.dat'):
+                (game/'data'/name).write_bytes(b'stock')
+            with patch.object(display, 'patched_bank', return_value=(b'header', b'contents')):
+                display.mount_banks(game, {'guiscripts': 125})
         else:
             from partydeck_managed_mods import activate, private_directory
             view = private_directory(player, 'test', game, set())
             (view/'new.dll').write_text(player.name)
             activate(view, game)
+            if executable == 'Element TD 2.exe':
+                from partydeck_element_td2_ui import fit_scene
+                scene = game/'level1'
+                scene.write_bytes(bytes(128))
+                def adjust(data, width, height):
+                    data[0] = 42
+                    return {'HUD': 125}
+                fit_scene(player, scene, 960, 1080, adjust)
     assert json.loads(umu.GAME_MOUNTS.read_text())['paths'] == ['.']
     alias, target = aliases(root, game)
     cwd = alias if direct else target
-    assert (cwd/'xlive.dll').read_text() == '2014' and (cwd/executable).read_text() == 'stock'
+    assert (cwd/'xlive.dll').read_text() == '2014' and (cwd/executable).read_bytes() == stock
     assert not (cwd/'pdnet.dll').exists() and not (cwd/'new.dll').exists()
-    # Execute the generated relay. Its child opens files relative to the
-    # inherited cwd and using C:, including a file unlinked after staging.
+    # Exercise the relay, followed by bwrap, then read via both cwd and C:.
     dummy, relay = root/'check.py', root/'relay.py'
-    dummy.write_text("""import os, sys
+    child = root/'child.py'
+    dummy.write_text(f"""import subprocess, sys
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+from check_umu_mounts import runtime_command
+raise SystemExit(subprocess.run([*runtime_command(), sys.executable, '-B', {str(child)!r}, *sys.argv[1:]]).returncode)
+""")
+    child.write_text(r"""import os, sys
 from pathlib import Path
 name, game, target = sys.argv[1:]
 assert Path('.').samefile(game) and Path(target).samefile(game)
@@ -82,11 +118,15 @@ for base in (Path('.'), Path(target)):
     if (base/'Fable3.exe').exists():
         assert (base/'xlive.dll').read_text() == 'coop'
         assert (base/'pdnet.dll').read_text() == name
-        assert (base/'Fable3.exe').read_text() == 'private'
+        assert (base/'Fable3.exe').read_bytes() == b'stock\x90\x90'
+        assert (base/'data/guiscripts.bnk').read_bytes() == b'header'
+        assert (base/'data/guiscripts.bnk.dat').read_bytes() == b'contents'
         assert (base/'pdmovie.dat').read_text() == 'audio'
         assert str(base.absolute()/'pdmovie.dat') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
     else:
         assert (base/'new.dll').read_text() == name
+        if (base/'Element TD 2.exe').exists():
+            assert (base/'level1').read_bytes()[0] == 42
 raise SystemExit(7)
 """)
     relay.write_text(f"import sys, pathlib\nsys.path.insert(0, {sys.path[0]!r})\n"
@@ -97,7 +137,7 @@ raise SystemExit(7)
                             env=dict(os.environ, PROTONPATH=str(root)), cwd=cwd)
     assert result.returncode == 7
     assert mounted_paths() == initial
-    assert (cwd/'xlive.dll').read_text() == '2014' and (target/executable).read_text() == 'stock'
+    assert (cwd/'xlive.dll').read_text() == '2014' and (target/executable).read_bytes() == stock
     assert (game/'saves/hero.bin').read_text() == player.name
 
 
@@ -136,6 +176,7 @@ def check_selective(root, player, exe, relative):
     assert applied == (target/relative,)
     assert (target/relative/'nested').samefile(mod/'client.dll')
     assert not (target/'saves').samefile(game/'saves')
+    assert subprocess.check_output([*runtime_command(), 'cat', target/relative/'nested']) == player.name.encode()
     unmount_variant(applied)
     assert (target/relative/'user').is_file()
 
@@ -148,15 +189,16 @@ def check_goty(root, player):
     files = (binary/'BorderlandsGOTY.exe', game/'DefaultEngine.ini')
     for path in files:
         path.write_text('stock')
-        private = root/path.name
-        private.write_text('profile')
-        with goty_mounts(binary, plan):
-            mount('--bind', private, path)
+        with goty_mounts(binary, plan), umu.staged_file('goty-portrait-', player) as private:
+            private.write(b'profile')
+            private.flush()
+            mount('--bind', private.name, path)
     _, target = aliases(root, game)
     os.chdir(target/'Binaries/Win64')
     applied = umu.prepare_game_mounts(player)
     assert len(applied) == 2
     assert all((target/p.relative_to(game)).samefile(p) for p in files)
+    assert subprocess.check_output([*runtime_command(), 'cat', 'BorderlandsGOTY.exe']) == b'profile'
     unmount_variant(applied)
     assert all((target/p.relative_to(game)).read_text() == 'stock' for p in files)
 
@@ -179,6 +221,7 @@ def check_dst(root, player):
     direct, target = aliases(root, game)
     os.chdir(direct/'bin64')
     applied = umu.prepare_game_mounts(player)
+    assert subprocess.check_output([*runtime_command(), 'cat', target/dst.BUNDLE]) == b'guest'
     for path in (direct, target):
         assert (path/dst.BUNDLE).read_text() == 'guest'
         assert (path/'data/partydeck-dst/ready.txt').read_text() == 'session'
@@ -202,9 +245,13 @@ def run():
             mount('-t', 'tmpfs', 'none', root)
             player = root/f'j{1 + index % 2}'
             player.mkdir()
+            stage = player/'.proton-test'
+            stage.mkdir()
             try:
                 with patch.object(umu, 'GAME_MOUNTS', root/'mounts.json'), \
-                        patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player)):
+                        patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player),
+                                   PARTYDECK_UMU_GAME_STAGE=str(stage),
+                                   PRESSURE_VESSEL_FILESYSTEMS_RW='', PRESSURE_VESSEL_FILESYSTEMS_RO=''):
                     check(root, player, *args)
             finally:
                 os.chdir('/')

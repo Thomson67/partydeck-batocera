@@ -6,7 +6,8 @@ import mmap
 import os
 import struct
 import subprocess
-import tempfile
+
+from partydeck_umu import staged_file
 
 
 # Scene layout from Element TD 2 1.9.5 (Unity 2021.3). Match named pairs,
@@ -411,7 +412,6 @@ def fit_scene(player, scene, width, height, adjust, *, icons=False):
     if scene.resolve() != scene or not scene.is_file() or not 64 < scene.stat().st_size <= MAX_SCENE:
         raise ValueError('unrecognized scene')
     # ACCESS_COPY keeps all writes private even if the ROM is a writable .wine.
-    # Unlink the temporary file immediately after binding it into this namespace.
     with scene.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_COPY) as data:
         changes = adjust(data, width, height) if adjust else {}
         output = data
@@ -426,7 +426,7 @@ def fit_scene(player, scene, width, height, adjust, *, icons=False):
         if not changes and output is data:
             print(f'PartyDeck Element TD 2: no matching panels in {scene.name}', flush=True)
             return
-        with tempfile.NamedTemporaryFile(dir=player, prefix='.element-ui-') as temp:
+        with staged_file('.element-ui-', player) as temp:
             temp.write(output)
             temp.flush()
             subprocess.run(['mount', '--bind', temp.name, str(scene)], check=True)

@@ -11,10 +11,10 @@ import socket
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 
 from partydeck_i18n import tr
+from partydeck_umu import staged_file
 from partydeck_borderlands2 import (BL2, GOTY, GOTY_FRAMERATE_MODE, TITLES, bl2_horizontal_layout, bl2_portrait_layout,
                                    child, decode, goty_split_camera, safe_path, write_bytes, PRIVATE_BINDS)
 
@@ -438,8 +438,7 @@ def bind_goty_portrait_executable(exe, player):
     if image[offset:offset + 3] != bytes.fromhex('0f 92 c0'):
         return False
     image[offset:offset + 3] = bytes.fromhex('30 c0 90')
-    # The bind mount holds the inode until this player's namespace exits.
-    with tempfile.NamedTemporaryFile(dir=player, prefix='goty-portrait-') as private:
+    with staged_file('goty-portrait-', player) as private:
         private.write(image)
         private.flush()
         os.fchmod(private.fileno(), 0o700)

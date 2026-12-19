@@ -76,6 +76,21 @@ with tempfile.TemporaryDirectory(prefix='umu relay ') as temp:
    assert calls[3][:2]==['mount','--bind'] and calls[3][2]==str(original)
    assert calls[4][:2]==['mount','--bind'] and calls[4][-1]==str(original)
    assert views[0] in Path(calls[4][2]).read_text()
+   # The native adapter exits before the Steam Runtime binds the staged
+   # files. Its parent owns these names until the runner returns.
+   stage=u.game_stage(player)
+   assert stage==Path(calls[4][2]).parent
+   with u.staged_directory('fable-image-',player) as tmp:
+    image=Path(tmp)/'Fable3.exe'
+    image.write_bytes(b'private')
+   with u.staged_file('goty-portrait-',player) as output:
+    output.write(b'portrait')
+   assert image.read_bytes()==b'private' and Path(output.name).read_bytes()==b'portrait'
+   try:
+    u.game_stage(root/'j2')
+   except ValueError:pass
+   else:raise AssertionError('another player accepted the staging area')
+  assert not stage.exists() and u.GAME_STAGE not in os.environ
   unmounts=[c.args[0] for c in run.call_args_list if c.args[0][0]=='umount']
   assert unmounts[0]==['umount','--',str(original)]
   assert unmounts[1]==['umount','--',calls[3][-1]]

@@ -4,7 +4,7 @@ The distribution is read-only to the native UMU wrapper's protection pass.
 UMU receives a separate writable alias before it builds Steam Runtime mounts.
 No shared runner files are made writable or copied in full.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -138,6 +138,36 @@ def compact_steam_runtime(player):
         print(f"UMU {player.name.upper()}: Steam Runtime shared bytes={size}", flush=True)
 
 
+GAME_STAGE = 'PARTYDECK_UMU_GAME_STAGE'
+
+
+def game_stage(player):
+    """Return the private runner workspace while its launcher owns the files."""
+    value = os.environ.get(GAME_STAGE)
+    if not value:
+        return None
+    area = Path(value)
+    if (str(area.parent) != os.environ.get('PARTYDECK_PRIVATE_PLAYER')
+            or (player is not None and area.parent != player)
+            or not area.name.startswith('.proton-') or area.resolve(strict=True) != area):
+        raise ValueError(tr('Montages de jeu UMU invalides.'))
+    return area
+
+
+def staged_directory(prefix, player=None):
+    # A recursive mount survives unlink, but Steam Runtime then asks bwrap
+    # to bind each file again by name. Keep the names until UMU exits.
+    area = game_stage(player)
+    if area is not None:
+        return nullcontext(tempfile.mkdtemp(dir=area, prefix=prefix))
+    return tempfile.TemporaryDirectory(dir=player, prefix=prefix)
+
+
+def staged_file(prefix, player):
+    area = game_stage(player)
+    return tempfile.NamedTemporaryFile(dir=area or player, prefix=prefix, delete=area is None)
+
+
 @contextmanager
 def runner_views(player,runners=Path('/userdata/system/wine/custom'),
                  umu=Path('/userdata/system/umu/umu-run'), shared_runtimes=()):
@@ -154,6 +184,7 @@ def runner_views(player,runners=Path('/userdata/system/wine/custom'),
     if any(any(c in str(path) for c in ',:\\\n\r') for path in [player,*candidates]):
         raise RuntimeError(tr('Chemin incompatible avec la vue privée UMU.'))
     area=Path(tempfile.mkdtemp(prefix='.proton-',dir=player))
+    previous_stage = os.environ.pop(GAME_STAGE, None)
     mounted=[]
     aliases={}
     try:
@@ -186,9 +217,16 @@ def runner_views(player,runners=Path('/userdata/system/wine/custom'),
             relay.write_text(launcher_relay(original, aliases, player, shared_runtimes))
             subprocess.run(['mount','--bind',str(relay),str(umu)],check=True)
             mounted.append(umu)
+            # Native adapters run in child processes that exit before UMU.
+            # Their executable and data files belong to this launch instead.
+            os.environ[GAME_STAGE] = str(area)
         print(tr('UMU : vues privées temporaires des runners préparées ({p0}).',p0=len(candidates)),flush=True)
         yield list(aliases.values())
     finally:
+        if previous_stage is None:
+            os.environ.pop(GAME_STAGE, None)
+        else:
+            os.environ[GAME_STAGE] = previous_stage
         clean=True
         for path in reversed(mounted):
             try:

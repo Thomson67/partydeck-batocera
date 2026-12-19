@@ -6,11 +6,11 @@ import re
 import shutil
 import struct
 import subprocess
-import tempfile
 import zlib
 
 from partydeck_borderlands2 import child
 from partydeck_i18n import tr
+from partydeck_umu import staged_directory
 import partydeck_fable3_speech as speech
 
 FOV = (0, *range(45, 101, 5))
@@ -293,9 +293,8 @@ def mount_game_image(directory, player, scale, skip_intro, text_scale=100, menu_
     game = child(directory, 'Fable3.exe')
     if game.is_symlink() or not game.is_file() or game.stat().st_size > 32 * 1024**2:
         raise ValueError(game.name)
-    # Put the image on the player's executable filesystem. Once the mount is
-    # established it holds the file until the private launch namespace exits.
-    with tempfile.TemporaryDirectory(prefix='fable-image-', dir=player) as tmp:
+    # Stay on the player's executable filesystem through the Steam Runtime bind.
+    with staged_directory('fable-image-', player) as tmp:
         staged = Path(tmp) / game.name
         with game.open('rb') as original, staged.open('w+b') as image:
             shutil.copyfileobj(original, image)
@@ -811,7 +810,7 @@ def mount_display(directory, fov, text_scale, menu_scale=0, nearby_voice=False):
 def mount_banks(directory, selected, menu_scale=0, nearby_voice=False):
     root = child(directory, 'data')
     mounts = []
-    with tempfile.TemporaryDirectory(prefix='fable-display-') as tmp:
+    with staged_directory('fable-display-') as tmp:
         for name, value in selected.items():
             paths = [child(root, name + extension) for extension in ('.bnk', '.bnk.dat')]
             for path, limit in zip(paths, (65536, 8*1024**2)):
