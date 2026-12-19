@@ -39,7 +39,9 @@ Set the **game profile**, **host IPv4 address** and **shared LAN code** in Party
 
 To start with P1 before the guest first connects, choose **Session → Host startup → Start immediately** on [supported profiles](docs/LAN.md#joining-a-running-game).
 
-Automatic pairing also applies to existing test profiles. To restrict access to players who know the code, select **Manual code** on both PCs. Any previously saved code remains available.
+**One code for all games.** Under **PartyDeck → Settings → Global LAN code**, enter the same 10 to 24 letters or digits once on each PC. LAN and hybrid sessions then use manual pairing by default. The code stays in PartyDeck. Clear the field and confirm to restore each game's pairing settings and code.
+
+In ES, leave **LAN pairing → Auto** to inherit the global code. **Automatic discovery** explicitly requests pairing without a code for that game or system. With no global code set, you can still select **Session → LAN pairing → Manual code** to set a code for one game.
 
 Each PC detects its inputs at launch. The waiting screen shows local controls and then the player distribution across both PCs. A single player uses the full screen, two use the chosen split and three or four use a grid. Black Ops III uses its native layout.
 

@@ -56,6 +56,70 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(es, 'CONFIG', Path(tmp)/
         app.model.save()
     assert es.CONFIG.read_bytes() == before and not es.read(rom)[1]
     assert p.stored_profile(base, rom)['play_mode'] == 'split'
+    # One private code for every LAN game, with no bulk profile edits or
+    # code in batocera.conf. Keep the original local codes for later use.
+    p.save_profile(base, other, p.defaults(other) | dict(lan_pairing='code', lan_code='othercode123'))
+    with patch.object(ui, 'discover_outputs', return_value=[]), patch.object(ui, 'discover_gpus', return_value=[]):
+        app.open_desktop()
+    app.desktop_row = ui.DESKTOP_TITLES.index(ui.GLOBAL_CODE)
+    app.action('ok')
+    assert app.keyboard['value'] == ''
+    app.keyboard['value'] = 'too-short'
+    app.action('save')
+    assert app.keyboard and not ui.lan.global_code(base)
+    app.keyboard['value'] = ' TestCode1234 '
+    app.action('save')
+    assert not app.keyboard and ui.lan.global_code(base) == 'testcode1234'
+    assert stat.S_IMODE((base/'lan-code').stat().st_mode) == 0o600
+    for language in ('fr', 'en'):
+        set_language(language)
+        with patch.object(app, 'text', wraps=app.text) as render:
+            app.draw()
+            assert 'testcode1234' not in str(render.call_args_list)
+    app.action('back')
+    assert not app.model.dirty() and app.model.data['lan_pairing'] == 'code'
+    for game in (rom, other):
+        ready = p.read_profile(base, game)
+        assert ready['lan_pairing'] == 'code' and ready['lan_code'] == 'testcode1234'
+        assert ready['_global_pairing'] and ready['play_mode'] == 'lan'
+    app.row = 1
+    for role in ('host', 'guest'):
+        app.action('right')
+        assert app.model.data['lan_role'] == role
+        assert app.model.data['lan_code'] == ''
+    with patch('partydeck_couch.subprocess.run'):
+        app.model.save()
+    assert es.CONFIG.read_bytes() == before
+    assert p.stored_profile(base, rom)['lan_pairing'] == 'auto'
+    assert p.stored_profile(base, rom)['lan_code'] == ''
+    assert p.stored_profile(base, other)['lan_code'] == 'othercode123'
+    # Explicit ES choices still win. The shared code cannot leak into Split.
+    es.write({'lan_pairing':'auto'}, other)
+    assert p.read_profile(base, other)['lan_pairing'] == 'auto'
+    assert p.read_profile(base, other)['lan_code'] == 'othercode123'
+    es.write({'play_mode':'split'}, rom)
+    assert p.read_profile(base, rom)['lan_pairing'] == 'auto'
+    assert p.read_profile(base, rom)['lan_code'] == ''
+    es.write({'play_mode':None}, rom)
+    es.write({'lan_pairing':None}, other)
+    assert es.CONFIG.read_bytes() == before
+    app.row = next(i for i, row in enumerate(app.current_fields()) if row[0] == 'lan_code')
+    with patch.object(ui, 'discover_outputs', return_value=[]), patch.object(ui, 'discover_gpus', return_value=[]):
+        app.action('ok')
+    assert app.desktop_open and ui.DESKTOP_TITLES[app.desktop_row] == ui.GLOBAL_CODE
+    app.action('ok')
+    assert app.keyboard['value'] == 'testcode1234'
+    app.keyboard['value'] = ''
+    app.action('back')
+    assert ui.lan.global_code(base) == 'testcode1234'
+    app.action('ok')
+    app.keyboard['value'] = ''
+    app.action('save')
+    app.action('back')
+    assert not app.model.dirty() and app.model.data['lan_pairing'] == 'auto'
+    assert not ui.lan.global_code(base) and es.CONFIG.read_bytes() == before
+    assert p.read_profile(base, other)['lan_code'] == 'othercode123'
+    assert p.read_profile(base, other)['lan_pairing'] == 'code'
     # Game values take precedence independently, including 0 and detect.
     with es.CONFIG.open('a') as out:
         out.write('windows-party.party_players=4\nwindows-party.party_input=clavier-j1\n'

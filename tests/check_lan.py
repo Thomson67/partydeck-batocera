@@ -103,19 +103,27 @@ for bad in (None, True, 0, '1', 5):
 # GOTY uses the private lobby on both PCs even when the previous Split
 # choices differ. The authenticated game signature still includes the effective
 # feature flag so that an older, unprepared peer cannot join by mistake.
-for pairing in ('auto', 'code'):
+for pairing in ('auto', 'code', 'global'):
     for host_choice, guest_choice in ((True,False), (False,True), (False,False), (True,True)):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             root = Path(tmp)
             rom = root / 'Borderlands GOTY Enhanced.wsquashfs'
-            code = lan.new_code() if pairing == 'code' else ''
+            code = lan.new_code() if pairing != 'auto' else ''
             raw, effective, sockets = [], [], []
             for role, choice in (('host',host_choice), ('guest',guest_choice)):
                 data = profiles.defaults(rom)
-                data.update(play_mode='lan', lan_role=role, lan_pairing=pairing, lan_code=code)
+                data.update(play_mode='lan', lan_role=role)
+                if pairing == 'global':
+                    lan.save_global_code(root/role, code.upper() if role == 'host' else code)
+                    data.update(lan_pairing='auto' if role == 'guest' else 'code', lan_code=lan.new_code())
+                else:
+                    data.update(lan_pairing=pairing, lan_code=code)
                 data[willow.GOTY].update(private_matchmaking=choice, host_player=2)
                 profiles.save_profile(root/role, rom, data)
                 saved = profiles.read_profile(root/role, rom)
+                if pairing == 'global':
+                    assert saved['lan_pairing'] == 'code' and saved['lan_code'] == code
+                    assert profiles.stored_profile(root/role, rom)['lan_code'] == data['lan_code']
                 raw.append(saved)
                 effective.append(lan.settings(saved))
                 sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))

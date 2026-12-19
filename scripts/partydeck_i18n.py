@@ -64,6 +64,12 @@ def get_language():
 EN = {
     'Mode de jeu global': 'Global game mode',
     'Rôle LAN de ce PC': 'This PC’s LAN role',
+    'Code LAN global': 'Global LAN code',
+    'Code LAN global · 10 à 24 lettres ou chiffres': 'Global LAN code · 10 to 24 letters or digits',
+    'Défini · Afficher ou modifier': 'Set · View or edit',
+    'Saisissez le même code sur les deux PC. Videz le champ pour rétablir les codes par jeu.': 'Enter the same code on both PCs. Clear the field to restore per-game codes.',
+    'Le code active l’association manuelle sauf si ES impose la détection automatique.': 'The code enables manual pairing unless ES explicitly requests automatic discovery.',
+    'Le code global se modifie dans Paramètres pour tous les jeux de ce PC.': 'Edit the global code in Settings for all games on this PC.',
     'Par jeu': 'Per game',
     'Joueurs en Split': 'Split-screen players',
     'Joueurs sur ce PC en LAN': 'LAN players on this PC',

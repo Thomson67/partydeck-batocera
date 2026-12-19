@@ -92,7 +92,9 @@ Ces plafonds indiquent ce que PartyDeck autorise sur la branche de test. Pour le
 
 ## Essais en jeu
 
-Dans **Session**, choisissez **Héberger la partie** et **Rejoindre la partie**, puis laissez **Association LAN → Automatique** sur les deux PC. S’il y a plusieurs parties compatibles, sélectionnez l’IPv4 de l’hôte avec les flèches ou la croix directionnelle et validez. Avec le profil standard, les fichiers de jeu doivent avoir le même nom hors extension. Si leurs noms diffèrent, choisissez **Code manuel** sur les deux PC.
+Dans **Session**, choisissez **Héberger la partie** et **Rejoindre la partie**. Pour jouer sans code, choisissez **Association LAN → Automatique** sur les deux PC. S’il y a plusieurs parties compatibles, sélectionnez l’IPv4 de l’hôte avec les flèches ou la croix directionnelle et validez. Avec le profil standard, les fichiers de jeu doivent avoir le même nom hors extension. Si leurs noms diffèrent, choisissez **Code manuel** sur les deux PC.
+
+Pour tous les jeux, ouvrez **Paramètres → Code LAN global** et saisissez le même code sur chaque PC (10 à 24 lettres ou chiffres, sans distinction de casse). Laissez **Association LAN** sur **Auto** dans ES. Un choix explicite **Détection automatique** dans ES reste prioritaire. Videz le champ global et validez pour revenir aux réglages par jeu. Le code est conservé dans `/userdata/system/windows-party/lan-code` et dans les sauvegardes complètes de PartyDeck. Il apparaît uniquement à l’édition.
 
 Installez les mêmes versions de jeu et de mods. Utilisez le même profil, le même port et les mêmes choix d’automatisation. En LAN le premier joueur du PC hôte est J1. Quand le jeu demande une adresse pour rejoindre J1, entrez **192.168.247.11**. Le champ IPv4 de PartyDeck sert à localiser le PC physique sur votre réseau domestique.
 
@@ -140,7 +142,9 @@ Sur le second PC, si Plutonium lit la commande et qu’aucun paquet de jeu ne ci
 
 If discovery fails or SSH lists multiple hosts, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. With **LAN pairing → Automatic**, any compatible client on the LAN can join while the host is waiting for the first guest. The temporary key goes directly to the guest. The saved code stays on the PC. Select **Manual code** on both PCs to require the shared code. Game traffic is unencrypted in both modes. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. Game logs are under `/userdata/system/windows-party/logs/`.
 
-Under **Session**, select **Host game** and **Join game**. Leave **LAN pairing → Automatic** on both PCs. If multiple games match, select the host IPv4 address with the arrow keys or D-pad and confirm. With the standard profile, use matching game file names excluding extensions, or choose **Manual code** on both PCs.
+Under **Session**, select **Host game** and **Join game**. To play without a code, choose **LAN pairing → Automatic** on both PCs. If multiple games match, select the host IPv4 address with the arrow keys or D-pad and confirm. With the standard profile, use matching game file names excluding extensions, or choose **Manual code** on both PCs.
+
+For all games, open **Settings → Global LAN code** and enter the same code on each PC (10 to 24 letters or digits, case insensitive). Leave **LAN pairing** set to **Auto** in ES. Explicitly choosing **Automatic discovery** in ES takes priority. Clear the global field and confirm to restore per-game settings. The code is kept in `/userdata/system/windows-party/lan-code` and in full PartyDeck backups. It only appears while editing.
 
 Use matching game builds, profiles, ports and automation settings. The first player on the host PC is P1. Enter **192.168.247.11** for P1 when a game asks for the server IP. PartyDeck’s own IPv4 field refers to the physical host. These scenarios still require testing on two machines.
 

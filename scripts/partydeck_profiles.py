@@ -174,14 +174,24 @@ def stored_profile(base, rom):
     return validate(json.loads(path.read_text()), rom)
 
 
+def session_overrides(rom, profile, global_code, *, editing=False):
+    selected = es.overrides(rom, profile)
+    # Prepare the hidden field for switching to LAN inside the editor. Do
+    # not apply it to a Split launch or override explicit ES discovery.
+    if global_code and (editing or selected.get('play_mode', profile['play_mode']) == 'lan'):
+        selected.setdefault('lan_pairing', 'code')
+    return selected
+
+
 def read_profile(base, rom):
     """Resolve the same session for direct launches and each player's Wine hooks."""
     data = stored_profile(base, rom)
-    selected = es.overrides(rom, data)
+    code = lan.global_code(base)
+    selected = session_overrides(rom, data, code)
     if not selected:
         return data
     data.update(selected)
-    return validate(data, rom)
+    return validate(lan.with_global_code(data, code), rom)
 
 
 def atomic_write(path, text, mode=0o600):

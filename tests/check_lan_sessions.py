@@ -108,6 +108,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             # Opposite saved choices. Host inherits the system, guest uses
             # explicit game keys. Exercise the normal launcher and Wine plan.
             save_profile(base, rom, profile | dict(play_mode='split', lan_role='guest' if host else 'host'))
+            global_code = lan.save_global_code(base, lan.new_code())
             es.CONFIG.write_text('windows-party.party_play_mode=lan\nwindows-party.party_lan_role=host\n')
             if not host:
                 es.write({'lan_role':'guest'}, rom)
@@ -286,6 +287,10 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             listen.assert_not_called()
         pairing.assert_called_once()
         assert pairing.call_args.args[0]['lan_role'] == ('host' if host else 'guest')
+        if via_es:
+            assert pairing.call_args.args[0]['lan_pairing'] == 'code'
+            assert pairing.call_args.args[0]['lan_code'] == global_code
+            assert global_code not in es.CONFIG.read_text()
         requested = pairing.call_args.kwargs
         assert pairing.call_args.args[0]['lan_players'] == choice
         initial = seats
@@ -366,6 +371,9 @@ for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):
         session(adapter, host, 1, 1, automatic=True, via_es=True)
         cases += 1
+        if lan.capacity(adapter) >= 4:
+            session(adapter, host, 2, 2, automatic=True, via_es=True)
+            cases += 1
         for seats, remote in ((a,b) for a in range(1,5) for b in range(1,5)):
             if seats + remote > lan.capacity(adapter):
                 continue

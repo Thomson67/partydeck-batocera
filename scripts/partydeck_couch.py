@@ -17,7 +17,7 @@ import tarfile
 import zipfile
 import xml.etree.ElementTree as ET
 
-from partydeck_profiles import (defaults, stored_profile, save_profile, profile_path,
+from partydeck_profiles import (defaults, stored_profile, save_profile, profile_path, session_overrides,
                                validate, ROM_TYPES, remove_profile, relink_profile, atomic_write,
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
@@ -90,6 +90,7 @@ STORAGE_GAME_ROW = len(STORAGE_OPTIONS) + len(STORAGE_ACTIONS)
 DISPLAY_MENU = 'Écrans des joueurs'
 DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
 AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
+GLOBAL_CODE = 'Code LAN global'
 SESSION_ROWS = {title: key for key, title in es.GLOBAL.items()}
 # Keep connection details and the adapter in the local game profile.
 SESSION_OPTIONS = es.OPTIONS | {
@@ -97,7 +98,7 @@ SESSION_OPTIONS = es.OPTIONS | {
     'lan_address': ('IPv4 de l’hôte (facultatif)', None),
     'adapter': ('Profil du jeu', ('standard', *(game.adapter for game in COMMON))),
 }
-DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', *SESSION_ROWS, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
+DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', *SESSION_ROWS, GLOBAL_CODE, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
                   'METTRE À JOUR LE RUNTIME', 'Sauvegardes PartyDeck', 'DÉSINSTALLER WINDOWS PARTY')
 
 
@@ -768,6 +769,7 @@ def fill_profile_options(data, rom):
 class Model:
     def __init__(self, base, rom=None, windows=Path('/userdata/roms/windows')):
         self.base, self.rom = Path(base), rom
+        self.global_code = lan.global_code(self.base)
         self.windows = windows
         self.selected = rom
         self.common_for_rom = {}
@@ -831,7 +833,7 @@ class Model:
             self.data['adapter'] = recipe.adapter
             self.common_for_rom[rom] = recipe
         self.local_session = {key: self.data[key] for key in es.OPTIONS}
-        self.data.update(es.overrides(rom, self.data))
+        self.data.update(session_overrides(rom, self.data, self.global_code, editing=True))
         validate(self.data, rom)
         if self.data['adapter'] == 'celestenet' or matches_celeste(rom):
             self.celeste_skins = skin_choices(self.base, rom)
@@ -844,8 +846,8 @@ class Model:
         if self.data is None:
             return
         local = self.local_session | {'adapter': self.data['adapter']}
-        selected = local | es.overrides(self.rom, local)
-        for key in (*es.GLOBAL, 'lan_players'):
+        selected = local | session_overrides(self.rom, local, self.global_code, editing=True)
+        for key in (*es.GLOBAL, 'lan_players', 'lan_pairing'):
             if self.data[key] == self.saved[key]:
                 self.data[key] = selected[key]
             self.saved[key] = selected[key]
@@ -862,7 +864,7 @@ class Model:
         changes = {key: self.data[key] for key in es.OPTIONS if self.data[key] != self.saved[key]}
         validate(self.data, self.rom)
         if self.data['play_mode'] == 'lan':
-            lan.validate(self.data, launching=True)
+            lan.validate(lan.with_global_code(self.data, self.global_code), launching=True)
         old = profile_path(self.base, self.rom)
         previous = old.read_bytes() if old.exists() else None
         stored = copy.deepcopy(self.data)
@@ -1753,6 +1755,11 @@ class App:
             self.desktop_row=0
         except (OSError,ValueError) as error:self.toast(str(error))
 
+    def set_global_code(self, text):
+        self.model.global_code = lan.save_global_code(self.model.base, text)
+        self.model.refresh_session()
+        self.row = 0
+
     def desktop_action(self,action):
         if self.backup_rows is not None:
             self.backup_action(action)
@@ -1788,6 +1795,11 @@ class App:
             if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
                 self.gpus = discover_gpus()
+                return
+            if row == GLOBAL_CODE:
+                if action == 'ok':
+                    self.edit(tr('Code LAN global · 10 à 24 lettres ou chiffres'), self.model.global_code,
+                              self.set_global_code)
                 return
             if row in SESSION_ROWS:
                 key = SESSION_ROWS[row]
@@ -1894,6 +1906,9 @@ class App:
                 selected = self.desktop_session.get(key)
                 value = label_value(key, selected) if selected else tr('Par jeu')
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
+            if title == GLOBAL_CODE:
+                value = tr('Défini · Afficher ou modifier') if self.model.global_code else tr('Par jeu')
+                self.text(value,445,y+32,20,(144,223,234),910)
             if title == AUTO_UPDATE:
                 value = label_value('auto_update', self.desktop_config['auto_update'])
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
@@ -1911,6 +1926,9 @@ class App:
         if self.display_menu_open:
             self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
             self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
+        elif rows[self.desktop_row] == GLOBAL_CODE:
+            self.text(tr('Saisissez le même code sur les deux PC. Videz le champ pour rétablir les codes par jeu.'),418,710,16,width=950)
+            self.text(tr('Le code active l’association manuelle sauf si ES impose la détection automatique.'),418,735,16,width=950)
         elif rows[self.desktop_row] in SESSION_ROWS:
             self.text(tr('Partagé avec EmulationStation. Le choix du jeu est prioritaire.'),418,710,16,width=950)
             self.text(tr('Par jeu rétablit les réglages des profils.'),418,735,16,width=950)
@@ -2628,6 +2646,11 @@ class App:
                         self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%buttons
                     return
                 key, title, choices = rows[self.row]
+                if key == 'lan_code' and self.model.global_code:
+                    if action == 'ok':
+                        self.open_desktop()
+                        self.desktop_row = DESKTOP_TITLES.index(GLOBAL_CODE)
+                    return
                 if key == D2R_RESTORE_DISPLAY:
                     if action == 'ok':
                         self.model.data[D2R] = restore_display_defaults(self.model.data[D2R])
@@ -2651,7 +2674,8 @@ class App:
                 elif choices:
                     index = choices.index(value) if value in choices else 0
                     put(self.model.data, key, choices[(index + (-1 if action == 'left' else 1)) % len(choices)])
-                    if key in ('lan_pairing', 'lan_role', 'play_mode') and self.model.data['lan_pairing'] == 'code':
+                    if (key in ('lan_pairing', 'lan_role', 'play_mode') and not self.model.global_code
+                            and self.model.data['lan_pairing'] == 'code'):
                         if key == 'lan_role' and self.model.data['lan_role'] == 'guest':
                             self.model.data['lan_code'] = ''
                         elif self.model.data['lan_role'] == 'host' and not self.model.data['lan_code']:
@@ -2896,6 +2920,8 @@ class App:
                     subtitle = tr('Réseau de confiance uniquement. Lancez le même jeu sur les deux PC, sans code à saisir.')
                 elif selected == 'lan_address':
                     subtitle = tr('Laissez vide pour détecter les parties ou indiquez l’IPv4 du PC hôte.')
+                elif selected == 'lan_code' and self.model.global_code:
+                    subtitle = tr('Le code global se modifie dans Paramètres pour tous les jeux de ce PC.')
                 elif selected == 'lan_code' and self.model.data['lan_role'] == 'guest':
                     subtitle = tr('Recopiez le code de l’hôte. Indiquez son IPv4 si la détection échoue.')
                 elif self.model.data['adapter'] == fable3.ADAPTER:
@@ -2917,6 +2943,8 @@ class App:
                              else label_value(key, get(self.model.data, key)))
                     if key == 'input' and not self.model.data.get('keyboard_player', True):
                         value = tr('Manettes uniquement')
+                    if key == 'lan_code' and self.model.global_code:
+                        value = tr(GLOBAL_CODE)
                     if choices:
                         self.text('‹ ' + value + ' ›', 958, y+5, 20, (144, 223, 234), 416)
                     else:

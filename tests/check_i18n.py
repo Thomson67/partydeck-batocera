@@ -13,7 +13,7 @@ import partydeck_i18n as lang
 import partydeck_es as es
 import partydeck_dying_light as dying
 import partydeck_element_td2_guide as gamepad
-from partydeck_couch import App,AUTO_UPDATE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
+from partydeck_couch import App,AUTO_UPDATE,GLOBAL_CODE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
 from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
 from partydeck_anchor import graphics_defaults
 from partydeck_story_coop import defaults as story_defaults
@@ -54,6 +54,8 @@ for language, title, restart in (
         ('Mode de jeu global', 'Rôle LAN de ce PC') if language == 'fr'
         else ('Global game mode', 'This PC’s LAN role'))
     assert lang.tr('Par jeu') == ('Par jeu' if language == 'fr' else 'Per game')
+    assert lang.tr(GLOBAL_CODE) == ('Code LAN global' if language == 'fr' else 'Global LAN code')
+    assert lang.tr('Défini · Afficher ou modifier') == ('Défini · Afficher ou modifier' if language == 'fr' else 'Set · View or edit')
     system = ET.Element('system')
     es.install(system)
     session_keys = {key for profile in ('standard', 'sm64coopdx')

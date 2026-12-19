@@ -40,7 +40,9 @@ L’onglet **Session** de PartyDeck affiche les valeurs utilisées au lancement.
 
 Pour commencer avec J1 avant la première connexion de l’invité, choisissez **Session → Démarrage de l’hôte → Démarrer sans attendre** sur les [profils compatibles](docs/LAN.md#rejoindre-j1-en-cours-de-jeu).
 
-L’association automatique s’applique aussi aux anciens profils de test. Pour réserver la partie à quelqu’un qui connaît le code, sélectionnez **Code manuel** sur les deux PC. Le code précédemment enregistré reste disponible.
+**Un code pour tous les jeux.** Dans **PartyDeck → Paramètres → Code LAN global**, saisissez une fois sur chaque PC le même code de 10 à 24 lettres ou chiffres. Les parties LAN et hybrides utilisent alors le code manuel par défaut. Le code reste dans PartyDeck. Videz le champ et validez pour retrouver les réglages et codes de chaque jeu.
+
+Dans ES, laissez **Association LAN → Auto** pour hériter du code global. **Détection automatique** force une connexion sans code pour le jeu ou le système concerné. Sans code global, vous pouvez toujours choisir **Session → Association LAN → Code manuel** et définir un code par jeu.
 
 Chaque PC détecte ses périphériques au lancement. L’écran d’attente affiche les commandes locales puis la répartition des joueurs entre les deux PC. Un seul joueur utilise tout l’écran, deux utilisent le partage choisi et trois ou quatre une grille. Black Ops III conserve son propre affichage.
 

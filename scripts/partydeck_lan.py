@@ -145,6 +145,32 @@ def new_code():
     return ''.join(secrets.choice(ALPHABET) for _ in range(12))
 
 
+def global_code(base):
+    """Keep the reusable code on this PC, separate from ES and game profiles."""
+    path = Path(base) / 'lan-code'
+    if path.is_symlink():
+        raise ValueError(tr('Le fichier est un lien symbolique : {p0}', p0=path))
+    try:
+        return path.read_text(encoding='utf-8').strip().lower()
+    except FileNotFoundError:
+        return ''
+
+
+def save_global_code(base, text):
+    from partydeck_profiles import atomic_write
+    code = text.strip().lower()
+    validate({'lan_code': code})
+    atomic_write(Path(base) / 'lan-code', code, mode=0o600)
+    return code
+
+
+def with_global_code(profile, code):
+    """Only materialize the shared code for a manual LAN launch."""
+    if code and profile['play_mode'] == 'lan' and profile['lan_pairing'] == 'code':
+        return profile | {'lan_code': code, '_global_pairing': True}
+    return profile
+
+
 def local_address(address):
     return any(IPv4Address(address) in subnet for subnet in PRIVATE)
 
@@ -726,7 +752,8 @@ def waiting(profile, message, summary=''):
         canvas = pg.Surface((1080, 660))
         family = pads.family if pads.devices else 'keyboard'
         role = tr('Héberger la partie') if profile['lan_role'] == 'host' else tr('Rejoindre la partie')
-        pairing = tr('Association automatique') if profile['lan_pairing'] == 'auto' else profile['lan_code']
+        pairing = (tr('Association automatique') if profile['lan_pairing'] == 'auto'
+                   else tr('Code LAN global') if profile.get('_global_pairing') else profile['lan_code'])
         cancel = control_label('back', family) + '   ' + tr('Annuler')
 
         def draw(title=role, value=pairing, detail=message, hint=cancel):
