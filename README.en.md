@@ -320,13 +320,17 @@ under **LAN races**. Existing profiles with automatic joining disabled keep
 that choice.
 
 Under **Graphics**, choose **Keep current settings** (default), **Low**,
-**Medium**, **High** or **Max**. Presets adjust world and car detail, shadows,
-reflections and texture filtering. **VSync** keeps its current setting and
+**Medium**, **High** or **Max**. Presets adjust the overall detail level,
+world and car detail, shadows, reflections and texture filtering.
+**VSync** keeps its current setting and
 **Visual treatment** defaults to off. Both are independent of the preset.
 “Keep current” leaves the current values in place. Each PC has its own settings.
 In two-player split screen, PartyDeck requests each window’s resolution at
 startup, for example 1920 × 540 horizontally or 960 × 1080 vertically on a
 1920 × 1080 display.
+With the September 12, 2026 Widescreen Fix in registry mode, PartyDeck checks
+the video settings in each player's Wine prefix when the game starts.
+Portable mode uses `Settings.ini`.
 
 For the **Together campaign with 2–8 players**, PartyDeck sets up
 [StCost’s Most Wanted Together 1.16.0](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)

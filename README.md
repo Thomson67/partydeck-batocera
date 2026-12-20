@@ -389,14 +389,18 @@ Sur deux PC, choisissez la même option dans **Courses LAN**. Un ancien profil
 qui avait enregistré la connexion automatique comme désactivée garde ce choix.
 
 Dans **Graphismes**, choisissez **Conserver les réglages** (par défaut),
-**Bas**, **Moyen**, **Élevé** ou **Max**. Le préréglage ajuste les détails du
-monde et des voitures, les ombres, les reflets et le filtrage des textures.
+**Bas**, **Moyen**, **Élevé** ou **Max**. Le préréglage ajuste le niveau de détail
+général, les détails du monde et des voitures, les ombres, les reflets et le
+filtrage des textures.
 La **VSync** conserve sa valeur actuelle et le **traitement visuel** est désactivé
 par défaut. Ces deux choix sont indépendants du préréglage. « Conserver »
 laisse les valeurs actuelles en place. Chaque PC a ses propres réglages.
 En split à deux, PartyDeck demande dès le démarrage la résolution de chaque
 fenêtre, par exemple 1920 × 540 en horizontal ou 960 × 1080 en vertical sur
 un écran 1920 × 1080.
+Avec Widescreen Fix du 12 septembre 2026 en mode registre, PartyDeck vérifie
+les réglages dans le préfixe Wine de chaque joueur au démarrage du jeu.
+En mode portable, les réglages passent par `Settings.ini`.
 
 Pour la **campagne Together à 2–8**, PartyDeck prépare
 [Most Wanted Together 1.16.0 de StCost](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)

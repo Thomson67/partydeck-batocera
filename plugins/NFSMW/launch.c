@@ -506,10 +506,68 @@ static BOOL install_resolution(void)
        leaves both Widescreen Fix's resolution getter and Direct3D untouched. */
     uintptr_t site = find_code("\xa1\0\0\0\0\x83\xec\x40\x53\x56\xbe\x01\0\0\0\x57\x33\xff\x3b\xc6\x89\x3d",
                                "x????xxxxxxxxxxxxxxxxx");
+    /* The September ASI can load first. It replaces the first six-byte
+       store with NOPs. Require the exact replacement and following store. */
+    if (!site && supported_widescreen((uintptr_t)GetModuleHandleW(L"NFSMostWanted.WidescreenFix.asi")))
+        site = find_code("\xa1\0\0\0\0\x83\xec\x40\x53\x56\xbe\x01\0\0\0\x57\x33\xff\x3b\xc6"
+                         "\x90\x90\x90\x90\x90\x90\x89\x3d", "x????xxxxxxxxxxxxxxxxxxxxxxx");
     if (!site)
         return FALSE;
     game_video_defaults = (VideoDefaults)copy_prologue(site, 5);
     return game_video_defaults && patch_branch(site, 0xe9, (uintptr_t)apply_video_defaults);
+}
+
+static BOOL video_matches(HKEY key, const WCHAR *name, DWORD expected)
+{
+    DWORD type, value, size = sizeof(value);
+    return RegQueryValueExW(key, name, NULL, &type, (BYTE *)&value, &size) == ERROR_SUCCESS &&
+           type == REG_DWORD && size == sizeof(value) && value == expected;
+}
+
+static BOOL ensure_video_value(HKEY key, const WCHAR *name, DWORD value, BOOL *changed)
+{
+    if (video_matches(key, name, value))
+        return TRUE;
+    *changed = TRUE;
+    return RegSetValueExW(key, name, 0, REG_DWORD, (const BYTE *)&value, sizeof(value)) == ERROR_SUCCESS &&
+           video_matches(key, name, value);
+}
+
+/* The launcher supplies this section only for the verified, non-portable
+   Widescreen Fix. Use speed.exe's own Wine server before it loads options. */
+static void check_video_settings(const WCHAR *path)
+{
+    static const struct { const WCHAR *name; UINT maximum; } choices[] = {
+        {L"g_PerformanceLevel", 5}, {L"g_WorldLodLevel", 3}, {L"g_CarLodLevel", 1},
+        {L"g_ShadowDetail", 2}, {L"g_RoadReflectionEnable", 3}, {L"g_CarEnvironmentMapEnable", 3},
+        {L"g_TextureFiltering", 2}, {L"g_VisualTreatment", 1}, {L"g_VSyncOn", 1}
+    };
+    if (GetPrivateProfileIntW(L"Video", L"ApplyHKCU", 0, path) != 1)
+        return;
+    HKEY key;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\EA Games\\Need for Speed Most Wanted",
+                        0, NULL, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, NULL, &key, NULL) != ERROR_SUCCESS) {
+        report("PartyDeck NFSMW: HKCU video settings inaccessible.\n");
+        return;
+    }
+    BOOL changed = FALSE;
+    DWORD packed = 0x80000000u | ((DWORD)requested_width << 16) | (DWORD)requested_height;
+    BOOL ok = ensure_video_value(key, L"g_RacingResolution", packed, &changed);
+    for (unsigned i = 0; i < ARRAYSIZE(choices); i++) {
+        const WCHAR *name = choices[i].name;
+        UINT value = GetPrivateProfileIntW(L"Video", name, -1, path);
+        if (value <= choices[i].maximum && !ensure_video_value(key, name, value, &changed))
+            ok = FALSE;
+    }
+    if (ok)
+        ok = ensure_video_value(key, L"FirstTime", 0, &changed);
+    RegCloseKey(key);
+    if (!ok)
+        report("PartyDeck NFSMW: HKCU video settings verification failed.\n");
+    else if (changed)
+        report("PartyDeck NFSMW: HKCU video settings repaired and verified.\n");
+    else
+        report("PartyDeck NFSMW: HKCU video settings verified.\n");
 }
 
 static BOOL read_option(const WCHAR *path, const WCHAR *name, int min, int max, int *value)
@@ -569,8 +627,13 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
         report("PartyDeck NFSMW: startup assistance unavailable for this executable.\n");
         return;
     }
-    if (set_mode && !install_resolution())
-        report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
+    if (set_mode) {
+        check_video_settings(path);
+        if (!install_resolution())
+            report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
+        else
+            report("PartyDeck NFSMW: split-screen startup hook active.\n");
+    }
     if (anchor_hud && !install_race_hud())
         report("PartyDeck NFSMW: narrow race HUD hook unavailable.\n");
     if (local_lan_player) {

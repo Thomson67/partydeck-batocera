@@ -24,12 +24,13 @@ STARTUP_PLUGIN = 'partydeck-nfsmw-launch.asi'
 STARTUP_CONFIG = 'partydeck-nfsmw-launch.ini'
 WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad1f570dd1'
 WINE_DISPLAY_APPS = ('explorer.exe', 'speed.exe')
+GAME_KEY = r'Software\EA Games\Need for Speed Most Wanted'
 MODE = 'lan-together'
 # Native PC video settings. Presets never touch resolution, VSync or post-processing.
-# Leave the basic performance slider alone: it can reset the advanced settings.
 PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LEVELS = {
     #                              Low  Medium  High  Max
+    'g_PerformanceLevel':           (1,     3,    4,   5),
     'g_WorldLodLevel':              (0,     1,    2,   3),
     'g_CarLodLevel':                (0,     1,    1,   1),
     'g_ShadowDetail':               (0,     1,    1,   2),
@@ -182,12 +183,20 @@ def disable_together(scripts, player):
             plugin.unlink()
 
 
-def patch_wine_game_settings(data, settings):
-    wow = b'' if b'#arch=win32\n' in data else rb'Wow6432Node\\'
-    key = rb'Software\\' + wow + rb'EA Games\\Need for Speed Most Wanted'
+def patch_wine_game_settings(data, settings, *, user=False):
+    key = GAME_KEY
+    if not user and b'#arch=win32\n' not in data:
+        key = key.replace('Software\\', 'Software\\Wow6432Node\\', 1)
+    key = key.replace('\\', '\\\\').encode('ascii')
     for name, setting in settings.items():
         data = patch_wine_setting(data, key, name.encode('ascii'), setting.encode('ascii'))
     return data
+
+
+def patch_user_settings(data, settings, native_modes):
+    # Both updates target the same Wine file. Stage a single combined edit.
+    data = patch_wine_game_settings(data, settings, user=True)
+    return native_mode_registry(data, WINE_DISPLAY_APPS) if native_modes else data
 
 
 def portable_settings_files(directory, prefix, custom, allowed):
@@ -213,12 +222,14 @@ def portable_settings_files(directory, prefix, custom, allowed):
     return targets
 
 
-def import_wine_settings(wine, prefix, player, settings, native_modes):
+def import_wine_settings(wine, prefix, player, machine, user, native_modes):
     # Import through the same Wine instance that runs the game. A direct edit
     # of system.reg is invisible to a server started by prefix initialization.
     sections = ['Windows Registry Editor Version 5.00']
-    if settings:
-        section = ['[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]']
+    for hive, settings in (('HKEY_LOCAL_MACHINE', machine), ('HKEY_CURRENT_USER', user)):
+        if not settings:
+            continue
+        section = [f'[{hive}\\{GAME_KEY}]']
         section.extend(f'"{key}"={value}' for key, value in settings.items())
         sections.append('\r\n'.join(section))
     if native_modes:
@@ -255,7 +266,9 @@ def prepare_game_settings(directory, scripts, prefix, width, height, options, al
     fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
     using_fusion = fusion.is_file()
     using_classic = classic.is_file()
-    dynamic_modes = using_fusion or (using_classic and b'OPT_VO_PC_RES_{}X{}' in classic.read_bytes())
+    classic_data = classic.read_bytes() if using_classic and not using_fusion else b''
+    verified_wsf = bool(classic_data) and hashlib.sha256(classic_data).hexdigest() == WSF_SEPTEMBER_SHA256
+    dynamic_modes = using_fusion or verified_wsf or b'OPT_VO_PC_RES_{}X{}' in classic_data
     if language:
         check_language(directory, fusion, allowed, language)
     config = safe_path(child(scripts, 'NFSMostWanted.FusionFix.cfg'), allowed) if using_fusion else wide
@@ -288,44 +301,65 @@ def prepare_game_settings(directory, scripts, prefix, width, height, options, al
 
     section, portable = ('MAIN', 'PortableSettings') if using_fusion else ('MISC', 'WriteSettingsToFile')
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
-    # Match the saved video option and let the game run its graphics initialization.
     portable_settings = mode in ('1', 'true')
-    video = video_settings(options)
+    choices = video_settings(options)
+    video = dict(choices)
     if dynamic_modes:
+        # Without FirstTime=0 hardware detection can ignore the saved values.
+        video['FirstTime'] = 0
         video['g_RacingResolution'] = 0x80000000 | (width << 16) | height
-    portable_values = video if portable_settings else {}
-    registry_values = {} if portable_settings else {k: f'dword:{v:08x}' for k, v in video.items()}
+    # RegistryFallback in the dynamic Widescreen Fix and Fusion Fix redirects
+    # the game's HKLM accesses to HKCU. Portable mode instead uses Settings.ini.
+    machine, user = {}, {}
+    if not portable_settings:
+        target = user if dynamic_modes else machine
+        target.update((key, f'dword:{val:08x}') for key, val in video.items())
     if language:
-        registry_values['Language'] = f'"{language}"'
+        # The fix itself still reads the installer's language from HKLM.
+        machine['Language'] = f'"{language}"'
         if portable_settings:
-            portable_values['Language'] = language
-    if portable_values:
+            video['Language'] = language
+    if portable_settings and video:
         custom = re.split(r'[;#]', value(text, section, 'CustomUserFilesDirectoryInGameDir') or '', 1)[0].strip().strip('"')
         for path in portable_settings_files(directory, prefix, custom, allowed):
-            prepare(path, {'Need for Speed Most Wanted': portable_values}, create=True)
+            prepare(path, {'Need for Speed Most Wanted': video}, create=True)
+    startup_video = choices if user and verified_wsf else None
     native_modes = dynamic_modes and native_display(width, height)
-    if wine and (registry_values or native_modes):
+    if wine and (machine or user or native_modes):
+        if startup_video is not None and not machine:
+            # A matching prefix needs no extra Wine process. The ASI checks
+            # again on the live server, even if its disk snapshot was stale.
+            registry = safe_path(prefix / 'user.reg', (prefix,))
+            if registry.is_file():
+                saved = registry.read_bytes()
+                if (saved.startswith(b'WINE REGISTRY Version 2\n') and
+                        saved == patch_user_settings(saved, user, native_modes)):
+                    return startup_video
         try:
-            import_wine_settings(wine, prefix, player, registry_values, native_modes)
+            import_wine_settings(wine, prefix, player, machine, user, native_modes)
         except (OSError, subprocess.SubprocessError) as error:
             print(tr('Most Wanted {p0} · import des réglages dans Wine impossible ({p1}).',
                      p0=player.name.upper(), p1=error), flush=True)
+            if startup_video is not None and isinstance(error, subprocess.TimeoutExpired):
+                # The server can still be writing its registry files.
+                return startup_video
         else:
-            return
-    if registry_values:
+            return startup_video
+    if machine:
         registry = safe_path(prefix / 'system.reg', (prefix,))
         if registry.is_file():
             before = registry.read_bytes()
-            stage(registry, before, patch_wine_game_settings(before, registry_values))
-    if native_modes:
+            stage(registry, before, patch_wine_game_settings(before, machine))
+    if user or native_modes:
         registry = safe_path(prefix / 'user.reg', (prefix,))
         if registry.is_file():
             before = registry.read_bytes()
-            after = native_mode_registry(before, WINE_DISPLAY_APPS)
-            stage(registry, before, after)
+            stage(registry, before, patch_user_settings(before, user, native_modes))
+    return startup_video
 
 
-def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *, private_lan=True, together_assets=None):
+def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *, private_lan=True,
+                      together_assets=None, startup_video=None, disable_visual_override=False):
     widescreen = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
     fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
     fix_mode = (not fusion.exists() and widescreen.is_file()
@@ -359,6 +393,19 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
         # Both ASIs position the same groups. Use Widescreen Fix's positions
         # in this view and keep the original scripts for other layouts.
         omit.update((ini.name, child(scripts, 'NFSMWHUDAdapter.asi').name))
+    if fix_mode and startup_video is not None:
+        # Check the active prefix from inside speed.exe too. An import can
+        # time out or target a prefix that UMU subsequently materializes.
+        entries = ''.join(f'{key}={val}\n' for key, val in startup_video.items())
+        files[STARTUP_CONFIG] += ('[Video]\nApplyHKCU=1\n' + entries).encode('ascii')
+    if disable_visual_override:
+        # Extra Options can apply its own treatment. Mask an explicit override
+        # in this session's scripts view only, preserving the user's colours.
+        extra = child(scripts, 'NFSMWExtraOptionsSettings.ini')
+        text, codec = decode(safe_path(extra, allowed).read_bytes())
+        key = 'EnableVisualTreatmentOverride'
+        if re.match(r'^1\s*(?:[;#]|$)', value(text, 'VisualTreatment', key) or ''):
+            files[extra.name] = patch_ini(text, {'VisualTreatment': {key: 0}}).encode(codec)
     # Keep one Together binary under its official name in the session, even
     # when an older installation contains both the official and legacy names.
     replaced = {name.casefold() for name in files}
@@ -427,8 +474,8 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
                   flush=True)
     if extra.is_file():
         prepare(extra, changes)
-    prepare_game_settings(directory, scripts, prefix, width, height, options, allowed, prepare, stage,
-                          wine=wine, player=player)
+    startup_video = prepare_game_settings(directory, scripts, prefix, width, height, options, allowed,
+                                          prepare, stage, wine=wine, player=player)
     for path,before,after,backup in edits:
         if before!=after and path.exists() and not backup.exists():write_bytes(backup,before)
     base = base or Path(__file__).resolve().parent
@@ -445,7 +492,9 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
     configure_startup(scripts, base, allowed, index, options['auto_lan'] and count <= 4, width, height,
-                      private_lan=multiplayer, together_assets=together_assets)
+                      private_lan=multiplayer, together_assets=together_assets, startup_video=startup_video,
+                      disable_visual_override=(options['visual_treatment'] == 'off'
+                                               and extra.is_file() and extra_plugin.is_file()))
     print(tr('Most Wanted J{p0} · écran joueur {p1} × {p2}.', p0=index + 1, p1=width, p2=height), flush=True)
     if multiplayer:
         print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)

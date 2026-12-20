@@ -42,6 +42,7 @@ for preset in mw.PRESETS:
             for key, setting in [('g_VSyncOn', sync), ('g_VisualTreatment', treatment)]:
                 assert values.pop(key, None) == {'keep': None, 'off': 0, 'on': 1}[setting]
             assert set(values) == (set() if preset == 'keep' else set(mw.PRESET_LEVELS))
+            assert values.get('g_PerformanceLevel') == dict(keep=None, low=1, medium=3, high=4, max=5)[preset]
             assert values.get('g_WorldLodLevel') == dict(keep=None, low=0, medium=1, high=2, max=3)[preset]
 for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1),
                 dict(preset='bad'), dict(vsync=1), dict(visual_treatment=False),
@@ -363,6 +364,7 @@ with tempfile.TemporaryDirectory() as temp:
             wide = scripts / 'NFSMostWanted.WidescreenFix.ini'
             classic = scripts / 'NFSMostWanted.WidescreenFix.asi'
             registry = prefix / 'system.reg'
+            user_registry = prefix / 'user.reg'
             documents = prefix / 'drive_c' / 'users' / 'root' / 'Documents'
             if index < 2:
                 classic.write_bytes(b'MZ legacy Widescreen Fix')
@@ -378,8 +380,9 @@ with tempfile.TemporaryDirectory() as temp:
                     file = Path(command[3].removeprefix('//?/unix'))
                     data = file.read_bytes().decode('utf-16')
                     assert file.parent == player
-                    assert '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]' in data
-                    assert 'FirstTime' not in data
+                    assert '[HKEY_CURRENT_USER\\Software\\EA Games\\Need for Speed Most Wanted]' in data
+                    assert 'HKEY_LOCAL_MACHINE' not in data
+                    assert '"FirstTime"=dword:00000000' in data
                     assert '"g_RacingResolution"=dword:8780021c' in data
                     assert data.count('"EmulateModelist"="Y"') == 2
                     assert '"g_VisualTreatment"=dword:00000000' in data
@@ -392,6 +395,9 @@ with tempfile.TemporaryDirectory() as temp:
                 assert not registry.exists()
                 registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
                                      b'[Software\\\\Other] 12\n"g_RacingResolution"=dword:00000002\n')
+                user_registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
+                                          b'[Software\\\\EA Games\\\\Need for Speed Most Wanted] 12\n'
+                                          b'"g_RacingResolution"=dword:828001e0\n"FirstTime"=dword:00000001\n')
                 original_wide = (b'[MAIN]\r\nFixHUD = 0 ; proportions\r\nFixFOV=1\r\nScaling=1\r\n'
                                  b'[MISC]\r\nWindowedMode=0\r\nWriteSettingsToFile=0\r\n')
                 wide.write_bytes(original_wide)
@@ -434,7 +440,10 @@ with tempfile.TemporaryDirectory() as temp:
                 if index:
                     assert 'FixHUD=1\n' in wide.read_text()
             elif index == 2:
-                assert b'"g_RacingResolution"=dword:8780021c' in registry.read_bytes()
+                assert b'"g_RacingResolution"=dword:8780021c' in user_registry.read_bytes()
+                assert b'"FirstTime"=dword:00000000' in user_registry.read_bytes()
+                assert b'Wow6432Node' not in user_registry.read_bytes()
+                assert b'EA Games' not in registry.read_bytes()
                 assert b'"g_RacingResolution"=dword:00000002' in registry.read_bytes()
                 assert wide.read_bytes() == original_wide.replace(b'FixHUD = 0', b'FixHUD = 1')
                 assert any(p.read_bytes() == original_wide for p in (player / 'nfsmw-before').glob('*.bak'))
@@ -444,10 +453,65 @@ with tempfile.TemporaryDirectory() as temp:
                     os.environ['PARTYDECK_SCREEN_PLAYERS'] = '2'
                     mw.apply_config(game, prefix, payload, private_binds=(), base=base)
                     assert wide.read_bytes() == original_wide.replace(b'FixHUD = 0', b'FixHUD = 1')
+                # Reproduce the remote screen: Max, VSync unchanged, treatment
+                # off, an old 640x480 preference and a timed-out reg import.
+                desired = payload | {'settings': dict(payload['settings'], preset='max')}
+                verified = hashlib.sha256(classic.read_bytes()).hexdigest()
+                before_override = extra.read_bytes()
+                extra.write_bytes(before_override + b'[VisualTreatment]\nEnableVisualTreatmentOverride=1 ; custom\nRed=0.8\n')
+                old = (b'WINE REGISTRY Version 2\n#arch=win64\n\n'
+                       b'[Software\\\\EA Games\\\\Need for Speed Most Wanted] 12\n'
+                       b'"g_RacingResolution"=dword:828001e0\n"g_VisualTreatment"=dword:00000001\n'
+                       b'"g_VSyncOn"=dword:00000001\n"g_PerformanceLevel"=dword:00000001\n')
+                with patch.object(mw, 'WSF_SEPTEMBER_SHA256', verified), \
+                        patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SCREEN_PLAYERS='2'):
+                    for w, h in ((1920, 540), (960, 1080)):
+                        desired.update(width=w, height=h)
+                        user_registry.write_bytes(old)
+                        with patch.object(mw, 'import_wine_settings',
+                                          side_effect=subprocess.TimeoutExpired('reg', 15)) as timeout:
+                            mw.apply_config(game, prefix, desired, private_binds=(), base=base, wine=str(wine))
+                        timeout.assert_called_once()
+                        assert user_registry.read_bytes() == old
+                        mounted = mount_startup.call_args.args[1][mw.STARTUP_CONFIG].decode()
+                        assert f'Width={w}\nHeight={h}\n' in mounted
+                        assert '[Video]\nApplyHKCU=1\n' in mounted
+                        assert 'g_PerformanceLevel=5\n' in mounted and 'g_VisualTreatment=0\n' in mounted
+                        assert 'g_VSyncOn' not in mounted
+                        overlay = mount_startup.call_args.args[1][extra.name]
+                        assert b'EnableVisualTreatmentOverride=0 ; custom\nRed=0.8' in overlay
+                        assert b'EnableVisualTreatmentOverride=1' in extra.read_bytes()
+                        for k, levels in mw.PRESET_LEVELS.items():
+                            assert f'{k}={levels[-1]}\n' in mounted
+                        mw.apply_config(game, prefix, desired, private_binds=(), base=base)
+                        saved = user_registry.read_bytes()
+                        assert b'"g_VSyncOn"=dword:00000001' in saved
+                        assert b'"g_PerformanceLevel"=dword:00000005' in saved
+                        assert b'"g_VisualTreatment"=dword:00000000' in saved
+                        assert saved.count(b'"EmulateModelist"="Y"') == 2
+                        assert f'"g_RacingResolution"=dword:{0x80000000 | w << 16 | h:08x}'.encode() in saved
+                        with patch.object(mw, 'import_wine_settings') as repeat:
+                            mw.apply_config(game, prefix, desired, private_binds=(), base=base, wine=str(wine))
+                        repeat.assert_not_called()
+                        assert mount_startup.call_args.args[1][mw.STARTUP_CONFIG].decode() == mounted
+                    # The verified ASI must leave portable settings in the INI.
+                    wide.write_bytes(wide.read_bytes().replace(b'WriteSettingsToFile=0', b'WriteSettingsToFile=1'))
+                    documents.mkdir(parents=True, exist_ok=True)
+                    mw.apply_config(game, prefix, desired, private_binds=(), base=base)
+                    assert b'[Video]' not in mount_startup.call_args.args[1][mw.STARTUP_CONFIG]
+                    assert user_registry.read_bytes() == saved
+                    portable = (documents / 'NFS Most Wanted' / 'Settings.ini').read_text()
+                    assert 'g_PerformanceLevel=5\n' in portable and 'g_VisualTreatment=0\n' in portable
+                    assert 'g_RacingResolution=2210399288\n' in portable and 'g_VSyncOn' not in portable
+                    keep = desired | {'settings': dict(desired['settings'], visual_treatment='keep')}
+                    mw.apply_config(game, prefix, keep, private_binds=(), base=base)
+                    assert extra.name not in mount_startup.call_args.args[1]
+                    extra.write_bytes(before_override)
+                    wide.write_bytes(original_wide.replace(b'FixHUD = 0', b'FixHUD = 1'))
             else:
                 settings = documents / 'NFS Most Wanted' / 'Settings.ini'
                 assert 'g_RacingResolution=2273313308\n' in settings.read_text()
-                assert 'FirstTime' not in settings.read_text()
+                assert 'FirstTime=0\n' in settings.read_text()
                 assert 'g_VisualTreatment=0\n' in settings.read_text()
                 assert 'g_VSyncOn' not in settings.read_text()
             if index >= 2:
@@ -455,7 +519,7 @@ with tempfile.TemporaryDirectory() as temp:
                     tuned = dict(payload, settings=dict(payload['settings'], preset=preset, vsync='off', visual_treatment='on'))
                     mw.apply_config(game, prefix, tuned, private_binds=(), base=base)
                     if index == 2:
-                        data = registry.read_text()
+                        data = user_registry.read_text()
                         assert f'"g_WorldLodLevel"=dword:{level:08x}' in data
                         assert '"g_VisualTreatment"=dword:00000001' in data
                         assert '"g_VSyncOn"=dword:00000000' in data
@@ -545,7 +609,6 @@ with tempfile.TemporaryDirectory() as temp:
                         patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='2', PARTYDECK_SESSION_SPLIT='vertical'):
                     mw.apply_config(game, prefix, resized, private_binds=(), base=base, wine=str(wine))
                     imported.assert_called_once()
-                user_registry = prefix / 'user.reg'
                 user_registry.write_bytes(b'WINE REGISTRY Version 2\n#arch=win64\n\n'
                                           b'[Software\\\\Other] 12\n"EmulateModelist"="N"\n')
             mw.apply_config(game, prefix, resized, private_binds=(), base=base)
@@ -555,7 +618,7 @@ with tempfile.TemporaryDirectory() as temp:
             if index < 2:
                 assert 'ResX=960\nResY=1080\n' in wide.read_text()
             elif index == 2:
-                assert b'"g_RacingResolution"=dword:83c00438' in registry.read_bytes()
+                assert b'"g_RacingResolution"=dword:83c00438' in user_registry.read_bytes()
             else:
                 assert 'g_RacingResolution=2210399288\n' in settings.read_text()
 
