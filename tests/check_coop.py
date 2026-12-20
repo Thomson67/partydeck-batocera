@@ -620,7 +620,8 @@ for split, second_position, inputs, shared, party, virtual, title in [
         starts = mock(coop, "start_player", side_effect=processes)
         if most_wanted:
             network = stack.enter_context(patch('partydeck_private_lan.PrivateLAN'))
-            prepare_mw = stack.enter_context(patch('partydeck_nfsmw.prepare_together'))
+            prepare_mw = stack.enter_context(patch('partydeck_nfsmw.prepare_multiplayer'))
+            stack.enter_context(patch('partydeck_couch.choose_nfsmw_mode', return_value='lan'))
             race_routing = stack.enter_context(patch('partydeck_nfsu2.RaceRouting'))
             mw_lan = stack.enter_context(patch('partydeck_controls.MostWantedLAN'))
         if bo2:
@@ -701,7 +702,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
             watcher.return_value.close.assert_called_once()
             assert starts.call_args_list[1].args[4]==[keyboard,mouse]
         if most_wanted:
-            prepare_mw.assert_called_once_with(base)
+            prepare_mw.assert_called_once_with(base, 'lan')
             network.assert_called_once_with(2)
             network.return_value.start.assert_called_once()
             race_routing.assert_not_called()  # MW uses its ASI even without kernel NAT.
@@ -755,7 +756,8 @@ for count, inputs, input_mode, keyboard_player, expected in (
         stack.enter_context(patch.dict(os.environ, PARTYDECK_NFSMW_PRIVATE_LAN='1'))
         stack.enter_context(patch('partydeck_bottles.ROOT', base / 'bottles'))
         stack.enter_context(patch('partydeck_virtual_input.probe', return_value=False))
-        prepare = stack.enter_context(patch('partydeck_nfsmw.prepare_together'))
+        prepare = stack.enter_context(patch('partydeck_nfsmw.prepare_multiplayer'))
+        select_mw = stack.enter_context(patch('partydeck_couch.choose_nfsmw_mode'))
         network = stack.enter_context(patch('partydeck_private_lan.PrivateLAN'))
         routing = stack.enter_context(patch('partydeck_nfsu2.RaceRouting'))
         auto_lan = stack.enter_context(patch('partydeck_controls.MostWantedLAN'))
@@ -779,6 +781,7 @@ for count, inputs, input_mode, keyboard_player, expected in (
         start = stack.enter_context(patch.object(coop, 'start_player', return_value=process))
         assert coop.run_session(base, base, game, game, count, 'horizontal', input_mode, party=True) == 0
         prepare.assert_not_called()
+        select_mw.assert_not_called()
         network.assert_not_called()
         routing.assert_not_called()
         auto_lan.assert_not_called()

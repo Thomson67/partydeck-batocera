@@ -258,11 +258,11 @@ EN = {
     'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.': 'Give each player a distinct name so you can recognise your teammates in the game.',
     'Par défaut, Auto applique 90° en plein écran ou en grille, 75° en partage horizontal et 105° en vertical. Vous pouvez choisir un angle fixe ou le réglage du jeu pour chaque affichage.': 'Auto is the default. It sets 90° for full screen or grid view, 75° for horizontal split and 105° for vertical split. You can choose a fixed angle or the in-game setting for each layout.',
     'Campagne Together • Courses LAN': 'Together campaign • LAN races',
-    'Dans Together, J1 héberge dès le lancement. J2 et les autres joueurs le rejoignent automatiquement. Ne modifiez ni les rôles Host/Join ni l’adresse IP.':
-        'P1 hosts Together at launch. P2 and the other players join automatically. Leave the Host/Join roles and IP address unchanged.',
+    'J1 choisit Courses LAN ou Campagne Together au lancement. Pour changer de mode, relancez le jeu. En campagne, J2 et les autres invités rejoignent automatiquement J1.':
+        'P1 selects LAN races or Together campaign at launch. Restart the game to switch modes. In the campaign, P2 and all other guests join P1 automatically.',
     'Une carrière par joueur': 'One career per player',
-    'Sur chaque écran, créez ou choisissez un profil, puis lancez ou reprenez votre carrière. Le menu Together peut rester fermé.':
-        'On each screen, create or select a profile, then start or resume that profile’s career. You can leave the Together menu closed.',
+    'Sur chaque écran, choisissez un profil et lancez votre carrière. Laissez les rôles Host/Join et l’adresse IP de Together inchangés.':
+        'On each screen, select a profile and start that profile’s career. Leave the Together Host/Join roles and IP address unchanged.',
     'Prologue ou reprise en ville': 'Prologue or free roam',
     'Pour une nouvelle carrière, commencez le prologue ensemble. Si un joueur est déjà en ville, les autres doivent finir le prologue pour le rejoindre.':
         'For a new career, start the prologue together. If one player is already in free roam, everyone else must finish the prologue to join them.',
@@ -274,8 +274,8 @@ EN = {
     'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.':
         'Extra Options lets you skip the prologue on each PC. You can also load the world around your teammates.',
     'Automatisation des courses LAN': 'LAN race automation',
-    'Réglez la langue, les déblocages et la musique. LB + RB ou L1 + R1 saisit et valide le nom LAN.':
-        'Set language, unlocks and music. LB + RB or L1 + R1 enters and confirms the LAN name.',
+    'Fixez le mode multijoueur pour les prochains lancements. LB + RB ou L1 + R1 saisit et valide le nom LAN.':
+        'Set a multiplayer mode for future launches. LB + RB or L1 + R1 enters and confirms the LAN name.',
     'Courses multijoueurs • Réseau local': 'Multiplayer races • Local network',
     'La connexion se fait en deux temps. Les invités rejoignent d’abord le serveur de J1, puis le salon de la course.': 'Joining takes two steps. Guests first join P1’s server, then the race lobby.',
     'Activez le LAN privé et l’automatisation dans Réseau. Depuis le menu principal du jeu, choisissez Réseau local.': 'Enable private LAN and automation under Network. Select LAN from the game’s main menu.',
@@ -1052,6 +1052,18 @@ EN = {
     'Most Wanted J{p0} · demande de jonction au serveur LAN envoyée.':
         'Most Wanted P{p0} · LAN server join requested.',
     'Campagne Together':'Together campaign',
+    'Mode multijoueur': 'Multiplayer mode',
+    'Choisir au lancement': 'Choose at launch',
+    'Courses LAN · 2 à 4 joueurs': 'LAN races · 2–4 players',
+    'Campagne Together · 2 à 8 joueurs': 'Together campaign · 2–8 players',
+    'Choisissez le mode pour tous les joueurs. Relancez le jeu pour en changer.':
+        'Choose a mode for all players. Restart the game to switch modes.',
+    'Sur deux PC, le choix de l’hôte s’applique à tous les joueurs.':
+        'On two PCs, the host chooses the mode for all players.',
+    'Sélecteur Most Wanted indisponible. Démarrage en courses LAN.':
+        'Most Wanted mode selector unavailable. Starting LAN races.',
+    'Most Wanted J{p0} · course LAN sans Together.': 'Most Wanted P{p0} · LAN race without Together.',
+    'Most Wanted {p0} · Ultimate ASI Loader x86 {p1}': 'Most Wanted {p0} · Ultimate ASI Loader x86 {p1}',
     'Together': 'Together',
     'Traitement visuel': 'Visual treatment',
     'Ouvrez LAN sur chaque écran. En automatique, J1 crée le serveur et tous les invités le rejoignent.':
@@ -1066,8 +1078,8 @@ EN = {
         'Anti-aliasing, VSync and visual treatment are independent of the graphics preset.',
     'Sur chaque PC, réglez séparément la qualité, l’anticrénelage et la VSync. Le traitement visuel est désactivé par défaut.':
         'Set quality, anti-aliasing and VSync separately on each PC. Visual treatment is off by default.',
-    'Choisissez LAN ou Together dans le jeu · connexion Together automatique':
-        'Choose LAN or Together in the game · automatic Together connection',
+    'En campagne Together, les invités rejoignent automatiquement J1.':
+        'In the Together campaign, guests automatically join P1.',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',
     'Fichiers de langue requis · déblocage via Extra Options':
         'Language files required · content unlocks via Extra Options',
@@ -1081,7 +1093,7 @@ EN = {
     'Most Wanted 2005 v1.3 · J1 héberge, les autres joueurs se connectent automatiquement':
         'Most Wanted 2005 v1.3 · P1 hosts, other players join automatically',
     'La campagne Together exige de 2 à 8 joueurs.': 'Together campaign requires 2 to 8 players.',
-    'Together exige le réseau privé de PartyDeck.':'Together requires PartyDeck’s private network.',
+    'Most Wanted exige le réseau privé de PartyDeck.':'Most Wanted requires PartyDeck’s private network.',
     'Together exige speed.exe de Most Wanted 2005 sur PC (v1.3).':
         'Together requires speed.exe from Most Wanted 2005 for PC (v1.3).',
     'Together : archive locale manquante ou invalide ({p0}).':'Together: cached archive missing or invalid ({p0}).',

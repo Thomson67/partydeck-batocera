@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import partydeck_nfsmw as mw
 from partydeck_profiles import defaults, save_profile, read_profile, profile_path, private_lan_enabled
 from partydeck_catalog import recipe_for
-from partydeck_couch import App,fields
+from partydeck_couch import App,fields,choose_nfsmw_mode
 from partydeck_i18n import set_language
 from partydeck_controls import MostWantedLAN, MostWantedLanMenu, MW_NAME_ENTRY, MW_SERVER_SELECT, most_wanted_screen
 
@@ -33,6 +33,16 @@ for value in ('lan', 'together', 'lan-together'):
                                 together_asi_loader='recommended', together_perf='on'))
     assert migrated == mw.defaults() | {'throttle': 10}
 assert mw.defaults()['auto_lan'] is True
+assert mw.defaults()['multiplayer'] == 'ask'
+with patch('partydeck_couch.choose_session_screen', return_value=None) as prompt:
+    for mode in mw.SESSIONS:
+        assert choose_nfsmw_mode(mw.validate({'multiplayer': mode}), 3) == mode
+    for total in (5, 6, 7, 8):
+        assert choose_nfsmw_mode(mw.defaults(), total) == 'together'
+    prompt.assert_not_called()
+    assert choose_nfsmw_mode(mw.defaults(), 3) is None
+    assert tuple(prompt.call_args.args[1]['labels']) == mw.SESSIONS
+    assert prompt.call_args.args[3] == 'lan'
 assert mw.validate({})['anti_aliasing'] == 'keep'
 assert mw.video_settings(mw.validate({})) == {'g_VisualTreatment': 0}
 for preset in mw.PRESETS:
@@ -48,7 +58,7 @@ for preset in mw.PRESETS:
             assert set(values) == (set() if preset == 'keep' else set(mw.PRESET_LEVELS))
             assert values.get('g_PerformanceLevel') == dict(keep=None, low=1, medium=3, high=4, max=5)[preset]
             assert values.get('g_WorldLodLevel') == dict(keep=None, low=0, medium=1, high=2, max=3)[preset]
-for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1),
+for invalid in (dict(multiplayer='both'), dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1),
                 dict(preset='bad'), dict(vsync=1), dict(visual_treatment=False),
                 dict(anti_aliasing='fsaa4'), dict(anti_aliasing=2), dict(anti_aliasing=[]),
                 dict(language='unknown'), dict(language=[])):
@@ -331,9 +341,11 @@ with tempfile.TemporaryDirectory() as temp:
     with (patch.object(mw, 'TOGETHER_ASSETS', mod), patch.object(mw, 'ASI_LOADER', loader),
           patch.object(mw.subprocess, 'run', side_effect=run_without_bind),
           patch.object(mw.nfsu2, 'mount_private_scripts') as mount_startup):
-        with patch.object(partydeck_dependencies, 'urlopen', side_effect=[io.BytesIO(mod_zip), io.BytesIO(loader_zip)]) as fetch:
-            mw.prepare_together(base)
-            mw.prepare_together(base)
+        with patch.object(partydeck_dependencies, 'urlopen', side_effect=[io.BytesIO(loader_zip), io.BytesIO(mod_zip)]) as fetch:
+            mw.prepare_multiplayer(base, 'lan')
+            assert fetch.call_count == 1
+            mw.prepare_multiplayer(base, 'together')
+            mw.prepare_multiplayer(base, 'together')
             assert fetch.call_count == 2
         for index in range(4):
             player = base / f'j{index + 1}'
@@ -369,6 +381,11 @@ with tempfile.TemporaryDirectory() as temp:
                  patch.object(mw.shutil, 'which', return_value=str(wine)), \
                  patch.object(mw.subprocess, 'run'), \
                  patch('partydeck_anchor.instrument_native', return_value=wine.read_text()) as instrument:
+                with patch.dict(os.environ, PARTYDECK_NFSMW_TOGETHER_HOST=''):
+                    race_result = mw.install_hook(base, rom, player)
+                    race = json.loads((player / 'nfsmw-launch.json').read_text())
+                    assert race['host'] is None and race['lan_host'] == local_ip
+                    assert mw.finish_launch(race_result, 0) == 1
                 result = mw.install_hook(base, rom, player)
             assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
             assert instrument.call_args.kwargs['wine_argument'] is True
@@ -422,7 +439,7 @@ with tempfile.TemporaryDirectory() as temp:
             mounted_scripts, mounted_files = mount_startup.call_args.args
             assert mounted_scripts == scripts
             assert mounted_files[mw.STARTUP_PLUGIN] == b'LAUNCH ASI'
-            assert mounted_files[mw.STARTUP_CONFIG] == f'[MostWanted]\nHostLAN={int(index == 0)}\n'.encode()
+            assert mounted_files[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\n'
             assert mounted_files['MWTogether.asi'] == b'ASI'
             assert mounted_files['MWTogether-logo.dds'] == b'LOGO'
             assert 'SharedPursuits=0' in mounted_files['MWTogether.default.ini'].decode()
@@ -431,6 +448,20 @@ with tempfile.TemporaryDirectory() as temp:
             assert [name for name in visible if name.casefold() in
                     ('mwtogether.asi', mw.LEGACY_TOGETHER_PLUGIN)] == ['MWTogether.asi']
             assert payload['host'] == host and payload['lan_host'] == local_ip
+            # Switch from campaign to native race in the same private prefix.
+            # Preserve the player's settings, even with both ASI aliases installed.
+            saved = {p: p.read_bytes() for p in scripts.iterdir() if 'together' in p.name.lower()}
+            with patch.object(mw, 'configure_together') as campaign:
+                mw.apply_config(game, prefix, race, private_binds=(), base=base)
+                campaign.assert_not_called()
+            files = mount_startup.call_args.args[1]
+            omit = mount_startup.call_args.kwargs['omit']
+            names = {p.name.casefold() for p in scripts.iterdir() if p.name not in omit}
+            names.update(name.casefold() for name in files)
+            assert not names.intersection(('mwtogether.asi', mw.LEGACY_TOGETHER_PLUGIN))
+            assert files[mw.STARTUP_PLUGIN] == b'LAUNCH ASI'
+            assert files[mw.STARTUP_CONFIG] == f'[MostWanted]\nHostLAN={int(index == 0)}\n'.encode()
+            assert all(p.read_bytes() == before for p, before in saved.items())
             server = (game / 'server.cfg').read_text()
             native, section = server.split('[SERVER]\n')
             native_addr = 'ADDR=%%bind("159.153.253.82")'

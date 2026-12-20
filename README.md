@@ -381,12 +381,23 @@ sous Wine sur Batocera reste à vérifier.
 
 ### NFS Most Wanted (2005) · Courses LAN et campagne Together
 
-Utilisez la version PC **1.3**. Pour les **courses LAN à 2–4**, ouvrez **LAN**
+Utilisez la version PC **1.3**. À 2–4 joueurs, J1 choisit **Courses LAN**
+ou **Campagne Together** au lancement. Sur deux PC, l’invité reçoit ce choix.
+Pour toujours lancer le même mode, réglez **Options → Mode multijoueur** sur
+le PC de J1. Le réglage par défaut **Choisir au lancement** passe directement
+en campagne à 5–8 joueurs. En solo, le jeu démarre sans cette étape.
+
+Pour les **courses LAN à 2–4**, sélectionnez **Courses LAN** dans PartyDeck
+puis ouvrez **LAN**
 sur chaque écran. Par défaut, J1 crée le serveur et chaque invité le rejoint
 si J1 est le seul hôte. PartyDeck saisit les noms des joueurs. J1 crée ensuite
 la course et les invités sélectionnent le salon et leur voiture.
 Sur deux PC, choisissez la même option dans **Courses LAN**. Un ancien profil
 qui avait enregistré la connexion automatique comme désactivée garde ce choix.
+
+PartyDeck écarte le module de campagne pendant les courses LAN pour éviter
+qu’une deuxième voiture apparaisse sur celle d’un adversaire. Pour passer
+d’une campagne à une course LAN ou inversement, relancez le jeu depuis PartyDeck.
 
 Dans **Graphismes**, choisissez **Conserver les réglages** (par défaut),
 **Bas**, **Moyen**, **Élevé** ou **Max**. Le préréglage ajuste le niveau de détail
@@ -410,7 +421,7 @@ Avec Widescreen Fix du 12 septembre 2026 en mode registre, PartyDeck vérifie
 les réglages dans le préfixe Wine de chaque joueur au démarrage du jeu.
 En mode portable, les réglages passent par `Settings.ini`.
 
-Pour la **campagne Together à 2–8**, PartyDeck prépare
+Pour la **campagne Together à 2–8**, choisissez **Campagne Together**. PartyDeck prépare
 [Most Wanted Together 1.16.0 de StCost](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
 pour chaque joueur. J1 héberge et tous les invités se connectent automatiquement,
 même si vous désactivez l’automatisation des courses LAN. Ouvrez votre carrière

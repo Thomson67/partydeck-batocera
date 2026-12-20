@@ -1246,7 +1246,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
-                 virtual_input=False, join_terminal=None):
+                 virtual_input=False, join_terminal=None, mw_mode=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
     if screen_count == 1:
@@ -1262,7 +1262,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, T6_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options, screen_options
-    from partydeck_nfsmw import TOGETHER_HOST, together_enabled
+    from partydeck_nfsmw import TOGETHER_HOST
     d2r_display = None
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
@@ -1420,7 +1420,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if adapter == element.ADAPTER:
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', element.PEERS, peers])
-        if together_enabled(profile, player_count):
+        if adapter == 'nfsmw-lan' and mw_mode == 'together' and player_count > 1:
             sandbox.extend(['--setenv', TOGETHER_HOST, network.address(0)])
         if adapter == fable3.ADAPTER:
             sandbox.extend(['--setenv', fable3.PEER, network.address(1 - network_index)])
@@ -1876,7 +1876,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     count = '1'
                 if count == '1' and input_mode == 'clavier-j2':
                     input_mode = 'clavier-j1'
-    from partydeck_nfsmw import prepare_together, together_enabled
+    from partydeck_nfsmw import prepare_multiplayer, SESSIONS as MW_SESSIONS
     adapter = profile.get('adapter', 'standard') if profile else None
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
@@ -1958,7 +1958,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     if adapter == GOTY:
         mode = tr('Connexion automatique en LAN privé') if goty_matchmaking else tr('Mode standard')
         print(tr('Borderlands GOTY Enhanced : mode réseau {p0}.', p0=mode), flush=True)
-    mw_together = together_enabled(profile, total)
+    mw_mode = None
     if not keyboard_player:
         print("Clavier/souris exclu de l’attribution des joueurs ; accès aux menus conservé.", flush=True)
     # Keep a dedicated keyboard player distinct from shared menu input.
@@ -1972,8 +1972,25 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                PLUTONIUM_MODES, AutoJoin, automatic_path, custom_lobby_enabled, startup_ready)
     bo2_settings = None
     bo2_mode = None
-    if mw_together:
-        prepare_together(base)
+    if adapter == 'nfsmw-lan' and total > 1:
+        # A returning guest must use the original host's choice as well.
+        if hosting:
+            from partydeck_couch import choose_nfsmw_mode
+            mw_mode = choose_nfsmw_mode(profile['nfsmw'], total)
+            if mw_mode is None:
+                return 0
+            if link:
+                link.publish(mode=mw_mode)
+        elif 'mode' in link.remote:
+            link.check()
+            mw_mode = link.remote['mode']
+        else:
+            with lan.waiting(profile, tr('L’hôte choisit le mode de jeu…')) as pump:
+                mw_mode = link.wait('mode', pump)
+        if mw_mode not in MW_SESSIONS:
+            raise ValueError(tr('Réglages LAN invalides.'))
+        lan.check_capacity(adapter, total, mw_mode)
+        prepare_multiplayer(base, mw_mode)
     if adapter in BLACK_OPS_PROFILES:
         from partydeck_couch import choose_bo2_mode
         options = profile[BLACK_OPS_PROFILES[adapter]]
@@ -2170,7 +2187,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             use_private=True
         elif requested=='0':use_private=False
         if adapter == 'nfsmw-lan':
-            use_private = mw_together
+            use_private = mw_mode is not None
         elif adapter == fable3.ADAPTER:
             use_private = total == 2
         elif shared_lan or dst or goty_matchmaking:
@@ -2380,7 +2397,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                              saves=saves, exit_state=state, join_terminal=join_terminals.get(player),
                              network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
                              session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
-                             l4d2_launch=l4d2_launch, celestenet=celestenet,
+                             l4d2_launch=l4d2_launch, celestenet=celestenet, mw_mode=mw_mode,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
                              casc_blocks=casc_blocks, d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
@@ -2392,7 +2409,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if celestenet and celeste_options['automatic']:
                 celeste_processes.append(start_join(network,slot-1))
             states.append(state)
-        if mw_together and total <= 4 and profile['nfsmw']['auto_lan']:
+        if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:
             from partydeck_controls import MostWantedLAN
             mw_lan = MostWantedLAN(states, network)
             mw_lan.start()

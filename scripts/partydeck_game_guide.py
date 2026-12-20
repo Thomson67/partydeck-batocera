@@ -158,9 +158,9 @@ PROFILES = {
     'nfsmw-lan': Profile(
         'NFS Most Wanted (2005)', 'ffd269',
         'Campagne Together • Courses LAN',
-        'Dans Together, J1 héberge dès le lancement. J2 et les autres joueurs le rejoignent automatiquement. Ne modifiez ni les rôles Host/Join ni l’adresse IP.',
+        'J1 choisit Courses LAN ou Campagne Together au lancement. Pour changer de mode, relancez le jeu. En campagne, J2 et les autres invités rejoignent automatiquement J1.',
         (
-            ('Une carrière par joueur', 'Sur chaque écran, créez ou choisissez un profil, puis lancez ou reprenez votre carrière. Le menu Together peut rester fermé.'),
+            ('Une carrière par joueur', 'Sur chaque écran, choisissez un profil et lancez votre carrière. Laissez les rôles Host/Join et l’adresse IP de Together inchangés.'),
             ('Prologue ou reprise en ville', 'Pour une nouvelle carrière, commencez le prologue ensemble. Si un joueur est déjà en ville, les autres doivent finir le prologue pour le rejoindre.'),
             ('Vérifier la connexion', 'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.'),
         ),
@@ -168,7 +168,7 @@ PROFILES = {
             (1, 'De 2 à 4 joueurs, ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent si un seul serveur est détecté. J1 crée la course, les invités choisissent le salon et leur voiture.'),
             (2, 'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.'),
             (4, 'Sur chaque PC, réglez séparément la qualité, l’anticrénelage et la VSync. Le traitement visuel est désactivé par défaut.'),
-            (3, 'Réglez la langue, les déblocages et la musique. LB + RB ou L1 + R1 saisit et valide le nom LAN.'),
+            (3, 'Fixez le mode multijoueur pour les prochains lancements. LB + RB ou L1 + R1 saisit et valide le nom LAN.'),
         ),
     ),
     'nfsu2-lan': Profile(

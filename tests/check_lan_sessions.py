@@ -42,6 +42,12 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
+            if adapter == 'nfsmw-lan':
+                key = 'PARTYDECK_NFSMW_TOGETHER_HOST'
+                assert key not in env
+                assert (key in args) == (call.kwargs['mw_mode'] == 'together')
+                if key in args:
+                    assert args[args.index(key)+1] == '192.168.247.11'
             if adapter == 'dying-light':
                 assert args[args.index(coop.dying.HOST_ENV)+1] == '1'
                 assert (coop.dying.JOIN_ENV in args) == profile[adapter]['auto_join']
@@ -77,7 +83,7 @@ def check_display(launch, call, profile, total):
 
 def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, keyboard=False,
             allow_keyboard=True, input_mode='auto', early=False, zombies=False, auto_join=True, no_pty=False,
-            wide=False, peer_wide=False, pinned=None, expect_wide_runtime=False, via_es=False):
+            wide=False, peer_wide=False, pinned=None, expect_wide_runtime=False, via_es=False, mw_mode=None):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         def mock(target, *args, **kwargs):
             return stack.enter_context(patch(target, *args, **kwargs))
@@ -122,6 +128,10 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mode = SELECTABLE_MODES.get(adapter, (None,))[int(zombies)]
         link = lan.Link(Mock(), host, seats, remote, b'k'*32)
         link.remote.update(paired=True, mode=mode, launch=True, quick_join=auto_join)
+        if adapter == 'nfsmw-lan':
+            if mw_mode is None:
+                mw_mode = 'together' if link.total > 4 else 'lan'
+            link.remote['mode'] = mw_mode
         if adapter == d2r.ADAPTER:
             if pinned is not None:
                 link.remote['d2r_runtime'] = pinned
@@ -164,7 +174,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         select = mock('partydeck_couch.choose_bo2_mode', return_value=mode)
         campaign = mock('partydeck_couch.choose_l4d2_session', return_value={'campaign':'menu'})
         mock('partydeck_fable3.prepare_dependency')
-        mock('partydeck_nfsmw.prepare_together')
+        mw_prepare = mock('partydeck_nfsmw.prepare_multiplayer')
+        mw_select = mock('partydeck_couch.choose_nfsmw_mode', return_value=mw_mode)
         mw_lan = mock('partydeck_controls.MostWantedLAN')
         mock('partydeck_element_td2.prepare_invites')
         goldberg = mock('partydeck_dependencies.prepare_goldberg')
@@ -208,7 +219,15 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         coop.read_input_devices.assert_called_once()
         if adapter == 'nfsmw-lan':
             race_routing.assert_not_called()
-        if adapter == 'nfsmw-lan' and auto_join and 2 <= link.total <= 4:
+            mw_prepare.assert_called_once_with(base, mw_mode)
+            assert mw_select.call_count == int(host)
+            if host and not split_only:
+                assert link.local['mode'] == network.link.setup['mode'] == mw_mode
+            for call in start.call_args_list:
+                assert call.kwargs['mw_mode'] == mw_mode
+                check_display(launch, call, profile, link.total)
+            assert read_profile(base, rom)['nfsmw']['multiplayer'] == 'ask'
+        if adapter == 'nfsmw-lan' and mw_mode == 'lan' and auto_join and 2 <= link.total <= 4:
             mw_lan.assert_called_once()
             states, bridge = mw_lan.call_args.args
             assert bridge is network
@@ -389,6 +408,17 @@ session('nfsmw-lan', True, 4, 0)
 session('nfsmw-lan', True, 1, 2)
 session('nfsmw-lan', False, 2, 1)
 session('nfsmw-lan', False, 2, 2, auto_join=False)
+session('nfsmw-lan', True, 2, 0, mw_mode='together')
+session('nfsmw-lan', True, 1, 2, mw_mode='together')
+session('nfsmw-lan', False, 2, 1, mw_mode='together')
+session('nfsmw-lan', False, 4, 4, mw_mode='together')
+for invalid in ('lan', 'anything'):
+    try:
+        session('nfsmw-lan', False, 3, 2, mw_mode=invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('invalid mode or race with five players')
 cases = 0
 for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):

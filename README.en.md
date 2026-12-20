@@ -312,12 +312,22 @@ Four-controller detection under Wine on Batocera still needs testing.
 
 ### NFS Most Wanted (2005) · LAN races and Together campaign
 
-Use the **1.3** PC game. For **LAN races with 2–4 players**, open **LAN**
+Use the **1.3** PC game. With 2–4 players, P1 selects **LAN races** or
+**Together campaign** at launch. On two PCs, the guest follows the host’s
+choice. To always start the same mode, set **Options → Multiplayer mode**
+on P1’s PC. The default **Choose at launch** starts the campaign directly
+for 5–8 players. Solo play skips the prompt.
+
+For **LAN races with 2–4 players**, select **LAN races** in PartyDeck and open **LAN**
 on every screen. By default, P1 creates the server and all guests join if P1
 is the only host. PartyDeck enters each player’s name. P1 then creates a race
 and guests select the lobby and their cars. On two PCs, use the same setting
 under **LAN races**. Existing profiles with automatic joining disabled keep
 that choice.
+
+PartyDeck leaves out the campaign mod during LAN races so that a second
+car cannot spawn on top of a rival. Relaunch the game from PartyDeck to
+switch between the campaign and LAN races.
 
 Under **Graphics**, choose **Keep current settings** (default), **Low**,
 **Medium**, **High** or **Max**. Presets adjust the overall detail level,
@@ -339,7 +349,7 @@ With the September 12, 2026 Widescreen Fix in registry mode, PartyDeck checks
 the video settings in each player's Wine prefix when the game starts.
 Portable mode uses `Settings.ini`.
 
-For the **Together campaign with 2–8 players**, PartyDeck sets up
+For the **Together campaign with 2–8 players**, choose **Together campaign**. PartyDeck sets up
 [StCost’s Most Wanted Together 1.16.0](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
 for each player. P1 hosts and all guests join automatically even if LAN race
 automation is off. Open your career on each screen. You can leave the Together

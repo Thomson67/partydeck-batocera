@@ -52,6 +52,8 @@ def host_starts_first(profile):
 
 
 def capacity(adapter, mode=None):
+    if adapter == 'nfsmw-lan' and mode == 'lan':
+        return 4
     if adapter == 'black-ops-1' and mode == 't5sp':
         return 4
     if adapter == 'l4d2-goldberg' and mode is not None:

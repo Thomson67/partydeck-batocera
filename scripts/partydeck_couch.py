@@ -44,7 +44,7 @@ from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
 from partydeck_nfsmw import (LANGUAGES as MW_LANGUAGES, PRESETS as MW_PRESETS,
-                             ANTI_ALIASING as MW_AA, defaults as mw_defaults)
+                             ANTI_ALIASING as MW_AA, SESSIONS as MW_SESSIONS, defaults as mw_defaults)
 import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
@@ -433,7 +433,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         return [('nfsmw.language', tr('Langue du jeu'), list(MW_LANGUAGES)),
                 ('nfsmw.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 ('nfsmw.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),
-                ('nfsmw.controller_enter', tr('LB + RB / L1 + R1 : nom du joueur et validation'), [True, False])]
+                ('nfsmw.controller_enter', tr('LB + RB / L1 + R1 : nom du joueur et validation'), [True, False]),
+                ('nfsmw.multiplayer', tr('Mode multijoueur'), ['ask', *MW_SESSIONS])]
     if adapter == 'l4d2-goldberg':
         if tab==2:
             return [('l4d2.language',tr('Langue du jeu'),list(L4D2_LANGUAGES)),
@@ -686,6 +687,8 @@ def label_value(key, value):
         if value == 'celestenet':
             return 'Celeste / CelesteNet'
         return {'standard': 'Standard', **WILLOW_TITLES, 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('NFS Most Wanted 2005 · LAN + Together'),'hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
+    if key == 'nfsmw.multiplayer':
+        return tr({'ask': 'Choisir au lancement', 'lan': 'Courses LAN', 'together': 'Campagne Together'}[value])
     if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream'):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'nfsmw.language':
@@ -1118,8 +1121,23 @@ def choose_bo2_mode(settings, count, adapter=BO2):
     modes = tuple(mode for mode in SELECTABLE_MODES[adapter] if count <= lan.capacity(adapter, mode))
     mode = settings['mode'] if settings['mode'] in modes else modes[0]
     title = BLACK_OPS_TITLES[adapter]
-    return choose_session_screen(bo2_session_screen, {'mode': mode, 'adapter': adapter}, count, mode,
+    labels = {key: (tr('Zombies · 5–8 joueurs · cartes compatibles uniquement')
+                    if key == 'plutonium-zm' and count > 4 else tr(BO2_MODES[key])) for key in modes}
+    return choose_session_screen(mode_session_screen, dict(mode=mode, title=title, labels=labels), count, mode,
                                  tr('Sélecteur {p0} indisponible. Mode du profil utilisé.', p0=title))
+
+
+def choose_nfsmw_mode(settings, count):
+    choice = settings['multiplayer']
+    if choice != 'ask':
+        return choice
+    if count > lan.capacity('nfsmw-lan', 'lan'):
+        return 'together'
+    labels = {'lan': tr('Courses LAN · 2 à 4 joueurs'), 'together': tr('Campagne Together · 2 à 8 joueurs')}
+    screen = dict(mode='lan', title='NFS Most Wanted (2005)', labels=labels,
+                  subtitle=tr('Choisissez le mode pour tous les joueurs. Relancez le jeu pour en changer.'))
+    return choose_session_screen(mode_session_screen, screen, count, 'lan',
+                                 tr('Sélecteur Most Wanted indisponible. Démarrage en courses LAN.'))
 
 
 def draw_session_frame(pg, canvas, title, subtitle, text, orange, white, muted):
@@ -1130,9 +1148,8 @@ def draw_session_frame(pg, canvas, title, subtitle, text, orange, white, muted):
     text(subtitle,23,muted,77,158)
 
 
-def bo2_session_screen(pg, screen, settings, count):
-    adapter = settings.get('adapter', BO2)
-    title = BLACK_OPS_TITLES[adapter]
+def mode_session_screen(pg, screen, settings, count):
+    title = settings['title']
     pg.display.set_caption(f'{title} · Windows Party')
     pg.mouse.set_visible(False)
     canvas = pg.Surface((1080, 660))
@@ -1146,10 +1163,10 @@ def bo2_session_screen(pg, screen, settings, count):
     family = pads.family if pads.devices else 'keyboard'
     fonts = {size: pg.font.SysFont('DejaVu Sans', size, bold=size >= 28) for size in (20, 23, 28, 52)}
     orange, white, muted = (255, 177, 97), (239, 243, 246), (179, 194, 206)
-    modes = tuple(mode for mode in SELECTABLE_MODES[adapter] if count <= lan.capacity(adapter, mode))
+    modes = tuple(settings['labels'])
     row = modes.index(settings['mode'])
     keymap = {pg.K_UP: 'up', pg.K_DOWN: 'down', pg.K_RETURN: 'ok', pg.K_ESCAPE: 'back', pg.K_F5: 'launch'}
-    subtitle = tr('Choisir le mode de jeu')
+    subtitle = settings.get('subtitle') or tr('Choisir le mode de jeu')
 
     def text(value, size, color, x, y, right=False):
         image = fonts[size].render(value, True, color)
@@ -1184,8 +1201,7 @@ def bo2_session_screen(pg, screen, settings, count):
             pg.draw.rect(canvas, (56, 68, 83) if index == row else (34, 46, 60), rect, border_radius=12)
             if index == row:
                 pg.draw.rect(canvas, orange, rect, width=2, border_radius=12)
-            label = (tr('Zombies · 5–8 joueurs · cartes compatibles uniquement')
-                     if mode == 'plutonium-zm' and count > 4 else tr(BO2_MODES[mode]))
+            label = settings['labels'][mode]
             text(label, 28, orange if index == row else white, 102, y + 18)
         text(tr('{p0}  Lancer', p0=control_label('ok', family)), 20, muted, 78, 571)
         text(tr('{p0}  Retour', p0=control_label('back', family)), 20, muted, 1000, 571, right=True)
@@ -2886,9 +2902,12 @@ class App:
                         else:
                             subtitle = tr('Anticrénelage, VSync et traitement visuel sont indépendants du préréglage.')
                     elif self.tab == 3:
-                        subtitle = tr('Fichiers de langue requis · déblocage via Extra Options')
+                        if self.row < len(rows) and rows[self.row][0] == 'nfsmw.multiplayer':
+                            subtitle = tr('Sur deux PC, le choix de l’hôte s’applique à tous les joueurs.')
+                        else:
+                            subtitle = tr('Fichiers de langue requis · déblocage via Extra Options')
                     else:
-                        subtitle = tr('Choisissez LAN ou Together dans le jeu · connexion Together automatique')
+                        subtitle = tr('En campagne Together, les invités rejoignent automatiquement J1.')
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
                     if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')

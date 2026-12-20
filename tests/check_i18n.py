@@ -142,9 +142,10 @@ for language, lan, together in (
     mw_guide = PROFILES['nfsmw-lan']
     ready = lang.tr(mw_guide.ready)
     roles = ('J1', 'J2', 'automatiquement') if language == 'fr' else ('P1', 'P2', 'automatically')
-    assert all(part in ready for part in (*roles, 'Host/Join', 'IP'))
+    assert all(part in ready for part in (*roles, lan, together))
     career, prologue, together_guide = (lang.tr(body) for _, body in mw_guide.steps)
     assert ('votre carrière' if language == 'fr' else 'profile’s career') in career
+    assert 'Host/Join' in career and 'IP' in career
     assert 'prologue' in prologue and ('en ville' if language == 'fr' else 'free roam') in prologue
     assert ('F8 affiche' if language == 'fr' else 'Press F8') in together_guide
     assert all(status in together_guide for status in ('Connected', 'HOST', 'CLIENT'))
@@ -203,7 +204,11 @@ for language, lan, together in (
          [True, False]),
         ('nfsmw.controller_enter', 'LB + RB / L1 + R1 : nom du joueur et validation' if language == 'fr'
          else 'LB + RB / L1 + R1: enter player name and confirm', [True, False]),
+        ('nfsmw.multiplayer', 'Mode multijoueur' if language == 'fr' else 'Multiplayer mode',
+         ['ask', 'lan', 'together']),
     ]
+    assert tuple(label_value('nfsmw.multiplayer', key) for key in ('ask', 'lan', 'together')) == (
+        'Choisir au lancement' if language == 'fr' else 'Choose at launch', lan, together)
     assert tuple(label_value('nfsmw.language', choice) for choice in fields(3, 'nfsmw-lan')[0][2]) == (
         ('Conserver', 'Français', 'Anglais (États-Unis)', 'Anglais (Royaume-Uni)', 'Allemand', 'Italien',
          'Espagnol', 'Néerlandais', 'Suédois', 'Danois', 'Polonais', 'Russe') if language == 'fr' else

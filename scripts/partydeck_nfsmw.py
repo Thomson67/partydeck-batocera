@@ -26,6 +26,7 @@ WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad
 WINE_DISPLAY_APPS = ('explorer.exe', 'speed.exe')
 GAME_KEY = r'Software\EA Games\Need for Speed Most Wanted'
 MODE = 'lan-together'
+SESSIONS = ('lan', 'together')
 # Native PC video settings. Presets never touch resolution, VSync or post-processing.
 PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LEVELS = {
@@ -65,21 +66,18 @@ def matches(rom):
 
 
 def defaults():
-    return dict(mode=MODE, throttle=6, music_j1_only=True, unlock_content=False,
+    return dict(mode=MODE, multiplayer='ask', throttle=6, music_j1_only=True, unlock_content=False,
                 private_lan=True, controller_enter=True, auto_lan=True, together_peer_stream='keep',
                 preset='keep', anti_aliasing='keep', vsync='keep', visual_treatment='off',
                 together_skip_prologue='keep', language='keep')
-
-
-def together_enabled(profile, count):
-    return bool(profile and profile.get('adapter') == 'nfsmw-lan' and count in range(2, 9))
 
 
 def validate(data):
     if not isinstance(data,dict):raise ValueError(tr('Réglages Most Wanted LAN invalides.'))
     out={k:data.get(k,v) for k,v in defaults().items()}
     out.update(mode=MODE, private_lan=True)
-    if (out['together_peer_stream'] not in ('keep', 'on', 'off')
+    if (out['multiplayer'] not in ('ask', *SESSIONS)
+            or out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_skip_prologue'] not in ('keep', 'on', 'off')
             or out['preset'] not in PRESETS
             or out['anti_aliasing'] not in tuple(ANTI_ALIASING)
@@ -127,9 +125,11 @@ def together_archive(base, asset, *, fetch=False):
     return ZipFile(BytesIO(cached(base, asset, fetch=fetch)))
 
 
-def prepare_together(base):
-    # Fetch before the player network namespaces are started.
-    for asset in (TOGETHER_ASSETS, ASI_LOADER):
+def prepare_multiplayer(base, mode):
+    # Both modes need the ASI loader for PartyDeck's own startup plugin.
+    # A native race must also work without a cached copy of the campaign.
+    assets = (TOGETHER_ASSETS, ASI_LOADER) if mode == 'together' else (ASI_LOADER,)
+    for asset in assets:
         together_archive(base, asset, fetch=True).close()
 
 
@@ -145,7 +145,7 @@ def configure_asi_loader(directory, player, base):
         private = safe_path(player / 'nfsmw-dinput8.dll', (player,))
         write_bytes(private, binary)
         subprocess.run(['mount', '--bind', str(private), str(loader)], check=True)
-    print(tr('Together {p0} · Ultimate ASI Loader x86 {p1}',
+    print(tr('Most Wanted {p0} · Ultimate ASI Loader x86 {p1}',
              p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
 
 
@@ -434,11 +434,12 @@ def configure_startup(scripts, base, allowed, index, auto_lan, width, height, *,
         key = 'EnableVisualTreatmentOverride'
         if re.match(r'^1\s*(?:[;#]|$)', value(text, 'VisualTreatment', key) or ''):
             files[extra.name] = patch_ini(text, {'VisualTreatment': {key: 0}}).encode(codec)
-    # Keep one Together binary under its official name in the session, even
-    # when an older installation contains both the official and legacy names.
+    # Hide BOTH local aliases from the race. Together would spawn a second
+    # physical copy of an opponent already present on the native LAN grid.
+    # Only the campaign view adds back our version under its official name.
     replaced = {name.casefold() for name in files}
-    if together_assets:
-        replaced.add(LEGACY_TOGETHER_PLUGIN.casefold())
+    if private_lan:
+        replaced.update(('mwtogether.asi', LEGACY_TOGETHER_PLUGIN.casefold()))
     omit.update(path.name for path in scripts.iterdir() if path.name.casefold() in replaced)
     nfsu2.mount_private_scripts(scripts, files, omit=omit)
 
@@ -451,6 +452,10 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     if type(count) is not int or not 1 <= count <= 8 or type(index) is not int or not 0 <= index < count:
         raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
     multiplayer = count > 1
+    campaign = multiplayer and payload['host'] is not None
+    race = multiplayer and not campaign
+    if race and count > 4:
+        raise ValueError(tr('LAN privé : choisissez de 2 à 4 joueurs.'))
     width,height=payload['width'],payload['height']
     if any(type(v) is not int or not 64<=v<=16384 for v in (width,height)):
         raise ValueError(tr('Dimensions Most Wanted invalides.'))
@@ -487,7 +492,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
     misc = dict(WindowedMode=2, EnableMusic=int(not options['music_j1_only'] or index == 0))
     if multiplayer:
         misc['AllowMultipleInstances'] = 1
-    skip_prologue = options['together_skip_prologue'] if multiplayer else 'keep'
+    skip_prologue = options['together_skip_prologue'] if campaign else 'keep'
     changes = {'Misc': misc}
     if extra.is_file() and extra_plugin.is_file():
         changes['Gameplay'] = {'UnlockAllThings': int(options['unlock_content'])}
@@ -512,14 +517,18 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
         for name in ('NFSMWExtraOptions.asi','NFSMWHUDAdapter.asi'):
             if not safe_path(child(scripts,name),allowed).is_file():
                 print(tr('Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.',p0=name),flush=True)
-        together_assets = configure_together(directory, scripts, player, payload, base)
+        if campaign:
+            together_assets = configure_together(directory, scripts, player, payload, base)
+        else:
+            configure_asi_loader(directory, player, base)
+            print(tr('Most Wanted J{p0} · course LAN sans Together.', p0=index + 1), flush=True)
         # Use a private copy of the LAN library with unchanged contents.
         write_bytes(dll,dll.read_bytes())
     else:
         disable_together(scripts, player)
     for path,before,after,backup in edits:
         if before!=after:write_bytes(path,after)
-    configure_startup(scripts, base, allowed, index, options['auto_lan'] and count <= 4, width, height,
+    configure_startup(scripts, base, allowed, index, race and options['auto_lan'], width, height,
                       private_lan=multiplayer, together_assets=together_assets, startup_video=startup_video,
                       disable_visual_override=(options['visual_treatment'] == 'off'
                                                and extra.is_file() and extra_plugin.is_file()))
@@ -561,8 +570,8 @@ def install_hook(base,rom,player):
         if not 1 <= count <= 8 or not 0 <= index < count:
             raise ValueError(tr('Numéro de joueur Most Wanted invalide.'))
         host = os.environ.get(TOGETHER_HOST) or None
-        if count > 1 and not (private_ip and host):
-            raise ValueError(tr('Together exige le réseau privé de PartyDeck.'))
+        if count > 1 and not private_ip:
+            raise ValueError(tr('Most Wanted exige le réseau privé de PartyDeck.'))
         dll_overrides.append('dinput8=n,b')
         config=dict(settings=settings,index=index,host=host,lan_host=private_ip,count=count,
                     width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0')),

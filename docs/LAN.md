@@ -215,7 +215,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
 | Black Ops | In Zombies and Multiplayer, guests can skip the intro and reach the menu while P1 prepares the map. Auto-join also covers split-screen guests on the host PC. |
 | Black Ops II | P1 chooses Multiplayer or Zombies. After the LAN check, both PCs launch BO2 in parallel. Guests can skip the intro and stay at the menu while P1 sets up the match. To test reconnection, have P1 leave the map and start another without closing BO2. |
-| NFS Underground 2 and Most Wanted | Test the lobby and race. In Most Wanted, open LAN on each screen and check all guests join P1’s server, including in 2 + 2. Guests then select the race lobby and car. Test Together separately. |
+| NFS Underground 2 and Most Wanted | Test the lobby and race. In Most Wanted, select LAN races on P1 and open LAN on every screen. Check all guests join P1’s server, including in 2 + 2. Guests then select the race lobby and car. With 1 + 2, check that only three player cars appear, including in a second race. Relaunch with Together campaign and verify automatic connections. |
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
 | Don’t Starve Together and Diablo II Resurrected | Load an offline world or choose offline characters. Guests wait for world or server readiness. |
 | Fable III | One player per PC. Load both heroes before joining. |
