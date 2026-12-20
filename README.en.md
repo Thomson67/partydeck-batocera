@@ -49,10 +49,11 @@ The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 an
 
 **[Game profiles and standalone SSH test](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
 
-### Preview v1.5.0-lan.2 · Left 4 Dead 2
+### Preview v1.5.0-lan.3 · Left 4 Dead 2
 
-- Under **Options**, set the field of view independently for full screen (**90°**), horizontal split (**75°**) and vertical split (**105°**). Each screen uses its own layout in solo, Split and LAN play. A three- or four-player grid uses the full-screen value.
-- Older profiles keep custom split values. Previous zero values switch to the new defaults. Choose **In-game setting** for any layout or select 75° to 120° in steps of 5°. Weapon field of view stays unchanged.
+- Under **Options**, all three field of view settings default to **Auto**. Each screen uses **Auto (90°)** for full screen or grid view, **Auto (75°)** for horizontal split and **Auto (105°)** for vertical split.
+- For each layout, you can also choose a fixed angle from 75° to 120° in 5° steps, or choose **In-game setting** to let L4D2 control the field of view. Weapon field of view stays unchanged.
+- Upgrading switches previous defaults to **Auto**. Other angles and **In-game setting** selections from lan.2 are preserved.
 - LAN guests start with P1 by default. If joining times out, set **Options → LAN guest launch → Wait for the map** on the guest PC. Split still checks for a playable map.
 - For compatible installations in `C:\game\bin`, PartyDeck supplies the path to Goldberg at launch to help prevent intermittent hangs. The original DLL, archive and saves stay intact.
 

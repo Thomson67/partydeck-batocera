@@ -111,15 +111,38 @@ def matches(rom):
     return bool(re.search(r'(?<![a-z0-9])(?:left[\s_-]*4[\s_-]*dead[\s_-]*(?:2|ii)|l4d2)(?![a-z0-9])',rom.stem.casefold()))
 
 
-FOV_CHOICES = (0, *range(75, 121, 5))
+FOV_AUTO = -1
+FOV_CHOICES = (FOV_AUTO, 0, *range(75, 121, 5))
 FOV_DEFAULTS = dict(fullscreen_fov=90, horizontal_fov=75, vertical_fov=105)
 
 
 HUD_SCALES = (70, 80, 90, 100)
 
 
+def fov_settings(options):
+    """Keep automatic, in-game and fixed angles distinct across profile saves."""
+    fov = {key: options.get(key, FOV_AUTO) for key in FOV_DEFAULTS}
+    if any(type(value) is not int or value not in FOV_CHOICES for value in fov.values()):
+        raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
+    if 'fov_version' not in options:
+        # Before lan.2 the split defaults were zero. In lan.2 zero was an
+        # explicit opt-out, and the recommended angles were saved as numbers.
+        has_fullscreen = 'fullscreen_fov' in options
+        for key, angle in FOV_DEFAULTS.items():
+            if fov[key] == (angle if has_fullscreen else 0):
+                fov[key] = FOV_AUTO
+    elif type(options['fov_version']) is not int or options['fov_version'] != 1:
+        raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
+    return dict(fov_version=1, **fov)
+
+
+def resolved_fovs(settings):
+    return {key: angle if settings[key] == FOV_AUTO else settings[key]
+            for key, angle in FOV_DEFAULTS.items()}
+
+
 def defaults():
-    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,hud_scale=100,**FOV_DEFAULTS,
+    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,hud_scale=100,**fov_settings({}),
                 automatic=True,lan_wait_map=False,host_player=1,port=27015,campaign='menu',campaign_mode='coop')
 
 
@@ -154,15 +177,7 @@ def validate(options):
     startup=launch_options(options)
     if startup['campaign_mode'] not in CAMPAIGN_MODES:
         raise ValueError(tr('Mode de campagne Left 4 Dead 2 invalide.'))
-    fov = {key: options.get(key, default) for key, default in FOV_DEFAULTS.items()}
-    if any(type(value) is not int or value not in FOV_CHOICES for value in fov.values()):
-        raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
-    # Older profiles saved zero for both split defaults. Once the fullscreen
-    # field exists, zero is an explicit choice to use the game's own setting.
-    if 'fullscreen_fov' not in options:
-        for key in ('horizontal_fov', 'vertical_fov'):
-            if fov[key] == 0:
-                fov[key] = FOV_DEFAULTS[key]
+    fov = fov_settings(options)
     scale = options.get('hud_scale', 100)
     if type(scale) is not int or scale not in HUD_SCALES:
         raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
@@ -526,7 +541,8 @@ def game_edits(directory, player, payload, allowed):
         print(f'PartyDeck L4D2 HUD: {error}', flush=True)
     cfg=safe_path(child(folder,'cfg'),allowed)
     split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
-    fov = options[f'{split}_fov'] if split in ('vertical', 'horizontal') else options['fullscreen_fov']
+    key = f'{split}_fov' if split in ('vertical', 'horizontal') else 'fullscreen_fov'
+    fov = resolved_fovs(options)[key]
     baseline = 'unknown'
     edits=[]
     for name in ('video.txt','config.cfg','autoexec.cfg'):
@@ -743,6 +759,8 @@ def install_hook(base, rom, player):
     if profile.get('adapter')!='l4d2-goldberg':
         return
     settings=validate(profile['l4d2'])
+    # Keep numeric angles in the private launch plan and Auto in the profile.
+    settings.update(resolved_fovs(settings))
     split = os.environ.get('PARTYDECK_SESSION_SPLIT')
     full = fullscreen_lan()
     if full:

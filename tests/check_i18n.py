@@ -382,7 +382,8 @@ for language,host,automatic,campaign in (
     for mode,title,default in zip(('fullscreen','horizontal','vertical'),fov_labels,(90,75,105)):
         key=f'l4d2.{mode}_fov'
         for play_mode in ('split','lan'):
-            assert (key,title,[0,*range(75,121,5)]) in fields(2,'l4d2-goldberg',session=dict(play_mode=play_mode))
+            assert (key,title,[-1,0,*range(75,121,5)]) in fields(2,'l4d2-goldberg',session=dict(play_mode=play_mode))
+        assert label_value(key,-1)==f'Auto ({default}°)'
         assert label_value(key,default)==f'{default}°'
         assert label_value(key,0)==('Réglage du jeu' if language=='fr' else 'In-game setting')
     key='l4d2.lan_wait_map'

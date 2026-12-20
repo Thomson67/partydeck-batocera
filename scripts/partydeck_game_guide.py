@@ -152,7 +152,7 @@ PROFILES = {
         ),
         (
             (1, 'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.'),
-            (2, 'Le champ de vision est réglé à 90° en plein écran ou en grille, 75° en partage horizontal et 105° en vertical. Chaque réglage est indépendant.'),
+            (2, 'Par défaut, Auto applique 90° en plein écran ou en grille, 75° en partage horizontal et 105° en vertical. Vous pouvez choisir un angle fixe ou le réglage du jeu pour chaque affichage.'),
         ),
     ),
     'nfsmw-lan': Profile(

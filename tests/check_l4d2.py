@@ -63,15 +63,23 @@ assert l4d2.validate(dict(names=['A','B','C','D']))['campaign_mode']=='coop'
 assert l4d2.validate(dict(names=['A','B','C','D']))['lan_wait_map'] is False
 fov_defaults=dict(fullscreen_fov=90,horizontal_fov=75,vertical_fov=105)
 legacy=dict(names=['A','B','C','D'],horizontal_fov=0,vertical_fov=0)
-for settings in (l4d2.defaults(),l4d2.validate(legacy),l4d2.validate(dict(names=legacy['names']))):
-    assert {k:settings[k] for k in fov_defaults}==fov_defaults
+lan2=dict(legacy,**fov_defaults)
+assert l4d2.FOV_CHOICES[0]==l4d2.FOV_AUTO
+for settings in (l4d2.defaults(),l4d2.validate(legacy),l4d2.validate(lan2),l4d2.validate(dict(names=legacy['names']))):
+    assert all(settings[k]==l4d2.FOV_AUTO for k in fov_defaults)
+    assert l4d2.resolved_fovs(settings)==fov_defaults
+    assert l4d2.validate(settings)==settings
 custom=l4d2.validate(dict(legacy,horizontal_fov=85))
-assert custom['horizontal_fov']==85 and custom['vertical_fov']==105
+assert custom['horizontal_fov']==85 and custom['vertical_fov']==l4d2.FOV_AUTO
+custom=l4d2.validate(dict(lan2,fullscreen_fov=0,horizontal_fov=80))
+assert custom['fullscreen_fov']==0 and custom['horizontal_fov']==80 and custom['vertical_fov']==l4d2.FOV_AUTO
+assert l4d2.validate(custom)==custom
 for key in fov_defaults:
     for choice in l4d2.FOV_CHOICES:
         settings=l4d2.validate(dict(l4d2.defaults(),**{key:choice}))
         assert l4d2.validate(settings)[key]==choice
-    for bad in (False,0.0,70,88,125,'90',None):
+        assert l4d2.resolved_fovs(settings)[key]==(fov_defaults[key] if choice==l4d2.FOV_AUTO else choice)
+    for bad in (False,0.0,-2,-1.0,70,88,125,'90',None):
         try:l4d2.validate(dict(legacy,**{key:bad}));raise AssertionError('invalid FOV accepted')
         except ValueError:pass
 assert l4d2.validate(dict(l4d2.defaults(),lan_wait_map=True))['lan_wait_map'] is True
@@ -87,7 +95,8 @@ for invalid in (dict(campaign_mode='survival',campaign='c1m1_hotel'),
 for mode in ('unknown',[],1):
     try:l4d2.validate(dict(l4d2.defaults(),campaign_mode=mode));raise AssertionError('invalid campaign mode accepted')
     except ValueError:pass
-for changes in (dict(language='bogus'),dict(language=[]),dict(gamepad=1),dict(lan_wait_map=1)):
+for changes in (dict(language='bogus'),dict(language=[]),dict(gamepad=1),dict(lan_wait_map=1),
+                dict(fov_version=True),dict(fov_version=2)):
     try:l4d2.validate(dict(l4d2.defaults(),**changes));raise AssertionError('invalid options accepted')
     except ValueError:pass
 for size in ((0,540),(1920,0),(True,540),(1920,'540'),(20000,1)):
@@ -140,6 +149,7 @@ with tempfile.TemporaryDirectory() as folder:
     save_profile(base,rom,profile)
     assert recipe_for(rom)==next(recipe for recipe in COMMON if recipe.id == 'l4d2') and discover(windows,l4d2.matches)==(rom,)
     model=Model(base,rom,windows);assert model.data['adapter']=='l4d2-goldberg'
+    assert all(model.data['l4d2'][key]==l4d2.FOV_AUTO for key in fov_defaults)
     assert [key for key,_,_ in fields(1,'l4d2-goldberg')]==[f'l4d2.names.{i}' for i in range(4)]
     ids=[]
     for index in range(4):
@@ -364,6 +374,7 @@ with tempfile.TemporaryDirectory() as folder:
     # the stale 120 on a LAN host with a two-player guest on another PC.
     old_profile=dict(profile,l4d2=dict(profile['l4d2'],horizontal_fov=0,vertical_fov=0))
     del old_profile['l4d2']['fullscreen_fov']
+    del old_profile['l4d2']['fov_version']
     profile_path(base,rom).write_text(json.dumps(old_profile))
     config.write_bytes(b'bind "w" "+forward"\r\ncl_viewmodelfovsurvivor "51"\r\nfov_desired "120"\r\n')
     autoexec.write_text('sv_lan 1\n')
@@ -375,6 +386,8 @@ with tempfile.TemporaryDirectory() as folder:
             l4d2.install_hook(base,rom,player)
             plan=json.loads((player/'l4d2-goldberg-launch.json').read_text())
             assert plan['split']==(orientation if count==2 else '')
+            assert plan['settings'][f'{orientation}_fov' if count==2 else 'fullscreen_fov']==target
+            assert all(plan['settings'][key]!=l4d2.FOV_AUTO for key in fov_defaults)
             l4d2.apply_config(game,prefix,plan,private_binds=())
             assert l4d2.original_fov(config.read_text())==str(target or 120)
             assert b'cl_viewmodelfovsurvivor "51"\r\n' in config.read_bytes() and '+forward' in config.read_text()
@@ -385,6 +398,9 @@ with tempfile.TemporaryDirectory() as folder:
             else:
                 assert 'fov_desired' not in autoexec.read_text()
         verify_launch(1,'horizontal',1920,1080,90)
+        old_profile['l4d2'].update(fov_defaults)
+        profile_path(base,rom).write_text(json.dumps(old_profile))
+        assert all(Model(base,rom,windows).data['l4d2'][key]==l4d2.FOV_AUTO for key in fov_defaults)
         verify_launch(2,'horizontal',1920,540,75)
         config.write_bytes(config.read_bytes().split(l4d2.BEGIN.encode())[0])
         verify_launch(2,'vertical',960,1080,105)
@@ -392,6 +408,11 @@ with tempfile.TemporaryDirectory() as folder:
         os.environ.update(PARTYDECK_TWO_PC='0',PARTYDECK_SESSION_PLAYERS='1')
         verify_launch(1,'vertical',1920,1080,90)
         migrated=read_profile(base,rom)
+        assert all(migrated['l4d2'][key]==l4d2.FOV_AUTO for key in fov_defaults)
+        # A manual value equal to today's preset stays manual once saved.
+        migrated['l4d2']['fullscreen_fov']=90
+        save_profile(base,rom,migrated)
+        assert read_profile(base,rom)['l4d2']['fullscreen_fov']==90
         migrated['l4d2'].update(fullscreen_fov=85,horizontal_fov=0,vertical_fov=110)
         save_profile(base,rom,migrated)
         verify_launch(1,'',1920,1080,85)
@@ -401,6 +422,10 @@ with tempfile.TemporaryDirectory() as folder:
         for count in (3,4):
             os.environ['PARTYDECK_SESSION_PLAYERS']=str(count)
             verify_launch(count,'vertical',960,540,85)
+        migrated['l4d2']['fullscreen_fov']=l4d2.FOV_AUTO
+        save_profile(base,rom,migrated)
+        verify_launch(4,'horizontal',960,540,90)
+        assert read_profile(base,rom)['l4d2']['fullscreen_fov']==l4d2.FOV_AUTO
     save_profile(base,rom,profile)
     saved = player/'saved-fov.cfg'
     saved.write_text('fov_desired "85"\n')

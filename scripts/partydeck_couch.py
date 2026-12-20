@@ -48,6 +48,7 @@ import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
 from partydeck_l4d2 import (defaults as l4d2_defaults, matches as matches_l4d2,
+                            FOV_AUTO as L4D2_FOV_AUTO, FOV_DEFAULTS as L4D2_FOV_DEFAULTS,
                             HUD_SCALES as L4D2_HUD_SCALES, FOV_CHOICES as L4D2_FOV, LANGUAGES as L4D2_LANGUAGES, CAMPAIGNS, DIFFICULTIES,
                             ARENAS, ARENA_MODES, MUTATIONS, SESSION_MODES, mode_maps,
                             launch_options as l4d2_launch_options)
@@ -636,12 +637,15 @@ def label_value(key, value):
         return tr('Automatique (125 % en écran partagé)')
     if key == 'fable3-coop.fov' and value == -1:
         return tr('Auto (50° horizontal / 80° vertical)')
+    if section == 'l4d2' and setting in L4D2_FOV_DEFAULTS:
+        if value == L4D2_FOV_AUTO:
+            return tr('Auto ({p0}°)', p0=L4D2_FOV_DEFAULTS[setting])
+        return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('fable3-coop.host_player', 'dying-light.host_player'):
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
-    if key in ('nfsu2.horizontal_fov', 'nfsu2.vertical_fov', 'l4d2.fullscreen_fov', 'l4d2.horizontal_fov',
-               'l4d2.vertical_fov', 'fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov',
+    if key in ('nfsu2.horizontal_fov', 'nfsu2.vertical_fov', 'fable3-coop.fov', 'bo1.horizontal_fov', 'bo1.vertical_fov',
                'bo2.horizontal_fov', 'bo2.vertical_fov', 'borderlands2.world_fov', 'borderlands2.horizontal_fov'):
         return f'{value}°' if value else tr('Réglage du jeu')
     if key in ('bo1.language', 'bo2.language'):
