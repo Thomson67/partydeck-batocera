@@ -139,8 +139,21 @@ for language, lan, together in (
     assert lang.tr('Courses LAN') == lan
     assert lang.tr('Campagne Together') == together
     assert label_value('adapter', 'nfsmw-lan') == 'NFS Most Wanted 2005 · LAN + Together'
-    together_guide = lang.tr(PROFILES['nfsmw-lan'].steps[2][1])
+    mw_guide = PROFILES['nfsmw-lan']
+    ready = lang.tr(mw_guide.ready)
+    roles = ('J1', 'J2', 'automatiquement') if language == 'fr' else ('P1', 'P2', 'automatically')
+    assert all(part in ready for part in (*roles, 'Host/Join', 'IP'))
+    career, prologue, together_guide = (lang.tr(body) for _, body in mw_guide.steps)
+    assert ('votre carrière' if language == 'fr' else 'profile’s career') in career
+    assert 'prologue' in prologue and ('en ville' if language == 'fr' else 'free roam') in prologue
     assert ('F8 affiche' if language == 'fr' else 'Press F8') in together_guide
+    assert all(status in together_guide for status in ('Connected', 'HOST', 'CLIENT'))
+    # Native LAN automation can be off while Together still connects at launch.
+    race_label = 'Automatisation des courses LAN' if language == 'fr' else 'LAN race automation'
+    for auto in (False, True):
+        data = dict(adapter='nfsmw-lan', players='2', nfsmw=dict(private_lan=True, auto_lan=auto))
+        page = GameGuide(Mock(), data, tab_title)
+        assert page.summary[-1] == (race_label, lang.tr('Activée' if auto else 'Désactivée'))
     assert fields(0, 'nfsmw-lan')[1] == ('players', 'Joueurs' if language == 'fr' else 'Players',
                                              ['auto', '1', '2', '3', '4'])
     assert fields(1, 'nfsmw-lan') == [

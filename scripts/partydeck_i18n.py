@@ -254,14 +254,23 @@ EN = {
     'En connexion automatique, laissez PartyDeck lancer les invités et les connecter à la carte de l’hôte.': 'With auto-connect on, let PartyDeck start the guest instances and connect them to the host’s map.',
     'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.': 'Give each player a distinct name so you can recognise your teammates in the game.',
     'Choisissez la langue, la prise en charge des manettes, la taille du HUD et le champ de vision de chaque partage. Réglez la connexion automatique, l’hôte et le port.': 'Choose language, gamepad support, HUD size and field of view for each split. Set automatic connections, the host and port.',
-    'Courses LAN • Campagne avec Most Wanted Together': 'LAN races • Most Wanted Together career',
-    'Pour une course, attendez que le serveur de J1 apparaisse dans le réseau local. En campagne, tous les joueurs doivent passer par Together.': 'For races, wait for P1’s server to appear on the LAN. For career play, everyone must use Together.',
-    'Ouvrez le menu LAN. J1 crée le serveur. J2 peut le rejoindre automatiquement s’il est seul dans la liste. Les autres le sélectionnent.': 'Open the LAN menu. P1 creates the server. P2 can automatically join the only server in the list. Other players select it.',
-    'Dans le salon': 'In the lobby',
-    'J1 crée une course. Les invités entrent dans le salon, choisissent une voiture et se préparent pour le départ.': 'P1 creates a race. Guests enter the lobby, choose a car and get ready to race.',
-    'Ouvrez Together sur chaque écran. J1 héberge. Démarrez ensemble le prologue ou reprenez tous en ville. F8 affiche la connexion.': 'Open Together on each screen. P1 hosts. Start the prologue together or all resume in free roam. Press F8 to check the connection.',
-    'Automatisez la création du serveur de J1 et la connexion de J2. Réglez la fréquence du serveur LAN.': 'Automate server creation for P1 and connection for P2. Set the LAN server frequency.',
-    'Passez le prologue avec Extra Options et chargez les alentours de vos partenaires en ville.': 'Skip the prologue with Extra Options and load the area around your partners in the city.',
+    'Campagne Together • Courses LAN': 'Together campaign • LAN races',
+    'Dans Together, J1 héberge dès le lancement. J2 et les autres joueurs le rejoignent automatiquement. Ne modifiez ni les rôles Host/Join ni l’adresse IP.':
+        'P1 hosts Together at launch. P2 and the other players join automatically. Leave the Host/Join roles and IP address unchanged.',
+    'Une carrière par joueur': 'One career per player',
+    'Sur chaque écran, créez ou choisissez un profil, puis lancez ou reprenez votre carrière. Le menu Together peut rester fermé.':
+        'On each screen, create or select a profile, then start or resume that profile’s career. You can leave the Together menu closed.',
+    'Prologue ou reprise en ville': 'Prologue or free roam',
+    'Pour une nouvelle carrière, commencez le prologue ensemble. Si un joueur est déjà en ville, les autres doivent finir le prologue pour le rejoindre.':
+        'For a new career, start the prologue together. If one player is already in free roam, everyone else must finish the prologue to join them.',
+    'Vérifier la connexion': 'Check the connection',
+    'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.':
+        'Press F8 to check the connection. Look for “Connected” on each screen, with HOST for P1 and CLIENT for guests. If the roles have changed, relaunch the game from PartyDeck.',
+    'L’automatisation et la fréquence du serveur concernent uniquement les courses LAN.\nDans LAN, J1 crée le serveur. En mode auto, J2 le rejoint si la liste ne contient qu’un serveur. Les autres le sélectionnent. J1 crée la course. Les invités entrent dans le salon et choisissent leur voiture.':
+        'Automation and server frequency only affect LAN races.\nIn LAN, P1 creates the server. With automation on, P2 joins if only one server is listed. Others select it. P1 creates a race, then guests join the lobby and pick their cars.',
+    'Pour passer le prologue avec Extra Options, activez cette option sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.':
+        'To skip the prologue with Extra Options, enable it on each PC. You can also load the world around your partners.',
+    'Automatisation des courses LAN': 'LAN race automation',
     'Choisissez la langue, le contenu débloqué et la musique sur J1. LB + RB ou L1 + R1 saisit et valide le nom du joueur.': 'Set language, unlocks and music on P1. Use LB + RB or L1 + R1 to enter and confirm the player name.',
     'Courses multijoueurs • Réseau local': 'Multiplayer races • Local network',
     'La connexion se fait en deux temps. Les invités rejoignent d’abord le serveur de J1, puis le salon de la course.': 'Joining takes two steps. Guests first join P1’s server, then the race lobby.',

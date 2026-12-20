@@ -157,16 +157,16 @@ PROFILES = {
     ),
     'nfsmw-lan': Profile(
         'NFS Most Wanted (2005)', 'ffd269',
-        'Courses LAN • Campagne avec Most Wanted Together',
-        'Pour une course, attendez que le serveur de J1 apparaisse dans le réseau local. En campagne, tous les joueurs doivent passer par Together.',
+        'Campagne Together • Courses LAN',
+        'Dans Together, J1 héberge dès le lancement. J2 et les autres joueurs le rejoignent automatiquement. Ne modifiez ni les rôles Host/Join ni l’adresse IP.',
         (
-            ('Courses LAN', 'Ouvrez le menu LAN. J1 crée le serveur. J2 peut le rejoindre automatiquement s’il est seul dans la liste. Les autres le sélectionnent.'),
-            ('Dans le salon', 'J1 crée une course. Les invités entrent dans le salon, choisissent une voiture et se préparent pour le départ.'),
-            ('Campagne Together', 'Ouvrez Together sur chaque écran. J1 héberge. Démarrez ensemble le prologue ou reprenez tous en ville. F8 affiche la connexion.'),
+            ('Une carrière par joueur', 'Sur chaque écran, créez ou choisissez un profil, puis lancez ou reprenez votre carrière. Le menu Together peut rester fermé.'),
+            ('Prologue ou reprise en ville', 'Pour une nouvelle carrière, commencez le prologue ensemble. Si un joueur est déjà en ville, les autres doivent finir le prologue pour le rejoindre.'),
+            ('Vérifier la connexion', 'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.'),
         ),
         (
-            (1, 'Automatisez la création du serveur de J1 et la connexion de J2. Réglez la fréquence du serveur LAN.'),
-            (2, 'Passez le prologue avec Extra Options et chargez les alentours de vos partenaires en ville.'),
+            (1, 'L’automatisation et la fréquence du serveur concernent uniquement les courses LAN.\nDans LAN, J1 crée le serveur. En mode auto, J2 le rejoint si la liste ne contient qu’un serveur. Les autres le sélectionnent. J1 crée la course. Les invités entrent dans le salon et choisissent leur voiture.'),
+            (2, 'Pour passer le prologue avec Extra Options, activez cette option sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.'),
             (3, 'Choisissez la langue, le contenu débloqué et la musique sur J1. LB + RB ou L1 + R1 saisit et valide le nom du joueur.'),
         ),
     ),
@@ -317,7 +317,10 @@ def connection_summary(adapter, data):
         yield tr('Joueur hôte'), tr('J{p0}', p0=options['host_player'])
     for key in ('automatic', 'auto_join', 'automatic_join', 'private_matchmaking', 'auto_lan'):
         if key in options:
-            label = tr('Automatisation LAN') if key == 'auto_lan' else tr('Jonction automatique')
+            if key == 'auto_lan':
+                label = tr('Automatisation des courses LAN') if adapter == 'nfsmw-lan' else tr('Automatisation LAN')
+            else:
+                label = tr('Jonction automatique')
             yield label, tr('Activée') if options[key] else tr('Désactivée')
             break
 
