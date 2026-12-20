@@ -70,6 +70,8 @@ Mettez les deux PC à jour. Dans **Session → Joueurs sur ce PC**, sélectionne
 
 PartyDeck applique les réglages visuels du Split selon le nombre de joueurs **sur chaque écran**. Dans une partie à 1 + 2, le joueur seul garde l’affichage du jeu. Les deux autres retrouvent leurs réglages de Split pour le HUD, les textes et la caméra. Inverser les rôles hôte et invité ne change rien à cette règle. Les choix du profil restent enregistrés pour la prochaine partie en écran partagé.
 
+Dans **Left 4 Dead 2**, J1 seul sur le premier écran utilise par défaut un champ de vision de **90°**. Sur le second écran, J2 et J3 utilisent **75°** en partage horizontal ou **105°** en vertical. Les trois valeurs se règlent dans **Options** sur chaque PC. La grille utilise la valeur du plein écran.
+
 ## Limites LAN par profil
 
 Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. PartyDeck réserve au moins une place au second PC et vérifie la somme lors de l’association. Par exemple, un profil à six accepte 4 + 2, 3 + 3 et 2 + 4. En Split seul, le plafond reste de quatre sur un PC, dans la limite du jeu.
@@ -180,6 +182,8 @@ This experimental option is available for SM64CoopDX, Borderlands GOTY Enhanced,
 ### LAN and hybrid display
 
 PartyDeck applies Split display settings based on the number of players **on each screen**. In a 1 + 2 game, the single player keeps the game’s normal view. The other two players use their Split HUD, text and camera settings. Either PC can host. The profile keeps its settings for the next split-screen session.
+
+In **Left 4 Dead 2**, P1 alone on the first screen defaults to a **90°** field of view. P2 and P3 on the other screen use **75°** for horizontal split or **105°** for vertical split. All three values are available under **Options** on each PC. Grid view uses the full-screen value.
 
 ### LAN player limits
 

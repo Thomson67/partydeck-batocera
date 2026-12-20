@@ -112,13 +112,14 @@ def matches(rom):
 
 
 FOV_CHOICES = (0, *range(75, 121, 5))
+FOV_DEFAULTS = dict(fullscreen_fov=90, horizontal_fov=75, vertical_fov=105)
 
 
 HUD_SCALES = (70, 80, 90, 100)
 
 
 def defaults():
-    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,hud_scale=100,horizontal_fov=0,vertical_fov=0,
+    return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,hud_scale=100,**FOV_DEFAULTS,
                 automatic=True,lan_wait_map=False,host_player=1,port=27015,campaign='menu',campaign_mode='coop')
 
 
@@ -153,9 +154,15 @@ def validate(options):
     startup=launch_options(options)
     if startup['campaign_mode'] not in CAMPAIGN_MODES:
         raise ValueError(tr('Mode de campagne Left 4 Dead 2 invalide.'))
-    fov = {key: options.get(key, 0) for key in ('horizontal_fov', 'vertical_fov')}
+    fov = {key: options.get(key, default) for key, default in FOV_DEFAULTS.items()}
     if any(type(value) is not int or value not in FOV_CHOICES for value in fov.values()):
         raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
+    # Older profiles saved zero for both split defaults. Once the fullscreen
+    # field exists, zero is an explicit choice to use the game's own setting.
+    if 'fullscreen_fov' not in options:
+        for key in ('horizontal_fov', 'vertical_fov'):
+            if fov[key] == 0:
+                fov[key] = FOV_DEFAULTS[key]
     scale = options.get('hud_scale', 100)
     if type(scale) is not int or scale not in HUD_SCALES:
         raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
@@ -475,7 +482,7 @@ def original_fov(text):
 
 def restore_archived_fov(text, autoexec, backup):
     """Source can archive our fov_desired outside the managed block on exit."""
-    if not autoexec.is_file() or BEGIN in text:
+    if not autoexec.is_file():
         return text
     previous = decode(autoexec.read_bytes())[0].splitlines()
     if previous.count(BEGIN) != 1 or previous.count(END) != 1:
@@ -497,8 +504,13 @@ def restore_archived_fov(text, autoexec, backup):
         return FOV_LINE.sub('', text)
     if not re.fullmatch('[0-9]+', bases[0]):
         return text
+    return replace_fov(text, bases[0])
+
+
+def replace_fov(text, value):
+    """Replace only the numeric part of a single, previously verified line."""
     match = FOV_LINE.search(text)
-    return text[:match.start(2)] + bases[0] + text[match.end(2):]
+    return text[:match.start(2)] + str(value) + text[match.end(2):]
 
 
 def game_edits(directory, player, payload, allowed):
@@ -514,7 +526,7 @@ def game_edits(directory, player, payload, allowed):
         print(f'PartyDeck L4D2 HUD: {error}', flush=True)
     cfg=safe_path(child(folder,'cfg'),allowed)
     split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
-    fov = options[f'{split}_fov'] if split in ('vertical', 'horizontal') else 0
+    fov = options[f'{split}_fov'] if split in ('vertical', 'horizontal') else options['fullscreen_fov']
     baseline = 'unknown'
     edits=[]
     for name in ('video.txt','config.cfg','autoexec.cfg'):
@@ -537,15 +549,20 @@ def game_edits(directory, player, payload, allowed):
             if name=='autoexec.cfg':
                 commands.append(f'mat_setvideomode {width} {height} 1')
             if name == 'config.cfg':
-                # Undo the last split before switching orientations, returning
-                # to solo or selecting the game's own setting in either split.
+                # Recover the user's value before changing modes, even when
+                # Source exited without rewriting its config.
                 text = restore_archived_fov(text, safe_path(child(cfg, 'autoexec.cfg'), allowed), backup)
                 if fov:
-                    baseline = original_fov(without_managed_cfg(text))
-            if fov:
-                commands.append(f'fov_desired {fov}')
-                if name == 'autoexec.cfg':
-                    commands.extend((FOV_BASE + baseline, 'echo PARTYDECK_L4D2_FOV', 'fov_desired'))
+                    text = without_managed_cfg(text)
+                    baseline = original_fov(text)
+                    if baseline.isdigit():
+                        # Do not leave a competing archived value in config.cfg.
+                        text = replace_fov(text, fov)
+                    else:
+                        commands.append(f'fov_desired {fov}')
+            elif fov:
+                commands.extend((f'fov_desired {fov}', FOV_BASE + baseline,
+                                 'echo PARTYDECK_L4D2_FOV', 'fov_desired'))
             after=managed_cfg(text,commands).encode(encoding)
         edits.append((path,before,after,backup))
     batch=safe_path(child(directory,'start.bat'),allowed)
@@ -730,8 +747,9 @@ def install_hook(base, rom, player):
     full = fullscreen_lan()
     if full:
         settings['hud_scale'] = 100
-    if os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '1':
-        settings.update(horizontal_fov=0, vertical_fov=0)
+    # A two-by-two grid keeps the monitor's aspect ratio. Only two players
+    # sharing this particular screen use a horizontal or vertical preset.
+    if os.environ.get('PARTYDECK_SCREEN_PLAYERS') in ('1', '3', '4'):
         split = ''
     index=int(player.name.removeprefix('j'))-1
     if index not in range(len(settings['names'])):

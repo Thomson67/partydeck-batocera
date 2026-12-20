@@ -377,6 +377,14 @@ for language,host,automatic,campaign in (
     assert label_value('l4d2.campaign','c14m1_junkyard')=='14 · The Last Stand'
     l4d2_options={key for key,_,_ in fields(2,'l4d2-goldberg')}
     assert {'l4d2.campaign','l4d2.campaign_mode'}.isdisjoint(l4d2_options)
+    fov_labels=(('Champ de vision en plein écran','Champ de vision en partage horizontal','Champ de vision en partage vertical')
+                if language=='fr' else ('Full-screen field of view','Horizontal split-screen field of view','Vertical split-screen field of view'))
+    for mode,title,default in zip(('fullscreen','horizontal','vertical'),fov_labels,(90,75,105)):
+        key=f'l4d2.{mode}_fov'
+        for play_mode in ('split','lan'):
+            assert (key,title,[0,*range(75,121,5)]) in fields(2,'l4d2-goldberg',session=dict(play_mode=play_mode))
+        assert label_value(key,default)==f'{default}°'
+        assert label_value(key,0)==('Réglage du jeu' if language=='fr' else 'In-game setting')
     key='l4d2.lan_wait_map'
     assert key not in l4d2_options
     title,now,wait=(('Démarrage des invités LAN','En même temps que J1','Attendre la carte')

@@ -152,7 +152,7 @@ PROFILES = {
         ),
         (
             (1, 'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.'),
-            (2, 'Réglez la langue, les manettes, le HUD et la connexion. Chaque sens de partage a son propre champ de vision. Seul à l’écran, vous retrouvez celui du jeu.'),
+            (2, 'Le champ de vision est réglé à 90° en plein écran ou en grille, 75° en partage horizontal et 105° en vertical. Chaque réglage est indépendant.'),
         ),
     ),
     'nfsmw-lan': Profile(

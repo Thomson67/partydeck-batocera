@@ -61,6 +61,19 @@ assert l4d2.validate(dict(names=['A','B','C','D']))['language']=='keep'
 assert l4d2.validate(dict(names=['A','B','C','D']))['gamepad'] is True
 assert l4d2.validate(dict(names=['A','B','C','D']))['campaign_mode']=='coop'
 assert l4d2.validate(dict(names=['A','B','C','D']))['lan_wait_map'] is False
+fov_defaults=dict(fullscreen_fov=90,horizontal_fov=75,vertical_fov=105)
+legacy=dict(names=['A','B','C','D'],horizontal_fov=0,vertical_fov=0)
+for settings in (l4d2.defaults(),l4d2.validate(legacy),l4d2.validate(dict(names=legacy['names']))):
+    assert {k:settings[k] for k in fov_defaults}==fov_defaults
+custom=l4d2.validate(dict(legacy,horizontal_fov=85))
+assert custom['horizontal_fov']==85 and custom['vertical_fov']==105
+for key in fov_defaults:
+    for choice in l4d2.FOV_CHOICES:
+        settings=l4d2.validate(dict(l4d2.defaults(),**{key:choice}))
+        assert l4d2.validate(settings)[key]==choice
+    for bad in (False,0.0,70,88,125,'90',None):
+        try:l4d2.validate(dict(legacy,**{key:bad}));raise AssertionError('invalid FOV accepted')
+        except ValueError:pass
 assert l4d2.validate(dict(l4d2.defaults(),lan_wait_map=True))['lan_wait_map'] is True
 assert l4d2.validate(dict(l4d2.defaults(),campaign_mode='versus'))['campaign_mode']=='versus'
 for mode in l4d2.SOURCE_MODES:
@@ -302,7 +315,7 @@ with tempfile.TemporaryDirectory() as folder:
         assert Path(json.loads((player/'l4d2-goldberg-launch.json').read_text())['result'])==result
     # Source rewrites config.cfg on exit. Keep custom commands and recover
     # the previous FOV only when it matches the last managed autoexec.
-    profile['l4d2'].update(hud_scale=80, vertical_fov=105, horizontal_fov=90)
+    profile['l4d2'].update(hud_scale=80, fullscreen_fov=0, vertical_fov=105, horizontal_fov=90)
     save_profile(base,rom,profile)
     update = game/'update'
     update.mkdir()
@@ -347,6 +360,48 @@ with tempfile.TemporaryDirectory() as folder:
                 assert not plan['split'] and 'fov_desired' not in autoexec.read_text()
                 assert l4d2.original_fov(config.read_text()) == '85' and '+forward' in config.read_text()
         assert read_profile(base,rom)['l4d2']['vertical_fov'] == 105
+    # Upgrade a saved profile from before the fullscreen setting. Reproduce
+    # the stale 120 on a LAN host with a two-player guest on another PC.
+    old_profile=dict(profile,l4d2=dict(profile['l4d2'],horizontal_fov=0,vertical_fov=0))
+    del old_profile['l4d2']['fullscreen_fov']
+    profile_path(base,rom).write_text(json.dumps(old_profile))
+    config.write_bytes(b'bind "w" "+forward"\r\ncl_viewmodelfovsurvivor "51"\r\nfov_desired "120"\r\n')
+    autoexec.write_text('sv_lan 1\n')
+    with (patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_SESSION_PLAYERS='3'),
+          patch.object(l4d2.shutil, 'which', return_value=str(native)), patch.object(l4d2.subprocess, 'run')):
+        def verify_launch(count, orientation, width, height, target):
+            os.environ.update(PARTYDECK_SCREEN_PLAYERS=str(count),PARTYDECK_SESSION_SPLIT=orientation,
+                              PARTYDECK_PLAYER_WIDTH=str(width),PARTYDECK_PLAYER_HEIGHT=str(height))
+            l4d2.install_hook(base,rom,player)
+            plan=json.loads((player/'l4d2-goldberg-launch.json').read_text())
+            assert plan['split']==(orientation if count==2 else '')
+            l4d2.apply_config(game,prefix,plan,private_binds=())
+            assert l4d2.original_fov(config.read_text())==str(target or 120)
+            assert b'cl_viewmodelfovsurvivor "51"\r\n' in config.read_bytes() and '+forward' in config.read_text()
+            assert 'sv_lan 1' in autoexec.read_text()
+            if target:
+                assert f'fov_desired {target}\n' in autoexec.read_text()
+                assert l4d2.FOV_BASE+'120\n' in autoexec.read_text()
+            else:
+                assert 'fov_desired' not in autoexec.read_text()
+        verify_launch(1,'horizontal',1920,1080,90)
+        verify_launch(2,'horizontal',1920,540,75)
+        config.write_bytes(config.read_bytes().split(l4d2.BEGIN.encode())[0])
+        verify_launch(2,'vertical',960,1080,105)
+        verify_launch(1,'',1920,1080,90)
+        os.environ.update(PARTYDECK_TWO_PC='0',PARTYDECK_SESSION_PLAYERS='1')
+        verify_launch(1,'vertical',1920,1080,90)
+        migrated=read_profile(base,rom)
+        migrated['l4d2'].update(fullscreen_fov=85,horizontal_fov=0,vertical_fov=110)
+        save_profile(base,rom,migrated)
+        verify_launch(1,'',1920,1080,85)
+        os.environ['PARTYDECK_SESSION_PLAYERS']='2'
+        verify_launch(2,'vertical',960,1080,110)
+        verify_launch(2,'horizontal',1920,540,0)
+        for count in (3,4):
+            os.environ['PARTYDECK_SESSION_PLAYERS']=str(count)
+            verify_launch(count,'vertical',960,540,85)
+    save_profile(base,rom,profile)
     saved = player/'saved-fov.cfg'
     saved.write_text('fov_desired "85"\n')
     previous = player/'split-auto.cfg'

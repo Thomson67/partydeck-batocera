@@ -256,7 +256,7 @@ EN = {
     'Si vous avez choisi « Choisir dans le jeu », créez un salon dans le mode voulu, choisissez un serveur local et lancez la partie.': 'If you picked “Choose in game”, create a lobby in the desired mode, select a local server and start the game.',
     'Si J1 choisit la carte en jeu ou si la connexion échoue, réglez « Démarrage des invités LAN » sur « Attendre la carte » dans les options du PC invité.': 'If P1 picks the map in game or the connection fails, set “LAN guest launch” to “Wait for the map” in Options on the guest PC.',
     'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.': 'Give each player a distinct name so you can recognise your teammates in the game.',
-    'Réglez la langue, les manettes, le HUD et la connexion. Chaque sens de partage a son propre champ de vision. Seul à l’écran, vous retrouvez celui du jeu.': 'Set language, controllers, HUD and connection options. Each split direction has its own field of view. A single player on screen uses the game setting.',
+    'Le champ de vision est réglé à 90° en plein écran ou en grille, 75° en partage horizontal et 105° en vertical. Chaque réglage est indépendant.': 'Field of view defaults to 90° in full screen or grid view, 75° in horizontal split and 105° in vertical split. Adjust each setting independently.',
     'Campagne Together • Courses LAN': 'Together campaign • LAN races',
     'Dans Together, J1 héberge dès le lancement. J2 et les autres joueurs le rejoignent automatiquement. Ne modifiez ni les rôles Host/Join ni l’adresse IP.':
         'P1 hosts Together at launch. P2 and the other players join automatically. Leave the Host/Join roles and IP address unchanged.',
@@ -545,6 +545,7 @@ EN = {
     'Hongrois': 'Hungarian',
     'Automatique (125 % en portrait)': 'Automatic (125% in portrait)',
     'Champ de vision': 'Field of view',
+    'Champ de vision en plein écran': 'Full-screen field of view',
     'Champ de vision en partage vertical': 'Vertical split-screen field of view',
     'Champ de vision en partage horizontal': 'Horizontal split-screen field of view',
     'Champ de vision Black Ops invalide.': 'Invalid Black Ops field of view.',
