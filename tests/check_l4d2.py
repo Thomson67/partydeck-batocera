@@ -22,6 +22,28 @@ SEED=str(l4d2.STEAM64_BASE+2000)
 ORIGINAL=('# private example\r\n[user::general]\r\naccount_name=Player\r\n'
           'language=french\r\naccount_steamid='+SEED+'\r\n[user::saves]\r\nlocal_save_path=./saves\r\n').encode()
 
+# The path hint belongs to the mounted game subshell. Do not override a
+# user value or apply it to a different directory or incompatible DLL.
+with tempfile.TemporaryDirectory() as tmp:
+    mount=Path(tmp)/'Left 4 Dead 2.wsquashfs'
+    script=l4d2.instrument_goldberg(
+        '(cd "${WINEPOINT}/${WINE_DIR}" && echo "${GseAppPath-unset}") && echo "${GseAppPath-unset}"')
+    def launch_path(folder, **extra):
+        env=dict(WINEPOINT=str(mount),WINE_DIR=folder,**extra)
+        return subprocess.check_output(['bash','-c',script],env=env,text=True,timeout=5).splitlines()
+    for folder in ('drive_c/game','drive_c/other'):
+        binary=mount/folder/'bin'
+        (binary/'steam_settings').mkdir(parents=True)
+        dll=binary/'steam_api.dll'
+        dll.write_bytes(b'\0GseAppPath\0')
+        assert launch_path(folder)==['unset','unset']
+        (binary/'steam_settings/configs.user.ini').write_bytes(ORIGINAL)
+        expected=r'C:\game\bin' if folder=='drive_c/game' else 'unset'
+        assert launch_path(folder)==[expected,'unset']
+        assert launch_path(folder,GseAppPath='custom')==['custom','custom']
+        dll.write_bytes(b'other')
+        assert launch_path(folder)==['unset','unset']
+
 for name in ('Left 4 Dead 2','Left4Dead2','L4D2','Left_4_Dead_II [runner]'):
     for suffix in ('.wine','.pc','.wsquashfs'):assert l4d2.matches(Path(name+suffix))
 assert not l4d2.matches(Path('Left 4 Dead.wine'))
@@ -38,6 +60,8 @@ for name in ('','A\nB','A#B','A;B','é'*32):
 assert l4d2.validate(dict(names=['A','B','C','D']))['language']=='keep'
 assert l4d2.validate(dict(names=['A','B','C','D']))['gamepad'] is True
 assert l4d2.validate(dict(names=['A','B','C','D']))['campaign_mode']=='coop'
+assert l4d2.validate(dict(names=['A','B','C','D']))['lan_wait_map'] is False
+assert l4d2.validate(dict(l4d2.defaults(),lan_wait_map=True))['lan_wait_map'] is True
 assert l4d2.validate(dict(l4d2.defaults(),campaign_mode='versus'))['campaign_mode']=='versus'
 for mode in l4d2.SOURCE_MODES:
     map_id=l4d2.mode_maps(mode)[0]
@@ -50,7 +74,7 @@ for invalid in (dict(campaign_mode='survival',campaign='c1m1_hotel'),
 for mode in ('unknown',[],1):
     try:l4d2.validate(dict(l4d2.defaults(),campaign_mode=mode));raise AssertionError('invalid campaign mode accepted')
     except ValueError:pass
-for changes in (dict(language='bogus'),dict(language=[]),dict(gamepad=1)):
+for changes in (dict(language='bogus'),dict(language=[]),dict(gamepad=1),dict(lan_wait_map=1)):
     try:l4d2.validate(dict(l4d2.defaults(),**changes));raise AssertionError('invalid options accepted')
     except ValueError:pass
 for size in ((0,540),(1920,0),(True,540),(1920,'540'),(20000,1)):
@@ -303,12 +327,34 @@ with tempfile.TemporaryDirectory() as folder:
             else:
                 assert 'fov_desired' not in config.read_text() and '+forward' in config.read_text()
         assert read_profile(base,rom)['l4d2']['hud_scale'] == 80
+    # Keep the player's pre-split value across two Source writes and return
+    # to a single screen even when the profile still specifies a split.
+    config.write_text('bind "w" "+forward"\nfov_desired "85"\n')
+    with (patch.dict(os.environ, PARTYDECK_TWO_PC='0', PARTYDECK_PLAYER_WIDTH='1920',
+                     PARTYDECK_PLAYER_HEIGHT='540'), patch.object(l4d2.shutil, 'which', return_value=str(native)),
+          patch.object(l4d2.subprocess, 'run')):
+        for count,split,target in ((2,'horizontal',90),(2,'vertical',105),(1,'horizontal',0)):
+            os.environ.update(PARTYDECK_SCREEN_PLAYERS=str(count),PARTYDECK_SESSION_PLAYERS=str(count),
+                              PARTYDECK_SESSION_SPLIT=split)
+            l4d2.install_hook(base,rom,player)
+            plan = json.loads((player/'l4d2-goldberg-launch.json').read_text())
+            l4d2.apply_config(game,prefix,plan,private_binds=())
+            if target:
+                assert f'fov_desired {target}\n' in autoexec.read_text()
+                assert l4d2.FOV_BASE+'85\n' in autoexec.read_text()
+                config.write_text(f'bind "w" "+forward"\nfov_desired "{target}.000000"\n')
+            else:
+                assert not plan['split'] and 'fov_desired' not in autoexec.read_text()
+                assert l4d2.original_fov(config.read_text()) == '85' and '+forward' in config.read_text()
+        assert read_profile(base,rom)['l4d2']['vertical_fov'] == 105
     saved = player/'saved-fov.cfg'
     saved.write_text('fov_desired "85"\n')
     previous = player/'split-auto.cfg'
     previous.write_text(l4d2.managed_cfg('', ['fov_desired 105']))
     for initial, expected in ((105,85), (90,90)):
         assert l4d2.restore_archived_fov(f'fov_desired "{initial}"', previous, saved) == f'fov_desired "{expected}"'
+    for ambiguous in ('fov_desired 105\nfov_desired 105\n','fov_desired 105; echo on\n'):
+        assert l4d2.restore_archived_fov(ambiguous, previous, saved) == ambiguous
     rejected=subprocess.run([sys.executable,str(Path(l4d2.__file__)),str(payload_file),str(game),str(prefix)],
                             env=dict(os.environ,PARTYDECK_PRIVATE_PLAYER='wrong'),capture_output=True)
     assert rejected.returncode==1

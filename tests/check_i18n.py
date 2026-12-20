@@ -377,6 +377,15 @@ for language,host,automatic,campaign in (
     assert label_value('l4d2.campaign','c14m1_junkyard')=='14 · The Last Stand'
     l4d2_options={key for key,_,_ in fields(2,'l4d2-goldberg')}
     assert {'l4d2.campaign','l4d2.campaign_mode'}.isdisjoint(l4d2_options)
+    key='l4d2.lan_wait_map'
+    assert key not in l4d2_options
+    title,now,wait=(('Démarrage des invités LAN','En même temps que J1','Attendre la carte')
+                    if language=='fr' else ('LAN guest launch','With P1','Wait for the map'))
+    session=dict(play_mode='lan',l4d2={'automatic':True})
+    assert (key,title,[False,True]) in fields(2,'l4d2-goldberg',session=session)
+    assert label_value(key,False)==now and label_value(key,True)==wait
+    session['l4d2']['automatic']=False
+    assert key not in {k for k,_,_ in fields(2,'l4d2-goldberg',session=session)}
 from partydeck_bo2 import MODES as BO2_MODES
 
 for language, multiplayer, original, horizontal, automatic in (

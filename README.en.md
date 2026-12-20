@@ -49,6 +49,12 @@ The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 an
 
 **[Game profiles and standalone SSH test](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
 
+### Preview v1.5.0-lan.1 · Left 4 Dead 2
+
+- LAN guests start with P1 by default. If joining times out, set **Options → LAN guest launch → Wait for the map** on the guest PC. Split still checks for a playable map.
+- Horizontal and vertical splits have independent fields of view. A single player on screen gets the original game setting.
+- For compatible installations in `C:\game\bin`, PartyDeck supplies the path to Goldberg at launch to help prevent intermittent hangs. The original DLL, archive and saves stay intact.
+
 ## Version 1.4.2
 
 - **Black Ops III with Wine-Proton** — The game could stop at “Steam must be installed” even with the correct runner. PartyDeck now prepares the missing component in P1’s private bottle. You can keep your current runner without installing Steam or adding another runner.

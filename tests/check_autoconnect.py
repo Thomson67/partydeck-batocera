@@ -81,6 +81,23 @@ with tempfile.TemporaryDirectory() as folder:
     assert b'+connect 192.168.1.141:27015' in source_batch.read_bytes()
     auto.prepare_game(game,prefix,dict(client,automatic=False))
     assert b'+connect' not in source_batch.read_bytes()
+    lan_client=dict(source_client,count=3,lan_host='192.168.247.11')
+    with patch.object(auto,'wait_host',side_effect=AssertionError('unexpected host wait')):
+        for index in (1,2):
+            out=auto.launch_command('left4dead2.exe',dict(lan_client,index=index))
+            assert out.endswith('+connect 192.168.247.11:27015')
+        for change in (dict(index=0),dict(automatic=False)):
+            assert '+connect' not in auto.launch_command('left4dead2.exe',dict(lan_client,**change))
+        batch_guest=dict(lan_client)
+        assert auto.launch_command('cmd /c source.bat',batch_guest)=='cmd /c source.bat'
+        auto.prepare_game(game,prefix,batch_guest)
+        assert b'+connect 192.168.247.11:27015' in source_batch.read_bytes()
+        auto.prepare_game(game,prefix,dict(batch_guest,automatic=False))
+        assert b'+connect' not in source_batch.read_bytes()
+    cautious=dict(lan_client,lan_wait_map=True)
+    with patch.object(auto,'wait_host',return_value=lan_client['lan_host']) as wait:
+        assert auto.launch_command('left4dead2.exe',cautious).endswith('+connect 192.168.247.11:27015')
+    wait.assert_called_once_with(cautious,timeout=120)
     original_host_cfg=cfg/'listenserver.cfg'
     original_host_cfg.write_text('sv_allow_lobby_connect_only 1\n')
     source_host=dict(source_client,index=0)
@@ -209,6 +226,15 @@ with tempfile.TemporaryDirectory() as folder:
     loaded=json.loads((player/'autoconnect-launch.json').read_text())
     assert {key:loaded[key] for key in chosen}==chosen
     assert profile['l4d2']['campaign']=='c1m1_hotel'
+    assert loaded['lan_wait_map'] is False
+    profile['play_mode']='lan'
+    profile['l4d2']['lan_wait_map']=True
+    with patch('partydeck_profiles.profile_path',return_value=rom),patch('partydeck_profiles.read_profile',return_value=profile), \
+         patch('shutil.which',return_value=str(native)),patch.object(auto.subprocess,'run'), \
+         patch.dict(os.environ,dict(env,PARTYDECK_L4D2_LAUNCH=json.dumps(chosen))):
+        auto.install_hook(scripts,rom,player)
+    loaded=json.loads((player/'autoconnect-launch.json').read_text())
+    assert loaded['lan_wait_map'] is True and loaded['lan_host']=='192.168.247.11'
 
     # Solo and LAN share the profile language. The .pc game is mounted outside the Wine prefix.
     pc_game = root/'Borderlands 2.pc'

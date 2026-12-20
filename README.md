@@ -50,6 +50,12 @@ Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utili
 
 **[Guide des 17 profils et test SSH sans jeu](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
 
+### Préversion v1.5.0-lan.1 · Left 4 Dead 2
+
+- Les invités LAN démarrent avec J1 par défaut. Si la connexion expire, réglez **Options → Démarrage des invités LAN → Attendre la carte** sur le PC invité. Le mode Split garde la détection de la carte.
+- Les champs de vision horizontal et vertical sont indépendants. Avec un seul joueur à l’écran, le jeu retrouve son réglage initial.
+- Pour les installations compatibles dans `C:\game\bin`, PartyDeck fournit le chemin à Goldberg au lancement pour éviter un blocage intermittent. La DLL, l’archive et les sauvegardes d’origine restent intactes.
+
 ## Version 1.4.2
 
 - **Black Ops III avec Wine-Proton** — Le lancement pouvait s’arrêter sur « Steam must be installed » même avec le bon runner. PartyDeck prépare désormais le composant manquant dans la bottle privée de J1. Vous pouvez garder votre runner actuel sans installer Steam ni ajouter un autre runner.

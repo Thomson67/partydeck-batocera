@@ -144,15 +144,15 @@ PROFILES = {
     'l4d2-goldberg': Profile(
         'Left 4 Dead 2', 'a7e589',
         'Campagne, Réalisme, Versus, Versus Réalisme, Survie, Survie versus, Collecte et Mutation',
-        'La connexion commence quand la carte est chargée et que le serveur local répond. Les invités peuvent donc attendre pendant que l’hôte prépare la partie.',
+        'En LAN, les invités démarrent avec J1 par défaut. En Split, ils attendent que le serveur réponde sur la carte.',
         (
             ('Avant de lancer', 'Choisissez un mode et une campagne ou une carte dans PartyDeck. En Campagne et en Réalisme, réglez aussi la difficulté.'),
             ('Hôte', 'Si vous avez choisi « Choisir dans le jeu », créez un salon dans le mode voulu, choisissez un serveur local et lancez la partie.'),
-            ('Invités', 'En connexion automatique, laissez PartyDeck lancer les invités et les connecter à la carte de l’hôte.'),
+            ('Invités', 'Si J1 choisit la carte en jeu ou si la connexion échoue, réglez « Démarrage des invités LAN » sur « Attendre la carte » dans les options du PC invité.'),
         ),
         (
             (1, 'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.'),
-            (2, 'Choisissez la langue, la prise en charge des manettes, la taille du HUD et le champ de vision de chaque partage. Réglez la connexion automatique, l’hôte et le port.'),
+            (2, 'Réglez la langue, les manettes, le HUD et la connexion. Chaque sens de partage a son propre champ de vision. Seul à l’écran, vous retrouvez celui du jeu.'),
         ),
     ),
     'nfsmw-lan': Profile(

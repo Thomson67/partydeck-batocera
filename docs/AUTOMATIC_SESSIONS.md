@@ -12,7 +12,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Faites Continuer sur l’hôte. Les invités ouvrent le navigateur LAN du jeu et sélectionnent le salon de l’hôte. |
 | Borderlands GOTY Enhanced | Activée en LAN. En Split, voir Joueurs → Connexion automatique en LAN privé. | Le joueur hôte lance sa campagne. Chaque invité valide son personnage dans son salon. PartyDeck lance sa campagne locale avant la connexion. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
-| Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Après la réponse A2S_INFO du serveur (AppID 550, carte chargée), les clients démarrent en connexion directe. |
+| Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Les invités démarrent avec J1 en LAN par défaut. En Split, ils attendent la carte. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
 | Most Wanted 2005 | Courses LAN → Héberger sur J1 et rejoindre sur J2 automatiquement | Sur l’écran LAN de la version PC 1.3, PartyDeck demande à J1 de créer le serveur et à J2 de le rejoindre lorsque J1 est le seul hôte. Les noms sont saisis dans les champs LAN. Le raccourci LB+RB reste disponible dans Options. |
 
@@ -94,10 +94,13 @@ SM64CoopDX attend jusqu'à 120 secondes l'hôte. Un batch
 peut alors démarrer sans la commande de connexion ; une commande directe
 conserve son argument de connexion, annulable dans le jeu. La vérification
 de port SM64 est une vérification d'ouverture, pas une preuve de handshake
-complet. Left 4 Dead 2 attend jusqu'à 120 secondes la réponse A2S du serveur
-sur l'adresse LAN détectée pour l'hôte. Dès la réponse, le client démarre
-avec la commande native de connexion. Si l'hôte ne répond pas à temps,
-le client démarre au menu.
+complet. Pour Left 4 Dead 2 en LAN, chaque invité lance le jeu avec `+connect` dès que
+les PC sont associés et que J1 a validé le lancement. Si le serveur tarde à
+répondre ou si J1 choisit la carte dans le jeu, les tentatives peuvent expirer.
+Sur le PC invité, choisissez alors **Options → Démarrage des invités LAN →
+Attendre la carte**. Comme en Split, PartyDeck attend la réponse A2S_INFO
+du jeu 550 sur une carte jouable avant de lancer les invités. Passé 120 secondes
+sans réponse, le jeu s’ouvre au menu. Ce choix est propre à chaque PC.
 
 ## Journaux de session
 
@@ -157,9 +160,12 @@ for every player.
 SM64CoopDX uses native `--server` / `--client` arguments and the selected host
 save slot (1–4). Clients wait for the host port to open. L4D2 uses native Source
 LAN settings and the map chosen in the setup screen or the game's lobby.
-Clients launch with a native connect command when the host's detected LAN
-address provides a valid AppID 550 A2S response. Clients open at the menu
-if the host is still unavailable after 120 seconds.
+On LAN, guests launch with `+connect` once the PCs are paired and P1 confirms
+launch. Connection attempts can expire if P1 picks a map in game or the host
+loads slowly. On the guest PC, choose **Options → LAN guest launch → Wait
+for the map**. As in Split, PartyDeck then waits for a valid AppID 550
+A2S_INFO response on a playable map. Guests open at the menu after 120
+seconds without a response. Each PC stores its own choice.
 
 Known direct commands and referenced entry batches are supported. Unknown
 complex/nested launchers remain manual; existing network arguments are not

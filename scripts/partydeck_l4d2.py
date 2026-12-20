@@ -119,7 +119,7 @@ HUD_SCALES = (70, 80, 90, 100)
 
 def defaults():
     return dict(names=[tr('Joueur{p0}',p0=i) for i in range(1,5)],language='keep',gamepad=True,hud_scale=100,horizontal_fov=0,vertical_fov=0,
-                automatic=True,host_player=1,port=27015,campaign='menu',campaign_mode='coop')
+                automatic=True,lan_wait_map=False,host_player=1,port=27015,campaign='menu',campaign_mode='coop')
 
 
 def launch_options(data):
@@ -146,7 +146,8 @@ def validate(options):
         raise ValueError(tr('Left 4 Dead 2 : noms différents, non vides, de 63 octets UTF-8 maximum, sans caractères de contrôle ni ; #.'))
     language=options.get('language','keep')
     gamepad=options.get('gamepad',True)
-    if not isinstance(language,str) or language not in LANGUAGES or type(gamepad) is not bool:
+    wait_map=options.get('lan_wait_map',False)
+    if not isinstance(language,str) or language not in LANGUAGES or type(gamepad) is not bool or type(wait_map) is not bool:
         raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
     from partydeck_autoconnect import options as network_options
     startup=launch_options(options)
@@ -158,7 +159,7 @@ def validate(options):
     scale = options.get('hud_scale', 100)
     if type(scale) is not int or scale not in HUD_SCALES:
         raise ValueError(tr('Réglages Left 4 Dead 2 invalides.'))
-    return dict(hud_scale=scale,names=list(names),language=language,gamepad=gamepad,**fov,
+    return dict(hud_scale=scale,names=list(names),language=language,gamepad=gamepad,lan_wait_map=wait_map,**fov,
                 campaign=startup['campaign'],campaign_mode=startup['campaign_mode'],
                 **network_options(options,'l4d2'))
 
@@ -292,13 +293,17 @@ def patch_video(text, width, height):
     return text
 
 
-def managed_cfg(text, commands):
-    nl='\r\n' if '\r\n' in text else '\n'
+def without_managed_cfg(text):
     block=re.compile(r'(?m)^'+re.escape(BEGIN)+r'\r?\n.*?^'+re.escape(END)+r'[^\r\n]*(?:\r?\n|$)',re.S)
     text=block.sub('',text)
     if BEGIN in text or END in text:
         raise ValueError(tr('Bloc Windows Party Left 4 Dead 2 incomplet ; fichier conservé.'))
-    return text.rstrip('\r\n')+nl+BEGIN+nl+nl.join(commands)+nl+END+nl
+    return text
+
+
+def managed_cfg(text, commands):
+    nl='\r\n' if '\r\n' in text else '\n'
+    return without_managed_cfg(text).rstrip('\r\n')+nl+BEGIN+nl+nl.join(commands)+nl+END+nl
 
 
 def language_batch(text, language):
@@ -454,28 +459,46 @@ def portrait_hud(folder, payload, allowed):
         return
 
 
+FOV_LINE = re.compile(r'(?im)^[ \t]*fov_desired[ \t]+("?)([0-9]+)(?:\.0+)?\1[ \t]*(?:\r?\n|$)')
+FOV_BASE = '// PartyDeck FOV base '
+
+
+def original_fov(text):
+    """Keep ambiguous user scripts intact, including nonstandard FOV commands."""
+    if 'fov_desired' not in text.lower():
+        return 'default'
+    match = FOV_LINE.search(text)
+    if not match or text.lower().count('fov_desired') != 1:
+        return 'unknown'
+    return match[2]
+
+
 def restore_archived_fov(text, autoexec, backup):
     """Source can archive our fov_desired outside the managed block on exit."""
-    if not autoexec.is_file() or not backup.is_file() or BEGIN in text:
+    if not autoexec.is_file() or BEGIN in text:
         return text
     previous = decode(autoexec.read_bytes())[0].splitlines()
     if previous.count(BEGIN) != 1 or previous.count(END) != 1:
         return text
     block = previous[previous.index(BEGIN) + 1:previous.index(END)]
     applied = [line.split()[-1] for line in block if re.fullmatch(r'fov_desired [0-9]+', line)]
-    if len(applied) != 1:
+    if len(applied) != 1 or original_fov(text) != applied[0]:
         return text
-    archived = re.compile(r'(?im)^[ \t]*fov_desired[ \t]+"?(\d+)(?:\.0+)?"?[ \t]*(?:\r?\n|$)')
-    matches = list(archived.finditer(text))
-    if len(matches) != 1 or matches[0][1] != applied[0]:
+    # Store only a numeric baseline or a sentinel in the private autoexec.
+    # Older installs have only their original config.cfg backup.
+    bases = [line[len(FOV_BASE):] for line in block if line.startswith(FOV_BASE)]
+    if not bases and backup.is_file():
+        original = decode(backup.read_bytes())[0]
+        if BEGIN not in original:
+            bases.append(original_fov(original))
+    if len(bases) != 1:
         return text
-    original = decode(backup.read_bytes())[0]
-    saved = archived.findall(original)
-    if BEGIN in original or len(saved) > 1 or (not saved and 'fov_desired' in original.lower()):
+    if bases[0] == 'default':
+        return FOV_LINE.sub('', text)
+    if not re.fullmatch('[0-9]+', bases[0]):
         return text
-    if not saved:
-        return archived.sub('', text)
-    return text[:matches[0].start(1)] + saved[0] + text[matches[0].end(1):]
+    match = FOV_LINE.search(text)
+    return text[:match.start(2)] + bases[0] + text[match.end(2):]
 
 
 def game_edits(directory, player, payload, allowed):
@@ -490,6 +513,9 @@ def game_edits(directory, player, payload, allowed):
     except (OSError, ValueError, struct.error) as error:
         print(f'PartyDeck L4D2 HUD: {error}', flush=True)
     cfg=safe_path(child(folder,'cfg'),allowed)
+    split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
+    fov = options[f'{split}_fov'] if split in ('vertical', 'horizontal') else 0
+    baseline = 'unknown'
     edits=[]
     for name in ('video.txt','config.cfg','autoexec.cfg'):
         path=safe_path(child(cfg,name),allowed)
@@ -510,14 +536,16 @@ def game_edits(directory, player, payload, allowed):
             if options['gamepad']:commands.append('+jlook')
             if name=='autoexec.cfg':
                 commands.append(f'mat_setvideomode {width} {height} 1')
-            split = payload.get('split', os.environ.get('PARTYDECK_SESSION_SPLIT'))
-            if name == 'config.cfg' and payload.get('fullscreen_lan'):
+            if name == 'config.cfg':
+                # Undo the last split before switching orientations, returning
+                # to solo or selecting the game's own setting in either split.
                 text = restore_archived_fov(text, safe_path(child(cfg, 'autoexec.cfg'), allowed), backup)
-            if split in ('vertical', 'horizontal') and options[f'{split}_fov']:
-                fov = options[f'{split}_fov']
+                if fov:
+                    baseline = original_fov(without_managed_cfg(text))
+            if fov:
                 commands.append(f'fov_desired {fov}')
                 if name == 'autoexec.cfg':
-                    commands.extend(('echo PARTYDECK_L4D2_FOV', 'fov_desired'))
+                    commands.extend((FOV_BASE + baseline, 'echo PARTYDECK_L4D2_FOV', 'fov_desired'))
             after=managed_cfg(text,commands).encode(encoding)
         edits.append((path,before,after,backup))
     batch=safe_path(child(directory,'start.bat'),allowed)
@@ -673,6 +701,22 @@ def instrument_locale(source, language):
     return ''.join(parts)
 
 
+def instrument_goldberg(source):
+    """Provide gbe_fork's own DLL directory before Wine starts loading Source.
+
+    At this point Batocera has mounted the private game. Only set the Windows
+    path for the matching C: layout. Other layouts keep their own discovery.
+    """
+    from partydeck_anchor import NATIVE_CD
+    setup = (
+        'if [[ ! -v GseAppPath && "$PWD" -ef "$WINEPOINT/drive_c/game" '
+        '&& -f bin/steam_api.dll && -f bin/steam_settings/configs.user.ini ]] '
+        '&& LC_ALL=C grep -aFq -- GseAppPath bin/steam_api.dll; then '
+        + 'export GseAppPath=' + shlex.quote(r'C:\game\bin') + '; fi && '
+    )
+    return NATIVE_CD.sub(lambda match: match[0] + setup, source)
+
+
 def install_hook(base, rom, player):
     from partydeck_anchor import instrument_native
     from partydeck_profiles import profile_path,read_profile,atomic_write
@@ -685,7 +729,9 @@ def install_hook(base, rom, player):
     split = os.environ.get('PARTYDECK_SESSION_SPLIT')
     full = fullscreen_lan()
     if full:
-        settings.update(hud_scale=100, horizontal_fov=0, vertical_fov=0)
+        settings['hud_scale'] = 100
+    if os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '1':
+        settings.update(horizontal_fov=0, vertical_fov=0)
         split = ''
     index=int(player.name.removeprefix('j'))-1
     if index not in range(len(settings['names'])):
@@ -704,6 +750,7 @@ def install_hook(base, rom, player):
     replacement=player/'batocera-wine-l4d2'
     hook=[sys.executable,str(base/'partydeck_l4d2.py'),str(payload)]
     source=instrument_locale(binary.read_text(),settings['language'])
+    source=instrument_goldberg(source)
     atomic_write(replacement,instrument_native(source,hook,prefix_argument=True),0o755)
     if settings['language']!='keep':
         print(tr('Left 4 Dead 2 : langue Wine native {p0}.',p0=WINE_LOCALES[settings['language']]),flush=True)

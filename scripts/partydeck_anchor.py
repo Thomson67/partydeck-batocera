@@ -61,12 +61,15 @@ def validate_config(relative):
         raise ValueError(tr("Le fichier SoH doit être un chemin JSON relatif au dossier de lancement."))
 
 
+NATIVE_CD = re.compile(r'(\(cd "\$\{(?:WINEPOINT|GAMENAME)\}/\$\{WINE_DIR\}" && )')
+
+
 def instrument_native(source, hook, prefix_argument=False, *, dll_override=None, wine_argument=False,
                       native_display=False, version_source=None, preload=None):
     # The native launcher selects/mounts the ROM and its saves before these cd
     # statements. Run the adapter synchronously there, before Wine/UMU starts.
     # Fail closed if a future Batocera changes this contract.
-    pattern = re.compile(r'(\(cd "\$\{(?:WINEPOINT|GAMENAME)\}/\$\{WINE_DIR\}" && )')
+    pattern = NATIVE_CD
     functions = re.split(r'(?m)^(?=\w+\(\) \{)', source)
     for name in ("play_wine", "play_pc", "play_squashfs"):
         bodies = [body for body in functions if body.startswith(name + "() {")]

@@ -103,7 +103,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Profil | Premier essai conseillé |
 | --- | --- |
 | SM64CoopDX | Activez l’hébergement automatique. Essayez 4 + 1, puis 4 + 4 et vérifiez les noms de J5 à J8. |
-| Left 4 Dead 2 | Choisissez la campagne sur l’hôte. Les invités attendent la carte jouable. |
+| Left 4 Dead 2 | J1 choisit la campagne. Les invités démarrent avec J1 par défaut. Pour un hôte plus lent ou un choix en jeu, réglez **Options → Démarrage des invités LAN → Attendre la carte** sur le PC invité. |
 | Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
 | Borderlands GOTY Enhanced | La connexion automatique est active sur les deux PC, quel que soit le réglage Split. J1 lance sa campagne hors ligne. Chaque invité valide son personnage et appuie sur Jouer si le salon reste ouvert. Attendez de pouvoir bouger dans chaque campagne, sans mettre en pause. |
 | Black Ops | En Zombies et en Multijoueur, laissez les invités passer l’intro et atteindre le menu pendant que J1 prépare la carte. La jonction automatique fonctionne aussi pour les joueurs en Split sur le PC hôte. |
@@ -206,7 +206,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Profile | Suggested check |
 | --- | --- |
 | SM64CoopDX | Enable automatic hosting. Try 4 + 1 and then 4 + 4. Check P5–P8 names. |
-| Left 4 Dead 2 | Choose a campaign on the host. Guests wait for a playable map. |
+| Left 4 Dead 2 | P1 selects the campaign. Guests start with P1 by default. For slower hosts or in-game map selection, set **Options → LAN guest launch → Wait for the map** on the guest PC. |
 | Borderlands 2 | Enable SDK auto-join and load the host campaign. |
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
 | Black Ops | In Zombies and Multiplayer, guests can skip the intro and reach the menu while P1 prepares the map. Auto-join also covers split-screen guests on the host PC. |

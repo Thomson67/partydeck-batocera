@@ -435,6 +435,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                     ('l4d2.vertical_fov',tr('Champ de vision en partage vertical'),list(L4D2_FOV)),
                     ('l4d2.hud_scale',tr('Taille du HUD en jeu'),list(L4D2_HUD_SCALES)),
                     ('l4d2.automatic',tr('Héberger et rejoindre automatiquement'),[True,False]),
+                    *([('l4d2.lan_wait_map',tr('Démarrage des invités LAN'),[False,True])]
+                      if network and session.get('l4d2',{}).get('automatic',True) else []),
                     ('l4d2.host_player',tr('Joueur hôte'),[1,2,3,4]),
                     ('l4d2.port',tr('Port de la partie'),None)]
         return [(f'l4d2.names.{i}',tr('J{p0} · {p1}',p0=i+1,p1=tr('Nom')),None) for i in roster]
@@ -598,6 +600,8 @@ def label_value(key, value):
         return tr('Horizontal') if value == 'horizontal' else tr('Vertical')
     if key == 'input' and value in ('clavier-j1','clavier-j2'):
         return tr('Clavier/souris · J1') if value == 'clavier-j1' else tr('Clavier/souris · J2')
+    if key == 'l4d2.lan_wait_map':
+        return tr('Attendre la carte') if value else tr('En même temps que J1')
     if type(value) is bool:
         return tr('Activé') if value else tr('Désactivé')
     if key in ('bo1.horizontal_render', 'bo2.horizontal_render'):

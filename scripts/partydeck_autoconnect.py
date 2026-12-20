@@ -322,7 +322,13 @@ def launch_command(command, plan):
     if (plan['kind']=='l4d2' and plan['automatic']
             and plan['index']+1!=plan['host_player']
             and (direct or re.search(r'(?i)\.(?:bat|cmd)(?=["\s]|$)',command))):
-        address=wait_host(plan,timeout=120)
+        # A paired LAN already has a known server address. Source can retry
+        # +connect while the map loads. Split still needs host discovery.
+        address=plan.get('lan_host')
+        if not address or plan.get('lan_wait_map', False):
+            address=wait_host(plan,timeout=120)
+        else:
+            address=str(ipaddress.IPv4Address(address))
         plan['connect_address']=address or None
         if address:
             print(tr('Left 4 Dead 2 J{p0} : lancement vers {p1}.',p0=plan['index']+1,
@@ -602,6 +608,7 @@ def install_hook(base, rom, player):
         from partydeck_l4d2 import launch_options
         startup=os.environ.get('PARTYDECK_L4D2_LAUNCH')
         plan.update(launch_options(json.loads(startup) if startup and plan['automatic'] else settings))
+        plan['lan_wait_map']=settings.get('lan_wait_map',False)
     if session['count']==1:plan['automatic']=False
     if plan['automatic'] and plan['host_player']>plan['count']:raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
     payload=player/'autoconnect-launch.json';atomic_write(payload,json.dumps(plan))
