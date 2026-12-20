@@ -170,7 +170,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         goldberg = mock('partydeck_dependencies.prepare_goldberg')
         sdk = mock('partydeck_autoconnect.prepare_sdk')
         mock('partydeck_autoconnect.bl2_owns_port', return_value=False)
-        mock('partydeck_nfsu2.RaceRouting')
+        race_routing = mock('partydeck_nfsu2.RaceRouting')
         mock('partydeck_story_coop.prepare_game_skin', return_value='')
         mock('partydeck_story_skins.prepare')
         story = mock('partydeck_story_coop.start_server')
@@ -206,6 +206,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             count = str(seats) if split_only else '4'
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == 'nfsmw-lan':
+            race_routing.assert_not_called()
         if adapter == 'nfsmw-lan' and auto_join and 2 <= link.total <= 4:
             mw_lan.assert_called_once()
             states, bridge = mw_lan.call_args.args
@@ -384,6 +386,8 @@ with ExitStack() as stack:
 
 
 session('nfsmw-lan', True, 4, 0)
+session('nfsmw-lan', True, 1, 2)
+session('nfsmw-lan', False, 2, 1)
 session('nfsmw-lan', False, 2, 2, auto_join=False)
 cases = 0
 for adapter in ['standard', *(game.adapter for game in COMMON)]:

@@ -2214,14 +2214,16 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     print(tr('Fable III : depuis le Sanctuaire de J{guest}, rejoignez J{host} ({ip}).',
                              guest=guest, host=host, ip=network.address(host - 1)), flush=True)
             native_u2 = adapter == NFSU2
-            if mw_together or native_u2:
+            # Most Wanted maps UDP 3658 in its own LAN plugin, including on
+            # Batocera kernels without an iptables NAT table.
+            if native_u2:
                 from partydeck_nfsu2 import RaceRouting
-                if native_u2 and profile['nfsu2']['auto_lan']:
+                if profile['nfsu2']['auto_lan']:
                     nfsu2_ready = base / 'runtime' / game_id / f'nfsu2-lan-{session_token}'
                     nfsu2_ready.mkdir()
                     race_routing = RaceRouting(network, host_marker=nfsu2_ready / 'ready')
                 else:
-                    race_routing = RaceRouting(network, game='Most Wanted' if mw_together else 'Underground 2')
+                    race_routing = RaceRouting(network)
             if native_u2 and profile['nfsu2']['all_race_types']:
                 from partydeck_nfsu2_lobby import LobbySearchRelay
                 nfsu2_lobby_search = LobbySearchRelay(network)

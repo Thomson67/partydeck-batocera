@@ -704,10 +704,9 @@ for split, second_position, inputs, shared, party, virtual, title in [
             prepare_mw.assert_called_once_with(base)
             network.assert_called_once_with(2)
             network.return_value.start.assert_called_once()
-            race_routing.assert_called_once_with(network.return_value, game='Most Wanted')
+            race_routing.assert_not_called()  # MW uses its ASI even without kernel NAT.
             mw_lan.return_value.start.assert_called_once()
             mw_lan.return_value.close.assert_called_once()
-            race_routing.return_value.poll.assert_called()
         if bo2:
             assert ready.call_count == 2
             choose_bo2.assert_called_once_with(profile['bo2'], 2)

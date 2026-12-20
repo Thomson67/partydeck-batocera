@@ -16,6 +16,7 @@
 #define LAN_BEGIN_JOIN     0x00792bf0u
 #define LAN_CONNECT_THUNK  0x00862176u
 #define LAN_PORT           9900
+#define RACE_PORT          3658
 
 /* Official September 12 Widescreen Fix. The installer checks the file hash. */
 #define WSF_SIZE           0x00235000u
@@ -31,6 +32,8 @@ typedef void (__cdecl *Frame)(int);
 typedef void (__cdecl *VideoDefaults)(void);
 typedef bool (__thiscall *BeginJoin)(void *, const char *, uint16_t, uint32_t);
 typedef int (WSAAPI *Connect)(SOCKET, const struct sockaddr *, int);
+typedef int (WSAAPI *SendTo)(SOCKET, const char *, int, int, const struct sockaddr *, int);
+typedef int (WSAAPI *RecvFrom)(SOCKET, char *, int, int, struct sockaddr *, int *);
 typedef void (__thiscall *SetPosition)(void *, const float *, bool);
 typedef void (__thiscall *MinimapUpdate)(void *, void *);
 typedef struct { int width, height, refresh; } Mode;
@@ -47,6 +50,10 @@ static BOOL server_requested, host_key_down;
 static unsigned local_lan_player;
 static atomic_uint joined_lan_player;
 static Connect game_connect;
+static SendTo game_sendto;
+static RecvFrom game_recvfrom;
+static atomic_uint race_socket = INVALID_SOCKET;
+static atomic_bool race_reply;
 static MinimapUpdate game_minimap_update;
 static uintptr_t widescreen_hud;
 static HMODULE instance;
@@ -142,6 +149,8 @@ static unsigned private_lan_player(const char *address)
 static bool __thiscall begin_lan_join(void *session, const char *address, uint16_t port, uint32_t timeout)
 {
     unsigned peer = port == LAN_PORT ? private_lan_player(address) : 0;
+    atomic_store(&race_socket, INVALID_SOCKET);
+    atomic_store(&race_reply, false);
     atomic_store_explicit(&joined_lan_player, peer == local_lan_player ? 0 : peer, memory_order_relaxed);
     return ((BeginJoin)LAN_BEGIN_JOIN)(session, address, port, timeout);
 }
@@ -165,6 +174,121 @@ static int WSAAPI connect_lan_peer(SOCKET socket, const struct sockaddr *address
     memcpy(&target.sin_addr, private_address, sizeof(private_address));
     report("PartyDeck NFSMW: using the original private LAN peer for the redirect.\n");
     return game_connect(socket, (const struct sockaddr *)&target, size);
+}
+
+static void report_race(unsigned peer, BOOL reply)
+{
+    static const char prefix[] = "PartyDeck NFSMW: race UDP 3658 ";
+    char route[] = "J? -> J?.\n";
+    route[1] = '0' + local_lan_player - 10;
+    route[7] = '0' + peer - 10;
+    if (reply)
+        memcpy(route + 3, "<-", 2);
+    char message[sizeof(prefix) - 1 + sizeof(route)];
+    memcpy(message, prefix, sizeof(prefix) - 1);
+    memcpy(message + sizeof(prefix) - 1, route, sizeof(route));
+    report(message);
+}
+
+/* PC 1.3 sends the race host's traffic to localhost even after a remote
+ * lobby join. Translate only this game's UDP 3658 socket. Keep the port,
+ * payload, other players' addresses and Together's sockets unchanged. */
+static int WSAAPI send_race(SOCKET s, const char *data, int length, int flags,
+                            const struct sockaddr *address, int size)
+{
+    struct sockaddr_in target, local;
+    unsigned peer = atomic_load(&joined_lan_player);
+    if (!peer || size != sizeof(target) || !read_memory((uintptr_t)address, &target, sizeof(target)) ||
+        target.sin_family != AF_INET || target.sin_port != htons(RACE_PORT))
+        return game_sendto(s, data, length, flags, address, size);
+
+    uint32_t host = htonl(0xc0a8f700u | peer);
+    if (target.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
+        if (target.sin_addr.s_addr == host) {
+            unsigned current = s;
+            atomic_compare_exchange_strong(&race_socket, &current, INVALID_SOCKET);
+        }
+        return game_sendto(s, data, length, flags, address, size);
+    }
+
+    int n = sizeof(local), type, type_size = sizeof(type);
+    if (getsockname(s, (struct sockaddr *)&local, &n) || n != sizeof(local) ||
+        local.sin_family != AF_INET || local.sin_port != htons(RACE_PORT) ||
+        getsockopt(s, SOL_SOCKET, SO_TYPE, (char *)&type, &type_size) ||
+        type_size != sizeof(type) || type != SOCK_DGRAM)
+        return game_sendto(s, data, length, flags, address, size);
+
+    target.sin_addr.s_addr = host;
+    int result = game_sendto(s, data, length, flags, (const struct sockaddr *)&target, size);
+    if (result != SOCKET_ERROR && atomic_load(&joined_lan_player) == peer && atomic_exchange(&race_socket, s) != s) {
+        atomic_store(&race_reply, false);
+        report_race(peer, FALSE);
+    }
+    return result;
+}
+
+static int WSAAPI receive_race(SOCKET s, char *data, int length, int flags,
+                               struct sockaddr *address, int *size)
+{
+    int result = game_recvfrom(s, data, length, flags, address, size);
+    if (result == SOCKET_ERROR || !address || !size || *size != sizeof(struct sockaddr_in) ||
+        atomic_load(&race_socket) != s)
+        return result;
+
+    struct sockaddr_in *source = (struct sockaddr_in *)address;
+    unsigned peer = atomic_load(&joined_lan_player);
+    if (peer && source->sin_family == AF_INET && source->sin_port == htons(RACE_PORT) &&
+        source->sin_addr.s_addr == htonl(0xc0a8f700u | peer)) {
+        source->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (!atomic_exchange(&race_reply, true))
+            report_race(peer, TRUE);
+    }
+    return result;
+}
+
+/* Only accept unique, resolved imports in the same contiguous Winsock
+ * import table as the verified connect slot. Works with ordinal imports. */
+static BOOL install_race_redirect(uintptr_t slot, HMODULE winsock)
+{
+    uintptr_t send = (uintptr_t)GetProcAddress(winsock, "sendto");
+    uintptr_t receive = (uintptr_t)GetProcAddress(winsock, "recvfrom");
+    uintptr_t tx = 0, rx = 0;
+    if (!send || !receive || send == receive)
+        return FALSE;
+    for (int step = -1; step <= 1; step += 2) {
+        for (int i = 1; i <= 128; i++) {
+            uintptr_t at = slot + step * i * sizeof(slot);
+            if (at < GAME_BASE || at > image_end - sizeof(slot))
+                break;
+            uintptr_t value = read_word(at);
+            if (!value)
+                break;
+            if (value == send) {
+                if (tx)
+                    return FALSE;
+                tx = at;
+            } else if (value == receive) {
+                if (rx)
+                    return FALSE;
+                rx = at;
+            }
+        }
+    }
+    if (!tx || !rx)
+        return FALSE;
+    DWORD tx_protection, rx_protection, unused;
+    if (!VirtualProtect((void *)tx, sizeof(tx), PAGE_READWRITE, &tx_protection))
+        return FALSE;
+    BOOL ready = VirtualProtect((void *)rx, sizeof(rx), PAGE_READWRITE, &rx_protection);
+    if (ready) {
+        game_sendto = (SendTo)send;
+        game_recvfrom = (RecvFrom)receive;
+        *(uintptr_t *)rx = (uintptr_t)receive_race;
+        *(uintptr_t *)tx = (uintptr_t)send_race;
+        VirtualProtect((void *)rx, sizeof(rx), rx_protection, &unused);
+    }
+    VirtualProtect((void *)tx, sizeof(tx), tx_protection, &unused);
+    return ready;
 }
 
 static BOOL install_lan_redirect(void)
@@ -208,6 +332,10 @@ static BOOL install_lan_redirect(void)
     }
     *(uintptr_t *)slot = (uintptr_t)connect_lan_peer;
     VirtualProtect((void *)slot, sizeof(slot), protection, &protection);
+    if ((wsock && install_race_redirect(slot, wsock)) || (ws2 && install_race_redirect(slot, ws2)))
+        report("PartyDeck NFSMW: race UDP 3658 redirect active.\n");
+    else
+        report("PartyDeck NFSMW: race UDP 3658 redirect unavailable.\n");
     return TRUE;
 }
 
