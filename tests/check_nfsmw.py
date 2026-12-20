@@ -33,12 +33,16 @@ for value in ('lan', 'together', 'lan-together'):
                                 together_asi_loader='recommended', together_perf='on'))
     assert migrated == mw.defaults() | {'throttle': 10}
 assert mw.defaults()['auto_lan'] is True
+assert mw.validate({})['anti_aliasing'] == 'keep'
 assert mw.video_settings(mw.validate({})) == {'g_VisualTreatment': 0}
 for preset in mw.PRESETS:
     for sync in ('keep', 'on', 'off'):
         for treatment in ('keep', 'on', 'off'):
             options = mw.validate(dict(preset=preset, vsync=sync, visual_treatment=treatment))
             values = mw.video_settings(options)
+            for aa, level in [('keep', None), ('off', 0), ('smaa', 0), ('fsaa1', 1), ('fsaa2', 2), ('fsaa3', 3)]:
+                configured = mw.video_settings(mw.validate(dict(options, anti_aliasing=aa)))
+                assert configured.pop('g_FSAALevel', None) == level and configured == values
             for key, setting in [('g_VSyncOn', sync), ('g_VisualTreatment', treatment)]:
                 assert values.pop(key, None) == {'keep': None, 'off': 0, 'on': 1}[setting]
             assert set(values) == (set() if preset == 'keep' else set(mw.PRESET_LEVELS))
@@ -46,6 +50,7 @@ for preset in mw.PRESETS:
             assert values.get('g_WorldLodLevel') == dict(keep=None, low=0, medium=1, high=2, max=3)[preset]
 for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1),
                 dict(preset='bad'), dict(vsync=1), dict(visual_treatment=False),
+                dict(anti_aliasing='fsaa4'), dict(anti_aliasing=2), dict(anti_aliasing=[]),
                 dict(language='unknown'), dict(language=[])):
     try:
         mw.validate(invalid)
@@ -106,7 +111,7 @@ with tempfile.TemporaryDirectory() as temp:
     profile = read_profile(base, rom)
     assert profile['players'] == '1' and profile['nfsmw'] == mw.defaults()
     assert all(private_lan_enabled(profile, count) for count in (2, 3, 4))
-    profile['nfsmw'].update(auto_lan=False, preset='medium', vsync='off', visual_treatment='on')
+    profile['nfsmw'].update(auto_lan=False, preset='medium', vsync='off', visual_treatment='on', anti_aliasing='smaa')
     save_profile(base, rom, profile)
     assert read_profile(base, rom)['nfsmw'] == profile['nfsmw']
     profile['nfsmw'] = mw.defaults()
@@ -155,6 +160,14 @@ with tempfile.TemporaryDirectory() as temp:
     mw.apply_config(game, prefix, english, private_binds=(), base=base)
     assert b'"Language"="English UK"' in (prefix / 'system.reg').read_bytes()
     assert not (game / 'scripts').exists()
+    native_aa = payload | {'settings': dict(payload['settings'], anti_aliasing='fsaa2')}
+    mw.apply_config(game, prefix, native_aa, private_binds=(), base=base)
+    assert b'"g_FSAALevel"=dword:00000002' in (prefix / 'system.reg').read_bytes()
+    unsupported = payload | {'settings': dict(payload['settings'], anti_aliasing='smaa')}
+    with redirect_stdout(io.StringIO()) as log:
+        mw.apply_config(game, prefix, unsupported, private_binds=(), base=base)
+    assert 'SMAA' in log.getvalue() and not (game / 'scripts').exists()
+    assert b'"g_FSAALevel"=dword:00000002' in (prefix / 'system.reg').read_bytes()
 
     players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3', 'j4')]
     network = Mock(link=None, holders=[Mock(pid=number) for number in (11, 12, 13, 14)],
@@ -455,7 +468,7 @@ with tempfile.TemporaryDirectory() as temp:
                     assert wide.read_bytes() == original_wide.replace(b'FixHUD = 0', b'FixHUD = 1')
                 # Reproduce the remote screen: Max, VSync unchanged, treatment
                 # off, an old 640x480 preference and a timed-out reg import.
-                desired = payload | {'settings': dict(payload['settings'], preset='max')}
+                desired = payload | {'settings': dict(payload['settings'], preset='max', anti_aliasing='smaa')}
                 verified = hashlib.sha256(classic.read_bytes()).hexdigest()
                 before_override = extra.read_bytes()
                 extra.write_bytes(before_override + b'[VisualTreatment]\nEnableVisualTreatmentOverride=1 ; custom\nRed=0.8\n')
@@ -477,6 +490,9 @@ with tempfile.TemporaryDirectory() as temp:
                         assert f'Width={w}\nHeight={h}\n' in mounted
                         assert '[Video]\nApplyHKCU=1\n' in mounted
                         assert 'g_PerformanceLevel=5\n' in mounted and 'g_VisualTreatment=0\n' in mounted
+                        assert 'g_FSAALevel=0\n' in mounted and 'SMAA=1\n' in wide.read_text()
+                        if w < h:
+                            assert b'SMAA=1' in mount_startup.call_args.args[1][wide.name]
                         assert 'g_VSyncOn' not in mounted
                         overlay = mount_startup.call_args.args[1][extra.name]
                         assert b'EnableVisualTreatmentOverride=0 ; custom\nRed=0.8' in overlay
@@ -488,12 +504,24 @@ with tempfile.TemporaryDirectory() as temp:
                         assert b'"g_VSyncOn"=dword:00000001' in saved
                         assert b'"g_PerformanceLevel"=dword:00000005' in saved
                         assert b'"g_VisualTreatment"=dword:00000000' in saved
+                        assert b'"g_FSAALevel"=dword:00000000' in saved
                         assert saved.count(b'"EmulateModelist"="Y"') == 2
                         assert f'"g_RacingResolution"=dword:{0x80000000 | w << 16 | h:08x}'.encode() in saved
                         with patch.object(mw, 'import_wine_settings') as repeat:
                             mw.apply_config(game, prefix, desired, private_binds=(), base=base, wine=str(wine))
                         repeat.assert_not_called()
                         assert mount_startup.call_args.args[1][mw.STARTUP_CONFIG].decode() == mounted
+                    with patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='1'):
+                        mw.apply_config(game, prefix, desired, private_binds=(), base=base)
+                        assert 'FixHUD = 0' in wide.read_text() and 'SMAA=1' in wide.read_text()
+                    for aa, level in [('fsaa1', 1), ('keep', 1), ('fsaa3', 3), ('off', 0)]:
+                        tuned = desired | {'settings': dict(desired['settings'], anti_aliasing=aa)}
+                        mw.apply_config(game, prefix, tuned, private_binds=(), base=base)
+                        assert 'SMAA=0\n' in wide.read_text() and wide.read_text().count('SMAA=') == 1
+                        saved = user_registry.read_bytes()
+                        assert f'"g_FSAALevel"=dword:{level:08x}'.encode() in saved
+                        active = mount_startup.call_args.args[1][mw.STARTUP_CONFIG].decode()
+                        assert (f'g_FSAALevel={level}\n' in active) == (aa != 'keep')
                     # The verified ASI must leave portable settings in the INI.
                     wide.write_bytes(wide.read_bytes().replace(b'WriteSettingsToFile=0', b'WriteSettingsToFile=1'))
                     documents.mkdir(parents=True, exist_ok=True)
@@ -503,6 +531,7 @@ with tempfile.TemporaryDirectory() as temp:
                     portable = (documents / 'NFS Most Wanted' / 'Settings.ini').read_text()
                     assert 'g_PerformanceLevel=5\n' in portable and 'g_VisualTreatment=0\n' in portable
                     assert 'g_RacingResolution=2210399288\n' in portable and 'g_VSyncOn' not in portable
+                    assert 'g_FSAALevel=0\n' in portable and 'SMAA=1\n' in wide.read_text()
                     keep = desired | {'settings': dict(desired['settings'], visual_treatment='keep')}
                     mw.apply_config(game, prefix, keep, private_binds=(), base=base)
                     assert extra.name not in mount_startup.call_args.args[1]
@@ -514,6 +543,13 @@ with tempfile.TemporaryDirectory() as temp:
                 assert 'FirstTime=0\n' in settings.read_text()
                 assert 'g_VisualTreatment=0\n' in settings.read_text()
                 assert 'g_VSyncOn' not in settings.read_text()
+                config = scripts / 'NFSMostWanted.FusionFix.cfg'
+                assert 'AntiAliasing=' not in config.read_text()
+                for aa, expected, level in [('smaa', 1, 0), ('fsaa2', 0, 2), ('off', 0, 0)]:
+                    tuned = payload | {'settings': dict(payload['settings'], anti_aliasing=aa)}
+                    mw.apply_config(game, prefix, tuned, private_binds=(), base=base)
+                    assert mw.value(config.read_text(), 'GRAPHICS', 'AntiAliasing') == str(expected)
+                    assert f'g_FSAALevel={level}\n' in settings.read_text()
             if index >= 2:
                 for preset, level in [('max', 3), ('low', 0), ('keep', 0)]:
                     tuned = dict(payload, settings=dict(payload['settings'], preset=preset, vsync='off', visual_treatment='on'))

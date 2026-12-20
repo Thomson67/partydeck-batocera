@@ -167,7 +167,7 @@ PROFILES = {
         (
             (1, 'De 2 à 4 joueurs, ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent si un seul serveur est détecté. J1 crée la course, les invités choisissent le salon et leur voiture.'),
             (2, 'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.'),
-            (4, 'La qualité se règle par PC. La VSync reste indépendante. Le traitement visuel est désactivé par défaut.'),
+            (4, 'Sur chaque PC, réglez séparément la qualité, l’anticrénelage et la VSync. Le traitement visuel est désactivé par défaut.'),
             (3, 'Réglez la langue, les déblocages et la musique. LB + RB ou L1 + R1 saisit et valide le nom LAN.'),
         ),
     ),

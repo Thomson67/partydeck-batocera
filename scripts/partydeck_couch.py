@@ -43,7 +43,8 @@ from partydeck_story_skins import CATALOGUE as STORY_SKINS
 from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
-from partydeck_nfsmw import LANGUAGES as MW_LANGUAGES, PRESETS as MW_PRESETS, defaults as mw_defaults
+from partydeck_nfsmw import (LANGUAGES as MW_LANGUAGES, PRESETS as MW_PRESETS,
+                             ANTI_ALIASING as MW_AA, defaults as mw_defaults)
 import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
@@ -425,6 +426,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off'])]
     if adapter == 'nfsmw-lan' and tab == 4:
         return [('nfsmw.preset', tr('Préréglage graphique'), list(MW_PRESETS)),
+                ('nfsmw.anti_aliasing', tr('Anticrénelage'), list(MW_AA)),
                 ('nfsmw.vsync', tr('VSync'), ['keep', 'on', 'off']),
                 ('nfsmw.visual_treatment', tr('Traitement visuel'), ['off', 'on', 'keep'])]
     if adapter == 'nfsmw-lan' and tab == 3:
@@ -688,6 +690,10 @@ def label_value(key, value):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'nfsmw.language':
         return tr(MW_LANGUAGES[value][0])
+    if key == 'nfsmw.anti_aliasing':
+        if value in ('keep', 'off', 'smaa'):
+            return tr({'keep': 'Conserver', 'off': 'Désactivé', 'smaa': 'SMAA (mod)'}[value])
+        return tr('MSAA (jeu) · niveau {p0}', p0=MW_AA[value])
     if key == 'l4d2.campaign':
         title=tr(CAMPAIGNS[value])
         return title if value=='menu' else f'{value[1:value.index("m")]} · {title}'
@@ -2875,7 +2881,10 @@ class App:
                     if self.tab == 1:
                         subtitle = tr('Ouvrez LAN sur chaque écran. En automatique, J1 crée le serveur et tous les invités le rejoignent.')
                     elif self.tab == 4:
-                        subtitle = tr('Changer de préréglage ne modifie ni la VSync ni le traitement visuel.')
+                        if self.row < len(rows) and rows[self.row][0] == 'nfsmw.anti_aliasing':
+                            subtitle = tr('Le FSAA du jeu utilise le MSAA. Le SMAA nécessite Widescreen Fix ou Fusion Fix.')
+                        else:
+                            subtitle = tr('Anticrénelage, VSync et traitement visuel sont indépendants du préréglage.')
                     elif self.tab == 3:
                         subtitle = tr('Fichiers de langue requis · déblocage via Extra Options')
                     else:

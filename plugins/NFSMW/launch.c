@@ -540,7 +540,8 @@ static void check_video_settings(const WCHAR *path)
     static const struct { const WCHAR *name; UINT maximum; } choices[] = {
         {L"g_PerformanceLevel", 5}, {L"g_WorldLodLevel", 3}, {L"g_CarLodLevel", 1},
         {L"g_ShadowDetail", 2}, {L"g_RoadReflectionEnable", 3}, {L"g_CarEnvironmentMapEnable", 3},
-        {L"g_TextureFiltering", 2}, {L"g_VisualTreatment", 1}, {L"g_VSyncOn", 1}
+        {L"g_TextureFiltering", 2}, {L"g_VisualTreatment", 1}, {L"g_VSyncOn", 1},
+        {L"g_FSAALevel", 3}
     };
     if (GetPrivateProfileIntW(L"Video", L"ApplyHKCU", 0, path) != 1)
         return;

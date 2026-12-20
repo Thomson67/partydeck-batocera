@@ -392,9 +392,17 @@ Dans **Graphismes**, choisissez **Conserver les réglages** (par défaut),
 **Bas**, **Moyen**, **Élevé** ou **Max**. Le préréglage ajuste le niveau de détail
 général, les détails du monde et des voitures, les ombres, les reflets et le
 filtrage des textures.
-La **VSync** conserve sa valeur actuelle et le **traitement visuel** est désactivé
-par défaut. Ces deux choix sont indépendants du préréglage. « Conserver »
-laisse les valeurs actuelles en place. Chaque PC a ses propres réglages.
+L’**anticrénelage** et la **VSync** conservent leurs valeurs actuelles par
+défaut. Le **traitement visuel** est désactivé par défaut. Ces trois réglages
+sont indépendants du préréglage et s’appliquent à tous les joueurs du PC.
+
+Pour l’**anticrénelage**, choisissez **Conserver**, **Désactivé**,
+**SMAA (mod)** ou **MSAA (jeu)**. Les niveaux 1 à 3 du MSAA correspondent
+aux crans du curseur FSAA du jeu. Les niveaux disponibles dépendent du GPU
+et du pilote. Le SMAA utilise Widescreen Fix ou Fusion Fix et désactive
+le MSAA du jeu. Avec le SMAA, il est donc normal que le curseur du jeu
+soit à zéro. En choisissant le MSAA, PartyDeck désactive le SMAA.
+
 En split à deux, PartyDeck demande dès le démarrage la résolution de chaque
 fenêtre, par exemple 1920 × 540 en horizontal ou 960 × 1080 en vertical sur
 un écran 1920 × 1080.

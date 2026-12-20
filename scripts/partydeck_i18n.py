@@ -1056,10 +1056,16 @@ EN = {
     'Traitement visuel': 'Visual treatment',
     'Ouvrez LAN sur chaque écran. En automatique, J1 crée le serveur et tous les invités le rejoignent.':
         'Open LAN on each screen. With automation on, P1 creates the server and all guests join.',
-    'Changer de préréglage ne modifie ni la VSync ni le traitement visuel.':
-        'VSync and visual treatment are independent of the graphics preset on this PC.',
-    'La qualité se règle par PC. La VSync reste indépendante. Le traitement visuel est désactivé par défaut.':
-        'Set quality on each PC. VSync stays independent. Visual treatment is off by default.',
+    'SMAA (mod)': 'SMAA (mod)',
+    'MSAA (jeu) · niveau {p0}': 'MSAA (game) · level {p0}',
+    'Le FSAA du jeu utilise le MSAA. Le SMAA nécessite Widescreen Fix ou Fusion Fix.':
+        'The game’s FSAA slider controls MSAA. SMAA requires Widescreen Fix or Fusion Fix.',
+    'Most Wanted {p0} · SMAA indisponible. Anticrénelage du jeu conservé.':
+        'Most Wanted {p0} · SMAA unavailable. Kept the game’s anti-aliasing setting.',
+    'Anticrénelage, VSync et traitement visuel sont indépendants du préréglage.':
+        'Anti-aliasing, VSync and visual treatment are independent of the graphics preset.',
+    'Sur chaque PC, réglez séparément la qualité, l’anticrénelage et la VSync. Le traitement visuel est désactivé par défaut.':
+        'Set quality, anti-aliasing and VSync separately on each PC. Visual treatment is off by default.',
     'Choisissez LAN ou Together dans le jeu · connexion Together automatique':
         'Choose LAN or Together in the game · automatic Together connection',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',

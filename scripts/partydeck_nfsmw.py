@@ -39,6 +39,9 @@ PRESET_LEVELS = {
     'g_TextureFiltering':           (0,     1,    2,   2),
 }
 VIDEO_SWITCHES = {'vsync': 'g_VSyncOn', 'visual_treatment': 'g_VisualTreatment'}
+# Native FSAA uses positions on the game's slider. Sample counts depend on
+# the D3D9 device. The fix's SMAA filter requires native FSAA to be off.
+ANTI_ALIASING = {'keep': None, 'off': 0, 'smaa': 0, 'fsaa1': 1, 'fsaa2': 2, 'fsaa3': 3}
 LANGUAGES = {
     'keep': ('Conserver', None),
     'french': ('Français', 'French'),
@@ -64,7 +67,7 @@ def matches(rom):
 def defaults():
     return dict(mode=MODE, throttle=6, music_j1_only=True, unlock_content=False,
                 private_lan=True, controller_enter=True, auto_lan=True, together_peer_stream='keep',
-                preset='keep', vsync='keep', visual_treatment='off',
+                preset='keep', anti_aliasing='keep', vsync='keep', visual_treatment='off',
                 together_skip_prologue='keep', language='keep')
 
 
@@ -79,6 +82,7 @@ def validate(data):
     if (out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_skip_prologue'] not in ('keep', 'on', 'off')
             or out['preset'] not in PRESETS
+            or out['anti_aliasing'] not in tuple(ANTI_ALIASING)
             or any(out[key] not in ('keep', 'on', 'off') for key in VIDEO_SWITCHES)
             or out['language'] not in tuple(LANGUAGES)
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
@@ -96,6 +100,9 @@ def video_settings(options):
     for key, name in VIDEO_SWITCHES.items():
         if options[key] != 'keep':
             values[name] = int(options[key] == 'on')
+    level = ANTI_ALIASING[options['anti_aliasing']]
+    if level is not None:
+        values['g_FSAALevel'] = level
     return values
 
 
@@ -275,6 +282,21 @@ def prepare_game_settings(directory, scripts, prefix, width, height, options, al
     original = config.read_bytes() if config.is_file() else b''
     text, codec = decode(original)
     changes = {}
+    choices = video_settings(options)
+    aa = options['anti_aliasing']
+    if aa != 'keep':
+        # Never turn off a working native setting for an unavailable filter.
+        key = None
+        if using_fusion:
+            key = 'AntiAliasing'
+        elif using_classic and (verified_wsf or b'SMAA' in classic_data or value(text, 'GRAPHICS', 'SMAA') is not None):
+            key = 'SMAA'
+        if key:
+            changes['GRAPHICS'] = {key: int(aa == 'smaa')}
+        elif aa == 'smaa':
+            choices.pop('g_FSAALevel')
+            print(tr('Most Wanted {p0} · SMAA indisponible. Anticrénelage du jeu conservé.',
+                     p0=player.name.upper()), flush=True)
     if not dynamic_modes and (using_classic or wide.is_file()):
         changes['MAIN'] = dict(ResX=width, ResY=height)
     elif dynamic_modes and not using_fusion:
@@ -283,8 +305,15 @@ def prepare_game_settings(directory, scripts, prefix, width, height, options, al
             backup = settings_backup(player, config)
             if backup.is_file():
                 saved = decode(backup.read_bytes())[0]
+                split = patch_ini(saved, {'MAIN': {'FixHUD': 1}})
+                # Changing just SMAA between layouts must not pin the split HUD.
+                smaa = value(text, 'GRAPHICS', 'SMAA')
+                if smaa is not None:
+                    flag = re.split(r'[;#]', smaa, 1)[0].strip()
+                    if flag in ('0', '1'):
+                        split = patch_ini(split, {'GRAPHICS': {'SMAA': flag}})
                 if (re.match(r'^0\s*(?:[;#]|$)', value(saved, 'MAIN', 'FixHUD') or '')
-                        and text == patch_ini(saved, {'MAIN': {'FixHUD': 1}})):
+                        and text == split):
                     changes['MAIN'] = {'FixHUD': 0}
         elif re.match(r'^0\s*(?:[;#]|$)', value(text, 'MAIN', 'FixHUD') or ''):
             changes['MAIN'] = {'FixHUD': 1}
@@ -302,7 +331,6 @@ def prepare_game_settings(directory, scripts, prefix, width, height, options, al
     section, portable = ('MAIN', 'PortableSettings') if using_fusion else ('MISC', 'WriteSettingsToFile')
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
     portable_settings = mode in ('1', 'true')
-    choices = video_settings(options)
     video = dict(choices)
     if dynamic_modes:
         # Without FirstTime=0 hardware detection can ignore the saved values.

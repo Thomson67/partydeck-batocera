@@ -165,6 +165,8 @@ for language, lan, together in (
     assert fields(4, 'nfsmw-lan') == [
         ('nfsmw.preset', 'Préréglage graphique' if language == 'fr' else 'Graphics preset',
          ['keep', 'low', 'medium', 'high', 'max']),
+        ('nfsmw.anti_aliasing', 'Anticrénelage' if language == 'fr' else 'Anti-aliasing',
+         ['keep', 'off', 'smaa', 'fsaa1', 'fsaa2', 'fsaa3']),
         ('nfsmw.vsync', 'VSync', ['keep', 'on', 'off']),
         ('nfsmw.visual_treatment', 'Traitement visuel' if language == 'fr' else 'Visual treatment',
          ['off', 'on', 'keep'])]
@@ -173,6 +175,11 @@ for language, lan, together in (
         if key == 'nfsmw.preset':
             assert labels == (['Conserver les réglages', 'Bas', 'Moyen', 'Élevé', 'Max'] if language == 'fr'
                               else ['Keep current settings', 'Low', 'Medium', 'High', 'Max'])
+        elif key == 'nfsmw.anti_aliasing':
+            assert labels == (['Conserver', 'Désactivé', 'SMAA (mod)', 'MSAA (jeu) · niveau 1', 'MSAA (jeu) · niveau 2',
+                               'MSAA (jeu) · niveau 3'] if language == 'fr' else
+                              ['Keep current', 'Disabled', 'SMAA (mod)', 'MSAA (game) · level 1', 'MSAA (game) · level 2',
+                               'MSAA (game) · level 3'])
         else:
             assert labels == [lang.tr({'keep':'Conserver', 'on':'Activé', 'off':'Désactivé'}[v]) for v in choices]
     assert ('tous les invités' if language == 'fr' else 'all guests') in lang.tr(mw_guide.options[0][1])

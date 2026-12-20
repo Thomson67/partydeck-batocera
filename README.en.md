@@ -322,9 +322,16 @@ that choice.
 Under **Graphics**, choose **Keep current settings** (default), **Low**,
 **Medium**, **High** or **Max**. Presets adjust the overall detail level,
 world and car detail, shadows, reflections and texture filtering.
-**VSync** keeps its current setting and
-**Visual treatment** defaults to off. Both are independent of the preset.
-“Keep current” leaves the current values in place. Each PC has its own settings.
+**Anti-aliasing** and **VSync** keep their current settings by default.
+**Visual treatment** defaults to off. All three are independent of the
+preset and apply to all players on this PC.
+
+For **Anti-aliasing**, choose **Keep current**, **Disabled**, **SMAA (mod)**
+or **MSAA (game)**. MSAA levels 1–3 correspond to positions on the in-game
+FSAA slider. Available levels depend on your GPU and driver. SMAA uses
+Widescreen Fix or Fusion Fix and disables the game's MSAA, so the in-game
+slider will read zero with SMAA enabled. Selecting MSAA disables SMAA.
+
 In two-player split screen, PartyDeck requests each window’s resolution at
 startup, for example 1920 × 540 horizontally or 960 × 1080 vertically on a
 1920 × 1080 display.
