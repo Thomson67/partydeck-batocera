@@ -1,0 +1,70 @@
+name: PartyDeck LAN pre-release
+
+# Update docs/lan-release.md on test/lan only when publishing a preview.
+# First line: # v1.5.0-lan.4 (use a new version each time).
+# Add a "## Français" section followed by a "## English" section.
+# The workflow appends the installation commands automatically.
+'on':
+  push:
+    branches: ['test/lan']
+    paths: ['docs/lan-release.md']
+
+permissions: {}
+
+concurrency:
+  group: partydeck-lan-prerelease
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Thomson67/partydeck-batocera' && github.ref == 'refs/heads/test/lan' && !github.event.deleted && !github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Validate release notes and publish the LAN preview
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Only read data from the exact push. No checkout or execution of repository code.
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/docs/lan-release.md?ref=$GITHUB_SHA" > source.md
+
+          tag=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path('source.md').read_text(encoding='utf-8-sig').strip()
+          header, _, notes = source.partition('\n')
+          if not re.fullmatch(r'# v[0-9]+\.[0-9]+\.[0-9]+-lan\.[1-9][0-9]*', header):
+              raise SystemExit('Expected a first line like # v1.5.0-lan.4')
+          tag = header[2:]
+          parts = re.split(r'^## (Français|English)[ \t]*$', notes, flags=re.MULTILINE)
+          if (parts[1::2] != ['Français', 'English'] or parts[0].strip()
+                  or not parts[2].strip() or not parts[4].strip()):
+              raise SystemExit('Provide non-empty ## Français and ## English sections in that order.')
+          url = 'https://raw.githubusercontent.com/Thomson67/partydeck-batocera'
+          body = notes.strip() + '\n'
+          for label, rev in [('Installation de cette version / Install this version', tag),
+                             ('Suivre la branche de test / Track the test branch', 'test/lan')]:
+              body += f'\n### {label}\n\n```bash\n'
+              body += f'curl -fsSL {url}/{rev}/install.sh | PARTYDECK_REVISION={rev} bash\n```\n'
+          Path('notes.md').write_text(body, encoding='utf-8')
+          print(tag)
+          PY
+          )
+
+          # Refuse to reuse a tag, including one created outside GitHub Releases.
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" > refs.json
+          if ! jq -e --arg ref "refs/tags/$tag" \
+            'type == "array" and all(.[]; .ref != $ref)' refs.json >/dev/null; then
+            echo "::error::Existing tag or invalid response for $tag. No release created."
+            exit 1
+          fi
+
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "PartyDeck $tag" --notes-file notes.md
