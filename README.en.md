@@ -312,22 +312,64 @@ Four-controller detection under Wine on Batocera still needs testing.
 
 ### NFS Most Wanted (2005) · LAN races and Together campaign
 
-Use the **1.3** PC game. With 2–4 players, P1 selects **LAN races** or
-**Together campaign** at launch. On two PCs, the guest follows the host’s
-choice. To always start the same mode, set **Options → Multiplayer mode**
-on P1’s PC. The default **Choose at launch** starts the campaign directly
-for 5–8 players. Solo play skips the prompt.
+Use the **1.3** PC game. Press **R3** or **F1** in the configurator to open
+the guide. Choose **Split** or **LAN** in **Session** to play on one or two PCs.
+Both setups support races and the campaign.
 
-For **LAN races with 2–4 players**, select **LAN races** in PartyDeck and open **LAN**
-on every screen. By default, P1 creates the server and all guests join if P1
-is the only host. PartyDeck enters each player’s name. P1 then creates a race
-and guests select the lobby and their cars. On two PCs, use the same setting
-under **LAN races**. Existing profiles with automatic joining disabled keep
-that choice.
+**P1 chooses for the whole group.** In **Options → Multiplayer mode**, keep
+**Choose at launch** to see both modes with 2–4 players, or set a fixed mode
+on P1’s PC. The guest PC follows P1’s choice. Solo play skips the prompt.
+With 5–8 players, only Together is available and the default setting starts
+the campaign directly.
 
-PartyDeck leaves out the campaign mod during LAN races so that a second
-car cannot spawn on top of a rival. Relaunch the game from PartyDeck to
-switch between the campaign and LAN races.
+**To switch modes**, quit the game on each PC and relaunch it from PartyDeck.
+If a car appears twice or bounces in place, check that P1 selected **LAN races**
+in PartyDeck. This mode starts without the Together mod. Returning to the
+game menu and disconnecting guests leaves the mod loaded.
+
+#### LAN races · 2–4 players
+
+1. P1 selects **LAN races** in PartyDeck. On two PCs, use the same setting for **LAN races → P1 hosts and all guests join automatically**. This option is on by default. Existing profiles keep their saved setting.
+2. Open **LAN** in the game on every screen. With automation on, PartyDeck enters player names, P1 creates the server and guests join if P1 is the only host. In manual mode, P1 creates the server and each guest selects it.
+3. P1 creates the race. Once on the server, each guest selects the race lobby and a car. If the countdown starts, let it finish.
+
+If the name prompt stays open, use **LB + RB** or **L1 + R1** with the
+name entry shortcut enabled under **Options**.
+
+#### Together campaign · 2–8 players
+
+1. P1 selects **Together campaign**. PartyDeck sets up [StCost’s Most Wanted Together 1.16.0](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0). P1 hosts and guests join automatically even if LAN race automation is off.
+2. On each screen, create or select a profile and start the career. You can leave the Together menu closed. Keep the **Host/Join** roles and IP address set by PartyDeck.
+3. Start the prologue together or meet in free roam once everyone has finished the prologue. If one player is in free roam and another is still in the prologue, they may be connected but unable to see each other’s cars.
+
+With Extra Options installed, the **Together** tab lets you skip the prologue
+on each PC. You can also adjust world loading around your partner there.
+
+##### Check the Together connection
+
+In the campaign, press **F8** in the active window. Check for **Connected**
+on every screen, with **HOST** on P1 and **CLIENT** on each guest.
+
+If joining stalls, wait 30 seconds in the game. Keep the game open and run
+this command over SSH on each Batocera PC.
+
+```bash
+python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
+```
+
+The report summarises the latest launch and live private mod logs without
+printing names or addresses. J1 and J2 refer to P1 and P2. Read each player’s
+events in order. An early error may be followed by a successful connection.
+
+| Status | What to check |
+|---|---|
+| `NO_LIVE_VIEW` or `NO_LOG` | Together is intentionally absent from **LAN races**. For the campaign, check P1’s mode and run the diagnostic while the game is open. |
+| `speed.exe=UNSUPPORTED` or `Game=AI_HOOK_CONFLICT` | Check the PC game version (1.3) and other installed mods. |
+| `Net=VERSION_MISMATCH` | Compare the versions loaded on all screens and check for extra copies of the mod. |
+| `Net=NO_HOST_REPLY` | Look for `Host=LISTEN UDP=47555` on P1 and `Client=J1:47555` on each guest. Split mode uses a private network. |
+| `Net=CONNECTED` followed by `Co-op=PROLOGUE_MISMATCH` or `PEER_IN_PROLOGUE` | Finish the remaining prologue and meet in free roam. |
+
+#### Graphics and split screen
 
 Under **Graphics**, choose **Keep current settings** (default), **Low**,
 **Medium**, **High** or **Max**. Presets adjust the overall detail level,
@@ -348,36 +390,6 @@ startup, for example 1920 × 540 horizontally or 960 × 1080 vertically on a
 With the September 12, 2026 Widescreen Fix in registry mode, PartyDeck checks
 the video settings in each player's Wine prefix when the game starts.
 Portable mode uses `Settings.ini`.
-
-For the **Together campaign with 2–8 players**, choose **Together campaign**. PartyDeck sets up
-[StCost’s Most Wanted Together 1.16.0](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
-for each player. P1 hosts and all guests join automatically even if LAN race
-automation is off. Open your career on each screen. You can leave the Together
-menu closed.
-
-Start the prologue together or resume your own careers in free roam
-after the prologue. If only one player has finished the prologue, Together
-can show a connection while the other car stays invisible.
-
-If joining stalls, wait 30 seconds in the game. Press **F8** to show the
-Together status in the active window. Keep the game open and run this
-command over SSH on Batocera.
-
-```bash
-python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
-```
-
-The report summarises the latest launch and live private mod logs without
-printing names or addresses. J1 and J2 refer to P1 and P2. Read each player’s
-events in order. An early error may be followed by a successful connection.
-
-| Status | What to check |
-|---|---|
-| `NO_LIVE_VIEW` or `NO_LOG` | Check that every game window shows the Together icon. Private logs are temporary. |
-| `speed.exe=UNSUPPORTED` or `Game=AI_HOOK_CONFLICT` | Check the PC game version (1.3) and other installed mods. |
-| `Net=VERSION_MISMATCH` | Compare the versions loaded on all screens and check for extra copies of the mod. |
-| `Net=NO_HOST_REPLY` | Look for `Host=LISTEN UDP=47555` on P1 and `Client=J1:47555` on each guest. Split mode uses a private network. |
-| `Net=CONNECTED` followed by `Co-op=PROLOGUE_MISMATCH` or `PEER_IN_PROLOGUE` | Finish the remaining prologue and meet in free roam. |
 
 ### Don’t Starve Together
 

@@ -59,6 +59,8 @@ with tempfile.TemporaryDirectory() as directory:
             data = dict(app.model.data, adapter=adapter)
             if adapter == 'black-ops-3':
                 data['bo3'] = dict(language='portuguese', orientation='horizontal', view='bars', offline=True)
+            if adapter == 'nfsmw-lan':
+                data['nfsmw'] = dict(private_lan=True, auto_lan=False, multiplayer='ask')
             guide = MeasuredGuide(pg, data, tab_title)
             for mode in ('keyboard', 'ps', 'xbox'):
                 guide.labels = []

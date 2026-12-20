@@ -141,20 +141,36 @@ for language, lan, together in (
     assert label_value('adapter', 'nfsmw-lan') == 'NFS Most Wanted 2005 · LAN + Together'
     mw_guide = PROFILES['nfsmw-lan']
     ready = lang.tr(mw_guide.ready)
-    roles = ('J1', 'J2', 'automatiquement') if language == 'fr' else ('P1', 'P2', 'automatically')
-    assert all(part in ready for part in (*roles, lan, together))
-    career, prologue, together_guide = (lang.tr(body) for _, body in mw_guide.steps)
-    assert ('votre carrière' if language == 'fr' else 'profile’s career') in career
-    assert 'Host/Join' in career and 'IP' in career
-    assert 'prologue' in prologue and ('en ville' if language == 'fr' else 'free roam') in prologue
-    assert ('F8 affiche' if language == 'fr' else 'Press F8') in together_guide
-    assert all(status in together_guide for status in ('Connected', 'HOST', 'CLIENT'))
+    fr = language == 'fr'
+    assert ('J1 choisit' if fr else 'P1 chooses') in ready
+    assert ('relancez-le depuis PartyDeck' if fr else 'relaunch it from PartyDeck') in ready
+    assert [lang.tr(title) for title, _ in mw_guide.steps] == (
+        ['Courses LAN · 2 à 4 joueurs', 'Campagne Together · 2 à 8 joueurs'] if fr else
+        ['LAN races · 2–4 players', 'Together campaign · 2–8 players'])
+    race, career = (lang.tr(body) for _, body in mw_guide.steps)
+    assert ('Ouvrez LAN' if fr else 'Open LAN') in race
+    assert ('voitures en double' if fr else 'duplicate cars') in race
+    assert ('votre carrière' if fr else 'your career') in career
+    assert 'prologue' in career and ('en ville' if fr else 'free roam') in career
+    assert ('F8 affiche' if fr else 'Press F8') in career
+    assert all(status in career for status in ('Connected', 'HOST', 'CLIENT', 'Host/Join', 'IP'))
+    assert all(('automatiquement' if fr else 'automatically') in body for body in (race, career))
     # Native LAN automation can be off while Together still connects at launch.
     race_label = 'Automatisation des courses LAN' if language == 'fr' else 'LAN race automation'
     for auto in (False, True):
         data = dict(adapter='nfsmw-lan', players='2', nfsmw=dict(private_lan=True, auto_lan=auto))
         page = GameGuide(Mock(), data, tab_title)
         assert page.summary[-1] == (race_label, lang.tr('Activée' if auto else 'Désactivée'))
+    key = lang.tr('Mode multijoueur')
+    for mode in ('ask', 'lan', 'together'):
+        data['nfsmw']['multiplayer'] = mode
+        expected = label_value('nfsmw.multiplayer', mode)
+        assert dict(GameGuide(Mock(), data, tab_title).summary)[key] == expected
+        network = dict(data, play_mode='lan', players='1', lan_players='auto')
+        for role in ('host', 'guest'):
+            page = GameGuide(Mock(), dict(network, lan_role=role), tab_title)
+            assert dict(page.summary)[key] == (expected if role == 'host' else ('Choix de J1' if fr else 'P1 decides'))
+    assert key not in dict(GameGuide(Mock(), dict(data, players='1'), tab_title).summary)
     assert fields(0, 'nfsmw-lan')[1] == ('players', 'Joueurs' if language == 'fr' else 'Players',
                                              ['auto', '1', '2', '3', '4'])
     assert fields(1, 'nfsmw-lan') == [
@@ -183,7 +199,7 @@ for language, lan, together in (
                                'MSAA (game) · level 3'])
         else:
             assert labels == [lang.tr({'keep':'Conserver', 'on':'Activé', 'off':'Désactivé'}[v]) for v in choices]
-    assert ('tous les invités' if language == 'fr' else 'all guests') in lang.tr(mw_guide.options[0][1])
+    assert ('tous les invités' if language == 'fr' else 'all guests') in race
     assert lang.tr('Most Wanted J{p0} · demande de jonction au serveur LAN envoyée.', p0=4).startswith(
         'Most Wanted J4' if language == 'fr' else 'Most Wanted P4')
     assert fields(2, 'nfsmw-lan') == [

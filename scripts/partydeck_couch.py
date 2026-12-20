@@ -70,7 +70,7 @@ import partydeck_lan as lan
 import partydeck_es as es
 import partydeck_element_td2 as element
 from partydeck_element_td2_guide import Guide as ElementGuide
-from partydeck_game_guide import GameGuide
+from partydeck_game_guide import GameGuide, mw_mode_label
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
                            TEXT_SIZES as DST_TEXT_SIZES, CAMERA_DISTANCES as DST_CAMERA_DISTANCES,
                            defaults as dst_defaults)
@@ -688,7 +688,7 @@ def label_value(key, value):
             return 'Celeste / CelesteNet'
         return {'standard': 'Standard', **WILLOW_TITLES, 'sm64coopdx':'SM64CoopDX', 'l4d2-goldberg':'Left 4 Dead 2 / Goldberg','nfsmw-lan':tr('NFS Most Wanted 2005 · LAN + Together'),'hollowknight-hkmultiplayer':'Hollow Knight / HKMultiplayer'}.get(value, value)
     if key == 'nfsmw.multiplayer':
-        return tr({'ask': 'Choisir au lancement', 'lan': 'Courses LAN', 'together': 'Campagne Together'}[value])
+        return mw_mode_label(value)
     if key in ('nfsmw.together_skip_prologue', 'nfsmw.together_peer_stream'):
         return tr({'keep': 'Réglage du mod', 'on': 'Activé', 'off': 'Désactivé'}[value])
     if key == 'nfsmw.language':

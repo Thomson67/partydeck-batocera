@@ -157,18 +157,17 @@ PROFILES = {
     ),
     'nfsmw-lan': Profile(
         'NFS Most Wanted (2005)', 'ffd269',
-        'Campagne Together • Courses LAN',
-        'J1 choisit Courses LAN ou Campagne Together au lancement. Pour changer de mode, relancez le jeu. En campagne, J2 et les autres invités rejoignent automatiquement J1.',
+        'Courses LAN • Campagne Together',
+        'J1 choisit le mode pour tous. Pour en changer, quittez le jeu sur chaque PC et relancez-le depuis PartyDeck.',
         (
-            ('Une carrière par joueur', 'Sur chaque écran, choisissez un profil et lancez votre carrière. Laissez les rôles Host/Join et l’adresse IP de Together inchangés.'),
-            ('Prologue ou reprise en ville', 'Pour une nouvelle carrière, commencez le prologue ensemble. Si un joueur est déjà en ville, les autres doivent finir le prologue pour le rejoindre.'),
-            ('Vérifier la connexion', 'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.'),
+            ('Courses LAN · 2 à 4 joueurs', 'Ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent automatiquement. J1 crée la course, puis les invités choisissent le salon et leur voiture. Together reste désactivé pour éviter les voitures en double.'),
+            ('Campagne Together · 2 à 8 joueurs', 'Choisissez un profil et lancez votre carrière sur chaque écran. Les invités rejoignent J1 automatiquement. Commencez le prologue ensemble ou terminez-le tous avant de vous retrouver en ville.\nF8 affiche « Connected », HOST chez J1 et CLIENT chez les invités. Laissez les rôles Host/Join et l’adresse IP inchangés.'),
         ),
         (
-            (1, 'De 2 à 4 joueurs, ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent si un seul serveur est détecté. J1 crée la course, les invités choisissent le salon et leur voiture.'),
-            (2, 'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.'),
+            (1, 'Seul J1 héberge. Sur deux PC, choisissez le même réglage de connexion automatique.'),
+            (2, 'Dès 5 joueurs, seule la campagne est disponible. Extra Options permet de passer le prologue.'),
             (4, 'Sur chaque PC, réglez séparément la qualité, l’anticrénelage et la VSync. Le traitement visuel est désactivé par défaut.'),
-            (3, 'Fixez le mode multijoueur pour les prochains lancements. LB + RB ou L1 + R1 saisit et valide le nom LAN.'),
+            (3, 'Sur le PC de J1, fixez le mode multijoueur ou gardez « Choisir au lancement ».\nLB + RB ou L1 + R1 saisit et valide le nom LAN.'),
         ),
     ),
     'nfsu2-lan': Profile(
@@ -283,6 +282,10 @@ TEXT = (214, 225, 238)
 DIVIDER = (50, 67, 87)
 
 
+def mw_mode_label(choice):
+    return tr({'ask': 'Choisir au lancement', 'lan': 'Courses LAN', 'together': 'Campagne Together'}[choice])
+
+
 def connection_summary(adapter, data):
     """Display pending profile choices, never infer a live network state."""
     if data.get('play_mode') == 'lan':
@@ -310,6 +313,10 @@ def connection_summary(adapter, data):
     players = data.get('players')
     if players == '1':
         return
+    if adapter == 'nfsmw-lan' and options:
+        # A guest can have a different mode saved for local play.
+        guest = data.get('play_mode') == 'lan' and data['lan_role'] == 'guest'
+        yield tr('Mode multijoueur'), tr('Choix de J1') if guest else mw_mode_label(options.get('multiplayer', 'ask'))
     if 'private_lan' in options:
         yield tr('LAN privé'), tr('Activé') if options['private_lan'] else tr('Désactivé')
         if not options['private_lan']:
@@ -430,7 +437,10 @@ class GameGuide:
 
     def instructions(self):
         draw, surface, accent = self.pg.draw, self.surface, self.accent
+        alternatives = self.adapter == 'nfsmw-lan'
         heading = tr('Quand rejoindre ?') if self.profile.options else tr('Avant de commencer')
+        if alternatives:
+            heading = tr('Choisir le mode de jeu')
         blocks = [(heading, tr(self.profile.ready))]
         blocks.extend((tr(role), tr(body)) for role, body in self.profile.steps)
         size, advance, lines, heights, extra = self.layout(blocks, 886, 590, 31)
@@ -443,8 +453,12 @@ class GameGuide:
                 draw.circle(surface, accent, (113, y), 21, 4)
                 draw.lines(surface, accent, False, [(113, y-12), (113, y), (122, y+5)], 4)
             else:
-                draw.circle(surface, accent, (113, y), 25)
-                self.text(str(i), 113, y, 29, INK, True, 'center')
+                if alternatives:
+                    # These are mutually exclusive modes, not consecutive steps.
+                    draw.circle(surface, accent, (113, y), 10)
+                else:
+                    draw.circle(surface, accent, (113, y), 25)
+                    self.text(str(i), 113, y, 29, INK, True, 'center')
                 if i > 1:
                     draw.line(surface, DIVIDER, (160, y-gap//2-10), (1060, y-gap//2-10), 2)
             self.text(title, 160, y, 31, WHITE if i else accent, True)

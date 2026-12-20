@@ -83,7 +83,7 @@ Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. Part
 | Don’t Starve Together | 6 | Vérifiez les places disponibles dans le monde hors ligne. |
 | NFS Underground 2 | 6 | Choisissez une course URL à cinq ou six. Les autres courses sont limitées à quatre. |
 | SM64CoopDX, CelesteNet, Zelda Story Co-op, Diablo II Resurrected, Element TD 2 | 8 | Les réglages du serveur ou du salon peuvent limiter le nombre de places. |
-| NFS Most Wanted 2005 | 8 | Courses LAN à 2–4 avec connexion automatique par défaut. Campagne Together à 2–8. |
+| NFS Most Wanted 2005 | 4 ou 8 | J1 choisit le mode pour les deux PC. Courses LAN à 2–4 ou Campagne Together à 2–8. Pour changer de mode, quittez le jeu sur les deux PC et relancez-le depuis PartyDeck. |
 | Left 4 Dead 2 | 4 ou 8 | Campagne et coopération à quatre. Au-delà, le sélecteur propose les modes compatibles à deux équipes. |
 | Black Ops | 4 ou 8 | Zombies à quatre. Au-delà, seul Multijoueur est proposé. |
 | Black Ops II | 8 | Zombies à cinq ou plus reste expérimental sur les cartes compatibles Plutonium, sans bots. Revenez à quatre si la carte échoue. |
@@ -111,7 +111,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Black Ops | En Zombies et en Multijoueur, laissez les invités passer l’intro et atteindre le menu pendant que J1 prépare la carte. La jonction automatique fonctionne aussi pour les joueurs en Split sur le PC hôte. |
 | Black Ops II | J1 choisit Multijoueur ou Zombies. Après la vérification du LAN, les deux PC lancent BO2 en parallèle. Les invités peuvent passer l’intro et rester au menu pendant que J1 prépare la carte. Pour tester la reconnexion, changez de carte sur J1 sans fermer BO2. |
 | NFS Underground 2 | Activez le serveur automatique, ouvrez Réseau local sur J1 et testez une course après le salon. |
-| NFS Most Wanted 2005 | Ouvrez LAN sur chaque écran. À 2–4, vérifiez que tous rejoignent le serveur de J1, y compris en 2 + 2. J1 crée la course, les invités sélectionnent le salon et leur voiture. Testez Together séparément. |
+| NFS Most Wanted 2005 | J1 choisit **Courses LAN**. Ouvrez **LAN** sur chaque écran. Vérifiez la connexion automatique au serveur de J1, y compris en 2 + 2. J1 crée la course, les invités choisissent le salon et leur voiture. En 1 + 2, vérifiez que chaque joueur a une seule voiture, même à la deuxième course. Relancez le jeu en **Campagne Together** et vérifiez la connexion avec F8. |
 | Hollow Knight HKMultiplayer | J1 ouvre le monde. Le code interne du mod est commun aux deux PC. |
 | CelesteNet et Zelda Story Co-op | Un seul serveur sur le PC hôte. Vérifiez les noms, l’arrivée des invités et le groupe Zelda. |
 | Don’t Starve Together | J1 charge un monde hors ligne. Les invités attendent que le monde soit prêt. |
@@ -196,7 +196,7 @@ PartyDeck reserves one seat for the other PC and checks the combined count when 
 | Don’t Starve Together | 6 | Check available slots in the offline world. |
 | NFS Underground 2 | 6 | Use URL races with five or six players. Other races allow four. |
 | SM64CoopDX, CelesteNet, Zelda Story Co-op, Diablo II Resurrected, Element TD 2 | 8 | Server and lobby settings may lower the limit. |
-| NFS Most Wanted 2005 | 8 | LAN races for 2–4 players with automatic joining by default. Together campaign for 2–8. |
+| NFS Most Wanted 2005 | 4 or 8 | P1 selects the mode for both PCs. LAN races support 2–4 players and Together campaign supports 2–8. To switch modes, quit the game on both PCs and relaunch from PartyDeck. |
 | Left 4 Dead 2 | 4 or 8 | Campaign and co-op allow four. Larger groups can choose compatible two-team modes. |
 | Black Ops | 4 or 8 | Zombies allows four. Only Multiplayer is offered above four. |
 | Black Ops II | 8 | Five or more in Zombies is experimental on compatible Plutonium maps, without bots. Try four if a map fails. |
@@ -215,7 +215,8 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
 | Black Ops | In Zombies and Multiplayer, guests can skip the intro and reach the menu while P1 prepares the map. Auto-join also covers split-screen guests on the host PC. |
 | Black Ops II | P1 chooses Multiplayer or Zombies. After the LAN check, both PCs launch BO2 in parallel. Guests can skip the intro and stay at the menu while P1 sets up the match. To test reconnection, have P1 leave the map and start another without closing BO2. |
-| NFS Underground 2 and Most Wanted | Test the lobby and race. In Most Wanted, select LAN races on P1 and open LAN on every screen. Check all guests join P1’s server, including in 2 + 2. Guests then select the race lobby and car. With 1 + 2, check that only three player cars appear, including in a second race. Relaunch with Together campaign and verify automatic connections. |
+| NFS Underground 2 | Enable automatic hosting. Open Local Network on P1 and test a race after joining the lobby. |
+| NFS Most Wanted 2005 | P1 selects **LAN races**. Open **LAN** on every screen. Check that all guests join P1’s server automatically, including in 2 + 2. P1 creates the race and guests select the lobby and their cars. With 1 + 2, check each player has just one car, even in a second race. Relaunch in **Together campaign** and press F8 to check the connection. |
 | Hollow Knight, CelesteNet and Zelda Story Co-op | Start one world or server on the host. Check the guests and Zelda party. |
 | Don’t Starve Together and Diablo II Resurrected | Load an offline world or choose offline characters. Guests wait for world or server readiness. |
 | Fable III | One player per PC. Load both heroes before joining. |

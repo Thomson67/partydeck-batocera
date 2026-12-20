@@ -14,7 +14,13 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Les invités démarrent avec J1 en LAN par défaut. En Split, ils attendent la carte. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
-| Most Wanted 2005 | Courses LAN → Hébergement sur J1 et connexion auto de tous | Activé par défaut. À 2–4, ouvrez LAN sur chaque écran. J1 crée le serveur. Chaque invité le rejoint si J1 est le seul hôte. PartyDeck saisit les noms, même sur le second PC. J1 crée la course et les invités choisissent le salon et leur voiture. |
+| Most Wanted 2005 · Courses LAN | Courses LAN → Hébergement sur J1 et connexion auto de tous | Activé par défaut. À 2–4, J1 choisit **Courses LAN** dans PartyDeck. Ouvrez **LAN** sur chaque écran. J1 crée le serveur. Chaque invité le rejoint si J1 est le seul hôte. PartyDeck saisit les noms, même sur le second PC. J1 crée la course et les invités choisissent le salon et leur voiture. |
+| Most Wanted 2005 · Campagne Together | Options → Mode multijoueur → Campagne Together | À 2–8, J1 héberge automatiquement. Chaque joueur lance sa carrière. Le réglage de connexion des courses LAN est indépendant. |
+
+Dans **Most Wanted**, J1 peut garder **Choisir au lancement** ou fixer le mode
+dans **Options → Mode multijoueur**. Le PC invité suit le choix de J1.
+Pour changer de mode, quittez le jeu sur chaque PC et relancez-le depuis PartyDeck.
+Le mod Together reste désactivé en course LAN pour éviter les voitures en double.
 
 Pour SM64CoopDX, la sauvegarde 1 reprend la valeur initiale du modèle commun.
 Le choix 1–4 est explicite dans le profil. Les sauvegardes des clients restent
@@ -173,7 +179,13 @@ silently replaced. Private batch edits are restored before reapplication and
 when switching back to manual mode, unless a user changed the edited file.
 Source games, archives, other tools and installed runners are not modified.
 
-Hollow Knight uses HKMultiplayer. In NFS Most Wanted 2005, all 2–4 players
-select LAN in the game. By default, P1 creates the server and every guest
+Hollow Knight uses HKMultiplayer.
+
+In **NFS Most Wanted 2005**, P1 chooses for everyone at launch or sets a fixed
+mode in **Options → Multiplayer mode**. Quit on each PC and relaunch from
+PartyDeck to switch modes. **LAN races** starts without Together to avoid
+duplicate cars. All 2–4 players select **LAN** in the game. By default, P1 creates the server and every guest
 joins when P1 is the only host. PartyDeck enters each player's name, including
 on the second PC. P1 creates a race and guests choose their lobby and car.
+In **Together campaign** for 2–8 players, everyone starts their career and
+guests join P1 automatically, even if LAN race automation is off.

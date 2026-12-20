@@ -381,23 +381,64 @@ sous Wine sur Batocera reste à vérifier.
 
 ### NFS Most Wanted (2005) · Courses LAN et campagne Together
 
-Utilisez la version PC **1.3**. À 2–4 joueurs, J1 choisit **Courses LAN**
-ou **Campagne Together** au lancement. Sur deux PC, l’invité reçoit ce choix.
-Pour toujours lancer le même mode, réglez **Options → Mode multijoueur** sur
-le PC de J1. Le réglage par défaut **Choisir au lancement** passe directement
-en campagne à 5–8 joueurs. En solo, le jeu démarre sans cette étape.
+Utilisez la version PC **1.3**. Dans le configurateur, **R3** ou **F1** ouvre le guide.
+Le choix **Split** ou **LAN** dans **Session** détermine si vous jouez sur un ou deux PC.
+Les deux configurations permettent de jouer en course ou en campagne.
 
-Pour les **courses LAN à 2–4**, sélectionnez **Courses LAN** dans PartyDeck
-puis ouvrez **LAN**
-sur chaque écran. Par défaut, J1 crée le serveur et chaque invité le rejoint
-si J1 est le seul hôte. PartyDeck saisit les noms des joueurs. J1 crée ensuite
-la course et les invités sélectionnent le salon et leur voiture.
-Sur deux PC, choisissez la même option dans **Courses LAN**. Un ancien profil
-qui avait enregistré la connexion automatique comme désactivée garde ce choix.
+**J1 choisit pour tout le groupe.** Dans **Options → Mode multijoueur**, gardez
+**Choisir au lancement** pour afficher les deux modes à 2–4 joueurs, ou fixez
+un mode sur le PC de J1. Le PC invité suit ce choix. En solo, le jeu démarre
+directement. À 5–8 joueurs, seul Together est disponible et le choix par défaut
+lance directement la campagne.
 
-PartyDeck écarte le module de campagne pendant les courses LAN pour éviter
-qu’une deuxième voiture apparaisse sur celle d’un adversaire. Pour passer
-d’une campagne à une course LAN ou inversement, relancez le jeu depuis PartyDeck.
+**Pour changer de mode**, quittez le jeu sur chaque PC et relancez-le depuis
+PartyDeck. Si une voiture apparaît en double ou saute sur place, vérifiez que
+J1 a sélectionné **Courses LAN** dans PartyDeck. Ce mode démarre sans le mod
+Together. Revenir au menu du jeu et déconnecter les invités laisse le mod chargé.
+
+#### Courses LAN · 2 à 4 joueurs
+
+1. Dans PartyDeck, J1 choisit **Courses LAN**. Sur deux PC, donnez la même valeur à **Courses LAN → Hébergement sur J1 et connexion auto de tous**. Cette option est activée par défaut. Les anciens profils conservent leur réglage.
+2. Dans le jeu, ouvrez **LAN** sur chaque écran. En automatique, PartyDeck saisit les noms, J1 crée le serveur et les invités le rejoignent si J1 est le seul hôte. En manuel, J1 crée le serveur et chaque invité le sélectionne.
+3. J1 crée la course. Une fois sur le serveur, chaque invité choisit le salon de la course et sa voiture. Si le décompte démarre, laissez-le se terminer.
+
+Si la saisie du nom reste ouverte, utilisez **LB + RB** ou **L1 + R1** avec
+le raccourci de validation activé dans **Options**.
+
+#### Campagne Together · 2 à 8 joueurs
+
+1. J1 choisit **Campagne Together**. PartyDeck prépare [Most Wanted Together 1.16.0 de StCost](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0). J1 héberge et les invités le rejoignent automatiquement, même si la connexion automatique des courses LAN est désactivée.
+2. Sur chaque écran, créez ou sélectionnez un profil et lancez la carrière. Le menu Together peut rester fermé. Gardez les rôles **Host/Join** et l’adresse IP configurés par PartyDeck.
+3. Commencez le prologue ensemble ou retrouvez-vous en circulation libre une fois le prologue terminé par tous. Si un joueur est déjà en ville et un autre encore dans le prologue, la connexion peut être établie sans que les voitures se voient.
+
+Avec Extra Options, l’onglet **Together** permet de passer le prologue sur chaque PC.
+Vous pouvez aussi y régler le chargement du monde autour du partenaire.
+
+##### Vérifier la connexion Together
+
+En campagne, appuyez sur **F8** dans la fenêtre active. Vérifiez que chaque
+écran affiche **Connected**, avec **HOST** chez J1 et **CLIENT** chez les invités.
+
+Si la jonction bloque, attendez 30 secondes en jeu. Gardez le jeu ouvert et
+lancez cette commande en SSH sur chaque Batocera.
+
+```bash
+python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
+```
+
+Le rapport résume le dernier lancement et les journaux privés du mod en cours
+sans recopier les pseudos ni les adresses. Lisez les événements dans l’ordre
+pour chaque joueur. Une erreur initiale peut être suivie d’une connexion réussie.
+
+| État | Vérification |
+|---|---|
+| `NO_LIVE_VIEW` ou `NO_LOG` | L’absence de Together est normale en **Courses LAN**. Pour la campagne, vérifiez le mode choisi par J1 et lancez le diagnostic pendant que le jeu est ouvert. |
+| `speed.exe=UNSUPPORTED` ou `Game=AI_HOOK_CONFLICT` | Vérifiez la version PC 1.3 et les autres mods installés. |
+| `Net=VERSION_MISMATCH` | Comparez les versions chargées sur tous les écrans et vérifiez les éventuelles copies supplémentaires du mod. |
+| `Net=NO_HOST_REPLY` | Cherchez `Host=LISTEN UDP=47555` sur J1 et `Client=J1:47555` chez chaque invité. Le réseau est privé en split. |
+| `Net=CONNECTED` puis `Co-op=PROLOGUE_MISMATCH` ou `PEER_IN_PROLOGUE` | Terminez le prologue restant et retrouvez-vous en ville. |
+
+#### Graphismes et écran partagé
 
 Dans **Graphismes**, choisissez **Conserver les réglages** (par défaut),
 **Bas**, **Moyen**, **Élevé** ou **Max**. Le préréglage ajuste le niveau de détail
@@ -420,35 +461,6 @@ un écran 1920 × 1080.
 Avec Widescreen Fix du 12 septembre 2026 en mode registre, PartyDeck vérifie
 les réglages dans le préfixe Wine de chaque joueur au démarrage du jeu.
 En mode portable, les réglages passent par `Settings.ini`.
-
-Pour la **campagne Together à 2–8**, choisissez **Campagne Together**. PartyDeck prépare
-[Most Wanted Together 1.16.0 de StCost](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
-pour chaque joueur. J1 héberge et tous les invités se connectent automatiquement,
-même si vous désactivez l’automatisation des courses LAN. Ouvrez votre carrière
-sur chaque écran. Le menu Together peut rester fermé.
-
-Commencez le prologue ensemble ou reprenez chacun votre carrière après le
-prologue, en circulation libre. Si un seul joueur a terminé le prologue,
-Together peut afficher une connexion sans faire apparaître l’autre voiture.
-
-Si la jonction bloque, attendez 30 secondes en jeu. Avec le clavier, **F8**
-affiche l’état de Together dans la fenêtre active. Gardez le jeu ouvert et lancez cette commande en SSH sur Batocera.
-
-```bash
-python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
-```
-
-Le rapport résume le dernier lancement et les journaux privés du mod en cours
-sans recopier les pseudos ni les adresses. Lisez les événements dans l’ordre
-pour chaque joueur. Une erreur initiale peut être suivie d’une connexion réussie.
-
-| État | Vérification |
-|---|---|
-| `NO_LIVE_VIEW` ou `NO_LOG` | Vérifiez que l’icône Together apparaît sur chaque fenêtre du jeu. Les journaux privés sont temporaires. |
-| `speed.exe=UNSUPPORTED` ou `Game=AI_HOOK_CONFLICT` | Vérifiez la version PC 1.3 et les autres mods installés. |
-| `Net=VERSION_MISMATCH` | Comparez les versions chargées sur tous les écrans et vérifiez les éventuelles copies supplémentaires du mod. |
-| `Net=NO_HOST_REPLY` | Cherchez `Host=LISTEN UDP=47555` sur J1 et `Client=J1:47555` chez chaque invité. Le réseau est privé en split. |
-| `Net=CONNECTED` puis `Co-op=PROLOGUE_MISMATCH` ou `PEER_IN_PROLOGUE` | Terminez le prologue restant et retrouvez-vous en ville. |
 
 ### Don’t Starve Together
 

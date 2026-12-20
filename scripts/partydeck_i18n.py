@@ -257,25 +257,22 @@ EN = {
     'Si J1 choisit la carte en jeu ou si la connexion échoue, réglez « Démarrage des invités LAN » sur « Attendre la carte » dans les options du PC invité.': 'If P1 picks the map in game or the connection fails, set “LAN guest launch” to “Wait for the map” in Options on the guest PC.',
     'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.': 'Give each player a distinct name so you can recognise your teammates in the game.',
     'Par défaut, Auto applique 90° en plein écran ou en grille, 75° en partage horizontal et 105° en vertical. Vous pouvez choisir un angle fixe ou le réglage du jeu pour chaque affichage.': 'Auto is the default. It sets 90° for full screen or grid view, 75° for horizontal split and 105° for vertical split. You can choose a fixed angle or the in-game setting for each layout.',
-    'Campagne Together • Courses LAN': 'Together campaign • LAN races',
-    'J1 choisit Courses LAN ou Campagne Together au lancement. Pour changer de mode, relancez le jeu. En campagne, J2 et les autres invités rejoignent automatiquement J1.':
-        'P1 selects LAN races or Together campaign at launch. Restart the game to switch modes. In the campaign, P2 and all other guests join P1 automatically.',
-    'Une carrière par joueur': 'One career per player',
-    'Sur chaque écran, choisissez un profil et lancez votre carrière. Laissez les rôles Host/Join et l’adresse IP de Together inchangés.':
-        'On each screen, select a profile and start that profile’s career. Leave the Together Host/Join roles and IP address unchanged.',
-    'Prologue ou reprise en ville': 'Prologue or free roam',
-    'Pour une nouvelle carrière, commencez le prologue ensemble. Si un joueur est déjà en ville, les autres doivent finir le prologue pour le rejoindre.':
-        'For a new career, start the prologue together. If one player is already in free roam, everyone else must finish the prologue to join them.',
-    'Vérifier la connexion': 'Check the connection',
-    'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.':
-        'Press F8 to check the connection. Look for “Connected” on each screen, with HOST for P1 and CLIENT for guests. If the roles have changed, relaunch the game from PartyDeck.',
-    'De 2 à 4 joueurs, ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent si un seul serveur est détecté. J1 crée la course, les invités choisissent le salon et leur voiture.':
-        'With 2–4 players, open LAN on each screen. By default, P1 creates the server and all guests join if it is the only one. P1 creates a race, then guests select the lobby and their cars.',
-    'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.':
-        'Extra Options lets you skip the prologue on each PC. You can also load the world around your teammates.',
+    'Courses LAN • Campagne Together':
+        'LAN races • Together campaign',
+    'J1 choisit le mode pour tous. Pour en changer, quittez le jeu sur chaque PC et relancez-le depuis PartyDeck.':
+        'P1 chooses the mode for everyone. To switch modes, quit the game on each PC and relaunch it from PartyDeck.',
+    'Ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent automatiquement. J1 crée la course, puis les invités choisissent le salon et leur voiture. Together reste désactivé pour éviter les voitures en double.':
+        'Open LAN on every screen. By default, P1 creates the server and all guests join automatically. P1 creates the race, then guests choose the lobby and their cars. PartyDeck keeps Together off to prevent duplicate cars.',
+    'Choisissez un profil et lancez votre carrière sur chaque écran. Les invités rejoignent J1 automatiquement. Commencez le prologue ensemble ou terminez-le tous avant de vous retrouver en ville.\nF8 affiche « Connected », HOST chez J1 et CLIENT chez les invités. Laissez les rôles Host/Join et l’adresse IP inchangés.':
+        'Select a profile and start your career on each screen. Guests join P1 automatically. Start the prologue together or have everyone finish it before meeting in free roam.\nPress F8 to check for “Connected”, HOST on P1 and CLIENT on each guest. Leave the Host/Join roles and IP address unchanged.',
+    'Seul J1 héberge. Sur deux PC, choisissez le même réglage de connexion automatique.':
+        'Only P1 should host. Use the same auto-join setting on both PCs.',
+    'Dès 5 joueurs, seule la campagne est disponible. Extra Options permet de passer le prologue.':
+        'Only the campaign supports 5 or more players. Extra Options lets you skip the prologue.',
+    'Sur le PC de J1, fixez le mode multijoueur ou gardez « Choisir au lancement ».\nLB + RB ou L1 + R1 saisit et valide le nom LAN.':
+        'On P1’s PC, set a multiplayer mode or keep “Choose at launch”.\nLB + RB or L1 + R1 submits the LAN name.',
     'Automatisation des courses LAN': 'LAN race automation',
-    'Fixez le mode multijoueur pour les prochains lancements. LB + RB ou L1 + R1 saisit et valide le nom LAN.':
-        'Set a multiplayer mode for future launches. LB + RB or L1 + R1 enters and confirms the LAN name.',
+    'Choix de J1': 'P1 decides',
     'Courses multijoueurs • Réseau local': 'Multiplayer races • Local network',
     'La connexion se fait en deux temps. Les invités rejoignent d’abord le serveur de J1, puis le salon de la course.': 'Joining takes two steps. Guests first join P1’s server, then the race lobby.',
     'Activez le LAN privé et l’automatisation dans Réseau. Depuis le menu principal du jeu, choisissez Réseau local.': 'Enable private LAN and automation under Network. Select LAN from the game’s main menu.',
