@@ -54,6 +54,7 @@ static SendTo game_sendto;
 static RecvFrom game_recvfrom;
 static atomic_uint race_socket = INVALID_SOCKET;
 static atomic_bool race_reply;
+static atomic_uint direct_links;
 static MinimapUpdate game_minimap_update;
 static uintptr_t widescreen_hud;
 static HMODULE instance;
@@ -151,6 +152,7 @@ static bool __thiscall begin_lan_join(void *session, const char *address, uint16
     unsigned peer = port == LAN_PORT ? private_lan_player(address) : 0;
     atomic_store(&race_socket, INVALID_SOCKET);
     atomic_store(&race_reply, false);
+    atomic_store(&direct_links, 0);
     atomic_store_explicit(&joined_lan_player, peer == local_lan_player ? 0 : peer, memory_order_relaxed);
     return ((BeginJoin)LAN_BEGIN_JOIN)(session, address, port, timeout);
 }
@@ -161,7 +163,11 @@ static int WSAAPI connect_lan_peer(SOCKET socket, const struct sockaddr *address
     static const unsigned char port[2] = {LAN_PORT >> 8, LAN_PORT & 255};
     struct sockaddr_in target;
     unsigned peer = atomic_load_explicit(&joined_lan_player, memory_order_relaxed);
-    if (!peer || size != sizeof(target) ||
+    /* Make the local driver join the same TCP listener through its private
+     * IPv4 address, so the lobby can publish a routable endpoint to peers.
+     * The remote race target stays unset for a local join. */
+    unsigned destination = peer ? peer : local_lan_player;
+    if (!destination || size != sizeof(target) ||
         !read_memory((uintptr_t)address, &target, sizeof(target)) || target.sin_family != AF_INET ||
         memcmp(&target.sin_port, port, sizeof(port)) || memcmp(&target.sin_addr, loopback, sizeof(loopback)))
         return game_connect(socket, address, size);
@@ -170,24 +176,38 @@ static int WSAAPI connect_lan_peer(SOCKET socket, const struct sockaddr *address
     if (getsockopt(socket, SOL_SOCKET, SO_TYPE, (char *)&type, &length) != 0 ||
         length != sizeof(type) || type != SOCK_STREAM)
         return game_connect(socket, address, size);
-    unsigned char private_address[4] = {192, 168, 247, (unsigned char)peer};
+    unsigned char private_address[4] = {192, 168, 247, (unsigned char)destination};
     memcpy(&target.sin_addr, private_address, sizeof(private_address));
-    report("PartyDeck NFSMW: using the original private LAN peer for the redirect.\n");
+    report(peer ? "PartyDeck NFSMW: using the original private LAN peer for the redirect.\n"
+                : "PartyDeck NFSMW: host joining TCP 9900 on its private LAN address.\n");
     return game_connect(socket, (const struct sockaddr *)&target, size);
 }
 
-static void report_race(unsigned peer, BOOL reply)
+static void report_race(unsigned peer, BOOL reply, BOOL direct)
 {
     static const char prefix[] = "PartyDeck NFSMW: race UDP 3658 ";
-    char route[] = "J? -> J?.\n";
+    char route[] = "J? -> J?. Direct.\n";
     route[1] = '0' + local_lan_player - 10;
     route[7] = '0' + peer - 10;
     if (reply)
         memcpy(route + 3, "<-", 2);
+    if (!direct)
+        memcpy(route + 9, "\n", 2);
     char message[sizeof(prefix) - 1 + sizeof(route)];
     memcpy(message, prefix, sizeof(prefix) - 1);
     memcpy(message + sizeof(prefix) - 1, route, sizeof(route));
     report(message);
+}
+
+/* Report each direction once, including direct guest-to-guest links. */
+static void report_direct(uint32_t address, BOOL reply)
+{
+    unsigned index = ntohl(address) - 0xc0a8f70bu;
+    if (index >= 8 || index + 11 == local_lan_player)
+        return;
+    unsigned bit = 1u << (index + (reply ? 8 : 0));
+    if (!(atomic_load(&direct_links) & bit) && !(atomic_fetch_or(&direct_links, bit) & bit))
+        report_race(index + 11, reply, TRUE);
 }
 
 /* PC 1.3 sends the race host's traffic to localhost even after a remote
@@ -198,17 +218,17 @@ static int WSAAPI send_race(SOCKET s, const char *data, int length, int flags,
 {
     struct sockaddr_in target, local;
     unsigned peer = atomic_load(&joined_lan_player);
-    if (!peer || size != sizeof(target) || !read_memory((uintptr_t)address, &target, sizeof(target)) ||
+    if (size != sizeof(target) || !read_memory((uintptr_t)address, &target, sizeof(target)) ||
         target.sin_family != AF_INET || target.sin_port != htons(RACE_PORT))
         return game_sendto(s, data, length, flags, address, size);
 
-    uint32_t host = htonl(0xc0a8f700u | peer);
-    if (target.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
-        if (target.sin_addr.s_addr == host) {
-            unsigned current = s;
-            atomic_compare_exchange_strong(&race_socket, &current, INVALID_SOCKET);
-        }
-        return game_sendto(s, data, length, flags, address, size);
+    /* A direct probe may be sent before the loopback probe's reply.
+     * It must not invalidate a pending translation on this socket. */
+    if (!peer || target.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
+        int sent = game_sendto(s, data, length, flags, address, size);
+        if (sent != SOCKET_ERROR)
+            report_direct(target.sin_addr.s_addr, FALSE);
+        return sent;
     }
 
     int n = sizeof(local), type, type_size = sizeof(type);
@@ -218,11 +238,11 @@ static int WSAAPI send_race(SOCKET s, const char *data, int length, int flags,
         type_size != sizeof(type) || type != SOCK_DGRAM)
         return game_sendto(s, data, length, flags, address, size);
 
-    target.sin_addr.s_addr = host;
+    target.sin_addr.s_addr = htonl(0xc0a8f700u | peer);
     int result = game_sendto(s, data, length, flags, (const struct sockaddr *)&target, size);
     if (result != SOCKET_ERROR && atomic_load(&joined_lan_player) == peer && atomic_exchange(&race_socket, s) != s) {
         atomic_store(&race_reply, false);
-        report_race(peer, FALSE);
+        report_race(peer, FALSE, FALSE);
     }
     return result;
 }
@@ -231,17 +251,20 @@ static int WSAAPI receive_race(SOCKET s, char *data, int length, int flags,
                                struct sockaddr *address, int *size)
 {
     int result = game_recvfrom(s, data, length, flags, address, size);
-    if (result == SOCKET_ERROR || !address || !size || *size != sizeof(struct sockaddr_in) ||
-        atomic_load(&race_socket) != s)
+    if (result == SOCKET_ERROR || !address || !size || *size < (int)sizeof(struct sockaddr_in))
         return result;
 
     struct sockaddr_in *source = (struct sockaddr_in *)address;
+    if (source->sin_family != AF_INET || source->sin_port != htons(RACE_PORT))
+        return result;
     unsigned peer = atomic_load(&joined_lan_player);
-    if (peer && source->sin_family == AF_INET && source->sin_port == htons(RACE_PORT) &&
+    if (peer && atomic_load(&race_socket) == s &&
         source->sin_addr.s_addr == htonl(0xc0a8f700u | peer)) {
         source->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (!atomic_exchange(&race_reply, true))
-            report_race(peer, TRUE);
+            report_race(peer, TRUE, FALSE);
+    } else {
+        report_direct(source->sin_addr.s_addr, TRUE);
     }
     return result;
 }
