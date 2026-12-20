@@ -622,6 +622,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
             network = stack.enter_context(patch('partydeck_private_lan.PrivateLAN'))
             prepare_mw = stack.enter_context(patch('partydeck_nfsmw.prepare_together'))
             race_routing = stack.enter_context(patch('partydeck_nfsu2.RaceRouting'))
+            mw_lan = stack.enter_context(patch('partydeck_controls.MostWantedLAN'))
         if bo2:
             mode = 'plutonium-zm' if custom_lobby else 'plutonium-mp'
             executable = 't6zm' if custom_lobby else 't6mp'
@@ -704,6 +705,8 @@ for split, second_position, inputs, shared, party, virtual, title in [
             network.assert_called_once_with(2)
             network.return_value.start.assert_called_once()
             race_routing.assert_called_once_with(network.return_value, game='Most Wanted')
+            mw_lan.return_value.start.assert_called_once()
+            mw_lan.return_value.close.assert_called_once()
             race_routing.return_value.poll.assert_called()
         if bo2:
             assert ready.call_count == 2
@@ -876,14 +879,29 @@ with (tempfile.TemporaryDirectory() as temp,
         assert 'unset LD_LIBRARY_PATH LD_PRELOAD' in command[command.index('-c') + 1]
         assert 'LD_PRELOAD' not in popen.call_args.kwargs['env']
     read_profile.return_value = {'adapter': 'nfsmw-lan'}
-    for index, box in enumerate(coop.layout((0, 0, 1920, 1080), 2, 'vertical'), 1):
-        player = cursor_base / f'j{index}'
-        coop.start_player(cursor_base, player, cursor_game, cursor_game, [], box, f'mw-j{index}',
-                          saves=cursor_base / 'saves', exit_state=player / 'exit.json',
-                          player_count=2, split='vertical')
-        command, env, *_ = compositor.call_args.args
-        assert command[command.index('-w') + 1] == env['PARTYDECK_PLAYER_WIDTH'] == '960'
-        assert command[command.index('-h') + 1] == env['PARTYDECK_PLAYER_HEIGHT'] == '1080'
+    for split, monitor, size in (
+            ('vertical', (1920, 1080), (960, 1080)), ('horizontal', (1920, 1080), (1920, 540)),
+            ('vertical', (3440, 1440), (1720, 1440)), ('horizontal', (1280, 720), (1280, 360))):
+        for index, box in enumerate(coop.layout((0, 0, *monitor), 2, split), 1):
+            player = cursor_base / f'j{index}'
+            assert box[2:] == size
+            help_text = '--force-windows-fullscreen' if index == 1 else ''
+            with patch.object(Path, 'read_text', return_value=help_text):
+                coop.start_player(cursor_base, player, cursor_game, cursor_game, [], box, f'mw-j{index}',
+                                  saves=cursor_base / 'saves', exit_state=player / f'{split}-{monitor[0]}.json',
+                                  player_count=2, split=split)
+            command, env, *_ = compositor.call_args.args
+            for flag, value in zip(('-w', '-h', '-W', '-H'), size * 2):
+                assert command[command.index(flag)+1] == str(value)
+            assert env['PARTYDECK_PLAYER_WIDTH'] == str(size[0])
+            assert env['PARTYDECK_PLAYER_HEIGHT'] == str(size[1])
+            assert command[command.index('-S')+1] == 'fit'
+            assert ('--force-windows-fullscreen' in command) == bool(help_text)
+    with patch.object(Path, 'read_text', return_value='--force-windows-fullscreen'):
+        coop.start_player(cursor_base, player, cursor_game, cursor_game, [], (0, 0, 1920, 1080), 'mw-full',
+                          saves=cursor_base / 'saves', exit_state=player / 'fullscreen.json', player_count=2, screen_count=1)
+    command = compositor.call_args.args[0]
+    assert '--force-windows-fullscreen' not in command and '-S' not in command
 
 # NFSU2 guests see J1 first and share only this session's read-only host status.
 with (patch.object(coop.subprocess, 'Popen') as popen,

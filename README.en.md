@@ -310,19 +310,36 @@ relaunch. Restore the previous setting if this does not help.
 The author specifies Steam Input for their Steam setup.
 Four-controller detection under Wine on Batocera still needs testing.
 
-### NFS Most Wanted (2005) · Split-screen Together campaign
+### NFS Most Wanted (2005) · LAN races and Together campaign
 
-Use the **1.3** PC game. In **Split** mode, PartyDeck prepares
+Use the **1.3** PC game. For **LAN races with 2–4 players**, open **LAN**
+on every screen. By default, P1 creates the server and all guests join if P1
+is the only host. PartyDeck enters each player’s name. P1 then creates a race
+and guests select the lobby and their cars. On two PCs, use the same setting
+under **LAN races**. Existing profiles with automatic joining disabled keep
+that choice.
+
+Under **Graphics**, choose **Keep current settings** (default), **Low**,
+**Medium**, **High** or **Max**. Presets adjust world and car detail, shadows,
+reflections and texture filtering. **VSync** keeps its current setting and
+**Visual treatment** defaults to off. Both are independent of the preset.
+“Keep current” leaves the current values in place. Each PC has its own settings.
+In two-player split screen, PartyDeck requests each window’s resolution at
+startup, for example 1920 × 540 horizontally or 960 × 1080 vertically on a
+1920 × 1080 display.
+
+For the **Together campaign with 2–8 players**, PartyDeck sets up
 [StCost’s Most Wanted Together 1.16.0](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
-for each player. Open **Together** on both screens. P1 hosts and P2 joins
-automatically. The game’s LAN menu is for races.
+for each player. P1 hosts and all guests join automatically even if LAN race
+automation is off. Open your career on each screen. You can leave the Together
+menu closed.
 
-Start the prologue together or both resume your own careers in free roam
+Start the prologue together or resume your own careers in free roam
 after the prologue. If only one player has finished the prologue, Together
 can show a connection while the other car stays invisible.
 
 If joining stalls, wait 30 seconds in the game. Press **F8** to show the
-Together status in the active window. Keep both windows open and run this
+Together status in the active window. Keep the game open and run this
 command over SSH on Batocera.
 
 ```bash
@@ -335,10 +352,10 @@ events in order. An early error may be followed by a successful connection.
 
 | Status | What to check |
 |---|---|
-| `NO_LIVE_VIEW` or `NO_LOG` | Check that both windows are open and show the Together icon. Private logs are temporary. |
+| `NO_LIVE_VIEW` or `NO_LOG` | Check that every game window shows the Together icon. Private logs are temporary. |
 | `speed.exe=UNSUPPORTED` or `Game=AI_HOOK_CONFLICT` | Check the PC game version (1.3) and other installed mods. |
-| `Net=VERSION_MISMATCH` | Compare the versions loaded on the two screens and check for extra copies of the mod. |
-| `Net=NO_HOST_REPLY` | Look for `Host=LISTEN UDP=47555` on P1 and `Client=J1:47555` on P2. Split mode uses a private network. |
+| `Net=VERSION_MISMATCH` | Compare the versions loaded on all screens and check for extra copies of the mod. |
+| `Net=NO_HOST_REPLY` | Look for `Host=LISTEN UDP=47555` on P1 and `Client=J1:47555` on each guest. Split mode uses a private network. |
 | `Net=CONNECTED` followed by `Co-op=PROLOGUE_MISMATCH` or `PEER_IN_PROLOGUE` | Finish the remaining prologue and meet in free roam. |
 
 ### Don’t Starve Together

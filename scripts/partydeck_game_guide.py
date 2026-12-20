@@ -165,9 +165,10 @@ PROFILES = {
             ('Vérifier la connexion', 'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.'),
         ),
         (
-            (1, 'L’automatisation et la fréquence du serveur concernent uniquement les courses LAN.\nDans LAN, J1 crée le serveur. En mode auto, J2 le rejoint si la liste ne contient qu’un serveur. Les autres le sélectionnent. J1 crée la course. Les invités entrent dans le salon et choisissent leur voiture.'),
-            (2, 'Pour passer le prologue avec Extra Options, activez cette option sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.'),
-            (3, 'Choisissez la langue, le contenu débloqué et la musique sur J1. LB + RB ou L1 + R1 saisit et valide le nom du joueur.'),
+            (1, 'De 2 à 4 joueurs, ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent si un seul serveur est détecté. J1 crée la course, les invités choisissent le salon et leur voiture.'),
+            (2, 'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.'),
+            (4, 'La qualité se règle par PC. La VSync reste indépendante. Le traitement visuel est désactivé par défaut.'),
+            (3, 'Réglez la langue, les déblocages et la musique. LB + RB ou L1 + R1 saisit et valide le nom LAN.'),
         ),
     ),
     'nfsu2-lan': Profile(

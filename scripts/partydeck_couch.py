@@ -43,7 +43,7 @@ from partydeck_story_skins import CATALOGUE as STORY_SKINS
 from partydeck_soh_camera import CAMERA_AXES as STORY_CAMERA_AXES, DISTANCE_MODES, MAX_DISTANCE, MIN_DISTANCE
 from partydeck_celestenet import (defaults as celeste_defaults, matches as matches_celeste, skin_choices,
                                   LANGUAGES as CELESTE_LANGUAGES)
-from partydeck_nfsmw import LANGUAGES as MW_LANGUAGES, defaults as mw_defaults
+from partydeck_nfsmw import LANGUAGES as MW_LANGUAGES, PRESETS as MW_PRESETS, defaults as mw_defaults
 import partydeck_fable3 as fable3
 import partydeck_nfsu2 as nfsu2
 from partydeck_hkmultiplayer import defaults as multi_defaults, HOST_CHOICES
@@ -187,7 +187,7 @@ def tab_title(adapter, index):
         'hollowknight-hkmultiplayer': ('Session', 'Réseau', 'Coop', 'Image & contrôles'),
         D2R: ('Session', 'Réseau et langue', 'Affichage', 'HUD', 'Graphismes'),
         nfsu2.ADAPTER: ('Session', 'Réseau', 'Options'),
-        'nfsmw-lan': ('Session', 'Courses LAN', 'Campagne Together', 'Options'),
+        'nfsmw-lan': ('Session', 'Courses LAN', 'Together', 'Options', 'Graphismes'),
         dying.ADAPTER: ('Session', 'Options', 'Affichage'),
         element.ADAPTER: ('Session', 'Options'),
         fable3.ADAPTER: {0: 'Session', 1: 'Options', 3: 'Image & son'},
@@ -418,11 +418,15 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 ('nfsu2.horizontal_fov', tr('Champ de vision en partage horizontal'), list(nfsu2.FOV_CHOICES)),
                 ('nfsu2.vertical_fov', tr('Champ de vision en partage vertical'), list(nfsu2.FOV_CHOICES))]
     if adapter == 'nfsmw-lan' and tab == 1:
-        return [('nfsmw.auto_lan', tr('Héberger sur J1 et rejoindre sur J2 automatiquement'), [False, True]),
+        return [('nfsmw.auto_lan', tr('Hébergement sur J1 et connexion auto de tous'), [True, False]),
                 ('nfsmw.throttle', tr('Fréquence du serveur LAN'), [1,6,10,30,60])]
     if adapter == 'nfsmw-lan' and tab == 2:
         return [('nfsmw.together_skip_prologue', tr('Passer le prologue (Extra Options)'), ['keep', 'on', 'off']),
                 ('nfsmw.together_peer_stream', tr('Charger le monde autour du partenaire'), ['keep', 'on', 'off'])]
+    if adapter == 'nfsmw-lan' and tab == 4:
+        return [('nfsmw.preset', tr('Préréglage graphique'), list(MW_PRESETS)),
+                ('nfsmw.vsync', tr('VSync'), ['keep', 'on', 'off']),
+                ('nfsmw.visual_treatment', tr('Traitement visuel'), ['off', 'on', 'keep'])]
     if adapter == 'nfsmw-lan' and tab == 3:
         return [('nfsmw.language', tr('Langue du jeu'), list(MW_LANGUAGES)),
                 ('nfsmw.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
@@ -731,13 +735,13 @@ def label_value(key, value):
         return [tr('Au plus proche'),tr('Linéaire'),tr('Trois points N64')][value]
     if key == 'sm64coopdx.coop_draw_distance':
         return tr(DRAW_LABELS[value])
-    if key in (f'{BL2}.preset', f'{GOTY}.preset'):
+    if key in (f'{BL2}.preset', f'{GOTY}.preset', 'nfsmw.preset'):
         return tr(PRESET_LABELS[value])
     if key == f'{BL2}.game_language':
         return tr(BL2_LANGUAGES[value])
     if key == f'{GOTY}.language':
         return tr(GOTY_LANGUAGES[value])
-    if key in (f'{BL2}.vsync',f'{GOTY}.vsync'):
+    if key in (f'{BL2}.vsync',f'{GOTY}.vsync', 'nfsmw.vsync', 'nfsmw.visual_treatment'):
         return {'keep':tr('Conserver'), 'on':tr('Activé'), 'off':tr('Désactivé')}[value]
     if key == 'borderlands2.physx':
         return {'keep':tr('Conserver'), '0':tr('Bas'),'1':tr('Moyen'),'2':tr('Élevé')}[value]
@@ -758,7 +762,9 @@ def fill_profile_options(data, rom):
         data.setdefault(kind, willow_defaults(kind))
     data.setdefault('sm64coopdx', sm64_defaults())
     data.setdefault('l4d2',l4d2_defaults())
-    data.setdefault('nfsmw',mw_defaults())
+    mw = data.setdefault('nfsmw', {})
+    for key, value in mw_defaults().items():
+        mw.setdefault(key, value)
     data.setdefault(nfsu2.PROFILE, nfsu2.defaults())
     data.setdefault('hkmultiplayer',multi_defaults())
     data.setdefault('celestenet',celeste_defaults())
@@ -1415,7 +1421,7 @@ class App:
         if self.model.data and self.model.data.get('adapter') == D2R:return (0,1,2,4,3)
         if self.model.data and self.model.data.get('adapter') == nfsu2.ADAPTER:
             return (0,1,2)
-        if self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':return (0,1,2,3)
+        if self.model.data and self.model.data.get('adapter') == 'nfsmw-lan':return (0,1,2,4,3)
         if self.model.data and self.model.data.get('adapter') in (BO2, bo3.ADAPTER):return (0,1)
         if self.model.data and self.model.data.get('adapter') == 'l4d2-goldberg':
             return (0,1,2)
@@ -2866,8 +2872,14 @@ class App:
                 if self.model.data['adapter']=='hollowknight-hkmultiplayer':
                     subtitle=tr('HKMultiplayer · J1 ouvre le monde · connexion et code automatiques')
                 if self.model.data['adapter']=='nfsmw-lan':
-                    subtitle = (tr('Fichiers de langue requis · déblocage via Extra Options') if self.tab == 3 else
-                                tr('Choisissez LAN ou Together dans le jeu · connexion Together automatique'))
+                    if self.tab == 1:
+                        subtitle = tr('Ouvrez LAN sur chaque écran. En automatique, J1 crée le serveur et tous les invités le rejoignent.')
+                    elif self.tab == 4:
+                        subtitle = tr('Changer de préréglage ne modifie ni la VSync ni le traitement visuel.')
+                    elif self.tab == 3:
+                        subtitle = tr('Fichiers de langue requis · déblocage via Extra Options')
+                    else:
+                        subtitle = tr('Choisissez LAN ou Together dans le jeu · connexion Together automatique')
                 if self.model.data['adapter'] == nfsu2.ADAPTER:
                     if self.tab == 2:
                         subtitle = tr('Extra Options doit être installé dans le dossier scripts du jeu.')

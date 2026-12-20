@@ -25,6 +25,19 @@ STARTUP_CONFIG = 'partydeck-nfsmw-launch.ini'
 WSF_SEPTEMBER_SHA256 = 'f3a7f8c04db295154e10987303a7237a8dc70e2ba944d38a79f895ad1f570dd1'
 WINE_DISPLAY_APPS = ('explorer.exe', 'speed.exe')
 MODE = 'lan-together'
+# Native PC video settings. Presets never touch resolution, VSync or post-processing.
+# Leave the basic performance slider alone: it can reset the advanced settings.
+PRESETS = ('keep', 'low', 'medium', 'high', 'max')
+PRESET_LEVELS = {
+    #                              Low  Medium  High  Max
+    'g_WorldLodLevel':              (0,     1,    2,   3),
+    'g_CarLodLevel':                (0,     1,    1,   1),
+    'g_ShadowDetail':               (0,     1,    1,   2),
+    'g_RoadReflectionEnable':       (0,     1,    2,   3),
+    'g_CarEnvironmentMapEnable':    (1,     1,    3,   3),
+    'g_TextureFiltering':           (0,     1,    2,   2),
+}
+VIDEO_SWITCHES = {'vsync': 'g_VSyncOn', 'visual_treatment': 'g_VisualTreatment'}
 LANGUAGES = {
     'keep': ('Conserver', None),
     'french': ('Français', 'French'),
@@ -49,7 +62,8 @@ def matches(rom):
 
 def defaults():
     return dict(mode=MODE, throttle=6, music_j1_only=True, unlock_content=False,
-                private_lan=True, controller_enter=True, auto_lan=False, together_peer_stream='keep',
+                private_lan=True, controller_enter=True, auto_lan=True, together_peer_stream='keep',
+                preset='keep', vsync='keep', visual_treatment='off',
                 together_skip_prologue='keep', language='keep')
 
 
@@ -63,12 +77,32 @@ def validate(data):
     out.update(mode=MODE, private_lan=True)
     if (out['together_peer_stream'] not in ('keep', 'on', 'off')
             or out['together_skip_prologue'] not in ('keep', 'on', 'off')
+            or out['preset'] not in PRESETS
+            or any(out[key] not in ('keep', 'on', 'off') for key in VIDEO_SWITCHES)
             or out['language'] not in tuple(LANGUAGES)
             or type(out['throttle']) is not int or not 1<=out['throttle']<=1000
             or any(type(out[key]) is not bool
                    for key in ('controller_enter', 'music_j1_only', 'unlock_content', 'auto_lan'))):
         raise ValueError(tr('Réglages Most Wanted LAN invalides.'))
     return out
+
+
+def video_settings(options):
+    values = {}
+    if options['preset'] != 'keep':
+        level = PRESETS.index(options['preset']) - 1
+        values.update((name, levels[level]) for name, levels in PRESET_LEVELS.items())
+    for key, name in VIDEO_SWITCHES.items():
+        if options[key] != 'keep':
+            values[name] = int(options[key] == 'on')
+    return values
+
+
+def native_display(width, height):
+    # Gamescope already exposes the tile as a display. Wine's virtual desktop
+    # can hide 1920x540 just as it can hide a portrait mode. A vertical split
+    # on an ultrawide monitor need not be portrait either.
+    return width < height or os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2'
 
 
 def address(setting):
@@ -214,7 +248,8 @@ def settings_backup(player, path):
     return safe_path(player/'nfsmw-before'/(hashlib.sha256(os.fsencode(path)).hexdigest()[:16]+'.bak'), (player,))
 
 
-def prepare_game_settings(directory, scripts, prefix, width, height, language, allowed, prepare, stage, *, wine, player):
+def prepare_game_settings(directory, scripts, prefix, width, height, options, allowed, prepare, stage, *, wine, player):
+    language = LANGUAGES[options['language']][1]
     wide = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.ini'), allowed)
     classic = safe_path(child(scripts, 'NFSMostWanted.WidescreenFix.asi'), allowed)
     fusion = safe_path(child(scripts, 'NFSMostWanted.FusionFix.asi'), allowed)
@@ -255,13 +290,11 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
     mode = re.split(r'[;#]', value(text, section, portable) or '', 1)[0].strip().casefold()
     # Match the saved video option and let the game run its graphics initialization.
     portable_settings = mode in ('1', 'true')
-    portable_values, registry_values = {}, {}
+    video = video_settings(options)
     if dynamic_modes:
-        resolution = 0x80000000 | (width << 16) | height
-        if portable_settings:
-            portable_values['g_RacingResolution'] = resolution
-        else:
-            registry_values['g_RacingResolution'] = f'dword:{resolution:08x}'
+        video['g_RacingResolution'] = 0x80000000 | (width << 16) | height
+    portable_values = video if portable_settings else {}
+    registry_values = {} if portable_settings else {k: f'dword:{v:08x}' for k, v in video.items()}
     if language:
         registry_values['Language'] = f'"{language}"'
         if portable_settings:
@@ -270,7 +303,7 @@ def prepare_game_settings(directory, scripts, prefix, width, height, language, a
         custom = re.split(r'[;#]', value(text, section, 'CustomUserFilesDirectoryInGameDir') or '', 1)[0].strip().strip('"')
         for path in portable_settings_files(directory, prefix, custom, allowed):
             prepare(path, {'Need for Speed Most Wanted': portable_values}, create=True)
-    native_modes = dynamic_modes and width < height
+    native_modes = dynamic_modes and native_display(width, height)
     if wine and (registry_values or native_modes):
         try:
             import_wine_settings(wine, prefix, player, registry_values, native_modes)
@@ -394,8 +427,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
                   flush=True)
     if extra.is_file():
         prepare(extra, changes)
-    language = LANGUAGES[options['language']][1]
-    prepare_game_settings(directory, scripts, prefix, width, height, language, allowed, prepare, stage,
+    prepare_game_settings(directory, scripts, prefix, width, height, options, allowed, prepare, stage,
                           wine=wine, player=player)
     for path,before,after,backup in edits:
         if before!=after and path.exists() and not backup.exists():write_bytes(backup,before)
@@ -467,10 +499,10 @@ def install_hook(base,rom,player):
     if not binary:raise RuntimeError(tr('batocera-wine introuvable.'))
     binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
-    native_display = game == 'nfsmw' and config['width'] < config['height']
+    use_native = game == 'nfsmw' and native_display(config['width'], config['height'])
     atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True,
                                                dll_override=';'.join(dll_overrides), wine_argument=game == 'nfsmw',
-                                               native_display=native_display),0o755)
+                                               native_display=use_native),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     atomic_write(result,'{"version":1,"code":1}\n')
     try:subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)

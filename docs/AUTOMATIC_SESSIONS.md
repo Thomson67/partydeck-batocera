@@ -14,7 +14,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Les invités démarrent avec J1 en LAN par défaut. En Split, ils attendent la carte. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
-| Most Wanted 2005 | Courses LAN → Héberger sur J1 et rejoindre sur J2 automatiquement | Sur l’écran LAN de la version PC 1.3, PartyDeck demande à J1 de créer le serveur et à J2 de le rejoindre lorsque J1 est le seul hôte. Les noms sont saisis dans les champs LAN. Le raccourci LB+RB reste disponible dans Options. |
+| Most Wanted 2005 | Courses LAN → Hébergement sur J1 et connexion auto de tous | Activé par défaut. À 2–4, ouvrez LAN sur chaque écran. J1 crée le serveur. Chaque invité le rejoint si J1 est le seul hôte. PartyDeck saisit les noms, même sur le second PC. J1 crée la course et les invités choisissent le salon et leur voiture. |
 
 Pour SM64CoopDX, la sauvegarde 1 reprend la valeur initiale du modèle commun.
 Le choix 1–4 est explicite dans le profil. Les sauvegardes des clients restent
@@ -173,6 +173,7 @@ silently replaced. Private batch edits are restored before reapplication and
 when switching back to manual mode, unless a user changed the edited file.
 Source games, archives, other tools and installed runners are not modified.
 
-Hollow Knight uses HKMultiplayer. NFS Most Wanted 2005
-can start P1's LAN server, join it from P2 and enter both player names after
-each player chooses LAN. Players choose their race lobby and car in the game.
+Hollow Knight uses HKMultiplayer. In NFS Most Wanted 2005, all 2–4 players
+select LAN in the game. By default, P1 creates the server and every guest
+joins when P1 is the only host. PartyDeck enters each player's name, including
+on the second PC. P1 creates a race and guests choose their lobby and car.

@@ -379,20 +379,37 @@ L’auteur indique que sa configuration Steam utilise Steam Input.
 La détection des quatre manettes
 sous Wine sur Batocera reste à vérifier.
 
-### NFS Most Wanted (2005) · Campagne Together en split
+### NFS Most Wanted (2005) · Courses LAN et campagne Together
 
-Utilisez le jeu PC **1.3**. En mode **Split**, PartyDeck prépare
+Utilisez la version PC **1.3**. Pour les **courses LAN à 2–4**, ouvrez **LAN**
+sur chaque écran. Par défaut, J1 crée le serveur et chaque invité le rejoint
+si J1 est le seul hôte. PartyDeck saisit les noms des joueurs. J1 crée ensuite
+la course et les invités sélectionnent le salon et leur voiture.
+Sur deux PC, choisissez la même option dans **Courses LAN**. Un ancien profil
+qui avait enregistré la connexion automatique comme désactivée garde ce choix.
+
+Dans **Graphismes**, choisissez **Conserver les réglages** (par défaut),
+**Bas**, **Moyen**, **Élevé** ou **Max**. Le préréglage ajuste les détails du
+monde et des voitures, les ombres, les reflets et le filtrage des textures.
+La **VSync** conserve sa valeur actuelle et le **traitement visuel** est désactivé
+par défaut. Ces deux choix sont indépendants du préréglage. « Conserver »
+laisse les valeurs actuelles en place. Chaque PC a ses propres réglages.
+En split à deux, PartyDeck demande dès le démarrage la résolution de chaque
+fenêtre, par exemple 1920 × 540 en horizontal ou 960 × 1080 en vertical sur
+un écran 1920 × 1080.
+
+Pour la **campagne Together à 2–8**, PartyDeck prépare
 [Most Wanted Together 1.16.0 de StCost](https://github.com/StCost/nfs-most-wanted-together/releases/tag/v1.16.0)
-pour chaque joueur. Ouvrez **Together** sur les deux écrans. J1 héberge,
-J2 rejoint automatiquement. Le menu LAN du jeu sert aux courses.
+pour chaque joueur. J1 héberge et tous les invités se connectent automatiquement,
+même si vous désactivez l’automatisation des courses LAN. Ouvrez votre carrière
+sur chaque écran. Le menu Together peut rester fermé.
 
 Commencez le prologue ensemble ou reprenez chacun votre carrière après le
 prologue, en circulation libre. Si un seul joueur a terminé le prologue,
 Together peut afficher une connexion sans faire apparaître l’autre voiture.
 
 Si la jonction bloque, attendez 30 secondes en jeu. Avec le clavier, **F8**
-affiche l’état de Together dans la fenêtre active. Gardez les deux fenêtres
-ouvertes et lancez cette commande en SSH sur Batocera.
+affiche l’état de Together dans la fenêtre active. Gardez le jeu ouvert et lancez cette commande en SSH sur Batocera.
 
 ```bash
 python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
@@ -404,10 +421,10 @@ pour chaque joueur. Une erreur initiale peut être suivie d’une connexion réu
 
 | État | Vérification |
 |---|---|
-| `NO_LIVE_VIEW` ou `NO_LOG` | Vérifiez que les deux fenêtres sont ouvertes et que l’icône Together apparaît sur chacune. Les journaux privés sont temporaires. |
+| `NO_LIVE_VIEW` ou `NO_LOG` | Vérifiez que l’icône Together apparaît sur chaque fenêtre du jeu. Les journaux privés sont temporaires. |
 | `speed.exe=UNSUPPORTED` ou `Game=AI_HOOK_CONFLICT` | Vérifiez la version PC 1.3 et les autres mods installés. |
-| `Net=VERSION_MISMATCH` | Comparez les versions chargées sur les deux écrans et vérifiez les éventuelles copies supplémentaires du mod. |
-| `Net=NO_HOST_REPLY` | Cherchez `Host=LISTEN UDP=47555` sur J1 et `Client=J1:47555` sur J2. Le réseau est privé en split. |
+| `Net=VERSION_MISMATCH` | Comparez les versions chargées sur tous les écrans et vérifiez les éventuelles copies supplémentaires du mod. |
+| `Net=NO_HOST_REPLY` | Cherchez `Host=LISTEN UDP=47555` sur J1 et `Client=J1:47555` chez chaque invité. Le réseau est privé en split. |
 | `Net=CONNECTED` puis `Co-op=PROLOGUE_MISMATCH` ou `PEER_IN_PROLOGUE` | Terminez le prologue restant et retrouvez-vous en ville. |
 
 ### Don’t Starve Together

@@ -269,12 +269,13 @@ EN = {
     'Vérifier la connexion': 'Check the connection',
     'F8 affiche l’état de la connexion. Cherchez « Connected » sur chaque écran, HOST chez J1 et CLIENT chez les invités. Si les rôles sont inversés, relancez le jeu depuis PartyDeck.':
         'Press F8 to check the connection. Look for “Connected” on each screen, with HOST for P1 and CLIENT for guests. If the roles have changed, relaunch the game from PartyDeck.',
-    'L’automatisation et la fréquence du serveur concernent uniquement les courses LAN.\nDans LAN, J1 crée le serveur. En mode auto, J2 le rejoint si la liste ne contient qu’un serveur. Les autres le sélectionnent. J1 crée la course. Les invités entrent dans le salon et choisissent leur voiture.':
-        'Automation and server frequency only affect LAN races.\nIn LAN, P1 creates the server. With automation on, P2 joins if only one server is listed. Others select it. P1 creates a race, then guests join the lobby and pick their cars.',
-    'Pour passer le prologue avec Extra Options, activez cette option sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.':
-        'To skip the prologue with Extra Options, enable it on each PC. You can also load the world around your partners.',
+    'De 2 à 4 joueurs, ouvrez LAN sur chaque écran. Par défaut, J1 crée le serveur et tous les invités le rejoignent si un seul serveur est détecté. J1 crée la course, les invités choisissent le salon et leur voiture.':
+        'With 2–4 players, open LAN on each screen. By default, P1 creates the server and all guests join if it is the only one. P1 creates a race, then guests select the lobby and their cars.',
+    'Avec Extra Options, passez le prologue sur chaque PC. Vous pouvez aussi charger le monde autour de vos partenaires.':
+        'Extra Options lets you skip the prologue on each PC. You can also load the world around your teammates.',
     'Automatisation des courses LAN': 'LAN race automation',
-    'Choisissez la langue, le contenu débloqué et la musique sur J1. LB + RB ou L1 + R1 saisit et valide le nom du joueur.': 'Set language, unlocks and music on P1. Use LB + RB or L1 + R1 to enter and confirm the player name.',
+    'Réglez la langue, les déblocages et la musique. LB + RB ou L1 + R1 saisit et valide le nom LAN.':
+        'Set language, unlocks and music. LB + RB or L1 + R1 enters and confirms the LAN name.',
     'Courses multijoueurs • Réseau local': 'Multiplayer races • Local network',
     'La connexion se fait en deux temps. Les invités rejoignent d’abord le serveur de J1, puis le salon de la course.': 'Joining takes two steps. Guests first join P1’s server, then the race lobby.',
     'Activez le LAN privé et l’automatisation dans Réseau. Depuis le menu principal du jeu, choisissez Réseau local.': 'Enable private LAN and automation under Network. Select LAN from the game’s main menu.',
@@ -1044,13 +1045,21 @@ EN = {
     'Configuration système':'System configuration',
     'NFS Most Wanted 2005 · LAN + Together':'NFS Most Wanted 2005 · LAN + Together',
     'Courses LAN':'LAN races',
-    'Héberger sur J1 et rejoindre sur J2 automatiquement': 'Automatically host on P1 and join on P2',
-    'Most Wanted {p0} · nom LAN saisi et validé.': 'Most Wanted {p0} · LAN name entered and confirmed.',
+    'Hébergement sur J1 et connexion auto de tous': 'P1 hosts and all guests join automatically',
+    'Most Wanted J{p0} · nom LAN saisi et validé.': 'Most Wanted P{p0} · LAN name entered and confirmed.',
     'Most Wanted J1 · demande de création du serveur LAN envoyée.':
         'Most Wanted P1 · LAN server creation requested.',
-    'Most Wanted J2 · demande de jonction au serveur LAN envoyée.':
-        'Most Wanted P2 · LAN server join requested.',
+    'Most Wanted J{p0} · demande de jonction au serveur LAN envoyée.':
+        'Most Wanted P{p0} · LAN server join requested.',
     'Campagne Together':'Together campaign',
+    'Together': 'Together',
+    'Traitement visuel': 'Visual treatment',
+    'Ouvrez LAN sur chaque écran. En automatique, J1 crée le serveur et tous les invités le rejoignent.':
+        'Open LAN on each screen. With automation on, P1 creates the server and all guests join.',
+    'Changer de préréglage ne modifie ni la VSync ni le traitement visuel.':
+        'VSync and visual treatment are independent of the graphics preset on this PC.',
+    'La qualité se règle par PC. La VSync reste indépendante. Le traitement visuel est désactivé par défaut.':
+        'Set quality on each PC. VSync stays independent. Visual treatment is off by default.',
     'Choisissez LAN ou Together dans le jeu · connexion Together automatique':
         'Choose LAN or Together in the game · automatic Together connection',
     'Passer le prologue (Extra Options)': 'Skip the prologue (Extra Options)',

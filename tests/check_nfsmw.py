@@ -32,7 +32,19 @@ for value in ('lan', 'together', 'lan-together'):
     migrated = mw.validate(dict(mode=value, private_lan=False, host='auto', start_delay=30, throttle=10,
                                 together_asi_loader='recommended', together_perf='on'))
     assert migrated == mw.defaults() | {'throttle': 10}
+assert mw.defaults()['auto_lan'] is True
+assert mw.video_settings(mw.validate({})) == {'g_VisualTreatment': 0}
+for preset in mw.PRESETS:
+    for sync in ('keep', 'on', 'off'):
+        for treatment in ('keep', 'on', 'off'):
+            options = mw.validate(dict(preset=preset, vsync=sync, visual_treatment=treatment))
+            values = mw.video_settings(options)
+            for key, setting in [('g_VSyncOn', sync), ('g_VisualTreatment', treatment)]:
+                assert values.pop(key, None) == {'keep': None, 'off': 0, 'on': 1}[setting]
+            assert set(values) == (set() if preset == 'keep' else set(mw.PRESET_LEVELS))
+            assert values.get('g_WorldLodLevel') == dict(keep=None, low=0, medium=1, high=2, max=3)[preset]
 for invalid in (dict(together_skip_prologue=True), dict(unlock_content='yes'), dict(auto_lan=1),
+                dict(preset='bad'), dict(vsync=1), dict(visual_treatment=False),
                 dict(language='unknown'), dict(language=[])):
     try:
         mw.validate(invalid)
@@ -93,6 +105,10 @@ with tempfile.TemporaryDirectory() as temp:
     profile = read_profile(base, rom)
     assert profile['players'] == '1' and profile['nfsmw'] == mw.defaults()
     assert all(private_lan_enabled(profile, count) for count in (2, 3, 4))
+    profile['nfsmw'].update(auto_lan=False, preset='medium', vsync='off', visual_treatment='on')
+    save_profile(base, rom, profile)
+    assert read_profile(base, rom)['nfsmw'] == profile['nfsmw']
+    profile['nfsmw'] = mw.defaults()
     save_profile(base, rom, profile)
     wine = base / 'batocera-wine'
     wine.write_text('#!/bin/bash\n')
@@ -100,7 +116,7 @@ with tempfile.TemporaryDirectory() as temp:
             b'TRUST_MATCH=%%bind("159.153.253.82")\r\n'
             b'ADDR=%%bind("159.153.253.82") ; stock address\r\n')
     app = App(base, rom, windowed=True)
-    assert app.available_tabs() == (0, 1, 2, 3)
+    assert app.available_tabs() == (0, 1, 2, 4, 3)
     for language in ('fr', 'en'):
         set_language(language)
         for tab in app.available_tabs():
@@ -139,10 +155,11 @@ with tempfile.TemporaryDirectory() as temp:
     assert b'"Language"="English UK"' in (prefix / 'system.reg').read_bytes()
     assert not (game / 'scripts').exists()
 
-    players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3')]
-    network = Mock(link=None, holders=[Mock(pid=number) for number in (11, 12, 13)],
+    players = [root / name / 'session.json' for name in ('j1', 'j2', 'j3', 'j4')]
+    network = Mock(link=None, holders=[Mock(pid=number) for number in (11, 12, 13, 14)],
                    address=lambda index: f'192.168.247.{index + 11}')
     automation = MostWantedLAN(players, network)
+    assert list(automation.states) == players
     header = ' sl local_address rem_address st\n'
     for state in players:
         state.parent.mkdir()
@@ -155,6 +172,44 @@ with tempfile.TemporaryDirectory() as temp:
     assert automation.host_ready()
     automation.listeners[2][0].write_text(header + '0: 0DF7A8C0:26AC 00000000:0000 0A\n')
     assert not automation.host_ready()
+    automation.listeners[2][0].write_text(header)
+
+    # Exercise the monitor with all seats local, then with J2-J4 or J3-J4 on
+    # the guest PC. Its first local window must never try to host a server.
+    for offset in (0, 1, 2, 3):
+        local = players[offset:]
+        link = Mock(host=False, remote={'mw': False}) if offset else None
+        bridge = Mock(link=link, holders=[None] * offset + network.holders[offset:], address=network.address)
+        watch = MostWantedLAN(local, bridge)
+        watch.listeners = automation.listeners[offset:]
+        if link:
+            link.stopped.is_set.return_value = False
+            assert not watch.host_ready()
+            link.remote['mw'] = True
+            assert watch.host_ready()
+            watch.listeners[-1][0].write_text(header + '0: 00000000:26AC 00000000:0000 0A\n')
+            assert not watch.host_ready()
+            watch.listeners[-1][0].write_text(header)
+        actions = []
+        ticks = [10, 11, 12]
+        def find(markers):
+            assert set(markers) == set(local)
+            return {state: state.parent for state in local}
+        def screen(proc):
+            return (MW_NAME_ENTRY, True) if ticks[0] == 12 else (MW_SERVER_SELECT, False)
+        def advance(_):
+            ticks.pop(0)
+            if not ticks:
+                watch.stop.set()
+        with patch.object(watch, 'discover', side_effect=find), \
+             patch.object(watch.stop, 'wait', side_effect=advance), \
+             patch('partydeck_controls.time.monotonic', side_effect=lambda: ticks[0]), \
+             patch('partydeck_controls.mw_screen', side_effect=screen), \
+             patch.object(watch, 'perform', side_effect=lambda state, *args: actions.append((state.parent.name, args[-1]))):
+            watch.run()
+        assert sorted(actions) == sorted([(s.parent.name, 'Return') for s in local if s != players[0]]
+                                         + [(s.parent.name, 'name') for s in local])
+
     with patch.object(automation, 'host_ready', return_value=True), \
          patch('partydeck_controls.mw_screen', return_value=(MW_SERVER_SELECT, False)), \
          patch('partydeck_controls.game_window', return_value='222') as window, \
@@ -294,6 +349,7 @@ with tempfile.TemporaryDirectory() as temp:
                 (scripts / 'MWTogether.default.ini').write_bytes(b'[Coop]\nSharedPursuits=1\n')
             host = '192.168.247.11'
             with patch.dict(os.environ, PARTYDECK_PRIVATE_LAN_IP=f'192.168.247.{11 + index}',
+                            PARTYDECK_SCREEN_PLAYERS='2', PARTYDECK_SESSION_SPLIT='horizontal',
                             PARTYDECK_SESSION_PLAYERS='4', PARTYDECK_PLAYER_WIDTH='1920',
                             PARTYDECK_PLAYER_HEIGHT='540', PARTYDECK_NFSMW_TOGETHER_HOST=host), \
                  patch.object(mw.shutil, 'which', return_value=str(wine)), \
@@ -302,7 +358,7 @@ with tempfile.TemporaryDirectory() as temp:
                 result = mw.install_hook(base, rom, player)
             assert instrument.call_args.kwargs['dll_override'] == 'dinput8=n,b'
             assert instrument.call_args.kwargs['wine_argument'] is True
-            assert instrument.call_args.kwargs['native_display'] is False
+            assert instrument.call_args.kwargs['native_display'] is True
             payload = json.loads((player / 'nfsmw-launch.json').read_text())
             wide = scripts / 'NFSMostWanted.WidescreenFix.ini'
             classic = scripts / 'NFSMostWanted.WidescreenFix.asi'
@@ -325,7 +381,11 @@ with tempfile.TemporaryDirectory() as temp:
                     assert '[HKEY_LOCAL_MACHINE\\Software\\EA Games\\Need for Speed Most Wanted]' in data
                     assert 'FirstTime' not in data
                     assert '"g_RacingResolution"=dword:8780021c' in data
-                with patch.object(mw.subprocess, 'run', side_effect=import_registry) as imported:
+                    assert data.count('"EmulateModelist"="Y"') == 2
+                    assert '"g_VisualTreatment"=dword:00000000' in data
+                    assert 'g_VSyncOn' not in data and 'g_WorldLodLevel' not in data
+                with patch.object(mw.subprocess, 'run', side_effect=import_registry) as imported, \
+                        patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='2', PARTYDECK_SESSION_SPLIT='horizontal'):
                     mw.apply_config(game, prefix, payload, private_binds=(), base=base, wine=str(wine))
                     imported.assert_called_once()
                 assert not list(player.glob('nfsmw-settings-*.reg'))
@@ -343,7 +403,7 @@ with tempfile.TemporaryDirectory() as temp:
             mounted_scripts, mounted_files = mount_startup.call_args.args
             assert mounted_scripts == scripts
             assert mounted_files[mw.STARTUP_PLUGIN] == b'LAUNCH ASI'
-            assert mounted_files[mw.STARTUP_CONFIG] == b'[MostWanted]\nHostLAN=0\n'
+            assert mounted_files[mw.STARTUP_CONFIG] == f'[MostWanted]\nHostLAN={int(index == 0)}\n'.encode()
             assert mounted_files['MWTogether.asi'] == b'ASI'
             assert mounted_files['MWTogether-logo.dds'] == b'LOGO'
             assert 'SharedPursuits=0' in mounted_files['MWTogether.default.ini'].decode()
@@ -388,6 +448,25 @@ with tempfile.TemporaryDirectory() as temp:
                 settings = documents / 'NFS Most Wanted' / 'Settings.ini'
                 assert 'g_RacingResolution=2273313308\n' in settings.read_text()
                 assert 'FirstTime' not in settings.read_text()
+                assert 'g_VisualTreatment=0\n' in settings.read_text()
+                assert 'g_VSyncOn' not in settings.read_text()
+            if index >= 2:
+                for preset, level in [('max', 3), ('low', 0), ('keep', 0)]:
+                    tuned = dict(payload, settings=dict(payload['settings'], preset=preset, vsync='off', visual_treatment='on'))
+                    mw.apply_config(game, prefix, tuned, private_binds=(), base=base)
+                    if index == 2:
+                        data = registry.read_text()
+                        assert f'"g_WorldLodLevel"=dword:{level:08x}' in data
+                        assert '"g_VisualTreatment"=dword:00000001' in data
+                        assert '"g_VSyncOn"=dword:00000000' in data
+                        assert data.count('"g_VisualTreatment"') == 1
+                    else:
+                        data = settings.read_text()
+                        assert f'g_WorldLodLevel={level}\n' in data
+                        assert 'g_VisualTreatment=1\n' in data and 'g_VSyncOn=0\n' in data
+                        assert data.count('g_VisualTreatment=') == 1
+                        assert 'g_RacingResolution=2273313308\n' in data
+                mw.apply_config(game, prefix, payload, private_binds=(), base=base)
             assert f'SkipCareerIntro = {index % 2}\n' in extra.read_text()
             for enabled in (True, False):
                 unlock = payload | {'settings': payload['settings'] | {'unlock_content': enabled}}
@@ -410,6 +489,7 @@ with tempfile.TemporaryDirectory() as temp:
                 assert 'StreamAroundPeer=0\n' in text and 'Perf=' not in text
                 mw.apply_config(game, prefix, payload | {'count': 8}, private_binds=(), base=base)
                 assert 'MaxPlayers=8\n' in ini.read_text() and 'AutoConnect=1\n' in ini.read_text()
+                assert b'HostLAN=0' in mount_startup.call_args.args[1][mw.STARTUP_CONFIG]
                 performance = payload | {'settings': payload['settings'] | {
                     'together_peer_stream': 'on', 'together_perf': 'on'}}
                 mw.apply_config(game, prefix, performance, private_binds=(), base=base)
@@ -461,7 +541,8 @@ with tempfile.TemporaryDirectory() as temp:
                     assert request.count('"EmulateModelist"="Y"') == 2
                     assert ('"g_RacingResolution"=dword:83c00438' in request) == (index == 2)
                     assert 'dword:843803c0' not in request
-                with patch.object(mw.subprocess, 'run', side_effect=import_portrait) as imported:
+                with patch.object(mw.subprocess, 'run', side_effect=import_portrait) as imported, \
+                        patch.dict(os.environ, PARTYDECK_SCREEN_PLAYERS='2', PARTYDECK_SESSION_SPLIT='vertical'):
                     mw.apply_config(game, prefix, resized, private_binds=(), base=base, wine=str(wine))
                     imported.assert_called_once()
                 user_registry = prefix / 'user.reg'

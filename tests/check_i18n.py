@@ -157,10 +157,27 @@ for language, lan, together in (
     assert fields(0, 'nfsmw-lan')[1] == ('players', 'Joueurs' if language == 'fr' else 'Players',
                                              ['auto', '1', '2', '3', '4'])
     assert fields(1, 'nfsmw-lan') == [
-        ('nfsmw.auto_lan', 'Héberger sur J1 et rejoindre sur J2 automatiquement' if language == 'fr'
-         else 'Automatically host on P1 and join on P2', [False, True]),
+        ('nfsmw.auto_lan', 'Hébergement sur J1 et connexion auto de tous' if language == 'fr'
+         else 'P1 hosts and all guests join automatically', [True, False]),
         ('nfsmw.throttle', 'Fréquence du serveur LAN' if language == 'fr' else 'LAN server throttle',
          [1, 6, 10, 30, 60])]
+    assert tab_title('nfsmw-lan', 4) == ('Graphismes' if language == 'fr' else 'Graphics')
+    assert fields(4, 'nfsmw-lan') == [
+        ('nfsmw.preset', 'Préréglage graphique' if language == 'fr' else 'Graphics preset',
+         ['keep', 'low', 'medium', 'high', 'max']),
+        ('nfsmw.vsync', 'VSync', ['keep', 'on', 'off']),
+        ('nfsmw.visual_treatment', 'Traitement visuel' if language == 'fr' else 'Visual treatment',
+         ['off', 'on', 'keep'])]
+    for key, _, choices in fields(4, 'nfsmw-lan'):
+        labels = [label_value(key, choice) for choice in choices]
+        if key == 'nfsmw.preset':
+            assert labels == (['Conserver les réglages', 'Bas', 'Moyen', 'Élevé', 'Max'] if language == 'fr'
+                              else ['Keep current settings', 'Low', 'Medium', 'High', 'Max'])
+        else:
+            assert labels == [lang.tr({'keep':'Conserver', 'on':'Activé', 'off':'Désactivé'}[v]) for v in choices]
+    assert ('tous les invités' if language == 'fr' else 'all guests') in lang.tr(mw_guide.options[0][1])
+    assert lang.tr('Most Wanted J{p0} · demande de jonction au serveur LAN envoyée.', p0=4).startswith(
+        'Most Wanted J4' if language == 'fr' else 'Most Wanted P4')
     assert fields(2, 'nfsmw-lan') == [
         ('nfsmw.together_skip_prologue',
          'Passer le prologue (Extra Options)' if language == 'fr' else 'Skip the prologue (Extra Options)',

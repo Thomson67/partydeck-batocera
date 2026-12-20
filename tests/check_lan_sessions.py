@@ -104,6 +104,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             profile['bo2']['zombie_bots'] = 1
         profile['sm64coopdx']['host_player'] = 2
         profile['nfsu2']['auto_lan'] = True
+        if adapter == 'nfsmw-lan' and not auto_join:
+            profile['nfsmw']['auto_lan'] = False
         profile['dying-light'].update(private_lan=False, auto_join=auto_join, host_player=2)
         save_profile(base, rom, profile)
         if adapter == 'standard':
@@ -163,6 +165,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         campaign = mock('partydeck_couch.choose_l4d2_session', return_value={'campaign':'menu'})
         mock('partydeck_fable3.prepare_dependency')
         mock('partydeck_nfsmw.prepare_together')
+        mw_lan = mock('partydeck_controls.MostWantedLAN')
         mock('partydeck_element_td2.prepare_invites')
         goldberg = mock('partydeck_dependencies.prepare_goldberg')
         sdk = mock('partydeck_autoconnect.prepare_sdk')
@@ -203,6 +206,15 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             count = str(seats) if split_only else '4'
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == 'nfsmw-lan' and auto_join and 2 <= link.total <= 4:
+            mw_lan.assert_called_once()
+            states, bridge = mw_lan.call_args.args
+            assert bridge is network
+            assert [state.parent.name for state in states] == [f'j{i+1}' for i in link.slots]
+            mw_lan.return_value.start.assert_called_once()
+            mw_lan.return_value.close.assert_called_once()
+        else:
+            mw_lan.assert_not_called()
         if adapter == d2r.ADAPTER:
             local_wide = wide and seats == 2
             shared_wide = expect_wide_runtime or (early and host)
@@ -371,6 +383,8 @@ with ExitStack() as stack:
     pairing.assert_not_called()
 
 
+session('nfsmw-lan', True, 4, 0)
+session('nfsmw-lan', False, 2, 2, auto_join=False)
 cases = 0
 for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):

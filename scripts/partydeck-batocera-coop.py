@@ -1319,17 +1319,22 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     dst_display = None
     if dst and (profile or {}).get('dst', {}).get('fullscreen', True):
         dst_display = dst_split_display(width, height, split, screen_count, bool(kb_mouse))
+    mw_split = adapter == 'nfsmw-lan' and screen_count == 2
     if dst_display:
         game_width, game_height = dst_display
         args.extend(['-w', str(game_width), '-h', str(game_height), '-S', 'fit'])
+    elif dst or story_coop:
+        args.extend(['-w', str(width), '-h', str(height)])
+    elif mw_split:
+        # Fit the first game window inside this player's tile before Wine starts.
+        args.extend(['-S', 'fit'])
+    if dst_display or mw_split:
         try:
             help_log = Path(__file__).resolve().parent/'logs'/'gamescope-help.log'
             if '--force-windows-fullscreen' in help_log.read_text(errors='replace'):
                 args.append('--force-windows-fullscreen')
         except OSError:
             pass
-    elif dst or story_coop:
-        args.extend(['-w', str(width), '-h', str(height)])
     link = network.link if network and (profile or {}).get('play_mode') == 'lan' else None
     fullscreen_lan = bool(link) and screen_count == 1
     if celestenet and not fullscreen_lan:
