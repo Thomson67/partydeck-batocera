@@ -551,17 +551,19 @@ def install_hook(base,rom,player):
         width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', '0'))
         height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', '0'))
         split = os.environ.get('PARTYDECK_SESSION_SPLIT')
-        fov = settings[f'{split}_fov'] if (split in ('horizontal', 'vertical')
-              and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2') else 0
-        portrait_ui = (split == 'vertical'
-                       and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2'
-                       and width > 0 and height > 0 and width * 3 < height * 4)
-        if not private_ip and not changes and not portrait_ui and not fov:
+        two_views = split in ('horizontal', 'vertical') and os.environ.get('PARTYDECK_SCREEN_PLAYERS') == '2'
+        fov = settings[f'{split}_fov'] if two_views else 0
+        use_native = two_views and width > 0 and height > 0
+        portrait_ui = use_native and split == 'vertical' and width * 3 < height * 4
+        if not private_ip and not changes and not use_native and not fov:
             return
         game=nfsu2.PROFILE
         lobby_flags=nfsu2.lobby_flags(settings, player.name) if private_ip else 0
-        lobby_peers=os.environ.get(nfsu2.LOBBY_PEERS) if lobby_flags else None
+        ports = os.environ.get(nfsu2.LAN_PORTS) if private_ip else None
+        lobby_peers = os.environ.get(nfsu2.LOBBY_PEERS) if lobby_flags or ports is not None else None
         config=dict(host=private_ip, extra_options=changes, lobby_peers=lobby_peers.split(',') if lobby_peers else [],
+                    width=width if use_native else 0, height=height if use_native else 0,
+                    lan_ports=None if ports is None else [int(p) for p in ports.split(',') if p],
                     lobby_flags=lobby_flags, driving_fov=fov, ui_scale=3 * width / (4 * height) if portrait_ui else None)
     elif adapter == 'nfsmw-lan':
         game='nfsmw'
@@ -576,6 +578,7 @@ def install_hook(base,rom,player):
         config=dict(settings=settings,index=index,host=host,lan_host=private_ip,count=count,
                     width=int(os.environ.get('PARTYDECK_PLAYER_WIDTH','0')),
                     height=int(os.environ.get('PARTYDECK_PLAYER_HEIGHT','0')))
+        use_native = native_display(config['width'], config['height'])
     else:
         return
     result=player/f'{game}-result-{uuid.uuid4().hex}.json'
@@ -585,7 +588,6 @@ def install_hook(base,rom,player):
     if not binary:raise RuntimeError(tr('batocera-wine introuvable.'))
     binary=Path(binary).resolve();replacement=player/f'batocera-wine-{game}'
     hook=[sys.executable,str(base/'partydeck_nfsmw.py'),str(payload)]
-    use_native = game == 'nfsmw' and native_display(config['width'], config['height'])
     atomic_write(replacement,instrument_native(binary.read_text(),hook,prefix_argument=True,
                                                dll_override=';'.join(dll_overrides), wine_argument=game == 'nfsmw',
                                                native_display=use_native),0o755)

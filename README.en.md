@@ -310,6 +310,29 @@ relaunch. Restore the previous setting if this does not help.
 The author specifies Steam Input for their Steam setup.
 Four-controller detection under Wine on Batocera still needs testing.
 
+### NFS Underground 2 · LAN races
+
+For automatic joining, use the **North American PC version 1.2** with an ASI
+loader and a `scripts` folder. Press **R3** or **F1** to open the guide. In
+**Session**, choose **Split** on one PC or **LAN** on two PCs.
+
+All **seven Network options** are on by default. Check them on each PC if
+you already have a saved profile. For automatic discovery, both PCs must
+agree on **Host on P1 and join automatically** and **Show all race types**.
+
+1. **Only P1** selects **LAN** in the game. Guests wait at the main menu. PartyDeck hosts the server and connects guests. If prompted for a name, press **LB + RB** or **L1 + R1** to enter and confirm it.
+2. **Everyone chooses a car.** P1 creates a race. With five or six players, choose **URL**. Other races support up to four.
+3. **Guests open the race lobby list.** It refreshes about every three seconds. Guests automatically join the only visible lobby with their chosen car. If several lobbies appear, select P1’s. Confirm if prompted.
+
+To select a server manually, turn off both automatic hosting and automatic
+server joining on each PC. To choose only the lobby yourself, turn off
+**Join the race lobby with the selected car**.
+
+With two players on a 1920 × 1080 screen, PartyDeck requests 1920 × 540 per
+player for a horizontal split and 960 × 1080 for a vertical split. Set each
+split’s field of view separately in **Options**. The unlock and music settings
+require **Extra Options**.
+
 ### NFS Most Wanted (2005) · LAN races and Together campaign
 
 Use the **1.3** PC game. Press **R3** or **F1** in the configurator to open

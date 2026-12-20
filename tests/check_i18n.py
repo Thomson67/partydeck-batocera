@@ -711,20 +711,20 @@ for language, name, label, chord, unlock, music in (
     assert fields(1, 'nfsu2-lan') == [('nfsu2.private_lan', label, [True, False]),
                                       ('nfsu2.auto_lan',
                                        'Héberger sur J1 et rejoindre automatiquement' if language == 'fr'
-                                       else 'Host on J1 and join automatically', [False, True]),
+                                       else 'Host on J1 and join automatically', [True, False]),
                                       ('nfsu2.controller_enter', chord, [True, False]),
                                       ('nfsu2.all_race_types',
                                        'Afficher tous les types de courses' if language == 'fr'
-                                       else 'Show all race types', [False, True]),
+                                       else 'Show all race types', [True, False]),
                                       ('nfsu2.lobby_refresh',
                                        'Rafraîchir automatiquement la liste des salons' if language == 'fr'
-                                       else 'Automatically refresh the race lobby list', [False, True]),
+                                       else 'Automatically refresh the race lobby list', [True, False]),
                                       ('nfsu2.auto_join_server',
                                        'Rejoindre automatiquement le serveur LAN' if language == 'fr'
-                                       else 'Automatically join the LAN server', [False, True]),
+                                       else 'Automatically join the LAN server', [True, False]),
                                       ('nfsu2.auto_join_race',
                                        'Rejoindre le salon avec la voiture choisie' if language == 'fr'
-                                       else 'Join the race lobby with the selected car', [False, True])]
+                                       else 'Join the race lobby with the selected car', [True, False])]
     nfsu2_options = [('nfsu2.unlock_content', unlock, [True, False]),
                      ('nfsu2.music_j1_only', music, [True, False])]
     for split, fr, en in [('horizontal', 'horizontal', 'Horizontal'), ('vertical', 'vertical', 'Vertical')]:

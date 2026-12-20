@@ -173,15 +173,15 @@ PROFILES = {
     'nfsu2-lan': Profile(
         'NFS Underground 2', '93baff',
         'Courses multijoueurs • Réseau local',
-        'La connexion se fait en deux temps. Les invités rejoignent d’abord le serveur de J1, puis le salon de la course.',
+        'Les invités rejoignent J1 dès que son serveur est prêt. À cinq ou six joueurs, choisissez une course URL.',
         (
-            ('J1', 'Activez le LAN privé et l’automatisation dans Réseau. Depuis le menu principal du jeu, choisissez Réseau local.'),
-            ('Invités', 'Attendez au menu principal pendant la connexion automatique. En manuel, ouvrez le réseau local et sélectionnez le serveur créé par J1.'),
-            ('Départ', 'J1 crée le salon et choisit les règles. Rejoignez la course, choisissez vos voitures et confirmez que vous êtes prêts.'),
+            ('J1', 'Depuis le menu principal, choisissez Réseau local. PartyDeck crée le serveur. Choisissez votre voiture et créez la course.'),
+            ('Invités', 'Restez au menu principal. Après la connexion au serveur de J1, choisissez votre voiture et ouvrez la liste des salons.'),
+            ('Départ', 'Vous rejoignez automatiquement le seul salon visible. Si plusieurs salons apparaissent, choisissez celui de J1.'),
         ),
         (
-            (1, 'Automatisez la connexion au serveur et au salon en LAN privé. Actualisez la liste et affichez toutes les courses. LB + RB ou L1 + R1 saisit le nom et le valide.'),
-            (2, 'Débloquez le contenu via Extra Options, gardez la musique sur J1 et réglez le champ de vision pour chaque sens de partage.'),
+            (1, 'Les sept options sont activées par défaut. Vérifiez-les sur chaque PC. Si le jeu demande un nom, LB + RB ou L1 + R1 le saisit et le valide.'),
+            (2, 'Réglez le champ de vision pour chaque sens de partage. Avec Extra Options, débloquez le contenu et gardez la musique sur J1.'),
         ),
     ),
     'hollowknight-hkmultiplayer': Profile(

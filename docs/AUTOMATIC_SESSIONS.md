@@ -14,6 +14,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Les invités démarrent avec J1 en LAN par défaut. En Split, ils attendent la carte. |
 | Hollow Knight | Réseau → Héberger et rejoindre automatiquement | Connexion locale via HKMultiplayer. |
+| NFS Underground 2 | Réseau → Héberger sur J1 et rejoindre automatiquement | Les sept options sont activées par défaut. Seul J1 ouvre **Réseau local**. Les invités attendent au menu principal. Une fois connectés, chacun choisit sa voiture. J1 crée la course. Les invités ouvrent la liste des salons et rejoignent le seul salon visible. À cinq ou six, choisissez **URL**. |
 | Most Wanted 2005 · Courses LAN | Courses LAN → Hébergement sur J1 et connexion auto de tous | Activé par défaut. À 2–4, J1 choisit **Courses LAN** dans PartyDeck. Ouvrez **LAN** sur chaque écran. J1 crée le serveur. Chaque invité le rejoint si J1 est le seul hôte. PartyDeck saisit les noms, même sur le second PC. J1 crée la course et les invités choisissent le salon et leur voiture. |
 | Most Wanted 2005 · Campagne Together | Options → Mode multijoueur → Campagne Together | À 2–8, J1 héberge automatiquement. Chaque joueur lance sa carrière. Le réglage de connexion des courses LAN est indépendant. |
 
@@ -180,6 +181,11 @@ when switching back to manual mode, unless a user changed the edited file.
 Source games, archives, other tools and installed runners are not modified.
 
 Hollow Knight uses HKMultiplayer.
+
+In **NFS Underground 2**, all seven **Network** options are on by default.
+Only P1 opens **LAN**. Guests wait at the main menu. Once connected, everyone
+chooses a car. P1 creates the race and guests open the lobby list. They join
+automatically when there is only one lobby. With five or six players, choose **URL**.
 
 In **NFS Most Wanted 2005**, P1 chooses for everyone at launch or sets a fixed
 mode in **Options → Multiplayer mode**. Quit on each PC and relaunch from

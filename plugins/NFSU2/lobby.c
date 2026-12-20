@@ -3,7 +3,9 @@
  * runtime/autotest.c and win/roam_asi/roam_fp.h at 9e023021.
  */
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
 #include <windows.h>
+#include <stdatomic.h>
 #include <stdint.h>
 
 #define BASE            0x00400000u
@@ -468,6 +470,8 @@ static uint32_t parse_address(const char *read)
     return ip;
 }
 
+#include "network.h"
+
 static BOOL load_settings(HMODULE self)
 {
     char path[MAX_PATH];
@@ -488,7 +492,7 @@ static BOOL load_settings(HMODULE self)
         return FALSE;
     player_name[0] = line[2];
     player_name[1] = line[3];
-    if (line[0] >= '1' && line[0] <= '9')
+    if (line[0] >= '0' && line[0] <= '9')
         flags = line[0] - '0';
     else if (line[0] >= 'A' && line[0] <= 'F')
         flags = line[0] - 'A' + 10;
@@ -522,8 +526,12 @@ static void init(HMODULE self)
         lstrcpyA(path + length - 4, ".hud");
         portrait_markers = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
     }
-    if (!load_settings(self) && !portrait_markers)
-        return;
+    BOOL configured = load_settings(self);
+    if (!configured) {
+        flags = 0;
+        if (!portrait_markers)
+            return;
+    }
     if (!compatible()) {
         report("PartyDeck NFSU2: LAN assistance disabled (unsupported SPEED2.EXE or frame hook in use).\n");
         return;
@@ -535,6 +543,19 @@ static void init(HMODULE self)
         !VirtualProtect((void *)FRAME_CALL, 5, PAGE_EXECUTE_READWRITE, &protection)) {
         report("PartyDeck NFSU2: could not enable LAN assistance.\n");
         return;
+    }
+    if (configured && length >= 4 && length < sizeof(path)) {
+        lstrcpyA(path + length - 4, ".net");
+        HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (file != INVALID_HANDLE_VALUE) {
+            DWORD bytes = 0;
+            BOOL ok = GetFileSize(file, NULL) == sizeof(relay_ports) &&
+                      ReadFile(file, relay_ports, sizeof(relay_ports), &bytes, NULL);
+            CloseHandle(file);
+            report(ok && bytes == sizeof(relay_ports) && install_network()
+                   ? "PartyDeck NFSU2: private LAN TCP 9900 / UDP 3658 active (no NAT).\n"
+                   : "PartyDeck NFSU2: private LAN redirect unavailable.\n");
+        }
     }
     U32(FRAME_CALL + 1) = (uint32_t)(uintptr_t)frame_hook - FRAME_RETURN;
     FlushInstructionCache(GetCurrentProcess(), (void *)FRAME_CALL, 5);

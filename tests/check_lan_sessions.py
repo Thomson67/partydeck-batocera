@@ -42,6 +42,12 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
+            if adapter == 'nfsu2-lan':
+                assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
+                ports = call.kwargs['nfsu2_ports']
+                assert (coop.NFSU2_LAN_PORTS in args) == (ports is not None)
+                if ports is not None:
+                    assert args[args.index(coop.NFSU2_LAN_PORTS)+1] == ','.join(map(str, ports))
             if adapter == 'nfsmw-lan':
                 key = 'PARTYDECK_NFSMW_TOGETHER_HOST'
                 assert key not in env
@@ -109,7 +115,6 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if adapter == 'black-ops-2' and zombies:
             profile['bo2']['zombie_bots'] = 1
         profile['sm64coopdx']['host_player'] = 2
-        profile['nfsu2']['auto_lan'] = True
         if adapter == 'nfsmw-lan' and not auto_join:
             profile['nfsmw']['auto_lan'] = False
         profile['dying-light'].update(private_lan=False, auto_join=auto_join, host_player=2)
@@ -182,6 +187,10 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         sdk = mock('partydeck_autoconnect.prepare_sdk')
         mock('partydeck_autoconnect.bl2_owns_port', return_value=False)
         race_routing = mock('partydeck_nfsu2.RaceRouting')
+        nat = mock('partydeck_nfsu2.has_nat', return_value=host)
+        relay = mock('partydeck_nfsu2_lobby.LobbySearchRelay')
+        ports = {i: tuple(42000 + 10*i + j for j in range(link.total)) for i in link.slots}
+        relay.return_value.ports = ports
         mock('partydeck_story_coop.prepare_game_skin', return_value='')
         mock('partydeck_story_skins.prepare')
         story = mock('partydeck_story_coop.start_server')
@@ -217,6 +226,18 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             count = str(seats) if split_only else '4'
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == 'nfsu2-lan':
+            nat.assert_called_once_with(network)
+            relay.assert_called_once_with(network, use_plugin=not host)
+            relay.return_value.start.assert_called_once()
+            relay.return_value.close.assert_called_once()
+            for index, call in zip(link.slots, start.call_args_list, strict=True):
+                assert call.kwargs['nfsu2_ports'] == (None if host else ports[index])
+                race_routing.assert_called_once_with(network, host_marker=call.kwargs['nfsu2_ready'] / 'ready',
+                                                     use_plugin=not host)
+        else:
+            nat.assert_not_called()
+            relay.assert_not_called()
         if adapter == 'nfsmw-lan':
             race_routing.assert_not_called()
             mw_prepare.assert_called_once_with(base, mw_mode)

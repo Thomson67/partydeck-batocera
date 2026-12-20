@@ -119,9 +119,12 @@ async def relay(client, downstream, destination, mark, on_rewrite=None):
 
 
 async def serve(address, *hosts):
-    # Check the ability to mark upstream connections before announcing ready.
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_MARK', 36), UPSTREAM_MARK)
+    # Only the iptables backend needs marked sockets to avoid forwarding
+    # upstream connections back to the relay.
+    mark = 0 if address == '127.0.0.1' else UPSTREAM_MARK
+    if mark:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_MARK', 36), mark)
     logged = False
 
     def on_rewrite():
@@ -135,7 +138,7 @@ async def serve(address, *hosts):
         servers = []
         for host in hosts:
             server = await asyncio.start_server(
-                lambda client, writer, host=host: relay(client, writer, (host, PORT), UPSTREAM_MARK, on_rewrite),
+                lambda client, writer, host=host: relay(client, writer, (host, PORT), mark, on_rewrite),
                 address, 0)
             servers.append(await stack.enter_async_context(server))
         print(*(server.sockets[0].getsockname()[1] for server in servers), flush=True)
@@ -145,17 +148,19 @@ async def serve(address, *hosts):
 class LobbySearchRelay:
     """Own the listeners and TCP redirections in each player namespace."""
 
-    def __init__(self, network):
+    def __init__(self, network, *, use_plugin=False):
         self.network = network
+        self.use_plugin = use_plugin
+        self.ports = {}
         self.players = {}
 
     def start(self):
         # A player can join any private peer or use the server in their own
         # namespace. A separate local listener keeps each original destination.
         addresses = [self.network.address(index) for index in range(self.network.count)]
-        hosts = [*addresses, '127.0.0.1']
+        hosts = addresses if self.use_plugin else [*addresses, '127.0.0.1']
         for index in getattr(self.network, 'indices', range(len(addresses))):
-            address = addresses[index]
+            address = '127.0.0.1' if self.use_plugin else addresses[index]
             process = None
             try:
                 command = [sys.executable, __file__, address, *hosts]
@@ -165,16 +170,19 @@ class LobbySearchRelay:
                 if not select.select([process.stdout], [], [], 3)[0]:
                     raise RuntimeError('relay startup timed out')
                 ports = [int(port) for port in process.stdout.readline().split()]
-                if len(ports) != len(hosts) or len(set(ports)) != len(ports) or not all(1 <= port <= 65535 for port in ports):
+                if len(ports) != len(hosts) or len(set(ports)) != len(ports) or not all(1024 <= port <= 65535 and port != PORT for port in ports):
                     raise ValueError('invalid relay ports')
                 rules = []
                 self.players[index] = process, rules
-                for host, port in zip(hosts, ports):
-                    rule = ['OUTPUT', '-p', 'tcp', '-d', host, '--dport', str(PORT),
-                            '-m', 'mark', '!', '--mark', hex(UPSTREAM_MARK),
-                            '-j', 'DNAT', '--to-destination', f'{address}:{port}']
-                    self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', '-I', *rule])
-                    rules.append(rule)
+                if self.use_plugin:
+                    self.ports[index] = tuple(ports)
+                else:
+                    for host, port in zip(hosts, ports):
+                        rule = ['OUTPUT', '-p', 'tcp', '-d', host, '--dport', str(PORT),
+                                '-m', 'mark', '!', '--mark', hex(UPSTREAM_MARK),
+                                '-j', 'DNAT', '--to-destination', f'{address}:{port}']
+                        self.network.command(index, ['iptables', '-w', '2', '-t', 'nat', '-I', *rule])
+                        rules.append(rule)
             except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
                 if index in self.players:
                     self.remove(index)
@@ -199,6 +207,7 @@ class LobbySearchRelay:
                 process.wait()
 
     def remove(self, index):
+        self.ports.pop(index, None)
         process, rules = self.players.pop(index)
         try:
             for rule in reversed(rules):

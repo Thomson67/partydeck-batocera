@@ -10,6 +10,7 @@ os.environ['SDL_VIDEODRIVER'] = 'dummy'
 repo = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_catalog import COMMON
+import partydeck_nfsu2 as u2
 from partydeck_couch import App, tab_title, control_label
 from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, CONTROLS, connection_summary
 from partydeck_i18n import set_language, tr
@@ -59,6 +60,8 @@ with tempfile.TemporaryDirectory() as directory:
             data = dict(app.model.data, adapter=adapter)
             if adapter == 'black-ops-3':
                 data['bo3'] = dict(language='portuguese', orientation='horizontal', view='bars', offline=True)
+            if adapter == u2.ADAPTER:
+                data[u2.PROFILE] = u2.defaults()
             if adapter == 'nfsmw-lan':
                 data['nfsmw'] = dict(private_lan=True, auto_lan=False, multiplayer='ask')
             guide = MeasuredGuide(pg, data, tab_title)

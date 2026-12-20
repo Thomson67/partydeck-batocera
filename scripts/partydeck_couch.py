@@ -407,12 +407,12 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 ('hkmultiplayer.host.enemyHealth',tr('Multiplicateur de PV des ennemis'),list(HOST_CHOICES['enemyHealth']))]
     if adapter == nfsu2.ADAPTER and tab == 1:
         return [(f'{nfsu2.PROFILE}.private_lan', tr('LAN privé local (sans Internet)'), [True, False]),
-                (f'{nfsu2.PROFILE}.auto_lan', tr('Héberger sur J1 et rejoindre automatiquement'), [False, True]),
+                (f'{nfsu2.PROFILE}.auto_lan', tr('Héberger sur J1 et rejoindre automatiquement'), [True, False]),
                 (f'{nfsu2.PROFILE}.controller_enter', tr('LB + RB / L1 + R1 : nom du joueur et validation'), [True, False]),
-                (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses'), [False, True]),
-                (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons'), [False, True]),
-                (f'{nfsu2.PROFILE}.auto_join_server', tr('Rejoindre automatiquement le serveur LAN'), [False, True]),
-                (f'{nfsu2.PROFILE}.auto_join_race', tr('Rejoindre le salon avec la voiture choisie'), [False, True])]
+                (f'{nfsu2.PROFILE}.all_race_types', tr('Afficher tous les types de courses'), [True, False]),
+                (f'{nfsu2.PROFILE}.lobby_refresh', tr('Rafraîchir automatiquement la liste des salons'), [True, False]),
+                (f'{nfsu2.PROFILE}.auto_join_server', tr('Rejoindre automatiquement le serveur LAN'), [True, False]),
+                (f'{nfsu2.PROFILE}.auto_join_race', tr('Rejoindre le salon avec la voiture choisie'), [True, False])]
     if adapter == nfsu2.ADAPTER and tab == 2:
         return [(f'{nfsu2.PROFILE}.unlock_content', tr('Débloquer tous les contenus'), [True, False]),
                 (f'{nfsu2.PROFILE}.music_j1_only', tr('Musique uniquement pour J1'), [True, False]),

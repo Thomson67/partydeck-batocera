@@ -103,4 +103,27 @@ assert list(controller.players) == [2, 3]
 assert network.command.call_args.args == (0, ['iptables', '-w', '2', '-t', 'nat', '-D', *rules[0]])
 controller.close()
 assert not controller.players
-print('Underground 2: search masks, TCP relay in all player namespaces, rollback and cleanup verified.')
+
+# A guest PC owns only J2/J3. The loopback listeners still follow global
+# player order and the child talks to port 9900 without marks or NAT.
+network = MagicMock(count=3, indices=range(1, 3))
+network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
+network.child_prefix.side_effect = lambda index: ['namespace', str(index)]
+processes = [MagicMock() for _ in network.indices]
+for proc in processes:
+    proc.stdout.readline.return_value = '42101 42102 42103'
+    proc.poll.return_value = None
+controller = lobby.LobbySearchRelay(network, use_plugin=True)
+with patch.object(lobby.subprocess, 'Popen', side_effect=processes) as spawn, \
+        patch.object(lobby.select, 'select', return_value=([True], [], [])):
+    controller.start()
+assert controller.ports == {i: (42101, 42102, 42103) for i in network.indices}
+for call in spawn.call_args_list:
+    assert call.args[0][-4:] == ['127.0.0.1', *(network.address(i) for i in range(3))]
+processes[0].poll.return_value = 1
+controller.poll()
+assert set(controller.ports) == {2}
+controller.close()
+assert not controller.ports
+network.command.assert_not_called()
+print('Underground 2: search masks, TCP relay with and without NAT, rollback and cleanup verified.')

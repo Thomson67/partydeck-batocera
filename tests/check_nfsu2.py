@@ -39,7 +39,15 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     base = root / 'system'
     rom = games / names[0]
     profile = defaults(rom)
-    assert u2.validate({'private_lan': True}) == profile[u2.PROFILE]
+    network_keys = ('private_lan', 'controller_enter', 'all_race_types', 'lobby_refresh',
+                    'auto_lan', 'auto_join_server', 'auto_join_race')
+    assert u2.validate({}) == u2.validate({'private_lan': True}) == profile[u2.PROFILE]
+    assert all(profile[u2.PROFILE][key] is True for key in network_keys)
+    assert all(u2.lobby_flags(profile[u2.PROFILE], f'j{n}') == 13 for n in range(1, 7))
+    manual = defaults(rom)
+    manual[u2.PROFILE].update(dict.fromkeys(network_keys, False))
+    save_profile(base, rom, manual)
+    assert read_profile(base, rom)[u2.PROFILE] == manual[u2.PROFILE]
     assert u2.extra_options(profile[u2.PROFILE], 'j1') == {}
     assert u2.extra_options(profile[u2.PROFILE], 'j2') == {'Misc': {'EnableMusic': 0}}
     assert not private_lan_enabled(profile, 1)
@@ -168,10 +176,10 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     for previous, refresh in [('manual', False), ('refresh', True), ('join', True)]:
         migrated = u2.validate(dict(lobby_assist=previous, host_create=True))
         assert migrated['lobby_refresh'] is refresh
-        assert not migrated['auto_lan'] and not migrated['auto_join_server'] and not migrated['auto_join_race']
+        assert migrated['auto_lan'] and migrated['auto_join_server'] and migrated['auto_join_race']
         assert set(migrated) == defaults(rom)[u2.PROFILE].keys()
     assert not u2.validate(dict(lobby_assist='join', lobby_refresh=False))['lobby_refresh']
-    profile[u2.PROFILE].update(lobby_refresh=True, auto_join_server=True, auto_join_race=True)
+    profile[u2.PROFILE].update(auto_lan=False, lobby_refresh=True, auto_join_server=True, auto_join_race=True)
     save_profile(base, rom, profile)
 
     addresses = [f'192.168.247.{index}' for index in range(11, 17)]
@@ -186,7 +194,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert launch['lobby_peers'] == peers
         assert nfs.finish_launch(result, 1) == 1
 
-    # Opt-in host mode wins over the previous any-peer join option. Every
+    # Default host mode wins over the previous any-peer join option. Every
     # guest receives J1 as its first peer, including in a six-player LAN.
     profile[u2.PROFILE]['auto_lan'] = True
     save_profile(base, rom, profile)
@@ -229,10 +237,49 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         ('mount', '--rbind', str(view), str(scripts)),
     }
 
+    assert not (view / 'partydeck-nfsu2-lobby.net').exists()
+    # With no kernel NAT, keep race routing even when every menu assistant
+    # is off. Only a live search relay should supply nonzero ports.
+    for ports in ([], [42001, 42002, 42003]):
+        with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
+                patch.object(u2, 'mount_private_scripts') as mounted:
+            u2.configure_plugins(game, (prefix,), 0, 'j2', [addresses[0], addresses[2]], ports=ports)
+        files = mounted.call_args.args[1]
+        assert files[u2.LOBBY_PLUGIN] == compiled.read_bytes()
+        assert files['partydeck-nfsu2-lobby.cfg'].startswith(b'0\nJ2\n')
+        assert struct.unpack('<6H', files['partydeck-nfsu2-lobby.net']) == tuple(ports + [0]*(6-len(ports)))
+    for bad in ([42001], [42001, 42001], [100, 42001], [9900, 42001], [65536, 42001]):
+        with patch.object(u2, '__file__', str(base / 'partydeck_nfsu2.py')), \
+                patch.object(u2, 'mount_private_scripts') as mounted:
+            try:
+                u2.configure_plugins(game, (prefix,), 0, 'j2', addresses[:1], ports=bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(bad)
+            mounted.assert_not_called()
+
+    # Fixed dimensions must apply to the private INI alongside the portrait
+    # menu scale, with only one bind and no edits to unrelated sections.
+    fixed_ini = b'[MAIN]\r\nResX = 640\r\nResY = 480\r\nFEScale = 1\r\n[Other]\r\nResX=640\r\n'
+    wide.write_bytes(fixed_ini)
+    for width, height in ((960, 1080), (1920, 540)):
+        with patch.object(u2.subprocess, 'run') as mount, patch.object(u2, 'configure_plugins') as plugins:
+            u2.apply_config(game, prefix, dict(player=player, width=width, height=height,
+                                               ui_scale=2/3 if width == 960 else None))
+        assert plugins.called == (width == 960)
+        edited = (player / wide.name).read_text()
+        assert f'ResX = {width}\nResY = {height}\n' in edited
+        assert ('FEScale = 0.666667' in edited) == (width == 960)
+        assert '[Other]\nResX=640\n' in edited
+        assert wide.read_bytes() == fixed_ini
+        assert [c.args[0][-1] for c in mount.call_args_list].count(str(wide)) == 1
+
     rom = games / names[2]
     profile = defaults(rom)
     profile[u2.PROFILE].update(campaign_coop=True, undercoop_autoplay=True,
-                               unlock_content=True, auto_join_race=True)
+                               unlock_content=True, auto_lan=False, lobby_refresh=False,
+                               auto_join_server=False, auto_join_race=True)
     save_profile(base, rom, profile)
     assert 'campaign_coop' not in read_profile(base, rom)[u2.PROFILE]
     local, peer = '192.168.247.12', '192.168.247.11'
@@ -251,10 +298,18 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
     profile['nfsu2'].update(horizontal_fov=65, vertical_fov=85)
     save_profile(base, rom, profile)
     for split, count, expected in [('horizontal', '2', 65), ('vertical', '2', 85), ('vertical', '1', 0)]:
-        with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split, PARTYDECK_SCREEN_PLAYERS=count), \
+        width, height = (1920, 540) if split == 'horizontal' else (960, 1080)
+        with patch.dict(os.environ, PARTYDECK_SESSION_SPLIT=split, PARTYDECK_SCREEN_PLAYERS=count,
+                        PARTYDECK_PLAYER_WIDTH=str(width), PARTYDECK_PLAYER_HEIGHT=str(height),
+                        PARTYDECK_PRIVATE_LAN_IP=local, PARTYDECK_NFSU2_LOBBY_PEERS=peer,
+                        PARTYDECK_NFSU2_LAN_PORTS='42100,42101'), \
                 patch.object(nfs.shutil, 'which', return_value=str(native)), patch.object(nfs.subprocess, 'run'):
             result = nfs.install_hook(base, rom, player)
-        assert json.loads((player / 'nfsu2-launch.json').read_text())['driving_fov'] == expected
+        payload = json.loads((player / 'nfsu2-launch.json').read_text())
+        assert payload['driving_fov'] == expected
+        assert payload['lan_ports'] == [42100, 42101]
+        assert (payload['width'], payload['height']) == ((width, height) if count == '2' else (0, 0))
+        assert ('VDESKTOP= &&' in (player / 'batocera-wine-nfsu2').read_text()) == (count == '2')
         result.unlink()
 
 def tcp_table(*connections):
@@ -267,6 +322,12 @@ def tcp_table(*connections):
 
 network = Mock(count=3, indices=range(3), holders=[SimpleNamespace(pid=100 + index) for index in range(3)])
 network.address.side_effect = lambda index: f'192.168.247.{11 + index}'
+with patch.object(network, 'command') as cmd:
+    assert u2.has_nat(network)
+    assert cmd.call_args.args == (0, ['iptables', '-w', '2', '-t', 'nat', '-S', 'OUTPUT'])
+    for error in (FileNotFoundError(), subprocess.CalledProcessError(3, 'iptables'), subprocess.TimeoutExpired('iptables', 5)):
+        cmd.side_effect = error
+        assert not u2.has_nat(network)
 routing = u2.RaceRouting(network)
 local_server = tcp_table(('127.0.0.1', 49000, 9900, '01'))
 to_j1 = tcp_table(('192.168.247.11', 49001, 9900, '01'))
@@ -316,6 +377,14 @@ with TemporaryDirectory() as temp:
     assert not marker.exists()
     observe_host(listening + '\n' + local_server.splitlines()[1])
     assert marker.stat().st_mtime > 1
+    marker.unlink()
+    network.command.reset_mock()
+    watching = u2.RaceRouting(network, host_marker=marker, use_plugin=True)
+    observe_host(listening + '\n' + to_j1.splitlines()[1])
+    assert marker.exists()
+    observe_host(tcp_table())
+    assert not marker.exists()
+    network.command.assert_not_called()
 
 routing = u2.RaceRouting(network)
 network.command.reset_mock()

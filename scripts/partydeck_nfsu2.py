@@ -11,7 +11,7 @@ import time
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, patch_ini, write_bytes
 from partydeck_i18n import tr
-from partydeck_l4d2 import safe_path
+from partydeck_l4d2 import safe_path, value
 
 
 ADAPTER = 'nfsu2-lan'
@@ -21,6 +21,7 @@ PORT = 9900
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
 LOBBY_PEERS = 'PARTYDECK_NFSU2_LOBBY_PEERS'
+LAN_PORTS = 'PARTYDECK_NFSU2_LAN_PORTS'
 HOST_STATUS = Path('/tmp/partydeck-nfsu2-lan')
 AUTO_LAN = 8
 FOV_CHOICES = (0, *range(40, 111, 5))
@@ -35,15 +36,15 @@ def matches(rom):
 def defaults():
     return {'private_lan': True, 'unlock_content': False, 'music_j1_only': True,
             'horizontal_fov': 0, 'vertical_fov': 0,
-            'controller_enter': True, 'all_race_types': False,
-            'lobby_refresh': False, 'auto_lan': False, 'auto_join_server': False, 'auto_join_race': False}
+            'controller_enter': True, 'all_race_types': True,
+            'lobby_refresh': True, 'auto_lan': True, 'auto_join_server': True, 'auto_join_race': True}
 
 
 def validate(settings):
     if not isinstance(settings, dict):
         raise ValueError(tr('Réglages Underground 2 invalides.'))
     options = {key: settings.get(key, default) for key, default in defaults().items()}
-    if 'lobby_refresh' not in settings:
+    if 'lobby_refresh' not in settings and 'lobby_assist' in settings:
         options['lobby_refresh'] = settings.get('lobby_assist') in ('refresh', 'join')
     if any((type(value) is not int or value not in FOV_CHOICES) if key.endswith('_fov')
            else type(value) is not bool for key, value in options.items()):
@@ -88,13 +89,24 @@ def connected_lan_servers(tcp):
     return servers
 
 
+def has_nat(network):
+    """Probe the private namespace, never the Batocera host firewall."""
+    try:
+        network.command(network.indices.start, ['iptables', '-w', '2', '-t', 'nat', '-S', 'OUTPUT'],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return False
+    return True
+
+
 class RaceRouting:
     """Redirect the guest's loopback race endpoint to its current LAN server."""
 
-    def __init__(self, network, *, game='Underground 2', host_marker=None):
+    def __init__(self, network, *, game='Underground 2', host_marker=None, use_plugin=False):
         self.network = network
         self.game = game
         self.host_marker = host_marker
+        self.use_plugin = use_plugin
         self.addresses = tuple(network.address(index) for index in range(network.count))
         self.private_addresses = frozenset(self.addresses)
         self.targets = {}
@@ -143,6 +155,8 @@ class RaceRouting:
             return
         self.next_poll = now + 0.25
         for index, holder in enumerate(self.network.holders):
+            if self.use_plugin and (index != 0 or self.host_marker is None):
+                continue
             if holder is None or index in self.disabled:
                 continue
             try:
@@ -157,6 +171,8 @@ class RaceRouting:
                         self.host_marker.unlink(missing_ok=True)
                     elif connections & {'127.0.0.1', self.addresses[0]} and not self.host_marker.exists():
                         self.host_marker.touch()
+                if self.use_plugin:
+                    continue
                 peers = (connections & self.private_addresses) - {self.addresses[index]}
                 if len(peers) == 1:
                     self.set_target(index, peers.pop())
@@ -169,7 +185,7 @@ class RaceRouting:
                          p0=self.game, p1=f'J{index + 1}', p2=error), flush=True)
 
 
-def configure_plugins(directory, allowed, flags, player, peers, fov=0, portrait=False):
+def configure_plugins(directory, allowed, flags, player, peers, fov=0, portrait=False, ports=None):
     settings = [format(flags, 'X'), player.upper(), *(str(IPv4Address(peer)) for peer in peers)]
     scripts = safe_path(child(directory, 'scripts'), allowed)
     plugin = Path(__file__).resolve().parent / 'plugins' / LOBBY_PLUGIN
@@ -180,11 +196,20 @@ def configure_plugins(directory, allowed, flags, player, peers, fov=0, portrait=
     if not scripts.is_dir() or not any(safe_path(child(directory, name), allowed).is_file() for name in loaders):
         raise ValueError(tr('Chargeur ASI ou dossier scripts introuvable.'))
     files = {}
-    if portrait or (flags and peers):
+    multiplayer = peers and (flags or ports is not None)
+    if portrait or multiplayer:
         files[LOBBY_PLUGIN] = plugin.read_bytes()
     if portrait:
         files[plugin.with_suffix('.hud').name] = b'1\n'
-    if flags and peers:
+    if multiplayer and ports is not None:
+        # Six slots in global player order. All zeros means race routing
+        # only, with normal game searches (no relay).
+        if (not 1 <= len(peers) <= 5 or (ports and len(ports) != len(peers) + 1)
+                or any(type(port) is not int or not 1024 <= port <= 65535 or port == PORT for port in ports)
+                or len(set(ports)) != len(ports)):
+            raise ValueError(tr('Réglages Underground 2 invalides.'))
+        files[plugin.with_suffix('.net').name] = struct.pack('<6H', *ports, *([0] * (6 - len(ports))))
+    if multiplayer:
         files[config] = ('\n'.join(settings) + '\n').encode('ascii')
     if fov:
         if type(fov) is not int or fov not in FOV_CHOICES:
@@ -246,34 +271,36 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     if not safe_path(child(directory, 'speed2.exe'), allowed).is_file():
         raise ValueError(tr('Underground 2 : speed2.exe absent du dossier du jeu.'))
 
-    if payload.get('ui_scale'):
+    width, height = payload.get('width', 0), payload.get('height', 0)
+    if payload.get('ui_scale') or (width and height):
         scripts = safe_path(child(directory, 'scripts'), allowed)
-        scale = format(payload['ui_scale'], '.6f')
-        resizer = safe_path(child(scripts, 'NFSU2HUDResizer.asi'), allowed)
-        resizer_ini = safe_path(child(scripts, 'NFSU2HUDResizer.ini'), allowed)
-        if resizer.is_file() and resizer_ini.is_file():
-            ini = resizer_ini
-            key = 'HUDScale'
-            scale = format(payload['ui_scale'] * 0.9, '.6f')
-            updates = {'GENERAL': {key: scale}}
-            layout = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.dat'), allowed)
-            if layout.is_file():
-                text, codec = decode(layout.read_bytes())
-                adjusted = portrait_layout(text)
-                if adjusted != text:
-                    bind_ui_file(layout, player, adjusted, codec)
-                    wide = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
-                    if wide.is_file():
-                        text, codec = decode(wide.read_bytes())
-                        bind_ui_file(wide, player, patch_ini(text, {'MAIN': {'HUDWidescreenMode': 1}}), codec)
-        else:
-            ini = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
-            key = 'FEScale'
-            updates = {'MAIN': {key: scale, 'AutoFitFE': 0}}
-        if ini.is_file():
-            text, codec = decode(ini.read_bytes())
-            bind_ui_file(ini, player, patch_ini(text, updates), codec)
-            print(f'Underground 2 {player.name.upper()} · {ini.name} · {key}={scale}', flush=True)
+        wide = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.ini'), allowed)
+        updates = {}
+        if payload.get('ui_scale'):
+            resizer = safe_path(child(scripts, 'NFSU2HUDResizer.asi'), allowed)
+            ini = safe_path(child(scripts, 'NFSU2HUDResizer.ini'), allowed)
+            if resizer.is_file() and ini.is_file():
+                scale = format(payload['ui_scale'] * 0.9, '.6f')
+                text, codec = decode(ini.read_bytes())
+                bind_ui_file(ini, player, patch_ini(text, {'GENERAL': {'HUDScale': scale}}), codec)
+                layout = safe_path(child(scripts, 'NFSUnderground2.WidescreenFix.dat'), allowed)
+                if layout.is_file():
+                    text, codec = decode(layout.read_bytes())
+                    adjusted = portrait_layout(text)
+                    if adjusted != text:
+                        bind_ui_file(layout, player, adjusted, codec)
+                        updates['HUDWidescreenMode'] = 1
+            else:
+                updates.update(FEScale=format(payload['ui_scale'], '.6f'), AutoFitFE=0)
+        if wide.is_file():
+            text, codec = decode(wide.read_bytes())
+            # Older versions take explicit dimensions. Newer versions use
+            # Gamescope's display modes. Preserve unknown INIs and the HUD.
+            if width and height and all(value(text, 'MAIN', key) is not None for key in ('ResX', 'ResY')):
+                updates.update(ResX=width, ResY=height)
+            if updates:
+                bind_ui_file(wide, player, patch_ini(text, {'MAIN': updates}), codec)
+                print(f'Underground 2 {player.name.upper()} · {wide.name} · {updates}', flush=True)
 
     changes = payload.get('extra_options')
     if changes:
@@ -292,9 +319,10 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     peers = payload.get('lobby_peers', [])
     fov = payload.get('driving_fov', 0)
     portrait = bool(payload.get('ui_scale'))
-    if (flags and peers) or fov or portrait:
+    ports = payload.get('lan_ports') if payload.get('host') else None
+    if (peers and (flags or ports is not None)) or fov or portrait:
         try:
-            configure_plugins(directory, allowed, flags, player.name, peers, fov, portrait)
+            configure_plugins(directory, allowed, flags, player.name, peers, fov, portrait, ports)
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(tr('Underground 2 {p0} : modules PartyDeck indisponibles ({p1}).',
                      p0=player.name.upper(), p1=error), flush=True)

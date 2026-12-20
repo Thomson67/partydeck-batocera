@@ -379,6 +379,30 @@ L’auteur indique que sa configuration Steam utilise Steam Input.
 La détection des quatre manettes
 sous Wine sur Batocera reste à vérifier.
 
+### NFS Underground 2 · Courses LAN
+
+Pour l’automatisation, utilisez la version PC **1.2 nord-américaine** avec
+un chargeur ASI et un dossier `scripts`. Ouvrez le guide avec **R3** ou **F1**.
+Dans **Session**, choisissez **Split** sur un PC ou **LAN** sur deux PC.
+
+Les **sept options de l’onglet Réseau** sont activées par défaut. Sur un profil
+déjà enregistré, vérifiez-les sur chaque PC. Pour que les PC se détectent
+automatiquement, utilisez les mêmes réglages pour **Héberger sur J1 et rejoindre
+automatiquement** et **Afficher tous les types de courses**.
+
+1. **J1 seul** choisit **Réseau local** dans le jeu. Les invités restent au menu principal. PartyDeck crée le serveur, puis connecte les invités. Si le jeu demande un nom, **LB + RB** ou **L1 + R1** le saisit et le valide.
+2. **Chacun choisit sa voiture.** J1 crée une course. À cinq ou six joueurs, choisissez **URL**. Les autres courses acceptent jusqu’à quatre joueurs.
+3. **Les invités ouvrent la liste des salons.** Elle s’actualise toutes les trois secondes environ. Si un seul salon apparaît, les invités le rejoignent avec leur voiture. S’il y en a plusieurs, sélectionnez celui de J1. Confirmez si le jeu le demande.
+
+Pour choisir un serveur manuellement, désactivez les deux options d’hébergement
+et de connexion au serveur sur chaque PC. Pour choisir uniquement le salon
+vous-même, désactivez **Rejoindre le salon avec la voiture choisie**.
+
+À deux sur un écran 1920 × 1080, PartyDeck demande 1920 × 540 par joueur en
+partage horizontal et 960 × 1080 en vertical. Les deux champs de vision se
+règlent séparément dans **Options**. Les réglages de contenu et de musique
+demandent **Extra Options**.
+
 ### NFS Most Wanted (2005) · Courses LAN et campagne Together
 
 Utilisez la version PC **1.3**. Dans le configurateur, **R3** ou **F1** ouvre le guide.

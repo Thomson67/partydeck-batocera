@@ -34,7 +34,8 @@ import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
 import partydeck_lan as lan
 import partydeck_element_td2 as element
-from partydeck_nfsu2 import ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS, LOBBY_PEERS as NFSU2_LOBBY_PEERS
+from partydeck_nfsu2 import (ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS,
+                              LOBBY_PEERS as NFSU2_LOBBY_PEERS, LAN_PORTS as NFSU2_LAN_PORTS)
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -1245,7 +1246,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  shared_keyboard_mouse=True, saves=None, exit_state=None,network=None,network_index=0,
                  session_token=None,player_count=1,l4d2_launch=None,celestenet=False,celeste_options=None,
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
-                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, screen_count=None, audio_state=None,
+                 d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, nfsu2_ports=None,
+                 screen_count=None, audio_state=None,
                  virtual_input=False, join_terminal=None, mw_mode=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
@@ -1319,16 +1321,16 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     dst_display = None
     if dst and (profile or {}).get('dst', {}).get('fullscreen', True):
         dst_display = dst_split_display(width, height, split, screen_count, bool(kb_mouse))
-    mw_split = adapter == 'nfsmw-lan' and screen_count == 2
+    nfs_split = adapter in ('nfsmw-lan', NFSU2) and screen_count == 2
     if dst_display:
         game_width, game_height = dst_display
         args.extend(['-w', str(game_width), '-h', str(game_height), '-S', 'fit'])
     elif dst or story_coop:
         args.extend(['-w', str(width), '-h', str(height)])
-    elif mw_split:
+    elif nfs_split:
         # Fit the first game window inside this player's tile before Wine starts.
         args.extend(['-S', 'fit'])
-    if dst_display or mw_split:
+    if dst_display or nfs_split:
         try:
             help_log = Path(__file__).resolve().parent/'logs'/'gamescope-help.log'
             if '--force-windows-fullscreen' in help_log.read_text(errors='replace'):
@@ -1446,6 +1448,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             # Slot order puts J1 first for every guest.
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
             sandbox.extend(['--setenv', NFSU2_LOBBY_PEERS, peers])
+            if nfsu2_ports is not None:
+                sandbox.extend(['--setenv', NFSU2_LAN_PORTS, ','.join(map(str, nfsu2_ports))])
         elif adapter == GOTY and profile[GOTY]['private_matchmaking']:
             from partydeck_goty_lobby import HOST, PEERS
             peers = ','.join(network.address(i) for i in range(network.count) if i != network_index)
@@ -1473,6 +1477,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         environment.update(element.PAD_XKB)
     environment.pop(TOGETHER_HOST, None)
     environment.pop(NFSU2_LOBBY_PEERS, None)
+    environment.pop(NFSU2_LAN_PORTS, None)
     environment.pop(fable3.MUTE_MUSIC, None)
     environment.pop(fable3.MOVIE_ROLE, None)
     environment.pop(fable3.NEARBY_VOICE, None)
@@ -2127,6 +2132,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     race_routing = None
     nfsu2_lobby_search = None
     nfsu2_ready = None
+    nfsu2_ports = None
     celeste_processes=[]
     story_server=None
     story_settings = None
@@ -2230,21 +2236,20 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 else:
                     print(tr('Fable III : depuis le Sanctuaire de J{guest}, rejoignez J{host} ({ip}).',
                              guest=guest, host=host, ip=network.address(host - 1)), flush=True)
-            native_u2 = adapter == NFSU2
-            # Most Wanted maps UDP 3658 in its own LAN plugin, including on
-            # Batocera kernels without an iptables NAT table.
-            if native_u2:
-                from partydeck_nfsu2 import RaceRouting
+            if adapter == NFSU2:
+                from partydeck_nfsu2 import RaceRouting, has_nat
+                use_plugin = not has_nat(network)
                 if profile['nfsu2']['auto_lan']:
                     nfsu2_ready = base / 'runtime' / game_id / f'nfsu2-lan-{session_token}'
                     nfsu2_ready.mkdir()
-                    race_routing = RaceRouting(network, host_marker=nfsu2_ready / 'ready')
-                else:
-                    race_routing = RaceRouting(network)
-            if native_u2 and profile['nfsu2']['all_race_types']:
-                from partydeck_nfsu2_lobby import LobbySearchRelay
-                nfsu2_lobby_search = LobbySearchRelay(network)
-                nfsu2_lobby_search.start()
+                marker = nfsu2_ready / 'ready' if nfsu2_ready else None
+                race_routing = RaceRouting(network, host_marker=marker, use_plugin=use_plugin)
+                if profile['nfsu2']['all_race_types']:
+                    from partydeck_nfsu2_lobby import LobbySearchRelay
+                    nfsu2_lobby_search = LobbySearchRelay(network, use_plugin=use_plugin)
+                    nfsu2_lobby_search.start()
+                if use_plugin:
+                    nfsu2_ports = nfsu2_lobby_search.ports if nfsu2_lobby_search else {}
         if parallel_t6:
             # A local download must not hold the other PC at the LAN check.
             shared_runtimes = prepare_local_runtime()
@@ -2400,7 +2405,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                              l4d2_launch=l4d2_launch, celestenet=celestenet, mw_mode=mw_mode,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,
-                             casc_blocks=casc_blocks, d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2, nfsu2_ready=nfsu2_ready,
+                             casc_blocks=casc_blocks, d2r=d2r, d2r_ready=d2r_ready, d2r_ultrawide=d2r_ultrawide and screen_counts[index-1] == 2,
+                             nfsu2_ready=nfsu2_ready,
+                             nfsu2_ports=nfsu2_ports.get(slot-1, ()) if nfsu2_ports is not None else None,
                              audio_state=audio_state.name if audio_state else None)
             processes.append(launch())
             if bo2_mode:
