@@ -122,7 +122,7 @@ PROFILES = {
             ('Invités', 'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.'),
         ),
         (
-            (1, '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
+            (1, '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue du jeu. En LAN 2 + 2, BOIII gère les noms des joueurs. Vos noms personnalisés restent enregistrés pour les autres configurations.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
         ),
     ),
     'sm64coopdx': Profile(

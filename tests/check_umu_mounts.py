@@ -181,6 +181,39 @@ def check_selective(root, player, exe, relative):
     assert (target/relative/'user').is_file()
 
 
+def check_bo3_pair(root, player):
+    """A previous four-player install stays on disk but is absent on both Wine paths."""
+    import partydeck_bo3 as bo3
+    game = root/'native/drive_c/BO3'
+    base = Path(__file__).resolve().parents[1]
+    token = 'b' * 32
+    join = bo3.join_directory(player, token)/'ui'
+    join.mkdir(parents=True)
+    (join/'__init__.lua').write_text('join')
+    legacy = ['boiii/plugins/' + Path(bo3.PLUGIN).name.upper(),
+              *(n for n in bo3.FILES if n not in (bo3.PLUGIN, bo3.MP_MENU))]
+    visible = [bo3.MP_MENU, 'boiii/plugins/user.dll', 'boiii/ui_scripts/other/__init__.lua']
+    for path in [bo3.CLIENT, *legacy, *visible]:
+        (game/path).parent.mkdir(parents=True, exist_ok=True)
+        (game/path).write_text(path)
+    with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='1',
+                    PARTYDECK_BO3_NATIVE_PAIR='1', PARTYDECK_SESSION_TOKEN=token):
+        bo3.session_options(base, player, game, bo3.CLIENT, dict(bo3.defaults(), view='fill'))
+    _, target = aliases(root, game)
+    os.chdir(target)
+    assert all((target/p).read_text() == p for p in legacy)
+    applied = umu.prepare_game_mounts(player)
+    for path in (game, target):
+        assert not any((path/p).exists() for p in legacy)
+        assert all((path/p).read_text() == p for p in visible)
+        for folder in ('partydeck_join', 'partydeck_offline', 'partydeck_display'):
+            assert (path/'boiii/ui_scripts'/folder/'__init__.lua').stat().st_size
+    script = target/'boiii/ui_scripts/partydeck_join/__init__.lua'
+    assert subprocess.check_output([*runtime_command(), 'cat', script]) == b'join'
+    unmount_variant(applied)
+    assert all((target/p).read_text() == p for p in legacy)
+
+
 def check_goty(root, player):
     game = root/'native/drive_c/game'
     binary = game/'Binaries/Win64'
@@ -238,7 +271,7 @@ def run():
              (check_selective, 'hollow_knight.exe', 'Managed/Mods/HKMultiplayer'), (check_dst,),
              (check_goty,), (check_selective, 'D2R.exe', 'd2rloader/plugins'),
              (check_selective, 'speed2.exe', 'scripts'), (check_selective, 'speed.exe', 'scripts'),
-             (check_selective, 'boiii.exe', 'boiii/ui_scripts/partydeck_offline')]
+             (check_selective, 'boiii.exe', 'boiii/ui_scripts/partydeck_offline'), (check_bo3_pair,)]
     for index, (check, *args) in enumerate(cases):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

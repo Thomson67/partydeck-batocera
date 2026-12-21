@@ -25,6 +25,7 @@ ADAPTER = 'black-ops-3'
 LABEL = 'COD Black Ops III · Écran scindé 4 joueurs'
 CLIENT = 'boiii.exe'
 PLUGIN = 'boiii/plugins/bo3_local_splitscreen.dll'
+MP_MENU = 'boiii/ui_scripts/zz_mplan/__init__.lua'
 FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
                    ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
 BUNDLED = 'plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip'
@@ -43,6 +44,7 @@ OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
 JOIN_SCRIPT = 'plugins/BO3/partydeck_join.lua'
 MATCH_SCRIPT = 'plugins/BO3/partydeck_match.lua'
 JOIN_ENV = 'PARTYDECK_BO3_GUEST'
+PAIR_ENV = 'PARTYDECK_BO3_NATIVE_PAIR'
 PORT = 27017
 # BO3 uses two-letter zone prefixes, not the Steam language codes.
 PACKS = {'french': ('fr', 'Français'), 'english': ('en', 'Anglais'),
@@ -477,6 +479,30 @@ def lan_guest():
     return os.environ.get('PARTYDECK_TWO_PC') == '1' and os.environ.get(JOIN_ENV) == '1'
 
 
+def native_pair():
+    return (os.environ.get(PAIR_ENV) == '1' and os.environ.get('PARTYDECK_TWO_PC') == '1'
+            and os.environ.get(JOIN_ENV) in ('host', '1'))
+
+
+def native_pair_view(player, game, remounted):
+    """Hide the four-seat extension from BOIII even after an earlier local session."""
+    from partydeck_managed_mods import activate, private_directory
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        raise ValueError(tr('BO3 · Dossier hors de la vue privée du jeu.'))
+    # Keep BOIII's own split-screen join handler, the offline MP menu and
+    # unrelated mods. Never remove anything from the game or its prefix.
+    scripts = {Path(path).parent.name for path in FILES if path not in (PLUGIN, MP_MENU)}
+    for folder, excluded in (('plugins', {Path(PLUGIN).name}), ('ui_scripts', scripts)):
+        target = local_path(game, 'boiii/' + folder)
+        if not target.is_dir():
+            continue
+        omit = {entry.name for entry in target.iterdir() if entry.name.casefold() in excluded}
+        if omit:
+            view = private_directory(player, 'bo3-' + folder, target, omit)
+            activate(view, target)
+            remounted.add(target)
+
+
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
     network = os.environ.get('PARTYDECK_TWO_PC') == '1'
@@ -486,7 +512,9 @@ def session_options(base, player, game, executable, settings, patch=None):
     guest = lan_guest()
     host = network and os.environ.get(JOIN_ENV) == 'host'
     if patch or offline or language != 'keep' or display or guest or host:
-        with remember_game_mounts(game, player, executable):
+        with remember_game_mounts(game, player, executable) as remounted:
+            if native_pair():
+                native_pair_view(player, game, remounted)
             if patch:
                 target = local_path(game, 'BlackOps3.exe')
                 if not patch.is_file() or patch.stat().st_size != PATCH_SIZE:
@@ -531,6 +559,9 @@ def prepare_launch(base, player, game, settings, original, update):
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
     files = packages(base, fetch=False)
+    native = native_pair()
+    if native:
+        files = {name: files[name] for name in (CLIENT, MP_MENU)}
     paths = {name: local_path(game, name) for name in files}
     for name, data in files.items():
         dest = paths[name]
@@ -549,24 +580,32 @@ def prepare_launch(base, player, game, settings, original, update):
             raise RuntimeError(tr('BO3 · Préparation du composant Steam impossible dans la bottle de J1 ({p0}).',
                                   p0=steam))
         solo_api(player, game)
-    command = './' + paths[CLIENT].name + ' -launch -noupdate -splitscreen_noupdate'
+    command = './' + paths[CLIENT].name + ' -launch -noupdate'
+    if native:
+        print(tr('BO3 · LAN 2 + 2 · Écran scindé natif de BOIII, deux manettes par PC.'),
+              file=sys.stderr, flush=True)
+    else:
+        command += ' -splitscreen_noupdate'
+        apply_names(player, game, settings['names'])
     if lan_guest():
         # Two copies of the same Wine prefix can carry the same player identity.
         # Let BOIII manage its own alternate identities for the guest controllers.
         command += ' -alias'
+    print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
+          file=sys.stderr, flush=True)
+    if version == CHECKSUM:
+        update('launch')
+    return game, command
+
+
+def apply_names(player, game, names):
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
-    names = settings['names']
     config = local_path(game, 'boiii_players/splitscreen_names.cfg')
     last = local_path(player, 'bo3-names.last')
     if any(names) or (last.is_file() and config.is_file() and config.read_bytes() == last.read_bytes()):
         data = ('splitscreen_names_v1\n' + '\n'.join(names) + '\n').encode()
         write_bytes(config, data)
         write_bytes(last, data)
-    print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
-          file=sys.stderr, flush=True)
-    if version == CHECKSUM:
-        update('launch')
-    return game, command
 
 
 def join_directory(player, token):

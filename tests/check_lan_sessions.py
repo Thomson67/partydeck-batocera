@@ -28,7 +28,8 @@ def check_display(launch, call, profile, total):
         profile[adapter].update(fov=80, text_scale=125, portrait_menu_scale=120)
     if adapter == 'd2rloader':
         profile[adapter]['fine_zoom'] = 4
-    with (patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
+    with (patch.dict(os.environ, {coop.bo3.PAIR_ENV: '1'}),
+          patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
           patch('partydeck_profiles.read_profile', return_value=profile),
           patch.object(coop, 'sandbox_arguments', return_value=[]),
           patch.object(coop, 'dying_seat', return_value=([], '')),
@@ -44,6 +45,8 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
             assert (env.get(coop.bo3.JOIN_ENV) == '1') == (adapter == coop.bo3.ADAPTER
                     and profile['play_mode'] == 'lan' and not call.kwargs['network'].link.host)
+            assert (env.get(coop.bo3.PAIR_ENV) == '1') == (adapter == coop.bo3.ADAPTER
+                    and profile['play_mode'] == 'lan' and total == 4 and len(call.kwargs['network'].link.slots) == 2)
             if adapter == 'nfsu2-lan':
                 assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
                 assert '--nested-refresh' not in args and '--nested-unfocused-refresh' not in args

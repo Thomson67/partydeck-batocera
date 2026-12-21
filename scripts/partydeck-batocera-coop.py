@@ -1477,10 +1477,14 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop('PARTYDECK_TWO_PC', None)
     environment.pop(bo3.JOIN_ENV, None)
+    environment.pop(bo3.PAIR_ENV, None)
     if link:
         environment['PARTYDECK_TWO_PC'] = '1'
         if adapter == bo3.ADAPTER:
             environment[bo3.JOIN_ENV] = 'host' if link.host else '1'
+            # BO3 always runs in a single window per PC. Count the paired pads.
+            if link.total == 4 and len(link.slots) == 2:
+                environment[bo3.PAIR_ENV] = '1'
     environment.pop(dying.HOST_ENV, None)
     environment.pop(dying.JOIN_ENV, None)
     environment.pop(element.PEERS, None)

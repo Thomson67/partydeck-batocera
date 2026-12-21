@@ -364,8 +364,8 @@ EN = {
         'Online play is limited to one player per PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
-    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
-        '“Start offline” is enabled by default on LAN. Split mode has its own setting. On LAN, the guest PC uses a separate BOIII identity. Its name may end in (A).\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
+    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue du jeu. En LAN 2 + 2, BOIII gère les noms des joueurs. Vos noms personnalisés restent enregistrés pour les autres configurations.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
+        '“Start offline” is enabled by default on LAN. Split mode has its own setting. On LAN, the guest PC uses a separate BOIII identity. Its name may end in (A).\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the game language. In 2 + 2 LAN sessions, BOIII handles player names. Your custom names remain saved for other setups.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
     'Mo': 'MB',
@@ -407,6 +407,8 @@ EN = {
         'On widescreen displays, fill each half or keep the original framing with black bars.',
     'Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre':
         'Offline · 2-player Campaign, up to 4 in Zombies or Multiplayer · A to join',
+    'BO3 · LAN 2 + 2 · Écran scindé natif de BOIII, deux manettes par PC.':
+        'BO3 · 2 + 2 LAN · Native BOIII split screen with two controllers per PC.',
     'BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.':
         'BO3 · Use offline mode for solo or split screen. In the lobby, press A on each guest controller.',
     'BO3 · Pack de langue incomplet ({p0}). Fichier manquant : {p1}.':

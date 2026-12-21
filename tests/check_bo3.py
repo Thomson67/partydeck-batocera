@@ -517,6 +517,25 @@ with TemporaryDirectory() as folder:
                     for lan_offline in (False, True):
                         _, launch = bo3.prepare(base, seat, private, private, dict(settings, lan_offline=lan_offline))
                         assert launch == (command + ' -alias' if lan == guest == '1' else command)
+            # A native pair must leave both the old mod and the names of the
+            # local four-player profile alone, including on the guest PC.
+            legacy = private/bo3.PLUGIN
+            legacy.write_bytes(b'old mod')
+            prefs = private/'boiii_players/splitscreen_names.cfg'
+            prefs.write_bytes(b'local names')
+            for role in ('host', '1'):
+                with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST=role,
+                                PARTYDECK_BO3_NATIVE_PAIR='1'):
+                    (private/bo3.MP_MENU).unlink()
+                    _, launch = bo3.prepare(base, seat, private, private, settings)
+                    assert launch == './boiii.exe -launch -noupdate' + (' -alias' if role == '1' else '')
+                    assert (private/bo3.MP_MENU).read_bytes() == auto[bo3.MP_MENU]
+                    assert legacy.read_bytes() == b'old mod' and prefs.read_bytes() == b'local names'
+            with patch.dict(os.environ, PARTYDECK_TWO_PC='0', PARTYDECK_BO3_GUEST='host',
+                            PARTYDECK_BO3_NATIVE_PAIR='1'):
+                _, launch = bo3.prepare(base, seat, private, private, settings)
+                assert launch == command and legacy.read_bytes() == auto[bo3.PLUGIN]
+                assert 'Thomson' in prefs.read_text()
         # Also show the Steam transfer when the game already has the right EXE.
         prefix = seat/'bottle'
         (prefix/'drive_c').mkdir(parents=True)
