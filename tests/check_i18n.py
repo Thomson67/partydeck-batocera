@@ -1147,6 +1147,8 @@ for language, title, last in (
     assert page.summary == [(lang.tr('Démarrer hors ligne'), lang.tr('Activé')),
                             (lang.tr('Langue du jeu'), lang.tr('Français'))]
     assert 'LocalPlayer123' in page.options[0][1]
+    join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
+    assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
     assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
     assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]

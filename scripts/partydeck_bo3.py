@@ -3,10 +3,12 @@ from contextlib import contextmanager
 from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPException
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -37,6 +39,9 @@ DISPLAY_SCRIPT = 'plugins/BO3/partydeck_display.lua'
 ORIENTATIONS = {'keep': 'Réglage du jeu', 'horizontal': 'Horizontal', 'vertical': 'Vertical'}
 VIEWS = {'keep': 'Réglage du jeu', 'fill': 'Plein écran', 'bars': 'Bandes noires'}
 OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
+JOIN_SCRIPT = 'plugins/BO3/partydeck_join.lua'
+JOIN_ENV = 'PARTYDECK_BO3_GUEST'
+PORT = 27017
 # BO3 uses two-letter zone prefixes, not the Steam language codes.
 PACKS = {'french': ('fr', 'Français'), 'english': ('en', 'Anglais'),
          'german': ('ge', 'Allemand'), 'spanish': ('es', 'Espagnol'),
@@ -462,7 +467,8 @@ def session_options(base, player, game, executable, settings, patch=None):
     language, offline = settings['language'], settings['offline']
     orientation, view = settings['orientation'], settings['view']
     display = orientation != 'keep' or view != 'keep'
-    if patch or offline or language != 'keep' or display:
+    guest = os.environ.get('PARTYDECK_TWO_PC') == '1' and os.environ.get(JOIN_ENV) == '1'
+    if patch or offline or language != 'keep' or display or guest:
         with remember_game_mounts(game, player, executable):
             if patch:
                 target = local_path(game, 'BlackOps3.exe')
@@ -481,6 +487,12 @@ def session_options(base, player, game, executable, settings, patch=None):
                 mount_ui(game, 'partydeck_offline', script.parent)
             if display:
                 apply_display(base, player, game, orientation, view)
+            if guest:
+                source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
+                script = local_path(source, '__init__.lua')
+                if not script.is_file():
+                    raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
+                mount_ui(game, 'partydeck_join', source)
 
 
 def prepare(base, player, directory, root, options):
@@ -535,15 +547,107 @@ def prepare_launch(base, player, game, settings, original, update):
     return game, command
 
 
+def join_directory(player, token):
+    if not re.fullmatch('[a-f0-9]{32}', token):
+        raise ValueError(tr('Réglages LAN invalides.'))
+    return local_path(player, 'bo3-join-' + token)
+
+
+def match_mode(packet, challenge):
+    """ezz BOIII 3.1.0 getInfo. None ignores a packet, '' clears readiness."""
+    header = b'\xff\xff\xff\xffinfoResponse\n\\'
+    if not challenge or not packet.startswith(header):
+        return None
+    fields = packet[len(header):].rstrip(b'\0').split(b'\\')
+    if len(fields) % 2:
+        return None
+    info = dict(zip(fields[::2], fields[1::2]))
+    if (len(info) * 2 != len(fields) or info.get(b'challenge') != challenge
+            or info.get(b'gamename') != b'T7'):
+        return None
+    if info.get(b'sv_running') != b'1' or not info.get(b'gametype'):
+        return ''
+    prefix, _, name = info.get(b'mapname', b'').partition(b'_')
+    return prefix.decode('ascii') if name and prefix in (b'mp', b'zm', b'cp') else ''
+
+
+class GuestJoin:
+    """Poll the host through the guest's private network, never through Batocera's LAN."""
+
+    def __init__(self, base, player, token, network, cleanup):
+        self.endpoint = (str(IPv4Address(network.address(0))), PORT)
+        self.directory = join_directory(player, token)
+        self.directory.mkdir(mode=0o700)
+        cleanup.callback(shutil.rmtree, self.directory, ignore_errors=True)
+        # SCREEN_PLAYERS counts windows and is always 1 for BO3, even in 2+2.
+        title = json.dumps(tr('Rejoindre J1').upper())
+        header = (f'local host, seats, label = "{self.endpoint[0]}:{PORT}", '
+                  f'{len(network.link.slots)}, {title}\n')
+        template = local_path(base, JOIN_SCRIPT)
+        (self.directory/'__init__.lua').write_bytes(header.encode() + template.read_bytes())
+        try:
+            probe = cleanup.enter_context(network.open_probe(network.link.offset))
+            probe.setblocking(False)
+            self.probe = probe
+        except (RuntimeError, OSError) as error:
+            self.unavailable(error)
+        self.next_query = self.expires = 0
+        self.challenge = None
+        self.mode = ''
+
+    def unavailable(self, error):
+        self.probe = None
+        print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
+
+    def poll(self):
+        if self.probe is None:
+            return
+        now = time.monotonic()
+        if now < self.next_query:
+            return
+        self.next_query = now + 1
+        if (self.directory/'sent').is_file():
+            self.probe.close()
+            self.probe = None
+            return
+        mode = self.mode if now < self.expires else ''
+        for _ in range(8):
+            try:
+                packet, peer = self.probe.recvfrom(8192)
+            except OSError:
+                break
+            if peer == self.endpoint:
+                observed = match_mode(packet, self.challenge)
+                if observed is not None:
+                    mode, self.expires = observed, now + 3
+                    break
+        if mode != self.mode:
+            from partydeck_profiles import atomic_write
+            try:
+                atomic_write(self.directory/'ready', mode)
+            except (OSError, ValueError) as error:
+                self.unavailable(error)
+                return
+            self.mode = mode
+        self.challenge = secrets.token_hex(12).encode('ascii')
+        try:
+            self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)
+        except OSError:
+            pass  # The host may still be starting.
+
+
 class Startup:
     """Observe BOIII only on the game's private Xwayland."""
 
     def __init__(self):
+        self.join = None
         self.captured = False
         self.deadline = None
         self.recheck_until = 0
 
     def poll(self, state, nested_env):
+        if self.join is not None:
+            self.join.poll()
         if self.captured:
             return
         now = time.monotonic()

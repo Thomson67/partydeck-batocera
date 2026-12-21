@@ -1,4 +1,5 @@
 """Simulated BOIII packaging and Batocera launch. No game files or network required."""
+from contextlib import ExitStack, nullcontext
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -10,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 scripts = Path(__file__).resolve().parents[1] / 'scripts'
@@ -634,4 +635,75 @@ with TemporaryDirectory() as folder:
                                       'windowraise', '%1', 'windowfocus', '%1']
             assert not report.exists()
 
-print('BO3: catalog, names, cache, ZIP, mount boundaries and six Wine launch paths passed.')
+# BOIII uses a single guest window even with four controllers. Exercise the
+# real mount path and the readiness protocol without network or game files.
+assert bo3.JOIN_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+def response(challenge, mapname=b'mp_hunted', running=b'1'):
+    return (b'\xff\xff\xff\xffinfoResponse\n\\gamename\\T7\\challenge\\' + challenge
+            + b'\\mapname\\' + mapname + b'\\sv_running\\' + running + b'\\gametype\\tdm')
+
+for name, mode in [(b'cp_mi_cairo', 'cp'), (b'zm_zod', 'zm'), (b'mp_hunted', 'mp'),
+                   (b'core_frontend', ''), (b'', '')]:
+    assert bo3.match_mode(response(b'x', name), b'x') == mode
+for bad in (response(b'y'), response(b'x', running=b'0'), b'bad',
+            response(b'x') + b'\\challenge\\x', response(b'x') + b'\\odd'):
+    assert not bo3.match_mode(bad, b'x')
+
+for seats in range(1, 5):
+    with TemporaryDirectory() as folder, ExitStack() as cleanup:
+        root = Path(folder)
+        player, game = root/'j1', root/'game'
+        player.mkdir()
+        game.mkdir()
+        (game/bo3.CLIENT).write_bytes(b'MZ')
+        token = 'a' * 32
+        probe = Mock()
+        network = Mock(link=SimpleNamespace(offset=2, slots=range(2, 2+seats)))
+        network.address.return_value = '192.168.247.11'
+        network.open_probe.return_value = nullcontext(probe)
+        watch = bo3.Startup()
+        watch.captured = True
+        join = watch.join = bo3.GuestJoin(scripts.parent, player, token, network, cleanup)
+        network.open_probe.assert_called_once_with(2)
+        script = (join.directory/'__init__.lua').read_text()
+        assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
+        view = game/'boiii/ui_scripts/partydeck_join'
+        with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_TOKEN=token,
+                        PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='1'), \
+                patch('partydeck_umu.GAME_MOUNTS', root/'mounts.json'), patch('subprocess.run') as mount:
+            for flag in ('PARTYDECK_TWO_PC', bo3.JOIN_ENV):
+                with patch.dict(os.environ, {flag: '0'}):
+                    bo3.session_options(scripts.parent, player, game, bo3.CLIENT, bo3.defaults())
+            mount.assert_not_called()
+            with patch('partydeck_storage.mounted_paths', side_effect=[set(), {view}]):
+                bo3.session_options(scripts.parent, player, game, bo3.CLIENT, bo3.defaults())
+            mount.assert_called_once_with(['mount', '--bind', str(join.directory), str(view)], check=True)
+            with patch('partydeck_storage.mounted_paths', return_value={view}), patch.object(Path, 'cwd', return_value=game):
+                assert prepare_game_mounts(player) == ()
+                assert str(view) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
+        ready = join.directory/'ready'
+        def poll(now, *packets):
+            probe.recvfrom.side_effect = [*packets, BlockingIOError()]
+            with patch('time.monotonic', return_value=now):
+                watch.poll(None, None)
+        poll(10)
+        query, host = probe.sendto.call_args.args
+        assert query == b'\xff\xff\xff\xffgetInfo ' + join.challenge and host == ('192.168.247.11', 27017)
+        poll(11, (response(join.challenge), ('192.168.247.12', 27017)), (response(b'old'), host))
+        assert not ready.exists()
+        poll(12, (response(join.challenge), host))
+        assert ready.read_text() == 'mp'
+        poll(13, (response(join.challenge, running=b'0'), host))
+        assert not ready.read_text()
+        poll(14, (response(join.challenge, mapname=b'zm_zod'), host))
+        assert ready.read_text() == 'zm'
+        poll(18)
+        assert not ready.read_text()
+        (join.directory/'sent').touch()
+        poll(19)
+        probe.close.assert_called_once()
+        assert join.probe is None
+        cleanup.close()
+        assert not join.directory.exists()
+
+print('BO3: catalog, names, cache, ZIP, mounts, LAN guest joining and six Wine launch paths passed.')

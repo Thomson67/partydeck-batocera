@@ -1476,8 +1476,11 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop('PARTYDECK_TWO_PC', None)
+    environment.pop(bo3.JOIN_ENV, None)
     if link:
         environment['PARTYDECK_TWO_PC'] = '1'
+        if adapter == bo3.ADAPTER and not link.host:
+            environment[bo3.JOIN_ENV] = '1'
     environment.pop(dying.HOST_ENV, None)
     environment.pop(dying.JOIN_ENV, None)
     environment.pop(element.PEERS, None)
@@ -2219,6 +2222,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 if not open_host:
                     with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…'), distribution) as pump:
                         network.verify_link(pump)
+                if adapter == bo3.ADAPTER and not hosting:
+                    bo3_startup.join = bo3.GuestJoin(base, player_root/'j1', session_token, network, cleanup)
                 if goty_matchmaking:
                     relay_port = session_options(profile[GOTY], GOTY)['port']
                 if hosting and relay_port and not goty_matchmaking:

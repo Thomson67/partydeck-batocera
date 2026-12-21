@@ -332,8 +332,11 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En écran scindé, rejoignez J1 dans le salon hors ligne avant le début de la partie.':
-        'For split screen, join P1 in the offline lobby before the game starts.',
+    'En LAN, ouvrez le même mode hors ligne sur les deux PC. Ajoutez les manettes avec A. Seul J1 lance la carte. Le PC invité tente de le rejoindre automatiquement. Pour réessayer, choisissez « Rejoindre J1 » dans le salon.':
+        'On LAN, select the same offline mode on both PCs. Add local players with A. Only P1 starts the map. The guest PC tries to join automatically. To retry, select “Join P1” in the lobby.',
+    'Rejoindre J1': 'Join P1',
+    'BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».':
+        'BO3 · Could not detect the match ({p0}). Select “Join P1”.',
     'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.':
         'Turn on the controllers before launch. Under Session, leave Players on Automatic or select the number of controllers.',
     'Choix du mode':

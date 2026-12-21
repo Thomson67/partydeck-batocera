@@ -119,7 +119,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Fable III | Un joueur par PC. Chargez les deux héros et attendez la jonction. |
 | Dying Light | Activez la jonction automatique sur les deux PC pour 2 à 4 joueurs. Après le prologue, choisissez LAN, chargez chaque campagne et fermez les dialogues. Les invités tentent de rejoindre J1. |
 | Element TD 2 | Région LAN, salon auto-hébergé sur J1. Vérifiez l’invitation puis le lancement de la carte. |
-| Black Ops III | Une instance native sur chaque PC, avec sa propre bottle J1. Préparez d’abord BOIII en Split sur chaque machine. Le mod local ne garantit pas la connexion entre deux salons. Liaison expérimentale, sans autojonction. |
+| Black Ops III | Jonction expérimentale à la manette. Préparez BOIII en Split sur chaque PC, puis lancez les deux PC en LAN. En 2 + 2, choisissez deux joueurs par PC et le même mode hors ligne. Dans chaque salon, appuyez sur A avec la deuxième manette. Seul J1 lance la carte. Le PC invité tente une connexion quand la carte répond et que ses joueurs sont présents. Pour réessayer, choisissez **Rejoindre J1** dans le salon invité. Vérifiez que les quatre joueurs contrôlent leur personnage sur la même carte. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
 
 **Diablo II Resurrected et Ultrawide**
@@ -222,7 +222,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Fable III | One player per PC. Load both heroes before joining. |
 | Dying Light | For 2–4 players, enable auto-join on both PCs. After the prologue, choose LAN, load each campaign and dismiss dialogs. Guests try to join P1. |
 | Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
-| Black Ops III | One native instance and P1 bottle per PC. Set up BOIII in Split first. The local mod may not link two lobbies. Experimental, no auto-join. |
+| Black Ops III | Experimental controller-only joining. Set up BOIII in Split on each PC, then launch both PCs in LAN mode. For 2 + 2, select two players per PC and the same offline mode. In each lobby press A on the second controller. Only P1 starts the map. The guest PC tries to join once the host reports a running map and all local players are present. To retry, select **Join P1** in the guest lobby. Verify that all four players control their characters on the same map. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |
 
 **Diablo II Resurrected and Ultrawide**

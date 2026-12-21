@@ -371,6 +371,9 @@ def writable_mount(exe, relative, target):
     # directories. The guest signal and individual mod files stay read-only.
     if exe == 'fable3.exe':
         return str(relative) in ('.', 'pdmovie.dat', 'pdguild.dat')
+    if exe == 'boiii.exe':
+        # BOIII records its single join attempt across frontend reloads.
+        return relative.as_posix().lower() == 'boiii/ui_scripts/partydeck_join' and target.is_dir()
     if exe in ('celeste.exe', 'hollow_knight.exe', 'soh.exe'):
         return target.is_dir()
     if exe == 'd2r.exe' and os.environ.get('PARTYDECK_D2R_BLOCK_WHEEL'):

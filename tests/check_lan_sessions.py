@@ -42,6 +42,8 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SCREEN_PLAYERS'] == str(count)
             assert env['PARTYDECK_SESSION_PLAYERS'] == str(1 if adapter == 'black-ops-3' else total)
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
+            assert (env.get(coop.bo3.JOIN_ENV) == '1') == (adapter == coop.bo3.ADAPTER
+                    and profile['play_mode'] == 'lan' and not call.kwargs['network'].link.host)
             if adapter == 'nfsu2-lan':
                 assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
                 assert '--nested-refresh' not in args and '--nested-unfocused-refresh' not in args
@@ -171,7 +173,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_virtual_input.probe', return_value=False)
         managed = mock('partydeck_managed_mods.prepare')
         ultrawide = mock('partydeck_d2rloader.prepare_ultrawide')
-        mock('partydeck_bo3.Startup')
+        startup = mock('partydeck_bo3.Startup')
+        bo3_join = mock('partydeck_bo3.GuestJoin')
         mock('partydeck_bo3.provision')
         monitor = mock('partydeck_bo2.AutoJoin')
         wait_map = mock('partydeck_bo2.wait_zombies_map', return_value=3)
@@ -230,6 +233,13 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             count = str(seats) if split_only else '4'
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == coop.bo3.ADAPTER and not host and not split_only:
+            bo3_join.assert_called_once()
+            assert startup.return_value.join is bo3_join.return_value
+            assert bo3_join.call_args.args[1] == start.call_args.args[1]
+            assert bo3_join.call_args.args[2:4] == (link.token, network)
+        else:
+            bo3_join.assert_not_called()
         routed.assert_called_once()
         assert routed.call_args.args[1] == (0 if host or split_only or adapter == coop.bo3.ADAPTER else remote)
         assert routed.call_args.args[2] is detected
