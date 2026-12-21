@@ -57,6 +57,9 @@ for language, title, restart in (
     assert lang.tr('Fichier local présent') == ('Fichier local présent' if language == 'fr' else 'Local file present')
     assert lang.tr('Actualisation du thème différée ({p0}).', p0='ES') == (
         'Actualisation du thème différée (ES).' if language == 'fr' else 'Theme refresh postponed (ES).')
+    assert lang.tr('Manette {p0} : reconnexion automatique indisponible, accès direct conservé.', p0='J2') == (
+        'Manette J2 : reconnexion automatique indisponible, accès direct conservé.' if language == 'fr'
+        else 'Controller J2: automatic reconnection unavailable, using direct input.')
     assert lang.tr(AUTO_UPDATE) == ('Mise à jour automatique de PartyDeck' if language == 'fr' else 'Automatic PartyDeck updates')
     assert tuple(lang.tr(s) for s in es.GLOBAL.values()) == (
         ('Mode de jeu global', 'Rôle LAN de ce PC') if language == 'fr'

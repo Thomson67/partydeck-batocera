@@ -203,13 +203,26 @@ Stockage, comme à l’écran. **Start / Options** lance directement le jeu
 sélectionné (**F5** au clavier). **Select / Share / Create** ouvre le menu
 d’ajout. Le raccourci **HK + Start** reste réservé à la fermeture.
 
+**Reconnexion des manettes.** Allumez les manettes avant de lancer le jeu.
+Si une manette s’éteint en cours de partie, rallumez-la. PartyDeck conserve
+sa place en solo, en écran partagé et en LAN. Les commandes reviennent au
+neutre pendant la coupure. Pour un récepteur USB sans identifiant unique,
+réutilisez le même port. En Bluetooth, reconnectez la même manette sans
+changer de mode.
+
+PartyDeck présente au jeu une manette virtuelle stable. Les vibrations
+classiques sont relayées si le matériel les prend en charge. Les fonctions
+HIDRAW natives ne traversent pas ce relais. Si la manette ne peut pas être
+identifiée de façon fiable ou si le relais est indisponible, PartyDeck
+conserve l’accès direct. Une coupure peut alors nécessiter de relancer le jeu.
+
 Les sources restent dans `/userdata/roms/windows` ; les entrées Windows Party
 sont de petits lanceurs. Les médias de scraping du jeu original sont réutilisés.
 Le runner peut être choisi dans les options ES de Windows Party ; Auto reprend
 celui du jeu Windows d’origine.
-L’option **Activer HIDRAW**, également disponible par jeu, propose Auto / Activé /
-Désactivé. Auto hérite du réglage Windows d’origine. Chaque instance conserve
-uniquement l’accès aux manettes qui lui sont attribuées.
+Pour les manettes en accès direct, **Activer HIDRAW** propose Auto, Activé ou
+Désactivé, globalement ou par jeu. Auto hérite du réglage Windows d’origine.
+Chaque instance conserve uniquement l’accès aux manettes qui lui sont attribuées.
 **MangoHud** dispose du même choix Auto / Activé / Désactivé. Auto conserve le
 réglage Windows/toolbox ; un choix explicite s’applique au jeu de chaque joueur.
 Le runtime MangoHud de la toolbox est réutilisé s’il est installé ; sans lui,
@@ -366,8 +379,9 @@ cette session. Le fichier d’origine est conservé.
 
 Si J2 manque, branchez les deux manettes avant de lancer et réglez **Session →
 Joueurs → 2**. Si le jeu n’en propose qu’une dans **Options → Commandes →
-Écran scindé**, essayez de modifier **Activer HIDRAW** pour ce jeu dans Windows
-Party, puis relancez. Rétablissez le réglage initial si le test ne change rien.
+Écran scindé**, vérifiez que les deux manettes sont reconnues dans
+EmulationStation. En accès direct, vous pouvez également modifier
+**Activer HIDRAW** pour ce jeu dans Windows Party, puis relancer.
 
 L’auteur indique que sa configuration Steam utilise Steam Input.
 La détection des quatre manettes

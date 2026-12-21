@@ -162,9 +162,21 @@ reflects current profile choices, including unsaved edits. Press **B** or
 
 The library uses the full screen. Covers come from Batocera’s existing scraped media and appear above the game list at their original proportions. Navigate down from the games to **Settings**, then **Storage**. Press **Start / Options** or **F5** to launch the selected game, **Select / Share / Create** to add a game, or **HK + Start** to exit.
 
+**Controller reconnection.** Turn on the controllers before starting the game.
+If one turns off during play, turn it back on. PartyDeck keeps its slot in
+solo, split-screen and LAN sessions. Controls return to neutral while it is
+disconnected. Use the same USB port for receivers without a unique ID.
+For Bluetooth, reconnect the same pad in the same mode.
+
+PartyDeck presents a stable virtual controller to the game. It forwards
+standard rumble when supported. Native HIDRAW features cannot pass through
+this relay. If PartyDeck cannot identify a pad reliably or the relay is
+unavailable, it keeps direct input. You may then need to restart the game
+after a disconnection.
+
 Source games stay in `/userdata/roms/windows`. Windows Party entries are small launchers that reuse the original games’ scraped media. Choose the runner in EmulationStation’s Windows Party options. **Auto** inherits the original Windows game’s runner.
 
-- **Enable HIDRAW** offers Auto, Enabled and Disabled globally or per game. Auto inherits the original Windows setting. Each instance has access only to its assigned controllers.
+- For controllers using direct input, **Enable HIDRAW** offers Auto, Enabled and Disabled globally or per game. Auto inherits the original Windows setting. Each instance has access only to its assigned controllers.
 - **MangoHud** offers the same three choices. Auto inherits the Windows or toolbox setting. An explicit choice applies to every player. PartyDeck uses the installed toolbox MangoHud runtime when available, otherwise Vulkan support depends on the layers installed on Batocera.
 - **MangoHud profile** offers Standard (the default when explicitly enabled), Minimal (FPS) and Detailed (CPU/GPU, temperatures, RAM/VRAM and frame times). Each player gets separate Vulkan layer manifests for 32-bit and 64-bit games, including under UMU.
 
@@ -298,8 +310,9 @@ original file intact.
 
 If P2 is missing, connect both controllers before launch and select
 **Session → Players → 2**. If **Options → Controls → Split Screen** lists only one
-controller, try changing **Enable HIDRAW** for this game in Windows Party and
-relaunch. Restore the previous setting if this does not help.
+controller, check that EmulationStation recognizes both controllers.
+For direct input, you can also change **Enable HIDRAW** for this game
+in Windows Party and relaunch.
 
 The author specifies Steam Input for their Steam setup.
 Four-controller detection under Wine on Batocera still needs testing.

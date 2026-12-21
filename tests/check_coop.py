@@ -604,6 +604,14 @@ for split, second_position, inputs, shared, party, virtual, title in [
             mock(coop, "PARTY_SAVES", new=base / "party-saves")
         mock(coop.shutil, "which", return_value="/path")
         mock(coop, "read_input_devices", return_value=inputs)
+        # A player restart must reuse the same endpoint, including the toolbox watcher.
+        closed = []
+        def attach(device, player, detected, scan, cleanup):
+            assert detected is inputs and scan is coop.read_input_devices
+            cleanup.callback(closed.append, player)
+            return coop.Device(base/player, device.category, device.identity, device.sysfs)
+        bridge = Mock(attach=Mock(side_effect=attach))
+        stack.enter_context(patch.dict(sys.modules, partydeck_reconnect=bridge))
         monitor_call=mock(coop, "primary_monitor", return_value=(0, 0, 1920, 1080))
         graphics_call=mock(coop, "graphics_environment", return_value={})
         if party and not virtual:
@@ -684,6 +692,16 @@ for split, second_position, inputs, shared, party, virtual, title in [
             process.poll.side_effect = lambda: 0 if place.call_count == expected_placements else None
         output = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         assert coop.run_session(base, base, game, game, "auto", split, "auto", party=party) == 0
+        assert bridge.attach.call_count == (2 if shared else 1)
+        assert sorted(closed) == (['j1','j2'] if shared else ['j1'])
+        for call in starts.call_args_list:
+            for device in call.args[4]:
+                if device.category == coop.GAMEPADS:
+                    assert device.node == base / call.args[1].name
+        if story:
+            assert starts.call_args_list[1].args[4] is starts.call_args_list[2].args[4]
+        if virtual:
+            assert watcher.call_args.args[3][0] == starts.call_args_list[0].args[4]
         if party and not virtual:
             assert graphics_call.call_args.args[1]=="system"
             assert monitor_call.call_args.args==("DP-7",)

@@ -529,6 +529,32 @@ def dbus_socket_mounts(address):
             yield "--ro-bind", str(path), str(path)
 
 
+def reconnect_players(players, offset, detected, cleanup):
+    # Keep one endpoint per physical pad, including BO3's shared Wine view.
+    # Pad2Key and Dying Light's DualSense translator read it just like evdev.
+    if not any(d.category == GAMEPADS and not d.streamed for seat in players for d in seat):
+        return players
+    try:
+        from partydeck_reconnect import attach
+    except ImportError:
+        attach = None
+    result = []
+    for slot, devices in enumerate(players, offset + 1):
+        seat = []
+        for index, device in enumerate(devices):
+            if device.category == GAMEPADS and not device.streamed:
+                player = f'j{slot + index}'
+                relay = attach(device, player, detected, read_input_devices, cleanup) if attach else None
+                if relay is None:
+                    print(tr('Manette {p0} : reconnexion automatique indisponible, accès direct conservé.',
+                             p0=player.upper()), flush=True)
+                else:
+                    device = relay
+            seat.append(device)
+        result.append(seat)
+    return result
+
+
 def dying_seat(player, devices, inputs, sandbox):
     pad = next((d for d in devices if d.category == GAMEPADS and dying.pad.is_dualsense(d.sysfs)), None)
     if pad is None:
@@ -2335,6 +2361,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             from partydeck_dependencies import package
             from partydeck_d2r_blocks import WHEEL
             casc_blocks = package(WHEEL, base)
+        # The same endpoints feed Wine, the toolbox watcher and automatic restarts.
+        # A LAN seat is multiplayer even when it occupies a whole PC.
+        players = reconnect_players(players, offset, detected, cleanup)
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             slot = index + offset
             player = player_root / f"j{slot}"

@@ -1445,6 +1445,8 @@ EN = {
 
 EN.update({
     'METTRE À JOUR PARTYDECK': 'UPDATE PARTYDECK',
+    'Manette {p0} : reconnexion automatique indisponible, accès direct conservé.':
+        'Controller {p0}: automatic reconnection unavailable, using direct input.',
     'Mise à jour automatique de PartyDeck': 'Automatic PartyDeck updates',
     'METTRE À JOUR LE RUNTIME': 'UPDATE RUNTIME',
     'Release officielle · {p0}': 'Official release · {p0}',
