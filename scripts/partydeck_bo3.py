@@ -470,13 +470,18 @@ def apply_display(base, player, game, orientation, view):
     mount_folder(game, 'boiii/ui_scripts/partydeck_display', source)
 
 
+def lan_guest():
+    # BO3 runs one local j1 instance on each PC, regardless of controller count.
+    return os.environ.get('PARTYDECK_TWO_PC') == '1' and os.environ.get(JOIN_ENV) == '1'
+
+
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
     network = os.environ.get('PARTYDECK_TWO_PC') == '1'
     language, offline = settings['language'], offline_enabled(settings, network)
     orientation, view = settings['orientation'], settings['view']
     display = orientation != 'keep' or view != 'keep'
-    guest = network and os.environ.get(JOIN_ENV) == '1'
+    guest = lan_guest()
     if patch or offline or language != 'keep' or display or guest:
         with remember_game_mounts(game, player, executable):
             if patch:
@@ -542,6 +547,10 @@ def prepare_launch(base, player, game, settings, original, update):
                                   p0=steam))
         solo_api(player, game)
     command = './' + paths[CLIENT].name + ' -launch -noupdate -splitscreen_noupdate'
+    if lan_guest():
+        # Two copies of the same Wine prefix can carry the same player identity.
+        # Let BOIII manage its own alternate identities for the guest controllers.
+        command += ' -alias'
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
     names = settings['names']
     config = local_path(game, 'boiii_players/splitscreen_names.cfg')
@@ -564,8 +573,7 @@ def join_directory(player, token):
     return local_path(player.parent, 'bo3-join-' + token)
 
 
-def match_map(packet, challenge, host_seats):
-    """Return a playable map name, empty bytes for a confirmed stop, or None if inconclusive."""
+def info_response(packet, challenge):
     header = b'\xff\xff\xff\xffinfoResponse\n\\'
     if not challenge or not packet.startswith(header):
         return None
@@ -575,6 +583,18 @@ def match_map(packet, challenge, host_seats):
     info = dict(zip(fields[::2], fields[1::2]))
     if (len(info) * 2 != len(fields) or info.get(b'challenge') != challenge
             or info.get(b'gamename') != b'T7'):
+        return None
+    return info
+
+
+def primary_id(info):
+    value = info.get(b'xuid', b'')
+    return int(value, 16) if re.fullmatch(rb'[0-9a-fA-F]{1,16}', value) else 0
+
+
+def match_map(info, host_seats):
+    """Return a playable map name, empty bytes for a confirmed stop, or None if inconclusive."""
+    if not info:
         return None
     # Only a positive report that the host left the map ends a match. Missing
     # packets, incomplete rosters and loading screens suspend the offer instead.
@@ -611,6 +631,9 @@ class GuestJoin:
         from partydeck_profiles import atomic_write
         self.network = network
         self.endpoint = (str(IPv4Address(network.address(0))), PORT)
+        self.local_endpoint = (str(IPv4Address(network.address(network.link.offset))), PORT)
+        self.identity_probe = None
+        self.next_identity_check = 0
         self.directory = join_directory(player, token)
         self.directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, self.directory, ignore_errors=True)
@@ -717,6 +740,31 @@ class GuestJoin:
         if not self.consumed:
             self.publish(name[:2])
 
+    def request_identity(self, info, now):
+        # Compare once when both games reply, even in the frontend. This local
+        # check must never stall match detection while the guest is starting.
+        if now < self.next_identity_check or not (host_id := primary_id(info)):
+            return
+        self.next_identity_check = now + 3
+        challenge = secrets.token_hex(12).encode('ascii')
+        with suppress(OSError):
+            self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + challenge, self.local_endpoint)
+            self.identity_probe = challenge, host_id
+
+    def check_identity(self, packet):
+        if self.identity_probe is None:
+            return
+        challenge, host_id = self.identity_probe
+        info = info_response(packet, challenge)
+        if not info or not (guest_id := primary_id(info)):
+            return
+        self.identity_probe = None
+        self.next_identity_check = float('inf')
+        if guest_id == host_id:
+            print(tr('BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.'), flush=True)
+        else:
+            print(tr('BO3 · Identités LAN distinctes sur les deux PC.'), flush=True)
+
     def poll(self):
         if self.probe is None:
             return
@@ -732,7 +780,7 @@ class GuestJoin:
                     self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)
                 except (BlockingIOError, ConnectionRefusedError):
                     return
-            if self.challenge is None:
+            if self.challenge is None and self.identity_probe is None:
                 return
             # Limit work in the launcher loop, including for unexpected traffic.
             for _ in range(8):
@@ -740,9 +788,16 @@ class GuestJoin:
                     packet, peer = self.probe.recvfrom(8192)
                 except (BlockingIOError, ConnectionRefusedError):
                     break
+                if peer == self.local_endpoint:
+                    self.check_identity(packet)
+                    continue
                 if peer != self.endpoint:
                     continue
-                name = match_map(packet, self.challenge, self.network.link.offset)
+                info = info_response(packet, self.challenge)
+                if not info:
+                    continue
+                self.request_identity(info, now)
+                name = match_map(info, self.network.link.offset)
                 if name is not None:
                     self.challenge = None
                     self.observe(name)

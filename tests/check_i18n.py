@@ -1150,7 +1150,9 @@ for language, title, last in (
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     for message in ('BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
-                    'BO3 · Premier paquet du jeu invité envoyé à J1.'):
+                    'BO3 · Premier paquet du jeu invité envoyé à J1.',
+                    'BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.',
+                    'BO3 · Identités LAN distinctes sur les deux PC.'):
         assert lang.tr(message, p0='ZM') == (message if language == 'fr' else lang.EN[message]).format(p0='ZM')
     assert ('sur les deux PC' if language == 'fr' else 'on both PCs') in lang.tr(page.profile.ready)
     assert ('chaque nouvelle partie' if language == 'fr' else 'each new match') in lang.tr(page.profile.ready)
@@ -1159,6 +1161,7 @@ for language, title, last in (
     assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]
     assert page.options[0][0] == 'Options'
     assert ('Démarrer hors ligne' if language == 'fr' else 'Start offline') in page.options[0][1]
+    assert ('identité BOIII distincte' if language == 'fr' else 'separate BOIII identity') in page.options[0][1]
     assert ('Jouer hors ligne' if language == 'fr' else 'Play Offline') in lang.tr(page.profile.steps[1][1])
     guests = lang.tr(page.profile.steps[2][1])
     assert ' A ' in guests and ' B ' in guests and '2' in guests and '4' in lang.tr(page.profile.modes)

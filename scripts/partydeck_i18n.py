@@ -337,6 +337,8 @@ EN = {
     'Rejoindre J1': 'Join P1',
     'Activé par défaut en LAN. Le réglage du mode Split reste indépendant.':
         'Enabled by default on LAN. Split mode keeps its own setting.',
+    'BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.': 'BO3 · Both PCs still use the same LAN identity despite -alias.',
+    'BO3 · Identités LAN distinctes sur les deux PC.': 'BO3 · The two PCs have distinct LAN identities.',
     'BO3 · Partie de J1 détectée ({p0}).': 'BO3 · P1’s match detected ({p0}).',
     'BO3 · Commande de jonction lue dans le salon invité.': 'BO3 · Join command read in the guest lobby.',
     'BO3 · Premier paquet du jeu invité envoyé à J1.': 'BO3 · First guest game packet sent to P1.',
@@ -350,8 +352,8 @@ EN = {
         'Online play is limited to one player per PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
-    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
-        '“Start offline” is enabled by default on LAN. Split mode has its own setting.\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
+    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
+        '“Start offline” is enabled by default on LAN. Split mode has its own setting. On LAN, the guest PC uses a separate BOIII identity. Its name may end in (A).\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
     'Mo': 'MB',

@@ -509,6 +509,14 @@ with TemporaryDirectory() as folder:
             _, command = bo3.prepare(base, seat, private, private, dict(settings, native_download=True))
             assert command == './boiii.exe -launch -noupdate -splitscreen_noupdate'
             run.assert_not_called()
+        # Both PCs run the local j1 seat. Only the LAN guest should use an
+        # alias, even with manual offline selection or a stale environment.
+        with patch.object(bo3, 'session_options'):
+            for lan, guest in [('0', '0'), ('0', '1'), ('1', '0'), ('1', '1')]:
+                with patch.dict(os.environ, PARTYDECK_TWO_PC=lan, PARTYDECK_BO3_GUEST=guest):
+                    for lan_offline in (False, True):
+                        _, launch = bo3.prepare(base, seat, private, private, dict(settings, lan_offline=lan_offline))
+                        assert launch == (command + ' -alias' if lan == guest == '1' else command)
         # Also show the Steam transfer when the game already has the right EXE.
         prefix = seat/'bottle'
         (prefix/'drive_c').mkdir(parents=True)
@@ -650,12 +658,53 @@ def response(challenge, mapname=b'mp_hunted', running=b'1', clients=b'2', bots=b
 
 
 for name in (b'cp_mi_cairo', b'zm_zod', b'mp_hunted'):
-    assert bo3.match_map(response(b'x', name), b'x', 2) == name
+    assert bo3.match_map(bo3.info_response(response(b'x', name), b'x'), 2) == name
 for bad in (response(b'y'), response(b'x', running=b'0'), b'bad',
             response(b'x', b'core_frontend'), response(b'x', b''), response(b'x', b'zm_bad"'),
             response(b'x', clients=b'1'), response(b'x', bots=b'1'), response(b'x', clients=b'invalid'),
             response(b'x') + b'\\challenge\\x', response(b'x') + b'\\odd'):
-    assert not bo3.match_map(bad, b'x', 2)
+    assert not bo3.match_map(bo3.info_response(bad, b'x'), 2)
+
+for invalid in (b'', b'0000', b'-1', b'0x123', b'abcZ', b'1' * 17):
+    assert not bo3.primary_id({b'xuid': invalid})
+
+# A missing or late local reply must not delay or reset the host match.
+for local_id, expected in [(b'00abc', 'la même identité LAN'), (b'DEF', 'Identités LAN distinctes')]:
+    with TemporaryDirectory() as folder, ExitStack() as cleanup, patch('builtins.print') as report:
+        probe = Mock()
+        probe.getsockname.return_value = ('0.0.0.0', 39755)
+        network = Mock(link=SimpleNamespace(offset=2, slots=range(2, 4), game_udp=None))
+        network.address.side_effect = lambda i: '192.168.247.' + str(11+i)
+        network.open_probe.return_value = nullcontext(probe)
+        join = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'b'*32, network, cleanup)
+        host, local = ('192.168.247.11', 27017), ('192.168.247.13', 27017)
+        queue = []
+        def answer(data, peer):
+            challenge = data.split()[-1]
+            if peer == host:
+                queue.append((response(challenge, b'zm_zod') + b'\\xuid\\ABC', host))
+            else:
+                assert peer == local
+                if now == 1:
+                    raise OSError('guest not ready')
+                assert now == 4
+                packet = response(challenge, b'core_frontend') + b'\\xuid\\' + local_id
+                queue.extend([(packet, host), (response(b'old') + b'\\xuid\\123', local),
+                              (packet + b'\\xuid\\123', local), (packet, local), (packet, local)])
+        probe.sendto.side_effect = answer
+        def receive(size):
+            if not queue:
+                raise BlockingIOError
+            return queue.pop(0)
+        probe.recvfrom.side_effect = receive
+        for now in range(1, 9):
+            with patch('time.monotonic', return_value=now):
+                join.poll()
+                join.poll()
+            assert join.offer == ('zm1' if now >= 3 else '')
+        messages = [call.args[0] for call in report.call_args_list]
+        assert len(messages) == 2 and expected in messages[-1]
+        assert all(value not in str(messages).upper() for value in ('ABC', 'DEF'))
 
 for seats in range(1, 5):
     with TemporaryDirectory() as folder, ExitStack() as cleanup:
