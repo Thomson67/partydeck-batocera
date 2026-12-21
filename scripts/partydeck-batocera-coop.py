@@ -1479,8 +1479,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     environment.pop(bo3.JOIN_ENV, None)
     if link:
         environment['PARTYDECK_TWO_PC'] = '1'
-        if adapter == bo3.ADAPTER and not link.host:
-            environment[bo3.JOIN_ENV] = '1'
+        if adapter == bo3.ADAPTER:
+            environment[bo3.JOIN_ENV] = 'host' if link.host else '1'
     environment.pop(dying.HOST_ENV, None)
     environment.pop(dying.JOIN_ENV, None)
     environment.pop(element.PEERS, None)
@@ -2338,8 +2338,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 else:
                     with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
                         link.wait('launch', pump)
-                if adapter == bo3.ADAPTER and not hosting:
-                    bo3_startup.join = bo3.GuestJoin(base, player_root/'j1', session_token, network, cleanup)
                 if bo2_automatic and (not link.host or bo2_mode == 't5sp'):
                     from partydeck_bo2 import HOST_PORT
                     guests = range(link.slots.stop, link.total) if link.host else link.slots
@@ -2350,6 +2348,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     # Keep local game processes, namespaces and saves intact.
                     open_host = lan.OpenHost(profile, available, initial=link)
                     network.link = link = open_host
+            if adapter == bo3.ADAPTER:
+                observer = bo3.HostMatch if hosting else bo3.GuestJoin
+                bo3_startup.join = observer(base, player_root/'j1', session_token, network, cleanup)
             signal_relay = lan.Signals(link, base/'runtime'/game_id, adapter, relay_port, marker)
             cleanup.callback(signal_relay.close)
             if open_host:

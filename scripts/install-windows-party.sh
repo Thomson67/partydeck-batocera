@@ -450,6 +450,7 @@ if [[ ${1:-verifier} == installer ]]; then
         assets/windows-party.png assets/element-td2-pad.png
         plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip plugins/BO3/README.md
         plugins/BO3/partydeck_offline/__init__.lua plugins/BO3/partydeck_display.lua plugins/BO3/partydeck_join.lua
+        plugins/BO3/partydeck_match.lua
         plugins/ElementTD2/td2lan.dll plugins/ElementTD2/td2lan.def
         plugins/WindowsParty.HKMultiplayer.dll
         plugins/WindowsParty.NativeWide.dll plugins/d2rl-partydeck-lan.dll

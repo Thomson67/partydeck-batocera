@@ -1,0 +1,82 @@
+-- Session-local, read-only markers. ezz runs the UI scripts during loading
+-- and again on CL_FirstSnapshot. getInfo can list seats before this happens.
+do
+    local function readPhase(key)
+        require("pd_phase_" .. key)
+    end
+    local function signal(key)
+        local ok = pcall(readPhase, key)
+        print("PD-BO3 phase=" .. key .. (ok and "" or " marker=?"))
+    end
+    local function yes(value)
+        return value == true or value == 1
+    end
+    local function watch()
+        if not Engine or not Engine.GetCurrentMap then return end
+        local map = Engine.GetCurrentMap()
+        local function every(callback)
+            local root = LUI and LUI.roots and (LUI.roots.UIRootFull or LUI.roots.UIRoot0)
+            if not root or not root.addElement or not LUI.UITimer or not LUI.UITimer.newElementTimer then
+                print("PD-BO3 timer=?")
+                return
+            end
+            local timer
+            timer = LUI.UITimer.newElementTimer(500, false, function()
+                local ok, done = pcall(callback)
+                if not ok then print("PD-BO3 sample=?") end
+                if (not ok or done) and timer.close then timer:close() end
+            end)
+            root:addElement(timer)
+        end
+        if not map or map == "" or map == "core_frontend" then
+            rawset(_G, "__pd_loading", nil)
+            signal("menu")
+            if not hostPC then return end
+            local last
+            every(function()
+                if Engine.GetCurrentMap() ~= "core_frontend" then return true end
+                local game = Enum.LobbyType.LOBBY_TYPE_GAME
+                if not yes(Engine.IsLobbyActive(game)) or not yes(Engine.IsLobbyHost(game)) then return end
+                local members = Engine.GetLobbyClientCount(game)
+                if members ~= last then
+                    last = members
+                    print("PD-BO3 host lobby=" .. members .. " local=" .. seats)
+                    if members >= seats then signal(members > seats and "group" or "local") end
+                end
+            end)
+            return
+        end
+        local prior = rawget(_G, "__pd_loading")
+        local load = {map = map, snapshot = prior and prior.map == map}
+        rawset(_G, "__pd_loading", load)
+        if load.snapshot then print("PD-BO3 snapshot") else signal("loading") end
+        local function check()
+            if rawget(_G, "__pd_loading") ~= load or Engine.GetCurrentMap() ~= map then return true end
+            if not yes(Engine.IsInGame()) then return end
+            if not load.snapshot then
+                local bits = Enum and Enum.UIVisibilityBit
+                if not bits or not bits.BIT_HUD_VISIBLE or not Engine.IsVisibilityBitSet
+                    or not yes(Engine.IsVisibilityBitSet(Engine.GetPrimaryController(), bits.BIT_HUD_VISIBLE)) then return end
+            end
+            local ids, n = {}, 0
+            local limit = Engine.GetMaxLocalControllers and Engine.GetMaxLocalControllers() or 4
+            for i = 0, math.min(4, limit) - 1 do
+                if yes(Engine.IsControllerBeingUsed(i)) then
+                    local id = Engine.GetClientNum(i)
+                    if type(id) == "number" and id >= 0 and id < 64 and not ids[id] then
+                        ids[id], n = true, n + 1
+                    end
+                end
+            end
+            if n ~= load.count then
+                print("PD-BO3 snapshot local=" .. n .. "/" .. seats)
+                load.count = n
+            end
+            if n ~= seats then return end
+            signal("live")
+            return true
+        end
+        if not load.snapshot or not check() then every(check) end
+    end
+    if not pcall(watch) then print("PD-BO3 phase=?") end
+end

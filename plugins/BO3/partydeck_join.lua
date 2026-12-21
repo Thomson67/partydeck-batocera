@@ -88,7 +88,10 @@ local function snapshot(mode, used)
     else rows = "?" end
     local line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
         .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
-    return line, used > seats and (remotePrivate or remoteGame or remote)
+    -- Four visible players can be the intact 2+2 party after a match.
+    -- Do not reset a full roster, even if a stale permission remains.
+    local full = totalSeats and type(list) == "table" and #list >= totalSeats
+    return line, not full and used > seats and (remotePrivate or remoteGame or remote)
 end
 
 local function join(automatic)
@@ -144,12 +147,24 @@ local function install()
 end
 
 local previous, interval, lastCount = nil, 0, nil
-local lastLine, stable, requested = nil, 0, false
+local lastLine, stable, requested, handled = nil, 0, false, false
 local function idle()
     return not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or LuaUtils.LobbyProcessQueueEmpty()
 end
 local function ready(mode)
-    return mode and not coolingDown() and count() == seats and idle()
+    if not mode or coolingDown() or count() ~= seats or not idle() then return false end
+    -- A guest already in J1's game lobby follows the host natively.
+    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
+    if game then
+        local active = flag(query(Engine.IsLobbyActive, game))
+        if active == "0" and mode ~= "resume" then return false end
+        if active == "1" then
+            if flag(query(Engine.IsLobbyHost, game)) == "0" then return false end
+            local members = query(Engine.GetLobbyClientCount, game)
+            if type(members) == "number" and members ~= seats then return false end
+        end
+    end
+    return true
 end
 
 -- A PartyDeck module only reports its local mode and attempt number. Both
@@ -157,14 +172,17 @@ end
 -- Recheck the lobby because ezz can dispatch the notification next frame.
 function state.notify(mode, attempt)
     if mode == "exit" then
-        -- The launcher only supplies this after a shared match ended on J1.
+        -- The launcher only supplies this after the host returns without us.
         -- The delayed callback must still see the same stale guest lobby.
         if not requested or attempt <= (state.lastExit or 0) then return end
         state.lastExit = attempt
         local current = controllerInMenu() and screen()
         if current and idle() and not coolingDown() then
             local ok, line, stale = pcall(snapshot, current, count())
-            if ok and stale and line == lastLine then resetLobby() end
+            if ok and stale and line == lastLine then
+                handled = true
+                resetLobby()
+            end
         end
         return
     end
@@ -201,10 +219,10 @@ local function observeLobby(controller, mode, used)
     else
         stable = stable + 1
     end
-    if not stale then requested = false; return end
+    if not stale then requested, handled = false, false; return end
     -- Let the native lobby settle for three seconds. Never discard local
     -- players just because extra controllers were plugged in.
-    if stable == 6 and not requested and Engine.LobbyVM_CallFunc then
+    if not handled and (stable == 6 or stable == 16 or stable == 36) and Engine.LobbyVM_CallFunc then
         requested = true
         print("PD-BO3 ready_exit")
         Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_exit.lua")
@@ -229,6 +247,9 @@ local function tick()
         previous, interval = mode, 0
         return
     end
+    -- Entering Zombies briefly exposes the final navigation id while BO3
+    -- is still rebuilding the split roster. Require two stable seconds.
+    if stable < 4 then return end
     if interval > 0 then interval = interval - 1; return end
     interval = 3
     state.notified = false

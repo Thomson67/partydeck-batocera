@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,7 @@ ORIENTATIONS = {'keep': 'Réglage du jeu', 'horizontal': 'Horizontal', 'vertical
 VIEWS = {'keep': 'Réglage du jeu', 'fill': 'Plein écran', 'bars': 'Bandes noires'}
 OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
 JOIN_SCRIPT = 'plugins/BO3/partydeck_join.lua'
+MATCH_SCRIPT = 'plugins/BO3/partydeck_match.lua'
 JOIN_ENV = 'PARTYDECK_BO3_GUEST'
 PORT = 27017
 # BO3 uses two-letter zone prefixes, not the Steam language codes.
@@ -482,7 +484,8 @@ def session_options(base, player, game, executable, settings, patch=None):
     orientation, view = settings['orientation'], settings['view']
     display = orientation != 'keep' or view != 'keep'
     guest = lan_guest()
-    if patch or offline or language != 'keep' or display or guest:
+    host = network and os.environ.get(JOIN_ENV) == 'host'
+    if patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable):
             if patch:
                 target = local_path(game, 'BlackOps3.exe')
@@ -501,12 +504,13 @@ def session_options(base, player, game, executable, settings, patch=None):
                 mount_folder(game, 'boiii/ui_scripts/partydeck_offline', script.parent)
             if display:
                 apply_display(base, player, game, orientation, view)
-            if guest:
+            if guest or host:
                 source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
                 script = local_path(source, 'ui/__init__.lua')
                 if not script.is_file():
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
-                mount_folder(game, 'boiii/ui_scripts/partydeck_join', source/'ui')
+                folder = 'partydeck_join' if guest else 'partydeck_match'
+                mount_folder(game, 'boiii/ui_scripts/' + folder, source/'ui')
 
 
 def prepare(base, player, directory, root, options):
@@ -614,20 +618,73 @@ def match_map(info, host_seats):
     return name if re.fullmatch(rb'(mp|zm|cp)_[a-zA-Z0-9_]+', name) else None
 
 
-def watch_command(paths):
-    """Withdraw the attempt as soon as either guest screen reads it."""
+def watch_command(paths, *, once=True):
+    """Watch reads of a single attempt or a session's private UI directory."""
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
     fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
     if fd < 0:
         raise OSError(ctypes.get_errno(), 'inotify_init1')
-    mask = ctypes.c_uint32(0x00000001 | 0x80000000)  # IN_ACCESS | IN_ONESHOT
+    mask = ctypes.c_uint32(0x80000001 if once else 1)  # IN_ACCESS, optional IN_ONESHOT
     for path in paths:
         if libc.inotify_add_watch(fd, os.fsencode(path), mask) < 0:
             error = ctypes.get_errno()
             os.close(fd)
             raise OSError(error, 'inotify_add_watch')
     return fd
+
+
+class MatchState:
+    """ezz reads a fixed empty module at each local loading milestone."""
+    names = {f'pd_phase_{s}.lua'.encode(): s for s in ('menu', 'loading', 'live', 'group', 'local')}
+
+    def __init__(self, base, directory, cleanup):
+        from partydeck_profiles import atomic_write
+        ui = directory/'ui'
+        self.script = local_path(base, MATCH_SCRIPT).read_text(encoding='utf-8')
+        self.phase = 'boot'
+        for name in self.names:
+            atomic_write(ui/name.decode(), 'return false\n')
+        try:
+            self.fd = watch_command([ui], once=False)
+        except OSError:
+            self.fd = None
+            self.phase = 'unavailable'
+        else:
+            cleanup.callback(os.close, self.fd)
+
+    def read(self):
+        if self.fd is None:
+            return self.phase
+        with suppress(BlockingIOError):
+            for _ in range(4):
+                data = os.read(self.fd, 8192)
+                pos = 0
+                while pos < len(data):
+                    _, _, _, size = struct.unpack_from('=iIII', data, pos)
+                    pos += 16
+                    name = data[pos:pos+size].rstrip(b'\0')
+                    pos += size
+                    self.phase = self.names.get(name, self.phase)
+        return self.phase
+
+
+class HostMatch:
+    """Advertise local gameplay via the existing LAN link, including to late guests."""
+
+    def __init__(self, base, player, token, network, cleanup):
+        from partydeck_profiles import atomic_write
+        self.network = network
+        directory = join_directory(player, token)
+        directory.mkdir(mode=0o700)
+        cleanup.callback(shutil.rmtree, directory, ignore_errors=True)
+        self.state = MatchState(base, directory, cleanup)
+        header = f'local hostPC, seats = true, {len(network.link.slots)}\n'
+        atomic_write(directory/'ui'/'__init__.lua', header + self.state.script)
+        self.poll()
+
+    def poll(self):
+        self.network.link.publish(bo3_phase=self.state.read())
 
 
 class GuestJoin:
@@ -655,6 +712,8 @@ class GuestJoin:
         self.host = f'{self.endpoint[0]}:{PORT}'
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
         header += 'local resetLabel = ' + json.dumps(tr('Recréer le salon LAN').upper(), ensure_ascii=False) + '\n'
+        self.state = MatchState(base, self.directory, cleanup)
+        header += f'local hostPC, totalSeats = false, {network.link.offset + seats}\n' + self.state.script + '\n'
         atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
         # These private modules carry only a fixed lobby key and a locally
         # generated counter. No host-provided string is sent to the Lua VM.
@@ -664,6 +723,9 @@ class GuestJoin:
             atomic_write(path, self.signal(key, 0))
         self.expected = network.link.offset + seats
         self.partial = 0
+        self.pending_return = False
+        self.reported_phase = None
+        self.packet_attempt = 0
         self.traffic = self.challenge = None
         self.current = self.candidate = b''
         self.offer = ''
@@ -770,12 +832,17 @@ class GuestJoin:
         if self.traffic is not None and self.traffic.sent:
             # Discovery traffic (or a manual join) must never consume the
             # pending signal. Only a read counts against the two automatic tries.
-            if self.offer or not self.attempts:
+            if self.offer or self.attempts <= self.packet_attempt:
                 self.traffic.reset()
                 return
+            self.packet_attempt = self.attempts
             self.network.link.game_udp = self.traffic = None
             self.retry_at = now + 30
             print(tr('BO3 · Premier paquet du jeu invité envoyé à J1.'), flush=True)
+
+    def host_phase(self):
+        remote = self.network.link.remote
+        return remote.get('bo3_phase') if isinstance(remote, dict) else None
 
     def observe(self, name, now=0):
         from partydeck_lan import GameUDP
@@ -783,16 +850,30 @@ class GuestJoin:
         # A local map report is only meaningful alongside the host report
         # that prompted it, including on a replay of the same map.
         self.guest_probe = None
+        phase = self.host_phase()
         if not name:
             self.candidate, self.streak = b'', 0
             self.publish(b'')
             if name == b'':
                 if self.current:
                     print(tr('BO3 · J1 a quitté la carte. Attente de la prochaine partie.'), flush=True)
-                    if self.joined or self.partial:
-                        self.allow_return()
+                    # The lobby can accept the guest even if loading failed.
+                    self.pending_return = bool(self.attempts or self.joined or self.partial)
+                    self.resume |= self.pending_return
                 self.current = b''
                 link.game_udp = self.traffic = None
+                if phase == 'group':
+                    self.clear_return()
+                if self.pending_return and phase in ('local', None):
+                    self.allow_return()
+                    self.pending_return = False
+            return
+        # A listening server already counts connecting clients during load.
+        # Current hosts also send a positive first-snapshot indication.
+        # Preserve UDP discovery when paired with a legacy host.
+        if phase not in ('live', None):
+            self.candidate, self.streak = b'', 0
+            self.publish(b'')
             return
         if self.candidate != name:
             self.candidate, self.streak = name, 0
@@ -803,12 +884,16 @@ class GuestJoin:
         if self.current != name:
             self.current = name
             self.generation += 1
-            self.attempts = self.retry_at = 0
+            self.attempts = self.retry_at = self.packet_attempt = 0
+            self.pending_return = False
             self.joined = False
             self.menu_reported = False
             self.partial = 0
             link.game_udp = self.traffic = None
             print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:2].decode('ascii').upper()), flush=True)
+        if self.state.phase in ('loading', 'live'):
+            self.publish(b'')
+            return
         if self.joined or self.partial or self.offer or self.attempts >= 2 or now < self.retry_at:
             return
         if self.traffic is None:
@@ -855,6 +940,8 @@ class GuestJoin:
             self.clear_return()
             self.publish(b'')
             self.network.link.game_udp = self.traffic = None
+            if self.state.phase != 'live':
+                return
             self.resume = True
             if players < self.expected:
                 if players != self.partial:
@@ -875,6 +962,22 @@ class GuestJoin:
         try:
             now = time.monotonic()
             self.check_command(now)
+            local = self.state.read()
+            remote = self.host_phase()
+            if remote not in (None, 'boot', 'menu', 'local', 'group', 'loading', 'live', 'unavailable'):
+                remote = '?'
+            if (remote, local) != self.reported_phase:
+                self.reported_phase = remote, local
+                print(f'PD-BO3 host={remote or "legacy"} guest={local}', flush=True)
+            if remote in ('local', 'group') and (self.current or self.pending_return):
+                # The host can briefly stop answering getInfo during teardown.
+                # A verified host lobby is also a positive stop, even if the
+                # next match uses the same map.
+                self.observe(b'')
+            if remote == 'group':
+                self.clear_return()
+            if local in ('loading', 'live') or remote not in ('live', None):
+                self.publish(b'')
             if now >= self.next_probe:
                 if self.challenge is not None or now - self.next_probe > 1:
                     self.observe(None)

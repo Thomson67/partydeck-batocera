@@ -669,11 +669,44 @@ for invalid in (b'', b'0000', b'-1', b'0x123', b'abcZ', b'1' * 17):
     assert not bo3.primary_id({b'xuid': invalid})
 
 # A missing or late local reply must not delay or reset the host match.
+assert bo3.MATCH_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+with TemporaryDirectory() as folder, ExitStack() as cleanup:
+    root = Path(folder)
+    player, game = root/'j1', root/'game'
+    player.mkdir()
+    game.mkdir()
+    token = 'f' * 32
+    status = {}
+    network = SimpleNamespace(link=SimpleNamespace(slots=range(2), publish=status.update))
+    host = bo3.HostMatch(scripts.parent, player, token, network, cleanup)
+    ui = bo3.join_directory(player, token)/'ui'
+    assert status['bo3_phase'] == 'boot'
+    assert 'connect ' not in (ui/'__init__.lua').read_text()
+    for phase in ('menu', 'local', 'loading', 'live', 'menu', 'group', 'local', 'loading', 'live'):
+        (ui/f'pd_phase_{phase}.lua').read_text()
+        host.poll()
+        assert status == {'bo3_phase': phase}
+    # A guest joining after the host has started gets the current state too.
+    status.clear()
+    host.poll()
+    assert status == {'bo3_phase': 'live'}
+    view = game/'boiii/ui_scripts/partydeck_match'
+    with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='host',
+                    PARTYDECK_SESSION_TOKEN=token, PARTYDECK_PRIVATE_PLAYER=str(player)), \
+            patch('partydeck_umu.GAME_MOUNTS', root/'mounts.json'), \
+            patch('partydeck_storage.mounted_paths', side_effect=[set(), {view}]), \
+            patch('subprocess.run') as mount:
+        assert not bo3.lan_guest()
+        bo3.session_options(scripts.parent, player, game, bo3.CLIENT, dict(bo3.defaults(), lan_offline=False))
+        assert mount.call_args.args[0] == ['mount', '--bind', str(ui), str(view)]
+    cleanup.close()
+    assert not ui.exists()
+
 for local_id, expected in [(b'00abc', 'la même identité LAN'), (b'DEF', 'Identités LAN distinctes')]:
     with TemporaryDirectory() as folder, ExitStack() as cleanup, patch('builtins.print') as report:
         probe = Mock()
         probe.getsockname.return_value = ('0.0.0.0', 39755)
-        network = Mock(link=SimpleNamespace(offset=2, slots=range(2, 4), game_udp=None))
+        network = Mock(link=SimpleNamespace(offset=2, slots=range(2, 4), game_udp=None, remote={}))
         network.address.side_effect = lambda i: '192.168.247.' + str(11+i)
         network.open_probe.return_value = nullcontext(probe)
         join = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'b'*32, network, cleanup)
@@ -702,9 +735,38 @@ for local_id, expected in [(b'00abc', 'la même identité LAN'), (b'DEF', 'Ident
                 join.poll()
                 join.poll()
             assert join.offer == ('zm1' if now >= 3 else '')
-        messages = [call.args[0] for call in report.call_args_list]
+        messages = [call.args[0] for call in report.call_args_list if not call.args[0].startswith('PD-BO3')]
         assert len(messages) == 2 and expected in messages[-1]
         assert all(value not in str(messages).upper() for value in ('ABC', 'DEF'))
+
+# A failed first load can still leave all four players in the game lobby.
+# Keep that party intact. A reset is possible once J1 is back to local only.
+with TemporaryDirectory() as folder, ExitStack() as cleanup:
+    probe = Mock()
+    probe.getsockname.return_value = ('0.0.0.0', 39755)
+    link = SimpleNamespace(offset=2, slots=range(2, 4), remote={'bo3_phase': 'live'}, game_udp=None)
+    network = SimpleNamespace(link=link, address=lambda i: '192.168.247.' + str(11+i),
+                              open_probe=lambda i: nullcontext(probe))
+    guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'c'*32, network, cleanup)
+    for now in range(3):
+        guest.observe(b'zm_zod', now)
+    assert guest.files['zm'].read_text() == guest.signal('zm', 1)
+    guest.check_command(3)
+    assert guest.attempts == 1
+    (guest.directory/'ui'/'pd_phase_loading.lua').read_text()
+    guest.state.read()
+    for now in range(4, 60):
+        guest.observe(b'zm_zod', now)
+        assert not guest.offer
+    assert not guest.joined and not guest.partial
+    link.remote['bo3_phase'] = 'group'
+    guest.observe(b'')
+    assert not guest.return_file.exists() and guest.resume
+    link.remote['bo3_phase'] = 'local'
+    guest.observe(b'')
+    assert guest.return_file.read_text() == guest.signal('exit', 1)
+    guest.check_command(61)
+    assert not guest.return_file.exists()
 
 for seats in range(1, 5):
     with TemporaryDirectory() as folder, ExitStack() as cleanup:
@@ -727,6 +789,8 @@ for seats in range(1, 5):
         network.open_probe.assert_called_once_with(2)
         probe.setblocking.assert_called_once_with(False)
         ui = join.directory/'ui'/'__init__.lua'
+        def phase(key):
+            (ui.parent/f'pd_phase_{key}.lua').read_text()
         def idle(key):
             return not join.ready[key].exists() and join.files[key].read_text() == join.signal(key, 0)
         assert all(idle(key) for key in join.files)
@@ -760,6 +824,11 @@ for seats in range(1, 5):
                 watch.poll(None, None)
             assert sum(call.args[1] == host for call in probe.sendto.call_args_list) == clock[0]
             return join.offer
+        network.link.remote = {'bo3_phase': 'loading'}
+        phase('menu')
+        assert not any(tick() for _ in range(6))
+        assert join.generation == 0
+        network.link.remote = {'bo3_phase': 'live'}
         assert not tick(b'core_frontend') and not join.return_file.exists()
         assert not tick(clients=b'1')
         assert not tick(b'zm_zod') and not tick(b'zm_zod')
@@ -869,6 +938,9 @@ assert(count == 1, "expected one direct connect")
         assert join.ready['zm'].read_text() == join.signal('zm', 2)
         assert not tick() and join.attempts == 2
         assert not any(tick() for _ in range(32))
+        phase('loading')
+        assert not tick(clients=full) and not join.joined and not join.partial
+        phase('live')
         if seats > 1:
             assert not tick(clients=b'3') and join.partial == 3 and not join.joined
             assert not tick(clients=b'3') and not join.joined
@@ -880,10 +952,15 @@ assert(count == 1, "expected one direct connect")
         assert not any(tick() for _ in range(35)) and join.generation == 1
         assert not join.return_file.exists()
         # An explicit host return to the menu re-arms even the exact same map.
+        phase('menu')
+        network.link.remote['bo3_phase'] = 'group'
+        assert not tick(b'core_frontend') and not join.return_file.exists()
+        network.link.remote['bo3_phase'] = 'local'
         assert not tick(b'core_frontend')
         assert join.return_file.read_text() == join.signal('exit', 1)
         assert not tick(b'core_frontend') and not join.return_file.exists()
         assert join.return_watch is None and join.attempts == 2
+        network.link.remote['bo3_phase'] = 'live'
         assert not tick() and not tick() and tick() == 'zm2'
         assert network.link.game_udp is not observer
         assert idle('mp') and idle('cp')
@@ -901,9 +978,13 @@ assert(count == 1, "expected one direct connect")
         assert join.ready['zm'].read_text() == join.signal('zm', 4)
         network.link.game_udp.observe(frame(27017, True), True)
         assert not tick() and network.link.game_udp is None and join.attempts == 2
+        phase('live')
         assert not tick(clients=full) and join.joined
+        phase('menu')
+        network.link.remote['bo3_phase'] = 'local'
         assert not tick(running=b'0')
         assert join.return_file.is_file()
+        network.link.remote['bo3_phase'] = 'live'
         assert not tick() and not tick() and tick() == 'zm3'
         assert join.attempts == 0 and not join.joined
         # A missing read must not consume the offer. Drop a delayed local
@@ -913,9 +994,11 @@ assert(count == 1, "expected one direct connect")
         assert all(tick() == 'zm3' for _ in range(12))
         join.check_guest(response(stale, b'zm_castle'))
         assert not join.joined and join.attempts == 0
+        phase('live')
         assert not tick(clients=full) and join.joined
         assert not join.return_file.exists() and join.return_watch is None
         assert not any(tick() for _ in range(35))
+        phase('menu')
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
         # Temporarily withdraw a stale offer without creating a new match.
         assert tick(None) == 'mp4' and not tick(None)

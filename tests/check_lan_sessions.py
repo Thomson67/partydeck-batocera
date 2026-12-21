@@ -175,6 +175,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         ultrawide = mock('partydeck_d2rloader.prepare_ultrawide')
         startup = mock('partydeck_bo3.Startup')
         bo3_join = mock('partydeck_bo3.GuestJoin')
+        bo3_host = mock('partydeck_bo3.HostMatch')
         mock('partydeck_bo3.provision')
         monitor = mock('partydeck_bo2.AutoJoin')
         wait_map = mock('partydeck_bo2.wait_zombies_map', return_value=3)
@@ -233,6 +234,13 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             count = str(seats) if split_only else '4'
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == coop.bo3.ADAPTER and host and not split_only:
+            bo3_host.assert_called_once()
+            assert startup.return_value.join is bo3_host.return_value
+            assert bo3_host.call_args.args[1] == start.call_args.args[1]
+            assert bo3_host.call_args.args[3] is network
+        else:
+            bo3_host.assert_not_called()
         if adapter == coop.bo3.ADAPTER and not host and not split_only:
             bo3_join.assert_called_once()
             assert link.local['launch']

@@ -63,6 +63,7 @@ local function frontend(seats)
         return {tick = tick, close = function(self) self.closed = true end}
     end}}
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
+    header = header .. 'local totalSeats = 4\n'
     header = header .. 'local resetLabel = "RECRÉER LE SALON LAN"\n'
     local run = assert((loadstring or load)(header .. template))
     function s.reload(keepRoot)
@@ -102,7 +103,7 @@ for seats = 1, 4 do
         s.playing, s.nav = false, 0
         wait()
         s.nav = nav
-        s.tick()
+        for i = 1, 4 do s.tick() end
         assert(s.calls == 0 and s.checks == checks)
         s.tick()
         assert(s.calls == 1 and not s.pending)
@@ -124,7 +125,7 @@ local parallel = frontend(2)
 parallel.nav, parallel.count = 2, 2
 LobbyData.GetLobbyNav = nil
 for i = 1, 800 do parallel.tick() end
-assert(parallel.calls == 0 and parallel.checks == 200)
+assert(parallel.calls == 0 and parallel.checks == 199)
 parallel.pending = "zm"
 for i = 1, 12 do parallel.tick() end
 assert(parallel.calls == 1)
@@ -207,7 +208,7 @@ for i = 1, 240 do
     s.tick()
     assert(#CoD.LobbyMenus.AddButtonsForTarget(0, 2, {}) == 2)
 end
-assert(replacements == 1 and refreshes == 1 and s.checks == 60)
+assert(replacements == 1 and refreshes == 1 and s.checks == 59)
 s.count = 1
 s.tick()
 assert(refreshes == 2)
@@ -218,7 +219,8 @@ assert(CoD.LobbyMenus.AddButtonsForTarget(0, 2)[1].optionDisplay == "REJOINDRE J
 -- notification, which must check the actual lobby and roster once more.
 s = frontend(2)
 s.nav, s.count, s.cached = 2, 2, true
-s.tick()
+for i = 1, 4 do s.tick() end
+assert(not s.loader)
 s.tick()
 assert(s.loader == "zm" and s.calls == 0)
 s.count = 1
@@ -259,7 +261,7 @@ r.advance(6)
 assert(not r.exits and r.calls == 0 and #lines == 1)
 assert(lines[1] == "PD-BO3 zm used=4/2 pads=1100 private=2/1 game=3/0 rows=L0RR")
 r.advance(20)
-assert(r.exits == 1 and r.resets == 0 and r.calls == 0)
+assert(r.exits == 2 and r.resets == 0 and r.calls == 0)
 __partydeck_join.notify("exit", 1)
 r.advance(20)
 __partydeck_join.notify("exit", 1)
@@ -267,7 +269,7 @@ assert(r.resets == 1 and r.calls == 0)
 r.count, r.pending = 1, "zm"
 r.advance(10)
 assert(r.calls == 0)
-r.count = 2
+r.count, r.host = 2, true
 r.rows = {{isLocal = true, localController = 0}, {isLocal = true, localController = 1}}
 r.advance(10)
 assert(r.calls == 1 and r.resets == 1)
@@ -285,7 +287,14 @@ for _, key in ipairs({"playing", "loading", "busy", "online", "recovered"}) do
     assert(r.resets == 0 and r.calls == 0)
 end
 r = returning()
-r.host = true
+r.rows = {{isLocal = true, localController = 0}, {isLocal = true, localController = 1},
+          {isLocal = false}, {isLocal = false}}
+r.advance(24)
+assert(not r.exits and r.resets == 0)
+r.count, r.pending = 2, "zm"
+r.advance(16)
+assert(r.calls == 0 and not r.exits and r.pending == "zm")
+r.count, r.host = 4, true
 r.rows = {{isLocal = true, localController = 0}, {isLocal = true, localController = 1},
           {isLocal = true, localController = 2}, {isLocal = true, localController = 3}}
 r.advance(20)
