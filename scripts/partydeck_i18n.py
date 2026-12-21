@@ -337,6 +337,9 @@ EN = {
     'Rejoindre J1': 'Join P1',
     'Activé par défaut en LAN. Le réglage du mode Split reste indépendant.':
         'Enabled by default on LAN. Split mode keeps its own setting.',
+    'BO3 · Partie de J1 détectée ({p0}).': 'BO3 · P1’s match detected ({p0}).',
+    'BO3 · Commande de jonction lue dans le salon invité.': 'BO3 · Join command read in the guest lobby.',
+    'BO3 · Premier paquet du jeu invité envoyé à J1.': 'BO3 · First guest game packet sent to P1.',
     'BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».':
         'BO3 · Could not detect the match ({p0}). Select “Join P1”.',
     'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.':

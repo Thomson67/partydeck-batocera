@@ -441,8 +441,8 @@ def apply_language(player, game, language):
             stream.write(original[:token.start(1)] + language.encode('ascii') + original[token.end(1):])
 
 
-def mount_ui(game, name, source):
-    target = local_path(game, 'boiii/ui_scripts/' + name)
+def mount_folder(game, relative, source):
+    target = local_path(game, relative)
     target.mkdir(parents=True, exist_ok=True)
     if any(target.iterdir()):
         raise ValueError(tr('BO3 · Dossier déjà utilisé : {p0}.', p0=target))
@@ -467,7 +467,7 @@ def apply_display(base, player, game, orientation, view):
     # The private /tmp stays alive through any Proton rebind, then disappears with the seat.
     source = Path(tempfile.mkdtemp(dir=GAME_MOUNTS.parent, prefix='partydeck-bo3-view-'))
     (source/'__init__.lua').write_bytes(header.encode('ascii') + template.read_bytes())
-    mount_ui(game, 'partydeck_display', source)
+    mount_folder(game, 'boiii/ui_scripts/partydeck_display', source)
 
 
 def session_options(base, player, game, executable, settings, patch=None):
@@ -493,15 +493,16 @@ def session_options(base, player, game, executable, settings, patch=None):
                 script = local_path(base, OFFLINE_SCRIPT)
                 if not script.is_file() or not script.stat().st_size:
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
-                mount_ui(game, 'partydeck_offline', script.parent)
+                mount_folder(game, 'boiii/ui_scripts/partydeck_offline', script.parent)
             if display:
                 apply_display(base, player, game, orientation, view)
             if guest:
                 source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
-                script = local_path(source, '__init__.lua')
+                script = local_path(source, 'ui/__init__.lua')
                 if not script.is_file():
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
-                mount_ui(game, 'partydeck_join', source)
+                mount_folder(game, 'boiii/ui_scripts/partydeck_join', source/'ui')
+                mount_folder(game, 'boiii/gamesettings/partydeck', source/'settings')
 
 
 def prepare(base, player, directory, root, options):
@@ -588,6 +589,21 @@ def match_map(packet, challenge, host_seats):
     return name if re.fullmatch(rb'(mp|zm|cp)_[a-zA-Z0-9_]+', name) else None
 
 
+def watch_command(path):
+    """One read of the active guest cfg is enough, even if BOIII declines connect."""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), 'inotify_init1')
+    mask = ctypes.c_uint32(0x00000001 | 0x80000000)  # IN_ACCESS | IN_ONESHOT
+    if libc.inotify_add_watch(fd, os.fsencode(path), mask) < 0:
+        error = ctypes.get_errno()
+        os.close(fd)
+        raise OSError(error, 'inotify_add_watch')
+    return fd
+
+
 class GuestJoin:
     """Watch J1 in the background for the entire lifetime of the guest game."""
 
@@ -598,15 +614,24 @@ class GuestJoin:
         self.directory = join_directory(player, token)
         self.directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, self.directory, ignore_errors=True)
+        cleanup.callback(self.stop_watch)
+        self.watch = None
         # SCREEN_PLAYERS counts windows and is always 1 for BO3, even in 2+2.
         title = json.dumps(tr('Rejoindre J1').upper())
         seats = len(network.link.slots)
-        header = f'local host, seats, label = "{self.endpoint[0]}:{PORT}", {seats}, {title}\n'
-        atomic_write(self.directory/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
-        self.offer = self.traffic = self.challenge = None
+        self.host = f'{self.endpoint[0]}:{PORT}'
+        header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
+        atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
+        # ezz indexes these paths before the frontend starts. Keep every file
+        # present and nonempty so the engine never falls back to another cfg.
+        self.files = {m: self.directory/'settings'/f'join_{m}.cfg' for m in ('zm', 'mp', 'cp')}
+        for path in self.files.values():
+            atomic_write(path, '// PartyDeck\n')
+        self.traffic = self.challenge = None
         self.current = self.candidate = b''
+        self.offer = ''
+        self.consumed = False
         self.generation = self.streak = self.next_probe = 0
-        self.publish(b'')
         try:
             self.probe = cleanup.enter_context(network.open_probe(network.link.offset))
             self.probe.setblocking(False)
@@ -614,27 +639,57 @@ class GuestJoin:
         except (OSError, RuntimeError) as error:
             self.disabled(error)
 
+    def stop_watch(self):
+        if self.watch is not None:
+            os.close(self.watch)
+            self.watch = None
+
     def disabled(self, error):
         self.probe = None
+        self.stop_watch()
         self.network.link.game_udp = self.traffic = None
         if self.offer:
             try:
                 self.publish(b'')
             except OSError:
-                # A failed atomic replacement must not leave the old offer active.
                 with suppress(OSError):
-                    (self.directory/'partydeck_bo3_match.lua').unlink(missing_ok=True)
+                    self.files[self.offer[:2]].unlink(missing_ok=True)
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
 
     def publish(self, mode):
         from partydeck_profiles import atomic_write
-        # A local, read-only UI module. Never copy a server-supplied string
-        # into the script. Only these literals and our own serial are allowed.
+        # Never pass a map name or any other server-provided string to exec.
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
         offer = f'{tag}{self.generation}' if tag else ''
-        if offer != self.offer:
-            atomic_write(self.directory/'partydeck_bo3_match.lua', f'return "{offer}"\n')
+        if self.offer == offer:
+            return
+        self.stop_watch()
+        if self.offer:
+            atomic_write(self.files[self.offer[:2]], '// PartyDeck\n')
+            self.offer = ''
+        if tag:
+            # Install the watch before making the command visible. Renaming
+            # within the same filesystem preserves the watch on the inode.
+            pending = self.directory/'pending'
+            atomic_write(pending, f'connect {self.host}\n')
+            self.watch = watch_command(pending)
+            pending.replace(self.files[tag])
             self.offer = offer
+
+    def check_command(self):
+        if self.traffic is None:
+            return
+        if self.watch is not None:
+            with suppress(BlockingIOError):
+                if os.read(self.watch, 256):
+                    self.consumed = True
+                    self.publish(b'')
+                    print(tr('BO3 · Commande de jonction lue dans le salon invité.'), flush=True)
+        if self.traffic.sent:
+            self.network.link.game_udp = self.traffic = None
+            self.consumed = True
+            self.publish(b'')
+            print(tr('BO3 · Premier paquet du jeu invité envoyé à J1.'), flush=True)
 
     def observe(self, name):
         from partydeck_lan import GameUDP
@@ -655,20 +710,18 @@ class GuestJoin:
         if self.current != name:
             self.current = name
             self.generation += 1
+            self.consumed = False
+            print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:2].decode('ascii').upper()), flush=True)
             guest = self.network.address(link.offset)
             self.traffic = link.game_udp = GameUDP(*self.endpoint, {guest: 'bo3'}, probe_port=self.probe_port)
-        if self.traffic is not None:
+        if not self.consumed:
             self.publish(name[:2])
 
     def poll(self):
         if self.probe is None:
             return
         try:
-            # Consuming one offer must survive a frontend VM reload, but
-            # never prevent the next match from creating a new offer.
-            if self.traffic is not None and self.traffic.sent:
-                self.network.link.game_udp = self.traffic = None
-                self.publish(b'')
+            self.check_command()
             now = time.monotonic()
             if now >= self.next_probe:
                 if self.challenge is not None or now - self.next_probe > 1:

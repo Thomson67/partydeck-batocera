@@ -1,8 +1,7 @@
--- Guest only. PartyDeck supplies the host, pad count and label at launch.
+-- Only mounted for the guest PC. PartyDeck supplies host, seats and label.
 if not Engine or not Engine.Exec or not Engine.GetPrimaryController
     or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
-    or not Engine.GetCurrentMap or Engine.GetCurrentMap() ~= "core_frontend"
-    or rawget(_G, "__partydeck_join") then return end
+    or not Engine.GetCurrentMap or rawget(_G, "__partydeck_join") then return end
 if not LUI or not LUI.roots or not LUI.UITimer or not LUI.UITimer.newElementTimer then return end
 local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
 if not root or not root.addElement then return end
@@ -21,36 +20,26 @@ local function lobby(id)
 end
 
 local function ready()
-    if Engine.GetCurrentMap() ~= "core_frontend" or not LobbyData or not LobbyData.GetLobbyNav then return end
+    if Engine.GetCurrentMap() ~= "core_frontend" or not LobbyData then return end
     local playing = Engine.IsInGame and Engine.IsInGame()
     if playing and playing ~= 0 then return end
     if Engine.GetUsedControllerCount() ~= seats then return end
     if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
-    return lobby(LobbyData.GetLobbyNav())
-end
-
--- BOIII resolves local UI modules relative to this script. Refresh only
--- PartyDeck's own tiny status module, never the game or other mods.
-local function readOffer()
-    local pkg = rawget(_G, "package")
-    if pkg and pkg.loaded then pkg.loaded.partydeck_bo3_match = nil end
-    -- Keep this frame so BOIII can resolve the module's parent directory.
-    local offer = require("partydeck_bo3_match")
-    return offer
-end
-
-local attempted, previous
-local cooldown = 0
-local function join(offer)
-    if cooldown > 0 or not ready() then return end
+    local id = LobbyData.GetLobbyNav and LobbyData.GetLobbyNav()
+    if not id and Engine.GetLobbyUIScreen then id = Engine.GetLobbyUIScreen() end
     local controller = Engine.GetPrimaryController()
     if not controller or controller < 0 then return end
-    attempted, cooldown = offer or attempted, 10
+    return lobby(id), controller
+end
+
+local previous, cooldown = nil, 0
+local function manual()
+    local mode, controller = ready()
+    if not mode or cooldown > 0 then return end
+    cooldown = 10
     Engine.Exec(controller, "connect " .. host)
 end
 
--- Use the same menu extension point as BO3 Local Splitscreen. The button
--- also allows a manual attempt if getInfo is unavailable on this build.
 local installed = false
 local function install()
     if installed or not CoD or not CoD.LobbyMenus then return end
@@ -65,32 +54,28 @@ local function install()
         end
         table.insert(buttons, {optionDisplay = label, customId = "partydeckJoin",
             isLargeButton = false, isLastButtonInGroup = true, disabled = false,
-            selected = false, action = function() join(previous) end})
+            selected = false, action = manual})
         return buttons
     end
 end
 
+-- BOIII indexes gamesettings on startup and reads the selected cfg on each
+-- exec. Only the matching mode gets a command, once per confirmed host map.
+local interval = 0
 local function tick()
     install()
-    if cooldown > 0 then
-        cooldown = cooldown - 1
-        previous = nil
+    if cooldown > 0 then cooldown = cooldown - 1 end
+    local mode, controller = ready()
+    if not mode or mode ~= previous or cooldown > 0 then
+        previous, interval = mode, 0
         return
     end
-    local mode = ready()
-    if not mode then
-        previous = nil
-        return
-    end
-    local ok, offer = pcall(readOffer)
-    if not ok or type(offer) ~= "string" or not string.match(offer, "^" .. mode .. "%d+$")
-        or offer == attempted then
-        previous = nil
-        return
-    end
-    -- Let the last controller finish joining before issuing a single command.
-    if previous == offer then join(offer) end
-    previous = offer
+    if interval > 0 then interval = interval - 1; return end
+    interval = 3
+    Engine.Exec(controller, "exec gamesettings/partydeck/join_" .. mode .. ".cfg")
 end
 install()
-root:addElement(LUI.UITimer.newElementTimer(500, false, tick))
+-- Keep our timer separate from the offline and split-screen display timers.
+local watcher = LUI.UIElement.new()
+watcher:addElement(LUI.UITimer.newElementTimer(500, false, tick))
+root:addElement(watcher)

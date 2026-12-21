@@ -677,8 +677,8 @@ for seats in range(1, 5):
         probe.sendto.assert_not_called()
         network.open_probe.assert_called_once_with(2)
         probe.setblocking.assert_called_once_with(False)
-        ui = join.directory/'__init__.lua'
-        signal = join.directory/'partydeck_bo3_match.lua'
+        ui = join.directory/'ui'/'__init__.lua'
+        assert all(path.read_text() == '// PartyDeck\n' for path in join.files.values())
         assert network.link.game_udp is None
         clock = [0]
         host = ('192.168.247.11', 27017)
@@ -696,7 +696,6 @@ for seats in range(1, 5):
                 watch.poll(None, None)
                 watch.poll(None, None)
             assert probe.sendto.call_count == clock[0]
-            assert signal.read_text() == f'return "{join.offer}"\n'
             return join.offer
         assert not tick(b'core_frontend')
         assert not tick(clients=b'1')
@@ -705,8 +704,9 @@ for seats in range(1, 5):
         assert not tick() and not tick() and tick() == 'zm1'
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
-        assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua'))
+        assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'require(', 'package.loaded'))
         view = game/'boiii/ui_scripts/partydeck_join'
+        cfg = game/'boiii/gamesettings/partydeck'
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_TOKEN=token,
                         PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='1'), \
                 patch('partydeck_umu.GAME_MOUNTS', root/'mounts.json'), patch('subprocess.run') as mount:
@@ -715,18 +715,20 @@ for seats in range(1, 5):
                 bo3.session_options(scripts.parent, player, game, bo3.CLIENT, bo3.defaults())
             mount.assert_not_called()
             for guest, auto, views in [('0', True, [offline]), ('0', False, []),
-                                       ('1', False, [view]), ('1', True, [offline, view])]:
+                                       ('1', False, [view, cfg]), ('1', True, [offline, view, cfg])]:
                 mount.reset_mock()
                 with patch.dict(os.environ, PARTYDECK_BO3_GUEST=guest), \
                         patch('partydeck_storage.mounted_paths', side_effect=[set(), set(views)]):
                     options = bo3.defaults() if auto else dict(bo3.defaults(), lan_offline=False)
                     bo3.session_options(scripts.parent, player, game, bo3.CLIENT, options)
                 assert [Path(call.args[0][-1]) for call in mount.call_args_list] == views
-            assert mount.call_args.args[0] == ['mount', '--bind', str(join.directory), str(view)]
-            with patch('partydeck_storage.mounted_paths', return_value={offline, view}), patch.object(Path, 'cwd', return_value=game):
+            assert mount.call_args_list[-2].args[0] == ['mount', '--bind', str(join.directory/'ui'), str(view)]
+            assert mount.call_args.args[0] == ['mount', '--bind', str(join.directory/'settings'), str(cfg)]
+            with patch('partydeck_storage.mounted_paths', return_value={offline, view, cfg}), patch.object(Path, 'cwd', return_value=game):
                 assert prepare_game_mounts(player) == ()
-                assert str(view) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
-                assert str(view) not in os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':')
+                for path in (view, cfg):
+                    assert str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
+                    assert str(path) not in os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':')
         def frame(port, outgoing, ihl=5):
             import socket
             import struct
@@ -758,6 +760,14 @@ for seats in range(1, 5):
         assert not tick(b'core_frontend')
         assert not tick() and not tick() and tick() == 'zm2'
         assert network.link.game_udp is not observer
+        assert join.files['mp'].read_text() == join.files['cp'].read_text() == '// PartyDeck\n'
+        assert tick() == 'zm2'
+        # BOIII reads once. Withdraw even if the command has not yet sent a UDP packet.
+        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        assert not tick() and join.files['zm'].read_text() == '// PartyDeck\n'
+        assert not any(tick() for _ in range(5))
+        network.link.game_udp.observe(frame(27017, True), True)
+        assert not tick() and network.link.game_udp is None
         assert not tick(running=b'0')
         assert not tick() and not tick() and tick() == 'zm3'
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
@@ -765,6 +775,7 @@ for seats in range(1, 5):
         assert tick(None) == 'mp4' and not tick(None)
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
         assert ui.read_text() == script
+        assert join.files['zm'].read_text() == '// PartyDeck\n'
         probe.sendto.side_effect = OSError("closed")
         with patch("time.monotonic", return_value=clock[0] + 1):
             watch.poll(None, None)
@@ -776,5 +787,15 @@ for seats in range(1, 5):
             manual = bo3.GuestJoin(scripts.parent, player, token, network, fallback)
             manual.poll()
             assert manual.probe is None and not manual.offer and ui.read_text() == script
+
+        # A failed watch must never expose an unbounded connect command.
+        network.open_probe.side_effect = None
+        probe.reset_mock()
+        clock[0] = 0
+        with ExitStack() as fallback, patch.object(bo3, 'watch_command', side_effect=OSError('unavailable')):
+            join = watch.join = bo3.GuestJoin(scripts.parent, player, token, network, fallback)
+            assert not tick() and not tick() and not tick()
+            assert join.probe is None and network.link.game_udp is None
+            assert all(p.read_text() == '// PartyDeck\n' for p in join.files.values())
 
 print('BO3: catalog, names, cache, ZIP, mounts, LAN guest joining and six Wine launch paths passed.')

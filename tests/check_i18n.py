@@ -1149,6 +1149,9 @@ for language, title, last in (
     assert 'LocalPlayer123' in page.options[0][1]
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
+    for message in ('BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
+                    'BO3 · Premier paquet du jeu invité envoyé à J1.'):
+        assert lang.tr(message, p0='ZM') == (message if language == 'fr' else lang.EN[message]).format(p0='ZM')
     assert ('sur les deux PC' if language == 'fr' else 'on both PCs') in lang.tr(page.profile.ready)
     assert ('chaque nouvelle partie' if language == 'fr' else 'each new match') in lang.tr(page.profile.ready)
     assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
