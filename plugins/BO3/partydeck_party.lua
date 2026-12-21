@@ -156,6 +156,42 @@ local function localRoster()
     return pads, n, leader, members
 end
 
+-- A remote match can leave controller 3 marked used on a three-pad PC.
+-- BOIII checks the raw count against GAME before allowing A. Adjusting
+-- only our own counter would still leave SplitscreenLobbyRoomAvailable false.
+local function surplusFourth()
+    if seats ~= 3 or flag(query(Engine.IsControllerBeingUsed, 3)) ~= "1"
+        or query(Engine.LobbyJoinCount) ~= 0 then return end
+    local pads, n, leader, members = localRoster()
+    if not pads or leader ~= "1" or members ~= n or rawCount() ~= n + 1 then return end
+    -- localRoster checked GAME. Require PRIVATE to list exactly the same
+    -- controllers, even if its count happens to match during a transition.
+    local host = Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_HOST
+    local party = host and query(Engine.LobbyGetSessionClients, host, Enum.LobbyType.LOBBY_TYPE_PRIVATE)
+    local list = party and party.sessionClients
+    if type(list) ~= "table" or #list ~= n then return end
+    for _, row in ipairs(list) do
+        if type(row) ~= "table" or flag(row.isLocal) ~= "1" or not pads[row.localController] then return end
+        pads[row.localController] = nil
+    end
+    return n
+end
+local fourthSamples, fourthTried, fourthRoster = 0, false, nil
+local function reconcileFourth(controller, mode)
+    if seats ~= 3 or not Engine.SetLocalClientToInactive then return end
+    if flag(query(Engine.IsControllerBeingUsed, 3)) == "0" then fourthTried = false end
+    local n = controller == 0 and (mode == "zm" or mode == "mp") and not state.repair
+        and not fourthTried and idle() and surplusFourth()
+    fourthSamples = n and (fourthRoster == n and fourthSamples + 1 or 1) or 0
+    fourthRoster = n
+    if fourthSamples < 5 then return end
+    -- The same per-controller action used by BOIII's RemoveLocalPlayerFromTheLobby.
+    -- Never toggle split screen or repeat an unacknowledged removal.
+    fourthTried = true
+    print("PD-BO3 release unlisted local pad=3")
+    pcall(Engine.SetLocalClientToInactive, 3)
+end
+
 local function missingPad(wanted)
     if not LobbyAddLocalClient then return end
     local pads, n, leader = localRoster()
@@ -196,6 +232,10 @@ local function orphanSlot()
         pads, n = {}, 0
     end
     local used = rawCount()
+    if seats == 3 and flag(query(Engine.IsControllerBeingUsed, 3)) == "1" then
+        if (leader == "1" and surplusFourth()) or (not leader and used > n) then return 3 end
+        return
+    end
     if used <= n or used > seats then return end
     for pad = seats - 1, 1, -1 do
         if not pads[pad] and flag(query(Engine.IsControllerBeingUsed, pad)) == "1" then return pad end
@@ -252,9 +292,8 @@ local function repairTick(controller)
         return
     end
     job.stable = 0
-    -- Never clear a real local seat. If both slots still show as used but
-    -- there is no private OR game roster, release just the stale second
-    -- slot before the single retry. The primary is never signed out.
+    -- Only explicit recovery may release stale secondary slots with
+    -- neither a private nor a game roster. Never sign out the primary.
     if not emptyParty() then job.empty = 0; return end
     job.empty = (job.empty or 0) + 1
     if not job.reload and job.empty >= 3 then
@@ -347,9 +386,8 @@ if hostPC then
         local pad = missingPad()
         if pad then return addLabel .. " " .. (pad + 1) end
     end
-    -- Returning from a modded lobby can leave all three slots marked
-    -- used even though PRIVATE is gone. Request one LAN refresh after
-    -- a known local party disappears. Never release a pad automatically.
+    -- PRIVATE can disappear or remain active with zero players and no
+    -- owner. Request one refresh after a known local party disappears.
     local function restoreLostHost(controller, mode)
         if seats < 3 or not controller or not mode or not idle() or state.repair
             or not Engine.LobbyVM_CallFunc then absent = 0; return end
@@ -358,8 +396,9 @@ if hostPC then
         local _, n, leader = localRoster()
         if leader == "1" and n == seats and (mode == "zm" or mode == "mp") then
             armed, absent = true, 0
-        elseif armed and emptyParty() and rawCount() > 0
-            and flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_PRIVATE)) == "0" then
+        elseif armed and emptyParty() and rawCount() > 0 then
+            local private = lobbyInfo(types.LOBBY_TYPE_PRIVATE)
+            if private ~= "-" and private ~= "0/0" then absent = 0; return end
             absent = absent + 1
             if absent == 5 then
                 armed, absent = false, 0
@@ -379,6 +418,7 @@ if hostPC then
             local ok, line = pcall(snapshot, "host " .. mode, rawCount())
             if ok and line ~= lastRoster then print(line); lastRoster = line end
         end
+        reconcileFourth(controller, mode)
         restoreLostHost(controller, mode)
         local title = mode and state.title()
         if title ~= lastTitle then

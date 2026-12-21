@@ -2,12 +2,12 @@
 local file = assert(io.open("plugins/BO3/partydeck_match.lua"))
 local source = file:read("*a")
 file:close()
-local function session(host, count, total)
+local function session(host, count, total, extra)
     __pd_loading = nil
     __pd_offered = nil
     local s = {map="core_frontend", members=count, phase="", samples={}, count=count, timers={}, toggles=0}
     local init = assert((loadstring or load)("local hostPC, seats, lanSeats = "
-        .. tostring(host) .. ", " .. count .. ", " .. tostring(total) .. "\n" .. source))
+        .. tostring(host) .. ", " .. count .. ", " .. tostring(total) .. "\n" .. source .. (extra or "")))
     require = function(name)
         s.phase = assert(name:match("^pd_phase_(%a+)$"))
         s.samples[#s.samples+1] = s.phase
@@ -319,6 +319,111 @@ for n=3,4 do
         s.count,s.members,used[pad]=n,n,true
         advance(12);assert(#retries==1)
         LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient,__pd_host_party=nil,nil,nil
+    end
+end
+-- Reproduce the post-match 3+1 trace with both production scripts. The
+-- fourth used bit is absent from PRIVATE and GAME, even after B (1101).
+local shared = assert(io.open("plugins/BO3/partydeck_party.lua"))
+local party = '\nlocal rebuildLabel,busyLabel,addLabel,retryLabel="REBUILD","BUSY","ADD","AGAIN"\n' .. shared:read("*a")
+shared:close()
+for _,nav in ipairs({1,2}) do
+    for _,pad in ipairs({1,2}) do
+        __pd_local_pads,__pd_host_party=nil,nil
+        s=session(true,3,4,party)
+        local used,models,added,cleared,reloads={[0]=true,true,true,false},{[1]={},[2]={}},0,0,0
+        local menu={menuName="Lobby",subscribeToModel=function(_,m,f) m.callback=f end}
+        LUI.roots.UIRoot0.getFirstChild=function() return menu end
+        Enum.LUIButton,Enum.LUIButtonFlags={LUI_KEY_XBA_PSCROSS=9},{FLAG_DOWN=1}
+        LobbyData={GetLobbyNav=function() return s.nav end,
+            UITargets={UI_MPLOBBYLANGAME={id=1},UI_ZMLOBBYLANGAME={id=2},UI_MODESELECT={id=5}}}
+        local function rows(private)
+            local list={}
+            if not s.empty then
+                for i=0,2 do
+                    if used[i] and (not s.primaryOnly or i==0) then
+                        list[#list+1]={isLocal=true, localController=i}
+                    end
+                end
+                if s.extra and not private then list[#list+1]={isLocal=false} end
+                if s.real and private then list[#list].localController=3 end
+            end
+            return list
+        end
+        CoD={BitUtility={IsBitwiseAndNonZero=function(v,f) return v==f end},
+            LobbyUtility={GetClientList=function() return rows(false) end}}
+        Engine.GetModelForController=function(c) return c end
+        Engine.CreateModel=function(c) return models[c] end
+        Engine.GetModelValue=function(m) return m.value end
+        Engine.IsControllerBeingUsed=function(i) return used[i] end
+        Engine.GetUsedControllerCount=function()
+            local n=0
+            for i=0,3 do if used[i] then n=n+1 end end
+            return n
+        end
+        Engine.LobbyGetSessionClients=function(_,t) return {sessionClients=rows(t==0)} end
+        Engine.GetLobbyClientCount=function(t) return #rows(t==0) end
+        Engine.IsLobbyHost=function() return not s.empty end
+        Engine.IsLobbyActive=function(t) return t==0 or s.nav~=5 end
+        Engine.LobbyJoinCount=function() return s.incoming and 1 or 0 end
+        Engine.SetLocalClientToInactive=function(i)
+            cleared=cleared+1
+            assert(i==3 and used[3] and not s.extra and not s.real and not s.busy and not s.incoming)
+            assert(s.map=="core_frontend" and not s.playing)
+            if not s.held then used[3]=false end
+        end
+        Engine.LobbyVM_CallFunc=function(action,args)
+            reloads=reloads+1
+            assert(action=="NetworkModeChanged" and args.controller==0 and args.networkMode==1)
+            assert(s.nav==5 and s.empty)
+        end
+        local removed={}
+        LobbyRemoveLocalClientFromLobby=function(_,i)
+            removed[#removed+1]=i
+            used[i]=false
+        end
+        LobbyAddLocalClient=function(m,i)
+            added=added+1
+            assert(m==menu and i==pad and not used[i] and not used[3])
+            used[i]=true
+        end
+        s.nav=nav
+        s.init();advance(6)
+        assert(cleared==0 and not __pd_host_party.title())
+        s.map=nav==2 and "zm_temple" or "mp_havoc"
+        s.init();s.playing=true;s.init();advance(3)
+        assert(s.phase=="live")
+        s.playing,s.map,used[3]=false,"core_frontend",true
+        s.init()
+        s.extra=true;advance(10);s.extra=false
+        s.real=true;advance(10);s.real=false
+        s.incoming=true;advance(10);s.incoming=false
+        s.busy=true;advance(10);s.busy=false
+        advance(1)
+        assert(cleared==0)
+        used[pad]=false
+        local model=models[pad]
+        model.value=1;model.callback(model)
+        model.value=0;model.callback(model)
+        advance(12)
+        assert(cleared==1 and not used[3] and added==1 and used[pad] and #rows(false)==3)
+        assert(reloads==0 and not __pd_host_party.title())
+        -- Return to mode selection with an active but empty PRIVATE (0/0).
+        used[pad],used[3],s.held=false,true,true
+        advance(15)
+        assert(cleared==2 and not used[pad] and used[3])
+        s.empty,s.nav=true,5
+        advance(4);assert(reloads==0)
+        advance(12);assert(reloads==1 and added==1)
+        -- A LAN reload can restore only the primary, leaving both an
+        -- out-of-range slot and a configured secondary without a row.
+        s.empty,s.primaryOnly=false,true
+        advance(12)
+        assert(#removed==0 and __pd_host_party.title()=="REBUILD")
+        __pd_host_party.manual(menu)
+        advance(21)
+        assert(#removed==2 and removed[1]==3 and removed[2]==3-pad)
+        assert(used[0] and Engine.GetUsedControllerCount()==1 and __pd_host_party.title()=="ADD 2")
+        LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
     end
 end
 -- Capture the mode at load time without exposing arbitrary dvar strings.

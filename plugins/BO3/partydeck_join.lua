@@ -283,6 +283,7 @@ local function tick()
     local joined = mode and incompleteGame() and seats or count()
     observeLobby(mode, rawCount())
     repairTick(controller)
+    reconcileFourth(controller, mode)
     if not controller then state.awaitPads, state.rejoining, state.repairFailed = nil, nil, nil end
     if state.awaitPads and mode and idle() and localParty(true) and localRows(seats) and joined == seats
         and stable >= 2 then
