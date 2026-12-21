@@ -312,8 +312,10 @@ le mod Local Splitscreen. En **Zombies** (quatre joueurs au total) et en
 Seul J1 choisit le mode. Chaque PC prépare son propre salon. J1 lance la carte
 avec ses joueurs locaux, par exemple à **2/4 en 2 + 2**. Le PC invité rejoint
 pendant le chargement de J1 ou dès son entrée en jeu. Après un départ avec
-**B**, revenez avec **A**. Si tout le PC invité a quitté, reformez son groupe
-et choisissez **Rejoindre J1**.
+**B**, revenez avec **A**. Si le salon indique zéro joueur sur l’un des PC,
+choisissez **Reformer le groupe** avec sa première manette, puis ajoutez la
+deuxième avec **A**. Si les invités sont partis avec leur groupe intact,
+choisissez **Rejoindre J1**.
 Voir le [guide LAN](docs/LAN.md) pour les cas de reconnexion.
 
 Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)

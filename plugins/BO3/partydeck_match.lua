@@ -76,6 +76,14 @@ do
             or not Engine.GetModelForController or not Engine.CreateModel then return end
         local state = rawget(_G, "__pd_second_pad") or {}
         rawset(_G, "__pd_second_pad", state)
+        local function lobbyMenu()
+            local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
+            local child = root and root.getFirstChild and root:getFirstChild()
+            while child do
+                if child.menuName == "Lobby" and child.subscribeToModel then return child end
+                child = child.getNextSibling and child:getNextSibling()
+            end
+        end
         local function monitor(menu, pad)
             local key = "ButtonBits." .. Enum.LUIButton.LUI_KEY_XBA_PSCROSS
             local request = {}
@@ -99,7 +107,7 @@ do
                 if CoD.BitUtility.IsBitwiseAndNonZero(value, Enum.LUIButtonFlags.FLAG_DOWN) then
                     request.down, request.nav = true, nav()
                 elseif request.down then
-                    request.down, request.wait = nil, 2
+                    request.down, request.wait, request.tries = nil, 2, 0
                 end
             end
             -- The menu can survive several B/A cycles. Reuse its listener
@@ -119,7 +127,10 @@ do
             end
             local attempts = 0
             every(function()
-                if not available() then return true end
+                if not available() then
+                    if state.pending == request then state.pending = nil end
+                    return true
+                end
                 if yes(Engine.IsControllerBeingUsed(pad)) then
                     if request.model or attempts >= 6 then state.pending = nil; return true end
                     attempts = attempts + 1
@@ -134,11 +145,39 @@ do
                 if not usable() or request.nav ~= nav() or not LuaUtils.LobbyProcessQueueEmpty()
                     or not yes(Engine.IsLobbyHost(private)) or Engine.GetLobbyClientCount(private) ~= 1
                     or Engine.GetUsedControllerCount() ~= 1 then return end
-                print("PD-BO3 retry local pad=" .. pad)
+                local game = Enum.LobbyType.LOBBY_TYPE_GAME
+                local remote = yes(Engine.IsLobbyActive(game)) and not yes(Engine.IsLobbyHost(game))
+                -- A native split join can return before the local files
+                -- are ready. Retry only in the same local lobby, never
+                -- hammer the remote host after a refused addition.
+                if request.tries > 0 and (remote or not Engine.AreLocalFilesReady
+                    or not yes(Engine.AreLocalFilesReady(pad))) then return end
+                request.tries = request.tries + 1
+                print("PD-BO3 retry local pad=" .. pad .. " attempt=" .. request.tries
+                    .. (remote and " guest" or " local"))
                 LobbyAddLocalClient(menu, pad)
+                if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(pad) end
+                if not remote and request.tries < 2 and not yes(Engine.IsControllerBeingUsed(pad)) then
+                    request.wait = 3
+                end
             end)
         end
         state.monitor = monitor
+        -- Some menus remove the controller without calling the global
+        -- helper, or destroy the menu (and its subscription) on Back.
+        -- Observe a real 2 -> 1 transition. A replacement menu needs its
+        -- own fresh press, never replay a press from the preceding one.
+        local seen = yes(Engine.IsControllerBeingUsed(1))
+        every(function()
+            if state.monitor ~= monitor or Engine.GetCurrentMap() ~= "core_frontend" then return true end
+            if yes(Engine.IsControllerBeingUsed(1)) then
+                seen = true
+            elseif seen and not state.pending and Engine.GetPrimaryController() == 0
+                and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then
+                local menu = lobbyMenu()
+                if menu then monitor(menu, 1) end
+            end
+        end)
         if state.remove == LobbyRemoveLocalClientFromLobby then return true end
         local remove = LobbyRemoveLocalClientFromLobby
         state.remove = function(menu, pad)

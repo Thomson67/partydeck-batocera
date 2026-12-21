@@ -1151,6 +1151,11 @@ for language, title, last in (
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     assert ('Après B' if language == 'fr' else 'leaving with B') in lang.tr(page.profile.ready)
+    assert lang.tr('Reformer le groupe') in lang.tr(page.profile.ready)
+    for fr, en in (('Reformer le groupe', 'Rebuild party'), ('Création du groupe', 'Rebuilding party'),
+                   ('Attente de J1', 'Waiting for P1'), ('Ajouter la manette', 'Add controller'),
+                   ('Nouvel essai', 'Try again')):
+        assert lang.tr(fr) == (fr if language == 'fr' else en)
     assert ('2/4 en 2 + 2' if language == 'fr' else '2/4 in 2 + 2') in lang.tr(page.profile.ready)
     assert ('pendant le chargement de J1' if language == 'fr' else 'while P1 loads the map') in lang.tr(page.profile.ready)
     assert ('À trois ou quatre' if language == 'fr' else 'With three or four') in page.options[0][1]

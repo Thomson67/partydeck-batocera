@@ -259,6 +259,24 @@ for _,host in ipairs({true,false}) do
     wrapper(menu,1); advance(1)
     press(model); s.map="zm_zod"; advance(4)
     assert(added==1 and removed==3)
+    -- A replacement lobby did not call the global remove hook. Drop
+    -- the previous menu and require a fresh A on the new model.
+    s.map,s.count,s.members="core_frontend",2,2
+    s.init(); advance(2)
+    local replacement={menuName="Lobby",subscribeToModel=menu.subscribeToModel}
+    LUI.roots.UIRoot0.getFirstChild=function() return replacement end
+    menu.getParent=function() return nil end
+    local tries=0
+    Engine.AreLocalFilesReady=function(pad) return pad==1 end
+    LobbyAddLocalClient=function(m,pad)
+        assert(m==replacement and pad==1)
+        tries=tries+1
+    end
+    s.count,s.members,model=1,1,{}
+    advance(6)
+    assert(tries==0 and model.callback)
+    press(model); advance(18)
+    assert(tries==(host and 2 or 1))
     LobbyAddLocalClient, LobbyRemoveLocalClientFromLobby=nil,nil
 end
 -- Capture the mode at load time without exposing arbitrary dvar strings.

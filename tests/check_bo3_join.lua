@@ -2,6 +2,10 @@
 local file = assert(io.open("plugins/BO3/partydeck_join.lua", "r"))
 local template = file:read("*a")
 file:close()
+file = assert(io.open("plugins/BO3/partydeck_party.lua", "r"))
+local shared = file:read("*a")
+template = shared .. "\n" .. template
+file:close()
 local function frontend(seats, total)
     __partydeck_join = nil
     local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, now = 0}
@@ -433,9 +437,11 @@ r.count = 2
 r.advance(24)
 assert(r.calls == 0)
 r.rows[1] = {isLocal = 1, localController = 0}
+r.count=1
 r.advance(12)
 assert(r.calls == 0 and CoD.LobbyMenus.AddButtonsForTarget(0, 5, {})[1].optionDisplay == "REJOINDRE J1 (1/2)")
 r.rows[2] = {isLocal = 1, localController = 1}
+r.count=2
 r.advance(12)
 assert(r.calls == 1)
 for _, key in ipairs({"playing", "loading", "busy", "online", "recovered"}) do
@@ -476,8 +482,8 @@ Engine.GetLobbyClientCount=function() return #r.rows end
 Engine.IsLobbyHost=function() return #r.rows>0 end
 Engine.IsLobbyActive=function(t) return t==0 or r.active end
 local restores=0
-Engine.LobbyVM_CallFunc=function(action)
-    assert(action=="StartPartyLobby")
+Engine.LobbyVM_CallFunc=function(action,args)
+    assert(action=="NetworkModeChanged" and args.controller==0 and args.networkMode==1)
     restores=restores+1
 end
 r.advance(15)
@@ -486,16 +492,152 @@ r.active=false; r.idle=false; __partydeck_join.manual()
 r.idle=true; r.mode=2; __partydeck_join.manual()
 assert(restores==0 and not r.requests)
 r.mode=1; __partydeck_join.manual(); __partydeck_join.manual()
-assert(restores==1 and r.requests==1)
+assert(restores==1 and not r.requests)
 r.rows[1]={isLocal=true, localController=0}
+r.count=1
 r.pending="resume"; r.advance(18)
-assert(r.calls==0 and r.pending and restores==1)
+assert(r.calls==0 and r.pending and restores==1 and not r.requests)
+r.count=2
 r.rows[2]={isLocal=true, localController=1}; r.advance(10)
-assert(r.calls==1 and not r.pending)
+assert(r.calls==1 and not r.pending and r.requests==1)
 r.advance(12); __partydeck_join.manual()
 assert(r.requests==2 and restores==1 and r.calls==1)
 r.pending="resume"; r.advance(12)
 assert(r.calls==2)
+-- B on P4 leaves one primary and two remote rows. Nothing should
+-- disband this group until the primary explicitly asks to restore it.
+for _, nav in ipairs({1,2}) do
+    r = returning()
+    r.nav, r.managed, r.count, r.game, r.private = nav, true, 1, true, 1
+    r.rows={{isLocal=true,localController=0},{isLocal=false},{isLocal=false}}
+    Engine.IsControllerBeingUsed=function(i) return i<r.count end
+    Engine.GetLobbyClientCount=function(t) return t==0 and r.private or #r.rows end
+    Engine.IsLobbyHost=function(t) return t==0 and r.private>0 end
+    Engine.IsLobbyActive=function(t) return t==0 or r.game end
+    local back, reloads, removed=0,0,0
+    local currentMenu={}
+    LobbyRemoveLocalClientFromLobby=function(m,pad)
+        assert(m==currentMenu and pad==1 and r.count==2 and not r.game)
+        removed=removed+1
+        r.count=1
+    end
+    Engine.LobbyVM_CallFunc=function(action,args)
+        assert(args.controller==0)
+        if action=="GoBack" then
+            assert(args.withParty and r.game)
+            back=back+1
+        else
+            assert(action=="NetworkModeChanged" and args.networkMode==1 and not r.game)
+            reloads=reloads+1
+        end
+    end
+    local button=CoD.LobbyMenus.AddButtonsForTarget(0,nav,{})[1]
+    r.advance(20)
+    button.action(nil,nil,1,nil,currentMenu)
+    assert(back==0 and reloads==0 and r.calls==0)
+    button.action(nil,nil,0,nil,currentMenu)
+    button.action(nil,nil,0,nil,currentMenu)
+    r.advance(3)
+    assert(back==1 and reloads==0 and not r.requests)
+    r.game,r.nav,r.rows=false,5,{{isLocal=true,localController=0}}
+    if nav==2 then
+        -- Recorded failure: two active pads, no private members. The
+        -- first LAN refresh is accepted but does not restore any rows.
+        r.private,r.count,r.rows=0,2,{}
+        r.advance(14)
+        assert(reloads==2 and removed==1 and not r.requests and r.calls==0)
+        r.private,r.rows=1,{{isLocal=true,localController=0}}
+    end
+    r.advance(4)
+    assert(not r.requests and r.calls==0 and __partydeck_join.awaitPads)
+    -- Used slots and the private count can lead the visible rows.
+    r.count,r.private,r.pending=2,2,"resume"
+    r.advance(10)
+    assert(not r.requests and r.calls==0 and r.pending)
+    r.rows[2]={isLocal=true,localController=1}
+    r.advance(14)
+    assert(r.requests==1 and r.calls==1 and not r.pending)
+    LobbyRemoveLocalClientFromLobby=nil
+end
+-- No acknowledgement or permanent zero-member state: stop, never
+-- loop or re-arm an invitation. Abort immediately at map change.
+for _, loading in ipairs({false,true}) do
+    r=returning()
+    r.managed,r.nav,r.rows,r.count=true,5,{},2
+    Engine.IsLobbyActive=function(t) return t==0 end
+    Engine.GetLobbyClientCount=function() return 0 end
+    Engine.IsLobbyHost=function() return false end
+    local tries=0
+    Engine.LobbyVM_CallFunc=function(action)
+        assert(action=="NetworkModeChanged")
+        tries=tries+1
+    end
+    __partydeck_join.manual()
+    if loading then r.map="zm_temple" end
+    r.advance(80)
+    assert(not r.requests and r.calls==0 and not __partydeck_join.repair)
+    assert(tries==(loading and 1 or 2))
+end
+-- Exercise the actual menu on both machines. In particular P1 can also
+-- end up with two occupied slots and zero players after leaving the lobby.
+for _,hostPC in ipairs({true,false}) do
+    r=returning()
+    r.count,r.nav,r.rows,r.managed=2,5,{},true
+    __pd_host_party, __partydeck_join = nil,nil
+    CoD.LobbyMenus={AddButtonsForTarget=function(_,_,buttons) return buttons end}
+    local labels='local rebuildLabel,busyLabel,addLabel,retryLabel,waitLabel="REBUILD","BUSY","ADD","RETRY","WAIT"\n'
+    local header='local seats,totalSeats,label,hostPC,host=2,4,"JOIN",'..tostring(hostPC)..',"192.168.247.11:27017"\n'
+    local launch = assert((loadstring or load)(header .. labels .. (hostPC and shared or template)))
+    local restores, adds, removes=0,0,0
+    local visible={getParent=function() return true end}
+    local first={isLocal=true, localController=0}
+    local second={isLocal=true, localController=1}
+    Engine.IsLobbyActive=function(t) return t==0 or r.active==true end
+    Engine.IsLobbyHost=function(t) return t==0 and #r.rows>0 end
+    Engine.GetLobbyClientCount=function() return #r.rows end
+    Engine.IsControllerBeingUsed=function(i) return i<r.count end
+    Engine.LobbyVM_CallFunc=function(action,args)
+        assert(action=="NetworkModeChanged" and args.controller==0 and args.networkMode==1)
+        restores=restores+1
+    end
+    LobbyRemoveLocalClientFromLobby=function(m,pad)
+        assert(m==visible and pad==1 and #r.rows==1 and r.rows[1]==first)
+        removes,r.count=removes+1,1
+    end
+    LobbyAddLocalClient=function(m,pad)
+        assert(pad==1 and m==visible and #r.rows==1 and r.count==1)
+        adds,r.count,r.rows[2]=adds+1,2,second
+    end
+    launch()
+    local function button()
+        return CoD.LobbyMenus.AddButtonsForTarget(0,5,{})[1]
+    end
+    local function press(pad)
+        button().action(nil,nil,pad,nil,visible)
+    end
+    r.advance(18)
+    assert(button().optionDisplay=="REBUILD" and restores==0)
+    press(1)
+    r.idle=false; press(0)
+    r.idle=true; r.active=true
+    if hostPC then assert(not button()) end
+    r.active=false
+    assert(restores==0)
+    press(0); press(0)
+    assert(restores==1 and button().optionDisplay=="BUSY")
+    r.rows={first}
+    r.advance(11)
+    assert(removes==1 and not r.requests and button().optionDisplay:find("ADD 2",1,true))
+    press(0)
+    r.advance(8)
+    assert(restores==1 and removes==1 and adds==1 and r.count==2 and #r.rows==2)
+    if hostPC then
+        assert(not button() and not r.requests and r.calls==0)
+    else
+        assert(button().optionDisplay=="WAIT" and r.requests==1)
+    end
+    LobbyAddLocalClient,LobbyRemoveLocalClientFromLobby=nil,nil
+end
 -- A packed native lobby can launch on the guest before the host has
 -- finished waiting for acknowledgements. Never delay a fresh connection.
 local key = "lobbyLaunch_gameLaunchDelay"

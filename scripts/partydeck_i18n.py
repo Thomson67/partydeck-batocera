@@ -332,8 +332,13 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Zombies à 4 • Multijoueur LAN jusqu’à 8 en test':
         'One player per PC online • 4 in Zombies • Testing up to 8 in LAN Multiplayer',
-    'En LAN, ajoutez les manettes avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes manquantes dans chaque salon local. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Si le groupe reste complet, relancez directement. Après B, appuyez de nouveau sur A. Si le PC invité a quitté, complétez son groupe puis choisissez « Rejoindre J1 ».':
-        'On LAN, add controllers with A on both PCs at mode selection. Only P1 opens Zombies or Multiplayer. Add any remaining controllers in each local lobby. P1 starts the map with the local players (2/4 in 2 + 2). Guests join while P1 loads the map or once P1 is in game. If the group stays together, start the next match directly. After leaving with B, press A again. If the guest PC left, restore its local group and choose “Join P1”.',
+    'En LAN, ajoutez les manettes avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Si le groupe reste complet, relancez directement. Après B, appuyez de nouveau sur A. Si le salon est vide, choisissez « Reformer le groupe » et ajoutez les manettes manquantes. Si le PC invité a quitté avec son groupe intact, utilisez « Rejoindre J1 ».':
+        'On LAN, add controllers with A on both PCs at mode selection. Only P1 opens Zombies or Multiplayer. P1 starts the map with the local players (2/4 in 2 + 2). Guests join while P1 loads the map or once P1 is in game. If the group stays together, start the next match directly. After leaving with B, press A again. If the lobby is empty, choose “Rebuild party” and add any missing controllers. If the guest PC left with its party intact, use “Join P1”.',
+    'Nouvel essai': 'Try again',
+    'Ajouter la manette': 'Add controller',
+    'Attente de J1': 'Waiting for P1',
+    'Création du groupe': 'Rebuilding party',
+    'Reformer le groupe': 'Rebuild party',
     'Rejoindre J1': 'Join P1',
     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
     'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.': 'BO3 · Same map on both PCs, P1 sees all {p0} players.',

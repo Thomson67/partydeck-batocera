@@ -693,6 +693,7 @@ for invalid in (b'', b'0000', b'-1', b'0x123', b'abcZ', b'1' * 17):
 
 # A missing or late local reply must not delay or reset the host match.
 assert bo3.MATCH_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+assert bo3.PARTY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
 with TemporaryDirectory() as folder, ExitStack() as cleanup:
     root = Path(folder)
     player, game = root/'j1', root/'game'
@@ -704,7 +705,9 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     host = bo3.HostMatch(scripts.parent, player, token, network, cleanup)
     ui = bo3.join_directory(player, token)/'ui'
     assert status['bo3_phase'] == 'boot'
-    assert 'connect ' not in (ui/'__init__.lua').read_text()
+    host_script = (ui/'__init__.lua').read_text()
+    assert 'partydeckRepair' in host_script and 'reloadLAN(controller)' in host_script
+    assert not any(action in host_script for action in ('connect ', '"GoBack"', 'pd_rejoin'))
     for phase in ('menu', 'zombies', 'multiplayer', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
         host.poll()
@@ -794,8 +797,10 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = guest.directory/'ui'
     script = (ui/'__init__.lua').read_text()
     assert '"GoForward"' in script
-    assert not any(action in script for action in ('"GoBack"', 'NetworkModeChanged'))
-    assert script.count('"StartPartyLobby"') == 1 and 'recoverEmptyParty' in script
+    assert '"StartPartyLobby"' not in script
+    assert script.count('"NetworkModeChanged"') == 1 and 'reloadLAN(controller)' in script
+    manual = script.split('function state.manual(menu)', 1)[1].split('local function buttonTitle', 1)[0]
+    assert script.count('"GoBack"') == 1 and '"GoBack"' in manual and 'splitGuest()' in manual
     now = 0
     def step(phase, *, fields=b'\\lobby\\party\\playmode\\0', name=b'core_frontend',
              clients=None, running=b'1', elapsed=1, gametype=b'zclassic', bots=b'0'):

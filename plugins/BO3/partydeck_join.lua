@@ -1,8 +1,4 @@
 -- Only installed on the guest PC. BOIII may keep the Lua globals across maps.
-if not Engine or not Engine.Exec or not Engine.GetPrimaryController
-    or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
-    or not Engine.GetCurrentMap or not LUI or not LUI.roots then return end
-local state = rawget(_G, "__partydeck_join") or {}
 local launchDelay = "lobbyLaunch_gameLaunchDelay"
 local function restoreDelay()
     local prior = state.replayDelay
@@ -14,32 +10,8 @@ end
 local map = Engine.GetCurrentMap()
 if map and map ~= "" and map ~= "core_frontend" then
     pcall(restoreDelay)
-    state.rejoining = nil
+    state.rejoining, state.repair, state.repairFailed, state.awaitPads = nil, nil, nil, nil
     return
-end
-rawset(_G, "__partydeck_join", state)
-
-local modes = {UI_MPLOBBYLANGAME = "mp", UI_ZMLOBBYLANGAME = "zm",
-               UI_CPLOBBYLANGAME = "cp", UI_CPLOBBYLANCUSTOMGAME = "cp",
-               UI_MODESELECT = "resume"}
-local function offline()
-    local network = Engine.GetLobbyNetworkMode()
-    return network == 0 or network == 1
-end
-local function lobby(id)
-    if not id or not LobbyData or not LobbyData.UITargets then return end
-    for key, mode in pairs(modes) do
-        local target = LobbyData.UITargets[key]
-        if target == id or (type(target) == "table" and target.id == id) then return mode end
-    end
-end
-
-local function controllerInMenu()
-    if not offline() or Engine.GetCurrentMap() ~= "core_frontend" then return end
-    local playing = Engine.IsInGame and Engine.IsInGame()
-    if playing and playing ~= 0 then return end
-    local controller = Engine.GetPrimaryController()
-    if controller and controller >= 0 then return controller end
 end
 
 -- Keep manual actions independent of the auto-join timer and any stale
@@ -48,52 +20,6 @@ local function coolingDown()
     if not state.pressed or not Engine.milliseconds then return false end
     local elapsed = Engine.milliseconds() - state.pressed
     return elapsed >= 0 and elapsed < 5000
-end
-local function rawCount()
-    return Engine.GetUsedControllerCount() or 0
-end
--- BOIII reports controller slots, private/game lobby members and visible
--- rows separately. Never infer a local pad from a name or a remote row.
-local function flag(value)
-    if value == true or value == 1 then return "1" end
-    if value == false or value == 0 then return "0" end
-    return "?"
-end
-local function query(fn, ...)
-    if not fn then return nil end
-    local ok, result = pcall(fn, ...)
-    if ok then return result end
-    return nil
-end
-local function navigation()
-    return LobbyData and lobby(query(LobbyData.GetLobbyNav))
-end
-local function screen()
-    local nav = navigation()
-    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
-    if nav and (nav ~= "resume" or (game and flag(query(Engine.IsLobbyActive, game)) == "0")) then
-        return nav
-    end
-    return lobby(query(Engine.GetLobbyUIScreen)) or nav
-end
-local function idle()
-    return not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or LuaUtils.LobbyProcessQueueEmpty()
-end
-local function clients()
-    local utility = CoD and CoD.LobbyUtility
-    return utility and query(utility.GetClientList)
-end
-local function localRows(n)
-    local list, seen = clients(), {}
-    if type(list) ~= "table" or #list ~= n then return false end
-    for _, row in ipairs(list) do
-        if type(row) ~= "table" then return false end
-        local pad = row.localController
-        if flag(row.isLocal) ~= "1" or type(pad) ~= "number" or pad < 0 or pad >= 4
-            or seen[pad] or flag(query(Engine.IsControllerBeingUsed, pad)) ~= "1" then return false end
-        seen[pad] = true
-    end
-    return true
 end
 local function count()
     local used = rawCount()
@@ -106,14 +32,6 @@ local function count()
     -- Slots belonging to the former host can stay marked as used. Trust
     -- the private party only when every row confirms a distinct local pad.
     return localRows(n) and n or used
-end
-local function lobbyInfo(kind)
-    if not kind then return "?" end
-    local active = flag(query(Engine.IsLobbyActive, kind))
-    if active ~= "1" then return active == "0" and "-" or "?" end
-    local hostFlag = flag(query(Engine.IsLobbyHost, kind))
-    local n = query(Engine.GetLobbyClientCount, kind)
-    return tostring(n or "?") .. "/" .. hostFlag, hostFlag, n
 end
 local function snapshot(mode, used)
     local types = Enum and Enum.LobbyType
@@ -178,7 +96,7 @@ end
 
 -- BOIII joins from the PRIVATE lobby. After a disconnect its GAME lobby
 -- can still show L0RR or RRL1 and count remote slots as local controllers.
--- Never leave that lobby first: GoBack also destroys the private party.
+-- Preserve an intact private party even when the displayed game is stale.
 local function incompleteGame()
     local types = Enum and Enum.LobbyType
     if not types or not totalSeats or not localParty(true) then return false end
@@ -197,7 +115,7 @@ end
 
 local function join(automatic)
     local controller = controllerInMenu()
-    if not controller or coolingDown() or not localParty() then return end
+    if not controller or state.repair or state.awaitPads or coolingDown() or not localParty() then return end
     if count() ~= seats and not (idle() and incompleteGame()) then return end
     state.preparing, state.rejoining = nil, nil
     state.pressed = Engine.milliseconds and Engine.milliseconds()
@@ -210,70 +128,84 @@ end
 local function requestRejoin()
     require("pd_rejoin")
 end
--- Some exits leave an empty, unowned private lobby. Only the player
--- can request a rebuild, never while a GAME or a private party survives.
-local function recoverEmptyParty()
-    local types = Enum and Enum.LobbyType
-    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-    if not types or not lan or Engine.GetLobbyNetworkMode() ~= lan or not idle()
-        or not Engine.LobbyVM_CallFunc or flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_GAME)) ~= "0"
-        or query(Engine.GetLobbyClientCount, types.LOBBY_TYPE_PRIVATE) ~= 0 then return false end
-    local active = flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_PRIVATE))
-    if active ~= "0" and (active ~= "1" or flag(query(Engine.IsLobbyHost, types.LOBBY_TYPE_PRIVATE)) ~= "0") then
-        return false
-    end
-    print("PD-BO3 restore empty private lobby")
-    return pcall(Engine.LobbyVM_CallFunc, "StartPartyLobby", {})
-end
-function state.manual()
-    if not controllerInMenu() or coolingDown() then return end
-    if not localParty() then
-        if not recoverEmptyParty() then return end
-        state.pressed = Engine.milliseconds and Engine.milliseconds()
-    elseif count() ~= seats and not (idle() and incompleteGame()) then
-        return
-    end
+-- Only request a network invitation after recovery has actually finished.
+-- A successful LobbyVM call merely queued work, it did not create a party.
+local function requestMap()
+    state.preparing, state.repairFailed, state.awaitPads = nil, nil, nil
     if not pcall(requestRejoin) then
         join(false)
         return
     end
-    state.preparing = nil
     state.rejoining = true
     print("PD-BO3 rejoin queued")
 end
 
-local function install()
-    local menus = CoD and CoD.LobbyMenus
-    -- Local Splitscreen also decorates this function every time its identity
-    -- changes. Install once per menu table so the wrappers never chase each other.
-    if not menus or state.menus == menus then return end
-    local original = menus.AddButtonsForTarget
-    if type(original) ~= "function" then return end
-    state.menus = menus
-    menus.AddButtonsForTarget = function(controller, id, ...)
-        local buttons = original(controller, id, ...)
-        local mode = lobby(id)
-        if type(buttons) ~= "table" or not mode or not offline() then return buttons end
-        local function add(key, title, action)
-            for _, button in ipairs(buttons) do
-                if button.customId == key then
-                    button.optionDisplay = title
-                    return
-                end
-            end
-            table.insert(buttons, {optionDisplay = title, customId = key,
-                isLargeButton = false, isLastButtonInGroup = true, disabled = false,
-                selected = false, action = action})
+-- After the secondary pad leaves with B, adding it directly to the
+-- remote GAME can fail. Only the guest primary can choose to leave this
+-- exact partial group. B alone or an unsolicited offer must never do so.
+local function splitGuest()
+    if seats ~= 2 or rawCount() ~= 1 or not localParty(true, 1)
+        or query(Engine.GetPrimaryController) ~= 0
+        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
+        or flag(query(Engine.IsControllerBeingUsed, 1)) ~= "0" then return false end
+    local mode = navigation()
+    if mode ~= "zm" and mode ~= "mp" then return false end
+    local lan = Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+    if not lan or Engine.GetLobbyNetworkMode() ~= lan then return false end
+    local _, owner, n = lobbyInfo(Enum.LobbyType.LOBBY_TYPE_GAME)
+    local list = clients()
+    if owner ~= "0" or not totalSeats or n ~= totalSeats - 1
+        or type(list) ~= "table" or #list ~= n then return false end
+    local primary = 0
+    for _, row in ipairs(list) do
+        if type(row) ~= "table" or flag(row.isLocal) == "?" then return false end
+        if flag(row.isLocal) == "1" then
+            if row.localController ~= 0 then return false end
+            primary = primary + 1
         end
-        local joined = incompleteGame() and seats or count()
-        local title = label
-        if joined ~= seats then title = label .. " (" .. joined .. "/" .. seats .. ")" end
-        add("partydeckJoin", title, function() state.manual() end)
-        return buttons
     end
+    return primary == 1
 end
 
-local previous, interval, lastCount = nil, 0, nil
+function state.manual(menu)
+    local controller = controllerInMenu()
+    if not controller or state.repair or coolingDown() then return end
+    local leaving = splitGuest()
+    if leaving or emptyParty() or orphanSlot() then
+        if beginRepair(controller, menu, leaving) then
+            print("PD-BO3 rebuilding split guest party")
+            local ok, result = pcall(Engine.LobbyVM_CallFunc, "GoBack", {
+                controller=controller, withParty=true})
+            if not ok or result == false then state.repair, state.repairFailed = nil, true end
+        end
+        return
+    end
+    if canAddSecond() then addSecond(menu); return end
+    if not localParty() then return end
+    if count() ~= seats and not (idle() and incompleteGame()) then return end
+    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
+    if game and flag(query(Engine.IsLobbyActive, game)) == "0" and not localRows(seats) then return end
+    requestMap()
+end
+
+function state.title()
+    if state.repair then return busyLabel or label end
+    if emptyParty() or orphanSlot() or splitGuest() then
+        if state.repairFailed then return retryLabel or label end
+        return rebuildLabel or label
+    end
+    local joined = incompleteGame() and seats or count()
+    if joined ~= seats then
+        if addLabel and canAddSecond() then
+            return addLabel .. " " .. (joined+1) .. " (" .. joined .. "/" .. seats .. ")"
+        end
+        return label .. " (" .. joined .. "/" .. seats .. ")"
+    end
+    if state.rejoining then return waitLabel or label end
+    return label
+end
+
+local previous, interval, lastTitle = nil, 0, nil
 local lastLine, stable = nil, 0
 local function localAtMenu(n)
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
@@ -283,7 +215,7 @@ local function localAtMenu(n)
         and localParty(true, n) and localRows(n)
 end
 local function ready(mode)
-    if not mode or coolingDown() or not idle() or not localParty() then return false end
+    if not mode or state.repair or state.awaitPads or coolingDown() or not idle() or not localParty() then return false end
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
     if mode == state.preparing then
         local _, owner, members = lobbyInfo(game)
@@ -299,7 +231,7 @@ local function ready(mode)
             return localAtMenu(seats)
         end
         -- The old mode UI may still be visible with only a private party.
-        if active == "0" and mode ~= "resume" then return localParty(true) end
+        if active == "0" and mode ~= "resume" then return localParty(true) and localRows(seats) end
         if active == "1" then
             local owner = flag(query(Engine.IsLobbyHost, game))
             if owner == "0" then return false end
@@ -317,7 +249,7 @@ end
 -- A partial party gets a preparation-only key, never the resume invitation.
 local function preparationKey()
     local n = count()
-    if not idle() or coolingDown() or n < 1 or n > seats then return end
+    if state.repair or not idle() or coolingDown() or n < 1 or n > seats then return end
     if n < seats and seats < 3 then return end
     if localAtMenu(n) then return n == seats and "resume" or "prepare" end
 end
@@ -385,10 +317,19 @@ local function tick()
     pcall(replayTiming, mode)
     local joined = mode and incompleteGame() and seats or count()
     observeLobby(mode, rawCount())
-    if mode and lastCount ~= joined then
-        lastCount = joined
+    repairTick(controller)
+    if not controller then state.awaitPads, state.rejoining, state.repairFailed = nil, nil, nil end
+    if state.awaitPads and mode and idle() and localParty(true) and localRows(seats) and joined == seats
+        and stable >= 2 then
+        state.awaitPads = nil
+        requestMap()
+    end
+    local title = mode and state.title()
+    if title and lastTitle ~= title then
+        lastTitle = title
         if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end
     end
+    if state.repair then previous, interval = nil, 0; return end
     local key = mode
     if mode == "resume" and seats >= 3 and joined < seats then
         key = preparationKey()
@@ -418,19 +359,6 @@ local function tick()
         Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_" .. key .. ".lua")
     end
 end
-install()
 print("PD-BO3 frontend seats=" .. seats)
-
--- Rebuild the private timer on frontend reload even when the root table
--- survives but its children have been detached during the map transition.
--- Buttons remain usable even on builds without the timer API.
-local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
-if not root or not root.addElement or not LUI.UITimer or not LUI.UITimer.newElementTimer then return end
-if state.root == root and state.timer and state.timer.close then state.timer:close() end
-state.root = root
-local timer
-timer = LUI.UITimer.newElementTimer(500, false, function()
-    if state.timer == timer then tick() end
-end)
-state.timer = timer
-root:addElement(timer)
+-- A map transition can detach the old timer even when the root survives.
+startTimer(tick)

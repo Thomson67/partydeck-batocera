@@ -43,6 +43,7 @@ VIEWS = {'keep': 'Réglage du jeu', 'fill': 'Plein écran', 'bars': 'Bandes noir
 OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
 JOIN_SCRIPT = 'plugins/BO3/partydeck_join.lua'
 MATCH_SCRIPT = 'plugins/BO3/partydeck_match.lua'
+PARTY_SCRIPT = 'plugins/BO3/partydeck_party.lua'
 JOIN_ENV = 'PARTYDECK_BO3_GUEST'
 PAIR_ENV = 'PARTYDECK_BO3_NATIVE_PAIR'
 PORT = 27017
@@ -704,7 +705,13 @@ class MatchState:
     def __init__(self, base, directory, cleanup):
         from partydeck_profiles import atomic_write
         ui = directory/'ui'
-        self.script = local_path(base, MATCH_SCRIPT).read_text(encoding='utf-8')
+        # BOIII reads these UTF-8 labels in both the host and guest UI.
+        labels = (tr('Reformer le groupe'), tr('Création du groupe'), tr('Attente de J1'),
+                  tr('Ajouter la manette'), tr('Nouvel essai'))
+        header = 'local rebuildLabel, busyLabel, waitLabel, addLabel, retryLabel = ' + ', '.join(
+            json.dumps(text.upper(), ensure_ascii=False) for text in labels) + '\n'
+        self.script = header + '\n'.join(local_path(base, path).read_text(encoding='utf-8')
+                                         for path in (MATCH_SCRIPT, PARTY_SCRIPT))
         self.phase = 'boot'
         self.rejoin = False
         for name in self.names:

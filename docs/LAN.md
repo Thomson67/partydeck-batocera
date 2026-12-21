@@ -130,7 +130,12 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 4. **J1 lance la carte avec ses joueurs locaux**. En Zombies, cela donne **1/4 en 1 + 3**, **2/4 en 2 + 2** ou **3/4 en 3 + 1**. Le groupe rejoint automatiquement pendant le chargement de J1 ou dès son entrée en jeu.
 5. Si le groupe est complet au retour, J1 peut relancer directement. Le PC invité peut attendre jusqu’à 1,5 seconde de plus à la relance pour recevoir les réglages de la carte.
 
-Après un départ avec **B**, appuyez sur **A** avec la même manette dans le salon. Si le PC invité a quitté, reformez le groupe local et choisissez **Rejoindre J1** avec sa manette principale. Si le salon local est vide, utilisez d’abord **Rejoindre J1** pour demander sa réouverture, puis ajoutez les manettes manquantes. Si J1 est encore au salon, la jonction attend le lancement de la carte.
+**Retour au salon avec les manettes**
+
+- Après **B**, appuyez sur **A** avec la même manette. En écran scindé à deux, la première manette du PC peut aussi choisir **Ajouter la manette 2** si le groupe local ne compte qu’un joueur.
+- Si le salon indique **0 joueur** après le départ de J1 ou J3, revenez au choix du mode sur ce PC. Avec sa première manette, choisissez **Reformer le groupe**. Attendez que le premier joueur soit visible avant de remettre la deuxième manette avec **A**. **Nouvel essai** permet de relancer la récupération si le groupe reste vide.
+- Si J4 a quitté et que son retour avec **A** échoue alors que J3 est encore chez J1, J3 peut choisir **Reformer le groupe**. J3 quitte alors le salon distant pour reformer son groupe avec J4. J1 garde son salon.
+- Après récupération, le PC invité redemande la jonction une fois son groupe complet. Si le PC invité est sorti avec son groupe intact, choisissez **Rejoindre J1**. **Attente de J1** indique que la demande est enregistrée. Si J1 est au salon, il doit lancer la carte avec ses joueurs locaux.
 
 **Diablo II Resurrected et Ultrawide**
 
@@ -243,7 +248,12 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 4. **P1 starts the map with the local players**. In Zombies this means **1/4 in 1 + 3**, **2/4 in 2 + 2** or **3/4 in 3 + 1**. The group joins automatically while P1 loads the map or once P1 is in game.
 5. If everyone stays together on return, P1 can start the next match directly. The guest PC may wait up to 1.5 extra seconds on replay to receive map settings.
 
-After leaving with **B**, press **A** on the same controller in the lobby. If the guest PC left, restore the local group and choose **Join P1** on its primary controller. If the local lobby is empty, choose **Join P1** first to request a new one, then add the missing controllers. If P1 is still in the lobby, joining waits for the map to start.
+**Returning to the lobby with controllers**
+
+- After leaving with **B**, press **A** on the same controller. With two local players, the primary controller can also choose **Add controller 2** if only one local player remains.
+- If the lobby shows **0 players** after P1 or P3 leaves, return to mode selection on that PC. Choose **Rebuild party** with its primary controller. Wait until the first player appears before pressing **A** on the second controller. If the party stays empty, choose **Try again**.
+- If P4 leaves and **A** fails while P3 is still with P1, P3 can choose **Rebuild party**. P3 then leaves the remote lobby to restore the local party with P4. P1 keeps the lobby.
+- Once the guest party is complete again, PartyDeck requests a new invitation. If the guest PC left with its party intact, choose **Join P1**. **Waiting for P1** confirms that the request is queued. If P1 is in the lobby, start the map with the local players.
 
 **Diablo II Resurrected and Ultrawide**
 
