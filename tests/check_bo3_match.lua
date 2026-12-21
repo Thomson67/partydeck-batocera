@@ -424,6 +424,53 @@ for _,nav in ipairs({1,2}) do
         advance(21)
         assert(#removed==2 and removed[1]==3 and removed[2]==3-pad)
         assert(used[0] and Engine.GetUsedControllerCount()==1 and __pd_host_party.title()=="ADD 2")
+        -- 3+1 after a match: both B requests completed, one secondary
+        -- came back on A, then PRIVATE went to 0/0 despite the first reload.
+        local released={}
+        Engine.SetLocalClientToInactive=function(i)
+            released[#released+1]=i
+            if not s.held then used[i]=false end
+        end
+        Engine.GetLocalClientNum=function(i) return i==2 and not used[1] and 1 or i end
+        CoD.LobbyUtility.GetClientList=function()
+            if s.oldRows then return {{isLocal=true,localController=0},{isLocal=true,localController=1}} end
+            return rows(false)
+        end
+        for _,case in ipairs({"recovered","incoming","changed","mode","held","late","empty"}) do
+            s.nav,s.primaryOnly,s.empty,s.held=nav,false,false,case=="held"
+            used[1],used[2],reloads,released=true,true,0,{}
+            advance(5)
+            used[1],used[2]=false,false
+            advance(3)
+            s.nav,s.oldRows=5,true
+            advance(3)
+            used[pad]=true
+            advance(3)
+            s.empty=true
+            advance(7);assert(reloads==0 and #released==0)
+            s.oldRows,s.busy=false,true
+            advance(7);assert(reloads==0)
+            s.busy=false
+            advance(5);assert(reloads==1)
+            s.busy=true;advance(5);s.busy=false
+            menu.m_inputDisabled=true;advance(8);menu.m_inputDisabled=false
+            advance(6);assert(#released==0)
+            if case=="recovered" then s.empty=false
+            elseif case=="incoming" then s.incoming=true
+            elseif case=="changed" then used[pad],used[3-pad]=false,true
+            elseif case=="mode" then s.nav=nav end
+            advance(1)
+            s.incoming=false
+            local clear=case=="held" or case=="empty" or case=="late"
+            if clear then
+                assert(#released==1 and released[1]==pad and reloads==1)
+            else assert(#released==0) end
+            if case=="late" then advance(1);used[pad]=true;advance(1);used[pad]=false end
+            advance(60)
+            assert(reloads==(case=="empty" and 2 or 1) and not __pd_host_party.repair)
+            assert(#released==(clear and 1 or 0))
+            assert(used[0] and #removed==2 and added==1)
+        end
         LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
     end
 end

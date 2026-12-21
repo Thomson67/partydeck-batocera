@@ -84,25 +84,41 @@ local function lobbyInfo(kind)
     local n = query(Engine.GetLobbyClientCount, kind)
     return tostring(n or "?") .. "/" .. hostFlag, hostFlag, n
 end
+local function privateClients()
+    local host = Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_HOST
+    local party = host and query(Engine.LobbyGetSessionClients, host, Enum.LobbyType.LOBBY_TYPE_PRIVATE)
+    return party and party.sessionClients
+end
+local function describeRows(list)
+    if type(list) ~= "table" then return "?" end
+    local rows = ""
+    for _, row in ipairs(list) do
+        local here = flag(row.isLocal)
+        rows = rows .. (here == "1" and "L" .. tostring(row.localController)
+            or here == "0" and "R" or "?")
+    end
+    return rows
+end
 local function snapshot(mode, used)
     local types = Enum and Enum.LobbyType
-    local private = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
+    local private, owner = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
     local game = lobbyInfo(types and types.LOBBY_TYPE_GAME)
-    local pads, rows = "", ""
+    local pads, slots = "", ""
     local limit = query(Engine.GetMaxLocalControllers) or 4
     for i = 0, math.min(4, limit) - 1 do
-        pads = pads .. flag(query(Engine.IsControllerBeingUsed, i))
-    end
-    local list = clients()
-    if type(list) == "table" then
-        for _, row in ipairs(list) do
-            local here = flag(row.isLocal)
-            rows = rows .. (here == "1" and "L" .. tostring(row.localController)
-                or here == "0" and "R" or "?")
+        local active = flag(query(Engine.IsControllerBeingUsed, i))
+        pads = pads .. active
+        if hostPC and Engine.GetLocalClientNum then
+            local slot = active == "1" and query(Engine.GetLocalClientNum, i)
+            slots = slots .. (active == "0" and "-" or
+                type(slot) == "number" and slot >= 0 and slot < 4 and tostring(slot) or "?")
         end
-    else rows = "?" end
+    end
+    local privateRows = hostPC and owner == "1" and describeRows(privateClients())
     return "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
-        .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
+        .. " private=" .. private .. " game=" .. game .. " rows=" .. describeRows(clients())
+        .. (privateRows and " privateRows=" .. privateRows or "")
+        .. (slots == "" and "" or " localByPad=" .. slots .. " primary=" .. tostring(query(Engine.GetPrimaryController)))
 end
 
 local function emptyParty()
@@ -159,9 +175,7 @@ end
 local function samePrivate(pads, n)
     -- localRoster checked GAME. Require PRIVATE to list exactly the same
     -- controllers, even if its count happens to match during a transition.
-    local host = Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_HOST
-    local party = host and query(Engine.LobbyGetSessionClients, host, Enum.LobbyType.LOBBY_TYPE_PRIVATE)
-    local list = party and party.sessionClients
+    local list = privateClients()
     if type(list) ~= "table" or #list ~= n then return end
     local seen = {}
     for _, row in ipairs(list) do
@@ -267,17 +281,71 @@ local function releaseSecondary(job, pad)
     pcall(LobbyRemoveLocalClientFromLobby, menu, pad)
     return true
 end
+
+-- After returning to mode selection with a single secondary, PRIVATE
+-- can stay at 0/0 even after ReloadPrivateLobby. Only follow that exact
+-- controller through the reload. Never infer it from the visible row order.
+local function strandedPad()
+    if not hostPC or seats ~= 3 or lanSeats ~= 4 or not Engine.SetLocalClientToInactive
+        or Engine.GetPrimaryController() ~= 0 or rawCount() ~= 2
+        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
+        or flag(query(Engine.IsControllerBeingUsed, 3)) ~= "0" then return end
+    local one = flag(query(Engine.IsControllerBeingUsed, 1))
+    local two = flag(query(Engine.IsControllerBeingUsed, 2))
+    if one == "1" and two == "0" then return 1 end
+    if one == "0" and two == "1" then return 2 end
+end
+
+local function recoverEmptyHost(job)
+    local pad = job.autoPad
+    if screen() ~= "resume" or not emptyParty() or query(Engine.LobbyJoinCount) ~= 0
+        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1" then
+        state.repair = nil
+        print("PD-BO3 empty party changed, recovery ended")
+        return
+    end
+    local menu = currentMenu(nil)
+    if not idle() or not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions
+        or lobbyInfo(Enum.LobbyType.LOBBY_TYPE_PRIVATE) ~= "0/0" then
+        job.stable = 0
+        return
+    end
+    if not job.cleared[pad] then
+        if strandedPad() ~= pad then state.repair = nil; return end
+        job.stable = job.stable + 1
+        if job.stable < 7 then return end
+        -- No party remains to leave. Deactivate the unused local slot
+        -- once, as for the unlisted fourth controller. Never simulate A.
+        job.cleared[pad], job.stable = true, 0
+        print("PD-BO3 release empty LAN pad=" .. pad)
+        pcall(Engine.SetLocalClientToInactive, pad)
+        return
+    end
+    if rawCount() ~= 1 or flag(query(Engine.IsControllerBeingUsed, pad)) ~= "0" then
+        if strandedPad() ~= pad or job.stable > 0 then state.repair = nil end
+        job.stable = 0
+        return
+    end
+    job.stable = job.stable + 1
+    if job.stable >= 3 then
+        state.repair = nil
+        reloadLAN(job.controller)
+    end
+end
+
 local function repairTick(controller)
     local job = state.repair
     if not job then return end
     local types = Enum.LobbyType
     job.ticks = job.ticks + 1
-    if not controller or controller ~= job.controller or job.ticks > 22 + math.max(0, seats - 2) * 7
+    local limit = job.autoPad and 50 or 22 + math.max(0, seats - 2) * 7
+    if not controller or controller ~= job.controller or job.ticks > limit
         or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then
         state.repair, state.repairFailed = nil, true
         print("PD-BO3 LAN party recovery stopped")
         return
     end
+    if job.autoPad then return recoverEmptyHost(job) end
     if not idle() then job.stable, job.empty, job.absent = 0, 0, 0; return end
     if job.leaving then
         if flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_GAME)) ~= "0" then return end
@@ -613,8 +681,13 @@ if hostPC then
             if private ~= "-" and private ~= "0/0" then absent = 0; return end
             absent = absent + 1
             if absent == 5 then
+                local pad = mode == "resume" and private == "0/0" and strandedPad()
+                if pad and query(Engine.LobbyJoinCount) ~= 0 then absent = 0; return end
                 armed, absent = false, 0
-                reloadLAN(controller)
+                if pad then
+                    beginRepair(controller, nil, false)
+                    if state.repair then state.repair.autoPad = pad end
+                else reloadLAN(controller) end
             end
         else
             absent = 0

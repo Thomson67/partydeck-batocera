@@ -1454,11 +1454,13 @@ def show_trace(base):
     for path in sorted((base/'logs').glob('partydeck-20*'), reverse=True):
         if path.is_symlink() or not path.is_file():
             continue
-        lines, routes = deque(maxlen=90), []
+        # A burst of B events can push the departure, first snapshot and
+        # recovery attempt out of the report. Reserve room for both streams.
+        lines, buttons, routes = deque(maxlen=90), deque(maxlen=90), []
         found, context = False, 0
         try:
             with path.open(errors='replace') as stream:
-                for line in stream:
+                for number, line in enumerate(stream):
                     if 'PD-BO3' in line:
                         found = True
                     if re.search(r'(LUI|LobbyVM) script (execution )?error|GSC LOAD ERROR', line, re.I):
@@ -1467,14 +1469,22 @@ def show_trace(base):
                         line = re.sub(r'[\x00-\x1f\x7f]', '', line)[:240]
                         if 'PD-BO3 input J' in line and len(routes) < 4:
                             routes.append(line)
+                        elif ('PD-BO3 input +' in line or 'PD-BO3 UI ms=' in line) and re.search(
+                                r' [AB] (?:up|down|clear)\b', line):
+                            buttons.append((number, line))
                         else:
-                            lines.append(line)
+                            lines.append((number, line))
                         context = max(0, context - 1)
         except OSError:
             continue
         if found:
             print(os.uname().nodename, path.name)
-            print(*routes, *lines, sep='\n')
+            keep = min(len(buttons), max(30, 90 - len(lines)))
+            while len(buttons) > keep:
+                buttons.popleft()
+            while len(lines) + keep > 90:
+                lines.popleft()
+            print(*routes, *(line for _, line in sorted((*lines, *buttons))), sep='\n')
             return
     print(tr('BO3 · Aucun journal de session LAN trouvé.'))
 

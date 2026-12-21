@@ -736,6 +736,21 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup, patch('builtins.pri
     output = str(report.call_args_list)
     assert '20260102' in output and 'J4 slot=0' in output and 'example stack' in output
     assert 'unrelated' not in output and 'old' not in output and '20260103' not in output
+    with (logs/'partydeck-20260102').open('a') as log:
+        log.write('PD-BO3 phase=live\nPD-BO3 host zm used=3/3 pads=1110\n')
+        for ms in range(120):
+            log.write(f'PD-BO3 input +{ms}ms J2 slot=1 B down\n')
+            if ms == 100:
+                log.write('PD-BO3 input +100ms J1 slot=0 disconnected\n')
+            log.write(f'PD-BO3 UI ms={ms} pad=2 port=2 B down mode=zm input=blocked\n')
+        log.write('PD-BO3 reload empty LAN party\n')
+    report.reset_mock()
+    bo3.show_trace(root)
+    lines = report.call_args.args
+    assert len(lines) == 91 and lines[0].endswith('route=relay')
+    assert 'PD-BO3 phase=live' in lines and 'PD-BO3 host zm used=3/3 pads=1110' in lines
+    assert 'PD-BO3 input +100ms J1 slot=0 disconnected' in lines
+    assert '+119ms' in lines[-3] and 'UI ms=119' in lines[-2] and 'reload empty' in lines[-1]
 
 # A missing or late local reply must not delay or reset the host match.
 assert bo3.MATCH_SCRIPT in (scripts/'install-windows-party.sh').read_text()
