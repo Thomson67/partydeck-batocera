@@ -433,13 +433,13 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
         partydeck-resources.json partydeck-plutonium-lock.json partydeck-bo3-steam.json Ultimate-ASI-Loader-LICENSE.txt
         DyingLightScePad-4.0-CREDITS.txt
-        partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_log.py partydeck_dying_join.py partydeck_dying_hud.py partydeck_dying_pad.py partydeck_dying_xbox.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
+        partydeck_display.py partydeck_dst.py partydeck_dying_light.py partydeck_dying_join.py partydeck_dying_hud.py partydeck_dying_pad.py partydeck_dying_xbox.py partydeck_fable3.py partydeck_fable3_display.py partydeck_fable3_speech.py fable3-nearby-speech.lua fable3-corner-panel.lua
         partydeck_element_td2.py partydeck_element_td2_ui.py partydeck_element_td2_guide.py partydeck_game_guide.py
         partydeck_element_td2_icons.py partydeck_element_td2_host.py partydeck_es.py
         partydeck_goty_hud.py partydeck_goty_lobby.py
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py
         partydeck_lan.py partydeck_launch_error.py partydeck_mangohud.py partydeck_migrate.py
-        partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py partydeck_together_diagnostic.py
+        partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py
         partydeck_nfsu2_lobby.py partydeck_plutonium.py partydeck_private_lan.py
         partydeck_profiles.py partydeck_sm64coopdx.py partydeck_soh_camera.py partydeck_soh_hud.py
         partydeck_storage.py partydeck_story_coop.py partydeck_story_lobby.py

@@ -117,7 +117,3 @@ def prepare_view(binary, player, plan):
         interface_path.unlink(missing_ok=True)
     subprocess.run(['mount', '--bind', str(private), str(settings)], check=True)
     subprocess.run(['mount', '--bind', str(library(Path(plan['base']))), str(target)], check=True)
-    print(tr('Borderlands GOTY Enhanced J{p0} : identité Goldberg prête pour le LAN privé.',
-             p0=number), flush=True)
-    print(tr('Borderlands GOTY Enhanced J{p0} : langue {p1}, interfaces Steam détectées {p2}.',
-             p0=number, p1=language, p2=len(interfaces.splitlines())), flush=True)

@@ -737,7 +737,7 @@ for split, second_position, inputs, shared, party, virtual, title in [
             assert place.call_args_list[-1].args == ('811', second_position)
             stop_story.assert_called_once_with(server)
         assert place.call_args_list[1].args == ("811", second_position)
-        assert "Joueurs : 2" in output.getvalue() and "Fenêtre J2 placée : 811" in output.getvalue()
+        assert "Joueurs : 2" in output.getvalue() and "Fenêtre J2 placée : 811" not in output.getvalue()
 
 # Solo remains available when one pad is detected or when selecting one player
 # with several inputs connected. Saved multiplayer options must stay dormant.
@@ -1209,17 +1209,13 @@ for count, available, expected in (('2', 5, 2), ('3', 5, 3), ('4', 5, 4), ('auto
         assert start.call_args.kwargs['player_count'] == 1
         assert start.call_args.kwargs['saves'].name == 'j1'
         assert not (start.call_args.args[1].parent / 'j2').exists()
-        report = (base/'logs/bo3-last.txt').read_text()
-        assert f'[PartyDeck] detected={available} selected={expected}' in report
-        assert '+ event1 ' in report
-        if available > 4:
-            assert '- event4 ' in report
+        assert not (base/'logs/bo3-last.txt').exists()
         if count == '2':
             coop.read_input_devices.return_value = [keyboard, mouse, pads[0]]
             try:
                 coop.run_session(base, base, game, game, count, 'vertical', 'auto', party=True)
             except ValueError:
-                assert '[PartyDeck] detected=1 selected=0' in (base/'logs/bo3-last.txt').read_text()
+                assert not (base/'logs/bo3-last.txt').exists()
             else:
                 raise AssertionError('BO3 started with one pad despite two requested')
             start.assert_called_once()

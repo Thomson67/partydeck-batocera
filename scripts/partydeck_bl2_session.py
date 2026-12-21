@@ -8,16 +8,14 @@ import re
 import time
 from uuid import uuid4
 
-TRAVEL_ABSOLUTE = 0
 NET_STANDALONE, NET_LISTEN_SERVER, NET_CLIENT = 0, 2, 3
 GOTY = 'borderlands-goty'
 class NativeJoin:
     """Select a uniquely matching row in the game's own LAN browser once."""
-    def __init__(self, config, host_name, wrap, log):
+    def __init__(self, config, host_name, wrap):
         self.config=config
         self.host_name=host_name.casefold()
         self.wrap=wrap
-        self.log=log
         self.attempted=False
 
     def select(self, browser):
@@ -33,7 +31,6 @@ class NativeJoin:
         # No native search result or session pointer is constructed by PartyDeck.
         args=self.wrap(click.func,ServerIndex=index)
         self.attempted=True
-        self.log(f'Native LAN: selecting row {index} for {self.host_name}.')
         click(args)
 
 
@@ -62,9 +59,8 @@ def join_endpoint(config):
 
 
 class LanFrontend:
-    def __init__(self, config, log, now=time.monotonic, *, weak):
+    def __init__(self, config, now=time.monotonic, *, weak):
         self.config=config
-        self.log=log
         self.now=now
         self.weak=weak
         self.frontend=None
@@ -72,15 +68,11 @@ class LanFrontend:
         self.requested=False
         self.browser_opened=False
         self.next_check=0
-        self.reported_missing_menu=False
 
     def menu_started(self, frontend):
         self.frontend=frontend
-        self.reported_missing_menu=False
         # Defer until the game's front-end Start call has returned.
         self.next_check=self.now()+0.5
-        if not self.requested:
-            self.log('Main menu Start detected; LAN request queued.')
 
     def tick(self, pc, can_join):
         if self.frontend is None or pc is None or self.browser_opened:return
@@ -88,26 +80,19 @@ class LanFrontend:
         if now<self.next_check:return
         self.next_check=now+1
         menu=self.frontend()
-        if menu is None:
-            if not self.reported_missing_menu:
-                self.reported_missing_menu=True
-                self.log('Main menu object is no longer available.')
-            return
+        if menu is None:return
         world=pc.WorldInfo
         if world is None:return
         if not self.requested:
             # Run after the front-end is initialized, outside its Start hook.
             self.menu_world=self.weak(world)
             self.requested=True
-            self.log(f'Requesting LAN from the main menu (NetMode={int(world.NetMode)}).')
             pc.AttemptNetworkTransition(1,2,True)
-            self.log('Native LAN mode requested from the main menu.')
             return
         # A LAN front-end can already have a local listen lobby. Match the
         # world seen at menu initialization instead of requiring standalone.
         if not can_join or self.menu_world()!=world or not ready_host(self.config):return
         self.browser_opened=True
-        self.log(f'Host UDP endpoint verified; opening the native LAN browser (NetMode={int(world.NetMode)}).')
         menu.ShowLanBrowser()
 
 
@@ -145,7 +130,6 @@ class GotyGuestMenu:
                 if stack and 'SelectChar' in str(stack[-1].Class.Name):
                     return
                 self.started = True
-                self.log('Guest confirmed a character; starting the offline campaign.')
                 movie.DoStartGame()
             return
         if screen in ('WillowGFxLobbyLoadCharacter', 'WillowGFxLobbySinglePlayer',
@@ -165,7 +149,6 @@ class GotyGuestMenu:
             self.done = True
             action = getattr(movie, 'extChangeCharacter', None)
             if action is None:
-                self.log('Offline lobby ready; choose Select Character with the controller.')
                 return
             self.opening_picker = True
             try:
@@ -304,7 +287,6 @@ class GotyGuestProfile:
         pc.ServerSwitchPlayerClass(cached.PlayerClassDefinition)
         self.ready_sent = True
         pc.SetLobbyShown(True)
-        self.log(f'Guest ready: requested {key[1]} from the host for save {key[0]}.')
 
 
 def goty_guest_ready(pc, world, client_mode):
@@ -353,107 +335,79 @@ class Session:
             self.guest_profile.ready_sent = False
             self.guest_profile.cache_status = None
             self.resume_from_menu = self.guest_profile.selected is not None
-            self.log('New host campaign detected; automatic join rearmed.')
         self.campaign = campaign
         self.leaving_for = None
 
     def tick(self, pc, world):
         c=self.config
-        if not c.get('automatic') or pc is None or world is None:return
-        if c['index']+1==c['host_player']:return
-        goty = c.get('kind') == GOTY
+        if self.guest_profile is None or pc is None or world is None:return
         # Check travel progress even during the retry delay.
         client_mode=int(world.NetMode)==NET_CLIENT
         if client_mode!=self.client_mode:
-            self.log('Entered client mode.' if client_mode else 'Left client mode.')
             self.client_mode=client_mode
             self.next_character_check=0
-            if client_mode and self.guest_profile is not None:
-                self.guest_profile.next_check = self.now() + 8
-        if self.joined and not goty:return
-        now=self.now()
-        endpoint = None
-        resume = False
-        if goty:
-            if now<self.next_character_check:return
-            self.next_character_check = now + (3 if client_mode and self.joined else 1)
-            endpoint = join_endpoint(c)
             if client_mode:
-                # The host can restart before this client has timed out of the
-                # old world. Finish its disconnect before trying another open.
-                if endpoint and self.campaign and endpoint[1] and endpoint[1] != self.campaign:
-                    if self.leaving_for != endpoint[1] and not getattr(world, 'NextURL', ''):
-                        self.leaving_for = endpoint[1]
-                        self.log('Host restarted; leaving the previous connection.')
-                        pc.ConsoleCommand('disconnect', False)
-                    return
-                if self.joined:return
-            else:
-                if endpoint and endpoint[1] != self.campaign:
-                    self.new_campaign(endpoint[1])
-                if self.joined or getattr(world, 'NextURL', ''):return
-                if (self.resume_from_menu and endpoint and getattr(world, 'bIsMenuLevel', False)
-                        and not self.guest_menu.requested and not self.guest_menu.done
-                        and now >= self.next_tick):
-                    resume = self.guest_profile.can_resume(pc)
-            if not resume and not goty_guest_ready(pc, world, client_mode):
-                if client_mode and self.attempts:
-                    self.guest_profile.waiting_in_client(pc, world, now)
-                elif not client_mode and not self.attempts and (
-                        getattr(world, 'bIsMenuLevel', False) or pc.Pawn is None):
-                    self.guest_menu.tick(pc)
+                self.guest_profile.next_check = self.now() + 8
+        now=self.now()
+        resume = False
+        if now<self.next_character_check:return
+        self.next_character_check = now + (3 if client_mode and self.joined else 1)
+        endpoint = join_endpoint(c)
+        if client_mode:
+            # The host can restart before this client has timed out of the
+            # old world. Finish its disconnect before trying another open.
+            if endpoint and self.campaign and endpoint[1] and endpoint[1] != self.campaign:
+                if self.leaving_for != endpoint[1] and not getattr(world, 'NextURL', ''):
+                    self.leaving_for = endpoint[1]
+                    pc.ConsoleCommand('disconnect', False)
                 return
-            if not resume:
-                self.guest_menu.done = True
+            if self.joined:return
+        else:
+            if endpoint and endpoint[1] != self.campaign:
+                self.new_campaign(endpoint[1])
+            if self.joined or getattr(world, 'NextURL', ''):return
+            if (self.resume_from_menu and endpoint and getattr(world, 'bIsMenuLevel', False)
+                    and not self.guest_menu.requested and not self.guest_menu.done
+                    and now >= self.next_tick):
+                resume = self.guest_profile.can_resume(pc)
+        if not resume and not goty_guest_ready(pc, world, client_mode):
+            if client_mode and self.attempts:
+                self.guest_profile.waiting_in_client(pc, world, now)
+            elif not client_mode and not self.attempts and (
+                    getattr(world, 'bIsMenuLevel', False) or pc.Pawn is None):
+                self.guest_menu.tick(pc)
+            return
+        if not resume:
+            self.guest_menu.done = True
         if client_mode:
             self.joined=True
-            if goty:
-                self.log('Guest has a pawn on the map and movement is enabled.')
             return
-        # BL2 can remain standalone while a network connection is pending.
-        # NetMode alone cannot justify starting a second ClientTravel.
-        if not goty and self.attempts:return
         if now<self.next_tick:return
         self.next_tick=now+1
-        if not goty:
-            if getattr(world, 'NextURL', ''):
-                return
-            endpoint = join_endpoint(c)
         if endpoint is None:return
         host_address, _ = endpoint
-        if goty and int(world.NetMode) not in (NET_STANDALONE, NET_LISTEN_SERVER):return
+        if int(world.NetMode) not in (NET_STANDALONE, NET_LISTEN_SERVER):return
         if (self.deadline is not None and now>=self.deadline) or self.attempts>=6:
             if not self.expired:
                 self.log('Automatic join attempts ended without entering client mode.')
                 self.expired=True
             return
-        if goty and not resume and not self.guest_profile.before_travel(pc):
+        if not resume and not self.guest_profile.before_travel(pc):
             return
         if self.deadline is None:
             self.deadline=now+120
-            self.log(f'Host UDP endpoint verified: {host_address}:{c["port"]}.')
         self.next_tick=now+20
         self.attempts+=1
         address=f'{host_address}:{c["port"]}'
-        if goty:
-            command = f'open {address}'
-            slot, character = self.guest_profile.selected
-            self.log(f'Automatic join attempt {self.attempts} with Save{slot:04d}.sav '
-                     f'({character}): {command}.')
-            pc.ConsoleCommand(command, False)
-            return
-        self.log(f'Automatic join attempt {self.attempts}: ClientTravel {address}.')
-        # Invoke the local player's network travel directly from the menu.
-        pc.ClientTravel(address,TRAVEL_ABSOLUTE,False)
+        pc.ConsoleCommand(f'open {address}', False)
 
 
 class GotyHost:
     """Keep the native save selection and make its loaded map a listen server."""
     PLAYABLE_DELAY = 5
 
-    def __init__(self, marker, log, now=time.monotonic):
+    def __init__(self, marker, now=time.monotonic):
         self.marker = marker
-        self.log = log
         self.now = now
         self.next_tick = 0
         self.travel_requested = False
@@ -491,7 +445,6 @@ class GotyHost:
                 pending = self.marker.with_suffix('.tmp')
                 pending.write_text(self.campaign, encoding='ascii')
                 pending.replace(self.marker)
-                self.log('Campaign is listening; keeping the host on the current map.')
             else:
                 self.marker.unlink(missing_ok=True)
             self.listening = listening
@@ -512,7 +465,6 @@ class GotyHost:
             return
         self.travel_requested = True
         url = f'{map_name}?listen?bIsLanMatch=1'
-        self.log(f'Opening the selected campaign in LAN: {url}.')
         # Relative travel retains the native campaign URL options.
         world.ServerTravel(url, False)
 
@@ -1028,24 +980,10 @@ def load():
     config_path=Path(__file__).parent.parent/'partydeck_session.json'
     try:config=json.loads(config_path.read_text())
     except (OSError,ValueError):config={}
-    trace=None
     goty=config.get('kind') == GOTY
     horizontal = config.get('horizontal_resolution') if goty else None
     display_size = horizontal or (config.get('portrait_resolution') if goty else None)
-    if os.name=='nt' and config.get('automatic'):
-        trace=Path('Z:'+config['player'].replace('/','\\'))/('borderlands-goty-lan.log' if goty else 'bl2-lan.log')
-
-    def log(message, *, reset=False):
-        if trace is None:
-            if goty:
-                logging.error(message)
-            return
-        try:
-            with trace.open('w' if reset else 'a',encoding='utf-8') as stream:
-                stream.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {message}\n')
-        except OSError as error:
-            logging.error(f'Windows Party LAN log: {error}')
-
+    log = logging.error
     session=Session(config,log=log)
     argument_hooks=[]
     video = None
@@ -1189,12 +1127,12 @@ def load():
     if config.get('kind') == 'borderlands2' and config.get('automatic'):
         from unrealsdk.hooks import Type
         from unrealsdk.unreal import WeakPointer, WrappedStruct
-        lan=LanFrontend(config,log,weak=WeakPointer)
+        lan=LanFrontend(config,weak=WeakPointer)
 
         native_join = None
         if config['index'] + 1 != config['host_player']:
             host_name = config.get('host_name') or f"j{config['host_player']}"
-            native_join = NativeJoin(config, host_name, WrappedStruct, log)
+            native_join = NativeJoin(config, host_name, WrappedStruct)
 
             @hook('WillowGame.LANServerBrowserGFxMovie:OnFindGamesComplete', Type.POST_UNCONDITIONAL)
             def select_host(obj, args, ret, func):
@@ -1216,8 +1154,9 @@ def load():
 
         argument_hooks.extend((frontend,browser_loaded))
     goty_host = None
-    if goty and config.get('automatic') and trace is not None and config['index']+1==config['host_player']:
-        goty_host = GotyHost(trace.with_name(f'autoconnect-listen-{config["token"]}'), log)
+    if goty and config.get('automatic') and os.name == 'nt' and config['index']+1==config['host_player']:
+        player = Path('Z:' + config['player'].replace('/', '\\'))
+        goty_host = GotyHost(player / f'autoconnect-listen-{config["token"]}')
     guest_hud = GuestHudLayout() if horizontal else None
     bl2_size = config.get('portrait_resolution') if config.get('kind') == 'borderlands2' else None
     bl2_horizontal = config.get('horizontal_resolution') if config.get('kind') == 'borderlands2' else None
@@ -1418,12 +1357,7 @@ def load():
                   hooks=[tick,*argument_hooks],auto_enable=False)
     # The SDK's auto_enable only restores an earlier enabled state. The
     # PartyDeck session plan, rather than an SDK preference, owns activation.
-    if config.get('automatic'):
-        log(f'J{config["index"]+1}; host J{config["host_player"]}; port {config["port"]}.',reset=True)
-        mod.enable()
-        log('LAN module enabled.')
-        logging.info(f'Windows Party LAN: J{config["index"]+1}, host J{config["host_player"]}')
-    elif display_size or camera or bl2_size or bl2_horizontal:
+    if config.get('automatic') or display_size or camera or bl2_size or bl2_horizontal:
         mod.enable()
     if bl2_horizontal and horizontal_hud > 100:
         for definition in find_all('WillowHUDGFxMovieDefinition'):

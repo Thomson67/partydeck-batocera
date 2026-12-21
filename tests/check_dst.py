@@ -195,7 +195,7 @@ with tempfile.TemporaryDirectory() as folder:
         client = output.read(dst.MENU)
         assert b'Profile:SetHUDSize(10)' in client and b'Profile:SetCraftingMenuSize(10)' in client
         assert b'if not self.partydeck_world_ready then return end' not in client
-        assert b'Joining via LAN readiness fallback' in client
+        assert b'if self.partydeck_world_ready or self.partydeck_wait - self.partydeck_first_seen >=' in client
         assert b'kleifileexists("partydeck-dst/ready.txt")' in client
         assert b'TheNet:StartClient("192.168.247.11", 10999, 0, nil)' in client
         assert b'GetServerListingReadDirty() or poll' in client

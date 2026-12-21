@@ -267,14 +267,10 @@ enable Steam Input.
 For games with T7 Patch, the ezz session prefers Wine’s built-in sound library.
 When the DLL pair matches, it temporarily uses the Valve API from
 `steam_api64_o.dll`. The solo game and `.wsquashfs` file stay unchanged.
-Check `bo3-last.txt` for the Steam result.
 
 If BO3 crashes before reaching the menu, retry once after the compatible
-executable downloads. If it still crashes,
-check `/userdata/system/windows-party/logs/bo3-last.txt` before
-launching again. If startup stalls, check this file after 30 seconds.
-This local report includes the available session logs
-(`plugins.log` and the latest crash’s `info.txt`) without copying the memory dump.
+executable downloads. If it still crashes, note the startup error message
+and check the latest PartyDeck session log.
 
 Turn on all controllers before launching PartyDeck. **Online play is limited
 to one player per PC.** Split screen is only available offline.
@@ -301,9 +297,7 @@ uses a temporary copy of `localization.txt` for this session, leaving the
 original file intact.
 
 If P2 is missing, connect both controllers before launch and select
-**Session → Players → 2**. In `bo3-last.txt`, a `+` marks each controller
-selected by PartyDeck. Check that both `event` numbers also appear under
-`[BO3 /dev/input]`. If **Options → Controls → Split Screen** lists only one
+**Session → Players → 2**. If **Options → Controls → Split Screen** lists only one
 controller, try changing **Enable HIDRAW** for this game in Windows Party and
 relaunch. Restore the previous setting if this does not help.
 
@@ -383,24 +377,11 @@ on each PC. You can also adjust world loading around your partner there.
 In the campaign, press **F8** in the active window. Check for **Connected**
 on every screen, with **HOST** on P1 and **CLIENT** on each guest.
 
-If joining stalls, wait 30 seconds in the game. Keep the game open and run
-this command over SSH on each Batocera PC.
-
-```bash
-python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
-```
-
-The report summarises the latest launch and live private mod logs without
-printing names or addresses. J1 and J2 refer to P1 and P2. Read each player’s
-events in order. An early error may be followed by a successful connection.
-
-| Status | What to check |
-|---|---|
-| `NO_LIVE_VIEW` or `NO_LOG` | Together is intentionally absent from **LAN races**. For the campaign, check P1’s mode and run the diagnostic while the game is open. |
-| `speed.exe=UNSUPPORTED` or `Game=AI_HOOK_CONFLICT` | Check the PC game version (1.3) and other installed mods. |
-| `Net=VERSION_MISMATCH` | Compare the versions loaded on all screens and check for extra copies of the mod. |
-| `Net=NO_HOST_REPLY` | Look for `Host=LISTEN UDP=47555` on P1 and `Client=J1:47555` on each guest. Split mode uses a private network. |
-| `Net=CONNECTED` followed by `Co-op=PROLOGUE_MISMATCH` or `PEER_IN_PROLOGUE` | Finish the remaining prologue and meet in free roam. |
+If joining stalls, wait 30 seconds in the game. Check that all players chose
+the Together campaign, are running PC version 1.3 and have the same mod version.
+If every screen shows **Connected** but the cars are missing, check each
+player’s prologue progress. PartyDeck disables Together in **LAN races**
+to prevent duplicate cars.
 
 #### Graphics and split screen
 
@@ -493,13 +474,6 @@ guests from discovering each other’s campaigns.
 If manual search finds no games, check that all campaigns show **LAN**.
 Confirm the connection in the game.
 
-Normal logs record the start and outcome of the attempt and any errors.
-To include networking, UI and controller details, launch PartyDeck with
-`PARTYDECK_DYING_DEBUG=1` for the session you want to inspect. With P1 hosting,
-`UDP 20111 received from host (J1)` in P2’s log indicates a discovery reply.
-The game can still filter the session. With automatic joining enabled, compare
-the two `UI fingerprint` values to check that the UI edits match.
-
 Your build must offer LAN mode. Lobby discovery may depend on the game
 version. If an existing `NemirtingasEpicEmu.json` is found beside the game
 or in `nepice_settings`, PartyDeck mounts a private copy for each LAN player.
@@ -583,8 +557,7 @@ and grids keep their original interface.
 
 PartyDeck adapts `hud.xui` and, when available, `hud_overlay.xui`, gameplay
 menus and tutorial fonts in a private copy of `DW/Data3.pak` for the
-session. Unrecognized optional panels keep their original appearance. In diagnostic mode, look for
-`Dying Light J1 HUD` and `Dying Light J2 HUD` in the logs for each result.
+session. Unrecognized optional panels keep their original appearance.
 
 #### DualSense controller
 

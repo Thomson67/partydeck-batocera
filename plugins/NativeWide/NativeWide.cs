@@ -17,10 +17,9 @@ namespace WindowsParty.NativeWide
         private FieldInfo tk2dField, hudField;
         private PropertyInfo viewportAspect;
         private bool reportedError;
-        private int lastWidth, lastHeight;
 
         public NativeWide() : base("Windows Party Native Wide") { }
-        public override string GetVersion() => "0.1.1-test";
+        public override string GetVersion() => "0.1.1";
 
         public override void Initialize()
         {
@@ -42,7 +41,6 @@ namespace WindowsParty.NativeWide
                 Install(force, "Awake", typeof(void), nameof(AfterAwake));
                 Install(force, "SetOverscanViewport", typeof(void), null, true);
                 Install(cameras, "SetOverscan", typeof(void), null, true);
-                Log("Native camera hooks active; BepInEx is not required.");
                 foreach (UnityEngine.Object obj in Resources.FindObjectsOfTypeAll(force))
                     AfterAwake(obj);
             }
@@ -58,7 +56,6 @@ namespace WindowsParty.NativeWide
             Type[] parameterTypesOverride = null)
         {
             hooks.Add(CameraHooks.Create(type, name, result, this, after, zeroOverscan, parameterTypesOverride));
-            Log("Hook installed: " + type.FullName + "." + name);
         }
 
         private float Aspect => Screen.width / (float)Math.Max(1, Screen.height);
@@ -83,11 +80,6 @@ namespace WindowsParty.NativeWide
                 FillTk2dViewport(tk2dField.GetValue(self));
                 if (hudField.GetValue(self) is Camera hud) hud.rect = new Rect(0, 0, 1, 1);
                 viewportAspect.SetValue(null, Aspect, null);
-                if (Screen.width != lastWidth || Screen.height != lastHeight)
-                {
-                    lastWidth = Screen.width; lastHeight = Screen.height;
-                    Log("Viewport " + lastWidth + "x" + lastHeight + "; aspect " + Aspect);
-                }
             }
             catch (Exception ex) { ReportOnce(ex); }
         }

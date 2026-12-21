@@ -616,13 +616,10 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
     old_aspects = {}
     template = ({}, {})
     records = []
-    preset = options['preset']
     if kind == GOTY:
         screen_players = payload.get('screen_players', 2)
         shared = screen_players > 1
         coop = payload.get('session_players', screen_players) > 1
-        if not shared:
-            preset = 'keep'
         changes = goty_overrides(options, width, height, shared=shared, coop=coop)
         if directory is not None:
             game = goty_root(directory)
@@ -689,7 +686,6 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         if before and not backup.exists():
             write_bytes(backup,before)
         write_bytes(path,after)
-        print(f'{TITLES[kind]} {player.name} : {path} · {PRESET_LABELS[preset]} · {width}×{height}', flush=True)
     for record, content in records:
         write_bytes(record, content)
     if default_ini is not None and default_ini.is_file():

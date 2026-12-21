@@ -7,7 +7,6 @@ import socket
 import struct
 import subprocess
 import sys
-from pathlib import Path
 
 from partydeck_i18n import tr
 from partydeck_nfsu2 import PORT
@@ -51,8 +50,7 @@ def broaden_search(frame):
 class SearchStream:
     """Handle fragmented TCP frames and pass unknown framing through."""
 
-    def __init__(self, on_rewrite=None):
-        self.on_rewrite = on_rewrite
+    def __init__(self):
         self.pending = bytearray()
         self.passthrough = False
 
@@ -70,10 +68,7 @@ class SearchStream:
             if len(self.pending) < size:
                 break
             frame = bytes(self.pending[:size])
-            updated = broaden_search(frame)
-            if updated != frame and self.on_rewrite is not None:
-                self.on_rewrite()
-            output.extend(updated)
+            output.extend(broaden_search(frame))
             del self.pending[:size]
         return bytes(output)
 
@@ -93,7 +88,7 @@ async def copy_stream(reader, writer, search=None):
     await writer.drain()
 
 
-async def relay(client, downstream, destination, mark, on_rewrite=None):
+async def relay(client, downstream, destination, mark):
     upstream = None
     jobs = []
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as connection:
@@ -103,7 +98,7 @@ async def relay(client, downstream, destination, mark, on_rewrite=None):
             connection.setblocking(False)
             await asyncio.wait_for(asyncio.get_running_loop().sock_connect(connection, destination), 5)
             server, upstream = await asyncio.open_connection(sock=connection)
-            jobs = [asyncio.create_task(copy_stream(client, upstream, SearchStream(on_rewrite))),
+            jobs = [asyncio.create_task(copy_stream(client, upstream, SearchStream())),
                     asyncio.create_task(copy_stream(server, downstream))]
             await asyncio.gather(*jobs)
         except (OSError, TimeoutError):
@@ -125,20 +120,12 @@ async def serve(address, *hosts):
     if mark:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.setsockopt(socket.SOL_SOCKET, getattr(socket, 'SO_MARK', 36), mark)
-    logged = False
-
-    def on_rewrite():
-        nonlocal logged
-        if not logged:
-            print(tr('Underground 2 {p0} : demande de liste élargie transmise au serveur.', p0=address),
-                  file=sys.stderr, flush=True)
-            logged = True
 
     async with AsyncExitStack() as stack:
         servers = []
         for host in hosts:
             server = await asyncio.start_server(
-                lambda client, writer, host=host: relay(client, writer, (host, PORT), mark, on_rewrite),
+                lambda client, writer, host=host: relay(client, writer, (host, PORT), mark),
                 address, 0)
             servers.append(await stack.enter_async_context(server))
         print(*(server.sockets[0].getsockname()[1] for server in servers), flush=True)
@@ -190,9 +177,7 @@ class LobbySearchRelay:
                     self.stop_process(process)
                 print(tr('Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).',
                          p0=index + 1, p1=error), flush=True)
-            else:
-                print(tr('Underground 2 J{p0} : recherche sur tous les types activée.',
-                         p0=index + 1), flush=True)
+
 
     @staticmethod
     def stop_process(process):

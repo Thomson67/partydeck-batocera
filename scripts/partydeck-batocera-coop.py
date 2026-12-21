@@ -543,7 +543,6 @@ def dying_seat(player, devices, inputs, sandbox):
     # Replace only this seat's pad and keep the supervisor assignment.
     virtual = Device(node, GAMEPADS, '', (Path('/sys/class/input')/node.name/'device').resolve())
     sandbox.extend(['--bind', frame, FRAME_PATH])
-    dying.debug(f'PartyDeck Dying Light {label} DualSense: {pad.node} -> {node}')
     return [virtual if d is pad else d for d in devices], 'virtual-x360'
 
 
@@ -613,8 +612,6 @@ def enter_sandbox(outer_display, command):
         path = Path(authority).absolute()
         if path.is_relative_to("/tmp") and path.is_file():
             mounts.extend(["--ro-bind", str(path), str(path)])
-    print(f"Wine DISPLAY={display} | socket X11 : "
-          f"{socket if socket.is_socket() else 'abstrait uniquement'}", flush=True)
     end = command.index("--")
     command[end:end] = mounts
     os.execv(command[0], command)
@@ -726,12 +723,9 @@ def check_dying_window(state, size, attempts, expired):
     actual = fit_nested_window(state, *size, selectors, resize=retry)
     label = f'PartyDeck Dying Light {state.parent.name.upper()} window:'
     if actual == size:
-        dying.debug(f'{label} {size[0]}x{size[1]} confirmed')
         return None
     if actual is not None:
-        if retry:
-            dying.debug(f'{label} {actual[0]}x{actual[1]}, requesting {size[0]}x{size[1]}')
-        else:
+        if not retry:
             print(f'{label} {actual[0]}x{actual[1]}, could not apply {size[0]}x{size[1]}', flush=True)
         return attempts + 1 if retry else None
     if expired:
@@ -1137,9 +1131,6 @@ def run_compositor(command):
             resource.setrlimit(resource.RLIMIT_NOFILE, (target, maximum))
         except (OSError, ValueError) as error:
             print(tr('Gamescope : relèvement de la limite de fichiers impossible : {p0}',p0=error),flush=True)
-    current, maximum = resource.getrlimit(resource.RLIMIT_NOFILE)
-    print(tr('Gamescope : fichiers ouverts autorisés {p0} → {p1} (maximum {p2}).',
-             p0=soft,p1=current,p2=maximum),flush=True)
     os.execv(command[0], command)
 
 
@@ -1260,7 +1251,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     adapter = None
     profile = None
     split_fov = 0
-    from partydeck_bo2 import (BO1, T5_REMOTE_JOIN, PROFILE_KEYS as BLACK_OPS_PROFILES, TITLES as BLACK_OPS_TITLES,
+    from partydeck_bo2 import (BO1, T5_REMOTE_JOIN, PROFILE_KEYS as BLACK_OPS_PROFILES,
                                PUBLISH_DISPLAY, DESKTOP_MODE, SESSION_MODE, PLUTONIUM_MODES,
                                T5_FOV_OVERRIDE, T6_FOV_OVERRIDE, custom_lobby_enabled, desktop_size, render_size)
     from partydeck_d2rloader import ADAPTER as D2R, ultrawide_mode, validate as d2r_options, screen_options
@@ -1300,9 +1291,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 args.extend(['-w', str(desktop_width), '-h', str(desktop_height)])
                 bo2_resolution = f'{render_width}x{render_height}'
                 bo2_desktop = f'{desktop_width}x{desktop_height}'
-                print(tr('Black Ops II {p0} : rendu demandé {p1}, écran virtuel {p2}, fenêtre {p3}.',
-                         p0=player.name.upper(), p1=bo2_resolution, p2=bo2_desktop,
-                         p3=f'{width}x{height}').replace('Black Ops II', BLACK_OPS_TITLES[adapter]), flush=True)
             elif adapter == D2R:
                 d2r_display = screen_options(d2r_options(profile.get(D2R)), screen_count, split == 'horizontal')
                 narrow_vertical_tile = screen_count == 2 and split == 'vertical' and width * 9 < height * 16
@@ -1579,7 +1567,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
             devices = []
         if adapter == dying.ADAPTER and player_count > 1:
             devices, pad_mode = dying_seat(player, devices, inputs, sandbox)
-            sandbox.extend(dying.pad.seat_arguments(player, pad_mode))
+            sandbox.extend(dying.pad.seat_arguments(pad_mode))
         outer_display = os.environ.get("DISPLAY", "")
         wine_command = [*(network.child_prefix(network_index) if network is not None else []),
                         sys.executable, helper, "_sandbox", outer_display,
@@ -1762,7 +1750,6 @@ class SessionHotkey:
                                   '_stop-session', str(pid), stamp])
         try:
             set_hotkey_context(self.binary, ('windows-party', {**keys, 'exit': self.action}, common))
-            print('Windows Party: session hotkey registered.', flush=True)
         except (OSError, subprocess.SubprocessError) as error:
             print(f'Windows Party hotkey: {error}', flush=True)
 
@@ -1895,14 +1882,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         raise ValueError(tr('Fable III : le mod coop est limité à deux joueurs.'))
     detected = read_input_devices()
     bo3_startup = None
-    try:
-        players = assign_players(detected, count, input_mode, keyboard_player)
-    except ValueError:
-        if adapter == bo3.ADAPTER:
-            # Do not leave an earlier successful session's input report behind.
-            bo3.Startup(base, time.time_ns(),
-                        [d for d in detected if d.category == GAMEPADS])
-        raise
+    players = assign_players(detected, count, input_mode, keyboard_player)
     link = open_host = None
     if profile and profile.get('play_mode') == 'lan':
         # Use the same input snapshot as Split. The two PCs only exchange
@@ -1940,9 +1920,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         # Keep all selected evdev/js/hidraw devices in one Gamescope + Wine view.
         # From here on, layout, storage and cleanup count processes, not pads.
         players = [[pad for seat in players for pad in seat]]
-        bo3_startup = bo3.Startup(base, time.time_ns(),
-                                  [d for d in detected if d.category == GAMEPADS],
-                                  [d.node for d in players[0]])
+        bo3_startup = bo3.Startup()
         bo3.provision(base)
         print(tr('BO3 · Une instance, {p0} manette(s).', p0=len(players[0])), flush=True)
     if adapter == fable3.ADAPTER:
@@ -1973,7 +1951,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     paired = 2 in screen_counts
     session_token=link.token if link else uuid.uuid4().hex
     started = time.time_ns()
-    from partydeck_bo2 import (ADAPTER as BO2, BO1, PROFILE_KEYS as BLACK_OPS_PROFILES,
+    from partydeck_bo2 import (ADAPTER as BO2, PROFILE_KEYS as BLACK_OPS_PROFILES,
                                PLUTONIUM_MODES, AutoJoin, automatic_path, custom_lobby_enabled, startup_ready)
     bo2_settings = None
     bo2_mode = None
@@ -2271,7 +2249,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if link:
                 d2r_runtime = d2r_lan_runtime(wide_requested, hosting=hosting, peer=None if open_host else link.remote)
                 wide_runtime = d2r_runtime == D2R_WIDE_RUNTIME
-                print(f'PartyDeck LAN · D2RLoader = {d2r_runtime} · Ultrawide = {int(wide_requested and wide_runtime)}', flush=True)
             prepare_managed_mod(base, D2R, d2r_wide=wide_runtime, required=link is not None)
             if wide_requested and wide_runtime:
                 try:
@@ -2380,7 +2357,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                             d2r_clones[player] = cloned
                             print(tr('Diablo II {p0} : {p1} archives préparées en reflink.',
                                      p0=player.name.upper(), p1=len(cloned)), flush=True)
-            print(f"J{slot} : {', '.join(str(d.node) for d in devices)} → {rectangle}", flush=True)
             if bo2_mode and processes:
                 previous = states[-1].parent
                 print(tr('Black Ops II {p0} : attente de l’initialisation de {p1}.',
@@ -2512,10 +2488,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         if seen_windows.get(index) != window:
                             seen_windows[index] = window
                             focus_window(window)
-                            print(f"Fenêtre J{offset + index + 1} repérée : {window}", flush=True)
                         next_attempt[index] = time.monotonic() + 1
                         if place_window(window, boxes[index]):
-                            print(f"Fenêtre J{offset + index + 1} placée : {window}", flush=True)
                             del pending[index]
                 except (OSError, subprocess.SubprocessError):
                     pass  # The window can disappear during startup.
@@ -2606,9 +2580,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     aligned = fit_dst_window(states[index], width, height)
                     if not aligned and now < fit_deadline:
                         continue
-                    seat = states[index].parent.name.upper()
-                    result = 'aligned at (0,0)' if aligned else 'not confirmed'
-                    print(f'PartyDeck DST {seat}: window {width}x{height} {result}', flush=True)
+                    if not aligned:
+                        seat = states[index].parent.name.upper()
+                        print(f'PartyDeck DST {seat}: window {width}x{height} not confirmed', flush=True)
                     del dst_windows[index]
                 for index, attempts in list(dying_windows.items()):
                     result = check_dying_window(states[index], boxes[index][2:], attempts, now >= fit_deadline)
@@ -2691,8 +2665,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     ensure_idle(base)
                     for player,saves in bottle_players:
                         area = prepare(player,saves,original,target)
-                        if bo3_startup:
-                            bo3_startup.report(player, area)
                         if player in fable_requested_exits:
                             fable3.clear_requested_exit_markers(area, player, started)
                         freed = prune_inherited_dependencies(area,target)

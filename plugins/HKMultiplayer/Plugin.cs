@@ -13,7 +13,7 @@ namespace WindowsParty.HKMultiplayer
     public sealed class PartyMultiplayer : Mod
     {
         public PartyMultiplayer() : base("Windows Party HKMultiplayer") { }
-        public override string GetVersion() => "0.1.0-test";
+        public override string GetVersion() => "0.1.0";
 
         public override void Initialize()
         {
@@ -26,7 +26,7 @@ namespace WindowsParty.HKMultiplayer
                 if (!options.TryGetValue("Enabled", out string enabled) || enabled != "true") return;
                 var gameObject = new GameObject("WindowsPartyHKMultiplayer");
                 UnityEngine.Object.DontDestroyOnLoad(gameObject);
-                gameObject.AddComponent<PartyConnection>().Initialize(options, s => Log(s), s => LogError(s));
+                gameObject.AddComponent<PartyConnection>().Initialize(options, s => LogError(s));
             }
             catch (Exception e) { LogError("Party initialization failed: " + e); }
         }
@@ -36,17 +36,17 @@ namespace WindowsParty.HKMultiplayer
     {
         const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         Dictionary<string, string> options;
-        Action<string> info, error;
+        Action<string> error;
         int player, width, height, port, attempts;
         bool automatic, stopped, connected, hostSettingsApplied;
         float nextTick, nextResolution, nextNetwork, deadline;
         Type runnerType, savesType, storeType, hostSettingsType;
         object runner;
 
-        public void Initialize(Dictionary<string, string> config, Action<string> log, Action<string> logError)
+        public void Initialize(Dictionary<string, string> config, Action<string> logError)
         {
             enabled = false;
-            options = config; info = log; error = logError;
+            options = config; error = logError;
             player = Number("Player"); width = Number("Width"); height = Number("Height"); port = Number("Port");
             if (player < 1 || player > 4 || width < 64 || width > 16384 || height < 64 || height > 16384 || port < 1024 || port > 65535)
                 throw new InvalidDataException("Invalid player, viewport or port");
@@ -54,7 +54,6 @@ namespace WindowsParty.HKMultiplayer
             if (options["FixControllers"] == "true") ApplyControllerFix();
             Screen.SetResolution(width, height, false);
             deadline = Time.realtimeSinceStartup + 240f;
-            info($"J{player}: viewport {width}x{height}; auto-network={automatic}; HIDRAW preserved.");
             enabled = true;
         }
 
@@ -91,7 +90,6 @@ namespace WindowsParty.HKMultiplayer
             foreach (UnityEngine.Object obj in Resources.FindObjectsOfTypeAll(manager))
                 manager.GetField("enableNativeInput", All).SetValue(obj, false);
             if (wasNative && (bool)Get(input, "IsSetup")) Call(input, "Reload");
-            info("Native Controller Input disabled; bindings retained; assigned HIDRAW devices retained.");
         }
 
         bool FindRunner()
@@ -111,7 +109,6 @@ namespace WindowsParty.HKMultiplayer
             // IP only: this local session should not open a Steam lobby.
             object settings = Get(mod, "Settings");
             settings.GetType().GetProperty("SteamAccess").SetValue(settings, 2, null);
-            info("HKMultiplayer ready; waiting for the main menu.");
             return true;
         }
 
@@ -128,7 +125,6 @@ namespace WindowsParty.HKMultiplayer
                 world = create.Invoke(null, args);
             }
             if (world == null) throw new InvalidOperationException("Could not create a coop world; all four world slots may be occupied.");
-            info("Opening coop world: " + Get(world, "Name"));
             return world;
         }
 
@@ -153,7 +149,6 @@ namespace WindowsParty.HKMultiplayer
                 Call(current, "Set", option, index);
             }
             hostSettingsApplied = true;
-            info("Coop settings applied through HKMultiplayer's host API.");
         }
 
         void Update()
@@ -179,11 +174,7 @@ namespace WindowsParty.HKMultiplayer
                 object session = Get(runner, "Session");
                 if (session != null)
                 {
-                    if ((bool)Get(session, "CanSend"))
-                    {
-                        connected = true;
-                        info($"J{player}: connected; code supplied automatically.");
-                    }
+                    if ((bool)Get(session, "CanSend")) connected = true;
                     return; // Do not restart an ongoing handshake.
                 }
                 if (Time.realtimeSinceStartup > deadline) throw new TimeoutException("Automatic host/join timed out");
@@ -194,13 +185,11 @@ namespace WindowsParty.HKMultiplayer
                     object world = ChooseWorld();
                     bool ok = (bool)Call(runner, "HostWorld", world, options["Username"], port, options["Code"]);
                     if (!ok) throw new InvalidOperationException("HostWorld refused: " + Get(runner, "StatusMessage"));
-                    info("J1: coop world started; guests may now join.");
                 }
                 else
                 {
                     bool ok = (bool)Call(runner, "Join", options["Address"], port, options["Code"], options["Username"]);
                     if (!ok) throw new InvalidOperationException("Join refused: " + Get(runner, "StatusMessage"));
-                    info($"J{player}: joining local J1, attempt {attempts}.");
                 }
                 nextNetwork = Time.realtimeSinceStartup + 12f;
             }

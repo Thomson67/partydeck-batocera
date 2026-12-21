@@ -1,6 +1,5 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
 from contextlib import contextmanager
-from datetime import datetime
 from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPException
@@ -27,7 +26,6 @@ FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
                    ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
 BUNDLED = 'plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip'
 BUNDLED_SHA256 = 'db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376'
-MOD_LABEL = 'BO3 Local Splitscreen 2.8.0'
 CHECKSUM = 0x06531394
 # ezz 3.1.0, src/client/main.cpp. Game data stays local to the owner.
 PATCH_FILE = 'bo3/BlackOps3.exe'
@@ -150,7 +148,7 @@ def verify_patch(path, *, label=None):
 
 
 @contextmanager
-def progress_screen(player, version, enabled):
+def progress_screen(enabled):
     """Keep SDL and its output separate from batocera-wine's two-line protocol."""
     child = None
 
@@ -164,8 +162,6 @@ def progress_screen(player, version, enabled):
                                          env=dict(os.environ, SDL_VIDEODRIVER='x11', PYGAME_HIDE_SUPPORT_PROMPT='1'))
             except OSError as error:
                 print(f'BO3 · UI · {error}', file=sys.stderr)
-        if stage != 'launch':
-            start_trace(player, version, f'[PartyDeck] stage={stage} source={source or "-"}')
         if child is not None and child.poll() is None:
             try:
                 child.stdin.write((json.dumps([stage, source, str(path or '')]) + '\n').encode())
@@ -485,7 +481,6 @@ def session_options(base, player, game, executable, settings, patch=None):
                 mount_ui(game, 'partydeck_offline', script.parent)
             if display:
                 apply_display(base, player, game, orientation, view)
-    return f'language={language} · offline_ui={int(offline)} · orientation={orientation} · view={view}'
 
 
 def prepare(base, player, directory, root, options):
@@ -493,15 +488,15 @@ def prepare(base, player, directory, root, options):
     settings = validate(options)
     game = game_directory(player, directory, root)
     original = checksum(local_path(game, 'BlackOps3.exe'))
-    with progress_screen(player, original, original != CHECKSUM and settings['native_download']) as update:
+    with progress_screen(original != CHECKSUM and settings['native_download']) as update:
         return prepare_launch(base, player, game, settings, original, update)
 
 
 def prepare_launch(base, player, game, settings, original, update):
     version = original
-    patch, origin = None, 'game'
+    patch = None
     if original != CHECKSUM:
-        patch, origin = compatible_patch(base, player, settings['native_download'], update)
+        patch, _ = compatible_patch(base, player, settings['native_download'], update)
     if original != CHECKSUM and not patch:
         print(tr('BO3 · Version {p0} détectée. ezz BOIII peut proposer la version compatible 06531394.',
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
@@ -511,28 +506,19 @@ def prepare_launch(base, player, game, settings, original, update):
         dest = paths[name]
         if not dest.is_file() or dest.stat().st_size != len(data) or dest.read_bytes() != data:
             write_bytes(dest, data)
-    details = session_options(base, player, game, paths[CLIENT].name, settings, patch)
+    session_options(base, player, game, paths[CLIENT].name, settings, patch)
     if patch:
         version = CHECKSUM
         update('prepare')
-    details += f'\n[BlackOps3.exe] original={original:08X} source={origin}'
-    print(f"BO3 · BlackOps3.exe PE={version:08X} · {MOD_LABEL}", file=sys.stderr, flush=True)
     wine = os.environ.get('PARTYDECK_BO3_WINE', '')
     if wine:
         prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
-        try:
-            steam = steam_registration(prefix, wine, base=base, fallback=lambda: valve_component(player, update))
-            # Keep the existing behaviour when Wine owns an unfamiliar prefix or path.
-            if not steam.startswith('registered') and steam not in ('custom InstallPath', 'unknown InstallPath', 'not probed'):
-                raise RuntimeError(tr('BO3 · Préparation du composant Steam impossible dans la bottle de J1 ({p0}).',
-                                      p0=steam))
-        except RuntimeError as error:
-            start_trace(player, version, 'Wine-Proton · Steam=failed', str(error))
-            raise
-        api = solo_api(player, game)
-        t7 = (game/'dsound.dll').is_file() and (game/'t7patchloader.dll').is_file()
-        details += f'\nWine-Proton · Steam={steam} · API={api} · T7={int(t7)}'
-        print('BO3 · ' + details, file=sys.stderr, flush=True)
+        steam = steam_registration(prefix, wine, base=base, fallback=lambda: valve_component(player, update))
+        # Keep the existing behaviour when Wine owns an unfamiliar prefix or path.
+        if not steam.startswith('registered') and steam not in ('custom InstallPath', 'unknown InstallPath', 'not probed'):
+            raise RuntimeError(tr('BO3 · Préparation du composant Steam impossible dans la bottle de J1 ({p0}).',
+                                  p0=steam))
+        solo_api(player, game)
     command = './' + paths[CLIENT].name + ' -launch -noupdate -splitscreen_noupdate'
     # The mod's codec requires LF, four UTF-8 lines and a final newline.
     names = settings['names']
@@ -544,57 +530,18 @@ def prepare_launch(base, player, game, settings, original, update):
         write_bytes(last, data)
     print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
           file=sys.stderr, flush=True)
-    start_trace(player, version, command, details)
     if version == CHECKSUM:
         update('launch')
     return game, command
 
 
-def pad_selection(pads, selected):
-    """Host evdev names are not Wine's XInput slot numbers."""
-    lines = [f"[PartyDeck] detected={len(pads)} selected={len(selected)}"]
-    for pad in pads[:16]:
-        def field(name):
-            try:
-                return ' '.join((pad.sysfs/name).read_text(errors='replace').split())[:64]
-            except OSError:
-                return '?'
-        mark = '+' if pad.node in selected else '-'
-        lines.append(f"{mark} {pad.node.name} {field('id/vendor')}:{field('id/product')} {field('name')}")
-    return '\n'.join(lines)
-
-
-def input_view(directory=Path('/dev/input')):
-    """Snapshot the private device view without opening or grabbing pads."""
-    try:
-        nodes = sorted(p.name for p in directory.iterdir() if re.fullmatch(r'(event|js)\d+', p.name))
-    except OSError as error:
-        nodes = [type(error).__name__]
-    flags = ('WINE_ENABLE_HIDRAW', 'PROTON_SONY_HIDRAW_XINPUT', 'SDL_JOYSTICK_HIDAPI')
-    settings = ' '.join(f"{key}={os.environ.get(key, '-')[:8]}" for key in flags)
-    return f"[BO3 /dev/input] {' '.join(nodes[:16]) or '-'}\n{settings}"
-
-
-def start_trace(player, version, command, details=''):
-    from partydeck_profiles import atomic_write
-    try:
-        atomic_write(local_path(player, 'logs/bo3-launch.txt'),
-                     f'BlackOps3.exe PE={version:08X}\n{command}\n{details}\n{input_view()}\n')
-    except (OSError, ValueError) as error:
-        print(f'BO3 · bo3-launch.txt · {error}', file=sys.stderr, flush=True)
-
-
 class Startup:
     """Observe BOIII only on the game's private Xwayland."""
 
-    def __init__(self, base, started, pads=(), selected=()):
-        self.base, self.started = base, started
-        self.pads = pad_selection(pads, selected)
-        self.windows = ''
+    def __init__(self):
         self.captured = False
         self.deadline = None
         self.recheck_until = 0
-        self.report(None, None, 'start')
 
     def poll(self, state, nested_env):
         if self.captured:
@@ -605,8 +552,6 @@ class Startup:
         if now < self.deadline:
             return
         self.captured = True
-        previous = self.windows
-        updating = False
         try:
             env = nested_env(state)
             if env:
@@ -614,7 +559,6 @@ class Startup:
                                          'getwindowname', '%@'], env=env, timeout=1,
                                         capture_output=True, text=True, errors='replace')
                 titles = result.stdout[:1024].strip()
-                self.windows = '[Xwayland]\n' + titles
                 # The download can outlive the first snapshot. Stop monitoring
                 # once the game takes over, even if a later dialog says Error.
                 updating = titles in ('PartyDeck BO3', 'BOIII Patch Installer', 'BOIII Updater')
@@ -629,62 +573,8 @@ class Startup:
                 elif (not titles or updating) and now < self.recheck_until:
                     self.deadline = now + 5
                     self.captured = False
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
-            self.windows = f'Xwayland · {type(error).__name__}'
-        if self.windows != previous or self.captured or updating:
-            self.report(state.parent, None, 'running')
-
-    def report(self, player, area, stage='end'):
-        from partydeck_profiles import atomic_write
-        try:
-            stamp = datetime.fromtimestamp(self.started / 1e9).isoformat(timespec='seconds')
-            lines = [f"BO3 · {MOD_LABEL} · {stamp} · {stage}", self.pads]
-            if player:
-                trace = local_path(player, 'logs/bo3-launch.txt')
-                if trace.is_file() and trace.stat().st_mtime_ns >= self.started:
-                    with trace.open('rb') as stream:
-                        lines.append(stream.read(1024).decode('utf-8', errors='replace').strip())
-            if self.windows:
-                lines.append(self.windows)
-            if area:
-                session_logs(area, self.started, lines)
-            atomic_write(local_path(self.base, 'logs/bo3-last.txt'), '\n'.join(lines) + '\n')
-        except (OSError, ValueError, RuntimeError) as error:
-            print(f'BO3 · bo3-last.txt · {error}', file=sys.stderr, flush=True)
-
-
-def session_logs(area, started, lines):
-    """Read only this session's text logs after the private mounts are gone."""
-    from partydeck_storage import files, mounted_paths
-    newest = {}
-    mounts = mounted_paths()
-    for root in (area / 'content/upper', area / 'prefixes'):
-        for path, stat in files(root, mounts):
-            if stat.st_mtime_ns < started:
-                continue
-            if path.name.lower() == 'plugins.log' and path.parent.name.lower() == 'boiii_players':
-                kind = 'plugins.log'
-            elif (path.match('ezz-crash-*.zip') and path.parent.name.lower() == 'minidumps'
-                  and path.parent.parent.name.lower() == 'boiii'):
-                kind = 'info.txt'
-            else:
-                continue
-            if kind not in newest or stat.st_mtime_ns > newest[kind][0]:
-                newest[kind] = (stat.st_mtime_ns, path)
-    limit = 64 * 1024
-    for kind, (_, path) in sorted(newest.items()):
-        lines.append(f'[{kind}]')
-        try:
-            if kind == 'plugins.log':
-                with path.open('rb') as stream:
-                    data = stream.read(limit)
-            else:
-                # No crash.dmp extraction or collection of memory contents.
-                with ZipFile(path) as archive, archive.open('info.txt') as stream:
-                    data = stream.read(limit)
-            lines.append(data.decode('utf-8', errors='replace'))
-        except (BadZipFile, EOFError, KeyError, OSError, RuntimeError, ValueError, zlib.error) as error:
-            lines.append(type(error).__name__)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass  # The private X server may already have shut down.
 
 
 def check_error(player, token):

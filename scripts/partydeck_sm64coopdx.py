@@ -224,7 +224,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
         if before and not backup.exists():
             write_bytes(backup,before)
         write_bytes(path,after)
-        print(tr('SM64CoopDX J{p0} : configuration appliquée · {p1}',p0=payload['index']+1,p1=path),flush=True)
+
 
 
 def install_hook(base, rom, player):

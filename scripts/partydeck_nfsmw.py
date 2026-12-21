@@ -16,7 +16,6 @@ from partydeck_l4d2 import safe_path, value
 import partydeck_nfsu2 as nfsu2
 
 
-TOGETHER_VERSION = TOGETHER_ASSETS.version
 TOGETHER_PORT = 47555
 TOGETHER_HOST = 'PARTYDECK_NFSMW_TOGETHER_HOST'
 LEGACY_TOGETHER_PLUGIN = 'partydeck-mwtogether.asi'
@@ -57,7 +56,6 @@ LANGUAGES = {
     'polish': ('Polonais', 'Polish'),
     'russian': ('Russe', 'Russian'),
 }
-ASI_LOADER_VERSION = ASI_LOADER.version
 
 
 def matches(rom):
@@ -145,8 +143,7 @@ def configure_asi_loader(directory, player, base):
         private = safe_path(player / 'nfsmw-dinput8.dll', (player,))
         write_bytes(private, binary)
         subprocess.run(['mount', '--bind', str(private), str(loader)], check=True)
-    print(tr('Most Wanted {p0} · Ultimate ASI Loader x86 {p1}',
-             p0=player.name.upper(), p1=ASI_LOADER_VERSION), flush=True)
+
 
 
 def configure_together(directory, scripts, player, payload, base):
@@ -174,14 +171,11 @@ def configure_together(directory, scripts, player, payload, base):
     configure_asi_loader(directory, player, base)
     if not ini.is_file() or ini.read_bytes() != prepared:
         write_bytes(ini, prepared)
-    print(tr('Together J{p0} · {p1} · hôte {p2}, port UDP {p3}, {p4} joueurs.',
-             p0=index + 1, p1=f'v{TOGETHER_VERSION}', p2=host, p3=TOGETHER_PORT, p4=count), flush=True)
     return assets
 
 
 def disable_together(scripts, player):
     # Only remove the ASI that PartyDeck previously installed for this player.
-    # Keep the mod's private configuration, progression and diagnostic log.
     stamp = player / 'nfsmw-together.asi.sha256'
     if stamp.is_file():
         plugin = child(scripts, LEGACY_TOGETHER_PLUGIN)
@@ -521,7 +515,6 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
             together_assets = configure_together(directory, scripts, player, payload, base)
         else:
             configure_asi_loader(directory, player, base)
-            print(tr('Most Wanted J{p0} · course LAN sans Together.', p0=index + 1), flush=True)
         # Use a private copy of the LAN library with unchanged contents.
         write_bytes(dll,dll.read_bytes())
     else:
@@ -532,9 +525,7 @@ def apply_config(directory,prefix,payload,private_binds=PRIVATE_BINDS,*,base=Non
                       private_lan=multiplayer, together_assets=together_assets, startup_video=startup_video,
                       disable_visual_override=(options['visual_treatment'] == 'off'
                                                and extra.is_file() and extra_plugin.is_file()))
-    print(tr('Most Wanted J{p0} · écran joueur {p1} × {p2}.', p0=index + 1, p1=width, p2=height), flush=True)
-    if multiplayer:
-        print(tr('Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.',p0=index+1,p1=host,p2=port,p3=options['throttle']),flush=True)
+
 
 
 def install_hook(base,rom,player):

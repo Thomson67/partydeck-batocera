@@ -10,7 +10,7 @@ from partydeck_borderlands2 import child
 from partydeck_managed_mods import activate, private_directory
 
 PLUGIN = Path(__file__).resolve().parent/'plugins/ElementTD2'
-MODULE_HASH = '58f24830a6d5571aeb2ee3bcd988b25e7f2fbee81a33c9a5955704635a97c2bf'
+MODULE_HASH = '5214bbd8baf7f9cadfa1261185170013e05134b85d961c9995b51afcada6aba7'
 EXPORT_HASH = 'c564d29a0dbdc959f05fca6f2e2e92a45c16558abec3dbb182cf88afc0ff13f4'
 RUNNER = 'GE-Proton-10-25'
 WINSOCK = b'ws2_32.dll'
@@ -130,7 +130,7 @@ def prepare_host_connection(player, directory, wine):
     # The original assembly stays read-only even with a writable .wine ROM.
     # Publish both files together in this player's namespace after validation.
     with assembly.open('rb') as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        offset, count = winsock_import(data, definitions)
+        offset, _ = winsock_import(data, definitions)
         view = private_directory(player, 'element-td2-host', directory, {assembly.name},
                                  size_mb=len(data) // (1024**2) + 32)
         with (view/assembly.name).open('xb') as copy:
@@ -142,4 +142,3 @@ def prepare_host_connection(player, directory, wine):
         with (view/MODULE.decode()).open('xb') as target:
             target.write(module)
     activate(view, directory)
-    print(f'PartyDeck Element TD 2 {player.name.upper()}: {RUNNER} LAN 8080 ready ({count} Winsock imports)', flush=True)

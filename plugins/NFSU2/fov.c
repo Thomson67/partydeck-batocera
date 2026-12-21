@@ -70,9 +70,8 @@ static BOOL configure(HMODULE self)
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)
 {
     (void)reserved;
-    if (reason == DLL_PROCESS_ATTACH) {
-        const char *status = configure(self) ? "PartyDeck NFSU2: driving FOV active.\n"
-                                             : "PartyDeck NFSU2: driving FOV unavailable.\n";
+    if (reason == DLL_PROCESS_ATTACH && !configure(self)) {
+        const char *status = "PartyDeck NFSU2: driving FOV unavailable.\n";
         DWORD written;
         WriteFile(GetStdHandle(STD_ERROR_HANDLE), status, lstrlenA(status), &written, NULL);
     }

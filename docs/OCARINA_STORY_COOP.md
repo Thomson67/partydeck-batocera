@@ -64,12 +64,6 @@ toujours après une minute, PartyDeck tente de la réafficher, puis relance
 une fois le joueur concerné si nécessaire. Le serveur et les autres
 joueurs continuent à tourner.
 
-Pour enregistrer un démarrage intermittent, créez le fichier
-`/userdata/system/windows-party/trace-windows-next` avant de relancer
-depuis EmulationStation. Pour ce lancement, PartyDeck laisse la fenêtre
-en défaut en place et enregistre les événements Wine et Gamescope dans
-`logs/window-trace.log` du dossier privé de chaque joueur.
-
 Dans **Réseau**, vous pouvez régler le port local, le JSON SoH, les positions
 visibles, la téléportation et la progression partagée. Avec la progression
 partagée, **Partager les rubis**, **Partager les munitions** et **Partager les PV**

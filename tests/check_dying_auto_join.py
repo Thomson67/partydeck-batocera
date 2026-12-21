@@ -423,10 +423,7 @@ for debug in ('', '0', '1'):
         done, events = simulate(delay + menus)
     assert done and [key for _, key in events] == ['Escape', 'Down', 'Return', 'Return', 'Return']
     assert 'prompt closed' in output.getvalue()
-    for detail in ('UDP host=', 'stable=', 'Escape sent', 'Return sent'):
-        assert (detail in output.getvalue()) == (debug == '1')
-    if debug != '1':
-        assert len(output.getvalue().splitlines()) == 1
+    assert len(output.getvalue().splitlines()) == 1
 with patch.object(join, 'log'):
     for wrong in ('yesno', 'dialog', 'confirm', 'yesno confirm dialog', 'pause_menu yesno confirm', ''):
         done, events = simulate(delay + pause + quick + [wrong]*25)

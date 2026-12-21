@@ -88,7 +88,6 @@ def patch_title(data, mute_music=False, *, keyboard_display=None):
             self.partydeck_started = true
             self.inst:DoTaskInTime(0, function()
                 if TheFrontEnd:GetActiveScreen() == self then
-                    print("[PartyDeck] Starting offline menu")
                     self:OnLoginButton(true)
                 else
                     self.partydeck_started = nil
@@ -231,7 +230,6 @@ def resume_code(token):
                             print("[PartyDeck] Last world is online; waiting for host settings")
                             return
                         end
-                        print("[PartyDeck] Resuming last offline world", slot)
                         screen:Create(true)
                     end)
                 end)
@@ -455,9 +453,6 @@ def patch_menu(data, host, size=None, signal=False, resume_token=None, *,
                     local selected = TheNet:GetServerListingFromActualIndex(index)
                     if selected and selected.ip == server.ip and selected.port == server.port then
                         self.partydeck_joined = true
-                        if not self.partydeck_world_ready then
-                            print("[PartyDeck] Joining via LAN readiness fallback")
-                        end
                         JoinServer(selected)
                         return
                     end
@@ -761,8 +756,6 @@ def prepare_bundle(player, bundle, source, settings):
         keyboard = os.environ.get(KEYBOARD_SEAT) == '1'
         private_size = private_display(settings)
         size = private_size or tile_size()
-        if keyboard:
-            print(f'PartyDeck DST {player.name.upper()}: keyboard/mouse, target {size[0]}x{size[1]}', flush=True)
         token = os.environ.get('PARTYDECK_SESSION_TOKEN')
         is_host = player.name == 'j1'
         if not is_host:

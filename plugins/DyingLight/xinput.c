@@ -8,9 +8,9 @@ typedef struct {
     DWORD magic;
     volatile DWORD sequence;
     volatile XINPUT_GAMEPAD pad[2];
-    volatile LONG seen;
+    DWORD reserved; /* Keep the PDX1 frame size for existing clients. */
 } Frame;
-_Static_assert(offsetof(Frame, seen) == 32 && sizeof(Frame) == 36, "pad frame layout");
+_Static_assert(offsetof(Frame, reserved) == 32 && sizeof(Frame) == 36, "pad frame layout");
 
 static HMODULE instance;
 static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
@@ -36,17 +36,16 @@ static BOOL CALLBACK open_frame(PINIT_ONCE init, void *arg, void **context)
     if (!n || n + ARRAYSIZE(name) > ARRAYSIZE(path)) return TRUE;
     for (unsigned i = 0; i < ARRAYSIZE(name); ++i) path[n+i] = name[i];
 
-    HANDLE file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ |
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ |
                               FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
     if (file == INVALID_HANDLE_VALUE) return TRUE;
-    HANDLE map = CreateFileMappingW(file, NULL, PAGE_READWRITE, 0, 0, NULL);
+    HANDLE map = CreateFileMappingW(file, NULL, PAGE_READONLY, 0, 0, NULL);
     CloseHandle(file);
     if (map) {
-        Frame *p = MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(Frame));
+        Frame *p = MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(Frame));
         CloseHandle(map);
         if (p && p->magic == 0x31584450) { /* PDX1 */
             frame = p;
-            InterlockedOr(&p->seen, 1);
         } else if (p) UnmapViewOfFile(p);
     }
     return TRUE;
@@ -74,8 +73,6 @@ DWORD WINAPI XInputGetState(DWORD index, XINPUT_STATE *state)
         if (seq != frame->sequence) continue;
         state->dwPacketNumber = seq;
         state->Gamepad = pad;
-        LONG bits = pad.wButtons ? 6 : 2;
-        if ((frame->seen & bits) != bits) InterlockedOr(&frame->seen, bits);
         return ERROR_SUCCESS;
     }
     return ERROR_DEVICE_NOT_CONNECTED;

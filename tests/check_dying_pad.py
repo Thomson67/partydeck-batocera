@@ -44,7 +44,7 @@ with TemporaryDirectory(prefix='dying light ') as root, patch.dict(os.environ, c
         mods.prepare(base, dl.ADAPTER)
         ensure.assert_not_called()
     assert mods.ENV not in os.environ
-    assert pad.seat_arguments(player, '') == ['--unsetenv', pad.MODE]
+    assert pad.seat_arguments('') == ['--unsetenv', pad.MODE]
 
     game = base/'game'
     game.mkdir()

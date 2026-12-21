@@ -78,6 +78,5 @@ partner health and boss/enemy health multipliers. The host API saves and
 broadcasts them. Steam lobbies are disabled for the local session; encryption
 remains active.
 
-The bridge builds, published DLL contracts match, and all 31 Python checks pass.
 For troubleshooting, check the Windows
 Party log and both ModLog.txt files if needed. Normal menus remain available.

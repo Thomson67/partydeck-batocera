@@ -125,13 +125,7 @@ for host, seat in ((1, 2), (1, 1), (1, 0), (2, 1), (2, 2), (3, 1), (4, 1)):
         result = subprocess.run(['unshare', '-Urn', '--', sys.executable, '-c', test],
                                 env=env, text=True, stderr=subprocess.PIPE)
         assert result.returncode == 0, result.stderr
-        if debug != '1' or not enabled:
-            assert not result.stderr, result.stderr
-            continue
-        assert result.stderr.count('20111 discovery') == 1, result.stderr
-        assert result.stderr.count(f'20111 received from host (J{host})') == 1, result.stderr
-        assert result.stderr.count(f'-> 20101 (J{host})') == 1, result.stderr
-        assert result.stderr.count(f'-> 0 (J{host} reply)') == 1, result.stderr
+        assert not result.stderr, result.stderr
 for host, seat, count, auto, direct in ((1, 2, 2, 1, False), (1, 2, 3, 1, True), (1, 3, 4, 1, True),
                                         (1, 4, 4, 1, True), (4, 2, 4, 1, True), (1, 2, 4, 0, False),
                                         (1, 1, 4, 1, False), (1, 4, 3, 1, False)):

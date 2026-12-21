@@ -867,10 +867,6 @@ def prepare_plutonium(player, game, root, source, mode, language='keep', *,
         else:
             print(tr('Black Ops II {p0} : rejoindre J1 avec {p1}.', p0=player.name.upper(),
                      p1=JOIN_HOST).replace('Black Ops II', title), file=sys.stderr, flush=True)
-    print(tr('{p0} {p1} · Plutonium LAN ({p2}, port {p3}).',
-             p0=title, p1=player.name.upper(), p2=mode, p3=port), file=sys.stderr, flush=True)
-    print(tr('Black Ops II : dossier transmis à Plutonium {p0}.', p0=game_path).replace('Black Ops II', title, 1),
-          file=sys.stderr, flush=True)
     return runtime, shlex.join(args)
 
 

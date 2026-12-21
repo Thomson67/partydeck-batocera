@@ -300,7 +300,6 @@ class Link:
         self.stopped = threading.Event()
         self.error = None
         self.tap = None
-        self.sent = self.received = 0
         self.game_udp = None
         self.worker = threading.Thread(target=self.run, name='PartyDeck LAN', daemon=True)
 
@@ -340,7 +339,6 @@ class Link:
             # Only IPv4 and ARP enter the isolated bridge. No host routing.
             if payload[12:14] in (b'\x08\x00', b'\x08\x06'):
                 os.write(self.tap, payload)
-                self.received += 1
                 if self.game_udp is not None:
                     self.game_udp.observe(payload, to_host=self.host)
         elif kind == b'X':
@@ -367,7 +365,6 @@ class Link:
                             frame = os.read(stream, 2048)
                             if frame[12:14] in (b'\x08\x00', b'\x08\x06'):
                                 self.send(b'E', frame)
-                                self.sent += 1
                                 if self.game_udp is not None:
                                     self.game_udp.observe(frame, to_host=not self.host)
                     except (BlockingIOError, ConnectionRefusedError):
@@ -408,7 +405,6 @@ class Link:
         if self.tap is not None:
             os.close(self.tap)
             self.tap = None
-        print(f'PartyDeck LAN · TX={self.sent} RX={self.received}', flush=True)
 
 
 def waiting_message(profile):

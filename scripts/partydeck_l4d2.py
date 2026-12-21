@@ -248,7 +248,6 @@ def config_files(directory, allowed):
                         continue
                     if number!=550:
                         raise ValueError(tr('AppID Goldberg {p0} incompatible avec Left 4 Dead 2 : {p1}',p0=number,p1=appid))
-                    print(tr('Goldberg : AppID 550 confirmé dans {p0}.',p0=appid),flush=True)
                     break
                 files.append(target)
         if depth<3:
@@ -577,8 +576,7 @@ def game_edits(directory, player, payload, allowed):
                     else:
                         commands.append(f'fov_desired {fov}')
             elif fov:
-                commands.extend((f'fov_desired {fov}', FOV_BASE + baseline,
-                                 'echo PARTYDECK_L4D2_FOV', 'fov_desired'))
+                commands.extend((f'fov_desired {fov}', FOV_BASE + baseline))
             after=managed_cfg(text,commands).encode(encoding)
         edits.append((path,before,after,backup))
     batch=safe_path(child(directory,'start.bat'),allowed)
@@ -656,8 +654,6 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     for path,before,after,backup in edits:
         if before!=after:
             write_bytes(path,after)
-    print(tr('Left 4 Dead 2 J{p0} : identité Goldberg privée {p1} · {p2} configuration(s).',
-             p0=index+1,p1=identity['steamid'],p2=len(edits)),flush=True)
 
 
 def result_path(payload):

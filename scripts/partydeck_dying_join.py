@@ -11,7 +11,6 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from partydeck_dying_log import diagnostics_enabled
 
 # The centre band identifies a control without OCR or translated labels.
 PAUSE_FILE = 'data/menu/scr/menuingame.xui'
@@ -516,12 +515,7 @@ def log(message):
     print(f'PartyDeck Dying Light auto-join: {label}{message}', flush=True)
 
 
-def trace(message):
-    if diagnostics_enabled():
-        log(message)
-
-
-def confirm_join(guest, window, active, wait, clock, paused_at):
+def confirm_join(guest, window, active, wait):
     """Only accept a new Yes prompt immediately following our Quick Join."""
     previous = None
     for _ in range(24):
@@ -535,7 +529,6 @@ def confirm_join(guest, window, active, wait, clock, paused_at):
         if same_target(previous, target) and target[0] == window:
             if not active() or not guest.activate('confirm', target):
                 break
-            trace(f'confirm: Yes visible, Return sent ({clock()-paused_at:.2f}s after Escape)')
             cleared = 0
             for _ in range(12):
                 wait(.25)
@@ -578,7 +571,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
             stagger=0, grace_limit=LAN_GRACE):
     # Only the pause step may be retried. Never repeat a validation.
     guest_window = None
-    paused_at = None
     retries = 0
     switched_keys = False
     stage = 'play'
@@ -589,7 +581,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
         stable = checks = 0
         grey = 0
         play = Gameplay()
-        status = None
         sent = rearm = False
         untouched = True
         moved = False
@@ -618,10 +609,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                 else:
                     delay = min(play.grace(ports, host, guest), grace_limit) + stagger
                 elapsed = play.seconds(clock(), ports, other, target if not barrier else None)
-                if diagnostics_enabled() and ((ports, delay) != status or index % 24 == 0):
-                    status = ports, delay
-                    log(f'play: UDP host={int(ports[0])} guest={int(ports[1])}, '
-                        f'HUD host={int(bool(other))} guest={int(bool(target))}, stable={elapsed}/{delay}s')
                 # Escape needs a stable window, not a fixed health bar position.
                 target = (target[0], 0, 0) if elapsed >= delay else None
                 needed = PLAY_SAMPLES
@@ -634,7 +621,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                     resume = guest.observe('resume')
                     if (resume and resume[0] == guest_window and active()
                             and guest.activate('resume', resume)):
-                        trace('pause: Matchmaking disabled, returning to gameplay')
                         rearm = True
                         break
             elif stage == 'pause' and disabled_seen and not target and not barrier:
@@ -647,20 +633,12 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
             if barrier != 'disabled':
                 grey = 0
             if barrier in ('dialog', 'disabled', 'menu', 'matchmaking'):
-                if waiting != (side, barrier):
-                    reason = {'dialog': 'waiting for player to dismiss dialog',
-                              'disabled': 'waiting for enabled button',
-                              'menu': 'waiting for player to return to gameplay',
-                              'matchmaking': 'waiting for player to return to gameplay'}[barrier]
-                    trace(f'{stage}: {side} {reason}')
-                    waiting = side, barrier
+                waiting = side, barrier
                 previous = None
                 stable = checks = 0
                 wait(.5 if stage == 'play' else 1)
                 continue
-            if waiting:
-                trace(f'{stage}: {waiting[0]} clear, checking stability')
-                waiting = None
+            waiting = None
             if guest_window and target and target[0] != guest_window:
                 target = None
             if stage != 'play':
@@ -689,19 +667,11 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                     return False
                 if sent:
                     guest_window = target[0]
-                    if stage == 'play':
-                        paused_at = clock()
                     if key in ('Down', 'Up'):
-                        trace(f'{stage}: {key} sent, waiting for selection')
                         moved, sent = True, False
                         previous, stable = None, 0
                         wait(.2)
                         continue
-                    action = {'play': 'Escape sent', 'pause': 'Matchmaking selected, Return sent',
-                              'quick': 'Quick Join selected, Return sent'}[stage]
-                    if stage == 'play':
-                        action += f' ({paused_at - play.since:.2f}s after stable HUDs + UDP)'
-                    trace(f'{stage}: {action}')
                     break
                 # The HUD may fade or a dialog appear on the final check.
                 # No input was sent. Resume observation in the same session.
@@ -731,7 +701,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
                 log('pause: Matchmaking still unavailable, use matchmaking manually')
                 return False
             retries += 1
-            trace(f'pause: waiting for gameplay and LAN again (retry {retries}/{MAX_RETRIES})')
             stage = 'play'
             wait(.5)
             continue
@@ -741,7 +710,6 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
             if (stage == 'pause' and untouched and not switched_keys and checks > 24
                     and retry_pause(host, guest, guest_window, active, wait, network)):
                 switched_keys = True
-                paused_at = clock()
                 method = 'window' if guest.direct_keys else 'XTest'
                 log(f'pause: guest HUD still visible, retrying Escape ({method})')
                 wait(.25)
@@ -765,7 +733,7 @@ def attempt(host, guest, active, wait=time.sleep, *, network, clock=time.monoton
             log(f'{stage} not confirmed ({reason}), use matchmaking')
             return False
         if stage == 'quick':
-            return confirm_join(guest, guest_window, active, wait, clock, paused_at)
+            return confirm_join(guest, guest_window, active, wait)
         stage = 'pause' if stage == 'play' else 'quick'
         wait(.25)
 

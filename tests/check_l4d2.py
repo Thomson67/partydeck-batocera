@@ -344,6 +344,8 @@ with tempfile.TemporaryDirectory() as folder:
             l4d2.apply_config(game,prefix,plan,private_binds=())
             assert addon.exists() == (count == 2)
             assert ('fov_desired 105' in autoexec.read_text()) == (count == 2)
+            assert 'echo PARTYDECK' not in autoexec.read_text()
+            assert 'fov_desired' not in autoexec.read_text().splitlines()
             assert plan['settings']['language'] == 'french'
             if count == 2:
                 config.write_text('bind "w" "+forward"\nfov_desired "105.000000"\n')

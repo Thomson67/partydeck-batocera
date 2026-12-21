@@ -333,14 +333,10 @@ hors ligne. Cette étape est indépendante de l’option de téléchargement de
 Pour le jeu avec T7 Patch, la session ezz privilégie le son intégré de Wine.
 Si la paire de DLL est reconnue, la session utilise temporairement l’API Valve
 `steam_api64_o.dll`. Le jeu solo et le fichier `.wsquashfs` restent inchangés.
-Le rapport `bo3-last.txt` indique le résultat du contrôle Steam.
 
-Si BO3 plante avant le menu, relancez une fois après le téléchargement de
-l’exécutable compatible. Si le problème persiste,
-consultez `/userdata/system/windows-party/logs/bo3-last.txt` avant de relancer le jeu.
-Si le jeu reste bloqué, consultez ce même fichier après 30 secondes.
-Ce rapport local reprend les journaux disponibles de la session (`plugins.log`
-et `info.txt` du dernier crash), sans copier le fichier mémoire.
+Si BO3 plante avant le menu, relancez-le une fois après le téléchargement de
+l’exécutable compatible. Si le problème persiste, relevez le message d’erreur
+affiché au lancement et consultez le dernier journal de session PartyDeck.
 
 Allumez toutes les manettes avant de lancer PartyDeck. **Le mode en ligne
 est limité à un seul joueur par PC.** L’écran scindé est réservé au mode hors ligne.
@@ -369,9 +365,7 @@ choisissez un pack déjà installé. PartyDeck vérifie les fichiers de base dan
 cette session. Le fichier d’origine est conservé.
 
 Si J2 manque, branchez les deux manettes avant de lancer et réglez **Session →
-Joueurs → 2**. Dans `bo3-last.txt`, le signe `+` indique les manettes retenues
-par PartyDeck. Vérifiez que leurs deux numéros `event` apparaissent aussi sous
-`[BO3 /dev/input]`. Si le jeu n’en propose qu’une dans **Options → Commandes →
+Joueurs → 2**. Si le jeu n’en propose qu’une dans **Options → Commandes →
 Écran scindé**, essayez de modifier **Activer HIDRAW** pour ce jeu dans Windows
 Party, puis relancez. Rétablissez le réglage initial si le test ne change rien.
 
@@ -454,24 +448,11 @@ Vous pouvez aussi y régler le chargement du monde autour du partenaire.
 En campagne, appuyez sur **F8** dans la fenêtre active. Vérifiez que chaque
 écran affiche **Connected**, avec **HOST** chez J1 et **CLIENT** chez les invités.
 
-Si la jonction bloque, attendez 30 secondes en jeu. Gardez le jeu ouvert et
-lancez cette commande en SSH sur chaque Batocera.
-
-```bash
-python3 /userdata/system/windows-party/partydeck_together_diagnostic.py
-```
-
-Le rapport résume le dernier lancement et les journaux privés du mod en cours
-sans recopier les pseudos ni les adresses. Lisez les événements dans l’ordre
-pour chaque joueur. Une erreur initiale peut être suivie d’une connexion réussie.
-
-| État | Vérification |
-|---|---|
-| `NO_LIVE_VIEW` ou `NO_LOG` | L’absence de Together est normale en **Courses LAN**. Pour la campagne, vérifiez le mode choisi par J1 et lancez le diagnostic pendant que le jeu est ouvert. |
-| `speed.exe=UNSUPPORTED` ou `Game=AI_HOOK_CONFLICT` | Vérifiez la version PC 1.3 et les autres mods installés. |
-| `Net=VERSION_MISMATCH` | Comparez les versions chargées sur tous les écrans et vérifiez les éventuelles copies supplémentaires du mod. |
-| `Net=NO_HOST_REPLY` | Cherchez `Host=LISTEN UDP=47555` sur J1 et `Client=J1:47555` chez chaque invité. Le réseau est privé en split. |
-| `Net=CONNECTED` puis `Co-op=PROLOGUE_MISMATCH` ou `PEER_IN_PROLOGUE` | Terminez le prologue restant et retrouvez-vous en ville. |
+Si la jonction bloque, attendez 30 secondes en jeu. Vérifiez que tous les
+joueurs ont choisi **Campagne Together**, utilisent la version PC 1.3 et
+chargent la même version du mod. Si chaque écran indique **Connected** mais
+que les voitures restent invisibles, vérifiez la progression dans le prologue.
+En **Courses LAN**, PartyDeck désactive Together pour éviter les voitures en double.
 
 #### Graphismes et écran partagé
 
@@ -571,14 +552,6 @@ pour éviter qu’ils découvrent les campagnes des autres invités.
 Si la recherche manuelle ne trouve rien, vérifiez que toutes les campagnes
 indiquent bien **Réseau local**. Confirmez la connexion dans le jeu.
 
-Les journaux conservent le début et le résultat de la tentative ainsi que
-les erreurs. Pour afficher les détails du LAN, de l’interface et des manettes,
-lancez PartyDeck avec `PARTYDECK_DYING_DEBUG=1` pour la session à examiner.
-Avec J1 comme hôte, `UDP 20111 received from host (J1)` dans le journal de
-J2 indique que la découverte a reçu une réponse. Le jeu peut encore filtrer
-la session. En auto-jonction, comparez les deux valeurs `UI fingerprint`
-pour vérifier que les modifications d’interface correspondent.
-
 Le jeu doit proposer le mode LAN. La découverte des parties peut dépendre de
 la version du jeu. Si `NemirtingasEpicEmu.json` existe déjà à côté du jeu ou
 dans `nepice_settings`, PartyDeck en monte une copie privée par joueur en LAN.
@@ -667,8 +640,7 @@ Le solo, les écrans individuels et les grilles conservent leur interface d’or
 Pour la session, PartyDeck adapte `hud.xui` et, si disponibles,
 `hud_overlay.xui`, les menus de jeu et les polices des fiches de tutoriel dans une copie privée
 de `DW/Data3.pak`. Une fenêtre supplémentaire inconnue garde son aspect
-d’origine sans désactiver le HUD. En mode diagnostic, cherchez la
-mention `Dying Light J1 HUD` ou `Dying Light J2 HUD`.
+d’origine sans désactiver le HUD.
 
 #### Manette DualSense
 

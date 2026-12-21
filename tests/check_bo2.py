@@ -416,7 +416,7 @@ with TemporaryDirectory() as folder:
             assert bo2.JOIN_HOST in launched.stderr
         assert launched.stdout.splitlines() == expected_pluto
         assert player_log.read_text() == launched.stdout
-        assert windows_game in launched.stderr
+        assert windows_game not in launched.stderr
         assert bink.read_bytes() == b'_BinkWaitStopAsyncThread@4\0'
         assert (runtime / 'games' / f'{tag}.exe').is_file()
         assert not (runtime / 'config.json').exists()

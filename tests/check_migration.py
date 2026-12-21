@@ -127,7 +127,7 @@ import json
 from unittest.mock import patch
 import partydeck_bottles as bottles
 import partydeck_storage as storage
-from partydeck_migrate import retire_borderlands_traces, retire_hkmp_copies
+from partydeck_migrate import retire_profile_traces, retire_hkmp_copies
 
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
@@ -158,17 +158,37 @@ with tempfile.TemporaryDirectory() as folder:
     kept.remove(old_log)
     old_log.write_text('2026-12-05 00:04:04 Portrait hip-fire: player 257, raised shot by 10.64 degrees.\n')
     repair = base/'reparer-borderlands-partydeck.py'
-    repair.write_bytes((Path(__file__).resolve().parents[1]/'scripts'/repair.name).read_bytes())
+    repair.write_bytes((Path(__file__).resolve().parent/'fixtures'/repair.name).read_bytes())
+    generated = {
+        normal/'j1'/'bl2-lan.log': '2026-12-21 02:01:44 J1; host J1; port 7777.\r\nLAN module enabled.',
+        normal/'j1'/'borderlands-goty-lan.log': '2026-12-21 02:01:44 J1; host J1; port 7777.\n',
+        normal/'j1'/'logs/bo3-launch.txt': 'BlackOps3.exe PE=06531394\n./boiii.exe -launch -noupdate\n',
+        base/'logs/bo3-last.txt': 'BO3 · BO3 Local Splitscreen 2.8.0 · date · end\n[PartyDeck] detected=2 selected=2\n',
+    }
+    kept.remove(normal/'j1'/'borderlands-goty-lan.log')
+    for path, data in generated.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data.encode())
+    custom = normal/'j2'/'logs/bo3-launch.txt'
+    custom.write_text('BlackOps3.exe PE=06531394\npersonal notes\n')
+    tool = base/'partydeck_together_diagnostic.py'
+    tool.write_bytes((Path(__file__).resolve().parent/tool.name).read_bytes())
+    edited = base/'partydeck_dying_log.py'
+    edited.write_text('custom')
     hardlinked = retired.pop(-4)
     os.link(hardlinked, root/'shared')
     linked, opened, mounted = retired[-3:]
     linked.unlink()
     linked.symlink_to(kept[-1])
     with opened.open('rb'), patch.object(storage, 'mounted_paths', return_value={mounted}):
-        retire_borderlands_traces(base)
+        retire_profile_traces(base)
         assert not repair.exists() and not old_log.exists()
+        assert all(not path.exists() for path in generated) and not tool.exists()
+        assert edited.read_text() == 'custom' and 'personal notes' in custom.read_text()
+        (base/'logs/bo3-last.txt').write_text('my notes')
         repair.write_text('custom repair')
-        retire_borderlands_traces(base)
+        retire_profile_traces(base)
+    assert (base/'logs/bo3-last.txt').read_text() == 'my notes'
     assert repair.read_text() == 'custom repair' and hardlinked.exists()
     assert all(not path.exists() for path in retired[:-3])
     assert linked.is_symlink() and all(path.read_bytes() == b'keep or retire' for path in kept + [opened,mounted])

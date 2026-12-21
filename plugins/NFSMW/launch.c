@@ -53,8 +53,6 @@ static Connect game_connect;
 static SendTo game_sendto;
 static RecvFrom game_recvfrom;
 static atomic_uint race_socket = INVALID_SOCKET;
-static atomic_bool race_reply;
-static atomic_uint direct_links;
 static MinimapUpdate game_minimap_update;
 static uintptr_t widescreen_hud;
 static HMODULE instance;
@@ -151,8 +149,6 @@ static bool __thiscall begin_lan_join(void *session, const char *address, uint16
 {
     unsigned peer = port == LAN_PORT ? private_lan_player(address) : 0;
     atomic_store(&race_socket, INVALID_SOCKET);
-    atomic_store(&race_reply, false);
-    atomic_store(&direct_links, 0);
     atomic_store_explicit(&joined_lan_player, peer == local_lan_player ? 0 : peer, memory_order_relaxed);
     return ((BeginJoin)LAN_BEGIN_JOIN)(session, address, port, timeout);
 }
@@ -178,36 +174,7 @@ static int WSAAPI connect_lan_peer(SOCKET socket, const struct sockaddr *address
         return game_connect(socket, address, size);
     unsigned char private_address[4] = {192, 168, 247, (unsigned char)destination};
     memcpy(&target.sin_addr, private_address, sizeof(private_address));
-    report(peer ? "PartyDeck NFSMW: using the original private LAN peer for the redirect.\n"
-                : "PartyDeck NFSMW: host joining TCP 9900 on its private LAN address.\n");
     return game_connect(socket, (const struct sockaddr *)&target, size);
-}
-
-static void report_race(unsigned peer, BOOL reply, BOOL direct)
-{
-    static const char prefix[] = "PartyDeck NFSMW: race UDP 3658 ";
-    char route[] = "J? -> J?. Direct.\n";
-    route[1] = '0' + local_lan_player - 10;
-    route[7] = '0' + peer - 10;
-    if (reply)
-        memcpy(route + 3, "<-", 2);
-    if (!direct)
-        memcpy(route + 9, "\n", 2);
-    char message[sizeof(prefix) - 1 + sizeof(route)];
-    memcpy(message, prefix, sizeof(prefix) - 1);
-    memcpy(message + sizeof(prefix) - 1, route, sizeof(route));
-    report(message);
-}
-
-/* Report each direction once, including direct guest-to-guest links. */
-static void report_direct(uint32_t address, BOOL reply)
-{
-    unsigned index = ntohl(address) - 0xc0a8f70bu;
-    if (index >= 8 || index + 11 == local_lan_player)
-        return;
-    unsigned bit = 1u << (index + (reply ? 8 : 0));
-    if (!(atomic_load(&direct_links) & bit) && !(atomic_fetch_or(&direct_links, bit) & bit))
-        report_race(index + 11, reply, TRUE);
 }
 
 /* PC 1.3 sends the race host's traffic to localhost even after a remote
@@ -224,12 +191,8 @@ static int WSAAPI send_race(SOCKET s, const char *data, int length, int flags,
 
     /* A direct probe may be sent before the loopback probe's reply.
      * It must not invalidate a pending translation on this socket. */
-    if (!peer || target.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
-        int sent = game_sendto(s, data, length, flags, address, size);
-        if (sent != SOCKET_ERROR)
-            report_direct(target.sin_addr.s_addr, FALSE);
-        return sent;
-    }
+    if (!peer || target.sin_addr.s_addr != htonl(INADDR_LOOPBACK))
+        return game_sendto(s, data, length, flags, address, size);
 
     int n = sizeof(local), type, type_size = sizeof(type);
     if (getsockname(s, (struct sockaddr *)&local, &n) || n != sizeof(local) ||
@@ -240,10 +203,8 @@ static int WSAAPI send_race(SOCKET s, const char *data, int length, int flags,
 
     target.sin_addr.s_addr = htonl(0xc0a8f700u | peer);
     int result = game_sendto(s, data, length, flags, (const struct sockaddr *)&target, size);
-    if (result != SOCKET_ERROR && atomic_load(&joined_lan_player) == peer && atomic_exchange(&race_socket, s) != s) {
-        atomic_store(&race_reply, false);
-        report_race(peer, FALSE, FALSE);
-    }
+    if (result != SOCKET_ERROR && atomic_load(&joined_lan_player) == peer)
+        atomic_store(&race_socket, s);
     return result;
 }
 
@@ -261,10 +222,6 @@ static int WSAAPI receive_race(SOCKET s, char *data, int length, int flags,
     if (peer && atomic_load(&race_socket) == s &&
         source->sin_addr.s_addr == htonl(0xc0a8f700u | peer)) {
         source->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        if (!atomic_exchange(&race_reply, true))
-            report_race(peer, TRUE, FALSE);
-    } else {
-        report_direct(source->sin_addr.s_addr, TRUE);
     }
     return result;
 }
@@ -355,9 +312,7 @@ static BOOL install_lan_redirect(void)
     }
     *(uintptr_t *)slot = (uintptr_t)connect_lan_peer;
     VirtualProtect((void *)slot, sizeof(slot), protection, &protection);
-    if ((wsock && install_race_redirect(slot, wsock)) || (ws2 && install_race_redirect(slot, ws2)))
-        report("PartyDeck NFSMW: race UDP 3658 redirect active.\n");
-    else
+    if (!(wsock && install_race_redirect(slot, wsock)) && !(ws2 && install_race_redirect(slot, ws2)))
         report("PartyDeck NFSMW: race UDP 3658 redirect unavailable.\n");
     return TRUE;
 }
@@ -432,7 +387,6 @@ static void position_race_hud(uintptr_t minimap)
     };
     static uintptr_t last_package, last_tiles_data, last_minimap;
     static float applied, base_y[2], positioned_y[2];
-    static BOOL reported;
 
     uintptr_t package = find_race_hud();
     if (!package)
@@ -487,10 +441,6 @@ static void position_race_hud(uintptr_t minimap)
         for (unsigned i = 0; i < ARRAYSIZE(widgets); i++) {
             float delta[3] = {0.0f, (offset - previous) * widgets[i].direction, 0.0f};
             ((SetPosition)FE_SET_POSITION)((void *)objects[i], delta, true);
-        }
-        if (offset > 0.0f && !reported) {
-            report("PartyDeck NFSMW: race HUD anchored for narrow split-screen.\n");
-            reported = TRUE;
         }
     }
 
@@ -574,7 +524,6 @@ static void __cdecl apply_video_defaults(void)
             int selected = (int)((current - first) / sizeof(Mode));
             if (*index != selected) {
                 *index = selected;
-                report("PartyDeck NFSMW: split-screen mode restored after graphics detection.\n");
             }
             return;
         }
@@ -612,8 +561,6 @@ static void watch_lan(void)
                         server_requested = TRUE;
                         host_key_pressed_at = now;
                         host_key_down = send_host_key(0);
-                        if (host_key_down)
-                            report("PartyDeck NFSMW: pressed the LAN host key (1) on J1.\n");
                     }
                 }
                 return;
@@ -675,11 +622,10 @@ static BOOL video_matches(HKEY key, const WCHAR *name, DWORD expected)
            type == REG_DWORD && size == sizeof(value) && value == expected;
 }
 
-static BOOL ensure_video_value(HKEY key, const WCHAR *name, DWORD value, BOOL *changed)
+static BOOL ensure_video_value(HKEY key, const WCHAR *name, DWORD value)
 {
     if (video_matches(key, name, value))
         return TRUE;
-    *changed = TRUE;
     return RegSetValueExW(key, name, 0, REG_DWORD, (const BYTE *)&value, sizeof(value)) == ERROR_SUCCESS &&
            video_matches(key, name, value);
 }
@@ -702,24 +648,19 @@ static void check_video_settings(const WCHAR *path)
         report("PartyDeck NFSMW: HKCU video settings inaccessible.\n");
         return;
     }
-    BOOL changed = FALSE;
     DWORD packed = 0x80000000u | ((DWORD)requested_width << 16) | (DWORD)requested_height;
-    BOOL ok = ensure_video_value(key, L"g_RacingResolution", packed, &changed);
+    BOOL ok = ensure_video_value(key, L"g_RacingResolution", packed);
     for (unsigned i = 0; i < ARRAYSIZE(choices); i++) {
         const WCHAR *name = choices[i].name;
         UINT value = GetPrivateProfileIntW(L"Video", name, -1, path);
-        if (value <= choices[i].maximum && !ensure_video_value(key, name, value, &changed))
+        if (value <= choices[i].maximum && !ensure_video_value(key, name, value))
             ok = FALSE;
     }
     if (ok)
-        ok = ensure_video_value(key, L"FirstTime", 0, &changed);
+        ok = ensure_video_value(key, L"FirstTime", 0);
     RegCloseKey(key);
     if (!ok)
         report("PartyDeck NFSMW: HKCU video settings verification failed.\n");
-    else if (changed)
-        report("PartyDeck NFSMW: HKCU video settings repaired and verified.\n");
-    else
-        report("PartyDeck NFSMW: HKCU video settings verified.\n");
 }
 
 static BOOL read_option(const WCHAR *path, const WCHAR *name, int min, int max, int *value)
@@ -783,23 +724,13 @@ __declspec(dllexport) void __cdecl InitializeASI(void)
         check_video_settings(path);
         if (!install_resolution())
             report("PartyDeck NFSMW: split-screen startup hook unavailable.\n");
-        else
-            report("PartyDeck NFSMW: split-screen startup hook active.\n");
     }
     if (anchor_hud && !install_race_hud())
         report("PartyDeck NFSMW: narrow race HUD hook unavailable.\n");
-    if (local_lan_player) {
-        if (install_lan_redirect())
-            report("PartyDeck NFSMW: private LAN socket redirect active.\n");
-        else
-            report("PartyDeck NFSMW: private LAN socket redirect unavailable.\n");
-    }
-    if (create_server) {
-        if (install_frame())
-            report("PartyDeck NFSMW: native LAN host active on J1.\n");
-        else
-            report("PartyDeck NFSMW: native LAN host hook unavailable.\n");
-    }
+    if (local_lan_player && !install_lan_redirect())
+        report("PartyDeck NFSMW: private LAN socket redirect unavailable.\n");
+    if (create_server && !install_frame())
+        report("PartyDeck NFSMW: native LAN host hook unavailable.\n");
 }
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)

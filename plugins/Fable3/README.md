@@ -16,10 +16,23 @@ When the game requests the same occupied private slot a second time, the
 adapter verifies the local member's XUID, user index and flags before
 completing the request. XLive handles new members and actual capacity limits.
 
+Build the adapter from the repository root with Zig 0.13 and GNU ld
+with i386pe support. Keep the ordinal forwards in `session.def` intact.
+
 ```sh
-i686-w64-mingw32-clang -std=c11 -O2 -Wall -Wextra -Werror -shared -s \
-  -Wl,--no-insert-timestamp plugins/Fable3/session.c plugins/Fable3/session.def \
-  -o plugins/pdnet.dll
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  zig cc -target x86-windows-gnu -std=c11 -O2 -Wall -Wextra -Werror \
+    -fno-stack-protector -c plugins/Fable3/session.c -o "$tmp/session.o"
+  printf '%s\n' 'LIBRARY KERNEL32.dll' EXPORTS 'GetModuleHandleW@4' \
+    'GetProcAddress@8' 'SetEvent@4' > "$tmp/fablekernel.def"
+  zig dlltool -m i386 -k -d "$tmp/fablekernel.def" -l "$tmp/fablekernel.lib"
+  ld -mi386pe --shared -e 0 -s --no-insert-timestamp -o "$tmp/pdnet.dll" \
+    "$tmp/session.o" plugins/Fable3/session.def "$tmp/fablekernel.lib"
+  cp "$tmp/pdnet.dll" plugins/pdnet.dll
+)
 ```
 
 The optional shared-speaker adapter forwards the game’s movie calls to its

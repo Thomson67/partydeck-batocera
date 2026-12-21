@@ -441,8 +441,8 @@ EN = {
     'Celeste : configuration du jeu illisible, fichier conservé.': 'Celeste: game settings could not be read. The file was preserved.',
     'Ignorer les mises à jour des mods au démarrage': 'Skip mod updates at startup',
     'Celeste {p0} : options de démarrage ignorées : {p1}': 'Celeste {p0}: startup options skipped: {p1}',
-    'Connexion automatique (mode debug Everest)': 'Automatic connection (Everest debug mode)',
-    'Sans debug, choisissez Se connecter localement dans les options CelesteNet.': 'With debug off, select Connect to local server in the CelesteNet options.',
+    'En mode manuel, choisissez « Se connecter localement » dans les options CelesteNet.':
+        'For manual connection, choose “Connect to local server” in CelesteNet settings.',
     'Coréen': 'Korean',
     'CelesteNet {p0} : variante {p1} absente ou incomplète ; rendu standard.': 'CelesteNet {p0}: {p1} variant missing or incomplete. Using standard rendering.',
     'CelesteNet {p0} : la variante {p1} correspond à une autre installation Everest ; rendu standard.': 'CelesteNet {p0}: {p1} variant belongs to a different Everest installation. Using standard rendering.',
@@ -487,8 +487,6 @@ EN = {
     'Préparation de Goldberg pour le LAN privé de {p0}.': 'Preparing Goldberg for the {p0} private LAN.',
     'Borderlands GOTY Enhanced : adresses du LAN privé invalides.': 'Borderlands GOTY Enhanced: invalid private LAN addresses.',
     'Borderlands GOTY Enhanced : vue Steam privée introuvable ou redirigée.': 'Borderlands GOTY Enhanced: private Steam view is missing or redirected.',
-    'Borderlands GOTY Enhanced J{p0} : identité Goldberg prête pour le LAN privé.': 'Borderlands GOTY Enhanced P{p0}: Goldberg identity ready for the private LAN.',
-    'Borderlands GOTY Enhanced J{p0} : langue {p1}, interfaces Steam détectées {p2}.': 'Borderlands GOTY Enhanced P{p0}: language {p1}, detected Steam interfaces {p2}.',
     'L’hôte lance sa sauvegarde hors ligne. Les invités attendent au menu.': 'The host loads their save offline. Guests wait at the menu.',
     'Le joueur hôte choisi ne participe pas à cette session.': 'The selected host player is not part of this session.',
     'Lanceur natif non reconnu : connexion automatique non appliquée.': 'Unrecognized native launcher: automatic connection was not applied.',
@@ -499,12 +497,9 @@ EN = {
     'Difficulté Left 4 Dead 2 invalide.': 'Invalid Left 4 Dead 2 difficulty.',
     'Interface de partie Left 4 Dead 2 indisponible ; réglages du profil utilisés.': 'Left 4 Dead 2 setup screen unavailable. Using profile settings.',
     'Partie locale · {p0} joueurs · hôte J{p1}': 'Local game · {p0} players · host P{p1}',
-    'Black Ops II {p0} : rendu demandé {p1}, écran virtuel {p2}, fenêtre {p3}.':
-        'Black Ops II {p0}: requested render size {p1}, virtual display {p2}, window {p3}.',
     'Multijoueur · Plutonium LAN': 'Multiplayer · Plutonium LAN',
     'Black Ops II : binkw32.dll introuvable dans {p0}.': 'Black Ops II: binkw32.dll was not found in {p0}.',
     'Black Ops II : symbole Bink attendu absent de {p0}. Vérifiez les fichiers du jeu.': 'Black Ops II: expected Bink symbol missing from {p0}. Verify the game files.',
-    'Black Ops II : dossier transmis à Plutonium {p0}.': 'Black Ops II: game folder passed to Plutonium {p0}.',
     'Black Ops II : copiez bin et games de Plutonium dans {p0}.': 'Black Ops II: copy the Plutonium bin and games folders to {p0}.',
     'Black Ops II {p0} : rejoindre J1 avec {p1}.': 'Black Ops II {p0}: join P1 with {p1}.',
     'Black Ops II {p0} : Plutonium LAN ({p1}, port {p2}).': 'Black Ops II {p0}: Plutonium LAN ({p1}, port {p2}).',
@@ -560,7 +555,6 @@ EN = {
     'Format vertical Black Ops invalide.': 'Invalid Black Ops vertical resolution setting.',
     'Black Ops J1 : ouverture du salon demandée.': 'Black Ops P1: requested to open the lobby.',
     'Sélecteur {p0} indisponible. Mode du profil utilisé.': '{p0} mode selector unavailable. Using the profile’s mode.',
-    '{p0} {p1} · Plutonium LAN ({p2}, port {p3}).': '{p0} {p1} · Plutonium LAN ({p2}, port {p3}).',
     'Plutonium : manifeste du client {p0} invalide.': 'Plutonium: invalid {p0} client manifest.',
     'Plutonium : téléchargement du client {p0} officiel.': 'Plutonium: downloading the official {p0} client.',
     'Plutonium : client {p0} r{p1} installé.': 'Plutonium: {p0} client r{p1} installed.',
@@ -631,7 +625,7 @@ EN = {
     'Diablo II {p0} : les réglages de langue nécessitent D2RLoader.': 'Diablo II {p0}: language settings require D2RLoader.',
     'Réseau et langue': 'Network & language', 'Langue des textes': 'Text language', 'Langue des voix': 'Voice language',
     'Langue par défaut du lanceur': 'Launcher default language',
-    'Espagnol (Amérique latine)': 'Spanish (Latin America)', 'Coréen': 'Korean',
+    'Espagnol (Amérique latine)': 'Spanish (Latin America)',
     'Échelle de résolution': 'Resolution scale', 'Anticrénelage': 'Anti-aliasing',
     'Résolution dynamique': 'Dynamic resolution', 'Très élevé': 'Very high',
     'Diablo II : téléchargement du plugin Ultrawide de PyreFly.': 'Diablo II: downloading PyreFly’s Ultrawide plugin.',
@@ -889,12 +883,10 @@ EN = {
     'Les jeux Windows d’origine et les outils partagés restent intacts.': 'Original Windows games and shared tools remain intact.',
     'DÉSINSTALLER': 'UNINSTALL',
     'Gamescope : relèvement de la limite de fichiers impossible : {p0}': 'Gamescope: could not raise the open-file limit: {p0}',
-    'Gamescope : fichiers ouverts autorisés {p0} → {p1} (maximum {p2}).': 'Gamescope: open-file limit {p0} → {p1} (hard limit {p2}).',
     'Gamescope : plafond de fichiers limité à {p0} ({p1}).': 'Gamescope file ceiling stayed at {p0} ({p1}).',
     'Réglages HKMultiplayer invalides.': 'Invalid HKMultiplayer settings.',
     'Code de session HKMultiplayer invalide.': 'Invalid HKMultiplayer session code.',
     'HKMultiplayer.dll absent ; installez HKMultiplayerMOD 0.53.2 et son API.': 'HKMultiplayer.dll missing; install HKMultiplayerMOD 0.53.2 and its API.',
-    'HKMultiplayer J{p0} : {p1}×{p2}, réseau automatique {p3}, entrée native désactivée {p4}.': 'HKMultiplayer P{p0}: {p1}×{p2}, automatic network {p3}, native input disabled {p4}.',
     'Hollow Knight · coop HKMultiplayer': 'Hollow Knight · HKMultiplayer co-op',
     'Port du serveur HKMultiplayer': 'HKMultiplayer server port',
     'Monde coop à ouvrir': 'Co-op world to open',
@@ -950,10 +942,8 @@ EN = {
     'Migration refusée : deux installations existent.':'Migration refused: two installations exist.',
     'Migration Windows Party terminée ; anciennes données conservées dans archive.':'Windows Party migration complete; previous data retained in archive.',
     'Montages de jeu UMU invalides.': 'Invalid UMU game mounts.',
-    'UMU {p0} : montages du profil transmis au jeu ({p1}).': 'UMU {p0}: profile mounts passed to the game ({p1}).',
     'Contexte privé UMU absent.':'Missing private UMU context.',
     'Chemin incompatible avec la vue privée UMU.':'Path incompatible with the private UMU view.',
-    'UMU : vues privées temporaires des runners préparées ({p0}).':'UMU: temporary private runner views prepared ({p0}).',
     'UMU : nettoyage différé de {p0}.':'UMU: deferred cleanup of {p0}.',
     'LAN privé : erreur réseau {p0}, ENETUNREACH attendu pour UMU.':'Private LAN: network error {p0}, expected ENETUNREACH for UMU.',
     'LAN privé : une route Internet est disponible de façon inattendue.':'Private LAN: an Internet route is unexpectedly available.',
@@ -1060,8 +1050,6 @@ EN = {
         'On two PCs, the host chooses the mode for all players.',
     'Sélecteur Most Wanted indisponible. Démarrage en courses LAN.':
         'Most Wanted mode selector unavailable. Starting LAN races.',
-    'Most Wanted J{p0} · course LAN sans Together.': 'Most Wanted P{p0} · LAN race without Together.',
-    'Most Wanted {p0} · Ultimate ASI Loader x86 {p1}': 'Most Wanted {p0} · Ultimate ASI Loader x86 {p1}',
     'Together': 'Together',
     'Traitement visuel': 'Visual treatment',
     'Ouvrez LAN sur chaque écran. En automatique, J1 crée le serveur et tous les invités le rejoignent.':
@@ -1098,8 +1086,6 @@ EN = {
     'Together : téléchargement de {p0}.':'Together: downloading {p0}.',
     'Together : archive téléchargée invalide ({p0}).':'Together: downloaded archive is invalid ({p0}).',
     'mod fourni par le jeu':'game-provided mod',
-    'Together J{p0} · {p1} · hôte {p2}, port UDP {p3}, {p4} joueurs.':
-        'Together P{p0} · {p1} · host {p2}, UDP port {p3}, {p4} players.',
     'GPU hybride : rendu NVIDIA demandé pour Gamescope et Wine.':'Hybrid GPU: NVIDIA rendering requested for Gamescope and Wine.',
     'GPU demandé pour Gamescope et Wine · DRI_PRIME={gpu}':'GPU requested for Gamescope and Wine · DRI_PRIME={gpu}',
     'UMU {player} · point de montage vide libéré pour {game}.':'UMU {player} · cleared empty mount point for {game}.',
@@ -1114,8 +1100,6 @@ EN = {
     'Numéro de joueur Most Wanted invalide.':'Invalid Most Wanted player number.',
     'Dimensions Most Wanted invalides.':'Invalid Most Wanted dimensions.',
     'Most Wanted : mod absent ({p0}) ; adaptation réseau seule, compatibilité non garantie.':'Most Wanted: missing mod ({p0}); network configuration only, compatibility is not guaranteed.',
-    'Most Wanted J{p0} : {p1}:{p2}, TRUST_MATCH sans port, LAN_THROTTLE={p3}.':'Most Wanted P{p0}: {p1}:{p2}, TRUST_MATCH without port, LAN_THROTTLE={p3}.',
-    'Most Wanted J{p0} · écran joueur {p1} × {p2}.':'Most Wanted P{p0} · player screen {p1} × {p2}.',
     'Most Wanted {p0} · import des réglages dans Wine impossible ({p1}).':
         'Most Wanted {p0} · could not import settings into Wine ({p1}).',
     'Most Wanted : fichier de langue manquant (LANGUAGES/{p0}).':
@@ -1146,24 +1130,16 @@ EN = {
     'Fable III : FableLauncher.exe introuvable dans {p0}.': 'Fable III: FableLauncher.exe not found in {p0}.',
     'Fable III : fichier privé invalide ({p0}).': 'Fable III: invalid private file ({p0}).',
     'Fable III : chemin incompatible avec la vue privée.': 'Fable III: path incompatible with the private game view.',
-    'Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.':
-        'Fable III {p0}: v2.5.1 co-op mod ready, LAN partner {p1}.',
     'Fable III : le mod coop est limité à deux joueurs.': 'Fable III: the co-op mod supports only two players.',
     'Fable III : le coop local exige le LAN privé de PartyDeck.': 'Fable III: local co-op requires the PartyDeck private LAN.',
     'NFS Underground 2 · LAN privé': 'NFS Underground 2 · private LAN',
     'Underground 2 · Un joueur crée le serveur LAN, puis les autres le rejoignent.':
         'Underground 2 · One player creates the LAN server, then the other players join.',
-    '{p0} {p1} : trafic UDP de course redirigé vers {p2}.':
-        '{p0} {p1}: race UDP traffic redirected to {p2}.',
     '{p0} {p1} : redirection UDP de course indisponible ({p2}).':
         '{p0} {p1}: race UDP redirection unavailable ({p2}).',
-    'Underground 2 {p0} · CPU {p2} → CPU {p3} · Nombre de threads déplacés = {p1}':
-        'Underground 2 {p0} · CPU {p2} → CPU {p3} · Threads moved = {p1}',
     'Underground 2 · Répartition CPU indisponible ({p0}).':
         'Underground 2 · CPU assignment unavailable ({p0}).',
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
-    'Underground 2 {p0} : demande de liste élargie transmise au serveur.':
-        'Underground 2 {p0}: expanded race search sent to the server.',
     'Héberger sur J1 et rejoindre automatiquement': 'Host on J1 and join automatically',
     'J1 choisit Réseau local · les invités le rejoignent depuis le menu principal.':
         'J1 selects LAN · guests join from the main menu.',
@@ -1179,8 +1155,6 @@ EN = {
         'Underground 2 {p0}: LAN assistance unavailable ({p1}).',
     'Underground 2 J{p0} : recherche de tous les types indisponible ({p1}).':
         'Underground 2 P{p0}: all race types search unavailable ({p1}).',
-    'Underground 2 J{p0} : recherche sur tous les types activée.':
-        'Underground 2 P{p0}: search across all race types enabled.',
     'Underground 2 J{p0} : retrait de la recherche élargie impossible ({p1}).':
         'Underground 2 P{p0}: could not remove expanded race search ({p1}).',
     'Débloquer tous les contenus': 'Unlock all content',
@@ -1191,8 +1165,6 @@ EN = {
     'Underground 2 : speed2.exe absent du dossier du jeu.': 'Underground 2: speed2.exe is missing from the game folder.',
     'Underground 2 : server.cfg ou server.dll absent du dossier du jeu.':
         'Underground 2: server.cfg or server.dll is missing from the game folder.',
-    'Underground 2 {p0} : IP privée {p1}, serveur LAN en détection automatique sur le port {p2}.':
-        'Underground 2 {p0}: private IP {p1}, LAN server auto-detects its address on port {p2}.',
     'Contexte privé Underground 2 invalide.': 'Invalid private Underground 2 context.',
 
     'RUNNER WINE':'WINE RUNNER',
@@ -1245,7 +1217,6 @@ EN = {
     'Bloc Windows Party Left 4 Dead 2 incomplet ; fichier conservé.':'Incomplete Left 4 Dead 2 Windows Party block; file retained.',
     'Dossier left4dead2 introuvable dans la vue privée du jeu.':'The left4dead2 folder was not found in the private game view.',
     'AppID Goldberg {p0} incompatible avec Left 4 Dead 2 : {p1}':'Goldberg AppID {p0} is incompatible with Left 4 Dead 2: {p1}',
-    'Goldberg : AppID 550 confirmé dans {p0}.':'Goldberg: AppID 550 confirmed in {p0}.',
     'État Goldberg hors du dossier privé du joueur.':'Goldberg state is outside the player’s private directory.',
     'Résultat du profil Goldberg absent ou invalide : {p0}':'Goldberg profile result is missing or invalid: {p0}',
     'Profil Goldberg non appliqué ; échec conservé malgré le code natif {p0}.':'Goldberg profile was not applied; preserving the failure despite native exit code {p0}.',
@@ -1259,7 +1230,6 @@ EN = {
     'Steam ID Goldberg absent ou invalide : {p0}':'Missing or invalid Goldberg Steam ID: {p0}',
     'Identité Goldberg privée invalide ; fichier conservé : {p0}':'Invalid private Goldberg identity; file retained: {p0}',
     'Plusieurs Steam ID Goldberg différents sont présents dans le jeu ; initialisation refusée.':'Multiple different Goldberg Steam IDs were found in the game; initialization refused.',
-    'Left 4 Dead 2 J{p0} : identité Goldberg privée {p1} · {p2} configuration(s).':'Left 4 Dead 2 player {p0}: private Goldberg identity {p1} · {p2} configuration(s).',
     'Le profil Left 4 Dead 2 doit être appliqué dans la session Wine privée du joueur.':'The Left 4 Dead 2 profile must be applied in the player’s private Wine session.',
     'Pages · maintenir':'Pages · hold',
     'État de fin Wine hors du dossier privé du joueur.':'Wine exit state is outside the player’s private directory.',
@@ -1293,7 +1263,6 @@ EN = {
     'Configuration commune SM64CoopDX invalide.':'Invalid SM64CoopDX shared configuration.',
     'Préfixe SM64CoopDX sans utilisateur Wine. Lancez d’abord le jeu une fois en solo.':'SM64CoopDX prefix has no Wine user. Launch the game once in solo mode first.',
     'Configuration SM64CoopDX hors de la vue privée : {p0}':'SM64CoopDX configuration is outside the private view: {p0}',
-    'SM64CoopDX J{p0} : configuration appliquée · {p1}':'SM64CoopDX player {p0}: configuration applied · {p1}',
     'Configuration commune SM64CoopDX absente : réinstallez Windows Party.':'SM64CoopDX shared configuration is missing: reinstall Windows Party.',
     'Le profil SM64CoopDX doit être appliqué dans la session Wine privée du joueur.':'The SM64CoopDX profile must be applied in the player’s private Wine session.',
     'Borderlands 2 · nom privé par joueur · vide : conserver le nom actuel':'Borderlands 2 · private name per player · empty: keep current name',
@@ -1477,7 +1446,6 @@ EN = {
 EN.update({
     'METTRE À JOUR PARTYDECK': 'UPDATE PARTYDECK',
     'Mise à jour automatique de PartyDeck': 'Automatic PartyDeck updates',
-    'Mise à jour de PartyDeck en cours…': 'Updating PartyDeck…',
     'METTRE À JOUR LE RUNTIME': 'UPDATE RUNTIME',
     'Release officielle · {p0}': 'Official release · {p0}',
     'version intégrée': 'bundled version',

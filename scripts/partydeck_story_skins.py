@@ -13,8 +13,6 @@ from partydeck_dependencies import package as resource_package
 from partydeck_anchor import config_path
 from partydeck_i18n import tr
 
-RESOURCE_SERVER = 'http://awu.fks.mybluehost.me/'  # ZeldaOnlineClient.cpp
-CONVERTER_URL = 'https://raw.githubusercontent.com/cranebeaker/ocarina-coop/7b912675f2e0627fb5c9a7e4a5ae937e574160f1/tools/skinconv/'
 CONVERTER_FILES = {
     'skinconv.py': 'a77105231626dd2f37f3d2f90c7cb7e495c9d516c81821c2fb8a353fd07d6b89',
     'mpq.py': '1be0747ae94b252c32421d0b9f41626eec9e5d7e9f3d86c1fca6816dea88074d',

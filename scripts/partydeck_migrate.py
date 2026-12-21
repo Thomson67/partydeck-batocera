@@ -157,14 +157,18 @@ def retire_hkmp_copies(base, checksum):
                         path.rename(backup)
 
 
-def retire_borderlands_traces(base):
+def retire_profile_traces(base):
+    """Retire known PartyDeck artifacts only, never inspect a game or save directory."""
     names = ('logs/borderlands-goty-exceptions.log', 'logs/borderlands-goty-standard-exceptions.log',
              'borderlands-goty-hip-aim.json', 'borderlands-goty-hip-aim.tmp', 'borderlands-goty-lan.log')
     old_tools = {
+        'partydeck_dying_log.py': '54eda6c738432dcea5881fb6e5abca5934b8fef8bb6eb30909e7b6a34f5e2fea',
+        'partydeck_together_diagnostic.py': '5a1bd8295f177897059cb28edd9fcc252525bdc226d272611741fb682217fca3',
         'reparer-borderlands-partydeck.py': '7dc343e250633b1d8bbab9bb577ec3812f020348faf2f9cb033f5b7118fe218b',
         'partydeck-ajustement-visee-goty.py': 'cd45af7a837bced67a11607bb6d26a669e5427da6940e63d6f42aea965df4e2f',
     }
     candidates = [base/name for name in old_tools]
+    candidates.append(base/'logs/bo3-last.txt')
     for pattern in ('runtime/*', 'borderlands-goty-test/*'):
         for game in base.glob(pattern):
             if not re.fullmatch('[0-9a-f]{16}', game.name):
@@ -176,7 +180,7 @@ def retire_borderlands_traces(base):
                 candidates.extend(player/name for name in names)
                 if game.parent.name == 'runtime':
                     candidates.extend(player/name for name in (
-                        'bl2-affichage.txt', 'bl2-native-trace.mode', 'bl2-native-trace.start',
+                        'logs/bo3-launch.txt', 'bl2-lan.log', 'bl2-affichage.txt', 'bl2-native-trace.mode', 'bl2-native-trace.start',
                         'bl2-native-join.host', 'bl2-native-lan.log', 'bl2-native-args.log'))
     candidates = [path for path in candidates if path.is_file() and path.resolve() == path]
     if not candidates:
@@ -186,6 +190,7 @@ def retire_borderlands_traces(base):
     opened = open_files()
     probe = re.compile(rb'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d '
                        rb'(?:Portrait (?:ADS|hip-fire|scope|viewport)|Horizontal viewport|UE3 viewport|Game client)[: (]')
+    lan_header = re.compile(rb'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d J[1-8]; host J[1-8]; port \d{1,5}\.\r?\n')
     for path in candidates:
         info = path.stat()
         if (info.st_nlink != 1 or (info.st_dev, info.st_ino) in opened
@@ -195,10 +200,24 @@ def retire_borderlands_traces(base):
             with path.open('rb') as binary:
                 if file_digest(binary, 'sha256').hexdigest() != old_tools[path.name]:
                     continue
-        elif path.name == 'borderlands-goty-lan.log':
+        elif path.name in ('bl2-lan.log', 'borderlands-goty-lan.log'):
             with path.open('rb') as log:
-                if not any(probe.match(line) for line in log):
+                if not lan_header.fullmatch(log.readline(96)):
+                    if path.name != 'borderlands-goty-lan.log':
+                        continue
+                    log.seek(0)
+                    if not any(probe.match(line) for line in log):
+                        continue
+        elif path.name in ('bo3-launch.txt', 'bo3-last.txt'):
+            with path.open('rb') as log:
+                first, second = log.readline(160), log.readline(160)
+            if path.name == 'bo3-launch.txt':
+                if not (re.fullmatch(rb'BlackOps3\.exe PE=[0-9A-F]{8}\r?\n', first)
+                        and second.startswith((b'[PartyDeck] stage=', b'./boiii.exe -launch ', b'Wine-Proton '))):
                     continue
+            elif not (first.startswith('BO3 · BO3 Local Splitscreen '.encode())
+                      and second.startswith(b'[PartyDeck] detected=')):
+                continue
         path.unlink()
 
 
@@ -270,7 +289,7 @@ def finalize(base,legacy,roms,ports):
             if runtime.exists():raise ValueError(tr('Migration refusée : destination inattendue ({p0}).',p0=runtime))
             old.rename(runtime)
             old.symlink_to('runtime',target_is_directory=True)
-        for cleanup in (retire_borderlands_traces, retire_theme_overrides):
+        for cleanup in (retire_profile_traces, retire_theme_overrides):
             try:
                 cleanup(base)
             except (OSError, RuntimeError, ValueError) as error:

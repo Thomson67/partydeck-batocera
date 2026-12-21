@@ -47,12 +47,11 @@ async def tcp_test():
         finally:
             writer.close()
 
-    events = []
     server = await asyncio.start_server(host, '127.0.0.1', 0)
     async with server:
         address = server.sockets[0].getsockname()
         proxy = await asyncio.start_server(
-            lambda r, w: relay(r, w, address, 0, lambda: events.append('rewritten')), '127.0.0.1', 0)
+            lambda r, w: relay(r, w, address, 0), '127.0.0.1', 0)
         async with proxy:
             reader, writer = await asyncio.open_connection(*proxy.sockets[0].getsockname())
             try:
@@ -61,7 +60,6 @@ async def tcp_test():
                     await writer.drain()
                     await asyncio.sleep(0)
                 assert await asyncio.wait_for(reader.readexactly(len(reply)), 2) == reply
-                assert events == ['rewritten']
             finally:
                 writer.close()
                 await writer.wait_closed()

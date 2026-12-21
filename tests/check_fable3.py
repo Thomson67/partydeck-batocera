@@ -664,6 +664,7 @@ with tempfile.TemporaryDirectory() as temporary:
         (target / hero).write_bytes(b'new hero')
         cfg = slot / 'xlln-config-1.ini'
         cfg.write_bytes(fable3.config(fable3.NAMES[slot.name]))
+        assert b'xlln_debug_log_level = 0x00000000' in cfg.read_bytes()
         with patch.object(fable3.subprocess, 'run') as mount:
             fable3.bind_saved_hero(active, slot, bottle, saves, cfg)
             mount.assert_any_call(['mount', '--bind', str(source), str(target)], check=True)

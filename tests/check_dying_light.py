@@ -206,9 +206,7 @@ with tempfile.TemporaryDirectory(prefix='Dying Light ') as temp:
         with patch.dict(os.environ, PARTYDECK_DYING_DEBUG='1'):
             dl.prepare(player, game, prefix, True)
             dl.prepare(player, game, prefix, False)
-        assert 'persistent private video.scr' in log.getvalue()
-        assert 'NEpice_Settings' in log.getvalue() and not any(
-            seat[key] in log.getvalue() for seat in seats for key in ('username','epicid','productuserid'))
+        assert not log.getvalue(), log.getvalue()
         assert config.read_bytes() == source and scr.read_bytes() == video.encode()
         config.rename(game/dl.CONFIG)
         bind.reset_mock()

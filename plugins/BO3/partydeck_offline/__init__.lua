@@ -6,24 +6,17 @@ if Engine.GetCurrentMap then
     if map and map ~= "" and map ~= "core_frontend" then return end
 end
 
-local function status(value)
-    if print then print("PartyDeckBO3 offline " .. value) end
-end
-
 -- Keep the game's own profile loading, first-run setup and LAN navigation.
 -- Do not depend on the presence of a UI root to make the initial choice.
 local function chooseLAN()
-    status("choose-lan")
     return true
 end
 local function install()
     local base = CoD and CoD.LobbyBase
     if base and base.ShouldBeginLAN and base.ShouldBeginLAN ~= chooseLAN then
         base.ShouldBeginLAN = chooseLAN
-        status("ready")
     end
 end
-status("loaded")
 install()
 
 -- A fast boot can reach mode selection before ezz loads custom scripts.
@@ -51,7 +44,6 @@ local function tick()
     local mode = Engine.GetLobbyNetworkMode()
     local button = CoD and CoD.LobbyButtons and CoD.LobbyButtons.PLAY_ONLINE
     if mode ~= nil and (mode == modes.LOBBY_NETWORKMODE_LAN or mode == modes.LOBBY_NETWORKMODE_LOCAL) then
-        status("confirmed")
         timer:close()
         if not button then return end
         button.visibleFunc = function() return false end
@@ -65,18 +57,15 @@ local function tick()
     if private and Engine.IsLobbyActive and not Engine.IsLobbyActive(private) then return end
     -- Never disband an existing party or remove local guests.
     if private and Engine.GetLobbyClientCount and (Engine.GetLobbyClientCount(private) or 0) > 1 then
-        status("party-present")
         timer:close()
         return
     end
     if delay > 0 then delay = delay - 1; return end
     if attempts >= 3 then
-        status("timeout")
         timer:close()
         return
     end
     attempts, delay = attempts + 1, 10
-    status("retry")
     Engine.LobbyVM_CallFunc("NetworkModeChanged", {
         controller = controller, networkMode = modes.LOBBY_NETWORKMODE_LAN
     })

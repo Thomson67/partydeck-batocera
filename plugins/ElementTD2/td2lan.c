@@ -30,11 +30,9 @@ extern int TlsFree(DWORD);
 extern int TlsSetValue(DWORD,void*);
 extern void *TlsGetValue(DWORD);
 extern DWORD GetTickCount(void);
-extern void OutputDebugStringA(const char*);
 #endif
 
 static DWORD slot = INVALID_INDEX;
-static const char *volatile confirmed_message = "TD2LAN_8080_PEER_OK";
 
 int DllMain(void *module, DWORD reason, void *reserved)
 {
@@ -74,17 +72,10 @@ int td2_connect(Socket s,const Byte *a,int n)
              * Aucun changement de résultat si la socket est réellement en échec. */
             Byte peer[32];
             int len=(int)sizeof(peer);
-            if (getpeername(s,peer,&len)==0 && host8080(peer,len)==host8080(a,n)) {
+            if (getpeername(s,peer,&len)==0 && host8080(peer,len)==host8080(a,n))
                 keep=PENDING;
-                OutputDebugStringA(confirmed_message);
-            } else {
-                OutputDebugStringA("TD2LAN_8080_UNCONFIRMED");
-            }
-        } else {
-            OutputDebugStringA("TD2LAN_8080_ASYNC");
         }
-        if (keep && !TlsSetValue(slot,(void*)(((Word)GetTickCount()<<16)|(DWORD)keep)))
-            OutputDebugStringA("TD2LAN_8080_TLS_ERROR");
+        if (keep) TlsSetValue(slot,(void*)(((Word)GetTickCount()<<16)|(DWORD)keep));
     }
     WSASetLastError(err);
     return rc;
@@ -97,12 +88,8 @@ int td2_error(void)
     Word token=(Word)TlsGetValue(slot);
     if (token) {
         TlsSetValue(slot,0);
-        if (!actual && (DWORD)(GetTickCount()-(DWORD)(token>>16))<=250u) {
+        if (!actual && (DWORD)(GetTickCount()-(DWORD)(token>>16))<=250u)
             actual=(int)(token & 0xffffu);
-            OutputDebugStringA(actual==PENDING ? "TD2LAN_8080_RETURN_10035" : "TD2LAN_8080_RETURN_10036");
-        } else {
-            OutputDebugStringA("TD2LAN_8080_PRESERVED");
-        }
     }
     WSASetLastError(actual);
     return actual;

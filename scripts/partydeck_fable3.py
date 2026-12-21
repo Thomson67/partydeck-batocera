@@ -63,7 +63,7 @@ def prepare_dependency(base):
 def config(name):
     lines = (
         '[XLLN-Config-Version:1.6.1.1]',
-        'xlln_debug_log_level = 0x0000c73e',
+        'xlln_debug_log_level = 0x00000000',
         'xlive_hotkey_id_guide = 0x0024',
         'xlive_fps_limit = 60',
         'xlln_network_instance_base_port = 39000',
@@ -193,7 +193,6 @@ def bind_saved_hero(prefix, player, bottle_prefixes, windows_saves, config_path)
             continue
         target.mkdir(parents=True, exist_ok=True)
         subprocess.run(['mount', '--bind', str(source), str(target)], check=True)
-        print(f'Fable III {player.name.upper()} · Saved Games · {source}', flush=True)
 
 
 def split_fullscreen_setting(text, path, split_window):
@@ -382,8 +381,7 @@ def prepare_game(directory, prefix, original, archive, player, peer, width, heig
     if private_roots:
         bind_saved_hero(prefix, player, *private_roots, config_path)
     configure_video(prefix, player, width, height, private_roots, vsync)
-    print(tr('Fable III {p0} : mod coop v2.5.1 prêt, partenaire LAN {p1}.',
-             p0=player.name.upper(), p1=peer), flush=True)
+
 
 
 def configure_video(prefix, player, width, height, private_roots, vsync):
@@ -394,9 +392,7 @@ def configure_video(prefix, player, width, height, private_roots, vsync):
         # prevent the verified co-op installation above from starting the game.
         print(tr('Fable III : réglage vidéo ignoré ({p0}).', p0=error), flush=True)
         applied = 0
-    if applied:
-        print(f'Fable III {player.name.upper()} · VideoOptions.xml · {width}x{height}', flush=True)
-    else:
+    if not applied:
         print(tr('Fable III : lancement avec les options vidéo du jeu.'), flush=True)
 
 

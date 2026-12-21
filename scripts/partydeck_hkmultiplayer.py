@@ -12,7 +12,7 @@ import sys
 import uuid
 from partydeck_borderlands2 import child, decode, patch_ini, write_bytes, PRIVATE_BINDS
 from partydeck_l4d2 import safe_path
-from partydeck_nfsmw import finish_launch
+from partydeck_nfsmw import finish_launch as finish_launch
 from partydeck_bottles import private_windows_paths
 
 CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -181,8 +181,7 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     write_bytes(identity, (json.dumps(saved) + '\n').encode())
     for target, data in targets:
         write_bytes(target, (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode())
-    print(tr('HKMultiplayer J{p0} : {p1}×{p2}, réseau automatique {p3}, entrée native désactivée {p4}.',
-             p0=index + 1, p1=width, p2=height, p3=options['automatic'], p4=options['fix_controllers']), flush=True)
+
 
 
 def install_hook(base, rom, player):

@@ -30,7 +30,6 @@ GOTY_COMPAT_DLLS = ('unrealsdk.dll', 'pyunrealsdk.dll')
 GOTY_PREVIOUS_UNREALSDK_SHA256 = 'e14c4f39381bf4b81a225108261a49ce1a0b420e07988ff4bcbdfca8ed1cfdaa'
 SDK_BINARIES = {BL2: ('Win32', 'ddraw'), GOTY: ('Win64', 'dinput8')}
 SOURCE_HOST = 'partydeck_l4d2_host.cfg'
-SOURCE_LOG = 'partydeck_l4d2_console.log'
 
 
 def context(player):
@@ -74,7 +73,7 @@ def game_arguments(plan):
     if plan['kind']=='sm64coopdx':
         return ['--server',port] if host else ['--client',plan.get('lan_host', '127.0.0.1'),port]
     if plan['kind']=='l4d2':
-        result=['-port',port if host else str(0),'+con_logfile',SOURCE_LOG,
+        result=['-port',port if host else str(0),
                 '+sv_lan','1','+sv_allow_lobby_connect_only','0']
         if host:
             result+=['+lservercfgfile',SOURCE_HOST]
@@ -329,8 +328,7 @@ def configure_source_host(cfg, allowed):
     commands=[]
     if child(cfg,'listenserver.cfg').is_file():
         commands.append('exec listenserver.cfg')
-    commands.extend(('sv_lan 1','sv_allow_lobby_connect_only 0',
-                     'echo PARTYDECK_L4D2_HOST_CFG','status'))
+    commands.extend(('sv_lan 1','sv_allow_lobby_connect_only 0'))
     write_bytes(safe_path(cfg/SOURCE_HOST,allowed),('\n'.join(commands)+'\n').encode())
 
 
@@ -374,8 +372,6 @@ def prepare_game(directory, prefix, plan):
     (player/'autoconnect-sdk-ready').unlink(missing_ok=True)
     restore_batches(directory,player,allowed)
     kind=plan['kind']
-    if kind == BL2:
-        (player/'bl2-affichage.txt').unlink(missing_ok=True)
     willow=kind in SDK_BINARIES
     host=plan['index']+1==plan['host_player']
     bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution')

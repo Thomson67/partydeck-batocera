@@ -18,4 +18,3 @@ static int TlsFree(DWORD i){return i==21;}
 static int TlsSetValue(DWORD i,void*p){assert(i==21);storage=p;return 1;}
 static void *TlsGetValue(DWORD i){assert(i==21);error=0;return storage;}
 static DWORD GetTickCount(void){return now;}
-static void OutputDebugStringA(const char*s){(void)s;error=1234;}

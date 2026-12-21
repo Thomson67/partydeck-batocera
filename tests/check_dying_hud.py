@@ -486,12 +486,11 @@ with tempfile.TemporaryDirectory() as tmp:
         with patch.dict(os.environ, env, clear=True), patch.object(umu, 'GAME_MOUNTS', root/'receipt'), \
                 patch.object(hud.subprocess, 'run', side_effect=capture), \
                 patch('partydeck_dying_join.marked_scenes', return_value={}), \
-                patch.object(hud, 'sha256', wraps=hud.sha256) as digest, redirect_stdout(StringIO()) as log:
+                redirect_stdout(StringIO()) as log:
             os.environ['PARTYDECK_DYING_DEBUG'] = debug
             os.environ['PARTYDECK_PRIVATE_PLAYER'] = str(root/'j1')
             hud.mount_hud(root/'j1', game, 140, 160, join='host')
-            assert digest.called == (debug == '1')
-            assert ('UI fingerprint=' in log.getvalue()) == (debug == '1')
+            assert 'UI fingerprint=' not in log.getvalue()
     assert copies[-2] == copies[-1] and mod.read_bytes() == before
 
     # Resolve each member separately. A modified overlay in Data3 wins over
@@ -557,7 +556,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.dict(os.environ, wide_env, clear=True), patch.object(hud.subprocess, 'run', side_effect=capture):
         with patch.dict(os.environ, PARTYDECK_DYING_DEBUG='1'), redirect_stdout(StringIO()) as log:
             hud.mount_hud(player, game, 140, 160)
-        assert 'widgets, extras=' in log.getvalue()
+        assert 'widgets, extras=' not in log.getvalue()
     with ZipFile(BytesIO(copies[-1])) as a:
         assert a.read(hud.FONT_FILE) == wide_styles
         assert b'1.265455,1.265455' in a.read(hud.TUTORIAL_FILE)

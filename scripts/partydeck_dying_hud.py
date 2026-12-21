@@ -1,6 +1,5 @@
 """Per-seat Dying Light HUD for side-by-side and stacked windows."""
 from copy import copy
-from hashlib import sha256
 from math import isfinite
 import os
 import re
@@ -12,7 +11,6 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 import zlib
 
 from partydeck_borderlands2 import child
-from partydeck_dying_log import debug, diagnostics_enabled
 
 HUD_SCALES = (0, *range(100, 161, 10))
 TEXT_SCALES = tuple(range(100, 201, 10))
@@ -701,63 +699,47 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
             names.add(FONT_FILE)
         scenes = read_scenes(dw, names)
         source, data = scenes[HUD_FILE]
-        patched, count = adjust(data, targets) if targets else (data, 0)
+        patched = adjust(data, targets)[0] if targets else data
         changes = {HUD_FILE: (source, patched)} if patched != data else {}
-        applied = []
         for key, (scene, widgets, required) in extras.items():
             if key not in scenes:
                 continue
             path, raw = scenes[key]
             try:
-                result, changed = adjust(raw, widgets, scene, required)
+                result, _ = adjust(raw, widgets, scene, required)
                 if key == TUTORIAL_FILE and FONT_FILE in scenes:
                     font_path, styles = scenes[FONT_FILE]
                     scaled = tutorial_fonts(styles, min(1.6, prompts / 100), result, horizontal=horizontal)
                     if scaled != styles:
                         changes[FONT_FILE] = (font_path, scaled)
-                        applied.append('TutorialFonts')
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} {key} unchanged ({error})', flush=True)
                 continue
             if result != raw:
                 changes[key] = (path, result)
-            applied.append(scene)
-            count += changed
         list_skins = {}
         for key, scene in menus.items():
             if key not in scenes:
                 continue
             path, raw = scenes[key]
             try:
-                result, changed = adjust_menu(raw, scene, prompts, horizontal=horizontal,
+                result, _ = adjust_menu(raw, scene, prompts, horizontal=horizontal,
                                               list_skins=list_skins)
                 if key == SKIN_FILE and horizontal:
                     _, zoom = menu_scale(prompts, horizontal)
                     result, list_skins = horizontal_list_skins(result, zoom)
-                    changed += len(list_skins)
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} {key} unchanged ({error})', flush=True)
                 continue
             if result != raw:
                 changes[key] = (path, result)
-                applied.append(scene or 'MenuSkin')
-                count += changed
         if join:
             try:
-                marked = joining.marked_scenes(scenes, changes, join)
-                changes.update(marked)
-                applied.append('QuickJoin-' + join)
-                applied.append(f'Dialogs={len(marked.keys() & joining.DIALOGS.keys())}')
+                changes.update(joining.marked_scenes(scenes, changes, join))
             except (ValueError, ET.ParseError, expat.ExpatError) as error:
                 print(f'{label} auto-join unavailable ({error})', flush=True)
         if not changes:
             return dest if source == dest else None
-        if join and diagnostics_enabled():
-            fingerprint = sha256()
-            for name, (_, content) in sorted(changes.items()):
-                fingerprint.update(name.encode('utf-8'))
-                fingerprint.update(sha256(content).digest())
-            print(f'{label} UI fingerprint={fingerprint.hexdigest()[:16]}', flush=True)
         target = dest if dest.exists() else dw
         if target == dest:
             with private_game_file(player, dest) as tmp:
@@ -767,9 +749,6 @@ def mount_hud(player, directory, hud, text, prompts=DEFAULT_PROMPTS, *, join=Non
             with (view/dest.name).open('xb') as tmp:
                 write_pak(tmp, dest, changes)
             activate(view, dw)
-        debug(f'{label} {width}x{height} {hud}% missions={text}% prompts={prompts}% '
-              f'({count} widgets, extras={",".join(applied) or "-"}, '
-              f'{source.name} -> private {dest.name})')
         return target
     except (OSError, ValueError, RuntimeError, LookupError, BadZipFile, EOFError, zlib.error, ET.ParseError,
             expat.ExpatError, subprocess.SubprocessError) as error:

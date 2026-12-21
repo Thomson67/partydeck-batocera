@@ -2,7 +2,6 @@
 #include <windows.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 
 typedef struct {
     uint64_t xuid;
@@ -47,12 +46,9 @@ static BOOL already_joined(HANDLE session, DWORD index, Query query, GetXuid get
     for (DWORD i = 0; i < d->returned; i++) {
         const Member *m = &d->members[i];
         if (m->xuid == xuid && m->index == index && (m->flags & (PRIVATE_SLOT | ZOMBIE)) == PRIVATE_SLOT) {
-            fprintf(stderr, "PartyDeck Fable III: reused local player's private session slot.\n");
             return TRUE;
         }
     }
-    fprintf(stderr, "PartyDeck Fable III: no matching active local private slot "
-                    "(members=%lu, free public=%lu).\n", d->count, d->open_public);
     return FALSE;
 }
 

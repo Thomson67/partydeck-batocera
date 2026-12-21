@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import subprocess
 
-from partydeck_dying_log import debug
 
 MODE = 'PARTYDECK_DYING_PAD'
 XINPUT_VIEW = 'dying-light-xinput'
@@ -21,10 +20,9 @@ def is_dualsense(path):
     return vendor == 0x054c and product in (0x0ce6, 0x0df2)
 
 
-def seat_arguments(player, mode):
+def seat_arguments(mode):
     if not mode:
         return ['--unsetenv', MODE]
-    debug(f'PartyDeck Dying Light {player.name.upper()} DualSense: {mode}')
     if mode == 'virtual-x360':
         return ['--setenv', MODE, mode, '--setenv', 'SDL_JOYSTICK_HIDAPI', '0',
                 '--unsetenv', 'PROTON_SONY_HIDRAW_XINPUT']
@@ -80,6 +78,5 @@ def mount_mod(player, directory):
     label = f'PartyDeck Dying Light {player.name.upper()} XInput'
     try:
         mount_xinput(player, directory)
-        debug(f'{label}: private DLLs mounted')
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print(f'{label}: using virtual Xbox only ({error})', flush=True)

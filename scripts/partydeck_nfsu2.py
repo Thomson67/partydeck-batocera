@@ -268,10 +268,7 @@ class SplitAffinity:
                 continue
             source, target = self.moves[state]
             try:
-                count = move_pinned(self.processes[state][0], source, target)
-                if count:
-                    print(tr('Underground 2 {p0} · CPU {p2} → CPU {p3} · Nombre de threads déplacés = {p1}',
-                             p0=state.parent.name.upper(), p1=count, p2=source, p3=target), flush=True)
+                move_pinned(self.processes[state][0], source, target)
             except (FileNotFoundError, ProcessLookupError):
                 self.forget(state)
             except OSError as error:
@@ -357,8 +354,7 @@ class RaceRouting:
             self.nat(index, '-D', snat)
             raise
         self.targets[index] = server
-        print(tr('{p0} {p1} : trafic UDP de course redirigé vers {p2}.',
-                 p0=self.game, p1=f'J{index + 1}', p2=server), flush=True)
+
 
     def poll(self):
         now = time.monotonic()
@@ -511,7 +507,6 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
                 updates.update(ResX=width, ResY=height)
             if updates:
                 bind_ui_file(wide, player, patch_ini(text, {'MAIN': updates}), codec)
-                print(f'Underground 2 {player.name.upper()} · {wide.name} · {updates}', flush=True)
 
     changes = payload.get('extra_options')
     if changes:
@@ -551,5 +546,3 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
     # The bind lives only in the player's mount namespace. On exit the
     # original configuration is visible again, including in that prefix.
     subprocess.run(['mount', '--bind', str(private_cfg), str(cfg)], check=True)
-    print(tr('Underground 2 {p0} : IP privée {p1}, serveur LAN en détection automatique sur le port {p2}.',
-             p0=player.name.upper(), p1=payload['host'], p2=PORT), flush=True)

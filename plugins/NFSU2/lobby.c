@@ -182,7 +182,6 @@ static void join_server(DWORD now)
     }
     if (hosting) {
         ((void (__cdecl *)(uint32_t, uint32_t))SEND_FE_MESSAGE)(PAD_BUTTON1, SERVER_PACKAGE);
-        report("PartyDeck NFSU2: hosting the LAN server as J1.\n");
     } else {
         /* For automatic hosting, the launcher puts J1 first for every guest. */
         selected_address = automatic ? peers[0].address : listed_server(screen);
@@ -192,7 +191,6 @@ static void join_server(DWORD now)
         U16(LAN_PORT) = 9900;
         lstrcpyA((char *)LAN_ADDRESS, selected_address);
         ((void (__cdecl *)(uint32_t, uint32_t, uint32_t))SWITCH_PACKAGE)(SERVER_PACKAGE, NAME_PACKAGE, 0);
-        report("PartyDeck NFSU2: selecting the LAN server.\n");
     }
     selected_server = waiting_for_name = TRUE;
     name_requested_at = now;
@@ -255,7 +253,6 @@ static BOOL join_race(uint32_t screen)
     }
     requested_room = room;
     ((void (__thiscall *)(uint32_t, uint32_t))SET_LAN_STATE)(LAN_SETTINGS, 0x12);
-    report("PartyDeck NFSU2: joining the race with the selected car.\n");
     return TRUE;
 }
 
@@ -296,8 +293,6 @@ static void browse(DWORD now)
     if (can_join && join_race(screen))
         return;
     if (((flags & REFRESH_LIST) || can_join) && now - refreshed_at >= 3000) {
-        if (!refreshed_at)
-            report("PartyDeck NFSU2: automatic lobby refresh started.\n");
         refreshed_at = now;
         U32(screen + 0x100) = 0;
         ((void (__thiscall *)(uint32_t, uint32_t))REFRESH)(screen, 0);
@@ -552,15 +547,13 @@ static void init(HMODULE self)
             BOOL ok = GetFileSize(file, NULL) == sizeof(relay_ports) &&
                       ReadFile(file, relay_ports, sizeof(relay_ports), &bytes, NULL);
             CloseHandle(file);
-            report(ok && bytes == sizeof(relay_ports) && install_network()
-                   ? "PartyDeck NFSU2: private LAN TCP 9900 / UDP 3658 active (no NAT).\n"
-                   : "PartyDeck NFSU2: private LAN redirect unavailable.\n");
+            if (!ok || bytes != sizeof(relay_ports) || !install_network())
+                report("PartyDeck NFSU2: private LAN redirect unavailable.\n");
         }
     }
     U32(FRAME_CALL + 1) = (uint32_t)(uintptr_t)frame_hook - FRAME_RETURN;
     FlushInstructionCache(GetCurrentProcess(), (void *)FRAME_CALL, 5);
     VirtualProtect((void *)FRAME_CALL, 5, protection, &protection);
-    report("PartyDeck NFSU2: LAN assistance active.\n");
 }
 
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)

@@ -12,7 +12,6 @@ import sys
 
 from partydeck_borderlands2 import PRIVATE_BINDS, child, decode, write_bytes
 from partydeck_i18n import tr
-from partydeck_dying_log import debug
 import partydeck_dying_hud as hud
 import partydeck_dying_pad as pad
 
@@ -212,9 +211,7 @@ def prepare_lan(player, directory, language='keep'):
         edits.append((path, local_config(path.read_bytes(), slot, language)))
     for path, data in edits:
         bind_copy(player, path, data)
-    role = 'host' if slot == host_slot() else 'guest'
-    paths = ', '.join(str(path.relative_to(directory)) for path, _ in edits)
-    debug(f'{label} LAN: Nemirtingas {role}, enable_lan=true, private: {paths}')
+
 
 
 def proton_vertical(wine):
@@ -400,7 +397,6 @@ def prepare_video(player, prefix, fit, fov, wine=''):
             snapshot.unlink(missing_ok=True)
         elif pending != saved:
             write_bytes(snapshot, json.dumps(saved).encode('ascii'))
-        debug(f'{label} persistent private video.scr')
 
     # Ask the supervisor to check the client on this seat’s Xwayland.
     if borderless and os.environ.get('PARTYDECK_EXIT_STATE'):

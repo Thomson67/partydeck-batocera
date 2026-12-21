@@ -18,7 +18,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from partydeck_profiles import (defaults, stored_profile, save_profile, profile_path, session_overrides,
-                               validate, ROM_TYPES, remove_profile, relink_profile, atomic_write,
+                               validate, remove_profile, relink_profile, atomic_write,
                                source_scrape, absolute_path, sync_library_scrapes)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import COMMON, CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
@@ -384,7 +384,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             return rows
         return [('celestenet.language', tr('Langue du jeu'), list(CELESTE_LANGUAGES)),
                 ('celestenet.skip_setup', tr('Ignorer les mises à jour des mods au démarrage'), [True, False]),
-                ('celestenet.automatic', tr('Connexion automatique (mode debug Everest)'), [False, True]),
+                ('celestenet.automatic', tr('Connexion automatique'), [False, True]),
                 ('celestenet.music_j1_only', tr('Musique uniquement pour J1'), [False, True])]
     if adapter == 'hollowknight-hkmultiplayer':
         if tab == 1:
@@ -2830,7 +2830,7 @@ class App:
                                 else tr('Left 4 Dead 2 · Steam ID distincts et persistants · noms personnalisables'))
                 if self.model.data['adapter'] == 'celestenet':
                     subtitle = (tr('CelesteNet · noms et skins des joueurs') if self.tab == 2 else
-                                tr('Sans debug, choisissez Se connecter localement dans les options CelesteNet.'))
+                                tr('En mode manuel, choisissez « Se connecter localement » dans les options CelesteNet.'))
                 if self.model.data['adapter'] == STORY_COOP:
                     subtitle = (tr('Story Co-op · noms et skins des joueurs') if self.tab == 2
                                 else tr('Story Co-op · réglages communs aux joueurs de cette session'))
@@ -3309,6 +3309,7 @@ def bo3_progress():
                  for s in (21, 29, 44)}
         pipe = sys.stdin.buffer.raw
         stage = None
+        started = minimum = 0.0
         clock = pg.time.Clock()
         while True:
             if any(e.type == pg.QUIT for e in pg.event.get()):

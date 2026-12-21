@@ -112,7 +112,9 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(auto,'source_ready',side_effect=[False,True]) as probe:
         assert auto.wait_host(source_client,timeout=1)=='127.0.0.1'
     assert original_host_cfg.read_text()=='sv_allow_lobby_connect_only 1\n'
-    assert (cfg/auto.SOURCE_HOST).read_text().splitlines()[:3]==[
+    for source_plan in (source_host, source_client):
+        assert '+con_logfile' not in auto.game_arguments(source_plan)
+    assert (cfg/auto.SOURCE_HOST).read_text().splitlines()==[
         'exec listenserver.cfg','sv_lan 1','sv_allow_lobby_connect_only 0']
     for native_host_cfg in ('',' +lservercfgfile custom.cfg'):
         out,found=auto.command_arguments('left4dead2.exe'+native_host_cfg,source_host)
@@ -1127,27 +1129,14 @@ with tempfile.TemporaryDirectory() as folder:
         registered_goty[restoring, 'finally'](pc, None, None, None)
         assert resize(pc, None, None, None) is None
         assert 'WillowGame.WillowGFxMenuLobby2:extSelectCharacter' not in registered_goty
-    clock[0]=1
-    events=[]
-    client=Session(dict(cfg,index=1),now=lambda:clock[0],log=events.append);client_pc=Mock()
-    client.tick(client_pc,SimpleNamespace(NetMode=0, NextURL='menu-transition'))
-    client_pc.ClientTravel.assert_not_called()
-    clock[0]+=1
-    client.tick(client_pc,SimpleNamespace(NetMode=0))
-    client_pc.ClientTravel.assert_called_once_with('192.168.1.141:7777',0,False)
-    client_pc.ConsoleCommand.assert_not_called()
-    # A slow join can stay standalone beyond the old retry interval.
-    for elapsed in (20, 40, 120):
-        clock[0] = 2 + elapsed
+    # BL2 uses the native browser alone, never a second direct connection.
+    client=Session(dict(cfg,index=1),now=lambda:clock[0])
+    client_pc=Mock()
+    for elapsed in (0, 20, 40, 120):
+        clock[0] = elapsed
         client.tick(client_pc, SimpleNamespace(NetMode=0))
-    assert client_pc.ClientTravel.call_count == 1
-    client.tick(client_pc, SimpleNamespace(NetMode=3))
-    clock[0]+=1
-    client.tick(client_pc, SimpleNamespace(NetMode=0))
-    assert client_pc.ClientTravel.call_count==1 # No forced rejoin after leaving.
-    assert events==['Host UDP endpoint verified: 192.168.1.141:7777.',
-                    'Automatic join attempt 1: ClientTravel 192.168.1.141:7777.',
-                    'Entered client mode.', 'Left client mode.']
+    client_pc.ClientTravel.assert_not_called()
+    client_pc.ConsoleCommand.assert_not_called()
     host.close();assert not path.exists()
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder)
@@ -1332,9 +1321,8 @@ with tempfile.TemporaryDirectory() as folder:
         assert (binary/'dinput8.dll').read_bytes()==b'OTHER LOADER'
 
     clock = [0]
-    events = []
     host = auto.WillowHost(player,7781,plan['token'],plan['host_address'],GOTY)
-    gameplay = bl2_session.GotyHost(host.gameplay,events.append,now=lambda:clock[0])
+    gameplay = bl2_session.GotyHost(host.gameplay,now=lambda:clock[0])
     world = Mock(NetMode=0, bIsMenuLevel=False, NextURL='', GRI=None,
                  GetMapName=Mock(return_value='Arid_SkagGully_P'))
     pc = SimpleNamespace(Pawn=None, bCinematicMode=False, bIgnoreMoveInput=0, PlayerReplicationInfo=None)
@@ -1391,7 +1379,7 @@ with tempfile.TemporaryDirectory() as folder:
     with patch.object(auto,'bl2_owns_port',return_value=True):
         host.poll()
     native_marker = root/'native-lan-ready'
-    native_host = bl2_session.GotyHost(native_marker,events.append,now=lambda:clock[0])
+    native_host = bl2_session.GotyHost(native_marker,now=lambda:clock[0])
     native_world = Mock(NetMode=2, bIsMenuLevel=False, NextURL='', GRI=None,
                         GetLocalURL=Mock(return_value='Arid_Badlands_P?listen?bIsLanMatch=0'),
                         GetMapName=Mock(return_value='Arid_Badlands_P'))
@@ -1527,12 +1515,12 @@ with tempfile.TemporaryDirectory() as folder:
             guest.GFxUIManager.GetPlayingMovie.assert_not_called()
             guest.ConsoleCommand.assert_called_once_with('open 192.168.247.13:7781',False)
             saves.SetCachedPlayerProfile.assert_called_once_with(UserId=7, Profile=loaded_profile)
-            assert any('Save0002.sav' in event for event in guest_events)
+            assert client.guest_profile.selected[0] == 2
 
             local.NetMode = 3
             guest.Pawn = None
             tick_guest()
-            assert 'Entered client mode.' in guest_events and not client.joined
+            assert client.client_mode and not client.joined
             guest.ClientPublishCachedProfileToPRI.assert_not_called()
             clock[0] += 21
             guest.Pawn = camera
@@ -1582,7 +1570,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert not client.joined
             guest.PlayerClass = SimpleNamespace(Name='CharClass_Siren')
             tick_guest()
-            assert guest_events[-1] == 'Guest has a pawn on the map and movement is enabled.'
+            assert not guest_events
             assert client.joined
             local.NetMode = 0
             clock[0] += 21

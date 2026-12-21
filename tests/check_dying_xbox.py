@@ -13,12 +13,10 @@ import partydeck_dying_xbox as xbox
 
 for mode in ('0', 'yes', '1'):
     with patch.dict(os.environ, PARTYDECK_DYING_DEBUG=mode), redirect_stdout(io.StringIO()) as output:
-        bridge = xbox.XInput(bytearray(36), 'J1')
-        bridge.data[32] = 7
+        bridge = xbox.XInput(bytearray(36))
         for _ in range(2):
             bridge.publish([(1, 304, 1)])
-            bridge.report()
-        assert len(output.getvalue().splitlines()) == (4 if mode == '1' else 0)
+        assert not output.getvalue()
 
 setup = {}
 axes = {}
@@ -81,7 +79,7 @@ with patch.object(xbox.fcntl, 'ioctl', ioctl), patch.object(xbox, 'event_node') 
     assert output.getvalue() == expected
     # Match the 36-byte Windows frame and make sure releasing buttons,
     # duplicate states and hotplug recovery stay local to the assigned seat.
-    first, second = [xbox.XInput(bytearray(36), seat) for seat in ('J1', 'J2')]
+    first, second = [xbox.XInput(bytearray(36)) for _ in range(2)]
     def read(bridge):
         magic, seq = struct.unpack_from('<4sI', bridge.data)
         assert magic == b'PDX1'

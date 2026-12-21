@@ -50,6 +50,9 @@ for language, title, restart in (
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
     assert lang.tr('METTRE À JOUR PARTYDECK') == title
+    manual_celeste = 'En mode manuel, choisissez « Se connecter localement » dans les options CelesteNet.'
+    assert lang.tr(manual_celeste) == (manual_celeste if language == 'fr' else
+                                       'For manual connection, choose “Connect to local server” in CelesteNet settings.')
     assert lang.tr('Aucun fichier local') == ('Aucun fichier local' if language == 'fr' else 'No local file')
     assert lang.tr('Fichier local présent') == ('Fichier local présent' if language == 'fr' else 'Local file present')
     assert lang.tr('Actualisation du thème différée ({p0}).', p0='ES') == (
@@ -510,11 +513,6 @@ for language, multiplayer, original, horizontal, automatic in (
         'fr': 'Résolution de chaque moitié', 'en': 'Match each half of the screen'}[language]
     assert label_value('bo2.horizontal_render', '720p') == {
         'fr': 'Ultrawide · hauteur minimale 720p', 'en': 'Ultrawide · 720p minimum height'}[language]
-    assert lang.tr('Black Ops II {p0} : rendu demandé {p1}, écran virtuel {p2}, fenêtre {p3}.',
-                   p0='J1', p1='1920x540', p2='2560x720', p3='1920x540') == {
-        'fr': 'Black Ops II J1 : rendu demandé 1920x540, écran virtuel 2560x720, fenêtre 1920x540.',
-        'en': 'Black Ops II J1: requested render size 1920x540, virtual display 2560x720, window 1920x540.',
-    }[language]
     for fr, en in (
         ('Black Ops démarrera ici dès que J1 lancera la carte Zombies.',
          'Black Ops will start here when P1 launches the Zombies map.'),
@@ -1113,14 +1111,6 @@ lang.set_language('fr')
 for language,label in (('fr','Lancer'),('en','Launch')):
     lang.set_language(language)
     assert lang.tr('Lancer')==label
-lang.set_language('fr')
-
-for language,expected in (
-        ('fr','Gamescope : fichiers ouverts autorisés 1024 → 65536 (maximum 1048576).'),
-        ('en','Gamescope: open-file limit 1024 → 65536 (hard limit 1048576).')):
-    lang.set_language(language)
-    assert lang.tr('Gamescope : fichiers ouverts autorisés {p0} → {p1} (maximum {p2}).',
-                   p0=1024,p1=65536,p2=1048576)==expected
 lang.set_language('fr')
 
 # Uninstall confirmation and preservation guarantees are available in FR/EN.

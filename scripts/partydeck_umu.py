@@ -72,9 +72,7 @@ def prepare_shared_steam_runtimes(home, game, runners=Path('/userdata/system/win
             print(f"UMU Steam Runtime: {error}", flush=True)
         if not requested:
             break
-    available = installed_steam_runtimes(home)
-    print(f"UMU Steam Runtime: host variants = {', '.join(available) or 'none'}", flush=True)
-    return available
+    return installed_steam_runtimes(home)
 
 
 def clean_shared_steam_runtimes(player, available):
@@ -127,15 +125,11 @@ def compact_steam_runtime(player):
     def eligible(path, info):
         return info.st_size >= 256 * 1024 and visible_lower(path.parent)
 
-    size = 0
     for name in STEAM_RUNTIMES:
         path = relative / name
         source = upper / path
         if source.is_dir() and source.resolve() == source:
-            result = compact_tree(source, shared / path, ROOT / 'objects', eligible=eligible)
-            size += result['shared']
-    if size:
-        print(f"UMU {player.name.upper()}: Steam Runtime shared bytes={size}", flush=True)
+            compact_tree(source, shared / path, ROOT / 'objects', eligible=eligible)
 
 
 GAME_STAGE = 'PARTYDECK_UMU_GAME_STAGE'
@@ -220,7 +214,6 @@ def runner_views(player,runners=Path('/userdata/system/wine/custom'),
             # Native adapters run in child processes that exit before UMU.
             # Their executable and data files belong to this launch instead.
             os.environ[GAME_STAGE] = str(area)
-        print(tr('UMU : vues privées temporaires des runners préparées ({p0}).',p0=len(candidates)),flush=True)
         yield list(aliases.values())
     finally:
         if previous_stage is None:
@@ -433,8 +426,6 @@ def prepare_game_mounts(player):
     except (OSError, ValueError, subprocess.SubprocessError):
         unmount_variant(mounts)
         raise
-    print(tr('UMU {p0} : montages du profil transmis au jeu ({p1}).',
-             p0=player.name.upper(), p1=len(targets)), flush=True)
     return tuple(mounts)
 
 
@@ -453,7 +444,6 @@ def launcher_relay(original, aliases, player=None, shared_runtimes=()):
                 "    from partydeck_umu import use_shared_steam_runtime\n"
                 f"    if use_shared_steam_runtime(selected,{tuple(shared_runtimes)!r}):\n"
                 "        os.environ['UMU_RUNTIME_UPDATE']='0'\n"
-                "        print('Windows Party: using the host Steam Runtime',flush=True)\n"
                 "    sys.path.pop(0)\n"
             )
         hook += (
@@ -485,7 +475,6 @@ def launcher_relay(original, aliases, player=None, shared_runtimes=()):
             "try:\n"
             "    if selected in aliases:\n"
             "        os.environ['PROTONPATH']=aliases[selected]\n"
-            "        print('Windows Party UMU PROTONPATH='+aliases[selected],flush=True)\n"
             + indent(hook, '    ') +
             f"    sys.argv[0]={str(original)!r}\n"
             "    runpy.run_path(sys.argv[0],run_name='__main__')\n"

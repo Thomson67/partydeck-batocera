@@ -46,30 +46,6 @@ for invalid in ({'native_download': 1}, {'language': 'fr'}, {'language': []}, {'
     with raises(ValueError):
         bo3.validate(invalid)
 
-# A missing second binding must be distinguishable from a skipped gamepad.
-with TemporaryDirectory() as folder:
-    root = Path(folder)
-    pads = []
-    for event, vendor, product, name in [('event8', '054c', '0ce6', 'DualSense'),
-                                         ('event15', '2dc8', '0001', '8BitDo')]:
-        sysfs = root/'sys'/event
-        (sysfs/'id').mkdir(parents=True)
-        (sysfs/'id/vendor').write_text(vendor + '\n')
-        (sysfs/'id/product').write_text(product + '\n')
-        (sysfs/'name').write_text(name + '\n')
-        pads.append(SimpleNamespace(node=root/event, sysfs=sysfs))
-    summary = bo3.pad_selection(pads, [p.node for p in pads])
-    assert '+ event8 054c:0ce6 DualSense' in summary and '+ event15 2dc8:0001 8BitDo' in summary
-    (root/'event8').touch()
-    (root/'js1').touch()
-    (root/'event_invalid').touch()
-    with patch.dict(os.environ, WINE_ENABLE_HIDRAW='0'):
-        view = bo3.input_view(root)
-        assert '[BO3 /dev/input] event8 js1\n' in view and 'WINE_ENABLE_HIDRAW=0' in view
-    (root/'event15').touch()
-    assert 'event15' in bo3.input_view(root)
-    assert 'FileNotFoundError' in bo3.input_view(root/'missing')
-
 # ezz reads InstallPath from the 32-bit view, even on a 64-bit prefix.
 with TemporaryDirectory() as folder:
     root = Path(folder)
@@ -273,7 +249,7 @@ with TemporaryDirectory() as folder:
             return bo3.session_options(scripts.parent, seat, game, bo3.CLIENT, options)
         views = {source, game/'boiii/ui_scripts/partydeck_offline'}
         with patch('partydeck_storage.mounted_paths', side_effect=[set(), views]):
-            assert 'offline_ui=1' in launch(settings)
+            launch(settings)
         assert mount.call_count == 2
         lang, script = (call.args[0] for call in mount.call_args_list)
         assert lang[:2] == ['mount', '--bind'] and lang[3] == str(source)
@@ -289,7 +265,7 @@ with TemporaryDirectory() as folder:
             exported = os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
             assert all(str(path) in exported for path in views)
         mount.reset_mock()
-        assert 'offline_ui=0' in launch(bo3.defaults())
+        launch(bo3.defaults())
         # Keep each BO3/Ezz control independent, including manual offline play.
         assert bo3.DISPLAY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
         target = game/'boiii/ui_scripts/partydeck_display'
@@ -298,8 +274,7 @@ with TemporaryDirectory() as folder:
                 if split is bars is None:
                     continue
                 mount.reset_mock()
-                details = launch(bo3.validate(dict(orientation=orientation, view=view)))
-                assert f'orientation={orientation} · view={view}' in details
+                launch(bo3.validate(dict(orientation=orientation, view=view)))
                 assert mount.call_count == 1
                 args = mount.call_args.args[0]
                 assert args[:2] == ['mount', '--bind'] and Path(args[3]) == target
@@ -496,9 +471,9 @@ with TemporaryDirectory() as folder:
             assert Path(args[2]).read_bytes() == pe
             return subprocess.CompletedProcess(args, 0)
         with patch('subprocess.run', side_effect=startup_call):
-            for expected in ('curl', 'cache'):
+            for _ in range(2):
                 bo3.prepare(base, seat, private, private, {})
-                assert ('source=' + expected) in (seat/'logs/bo3-launch.txt').read_text()
+                assert cached.read_bytes() == pe and not (seat/'logs/bo3-launch.txt').exists()
                 assert tuple(attempts) == bo3.PATCH_URLS and exe.read_bytes() == old
         cached.unlink()
         supplied.write_bytes(pe[:-1] + b'x')
@@ -518,8 +493,7 @@ with TemporaryDirectory() as folder:
             assert cmd[:2] == ['mount', '--bind'] and cmd[-1] == str(exe)
             assert Path(cmd[2]).read_bytes() == pe and exe.read_bytes() == old
             assert json.loads((base/'mounts.json').read_text())['paths'] == [exe.name]
-            trace = (seat/'logs/bo3-launch.txt').read_text()
-            assert 'original=06517980 source=local' in trace and 'PE=06531394' in trace
+            assert not (seat/'logs/bo3-launch.txt').exists()
         supplied.unlink()
         supplied.symlink_to(exe)
         with raises(ValueError):
@@ -542,11 +516,11 @@ with TemporaryDirectory() as folder:
                 patch('subprocess.run', return_value=found), patch('subprocess.Popen') as ui:
             with patch.object(bo3, 'valve_component', side_effect=RuntimeError('curl 28')), raises(RuntimeError):
                 bo3.prepare(base, seat, private, private, settings)
-            assert 'Steam=failed\ncurl 28' in (seat/'logs/bo3-launch.txt').read_text()
+            assert not (seat/'logs/bo3-launch.txt').exists()
             ui.return_value.poll.return_value = None
             with patch.object(bo3, 'valve_component', side_effect=fake_valve):
                 bo3.prepare(base, seat, private, private, settings)
-            assert 'Steam=registered (Valve)' in (seat/'logs/bo3-launch.txt').read_text()
+            assert not (seat/'logs/bo3-launch.txt').exists()
             assert [json.loads(c.args[0])[0] for c in ui.return_value.stdin.write.call_args_list] == [
                 'steam_download', 'steam_verify', 'launch']
             with patch.object(bo3, 'valve_component', side_effect=AssertionError('unexpected download')):
@@ -630,33 +604,19 @@ WINEDLLOVERRIDES='dxgi=n;dsound=n,b' partydeck_bo3_wine show_overrides
 
 with TemporaryDirectory() as folder:
     base = Path(folder)
-    area = base / 'bottle'
-    plugins = area / 'content/upper/drive_c/game/boiii_players/plugins.log'
-    plugins.parent.mkdir(parents=True)
-    plugins.write_text('Loaded: BO3 Local Splitscreen')
-    dump = area / 'prefixes/GE/drive_c/users/root/AppData/Local/boiii/minidumps/ezz-crash-test.zip'
-    dump.parent.mkdir(parents=True)
-    with ZipFile(dump, 'w') as archive:
-        archive.writestr('info.txt', 'Exception: 0xC0000005')
-        archive.writestr('crash.dmp', b'private memory')
-    linked = dump.with_name('ezz-crash-linked.zip')
-    linked.symlink_to(dump)
     report = base / 'logs/bo3-last.txt'
     player = base / 'runtime/example/j1'
-    startup = bo3.Startup(base, 0)
-    assert 'start' in report.read_text()
-    bo3.start_trace(player, bo3.CHECKSUM, './boiii.exe -launch')
+    startup = bo3.Startup()
     startup.deadline = 0
     with patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, 'BOIII')) as query:
         startup.poll(player/'state.json', lambda state: {'DISPLAY': ':2'})
         startup.poll(player/'state.json', lambda state: None)
         query.assert_called_once()
-    assert 'PE=06531394' in report.read_text() and 'BOIII' in report.read_text()
-    assert '[BO3 /dev/input]' in report.read_text()
+    assert not report.exists()
     # An error after the initial downloader window stays black on some Xorg
     # systems until the small dialog is raised. Do not approve it for the user.
     for titles, expected in [('Error', 3), ('Error\nError', 2), ('EZZ - karan', 2)]:
-        watch = bo3.Startup(base, 0)
+        watch = bo3.Startup()
         watch.deadline = 0
         screen = {'DISPLAY': ':1'}
         with patch('subprocess.run', side_effect=[
@@ -672,16 +632,6 @@ with TemporaryDirectory() as folder:
                 assert cmd.kwargs['env'] == screen
                 assert cmd.args[0] == ['xdotool', 'search', '--onlyvisible', '--name', '^Error$',
                                       'windowraise', '%1', 'windowfocus', '%1']
-                assert '[Xwayland]\nError' in report.read_text()
-    startup.report(player, area)
-    text = report.read_text()
-    assert '0xC0000005' in text and 'Loaded: BO3' in text and 'private memory' not in text
-    assert not (base / 'crash.dmp').exists()
-    bo3.Startup(base, max(dump.stat().st_mtime_ns, plugins.stat().st_mtime_ns)+1).report(None, area)
-    text = report.read_text()
-    assert bo3.MOD_LABEL in text and 'Exception' not in text and 'Loaded:' not in text
-    dump.write_bytes(b'incomplete')
-    bo3.Startup(base, 0).report(None, area)
-    assert 'BadZipFile' in report.read_text()
+            assert not report.exists()
 
 print('BO3: catalog, names, cache, ZIP, mount boundaries and six Wine launch paths passed.')

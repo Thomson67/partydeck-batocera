@@ -263,7 +263,6 @@ for first, second in ((a,b) for a in range(1,5) for b in range(1,5)):
                                    os.urandom(12) + b'\x08\x00' + os.urandom(1360))):
             tapped[i].send(frame)
             assert tapped[1-i].recv(2048) == frame
-        wait(lambda: a.sent == a.received == b.sent == b.received == 1)
         # Invalid tags, reflected packets and duplicate datagrams are ignored.
         good = lan.tagged(a.tx, lan.MAGIC + b'S' + (100).to_bytes(8, 'big') + b'{"value":5}')
         b.receive(good[:-1] + bytes([good[-1]^1]))

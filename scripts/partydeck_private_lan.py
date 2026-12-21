@@ -3,7 +3,6 @@
 No named namespaces, host interfaces, host firewall rules or host routes are created.
 Namespace FDs pin ownership; the setns helper refuses the host namespace.
 """
-from pathlib import Path
 import ctypes,errno,os,select,shutil,socket,subprocess,sys
 from partydeck_i18n import tr
 

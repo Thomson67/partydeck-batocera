@@ -9,7 +9,6 @@ import struct
 import tempfile
 import threading
 
-from partydeck_dying_log import diagnostics_enabled
 from partydeck_uinput import (ABSINFO, EVENT, SETUP, SYN, UI_DEV_CREATE, UI_DEV_SETUP,
                               UI_GET_SYSNAME_64, UI_SET_EVBIT, UI_SET_KEYBIT, event_node)
 
@@ -75,15 +74,12 @@ FRAME_PATH = '/tmp/partydeck-dying-pad.bin'
 
 class XInput:
     """One memory-backed, double-buffered XINPUT_GAMEPAD per sandbox."""
-    def __init__(self, buffer, label):
+    def __init__(self, buffer):
         self.data = buffer
-        self.label = label
         self.data[:4] = b'PDX1'
-        self.sequence = self.seen = 0
+        self.sequence = 0
         self.axes = dict.fromkeys(AXES, 0)
         self.buttons = 0
-        self.diagnostics = diagnostics_enabled()
-        self.pressed = False
         self.last = None
 
     def publish(self, events):
@@ -95,9 +91,6 @@ class XInput:
                 self.axes[code] = value
         a = self.axes
         dpad = {-1: 1, 0: 0, 1: 2}[a[17]] | {-1: 4, 0: 0, 1: 8}[a[16]]
-        if self.diagnostics and not self.pressed and (self.buttons or dpad):
-            self.pressed = True
-            print(f'PartyDeck Dying Light {self.label} XInput: button forwarded', flush=True)
         # Y is positive down under evdev and positive up under XInput.
         def up(axis):
             return -1 - axis if axis else 0
@@ -109,15 +102,6 @@ class XInput:
         offset = 8 + (self.sequence & 1) * GAMEPAD.size
         self.data[offset:offset+GAMEPAD.size] = pad
         struct.pack_into('<I', self.data, 4, self.sequence)
-
-    def report(self):
-        if not self.diagnostics:
-            return
-        flags = self.data[32]
-        for mask, label in ((1, 'bridge active'), (2, 'slot 0 polled'), (4, 'button read')):
-            if (flags & mask) and not (self.seen & mask):
-                print(f'PartyDeck Dying Light {self.label} XInput: {label}', flush=True)
-        self.seen = flags
 
 
 def send(output, events, bridge=None):
@@ -135,8 +119,6 @@ def forward(source, output, stop, label, bridge=None):
     dropped = False
     try:
         while not stop.is_set():
-            if bridge is not None:
-                bridge.report()
             if not poll.poll(100):
                 continue
             data = source.read(EVENT.size * 64)
@@ -176,7 +158,7 @@ def virtual_pad(node, label):
         with tempfile.NamedTemporaryFile(dir='/dev/shm', prefix='partydeck-dl-') as shared:
             shared.truncate(FRAME_SIZE)
             with mmap.mmap(shared.fileno(), FRAME_SIZE) as buffer:
-                bridge = XInput(buffer, label)
+                bridge = XInput(buffer)
                 send(output, state, bridge)
                 stop = threading.Event()
                 worker = threading.Thread(target=forward, args=(source, output, stop, label, bridge), daemon=True)
@@ -186,4 +168,3 @@ def virtual_pad(node, label):
                 finally:
                     stop.set()
                     worker.join()
-                    bridge.report()
