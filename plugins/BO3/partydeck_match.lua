@@ -12,35 +12,39 @@ do
         return value == true or value == 1
     end
     -- In the frontend ezz rejects "connect" while the party is closed.
-    -- This is a toggle. Never close a party that was already open, or
-    -- override a manual change. Only the isolated LAN host gets this flag.
+    -- friends_open is a toggle. The roster can briefly show every seat
+    -- before a split guest finishes joining. Keep the isolated LAN open
+    -- across that transition and never undo a manual close in this lobby.
     local function openLobby(members)
+        if members ~= seats or rawget(_G, "__pd_offered") then return end
         if not hostPC or not lanSeats or not Engine.DvarBool or not Engine.ExecNow
             or not Enum.LobbyNetworkMode or not Engine.GetLobbyNetworkMode then return end
         local lan = Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
         if not lan or Engine.GetLobbyNetworkMode() ~= lan then return end
         local controller = Engine.GetPrimaryController()
         if not controller or controller < 0 then return end
-        local opened = Engine.DvarBool(nil, "friends_open")
-        if rawget(_G, "__pd_opened") then
-            if not yes(opened) or members >= lanSeats then
-                rawset(_G, "__pd_opened", nil)
-                if yes(opened) then Engine.ExecNow(controller, "friends_open") end
-            end
-            return
-        end
-        if members ~= seats or rawget(_G, "__pd_offered") then return end
         local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
         if not private or not yes(Engine.IsLobbyActive(private)) or not yes(Engine.IsLobbyHost(private))
             or Engine.GetLobbyClientCount(private) ~= seats then return end
         if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
+        local opened = Engine.DvarBool(nil, "friends_open")
         if opened == nil then return end
         rawset(_G, "__pd_offered", true)
         if opened == false or opened == 0 then
             Engine.ExecNow(controller, "friends_open")
-            rawset(_G, "__pd_opened", true)
             print("PD-BO3 host opening LAN lobby")
         end
+    end
+    -- Count the host's actual local and remote seats on roster changes.
+    -- No player names or account identifiers are needed.
+    local function hostRows(game)
+        local session = Engine.LobbyGetSessionClients(Enum.LobbyModule.LOBBY_MODULE_HOST, game)
+        local rows = ""
+        for _, client in ipairs(session.sessionClients) do
+            local here = client.isLocal
+            rows = rows .. (yes(here) and "L" or (here == false or here == 0) and "R" or "?")
+        end
+        return rows
     end
     local function watch()
         if not Engine or not Engine.GetCurrentMap then return end
@@ -74,8 +78,9 @@ do
                 local members = Engine.GetLobbyClientCount(game)
                 if members ~= last then
                     last = members
-                    print("PD-BO3 host lobby=" .. members .. " local=" .. seats
-                        .. " expected=" .. tostring(lanSeats or "?"))
+                    local ok, rows = pcall(hostRows, game)
+                    print("PD-BO3 host lobby=" .. members .. " seats=" .. seats
+                        .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. (ok and rows or "?"))
                     if members < seats then signal("menu")
                     elseif members == seats then signal("local")
                     elseif lanSeats and members ~= lanSeats then signal("partial")

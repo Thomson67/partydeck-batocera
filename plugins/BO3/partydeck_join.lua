@@ -258,7 +258,7 @@ local function poll(mode)
 end
 
 local function observeLobby(mode, used)
-    if not mode or coolingDown() then
+    if not mode then
         lastLine, stable = nil, 0
         return
     end
@@ -270,11 +270,15 @@ local function observeLobby(mode, used)
         ok, line = pcall(snapshot, mode, used)
         if not ok then line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " rows=?" end
     end
+    -- A split seat can disappear within two seconds of connect. Observe
+    -- during the cooldown without advancing the next join's stability test.
+    local cooling = coolingDown()
     if lastLine ~= line then
         lastLine, stable = line, 0
-        print(line)
+        local elapsed = cooling and " +" .. (Engine.milliseconds() - state.pressed) .. "ms" or ""
+        print(line .. elapsed)
     else
-        stable = stable + 1
+        stable = cooling and 0 or stable + 1
     end
 end
 

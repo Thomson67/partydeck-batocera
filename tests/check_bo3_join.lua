@@ -303,6 +303,23 @@ end
 local out, lines = print, {}
 print = function(line) lines[#lines+1] = line end
 local r = returning()
+-- A remote lobby briefly has both split seats and then only one. Log
+-- changes even before the cooldown expires, without sending a second join.
+r.count, r.host, r.pending = 2, true, "zm"
+r.rows = {{isLocal=true, localController=0}, {isLocal=true, localController=1}}
+r.advance(5)
+assert(r.calls == 1)
+r.host = false
+r.rows = {{isLocal=false}, {isLocal=false}, r.rows[1], r.rows[2]}
+lines = {}
+r.advance(4)
+assert(#lines==1 and lines[1]:find("game=4/0 rows=RRL0L1 +500ms", 1, true))
+table.remove(r.rows,3)
+r.advance(1)
+assert(#lines==2 and lines[2]:find("game=3/0 rows=RRL1 +2500ms", 1, true))
+r.advance(12)
+assert(r.calls == 1 and #lines==2)
+r = returning()
 lines = {}
 r.advance(6)
 assert(r.calls == 0 and #lines == 1)
