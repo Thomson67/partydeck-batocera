@@ -455,91 +455,6 @@ for _,nav in ipairs({1,2}) do
         LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
     end
 end
--- A cancelled prompt must leave the roster alone. A confirmed local
--- disband on a 3+1 host should reach BOIII with only its primary present.
--- The old back path produced PRIVATE=0/0 when either secondary remained.
-for _,nav in ipairs({1,2}) do
-    for _,case in ipairs({"both","one","two","solo","held","late","busy","remote","join",
-                         "moved","lost","keep","notPrimary","remoteBefore","changed"}) do
-        __pd_local_pads,__pd_host_party=nil,nil
-        s=session(true,3,4,party)
-        local used,actions,menu={[0]=true,true,true,false},{},{menuName="Lobby"}
-        LUI.roots.UIRoot0.getFirstChild=function() return menu end
-        LuaEnums={LEAVE_WITH_PARTY={WITHOUT=0,WITH=1}}
-        LobbyData={GetLobbyNav=function() return s.nav end,
-            UITargets={UI_MPLOBBYLANGAME={id=1},UI_ZMLOBBYLANGAME={id=2},UI_MODESELECT={id=5}}}
-        local function rows(private)
-            local list={}
-            if not s.empty then
-                for _,i in ipairs(private and {0,2,1} or {0,1,2}) do
-                    if used[i] then list[#list+1]={isLocal=true,localController=i} end
-                end
-                if s.remote and not private then list[#list+1]={isLocal=false} end
-            end
-            return list
-        end
-        Engine.GetUsedControllerCount=function()
-            return 1+(used[1] and 1 or 0)+(used[2] and 1 or 0)
-        end
-        Engine.GetLocalClientNum=function(i) return i end
-        Engine.IsControllerBeingUsed=function(i) return used[i] end
-        Engine.IsLobbyActive=function(t) return t==0 or s.nav~=5 and not s.empty end
-        Engine.IsLobbyHost=function() return not s.empty end
-        Engine.GetLobbyClientCount=function(t) return #rows(t==0) end
-        Engine.LobbyGetSessionClients=function(_,t) return {sessionClients=rows(t==0)} end
-        Engine.LobbyJoinCount=function() return s.incoming and 1 or 0 end
-        local params={controller=0,withParty=0}
-        Engine.LobbyVM_CallFunc=function(action,...)
-            if action=="Other" then assert(select("#",...)==3);return ... end
-            assert(action=="GoBack" and (...)==params)
-            actions[#actions+1]="back"..Engine.GetUsedControllerCount()
-            s.nav=5
-        end
-        local prompts=0
-        local base={LobbyGoBack=function() prompts=prompts+1 end,
-            RemoveLocalPlayerFromTheLobby=function(m,p)
-                assert(m==menu and p>0 and used[p] and not s.empty and not s.busy and not s.remote)
-                actions[#actions+1]=p
-                if case~="held" then used[p]=false end
-            end}
-        CoD={LobbyBase=base,LobbyUtility={GetClientList=function() return rows(false) end}}
-        s.nav=nav
-        s.init();advance(5)
-        s.map="zm_temple";s.init()
-        s.map="core_frontend";s.init();advance(5)
-        local a,b,c=Engine.LobbyVM_CallFunc("Other",2,nil,4)
-        assert(a==2 and b==nil and c==4)
-        base.LobbyGoBack(menu,0);advance(5)
-        assert(prompts==1 and #actions==0)
-        if case=="one" or case=="solo" then used[2]=false end
-        if case=="two" or case=="solo" then used[1]=false end
-        if case=="keep" then params.withParty=1 end
-        if case=="notPrimary" then params.controller=1 end
-        if case=="remoteBefore" then s.remote=true end
-        advance(3)
-        Engine.LobbyVM_CallFunc("GoBack",params)
-        if case=="busy" then s.busy=true;advance(4);s.busy=false;assert(#actions==0) end
-        if case=="both" then Engine.LobbyVM_CallFunc("GoBack",params) end
-        advance(2)
-        if case=="late" then used[2]=true
-        elseif case=="remote" then s.remote=true
-        elseif case=="join" then s.incoming=true
-        elseif case=="moved" then s.nav=5
-        elseif case=="lost" then s.empty=true
-        elseif case=="changed" then s.map="zm_temple" end
-        advance(35)
-        local expected=({both="2,1,back1",one="1,back1",two="2,back1",solo="back1",
-            busy="2,1,back1",keep="back3",notPrimary="back3",remoteBefore="back3"})[case] or "2"
-        assert(table.concat(actions,",")==expected,case.." "..table.concat(actions,","))
-        assert(not __pd_host_party.leave and used[0])
-        if case=="both" then
-            assert(s.nav==5 and #rows(true)==1)
-            used[1],used[2]=true,true;advance(4)
-            assert(#rows(true)==3 and not __pd_host_party.title())
-        end
-        LuaEnums=nil
-    end
-end
 -- Two B requests can reach LobbyBase before the first removal is
 -- visible in PRIVATE. J1's own back action must use the stock prompt.
 for _,nav in ipairs({1,2}) do
@@ -684,6 +599,30 @@ for _,nav in ipairs({1,2}) do
     used[2]=true;advance(14);assert(#removed==1 and #added==1)
     used[2]=false;press(2,9);advance(12)
     assert(#added==2 and added[2]==2 and #rows()==3)
+    -- The mod can lose pad 2's row while B is blocked on pad 1.
+    -- Return with PRIVATE still alive and never retry via the mod.
+    local cleared=0
+    CoD.LobbyBase={LobbyGoBack=function() end,RemoveLocalPlayerFromTheLobby=function(m,p)
+        assert(m==menu and p==2 and #rows()==2 and used[2] and not menu.m_inputDisabled)
+        used[p]=false
+        cleared=cleared+1
+    end}
+    Engine.IsLobbyActive=function(t) return t==0 or s.nav~=5 end
+    advance(3)
+    menu.m_inputDisabled=true
+    press(1,8);present[2]=false;advance(10)
+    assert(cleared==0 and used[2])
+    s.nav=5;advance(10)
+    assert(cleared==0 and used[2])
+    menu.m_inputDisabled=false
+    if nav==2 then press(2,9) end
+    advance(15)
+    assert(cleared==1 and #removed==1 and used[0] and used[1])
+    if nav==1 then
+        assert(not used[2])
+        s.nav=nav;advance(4);press(2,9);advance(14)
+    end
+    assert(#added==3 and #rows()==3 and cleared==1)
     LobbyAddLocalClient,LobbyRemoveLocalClientFromLobby=nil,nil
 end
 -- Repeated ZM markers in a single frontend VM must reach the watcher,

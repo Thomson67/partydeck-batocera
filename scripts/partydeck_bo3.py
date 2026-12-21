@@ -45,6 +45,7 @@ OFFLINE_SCRIPT = 'plugins/BO3/partydeck_offline/__init__.lua'
 JOIN_SCRIPT = 'plugins/BO3/partydeck_join.lua'
 MATCH_SCRIPT = 'plugins/BO3/partydeck_match.lua'
 PARTY_SCRIPT = 'plugins/BO3/partydeck_party.lua'
+LOBBY_SCRIPT = 'plugins/BO3/partydeck_lobby.lua'
 JOIN_ENV = 'PARTYDECK_BO3_GUEST'
 PAIR_ENV = 'PARTYDECK_BO3_NATIVE_PAIR'
 PORT = 27017
@@ -505,6 +506,48 @@ def native_pair_view(player, game, remounted):
             remounted.add(target)
 
 
+def lobby_return_view(data, helper):
+    """Change only the final back dispatch in a compatible ezz LobbyVM."""
+    header = b'LobbyVM.GoBack = function(params)'
+    dispatch = b'backProcessFunc(controller, currentTarget, backTarget, withParty)'
+    if (b'\0' in data or b'pdBack(' in data or data.count(header) != 1
+            or data.count(dispatch) != 1 or b'require("lua.Lobby.Process.LobbyProcessNavigate")' not in data):
+        return None
+    body = data.split(header, 1)[1].split(b'\nend', 1)[0]
+    if dispatch not in body or b'Lobby.Process.GetBackFunc(currentTarget)' not in body:
+        return None
+    return data.replace(header, helper + b'\n' + header).replace(
+        dispatch, b'pdBack(backProcessFunc, controller, currentTarget, backTarget, withParty)')
+
+
+def mount_trio_lobby(base, player, game):
+    """ezz resolves LocalAppData/data before game/boiii. Never edit either copy."""
+    from partydeck_umu import private_game_file
+    roots = [(game, 'boiii')]
+    prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
+    if prefix.is_absolute():
+        with suppress(OSError, ValueError):
+            users = local_path(prefix, 'drive_c/users')
+            for user in users.iterdir():
+                if not user.is_symlink() and user.is_dir():
+                    roots.append((user, 'AppData/Local/boiii/data'))
+    mounted = 0
+    for root, relative in roots:
+        try:
+            path = local_path(root, relative + '/lua/lobby/lobby.lua')
+            if not path.is_file() or path.stat().st_size > 1024 * 1024:
+                continue
+            view = lobby_return_view(path.read_bytes(), local_path(base, LOBBY_SCRIPT).read_bytes())
+            if view is None:
+                continue
+            with private_game_file(player, path) as output:
+                output.write(view)
+            mounted += 1
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            continue
+    print(f'PD-BO3 LobbyVM private views={mounted}', file=sys.stderr, flush=True)
+
+
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
     network = os.environ.get('PARTYDECK_TWO_PC') == '1'
@@ -541,6 +584,8 @@ def session_options(base, player, game, executable, settings, patch=None):
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
                 folder = 'partydeck_join' if guest else 'partydeck_match'
                 mount_folder(game, 'boiii/ui_scripts/' + folder, source/'ui')
+                if host and (source/'trio-host').is_file():
+                    mount_trio_lobby(base, player, game)
 
 
 def prepare(base, player, directory, root, options):
@@ -861,6 +906,8 @@ class HostMatch:
         if isinstance(network, PrivateLAN) and not network.shared and link.host:
             network.prefix(0)  # refuses a host namespace or a dead holder
             header += f'local lanSeats = {link.total}\n'
+            if len(link.slots) == 3 and link.total == 4:
+                atomic_write(directory/'trio-host', '1\n')
         atomic_write(directory/'ui'/'__init__.lua', header + self.state.script)
         self.poll()
 

@@ -778,8 +778,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert status['bo3_phase'] == 'boot'
     host_script = (ui/'__init__.lua').read_text()
     assert 'partydeckRepair' in host_script and 'reloadLAN(controller)' in host_script
-    # The host can defer a confirmed native exit, never synthesize one.
-    assert host_script.count('"GoBack"') == 1 and 'action ~= "GoBack"' in host_script
+    assert '"GoBack"' not in host_script and 'Engine.LobbyVM_CallFunc =' not in host_script
     assert not any(action in host_script for action in ('connect ', 'pd_rejoin', 'lua_exec'))
     for phase in ('menu', 'zombies', 'multiplayer', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
@@ -871,6 +870,50 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = bo3.join_directory(Path(folder)/'j1','e'*32)/'ui'
     assert 'local lanSeats = 4' in (ui/'__init__.lua').read_text()
 
+    assert not (ui.parent/'trio-host').exists()
+    root = Path(folder)
+    player = root/'j1'
+    link.slots = range(3)
+    with patch.object(network, 'prefix'):
+        trio = bo3.HostMatch(scripts.parent, player, 'd'*32, network, cleanup)
+    assert (bo3.join_directory(player, 'd'*32)/'trio-host').is_file()
+    assert bo3.LOBBY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+    fixture = b"""require("lua.Lobby.Process.LobbyProcessNavigate")
+LobbyVM.GoBack = function(params)
+    local backTarget, backProcessFunc = Lobby.Process.GetBackFunc(currentTarget)
+    return backProcessFunc(controller, currentTarget, backTarget, withParty)
+end
+"""
+    views = {}
+    @contextmanager
+    def capture_view(seat, path):
+        assert seat == player
+        buf = BytesIO()
+        yield buf
+        views[path] = buf.getvalue()
+    game = root/'drive_c/game'
+    users = root/'drive_c/users'
+    app = users/'steamuser/AppData/Local/boiii/data/lua/Lobby/lobby.lua'
+    local = game/'boiii/lua/lobby/lobby.lua'
+    outside = root/'other/AppData/Local/boiii/data/lua/lobby/lobby.lua'
+    for path in (app, local, outside):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(fixture)
+    (users/'alias').symlink_to(root/'other')
+    opts = dict(orientation='keep',view='keep',language='keep',lan_offline=False)
+    env = dict(PARTYDECK_TWO_PC='1',PARTYDECK_BO3_PREFIX=str(root),
+               PARTYDECK_SESSION_TOKEN='d'*32,PARTYDECK_BO3_GUEST='host')
+    with patch.dict(os.environ,env), patch('partydeck_umu.private_game_file',capture_view), \
+            patch('partydeck_umu.remember_game_mounts',return_value=nullcontext()), patch.object(bo3,'mount_folder'):
+        for role, token in [('1','d'),('host','e'),('host','d')]:
+            os.environ.update(PARTYDECK_BO3_GUEST=role,PARTYDECK_SESSION_TOKEN=token*32)
+            bo3.session_options(scripts.parent,player,game,'boiii.exe',opts)
+            assert set(views)==({app,local} if (role,token)==('host','d') else set())
+    assert views[app]==views[local] and b'pdBack(backProcessFunc,' in views[app]
+    assert app.read_bytes()==local.read_bytes()==outside.read_bytes()==fixture
+    for bad in (b'',fixture*2,views[app],fixture.replace(b'GetBackFunc',b'Other'),b'\0'+fixture):
+        assert bo3.lobby_return_view(bad,b'helper') is None
+
 lobby = {b'mapname': b'core_frontend', b'lobby': b'party', b'gametype': b'zclassic',
          b'playmode': b'0', b'sv_running': b'0'}
 for mode, tag in [(b'0', b'zm'), (b'1', b'mp'), (b'2', b'cp')]:
@@ -894,7 +937,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert '"StartPartyLobby"' not in script
     assert script.count('"NetworkModeChanged"') == 1 and 'reloadLAN(controller)' in script
     manual = script.split('function state.manual(menu)', 1)[1].split('local function buttonTitle', 1)[0]
-    assert script.count('"GoBack"') == 2 and 'action ~= "GoBack"' in script
+    assert script.count('"GoBack"') == 1
     assert '"GoBack"' in manual and 'splitGuest()' in manual
     now = 0
     def step(phase, *, fields=b'\\lobby\\party\\playmode\\0', name=b'core_frontend',
