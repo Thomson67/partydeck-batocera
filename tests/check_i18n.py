@@ -131,6 +131,9 @@ for locale, title, labels in (
     lang.set_language(locale)
     key, label, choices = next(field for field in fields(2, 'borderlands2') if field[0] == 'borderlands2.game_language')
     assert label == title and [label_value(key, choice) for choice in choices] == labels
+    assert lang.tr('Borderlands 2 · J1 utilise l’adresse LAN privée {p0}.', p0='192.168.247.11') == (
+        'Borderlands 2 · J1 utilise l’adresse LAN privée 192.168.247.11.' if locale == 'fr' else
+        'Borderlands 2 · P1 uses the private LAN address 192.168.247.11.')
 
 for language, lan, together in (
         ('fr', 'Courses LAN', 'Campagne Together'),

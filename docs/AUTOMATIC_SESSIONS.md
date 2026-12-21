@@ -42,6 +42,10 @@ une archive différente est refusée. Le téléchargement est conservé dans
 `/userdata/system/windows-party/dependencies/willow2-sdk-v3.8.zip`.
 
 Le compagnon active Réseau local sur l’hôte et les invités. L’hôte choisit son personnage et continue sa partie.
+En LAN sur deux PC, PartyDeck ajoute `-multihome=192.168.247.11` au lancement de J1 pour que le salon
+annonce son adresse privée aux invités locaux et distants. Ce réglage s’applique aussi en jonction manuelle.
+Si votre lanceur définit déjà `-multihome`, son choix est conservé. En cas de blocage sur « Connexion en cours »,
+vérifiez que cette option ne désigne pas une autre adresse.
 Le port par défaut est 7777. PartyDeck attend qu’un processus de l’hôte ouvre le port avant d’ouvrir le navigateur LAN des invités. Le compagnon sélectionne le salon correspondant au nom de l’hôte (par défaut, j1 pour J1). Si aucun nom ne correspond ou si plusieurs salons portent ce nom, la sélection reste manuelle. Le compagnon ne modifie aucun personnage ni
 aucune sauvegarde. La sélection du personnage client reste à vérifier en jeu.
 Dans **Joueurs → Langue du jeu**, choisissez une langue installée pour toutes les instances,
@@ -146,6 +150,10 @@ each player's private overlay and requests LAN mode at the main menu. The host s
 a character and continues the game. Guests wait for the host to own the configured UDP port,
 then open the native LAN browser and select the uniquely matching host name. If the name does not match or is ambiguous, select the lobby manually. If the game reports a failure, the player can retry from the LAN menu. Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
+In two-PC LAN sessions, PartyDeck adds `-multihome=192.168.247.11` to P1’s launch command so the
+lobby advertises its private address to local and remote guests. This also applies to manual joins.
+An existing `-multihome` argument takes precedence. If guests get stuck connecting, check that it
+points to the correct address.
 Under **Players → Game language**, select an installed language for all instances in manual or automatic mode. **Keep current** uses the game’s usual language.
 
 In Borderlands GOTY Enhanced, P1 automatically hosts LAN sessions. In Split, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.

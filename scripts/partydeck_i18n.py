@@ -470,6 +470,7 @@ EN = {
     'Le port de la partie est déjà occupé. Changez le port dans le profil.': 'The game port is already in use. Change the port in the profile.',
     '{p0} : {p1} écoute sur {p2}:{p3}.': '{p0}: {p1} is listening on {p2}:{p3}.',
     'Borderlands 2 : adresse IPv4 LAN introuvable. Utilisez le LAN manuel.': 'Borderlands 2: could not find a LAN IPv4 address. Use manual LAN.',
+    'Borderlands 2 · J1 utilise l’adresse LAN privée {p0}.': 'Borderlands 2 · P1 uses the private LAN address {p0}.',
     '{p0} : {p1} existant conservé. Connexion automatique indisponible.': '{p0}: existing {p1} preserved. Automatic join unavailable.',
     '{p0} : SDK existant conservé. Connexion automatique indisponible.': '{p0}: existing SDK preserved. Automatic join unavailable.',
     'Borderlands 2 : mode LAN natif prêt. Continuez la partie sur l’hôte.': 'Borderlands 2: native LAN ready. Continue the game on the host.',

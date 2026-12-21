@@ -92,11 +92,21 @@ def game_arguments(plan):
     return [f'-port={port}'] if host and port!='7777' else []
 
 
+def bl2_host_address(plan):
+    # In a two-PC session Wine can supply 127.12.34.56 to the LAN browser.
+    # J1's private address is known even if the SDK's auto-join is disabled.
+    if (plan['kind'] == BL2 and plan.get('lan_host') and plan['count'] > 1
+            and plan['index'] + 1 == plan['host_player'] == 1):
+        return str(ipaddress.IPv4Address(plan['lan_host']))
+    return None
+
+
 def command_arguments(command, plan):
     """Preserve the original command; recognize only a real target executable."""
     locale = plan.get('bl2_locale')
     portrait = plan.get('portrait_resolution') if plan['kind'] == BL2 else None
-    if not plan['automatic'] and not (locale or portrait):
+    bind_address = bl2_host_address(plan)
+    if not plan['automatic'] and not (locale or portrait or bind_address):
         return command, False
     names='|'.join(re.escape(x) for x in EXECUTABLES[plan['kind']])
     pattern=re.compile(r'(?i)(?:^|[\\/\s\"])(?:'+names+r')(?=[\"\s]|$)')
@@ -113,14 +123,17 @@ def command_arguments(command, plan):
     if '+lservercfgfile' in flags and re.search(r'(?i)(?:^|\s)"?\+lservercfgfile(?:["\s=]|$)',command):
         host_cfg=flags.index('+lservercfgfile')
         del flags[host_cfg:host_cfg+2]
-    if locale or portrait:
+    if locale or portrait or bind_address:
         # Keep quoted arguments intact, including descriptive text that mentions a switch.
         end = target.end()
         if command[end:end + 1] == '"':
             end += 1
 
         def keep_argument(match):
+            nonlocal bind_address
             value = match[1].replace('"', '')
+            if bind_address and re.match(r'^-?multihome(?:=|$)', value, re.I):
+                bind_address = None  # Respect the launcher's explicit binding.
             if portrait and re.fullmatch(r'-?res[xy]=\d+|-(?:portrait|fullscreen|windowed(?:fullscreen)?)', value, re.I):
                 return ''
             if locale and re.fullmatch(r'-language(?:forcooking)?=\w+', value, re.I):
@@ -129,6 +142,10 @@ def command_arguments(command, plan):
 
         args = re.sub(r'\s+((?:"[^"]*"|[^"\s]+)+)', keep_argument, command[end:])
         command = command[:end] + args
+        if bind_address:
+            flags.append(f'-multihome={bind_address}')
+            print(tr('Borderlands 2 · J1 utilise l’adresse LAN privée {p0}.', p0=bind_address),
+                  file=sys.stderr, flush=True)
         if locale:
             flags.append(f'-languageforcooking={locale}')
         if portrait:
@@ -361,7 +378,8 @@ def prepare_game(directory, prefix, plan):
         (player/'bl2-affichage.txt').unlink(missing_ok=True)
     willow=kind in SDK_BINARIES
     host=plan['index']+1==plan['host_player']
-    bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution'))
+    bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution')
+                                     or bl2_host_address(plan))
     if willow:
         if configure_sdk(directory,player,plan,allowed):
             write_bytes(player/'autoconnect-sdk-ready',b'1')

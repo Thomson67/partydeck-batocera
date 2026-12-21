@@ -124,6 +124,22 @@ with tempfile.TemporaryDirectory() as folder:
     custom=auto.command_arguments(command,dict(plan,kind='borderlands2',port=7781))
     assert custom==(command+' -port=7781',True)
 
+    # A discovered BL2 lobby used Wine's loopback address for the actual join.
+    # Only the LAN host owns .11, including when a guest shares its screen.
+    bl_lan = dict(plan, kind=auto.BL2, lan_host='192.168.247.11', count=4)
+    binding = ' -multihome=192.168.247.11'
+    for automatic in (True, False):
+        for index in range(4):
+            current = dict(bl_lan, index=index, automatic=automatic)
+            assert auto.launch_command(command, current) == (command if index else command + binding)
+        for extra in (' -MultiHome=10.10.0.2', ' "-MULTIHOME=192.168.247.11"', ' MULTIHOME=10.10.0.1'):
+            assert auto.command_arguments(command + extra, dict(bl_lan, automatic=automatic))[0] == command + extra
+    assert auto.command_arguments(command, dict(bl_lan, count=1, automatic=False)) == (command, False)
+    note = ' -label="note -multihome=other"'
+    assert auto.command_arguments(command + note, dict(bl_lan, port=7781, bl2_locale='FRA',
+                                  portrait_resolution=[960,1080])) == (
+        command + note + ' -port=7781' + binding + ' -languageforcooking=FRA -ResX=960 -ResY=1080 -WindowedFullscreen', True)
+
     # The character, port and other arguments belong to the launcher. Only the chosen locale is replaced.
     decorated = r'start "" "C:\Games\Borderlands 2\Borderlands2.exe" -NoSplash "-language=INT" -LANGUAGEFORCOOKING="DEU"'
     note = ' -label="note -language=ESN here"'
@@ -244,6 +260,33 @@ with tempfile.TemporaryDirectory() as folder:
     wrapped = pc_game/'Start.cmd'
     original_bl = b'@echo off\r\nstart "" Borderlands2.exe -nosplash -LanguageForCooking=INT\r\n'
     wrapped.write_bytes(original_bl)
+    # Two PCs, two players each. Force J1 at runtime, preserving the Split profile.
+    with patch('partydeck_profiles.profile_path', return_value=pc_game), patch('partydeck_profiles.read_profile', return_value=bl_profile), \
+         patch('shutil.which', return_value=str(native)), patch.object(auto.subprocess, 'run'), \
+         patch.dict(os.environ, dict(env, PARTYDECK_SESSION_PLAYERS='4', PARTYDECK_SCREEN_PLAYERS='2')):
+        bl_profile.update(play_mode='lan')
+        bl_profile[auto.BL2].update(host_player=3, game_language='keep')
+        for index in range(4):
+            seat = player.with_name(f'j{index+1}')
+            auto.install_hook(scripts, pc_game, seat)
+            lan_plan = json.loads((seat/'autoconnect-launch.json').read_text())
+            assert lan_plan['host_player'] == 1
+            assert auto.launch_command(command, lan_plan) == (command if index else command + binding)
+        assert bl_profile[auto.BL2]['host_player'] == 3
+    bl_profile.update(play_mode='split')
+    bl_profile[auto.BL2].update(host_player=1, game_language='FRA')
+    # Patch the private batch even with default port, language and viewport.
+    for suffix in ('cmd', 'bat'):
+        batch = game / ('bl2-lan.' + suffix)
+        batch.write_bytes(original_bl)
+        for automatic in (True, False):
+            wrapped_plan = dict(bl_lan, automatic=automatic)
+            assert auto.launch_command('cmd /c ' + batch.name, wrapped_plan) == 'cmd /c ' + batch.name
+            with patch.object(auto, 'configure_sdk', return_value=automatic):
+                auto.prepare_game(game, prefix, wrapped_plan)
+                assert batch.read_bytes() == original_bl[:-2] + binding.encode() + b'\r\n'
+                auto.prepare_game(game, prefix, dict(wrapped_plan, lan_host=None))
+                assert batch.read_bytes() == original_bl
     with patch('partydeck_profiles.profile_path', return_value=pc_game), patch('partydeck_profiles.read_profile', return_value=bl_profile), \
          patch('shutil.which', return_value=str(native)), patch.object(auto.subprocess, 'run'), patch.dict(os.environ, env):
         for count in ('1', '2'):
