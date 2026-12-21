@@ -751,6 +751,16 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup, patch('builtins.pri
     assert 'PD-BO3 phase=live' in lines and 'PD-BO3 host zm used=3/3 pads=1110' in lines
     assert 'PD-BO3 input +100ms J1 slot=0 disconnected' in lines
     assert '+119ms' in lines[-3] and 'UI ms=119' in lines[-2] and 'reload empty' in lines[-1]
+    with (logs/'partydeck-20260102').open('a') as log:
+        log.write('========== CRASH DETECTED ==========\n  Exception: EXCEPTION_ACCESS_VIOLATION (0xC0000005)\n'
+                  '  Module: BlackOps3.exe + 0x1234\n  Source: private path\n  Thread: 10 (Main)\n'
+                  '  Details: Attempted to read from 0x0\n' + '\n'*10 + '  Module: unrelated\n')
+    report.reset_mock()
+    bo3.show_trace(root)
+    lines = report.call_args.args
+    assert len(lines) == 91 and 'CRASH DETECTED' in lines[-5] and '0xC0000005' in lines[-4]
+    assert 'BlackOps3.exe' in lines[-3] and 'Main' in lines[-2] and 'Details:' in lines[-1]
+    assert not any('private path' in line or 'unrelated' in line for line in lines)
 
 # A missing or late local reply must not delay or reset the host match.
 assert bo3.MATCH_SCRIPT in (scripts/'install-windows-party.sh').read_text()
@@ -768,7 +778,9 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert status['bo3_phase'] == 'boot'
     host_script = (ui/'__init__.lua').read_text()
     assert 'partydeckRepair' in host_script and 'reloadLAN(controller)' in host_script
-    assert not any(action in host_script for action in ('connect ', '"GoBack"', 'pd_rejoin', 'lua_exec'))
+    # The host can defer a confirmed native exit, never synthesize one.
+    assert host_script.count('"GoBack"') == 1 and 'action ~= "GoBack"' in host_script
+    assert not any(action in host_script for action in ('connect ', 'pd_rejoin', 'lua_exec'))
     for phase in ('menu', 'zombies', 'multiplayer', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
         host.poll()
@@ -882,7 +894,8 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert '"StartPartyLobby"' not in script
     assert script.count('"NetworkModeChanged"') == 1 and 'reloadLAN(controller)' in script
     manual = script.split('function state.manual(menu)', 1)[1].split('local function buttonTitle', 1)[0]
-    assert script.count('"GoBack"') == 1 and '"GoBack"' in manual and 'splitGuest()' in manual
+    assert script.count('"GoBack"') == 2 and 'action ~= "GoBack"' in script
+    assert '"GoBack"' in manual and 'splitGuest()' in manual
     now = 0
     def step(phase, *, fields=b'\\lobby\\party\\playmode\\0', name=b'core_frontend',
              clients=None, running=b'1', elapsed=1, gametype=b'zclassic', bots=b'0'):

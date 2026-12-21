@@ -1457,7 +1457,7 @@ def show_trace(base):
         # A burst of B events can push the departure, first snapshot and
         # recovery attempt out of the report. Reserve room for both streams.
         lines, buttons, routes = deque(maxlen=90), deque(maxlen=90), []
-        found, context = False, 0
+        found, context, crash_until = False, 0, -1
         try:
             with path.open(errors='replace') as stream:
                 for number, line in enumerate(stream):
@@ -1465,7 +1465,11 @@ def show_trace(base):
                         found = True
                     if re.search(r'(LUI|LobbyVM) script (execution )?error|GSC LOAD ERROR', line, re.I):
                         context = 8
-                    if context or any(k in line for k in ('PD-BO3', 'BO3 ·', '[Com][Error]', '[Freeze]')):
+                    if 'CRASH DETECTED' in line:
+                        crash_until = number + 10
+                    crash = number <= crash_until and re.search(
+                        r'CRASH DETECTED|^\s*(?:Exception|Module|Function|Thread|Details):', line)
+                    if crash or context or any(k in line for k in ('PD-BO3', 'BO3 ·', '[Com][Error]', '[Freeze]')):
                         line = re.sub(r'[\x00-\x1f\x7f]', '', line)[:240]
                         if 'PD-BO3 input J' in line and len(routes) < 4:
                             routes.append(line)

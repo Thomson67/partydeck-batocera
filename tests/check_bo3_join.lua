@@ -545,8 +545,10 @@ for _, nav in ipairs({1,2}) do
         -- first LAN refresh is accepted but does not restore any rows.
         r.private,r.count,r.rows=0,2,{}
         r.advance(14)
-        assert(reloads==2 and removed==1 and not r.requests and r.calls==0)
+        assert(reloads==2 and removed==0 and not r.requests and r.calls==0)
         r.private,r.rows=1,{{isLocal=true,localController=0}}
+        r.advance(4)
+        assert(removed==1 and r.count==1)
     end
     r.advance(4)
     assert(not r.requests and r.calls==0 and __partydeck_join.awaitPads)

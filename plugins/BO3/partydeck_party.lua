@@ -273,7 +273,7 @@ local function currentMenu(menu)
     return menu
 end
 local function releaseSecondary(job, pad)
-    if not pad or job.cleared[pad] or not LobbyRemoveLocalClientFromLobby then return end
+    if not pad or job.cleared[pad] or not LobbyRemoveLocalClientFromLobby or not localRoster() then return end
     local menu = currentMenu(job.menu)
     if not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions then return end
     job.cleared[pad] = true
@@ -282,70 +282,21 @@ local function releaseSecondary(job, pad)
     return true
 end
 
--- After returning to mode selection with a single secondary, PRIVATE
--- can stay at 0/0 even after ReloadPrivateLobby. Only follow that exact
--- controller through the reload. Never infer it from the visible row order.
-local function strandedPad()
-    if not hostPC or seats ~= 3 or lanSeats ~= 4 or not Engine.SetLocalClientToInactive
-        or Engine.GetPrimaryController() ~= 0 or rawCount() ~= 2
-        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
-        or flag(query(Engine.IsControllerBeingUsed, 3)) ~= "0" then return end
-    local one = flag(query(Engine.IsControllerBeingUsed, 1))
-    local two = flag(query(Engine.IsControllerBeingUsed, 2))
-    if one == "1" and two == "0" then return 1 end
-    if one == "0" and two == "1" then return 2 end
-end
-
-local function recoverEmptyHost(job)
-    local pad = job.autoPad
-    if screen() ~= "resume" or not emptyParty() or query(Engine.LobbyJoinCount) ~= 0
-        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1" then
-        state.repair = nil
-        print("PD-BO3 empty party changed, recovery ended")
-        return
-    end
-    local menu = currentMenu(nil)
-    if not idle() or not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions
-        or lobbyInfo(Enum.LobbyType.LOBBY_TYPE_PRIVATE) ~= "0/0" then
-        job.stable = 0
-        return
-    end
-    if not job.cleared[pad] then
-        if strandedPad() ~= pad then state.repair = nil; return end
-        job.stable = job.stable + 1
-        if job.stable < 7 then return end
-        -- No party remains to leave. Deactivate the unused local slot
-        -- once, as for the unlisted fourth controller. Never simulate A.
-        job.cleared[pad], job.stable = true, 0
-        print("PD-BO3 release empty LAN pad=" .. pad)
-        pcall(Engine.SetLocalClientToInactive, pad)
-        return
-    end
-    if rawCount() ~= 1 or flag(query(Engine.IsControllerBeingUsed, pad)) ~= "0" then
-        if strandedPad() ~= pad or job.stable > 0 then state.repair = nil end
-        job.stable = 0
-        return
-    end
-    job.stable = job.stable + 1
-    if job.stable >= 3 then
-        state.repair = nil
-        reloadLAN(job.controller)
-    end
-end
+local trioHost = hostPC and seats == 3 and lanSeats == 4
 
 local function repairTick(controller)
     local job = state.repair
     if not job then return end
     local types = Enum.LobbyType
     job.ticks = job.ticks + 1
-    local limit = job.autoPad and 50 or 22 + math.max(0, seats - 2) * 7
+    local limit = 22 + math.max(0, seats - 2) * 7
     if not controller or controller ~= job.controller or job.ticks > limit
         or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then
         state.repair, state.repairFailed = nil, true
         print("PD-BO3 LAN party recovery stopped")
         return
     end
-    if job.autoPad then return recoverEmptyHost(job) end
+    if trioHost and screen() ~= "resume" then state.repair = nil; return end
     if not idle() then job.stable, job.empty, job.absent = 0, 0, 0; return end
     if job.leaving then
         if flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_GAME)) ~= "0" then return end
@@ -370,8 +321,8 @@ local function repairTick(controller)
         return
     end
     job.stable = 0
-    -- Only explicit recovery may release stale secondary slots with
-    -- neither a private nor a game roster. Never sign out the primary.
+    -- Never call RemoveLocalPlayer on an empty lobby, even manually:
+    -- BOIII can fault in native code before an exception reaches Lua.
     if not emptyParty() then job.empty = 0; return end
     job.empty = (job.empty or 0) + 1
     if not job.reload and job.empty >= 3 then
@@ -379,8 +330,6 @@ local function repairTick(controller)
         reloadLAN(controller)
         return
     end
-    if job.empty < 7 then return end
-    if pad and (job.absent < 7 or releaseSecondary(job, pad)) then return end
     if job.empty >= 10 and not job.retried then
         job.retried = true
         reloadLAN(controller)
@@ -410,7 +359,7 @@ local function install()
         local buttons = original(controller, id, ...)
         local mode = lobby(id)
         if type(buttons) ~= "table" or not mode or not offline() then return buttons end
-        local title = state.title()
+        local title = state.title(mode)
         local key = hostPC and "partydeckRepair" or "partydeckJoin"
         for index, button in ipairs(buttons) do
             if button.customId == key then
@@ -525,6 +474,67 @@ if hostPC then
         job.remove(job.menu, pad)
         job.gone = flag(query(Engine.IsControllerBeingUsed, pad)) == "0"
     end
+    -- LAN Zombies tears down PRIVATE on Back when it has multiple members.
+    -- Defer only the confirmed disband request, never B or the prompt itself.
+    -- Use the same stock departures as B while both lobbies still exist.
+    local function installTrioBack(remove)
+        local call = Engine.LobbyVM_CallFunc
+        if not trioHost or not call or state.dispatch == call then return end
+        state.dispatch = function(action, ...)
+            if action ~= "GoBack" then return call(action, ...) end
+            local args = ...
+            local choices = LuaEnums and LuaEnums.LEAVE_WITH_PARTY
+            print("PD-BO3 back requested mode=" .. (navigation() or "?")
+                .. " disband=" .. flag(type(args) == "table" and choices and args.withParty == choices.WITHOUT))
+            if type(args) ~= "table" or args.controller ~= 0 or not choices
+                or choices.WITHOUT == nil or args.withParty ~= choices.WITHOUT then
+                return call(action, ...)
+            end
+            local menu = currentMenu(nil)
+            local mode = leaveContext(menu)
+            if not mode then return call(action, ...) end
+            if state.leave and state.leave.confirmed then return end
+            local pads, n, leader, members = localRoster()
+            if state.leave or not pads or n < 2 or leader ~= "1" or n ~= members
+                or rawCount() ~= n or not samePrivate(pads, n) or query(Engine.LobbyJoinCount) ~= 0 then
+                return call(action, ...)
+            end
+            print("PD-BO3 confirmed return " .. mode .. " local=" .. n)
+            state.leave = {mode=mode, menu=menu, eligible={}, pending={}, remove=remove,
+                original=pads, ticks=0, stable=0, confirmed=function() call(action, args) end}
+        end
+        Engine.LobbyVM_CallFunc = state.dispatch
+    end
+    local function confirmedTick(job)
+        if leaveContext(job.menu) ~= job.mode or job.ticks > 14
+            or query(Engine.LobbyJoinCount) ~= 0 then
+            state.leave = nil
+            print("PD-BO3 return cancelled")
+            return
+        end
+        if not idle() or job.menu.occludedBy then job.stable = 0; return end
+        local pads, n, leader, members = localRoster()
+        if not pads or rawCount() ~= n or not samePrivate(pads, n) then job.stable = 0; return end
+        if leader ~= "1" or n ~= members then state.leave = nil; return end
+        if job.pad and pads[job.pad] then
+            if job.gone then state.leave = nil end
+            return
+        end
+        if job.pad then job.gone = true end
+        for pad = seats-1, 1, -1 do
+            if pads[pad] and not job.original[pad] then state.leave = nil; return end
+        end
+        job.stable = job.stable + 1
+        if job.stable < 2 then return end
+        if job.pad then job.original[job.pad] = nil end
+        if n > 1 then
+            sendLeave(job, pads[2] and 2 or 1)
+            return
+        end
+        state.leave = nil
+        print("PD-BO3 return with primary only")
+        job.confirmed()
+    end
     local releasing
     local function installLeaveGuard()
         local base = CoD and CoD.LobbyBase
@@ -532,12 +542,14 @@ if hostPC then
         local remove, back = base.RemoveLocalPlayerFromTheLobby, base.LobbyGoBack
         if type(remove) ~= "function" or type(back) ~= "function" then return end
         state.leaveBase, state.leave = base, nil
+        if not pcall(installTrioBack, remove) then print("PD-BO3 return guard unavailable") end
         base.RemoveLocalPlayerFromTheLobby = function(menu, pad)
             if releasing == pad then return remove(menu, pad) end
             -- The mod can still have a B listener on the pre-match menu.
             -- Resolve the live menu when the button is pressed, never later.
             menu = currentMenu(menu) or menu
             local mode = leaveContext(menu)
+            if trioHost and controllerInMenu() == 0 and pad ~= 0 and emptyParty() then return end
             if not mode or type(pad) ~= "number" or pad < 1 or pad >= seats then return remove(menu, pad) end
             local job = state.leave
             if job and job.mode == mode and job.menu == menu then
@@ -560,7 +572,7 @@ if hostPC then
         base.LobbyGoBack = function(menu, pad)
             local job = state.leave
             if pad == 0 and job and job.menu == menu and leaveContext(menu) == job.mode then
-                job.back = back
+                if not job.confirmed then job.back = back end
                 return
             end
             return back(menu, pad)
@@ -571,6 +583,7 @@ if hostPC then
         if not job then return end
         local menu = job.menu
         job.ticks = job.ticks + 1
+        if job.confirmed then return confirmedTick(job) end
         if leaveContext(menu) ~= job.mode or job.ticks > 14 or menu.occludedBy then
             state.leave = nil
             print("PD-BO3 leave stopped pad=" .. job.pad)
@@ -609,6 +622,7 @@ if hostPC then
     local listed, missing, released, watchedMode = {}, {}, {}, nil
     local function reconcileDepartures(controller, mode)
         if seats < 3 or not lanSeats then return end
+        if state.leave and state.leave.confirmed then missing = {}; return end
         if controller ~= 0 or mode ~= watchedMode or (mode ~= "zm" and mode ~= "mp") or state.repair then
             listed, missing, released, watchedMode = {}, {}, {}, mode
             if controller ~= 0 or (mode ~= "zm" and mode ~= "mp") or state.repair then return end
@@ -654,15 +668,19 @@ if hostPC then
     local armed, absent = false, 0
     function state.manual(menu)
         local controller = controllerInMenu()
-        if not controller or state.repair then return end
+        if not controller or state.repair or state.leave then return end
         if emptyParty() or orphanSlot() then
+            if trioHost and (screen() ~= "resume" or (query(Engine.LobbyJoinCount) or 0) ~= 0) then return end
             armed, absent = false, 0
             beginRepair(controller, menu, false)
         else addLocalPad(menu, missingPad()) end
     end
-    function state.title()
-        if state.repair then return busyLabel end
-        if emptyParty() or orphanSlot() then return state.repairFailed and retryLabel or rebuildLabel end
+    function state.title(target)
+        if state.repair or emptyParty() or orphanSlot() then
+            if trioHost and ((target and target ~= "resume") or screen() ~= "resume") then return end
+            if state.repair then return busyLabel end
+            return state.repairFailed and retryLabel or rebuildLabel
+        end
         local pad = missingPad()
         if pad then return addLabel .. " " .. (pad + 1) end
     end
@@ -679,15 +697,14 @@ if hostPC then
         elseif armed and emptyParty() and rawCount() > 0 then
             local private = lobbyInfo(types.LOBBY_TYPE_PRIVATE)
             if private ~= "-" and private ~= "0/0" then absent = 0; return end
+            if trioHost and (mode ~= "resume" or (query(Engine.LobbyJoinCount) or 0) ~= 0) then
+                absent = 0
+                return
+            end
             absent = absent + 1
             if absent == 5 then
-                local pad = mode == "resume" and private == "0/0" and strandedPad()
-                if pad and query(Engine.LobbyJoinCount) ~= 0 then absent = 0; return end
                 armed, absent = false, 0
-                if pad then
-                    beginRepair(controller, nil, false)
-                    if state.repair then state.repair.autoPad = pad end
-                else reloadLAN(controller) end
+                reloadLAN(controller)
             end
         else
             absent = 0
