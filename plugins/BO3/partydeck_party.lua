@@ -84,6 +84,27 @@ local function lobbyInfo(kind)
     local n = query(Engine.GetLobbyClientCount, kind)
     return tostring(n or "?") .. "/" .. hostFlag, hostFlag, n
 end
+local function snapshot(mode, used)
+    local types = Enum and Enum.LobbyType
+    local private = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
+    local game = lobbyInfo(types and types.LOBBY_TYPE_GAME)
+    local pads, rows = "", ""
+    local limit = query(Engine.GetMaxLocalControllers) or 4
+    for i = 0, math.min(4, limit) - 1 do
+        pads = pads .. flag(query(Engine.IsControllerBeingUsed, i))
+    end
+    local list = clients()
+    if type(list) == "table" then
+        for _, row in ipairs(list) do
+            local here = flag(row.isLocal)
+            rows = rows .. (here == "1" and "L" .. tostring(row.localController)
+                or here == "0" and "R" or "?")
+        end
+    else rows = "?" end
+    return "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
+        .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
+end
+
 local function emptyParty()
     local types = Enum and Enum.LobbyType
     local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
@@ -107,56 +128,81 @@ local function reloadLAN(controller)
     return ok and result ~= false
 end
 
--- A failed exit may leave pad 1 marked as used after its row is gone.
--- Only act during an explicit repair and only for the native second pad.
-local function stalePad(controller)
-    return seats == 2 and Enum and Enum.LobbyType and controller == 0 and rawCount() == 2
-        and flag(query(Engine.IsControllerBeingUsed, 1)) == "1"
-        and flag(query(Engine.IsLobbyActive, Enum.LobbyType.LOBBY_TYPE_GAME)) == "0"
-end
--- A real, locally owned party with only the primary present. Never
--- apply an add/remove action to a client of somebody else's GAME.
-local function primaryOnly()
+-- PRIVATE counts local players. GAME also includes the other PC.
+-- Read actual pad indices: after pad 1 leaves, the remaining rows may
+-- be L0,L2,R. Neither #rows nor the private count identifies the vacancy.
+local function localRoster()
     local types = Enum and Enum.LobbyType
     local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-    if seats ~= 2 or not types or not lan or Engine.GetLobbyNetworkMode() ~= lan
-        or Engine.GetPrimaryController() ~= 0
-        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1" then return false end
+    if seats < 2 or not types or not lan or Engine.GetLobbyNetworkMode() ~= lan
+        or Engine.GetPrimaryController() ~= 0 then return end
     local _, owner, n = lobbyInfo(types.LOBBY_TYPE_PRIVATE)
-    if owner ~= "1" or n ~= 1 then return false end
-    local game, leader = lobbyInfo(types.LOBBY_TYPE_GAME)
-    if game ~= "-" and leader ~= "1" then return false end
+    if owner ~= "1" or type(n) ~= "number" or n < 1 or n > seats then return end
+    local game, leader, members = lobbyInfo(types.LOBBY_TYPE_GAME)
     local list = clients()
-    if type(list) ~= "table" then return false end
-    local here = 0
+    if type(list) ~= "table" or (game == "-" and #list ~= n)
+        or (game ~= "-" and (members ~= #list or (leader ~= "0" and leader ~= "1"))) then return end
+    local pads, here = {}, 0
     for _, row in ipairs(list) do
-        if type(row) ~= "table" or flag(row.isLocal) == "?" then return false end
+        if type(row) ~= "table" or flag(row.isLocal) == "?" then return end
         if flag(row.isLocal) == "1" then
-            if row.localController ~= 0 then return false end
-            here = here + 1
+            local pad = row.localController
+            if type(pad) ~= "number" or pad % 1 ~= 0 or pad < 0 or pad >= seats
+                or pads[pad] or flag(query(Engine.IsControllerBeingUsed, pad)) ~= "1" then return end
+            pads[pad], here = true, here + 1
         end
     end
-    return here == 1
+    if not pads[0] or here ~= n then return end
+    return pads, n, leader, members
 end
-local function canAddSecond()
-    return LobbyAddLocalClient and rawCount() == 1 and primaryOnly()
-        and flag(query(Engine.IsControllerBeingUsed, 1)) == "0"
+
+local function missingPad(wanted)
+    if not LobbyAddLocalClient then return end
+    local pads, n, leader = localRoster()
+    if not pads or leader == "0" or n >= seats or rawCount() ~= n then return end
+    -- The mod can require the local mode lobby before it accepts pads 3/4.
+    for pad = 1, seats - 1 do
+        if (not wanted or wanted == pad) and not pads[pad]
+            and flag(query(Engine.IsControllerBeingUsed, pad)) == "0"
+            and (pad == 1 or navigation() == "zm" or navigation() == "mp") then return pad end
+    end
 end
-local function addSecond(menu)
-    if not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions
-        or (menu.getParent and not menu:getParent()) or not idle() or not canAddSecond() then return end
+local function addLocalPad(menu, pad)
+    if state.repair or not controllerInMenu() or not pad or not menu
+        or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions
+        or (menu.getParent and not menu:getParent()) or not idle() or missingPad(pad) ~= pad then return end
     local now = query(Engine.milliseconds)
-    if now and state.addedAt and now >= state.addedAt and now - state.addedAt < 1500 then return end
-    state.addedAt = now
-    print("PD-BO3 add second local pad")
-    pcall(LobbyAddLocalClient, menu, 1)
-    if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(1) end
+    if now and state.addedPad == pad and state.addedAt and now >= state.addedAt
+        and now - state.addedAt < 1500 then return end
+    state.addedAt, state.addedPad = now, pad
+    print("PD-BO3 add local pad=" .. pad)
+    pcall(LobbyAddLocalClient, menu, pad)
+    if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(pad) end
 end
+
+if seats > 2 then state.retryPad = addLocalPad end
+
+-- A slot can remain occupied after its row is gone. Never release a
+-- primary or a listed player. Within a mode only allow explicit repair
+-- of a modded, locally hosted group with no remote members.
 local function orphanSlot()
-    return stalePad(Engine.GetPrimaryController()) and primaryOnly()
+    local types = Enum and Enum.LobbyType
+    if seats < 2 or not types or Engine.GetPrimaryController() ~= 0 then return end
+    local pads, n, leader, members = localRoster()
+    if flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_GAME)) ~= "0"
+        and not (seats > 2 and leader == "1" and members == n) then return end
+    if not pads then
+        if not emptyParty() then return end
+        pads, n = {}, 0
+    end
+    local used = rawCount()
+    if used <= n or used > seats then return end
+    for pad = seats - 1, 1, -1 do
+        if not pads[pad] and flag(query(Engine.IsControllerBeingUsed, pad)) == "1" then return pad end
+    end
 end
-local function releaseSecondary(job)
-    if job.cleared or not stalePad(job.controller) or not LobbyRemoveLocalClientFromLobby then return end
+local function releaseSecondary(job, pad)
+    if not pad or job.cleared[pad] or not LobbyRemoveLocalClientFromLobby then return end
     local menu = job.menu
     if not menu or (menu.getParent and not menu:getParent()) then
         local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
@@ -166,9 +212,9 @@ local function releaseSecondary(job)
         end
     end
     if not menu or menu.occludedBy or menu.m_inputDisabled then return end
-    job.cleared = true
-    print("PD-BO3 release stale second slot")
-    pcall(LobbyRemoveLocalClientFromLobby, menu, 1)
+    job.cleared[pad] = true
+    print("PD-BO3 release stale local pad=" .. pad)
+    pcall(LobbyRemoveLocalClientFromLobby, menu, pad)
     return true
 end
 local function repairTick(controller)
@@ -176,27 +222,28 @@ local function repairTick(controller)
     if not job then return end
     local types = Enum.LobbyType
     job.ticks = job.ticks + 1
-    if not controller or controller ~= job.controller or job.ticks > 22
+    if not controller or controller ~= job.controller or job.ticks > 22 + math.max(0, seats - 2) * 7
         or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then
         state.repair, state.repairFailed = nil, true
         print("PD-BO3 LAN party recovery stopped")
         return
     end
-    if not idle() then job.stable, job.empty = 0, 0; return end
+    if not idle() then job.stable, job.empty, job.absent = 0, 0, 0; return end
     if job.leaving then
         if flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_GAME)) ~= "0" then return end
         job.leaving, job.ticks = nil, 0
     end
+    local pad = orphanSlot()
+    job.absent = pad and (job.pad == pad and job.absent + 1 or 1) or 0
+    job.pad = pad
     local _, owner, n = lobbyInfo(types.LOBBY_TYPE_PRIVATE)
     if owner == "1" and n and n >= 1 and n <= seats and localRows(n) then
         job.empty = 0
         job.stable = (job.members == n) and (job.stable + 1) or 1
         job.members = n
         if job.stable < 3 then return end
-        if n == 1 and stalePad(controller) then
-            if job.stable >= 7 and primaryOnly() then
-                releaseSecondary(job)
-            end
+        if pad then
+            if job.absent >= 7 then releaseSecondary(job, pad) end
             return
         end
         state.repair = nil
@@ -216,7 +263,7 @@ local function repairTick(controller)
         return
     end
     if job.empty < 7 then return end
-    if releaseSecondary(job) then return end
+    if pad and (job.absent < 7 or releaseSecondary(job, pad)) then return end
     if job.empty >= 10 and not job.retried then
         job.retried = true
         reloadLAN(controller)
@@ -226,10 +273,10 @@ end
 local function beginRepair(controller, menu, leaving)
     if state.repair or not idle() or not Engine.LobbyVM_CallFunc then return end
     state.rejoining, state.preparing, state.awaitPads, state.repairFailed = nil, nil, nil, nil
-    local job = {controller=controller, menu=menu, ticks=0, stable=0, leaving=leaving}
+    local job = {controller=controller, menu=menu, ticks=0, stable=0, leaving=leaving, cleared={}}
     state.repair = job
     if leaving then return job end
-    if orphanSlot() then return end
+    if not emptyParty() then return end
     if reloadLAN(controller) then job.reload = true
     else state.repair, state.repairFailed = nil, true end
 end
@@ -285,29 +332,57 @@ if hostPC then
         state.repair, state.repairFailed = nil, nil
         return
     end
+    local armed, absent = false, 0
     function state.manual(menu)
         local controller = controllerInMenu()
         if not controller or state.repair then return end
-        if emptyParty() or orphanSlot() then beginRepair(controller, menu, false)
-        elseif canAddSecond() then addSecond(menu) end
+        if emptyParty() or orphanSlot() then
+            armed, absent = false, 0
+            beginRepair(controller, menu, false)
+        else addLocalPad(menu, missingPad()) end
     end
     function state.title()
         if state.repair then return busyLabel end
         if emptyParty() or orphanSlot() then return state.repairFailed and retryLabel or rebuildLabel end
-        if canAddSecond() then return addLabel .. " 2" end
+        local pad = missingPad()
+        if pad then return addLabel .. " " .. (pad + 1) end
     end
-    local lastTitle
+    -- Returning from a modded lobby can leave all three slots marked
+    -- used even though PRIVATE is gone. Request one LAN refresh after
+    -- a known local party disappears. Never release a pad automatically.
+    local function restoreLostHost(controller, mode)
+        if seats < 3 or not controller or not mode or not idle() or state.repair
+            or not Engine.LobbyVM_CallFunc then absent = 0; return end
+        local types = Enum and Enum.LobbyType
+        if not types then return end
+        local _, n, leader = localRoster()
+        if leader == "1" and n == seats and (mode == "zm" or mode == "mp") then
+            armed, absent = true, 0
+        elseif armed and emptyParty() and rawCount() > 0
+            and flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_PRIVATE)) == "0" then
+            absent = absent + 1
+            if absent == 5 then
+                armed, absent = false, 0
+                reloadLAN(controller)
+            end
+        else
+            absent = 0
+        end
+    end
+    local lastTitle, lastRoster
     startTimer(function()
         install()
         local controller = controllerInMenu()
         repairTick(controller)
-        local title = controller and screen() and state.title()
+        local mode = controller and screen()
+        if mode and idle() then
+            local ok, line = pcall(snapshot, "host " .. mode, rawCount())
+            if ok and line ~= lastRoster then print(line); lastRoster = line end
+        end
+        restoreLostHost(controller, mode)
+        local title = mode and state.title()
         if title ~= lastTitle then
             lastTitle = title
-            if title then
-                local kind = Enum.LobbyType.LOBBY_TYPE_PRIVATE
-                print("PD-BO3 host party used=" .. rawCount() .. " private=" .. lobbyInfo(kind))
-            end
             if controller and ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end
         end
     end)

@@ -638,6 +638,80 @@ for _,hostPC in ipairs({true,false}) do
     end
     LobbyAddLocalClient,LobbyRemoveLocalClientFromLobby=nil,nil
 end
+-- 3+1 on the host: LLL -> LL -> empty, PRIVATE inactive, pads still 111.
+-- Cover every non-primary controller on both modded layouts. Model a
+-- slow, asynchronous LAN refresh which restores only the primary.
+for seats=3,4 do
+    for vacancy=1,seats-1 do
+        r=frontend(seats)
+        r.nav, r.count, r.game, r.active=2, seats, true, true
+        local used, present, reloads, removed, added={}, {}, 0, {}, {}
+        for i=0,seats-1 do used[i],present[i]=true,true end
+        local function rows()
+            local list={}
+            for i=seats-1,0,-1 do
+                if present[i] then list[#list+1]={isLocal=true, localController=i} end
+            end
+            return list
+        end
+        Enum.LobbyType={LOBBY_TYPE_PRIVATE=0,LOBBY_TYPE_GAME=1}
+        CoD.LobbyMenus={AddButtonsForTarget=function() return {} end}
+        CoD.LobbyUtility={GetClientList=rows}
+        Engine.IsControllerBeingUsed=function(i) return used[i]==true end
+        Engine.IsLobbyActive=function(t) return (t==0 and r.active) or (t==1 and r.game) end
+        Engine.IsLobbyHost=function() return true end
+        Engine.GetLobbyClientCount=function() return #rows() end
+        Engine.LobbyVM_CallFunc=function(action,args)
+            assert(action=="NetworkModeChanged" and args.controller==0 and args.networkMode==1)
+            assert(not r.game and not r.active and #rows()==0)
+            reloads=reloads+1
+        end
+        local visible={getParent=function() return true end}
+        LobbyRemoveLocalClientFromLobby=function(m,pad)
+            assert(m==visible and pad>0 and used[pad] and not present[pad])
+            assert(not removed[pad])
+            removed[pad], used[pad], r.count=true,false,r.count-1
+        end
+        LobbyAddLocalClient=function(m,pad)
+            assert(m==visible and pad>0 and not used[pad] and not present[pad])
+            added[#added+1]=pad
+            used[pad],present[pad],r.count=true,true,r.count+1
+        end
+        __pd_host_party=nil
+        local header='local seats,hostPC='..seats..',true\nlocal rebuildLabel,busyLabel,addLabel,retryLabel="REBUILD","BUSY","ADD","AGAIN"\n'
+        assert((loadstring or load)(header..shared))()
+        local function spin(n) for _=1,n do r.tick() end end
+        local function button() return CoD.LobbyMenus.AddButtonsForTarget(0,r.nav,{})[1] end
+        local function press() button().action(nil,nil,0,nil,visible) end
+        spin(6);assert(not button())
+        present[vacancy],used[vacancy],r.count=false,false,seats-1
+        spin(2)
+        assert(button().optionDisplay=="ADD "..(vacancy+1))
+        press();spin(3)
+        assert(#added==1 and added[1]==vacancy and r.count==seats and not button())
+        present[vacancy]=false
+        spin(6)
+        assert(not next(removed) and button().optionDisplay=="REBUILD")
+        r.nav,r.game,r.active,present=5,false,false,{}
+        spin(4);assert(reloads==0)
+        r.idle=false;spin(10);r.idle=true
+        spin(12)
+        assert(reloads==1 and not next(removed))
+        r.active,present[0]=true,true
+        spin(10)
+        assert(not next(removed) and button().optionDisplay=="REBUILD")
+        press();spin(7*(seats-1)+4)
+        assert(reloads==1 and used[0] and r.count==1 and #rows()==1)
+        for i=1,seats-1 do assert(removed[i]) end
+        r.nav,r.game=2,true
+        for pad=1,seats-1 do
+            assert(button().optionDisplay=="ADD "..(pad+1))
+            press();spin(3)
+        end
+        assert(r.count==seats and #rows()==seats and not button() and r.calls==0)
+        LobbyAddLocalClient,LobbyRemoveLocalClientFromLobby=nil,nil
+    end
+end
 -- A packed native lobby can launch on the guest before the host has
 -- finished waiting for acknowledgements. Never delay a fresh connection.
 local key = "lobbyLaunch_gameLaunchDelay"

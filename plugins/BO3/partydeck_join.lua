@@ -33,27 +33,6 @@ local function count()
     -- the private party only when every row confirms a distinct local pad.
     return localRows(n) and n or used
 end
-local function snapshot(mode, used)
-    local types = Enum and Enum.LobbyType
-    local private = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
-    local game = lobbyInfo(types and types.LOBBY_TYPE_GAME)
-    local pads, rows = "", ""
-    local limit = query(Engine.GetMaxLocalControllers) or 4
-    for i = 0, math.min(4, limit) - 1 do
-        pads = pads .. flag(query(Engine.IsControllerBeingUsed, i))
-    end
-    local list = clients()
-    if type(list) == "table" then
-        for _, row in ipairs(list) do
-            local here = flag(row.isLocal)
-            rows = rows .. (here == "1" and "L" .. tostring(row.localController)
-                or here == "0" and "R" or "?")
-        end
-    else rows = "?" end
-    return "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
-        .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
-end
-
 local function localParty(confirmed, expected)
     local private = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_PRIVATE
     if not private then return not confirmed end
@@ -144,27 +123,11 @@ end
 -- remote GAME can fail. Only the guest primary can choose to leave this
 -- exact partial group. B alone or an unsolicited offer must never do so.
 local function splitGuest()
-    if seats ~= 2 or rawCount() ~= 1 or not localParty(true, 1)
-        or query(Engine.GetPrimaryController) ~= 0
-        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
-        or flag(query(Engine.IsControllerBeingUsed, 1)) ~= "0" then return false end
     local mode = navigation()
     if mode ~= "zm" and mode ~= "mp" then return false end
-    local lan = Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-    if not lan or Engine.GetLobbyNetworkMode() ~= lan then return false end
-    local _, owner, n = lobbyInfo(Enum.LobbyType.LOBBY_TYPE_GAME)
-    local list = clients()
-    if owner ~= "0" or not totalSeats or n ~= totalSeats - 1
-        or type(list) ~= "table" or #list ~= n then return false end
-    local primary = 0
-    for _, row in ipairs(list) do
-        if type(row) ~= "table" or flag(row.isLocal) == "?" then return false end
-        if flag(row.isLocal) == "1" then
-            if row.localController ~= 0 then return false end
-            primary = primary + 1
-        end
-    end
-    return primary == 1
+    local pads, n, leader, members = localRoster()
+    return pads and leader == "0" and totalSeats and members == totalSeats - seats + n
+        and n < seats and rawCount() == n
 end
 
 function state.manual(menu)
@@ -180,7 +143,8 @@ function state.manual(menu)
         end
         return
     end
-    if canAddSecond() then addSecond(menu); return end
+    local pad = missingPad()
+    if pad then addLocalPad(menu, pad); return end
     if not localParty() then return end
     if count() ~= seats and not (idle() and incompleteGame()) then return end
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
@@ -196,8 +160,9 @@ function state.title()
     end
     local joined = incompleteGame() and seats or count()
     if joined ~= seats then
-        if addLabel and canAddSecond() then
-            return addLabel .. " " .. (joined+1) .. " (" .. joined .. "/" .. seats .. ")"
+        local pad = missingPad()
+        if addLabel and pad then
+            return addLabel .. " " .. (pad+1) .. " (" .. joined .. "/" .. seats .. ")"
         end
         return label .. " (" .. joined .. "/" .. seats .. ")"
     end

@@ -70,14 +70,14 @@ do
     -- After B the game may replace that model or leave the split toggle
     -- in its "remove" state. Track only a pad that actually left. Give
     -- ezz first chance, then use the game's add-only action on a fresh A.
-    local function watchSecondPad(every)
+    local function watchLocalPads(every)
         if not LobbyRemoveLocalClientFromLobby or not LobbyAddLocalClient
             or not Enum.LUIButton or not Enum.LUIButtonFlags or not CoD or not CoD.BitUtility
             or not Engine.GetModelForController or not Engine.CreateModel then return end
-        local state = rawget(_G, "__pd_second_pad") or {}
-        rawset(_G, "__pd_second_pad", state)
-        local function lobbyMenu()
-            local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
+        local state = rawget(_G, "__pd_local_pads") or {}
+        rawset(_G, "__pd_local_pads", state)
+        state.pending = {}
+        local function findMenu(root)
             local child = root and root.getFirstChild and root:getFirstChild()
             while child do
                 if child.menuName == "Lobby" and child.subscribeToModel then return child end
@@ -87,12 +87,12 @@ do
         local function monitor(menu, pad)
             local key = "ButtonBits." .. Enum.LUIButton.LUI_KEY_XBA_PSCROSS
             local request = {}
-            state.pending = request
+            state.pending[pad] = request
             local function nav()
                 return LobbyData and LobbyData.GetLobbyNav and LobbyData.GetLobbyNav()
             end
             local function available()
-                return state.pending == request and Engine.GetCurrentMap() == "core_frontend"
+                return state.pending[pad] == request and Engine.GetCurrentMap() == "core_frontend"
                     and not yes(Engine.IsInGame()) and pad ~= Engine.GetPrimaryController()
                     and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
                     and (not menu.getParent or menu:getParent() ~= nil)
@@ -107,7 +107,9 @@ do
                 if CoD.BitUtility.IsBitwiseAndNonZero(value, Enum.LUIButtonFlags.FLAG_DOWN) then
                     request.down, request.nav = true, nav()
                 elseif request.down then
-                    request.down, request.wait, request.tries = nil, 2, 0
+                    -- Local Splitscreen reserves this pad for six 500 ms
+                    -- ticks and retries itself. Give it the whole window.
+                    request.down, request.wait, request.tries = nil, seats > 2 and 8 or 2, 0
                 end
             end
             -- The menu can survive several B/A cycles. Reuse its listener
@@ -116,37 +118,56 @@ do
                 local model = Engine.CreateModel(Engine.GetModelForController(pad), key)
                 if not model or model == request.model then return end
                 request.model, request.down, request.wait = model, nil, nil
-                local binding = menu.__pdSecondPad
+                menu.__pdPadBindings = menu.__pdPadBindings or {}
+                local binding = menu.__pdPadBindings[pad]
                 if binding and binding.model == model then
                     binding.button = button
                 else
                     binding = {model=model, button=button}
-                    menu.__pdSecondPad = binding
+                    menu.__pdPadBindings[pad] = binding
                     menu:subscribeToModel(model, function(m) binding.button(m) end, false)
                 end
             end
+            -- The mod can accept B followed by A between timer samples.
+            -- Subscribe while the player is still seated. Only a fresh
+            -- gesture on a free pad can arm a fallback.
+            if seats > 2 then subscribe() end
             local attempts = 0
             every(function()
                 if not available() then
-                    if state.pending == request then state.pending = nil end
+                    if state.pending[pad] == request then state.pending[pad] = nil end
                     return true
                 end
                 if yes(Engine.IsControllerBeingUsed(pad)) then
-                    if request.model or attempts >= 6 then state.pending = nil; return true end
+                    if seats > 2 then
+                        request.down, request.wait = nil, nil
+                        subscribe()
+                        return
+                    end
+                    if request.model or attempts >= 6 then state.pending[pad] = nil; return true end
                     attempts = attempts + 1
                     return
                 end
                 subscribe()
                 if not request.wait then return end
+                if not usable() or request.nav ~= nav() then request.wait = nil; return end
                 request.wait = request.wait - 1
                 if request.wait > 0 then return end
                 request.wait = nil
                 local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
-                if not usable() or request.nav ~= nav() or not LuaUtils.LobbyProcessQueueEmpty()
-                    or not yes(Engine.IsLobbyHost(private)) or Engine.GetLobbyClientCount(private) ~= 1
-                    or Engine.GetUsedControllerCount() ~= 1 then return end
+                local used = Engine.GetUsedControllerCount()
+                if not LuaUtils.LobbyProcessQueueEmpty() or used < 1 or used >= seats
+                    or not yes(Engine.IsLobbyHost(private)) or Engine.GetLobbyClientCount(private) ~= used then return end
                 local game = Enum.LobbyType.LOBBY_TYPE_GAME
                 local remote = yes(Engine.IsLobbyActive(game)) and not yes(Engine.IsLobbyHost(game))
+                if seats > 2 then
+                    -- Keep the mod's own reservation/port checks. Never
+                    -- toggle all players or add to somebody else's GAME.
+                    local party = rawget(_G, hostPC and "__pd_host_party" or "__partydeck_join")
+                    if remote or not party or not party.retryPad then return end
+                    party.retryPad(menu, pad)
+                    return
+                end
                 -- A native split join can return before the local files
                 -- are ready. Retry only in the same local lobby, never
                 -- hammer the remote host after a refused addition.
@@ -165,19 +186,27 @@ do
         state.monitor = monitor
         -- Some menus remove the controller without calling the global
         -- helper, or destroy the menu (and its subscription) on Back.
-        -- Observe a real 2 -> 1 transition. A replacement menu needs its
-        -- own fresh press, never replay a press from the preceding one.
-        local seen = yes(Engine.IsControllerBeingUsed(1))
-        every(function()
+        -- Use actual pad indices, including a hole between players.
+        -- Never transfer a pending gesture across menus.
+        local seen = {}
+        local function scan()
             if state.monitor ~= monitor or Engine.GetCurrentMap() ~= "core_frontend" then return true end
-            if yes(Engine.IsControllerBeingUsed(1)) then
-                seen = true
-            elseif seen and not state.pending and Engine.GetPrimaryController() == 0
-                and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then
-                local menu = lobbyMenu()
-                if menu then monitor(menu, 1) end
+            if Engine.GetPrimaryController() ~= 0
+                or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then return end
+            for pad = 1, seats - 1 do
+                local used = yes(Engine.IsControllerBeingUsed(pad))
+                if used then seen[pad] = true end
+                if seen[pad] and (seats > 2 or not used) and not state.pending[pad] then
+                    local menu = findMenu(LUI.roots.UIRootFull) or findMenu(LUI.roots.UIRoot0)
+                    if menu then monitor(menu, pad) end
+                end
             end
-        end)
+        end
+        scan()
+        every(scan)
+        -- Local Splitscreen already wraps removal and handles B itself.
+        -- A competing wrapper would cause the mod to reinstall its hooks.
+        if seats > 2 then return true end
         if state.remove == LobbyRemoveLocalClientFromLobby then return true end
         local remove = LobbyRemoveLocalClientFromLobby
         state.remove = function(menu, pad)
@@ -210,16 +239,19 @@ do
         if not map or map == "" or map == "core_frontend" then
             rawset(_G, "__pd_loading", nil)
             signal("menu")
-            if seats == 2 then
-                local second = rawget(_G, "__pd_second_pad")
-                if second then second.pending = nil end
+            if seats >= 2 then
+                local pads = rawget(_G, "__pd_local_pads") or {}
+                rawset(_G, "__pd_local_pads", pads)
+                local generation = {}
+                pads.pending, pads.monitor, pads.generation = {}, nil, generation
                 -- Some builds load the stock lobby after the first UI script.
-                local ok, installed = pcall(watchSecondPad, every)
+                local ok, installed = pcall(watchLocalPads, every)
                 if ok and not installed then
                     local attempts = 0
                     every(function()
                         attempts = attempts + 1
-                        return Engine.GetCurrentMap() ~= "core_frontend" or watchSecondPad(every) or attempts >= 20
+                        return pads.generation ~= generation or Engine.GetCurrentMap() ~= "core_frontend"
+                            or watchLocalPads(every) or attempts >= 20
                     end)
                 end
             end

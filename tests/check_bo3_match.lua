@@ -213,7 +213,7 @@ end
 -- Only a previously seated second pad may retry a failed native join.
 -- Test the host and guest, including a replacement ButtonBits model.
 for _,host in ipairs({true,false}) do
-    __pd_second_pad = nil
+    __pd_local_pads = nil
     s=session(host,2,4)
     local added, removed, model = 0, 0, {}
     Enum.LUIButton, Enum.LUIButtonFlags = {LUI_KEY_XBA_PSCROSS=9}, {FLAG_DOWN=1}
@@ -278,6 +278,48 @@ for _,host in ipairs({true,false}) do
     press(model); advance(18)
     assert(tries==(host and 2 or 1))
     LobbyAddLocalClient, LobbyRemoveLocalClientFromLobby=nil,nil
+end
+-- Local Splitscreen owns the removal hook and its six-tick A reservation.
+-- Wait for it, then retry only the pad that left, even with holes in the roster.
+for n=3,4 do
+    for pad=1,n-1 do
+        __pd_local_pads=nil
+        s=session(true,n,n+1)
+        local models, used, retries = {}, {}, {}
+        for i=0,n-1 do used[i],models[i]=true,{} end
+        local menu={menuName="Lobby",subscribeToModel=function(_,m,f) m.callback=f end}
+        LUI.roots.UIRoot0.getFirstChild=function() return menu end
+        Enum.LUIButton, Enum.LUIButtonFlags = {LUI_KEY_XBA_PSCROSS=9}, {FLAG_DOWN=1}
+        CoD={BitUtility={IsBitwiseAndNonZero=function(v,flag) return v==flag end}}
+        Engine.GetModelForController=function(c) return c end
+        Engine.GetUsedControllerCount=function() return s.count end
+        Engine.IsControllerBeingUsed=function(i) return used[i] end
+        Engine.CreateModel=function(c,key) return models[c] end
+        Engine.GetModelValue=function(m) return m.value end
+        local function press()
+            local m=models[pad]
+            m.value=1; m.callback(m)
+            m.value=0; m.callback(m)
+        end
+        local function modHook() error("must leave native mod hooks alone") end
+        LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=modHook,modHook
+        __pd_host_party={retryPad=function(lobby,c)
+            assert(c==pad and lobby==menu)
+            retries[#retries+1]=c
+        end}
+        s.init(); advance(3)
+        assert(LobbyRemoveLocalClientFromLobby==modHook and LobbyAddLocalClient==modHook)
+        s.count,s.members,used[pad]=n-1,n-1,false
+        advance(10)
+        assert(#retries==0)
+        press();advance(7);assert(#retries==0)
+        advance(12);assert(#retries==1)
+        press();advance(2);s.nav=3;advance(10);assert(#retries==1)
+        press();advance(2)
+        s.count,s.members,used[pad]=n,n,true
+        advance(12);assert(#retries==1)
+        LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient,__pd_host_party=nil,nil,nil
+    end
 end
 -- Capture the mode at load time without exposing arbitrary dvar strings.
 s=session(true,2,4)

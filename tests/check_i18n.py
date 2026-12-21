@@ -1152,6 +1152,8 @@ for language, title, last in (
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     assert ('Après B' if language == 'fr' else 'leaving with B') in lang.tr(page.profile.ready)
     assert lang.tr('Reformer le groupe') in lang.tr(page.profile.ready)
+    assert lang.tr('Ajouter la manette') in lang.tr(page.profile.ready)
+    assert ('3 et 4 dans le salon' if language == 'fr' else '3 and 4 in the mode lobby') in lang.tr(page.profile.ready)
     for fr, en in (('Reformer le groupe', 'Rebuild party'), ('Création du groupe', 'Rebuilding party'),
                    ('Attente de J1', 'Waiting for P1'), ('Ajouter la manette', 'Add controller'),
                    ('Nouvel essai', 'Try again')):

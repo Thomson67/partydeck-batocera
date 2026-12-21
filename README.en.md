@@ -246,7 +246,8 @@ Only P1 selects the mode. Each PC prepares its own lobby. P1 starts the map
 with the local players, for example at **2/4 in 2 + 2**. The guest PC joins
 while P1 loads the map or once P1 is in game. After leaving with **B**, press
 **A** to return. If either PC shows zero players, choose **Rebuild party**
-with its primary controller, then press **A** on the second controller.
+with its primary controller. Add the third and fourth local controllers in
+the selected mode’s lobby.
 If the guests left with their party intact, choose **Join P1**.
 See the [LAN guide](docs/LAN.md) for reconnection instructions.
 

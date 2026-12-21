@@ -115,7 +115,7 @@ PROFILES = {
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
         'Un seul joueur par PC en ligne • Zombies à 4 • Multijoueur LAN jusqu’à 8 en test',
-        'En LAN, ajoutez les manettes avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Si le groupe reste complet, relancez directement. Après B, appuyez de nouveau sur A. Si le salon est vide, choisissez « Reformer le groupe » et ajoutez les manettes manquantes. Si le PC invité a quitté avec son groupe intact, utilisez « Rejoindre J1 ».',
+        'En LAN, ajoutez la deuxième manette avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes 3 et 4 dans le salon du mode. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Après B, appuyez sur A ou choisissez « Ajouter la manette » avec la première. Si le salon est vide, choisissez « Reformer le groupe » et ajoutez les manettes manquantes. Si le PC invité a quitté avec son groupe intact, utilisez « Rejoindre J1 ».',
         (
             ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
             ('Choix du mode', 'Le mode en ligne est limité à un seul joueur par PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
