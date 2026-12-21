@@ -125,7 +125,9 @@ do
                     return
                 end
                 report(phase)
-                if lanSeats and (phase == "local" or phase == "zombies") then
+                -- In 2+2 Zombies leave both pairs local until the host
+                -- is on the map. A running match does not need friends_open.
+                if lanSeats and phase == "local" then
                     local opened = pcall(openLobby, members)
                     if not opened then
                         lanSeats = nil

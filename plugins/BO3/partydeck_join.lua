@@ -228,9 +228,8 @@ local function ready(mode)
     return true
 end
 
--- Joining directly from mode selection can leave only one split player in
--- the remote Zombies lobby. Move the intact local party first. This is not
--- a connect attempt: the zm module remains pending across the transition.
+-- Move the intact local party into Zombies. For 2+2 this is the only
+-- pre-match action. The launcher sends a separate invitation for the map.
 function state.prepareZombies(mode, attempt)
     state.notified = true
     if mode ~= "resume" or mode ~= previous or seats < 2
@@ -254,21 +253,10 @@ end
 -- A PartyDeck module only reports its local mode and attempt number. Both
 -- the automatic and the manual path issue the same direct BOIII command.
 -- Recheck the lobby because ezz can dispatch the notification next frame.
-function state.notify(mode, attempt, pairLobby)
+function state.notify(mode, attempt)
     state.notified = true
     if attempt <= (state.lastAttempt or 0) or mode ~= previous then return end
     if not controllerInMenu() or screen() ~= mode or not ready(mode) then return end
-    -- A pre-match 2+2 invitation belongs only to two intact GAME
-    -- lobbies. Never merge from mode selection or from a stale remote
-    -- lobby. A later live map has its own, independent invitation.
-    if pairLobby then
-        local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
-        local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-        local _, owner, members = lobbyInfo(game)
-        if mode ~= "zm" or navigation() ~= "zm" or not lan or Engine.GetLobbyNetworkMode() ~= lan
-            or seats ~= 2 or totalSeats ~= 4 or owner ~= "1" or members ~= seats
-            or not localParty(true) or not localRows(seats) then return end
-    end
     state.lastAttempt = attempt
     join(true)
 end

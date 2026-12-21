@@ -817,18 +817,20 @@ class GuestJoin:
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
 
     @staticmethod
-    def signal(key, attempt, *, prepare=False, pair_lobby=False):
+    def signal(key, attempt, *, prepare=False):
         # A regular Lua require retries modules returning false. The callback
         # also works when the VM discards the module's return value.
         action = 'prepareZombies' if prepare else 'notify'
-        extra = ', true' if pair_lobby else ''
         return ('local p = rawget(_G, "__partydeck_join")\n'
-                f'if p then p.{action}("{key}", {attempt}{extra}) end\nreturn false\n')
+                f'if p then p.{action}("{key}", {attempt}) end\nreturn false\n')
 
     def publish(self, mode):
         from partydeck_profiles import atomic_write
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
-        suffix = str(self.generation) if self.current else '-lobby'
+        # On 2+2 a pre-match connect can make BOIII load
+        # scripts/zm/core_frontend.gsc. Only prepare the guest's own menu.
+        prepare_only = self.two_pairs and tag == 'zm' and not self.current
+        suffix = str(self.generation) if self.current else ('-prepare' if prepare_only else '-lobby')
         offer = tag + suffix if tag else ''
         if self.offer == offer:
             return
@@ -844,19 +846,18 @@ class GuestJoin:
             # LAN lobby. Only reading the actual join consumes the offer.
             # Joining an already running map still uses direct connect.
             self.command_id += 1
-            pair_lobby = self.two_pairs and tag == 'zm' and not self.current
-            keys = (tag, 'resume')
+            keys = ('resume',) if prepare_only else (tag, 'resume')
             pending = {}
             watched = []
             for key in keys:
                 prepare = key == 'resume' and tag == 'zm' and not self.current and self.seats > 1
                 for target in (self.files[key], self.ready[key]):
                     pending[target] = self.directory/target.name
-                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare,
-                                                              pair_lobby=pair_lobby and not prepare))
+                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare))
                     if not prepare:
                         watched.append(pending[target])
-            self.watch = watch_command(watched)
+            if watched:
+                self.watch = watch_command(watched)
             self.active_keys = keys
             self.offer = offer
             for target, path in pending.items():
@@ -893,16 +894,31 @@ class GuestJoin:
         remote = self.network.link.remote
         return remote.get('bo3_phase') if isinstance(remote, dict) else None
 
+    def map_ready(self, name, phase):
+        # A legacy host provides UDP information only. In Zombies 2+2
+        # require positive confirmation from the host UI as well.
+        return phase == 'live' or (phase is None and not (self.two_pairs and name.startswith(b'zm_')))
+
     def observe_lobby(self, info, now, phase):
         mode = lobby_mode(info)
+        if phase == 'zombies':
+            # P1 keeps this lobby closed. A menu switch is local and needs
+            # no open party. Check that the host UI and getInfo agree.
+            if (self.two_pairs and info.get(b'mapname') == b'core_frontend'
+                    and info.get(b'playmode') == b'0' and info.get(b'dedicated', b'0') == b'0'):
+                if self.publish(b'zm'):
+                    print(tr('BO3 · Zombies 2 + 2 · Préparation locale. Jonction dès que J1 est en jeu.'), flush=True)
+            else:
+                self.publish(b'')
+            return
         status = (info.get(b'lobby') == b'party', bool(info.get(b'gametype')), mode, phase)
         if status != self.lobby_status:
             self.lobby_status = status
             print(f'PD-BO3 lobby open={int(status[0])} gametype={int(status[1])} '
                   f'mode={mode.decode() or "-"} phase={phase}', flush=True)
-        # BOIII advertises both the private party and the game lobby as
-        # "party". For 2+2 require the matching, stable in-game UI marker.
-        if (self.two_pairs and mode == b'zm') != (phase == 'zombies'):
+        # A previous build may still report an open frontend without
+        # explicitly distinguishing the Zombies lobby.
+        if self.two_pairs and mode == b'zm':
             mode = b''
         if self.publish(mode):
             self.unread_at = now + 10
@@ -933,9 +949,7 @@ class GuestJoin:
         if not self.current:
             self.publish(b'')
         # A listening server already counts connecting clients during load.
-        # Current hosts also send a positive first-snapshot indication.
-        # Preserve UDP discovery when paired with a legacy host.
-        if phase not in ('live', None):
+        if not self.map_ready(name, phase):
             self.candidate, self.streak = b'', 0
             self.publish(b'')
             return
@@ -953,7 +967,7 @@ class GuestJoin:
             self.menu_reported = False
             self.partial = 0
             link.game_udp = self.traffic = None
-            print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:2].decode('ascii').upper()), flush=True)
+            print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:64].decode('ascii')), flush=True)
         if self.state.phase in ('loading', 'live'):
             self.publish(b'')
             return
@@ -1039,17 +1053,18 @@ class GuestJoin:
                 # Withdraw an unread offer on either transition. A lobby
                 # invitation must never fire after the host starts loading.
                 if self.current:
-                    valid = remote in ('live', None) and local not in ('loading', 'live')
+                    valid = self.map_ready(self.current, remote) and local not in ('loading', 'live')
                 else:
-                    pair_zm = self.two_pairs and self.offer == 'zm-lobby'
-                    expected = 'zombies' if pair_zm else 'local'
+                    expected = 'zombies' if self.offer == 'zm-prepare' else 'local'
                     valid = remote == expected and local == 'menu'
                 if not valid:
                     self.publish(b'')
             if now >= self.next_probe:
                 if self.challenge is not None or now - self.next_probe > 1:
                     self.observe(None)
-                self.next_probe = now + 1
+                # Confirm the map over three samples without delaying either game launch.
+                confirm_zm = self.two_pairs and self.candidate.startswith(b'zm_') and not self.current
+                self.next_probe = now + (0.5 if confirm_zm and remote == 'live' else 1)
                 self.challenge = secrets.token_hex(12).encode('ascii')
                 try:
                     self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)

@@ -123,45 +123,45 @@ s.busy=true; s.tick()
 s.busy=false; advance(4)
 assert(s.phase=="menu" and s.toggles==0)
 s.tick()
-assert(s.phase=="zombies" and s.open and s.toggles==1)
+assert(s.phase=="zombies" and not s.open and s.toggles==0)
 s.busy=true; s.tick()
 assert(s.phase=="menu")
 s.busy=false; advance(5)
-assert(s.phase=="zombies" and s.toggles==1)
+assert(s.phase=="zombies" and s.toggles==0)
 s.members=3; s.tick()
-assert(s.phase=="partial" and s.open)
+assert(s.phase=="partial" and not s.open)
 -- The first full count is provisional. Neither a 4 -> 3 transition two
 -- seconds later nor the fourth player coming back should toggle the lobby.
 local output, lines = print, {}
 print = function(line) lines[#lines+1] = line end
 s.members=4
 for i=1,4 do s.tick() end
-assert(s.phase=="group" and s.open and s.toggles==1)
+assert(s.phase=="group" and not s.open and s.toggles==0)
 assert(#lines==2 and lines[1]:match("rows=LLRR$"))
 s.members=3; s.tick()
-assert(s.phase=="partial" and s.open and s.toggles==1)
+assert(s.phase=="partial" and not s.open and s.toggles==0)
 assert(#lines==4 and lines[3]:match("rows=LLR$"))
 assert(not table.concat(lines):find("secret"))
 print=output
 s.members=4
 for i=1,20 do s.tick() end
-assert(s.phase=="group" and s.open and s.toggles==1)
+assert(s.phase=="group" and not s.open and s.toggles==0)
 s.members=2; s.tick()
 s.inactive=true; s.tick()
-assert(s.phase=="menu" and s.open and s.toggles==1)
+assert(s.phase=="menu" and not s.open and s.toggles==0)
 -- The native lobby briefly keeps remote players, then loses them after
--- EXE_DISCONNECTED. Do not reopen until only the host's players remain.
+-- EXE_DISCONNECTED. Keep the Zombies lobby local throughout.
 s.map="zm_zod"; s.init(); s.tick()
 s.map,s.inactive,s.members,s.open="core_frontend",false,4,false
 s.init(); s.tick()
 s.members=3; s.tick()
-assert(s.phase=="partial" and not s.open and s.toggles==1)
+assert(s.phase=="partial" and not s.open and s.toggles==0)
 s.members=2; advance(5)
-assert(s.phase=="zombies" and s.open and s.toggles==2)
+assert(s.phase=="zombies" and not s.open and s.toggles==0)
 s.nav=1; advance(5)
-assert(s.phase=="local" and s.toggles==2)
+assert(s.phase=="local" and s.toggles==1)
 s.open=false; s.tick(); s.tick()
-assert(s.toggles==2 and not s.open)
+assert(s.toggles==1 and not s.open)
 s=session(true,2,4)
 s.open=true; s.tick()
 s.members=4; s.tick()
