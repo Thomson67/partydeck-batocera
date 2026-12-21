@@ -332,12 +332,13 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'Ouvrez le même salon hors ligne sur les deux PC. Ajoutez les joueurs avec A, puis lancez la carte sur J1. La jonction se réactive à chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A. Si les modes sont grisés, utilisez « Recréer le salon LAN ».':
-        'Open the same offline lobby on both PCs. Add players with A, then start the map on P1. Auto-join resets for each new match. If “Join P1” shows (1/2), add the second player back with A. If modes are greyed out, use “Recreate LAN lobby”.',
+    'Ouvrez le même salon hors ligne sur les deux PC. Ajoutez les joueurs avec A, puis lancez la carte sur J1. La jonction se réactive à chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A. Si (4/2) persiste ou si les modes restent grisés, choisissez « Recréer le salon LAN » sur le PC invité.':
+        'Open the same offline lobby on both PCs. Add players with A, then start the map on P1. Auto-join resets for each new match. If “Join P1” shows (1/2), add the second player back with A. If (4/2) persists or modes stay greyed out, choose “Recreate LAN lobby” on the guest PC.',
     'Rejoindre J1': 'Join P1',
     'Recréer le salon LAN': 'Recreate LAN lobby',
     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
-    'BO3 · Les deux PC annoncent la même carte et J1 voit des invités.': 'BO3 · Both PCs report the same map and P1 sees guests.',
+    'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.': 'BO3 · Same map on both PCs, P1 sees all {p0} players.',
+    'BO3 · Même carte, groupe incomplet chez J1 ({p0}/{p1}).': 'BO3 · Same map, incomplete group on P1 ({p0}/{p1}).',
     'BO3 · J1 voit des invités, mais le PC invité est encore au menu.': 'BO3 · P1 sees guests, but the guest PC is still in the menu.',
     'BO3 · Commande automatique en attente de lecture dans le salon invité.': 'BO3 · Waiting for the guest lobby to read the auto-join command.',
     'BO3 · Jonction non confirmée. Dernier essai automatique.': 'BO3 · Join unconfirmed. One last automatic attempt.',

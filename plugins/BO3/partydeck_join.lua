@@ -2,6 +2,8 @@
 if not Engine or not Engine.Exec or not Engine.GetPrimaryController
     or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
     or not Engine.GetCurrentMap or not LUI or not LUI.roots then return end
+local map = Engine.GetCurrentMap()
+if map and map ~= "" and map ~= "core_frontend" then return end
 local state = rawget(_G, "__partydeck_join") or {}
 rawset(_G, "__partydeck_join", state)
 
@@ -29,8 +31,9 @@ local function controllerInMenu()
 end
 
 local function screen()
-    local mode = Engine.GetLobbyUIScreen and lobby(Engine.GetLobbyUIScreen())
-    return mode or (LobbyData and LobbyData.GetLobbyNav and lobby(LobbyData.GetLobbyNav()))
+    local nav = LobbyData and LobbyData.GetLobbyNav and lobby(LobbyData.GetLobbyNav())
+    if nav and nav ~= "resume" then return nav end
+    return (Engine.GetLobbyUIScreen and lobby(Engine.GetLobbyUIScreen())) or nav
 end
 
 -- Keep manual actions independent of the auto-join timer and any stale
@@ -43,10 +46,56 @@ end
 local function count()
     return Engine.GetUsedControllerCount() or 0
 end
-local function manual()
+-- BOIII reports controller slots, private/game lobby members and visible
+-- rows separately. Never infer a local pad from a name or a remote row.
+local function flag(value)
+    if value == true or value == 1 then return "1" end
+    if value == false or value == 0 then return "0" end
+    return "?"
+end
+local function query(fn, ...)
+    if not fn then return nil end
+    local ok, result = pcall(fn, ...)
+    if ok then return result end
+    return nil
+end
+local function lobbyInfo(kind)
+    if not kind then return "?" end
+    local active = flag(query(Engine.IsLobbyActive, kind))
+    if active ~= "1" then return active == "0" and "-" or "?" end
+    local hostFlag = flag(query(Engine.IsLobbyHost, kind))
+    local n = query(Engine.GetLobbyClientCount, kind)
+    return tostring(n or "?") .. "/" .. hostFlag, hostFlag == "0" and type(n) == "number" and n > seats
+end
+local function snapshot(mode, used)
+    local types = Enum and Enum.LobbyType
+    local private, remotePrivate = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
+    local game, remoteGame = lobbyInfo(types and types.LOBBY_TYPE_GAME)
+    local pads, rows, remote = "", "", false
+    local limit = query(Engine.GetMaxLocalControllers) or 4
+    for i = 0, math.min(4, limit) - 1 do
+        pads = pads .. flag(query(Engine.IsControllerBeingUsed, i))
+    end
+    local utility = CoD and CoD.LobbyUtility
+    local list = utility and query(utility.GetClientList)
+    if type(list) == "table" then
+        for _, row in ipairs(list) do
+            local here = flag(row.isLocal)
+            if here == "0" then remote = true end
+            rows = rows .. (here == "1" and "L" .. tostring(row.localController)
+                or here == "0" and "R" or "?")
+        end
+    else rows = "?" end
+    local line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
+        .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
+    return line, used > seats and (remotePrivate or remoteGame or remote)
+end
+
+local function join(automatic)
     local controller = controllerInMenu()
     if not controller or coolingDown() or count() ~= seats then return end
     state.pressed = Engine.milliseconds and Engine.milliseconds()
+    print(automatic and "PD-BO3 connect auto" or "PD-BO3 connect manual")
     Engine.Exec(controller, "connect " .. host)
 end
 local function resetLobby()
@@ -55,9 +104,10 @@ local function resetLobby()
     local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
     if not lan then return end
     state.pressed = Engine.milliseconds and Engine.milliseconds()
+    print("PD-BO3 NetworkModeChanged")
     Engine.LobbyVM_CallFunc("NetworkModeChanged", {controller = controller, networkMode = lan})
 end
-state.manual, state.resetLobby = manual, resetLobby
+state.manual, state.resetLobby = join, resetLobby
 
 local function install()
     local menus = CoD and CoD.LobbyMenus
@@ -94,17 +144,84 @@ local function install()
 end
 
 local previous, interval, lastCount = nil, 0, nil
+local lastLine, stable, requested = nil, 0, false
+local function idle()
+    return not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or LuaUtils.LobbyProcessQueueEmpty()
+end
+local function ready(mode)
+    return mode and not coolingDown() and count() == seats and idle()
+end
+
+-- A PartyDeck module only reports its local mode and attempt number. Both
+-- the automatic and the manual path issue the same direct BOIII command.
+-- Recheck the lobby because ezz can dispatch the notification next frame.
+function state.notify(mode, attempt)
+    if mode == "exit" then
+        -- The launcher only supplies this after a shared match ended on J1.
+        -- The delayed callback must still see the same stale guest lobby.
+        if not requested or attempt <= (state.lastExit or 0) then return end
+        state.lastExit = attempt
+        local current = controllerInMenu() and screen()
+        if current and idle() and not coolingDown() then
+            local ok, line, stale = pcall(snapshot, current, count())
+            if ok and stale and line == lastLine then resetLobby() end
+        end
+        return
+    end
+    state.notified = true
+    if attempt <= (state.lastAttempt or 0) or mode ~= previous then return end
+    if not controllerInMenu() or screen() ~= mode or not ready(mode) then return end
+    state.lastAttempt = attempt
+    join(true)
+end
+
+local function poll(mode)
+    -- Keep a Lua frame for ezz's resolution relative to __init__.lua.
+    require("partydeck_" .. mode)
+end
+
+local function observeLobby(controller, mode, used)
+    if not mode or coolingDown() then
+        lastLine, stable = nil, 0
+        return
+    end
+    local line, stale
+    if not idle() then
+        line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " busy"
+    else
+        local ok
+        ok, line, stale = pcall(snapshot, mode, used)
+        if not ok then
+            line, stale = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " rows=?", false
+        end
+    end
+    if lastLine ~= line then
+        lastLine, stable = line, 0
+        print(line)
+    else
+        stable = stable + 1
+    end
+    if not stale then requested = false; return end
+    -- Let the native lobby settle for three seconds. Never discard local
+    -- players just because extra controllers were plugged in.
+    if stable == 6 and not requested and Engine.LobbyVM_CallFunc then
+        requested = true
+        print("PD-BO3 ready_exit")
+        Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_exit.lua")
+    end
+end
+
 local function tick()
     install()
     local controller = controllerInMenu()
     local mode = controller and screen()
     local joined = count()
+    observeLobby(controller, mode, joined)
     if mode and lastCount ~= joined then
         lastCount = joined
         if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end
     end
-    if not mode or coolingDown() or joined ~= seats
-        or (LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty()) then
+    if not ready(mode) then
         previous, interval = nil, 0
         return
     end
@@ -114,27 +231,27 @@ local function tick()
     end
     if interval > 0 then interval = interval - 1; return end
     interval = 3
-    local exec = Engine.ExecNow or Engine.Exec
-    exec(controller, "exec gamesettings/partydeck/join_" .. mode .. ".cfg")
+    state.notified = false
+    pcall(poll, mode)
+    -- Some HKS builds cache even a module returning false. In that case
+    -- use ezz's single-file loader for the private one-shot signal only.
+    if not state.notified then
+        Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_" .. mode .. ".lua")
+    end
 end
 install()
+print("PD-BO3 frontend seats=" .. seats)
 
 -- Rebuild the private timer on frontend reload even when the root table
 -- survives but its children have been detached during the map transition.
 -- Buttons remain usable even on builds without the timer API.
 local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
 if not root or not root.addElement or not LUI.UITimer or not LUI.UITimer.newElementTimer then return end
-if state.root == root and state.watcher and state.watcher.close then state.watcher:close() end
+if state.root == root and state.timer and state.timer.close then state.timer:close() end
 state.root = root
 local timer
 timer = LUI.UITimer.newElementTimer(500, false, function()
     if state.timer == timer then tick() end
 end)
 state.timer = timer
-if LUI.UIElement and LUI.UIElement.new then
-    state.watcher = LUI.UIElement.new()
-    state.watcher:addElement(timer)
-else
-    state.watcher = timer
-end
-root:addElement(state.watcher)
+root:addElement(timer)

@@ -507,7 +507,6 @@ def session_options(base, player, game, executable, settings, patch=None):
                 if not script.is_file():
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
                 mount_folder(game, 'boiii/ui_scripts/partydeck_join', source/'ui')
-                mount_folder(game, 'boiii/gamesettings/partydeck', source/'settings')
 
 
 def prepare(base, player, directory, root, options):
@@ -646,7 +645,10 @@ class GuestJoin:
         self.directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, self.directory, ignore_errors=True)
         cleanup.callback(self.stop_watch)
+        cleanup.callback(self.clear_return)
         self.watch = None
+        self.return_watch = None
+        self.return_file = self.directory/'ui'/'ready_exit.lua'
         # SCREEN_PLAYERS counts windows and is always 1 for BO3, even in 2+2.
         title = json.dumps(tr('Rejoindre J1').upper())
         seats = len(network.link.slots)
@@ -654,14 +656,18 @@ class GuestJoin:
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
         header += 'local resetLabel = ' + json.dumps(tr('Recréer le salon LAN').upper(), ensure_ascii=False) + '\n'
         atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
-        # ezz indexes these paths before the frontend starts. Keep every file
-        # present and nonempty so the engine never falls back to another cfg.
-        self.files = {m: self.directory/'settings'/f'join_{m}.cfg' for m in ('zm', 'mp', 'cp', 'resume')}
-        for path in self.files.values():
-            atomic_write(path, '// PartyDeck\n')
+        # These private modules carry only a fixed lobby key and a locally
+        # generated counter. No host-provided string is sent to the Lua VM.
+        self.files = {m: self.directory/'ui'/f'partydeck_{m}.lua' for m in ('zm', 'mp', 'cp', 'resume')}
+        self.ready = {m: self.directory/'ui'/f'ready_{m}.lua' for m in self.files}
+        for key, path in self.files.items():
+            atomic_write(path, self.signal(key, 0))
+        self.expected = network.link.offset + seats
+        self.partial = 0
         self.traffic = self.challenge = None
         self.current = self.candidate = b''
         self.offer = ''
+        self.active_keys = ()
         self.joined = self.resume = False
         self.attempts = self.retry_at = 0
         self.generation = self.streak = self.next_probe = 0
@@ -677,45 +683,80 @@ class GuestJoin:
             os.close(self.watch)
             self.watch = None
 
+    def clear_return(self):
+        if self.return_watch is not None:
+            os.close(self.return_watch)
+            self.return_watch = None
+            self.return_file.unlink(missing_ok=True)
+
+    def allow_return(self):
+        # A frontend reload may recreate the entire Lua VM. Keep permission
+        # for ONE lobby repair outside it, separate from join attempts.
+        from partydeck_profiles import atomic_write
+        self.clear_return()
+        pending = self.directory/self.return_file.name
+        atomic_write(pending, self.signal('exit', self.generation))
+        self.return_watch = watch_command([pending])
+        pending.replace(self.return_file)
+
     def disabled(self, error):
         self.probe = None
         self.stop_watch()
+        with suppress(OSError):
+            self.clear_return()
         self.network.link.game_udp = self.traffic = None
         if self.offer:
             try:
                 self.publish(b'')
             except OSError:
-                with suppress(OSError):
-                    for key in (self.offer[:2], 'resume'):
-                        self.files[key].unlink(missing_ok=True)
+                for key in self.active_keys:
+                    for target in (self.files[key], self.ready[key]):
+                        with suppress(OSError):
+                            target.unlink(missing_ok=True)
+                self.offer = ''
+                self.active_keys = ()
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
+
+    @staticmethod
+    def signal(key, attempt):
+        # A regular Lua require retries modules returning false. The callback
+        # also works when the VM discards the module's return value.
+        return ('local p = rawget(_G, "__partydeck_join")\n'
+                f'if p then p.notify("{key}", {attempt}) end\nreturn false\n')
 
     def publish(self, mode):
         from partydeck_profiles import atomic_write
-        # Never pass a map name or any other server-provided string to exec.
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
         offer = f'{tag}{self.generation}' if tag else ''
         if self.offer == offer:
             return
         self.stop_watch()
         if self.offer:
-            atomic_write(self.files[self.offer[:2]], '// PartyDeck\n')
-            if self.resume:
-                atomic_write(self.files['resume'], '// PartyDeck\n')
+            for key in self.active_keys:
+                self.ready[key].unlink(missing_ok=True)
+                atomic_write(self.files[key], self.signal(key, 0))
             self.offer = ''
+            self.active_keys = ()
         if tag:
-            # BOIII can return guests to mode selection rather than their LAN
-            # lobby. Make both paths a single attempt after a shared match.
+            # One id across both screens, unique even on a same-map replay.
+            attempt = (self.generation - 1) * 2 + self.attempts + 1
             keys = (tag, 'resume') if self.resume else (tag,)
-            pending = {key: self.directory/f'pending_{key}' for key in keys}
-            for path in pending.values():
-                atomic_write(path, f'connect {self.host}\n')
+            pending = {}
+            for key in keys:
+                for target in (self.files[key], self.ready[key]):
+                    pending[target] = self.directory/target.name
+                    atomic_write(pending[target], self.signal(key, attempt))
             self.watch = watch_command(pending.values())
+            self.active_keys = keys
             self.offer = offer
-            for key, path in pending.items():
-                path.replace(self.files[key])
+            for target, path in pending.items():
+                path.replace(target)
 
     def check_command(self, now):
+        if self.return_watch is not None:
+            with suppress(BlockingIOError):
+                if os.read(self.return_watch, 256):
+                    self.clear_return()
         if self.watch is not None:
             with suppress(BlockingIOError):
                 if os.read(self.watch, 256):
@@ -728,7 +769,7 @@ class GuestJoin:
                 print(tr('BO3 · Commande automatique en attente de lecture dans le salon invité.'), flush=True)
         if self.traffic is not None and self.traffic.sent:
             # Discovery traffic (or a manual join) must never consume the
-            # pending cfg. Only a read counts against the two automatic tries.
+            # pending signal. Only a read counts against the two automatic tries.
             if self.offer or not self.attempts:
                 self.traffic.reset()
                 return
@@ -748,6 +789,8 @@ class GuestJoin:
             if name == b'':
                 if self.current:
                     print(tr('BO3 · J1 a quitté la carte. Attente de la prochaine partie.'), flush=True)
+                    if self.joined or self.partial:
+                        self.allow_return()
                 self.current = b''
                 link.game_udp = self.traffic = None
             return
@@ -763,9 +806,10 @@ class GuestJoin:
             self.attempts = self.retry_at = 0
             self.joined = False
             self.menu_reported = False
+            self.partial = 0
             link.game_udp = self.traffic = None
             print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:2].decode('ascii').upper()), flush=True)
-        if self.joined or self.offer or self.attempts >= 2 or now < self.retry_at:
+        if self.joined or self.partial or self.offer or self.attempts >= 2 or now < self.retry_at:
             return
         if self.traffic is None:
             guest = self.network.address(link.offset)
@@ -778,8 +822,9 @@ class GuestJoin:
     def request_guest(self, info, now):
         # BOIII can count connecting players while the guest is still at the
         # menu. Ask the local instance for its own map before disarming joins.
+        players = human_players(info)
         check_map = (not self.joined and self.streak >= 3 and self.current == self.candidate
-                     and human_players(info) > self.network.link.offset)
+                     and players > self.network.link.offset)
         host_id = 0 if self.identity_checked else primary_id(info)
         if not check_map and (not host_id or now < self.next_identity_check):
             return
@@ -787,12 +832,12 @@ class GuestJoin:
         challenge = secrets.token_hex(12).encode('ascii')
         with suppress(OSError):
             self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + challenge, self.local_endpoint)
-            self.guest_probe = challenge, host_id, check_map
+            self.guest_probe = challenge, host_id, players if check_map else 0
 
     def check_guest(self, packet):
         if self.guest_probe is None:
             return
-        challenge, host_id, check_map = self.guest_probe
+        challenge, host_id, players = self.guest_probe
         info = info_response(packet, challenge)
         if not info:
             return
@@ -803,14 +848,23 @@ class GuestJoin:
                 print(tr('BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.'), flush=True)
             else:
                 print(tr('BO3 · Identités LAN distinctes sur les deux PC.'), flush=True)
-        if not check_map:
+        if not players:
             return
         # The guest is not a server. Its sv_running may legitimately be 0.
         if info.get(b'mapname') == self.current:
+            self.clear_return()
             self.publish(b'')
-            self.joined = self.resume = True
             self.network.link.game_udp = self.traffic = None
-            print(tr('BO3 · Les deux PC annoncent la même carte et J1 voit des invités.'), flush=True)
+            self.resume = True
+            if players < self.expected:
+                if players != self.partial:
+                    print(tr('BO3 · Même carte, groupe incomplet chez J1 ({p0}/{p1}).',
+                             p0=players, p1=self.expected), flush=True)
+                self.partial = players
+                return
+            self.joined = True
+            self.partial = 0
+            print(tr('BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.', p0=self.expected), flush=True)
         elif info.get(b'mapname') == b'core_frontend' and not self.menu_reported:
             self.menu_reported = True
             print(tr('BO3 · J1 voit des invités, mais le PC invité est encore au menu.'), flush=True)

@@ -727,7 +727,10 @@ for seats in range(1, 5):
         network.open_probe.assert_called_once_with(2)
         probe.setblocking.assert_called_once_with(False)
         ui = join.directory/'ui'/'__init__.lua'
-        assert all(path.read_text() == '// PartyDeck\n' for path in join.files.values())
+        def idle(key):
+            return not join.ready[key].exists() and join.files[key].read_text() == join.signal(key, 0)
+        assert all(idle(key) for key in join.files)
+        full = str(seats + 2).encode()
         assert network.link.game_udp is None
         clock = [0]
         host = ('192.168.247.11', 27017)
@@ -757,7 +760,7 @@ for seats in range(1, 5):
                 watch.poll(None, None)
             assert sum(call.args[1] == host for call in probe.sendto.call_args_list) == clock[0]
             return join.offer
-        assert not tick(b'core_frontend')
+        assert not tick(b'core_frontend') and not join.return_file.exists()
         assert not tick(clients=b'1')
         assert not tick(b'zm_zod') and not tick(b'zm_zod')
         assert not tick() and not tick(None)
@@ -765,10 +768,10 @@ for seats in range(1, 5):
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
         assert '"RECRÉER LE SALON LAN"' in script
-        assert join.files['resume'].read_text() == '// PartyDeck\n'
-        assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'require(', 'package.loaded'))
+        assert idle('resume')
+        assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'exec gamesettings/', 'package.loaded'))
         view = game/'boiii/ui_scripts/partydeck_join'
-        cfg = game/'boiii/gamesettings/partydeck'
+        assert 'Engine.Exec(controller, "connect " .. host)' in script
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_TOKEN=token,
                         PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='1'), \
                 patch('partydeck_umu.GAME_MOUNTS', root/'mounts.json'), patch('subprocess.run') as mount:
@@ -777,20 +780,18 @@ for seats in range(1, 5):
                 bo3.session_options(scripts.parent, player, game, bo3.CLIENT, bo3.defaults())
             mount.assert_not_called()
             for guest, auto, views in [('0', True, [offline]), ('0', False, []),
-                                       ('1', False, [view, cfg]), ('1', True, [offline, view, cfg])]:
+                                       ('1', False, [view]), ('1', True, [offline, view])]:
                 mount.reset_mock()
                 with patch.dict(os.environ, PARTYDECK_BO3_GUEST=guest), \
                         patch('partydeck_storage.mounted_paths', side_effect=[set(), set(views)]):
                     options = bo3.defaults() if auto else dict(bo3.defaults(), lan_offline=False)
                     bo3.session_options(scripts.parent, player, game, bo3.CLIENT, options)
                 assert [Path(call.args[0][-1]) for call in mount.call_args_list] == views
-            assert mount.call_args_list[-2].args[0] == ['mount', '--bind', str(join.directory/'ui'), str(view)]
-            assert mount.call_args.args[0] == ['mount', '--bind', str(join.directory/'settings'), str(cfg)]
-            with patch('partydeck_storage.mounted_paths', return_value={offline, view, cfg}), patch.object(Path, 'cwd', return_value=game):
+            assert mount.call_args.args[0] == ['mount', '--bind', str(join.directory/'ui'), str(view)]
+            with patch('partydeck_storage.mounted_paths', return_value={offline, view}), patch.object(Path, 'cwd', return_value=game):
                 assert prepare_game_mounts(player) == ()
-                for path in (view, cfg):
-                    assert str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
-                    assert str(path) not in os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':')
+                assert str(view) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
+                assert str(view) not in os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':')
         def frame(port, outgoing, ihl=5):
             import socket
             import struct
@@ -817,61 +818,115 @@ for seats in range(1, 5):
         # A packet plus a host listing extra players used to disable joining
         # permanently, even with both guests stuck in the frontend.
         for guest_map in (b'core_frontend', b'zm_zod', None):
-            assert tick(clients=b'4', guest_map=guest_map) == 'zm1'
+            assert tick(clients=full, guest_map=guest_map) == 'zm1'
             assert not join.joined and not join.resume and not join.attempts
-        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        # Exercise the actual generated UI and signal, not just a mock
+        # interpreting the old cfg as an automatic successful connection.
+        lua = shutil.which('lua') or shutil.which('texlua')
+        def run_lobby(target, cached):
+            test = root/'guest.lua'
+            test.write_text('''
+local tick, deferred
+local count = 0
+package.path = "./?.lua"
+if arg[3] == "cached" then require = function() return true end end
+Engine = {
+    GetCurrentMap = function() return "core_frontend" end,
+    GetLobbyNetworkMode = function() return 1 end,
+    GetPrimaryController = function() return 0 end,
+    GetUsedControllerCount = function() return tonumber(arg[1]) end,
+    Exec = function(controller, command)
+        assert(controller == 0)
+        if command == "connect 192.168.247.11:27017" then
+            count = count + 1
+        else
+            local path = assert(command:match("^lua_exec boiii/ui_scripts/partydeck_join/(ready_%a+%.lua)$"))
+            deferred = assert(loadfile(path))
+        end
+    end
+}
+LobbyData = {GetLobbyNav = function() return tonumber(arg[2]) end,
+    UITargets = {UI_ZMLOBBYLANGAME = 1, UI_MODESELECT = 2}}
+LUI = {roots = {UIRootFull = {addElement = function(_, t) tick = t end}},
+       UITimer = {newElementTimer = function(_, _, callback) return callback end}}
+dofile("__init__.lua")
+for i = 1, 16 do
+    tick()
+    if deferred then deferred(); deferred = nil end
+end
+assert(count == 1, "expected one direct connect")
+''')
+            subprocess.run([lua, str(test), str(seats), str(target), 'cached' if cached else 'normal'],
+                           cwd=ui.parent, timeout=5, check=True)
+        if lua and seats == 2:
+            run_lobby(1, False)
+        else:
+            assert join.files['zm'].read_text() == join.signal('zm', 1)
         observer.observe(frame(27017, True), True)
         assert not tick() and network.link.game_udp is None and join.attempts == 1
         assert not any(tick() for _ in range(29))
         assert tick() == 'zm1' and join.attempts == 1
-        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        assert join.ready['zm'].read_text() == join.signal('zm', 2)
         assert not tick() and join.attempts == 2
         assert not any(tick() for _ in range(32))
-        assert not tick(clients=b'4') and join.joined
+        if seats > 1:
+            assert not tick(clients=b'3') and join.partial == 3 and not join.joined
+            assert not tick(clients=b'3') and not join.joined
+        assert not tick(clients=full, guest_map=b'core_frontend') and not join.joined
+        assert not tick(clients=full) and join.joined
         # A dropped query or a briefly incomplete roster cannot rejoin a
         # guest who intentionally left this match, even after reloading the UI.
         assert not tick(None) and not tick(clients=b'1')
         assert not any(tick() for _ in range(35)) and join.generation == 1
+        assert not join.return_file.exists()
         # An explicit host return to the menu re-arms even the exact same map.
         assert not tick(b'core_frontend')
+        assert join.return_file.read_text() == join.signal('exit', 1)
+        assert not tick(b'core_frontend') and not join.return_file.exists()
+        assert join.return_watch is None and join.attempts == 2
         assert not tick() and not tick() and tick() == 'zm2'
         assert network.link.game_udp is not observer
-        assert join.files['mp'].read_text() == join.files['cp'].read_text() == '// PartyDeck\n'
+        assert idle('mp') and idle('cp')
         assert tick() == 'zm2'
         # Guests who landed on mode selection share a single pending attempt
         # with the Zombies lobby. Neither may send a duplicate connect.
-        assert join.files['resume'].read_text() == 'connect 192.168.247.11:27017\n'
-        assert not tick() and join.files['zm'].read_text() == '// PartyDeck\n'
-        assert join.files['resume'].read_text() == '// PartyDeck\n'
+        if lua and seats == 2:
+            run_lobby(2, True)
+        else:
+            assert join.files['resume'].read_text() == join.signal('resume', 3)
+        assert not tick() and idle('zm')
+        assert idle('resume')
         assert not any(tick() for _ in range(5))
         assert tick() == 'zm2'
-        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        assert join.ready['zm'].read_text() == join.signal('zm', 4)
         network.link.game_udp.observe(frame(27017, True), True)
         assert not tick() and network.link.game_udp is None and join.attempts == 2
-        assert not tick(clients=b'4') and join.joined
+        assert not tick(clients=full) and join.joined
         assert not tick(running=b'0')
+        assert join.return_file.is_file()
         assert not tick() and not tick() and tick() == 'zm3'
         assert join.attempts == 0 and not join.joined
         # A missing read must not consume the offer. Drop a delayed local
         # success from a previous host report, even when replaying the map.
-        assert tick(clients=b'4', guest_map=None) == 'zm3'
+        assert tick(clients=full, guest_map=None) == 'zm3'
         stale = join.guest_probe[0]
         assert all(tick() == 'zm3' for _ in range(12))
         join.check_guest(response(stale, b'zm_castle'))
         assert not join.joined and join.attempts == 0
-        assert not tick(clients=b'4') and join.joined
+        assert not tick(clients=full) and join.joined
+        assert not join.return_file.exists() and join.return_watch is None
         assert not any(tick() for _ in range(35))
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
         # Temporarily withdraw a stale offer without creating a new match.
         assert tick(None) == 'mp4' and not tick(None)
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
         assert ui.read_text() == script
-        assert join.files['zm'].read_text() == '// PartyDeck\n'
+        assert idle('zm')
         probe.sendto.side_effect = OSError("closed")
         with patch("time.monotonic", return_value=clock[0] + 1):
             watch.poll(None, None)
         assert not join.offer and network.link.game_udp is None and join.probe is None
-        assert join.files['resume'].read_text() == '// PartyDeck\n'
+        assert idle('resume')
         cleanup.close()
         assert not join.directory.exists()
         network.open_probe.side_effect = RuntimeError('unavailable')
@@ -888,6 +943,6 @@ for seats in range(1, 5):
             join = watch.join = bo3.GuestJoin(scripts.parent, player, token, network, fallback)
             assert not tick() and not tick() and not tick()
             assert join.probe is None and network.link.game_udp is None
-            assert all(p.read_text() == '// PartyDeck\n' for p in join.files.values())
+            assert all(idle(key) for key in join.files)
 
 print('BO3: catalog, names, cache, ZIP, mounts, LAN guest joining and six Wine launch paths passed.')
