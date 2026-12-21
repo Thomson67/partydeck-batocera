@@ -71,6 +71,18 @@ local function clients()
     local utility = CoD and CoD.LobbyUtility
     return utility and query(utility.GetClientList)
 end
+local function localRows(n)
+    local list, seen = clients(), {}
+    if type(list) ~= "table" or #list ~= n then return false end
+    for _, row in ipairs(list) do
+        if type(row) ~= "table" then return false end
+        local pad = row.localController
+        if flag(row.isLocal) ~= "1" or type(pad) ~= "number" or pad < 0 or pad >= 4
+            or seen[pad] or flag(query(Engine.IsControllerBeingUsed, pad)) ~= "1" then return false end
+        seen[pad] = true
+    end
+    return true
+end
 local function count()
     local used = rawCount()
     if used <= 1 then return used end
@@ -81,16 +93,7 @@ local function count()
     if type(n) ~= "number" or n < 1 or n > seats or used <= n then return used end
     -- Slots belonging to the former host can stay marked as used. Trust
     -- the private party only when every row confirms a distinct local pad.
-    local list, seen = clients(), {}
-    if type(list) ~= "table" or #list ~= n then return used end
-    for _, row in ipairs(list) do
-        if type(row) ~= "table" then return used end
-        local pad = row.localController
-        if flag(row.isLocal) ~= "1" or type(pad) ~= "number" or pad < 0 or pad >= 4
-            or seen[pad] or flag(query(Engine.IsControllerBeingUsed, pad)) ~= "1" then return used end
-        seen[pad] = true
-    end
-    return n
+    return localRows(n) and n or used
 end
 local function lobbyInfo(kind)
     if not kind then return "?" end
@@ -148,6 +151,7 @@ local function join(automatic)
     local controller = controllerInMenu()
     if not controller or coolingDown() or not localParty() then return end
     if count() ~= seats and not (idle() and incompleteGame()) then return end
+    state.preparing = nil
     state.pressed = Engine.milliseconds and Engine.milliseconds()
     print(automatic and "PD-BO3 connect auto" or "PD-BO3 connect manual")
     Engine.Exec(controller, "connect " .. host)
@@ -189,20 +193,52 @@ local previous, interval, lastCount = nil, 0, nil
 local lastLine, stable = nil, 0
 local function ready(mode)
     if not mode or coolingDown() or not idle() or not localParty() then return false end
+    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
+    if mode == "zm" and state.preparing then
+        local _, owner, members = lobbyInfo(game)
+        return owner == "1" and members == seats and localParty(true)
+            and count() == seats and localRows(seats)
+    end
     if count() ~= seats then return incompleteGame() end
     -- A guest already in J1's game lobby follows the host natively.
-    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
     if game then
         local active = flag(query(Engine.IsLobbyActive, game))
         -- The old mode UI may still be visible with only a private party.
         if active == "0" and mode ~= "resume" then return localParty(true) end
         if active == "1" then
-            if flag(query(Engine.IsLobbyHost, game)) == "0" then return false end
+            local owner = flag(query(Engine.IsLobbyHost, game))
+            if owner == "0" then return false end
             local members = query(Engine.GetLobbyClientCount, game)
             if type(members) == "number" and members ~= seats then return false end
+            if mode == "zm" and seats > 1 and owner == "1" and members == seats then
+                return localParty(true) and localRows(seats)
+            end
         end
     end
     return true
+end
+
+-- Joining directly from mode selection can leave only one split player in
+-- the remote Zombies lobby. Move the intact local party first. This is not
+-- a connect attempt: the zm module remains pending across the transition.
+function state.prepareZombies(mode, attempt)
+    state.notified = true
+    if mode ~= "resume" or mode ~= previous or seats < 2
+        or attempt <= (state.lastPrepare or 0) or attempt <= (state.lastAttempt or 0) then return end
+    local controller = controllerInMenu()
+    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
+    if not controller or not lan or Engine.GetLobbyNetworkMode() ~= lan
+        or not game or flag(query(Engine.IsLobbyActive, game)) ~= "0"
+        or navigation() ~= mode or screen() ~= mode or not ready(mode)
+        or not localParty(true) or not localRows(seats) then return end
+    state.lastPrepare = attempt
+    state.preparing = true
+    local target = LobbyData.UITargets.UI_ZMLOBBYLANGAME
+    local ok = type(target) == "table" and type(target.name) == "string" and target.name ~= ""
+        and Engine.LobbyVM_CallFunc and pcall(Engine.LobbyVM_CallFunc, "GoForward", {
+            controller = controller, navToMenu = target.name, withParty = true, disbandParty = false})
+    print(ok and "PD-BO3 prepare zm" or "PD-BO3 prepare zm unavailable")
 end
 
 -- A PartyDeck module only reports its local mode and attempt number. Both

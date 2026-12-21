@@ -74,9 +74,12 @@ do
                 local members = Engine.GetLobbyClientCount(game)
                 if members ~= last then
                     last = members
-                    print("PD-BO3 host lobby=" .. members .. " local=" .. seats)
+                    print("PD-BO3 host lobby=" .. members .. " local=" .. seats
+                        .. " expected=" .. tostring(lanSeats or "?"))
                     if members < seats then signal("menu")
-                    else signal(members > seats and "group" or "local") end
+                    elseif members == seats then signal("local")
+                    elseif lanSeats and members ~= lanSeats then signal("partial")
+                    else signal("group") end
                 end
                 if lanSeats then
                     local ok = pcall(openLobby, members)

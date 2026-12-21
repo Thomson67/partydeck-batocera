@@ -332,8 +332,8 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En LAN, ajoutez les joueurs avec A sur les deux PC. Restez au choix du mode côté invité. J1 ouvre le salon hors ligne et attend les invités avant de lancer la carte. Pour chaque nouvelle partie, gardez les manettes associées. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A.':
-        'On LAN, add players with A on both PCs. Stay at mode selection on the guest PC. P1 opens the offline lobby and waits for guests before starting the map. Keep the controllers joined for each new match. If “Join P1” shows (1/2), add the second player back with A.',
+    'En LAN, ajoutez les joueurs avec A sur les deux PC. Restez au choix du mode côté invité. J1 ouvre le salon hors ligne. En 2 + 2, attendez 4/4 sur les deux PC avant de lancer la carte. Pour chaque nouvelle partie, gardez les manettes associées. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A.':
+        'On LAN, add players with A on both PCs. Stay at mode selection on the guest PC. P1 opens the offline lobby. In 2 + 2, wait for 4/4 on both PCs before starting the map. Keep the controllers joined for each new match. If “Join P1” shows (1/2), add the second player back with A.',
     'Rejoindre J1': 'Join P1',
     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
     'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.': 'BO3 · Same map on both PCs, P1 sees all {p0} players.',

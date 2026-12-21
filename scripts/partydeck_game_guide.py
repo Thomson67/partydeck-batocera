@@ -115,7 +115,7 @@ PROFILES = {
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
         'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4',
-        'En LAN, ajoutez les joueurs avec A sur les deux PC. Restez au choix du mode côté invité. J1 ouvre le salon hors ligne et attend les invités avant de lancer la carte. Pour chaque nouvelle partie, gardez les manettes associées. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A.',
+        'En LAN, ajoutez les joueurs avec A sur les deux PC. Restez au choix du mode côté invité. J1 ouvre le salon hors ligne. En 2 + 2, attendez 4/4 sur les deux PC avant de lancer la carte. Pour chaque nouvelle partie, gardez les manettes associées. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A.',
         (
             ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
             ('Choix du mode', 'Le mode en ligne est limité à un seul joueur par PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),

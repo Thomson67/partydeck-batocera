@@ -120,6 +120,66 @@ assert(parallel.calls == 0 and parallel.checks == 199)
 parallel.pending = "zm"
 for i = 1, 12 do parallel.tick() end
 assert(parallel.calls == 1)
+
+-- A mode change must keep both split players, and must not consume the
+-- one-shot offer before the guest Zombies roster is complete and stable.
+local z = frontend(2)
+z.nav, z.count, z.forwards = 5, 2, 0
+z.rows = {{isLocal=true, localController=0}, {isLocal=true, localController=1}}
+Enum.LobbyType = {LOBBY_TYPE_PRIVATE=0, LOBBY_TYPE_GAME=1}
+LobbyData.UITargets.UI_ZMLOBBYLANGAME = {id=2, name="ZMLAN"}
+CoD.LobbyUtility = {GetClientList=function() return z.rows end}
+Engine.IsControllerBeingUsed = function(i) return i < 2 end
+Engine.IsLobbyActive = function(t) return t == 0 or z.active == true end
+Engine.IsLobbyHost = function(t) return t == 0 or not z.remote end
+Engine.GetLobbyClientCount = function(t) return t == 0 and 2 or #z.rows end
+Engine.LobbyVM_CallFunc = function(action, args)
+    assert(action == "GoForward" and args.controller == 0 and args.navToMenu == "ZMLAN")
+    assert(args.withParty == true and args.disbandParty == false)
+    z.forwards = z.forwards + 1
+end
+local function advance(n) for i = 1, n do z.tick() end end
+advance(6)
+local prepare = __partydeck_join.prepareZombies
+z.mode = 2
+prepare("resume", 1)
+z.mode, z.idle = 1, false
+prepare("resume", 1)
+z.idle, z.rows[2].localController = true, 0
+prepare("resume", 1)
+assert(z.forwards == 0)
+z.rows[2].localController = 1
+prepare("resume", 1)
+prepare("resume", 1)
+assert(z.forwards == 1 and z.calls == 0)
+z.nav, z.pending = 2, "zm"
+advance(8)
+z.active, z.remote = true, true
+advance(8)
+z.remote, z.rows[2].isLocal = false, false
+advance(8)
+z.rows[2].isLocal, z.rows[2].localController = true, 0
+advance(8)
+assert(z.pending == "zm" and z.calls == 0)
+z.rows[2].localController = 1
+advance(4)
+assert(z.calls == 0)
+advance(12)
+assert(z.calls == 1 and not z.pending and z.forwards == 1)
+-- After returning from the map, the next offer has a new attempt number.
+z.map = "zm_zod"
+advance(12)
+z.map, z.nav, z.active = "core_frontend", 5, false
+z.reload()
+advance(6)
+__partydeck_join.prepareZombies("resume", 1)
+assert(z.forwards == 1)
+__partydeck_join.prepareZombies("resume", 2)
+assert(z.forwards == 2 and z.calls == 1)
+z.nav, z.active, z.pending = 2, true, "zm"
+advance(12)
+assert(z.calls == 2 and not z.pending)
+
 -- BOIII may keep globals while rebuilding the menu and its timers.
 local s = frontend(2)
 local function wait() for i = 1, 12 do s.tick() end end

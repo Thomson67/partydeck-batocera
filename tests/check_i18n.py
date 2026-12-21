@@ -1150,6 +1150,7 @@ for language, title, last in (
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     assert '(1/2)' in lang.tr(page.profile.ready)
+    assert '4/4' in lang.tr(page.profile.ready)
     assert ('avant de lancer la carte' if language == 'fr' else 'before starting the map') in lang.tr(page.profile.ready)
     for message in ('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                     'BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',

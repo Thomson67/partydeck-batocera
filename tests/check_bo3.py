@@ -682,7 +682,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = bo3.join_directory(player, token)/'ui'
     assert status['bo3_phase'] == 'boot'
     assert 'connect ' not in (ui/'__init__.lua').read_text()
-    for phase in ('menu', 'local', 'loading', 'live', 'menu', 'group', 'local', 'loading', 'live'):
+    for phase in ('menu', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
         host.poll()
         assert status == {'bo3_phase': phase}
@@ -768,7 +768,9 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                               open_probe=lambda i: nullcontext(probe))
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'c'*32, network, cleanup)
     ui = guest.directory/'ui'
-    assert 'LobbyVM_CallFunc' not in (ui/'__init__.lua').read_text()
+    script = (ui/'__init__.lua').read_text()
+    assert '"GoForward"' in script
+    assert not any(action in script for action in ('"GoBack"', 'StartPartyLobby', 'NetworkModeChanged'))
     now = 0
     def step(phase, *, fields=b'\\lobby\\party\\playmode\\0', name=b'core_frontend'):
         global now
@@ -789,14 +791,19 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert not step('local', fields=b'\\lobby\\\\playmode\\0')
     assert step('local') == 'zm-lobby'
     assert step('local') == 'zm-lobby' and guest.command_id == 1
-    assert not step('group') and not guest.ready['resume'].exists()
+    assert not step('partial') and not guest.ready['resume'].exists()
+    assert not step('group') and not guest.ready['zm'].exists()
     assert step('local') == 'zm-lobby'
-    assert guest.files['resume'].read_text() == guest.signal('resume', 2)
+    for path in (guest.files['resume'], guest.ready['resume']):
+        assert path.read_text() == guest.signal('resume', 2, prepare=True)
+        assert step('local') == 'zm-lobby' and not guest.lobby_sent
+    assert guest.files['zm'].read_text() == guest.signal('zm', 2)
     assert not step('local') and guest.lobby_sent
     assert not guest.attempts and not guest.generation and not link.game_udp
     assert not any(step('local') for _ in range(12))
     assert not step('group') and not step('loading')
     assert [step('live', name=b'zm_zod') for _ in range(3)] == ['', '', 'zm1']
+    assert guest.ready['resume'].read_text() == guest.signal('resume', 3)
     assert guest.files['zm'].read_text() == guest.signal('zm', 3)
     assert not step('live', name=b'zm_zod') and guest.attempts==1
     # The host first sees other players, then only its two local players.
@@ -813,6 +820,15 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     (ui/'pd_phase_menu.lua').read_text()
     assert step('local') == 'zm-lobby'
     assert not step('loading') and not guest.ready['zm'].exists()
+    # A mode change withdraws preparation. MP and campaign still connect
+    # directly from the mode selection screen.
+    for mode, tag in [(b'1', 'mp'), (b'2', 'cp')]:
+        fields = b'\\lobby\\party\\playmode\\' + mode
+        assert step('local', fields=fields) == tag + '-lobby'
+        assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id)
+        assert not step('local', fields=fields) and guest.lobby_sent
+        assert [step('live', name=(tag + '_test').encode()) for _ in range(3)][-1]
+        assert not step('menu')
 
 for seats in range(1, 5):
     with TemporaryDirectory() as folder, ExitStack() as cleanup:

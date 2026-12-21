@@ -645,7 +645,7 @@ def watch_command(paths, *, once=True):
 
 class MatchState:
     """ezz reads a fixed empty module at each local loading milestone."""
-    names = {f'pd_phase_{s}.lua'.encode(): s for s in ('menu', 'loading', 'live', 'group', 'local')}
+    names = {f'pd_phase_{s}.lua'.encode(): s for s in ('menu', 'loading', 'live', 'group', 'partial', 'local')}
 
     def __init__(self, base, directory, cleanup):
         from partydeck_profiles import atomic_write
@@ -721,7 +721,7 @@ class GuestJoin:
         self.watch = None
         # SCREEN_PLAYERS counts windows and is always 1 for BO3, even in 2+2.
         title = json.dumps(tr('Rejoindre J1').upper())
-        seats = len(network.link.slots)
+        seats = self.seats = len(network.link.slots)
         self.host = f'{self.endpoint[0]}:{PORT}'
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
         self.state = MatchState(base, self.directory, cleanup)
@@ -776,11 +776,12 @@ class GuestJoin:
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
 
     @staticmethod
-    def signal(key, attempt):
+    def signal(key, attempt, *, prepare=False):
         # A regular Lua require retries modules returning false. The callback
         # also works when the VM discards the module's return value.
+        action = 'prepareZombies' if prepare else 'notify'
         return ('local p = rawget(_G, "__partydeck_join")\n'
-                f'if p then p.notify("{key}", {attempt}) end\nreturn false\n')
+                f'if p then p.{action}("{key}", {attempt}) end\nreturn false\n')
 
     def publish(self, mode):
         from partydeck_profiles import atomic_write
@@ -797,17 +798,21 @@ class GuestJoin:
             self.offer = ''
             self.active_keys = ()
         if tag:
-            # Mode selection is a valid starting point even on the first
-            # match. BOIII's connect selects the mode advertised by J1.
-            # Both screens share one attempt, including on same-map replays.
+            # For a split Zombies party, first seat everyone in their own
+            # LAN lobby. Only reading the actual join consumes the offer.
+            # Joining an already running map still uses direct connect.
             self.command_id += 1
             keys = (tag, 'resume')
             pending = {}
+            watched = []
             for key in keys:
+                prepare = key == 'resume' and tag == 'zm' and not self.current and self.seats > 1
                 for target in (self.files[key], self.ready[key]):
                     pending[target] = self.directory/target.name
-                    atomic_write(pending[target], self.signal(key, self.command_id))
-            self.watch = watch_command(pending.values())
+                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare))
+                    if not prepare:
+                        watched.append(pending[target])
+            self.watch = watch_command(watched)
             self.active_keys = keys
             self.offer = offer
             for target, path in pending.items():
@@ -974,12 +979,12 @@ class GuestJoin:
             self.check_command(now)
             local = self.state.read()
             remote = self.host_phase()
-            if remote not in (None, 'boot', 'menu', 'local', 'group', 'loading', 'live', 'unavailable'):
+            if remote not in (None, 'boot', 'menu', 'local', 'partial', 'group', 'loading', 'live', 'unavailable'):
                 remote = '?'
             if (remote, local) != self.reported_phase:
                 self.reported_phase = remote, local
                 print(f'PD-BO3 host={remote or "legacy"} guest={local}', flush=True)
-            if remote in ('local', 'group') and self.current:
+            if remote in ('local', 'partial', 'group') and self.current:
                 # The host can briefly stop answering getInfo during teardown.
                 # A verified host lobby is also a positive stop, even if the
                 # next match uses the same map.
