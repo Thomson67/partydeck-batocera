@@ -403,13 +403,16 @@ partage horizontal et 960 × 1080 en vertical. Les deux champs de vision se
 règlent séparément dans **Options**. Les réglages de contenu et de musique
 demandent **Extra Options**.
 
-À deux sur le même écran, gardez `SingleCoreAffinity = 1` si votre version
-de Widescreen Fix utilise ce réglage. Si les deux jeux se retrouvent sur le
-même processeur logique, PartyDeck déplace les threads limités du second jeu
-sur un autre cœur physique disponible. Sur le PC qui accueille J2 et J3,
-c’est J3 qui change de cœur. Les autres threads gardent leur réglage.
-La fréquence, la limite d’images par seconde et la VSync restent celles
-de votre configuration.
+Pour **2 à 4 joueurs sur un même PC**, gardez `SingleCoreAffinity = 1` si
+votre version de Widescreen Fix propose ce réglage. Si le mod affecte plusieurs
+instances au même processeur logique, PartyDeck attribue à chacune un cœur
+physique distinct quand c’est possible. Si les cœurs sont moins nombreux que
+les joueurs, PartyDeck équilibre la charge entre les cœurs disponibles.
+Seuls les threads limités à un processeur sont déplacés. Vos réglages de
+fréquence d’affichage, de limite d’images par seconde et de VSync sont conservés.
+
+En LAN, chaque PC gère ses propres joueurs. Par exemple, en **1 + 3**, le PC
+de J1 garde ses réglages et l’autre PC répartit J2, J3 et J4 automatiquement.
 
 ### NFS Most Wanted (2005) · Courses LAN et campagne Together
 

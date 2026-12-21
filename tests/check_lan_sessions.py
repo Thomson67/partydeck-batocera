@@ -230,7 +230,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
         if adapter == 'nfsu2-lan':
-            if seats == 2:
+            if 2 <= seats <= 4:
                 affinity.assert_called_once()
                 assert [s.parent.name for s in affinity.call_args.args[0]] == [f'j{i+1}' for i in link.slots]
                 affinity.return_value.poll.assert_called()
@@ -451,6 +451,9 @@ for invalid in ('lan', 'anything'):
     else:
         raise AssertionError('invalid mode or race with five players')
 cases = 0
+for local in (2, 3, 4):
+    session('nfsu2-lan', True, local, 0)
+    cases += 1
 for adapter in ['standard', *(game.adapter for game in COMMON)]:
     for host in (True, False):
         session(adapter, host, 1, 1, automatic=True, via_es=True)

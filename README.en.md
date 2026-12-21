@@ -333,12 +333,15 @@ player for a horizontal split and 960 × 1080 for a vertical split. Set each
 split’s field of view separately in **Options**. The unlock and music settings
 require **Extra Options**.
 
-When two players share a screen, leave `SingleCoreAffinity = 1` enabled
-if your version of Widescreen Fix uses it. If both games are pinned to
-the same logical CPU, PartyDeck moves the second game's pinned threads
-to a different physical core when available. On a PC hosting J2 and J3,
-this moves J3. Other threads keep their original CPU affinity.
-Your refresh rate, frame limit and VSync settings are preserved.
+For **2 to 4 players on one PC**, leave `SingleCoreAffinity = 1` enabled
+if your version of Widescreen Fix offers it. If several games are pinned to
+the same logical CPU, PartyDeck redistributes their pinned threads, giving
+each game a separate physical core when possible. When there are fewer cores
+than players, PartyDeck balances the load across the available cores.
+Other threads, refresh rate, frame limit and VSync keep their existing settings.
+
+Each LAN PC handles its own players. In a **1 + 3** session, J1 keeps the
+original settings and the other PC automatically distributes J2, J3 and J4.
 
 ### NFS Most Wanted (2005) · LAN races and Together campaign
 

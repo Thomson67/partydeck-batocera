@@ -1,4 +1,5 @@
 """Underground 2's LAN and Extra Options configuration."""
+from collections import Counter
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
@@ -69,21 +70,45 @@ def extra_options(settings, player):
     return changes
 
 
-def other_core(cpu, allowed, topology=Path('/sys/devices/system/cpu')):
-    """Never move to another SMT thread of the same physical core."""
-    def siblings(index):
-        text = (topology / f'cpu{index}/topology/thread_siblings_list').read_text().strip()
-        return text if re.fullmatch(r'[0-9,-]+', text) else None
-
-    first = siblings(cpu)
-    for index in sorted(allowed - {cpu}):
+def physical_cores(allowed, topology=Path('/sys/devices/system/cpu')):
+    """Group allowed logical CPUs by physical core, including SMT siblings."""
+    cores = {}
+    for cpu in sorted(allowed):
         try:
-            candidate = siblings(index)
+            group = (topology / f'cpu{cpu}/topology/thread_siblings_list').read_text().strip()
         except OSError:
             continue
-        if first and candidate and candidate != first:
-            return index
-    return None
+        if re.fullmatch(r'\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*', group):
+            cores[cpu] = group
+    return cores
+
+
+def split_targets(sources, cores, reserved=()):
+    """Place only collisions, retaining the assignments of earlier launches."""
+    if len(set(cores.values())) < 2:
+        return {}
+    # Reserve existing placements and one owner per distinct source first.
+    # Otherwise J2 could take a core that J3 already uses.
+    logical = Counter(reserved)
+    conflicts = {}
+    for seat, cpu in sources.items():
+        if cpu not in cores:
+            continue
+        if logical[cpu]:
+            conflicts[seat] = cpu
+        else:
+            logical[cpu] += 1
+    physical = Counter(cores[cpu] for cpu in logical.elements())
+    targets = {}
+    for seat, source in conflicts.items():
+        # Use free physical cores first, then balance their load, preferring
+        # unused logical CPUs. Avoid moving a thread group for a tie.
+        target = min(cores, key=lambda c: (physical[cores[c]], logical[c], c != source, c))
+        physical[cores[target]] += 1
+        logical[target] += 1
+        if target != source:
+            targets[seat] = target
+    return targets
 
 
 def single_core_fix(proc):
@@ -97,7 +122,7 @@ def single_core_fix(proc):
 
 
 def split_processes(states, root=Path('/proc')):
-    # Wine can rename the main thread to "write". Match the two private
+    # Wine can rename the main thread to "write". Match the local private
     # directories and the mapped game, never the first speed2.exe on the PC.
     players = {b'PARTYDECK_PRIVATE_PLAYER=' + os.fsencode(s.parent): s for s in states}
     found = {}
@@ -111,12 +136,11 @@ def split_processes(states, root=Path('/proc')):
             maps = (proc / 'maps').read_text(errors='replace').lower().replace(' (deleted)\n', '\n')
             if '/speed2.exe\n' not in maps or '/nfsunderground2.widescreenfix.asi\n' not in maps:
                 continue
-            if state in found:
-                return None
-            found[state] = proc
+            # A duplicate in one seat must not block other identifiable copies.
+            found[state] = proc if state not in found else None
         except OSError:
             continue
-    return tuple(found[s] for s in states) if len(found) == len(states) else None
+    return {state: proc for state, proc in found.items() if proc is not None}
 
 
 def move_pinned(proc, source, target):
@@ -147,57 +171,113 @@ def move_pinned(proc, source, target):
 
 
 class SplitAffinity:
-    """Keep the two Widescreen Fix single-core groups on separate cores."""
+    """Distribute local Widescreen Fix single-core groups independently per PC."""
 
     def __init__(self, states):
         self.states = tuple(states)
-        self.processes = None
-        self.source = self.target = None
+        self.processes = {}
+        self.moves = {}
+        self.disabled = set()
+        self.cores = None
         self.next_poll = 0
         self.deadline = time.monotonic() + 120
+
+    def forget(self, state):
+        self.processes.pop(state, None)
+        self.moves.pop(state, None)
+
+    def disable(self, state, error=None):
+        self.forget(state)
+        self.disabled.add(state)
+        if error is not None:
+            print(tr('Underground 2 · Répartition CPU indisponible ({p0}).',
+                     p0=f'{state.parent.name.upper()} · {error}'), flush=True)
+
+    def discover(self):
+        missing = [s for s in self.states if s not in self.processes and s not in self.disabled]
+        if not missing:
+            return
+        for state, proc in split_processes(missing).items():
+            try:
+                inode = proc.stat().st_ino
+                if single_core_fix(proc):
+                    self.processes[state] = (proc, inode)
+                else:
+                    self.disable(state)
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            except (OSError, ValueError) as error:
+                self.disable(state, error)
+
+    def pinned_sources(self):
+        # Use session order even if Wine starts J4 before J2. Processes with
+        # an unrestricted main thread have not yet applied the mod's setting.
+        sources = {}
+        for state in self.states:
+            if state not in self.processes:
+                continue
+            proc, inode = self.processes[state]
+            try:
+                if proc.stat().st_ino != inode:
+                    self.forget(state)
+                    continue
+                mask = os.sched_getaffinity(int(proc.name))
+                if len(mask) != 1:
+                    continue
+                cpu, = mask
+                if state in self.moves:
+                    source, target = self.moves[state]
+                    if cpu not in (source, target):
+                        continue
+                sources[state] = cpu
+            except (FileNotFoundError, ProcessLookupError):
+                self.forget(state)
+            except OSError as error:
+                self.disable(state, error)
+
+        return sources
 
     def poll(self):
         now = time.monotonic()
         if now < self.next_poll:
             return
-        self.next_poll = now + (1 if self.target is not None else .5)
-        try:
-            if self.processes and any(p.stat().st_ino != inode for p, inode in self.processes):
-                self.processes = None
-            if (not self.processes or self.target is None) and now >= self.deadline:
+        if self.cores is None:
+            try:
+                self.cores = physical_cores(os.sched_getaffinity(0))
+            except (OSError, AttributeError) as error:
+                print(tr('Underground 2 · Répartition CPU indisponible ({p0}).', p0=error), flush=True)
                 self.next_poll = float('inf')
                 return
-            if not self.processes:
-                pair = split_processes(self.states)
-                if pair is None:
-                    return
-                self.processes = [(p, p.stat().st_ino) for p in pair]
-                self.source = self.target = None
-                if not all(single_core_fix(p) for p in pair):
-                    self.next_poll = float('inf')
-                    return
-            (first, _), (second, _) = self.processes
-            first_mask = os.sched_getaffinity(int(first.name))
-            second_mask = os.sched_getaffinity(int(second.name))
-            if self.target is None:
-                if len(first_mask) != 1 or first_mask != second_mask:
-                    return
-                self.source, = first_mask
-                self.target = other_core(self.source, os.sched_getaffinity(0))
-                if self.target is None:
-                    self.next_poll = float('inf')
-                    return
-            if first_mask != {self.source} or second_mask not in ({self.source}, {self.target}):
+            if len(set(self.cores.values())) < 2:
+                self.next_poll = float('inf')
                 return
-            count = move_pinned(second, self.source, self.target)
-            if count:
-                print(tr('Underground 2 {p0} · CPU {p2} → CPU {p3} · Nombre de threads déplacés = {p1}',
-                         p0=self.states[1].parent.name.upper(), p1=count, p2=self.source, p3=self.target), flush=True)
-        except (FileNotFoundError, ProcessLookupError):
-            self.processes = None
-        except (OSError, ValueError, AttributeError) as error:
+
+        starting = now < self.deadline
+        self.next_poll = now + (.5 if starting and not self.moves else 1)
+        if starting:
+            self.discover()
+        sources = self.pinned_sources()
+        if starting:
+            pending = {s: cpu for s, cpu in sources.items() if s not in self.moves}
+            reserved = [target for _, target in self.moves.values()]
+            for state, target in split_targets(pending, self.cores, reserved).items():
+                self.moves[state] = (pending[state], target)
+
+        for state in sources:
+            if state not in self.moves:
+                continue
+            source, target = self.moves[state]
+            try:
+                count = move_pinned(self.processes[state][0], source, target)
+                if count:
+                    print(tr('Underground 2 {p0} · CPU {p2} → CPU {p3} · Nombre de threads déplacés = {p1}',
+                             p0=state.parent.name.upper(), p1=count, p2=source, p3=target), flush=True)
+            except (FileNotFoundError, ProcessLookupError):
+                self.forget(state)
+            except OSError as error:
+                self.disable(state, error)
+        if not self.moves and (not starting or len(self.states) - len(self.disabled) < 2):
             self.next_poll = float('inf')
-            print(tr('Underground 2 · Répartition CPU indisponible ({p0}).', p0=error), flush=True)
 
 
 def server_settings(text):

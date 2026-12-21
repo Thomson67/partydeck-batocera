@@ -35,18 +35,32 @@ with TemporaryDirectory() as temp:
         return proc
     first, second = [fake_speed(pid, state) for pid, state in zip((100, 200), states)]
     fake_speed(300, states[1].with_name('session-other.json'))
-    assert u2.split_processes(states, root) == (first, second)
+    assert u2.split_processes(states, root) == dict(zip(states, (first, second)))
     duplicate = fake_speed(400, states[1])
-    assert u2.split_processes(states, root) is None
+    assert u2.split_processes(states, root) == {states[0]: first}
     (duplicate / 'maps').write_text('/SPEED.EXE\n')
-    assert u2.split_processes(states, root) == (first, second)
+    assert u2.split_processes(states, root) == dict(zip(states, (first, second)))
     for i, siblings in enumerate(('0,1', '0,1', '2,3', '2,3')):
         folder = root / f'cpu{i}' / 'topology'
         folder.mkdir(parents=True)
         (folder / 'thread_siblings_list').write_text(siblings + '\n')
-    assert u2.other_core(0, {0, 1}, root) is None
-    assert u2.other_core(0, {0, 1, 3}, root) == 3
-    assert u2.other_core(2, {1, 2, 3}, root) == 1
+    cores = u2.physical_cores({0, 1, 2, 3, 4}, root)
+    assert cores == {0: '0,1', 1: '0,1', 2: '2,3', 3: '2,3'}
+    assert u2.split_targets({1: 0, 2: 0}, u2.physical_cores({0, 1}, root)) == {}
+    assert u2.split_targets({1: 0, 2: 0}, u2.physical_cores({0, 1, 3}, root)) == {2: 3}
+    assert u2.split_targets({1: 2, 2: 2}, u2.physical_cores({1, 2, 3}, root)) == {2: 1}
+    four = {1: 0, 2: 0, 3: 0, 4: 0}
+    assert u2.split_targets(four, cores) == {2: 2, 3: 1, 4: 3}  # two cores with SMT
+    assert u2.split_targets(four, {0: '0', 2: '2'}) == {2: 2, 4: 2}
+    assert u2.split_targets(four, {}) == {}
+    assert u2.split_targets({1: 0, 2: 2, 3: 1}, cores) == {}
+    assert u2.split_targets({1: 0, 2: 0, 3: 2}, {0: '0', 2: '2', 4: '4'}) == {2: 4}
+
+    with patch.object(u2.os, 'sched_getaffinity', side_effect=PermissionError('test')):
+        unavailable = u2.SplitAffinity(states)
+        unavailable.poll()
+        assert unavailable.next_poll == float('inf')
+
     def add_thread(tid, mask):
         proc = first if tid < 200 else second
         (proc / 'task' / str(tid)).mkdir(parents=True)
@@ -56,9 +70,9 @@ with TemporaryDirectory() as temp:
         for i in range(41):
             add_thread(base_pid+i, {0} if i < 11 else set(range(4)))
     saved = masks.copy()
-    select = u2.other_core
-    with (patch.object(u2, 'split_processes', return_value=(first, second)) as discover_pair,
-          patch.object(u2, 'other_core', side_effect=lambda src, pool: select(src, pool, root)),
+    topology = u2.physical_cores
+    with (patch.object(u2, 'split_processes', return_value=dict(zip(states, (first, second)))) as discover_pair,
+          patch.object(u2, 'physical_cores', side_effect=lambda pool: topology(pool, root)),
           patch.object(u2.os, 'sched_getaffinity', side_effect=masks.__getitem__),
           patch.object(u2.os, 'sched_setaffinity', side_effect=masks.__setitem__) as change,
           patch.object(u2.time, 'monotonic', return_value=0) as clock):
@@ -104,6 +118,73 @@ with TemporaryDirectory() as temp:
             '[MISC]\n; SingleCoreAffinity = 1\nSingleCoreAffinity = 0\n')
         u2.SplitAffinity(states).poll()
         change.assert_not_called()
+
+
+    # Four games share one PC. In a 1+3 session only J2 to J4 run here.
+    local = [root / f'j{n}' / 'session-multi.json' for n in range(1, 5)]
+    games = {s: fake_speed(500 + i*100, s) for i, s in enumerate(local)}
+    all_cpus = set(range(8))
+    groups = {i: str(i // 2) for i in all_cpus}
+    masks = {0: all_cpus}
+    for proc in games.values():
+        for i in range(41):
+            tid = int(proc.name) + i
+            (proc / 'task' / str(tid)).mkdir(parents=True)
+            masks[tid] = {0} if i < 11 else all_cpus
+    initial = masks.copy()
+    def check_groups(expected):
+        for proc, cpu in zip(games.values(), expected, strict=True):
+            for i in range(41):
+                assert masks[int(proc.name)+i] == ({cpu} if i < 11 else all_cpus)
+    with (patch.object(u2, 'split_processes', side_effect=lambda states: {s: games[s] for s in reversed(states)}) as find,
+          patch.object(u2, 'physical_cores', return_value=groups),
+          patch.object(u2.os, 'sched_getaffinity', side_effect=masks.__getitem__),
+          patch.object(u2.os, 'sched_setaffinity', side_effect=masks.__setitem__) as change,
+          patch.object(u2.time, 'monotonic', return_value=0) as clock):
+        for slots, expected in ((local, [0,2,4,6]), (local[:3], [0,2,4,0]), (local[1:], [0,0,2,4])):
+            masks.update(initial)
+            change.reset_mock()
+            split = u2.SplitAffinity(slots)
+            split.poll()
+            check_groups(expected)
+            assert change.call_count == 11 * (len(slots)-1)
+        # One copy boots late. Late game threads must follow the correct
+        # assignment past the initial process discovery deadline.
+        masks.update(initial)
+        find.side_effect = [dict(list(games.items())[:2]), dict(list(games.items())[2:])]
+        split = u2.SplitAffinity(local)
+        split.poll()
+        check_groups([0,2,0,0])
+        clock.return_value = 2
+        split.poll()
+        check_groups([0,2,4,6])
+        for tid in (603, 707, 810):
+            masks[tid] = {0}
+        clock.return_value = 150
+        split.poll()
+        check_groups([0,2,4,6])
+        # Respect an opt-out without preventing the other copies from moving.
+        masks.update(initial)
+        (games[local[1]]/'cwd/Scripts/NFSUnderground2.WidescreenFix.ini').write_text('[MISC]\nSingleCoreAffinity=0\n')
+        find.side_effect = lambda states: {s: games[s] for s in states}
+        split = u2.SplitAffinity(local)
+        split.poll()
+        check_groups([0,0,2,4])
+        # A failed move rolls back just that game. The other player and its
+        # future threads still get the separate core.
+        masks.update(initial)
+        def refuse_one(tid, mask):
+            if tid == 705:
+                raise PermissionError('test')
+            masks[tid] = mask
+        change.side_effect = refuse_one
+        split = u2.SplitAffinity(local)
+        split.poll()
+        check_groups([0,0,0,4])
+        masks[810] = {0}
+        clock.return_value = 155
+        split.poll()
+        check_groups([0,0,0,4])
 
 
 with TemporaryDirectory() as temp, ExitStack() as stack:

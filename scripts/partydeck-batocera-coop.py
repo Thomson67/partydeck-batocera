@@ -2433,7 +2433,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                     restore_keyboard=keyboard_focus(players) and not shared_keyboard_mouse)
             virtual_watcher.start()
         split_affinity = None
-        if adapter == NFSU2 and paired and len(states) == 2:
+        if adapter == NFSU2 and 2 <= len(states) <= 4:
             from partydeck_nfsu2 import SplitAffinity
             split_affinity = SplitAffinity(states)
         gamescope_startup = {}
