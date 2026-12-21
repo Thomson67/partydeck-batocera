@@ -332,9 +332,13 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En LAN, ouvrez le même salon hors ligne sur les deux PC. Ajoutez vos joueurs avec A, puis lancez la carte sur J1. Le PC invité tente de rejoindre chaque nouvelle partie depuis le salon. Pour réessayer, choisissez « Rejoindre J1 ».':
-        'On LAN, open the same offline lobby on both PCs. Add your players with A, then start the map on P1. The guest PC tries to join each new match from the lobby. To retry, select “Join P1”.',
+    'En LAN, ouvrez le même salon hors ligne sur les deux PC. Ajoutez les joueurs avec A. J1 lance la carte. La jonction se réactive à chaque nouvelle partie. Pour réessayer, choisissez « Rejoindre J1 ». Si les modes sont grisés, utilisez « Recréer le salon LAN ».':
+        'On LAN, open the same offline lobby on both PCs. Add players with A. P1 starts the map. Auto-join resets for each new match. To retry, select “Join P1”. If modes are greyed out, use “Recreate LAN lobby”.',
     'Rejoindre J1': 'Join P1',
+    'Recréer le salon LAN': 'Recreate LAN lobby',
+    'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
+    'BO3 · J1 signale la présence de joueurs invités.': 'BO3 · P1 reports guest players on the server.',
+    'BO3 · Jonction non confirmée. Dernier essai automatique.': 'BO3 · Join unconfirmed. One last automatic attempt.',
     'Activé par défaut en LAN. Le réglage du mode Split reste indépendant.':
         'Enabled by default on LAN. Split mode keeps its own setting.',
     'BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.': 'BO3 · Both PCs still use the same LAN identity despite -alias.',

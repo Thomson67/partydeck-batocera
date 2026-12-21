@@ -4,7 +4,8 @@ local template = file:read("*a")
 file:close()
 local function frontend(seats)
     __partydeck_join = nil
-    local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true}
+    local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, resets = 0}
+    Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LAN = 1}}
     Engine = {
         GetCurrentMap = function() return s.map end,
         GetLobbyNetworkMode = function() return s.mode end,
@@ -12,14 +13,18 @@ local function frontend(seats)
         GetUsedControllerCount = function() return s.count end,
         IsInGame = function() return s.playing end,
         GetLobbyUIScreen = function() return s.nav end,
+        LobbyVM_CallFunc = function(name, args)
+            assert(name == "NetworkModeChanged" and args.controller == 0 and args.networkMode == 1)
+            s.resets = s.resets + 1
+        end,
         Exec = function(controller, command)
             assert(controller == 0)
             if command == "connect 192.168.247.11:27017" then
                 s.calls = s.calls + 1
                 return
             end
-            local mode = string.match(command, "^exec gamesettings/partydeck/join_(%a%a)%.cfg$")
-            assert(mode == ({"mp", "zm", "cp", "cp"})[s.nav])
+            local mode = string.match(command, "^exec gamesettings/partydeck/join_(%a+)%.cfg$")
+            assert(mode == ({"mp", "zm", "cp", "cp", "resume"})[s.nav])
             s.checks = s.checks + 1
             if s.pending == mode then
                 s.calls, s.pending = s.calls + 1, nil
@@ -29,20 +34,25 @@ local function frontend(seats)
     FileIO = setmetatable({}, {__index = function() error("unsafe file API accessed") end})
     LobbyData = {GetLobbyNav = function() return s.nav end, UITargets = {
         UI_MPLOBBYLANGAME = {id=1}, UI_ZMLOBBYLANGAME = 2,
-        UI_CPLOBBYLANGAME = {id=3}, UI_CPLOBBYLANCUSTOMGAME = {id=4}}}
+        UI_CPLOBBYLANGAME = {id=3}, UI_CPLOBBYLANCUSTOMGAME = {id=4}, UI_MODESELECT = {id=5}}}
     LuaUtils = {LobbyProcessQueueEmpty = function() return s.idle end}
     CoD = {LobbyMenus = {AddButtonsForTarget = function(_, _, buttons) return buttons end}}
-    LUI = {roots = {UIRootFull = {addElement = function(_, watcher)
-        assert(not s.tick)
-        s.tick = watcher.timer
-    end}}, UIElement = {new = function()
-        return {addElement = function(self, tick) self.timer = tick end}
-    end}, UITimer = {newElementTimer = function(ms, once, tick)
+    local function newRoot()
+        return {addElement = function(_, timer)
+            s.tick = timer.tick
+        end}
+    end
+    LUI = {roots = {UIRootFull = newRoot()}, UITimer = {newElementTimer = function(ms, once, tick)
         assert(ms == 500 and not once)
-        return tick
+        return {tick = tick, close = function(self) self.closed = true end}
     end}}
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
+    header = header .. 'local resetLabel = "RECRÉER LE SALON LAN"\n'
     local run = assert((loadstring or load)(header .. template))
+    function s.reload()
+        LUI.roots.UIRootFull = newRoot()
+        run()
+    end
     run()
     run()
     return s
@@ -99,4 +109,45 @@ assert(parallel.calls == 0 and parallel.checks == 200)
 parallel.pending = "zm"
 for i = 1, 12 do parallel.tick() end
 assert(parallel.calls == 1)
-print("BO3: guest lobby, roster, separate mode configs, delayed start, new match and manual retry passed.")
+-- BOIII may keep globals while rebuilding the menu and its timers.
+local s = frontend(2)
+local function wait() for i = 1, 12 do s.tick() end end
+s.nav, s.count, s.pending = 2, 2, "zm"
+wait()
+assert(s.calls == 1)
+s.map = "zm_zod"
+local old = s.tick
+s.reload()
+wait()
+s.map, s.nav, s.pending = "core_frontend", 5, "resume"
+s.reload()
+local menu = CoD.LobbyMenus.AddButtonsForTarget
+local reset = menu(0, 5, {})
+assert(#reset == 1 and reset[1].optionDisplay == "RECRÉER LE SALON LAN")
+assert(#menu(0, 5, reset) == 1 and #menu(0, 2, {}) == 1)
+local checks = s.checks
+for i = 1, 12 do old() end
+assert(s.checks == checks)
+wait()
+assert(s.calls == 2 and not s.pending)
+-- The guest lost a pad. No partial connection, even from the mode menu.
+s.count, s.pending = 1, "resume"
+wait()
+assert(s.calls == 2)
+s.mode = 2
+assert(#menu(0, 5, {}) == 0)
+reset[1].action()
+s.mode, s.idle = 1, false
+reset[1].action()
+s.idle, s.playing = true, true
+reset[1].action()
+assert(s.resets == 0)
+s.playing = false
+reset[1].action()
+reset[1].action()
+assert(s.resets == 1)
+wait()
+s.nav, s.count, s.pending = 2, 2, "zm"
+wait()
+assert(s.calls == 3 and not s.pending)
+print("BO3: guest lobby, roster, frontend rebuild, mode selection, LAN reset and manual retry passed.")

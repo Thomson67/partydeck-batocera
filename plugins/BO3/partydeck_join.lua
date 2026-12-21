@@ -1,14 +1,18 @@
--- Only mounted for the guest PC. PartyDeck supplies host, seats and label.
+-- Guest only. BOIII can keep the Lua globals but rebuild the entire frontend.
 if not Engine or not Engine.Exec or not Engine.GetPrimaryController
     or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
-    or not Engine.GetCurrentMap or rawget(_G, "__partydeck_join") then return end
-if not LUI or not LUI.roots or not LUI.UITimer or not LUI.UITimer.newElementTimer then return end
+    or not Engine.GetCurrentMap or not LUI or not LUI.roots
+    or not LUI.UITimer or not LUI.UITimer.newElementTimer then return end
 local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
 if not root or not root.addElement then return end
-rawset(_G, "__partydeck_join", true)
+local state = rawget(_G, "__partydeck_join") or {}
+rawset(_G, "__partydeck_join", state)
+if state.root == root and state.timer and state.timer.close then state.timer:close() end
+state.root = root
 
 local modes = {UI_MPLOBBYLANGAME = "mp", UI_ZMLOBBYLANGAME = "zm",
-               UI_CPLOBBYLANGAME = "cp", UI_CPLOBBYLANCUSTOMGAME = "cp"}
+               UI_CPLOBBYLANGAME = "cp", UI_CPLOBBYLANCUSTOMGAME = "cp",
+               UI_MODESELECT = "resume"}
 local function lobby(id)
     if not id or not LobbyData or not LobbyData.UITargets then return end
     local network = Engine.GetLobbyNetworkMode()
@@ -19,54 +23,76 @@ local function lobby(id)
     end
 end
 
-local function ready()
+local function frontend()
     if Engine.GetCurrentMap() ~= "core_frontend" or not LobbyData then return end
     local playing = Engine.IsInGame and Engine.IsInGame()
     if playing and playing ~= 0 then return end
-    if Engine.GetUsedControllerCount() ~= seats then return end
     if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
-    local id = LobbyData.GetLobbyNav and LobbyData.GetLobbyNav()
-    if not id and Engine.GetLobbyUIScreen then id = Engine.GetLobbyUIScreen() end
+    local mode = lobby(LobbyData.GetLobbyNav and LobbyData.GetLobbyNav())
+    if not mode and Engine.GetLobbyUIScreen then mode = lobby(Engine.GetLobbyUIScreen()) end
     local controller = Engine.GetPrimaryController()
     if not controller or controller < 0 then return end
-    return lobby(id), controller
+    return mode, controller
 end
 
-local previous, cooldown = nil, 0
+local previous, cooldown, interval = nil, 0, 0
 local function manual()
-    local mode, controller = ready()
-    if not mode or cooldown > 0 then return end
+    local mode, controller = frontend()
+    if not mode or cooldown > 0 or Engine.GetUsedControllerCount() ~= seats then return end
     cooldown = 10
     Engine.Exec(controller, "connect " .. host)
 end
 
-local installed = false
-local function install()
-    if installed or not CoD or not CoD.LobbyMenus then return end
-    local original = CoD.LobbyMenus.AddButtonsForTarget
-    if type(original) ~= "function" then return end
-    installed = true
-    CoD.LobbyMenus.AddButtonsForTarget = function(controller, id, ...)
-        local buttons = original(controller, id, ...)
-        if type(buttons) ~= "table" or not lobby(id) then return buttons end
-        for _, button in ipairs(buttons) do
-            if button.customId == "partydeckJoin" then return buttons end
-        end
-        table.insert(buttons, {optionDisplay = label, customId = "partydeckJoin",
-            isLargeButton = false, isLastButtonInGroup = true, disabled = false,
-            selected = false, action = manual})
-        return buttons
-    end
+-- Rebuild the guest PC's private lobby with BOIII's own network-mode action.
+local function resetLobby()
+    local mode, controller = frontend()
+    if mode ~= "resume" or cooldown > 0 or not Engine.LobbyVM_CallFunc then return end
+    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+    if not lan then return end
+    cooldown = 10
+    Engine.LobbyVM_CallFunc("NetworkModeChanged", {controller = controller, networkMode = lan})
 end
 
--- BOIII indexes gamesettings on startup and reads the selected cfg on each
--- exec. Only the matching mode gets a command, once per confirmed host map.
-local interval = 0
+local function install()
+    if not CoD or not CoD.LobbyMenus then return end
+    local original = CoD.LobbyMenus.AddButtonsForTarget
+    if type(original) ~= "function" or original == state.buttons then return end
+    state.buttons = function(controller, id, ...)
+        local buttons = original(controller, id, ...)
+        local mode = lobby(id)
+        if type(buttons) ~= "table" or not mode then return buttons end
+        local function add(key, title, action)
+            for _, button in ipairs(buttons) do
+                if button.customId == key then return end
+            end
+            table.insert(buttons, {optionDisplay = title, customId = key,
+                isLargeButton = false, isLastButtonInGroup = true, disabled = false,
+                selected = false, action = action})
+        end
+        if mode ~= "resume" then
+            add("partydeckJoin", label, function() state.manual() end)
+        elseif Engine.LobbyVM_CallFunc and Enum and Enum.LobbyNetworkMode then
+            add("partydeckReset", resetLabel, function() state.resetLobby() end)
+        end
+        return buttons
+    end
+    CoD.LobbyMenus.AddButtonsForTarget = state.buttons
+end
+
+-- Only a previously joined guest can get a resume command at mode selection.
+-- Wait for the local split roster and lobby transitions on every attempt.
+state.manual, state.resetLobby = manual, resetLobby
+local timer
 local function tick()
+    if state.timer ~= timer then return end
     install()
     if cooldown > 0 then cooldown = cooldown - 1 end
-    local mode, controller = ready()
-    if not mode or mode ~= previous or cooldown > 0 then
+    local mode, controller = frontend()
+    if not mode or cooldown > 0 or Engine.GetUsedControllerCount() ~= seats then
+        previous, interval = nil, 0
+        return
+    end
+    if mode ~= previous then
         previous, interval = mode, 0
         return
     end
@@ -75,7 +101,6 @@ local function tick()
     Engine.Exec(controller, "exec gamesettings/partydeck/join_" .. mode .. ".cfg")
 end
 install()
--- Keep our timer separate from the offline and split-screen display timers.
-local watcher = LUI.UIElement.new()
-watcher:addElement(LUI.UITimer.newElementTimer(500, false, tick))
-root:addElement(watcher)
+timer = LUI.UITimer.newElementTimer(500, false, tick)
+state.timer = timer
+root:addElement(timer)

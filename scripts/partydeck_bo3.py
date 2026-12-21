@@ -592,6 +592,13 @@ def primary_id(info):
     return int(value, 16) if re.fullmatch(rb'[0-9a-fA-F]{1,16}', value) else 0
 
 
+def human_players(info):
+    clients, bots = info.get(b'clients', b''), info.get(b'bots', b'')
+    if not all(n.isdigit() and len(n) <= 2 for n in (clients, bots)):
+        return 0
+    return max(0, int(clients) - int(bots))
+
+
 def match_map(info, host_seats):
     """Return a playable map name, empty bytes for a confirmed stop, or None if inconclusive."""
     if not info:
@@ -603,24 +610,24 @@ def match_map(info, host_seats):
         return b''
     if info.get(b'sv_running') != b'1' or not info.get(b'gametype'):
         return None
-    clients, bots = info.get(b'clients', b''), info.get(b'bots', b'')
-    if not all(n.isdigit() and len(n) <= 2 for n in (clients, bots)) or int(clients) - int(bots) < host_seats:
+    if human_players(info) < host_seats:
         return None
     return name if re.fullmatch(rb'(mp|zm|cp)_[a-zA-Z0-9_]+', name) else None
 
 
-def watch_command(path):
-    """One read of the active guest cfg is enough, even if BOIII declines connect."""
+def watch_command(paths):
+    """Withdraw the attempt as soon as either guest screen reads it."""
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
     fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
     if fd < 0:
         raise OSError(ctypes.get_errno(), 'inotify_init1')
     mask = ctypes.c_uint32(0x00000001 | 0x80000000)  # IN_ACCESS | IN_ONESHOT
-    if libc.inotify_add_watch(fd, os.fsencode(path), mask) < 0:
-        error = ctypes.get_errno()
-        os.close(fd)
-        raise OSError(error, 'inotify_add_watch')
+    for path in paths:
+        if libc.inotify_add_watch(fd, os.fsencode(path), mask) < 0:
+            error = ctypes.get_errno()
+            os.close(fd)
+            raise OSError(error, 'inotify_add_watch')
     return fd
 
 
@@ -644,16 +651,18 @@ class GuestJoin:
         seats = len(network.link.slots)
         self.host = f'{self.endpoint[0]}:{PORT}'
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
+        header += 'local resetLabel = ' + json.dumps(tr('Recréer le salon LAN').upper(), ensure_ascii=False) + '\n'
         atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
         # ezz indexes these paths before the frontend starts. Keep every file
         # present and nonempty so the engine never falls back to another cfg.
-        self.files = {m: self.directory/'settings'/f'join_{m}.cfg' for m in ('zm', 'mp', 'cp')}
+        self.files = {m: self.directory/'settings'/f'join_{m}.cfg' for m in ('zm', 'mp', 'cp', 'resume')}
         for path in self.files.values():
             atomic_write(path, '// PartyDeck\n')
         self.traffic = self.challenge = None
         self.current = self.candidate = b''
         self.offer = ''
-        self.consumed = False
+        self.joined = self.resume = False
+        self.attempts = self.retry_at = 0
         self.generation = self.streak = self.next_probe = 0
         try:
             self.probe = cleanup.enter_context(network.open_probe(network.link.offset))
@@ -676,7 +685,8 @@ class GuestJoin:
                 self.publish(b'')
             except OSError:
                 with suppress(OSError):
-                    self.files[self.offer[:2]].unlink(missing_ok=True)
+                    for key in (self.offer[:2], 'resume'):
+                        self.files[key].unlink(missing_ok=True)
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
 
     def publish(self, mode):
@@ -689,38 +699,50 @@ class GuestJoin:
         self.stop_watch()
         if self.offer:
             atomic_write(self.files[self.offer[:2]], '// PartyDeck\n')
+            if self.resume:
+                atomic_write(self.files['resume'], '// PartyDeck\n')
             self.offer = ''
         if tag:
-            # Install the watch before making the command visible. Renaming
-            # within the same filesystem preserves the watch on the inode.
-            pending = self.directory/'pending'
-            atomic_write(pending, f'connect {self.host}\n')
-            self.watch = watch_command(pending)
-            pending.replace(self.files[tag])
+            # BOIII can return guests to mode selection rather than their LAN
+            # lobby. Make both paths a single attempt after a shared match.
+            keys = (tag, 'resume') if self.resume else (tag,)
+            pending = {key: self.directory/f'pending_{key}' for key in keys}
+            for path in pending.values():
+                atomic_write(path, f'connect {self.host}\n')
+            self.watch = watch_command(pending.values())
             self.offer = offer
+            for key, path in pending.items():
+                path.replace(self.files[key])
 
-    def check_command(self):
+    def check_command(self, now):
         if self.traffic is None:
             return
         if self.watch is not None:
             with suppress(BlockingIOError):
                 if os.read(self.watch, 256):
-                    self.consumed = True
+                    self.attempts += 1
+                    self.retry_at = now + 6
                     self.publish(b'')
                     print(tr('BO3 · Commande de jonction lue dans le salon invité.'), flush=True)
         if self.traffic.sent:
             self.network.link.game_udp = self.traffic = None
-            self.consumed = True
+            # A first packet can be just BOIII's own server query. Allow its
+            # mode switch and party setup to finish before retrying once.
+            if self.offer or not self.attempts:
+                self.attempts += 1
+            self.retry_at = now + 30
             self.publish(b'')
             print(tr('BO3 · Premier paquet du jeu invité envoyé à J1.'), flush=True)
 
-    def observe(self, name):
+    def observe(self, name, guests=False, now=0):
         from partydeck_lan import GameUDP
         link = self.network.link
         if not name:
             self.candidate, self.streak = b'', 0
             self.publish(b'')
             if name == b'':
+                if self.current:
+                    print(tr('BO3 · J1 a quitté la carte. Attente de la prochaine partie.'), flush=True)
                 self.current = b''
                 link.game_udp = self.traffic = None
             return
@@ -733,12 +755,28 @@ class GuestJoin:
         if self.current != name:
             self.current = name
             self.generation += 1
-            self.consumed = False
+            self.attempts = self.retry_at = 0
+            self.joined = False
+            link.game_udp = self.traffic = None
             print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:2].decode('ascii').upper()), flush=True)
+        if self.joined:
+            return
+        if guests:
+            # Extra humans on this private two-PC server include the guest.
+            # Never pull them back after a voluntary exit from the same match.
+            self.publish(b'')
+            self.joined = self.resume = True
+            link.game_udp = self.traffic = None
+            print(tr('BO3 · J1 signale la présence de joueurs invités.'), flush=True)
+            return
+        if self.offer or self.attempts >= 2 or now < self.retry_at:
+            return
+        if self.traffic is None:
             guest = self.network.address(link.offset)
             self.traffic = link.game_udp = GameUDP(*self.endpoint, {guest: 'bo3'}, probe_port=self.probe_port)
-        if not self.consumed:
-            self.publish(name[:2])
+        if self.attempts:
+            print(tr('BO3 · Jonction non confirmée. Dernier essai automatique.'), flush=True)
+        self.publish(name[:2])
 
     def request_identity(self, info, now):
         # Compare once when both games reply, even in the frontend. This local
@@ -769,8 +807,8 @@ class GuestJoin:
         if self.probe is None:
             return
         try:
-            self.check_command()
             now = time.monotonic()
+            self.check_command(now)
             if now >= self.next_probe:
                 if self.challenge is not None or now - self.next_probe > 1:
                     self.observe(None)
@@ -800,7 +838,7 @@ class GuestJoin:
                 name = match_map(info, self.network.link.offset)
                 if name is not None:
                     self.challenge = None
-                    self.observe(name)
+                    self.observe(name, human_players(info) > self.network.link.offset, now)
                     break
         except OSError as error:
             self.disabled(error)

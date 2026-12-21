@@ -753,6 +753,8 @@ for seats in range(1, 5):
         assert not tick() and not tick() and tick() == 'zm1'
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
+        assert '"RECRÉER LE SALON LAN"' in script
+        assert join.files['resume'].read_text() == '// PartyDeck\n'
         assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'require(', 'package.loaded'))
         view = game/'boiii/ui_scripts/partydeck_join'
         cfg = game/'boiii/gamesettings/partydeck'
@@ -801,24 +803,39 @@ for seats in range(1, 5):
         assert observer.replied and tick() == 'zm1'
         observer.observe(frame(27017, True), True)
         assert observer.sent and not tick() and network.link.game_udp is None
+        # Until J1 sees guests, a server query alone isn't a successful join.
+        assert not any(tick() for _ in range(29))
+        assert tick() == 'zm1' and join.attempts == 1
+        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        assert not tick() and join.attempts == 2
+        assert not any(tick() for _ in range(32))
+        assert not tick(clients=b'4') and join.joined
         # A dropped query or a briefly incomplete roster cannot rejoin a
         # guest who intentionally left this match, even after reloading the UI.
         assert not tick(None) and not tick(clients=b'1')
-        assert not any(tick() for _ in range(5)) and join.generation == 1
+        assert not any(tick() for _ in range(35)) and join.generation == 1
         # An explicit host return to the menu re-arms even the exact same map.
         assert not tick(b'core_frontend')
         assert not tick() and not tick() and tick() == 'zm2'
         assert network.link.game_udp is not observer
         assert join.files['mp'].read_text() == join.files['cp'].read_text() == '// PartyDeck\n'
         assert tick() == 'zm2'
-        # BOIII reads once. Withdraw even if the command has not yet sent a UDP packet.
-        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        # Guests who landed on mode selection share a single pending attempt
+        # with the Zombies lobby. Neither may send a duplicate connect.
+        assert join.files['resume'].read_text() == 'connect 192.168.247.11:27017\n'
         assert not tick() and join.files['zm'].read_text() == '// PartyDeck\n'
+        assert join.files['resume'].read_text() == '// PartyDeck\n'
         assert not any(tick() for _ in range(5))
+        assert tick() == 'zm2'
+        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
         network.link.game_udp.observe(frame(27017, True), True)
-        assert not tick() and network.link.game_udp is None
+        assert not tick() and network.link.game_udp is None and join.attempts == 2
+        assert not tick(clients=b'4') and join.joined
         assert not tick(running=b'0')
         assert not tick() and not tick() and tick() == 'zm3'
+        assert join.attempts == 0 and not join.joined
+        assert not tick(clients=b'4') and join.joined
+        assert not any(tick() for _ in range(35))
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
         # Temporarily withdraw a stale offer without creating a new match.
         assert tick(None) == 'mp4' and not tick(None)
@@ -829,6 +846,7 @@ for seats in range(1, 5):
         with patch("time.monotonic", return_value=clock[0] + 1):
             watch.poll(None, None)
         assert not join.offer and network.link.game_udp is None and join.probe is None
+        assert join.files['resume'].read_text() == '// PartyDeck\n'
         cleanup.close()
         assert not join.directory.exists()
         network.open_probe.side_effect = RuntimeError('unavailable')
