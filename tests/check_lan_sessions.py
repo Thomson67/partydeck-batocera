@@ -166,7 +166,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if no_pty:
             mock('partydeck_bo2.guest_terminal', side_effect=lambda: nullcontext(None))
         pairing = mock('partydeck_lan.connected', return_value=nullcontext(link))
-        waiting = mock('partydeck_lan.waiting', side_effect=lambda *args: nullcontext(lambda: None))
+        waiting = mock('partydeck_lan.waiting', side_effect=lambda *args, **kwargs: nullcontext(lambda: None))
         listen = mock('partydeck_lan.OpenHost.start', autospec=True)
         stack.enter_context(patch.dict(os.environ, WAYLAND_DISPLAY='wayland-0', PARTYDECK_PRIVATE_LAN='' if split_only else '0'))
         mock('partydeck_bottles.ROOT', base/'bottles')
@@ -235,6 +235,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         coop.read_input_devices.assert_called_once()
         if adapter == coop.bo3.ADAPTER and not host and not split_only:
             bo3_join.assert_called_once()
+            assert link.local['launch'] and waiting.call_args.kwargs['accept']
+            bo3_join.return_value.wait.assert_called_once()
             assert startup.return_value.join is bo3_join.return_value
             assert bo3_join.call_args.args[1] == start.call_args.args[1]
             assert bo3_join.call_args.args[2:4] == (link.token, network)

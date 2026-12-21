@@ -2222,8 +2222,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 if not open_host:
                     with lan.waiting(profile, tr('Vérification de la liaison de jeu entre les deux PC…'), distribution) as pump:
                         network.verify_link(pump)
-                if adapter == bo3.ADAPTER and not hosting:
-                    bo3_startup.join = bo3.GuestJoin(base, player_root/'j1', session_token, network, cleanup)
                 if goty_matchmaking:
                     relay_port = session_options(profile[GOTY], GOTY)['port']
                 if hosting and relay_port and not goty_matchmaking:
@@ -2340,6 +2338,12 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 else:
                     with lan.waiting(profile, tr('Préparation du jeu sur le second PC…'), distribution) as pump:
                         link.wait('launch', pump)
+                if adapter == bo3.ADAPTER and not hosting:
+                    bo3_startup.join = bo3.GuestJoin(base, player_root/'j1', session_token, network, cleanup)
+                    with lan.waiting(profile, tr('BO3 démarrera quand la carte de J1 sera détectée.'),
+                                     tr('Lancez la carte sur le PC hôte.'),
+                                     accept=tr('Démarrer maintenant et rejoindre manuellement')) as pump:
+                        bo3_startup.join.wait(pump)
                 if bo2_automatic and (not link.host or bo2_mode == 't5sp'):
                     from partydeck_bo2 import HOST_PORT
                     guests = range(link.slots.stop, link.total) if link.host else link.slots

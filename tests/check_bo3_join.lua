@@ -2,8 +2,7 @@
 local file = assert(io.open("plugins/BO3/partydeck_join.lua", "r"))
 local template = file:read("*a")
 file:close()
-local path = "boiii/ui_scripts/partydeck_join/"
-local function frontend(seats, files)
+local function frontend(seats, expected)
     __partydeck_join = nil
     local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, idle = true}
     Engine = {
@@ -17,11 +16,7 @@ local function frontend(seats, files)
             s.calls = s.calls + 1
         end
     }
-    FileIO = files and {
-        ReadFile = function(name) return files[name] or "" end,
-        FileExists = function(name) return files[name] ~= nil end,
-        WriteFile = function(name, value) files[name] = value end
-    }
+    FileIO = setmetatable({}, {__index = function() error("unsafe file API accessed") end})
     LobbyData = {GetLobbyNav = function() return s.nav end, UITargets = {
         UI_MPLOBBYLANGAME = {id=1}, UI_ZMLOBBYLANGAME = 2,
         UI_CPLOBBYLANGAME = {id=3}, UI_CPLOBBYLANCUSTOMGAME = {id=4}}}
@@ -35,6 +30,7 @@ local function frontend(seats, files)
         return tick
     end}}
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
+    header = header .. 'local expected = "' .. expected .. '"\n'
     local run = assert((loadstring or load)(header .. template))
     run()
     run()
@@ -43,18 +39,15 @@ end
 
 for seats = 1, 4 do
     for nav, mode in ipairs({"mp", "zm", "cp", "cp"}) do
-        local files = {}
-        local s = frontend(seats, files)
+        local s = frontend(seats, mode)
         local function wait() for i = 1, 12 do s.tick() end end
         local menu = CoD.LobbyMenus.AddButtonsForTarget
         assert(#menu(0, 0, {}) == 0)
         local buttons = menu(0, nav, {{customId = "stock"}})
         assert(#menu(0, nav, buttons) == 2 and buttons[2].optionDisplay == "REJOINDRE J1")
-        s.nav, s.count = nav, seats
-        wait() -- host in menus
-        files[path.."ready"] = "other"
-        wait()
-        files[path.."ready"], s.mode = mode, 2
+        s.nav, s.count = (mode == "mp" and 2 or 1), seats
+        wait() -- wrong mode
+        s.nav, s.mode = nav, 2
         assert(#menu(0, nav, {}) == 0)
         wait() -- online
         s.mode, s.count = 1, seats - 1
@@ -71,18 +64,18 @@ for seats = 1, 4 do
         assert(s.calls == 0)
         s.tick()
         buttons[2].action() -- ignore a duplicate during connection
-        assert(s.calls == 1 and files[path.."sent"] == "1")
+        assert(s.calls == 1)
         wait()
         assert(s.calls == 1)
         buttons[2].action()
         assert(s.calls == 2)
-        s = frontend(seats, files)
+        s = frontend(seats, "")
         s.nav, s.count = nav, seats
         wait()
         assert(s.calls == 0)
     end
 end
-local manual = frontend(2, nil)
+local manual = frontend(2, "")
 manual.nav, manual.count = 1, 2
 manual.tick()
 CoD.LobbyMenus.AddButtonsForTarget(0, 1, {})[1].action()

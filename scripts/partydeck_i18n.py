@@ -332,9 +332,14 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En LAN, ouvrez le même mode hors ligne sur les deux PC. Ajoutez les manettes avec A. Seul J1 lance la carte. Le PC invité tente de le rejoindre automatiquement. Pour réessayer, choisissez « Rejoindre J1 » dans le salon.':
-        'On LAN, select the same offline mode on both PCs. Add local players with A. Only P1 starts the map. The guest PC tries to join automatically. To retry, select “Join P1” in the lobby.',
+    'En LAN, J1 ajoute ses joueurs et lance la carte hors ligne. Le PC invité attend avant d’ouvrir BO3. Choisissez le même mode et ajoutez vos joueurs avec A pour rejoindre automatiquement. Pour réessayer, choisissez « Rejoindre J1 ».':
+        'On LAN, P1 adds local players and starts the map offline. The guest PC waits before opening BO3. Select the same mode and add your players with A to join automatically. To retry, select “Join P1”.',
     'Rejoindre J1': 'Join P1',
+    'BO3 démarrera quand la carte de J1 sera détectée.': 'BO3 will start when P1’s map is detected.',
+    'Lancez la carte sur le PC hôte.': 'Start the map on the host PC.',
+    'Démarrer maintenant et rejoindre manuellement': 'Start now and join manually',
+    'Activé par défaut en LAN. Le réglage du mode Split reste indépendant.':
+        'Enabled by default on LAN. Split mode keeps its own setting.',
     'BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».':
         'BO3 · Could not detect the match ({p0}). Select “Join P1”.',
     'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.':
@@ -345,8 +350,8 @@ EN = {
         'Online play is limited to one player per PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
-    'Activez « Démarrer hors ligne » pour jouer en local dès le lancement.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
-        'Enable “Start offline” to go straight to local play.\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
+    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
+        '“Start offline” is enabled by default on LAN. Split mode has its own setting.\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the language and names for P1 to P4.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
     'Mo': 'MB',

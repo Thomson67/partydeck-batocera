@@ -58,7 +58,13 @@ def matches(rom):
 
 
 def defaults():
-    return dict(language='keep', offline=False, orientation='keep', view='keep', native_download=True, names=[''] * 4)
+    return dict(language='keep', offline=False, lan_offline=True, orientation='keep', view='keep',
+                native_download=True, names=[''] * 4)
+
+
+def offline_enabled(options, network):
+    """Keep local launches independent of the two-PC startup preference."""
+    return options.get('lan_offline', True) if network else options.get('offline', False)
 
 
 def validate(options):
@@ -69,6 +75,7 @@ def validate(options):
             or options.get('orientation', 'keep') not in tuple(ORIENTATIONS)
             or options.get('view', 'keep') not in tuple(VIEWS)
             or type(options.get('native_download', True)) is not bool
+            or type(options.get('lan_offline', True)) is not bool
             or type(options.get('offline', False)) is not bool):
         raise ValueError(tr('Réglages de Black Ops III invalides.'))
     names = options.get('names', [''] * 4)
@@ -77,6 +84,7 @@ def validate(options):
                 or len(n.encode()) > 31 for n in names)):
         raise ValueError(tr('BO3 · Nom invalide (31 octets UTF-8 maximum, sans guillemets, point-virgule ni barre inverse).'))
     return dict(names=names.copy(), native_download=options.get('native_download', True),
+                lan_offline=options.get('lan_offline', True),
                 orientation=options.get('orientation', 'keep'), view=options.get('view', 'keep'),
                 language=options.get('language', 'keep'), offline=options.get('offline', False))
 
@@ -464,10 +472,11 @@ def apply_display(base, player, game, orientation, view):
 
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
-    language, offline = settings['language'], settings['offline']
+    network = os.environ.get('PARTYDECK_TWO_PC') == '1'
+    language, offline = settings['language'], offline_enabled(settings, network)
     orientation, view = settings['orientation'], settings['view']
     display = orientation != 'keep' or view != 'keep'
-    guest = os.environ.get('PARTYDECK_TWO_PC') == '1' and os.environ.get(JOIN_ENV) == '1'
+    guest = network and os.environ.get(JOIN_ENV) == '1'
     if patch or offline or language != 'keep' or display or guest:
         with remember_game_mounts(game, player, executable):
             if patch:
@@ -550,11 +559,12 @@ def prepare_launch(base, player, game, settings, original, update):
 def join_directory(player, token):
     if not re.fullmatch('[a-f0-9]{32}', token):
         raise ValueError(tr('Réglages LAN invalides.'))
-    return local_path(player, 'bo3-join-' + token)
+    # Outside the writable j1 bind. Only the launcher prepares this UI.
+    return local_path(player.parent, 'bo3-join-' + token)
 
 
-def match_mode(packet, challenge):
-    """ezz BOIII 3.1.0 getInfo. None ignores a packet, '' clears readiness."""
+def match_map(packet, challenge, host_seats):
+    """Only accept a running BOIII map with all expected local human players."""
     header = b'\xff\xff\xff\xffinfoResponse\n\\'
     if not challenge or not packet.startswith(header):
         return None
@@ -566,74 +576,99 @@ def match_mode(packet, challenge):
             or info.get(b'gamename') != b'T7'):
         return None
     if info.get(b'sv_running') != b'1' or not info.get(b'gametype'):
-        return ''
-    prefix, _, name = info.get(b'mapname', b'').partition(b'_')
-    return prefix.decode('ascii') if name and prefix in (b'mp', b'zm', b'cp') else ''
+        return b''
+    clients, bots = info.get(b'clients', b''), info.get(b'bots', b'')
+    if not all(n.isdigit() and len(n) <= 2 for n in (clients, bots)) or int(clients) - int(bots) < host_seats:
+        return b''
+    name = info.get(b'mapname', b'')
+    return name if re.fullmatch(rb'(mp|zm|cp)_[a-zA-Z0-9_]+', name) else b''
 
 
 class GuestJoin:
-    """Poll the host through the guest's private network, never through Batocera's LAN."""
+    """Prepare a read-only guest UI before launching Wine. No Lua file access."""
 
     def __init__(self, base, player, token, network, cleanup):
+        self.network = network
         self.endpoint = (str(IPv4Address(network.address(0))), PORT)
         self.directory = join_directory(player, token)
         self.directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, self.directory, ignore_errors=True)
+        self.template = local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8')
+        self.traffic = None
+
+    def write_ui(self, mode):
+        from partydeck_profiles import atomic_write
         # SCREEN_PLAYERS counts windows and is always 1 for BO3, even in 2+2.
         title = json.dumps(tr('Rejoindre J1').upper())
-        header = (f'local host, seats, label = "{self.endpoint[0]}:{PORT}", '
-                  f'{len(network.link.slots)}, {title}\n')
-        template = local_path(base, JOIN_SCRIPT)
-        (self.directory/'__init__.lua').write_bytes(header.encode() + template.read_bytes())
-        try:
-            probe = cleanup.enter_context(network.open_probe(network.link.offset))
-            probe.setblocking(False)
-            self.probe = probe
-        except (RuntimeError, OSError) as error:
-            self.unavailable(error)
-        self.next_query = self.expires = 0
-        self.challenge = None
-        self.mode = ''
+        seats = len(self.network.link.slots)
+        header = (f'local host, seats, label = "{self.endpoint[0]}:{PORT}", {seats}, {title}\n'
+                  f'local expected = "{mode}"\n')
+        atomic_write(self.directory/'__init__.lua', header + self.template)
 
-    def unavailable(self, error):
-        self.probe = None
-        print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
+    def wait(self, pump):
+        from partydeck_lan import GameUDP
+        link = self.network.link
+        mode = ''
+        try:
+            sock = self.network.open_probe(link.offset)
+        except (OSError, RuntimeError) as error:
+            print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
+        else:
+            with sock as probe:
+                try:
+                    probe.setblocking(False)
+                    mode = self.wait_for_map(probe, pump)
+                except OSError as error:
+                    print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
+        self.write_ui(mode)
+        if mode:
+            guest = self.network.address(link.offset)
+            self.traffic = link.game_udp = GameUDP(*self.endpoint, {guest: 'bo3'})
+
+    def wait_for_map(self, probe, pump, timeout=240):
+        # The launcher has already announced launch=True to release the host.
+        # Let the user opt for a manual connection at any point in this wait.
+        link = self.network.link
+        deadline = time.monotonic() + timeout
+        previous, streak = b'', 0
+        while time.monotonic() < deadline:
+            link.check()
+            if 'ok' in (pump() or ()):
+                break
+            challenge = secrets.token_hex(12).encode('ascii')
+            probe.sendto(b'\xff\xff\xff\xffgetInfo ' + challenge, self.endpoint)
+            end = min(deadline, time.monotonic() + 1)
+            current = None
+            while time.monotonic() < end:
+                link.check()
+                if 'ok' in (pump() or ()):
+                    return ''
+                if current is None:
+                    try:
+                        packet, peer = probe.recvfrom(8192)
+                    except (BlockingIOError, ConnectionRefusedError):
+                        pass
+                    else:
+                        if peer == self.endpoint:
+                            current = match_map(packet, challenge, link.offset)
+                time.sleep(.05)
+            # sv_running alone can already be true during a map transition.
+            streak = streak + 1 if current and current == previous else int(bool(current))
+            previous = current
+            if current and streak >= 3:
+                return current[:2].decode('ascii')
+        return ''
 
     def poll(self):
-        if self.probe is None:
-            return
-        now = time.monotonic()
-        if now < self.next_query:
-            return
-        self.next_query = now + 1
-        if (self.directory/'sent').is_file():
-            self.probe.close()
-            self.probe = None
-            return
-        mode = self.mode if now < self.expires else ''
-        for _ in range(8):
+        # The current VM handles its own one-shot. Remove auto-join from
+        # future frontend loads when BOIII itself contacts the host.
+        if self.traffic is not None and self.traffic.sent:
+            self.network.link.game_udp = None
+            self.traffic = None
             try:
-                packet, peer = self.probe.recvfrom(8192)
-            except OSError:
-                break
-            if peer == self.endpoint:
-                observed = match_mode(packet, self.challenge)
-                if observed is not None:
-                    mode, self.expires = observed, now + 3
-                    break
-        if mode != self.mode:
-            from partydeck_profiles import atomic_write
-            try:
-                atomic_write(self.directory/'ready', mode)
-            except (OSError, ValueError) as error:
-                self.unavailable(error)
-                return
-            self.mode = mode
-        self.challenge = secrets.token_hex(12).encode('ascii')
-        try:
-            self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)
-        except OSError:
-            pass  # The host may still be starting.
+                self.write_ui('')
+            except OSError as error:
+                print(f'PartyDeck BO3 · {error}', flush=True)
 
 
 class Startup:

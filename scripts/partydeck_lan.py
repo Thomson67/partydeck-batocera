@@ -339,8 +339,8 @@ class Link:
             # Only IPv4 and ARP enter the isolated bridge. No host routing.
             if payload[12:14] in (b'\x08\x00', b'\x08\x06'):
                 os.write(self.tap, payload)
-                if self.game_udp is not None:
-                    self.game_udp.observe(payload, to_host=self.host)
+                if (observer := self.game_udp) is not None:
+                    observer.observe(payload, to_host=self.host)
         elif kind == b'X':
             self.error = tr(CLOSED)
             self.stopped.set()
@@ -365,8 +365,8 @@ class Link:
                             frame = os.read(stream, 2048)
                             if frame[12:14] in (b'\x08\x00', b'\x08\x06'):
                                 self.send(b'E', frame)
-                                if self.game_udp is not None:
-                                    self.game_udp.observe(frame, to_host=not self.host)
+                                if (observer := self.game_udp) is not None:
+                                    observer.observe(frame, to_host=not self.host)
                     except (BlockingIOError, ConnectionRefusedError):
                         continue
         except OSError as error:
@@ -725,7 +725,7 @@ class OpenHost:
 
 
 @contextmanager
-def waiting(profile, message, summary=''):
+def waiting(profile, message, summary='', *, accept=''):
     """Cancellable pairing on the same display used by the game selectors."""
     print(message, flush=True)
     if summary:
@@ -753,6 +753,8 @@ def waiting(profile, message, summary=''):
         pairing = (tr('Association automatique') if profile['lan_pairing'] == 'auto'
                    else tr('Code LAN global') if profile.get('_global_pairing') else profile['lan_code'])
         cancel = control_label('back', family) + '   ' + tr('Annuler')
+        if accept:
+            cancel = control_label('ok', family) + '   ' + accept + '       ' + cancel
 
         def draw(title=role, value=pairing, detail=message, hint=cancel):
             canvas.fill((15, 22, 32))

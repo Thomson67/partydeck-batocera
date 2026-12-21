@@ -237,7 +237,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         return options
     if adapter == bo3.ADAPTER:
         return [('bo3.language', tr('Langue du jeu'), list(bo3.LANGUAGES)),
-                ('bo3.offline', tr('Démarrer hors ligne'), [False, True]),
+                ('bo3.lan_offline' if network else 'bo3.offline', tr('Démarrer hors ligne'), [False, True]),
                 ('bo3.orientation', tr('Orientation à deux'), list(bo3.ORIENTATIONS)),
                 ('bo3.view', tr('Affichage à deux'), list(bo3.VIEWS)),
                 ('bo3.native_download', tr('Télécharger l’EXE via PartyDeck'), [False, True]),
@@ -2923,6 +2923,8 @@ class App:
                         subtitle = tr('La langue sélectionnée doit être installée dans le jeu.')
                     elif selected == 'bo3.offline':
                         subtitle = tr('En ligne, un seul joueur par PC. Activez le mode hors ligne pour jouer en écran scindé.')
+                    elif selected == 'bo3.lan_offline':
+                        subtitle = tr('Activé par défaut en LAN. Le réglage du mode Split reste indépendant.')
                     elif selected == 'bo3.orientation':
                         subtitle = tr('À deux hors ligne, jouez en haut et en bas ou côte à côte.')
                     elif selected == 'bo3.view':

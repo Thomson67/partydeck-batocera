@@ -115,14 +115,14 @@ PROFILES = {
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
         'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4',
-        'En LAN, ouvrez le même mode hors ligne sur les deux PC. Ajoutez les manettes avec A. Seul J1 lance la carte. Le PC invité tente de le rejoindre automatiquement. Pour réessayer, choisissez « Rejoindre J1 » dans le salon.',
+        'En LAN, J1 ajoute ses joueurs et lance la carte hors ligne. Le PC invité attend avant d’ouvrir BO3. Choisissez le même mode et ajoutez vos joueurs avec A pour rejoindre automatiquement. Pour réessayer, choisissez « Rejoindre J1 ».',
         (
             ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
             ('Choix du mode', 'Le mode en ligne est limité à un seul joueur par PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
             ('Invités', 'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.'),
         ),
         (
-            (1, 'Activez « Démarrer hors ligne » pour jouer en local dès le lancement.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
+            (1, '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage.\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue et les noms de J1 à J4.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
         ),
     ),
     'sm64coopdx': Profile(
@@ -297,9 +297,10 @@ def connection_summary(adapter, data):
         local = '1' if adapter == 'fable3-coop' else data['lan_players']
         yield tr('Joueurs sur ce PC'), tr('Automatique') if local == 'auto' else local
     if adapter == 'black-ops-3':
-        from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS
+        from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS, offline_enabled
         options = data.get('bo3', {})
-        yield tr('Démarrer hors ligne'), tr('Activé') if options.get('offline') else tr('Désactivé')
+        offline = offline_enabled(options, data.get('play_mode') == 'lan')
+        yield tr('Démarrer hors ligne'), tr('Activé') if offline else tr('Désactivé')
         yield tr('Langue du jeu'), tr(LANGUAGES[options.get('language', 'keep')])
         choices = [tr(labels[options[key]]) for key, labels in (('orientation', ORIENTATIONS), ('view', VIEWS))
                    if options.get(key, 'keep') != 'keep']

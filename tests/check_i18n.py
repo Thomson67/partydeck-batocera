@@ -1149,6 +1149,9 @@ for language, title, last in (
     assert 'LocalPlayer123' in page.options[0][1]
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
+    for prompt in ('BO3 démarrera quand la carte de J1 sera détectée.', 'Lancez la carte sur le PC hôte.',
+                   'Démarrer maintenant et rejoindre manuellement'):
+        assert lang.tr(prompt) == (prompt if language == 'fr' else lang.EN[prompt])
     assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
     assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
     assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]
@@ -1204,5 +1207,14 @@ for language, title, last in (
     model = SimpleNamespace(data=defaults(Path('BO3.wine')), celeste_skins=(), story_skins=())
     screen = SimpleNamespace(tab=1, model=model)
     assert App.current_fields(screen) == options
+    model.data.update(play_mode='lan', lan_role='guest', lan_players='2')
+    assert App.current_fields(screen)[1] == ('bo3.lan_offline', options[1][1], [False, True])
+    for enabled in (True, False):
+        assert model.data['bo3']['lan_offline'] is enabled
+        lan_guide = GameGuide(Mock(), model.data, tab_title)
+        assert dict(lan_guide.summary)[options[1][1]] == label_value('bo3.lan_offline', enabled)
+        model.data['bo3']['lan_offline'] = False
+    model.data.update(play_mode='split')
+    assert App.current_fields(screen) == options and not model.data['bo3']['offline']
     assert label_value('bo3.names.0', 'Thomson') == 'Thomson'
 lang.set_language('fr')

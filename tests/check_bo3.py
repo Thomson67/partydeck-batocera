@@ -41,8 +41,13 @@ for names in (None, {}, [1] * 4, ['Jack'], ['x\nx'] * 4, ['é' * 16] * 4, ['a;b'
 
 for previous in ('github', 'game', 'client', 'legacy', 'nexus'):
     selected = dict(names=['A', 'B', '', ''], language='english', offline=True)
-    assert bo3.validate(dict(source=previous, **selected)) == dict(selected, orientation='keep', view='keep', native_download=True)
-for invalid in ({'native_download': 1}, {'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'},
+    assert bo3.validate(dict(source=previous, **selected)) == dict(selected, orientation='keep', view='keep', native_download=True, lan_offline=True)
+for split in (False, True):
+    old = bo3.validate({'offline': split})
+    assert bo3.offline_enabled(old, False) is split and bo3.offline_enabled(old, True)
+    changed = bo3.validate(dict(old, lan_offline=False))
+    assert bo3.offline_enabled(changed, False) is split and not bo3.offline_enabled(changed, True)
+for invalid in ({'lan_offline': 1}, {'native_download': 1}, {'language': 'fr'}, {'language': []}, {'offline': 1}, {'offline': 'false'},
                 {'orientation': 'auto'}, {'view': []}, {'view': 'fullscreen'}, {'orientation': 1}):
     with raises(ValueError):
         bo3.validate(invalid)
@@ -638,16 +643,19 @@ with TemporaryDirectory() as folder:
 # BOIII uses a single guest window even with four controllers. Exercise the
 # real mount path and the readiness protocol without network or game files.
 assert bo3.JOIN_SCRIPT in (scripts/'install-windows-party.sh').read_text()
-def response(challenge, mapname=b'mp_hunted', running=b'1'):
+def response(challenge, mapname=b'mp_hunted', running=b'1', clients=b'2', bots=b'0'):
     return (b'\xff\xff\xff\xffinfoResponse\n\\gamename\\T7\\challenge\\' + challenge
-            + b'\\mapname\\' + mapname + b'\\sv_running\\' + running + b'\\gametype\\tdm')
+            + b'\\mapname\\' + mapname + b'\\sv_running\\' + running + b'\\gametype\\tdm'
+            + b'\\clients\\' + clients + b'\\bots\\' + bots)
 
-for name, mode in [(b'cp_mi_cairo', 'cp'), (b'zm_zod', 'zm'), (b'mp_hunted', 'mp'),
-                   (b'core_frontend', ''), (b'', '')]:
-    assert bo3.match_mode(response(b'x', name), b'x') == mode
+
+for name in (b'cp_mi_cairo', b'zm_zod', b'mp_hunted'):
+    assert bo3.match_map(response(b'x', name), b'x', 2) == name
 for bad in (response(b'y'), response(b'x', running=b'0'), b'bad',
+            response(b'x', b'core_frontend'), response(b'x', b''), response(b'x', b'zm_bad"'),
+            response(b'x', clients=b'1'), response(b'x', bots=b'1'), response(b'x', clients=b'invalid'),
             response(b'x') + b'\\challenge\\x', response(b'x') + b'\\odd'):
-    assert not bo3.match_mode(bad, b'x')
+    assert not bo3.match_map(bad, b'x', 2)
 
 for seats in range(1, 5):
     with TemporaryDirectory() as folder, ExitStack() as cleanup:
@@ -658,51 +666,71 @@ for seats in range(1, 5):
         (game/bo3.CLIENT).write_bytes(b'MZ')
         token = 'a' * 32
         probe = Mock()
-        network = Mock(link=SimpleNamespace(offset=2, slots=range(2, 2+seats)))
-        network.address.return_value = '192.168.247.11'
+        network = Mock(link=SimpleNamespace(offset=2, slots=range(2, 2+seats), check=Mock(), game_udp=None))
+        network.address.side_effect = lambda i: '192.168.247.' + str(11+i)
         network.open_probe.return_value = nullcontext(probe)
         watch = bo3.Startup()
         watch.captured = True
         join = watch.join = bo3.GuestJoin(scripts.parent, player, token, network, cleanup)
-        network.open_probe.assert_called_once_with(2)
-        script = (join.directory/'__init__.lua').read_text()
+        # A manual start sends no requests. Timeout also leaves the button available.
+        join.wait(lambda: ['ok'])
+        probe.sendto.assert_not_called()
+        assert join.wait_for_map(probe, lambda: [], timeout=0) == ''
+        ui = join.directory/'__init__.lua'
+        assert 'local expected = ""' in ui.read_text()
+        assert network.link.game_udp is None
+        clock = [0]
+        def advance(seconds):
+            clock[0] += seconds
+            assert clock[0] < 14
+        host = ('192.168.247.11', 27017)
+        def answer(data, address):
+            assert data.startswith(b'\xff\xff\xff\xffgetInfo ') and address == host
+            challenge = data.split()[-1]
+            # Frontend, missing player, map change and packet loss all reset the streak.
+            name = [b'core_frontend', b'zm_zod', b'zm_zod', b'zm_zod', b'zm_castle',
+                    b'zm_castle', b'zm_castle', b'zm_castle', b'zm_castle'][probe.sendto.call_count - 1]
+            clients = b'1' if probe.sendto.call_count == 3 else b'2'
+            replies = [(response(challenge), ('192.168.247.12', 27017)), (response(b'old'), host)]
+            if probe.sendto.call_count != 6:
+                replies.append((response(challenge, name, clients=clients), host))
+            probe.recvfrom.side_effect = [*replies] + [BlockingIOError()] * 25
+        probe.sendto.side_effect = answer
+        with patch('time.monotonic', side_effect=lambda: clock[0]), patch('time.sleep', side_effect=advance):
+            join.wait(lambda: [])
+        network.open_probe.assert_called_with(2)
+        assert probe.sendto.call_count == 9
+        script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
+        assert 'local expected = "zm"' in script
+        assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua'))
         view = game/'boiii/ui_scripts/partydeck_join'
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_TOKEN=token,
                         PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='1'), \
                 patch('partydeck_umu.GAME_MOUNTS', root/'mounts.json'), patch('subprocess.run') as mount:
-            for flag in ('PARTYDECK_TWO_PC', bo3.JOIN_ENV):
-                with patch.dict(os.environ, {flag: '0'}):
-                    bo3.session_options(scripts.parent, player, game, bo3.CLIENT, bo3.defaults())
-            mount.assert_not_called()
-            with patch('partydeck_storage.mounted_paths', side_effect=[set(), {view}]):
+            offline = game/'boiii/ui_scripts/partydeck_offline'
+            with patch.dict(os.environ, PARTYDECK_TWO_PC='0'):
                 bo3.session_options(scripts.parent, player, game, bo3.CLIENT, bo3.defaults())
-            mount.assert_called_once_with(['mount', '--bind', str(join.directory), str(view)], check=True)
-            with patch('partydeck_storage.mounted_paths', return_value={view}), patch.object(Path, 'cwd', return_value=game):
+            mount.assert_not_called()
+            for guest, auto, views in [('0', True, [offline]), ('0', False, []),
+                                       ('1', False, [view]), ('1', True, [offline, view])]:
+                mount.reset_mock()
+                with patch.dict(os.environ, PARTYDECK_BO3_GUEST=guest), \
+                        patch('partydeck_storage.mounted_paths', side_effect=[set(), set(views)]):
+                    options = bo3.defaults() if auto else dict(bo3.defaults(), lan_offline=False)
+                    bo3.session_options(scripts.parent, player, game, bo3.CLIENT, options)
+                assert [Path(call.args[0][-1]) for call in mount.call_args_list] == views
+            assert mount.call_args.args[0] == ['mount', '--bind', str(join.directory), str(view)]
+            with patch('partydeck_storage.mounted_paths', return_value={offline, view}), patch.object(Path, 'cwd', return_value=game):
                 assert prepare_game_mounts(player) == ()
-                assert str(view) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
-        ready = join.directory/'ready'
-        def poll(now, *packets):
-            probe.recvfrom.side_effect = [*packets, BlockingIOError()]
-            with patch('time.monotonic', return_value=now):
-                watch.poll(None, None)
-        poll(10)
-        query, host = probe.sendto.call_args.args
-        assert query == b'\xff\xff\xff\xffgetInfo ' + join.challenge and host == ('192.168.247.11', 27017)
-        poll(11, (response(join.challenge), ('192.168.247.12', 27017)), (response(b'old'), host))
-        assert not ready.exists()
-        poll(12, (response(join.challenge), host))
-        assert ready.read_text() == 'mp'
-        poll(13, (response(join.challenge, running=b'0'), host))
-        assert not ready.read_text()
-        poll(14, (response(join.challenge, mapname=b'zm_zod'), host))
-        assert ready.read_text() == 'zm'
-        poll(18)
-        assert not ready.read_text()
-        (join.directory/'sent').touch()
-        poll(19)
-        probe.close.assert_called_once()
-        assert join.probe is None
+                assert str(view) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
+                assert str(view) not in os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':')
+        watch.poll(None, None)
+        assert ui.read_text() == script
+        network.link.game_udp.sent.add('bo3')
+        watch.poll(None, None)
+        assert 'local expected = ""' in ui.read_text()
+        assert network.link.game_udp is None
         cleanup.close()
         assert not join.directory.exists()
 

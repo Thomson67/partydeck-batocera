@@ -1,4 +1,4 @@
--- Guest only. PartyDeck supplies the private host, local pad count and button label.
+-- Guest only. PartyDeck supplies the host, pad count, label and confirmed mode.
 if not Engine or not Engine.Exec or not Engine.GetPrimaryController
     or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
     or not Engine.GetCurrentMap or Engine.GetCurrentMap() ~= "core_frontend"
@@ -8,7 +8,6 @@ local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
 if not root or not root.addElement then return end
 rawset(_G, "__partydeck_join", true)
 
-local path = "boiii/ui_scripts/partydeck_join/"
 local modes = {UI_MPLOBBYLANGAME = "mp", UI_ZMLOBBYLANGAME = "zm",
                UI_CPLOBBYLANGAME = "cp", UI_CPLOBBYLANCUSTOMGAME = "cp"}
 local function lobby(id)
@@ -30,15 +29,13 @@ local function ready()
     return lobby(LobbyData.GetLobbyNav())
 end
 
--- A frontend reload after leaving the match must not pull the players back in.
-local attempted = FileIO and FileIO.FileExists and FileIO.FileExists(path .. "sent")
+local attempted = expected == ""
 local cooldown = 0
 local function join()
     if cooldown > 0 or not ready() then return end
     local controller = Engine.GetPrimaryController()
     if not controller or controller < 0 then return end
     attempted, cooldown = true, 10
-    if FileIO and FileIO.WriteFile then FileIO.WriteFile(path .. "sent", "1") end
     Engine.Exec(controller, "connect " .. host)
 end
 
@@ -67,9 +64,9 @@ local previous
 local function tick()
     install()
     if cooldown > 0 then cooldown = cooldown - 1 end
-    if attempted or not FileIO or not FileIO.ReadFile then return end
+    if attempted then return end
     local mode = ready()
-    if not mode or FileIO.ReadFile(path .. "ready") ~= mode then
+    if not mode or mode ~= expected then
         previous = nil
         return
     end
