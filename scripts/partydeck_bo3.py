@@ -639,8 +639,9 @@ class GuestJoin:
         self.network = network
         self.endpoint = (str(IPv4Address(network.address(0))), PORT)
         self.local_endpoint = (str(IPv4Address(network.address(network.link.offset))), PORT)
-        self.identity_probe = None
+        self.guest_probe = None
         self.next_identity_check = 0
+        self.identity_checked = False
         self.directory = join_directory(player, token)
         self.directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, self.directory, ignore_errors=True)
@@ -715,8 +716,6 @@ class GuestJoin:
                 path.replace(self.files[key])
 
     def check_command(self, now):
-        if self.traffic is None:
-            return
         if self.watch is not None:
             with suppress(BlockingIOError):
                 if os.read(self.watch, 256):
@@ -724,19 +723,25 @@ class GuestJoin:
                     self.retry_at = now + 6
                     self.publish(b'')
                     print(tr('BO3 · Commande de jonction lue dans le salon invité.'), flush=True)
-        if self.traffic.sent:
-            self.network.link.game_udp = self.traffic = None
-            # A first packet can be just BOIII's own server query. Allow its
-            # mode switch and party setup to finish before retrying once.
+            if self.offer and now >= self.unread_at:
+                self.unread_at = float('inf')
+                print(tr('BO3 · Commande automatique en attente de lecture dans le salon invité.'), flush=True)
+        if self.traffic is not None and self.traffic.sent:
+            # Discovery traffic (or a manual join) must never consume the
+            # pending cfg. Only a read counts against the two automatic tries.
             if self.offer or not self.attempts:
-                self.attempts += 1
+                self.traffic.reset()
+                return
+            self.network.link.game_udp = self.traffic = None
             self.retry_at = now + 30
-            self.publish(b'')
             print(tr('BO3 · Premier paquet du jeu invité envoyé à J1.'), flush=True)
 
-    def observe(self, name, guests=False, now=0):
+    def observe(self, name, now=0):
         from partydeck_lan import GameUDP
         link = self.network.link
+        # A local map report is only meaningful alongside the host report
+        # that prompted it, including on a replay of the same map.
+        self.guest_probe = None
         if not name:
             self.candidate, self.streak = b'', 0
             self.publish(b'')
@@ -757,51 +762,58 @@ class GuestJoin:
             self.generation += 1
             self.attempts = self.retry_at = 0
             self.joined = False
+            self.menu_reported = False
             link.game_udp = self.traffic = None
             print(tr('BO3 · Partie de J1 détectée ({p0}).', p0=name[:2].decode('ascii').upper()), flush=True)
-        if self.joined:
-            return
-        if guests:
-            # Extra humans on this private two-PC server include the guest.
-            # Never pull them back after a voluntary exit from the same match.
-            self.publish(b'')
-            self.joined = self.resume = True
-            link.game_udp = self.traffic = None
-            print(tr('BO3 · J1 signale la présence de joueurs invités.'), flush=True)
-            return
-        if self.offer or self.attempts >= 2 or now < self.retry_at:
+        if self.joined or self.offer or self.attempts >= 2 or now < self.retry_at:
             return
         if self.traffic is None:
             guest = self.network.address(link.offset)
             self.traffic = link.game_udp = GameUDP(*self.endpoint, {guest: 'bo3'}, probe_port=self.probe_port)
         if self.attempts:
             print(tr('BO3 · Jonction non confirmée. Dernier essai automatique.'), flush=True)
+        self.unread_at = now + 10
         self.publish(name[:2])
 
-    def request_identity(self, info, now):
-        # Compare once when both games reply, even in the frontend. This local
-        # check must never stall match detection while the guest is starting.
-        if now < self.next_identity_check or not (host_id := primary_id(info)):
+    def request_guest(self, info, now):
+        # BOIII can count connecting players while the guest is still at the
+        # menu. Ask the local instance for its own map before disarming joins.
+        check_map = (not self.joined and self.streak >= 3 and self.current == self.candidate
+                     and human_players(info) > self.network.link.offset)
+        host_id = 0 if self.identity_checked else primary_id(info)
+        if not check_map and (not host_id or now < self.next_identity_check):
             return
         self.next_identity_check = now + 3
         challenge = secrets.token_hex(12).encode('ascii')
         with suppress(OSError):
             self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + challenge, self.local_endpoint)
-            self.identity_probe = challenge, host_id
+            self.guest_probe = challenge, host_id, check_map
 
-    def check_identity(self, packet):
-        if self.identity_probe is None:
+    def check_guest(self, packet):
+        if self.guest_probe is None:
             return
-        challenge, host_id = self.identity_probe
+        challenge, host_id, check_map = self.guest_probe
         info = info_response(packet, challenge)
-        if not info or not (guest_id := primary_id(info)):
+        if not info:
             return
-        self.identity_probe = None
-        self.next_identity_check = float('inf')
-        if guest_id == host_id:
-            print(tr('BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.'), flush=True)
-        else:
-            print(tr('BO3 · Identités LAN distinctes sur les deux PC.'), flush=True)
+        self.guest_probe = None
+        if host_id and (guest_id := primary_id(info)):
+            self.identity_checked = True
+            if guest_id == host_id:
+                print(tr('BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.'), flush=True)
+            else:
+                print(tr('BO3 · Identités LAN distinctes sur les deux PC.'), flush=True)
+        if not check_map:
+            return
+        # The guest is not a server. Its sv_running may legitimately be 0.
+        if info.get(b'mapname') == self.current:
+            self.publish(b'')
+            self.joined = self.resume = True
+            self.network.link.game_udp = self.traffic = None
+            print(tr('BO3 · Les deux PC annoncent la même carte et J1 voit des invités.'), flush=True)
+        elif info.get(b'mapname') == b'core_frontend' and not self.menu_reported:
+            self.menu_reported = True
+            print(tr('BO3 · J1 voit des invités, mais le PC invité est encore au menu.'), flush=True)
 
     def poll(self):
         if self.probe is None:
@@ -818,7 +830,7 @@ class GuestJoin:
                     self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)
                 except (BlockingIOError, ConnectionRefusedError):
                     return
-            if self.challenge is None and self.identity_probe is None:
+            if self.challenge is None and self.guest_probe is None:
                 return
             # Limit work in the launcher loop, including for unexpected traffic.
             for _ in range(8):
@@ -827,18 +839,18 @@ class GuestJoin:
                 except (BlockingIOError, ConnectionRefusedError):
                     break
                 if peer == self.local_endpoint:
-                    self.check_identity(packet)
+                    self.check_guest(packet)
                     continue
                 if peer != self.endpoint:
                     continue
                 info = info_response(packet, self.challenge)
                 if not info:
                     continue
-                self.request_identity(info, now)
                 name = match_map(info, self.network.link.offset)
                 if name is not None:
                     self.challenge = None
-                    self.observe(name, human_players(info) > self.network.link.offset, now)
+                    self.observe(name, now)
+                    self.request_guest(info, now)
                     break
         except OSError as error:
             self.disabled(error)

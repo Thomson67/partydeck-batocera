@@ -1150,11 +1150,14 @@ for language, title, last in (
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     reset = 'Recréer le salon LAN' if language == 'fr' else 'Recreate LAN lobby'
+    assert '(1/2)' in lang.tr(page.profile.ready)
     assert lang.tr('Recréer le salon LAN') == reset and reset in lang.tr(page.profile.ready)
     for message in ('BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
                     'BO3 · Premier paquet du jeu invité envoyé à J1.',
                     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.',
-                    'BO3 · J1 signale la présence de joueurs invités.',
+                    'BO3 · Les deux PC annoncent la même carte et J1 voit des invités.',
+                    'BO3 · J1 voit des invités, mais le PC invité est encore au menu.',
+                    'BO3 · Commande automatique en attente de lecture dans le salon invité.',
                     'BO3 · Jonction non confirmée. Dernier essai automatique.',
                     'BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.',
                     'BO3 · Identités LAN distinctes sur les deux PC.'):

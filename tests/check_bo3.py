@@ -731,20 +731,31 @@ for seats in range(1, 5):
         assert network.link.game_udp is None
         clock = [0]
         host = ('192.168.247.11', 27017)
-        def tick(name=b'zm_castle', *, clients=b'2', running=b'1'):
+        def tick(name=b'zm_castle', *, clients=b'2', running=b'1', guest_map=b'zm_castle'):
+            replies = []
             def answer(data, address):
-                assert data.startswith(b'\xff\xff\xff\xffgetInfo ') and address == host
+                assert data.startswith(b'\xff\xff\xff\xffgetInfo ')
                 challenge = data.split()[-1]
-                replies = [(response(challenge), ('192.168.247.12', 27017)), (response(b'old'), host)]
+                if address != host:
+                    assert address == ('192.168.247.13', 27017)
+                    replies.extend([(response(b'old', name), address), (response(challenge, name), host)])
+                    if guest_map:
+                        replies.append((response(challenge, guest_map, running=b'0'), address))
+                    return
+                replies.extend([(response(challenge), ('192.168.247.12', 27017)), (response(b'old'), host)])
                 if name:
                     replies.append((response(challenge, name, clients=clients, running=running), host))
-                probe.recvfrom.side_effect = [*replies, BlockingIOError(), BlockingIOError()]
+            def receive(size):
+                if not replies:
+                    raise BlockingIOError
+                return replies.pop(0)
+            probe.recvfrom.side_effect = receive
             probe.sendto.side_effect = answer
             clock[0] += 1
             with patch('time.monotonic', return_value=clock[0]), patch('time.sleep', side_effect=AssertionError):
                 watch.poll(None, None)
                 watch.poll(None, None)
-            assert probe.sendto.call_count == clock[0]
+            assert sum(call.args[1] == host for call in probe.sendto.call_args_list) == clock[0]
             return join.offer
         assert not tick(b'core_frontend')
         assert not tick(clients=b'1')
@@ -802,8 +813,15 @@ for seats in range(1, 5):
         observer.observe(frame(27017, False), False)
         assert observer.replied and tick() == 'zm1'
         observer.observe(frame(27017, True), True)
-        assert observer.sent and not tick() and network.link.game_udp is None
-        # Until J1 sees guests, a server query alone isn't a successful join.
+        assert observer.sent and tick() == 'zm1' and join.attempts == 0
+        # A packet plus a host listing extra players used to disable joining
+        # permanently, even with both guests stuck in the frontend.
+        for guest_map in (b'core_frontend', b'zm_zod', None):
+            assert tick(clients=b'4', guest_map=guest_map) == 'zm1'
+            assert not join.joined and not join.resume and not join.attempts
+        assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
+        observer.observe(frame(27017, True), True)
+        assert not tick() and network.link.game_udp is None and join.attempts == 1
         assert not any(tick() for _ in range(29))
         assert tick() == 'zm1' and join.attempts == 1
         assert join.files['zm'].read_text() == 'connect 192.168.247.11:27017\n'
@@ -834,6 +852,13 @@ for seats in range(1, 5):
         assert not tick(running=b'0')
         assert not tick() and not tick() and tick() == 'zm3'
         assert join.attempts == 0 and not join.joined
+        # A missing read must not consume the offer. Drop a delayed local
+        # success from a previous host report, even when replaying the map.
+        assert tick(clients=b'4', guest_map=None) == 'zm3'
+        stale = join.guest_probe[0]
+        assert all(tick() == 'zm3' for _ in range(12))
+        join.check_guest(response(stale, b'zm_castle'))
+        assert not join.joined and join.attempts == 0
         assert not tick(clients=b'4') and join.joined
         assert not any(tick() for _ in range(35))
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']

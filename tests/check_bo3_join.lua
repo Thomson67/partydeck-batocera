@@ -4,9 +4,10 @@ local template = file:read("*a")
 file:close()
 local function frontend(seats)
     __partydeck_join = nil
-    local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, resets = 0}
+    local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, resets = 0, now = 0}
     Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LAN = 1}}
     Engine = {
+        milliseconds = function() return s.now end,
         GetCurrentMap = function() return s.map end,
         GetLobbyNetworkMode = function() return s.mode end,
         GetPrimaryController = function() return 0 end,
@@ -39,7 +40,7 @@ local function frontend(seats)
     CoD = {LobbyMenus = {AddButtonsForTarget = function(_, _, buttons) return buttons end}}
     local function newRoot()
         return {addElement = function(_, timer)
-            s.tick = timer.tick
+            s.tick = function() s.now = s.now + 500; timer.tick() end
         end}
     end
     LUI = {roots = {UIRootFull = newRoot()}, UITimer = {newElementTimer = function(ms, once, tick)
@@ -49,8 +50,8 @@ local function frontend(seats)
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
     header = header .. 'local resetLabel = "RECRÉER LE SALON LAN"\n'
     local run = assert((loadstring or load)(header .. template))
-    function s.reload()
-        LUI.roots.UIRootFull = newRoot()
+    function s.reload(keepRoot)
+        if not keepRoot then LUI.roots.UIRootFull = newRoot() end
         run()
     end
     run()
@@ -64,8 +65,10 @@ for seats = 1, 4 do
         local function wait() for i = 1, 12 do s.tick() end end
         local menu = CoD.LobbyMenus.AddButtonsForTarget
         assert(#menu(0, 0, {}) == 0)
+        s.count = seats
         local buttons = menu(0, nav, {{customId = "stock"}})
-        assert(#menu(0, nav, buttons) == 2 and buttons[2].optionDisplay == "REJOINDRE J1")
+        assert(#menu(0, nav, buttons) == 3 and buttons[2].optionDisplay == "REJOINDRE J1")
+        assert(buttons[3].customId == "partydeckReset")
         s.nav, s.count = (mode == "mp" and 2 or 1), seats
         s.pending = mode
         wait()
@@ -120,34 +123,80 @@ local old = s.tick
 s.reload()
 wait()
 s.map, s.nav, s.pending = "core_frontend", 5, "resume"
-s.reload()
+local previousTick = s.tick
+s.reload(true)
+assert(s.tick ~= previousTick)
 local menu = CoD.LobbyMenus.AddButtonsForTarget
 local reset = menu(0, 5, {})
-assert(#reset == 1 and reset[1].optionDisplay == "RECRÉER LE SALON LAN")
-assert(#menu(0, 5, reset) == 1 and #menu(0, 2, {}) == 1)
+assert(#reset == 2 and reset[2].optionDisplay == "RECRÉER LE SALON LAN")
+assert(#menu(0, 5, reset) == 2 and #menu(0, 2, {}) == 2)
 local checks = s.checks
-for i = 1, 12 do old() end
+for i = 1, 12 do old(); previousTick() end
 assert(s.checks == checks)
 wait()
 assert(s.calls == 2 and not s.pending)
 -- The guest lost a pad. No partial connection, even from the mode menu.
 s.count, s.pending = 1, "resume"
 wait()
+assert(menu(0, 5, reset)[1].optionDisplay == "REJOINDRE J1 (1/2)")
+reset[1].action()
 assert(s.calls == 2)
 s.mode = 2
 assert(#menu(0, 5, {}) == 0)
-reset[1].action()
-s.mode, s.idle = 1, false
-reset[1].action()
-s.idle, s.playing = true, true
-reset[1].action()
+reset[2].action()
+s.mode, s.playing = 1, true
+reset[2].action()
 assert(s.resets == 0)
-s.playing = false
-reset[1].action()
-reset[1].action()
+s.playing, s.idle, s.nav = false, false, 0
+reset[2].action()
+reset[2].action()
 assert(s.resets == 1)
+-- The visible button must recover without a single UI timer tick, even
+-- when the previous lobby left a stale queue or navigation target.
+s.count = 2
+assert(menu(0, 5, reset)[1].optionDisplay == "REJOINDRE J1")
+reset[1].action()
+assert(s.calls == 2)
+s.now = s.now + 5100
+reset[1].action()
+reset[1].action()
+assert(s.calls == 3)
+s.now = s.now + 5100
+s.map = "zm_zod"
+reset[1].action()
+assert(s.calls == 3)
+s.map, s.idle = "core_frontend", true
 wait()
 s.nav, s.count, s.pending = 2, 2, "zm"
 wait()
-assert(s.calls == 3 and not s.pending)
+assert(s.calls == 4 and not s.pending)
+
+-- Local Splitscreen wraps AddButtonsForTarget whenever its identity changes.
+-- Replacing its wrapper every tick would force an endless refresh loop.
+local wrapped, replacements, refreshes = nil, 0, 0
+ForceLobbyButtonUpdate = function() refreshes = refreshes + 1 end
+local function splitTick()
+    local original = CoD.LobbyMenus.AddButtonsForTarget
+    if original == wrapped then return end
+    wrapped = function(...) return original(...) end
+    CoD.LobbyMenus.AddButtonsForTarget = wrapped
+    replacements = replacements + 1
+end
+s = frontend(2)
+s.nav, s.count = 2, 2
+Engine.ExecNow = Engine.Exec
+Engine.Exec = function() error("expected immediate cfg execution") end
+LobbyData.GetLobbyNav = function() return 5 end
+for i = 1, 240 do
+    splitTick()
+    s.tick()
+    assert(#CoD.LobbyMenus.AddButtonsForTarget(0, 2, {}) == 2)
+end
+assert(replacements == 1 and refreshes == 1 and s.checks == 60)
+s.count = 1
+s.tick()
+assert(refreshes == 2)
+CoD.LobbyMenus = {AddButtonsForTarget = function() return {} end}
+s.tick()
+assert(CoD.LobbyMenus.AddButtonsForTarget(0, 2)[1].optionDisplay == "REJOINDRE J1 (1/2)")
 print("BO3: guest lobby, roster, frontend rebuild, mode selection, LAN reset and manual retry passed.")
