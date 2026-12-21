@@ -730,7 +730,7 @@ class GuestJoin:
         self.current = self.candidate = b''
         self.offer = ''
         self.active_keys = ()
-        self.joined = self.resume = False
+        self.joined = False
         self.attempts = self.retry_at = 0
         self.generation = self.streak = self.next_probe = 0
         try:
@@ -800,9 +800,11 @@ class GuestJoin:
             self.offer = ''
             self.active_keys = ()
         if tag:
-            # One id across both screens, unique even on a same-map replay.
+            # Mode selection is a valid starting point even on the first
+            # match. BOIII's connect selects the mode advertised by J1.
+            # Both screens share one attempt, including on same-map replays.
             attempt = (self.generation - 1) * 2 + self.attempts + 1
-            keys = (tag, 'resume') if self.resume else (tag,)
+            keys = (tag, 'resume')
             pending = {}
             for key in keys:
                 for target in (self.files[key], self.ready[key]):
@@ -859,12 +861,11 @@ class GuestJoin:
                     print(tr('BO3 · J1 a quitté la carte. Attente de la prochaine partie.'), flush=True)
                     # The lobby can accept the guest even if loading failed.
                     self.pending_return = bool(self.attempts or self.joined or self.partial)
-                    self.resume |= self.pending_return
                 self.current = b''
                 link.game_udp = self.traffic = None
                 if phase == 'group':
                     self.clear_return()
-                if self.pending_return and phase in ('local', None):
+                if self.pending_return and phase == 'local':
                     self.allow_return()
                     self.pending_return = False
             return
@@ -942,7 +943,6 @@ class GuestJoin:
             self.network.link.game_udp = self.traffic = None
             if self.state.phase != 'live':
                 return
-            self.resume = True
             if players < self.expected:
                 if players != self.partial:
                     print(tr('BO3 · Même carte, groupe incomplet chez J1 ({p0}/{p1}).',

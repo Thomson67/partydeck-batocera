@@ -759,9 +759,12 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         guest.observe(b'zm_zod', now)
         assert not guest.offer
     assert not guest.joined and not guest.partial
+    del link.remote['bo3_phase']
+    guest.observe(b'')
+    assert not guest.return_file.exists() and guest.pending_return
     link.remote['bo3_phase'] = 'group'
     guest.observe(b'')
-    assert not guest.return_file.exists() and guest.resume
+    assert not guest.return_file.exists() and guest.pending_return
     link.remote['bo3_phase'] = 'local'
     guest.observe(b'')
     assert guest.return_file.read_text() == guest.signal('exit', 1)
@@ -837,7 +840,7 @@ for seats in range(1, 5):
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
         assert '"RECRÉER LE SALON LAN"' in script
-        assert idle('resume')
+        assert join.active_keys == ('zm', 'resume') and not join.ready['mp'].exists()
         assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'exec gamesettings/', 'package.loaded'))
         view = game/'boiii/ui_scripts/partydeck_join'
         assert 'Engine.Exec(controller, "connect " .. host)' in script
@@ -888,7 +891,7 @@ for seats in range(1, 5):
         # permanently, even with both guests stuck in the frontend.
         for guest_map in (b'core_frontend', b'zm_zod', None):
             assert tick(clients=full, guest_map=guest_map) == 'zm1'
-            assert not join.joined and not join.resume and not join.attempts
+            assert not join.joined and not join.attempts
         # Exercise the actual generated UI and signal, not just a mock
         # interpreting the old cfg as an automatic successful connection.
         lua = shutil.which('lua') or shutil.which('texlua')
@@ -927,12 +930,13 @@ assert(count == 1, "expected one direct connect")
 ''')
             subprocess.run([lua, str(test), str(seats), str(target), 'cached' if cached else 'normal'],
                            cwd=ui.parent, timeout=5, check=True)
-        if lua and seats == 2:
-            run_lobby(1, False)
+        if lua and seats in (1, 2):
+            run_lobby(seats, False)
         else:
-            assert join.files['zm'].read_text() == join.signal('zm', 1)
+            assert join.files['resume'].read_text() == join.signal('resume', 1)
         observer.observe(frame(27017, True), True)
         assert not tick() and network.link.game_udp is None and join.attempts == 1
+        assert idle('zm') and idle('resume')
         assert not any(tick() for _ in range(29))
         assert tick() == 'zm1' and join.attempts == 1
         assert join.ready['zm'].read_text() == join.signal('zm', 2)

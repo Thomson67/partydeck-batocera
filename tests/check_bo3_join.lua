@@ -15,7 +15,9 @@ local function frontend(seats)
         IsInGame = function() return s.playing end,
         GetLobbyUIScreen = function() return s.nav end,
         LobbyVM_CallFunc = function(name, args)
-            assert(name == "NetworkModeChanged" and args.controller == 0 and args.networkMode == 1)
+            assert((name == "GoBack" and args.controller == 0 and args.withParty == true)
+                or (name == "StartPartyLobby" and next(args) == nil))
+            s.action = name
             s.resets = s.resets + 1
         end,
         Exec = function(controller, command)
@@ -166,8 +168,15 @@ reset[2].action()
 assert(s.resets == 0)
 s.playing, s.idle, s.nav = false, false, 0
 reset[2].action()
+assert(s.resets == 0)
+s.idle, s.nav = true, 5
+Enum.LobbyType = {LOBBY_TYPE_PRIVATE = 0, LOBBY_TYPE_GAME = 1}
+Engine.IsLobbyActive = function() return false end
 reset[2].action()
-assert(s.resets == 1)
+reset[2].action()
+assert(s.resets == 1 and s.action == "StartPartyLobby")
+Engine.IsLobbyActive = nil
+s.idle, s.nav = false, 0
 -- The visible button must recover without a single UI timer tick, even
 -- when the previous lobby left a stale queue or navigation target.
 s.count = 2
@@ -242,14 +251,14 @@ assert(s.calls == 2)
 local function returning()
     local r = frontend(2)
     r.nav, r.count = 2, 4
-    r.rows = {{isLocal = true, localController = 0, gamertag = "private-name"},
-              {isLocal = false}, {isLocal = 0}}
+    r.rows = {{isLocal = false}, {isLocal = 0},
+              {isLocal = true, localController = 1, gamertag = "private-name"}}
     CoD.LobbyUtility = {GetClientList = function() return r.rows end}
     Enum.LobbyType = {LOBBY_TYPE_PRIVATE = 0, LOBBY_TYPE_GAME = 1}
     Engine.IsLobbyActive = function() return true end
     Engine.IsLobbyHost = function(t) return t == 0 or r.host == true end
     Engine.GetLobbyClientCount = function(t) return t == 0 and 2 or #r.rows end
-    Engine.IsControllerBeingUsed = function(i) return i < 2 end
+    Engine.IsControllerBeingUsed = function(i) return i < 4 end
     function r.advance(n) for i = 1, n do r.tick() end end
     return r
 end
@@ -259,19 +268,73 @@ local r = returning()
 lines = {}
 r.advance(6)
 assert(not r.exits and r.calls == 0 and #lines == 1)
-assert(lines[1] == "PD-BO3 zm used=4/2 pads=1100 private=2/1 game=3/0 rows=L0RR")
+assert(lines[1] == "PD-BO3 zm used=4/2 pads=1111 private=2/1 game=3/0 rows=RRL1")
 r.advance(20)
 assert(r.exits == 2 and r.resets == 0 and r.calls == 0)
 __partydeck_join.notify("exit", 1)
 r.advance(20)
 __partydeck_join.notify("exit", 1)
-assert(r.resets == 1 and r.calls == 0)
+assert(r.resets == 1 and r.action == "GoBack" and r.calls == 0)
 r.count, r.pending = 1, "zm"
 r.advance(10)
 assert(r.calls == 0)
 r.count, r.host = 2, true
 r.rows = {{isLocal = true, localController = 0}, {isLocal = true, localController = 1}}
 r.advance(10)
+assert(r.calls == 1 and r.resets == 1)
+
+-- One authorized return can also drop the private party during GoBack.
+-- Rebuild the missing party only once, without another host signal.
+r = returning()
+r.advance(7)
+__partydeck_join.notify("exit", 1)
+assert(r.action == "GoBack")
+r.nav, r.rows, r.pending = 5, {}, "resume"
+Engine.IsLobbyActive = function() return false end
+r.advance(14)
+assert(r.resets == 1 and r.calls == 0)
+r.advance(40)
+assert(r.action == "StartPartyLobby" and r.resets == 2 and r.calls == 0)
+
+-- Returning to mode selection may leave the old game screen id and four
+-- used slots, even though the private party is now exactly the two locals.
+r = returning()
+r.advance(7)
+__partydeck_join.notify("exit", 1)
+assert(r.action == "GoBack")
+r.nav, r.pending = 5, "resume"
+Engine.GetLobbyUIScreen = function() return 2 end
+Engine.IsLobbyActive = function(t) return t == 0 end
+r.rows = {{isLocal = true, localController = 0}, {isLocal = 1, localController = 0}}
+r.advance(24)
+assert(r.calls == 0)
+r.rows[2].localController = 1
+Engine.IsControllerBeingUsed = function(i) return i == 0 end
+r.advance(12)
+assert(r.calls == 0)
+Engine.IsControllerBeingUsed = function() return true end
+r.advance(20)
+assert(r.calls == 1 and r.resets == 1 and not r.pending)
+assert(CoD.LobbyMenus.AddButtonsForTarget(0, 5, {})[1].optionDisplay == "REJOINDRE J1")
+
+-- A manual exit can leave an empty private party and greyed out modes.
+-- Do not reconnect until the new party includes the second local player.
+r = returning()
+r.nav, r.rows, r.pending = 2, {}, "zm"
+Engine.IsLobbyActive = function(t) return t == 0 end
+Engine.IsLobbyHost = function() return #r.rows > 0 end
+Engine.GetLobbyClientCount = function() return #r.rows end
+r.advance(7)
+assert(r.exits == 1 and r.resets == 0)
+__partydeck_join.notify("exit", 1)
+r.count = 2
+r.advance(24)
+assert(r.calls == 0 and r.resets == 1 and r.action == "StartPartyLobby")
+r.rows[1] = {isLocal = 1, localController = 0}
+r.advance(12)
+assert(r.calls == 0 and CoD.LobbyMenus.AddButtonsForTarget(0, 5, {})[1].optionDisplay == "REJOINDRE J1 (1/2)")
+r.rows[2] = {isLocal = 1, localController = 1}
+r.advance(12)
 assert(r.calls == 1 and r.resets == 1)
 for _, key in ipairs({"playing", "loading", "busy", "online", "recovered"}) do
     r = returning()
@@ -291,6 +354,8 @@ r.rows = {{isLocal = true, localController = 0}, {isLocal = true, localControlle
           {isLocal = false}, {isLocal = false}}
 r.advance(24)
 assert(not r.exits and r.resets == 0)
+CoD.LobbyMenus.AddButtonsForTarget(0, 2, {})[2].action()
+assert(r.resets == 0)
 r.count, r.pending = 2, "zm"
 r.advance(16)
 assert(r.calls == 0 and not r.exits and r.pending == "zm")

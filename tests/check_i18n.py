@@ -1164,6 +1164,7 @@ for language, title, last in (
                     'BO3 · Identités LAN distinctes sur les deux PC.'):
         assert lang.tr(message, p0='ZM', p1=4) == (message if language == 'fr' else lang.EN[message]).format(p0='ZM', p1=4)
     assert ('sur les deux PC' if language == 'fr' else 'on both PCs') in lang.tr(page.profile.ready)
+    assert ('au choix du mode' if language == 'fr' else 'at mode selection') in lang.tr(page.profile.ready)
     assert ('chaque nouvelle partie' if language == 'fr' else 'each new match') in lang.tr(page.profile.ready)
     assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
     assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
