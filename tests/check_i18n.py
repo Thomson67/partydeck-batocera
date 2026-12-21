@@ -1153,10 +1153,9 @@ for language, title, last in (
     assert '(1/2)' in lang.tr(page.profile.ready)
     assert ('4/4 quelques secondes' if language == 'fr' else '4/4 for a few seconds') in lang.tr(page.profile.ready)
     assert ('avant de lancer la carte' if language == 'fr' else 'before starting the map') in lang.tr(page.profile.ready)
-    assert ('attendez les 4 joueurs' if language == 'fr' else 'wait for all 4 players') in lang.tr(page.profile.ready)
+    assert ('Chaque PC affiche son duo' if language == 'fr' else 'Each PC shows its own pair') in lang.tr(page.profile.ready)
+    assert ('Seul J1 ouvre Zombies' if language == 'fr' else 'Only P1 opens Zombies') in lang.tr(page.profile.ready)
     for message in ('BO3 · LAN 2 + 2 · Écran scindé natif de BOIII, deux manettes par PC.',
-                    'BO3 · Jonction au groupe privé de J1 au choix du mode.',
-                    'BO3 · Salon Zombies déjà ouvert en 2 + 2. Jonction dès que J1 est en jeu.',
                     'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                     'BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
                     'BO3 · Premier paquet du jeu invité envoyé à J1.',

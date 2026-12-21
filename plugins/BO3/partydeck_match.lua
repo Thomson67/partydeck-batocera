@@ -46,25 +46,25 @@ do
         end
         return rows
     end
-    -- ezz sends a join to the GAME lobby whenever one exists. For 2+2,
-    -- offer the PRIVATE party first, while both PCs are at mode selection.
-    local function hostLobby()
-        local game = Enum.LobbyType.LOBBY_TYPE_GAME
-        local active = Engine.IsLobbyActive(game)
-        if yes(active) then
-            if yes(Engine.IsLobbyHost(game)) then return game, "local" end
-            return
-        end
-        if not hostPC or seats ~= 2 or lanSeats ~= 4 or (active ~= false and active ~= 0)
-            or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
-            or not Engine.GetLobbyNetworkMode or not Enum.LobbyNetworkMode then return end
-        local target = LobbyData.UITargets.UI_MODESELECT
-        local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
+    -- A four-player PRIVATE party can fail to migrate when P1 opens
+    -- Zombies. Wait for a real GAME lobby containing only the local duo.
+    local function pairLobby(rows)
+        if rows ~= "LL" or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
+            or not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or not LuaUtils.LobbyProcessQueueEmpty()
+            or not Enum.LobbyNetworkMode or not Engine.GetLobbyNetworkMode then return end
         local lan = Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-        if lan and Engine.GetLobbyNetworkMode() == lan and target and target.id
-            and LobbyData.GetLobbyNav() == target.id and private
-            and yes(Engine.IsLobbyActive(private)) and yes(Engine.IsLobbyHost(private)) then
-            return private, "party"
+        local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
+        if not lan or Engine.GetLobbyNetworkMode() ~= lan or not private
+            or not yes(Engine.IsLobbyActive(private)) or not yes(Engine.IsLobbyHost(private))
+            or Engine.GetLobbyClientCount(private) ~= seats then return end
+        local nav = LobbyData.GetLobbyNav()
+        if not nav then return end
+        for _, name in ipairs({"UI_ZMLOBBYLANGAME", "UI_MPLOBBYLANGAME",
+                                "UI_CPLOBBYLANGAME", "UI_CPLOBBYLANCUSTOMGAME"}) do
+            local target = LobbyData.UITargets[name]
+            if target == nav or (type(target) == "table" and target.id == nav) then
+                return name == "UI_ZMLOBBYLANGAME" and "zombies" or "local"
+            end
         end
     end
     local function watch()
@@ -88,29 +88,46 @@ do
             rawset(_G, "__pd_loading", nil)
             signal("menu")
             if not hostPC then return end
-            local last, lastKind
+            local pair = seats == 2 and lanSeats == 4
+            local last, lastRows, candidate, samples, reported = nil, nil, nil, 0, "menu"
+            local function report(phase)
+                if phase ~= reported then reported = phase; signal(phase) end
+            end
             every(function()
                 if Engine.GetCurrentMap() ~= "core_frontend" then return true end
-                local kind, phase = hostLobby()
-                if not kind then
-                    if last then last, lastKind = nil, nil; signal("menu") end
+                local game = Enum.LobbyType.LOBBY_TYPE_GAME
+                if not yes(Engine.IsLobbyActive(game)) or not yes(Engine.IsLobbyHost(game)) then
+                    last, lastRows, candidate, samples = nil, nil, nil, 0
+                    report("menu")
                     return
                 end
-                local members = Engine.GetLobbyClientCount(kind)
-                if members ~= last or kind ~= lastKind then
-                    last, lastKind = members, kind
-                    local ok, rows = pcall(hostRows, kind)
-                    print("PD-BO3 host " .. (phase == "party" and "party=" or "lobby=")
-                        .. members .. " seats=" .. seats
-                        .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. (ok and rows or "?"))
-                    if members < seats then signal("menu")
-                    elseif members == seats then signal(phase)
-                    elseif lanSeats and members ~= lanSeats then signal("partial")
-                    else signal("group") end
+                local members = Engine.GetLobbyClientCount(game)
+                local ok, rows = pcall(hostRows, game)
+                if not ok then rows = "?" end
+                if members ~= last or rows ~= lastRows then
+                    last, lastRows = members, rows
+                    print("PD-BO3 host lobby=" .. members .. " seats=" .. seats
+                        .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. rows)
                 end
-                if lanSeats then
-                    local ok = pcall(openLobby, members)
-                    if not ok then
+                local phase = "local"
+                if members < seats then phase = "menu"
+                elseif members > seats then
+                    phase = lanSeats and members ~= lanSeats and "partial" or "group"
+                elseif pair then
+                    phase = pairLobby(rows) or "menu"
+                end
+                if phase ~= candidate then candidate, samples = phase, 0 end
+                -- Five half-second samples span two seconds. Any transition
+                -- cancels readiness immediately, even at the same headcount.
+                if pair and (phase == "local" or phase == "zombies") and samples < 4 then
+                    samples = samples + 1
+                    report("menu")
+                    return
+                end
+                report(phase)
+                if lanSeats and (phase == "local" or phase == "zombies") then
+                    local opened = pcall(openLobby, members)
+                    if not opened then
                         lanSeats = nil
                         print("PD-BO3 host lobby unavailable")
                     end

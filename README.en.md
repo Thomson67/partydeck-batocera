@@ -233,10 +233,16 @@ controller per player and choose **Auto** or the controller count in
 BO3 handles the screen layout. Your usual solo launch remains available.
 
 PartyDeck uses [BO3 Local Splitscreen 2.8.0 by LocalPlayer123](https://www.nexusmods.com/callofdutyblackops3/mods/53)
-for all BO3 profiles. The original ZIP uploaded by MaxiMods11 is bundled with
+for up to four players on one PC. The original ZIP uploaded by MaxiMods11 is bundled with
 permission, verified by SHA-256 and also available on the
 [dependency mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 See [credits and licenses](plugins/BO3/README.md).
+
+For **2 + 2 LAN**, PartyDeck uses BOIII’s native split screen on each PC.
+At mode selection, add P2 and P4 with **A**. Each PC shows its own pair.
+Only P1 opens **Zombies**. The guest PC tries to join automatically once
+the lobby is ready. Wait for **4/4** on both PCs before starting the map.
+See the [LAN guide](docs/LAN.md) for reconnection instructions.
 
 On first launch, PartyDeck downloads [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)
 from the mirror, falling back to the [official release](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0).

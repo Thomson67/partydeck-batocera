@@ -98,6 +98,16 @@ s.tick()
 assert(s.phase=="live")
 -- Only an isolated host, with both local seats in its own LAN lobby.
 s=session(true,2,4)
+LobbyData={GetLobbyNav=function() return s.nav end,
+    UITargets={UI_MODESELECT={id=5}, UI_ZMLOBBYLANGAME={id=2}, UI_MPLOBBYLANGAME={id=1}}}
+s.nav=2
+local function advance(n) for i=1,n do s.tick() end end
+Engine.LobbyGetSessionClients=function(module, game)
+    assert(module == 2 and game == 1)
+    local rows = {}
+    for i=1,s.members do rows[i] = {isLocal=i<=(s.locals or 2), gamertag="secret"} end
+    return {sessionClients=rows}
+end
 s.inactive=true; s.tick()
 s.inactive,s.remote=false,true; s.tick()
 s.remote,s.network=false,2; s.tick()
@@ -106,20 +116,24 @@ s.members,s.count=2,1; s.tick()
 s.count,s.busy=2,true; s.tick()
 assert(s.toggles==0)
 s.busy=false
-for i=1,20 do s.tick() end
-assert(s.phase=="local" and s.open and s.toggles==1)
+s.nav=5; advance(8)
+s.nav,s.locals=2,1; advance(8)
+s.locals=2; advance(4)
+s.busy=true; s.tick()
+s.busy=false; advance(4)
+assert(s.phase=="menu" and s.toggles==0)
+s.tick()
+assert(s.phase=="zombies" and s.open and s.toggles==1)
+s.busy=true; s.tick()
+assert(s.phase=="menu")
+s.busy=false; advance(5)
+assert(s.phase=="zombies" and s.toggles==1)
 s.members=3; s.tick()
 assert(s.phase=="partial" and s.open)
 -- The first full count is provisional. Neither a 4 -> 3 transition two
 -- seconds later nor the fourth player coming back should toggle the lobby.
 local output, lines = print, {}
 print = function(line) lines[#lines+1] = line end
-Engine.LobbyGetSessionClients=function(module, game)
-    assert(module == 2 and game == 1)
-    local rows = {}
-    for i=1,s.members do rows[i] = {isLocal=i<=2, gamertag="secret"} end
-    return {sessionClients=rows}
-end
 s.members=4
 for i=1,4 do s.tick() end
 assert(s.phase=="group" and s.open and s.toggles==1)
@@ -142,8 +156,10 @@ s.map,s.inactive,s.members,s.open="core_frontend",false,4,false
 s.init(); s.tick()
 s.members=3; s.tick()
 assert(s.phase=="partial" and not s.open and s.toggles==1)
-s.members=2; s.tick()
-assert(s.phase=="local" and s.open and s.toggles==2)
+s.members=2; advance(5)
+assert(s.phase=="zombies" and s.open and s.toggles==2)
+s.nav=1; advance(5)
+assert(s.phase=="local" and s.toggles==2)
 s.open=false; s.tick(); s.tick()
 assert(s.toggles==2 and not s.open)
 s=session(true,2,4)
@@ -153,31 +169,15 @@ assert(s.open and s.toggles==0)
 s=session(false,2,4)
 s.tick()
 assert(s.toggles==0)
--- 2+2 can assemble a native party before anyone chooses Zombies. A GAME
--- lobby always takes precedence, even when both counts are identical.
+-- Never open the private party while P1 is choosing a mode, even if
+-- four seats appear there, or if both hosts use identically sized groups.
 for _,layout in ipairs({{2,4}, {1,4}, {2,3}, {2,nil}}) do
     s=session(true,layout[1],layout[2])
-    LobbyData={GetLobbyNav=function() return s.nav end, UITargets={UI_MODESELECT={id=5}}}
-    Engine.IsLobbyActive=function(t) return t==0 or s.game==true end
-    s.nav=3; s.tick()
-    s.network,s.nav=2,5; s.tick()
-    s.network,s.remote=1,true; s.tick()
-    assert(s.phase=="menu" and s.toggles==0)
-    s.remote=false; s.tick()
-    if layout[1]==2 and layout[2]==4 then
-        assert(s.phase=="party" and s.open and s.toggles==1)
-        s.game=true; s.tick()
-        assert(s.phase=="local")
-        s.game=false; s.tick()
-        assert(s.phase=="party")
-        s.count=3; s.tick()
-        assert(s.phase=="partial")
-        s.count=4; s.tick()
-        assert(s.phase=="group")
-        s.game,s.members=true,4; s.tick()
-        assert(s.phase=="group" and s.toggles==1)
-    else
-        assert(s.phase=="menu" and s.toggles==0)
-    end
+    LobbyData={GetLobbyNav=function() return 5 end, UITargets={UI_MODESELECT={id=5}}}
+    Engine.IsLobbyActive=function(t) return t==0 end
+    advance(12)
+    s.count=4
+    advance(12)
+    assert(s.phase=="menu" and not s.open and s.toggles==0)
 end
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")

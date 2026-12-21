@@ -332,8 +332,8 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En LAN, ajoutez les joueurs avec A sur les deux PC. En 2 + 2, attendez les 4 joueurs au choix du mode. J1 ouvre ensuite Zombies. Vérifiez que le salon reste à 4/4 quelques secondes avant de lancer la carte. Gardez les manettes associées pour chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez J4 avec A.':
-        'On LAN, add players with A on both PCs. In 2 + 2, wait for all 4 players at mode selection. P1 then opens Zombies. Check that the lobby stays at 4/4 for a few seconds before starting the map. Keep the controllers joined for each new match. If “Join P1” shows (1/2), add P4 back with A.',
+    'En LAN 2 + 2, ajoutez J2 et J4 avec A au choix du mode. Chaque PC affiche son duo. Seul J1 ouvre Zombies. J3 et J4 le rejoignent automatiquement. Vérifiez que le salon reste à 4/4 quelques secondes sur les deux PC avant de lancer la carte. Gardez les manettes associées pour chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez J4 avec A.':
+        'In 2 + 2 LAN, add P2 and P4 with A at mode selection. Each PC shows its own pair. Only P1 opens Zombies. P3 and P4 join automatically. Check that the lobby stays at 4/4 for a few seconds on both PCs before starting the map. Keep the controllers joined for each new match. If “Join P1” shows (1/2), add P4 back with A.',
     'Rejoindre J1': 'Join P1',
     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
     'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.': 'BO3 · Same map on both PCs, P1 sees all {p0} players.',
@@ -345,10 +345,6 @@ EN = {
         'Enabled by default on LAN. Split mode keeps its own setting.',
     'BO3 · Les deux joueurs principaux utilisent la même identité LAN malgré -alias.': 'BO3 · The two primary players use the same LAN identity despite -alias.',
     'BO3 · Identités LAN distinctes pour les deux joueurs principaux.': 'BO3 · The two primary players have distinct LAN identities.',
-    'BO3 · Jonction au groupe privé de J1 au choix du mode.':
-        'BO3 · Joining P1’s private party at mode selection.',
-    'BO3 · Salon Zombies déjà ouvert en 2 + 2. Jonction dès que J1 est en jeu.':
-        'BO3 · Zombies lobby already open in 2 + 2. Joining once P1 is in game.',
     'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.':
         'BO3 · P1’s lobby is open ({p0}). Joining before the map starts.',
     'BO3 · Partie de J1 détectée ({p0}).': 'BO3 · P1’s match detected ({p0}).',

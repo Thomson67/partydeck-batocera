@@ -641,17 +641,11 @@ def human_players(info):
     return max(0, int(clients) - int(bots))
 
 
-def lobby_mode(info, *, private=False):
+def lobby_mode(info):
     # ezz 3.1 advertises "party" before a match, even for the Zombies
     # game lobby. A frontend without this flag rejects direct connections.
     if (info.get(b'mapname') == b'core_frontend' and info.get(b'lobby') == b'party'
             and info.get(b'gametype') and info.get(b'dedicated', b'0') == b'0'):
-        # Mode selection can report eModes::COUNT (3). It is only valid
-        # alongside a confirmed PRIVATE host, never as a playable mode.
-        if private:
-            if info.get(b'playmode') in (b'0', b'1', b'2', b'3'):
-                return b'party'
-            return b''
         return {b'0': b'zm', b'1': b'mp', b'2': b'cp'}.get(info.get(b'playmode'), b'')
     return b''
 
@@ -690,7 +684,7 @@ def watch_command(paths, *, once=True):
 
 class MatchState:
     """ezz reads a fixed empty module at each local loading milestone."""
-    phases = ('menu', 'loading', 'live', 'group', 'partial', 'local', 'party')
+    phases = ('menu', 'loading', 'live', 'group', 'partial', 'local', 'zombies')
     names = {f'pd_phase_{s}.lua'.encode(): s for s in phases}
 
     def __init__(self, base, directory, cleanup):
@@ -780,6 +774,7 @@ class GuestJoin:
         for key, path in self.files.items():
             atomic_write(path, self.signal(key, 0))
         self.expected = network.link.offset + seats
+        self.two_pairs = seats == 2 and self.expected == 4
         self.partial = 0
         self.reported_phase = None
         self.packet_attempt = 0
@@ -822,17 +817,17 @@ class GuestJoin:
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
 
     @staticmethod
-    def signal(key, attempt, *, prepare=False, private=False):
+    def signal(key, attempt, *, prepare=False, pair_lobby=False):
         # A regular Lua require retries modules returning false. The callback
         # also works when the VM discards the module's return value.
         action = 'prepareZombies' if prepare else 'notify'
-        extra = ', true' if private else ''
+        extra = ', true' if pair_lobby else ''
         return ('local p = rawget(_G, "__partydeck_join")\n'
                 f'if p then p.{action}("{key}", {attempt}{extra}) end\nreturn false\n')
 
     def publish(self, mode):
         from partydeck_profiles import atomic_write
-        tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp', b'party': 'party'}.get(mode, '')
+        tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
         suffix = str(self.generation) if self.current else '-lobby'
         offer = tag + suffix if tag else ''
         if self.offer == offer:
@@ -849,15 +844,16 @@ class GuestJoin:
             # LAN lobby. Only reading the actual join consumes the offer.
             # Joining an already running map still uses direct connect.
             self.command_id += 1
-            private = tag == 'party'
-            keys = ('resume',) if private else (tag, 'resume')
+            pair_lobby = self.two_pairs and tag == 'zm' and not self.current
+            keys = (tag, 'resume')
             pending = {}
             watched = []
             for key in keys:
                 prepare = key == 'resume' and tag == 'zm' and not self.current and self.seats > 1
                 for target in (self.files[key], self.ready[key]):
                     pending[target] = self.directory/target.name
-                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare, private=private))
+                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare,
+                                                              pair_lobby=pair_lobby and not prepare))
                     if not prepare:
                         watched.append(pending[target])
             self.watch = watch_command(watched)
@@ -898,25 +894,18 @@ class GuestJoin:
         return remote.get('bo3_phase') if isinstance(remote, dict) else None
 
     def observe_lobby(self, info, now, phase):
-        private = phase == 'party'
-        pairs = self.seats == 2 and self.expected == 4
-        mode = lobby_mode(info, private=private)
+        mode = lobby_mode(info)
         status = (info.get(b'lobby') == b'party', bool(info.get(b'gametype')), mode, phase)
         if status != self.lobby_status:
             self.lobby_status = status
             print(f'PD-BO3 lobby open={int(status[0])} gametype={int(status[1])} '
                   f'mode={mode.decode() or "-"} phase={phase}', flush=True)
-            if pairs and mode == b'zm':
-                print(tr('BO3 · Salon Zombies déjà ouvert en 2 + 2. Jonction dès que J1 est en jeu.'), flush=True)
-        # Joining a 2+2 Zombies GAME lobby from two separate parties lost
-        # one guest. If we missed mode selection, keep the direct map path.
-        if (private and not pairs) or (pairs and mode == b'zm'):
+        # BOIII advertises both the private party and the game lobby as
+        # "party". For 2+2 require the matching, stable in-game UI marker.
+        if (self.two_pairs and mode == b'zm') != (phase == 'zombies'):
             mode = b''
         if self.publish(mode):
             self.unread_at = now + 10
-            if private:
-                print(tr('BO3 · Jonction au groupe privé de J1 au choix du mode.'), flush=True)
-                return
             print(tr('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                      p0=mode.decode().upper()), flush=True)
 
@@ -936,7 +925,7 @@ class GuestJoin:
                     self.lobby_sent = False
                     self.lobby_status = None
                 link.game_udp = self.traffic = None
-                if phase in ('local', 'party') and self.state.phase == 'menu' and not self.lobby_sent and info:
+                if phase in ('local', 'zombies') and self.state.phase == 'menu' and not self.lobby_sent and info:
                     self.observe_lobby(info, now, phase)
                     return
             self.publish(b'')
@@ -1041,7 +1030,7 @@ class GuestJoin:
             if (remote, local) != self.reported_phase:
                 self.reported_phase = remote, local
                 print(f'PD-BO3 host={remote or "legacy"} guest={local}', flush=True)
-            if remote in ('local', 'party', 'partial', 'group') and self.current:
+            if remote in ('local', 'zombies', 'partial', 'group') and self.current:
                 # The host can briefly stop answering getInfo during teardown.
                 # A verified host lobby is also a positive stop, even if the
                 # next match uses the same map.
@@ -1052,7 +1041,8 @@ class GuestJoin:
                 if self.current:
                     valid = remote in ('live', None) and local not in ('loading', 'live')
                 else:
-                    expected = 'party' if self.offer == 'party-lobby' else 'local'
+                    pair_zm = self.two_pairs and self.offer == 'zm-lobby'
+                    expected = 'zombies' if pair_zm else 'local'
                     valid = remote == expected and local == 'menu'
                 if not valid:
                     self.publish(b'')

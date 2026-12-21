@@ -180,22 +180,26 @@ z.nav, z.active, z.pending = 2, true, "zm"
 advance(12)
 assert(z.calls == 2 and not z.pending)
 
--- A private 2+2 invitation cannot be used after the mode has changed.
+-- A 2+2 Zombies invitation may never join a private party, a stale
+-- remote lobby or a busy menu. Both local colleagues must be seated.
 z.nav, z.active = 5, false
 advance(10)
 local invite = __partydeck_join.notify
-z.active = true
 invite("resume", 3, true)
-z.active, z.rows[2].isLocal = false, false
-invite("resume", 3, true)
-z.rows[2].isLocal, z.nav = true, 2
-invite("resume", 3, true)
-assert(z.calls == 2)
-z.nav = 5
+z.nav, z.active = 2, true
 advance(6)
-invite("resume", 3, true)
+z.remote = true
+invite("zm", 3, true)
+z.remote, z.rows[2].isLocal = false, false
+invite("zm", 3, true)
+z.rows[2].isLocal, z.idle = true, false
+invite("zm", 3, true)
+z.idle = true
+assert(z.calls == 2)
+advance(6)
+invite("zm", 3, true)
 advance(12)
-invite("resume", 3, true)
+invite("zm", 3, true)
 assert(z.calls == 3 and z.forwards == 2)
 
 -- BOIII may keep globals while rebuilding the menu and its timers.

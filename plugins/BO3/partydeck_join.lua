@@ -191,7 +191,7 @@ end
 
 local previous, interval, lastCount = nil, 0, nil
 local lastLine, stable = nil, 0
-local function privatePair()
+local function localPairAtMenu()
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
     local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
     return seats == 2 and totalSeats == 4 and lan and Engine.GetLobbyNetworkMode() == lan
@@ -211,7 +211,7 @@ local function ready(mode)
     if game then
         local active = flag(query(Engine.IsLobbyActive, game))
         if mode == "resume" and seats == 2 and totalSeats == 4 and active == "0" then
-            return privatePair()
+            return localPairAtMenu()
         end
         -- The old mode UI may still be visible with only a private party.
         if active == "0" and mode ~= "resume" then return localParty(true) end
@@ -254,11 +254,21 @@ end
 -- A PartyDeck module only reports its local mode and attempt number. Both
 -- the automatic and the manual path issue the same direct BOIII command.
 -- Recheck the lobby because ezz can dispatch the notification next frame.
-function state.notify(mode, attempt, privateOnly)
+function state.notify(mode, attempt, pairLobby)
     state.notified = true
     if attempt <= (state.lastAttempt or 0) or mode ~= previous then return end
     if not controllerInMenu() or screen() ~= mode or not ready(mode) then return end
-    if privateOnly and (mode ~= "resume" or not privatePair()) then return end
+    -- A pre-match 2+2 invitation belongs only to two intact GAME
+    -- lobbies. Never merge from mode selection or from a stale remote
+    -- lobby. A later live map has its own, independent invitation.
+    if pairLobby then
+        local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
+        local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+        local _, owner, members = lobbyInfo(game)
+        if mode ~= "zm" or navigation() ~= "zm" or not lan or Engine.GetLobbyNetworkMode() ~= lan
+            or seats ~= 2 or totalSeats ~= 4 or owner ~= "1" or members ~= seats
+            or not localParty(true) or not localRows(seats) then return end
+    end
     state.lastAttempt = attempt
     join(true)
 end
