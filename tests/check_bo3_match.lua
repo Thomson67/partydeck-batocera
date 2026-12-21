@@ -426,6 +426,109 @@ for _,nav in ipairs({1,2}) do
         LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
     end
 end
+-- Two B requests can reach LobbyBase before the first removal is
+-- visible in PRIVATE. J1's own back action must use the stock prompt.
+for _,nav in ipairs({1,2}) do
+    for _,first in ipairs({1,2}) do
+        __pd_local_pads,__pd_host_party=nil,nil
+        s=session(true,3,4,party)
+        local used,actions,menu={[0]=true,true,true},{},{menuName="Lobby"}
+        local detached={getParent=function() return nil end}
+        LUI.roots.UIRoot0.getFirstChild=function() return menu end
+        local function rows()
+            local result={}
+            for i=0,2 do
+                if used[i] then result[#result+1]={isLocal=true,localController=i} end
+            end
+            if s.extra then result[#result+1]={isLocal=false} end
+            return result
+        end
+        local base={
+            RemoveLocalPlayerFromTheLobby=function(m,p)
+                assert(m==menu and p~=0 and used[p])
+                actions[#actions+1]=p
+            end,
+            LobbyGoBack=function(m,p) assert(m==menu and p==0);actions[#actions+1]=0 end}
+        CoD={LobbyBase=base,LobbyUtility={GetClientList=rows}}
+        LobbyData={GetLobbyNav=function() return s.nav end,
+            UITargets={UI_MPLOBBYLANGAME={id=1},UI_ZMLOBBYLANGAME={id=2},UI_MODESELECT={id=5}}}
+        Engine.GetUsedControllerCount=function() return #rows()-(s.extra and 1 or 0) end
+        Engine.IsControllerBeingUsed=function(i) return used[i] or false end
+        Engine.GetLobbyClientCount=function(t)
+            if t==0 then return s.private or Engine.GetUsedControllerCount() end
+            return #rows()
+        end
+        Engine.LobbyGetSessionClients=function() return {sessionClients=rows()} end
+        s.nav=nav
+        s.init();advance(5)
+        local remove,back=base.RemoveLocalPlayerFromTheLobby,base.LobbyGoBack
+        s.map="zm_temple";s.init()
+        s.map="core_frontend";s.init();advance(5)
+        assert(remove==base.RemoveLocalPlayerFromTheLobby and back==base.LobbyGoBack)
+        local second=3-first
+        remove(detached,first);remove(menu,second);remove(menu,first);remove(detached,second)
+        back(menu,0);back(menu,0)
+        advance(2)
+        assert(#actions==1 and actions[1]==first)
+        used[first],s.private=false,3
+        advance(3);assert(#actions==1)
+        s.private,s.busy=nil,true
+        advance(3);assert(#actions==1)
+        s.busy=false;advance(2)
+        assert(#actions==2 and actions[2]==second)
+        used[second]=false
+        advance(5)
+        assert(#actions==3 and actions[3]==0 and used[0])
+        -- No delayed departure after navigation, timeout, or a roster change.
+        for _,why in ipairs({"navigation","timeout","remote","rejoin"}) do
+            used[1],used[2],s.nav,s.extra,actions=true,true,nav,false,{}
+            remove(menu,1);remove(menu,2);back(menu,0)
+            if why=="navigation" then s.nav=5
+            elseif why=="timeout" then s.busy=true
+            elseif why=="remote" then s.extra=true end
+            used[1]=false
+            if why=="rejoin" then advance(1);used[1]=true end
+            advance(16)
+            s.nav,s.extra,s.busy=nav,false,false
+            advance(5)
+            assert(#actions==1 and actions[1]==1 and not __pd_host_party.leave)
+        end
+    end
+end
+-- Repeated ZM markers in a single frontend VM must reach the watcher,
+-- even if HKS never executes a previously loaded module again.
+for _,opaque in ipairs({false,true}) do
+    __pd_host_party=nil
+    s=session(true,3,4)
+    s.nav=2
+    local cache,reads,fallbacks={},0,0
+    local marker="pd_phase_zombies"
+    local function read(name)
+        if name==marker then reads=reads+1 end
+        rawset(_G,"__pd_phase_read",true)
+    end
+    require=function(name)
+        if not (opaque and cache[name]) then
+            read(name)
+            cache[name]=true
+        end
+    end
+    Engine.ExecNow=function(c,cmd)
+        assert(c==0)
+        local name=assert(cmd:match("^lua_exec boiii/ui_scripts/partydeck_match/(pd_phase_%a+)%.lua$"))
+        fallbacks=fallbacks+1
+        read(name)
+    end
+    Engine.LobbyGetSessionClients=function()
+        local list={}
+        for i=1,s.members do list[i]={isLocal=true,localController=i-1} end
+        return {sessionClients=list}
+    end
+    advance(6)
+    s.members=2;advance(2)
+    s.members=3;advance(6)
+    assert(reads==2 and fallbacks==(opaque and 1 or 0))
+end
 -- Capture the mode at load time without exposing arbitrary dvar strings.
 s=session(true,2,4)
 lines={}

@@ -1,11 +1,24 @@
 -- Session-local markers. ezz runs the UI scripts during loading
 -- and again on CL_FirstSnapshot. getInfo can list seats before this happens.
 do
+    local seen = {}
     local function readPhase(key)
         require("pd_phase_" .. key)
     end
+    local function refreshPhase(key)
+        -- Some HKS builds cache even a false return. ezz's command reads the
+        -- file synchronously, then runs the chunk on a later frame.
+        Engine.ExecNow(Engine.GetPrimaryController(),
+            "lua_exec boiii/ui_scripts/partydeck_match/pd_phase_" .. key .. ".lua")
+    end
     local function signal(key)
+        rawset(_G, "__pd_phase_read", nil)
         local ok = pcall(readPhase, key)
+        if rawget(_G, "__pd_phase_read") then
+            seen[key] = true
+        elseif hostPC and lanSeats and seen[key] then
+            ok = pcall(refreshPhase, key)
+        end
         print("PD-BO3 phase=" .. key .. (ok and "" or " marker=?"))
     end
     local function yes(value)

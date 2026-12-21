@@ -711,11 +711,23 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     for phase in ('menu', 'zombies', 'multiplayer', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
         host.poll()
-        assert status == {'bo3_phase': phase}
+        assert status == {'bo3_phase': phase, 'bo3_loading_from': 'local' if phase == 'loading' else ''}
     # A guest joining after the host has started gets the current state too.
     status.clear()
     host.poll()
-    assert status == {'bo3_phase': 'live'}
+    assert status == {'bo3_phase': 'live', 'bo3_loading_from': ''}
+    # One launcher poll or LAN packet may span several marker reads.
+    for origin in ('zombies', 'multiplayer', 'group', 'partial'):
+        for marker in ('menu', 'partial', origin, 'loading'):
+            (ui/f'pd_phase_{marker}.lua').read_text()
+        host.poll()
+        assert status == {'bo3_phase': 'loading', 'bo3_loading_from': origin}
+        (ui/'pd_phase_loading.lua').read_text()
+        host.poll()
+        assert status['bo3_loading_from'] == origin
+        (ui/'pd_phase_live.lua').read_text()
+        host.poll()
+        assert status['bo3_loading_from'] == ''
     view = game/'boiii/ui_scripts/partydeck_match'
     with patch.dict(os.environ, PARTYDECK_TWO_PC='1', PARTYDECK_BO3_GUEST='host',
                     PARTYDECK_SESSION_TOKEN=token, PARTYDECK_PRIVATE_PLAYER=str(player)), \
@@ -932,6 +944,24 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert not loading() and loading() == 'zm-loading'
     (ui/'pd_phase_loading.lua').read_text()
     assert not loading() and not guest.ready['zm'].exists()
+
+    # 3+1: the guest missed J1's recovered trio between partial and loading.
+    link.offset, link.slots = 3, range(3, 4)
+    guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'e'*32, network, cleanup)
+    ui = guest.directory/'ui'
+    (ui/'pd_phase_menu.lua').read_text()
+    assert step('zombies') == 'zm-prepare'
+    assert not step('partial')
+    for invalid in ('group', 'partial', 'local', 'zombies!', ['zombies'], 'multiplayer'):
+        link.remote['bo3_loading_from'] = invalid
+        assert not loading() and not loading()
+    link.remote['bo3_loading_from'] = 'zombies'
+    assert not loading(gametype=b'frontend') and not loading(b'core_frontend')
+    assert not loading(b'zm_temple')
+    assert loading(b'zm_temple', elapsed=0.5) == 'zm-loading'
+    guest.files['zm'].read_text()
+    assert not any(loading(b'zm_temple') for _ in range(6)) and guest.early_attempt
+    del link.remote['bo3_loading_from']
 
     # Cover both PC roles, including a modded PC beside a native PC.
     for prefix, phase, code in [('zm', 'zombies', b'0'), ('mp', 'multiplayer', b'1')]:

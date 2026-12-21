@@ -241,9 +241,7 @@ local function orphanSlot()
         if not pads[pad] and flag(query(Engine.IsControllerBeingUsed, pad)) == "1" then return pad end
     end
 end
-local function releaseSecondary(job, pad)
-    if not pad or job.cleared[pad] or not LobbyRemoveLocalClientFromLobby then return end
-    local menu = job.menu
+local function currentMenu(menu)
     if not menu or (menu.getParent and not menu:getParent()) then
         local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
         menu = root and root.getFirstChild and root:getFirstChild()
@@ -251,6 +249,11 @@ local function releaseSecondary(job, pad)
             menu = menu.getNextSibling and menu:getNextSibling()
         end
     end
+    return menu
+end
+local function releaseSecondary(job, pad)
+    if not pad or job.cleared[pad] or not LobbyRemoveLocalClientFromLobby then return end
+    local menu = currentMenu(job.menu)
     if not menu or menu.occludedBy or menu.m_inputDisabled then return end
     job.cleared[pad] = true
     print("PD-BO3 release stale local pad=" .. pad)
@@ -368,9 +371,102 @@ end
 if hostPC then
     local map = Engine.GetCurrentMap()
     if map and map ~= "" and map ~= "core_frontend" then
-        state.repair, state.repairFailed = nil, nil
+        state.repair, state.repairFailed, state.leave = nil, nil, nil
         return
     end
+    -- Local Splitscreen can forward several B presses in the same frame.
+    -- Keep its button handling and reservations intact. Serialize only the
+    -- final stock actions on a locally owned, modded LAN lobby.
+    local function leaveContext(menu)
+        if not menu or (menu.getParent and not menu:getParent()) or state.repair
+            or controllerInMenu() ~= 0 or not Enum.LobbyNetworkMode
+            or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then return end
+        local mode = navigation()
+        if mode == "zm" or mode == "mp" then return mode end
+    end
+    local function sendLeave(job, pad)
+        job.pad, job.stable, job.ticks = pad, 0, 0
+        job.eligible[pad] = nil
+        print("PD-BO3 leave local pad=" .. pad)
+        job.remove(job.menu, pad)
+        job.gone = flag(query(Engine.IsControllerBeingUsed, pad)) == "0"
+    end
+    local function installLeaveGuard()
+        local base = CoD and CoD.LobbyBase
+        if seats < 3 or not lanSeats or not base or state.leaveBase == base then return end
+        local remove, back = base.RemoveLocalPlayerFromTheLobby, base.LobbyGoBack
+        if type(remove) ~= "function" or type(back) ~= "function" then return end
+        state.leaveBase, state.leave = base, nil
+        base.RemoveLocalPlayerFromTheLobby = function(menu, pad)
+            -- The mod can still have a B listener on the pre-match menu.
+            -- Resolve the live menu when the button is pressed, never later.
+            menu = currentMenu(menu) or menu
+            local mode = leaveContext(menu)
+            if not mode or type(pad) ~= "number" or pad < 1 or pad >= seats then return remove(menu, pad) end
+            local job = state.leave
+            if job and job.mode == mode and job.menu == menu then
+                -- The mod also retries the same pad until BOIII clears it.
+                if job.eligible[pad] then
+                    job.eligible[pad] = nil
+                    table.insert(job.pending, pad)
+                    print("PD-BO3 leave queued pad=" .. pad)
+                end
+                return
+            end
+            local pads, n, leader, members = localRoster()
+            if not pads or not pads[pad] or leader ~= "1" or n ~= members or not idle() then
+                return remove(menu, pad)
+            end
+            job = {mode=mode, menu=menu, eligible=pads, pending={}, remove=remove}
+            state.leave = job
+            sendLeave(job, pad)
+        end
+        base.LobbyGoBack = function(menu, pad)
+            local job = state.leave
+            if pad == 0 and job and job.menu == menu and leaveContext(menu) == job.mode then
+                job.back = back
+                return
+            end
+            return back(menu, pad)
+        end
+    end
+    local function leaveTick()
+        local job = state.leave
+        if not job then return end
+        local menu = job.menu
+        job.ticks = job.ticks + 1
+        if leaveContext(menu) ~= job.mode or job.ticks > 14 or menu.occludedBy then
+            state.leave = nil
+            print("PD-BO3 leave stopped pad=" .. job.pad)
+            return
+        end
+        local pads, n, leader, members = localRoster()
+        if pads and (leader ~= "1" or n ~= members) then state.leave = nil; return end
+        if flag(query(Engine.IsControllerBeingUsed, job.pad)) == "0" then
+            job.gone = true
+        elseif job.gone and pads and pads[job.pad] then
+            -- A has already put this player back. Discard stale requests.
+            state.leave = nil
+            return
+        end
+        local ready = idle() and pads and not pads[job.pad] and rawCount() == n
+            and not menu.m_inputDisabled and not menu.m_disableAllButtonActions
+        job.stable = ready and job.stable + 1 or 0
+        if job.stable < 2 then return end
+        print("PD-BO3 leave confirmed pad=" .. job.pad)
+        while #job.pending > 0 do
+            local pad = table.remove(job.pending, 1)
+            if pads[pad] then
+                sendLeave(job, pad)
+                if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(pad) end
+                return
+            end
+        end
+        state.leave = nil
+        -- Only replay an explicit J1 request through the normal prompt.
+        if job.back then job.back(menu, 0) end
+    end
+    installLeaveGuard()
     local armed, absent = false, 0
     function state.manual(menu)
         local controller = controllerInMenu()
@@ -411,11 +507,14 @@ if hostPC then
     local lastTitle, lastRoster
     startTimer(function()
         install()
+        installLeaveGuard()
+        leaveTick()
         local controller = controllerInMenu()
         repairTick(controller)
         local mode = controller and screen()
-        if mode and idle() then
-            local ok, line = pcall(snapshot, "host " .. mode, rawCount())
+        if controller then
+            local detail = "host " .. (mode or "?") .. (idle() and "" or " busy")
+            local ok, line = pcall(snapshot, detail, rawCount())
             if ok and line ~= lastRoster then print(line); lastRoster = line end
         end
         reconcileFourth(controller, mode)

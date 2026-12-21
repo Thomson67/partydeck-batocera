@@ -713,9 +713,10 @@ class MatchState:
         self.script = header + '\n'.join(local_path(base, path).read_text(encoding='utf-8')
                                          for path in (MATCH_SCRIPT, PARTY_SCRIPT))
         self.phase = 'boot'
+        self.loading_from = ''
         self.rejoin = False
         for name in self.names:
-            atomic_write(ui/name.decode(), 'return false\n')
+            atomic_write(ui/name.decode(), 'rawset(_G, "__pd_phase_read", true)\nreturn false\n')
         try:
             self.fd = watch_command([ui], once=False)
         except OSError:
@@ -738,8 +739,11 @@ class MatchState:
                     pos += size
                     if name == b'pd_rejoin.lua':
                         self.rejoin = True
-                    else:
-                        self.phase = self.names.get(name, self.phase)
+                    elif (phase := self.names.get(name)) and phase != self.phase:
+                        # Several UI markers can arrive in a single read. Preserve
+                        # the phase immediately before loading for this map only.
+                        self.loading_from = self.phase if phase == 'loading' else ''
+                        self.phase = phase
         return self.phase
 
 
@@ -765,7 +769,8 @@ class HostMatch:
         self.poll()
 
     def poll(self):
-        self.network.link.publish(bo3_phase=self.state.read())
+        phase = self.state.read()
+        self.network.link.publish(bo3_phase=phase, bo3_loading_from=self.state.loading_from)
 
 
 class GuestJoin:
@@ -941,10 +946,14 @@ class GuestJoin:
             self.retry_at = now + 30
             print(tr('BO3 · Premier paquet du jeu invité envoyé à J1.'), flush=True)
 
-    def host_phase(self):
+    def host_status(self):
         remote = self.network.link.remote
-        phase = remote.get('bo3_phase') if isinstance(remote, dict) else None
-        return phase if phase is None or isinstance(phase, str) else '?'
+        if not isinstance(remote, dict):
+            return None, ''
+        phase = remote.get('bo3_phase')
+        origin = remote.get('bo3_loading_from', '')
+        return (phase if phase is None or isinstance(phase, str) else '?',
+                origin if isinstance(origin, str) else '?')
 
     def map_ready(self, name, phase):
         # Both loading and live joins in ZM/MP need a positive host signal.
@@ -1004,7 +1013,7 @@ class GuestJoin:
         # A local map report is only meaningful alongside the host report
         # that prompted it, including on a replay of the same map.
         self.guest_probe = None
-        phase = self.host_phase()
+        phase, _ = self.host_status()
         if not name:
             self.candidate, self.streak = b'', 0
             if name == b'':
@@ -1118,12 +1127,14 @@ class GuestJoin:
             now = time.monotonic()
             self.check_command(now)
             local = self.state.read()
-            remote = self.host_phase()
+            remote, origin = self.host_status()
             if remote not in (None, 'boot', 'unavailable', *MatchState.phases):
                 remote = '?'
-            if (remote, local) != self.reported_phase:
+            changed = (remote, local) != self.reported_phase
+            if changed:
                 self.reported_phase = remote, local
-                print(f'PD-BO3 host={remote or "legacy"} guest={local}', flush=True)
+                detail = f' from={origin}' if remote == 'loading' and origin in MatchState.phases else ''
+                print(f'PD-BO3 host={remote or "legacy"} guest={local}{detail}', flush=True)
             if self.state.rejoin:
                 self.state.rejoin = False
                 # A voluntary exit must not pull the guest back into the same
@@ -1141,6 +1152,14 @@ class GuestJoin:
             if remote in LOCAL_MODES:
                 self.loading_mode = LOCAL_MODES[remote] if local == 'menu' else b''
                 self.early_attempt = None
+            elif remote == 'loading' and local == 'menu' and not self.current:
+                # The last LAN update may still say partial when all local
+                # players returned just before the map started. Only the
+                # host's confirmed ZM/MP lobby can arm an early join.
+                if origin and origin != 'menu':
+                    self.loading_mode = LOCAL_MODES.get(origin, b'') if self.early_attempt is None else b''
+                if changed and self.loading_mode:
+                    self.next_probe = now
             elif remote not in ('loading', 'menu') or local != 'menu':
                 self.loading_mode = b''
             early = remote == 'loading' and bool(self.loading_mode) and not self.current
