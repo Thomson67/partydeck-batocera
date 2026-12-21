@@ -1156,6 +1156,10 @@ EN = {
         '{p0} {p1}: race UDP traffic redirected to {p2}.',
     '{p0} {p1} : redirection UDP de course indisponible ({p2}).':
         '{p0} {p1}: race UDP redirection unavailable ({p2}).',
+    'Underground 2 {p0} · CPU {p2} → CPU {p3} · Nombre de threads déplacés = {p1}':
+        'Underground 2 {p0} · CPU {p2} → CPU {p3} · Threads moved = {p1}',
+    'Underground 2 · Répartition CPU indisponible ({p0}).':
+        'Underground 2 · CPU assignment unavailable ({p0}).',
     'Réglages Underground 2 invalides.': 'Invalid Underground 2 settings.',
     'Underground 2 {p0} : demande de liste élargie transmise au serveur.':
         'Underground 2 {p0}: expanded race search sent to the server.',

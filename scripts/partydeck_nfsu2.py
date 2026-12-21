@@ -18,7 +18,6 @@ ADAPTER = 'nfsu2-lan'
 PROFILE = 'nfsu2'
 LABEL = 'NFS Underground 2 · LAN privé'
 PORT = 9900
-SPLIT_HZ = 60
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
 LOBBY_PEERS = 'PARTYDECK_NFSU2_LOBBY_PEERS'
@@ -68,6 +67,137 @@ def extra_options(settings, player):
     if settings['music_j1_only'] and player in ('j2', 'j3', 'j4', 'j5', 'j6'):
         changes['Misc'] = {'EnableMusic': 0}
     return changes
+
+
+def other_core(cpu, allowed, topology=Path('/sys/devices/system/cpu')):
+    """Never move to another SMT thread of the same physical core."""
+    def siblings(index):
+        text = (topology / f'cpu{index}/topology/thread_siblings_list').read_text().strip()
+        return text if re.fullmatch(r'[0-9,-]+', text) else None
+
+    first = siblings(cpu)
+    for index in sorted(allowed - {cpu}):
+        try:
+            candidate = siblings(index)
+        except OSError:
+            continue
+        if first and candidate and candidate != first:
+            return index
+    return None
+
+
+def single_core_fix(proc):
+    scripts = child(proc / 'cwd', 'scripts')
+    ini = child(scripts, 'NFSUnderground2.WidescreenFix.ini')
+    text, _ = decode(ini.read_bytes())
+    setting = value(text, 'MISC', 'SingleCoreAffinity')
+    if setting is None:
+        setting = value(text, 'MAIN', 'SingleCoreAffinity') or ''
+    return bool(re.fullmatch(r'1\s*(?:(?:;|#|//).*)?', setting))
+
+
+def split_processes(states, root=Path('/proc')):
+    # Wine can rename the main thread to "write". Match the two private
+    # directories and the mapped game, never the first speed2.exe on the PC.
+    players = {b'PARTYDECK_PRIVATE_PLAYER=' + os.fsencode(s.parent): s for s in states}
+    found = {}
+    for proc in root.glob('[0-9]*'):
+        try:
+            env = (proc / 'environ').read_bytes().split(b'\0')
+            state = next((players[e] for e in env if e in players), None)
+            if not state or any(e.startswith(b'PARTYDECK_EXIT_STATE=') and
+                                e != b'PARTYDECK_EXIT_STATE=' + os.fsencode(state) for e in env):
+                continue
+            maps = (proc / 'maps').read_text(errors='replace').lower().replace(' (deleted)\n', '\n')
+            if '/speed2.exe\n' not in maps or '/nfsunderground2.widescreenfix.asi\n' not in maps:
+                continue
+            if state in found:
+                return None
+            found[state] = proc
+        except OSError:
+            continue
+    return tuple(found[s] for s in states) if len(found) == len(states) else None
+
+
+def move_pinned(proc, source, target):
+    # Widescreen Fix also pins newly created game threads. Leave Wine,
+    # DXVK and any other masks untouched, even when they include source.
+    moved = []
+    try:
+        for task in (proc / 'task').iterdir():
+            tid = int(task.name)
+            try:
+                if os.sched_getaffinity(tid) == {source} and task.is_dir():
+                    os.sched_setaffinity(tid, {target})
+                    moved.append(task)
+            except ProcessLookupError:
+                continue  # Short-lived loading thread.
+    except OSError:
+        # Keep the single-core group together if a kernel restriction
+        # prevents completing the handoff.
+        for task in moved:
+            try:
+                tid = int(task.name)
+                if task.is_dir() and os.sched_getaffinity(tid) == {target}:
+                    os.sched_setaffinity(tid, {source})
+            except OSError:
+                pass
+        raise
+    return len(moved)
+
+
+class SplitAffinity:
+    """Keep the two Widescreen Fix single-core groups on separate cores."""
+
+    def __init__(self, states):
+        self.states = tuple(states)
+        self.processes = None
+        self.source = self.target = None
+        self.next_poll = 0
+        self.deadline = time.monotonic() + 120
+
+    def poll(self):
+        now = time.monotonic()
+        if now < self.next_poll:
+            return
+        self.next_poll = now + (1 if self.target is not None else .5)
+        try:
+            if self.processes and any(p.stat().st_ino != inode for p, inode in self.processes):
+                self.processes = None
+            if (not self.processes or self.target is None) and now >= self.deadline:
+                self.next_poll = float('inf')
+                return
+            if not self.processes:
+                pair = split_processes(self.states)
+                if pair is None:
+                    return
+                self.processes = [(p, p.stat().st_ino) for p in pair]
+                self.source = self.target = None
+                if not all(single_core_fix(p) for p in pair):
+                    self.next_poll = float('inf')
+                    return
+            (first, _), (second, _) = self.processes
+            first_mask = os.sched_getaffinity(int(first.name))
+            second_mask = os.sched_getaffinity(int(second.name))
+            if self.target is None:
+                if len(first_mask) != 1 or first_mask != second_mask:
+                    return
+                self.source, = first_mask
+                self.target = other_core(self.source, os.sched_getaffinity(0))
+                if self.target is None:
+                    self.next_poll = float('inf')
+                    return
+            if first_mask != {self.source} or second_mask not in ({self.source}, {self.target}):
+                return
+            count = move_pinned(second, self.source, self.target)
+            if count:
+                print(tr('Underground 2 {p0} · CPU {p2} → CPU {p3} · Nombre de threads déplacés = {p1}',
+                         p0=self.states[1].parent.name.upper(), p1=count, p2=self.source, p3=self.target), flush=True)
+        except (FileNotFoundError, ProcessLookupError):
+            self.processes = None
+        except (OSError, ValueError, AttributeError) as error:
+            self.next_poll = float('inf')
+            print(tr('Underground 2 · Répartition CPU indisponible ({p0}).', p0=error), flush=True)
 
 
 def server_settings(text):
@@ -299,17 +429,8 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
             # Gamescope's display modes. Preserve unknown INIs and the HUD.
             if width and height and all(value(text, 'MAIN', key) is not None for key in ('ResX', 'ResY')):
                 updates.update(ResX=width, ResY=height)
-            # Widescreen Fix chooses the desktop rate for FPSLimit=-1.
-            # Pin only this automatic value in a two-view private INI.
-            adjusted = patch_ini(text, {'MAIN': updates}) if updates else text
-            if width and height:
-                adjusted, pinned = re.subn(
-                    r'(?im)^([ \t]*FPSLimit[ \t]*=[ \t]*)-1(?=[ \t]*(?://|[;#]|\r?$))',
-                    rf'\g<1>{SPLIT_HZ}', adjusted)
-                if pinned:
-                    updates['FPSLimit'] = SPLIT_HZ
             if updates:
-                bind_ui_file(wide, player, adjusted, codec)
+                bind_ui_file(wide, player, patch_ini(text, {'MAIN': updates}), codec)
                 print(f'Underground 2 {player.name.upper()} · {wide.name} · {updates}', flush=True)
 
     changes = payload.get('extra_options')

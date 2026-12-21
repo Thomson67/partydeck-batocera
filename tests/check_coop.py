@@ -928,36 +928,6 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
         else:
             assert str(coop.NFSU2_HOST_STATUS) not in command
 
-# NFSU2 only. The first PC has one fullscreen player, the other has
-# two local displays in the same LAN session. Respect explicit DXVK choices.
-with (patch.object(coop.subprocess, 'Popen') as popen,
-      patch.object(coop, 'sandbox_arguments', return_value=[]),
-      patch('partydeck_profiles.profile_path', return_value=Path(__file__)),
-      patch('partydeck_profiles.read_profile') as read_profile,
-      patch.dict(os.environ, {'DXVK_CONFIG': 'dxvk.hud = fps'})):
-    for adapter in ('nfsu2-lan', 'nfsmw-lan'):
-        read_profile.return_value = {'adapter': adapter}
-        for player, count, split, size in (
-                ('j1', 1, None, (1920, 1080)), ('j2', 2, 'horizontal', (1920, 540)),
-                ('j3', 2, 'vertical', (960, 1080)), ('j3', 4, 'horizontal', (960, 540))):
-            coop.start_player(base, base/player, game, game, [], (0, 0, *size), player,
-                              saves=base/'saves', player_count=max(count, 3), screen_count=count, split=split)
-            args = popen.call_args.args[0]
-            enabled = adapter == 'nfsu2-lan' and count == 2
-            for key in ('--nested-refresh', '--nested-unfocused-refresh'):
-                assert (key in args) == enabled
-                if enabled:
-                    assert args.index(key) < args.index('--') and args[args.index(key)+1] == '60'
-            assert ('DXVK_CONFIG' in args) == enabled
-            if enabled:
-                assert args[args.index('DXVK_CONFIG')+1] == 'dxvk.hud = fps;d3d9.presentInterval = 0'
-    read_profile.return_value = {'adapter': 'nfsu2-lan'}
-    os.environ['DXVK_CONFIG'] = 'dxvk.hud = fps; d3d9.presentInterval = 1'
-    coop.start_player(base, base/'j2', game, game, [], (0, 0, 1920, 540), 'j2',
-                      saves=base/'saves', player_count=2, screen_count=2, split='horizontal')
-    assert 'DXVK_CONFIG' not in popen.call_args.args[0]
-    assert popen.call_args.kwargs['env']['DXVK_CONFIG'] == os.environ['DXVK_CONFIG']
-
 # Narrow vertical and small grid tiles fit a 720p desktop without cropping the D2R interface.
 d2r_profile = {'adapter': 'd2rloader'}
 with (patch.object(coop.subprocess, 'Popen') as popen,

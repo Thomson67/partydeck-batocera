@@ -18,6 +18,94 @@ from partydeck_catalog import discover, recipe_for
 from partydeck_profiles import defaults, private_lan_enabled, read_profile, save_profile
 
 
+# Two local copies, even when their global numbers are J2 and J3. The first
+# two CPUs are SMT siblings. Keep all other thread masks and sessions intact.
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    states = [root / f'j{n}' / 'session-test.json' for n in (2, 3)]
+    def fake_speed(pid, state):
+        proc = root / str(pid)
+        scripts = proc / 'cwd' / 'Scripts'
+        scripts.mkdir(parents=True)
+        (proc / 'comm').write_text('write\n')
+        (proc / 'environ').write_bytes(b'PARTYDECK_PRIVATE_PLAYER=' + os.fsencode(state.parent) +
+                                       b'\0PARTYDECK_EXIT_STATE=' + os.fsencode(state) + b'\0')
+        (proc / 'maps').write_text('0000 /game/SPEED2.EXE\n1000 /Scripts/NFSUnderground2.WidescreenFix.asi\n')
+        (scripts / 'NFSUnderground2.WidescreenFix.ini').write_text('[MISC]\nSingleCoreAffinity = 1 ; CPU\n')
+        return proc
+    first, second = [fake_speed(pid, state) for pid, state in zip((100, 200), states)]
+    fake_speed(300, states[1].with_name('session-other.json'))
+    assert u2.split_processes(states, root) == (first, second)
+    duplicate = fake_speed(400, states[1])
+    assert u2.split_processes(states, root) is None
+    (duplicate / 'maps').write_text('/SPEED.EXE\n')
+    assert u2.split_processes(states, root) == (first, second)
+    for i, siblings in enumerate(('0,1', '0,1', '2,3', '2,3')):
+        folder = root / f'cpu{i}' / 'topology'
+        folder.mkdir(parents=True)
+        (folder / 'thread_siblings_list').write_text(siblings + '\n')
+    assert u2.other_core(0, {0, 1}, root) is None
+    assert u2.other_core(0, {0, 1, 3}, root) == 3
+    assert u2.other_core(2, {1, 2, 3}, root) == 1
+    def add_thread(tid, mask):
+        proc = first if tid < 200 else second
+        (proc / 'task' / str(tid)).mkdir(parents=True)
+        masks[tid] = mask
+    masks = {0: set(range(4))}
+    for base_pid in (100, 200):
+        for i in range(41):
+            add_thread(base_pid+i, {0} if i < 11 else set(range(4)))
+    saved = masks.copy()
+    select = u2.other_core
+    with (patch.object(u2, 'split_processes', return_value=(first, second)) as discover_pair,
+          patch.object(u2, 'other_core', side_effect=lambda src, pool: select(src, pool, root)),
+          patch.object(u2.os, 'sched_getaffinity', side_effect=masks.__getitem__),
+          patch.object(u2.os, 'sched_setaffinity', side_effect=masks.__setitem__) as change,
+          patch.object(u2.time, 'monotonic', return_value=0) as clock):
+        split = u2.SplitAffinity(states)
+        split.poll()
+        assert change.call_count == 11
+        assert masks == saved | {tid: {2} for tid in range(200, 211)}
+        add_thread(241, {0})
+        add_thread(242, {1})
+        add_thread(243, {0, 1})
+        split.poll()
+        assert change.call_count == 11
+        clock.return_value = 150
+        split.poll()
+        assert change.call_count == 12 and masks[241] == {2}
+        assert masks[242] == {1} and masks[243] == {0, 1}
+        split.poll()
+        discover_pair.assert_called_once()
+        change.reset_mock()
+        for mask in ({1}, {0, 1, 2, 3}):
+            masks[200] = mask
+            u2.SplitAffinity(states).poll()
+            change.assert_not_called()
+        masks[200] = {0}
+        masks[0] = {0,1}
+        u2.SplitAffinity(states).poll()
+        change.assert_not_called()
+        masks[0] = set(range(4))
+        masks.update(saved)
+        masks[241] = {0}
+        before = masks.copy()
+        def fail_second(tid, mask):
+            if mask == {2} and {2} in masks.values():
+                raise PermissionError('test')
+            masks[tid] = mask
+        change.side_effect = fail_second
+        failed = u2.SplitAffinity(states)
+        failed.poll()
+        assert failed.next_poll == float('inf') and masks == before and change.call_count == 3
+        change.reset_mock()
+        change.side_effect = masks.__setitem__
+        (second / 'cwd/Scripts/NFSUnderground2.WidescreenFix.ini').write_text(
+            '[MISC]\n; SingleCoreAffinity = 1\nSingleCoreAffinity = 0\n')
+        u2.SplitAffinity(states).poll()
+        change.assert_not_called()
+
+
 with TemporaryDirectory() as temp, ExitStack() as stack:
     root = Path(temp)
     games = root / 'windows'
@@ -261,8 +349,7 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
 
     # Fixed dimensions must apply to the private INI alongside the portrait
     # menu scale, with only one bind and no edits to unrelated sections.
-    fixed_ini = (b'[MAIN]\r\nResX = 640\r\nResY = 480\r\nFEScale = 1\r\n'
-                 b'FPSLimit = -1 // monitor\r\nFPSLimitMenus = -1\r\n[Other]\r\nResX=640\r\n')
+    fixed_ini = b'[MAIN]\r\nResX = 640\r\nResY = 480\r\nFEScale = 1\r\n[MISC]\r\nFPSLimit = -1\r\nSingleCoreAffinity = 1\r\n[Other]\r\nResX=640\r\n'
     wide.write_bytes(fixed_ini)
     for width, height in ((960, 1080), (1920, 540)):
         with patch.object(u2.subprocess, 'run') as mount, patch.object(u2, 'configure_plugins') as plugins:
@@ -273,23 +360,9 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert f'ResX = {width}\nResY = {height}\n' in edited
         assert ('FEScale = 0.666667' in edited) == (width == 960)
         assert '[Other]\nResX=640\n' in edited
-        assert b'FPSLimit = 60 // monitor\r\nFPSLimitMenus = -1\r\n' in (player / wide.name).read_bytes()
+        assert 'FPSLimit = -1\nSingleCoreAffinity = 1\n' in edited
         assert wide.read_bytes() == fixed_ini
         assert [c.args[0][-1] for c in mount.call_args_list].count(str(wide)) == 1
-
-    # No stale split override in fullscreen. Keep explicit frame caps and
-    # preserve commented-out options even on older INIs without ResX/Y.
-    for cap, split, changed in ((b'-1', False, False), (b'30', True, False), (b'0', True, False),
-                                (b'-2', True, False), (b'-1', True, True)):
-        source = b'[MISC]\n;FPSLimit=-1\nfpslimit=' + cap + b' ; frames\n'
-        wide.write_bytes(source)
-        with patch.object(u2, 'bind_ui_file') as bind:
-            u2.apply_config(game, prefix, dict(player=player, width=1920 if split else 0,
-                                               height=540 if split else 0))
-        assert bind.called == changed
-        if changed:
-            assert bind.call_args.args[2] == '[MISC]\n;FPSLimit=-1\nfpslimit=60 ; frames\n'
-        assert wide.read_bytes() == source
 
     rom = games / names[2]
     profile = defaults(rom)

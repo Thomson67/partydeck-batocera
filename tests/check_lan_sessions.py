@@ -44,6 +44,8 @@ def check_display(launch, call, profile, total):
             assert env['PARTYDECK_SESSION_SPLIT'] == (orientation if count > 1 else '')
             if adapter == 'nfsu2-lan':
                 assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
+                assert '--nested-refresh' not in args and '--nested-unfocused-refresh' not in args
+                assert not any('d3d9.presentInterval' in str(item) for item in args)
                 ports = call.kwargs['nfsu2_ports']
                 assert (coop.NFSU2_LAN_PORTS in args) == (ports is not None)
                 if ports is not None:
@@ -187,6 +189,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         sdk = mock('partydeck_autoconnect.prepare_sdk')
         mock('partydeck_autoconnect.bl2_owns_port', return_value=False)
         race_routing = mock('partydeck_nfsu2.RaceRouting')
+        affinity = mock('partydeck_nfsu2.SplitAffinity')
         nat = mock('partydeck_nfsu2.has_nat', return_value=host)
         relay = mock('partydeck_nfsu2_lobby.LobbySearchRelay')
         ports = {i: tuple(42000 + 10*i + j for j in range(link.total)) for i in link.slots}
@@ -227,6 +230,12 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
         if adapter == 'nfsu2-lan':
+            if seats == 2:
+                affinity.assert_called_once()
+                assert [s.parent.name for s in affinity.call_args.args[0]] == [f'j{i+1}' for i in link.slots]
+                affinity.return_value.poll.assert_called()
+            else:
+                affinity.assert_not_called()
             nat.assert_called_once_with(network)
             relay.assert_called_once_with(network, use_plugin=not host)
             relay.return_value.start.assert_called_once()
@@ -236,6 +245,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
                 race_routing.assert_called_once_with(network, host_marker=call.kwargs['nfsu2_ready'] / 'ready',
                                                      use_plugin=not host)
         else:
+            affinity.assert_not_called()
             nat.assert_not_called()
             relay.assert_not_called()
         if adapter == 'nfsmw-lan':

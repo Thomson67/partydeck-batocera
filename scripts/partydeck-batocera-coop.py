@@ -35,8 +35,7 @@ import partydeck_bo3 as bo3
 import partydeck_lan as lan
 import partydeck_element_td2 as element
 from partydeck_nfsu2 import (ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS,
-                              LOBBY_PEERS as NFSU2_LOBBY_PEERS, LAN_PORTS as NFSU2_LAN_PORTS,
-                              SPLIT_HZ as NFSU2_SPLIT_HZ)
+                              LOBBY_PEERS as NFSU2_LOBBY_PEERS, LAN_PORTS as NFSU2_LAN_PORTS)
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -1371,15 +1370,6 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         print(f"PartyDeck input {player.name.upper()}: libinput {','.join(kb_mouse)}", flush=True)
     helper = str(Path(__file__).resolve())
     sandbox = []
-    if adapter == NFSU2 and screen_count == 2:
-        # Keep both SDL compositors on the same cadence when focus moves.
-        # Each D3D9 client runs on its own private Gamescope display.
-        rate = str(NFSU2_SPLIT_HZ)
-        args.extend(['--nested-refresh', rate, '--nested-unfocused-refresh', rate])
-        config = os.environ.get('DXVK_CONFIG', '')
-        if not re.search(r'(?im)(?:^|;)[ \t]*d3d9\.presentInterval[ \t]*=', config):
-            sandbox.extend(['--setenv', 'DXVK_CONFIG',
-                            ';'.join(filter(None, (config, 'd3d9.presentInterval = 0')))])
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
         # mouse. A shared keyboard for chat does not replace a player's pad.
@@ -2442,6 +2432,10 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             virtual_watcher=Watcher(base,original,processes,players,window_classes,
                                     restore_keyboard=keyboard_focus(players) and not shared_keyboard_mouse)
             virtual_watcher.start()
+        split_affinity = None
+        if adapter == NFSU2 and paired and len(states) == 2:
+            from partydeck_nfsu2 import SplitAffinity
+            split_affinity = SplitAffinity(states)
         gamescope_startup = {}
         gamescope_retried = set()
         if not wayland:
@@ -2454,6 +2448,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         next_dst_check = 0
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
+            if split_affinity is not None:
+                split_affinity.poll()
             if willow_host is not None:willow_host.poll()
             if signal_relay is not None:signal_relay.poll()
             if race_routing is not None:
@@ -2552,6 +2548,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if willow_host is not None:willow_host.poll()
             if signal_relay is not None:signal_relay.poll()
             if dying_join is not None:dying_join.poll()
+            if split_affinity is not None:
+                split_affinity.poll()
             if race_routing is not None:
                 race_routing.poll()
             if nfsu2_lobby_search is not None:

@@ -333,11 +333,12 @@ player for a horizontal split and 960 × 1080 for a vertical split. Set each
 split’s field of view separately in **Options**. The unlock and music settings
 require **Extra Options**.
 
-With two players on one screen, PartyDeck requests 60 Hz for both windows,
-including the one in the background. It sets Widescreen Fix’s automatic
-limit (`FPSLimit=-1`) to 60 FPS in the private copies and turns off DXVK
-VSync unless `DXVK_CONFIG` already sets a presentation interval.
-A player with a screen to themselves keeps their settings, including in LAN mode.
+When two players share a screen, leave `SingleCoreAffinity = 1` enabled
+if your version of Widescreen Fix uses it. If both games are pinned to
+the same logical CPU, PartyDeck moves the second game's pinned threads
+to a different physical core when available. On a PC hosting J2 and J3,
+this moves J3. Other threads keep their original CPU affinity.
+Your refresh rate, frame limit and VSync settings are preserved.
 
 ### NFS Most Wanted (2005) · LAN races and Together campaign
 
