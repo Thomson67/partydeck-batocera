@@ -1483,7 +1483,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         if adapter == bo3.ADAPTER:
             environment[bo3.JOIN_ENV] = 'host' if link.host else '1'
             # BO3 always runs in a single window per PC. Count the paired pads.
-            if link.total == 4 and len(link.slots) == 2:
+            if 1 <= len(link.slots) <= 2:
                 environment[bo3.PAIR_ENV] = '1'
     environment.pop(dying.HOST_ENV, None)
     environment.pop(dying.JOIN_ENV, None)

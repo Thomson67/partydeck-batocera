@@ -99,7 +99,7 @@ assert(s.phase=="live")
 -- Only an isolated host, with both local seats in its own LAN lobby.
 s=session(true,2,4)
 LobbyData={GetLobbyNav=function() return s.nav end,
-    UITargets={UI_MODESELECT={id=5}, UI_ZMLOBBYLANGAME={id=2}, UI_MPLOBBYLANGAME={id=1}}}
+    UITargets={UI_MODESELECT={id=5}, UI_ZMLOBBYLANGAME={id=2}, UI_MPLOBBYLANGAME={id=1}, UI_CPLOBBYLANGAME={id=3}}}
 s.nav=2
 local function advance(n) for i=1,n do s.tick() end end
 Engine.LobbyGetSessionClients=function(module, game)
@@ -159,6 +159,8 @@ assert(s.phase=="partial" and not s.open and s.toggles==0)
 s.members=2; advance(5)
 assert(s.phase=="zombies" and not s.open and s.toggles==0)
 s.nav=1; advance(5)
+assert(s.phase=="multiplayer" and not s.open and s.toggles==0)
+s.nav=3; advance(5)
 assert(s.phase=="local" and s.toggles==1)
 s.open=false; s.tick(); s.tick()
 assert(s.toggles==1 and not s.open)
@@ -179,6 +181,85 @@ for _,layout in ipairs({{2,4}, {1,4}, {2,3}, {2,nil}}) do
     s.count=4
     advance(12)
     assert(s.phase=="menu" and not s.open and s.toggles==0)
+end
+-- Each supported host size must report its actual mode, on both
+-- sides of a leave/rejoin, without opening the private pre-game party.
+for n=1,4 do
+    s=session(true,n,n+1)
+    s.nav=1
+    LobbyData={GetLobbyNav=function() return s.nav end,
+        UITargets={UI_ZMLOBBYLANGAME={id=2}, UI_MPLOBBYLANGAME={id=1}}}
+    Engine.LobbyGetSessionClients=function()
+        local rows = {}
+        for i=1,s.members do rows[i] = {isLocal=i<=s.count} end
+        return {sessionClients=rows}
+    end
+    advance(5)
+    assert(s.phase=="multiplayer" and not s.open)
+    if n > 1 then
+        s.members,s.count=n-1,n-1
+        advance(8)
+        assert(s.phase=="partial")
+        s.members,s.count=n,n
+        advance(5)
+        assert(s.phase=="multiplayer")
+    end
+    s.members=n+1; advance(1)
+    assert(s.phase=="group")
+    s.members=n; s.nav=2; advance(5)
+    assert(s.phase=="zombies" and s.toggles==0)
+end
+
+-- Only a previously seated second pad may retry a failed native join.
+-- Test the host and guest, including a replacement ButtonBits model.
+for _,host in ipairs({true,false}) do
+    __pd_second_pad = nil
+    s=session(host,2,4)
+    local added, removed, model = 0, 0, {}
+    Enum.LUIButton, Enum.LUIButtonFlags = {LUI_KEY_XBA_PSCROSS=9}, {FLAG_DOWN=1}
+    CoD={BitUtility={IsBitwiseAndNonZero=function(v,flag) return v==flag end}}
+    Engine.IsLobbyHost=function(t) return t==0 or host end
+    Engine.GetModelForController=function(c) assert(c==1); return c end
+    Engine.GetUsedControllerCount=function() return s.count end
+    Engine.CreateModel=function(c,key) assert(c==1 and key=="ButtonBits.9"); return model end
+    Engine.GetModelValue=function(m) return m.value end
+    local menu={subscribeToModel=function(_,m,f) m.callback=f end}
+    LobbyRemoveLocalClientFromLobby=function(m,pad)
+        assert(m==menu and pad==1)
+        removed,s.count,s.members=removed+1,1,1
+        return "removed"
+    end
+    LobbyAddLocalClient=function(m,pad)
+        assert(m==menu and pad==1 and s.count==1)
+        added,s.count,s.members=added+1,2,2
+    end
+    local function press(m)
+        m.value=1; m.callback(m)
+        m.value=0; m.callback(m)
+    end
+    if host then s.init() else s.tick() end
+    local wrapper=LobbyRemoveLocalClientFromLobby
+    s.init()
+    assert(LobbyRemoveLocalClientFromLobby==wrapper)
+    assert(wrapper(menu,1)=="removed")
+    advance(8)
+    local old=model
+    model={}; advance(1)
+    press(old); advance(3)
+    s.busy=true; press(model); advance(3)
+    s.busy=false; menu.occludedBy={}; press(model); advance(3)
+    menu.occludedBy=nil
+    s.nav=2; press(model); s.nav=1; advance(4)
+    assert(added==0 and removed==1)
+    press(model); advance(4)
+    assert(added==1 and s.count==2)
+    wrapper(menu,1); advance(1)
+    press(model); s.count=2; advance(4)
+    assert(added==1 and removed==2)
+    wrapper(menu,1); advance(1)
+    press(model); s.map="zm_zod"; advance(4)
+    assert(added==1 and removed==3)
+    LobbyAddLocalClient, LobbyRemoveLocalClientFromLobby=nil,nil
 end
 -- Capture the mode at load time without exposing arbitrary dvar strings.
 s=session(true,2,4)

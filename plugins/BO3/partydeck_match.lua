@@ -11,10 +11,8 @@ do
     local function yes(value)
         return value == true or value == 1
     end
-    -- In the frontend ezz rejects "connect" while the party is closed.
-    -- friends_open is a toggle. The roster can briefly show every seat
-    -- before a split guest finishes joining. Keep the isolated LAN open
-    -- across that transition and never undo a manual close in this lobby.
+    -- Campaign only. friends_open is a toggle, never repeat it on a
+    -- transient roster change or undo a manual close in this lobby.
     local function openLobby(members)
         if members ~= seats or rawget(_G, "__pd_offered") then return end
         if not hostPC or not lanSeats or not Engine.DvarBool or not Engine.ExecNow
@@ -46,10 +44,9 @@ do
         end
         return rows
     end
-    -- A four-player PRIVATE party can fail to migrate when P1 opens
-    -- Zombies. Wait for a real GAME lobby containing only the local duo.
-    local function pairLobby(rows)
-        if rows ~= "LL" or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
+    -- Wait for the selected GAME lobby with exactly the local seats.
+    local function localLobby(rows)
+        if rows ~= string.rep("L", seats) or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
             or not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or not LuaUtils.LobbyProcessQueueEmpty()
             or not Enum.LobbyNetworkMode or not Engine.GetLobbyNetworkMode then return end
         local lan = Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
@@ -63,9 +60,96 @@ do
                                 "UI_CPLOBBYLANGAME", "UI_CPLOBBYLANCUSTOMGAME"}) do
             local target = LobbyData.UITargets[name]
             if target == nav or (type(target) == "table" and target.id == nav) then
-                return name == "UI_ZMLOBBYLANGAME" and "zombies" or "local"
+                if name == "UI_ZMLOBBYLANGAME" then return "zombies" end
+                if name == "UI_MPLOBBYLANGAME" then return "multiplayer" end
+                return "local"
             end
         end
+    end
+    -- ezz listens for A on a ButtonBits model created with the lobby.
+    -- After B the game may replace that model or leave the split toggle
+    -- in its "remove" state. Track only a pad that actually left. Give
+    -- ezz first chance, then use the game's add-only action on a fresh A.
+    local function watchSecondPad(every)
+        if not LobbyRemoveLocalClientFromLobby or not LobbyAddLocalClient
+            or not Enum.LUIButton or not Enum.LUIButtonFlags or not CoD or not CoD.BitUtility
+            or not Engine.GetModelForController or not Engine.CreateModel then return end
+        local state = rawget(_G, "__pd_second_pad") or {}
+        rawset(_G, "__pd_second_pad", state)
+        local function monitor(menu, pad)
+            local key = "ButtonBits." .. Enum.LUIButton.LUI_KEY_XBA_PSCROSS
+            local request = {}
+            state.pending = request
+            local function nav()
+                return LobbyData and LobbyData.GetLobbyNav and LobbyData.GetLobbyNav()
+            end
+            local function available()
+                return state.pending == request and Engine.GetCurrentMap() == "core_frontend"
+                    and not yes(Engine.IsInGame()) and pad ~= Engine.GetPrimaryController()
+                    and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+                    and (not menu.getParent or menu:getParent() ~= nil)
+            end
+            local function usable()
+                return available() and not menu.m_inputDisabled and not menu.occludedBy
+                    and not menu.m_disableAllButtonActions and not yes(Engine.IsControllerBeingUsed(pad))
+            end
+            local function button(model)
+                if request.model ~= model or not usable() then request.down = nil; return end
+                local value = Engine.GetModelValue(model) or 0
+                if CoD.BitUtility.IsBitwiseAndNonZero(value, Enum.LUIButtonFlags.FLAG_DOWN) then
+                    request.down, request.nav = true, nav()
+                elseif request.down then
+                    request.down, request.wait = nil, 2
+                end
+            end
+            -- The menu can survive several B/A cycles. Reuse its listener
+            -- until the engine replaces the controller model.
+            local function subscribe()
+                local model = Engine.CreateModel(Engine.GetModelForController(pad), key)
+                if not model or model == request.model then return end
+                request.model, request.down, request.wait = model, nil, nil
+                local binding = menu.__pdSecondPad
+                if binding and binding.model == model then
+                    binding.button = button
+                else
+                    binding = {model=model, button=button}
+                    menu.__pdSecondPad = binding
+                    menu:subscribeToModel(model, function(m) binding.button(m) end, false)
+                end
+            end
+            local attempts = 0
+            every(function()
+                if not available() then return true end
+                if yes(Engine.IsControllerBeingUsed(pad)) then
+                    if request.model or attempts >= 6 then state.pending = nil; return true end
+                    attempts = attempts + 1
+                    return
+                end
+                subscribe()
+                if not request.wait then return end
+                request.wait = request.wait - 1
+                if request.wait > 0 then return end
+                request.wait = nil
+                local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
+                if not usable() or request.nav ~= nav() or not LuaUtils.LobbyProcessQueueEmpty()
+                    or not yes(Engine.IsLobbyHost(private)) or Engine.GetLobbyClientCount(private) ~= 1
+                    or Engine.GetUsedControllerCount() ~= 1 then return end
+                print("PD-BO3 retry local pad=" .. pad)
+                LobbyAddLocalClient(menu, pad)
+            end)
+        end
+        state.monitor = monitor
+        if state.remove == LobbyRemoveLocalClientFromLobby then return true end
+        local remove = LobbyRemoveLocalClientFromLobby
+        state.remove = function(menu, pad)
+            if menu and menu.subscribeToModel and pad == 1 and pad ~= Engine.GetPrimaryController()
+                and yes(Engine.IsControllerBeingUsed(pad)) then
+                pcall(state.monitor, menu, pad)
+            end
+            return remove(menu, pad)
+        end
+        LobbyRemoveLocalClientFromLobby = state.remove
+        return true
     end
     local function watch()
         if not Engine or not Engine.GetCurrentMap then return end
@@ -87,8 +171,20 @@ do
         if not map or map == "" or map == "core_frontend" then
             rawset(_G, "__pd_loading", nil)
             signal("menu")
+            if seats == 2 then
+                local second = rawget(_G, "__pd_second_pad")
+                if second then second.pending = nil end
+                -- Some builds load the stock lobby after the first UI script.
+                local ok, installed = pcall(watchSecondPad, every)
+                if ok and not installed then
+                    local attempts = 0
+                    every(function()
+                        attempts = attempts + 1
+                        return Engine.GetCurrentMap() ~= "core_frontend" or watchSecondPad(every) or attempts >= 20
+                    end)
+                end
+            end
             if not hostPC then return end
-            local pair = seats == 2 and lanSeats == 4
             local last, lastRows, candidate, samples, reported = nil, nil, nil, 0, "menu"
             local function report(phase)
                 if phase ~= reported then reported = phase; signal(phase) end
@@ -110,23 +206,22 @@ do
                         .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. rows)
                 end
                 local phase = "local"
-                if members < seats then phase = "menu"
+                if members < seats then phase = "partial"
                 elseif members > seats then
                     phase = lanSeats and members ~= lanSeats and "partial" or "group"
-                elseif pair then
-                    phase = pairLobby(rows) or "menu"
+                elseif lanSeats then
+                    phase = localLobby(rows) or "menu"
                 end
                 if phase ~= candidate then candidate, samples = phase, 0 end
                 -- Five half-second samples span two seconds. Any transition
                 -- cancels readiness immediately, even at the same headcount.
-                if pair and (phase == "local" or phase == "zombies") and samples < 4 then
+                if lanSeats and (phase == "local" or phase == "zombies" or phase == "multiplayer") and samples < 4 then
                     samples = samples + 1
                     report("menu")
                     return
                 end
                 report(phase)
-                -- In 2+2 Zombies leave both pairs local until the host
-                -- is on the map. A running match does not need friends_open.
+                -- Neither Zombies nor Multiplayer needs an open party.
                 if lanSeats and phase == "local" then
                     local opened = pcall(openLobby, members)
                     if not opened then
@@ -142,8 +237,8 @@ do
         local load = {map = map, snapshot = prior and prior.map == map}
         rawset(_G, "__pd_loading", load)
         if load.snapshot then print("PD-BO3 snapshot") else signal("loading") end
-        if not load.snapshot and seats == 2 and (hostPC and lanSeats or totalSeats) == 4
-            and type(map) == "string" and map:match("^zm_[%w_]+$") and Engine.DvarString then
+        if not load.snapshot and type(map) == "string" and Engine.DvarString
+            and (map:match("^zm_[%w_]+$") or map:match("^mp_[%w_]+$")) then
             local function mode(key)
                 local ok, value = pcall(Engine.DvarString, nil, key)
                 if ok and type(value) == "string" and value:match("^[%w_]+$") then

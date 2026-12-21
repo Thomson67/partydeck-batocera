@@ -2,7 +2,7 @@
 local file = assert(io.open("plugins/BO3/partydeck_join.lua", "r"))
 local template = file:read("*a")
 file:close()
-local function frontend(seats)
+local function frontend(seats, total)
     __partydeck_join = nil
     local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, now = 0}
     Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LAN = 1}}
@@ -29,6 +29,11 @@ local function frontend(seats)
     }
     s.attempt = 0
     require = function(name)
+        if name == "pd_rejoin" then
+            if not s.managed then error("marker unavailable") end
+            s.requests = (s.requests or 0) + 1
+            return false
+        end
         local mode = string.match(name, "^partydeck_(%a+)$")
         s.checks = s.checks + 1
         if s.cached then return true end
@@ -56,7 +61,7 @@ local function frontend(seats)
         return {tick = tick, close = function(self) self.closed = true end}
     end}}
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
-    header = header .. 'local totalSeats = 4\n'
+    header = header .. 'local totalSeats = ' .. (total or 4) .. '\n'
     local run = assert((loadstring or load)(header .. template))
     function s.reload(keepRoot)
         if not keepRoot then LUI.roots.UIRootFull = newRoot() end
@@ -140,17 +145,17 @@ Engine.LobbyVM_CallFunc = function(action, args)
 end
 local function advance(n) for i = 1, n do z.tick() end end
 advance(6)
-local prepare = __partydeck_join.prepareZombies
+local prepare = __partydeck_join.prepareMode
 z.mode = 2
-prepare("resume", 1)
+prepare("resume", 1, "zm")
 z.mode, z.idle = 1, false
-prepare("resume", 1)
+prepare("resume", 1, "zm")
 z.idle, z.rows[2].localController = true, 0
-prepare("resume", 1)
+prepare("resume", 1, "zm")
 assert(z.forwards == 0)
 z.rows[2].localController = 1
-prepare("resume", 1)
-prepare("resume", 1)
+prepare("resume", 1, "zm")
+prepare("resume", 1, "zm")
 assert(z.forwards == 1 and z.calls == 0)
 z.nav, z.pending = 2, "zm"
 advance(8)
@@ -172,9 +177,9 @@ advance(12)
 z.map, z.nav, z.active = "core_frontend", 5, false
 z.reload()
 advance(6)
-__partydeck_join.prepareZombies("resume", 1)
+__partydeck_join.prepareMode("resume", 1, "zm")
 assert(z.forwards == 1)
-__partydeck_join.prepareZombies("resume", 2)
+__partydeck_join.prepareMode("resume", 2, "zm")
 assert(z.forwards == 2 and z.calls == 1)
 z.nav, z.active, z.pending = 2, true, "zm"
 advance(12)
@@ -184,7 +189,7 @@ assert(z.calls == 2 and not z.pending)
 -- Only a separate invitation for the live map may issue connect.
 z.nav, z.active = 5, false
 advance(12)
-__partydeck_join.prepareZombies("resume", 3)
+__partydeck_join.prepareMode("resume", 3, "zm")
 assert(z.forwards == 3 and z.calls == 2)
 z.nav, z.active = 2, true
 advance(120)
@@ -192,6 +197,55 @@ assert(z.calls == 2 and z.forwards == 3)
 z.pending = "zm"
 advance(8)
 assert(z.calls == 3 and not z.pending)
+
+-- The local mod can need its own mode lobby to seat pads 3/4. The
+-- preparation key must never consume the invitation while a pad is missing.
+for _, mode in ipairs({"zm", "mp"}) do
+    for seats=1,(mode=="zm" and 3 or 4) do
+        local t=frontend(seats,seats+1)
+        local nav = mode=="zm" and 2 or 1
+        t.nav, t.count = 5, seats>2 and 1 or seats
+        local function spin(n) for _=1,n do t.tick() end end
+        Enum.LobbyType={LOBBY_TYPE_PRIVATE=0,LOBBY_TYPE_GAME=1}
+        LobbyData.UITargets.UI_ZMLOBBYLANGAME={id=2,name="ZMLAN"}
+        LobbyData.UITargets.UI_MPLOBBYLANGAME={id=1,name="MPLAN"}
+        CoD.LobbyUtility={GetClientList=function()
+            local rows={}
+            for i=1,t.count do rows[i]={isLocal=true, localController=i-1} end
+            return rows
+        end}
+        Engine.IsControllerBeingUsed=function(i) return i<t.count end
+        Engine.IsLobbyActive=function(i) return i==0 or t.nav==nav end
+        Engine.IsLobbyHost=function(i) return i==0 or not t.remote end
+        Engine.GetLobbyClientCount=function(i) return t.count+(i==1 and t.remote and 1 or 0) end
+        Engine.LobbyVM_CallFunc=function(action, args)
+            assert(action=="GoForward" and args.navToMenu==mode:upper().."LAN")
+            assert(args.withParty and not args.disbandParty)
+            t.nav=nav
+        end
+        spin(7)
+        __partydeck_join.prepareMode(seats>2 and "prepare" or "resume", 1, mode)
+        assert(t.nav==nav and t.calls==0)
+        t.pending=mode
+        t.count=seats-1
+        spin(20)
+        assert(t.pending==mode and t.calls==0)
+        t.count=seats
+        spin(10)
+        assert(t.calls==1 and not t.pending)
+        -- The mod and native lobbies both use the same replay guard.
+        local delay=500
+        Engine.DvarInt=function(_,k) return k=="lobbyLaunch_gameLaunchDelay" and delay or 1000 end
+        Engine.SetDvar=function(k,v) assert(k=="lobbyLaunch_gameLaunchDelay"); delay=v end
+        t.remote=true
+        spin(12)
+        assert(delay==2000)
+        t.count=seats-1; spin(1)
+        assert(delay==500)
+        t.count=seats; spin(1)
+        assert(delay==2000)
+    end
+end
 
 -- BOIII may keep globals while rebuilding the menu and its timers.
 local s = frontend(2)
@@ -414,6 +468,34 @@ CoD.LobbyUtility.GetClientList = function() error("unavailable") end
 r.count, r.pending = 2, "zm"
 r.advance(20)
 assert(r.calls == 1)
+-- Join P1 re-arms a departed guest only on explicit input. If leaving
+-- destroyed the private party, restore it once and wait for the other pad.
+r = returning()
+r.managed, r.count, r.nav, r.rows = true, 2, 5, {}
+Engine.GetLobbyClientCount=function() return #r.rows end
+Engine.IsLobbyHost=function() return #r.rows>0 end
+Engine.IsLobbyActive=function(t) return t==0 or r.active end
+local restores=0
+Engine.LobbyVM_CallFunc=function(action)
+    assert(action=="StartPartyLobby")
+    restores=restores+1
+end
+r.advance(15)
+r.active=true; __partydeck_join.manual()
+r.active=false; r.idle=false; __partydeck_join.manual()
+r.idle=true; r.mode=2; __partydeck_join.manual()
+assert(restores==0 and not r.requests)
+r.mode=1; __partydeck_join.manual(); __partydeck_join.manual()
+assert(restores==1 and r.requests==1)
+r.rows[1]={isLocal=true, localController=0}
+r.pending="resume"; r.advance(18)
+assert(r.calls==0 and r.pending and restores==1)
+r.rows[2]={isLocal=true, localController=1}; r.advance(10)
+assert(r.calls==1 and not r.pending)
+r.advance(12); __partydeck_join.manual()
+assert(r.requests==2 and restores==1 and r.calls==1)
+r.pending="resume"; r.advance(12)
+assert(r.calls==2)
 -- A packed native lobby can launch on the guest before the host has
 -- finished waiting for acknowledgements. Never delay a fresh connection.
 local key = "lobbyLaunch_gameLaunchDelay"
@@ -443,6 +525,9 @@ for i, map in ipairs({"zm_stalingrad", "zm_castle", "zm_moon", "zm_temple"}) do
 end
 r.advance(2)
 r.nav = 1
+r.advance(2)
+assert(dvars[key] == 2400)
+r.nav = 3
 r.advance(2)
 assert(dvars[key] == 1000)
 r.nav = 2

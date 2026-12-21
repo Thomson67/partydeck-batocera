@@ -238,12 +238,15 @@ permission, verified by SHA-256 and also available on the
 [dependency mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 See [credits and licenses](plugins/BO3/README.md).
 
-For **2 + 2 LAN**, PartyDeck uses BOIII’s native split screen on each PC.
-At mode selection, add P2 and P4 with **A**. Each PC shows its own pair.
-Only P1 opens **Zombies**. PartyDeck prepares the guest lobby in parallel.
-For the first match, **P1 starts the map at 2/4**. P3 and P4 join automatically
-while P1 loads the map or once P1 is in game. If all four players stay in the
-lobby, P1 can start the next match directly.
+On **LAN**, PartyDeck chooses the setup independently on each PC. BOIII handles
+one or two controllers natively. A PC with three or four controllers uses
+the Local Splitscreen mod. In **Zombies** (four players total) and
+**Multiplayer** (up to eight in testing), add controllers with **A**.
+Only P1 selects the mode. Each PC prepares its own lobby. P1 starts the map
+with the local players, for example at **2/4 in 2 + 2**. The guest PC joins
+while P1 loads the map or once P1 is in game. After leaving with **B**, press
+**A** to return. If the entire guest PC left, restore its local group
+and choose **Join P1**.
 See the [LAN guide](docs/LAN.md) for reconnection instructions.
 
 On first launch, PartyDeck downloads [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)

@@ -330,10 +330,10 @@ EN = {
     'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.': 'Open the server list on the same network and choose the host’s lobby. Joining is manual.',
 
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
-    'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
-        'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En LAN 2 + 2, ajoutez J2 et J4 avec A sur les deux PC au choix du mode. Chaque PC affiche son duo. Seul J1 ouvre Zombies. Pour la première partie, J1 lance la carte à 2/4. J3 et J4 rejoignent automatiquement pendant le chargement de J1 ou dès son entrée en jeu. Si le salon reste à quatre, J1 peut relancer directement. Gardez les manettes associées pour chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez J4 avec A.':
-        'In 2 + 2 LAN, add P2 and P4 with A on both PCs at mode selection. Each PC shows its own pair. Only P1 opens Zombies. For the first match, P1 starts the map at 2/4. P3 and P4 join automatically while P1 loads the map or once P1 is in game. If all four players stay in the lobby, P1 can start the next match directly. Keep the controllers joined for each new match. If “Join P1” shows (1/2), add P4 back with A.',
+    'Un seul joueur par PC en ligne • Zombies à 4 • Multijoueur LAN jusqu’à 8 en test':
+        'One player per PC online • 4 in Zombies • Testing up to 8 in LAN Multiplayer',
+    'En LAN, ajoutez les manettes avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes manquantes dans chaque salon local. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Si le groupe reste complet, relancez directement. Après B, appuyez de nouveau sur A. Si le PC invité a quitté, complétez son groupe puis choisissez « Rejoindre J1 ».':
+        'On LAN, add controllers with A on both PCs at mode selection. Only P1 opens Zombies or Multiplayer. Add any remaining controllers in each local lobby. P1 starts the map with the local players (2/4 in 2 + 2). Guests join while P1 loads the map or once P1 is in game. If the group stays together, start the next match directly. After leaving with B, press A again. If the guest PC left, restore its local group and choose “Join P1”.',
     'Rejoindre J1': 'Join P1',
     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
     'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.': 'BO3 · Same map on both PCs, P1 sees all {p0} players.',
@@ -345,8 +345,8 @@ EN = {
         'Enabled by default on LAN. Split mode keeps its own setting.',
     'BO3 · Les deux joueurs principaux utilisent la même identité LAN malgré -alias.': 'BO3 · The two primary players use the same LAN identity despite -alias.',
     'BO3 · Identités LAN distinctes pour les deux joueurs principaux.': 'BO3 · The two primary players have distinct LAN identities.',
-    'BO3 · Zombies 2 + 2 · Préparation locale. En attente de la carte de J1.':
-        'BO3 · 2 + 2 Zombies · Preparing the local lobby. Waiting for P1’s map.',
+    'BO3 · Préparation du salon local ({p0}). En attente de la carte de J1.':
+        'BO3 · Preparing the local lobby ({p0}). Waiting for P1’s map.',
     'BO3 · Jonction pendant le chargement de J1 ({p0}).':
         'BO3 · Joining while P1 loads the map ({p0}).',
     'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.':
@@ -364,8 +364,8 @@ EN = {
         'Online play is limited to one player per PC. For local solo or split screen, choose Play Offline, then Campaign, Zombies or Multiplayer.',
     'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.':
         'In the lobby, press A on each guest controller to join or B to leave. Split-screen Campaign supports up to 2 players.',
-    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue du jeu. En LAN 2 + 2, BOIII gère les noms des joueurs. Vos noms personnalisés restent enregistrés pour les autres configurations.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
-        '“Start offline” is enabled by default on LAN. Split mode has its own setting. On LAN, the guest PC uses a separate BOIII identity. Its name may end in (A).\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the game language. In 2 + 2 LAN sessions, BOIII handles player names. Your custom names remain saved for other setups.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
+    '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue du jeu. En LAN, BOIII gère les noms avec une ou deux manettes sur ce PC. À trois ou quatre, le mod utilise vos noms personnalisés.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.':
+        '“Start offline” is enabled by default on LAN. Split mode has its own setting. On LAN, the guest PC uses a separate BOIII identity. Its name may end in (A).\n\nFor two players, choose Horizontal (top/bottom) or Vertical (left/right). Fullscreen fills each half of the screen. Black Bars keeps the original framing.\n\nChoose the game language. On LAN, BOIII handles player names with one or two controllers on this PC. With three or four, the mod uses your custom names.\n\nBO3 Local Splitscreen 2.8.0 by LocalPlayer123.',
     'Démarrer hors ligne':
         'Start offline',
     'Mo': 'MB',
@@ -407,8 +407,8 @@ EN = {
         'On widescreen displays, fill each half or keep the original framing with black bars.',
     'Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre':
         'Offline · 2-player Campaign, up to 4 in Zombies or Multiplayer · A to join',
-    'BO3 · LAN 2 + 2 · Écran scindé natif de BOIII, deux manettes par PC.':
-        'BO3 · 2 + 2 LAN · Native BOIII split screen with two controllers per PC.',
+    'BO3 · LAN · Mode natif de BOIII sur ce PC (une ou deux manettes).':
+        'BO3 · LAN · Native BOIII mode on this PC (one or two controllers).',
     'BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.':
         'BO3 · Use offline mode for solo or split screen. In the lobby, press A on each guest controller.',
     'BO3 · Pack de langue incomplet ({p0}). Fichier manquant : {p1}.':

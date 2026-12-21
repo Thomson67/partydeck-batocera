@@ -305,12 +305,15 @@ avec autorisation et vérifié par SHA-256. Il est également disponible sur le
 [miroir des dépendances](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 Voir les [crédits et licences](plugins/BO3/README.md).
 
-En **LAN 2 + 2**, PartyDeck utilise l’écran scindé natif de BOIII sur chaque PC.
-Au choix du mode, ajoutez J2 et J4 avec **A**. Chaque PC affiche son duo.
-Seul J1 ouvre **Zombies**. PartyDeck prépare le salon invité en parallèle.
-Pour la première partie, **J1 lance la carte à 2/4**. J3 et J4 rejoignent
-automatiquement pendant le chargement de J1 ou dès son entrée en jeu.
-Si le salon reste à quatre, J1 peut relancer directement.
+En **LAN**, PartyDeck choisit le mode de chaque PC séparément. BOIII gère une
+ou deux manettes en natif. À trois ou quatre manettes sur un PC, ce PC utilise
+le mod Local Splitscreen. En **Zombies** (quatre joueurs au total) et en
+**Multijoueur** (jusqu’à huit en test), ajoutez les manettes avec **A**.
+Seul J1 choisit le mode. Chaque PC prépare son propre salon. J1 lance la carte
+avec ses joueurs locaux, par exemple à **2/4 en 2 + 2**. Le PC invité rejoint
+pendant le chargement de J1 ou dès son entrée en jeu. Après un départ avec
+**B**, revenez avec **A**. Si tout le PC invité a quitté, reformez son groupe
+et choisissez **Rejoindre J1**.
 Voir le [guide LAN](docs/LAN.md) pour les cas de reconnexion.
 
 Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)

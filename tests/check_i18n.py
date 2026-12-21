@@ -1150,13 +1150,13 @@ for language, title, last in (
     assert ('BOIII gère les noms' if language == 'fr' else 'BOIII handles player names') in page.options[0][1]
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
-    assert '(1/2)' in lang.tr(page.profile.ready)
-    assert ('J1 lance la carte à 2/4' if language == 'fr' else 'P1 starts the map at 2/4') in lang.tr(page.profile.ready)
+    assert ('Après B' if language == 'fr' else 'leaving with B') in lang.tr(page.profile.ready)
+    assert ('2/4 en 2 + 2' if language == 'fr' else '2/4 in 2 + 2') in lang.tr(page.profile.ready)
     assert ('pendant le chargement de J1' if language == 'fr' else 'while P1 loads the map') in lang.tr(page.profile.ready)
-    assert ('Chaque PC affiche son duo' if language == 'fr' else 'Each PC shows its own pair') in lang.tr(page.profile.ready)
-    assert ('Seul J1 ouvre Zombies' if language == 'fr' else 'Only P1 opens Zombies') in lang.tr(page.profile.ready)
-    for message in ('BO3 · LAN 2 + 2 · Écran scindé natif de BOIII, deux manettes par PC.',
-                    'BO3 · Zombies 2 + 2 · Préparation locale. En attente de la carte de J1.',
+    assert ('À trois ou quatre' if language == 'fr' else 'With three or four') in page.options[0][1]
+    assert ('Seul J1 ouvre Zombies ou Multijoueur' if language == 'fr' else 'Only P1 opens Zombies or Multiplayer') in lang.tr(page.profile.ready)
+    for message in ('BO3 · LAN · Mode natif de BOIII sur ce PC (une ou deux manettes).',
+                    'BO3 · Préparation du salon local ({p0}). En attente de la carte de J1.',
                     'BO3 · Jonction pendant le chargement de J1 ({p0}).',
                     'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                     'BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
@@ -1172,7 +1172,7 @@ for language, title, last in (
         assert lang.tr(message, p0='ZM', p1=4) == (message if language == 'fr' else lang.EN[message]).format(p0='ZM', p1=4)
     assert ('sur les deux PC' if language == 'fr' else 'on both PCs') in lang.tr(page.profile.ready)
     assert ('au choix du mode' if language == 'fr' else 'at mode selection') in lang.tr(page.profile.ready)
-    assert ('chaque nouvelle partie' if language == 'fr' else 'each new match') in lang.tr(page.profile.ready)
+    assert ('Si le PC invité a quitté' if language == 'fr' else 'If the guest PC left') in lang.tr(page.profile.ready)
     assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
     assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
     assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]

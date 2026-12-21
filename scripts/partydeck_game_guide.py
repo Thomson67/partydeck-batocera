@@ -114,15 +114,15 @@ PROFILES = {
     ),
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
-        'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4',
-        'En LAN 2 + 2, ajoutez J2 et J4 avec A sur les deux PC au choix du mode. Chaque PC affiche son duo. Seul J1 ouvre Zombies. Pour la première partie, J1 lance la carte à 2/4. J3 et J4 rejoignent automatiquement pendant le chargement de J1 ou dès son entrée en jeu. Si le salon reste à quatre, J1 peut relancer directement. Gardez les manettes associées pour chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez J4 avec A.',
+        'Un seul joueur par PC en ligne • Zombies à 4 • Multijoueur LAN jusqu’à 8 en test',
+        'En LAN, ajoutez les manettes avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes manquantes dans chaque salon local. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Si le groupe reste complet, relancez directement. Après B, appuyez de nouveau sur A. Si le PC invité a quitté, complétez son groupe puis choisissez « Rejoindre J1 ».',
         (
             ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
             ('Choix du mode', 'Le mode en ligne est limité à un seul joueur par PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
             ('Invités', 'Dans le salon, appuyez sur A avec chaque manette invitée pour rejoindre, sur B pour quitter. La campagne se joue à 2 maximum en écran scindé.'),
         ),
         (
-            (1, '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue du jeu. En LAN 2 + 2, BOIII gère les noms des joueurs. Vos noms personnalisés restent enregistrés pour les autres configurations.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
+            (1, '« Démarrer hors ligne » est activé par défaut en LAN. Le mode Split a son propre réglage. En LAN, le PC invité utilise une identité BOIII distincte. Son nom peut se terminer par (A).\n\nÀ deux, choisissez Horizontal (haut/bas) ou Vertical (gauche/droite). « Plein écran » remplit chaque moitié. « Bandes noires » conserve le cadrage d’origine.\n\nChoisissez la langue du jeu. En LAN, BOIII gère les noms avec une ou deux manettes sur ce PC. À trois ou quatre, le mod utilise vos noms personnalisés.\n\nBO3 Local Splitscreen 2.8.0 de LocalPlayer123.'),
         ),
     ),
     'sm64coopdx': Profile(

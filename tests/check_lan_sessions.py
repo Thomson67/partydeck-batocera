@@ -46,7 +46,7 @@ def check_display(launch, call, profile, total):
             assert (env.get(coop.bo3.JOIN_ENV) == '1') == (adapter == coop.bo3.ADAPTER
                     and profile['play_mode'] == 'lan' and not call.kwargs['network'].link.host)
             assert (env.get(coop.bo3.PAIR_ENV) == '1') == (adapter == coop.bo3.ADAPTER
-                    and profile['play_mode'] == 'lan' and total == 4 and len(call.kwargs['network'].link.slots) == 2)
+                    and profile['play_mode'] == 'lan' and 1 <= len(call.kwargs['network'].link.slots) <= 2)
             if adapter == 'nfsu2-lan':
                 assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
                 assert '--nested-refresh' not in args and '--nested-unfocused-refresh' not in args

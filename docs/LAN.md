@@ -87,7 +87,7 @@ Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. Part
 | Left 4 Dead 2 | 4 ou 8 | Campagne et coopération à quatre. Au-delà, le sélecteur propose les modes compatibles à deux équipes. |
 | Black Ops | 4 ou 8 | Zombies à quatre. Au-delà, seul Multijoueur est proposé. |
 | Black Ops II | 8 | Zombies à cinq ou plus reste expérimental sur les cartes compatibles Plutonium, sans bots. Revenez à quatre si la carte échoue. |
-| Black Ops III | 8 en test | Multijoueur expérimental. Limitez Zombies à quatre au total et la campagne à deux par PC. Le jeu gère les modes et la liaison des salons reste à vérifier. |
+| Black Ops III | 8 en test | Zombies à 4 au total, campagne à 2 par PC. En Multijoueur, vérifiez les places disponibles pour le mode choisi. |
 | Standard | 8 en test | Respectez la limite du jeu et du serveur. PartyDeck ne peut pas la détecter automatiquement. |
 
 Ces plafonds indiquent ce que PartyDeck autorise sur la branche de test. Pour les modes choisis dans le jeu, vérifiez directement les places du salon. Avec 4 + 4, conservez J1 à J4 sur l’hôte et J5 à J8 sur l’invité pour retrouver vos sauvegardes. Black Ops III utilise une seule instance par PC.
@@ -119,8 +119,18 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Fable III | Un joueur par PC. Chargez les deux héros et attendez la jonction. |
 | Dying Light | Activez la jonction automatique sur les deux PC pour 2 à 4 joueurs. Après le prologue, choisissez LAN, chargez chaque campagne et fermez les dialogues. Les invités tentent de rejoindre J1. |
 | Element TD 2 | Région LAN, salon auto-hébergé sur J1. Vérifiez l’invitation puis le lancement de la carte. |
-| Black Ops III | Jonction expérimentale à la manette. En LAN, **Démarrer hors ligne** est activé par défaut sur les deux PC, indépendamment du mode Split. Les deux jeux démarrent ensemble. Le PC invité utilise une identité BOIII distincte (`-alias`). Son nom peut se terminer par `(A)`. En 2 + 2, sélectionnez deux joueurs par PC. PartyDeck utilise alors l’écran scindé natif de BOIII. Le menu **Splitscreen Settings** du mod quatre joueurs disparaît. BOIII attribue les noms et vos noms personnalisés restent enregistrés pour les autres configurations. Au **choix du mode**, ajoutez J2 et J4 avec **A**. Chaque PC affiche son duo. **Seul J1 ouvre Zombies**. Laissez J3 et J4 au choix du mode. PartyDeck prépare le salon Zombies du PC invité. Chaque duo reste dans son propre salon. Pour la première partie, **J1 lance la carte à 2/4**. J3 et J4 rejoignent automatiquement pendant le chargement de J1 ou dès son entrée en jeu. Si le salon reste à quatre, J1 peut relancer directement. Pour laisser le temps à J1 de transmettre les réglages de la carte, le PC invité peut attendre jusqu’à 1,5 seconde de plus à la relance. Entre deux parties, gardez les manettes associées. Si **Rejoindre J1** affiche **(1/2)**, rajoutez J4 avec **A**. Si la carte est chargée chez J1 et que la jonction échoue, choisissez **Rejoindre J1** avec la manette de J3. Aucune permission Lua supplémentaire n’est nécessaire. |
+| Black Ops III | En Zombies et Multijoueur, J1 lance la première carte avec ses joueurs locaux. Le PC invité rejoint pendant le chargement ou dès l’entrée en jeu. Voir ci-dessous. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
+
+**Black Ops III en Zombies et Multijoueur**
+
+1. Choisissez le nombre de manettes sur chaque PC. Avec une ou deux, BOIII gère les joueurs et leurs noms. Avec trois ou quatre, ce PC utilise Local Splitscreen et les noms personnalisés. En **1 + 3**, seul le PC invité charge donc le mod. Le mode Split local conserve ses réglages.
+2. **Démarrer hors ligne** est activé par défaut en LAN. Les deux jeux démarrent ensemble. Le PC invité utilise une identité distincte (`-alias`) dont le nom peut finir par `(A)`. Aucune permission Lua supplémentaire n’est nécessaire.
+3. Au choix du mode, ajoutez les manettes avec **A**. **Seul J1 ouvre Zombies ou Multijoueur**. Le PC invité prépare le même mode en local. Si nécessaire, ajoutez les troisième et quatrième manettes avec **A** dans le salon local. Vérifiez le nombre de joueurs locaux de chaque côté.
+4. **J1 lance la carte avec ses joueurs locaux**. En Zombies, cela donne **1/4 en 1 + 3**, **2/4 en 2 + 2** ou **3/4 en 3 + 1**. Le groupe rejoint automatiquement pendant le chargement de J1 ou dès son entrée en jeu.
+5. Si le groupe est complet au retour, J1 peut relancer directement. Le PC invité peut attendre jusqu’à 1,5 seconde de plus à la relance pour recevoir les réglages de la carte.
+
+Après un départ avec **B**, appuyez sur **A** avec la même manette dans le salon. Si le PC invité a quitté, reformez le groupe local et choisissez **Rejoindre J1** avec sa manette principale. Si le salon local est vide, utilisez d’abord **Rejoindre J1** pour demander sa réouverture, puis ajoutez les manettes manquantes. Si J1 est encore au salon, la jonction attend le lancement de la carte.
 
 **Diablo II Resurrected et Ultrawide**
 
@@ -200,7 +210,7 @@ PartyDeck reserves one seat for the other PC and checks the combined count when 
 | Left 4 Dead 2 | 4 or 8 | Campaign and co-op allow four. Larger groups can choose compatible two-team modes. |
 | Black Ops | 4 or 8 | Zombies allows four. Only Multiplayer is offered above four. |
 | Black Ops II | 8 | Five or more in Zombies is experimental on compatible Plutonium maps, without bots. Try four if a map fails. |
-| Black Ops III | 8 experimental | Test Multiplayer. Keep Zombies to four total and campaign to two per PC. Mode selection is in-game and linking lobbies is unverified. |
+| Black Ops III | 8 experimental | Four total in Zombies, two per PC in Campaign. In Multiplayer, check available slots for the selected mode. |
 | Standard | 8 experimental | Check the game and server limits manually. |
 
 These are PartyDeck limits for the test branch. Check the lobby for modes selected in-game. With 4 + 4, keep P1–P4 on the host and P5–P8 on the guest to reuse the same saves. Black Ops III uses a single instance per PC.
@@ -222,8 +232,18 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Fable III | One player per PC. Load both heroes before joining. |
 | Dying Light | For 2–4 players, enable auto-join on both PCs. After the prologue, choose LAN, load each campaign and dismiss dialogs. Guests try to join P1. |
 | Element TD 2 | Use the LAN region and self-host on P1. Check invitations and map loading. |
-| Black Ops III | Experimental controller-only joining. On LAN, **Start offline** defaults to on for both PCs, independently of Split mode. Both games start together. The guest PC uses a separate BOIII identity (`-alias`). Its name may end in `(A)`. For 2 + 2, select two players per PC. PartyDeck then uses BOIII’s native split screen. The four-player mod’s **Splitscreen Settings** menu is hidden. BOIII assigns player names and your custom names remain saved for other setups. At **mode selection**, add P2 and P4 with **A**. Each PC shows its own pair. **Only P1 opens Zombies**. Leave P3 and P4 at mode selection. PartyDeck prepares the Zombies lobby on the guest PC. Each pair stays in its own lobby. For the first match, **P1 starts the map at 2/4**. P3 and P4 join automatically while P1 loads the map or once P1 is in game. If all four players stay in the lobby, P1 can start the next match directly. On a replay the guest PC may wait up to 1.5 extra seconds to let P1 send the map settings. Keep the controllers joined between matches. If **Join P1** shows **(1/2)**, add P4 back with **A**. If joining fails after the map has loaded on P1’s PC, choose **Join P1** with P3’s controller. No extra Lua permissions are needed. |
+| Black Ops III | In Zombies and Multiplayer, P1 starts the first map with the local players. The guest PC joins while P1 loads the map or once P1 is in game. See below. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |
+
+**Black Ops III in Zombies and Multiplayer**
+
+1. Select the controller count on each PC. BOIII handles players and names natively with one or two controllers. A PC with three or four uses Local Splitscreen and custom names. In **1 + 3**, only the guest PC loads the mod. Local Split mode keeps its settings.
+2. **Start offline** defaults to on for LAN. Both games start together. The guest PC uses a separate identity (`-alias`) whose name may end in `(A)`. No extra Lua permissions are needed.
+3. At mode selection, add controllers with **A**. **Only P1 opens Zombies or Multiplayer**. The guest PC prepares the same mode locally. If needed, add controllers three and four with **A** in the local lobby. Check the local player count on both PCs.
+4. **P1 starts the map with the local players**. In Zombies this means **1/4 in 1 + 3**, **2/4 in 2 + 2** or **3/4 in 3 + 1**. The group joins automatically while P1 loads the map or once P1 is in game.
+5. If everyone stays together on return, P1 can start the next match directly. The guest PC may wait up to 1.5 extra seconds on replay to receive map settings.
+
+After leaving with **B**, press **A** on the same controller in the lobby. If the guest PC left, restore the local group and choose **Join P1** on its primary controller. If the local lobby is empty, choose **Join P1** first to request a new one, then add the missing controllers. If P1 is still in the lobby, joining waits for the map to start.
 
 **Diablo II Resurrected and Ultrawide**
 

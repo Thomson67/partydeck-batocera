@@ -705,7 +705,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = bo3.join_directory(player, token)/'ui'
     assert status['bo3_phase'] == 'boot'
     assert 'connect ' not in (ui/'__init__.lua').read_text()
-    for phase in ('menu', 'zombies', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
+    for phase in ('menu', 'zombies', 'multiplayer', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
         host.poll()
         assert status == {'bo3_phase': phase}
@@ -782,7 +782,7 @@ for key, value in [(b'playmode', b'3'), (b'lobby', b''), (b'lobby', b'game'), (b
                    (b'gametype', b''), (b'mapname', b'zm_zod'), (b'playmode', b'0;quit')]:
     assert not bo3.lobby_mode(lobby | {key:value})
 
-# Separate 2+2 Zombies preparation from live connection and smaller groups.
+# Keep local menu preparation separate from joining a map in all layouts.
 # Joining a party and loading a map have independent budgets and command IDs.
 with TemporaryDirectory() as folder, ExitStack() as cleanup:
     probe = Mock()
@@ -794,16 +794,17 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = guest.directory/'ui'
     script = (ui/'__init__.lua').read_text()
     assert '"GoForward"' in script
-    assert not any(action in script for action in ('"GoBack"', 'StartPartyLobby', 'NetworkModeChanged'))
+    assert not any(action in script for action in ('"GoBack"', 'NetworkModeChanged'))
+    assert script.count('"StartPartyLobby"') == 1 and 'recoverEmptyParty' in script
     now = 0
     def step(phase, *, fields=b'\\lobby\\party\\playmode\\0', name=b'core_frontend',
-             clients=None, running=b'1', elapsed=1, gametype=b'zclassic'):
+             clients=None, running=b'1', elapsed=1, gametype=b'zclassic', bots=b'0'):
         global now
         now += elapsed
         link.remote['bo3_phase'] = phase
         def respond(data, addr):
             count = str(link.offset).encode() if clients is None else clients
-            reply = response(data.split()[-1], name, running=running, clients=count).replace(b'tdm', gametype) + fields
+            reply = response(data.split()[-1], name, running=running, clients=count, bots=bots).replace(b'tdm', gametype) + fields
             probe.recvfrom.side_effect = [(reply, addr), BlockingIOError()]
         probe.sendto.side_effect = respond
         with patch('time.monotonic', return_value=now):
@@ -819,7 +820,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert not step('zombies', fields=b'\\lobby\\party\\playmode\\1')
     assert step('zombies', fields=b'\\lobby\\\\playmode\\0') == 'zm-prepare'
     assert guest.active_keys == ('resume',) and guest.watch is None
-    assert guest.ready['resume'].read_text() == guest.signal('resume', 1, prepare=True)
+    assert guest.ready['resume'].read_text() == guest.signal('resume', 1, prepare='zm')
     assert not guest.ready['zm'].exists()
     assert guest.files['zm'].read_text() == guest.signal('zm', 0)
     assert all(step('zombies') == 'zm-prepare' for _ in range(65))
@@ -840,7 +841,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     # The next game can reuse the same map. A duo still at mode selection
     # receives the live invitation too, even if local preparation was missed.
     assert step('zombies') == 'zm-prepare'
-    assert guest.ready['resume'].read_text() == guest.signal('resume', 3, prepare=True)
+    assert guest.ready['resume'].read_text() == guest.signal('resume', 3, prepare='zm')
     assert not step('loading') and not any(p.exists() for p in guest.ready.values())
     assert [step('live', name=b'zm_zod') for _ in range(3)] == ['', '', 'zm2']
     assert guest.files['resume'].read_text() == guest.signal('resume', 4)
@@ -854,8 +855,8 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     with patch('time.monotonic', return_value=now + 0.1):
         guest.poll()
     assert not guest.offer and not any(p.exists() for p in guest.ready.values())
-    assert step('local', fields=b'\\lobby\\party\\playmode\\1') == 'mp-lobby'
-    assert guest.active_keys == ('mp', 'resume')
+    assert not step('local', fields=b'\\lobby\\party\\playmode\\1')
+    assert not guest.active_keys
 
     # Match the observed 2+2 sequence. J1 has two local players in
     # Zombies, then exposes a real game lobby before the first snapshot.
@@ -927,56 +928,72 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     (ui/'pd_phase_loading.lua').read_text()
     assert not loading() and not guest.ready['zm'].exists()
 
-    # 1+2 retains the Zombies preparation and normal game lobby invitation.
-    link.offset, link.slots = 1, range(1, 3)
+    # Cover both PC roles, including a modded PC beside a native PC.
+    for prefix, phase, code in [('zm', 'zombies', b'0'), ('mp', 'multiplayer', b'1')]:
+        for first in range(1, 5):
+            for second in range(1, 5):
+                if prefix == 'zm' and first + second > 4:
+                    continue
+                link.offset, link.slots = first, range(first, first + second)
+                token = f'{100 + int(code)*20 + first*4 + second:032x}'
+                guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', token, network, cleanup)
+                ui = guest.directory/'ui'
+                (ui/'pd_phase_menu.lua').read_text()
+                fields = b'\\lobby\\party\\playmode\\' + code
+                game_fields = fields.replace(b'party', b'game')
+                name = (prefix + '_test').encode()
+                kind = b'tdm' if prefix == 'mp' else b'zclassic'
+                def during(**kw):
+                    return loading(name, game_fields, **({'gametype': kind} | kw))
+                for other in ('menu', 'local', 'boot', 'unavailable', None, 'group', 'partial'):
+                    assert not step(other, fields=fields)
+                assert step(phase, fields=fields) == prefix + '-prepare'
+                assert guest.watch is None and not guest.lobby_sent
+                for key in guest.active_keys:
+                    assert guest.ready[key].read_text() == guest.signal(key, 1, prepare=prefix)
+                assert ('prepare' in guest.active_keys) == (second >= 3)
+                assert not guest.ready[prefix].exists()
+                assert not step('partial') and not any(during() for _ in range(3))
+                assert step(phase, fields=fields) == prefix + '-prepare'
+                for invalid in [dict(gametype=b'frontend'), dict(clients=b'1', bots=b'2'),
+                                dict(clients=str(first + 1).encode()), dict(bots=b'?')]:
+                    assert not during(**invalid) and not during(**invalid)
+                assert not during(clients=b'0')
+                if prefix == 'mp':
+                    assert during(clients=str(first+3).encode(), bots=b'3') == 'mp-loading'
+                else:
+                    assert during() == 'zm-loading'
+                extra = ('prepare',) if second >= 3 else ()
+                assert guest.active_keys == (prefix,) + extra
+                if extra:
+                    assert guest.ready['prepare'].read_text() == guest.signal('prepare', guest.command_id, prepare=prefix)
+                    assert during() == prefix+'-loading' and not guest.early_attempt
+                guest.files[prefix].read_text()
+                assert not during() and not any(during() for _ in range(6))
+                (ui/'pd_phase_loading.lua').read_text()
+                assert not any(step('live', name=name, gametype=kind) for _ in range(4))
+                assert guest.current == name and guest.attempts == 1
+                (ui/'pd_phase_menu.lua').read_text()
+                assert not step('group') and not guest.current
+                assert not any(during() for _ in range(4))
+                assert [step('live', name=name, gametype=kind) for _ in range(3)] == ['', '', prefix+'2']
+                assert guest.active_keys == (prefix, 'resume') + extra
+                if extra:
+                    guest.files['prepare'].read_text()
+                    assert step('live', name=name, gametype=kind) == prefix+'2' and guest.attempts == 0
+                assert not step('menu')
+    # Only campaign still uses an open front-end party.
+    link.offset, link.slots = 1, range(1, 2)
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'd'*32, network, cleanup)
     ui = guest.directory/'ui'
     (ui/'pd_phase_menu.lua').read_text()
-    assert not step('party')
-    assert not step('zombies') and not any(loading() for _ in range(3))
-    for phase in ('menu','boot','unavailable',None):
-        assert not step(phase)
-    assert not step('local', fields=b'\\lobby\\\\playmode\\0')
-    assert step('local') == 'zm-lobby'
-    assert step('local') == 'zm-lobby' and guest.command_id == 1
-    assert not step('partial') and not guest.ready['resume'].exists()
-    assert not step('group') and not guest.ready['zm'].exists()
-    assert step('local') == 'zm-lobby'
-    for path in (guest.files['resume'], guest.ready['resume']):
-        assert path.read_text() == guest.signal('resume', 2, prepare=True)
-        assert step('local') == 'zm-lobby' and not guest.lobby_sent
-    assert guest.files['zm'].read_text() == guest.signal('zm', 2)
-    assert not step('local') and guest.lobby_sent
-    assert not guest.attempts and not guest.generation and not link.game_udp
-    assert not any(step('local') for _ in range(12))
-    assert not step('group') and not step('loading')
-    assert [step('live', name=b'zm_zod') for _ in range(3)] == ['', '', 'zm1']
-    assert guest.ready['resume'].read_text() == guest.signal('resume', 3)
-    assert guest.files['zm'].read_text() == guest.signal('zm', 3)
-    assert not step('live', name=b'zm_zod') and guest.attempts==1
-    # The host first sees other players, then only its two local players.
-    # Neither a transient group nor a closed lobby should cause a connection.
-    assert not step('group')
-    assert not step('local',fields=b'')
-    assert step('local') == 'zm-lobby'
-    assert guest.ready['zm'].read_text() == guest.signal('zm', 4)
-    assert not step('local') and not (ui/'ready_exit.lua').exists()
-    assert not step('loading')
-    (ui/'pd_phase_loading.lua').read_text()
-    assert not any(step('live', name=b'zm_zod') for _ in range(8))
-    assert guest.generation==2 and guest.attempts==0
-    (ui/'pd_phase_menu.lua').read_text()
-    assert step('local') == 'zm-lobby'
-    assert not step('loading') and not guest.ready['zm'].exists()
-    # A mode change withdraws preparation. MP and campaign still connect
-    # directly from the mode selection screen.
-    for mode, tag in [(b'1', 'mp'), (b'2', 'cp')]:
-        fields = b'\\lobby\\party\\playmode\\' + mode
-        assert step('local', fields=fields) == tag + '-lobby'
-        assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id)
-        assert not step('local', fields=fields) and guest.lobby_sent
-        assert [step('live', name=(tag + '_test').encode()) for _ in range(3)][-1]
-        assert not step('menu')
+    fields = b'\\lobby\\party\\playmode\\2'
+    assert step('local', fields=fields) == 'cp-lobby'
+    assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id)
+    assert not step('local', fields=fields) and guest.lobby_sent
+    assert [step('live', name=b'cp_test') for _ in range(3)][-1] == 'cp1'
+    assert not step('menu')
+
 
 for seats in range(1, 5):
     with TemporaryDirectory() as folder, ExitStack() as cleanup:
@@ -1046,8 +1063,9 @@ for seats in range(1, 5):
         assert not tick() and not tick() and tick() == 'zm1'
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
-        assert "StartPartyLobby" not in script and "ready_exit" not in script
-        assert join.active_keys == ('zm', 'resume') and not join.ready['mp'].exists()
+        assert "ready_exit" not in script and "pd_rejoin" in script
+        assert join.active_keys == (('zm', 'resume', 'prepare') if seats >= 3 else ('zm', 'resume'))
+        assert not join.ready['mp'].exists()
         assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'exec gamesettings/', 'package.loaded'))
         view = game/'boiii/ui_scripts/partydeck_join'
         assert 'Engine.Exec(controller, "connect " .. host)' in script
@@ -1162,6 +1180,19 @@ assert(count == 1, "expected one direct connect")
         assert not tick(None) and not tick(clients=b'1')
         assert not any(tick() for _ in range(35)) and join.generation == 1
         assert not (ui.parent/"ready_exit.lua").exists()
+        # A voluntary guest departure does not loop. A new press of
+        # Join P1 can rearm this very match, even after both tries.
+        phase('menu')
+        assert not any(tick() for _ in range(6))
+        (ui.parent/'pd_rejoin.lua').read_text()
+        assert [tick() for _ in range(3)] == ['', '', 'zm1']
+        assert join.attempts == 0 and not join.joined and join.generation == 1
+        assert join.ready['resume'].read_text() == join.signal('resume', 3)
+        assert not tick()
+        phase('live')
+        assert not tick(clients=full) and join.joined
+        (ui.parent/'pd_rejoin.lua').read_text()
+        assert not tick() and join.joined
         # An explicit host return to the menu re-arms even the exact same map.
         phase('menu')
         network.link.remote['bo3_phase'] = 'group'
@@ -1170,7 +1201,7 @@ assert(count == 1, "expected one direct connect")
         assert not tick(b'core_frontend')
         assert not join.offer
         assert not tick(b'core_frontend')
-        assert not join.lobby_sent and join.attempts == 2
+        assert not join.lobby_sent and join.attempts == 1
         network.link.remote['bo3_phase'] = 'live'
         assert not tick() and not tick() and tick() == 'zm2'
         assert network.link.game_udp is not observer
@@ -1181,12 +1212,12 @@ assert(count == 1, "expected one direct connect")
         if lua and seats == 2:
             run_lobby(2, True)
         else:
-            assert join.files['resume'].read_text() == join.signal('resume', 3)
+            assert join.files['resume'].read_text() == join.signal('resume', 4)
         assert not tick() and idle('zm')
         assert idle('resume')
         assert not any(tick() for _ in range(5))
         assert tick() == 'zm2'
-        assert join.ready['zm'].read_text() == join.signal('zm', 4)
+        assert join.ready['zm'].read_text() == join.signal('zm', 5)
         network.link.game_udp.observe(frame(27017, True), True)
         assert not tick() and network.link.game_udp is None and join.attempts == 2
         phase('live')

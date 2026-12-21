@@ -14,6 +14,7 @@ end
 local map = Engine.GetCurrentMap()
 if map and map ~= "" and map ~= "core_frontend" then
     pcall(restoreDelay)
+    state.rejoining = nil
     return
 end
 rawset(_G, "__partydeck_join", state)
@@ -135,25 +136,25 @@ local function snapshot(mode, used)
         .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
 end
 
-local function localParty(confirmed)
+local function localParty(confirmed, expected)
     local private = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_PRIVATE
     if not private then return not confirmed end
     local info, owner, n = lobbyInfo(private)
-    if confirmed then return owner == "1" and n == seats end
+    if confirmed then return owner == "1" and n == (expected or seats) end
     return info ~= "-" and owner ~= "0" and (type(n) ~= "number" or n == seats)
 end
 
 -- On a native replay BOIII's HostLaunchPump waits for client acknowledgements,
 -- but ClientLaunchPump can already be loading the map with the menu gametype.
--- Give the host a short lead only when our duo is already in its full lobby.
+-- Give the host a short lead only when all players are already in the lobby.
 -- Never touch the separate ...OnConnect timer used for the initial join.
 local function replayTiming(mode)
-    if seats ~= 2 or totalSeats ~= 4 or not Engine.DvarInt or not Engine.SetDvar then return end
+    if not totalSeats or not Engine.DvarInt or not Engine.SetDvar then return end
     local types = Enum and Enum.LobbyType
     local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
     local _, owner, members = lobbyInfo(types and types.LOBBY_TYPE_GAME)
-    if mode ~= "zm" or not lan or Engine.GetLobbyNetworkMode() ~= lan or coolingDown()
-        or owner ~= "0" or members ~= 4 or count() ~= 2 or not localParty(true) then
+    if (mode ~= "zm" and mode ~= "mp") or not lan or Engine.GetLobbyNetworkMode() ~= lan or coolingDown()
+        or owner ~= "0" or members ~= totalSeats or count() ~= seats or not localParty(true) then
         if state.replayDelay then restoreDelay() end
         return
     end
@@ -180,27 +181,66 @@ end
 -- Never leave that lobby first: GoBack also destroys the private party.
 local function incompleteGame()
     local types = Enum and Enum.LobbyType
-    if not types or not totalSeats or rawCount() <= seats or not localParty(true) then return false end
+    if not types or not totalSeats or not localParty(true) then return false end
+    if rawCount() <= seats and not state.rejoining then return false end
     local _, owner, n = lobbyInfo(types.LOBBY_TYPE_GAME)
     if owner ~= "0" or type(n) ~= "number" or n >= totalSeats or n <= 0 then return false end
     local list = clients()
     if type(list) ~= "table" or #list ~= n then return false end
+    local here = 0
     for _, row in ipairs(list) do
-        if type(row) == "table" and flag(row.isLocal) == "0" then return true end
+        if type(row) ~= "table" or flag(row.isLocal) == "?" then return false end
+        if flag(row.isLocal) == "1" then here = here + 1 end
     end
-    return false
+    return here < seats and here < n
 end
 
 local function join(automatic)
     local controller = controllerInMenu()
     if not controller or coolingDown() or not localParty() then return end
     if count() ~= seats and not (idle() and incompleteGame()) then return end
-    state.preparing = nil
+    state.preparing, state.rejoining = nil, nil
     state.pressed = Engine.milliseconds and Engine.milliseconds()
     print(automatic and "PD-BO3 connect auto" or "PD-BO3 connect manual")
     Engine.Exec(controller, "connect " .. host)
 end
-state.manual = join
+-- Re-arm a previously completed match on explicit input. In the closed
+-- pre-match lobby this waits for a valid map, just like the first join.
+-- Keep direct manual connection available if detection is unavailable.
+local function requestRejoin()
+    require("pd_rejoin")
+end
+-- Some exits leave an empty, unowned private lobby. Only the player
+-- can request a rebuild, never while a GAME or a private party survives.
+local function recoverEmptyParty()
+    local types = Enum and Enum.LobbyType
+    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+    if not types or not lan or Engine.GetLobbyNetworkMode() ~= lan or not idle()
+        or not Engine.LobbyVM_CallFunc or flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_GAME)) ~= "0"
+        or query(Engine.GetLobbyClientCount, types.LOBBY_TYPE_PRIVATE) ~= 0 then return false end
+    local active = flag(query(Engine.IsLobbyActive, types.LOBBY_TYPE_PRIVATE))
+    if active ~= "0" and (active ~= "1" or flag(query(Engine.IsLobbyHost, types.LOBBY_TYPE_PRIVATE)) ~= "0") then
+        return false
+    end
+    print("PD-BO3 restore empty private lobby")
+    return pcall(Engine.LobbyVM_CallFunc, "StartPartyLobby", {})
+end
+function state.manual()
+    if not controllerInMenu() or coolingDown() then return end
+    if not localParty() then
+        if not recoverEmptyParty() then return end
+        state.pressed = Engine.milliseconds and Engine.milliseconds()
+    elseif count() ~= seats and not (idle() and incompleteGame()) then
+        return
+    end
+    if not pcall(requestRejoin) then
+        join(false)
+        return
+    end
+    state.preparing = nil
+    state.rejoining = true
+    print("PD-BO3 rejoin queued")
+end
 
 local function install()
     local menus = CoD and CoD.LobbyMenus
@@ -235,27 +275,28 @@ end
 
 local previous, interval, lastCount = nil, 0, nil
 local lastLine, stable = nil, 0
-local function localPairAtMenu()
+local function localAtMenu(n)
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
     local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-    return seats == 2 and totalSeats == 4 and lan and Engine.GetLobbyNetworkMode() == lan
+    return lan and Engine.GetLobbyNetworkMode() == lan
         and navigation() == "resume" and game and flag(query(Engine.IsLobbyActive, game)) == "0"
-        and localParty(true) and localRows(seats)
+        and localParty(true, n) and localRows(n)
 end
 local function ready(mode)
     if not mode or coolingDown() or not idle() or not localParty() then return false end
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
-    if mode == "zm" and state.preparing then
+    if mode == state.preparing then
         local _, owner, members = lobbyInfo(game)
         return owner == "1" and members == seats and localParty(true)
             and count() == seats and localRows(seats)
     end
     if count() ~= seats then return incompleteGame() end
+    if state.rejoining and incompleteGame() then return true end
     -- A guest already in J1's game lobby follows the host natively.
     if game then
         local active = flag(query(Engine.IsLobbyActive, game))
-        if mode == "resume" and seats == 2 and totalSeats == 4 and active == "0" then
-            return localPairAtMenu()
+        if mode == "resume" and active == "0" then
+            return localAtMenu(seats)
         end
         -- The old mode UI may still be visible with only a private party.
         if active == "0" and mode ~= "resume" then return localParty(true) end
@@ -264,7 +305,7 @@ local function ready(mode)
             if owner == "0" then return false end
             local members = query(Engine.GetLobbyClientCount, game)
             if type(members) == "number" and members ~= seats then return false end
-            if mode == "zm" and seats > 1 and owner == "1" and members == seats then
+            if (mode == "zm" or mode == "mp") and seats > 1 and owner == "1" and members == seats then
                 return localParty(true) and localRows(seats)
             end
         end
@@ -272,26 +313,28 @@ local function ready(mode)
     return true
 end
 
--- Move the intact local party into Zombies. For 2+2 this is the only
--- pre-match action. The launcher sends a separate invitation for the map.
-function state.prepareZombies(mode, attempt)
+-- The mod may only seat the last two pads after opening the local mode.
+-- A partial party gets a preparation-only key, never the resume invitation.
+local function preparationKey()
+    local n = count()
+    if not idle() or coolingDown() or n < 1 or n > seats then return end
+    if n < seats and seats < 3 then return end
+    if localAtMenu(n) then return n == seats and "resume" or "prepare" end
+end
+function state.prepareMode(key, attempt, mode)
     state.notified = true
-    if mode ~= "resume" or mode ~= previous or seats < 2
+    if previous ~= "resume" or (mode ~= "zm" and mode ~= "mp")
         or attempt <= (state.lastPrepare or 0) or attempt <= (state.lastAttempt or 0) then return end
     local controller = controllerInMenu()
-    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
-    if not controller or not lan or Engine.GetLobbyNetworkMode() ~= lan
-        or not game or flag(query(Engine.IsLobbyActive, game)) ~= "0"
-        or navigation() ~= mode or screen() ~= mode or not ready(mode)
-        or not localParty(true) or not localRows(seats) then return end
+    if not controller or screen() ~= "resume" or key ~= preparationKey() then return end
+    local target = LobbyData.UITargets[mode == "zm" and "UI_ZMLOBBYLANGAME" or "UI_MPLOBBYLANGAME"]
+    if type(target) ~= "table" or type(target.name) ~= "string" or target.name == ""
+        or not Engine.LobbyVM_CallFunc then return end
     state.lastPrepare = attempt
-    state.preparing = true
-    local target = LobbyData.UITargets.UI_ZMLOBBYLANGAME
-    local ok = type(target) == "table" and type(target.name) == "string" and target.name ~= ""
-        and Engine.LobbyVM_CallFunc and pcall(Engine.LobbyVM_CallFunc, "GoForward", {
-            controller = controller, navToMenu = target.name, withParty = true, disbandParty = false})
-    print(ok and "PD-BO3 prepare zm" or "PD-BO3 prepare zm unavailable")
+    local ok = pcall(Engine.LobbyVM_CallFunc, "GoForward", {
+        controller = controller, navToMenu = target.name, withParty = true, disbandParty = false})
+    state.preparing = ok and mode or nil
+    print("PD-BO3 prepare " .. mode .. (ok and "" or " unavailable"))
 end
 
 -- A PartyDeck module only reports its local mode and attempt number. Both
@@ -346,7 +389,13 @@ local function tick()
         lastCount = joined
         if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end
     end
-    if not ready(mode) then
+    local key = mode
+    if mode == "resume" and seats >= 3 and joined < seats then
+        key = preparationKey()
+    elseif not ready(mode) then
+        key = nil
+    end
+    if not key then
         previous, interval = nil, 0
         return
     end
@@ -354,19 +403,19 @@ local function tick()
         previous, interval = mode, 0
         return
     end
-    -- Entering Zombies briefly exposes the final navigation id while BO3
+    -- Entering a mode briefly exposes the final navigation id while BO3
     -- is still rebuilding the split roster. Require two stable seconds.
     if stable < 4 then return end
     if interval > 0 then interval = interval - 1; return end
     -- The host may only be joinable for a short part of the loading
-    -- screen. Check every half-second while our prepared pair is waiting.
-    interval = mode == "zm" and state.preparing and seats == 2 and totalSeats == 4 and 0 or 3
+    -- screen. Check every half-second while the prepared lobby is waiting.
+    interval = mode == state.preparing and 0 or 3
     state.notified = false
-    pcall(poll, mode)
+    pcall(poll, key)
     -- Some HKS builds cache even a module returning false. In that case
     -- use ezz's single-file loader for the private one-shot signal only.
     if not state.notified then
-        Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_" .. mode .. ".lua")
+        Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_" .. key .. ".lua")
     end
 end
 install()
