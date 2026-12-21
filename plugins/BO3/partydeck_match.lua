@@ -142,6 +142,18 @@ do
         local load = {map = map, snapshot = prior and prior.map == map}
         rawset(_G, "__pd_loading", load)
         if load.snapshot then print("PD-BO3 snapshot") else signal("loading") end
+        if not load.snapshot and seats == 2 and (hostPC and lanSeats or totalSeats) == 4
+            and type(map) == "string" and map:match("^zm_[%w_]+$") and Engine.DvarString then
+            local function mode(key)
+                local ok, value = pcall(Engine.DvarString, nil, key)
+                if ok and type(value) == "string" and value:match("^[%w_]+$") then
+                    return value:sub(1, 32)
+                end
+                return "?"
+            end
+            print("PD-BO3 loading map=" .. map:sub(1, 64) .. " ui=" .. mode("ui_gametype")
+                .. " game=" .. mode("g_gametype") .. " server=" .. mode("sv_gametype"))
+        end
         local function check()
             if rawget(_G, "__pd_loading") ~= load or Engine.GetCurrentMap() ~= map then return true end
             if not yes(Engine.IsInGame()) then return end

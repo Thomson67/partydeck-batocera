@@ -308,8 +308,9 @@ Voir les [crédits et licences](plugins/BO3/README.md).
 En **LAN 2 + 2**, PartyDeck utilise l’écran scindé natif de BOIII sur chaque PC.
 Au choix du mode, ajoutez J2 et J4 avec **A**. Chaque PC affiche son duo.
 Seul J1 ouvre **Zombies**. PartyDeck prépare le salon invité en parallèle.
-**J1 lance la carte à 2/4**. J3 et J4 rejoignent automatiquement la partie
-dès que la carte est chargée chez J1.
+Pour la première partie, **J1 lance la carte à 2/4**. J3 et J4 rejoignent
+automatiquement pendant le chargement de J1 ou dès son entrée en jeu.
+Si le salon reste à quatre, J1 peut relancer directement.
 Voir le [guide LAN](docs/LAN.md) pour les cas de reconnexion.
 
 Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)

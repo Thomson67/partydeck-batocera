@@ -659,7 +659,12 @@ def match_map(info, host_seats):
     name = info.get(b'mapname', b'')
     if info.get(b'sv_running') == b'0' or name == b'core_frontend':
         return b''
-    if info.get(b'sv_running') != b'1' or not info.get(b'gametype'):
+    gametype = info.get(b'gametype', b'').strip().lower()
+    if info.get(b'sv_running') != b'1' or not gametype:
+        return None
+    # During a Zombies transition the map can change before the mode.
+    # A client following that combination asks for gametypes/frontend.gsc.
+    if name.startswith(b'zm_') and gametype in (b'frontend', b'core_frontend'):
         return None
     if human_players(info) < host_seats:
         return None
@@ -785,6 +790,9 @@ class GuestJoin:
         self.command_id = 0
         self.lobby_sent = False
         self.lobby_status = None
+        self.loading_pair = False
+        self.loading_candidate = None
+        self.early_attempt = None
         self.joined = False
         self.attempts = self.retry_at = 0
         self.generation = self.streak = self.next_probe = 0
@@ -824,13 +832,21 @@ class GuestJoin:
         return ('local p = rawget(_G, "__partydeck_join")\n'
                 f'if p then p.{action}("{key}", {attempt}) end\nreturn false\n')
 
-    def publish(self, mode):
+    def publish(self, mode, *, loading=False):
         from partydeck_profiles import atomic_write
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
         # On 2+2 a pre-match connect can make BOIII load
         # scripts/zm/core_frontend.gsc. Only prepare the guest's own menu.
-        prepare_only = self.two_pairs and tag == 'zm' and not self.current
-        suffix = str(self.generation) if self.current else ('-prepare' if prepare_only else '-lobby')
+        prepare_only = self.two_pairs and tag == 'zm' and not self.current and not loading
+        if loading:
+            # Only the prepared Zombies lobby can consume the early offer.
+            suffix, keys = '-loading', (tag,)
+        elif prepare_only:
+            suffix, keys = '-prepare', ('resume',)
+        else:
+            # The live offer also covers guests still at mode selection.
+            suffix = str(self.generation) if self.current else '-lobby'
+            keys = (tag, 'resume')
         offer = tag + suffix if tag else ''
         if self.offer == offer:
             return
@@ -846,7 +862,6 @@ class GuestJoin:
             # LAN lobby. Only reading the actual join consumes the offer.
             # Joining an already running map still uses direct connect.
             self.command_id += 1
-            keys = ('resume',) if prepare_only else (tag, 'resume')
             pending = {}
             watched = []
             for key in keys:
@@ -868,7 +883,10 @@ class GuestJoin:
         if self.watch is not None:
             with suppress(BlockingIOError):
                 if os.read(self.watch, 256):
-                    if not self.current:
+                    if self.offer == 'zm-loading':
+                        self.early_attempt = self.loading_candidate[0], now
+                        self.loading_pair = False
+                    elif not self.current:
                         # The single lobby request never consumes a map retry.
                         self.lobby_sent = True
                     else:
@@ -907,7 +925,7 @@ class GuestJoin:
             if (self.two_pairs and info.get(b'mapname') == b'core_frontend'
                     and info.get(b'playmode') == b'0' and info.get(b'dedicated', b'0') == b'0'):
                 if self.publish(b'zm'):
-                    print(tr('BO3 · Zombies 2 + 2 · Préparation locale. Jonction dès que J1 est en jeu.'), flush=True)
+                    print(tr('BO3 · Zombies 2 + 2 · Préparation locale. En attente de la carte de J1.'), flush=True)
             else:
                 self.publish(b'')
             return
@@ -925,9 +943,30 @@ class GuestJoin:
             print(tr('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                      p0=mode.decode().upper()), flush=True)
 
+    def observe_loading(self, info):
+        # ezz advertises "game" when the game lobby can accept a join.
+        # J1 and J2 were verified in the local lobby. The server may not
+        # count them yet, so don't wait for their first snapshot here.
+        name = match_map(info, 0)
+        if not (name and name.startswith(b'zm_') and info.get(b'lobby') == b'game'
+                and info.get(b'playmode') == b'0' and info.get(b'dedicated', b'0') == b'0'
+                and info.get(b'clients') in (b'0', b'1', b'2') and info.get(b'bots') == b'0'):
+            self.observe(None)
+            return
+        # Require two separate, matching replies. Keep live confirmation
+        # independent so a cancelled load cannot count as a played match.
+        candidate = name, info[b'gametype']
+        if self.loading_candidate != candidate:
+            self.observe(None)
+            self.loading_candidate = candidate
+        elif self.publish(b'zm', loading=True):
+            self.unread_at = float('inf')
+            print(tr('BO3 · Jonction pendant le chargement de J1 ({p0}).', p0=name[:64].decode('ascii')), flush=True)
+
     def observe(self, name, now=0, info=None):
         from partydeck_lan import GameUDP
         link = self.network.link
+        self.loading_candidate = None
         # A local map report is only meaningful alongside the host report
         # that prompted it, including on a replay of the same map.
         self.guest_probe = None
@@ -963,6 +1002,12 @@ class GuestJoin:
             self.current = name
             self.generation += 1
             self.attempts = self.retry_at = self.packet_attempt = 0
+            if self.early_attempt and self.early_attempt[0] == name:
+                # Leave a single fallback once live. Allow the first connect
+                # time to enter loading before considering a retry.
+                self.attempts = self.packet_attempt = 1
+                self.retry_at = self.early_attempt[1] + 6
+            self.early_attempt = None
             self.joined = False
             self.menu_reported = False
             self.partial = 0
@@ -1044,6 +1089,16 @@ class GuestJoin:
             if (remote, local) != self.reported_phase:
                 self.reported_phase = remote, local
                 print(f'PD-BO3 host={remote or "legacy"} guest={local}', flush=True)
+            # Only arm from the stable, local 2+2 Zombies setup. A group
+            # already containing both pairs follows the host natively.
+            if remote == 'zombies':
+                self.loading_pair = self.two_pairs and local == 'menu'
+                self.early_attempt = None
+            elif remote not in ('loading', 'menu') or local != 'menu':
+                self.loading_pair = False
+            early = remote == 'loading' and self.loading_pair and not self.current
+            if not early:
+                self.loading_candidate = None
             if remote in ('local', 'zombies', 'partial', 'group') and self.current:
                 # The host can briefly stop answering getInfo during teardown.
                 # A verified host lobby is also a positive stop, even if the
@@ -1052,7 +1107,9 @@ class GuestJoin:
             if self.offer:
                 # Withdraw an unread offer on either transition. A lobby
                 # invitation must never fire after the host starts loading.
-                if self.current:
+                if self.offer == 'zm-loading':
+                    valid = early
+                elif self.current:
                     valid = self.map_ready(self.current, remote) and local not in ('loading', 'live')
                 else:
                     expected = 'zombies' if self.offer == 'zm-prepare' else 'local'
@@ -1064,7 +1121,7 @@ class GuestJoin:
                     self.observe(None)
                 # Confirm the map over three samples without delaying either game launch.
                 confirm_zm = self.two_pairs and self.candidate.startswith(b'zm_') and not self.current
-                self.next_probe = now + (0.5 if confirm_zm and remote == 'live' else 1)
+                self.next_probe = now + (0.5 if early or (confirm_zm and remote == 'live') else 1)
                 self.challenge = secrets.token_hex(12).encode('ascii')
                 try:
                     self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)
@@ -1086,6 +1143,10 @@ class GuestJoin:
                 info = info_response(packet, self.challenge)
                 if not info:
                     continue
+                if early:
+                    self.challenge = None
+                    self.observe_loading(info)
+                    break
                 name = match_map(info, self.network.link.offset)
                 if name is not None:
                     self.challenge = None

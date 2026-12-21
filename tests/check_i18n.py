@@ -1152,11 +1152,12 @@ for language, title, last in (
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
     assert '(1/2)' in lang.tr(page.profile.ready)
     assert ('J1 lance la carte à 2/4' if language == 'fr' else 'P1 starts the map at 2/4') in lang.tr(page.profile.ready)
-    assert ('dès que la carte est chargée' if language == 'fr' else 'once the map has loaded') in lang.tr(page.profile.ready)
+    assert ('pendant le chargement de J1' if language == 'fr' else 'while P1 loads the map') in lang.tr(page.profile.ready)
     assert ('Chaque PC affiche son duo' if language == 'fr' else 'Each PC shows its own pair') in lang.tr(page.profile.ready)
     assert ('Seul J1 ouvre Zombies' if language == 'fr' else 'Only P1 opens Zombies') in lang.tr(page.profile.ready)
     for message in ('BO3 · LAN 2 + 2 · Écran scindé natif de BOIII, deux manettes par PC.',
-                    'BO3 · Zombies 2 + 2 · Préparation locale. Jonction dès que J1 est en jeu.',
+                    'BO3 · Zombies 2 + 2 · Préparation locale. En attente de la carte de J1.',
+                    'BO3 · Jonction pendant le chargement de J1 ({p0}).',
                     'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                     'BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
                     'BO3 · Premier paquet du jeu invité envoyé à J1.',

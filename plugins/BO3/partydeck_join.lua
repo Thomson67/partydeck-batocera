@@ -2,9 +2,20 @@
 if not Engine or not Engine.Exec or not Engine.GetPrimaryController
     or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
     or not Engine.GetCurrentMap or not LUI or not LUI.roots then return end
-local map = Engine.GetCurrentMap()
-if map and map ~= "" and map ~= "core_frontend" then return end
 local state = rawget(_G, "__partydeck_join") or {}
+local launchDelay = "lobbyLaunch_gameLaunchDelay"
+local function restoreDelay()
+    local prior = state.replayDelay
+    state.replayDelay = nil
+    if prior and prior.applied and Engine.DvarInt(nil, launchDelay) == prior.applied then
+        Engine.SetDvar(launchDelay, prior.original)
+    end
+end
+local map = Engine.GetCurrentMap()
+if map and map ~= "" and map ~= "core_frontend" then
+    pcall(restoreDelay)
+    return
+end
 rawset(_G, "__partydeck_join", state)
 
 local modes = {UI_MPLOBBYLANGAME = "mp", UI_ZMLOBBYLANGAME = "zm",
@@ -131,6 +142,39 @@ local function localParty(confirmed)
     if confirmed then return owner == "1" and n == seats end
     return info ~= "-" and owner ~= "0" and (type(n) ~= "number" or n == seats)
 end
+
+-- On a native replay BOIII's HostLaunchPump waits for client acknowledgements,
+-- but ClientLaunchPump can already be loading the map with the menu gametype.
+-- Give the host a short lead only when our duo is already in its full lobby.
+-- Never touch the separate ...OnConnect timer used for the initial join.
+local function replayTiming(mode)
+    if seats ~= 2 or totalSeats ~= 4 or not Engine.DvarInt or not Engine.SetDvar then return end
+    local types = Enum and Enum.LobbyType
+    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+    local _, owner, members = lobbyInfo(types and types.LOBBY_TYPE_GAME)
+    if mode ~= "zm" or not lan or Engine.GetLobbyNetworkMode() ~= lan or coolingDown()
+        or owner ~= "0" or members ~= 4 or count() ~= 2 or not localParty(true) then
+        if state.replayDelay then restoreDelay() end
+        return
+    end
+    if state.replayDelay or not idle() then return end
+    local delay = Engine.DvarInt(nil, launchDelay)
+    local ack = Engine.DvarInt(nil, "lobbyLaunch_waitForClientAckDelay")
+    local fade = Engine.DvarInt(nil, "lobbyLaunch_fadeToBlackDelay")
+    if type(delay) ~= "number" or type(ack) ~= "number" or type(fade) ~= "number"
+        or delay < 0 or ack < 0 or fade < 0 then return end
+    -- Keep a longer existing delay. Cap the extra wait at 1.5 seconds.
+    local target = math.min(delay + 1500, math.max(ack, fade) + 1200)
+    state.replayDelay = {original = delay}
+    if delay < target then
+        Engine.SetDvar(launchDelay, target)
+        local actual = Engine.DvarInt(nil, launchDelay)
+        if actual ~= delay then state.replayDelay.applied = actual end
+    end
+    print("PD-BO3 replay delay=" .. delay .. " ack=" .. ack .. " fade=" .. fade
+        .. " effective=" .. tostring(state.replayDelay.applied or delay))
+end
+
 -- BOIII joins from the PRIVATE lobby. After a disconnect its GAME lobby
 -- can still show L0RR or RRL1 and count remote slots as local controllers.
 -- Never leave that lobby first: GoBack also destroys the private party.
@@ -295,6 +339,7 @@ local function tick()
     install()
     local controller = controllerInMenu()
     local mode = controller and screen()
+    pcall(replayTiming, mode)
     local joined = mode and incompleteGame() and seats or count()
     observeLobby(mode, rawCount())
     if mode and lastCount ~= joined then
@@ -313,7 +358,9 @@ local function tick()
     -- is still rebuilding the split roster. Require two stable seconds.
     if stable < 4 then return end
     if interval > 0 then interval = interval - 1; return end
-    interval = 3
+    -- The host may only be joinable for a short part of the loading
+    -- screen. Check every half-second while our prepared pair is waiting.
+    interval = mode == "zm" and state.preparing and seats == 2 and totalSeats == 4 and 0 or 3
     state.notified = false
     pcall(poll, mode)
     -- Some HKS builds cache even a module returning false. In that case

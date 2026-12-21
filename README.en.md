@@ -241,8 +241,9 @@ See [credits and licenses](plugins/BO3/README.md).
 For **2 + 2 LAN**, PartyDeck uses BOIII’s native split screen on each PC.
 At mode selection, add P2 and P4 with **A**. Each PC shows its own pair.
 Only P1 opens **Zombies**. PartyDeck prepares the guest lobby in parallel.
-**P1 starts the map at 2/4**. P3 and P4 join automatically once the map
-has loaded on P1’s PC.
+For the first match, **P1 starts the map at 2/4**. P3 and P4 join automatically
+while P1 loads the map or once P1 is in game. If all four players stay in the
+lobby, P1 can start the next match directly.
 See the [LAN guide](docs/LAN.md) for reconnection instructions.
 
 On first launch, PartyDeck downloads [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)

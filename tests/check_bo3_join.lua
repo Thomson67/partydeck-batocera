@@ -414,5 +414,56 @@ CoD.LobbyUtility.GetClientList = function() error("unavailable") end
 r.count, r.pending = 2, "zm"
 r.advance(20)
 assert(r.calls == 1)
+-- A packed native lobby can launch on the guest before the host has
+-- finished waiting for acknowledgements. Never delay a fresh connection.
+local key = "lobbyLaunch_gameLaunchDelay"
+local dvars = {[key]=1000, lobbyLaunch_waitForClientAckDelay=1200,
+               lobbyLaunch_fadeToBlackDelay=500, lobbyLaunch_gameLaunchDelayOnConnect=100}
+local function fullLobby()
+    local t = returning()
+    t.count = 2
+    table.insert(t.rows, {isLocal=true, localController=0})
+    Engine.DvarInt = function(_, k) return dvars[k] end
+    Engine.SetDvar = function(k, v) assert(k == key); dvars[k] = v end
+    return t
+end
+r = fullLobby()
+r.host = true
+r.advance(5)
+assert(dvars[key] == 1000)
+r.host = false
+for i, map in ipairs({"zm_stalingrad", "zm_castle", "zm_moon", "zm_temple"}) do
+    r.advance(10)
+    assert(r.calls == 0 and dvars[key] == 2400 and dvars.lobbyLaunch_gameLaunchDelayOnConnect == 100)
+    r.map = map
+    r.reload()
+    assert(dvars[key] == 1000)
+    r.map = "core_frontend"
+    r.reload()
+end
+r.advance(2)
+r.nav = 1
+r.advance(2)
+assert(dvars[key] == 1000)
+r.nav = 2
+r.advance(2)
+dvars[key] = 2700  -- external change during the session
+r.nav = 5
+r.advance(2)
+assert(dvars[key] == 2700)
+r.nav = 2
+r.advance(2)
+assert(dvars[key] == 2700)
+dvars[key] = 300
+r = fullLobby()
+r.advance(3)
+assert(dvars[key] == 1800)
+table.remove(r.rows)
+r.advance(2)
+assert(dvars[key] == 300)
+r = fullLobby()
+Engine.SetDvar = function() error("read-only") end
+r.advance(4)
+assert(dvars[key] == 300 and r.calls == 0)
 print = out
 print("BO3: guest lobby, roster, frontend rebuild, mode selection, private party preservation and manual retry passed.")

@@ -180,4 +180,21 @@ for _,layout in ipairs({{2,4}, {1,4}, {2,3}, {2,nil}}) do
     advance(12)
     assert(s.phase=="menu" and not s.open and s.toggles==0)
 end
+-- Capture the mode at load time without exposing arbitrary dvar strings.
+s=session(true,2,4)
+lines={}
+print = function(line) lines[#lines+1] = line end
+Engine.DvarString=function(_,key)
+    if key=="ui_gametype" then return "zclassic" end
+    if key=="g_gametype" then return "frontend" end
+    return "private value"
+end
+s.map="zm_temple"
+s.init()
+assert(s.phase=="loading" and lines[2]=="PD-BO3 loading map=zm_temple ui=zclassic game=frontend server=?")
+s.init()
+s.playing=true
+s.tick()
+assert(s.phase=="live")
+print=output
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")
