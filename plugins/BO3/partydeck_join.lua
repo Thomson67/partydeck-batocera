@@ -102,9 +102,9 @@ local function lobbyInfo(kind)
 end
 local function snapshot(mode, used)
     local types = Enum and Enum.LobbyType
-    local private, owner, members = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
-    local game, gameOwner, gameSize = lobbyInfo(types and types.LOBBY_TYPE_GAME)
-    local pads, rows, remote = "", "", false
+    local private = lobbyInfo(types and types.LOBBY_TYPE_PRIVATE)
+    local game = lobbyInfo(types and types.LOBBY_TYPE_GAME)
+    local pads, rows = "", ""
     local limit = query(Engine.GetMaxLocalControllers) or 4
     for i = 0, math.min(4, limit) - 1 do
         pads = pads .. flag(query(Engine.IsControllerBeingUsed, i))
@@ -113,26 +113,12 @@ local function snapshot(mode, used)
     if type(list) == "table" then
         for _, row in ipairs(list) do
             local here = flag(row.isLocal)
-            if here == "0" then remote = true end
             rows = rows .. (here == "1" and "L" .. tostring(row.localController)
                 or here == "0" and "R" or "?")
         end
     else rows = "?" end
-    local line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
+    return "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
         .. " private=" .. private .. " game=" .. game .. " rows=" .. rows
-    -- Four visible players can be the intact 2+2 party after a match.
-    -- Do not reset a full roster, even if a stale permission remains.
-    if totalSeats and ((type(list) == "table" and #list >= totalSeats)
-        or (type(gameSize) == "number" and gameSize >= totalSeats)) then return line end
-    if game == "-" and (private == "-" or private == "0/0") then
-        return line, "StartPartyLobby"
-    end
-    local nav = navigation()
-    if nav and nav ~= "resume" and used > seats and owner == "1" and members == seats
-        and gameOwner == "0" and (remote or (type(gameSize) == "number" and gameSize > seats)) then
-        return line, "GoBack"
-    end
-    return line
 end
 
 local function localParty(confirmed)
@@ -142,35 +128,31 @@ local function localParty(confirmed)
     if confirmed then return owner == "1" and n == seats end
     return info ~= "-" and owner ~= "0" and (type(n) ~= "number" or n == seats)
 end
-local checkAfterBack = 0
+-- BOIII joins from the PRIVATE lobby. After a disconnect its GAME lobby
+-- can still show L0RR or RRL1 and count remote slots as local controllers.
+-- Never leave that lobby first: GoBack also destroys the private party.
+local function incompleteGame()
+    local types = Enum and Enum.LobbyType
+    if not types or not totalSeats or rawCount() <= seats or not localParty(true) then return false end
+    local _, owner, n = lobbyInfo(types.LOBBY_TYPE_GAME)
+    if owner ~= "0" or type(n) ~= "number" or n >= totalSeats or n <= 0 then return false end
+    local list = clients()
+    if type(list) ~= "table" or #list ~= n then return false end
+    for _, row in ipairs(list) do
+        if type(row) == "table" and flag(row.isLocal) == "0" then return true end
+    end
+    return false
+end
+
 local function join(automatic)
     local controller = controllerInMenu()
-    if not controller or coolingDown() or count() ~= seats or not localParty() then return end
-    checkAfterBack = 0
+    if not controller or coolingDown() or not localParty() then return end
+    if count() ~= seats and not (idle() and incompleteGame()) then return end
     state.pressed = Engine.milliseconds and Engine.milliseconds()
     print(automatic and "PD-BO3 connect auto" or "PD-BO3 connect manual")
     Engine.Exec(controller, "connect " .. host)
 end
-local function resetLobby(expected)
-    local controller = controllerInMenu()
-    local mode = controller and screen()
-    if not mode or coolingDown() or not idle() or not Engine.LobbyVM_CallFunc then return end
-    local ok, line, action = pcall(snapshot, mode, rawCount())
-    if not ok or not action or (expected and line ~= expected) then return end
-    state.pressed = Engine.milliseconds and Engine.milliseconds()
-    -- Leave only the stale game lobby. Reloading the network mode also
-    -- tears down the guest's healthy private party and can disable modes.
-    print("PD-BO3 " .. action)
-    if action == "GoBack" then
-        checkAfterBack = 30
-        Engine.LobbyVM_CallFunc("GoBack", {controller = controller, withParty = true})
-    else
-        checkAfterBack = 0
-        Engine.LobbyVM_CallFunc("StartPartyLobby", {})
-    end
-    return true
-end
-state.manual, state.resetLobby = join, resetLobby
+state.manual = join
 
 local function install()
     local menus = CoD and CoD.LobbyMenus
@@ -195,27 +177,24 @@ local function install()
                 isLargeButton = false, isLastButtonInGroup = true, disabled = false,
                 selected = false, action = action})
         end
-        local joined = count()
+        local joined = incompleteGame() and seats or count()
         local title = label
         if joined ~= seats then title = label .. " (" .. joined .. "/" .. seats .. ")" end
         add("partydeckJoin", title, function() state.manual() end)
-        if Engine.LobbyVM_CallFunc and Enum and Enum.LobbyNetworkMode then
-            add("partydeckReset", resetLabel, function() state.resetLobby() end)
-        end
         return buttons
     end
 end
 
 local previous, interval, lastCount = nil, 0, nil
-local lastLine, stable, requested, handled = nil, 0, false, false
+local lastLine, stable = nil, 0
 local function ready(mode)
-    if not mode or coolingDown() or not idle() or count() ~= seats or not localParty() then return false end
+    if not mode or coolingDown() or not idle() or not localParty() then return false end
+    if count() ~= seats then return incompleteGame() end
     -- A guest already in J1's game lobby follows the host natively.
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
     if game then
         local active = flag(query(Engine.IsLobbyActive, game))
-        -- Recreating only the private party can leave the old mode's UI
-        -- visible. A verified local party can connect from there too.
+        -- The old mode UI may still be visible with only a private party.
         if active == "0" and mode ~= "resume" then return localParty(true) end
         if active == "1" then
             if flag(query(Engine.IsLobbyHost, game)) == "0" then return false end
@@ -230,14 +209,6 @@ end
 -- the automatic and the manual path issue the same direct BOIII command.
 -- Recheck the lobby because ezz can dispatch the notification next frame.
 function state.notify(mode, attempt)
-    if mode == "exit" then
-        -- The launcher only supplies this after the host returns without us.
-        -- The delayed callback must still see the same stale guest lobby.
-        if not requested or requested ~= lastLine or attempt <= (state.lastExit or 0) then return end
-        state.lastExit = attempt
-        handled = resetLobby(requested)
-        return
-    end
     state.notified = true
     if attempt <= (state.lastAttempt or 0) or mode ~= previous then return end
     if not controllerInMenu() or screen() ~= mode or not ready(mode) then return end
@@ -250,45 +221,24 @@ local function poll(mode)
     require("partydeck_" .. mode)
 end
 
-local function observeLobby(controller, mode, used)
-    if checkAfterBack > 0 then checkAfterBack = checkAfterBack - 1 end
+local function observeLobby(mode, used)
     if not mode or coolingDown() then
-        lastLine, stable, requested = nil, 0, false
+        lastLine, stable = nil, 0
         return
     end
-    local line, stale
+    local line
     if not idle() then
         line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " busy"
     else
         local ok
-        ok, line, stale = pcall(snapshot, mode, used)
-        if not ok then
-            line, stale = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " rows=?", false
-        end
+        ok, line = pcall(snapshot, mode, used)
+        if not ok then line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " rows=?" end
     end
     if lastLine ~= line then
-        lastLine, stable, requested = line, 0, false
+        lastLine, stable = line, 0
         print(line)
     else
         stable = stable + 1
-    end
-    if not stale then
-        if stable >= 6 and idle() then checkAfterBack = 0 end
-        requested, handled = false, false
-        return
-    end
-    -- If the native back action also dropped the private party, restore
-    -- it once, only while both lobbies remain empty and idle for 3 s.
-    if checkAfterBack > 0 and stable == 6 and stale == "StartPartyLobby" then
-        handled = resetLobby(line)
-        return
-    end
-    -- Let the native lobby settle for three seconds. Never discard local
-    -- players just because extra controllers were plugged in.
-    if not handled and (stable == 6 or stable == 16 or stable == 36) and Engine.LobbyVM_CallFunc then
-        requested = line
-        print("PD-BO3 ready_exit")
-        Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_exit.lua")
     end
 end
 
@@ -296,8 +246,8 @@ local function tick()
     install()
     local controller = controllerInMenu()
     local mode = controller and screen()
-    local joined = count()
-    observeLobby(controller, mode, rawCount())
+    local joined = mode and incompleteGame() and seats or count()
+    observeLobby(mode, rawCount())
     if mode and lastCount ~= joined then
         lastCount = joined
         if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end

@@ -1149,10 +1149,10 @@ for language, title, last in (
     assert 'LocalPlayer123' in page.options[0][1]
     join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
     assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
-    reset = 'Recréer le salon LAN' if language == 'fr' else 'Recreate LAN lobby'
-    assert '(1/2)' in lang.tr(page.profile.ready) and '(4/2)' in lang.tr(page.profile.ready)
-    assert lang.tr('Recréer le salon LAN') == reset and reset in lang.tr(page.profile.ready)
-    for message in ('BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
+    assert '(1/2)' in lang.tr(page.profile.ready)
+    assert ('avant de lancer la carte' if language == 'fr' else 'before starting the map') in lang.tr(page.profile.ready)
+    for message in ('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
+                    'BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
                     'BO3 · Premier paquet du jeu invité envoyé à J1.',
                     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.',
                     'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.',

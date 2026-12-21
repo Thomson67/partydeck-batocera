@@ -2,21 +2,31 @@
 local file = assert(io.open("plugins/BO3/partydeck_match.lua"))
 local source = file:read("*a")
 file:close()
-local function session(host, count)
+local function session(host, count, total)
     __pd_loading = nil
-    local s = {map="core_frontend", members=count, phase="", samples={}, count=count, timers={}}
-    local init = assert((loadstring or load)("local hostPC, seats = " .. tostring(host) .. ", " .. count .. "\n" .. source))
+    __pd_offered, __pd_opened = nil, nil
+    local s = {map="core_frontend", members=count, phase="", samples={}, count=count, timers={}, toggles=0}
+    local init = assert((loadstring or load)("local hostPC, seats, lanSeats = "
+        .. tostring(host) .. ", " .. count .. ", " .. tostring(total) .. "\n" .. source))
     require = function(name)
         s.phase = assert(name:match("^pd_phase_(%a+)$"))
         s.samples[#s.samples+1] = s.phase
     end
-    Enum = {LobbyType={LOBBY_TYPE_GAME=1}, UIVisibilityBit={BIT_HUD_VISIBLE=3}}
+    Enum = {LobbyType={LOBBY_TYPE_GAME=1, LOBBY_TYPE_PRIVATE=0}, UIVisibilityBit={BIT_HUD_VISIBLE=3},
+        LobbyNetworkMode={LOBBY_NETWORKMODE_LAN=1}}
+    LuaUtils = {LobbyProcessQueueEmpty=function() return not s.busy end}
     Engine = {
         GetCurrentMap=function() return s.map end,
         GetPrimaryController=function() return 0 end,
-        IsLobbyActive=function() return true end,
-        IsLobbyHost=function() return host end,
-        GetLobbyClientCount=function() return s.members end,
+        IsLobbyActive=function() return not s.inactive end,
+        IsLobbyHost=function(t) return host and (t == 1 or not s.remote) end,
+        GetLobbyClientCount=function(t) return t == 1 and s.members or s.count end,
+        GetLobbyNetworkMode=function() return s.network or 1 end,
+        DvarBool=function(_,key) assert(key=="friends_open"); return s.open == true end,
+        ExecNow=function(controller, cmd)
+            assert(host and total and controller==0 and cmd=="friends_open")
+            s.toggles, s.open = s.toggles+1, not s.open
+        end,
         IsInGame=function() return s.playing end,
         GetMaxLocalControllers=function() return 4 end,
         IsControllerBeingUsed=function(i) return i < s.count end,
@@ -85,4 +95,41 @@ assert(s.phase=="loading")
 s.playing,s.hud=true,true
 s.tick()
 assert(s.phase=="live")
+-- Only an isolated host, with both local seats in its own LAN lobby.
+s=session(true,2,4)
+s.inactive=true; s.tick()
+s.inactive,s.remote=false,true; s.tick()
+s.remote,s.network=false,2; s.tick()
+s.network,s.members=1,1; s.tick()
+s.members,s.count=2,1; s.tick()
+s.count,s.busy=2,true; s.tick()
+assert(s.toggles==0)
+s.busy=false
+for i=1,20 do s.tick() end
+assert(s.phase=="local" and s.open and s.toggles==1)
+s.members=3; s.tick()
+assert(s.phase=="group" and s.open)
+s.members=4; s.tick()
+assert(not s.open and s.toggles==2)
+s.members=2; s.tick()
+s.inactive=true; s.tick()
+assert(s.phase=="menu" and s.toggles==2)
+-- The native lobby briefly keeps remote players, then loses them after
+-- EXE_DISCONNECTED. Do not reopen until only the host's players remain.
+s.map="zm_zod"; s.init(); s.tick()
+s.map,s.inactive,s.members="core_frontend",false,4
+s.init(); s.tick()
+s.members=3; s.tick()
+assert(s.phase=="group" and s.toggles==2)
+s.members=2; s.tick()
+assert(s.phase=="local" and s.open and s.toggles==3)
+s.open=false; s.tick(); s.tick()
+assert(s.toggles==3 and not s.open)
+s=session(true,2,4)
+s.open=true; s.tick()
+s.members=4; s.tick()
+assert(s.open and s.toggles==0)
+s=session(false,2,4)
+s.tick()
+assert(s.toggles==0)
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")

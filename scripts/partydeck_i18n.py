@@ -332,10 +332,9 @@ EN = {
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
     'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur jusqu’à 4':
         'One player per PC online • 2-player Campaign • Up to 4 in Zombies and Multiplayer',
-    'En LAN hors ligne, ajoutez les joueurs avec A sur les deux PC. Laissez le PC invité au choix du mode. J1 lance chaque nouvelle partie. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A. Si (4/2) persiste avec un groupe incomplet ou si les modes restent grisés, choisissez « Recréer le salon LAN » sur le PC invité.':
-        'In offline LAN mode, add players with A on both PCs. Leave the guest PC at mode selection. P1 starts each new match. If “Join P1” shows (1/2), add the second player back with A. If (4/2) persists with an incomplete party or modes stay greyed out, choose “Recreate LAN lobby” on the guest PC.',
+    'En LAN, ajoutez les joueurs avec A sur les deux PC. Restez au choix du mode côté invité. J1 ouvre le salon hors ligne et attend les invités avant de lancer la carte. Pour chaque nouvelle partie, gardez les manettes associées. Si « Rejoindre J1 » affiche (1/2), rajoutez le deuxième joueur avec A.':
+        'On LAN, add players with A on both PCs. Stay at mode selection on the guest PC. P1 opens the offline lobby and waits for guests before starting the map. Keep the controllers joined for each new match. If “Join P1” shows (1/2), add the second player back with A.',
     'Rejoindre J1': 'Join P1',
-    'Recréer le salon LAN': 'Recreate LAN lobby',
     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.': 'BO3 · P1 left the map. Waiting for the next match.',
     'BO3 · Même carte sur les deux PC, J1 voit les {p0} joueurs.': 'BO3 · Same map on both PCs, P1 sees all {p0} players.',
     'BO3 · Même carte, groupe incomplet chez J1 ({p0}/{p1}).': 'BO3 · Same map, incomplete group on P1 ({p0}/{p1}).',
@@ -346,6 +345,8 @@ EN = {
         'Enabled by default on LAN. Split mode keeps its own setting.',
     'BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.': 'BO3 · Both PCs still use the same LAN identity despite -alias.',
     'BO3 · Identités LAN distinctes sur les deux PC.': 'BO3 · The two PCs have distinct LAN identities.',
+    'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.':
+        'BO3 · P1’s lobby is open ({p0}). Joining before the map starts.',
     'BO3 · Partie de J1 détectée ({p0}).': 'BO3 · P1’s match detected ({p0}).',
     'BO3 · Commande de jonction lue dans le salon invité.': 'BO3 · Join command read in the guest lobby.',
     'BO3 · Premier paquet du jeu invité envoyé à J1.': 'BO3 · First guest game packet sent to P1.',

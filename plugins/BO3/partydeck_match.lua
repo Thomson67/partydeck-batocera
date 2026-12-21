@@ -1,4 +1,4 @@
--- Session-local, read-only markers. ezz runs the UI scripts during loading
+-- Session-local markers. ezz runs the UI scripts during loading
 -- and again on CL_FirstSnapshot. getInfo can list seats before this happens.
 do
     local function readPhase(key)
@@ -10,6 +10,37 @@ do
     end
     local function yes(value)
         return value == true or value == 1
+    end
+    -- In the frontend ezz rejects "connect" while the party is closed.
+    -- This is a toggle. Never close a party that was already open, or
+    -- override a manual change. Only the isolated LAN host gets this flag.
+    local function openLobby(members)
+        if not hostPC or not lanSeats or not Engine.DvarBool or not Engine.ExecNow
+            or not Enum.LobbyNetworkMode or not Engine.GetLobbyNetworkMode then return end
+        local lan = Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+        if not lan or Engine.GetLobbyNetworkMode() ~= lan then return end
+        local controller = Engine.GetPrimaryController()
+        if not controller or controller < 0 then return end
+        local opened = Engine.DvarBool(nil, "friends_open")
+        if rawget(_G, "__pd_opened") then
+            if not yes(opened) or members >= lanSeats then
+                rawset(_G, "__pd_opened", nil)
+                if yes(opened) then Engine.ExecNow(controller, "friends_open") end
+            end
+            return
+        end
+        if members ~= seats or rawget(_G, "__pd_offered") then return end
+        local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
+        if not private or not yes(Engine.IsLobbyActive(private)) or not yes(Engine.IsLobbyHost(private))
+            or Engine.GetLobbyClientCount(private) ~= seats then return end
+        if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
+        if opened == nil then return end
+        rawset(_G, "__pd_offered", true)
+        if opened == false or opened == 0 then
+            Engine.ExecNow(controller, "friends_open")
+            rawset(_G, "__pd_opened", true)
+            print("PD-BO3 host opening LAN lobby")
+        end
     end
     local function watch()
         if not Engine or not Engine.GetCurrentMap then return end
@@ -36,16 +67,28 @@ do
             every(function()
                 if Engine.GetCurrentMap() ~= "core_frontend" then return true end
                 local game = Enum.LobbyType.LOBBY_TYPE_GAME
-                if not yes(Engine.IsLobbyActive(game)) or not yes(Engine.IsLobbyHost(game)) then return end
+                if not yes(Engine.IsLobbyActive(game)) or not yes(Engine.IsLobbyHost(game)) then
+                    if last then last = nil; signal("menu") end
+                    return
+                end
                 local members = Engine.GetLobbyClientCount(game)
                 if members ~= last then
                     last = members
                     print("PD-BO3 host lobby=" .. members .. " local=" .. seats)
-                    if members >= seats then signal(members > seats and "group" or "local") end
+                    if members < seats then signal("menu")
+                    else signal(members > seats and "group" or "local") end
+                end
+                if lanSeats then
+                    local ok = pcall(openLobby, members)
+                    if not ok then
+                        lanSeats = nil
+                        print("PD-BO3 host lobby unavailable")
+                    end
                 end
             end)
             return
         end
+        if hostPC then rawset(_G, "__pd_offered", nil) end
         local prior = rawget(_G, "__pd_loading")
         local load = {map = map, snapshot = prior and prior.map == map}
         rawset(_G, "__pd_loading", load)

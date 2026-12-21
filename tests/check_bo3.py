@@ -739,37 +739,80 @@ for local_id, expected in [(b'00abc', 'la même identité LAN'), (b'DEF', 'Ident
         assert len(messages) == 2 and expected in messages[-1]
         assert all(value not in str(messages).upper() for value in ('ABC', 'DEF'))
 
-# A failed first load can still leave all four players in the game lobby.
-# Keep that party intact. A reset is possible once J1 is back to local only.
+# Opening the party is restricted to the isolated two-PC host.
+from partydeck_private_lan import PrivateLAN
+with TemporaryDirectory() as folder, ExitStack() as cleanup:
+    link = SimpleNamespace(host=True, slots=range(2), total=4, publish=Mock())
+    network = PrivateLAN(4, link=link)
+    with patch.object(network, 'prefix') as guard:
+        host = bo3.HostMatch(scripts.parent, Path(folder)/'j1', 'e'*32, network, cleanup)
+        guard.assert_called_once_with(0)
+    ui = bo3.join_directory(Path(folder)/'j1','e'*32)/'ui'
+    assert 'local lanSeats = 4' in (ui/'__init__.lua').read_text()
+
+lobby = {b'mapname': b'core_frontend', b'lobby': b'party', b'gametype': b'zclassic',
+         b'playmode': b'0', b'sv_running': b'0'}
+for mode, tag in [(b'0', b'zm'), (b'1', b'mp'), (b'2', b'cp')]:
+    assert bo3.lobby_mode(lobby | {b'playmode': mode}) == tag
+for key, value in [(b'playmode', b'3'), (b'lobby', b''), (b'lobby', b'game'), (b'dedicated', b'1'),
+                   (b'gametype', b''), (b'mapname', b'zm_zod'), (b'playmode', b'0;quit')]:
+    assert not bo3.lobby_mode(lobby | {key:value})
+
+# One request in J1's actual game lobby; no duplicate from the other menu.
+# Joining a party and loading a map have independent budgets and command IDs.
 with TemporaryDirectory() as folder, ExitStack() as cleanup:
     probe = Mock()
     probe.getsockname.return_value = ('0.0.0.0', 39755)
-    link = SimpleNamespace(offset=2, slots=range(2, 4), remote={'bo3_phase': 'live'}, game_udp=None)
+    link = SimpleNamespace(offset=2, slots=range(2, 4), remote={}, game_udp=None)
     network = SimpleNamespace(link=link, address=lambda i: '192.168.247.' + str(11+i),
                               open_probe=lambda i: nullcontext(probe))
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'c'*32, network, cleanup)
-    for now in range(3):
-        guest.observe(b'zm_zod', now)
-    assert guest.files['zm'].read_text() == guest.signal('zm', 1)
-    guest.check_command(3)
-    assert guest.attempts == 1
-    (guest.directory/'ui'/'pd_phase_loading.lua').read_text()
-    guest.state.read()
-    for now in range(4, 60):
-        guest.observe(b'zm_zod', now)
-        assert not guest.offer
-    assert not guest.joined and not guest.partial
-    del link.remote['bo3_phase']
-    guest.observe(b'')
-    assert not guest.return_file.exists() and guest.pending_return
-    link.remote['bo3_phase'] = 'group'
-    guest.observe(b'')
-    assert not guest.return_file.exists() and guest.pending_return
-    link.remote['bo3_phase'] = 'local'
-    guest.observe(b'')
-    assert guest.return_file.read_text() == guest.signal('exit', 1)
-    guest.check_command(61)
-    assert not guest.return_file.exists()
+    ui = guest.directory/'ui'
+    assert 'LobbyVM_CallFunc' not in (ui/'__init__.lua').read_text()
+    now = 0
+    def step(phase, *, fields=b'\\lobby\\party\\playmode\\0', name=b'core_frontend'):
+        global now
+        now += 1
+        link.remote['bo3_phase'] = phase
+        def respond(data, addr):
+            reply = response(data.split()[-1], name) + fields
+            probe.recvfrom.side_effect = [(reply, addr), BlockingIOError()]
+        probe.sendto.side_effect = respond
+        with patch('time.monotonic', return_value=now):
+            guest.poll()
+            guest.poll()
+        return guest.offer
+    assert not step('local')  # guest not ready
+    (ui/'pd_phase_menu.lua').read_text()
+    for phase in ('menu','boot','unavailable',None):
+        assert not step(phase)
+    assert not step('local', fields=b'\\lobby\\\\playmode\\0')
+    assert step('local') == 'zm-lobby'
+    assert step('local') == 'zm-lobby' and guest.command_id == 1
+    assert not step('group') and not guest.ready['resume'].exists()
+    assert step('local') == 'zm-lobby'
+    assert guest.files['resume'].read_text() == guest.signal('resume', 2)
+    assert not step('local') and guest.lobby_sent
+    assert not guest.attempts and not guest.generation and not link.game_udp
+    assert not any(step('local') for _ in range(12))
+    assert not step('group') and not step('loading')
+    assert [step('live', name=b'zm_zod') for _ in range(3)] == ['', '', 'zm1']
+    assert guest.files['zm'].read_text() == guest.signal('zm', 3)
+    assert not step('live', name=b'zm_zod') and guest.attempts==1
+    # The host first sees other players, then only its two local players.
+    # Neither a transient group nor a closed lobby should cause a connection.
+    assert not step('group')
+    assert not step('local',fields=b'')
+    assert step('local') == 'zm-lobby'
+    assert guest.ready['zm'].read_text() == guest.signal('zm', 4)
+    assert not step('local') and not (ui/'ready_exit.lua').exists()
+    assert not step('loading')
+    (ui/'pd_phase_loading.lua').read_text()
+    assert not any(step('live', name=b'zm_zod') for _ in range(8))
+    assert guest.generation==2 and guest.attempts==0
+    (ui/'pd_phase_menu.lua').read_text()
+    assert step('local') == 'zm-lobby'
+    assert not step('loading') and not guest.ready['zm'].exists()
 
 for seats in range(1, 5):
     with TemporaryDirectory() as folder, ExitStack() as cleanup:
@@ -832,14 +875,14 @@ for seats in range(1, 5):
         assert not any(tick() for _ in range(6))
         assert join.generation == 0
         network.link.remote = {'bo3_phase': 'live'}
-        assert not tick(b'core_frontend') and not join.return_file.exists()
+        assert not tick(b'core_frontend')
         assert not tick(clients=b'1')
         assert not tick(b'zm_zod') and not tick(b'zm_zod')
         assert not tick() and not tick(None)
         assert not tick() and not tick() and tick() == 'zm1'
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
-        assert '"RECRÉER LE SALON LAN"' in script
+        assert "StartPartyLobby" not in script and "ready_exit" not in script
         assert join.active_keys == ('zm', 'resume') and not join.ready['mp'].exists()
         assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua', 'exec gamesettings/', 'package.loaded'))
         view = game/'boiii/ui_scripts/partydeck_join'
@@ -954,16 +997,16 @@ assert(count == 1, "expected one direct connect")
         # guest who intentionally left this match, even after reloading the UI.
         assert not tick(None) and not tick(clients=b'1')
         assert not any(tick() for _ in range(35)) and join.generation == 1
-        assert not join.return_file.exists()
+        assert not (ui.parent/"ready_exit.lua").exists()
         # An explicit host return to the menu re-arms even the exact same map.
         phase('menu')
         network.link.remote['bo3_phase'] = 'group'
-        assert not tick(b'core_frontend') and not join.return_file.exists()
+        assert not tick(b'core_frontend')
         network.link.remote['bo3_phase'] = 'local'
         assert not tick(b'core_frontend')
-        assert join.return_file.read_text() == join.signal('exit', 1)
-        assert not tick(b'core_frontend') and not join.return_file.exists()
-        assert join.return_watch is None and join.attempts == 2
+        assert not join.offer
+        assert not tick(b'core_frontend')
+        assert not join.lobby_sent and join.attempts == 2
         network.link.remote['bo3_phase'] = 'live'
         assert not tick() and not tick() and tick() == 'zm2'
         assert network.link.game_udp is not observer
@@ -987,7 +1030,7 @@ assert(count == 1, "expected one direct connect")
         phase('menu')
         network.link.remote['bo3_phase'] = 'local'
         assert not tick(running=b'0')
-        assert join.return_file.is_file()
+        assert not join.offer
         network.link.remote['bo3_phase'] = 'live'
         assert not tick() and not tick() and tick() == 'zm3'
         assert join.attempts == 0 and not join.joined
@@ -1000,7 +1043,7 @@ assert(count == 1, "expected one direct connect")
         assert not join.joined and join.attempts == 0
         phase('live')
         assert not tick(clients=full) and join.joined
-        assert not join.return_file.exists() and join.return_watch is None
+        assert not join.offer
         assert not any(tick() for _ in range(35))
         phase('menu')
         assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
