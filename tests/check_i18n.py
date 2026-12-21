@@ -1152,7 +1152,10 @@ for language, title, last in (
     assert '(1/2)' in lang.tr(page.profile.ready)
     assert ('4/4 quelques secondes' if language == 'fr' else '4/4 for a few seconds') in lang.tr(page.profile.ready)
     assert ('avant de lancer la carte' if language == 'fr' else 'before starting the map') in lang.tr(page.profile.ready)
-    for message in ('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
+    assert ('attendez les 4 joueurs' if language == 'fr' else 'wait for all 4 players') in lang.tr(page.profile.ready)
+    for message in ('BO3 · Jonction au groupe privé de J1 au choix du mode.',
+                    'BO3 · Salon Zombies déjà ouvert en 2 + 2. Jonction dès que J1 est en jeu.',
+                    'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                     'BO3 · Partie de J1 détectée ({p0}).', 'BO3 · Commande de jonction lue dans le salon invité.',
                     'BO3 · Premier paquet du jeu invité envoyé à J1.',
                     'BO3 · J1 a quitté la carte. Attente de la prochaine partie.',
@@ -1161,8 +1164,8 @@ for language, title, last in (
                     'BO3 · J1 voit des invités, mais le PC invité est encore au menu.',
                     'BO3 · Commande automatique en attente de lecture dans le salon invité.',
                     'BO3 · Jonction non confirmée. Dernier essai automatique.',
-                    'BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.',
-                    'BO3 · Identités LAN distinctes sur les deux PC.'):
+                    'BO3 · Les deux joueurs principaux utilisent la même identité LAN malgré -alias.',
+                    'BO3 · Identités LAN distinctes pour les deux joueurs principaux.'):
         assert lang.tr(message, p0='ZM', p1=4) == (message if language == 'fr' else lang.EN[message]).format(p0='ZM', p1=4)
     assert ('sur les deux PC' if language == 'fr' else 'on both PCs') in lang.tr(page.profile.ready)
     assert ('au choix du mode' if language == 'fr' else 'at mode selection') in lang.tr(page.profile.ready)

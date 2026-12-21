@@ -153,4 +153,31 @@ assert(s.open and s.toggles==0)
 s=session(false,2,4)
 s.tick()
 assert(s.toggles==0)
+-- 2+2 can assemble a native party before anyone chooses Zombies. A GAME
+-- lobby always takes precedence, even when both counts are identical.
+for _,layout in ipairs({{2,4}, {1,4}, {2,3}, {2,nil}}) do
+    s=session(true,layout[1],layout[2])
+    LobbyData={GetLobbyNav=function() return s.nav end, UITargets={UI_MODESELECT={id=5}}}
+    Engine.IsLobbyActive=function(t) return t==0 or s.game==true end
+    s.nav=3; s.tick()
+    s.network,s.nav=2,5; s.tick()
+    s.network,s.remote=1,true; s.tick()
+    assert(s.phase=="menu" and s.toggles==0)
+    s.remote=false; s.tick()
+    if layout[1]==2 and layout[2]==4 then
+        assert(s.phase=="party" and s.open and s.toggles==1)
+        s.game=true; s.tick()
+        assert(s.phase=="local")
+        s.game=false; s.tick()
+        assert(s.phase=="party")
+        s.count=3; s.tick()
+        assert(s.phase=="partial")
+        s.count=4; s.tick()
+        assert(s.phase=="group")
+        s.game,s.members=true,4; s.tick()
+        assert(s.phase=="group" and s.toggles==1)
+    else
+        assert(s.phase=="menu" and s.toggles==0)
+    end
+end
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")

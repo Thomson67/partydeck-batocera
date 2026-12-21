@@ -37,14 +37,35 @@ do
     end
     -- Count the host's actual local and remote seats on roster changes.
     -- No player names or account identifiers are needed.
-    local function hostRows(game)
-        local session = Engine.LobbyGetSessionClients(Enum.LobbyModule.LOBBY_MODULE_HOST, game)
+    local function hostRows(kind)
+        local session = Engine.LobbyGetSessionClients(Enum.LobbyModule.LOBBY_MODULE_HOST, kind)
         local rows = ""
         for _, client in ipairs(session.sessionClients) do
             local here = client.isLocal
             rows = rows .. (yes(here) and "L" or (here == false or here == 0) and "R" or "?")
         end
         return rows
+    end
+    -- ezz sends a join to the GAME lobby whenever one exists. For 2+2,
+    -- offer the PRIVATE party first, while both PCs are at mode selection.
+    local function hostLobby()
+        local game = Enum.LobbyType.LOBBY_TYPE_GAME
+        local active = Engine.IsLobbyActive(game)
+        if yes(active) then
+            if yes(Engine.IsLobbyHost(game)) then return game, "local" end
+            return
+        end
+        if not hostPC or seats ~= 2 or lanSeats ~= 4 or (active ~= false and active ~= 0)
+            or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
+            or not Engine.GetLobbyNetworkMode or not Enum.LobbyNetworkMode then return end
+        local target = LobbyData.UITargets.UI_MODESELECT
+        local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
+        local lan = Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+        if lan and Engine.GetLobbyNetworkMode() == lan and target and target.id
+            and LobbyData.GetLobbyNav() == target.id and private
+            and yes(Engine.IsLobbyActive(private)) and yes(Engine.IsLobbyHost(private)) then
+            return private, "party"
+        end
     end
     local function watch()
         if not Engine or not Engine.GetCurrentMap then return end
@@ -67,22 +88,23 @@ do
             rawset(_G, "__pd_loading", nil)
             signal("menu")
             if not hostPC then return end
-            local last
+            local last, lastKind
             every(function()
                 if Engine.GetCurrentMap() ~= "core_frontend" then return true end
-                local game = Enum.LobbyType.LOBBY_TYPE_GAME
-                if not yes(Engine.IsLobbyActive(game)) or not yes(Engine.IsLobbyHost(game)) then
-                    if last then last = nil; signal("menu") end
+                local kind, phase = hostLobby()
+                if not kind then
+                    if last then last, lastKind = nil, nil; signal("menu") end
                     return
                 end
-                local members = Engine.GetLobbyClientCount(game)
-                if members ~= last then
-                    last = members
-                    local ok, rows = pcall(hostRows, game)
-                    print("PD-BO3 host lobby=" .. members .. " seats=" .. seats
+                local members = Engine.GetLobbyClientCount(kind)
+                if members ~= last or kind ~= lastKind then
+                    last, lastKind = members, kind
+                    local ok, rows = pcall(hostRows, kind)
+                    print("PD-BO3 host " .. (phase == "party" and "party=" or "lobby=")
+                        .. members .. " seats=" .. seats
                         .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. (ok and rows or "?"))
                     if members < seats then signal("menu")
-                    elseif members == seats then signal("local")
+                    elseif members == seats then signal(phase)
                     elseif lanSeats and members ~= lanSeats then signal("partial")
                     else signal("group") end
                 end

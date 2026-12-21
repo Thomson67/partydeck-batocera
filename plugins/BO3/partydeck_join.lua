@@ -191,6 +191,13 @@ end
 
 local previous, interval, lastCount = nil, 0, nil
 local lastLine, stable = nil, 0
+local function privatePair()
+    local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
+    local lan = Enum and Enum.LobbyNetworkMode and Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+    return seats == 2 and totalSeats == 4 and lan and Engine.GetLobbyNetworkMode() == lan
+        and navigation() == "resume" and game and flag(query(Engine.IsLobbyActive, game)) == "0"
+        and localParty(true) and localRows(seats)
+end
 local function ready(mode)
     if not mode or coolingDown() or not idle() or not localParty() then return false end
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
@@ -203,6 +210,9 @@ local function ready(mode)
     -- A guest already in J1's game lobby follows the host natively.
     if game then
         local active = flag(query(Engine.IsLobbyActive, game))
+        if mode == "resume" and seats == 2 and totalSeats == 4 and active == "0" then
+            return privatePair()
+        end
         -- The old mode UI may still be visible with only a private party.
         if active == "0" and mode ~= "resume" then return localParty(true) end
         if active == "1" then
@@ -244,10 +254,11 @@ end
 -- A PartyDeck module only reports its local mode and attempt number. Both
 -- the automatic and the manual path issue the same direct BOIII command.
 -- Recheck the lobby because ezz can dispatch the notification next frame.
-function state.notify(mode, attempt)
+function state.notify(mode, attempt, privateOnly)
     state.notified = true
     if attempt <= (state.lastAttempt or 0) or mode ~= previous then return end
     if not controllerInMenu() or screen() ~= mode or not ready(mode) then return end
+    if privateOnly and (mode ~= "resume" or not privatePair()) then return end
     state.lastAttempt = attempt
     join(true)
 end

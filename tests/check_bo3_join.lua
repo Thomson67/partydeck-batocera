@@ -180,6 +180,24 @@ z.nav, z.active, z.pending = 2, true, "zm"
 advance(12)
 assert(z.calls == 2 and not z.pending)
 
+-- A private 2+2 invitation cannot be used after the mode has changed.
+z.nav, z.active = 5, false
+advance(10)
+local invite = __partydeck_join.notify
+z.active = true
+invite("resume", 3, true)
+z.active, z.rows[2].isLocal = false, false
+invite("resume", 3, true)
+z.rows[2].isLocal, z.nav = true, 2
+invite("resume", 3, true)
+assert(z.calls == 2)
+z.nav = 5
+advance(6)
+invite("resume", 3, true)
+advance(12)
+invite("resume", 3, true)
+assert(z.calls == 3 and z.forwards == 2)
+
 -- BOIII may keep globals while rebuilding the menu and its timers.
 local s = frontend(2)
 local function wait() for i = 1, 12 do s.tick() end end

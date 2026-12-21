@@ -602,11 +602,17 @@ def human_players(info):
     return max(0, int(clients) - int(bots))
 
 
-def lobby_mode(info):
+def lobby_mode(info, *, private=False):
     # ezz 3.1 advertises "party" before a match, even for the Zombies
     # game lobby. A frontend without this flag rejects direct connections.
     if (info.get(b'mapname') == b'core_frontend' and info.get(b'lobby') == b'party'
             and info.get(b'gametype') and info.get(b'dedicated', b'0') == b'0'):
+        # Mode selection can report eModes::COUNT (3). It is only valid
+        # alongside a confirmed PRIVATE host, never as a playable mode.
+        if private:
+            if info.get(b'playmode') in (b'0', b'1', b'2', b'3'):
+                return b'party'
+            return b''
         return {b'0': b'zm', b'1': b'mp', b'2': b'cp'}.get(info.get(b'playmode'), b'')
     return b''
 
@@ -645,7 +651,8 @@ def watch_command(paths, *, once=True):
 
 class MatchState:
     """ezz reads a fixed empty module at each local loading milestone."""
-    names = {f'pd_phase_{s}.lua'.encode(): s for s in ('menu', 'loading', 'live', 'group', 'partial', 'local')}
+    phases = ('menu', 'loading', 'live', 'group', 'partial', 'local', 'party')
+    names = {f'pd_phase_{s}.lua'.encode(): s for s in phases}
 
     def __init__(self, base, directory, cleanup):
         from partydeck_profiles import atomic_write
@@ -776,16 +783,17 @@ class GuestJoin:
         print(tr('BO3 · Détection de la partie indisponible ({p0}). Utilisez « Rejoindre J1 ».', p0=error), flush=True)
 
     @staticmethod
-    def signal(key, attempt, *, prepare=False):
+    def signal(key, attempt, *, prepare=False, private=False):
         # A regular Lua require retries modules returning false. The callback
         # also works when the VM discards the module's return value.
         action = 'prepareZombies' if prepare else 'notify'
+        extra = ', true' if private else ''
         return ('local p = rawget(_G, "__partydeck_join")\n'
-                f'if p then p.{action}("{key}", {attempt}) end\nreturn false\n')
+                f'if p then p.{action}("{key}", {attempt}{extra}) end\nreturn false\n')
 
     def publish(self, mode):
         from partydeck_profiles import atomic_write
-        tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
+        tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp', b'party': 'party'}.get(mode, '')
         suffix = str(self.generation) if self.current else '-lobby'
         offer = tag + suffix if tag else ''
         if self.offer == offer:
@@ -802,14 +810,15 @@ class GuestJoin:
             # LAN lobby. Only reading the actual join consumes the offer.
             # Joining an already running map still uses direct connect.
             self.command_id += 1
-            keys = (tag, 'resume')
+            private = tag == 'party'
+            keys = ('resume',) if private else (tag, 'resume')
             pending = {}
             watched = []
             for key in keys:
                 prepare = key == 'resume' and tag == 'zm' and not self.current and self.seats > 1
                 for target in (self.files[key], self.ready[key]):
                     pending[target] = self.directory/target.name
-                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare))
+                    atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare, private=private))
                     if not prepare:
                         watched.append(pending[target])
             self.watch = watch_command(watched)
@@ -849,17 +858,26 @@ class GuestJoin:
         remote = self.network.link.remote
         return remote.get('bo3_phase') if isinstance(remote, dict) else None
 
-    def observe_lobby(self, info, now):
-        # The host must have its local players only. A party can be open at
-        # mode selection, and a partial group can already be following J1.
-        mode = lobby_mode(info)
-        status = (info.get(b'lobby') == b'party', bool(info.get(b'gametype')), mode)
+    def observe_lobby(self, info, now, phase):
+        private = phase == 'party'
+        pairs = self.seats == 2 and self.expected == 4
+        mode = lobby_mode(info, private=private)
+        status = (info.get(b'lobby') == b'party', bool(info.get(b'gametype')), mode, phase)
         if status != self.lobby_status:
             self.lobby_status = status
             print(f'PD-BO3 lobby open={int(status[0])} gametype={int(status[1])} '
-                  f'mode={mode.decode() or "-"}', flush=True)
+                  f'mode={mode.decode() or "-"} phase={phase}', flush=True)
+            if pairs and mode == b'zm':
+                print(tr('BO3 · Salon Zombies déjà ouvert en 2 + 2. Jonction dès que J1 est en jeu.'), flush=True)
+        # Joining a 2+2 Zombies GAME lobby from two separate parties lost
+        # one guest. If we missed mode selection, keep the direct map path.
+        if (private and not pairs) or (pairs and mode == b'zm'):
+            mode = b''
         if self.publish(mode):
             self.unread_at = now + 10
+            if private:
+                print(tr('BO3 · Jonction au groupe privé de J1 au choix du mode.'), flush=True)
+                return
             print(tr('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                      p0=mode.decode().upper()), flush=True)
 
@@ -879,8 +897,8 @@ class GuestJoin:
                     self.lobby_sent = False
                     self.lobby_status = None
                 link.game_udp = self.traffic = None
-                if phase == 'local' and self.state.phase == 'menu' and not self.lobby_sent and info:
-                    self.observe_lobby(info, now)
+                if phase in ('local', 'party') and self.state.phase == 'menu' and not self.lobby_sent and info:
+                    self.observe_lobby(info, now, phase)
                     return
             self.publish(b'')
             return
@@ -947,9 +965,9 @@ class GuestJoin:
         if host_id and (guest_id := primary_id(info)):
             self.identity_checked = True
             if guest_id == host_id:
-                print(tr('BO3 · Les deux PC utilisent encore la même identité LAN malgré -alias.'), flush=True)
+                print(tr('BO3 · Les deux joueurs principaux utilisent la même identité LAN malgré -alias.'), flush=True)
             else:
-                print(tr('BO3 · Identités LAN distinctes sur les deux PC.'), flush=True)
+                print(tr('BO3 · Identités LAN distinctes pour les deux joueurs principaux.'), flush=True)
         if not players:
             return
         # The guest is not a server. Its sv_running may legitimately be 0.
@@ -979,12 +997,12 @@ class GuestJoin:
             self.check_command(now)
             local = self.state.read()
             remote = self.host_phase()
-            if remote not in (None, 'boot', 'menu', 'local', 'partial', 'group', 'loading', 'live', 'unavailable'):
+            if remote not in (None, 'boot', 'unavailable', *MatchState.phases):
                 remote = '?'
             if (remote, local) != self.reported_phase:
                 self.reported_phase = remote, local
                 print(f'PD-BO3 host={remote or "legacy"} guest={local}', flush=True)
-            if remote in ('local', 'partial', 'group') and self.current:
+            if remote in ('local', 'party', 'partial', 'group') and self.current:
                 # The host can briefly stop answering getInfo during teardown.
                 # A verified host lobby is also a positive stop, even if the
                 # next match uses the same map.
@@ -995,7 +1013,8 @@ class GuestJoin:
                 if self.current:
                     valid = remote in ('live', None) and local not in ('loading', 'live')
                 else:
-                    valid = remote == 'local' and local == 'menu'
+                    expected = 'party' if self.offer == 'party-lobby' else 'local'
+                    valid = remote == expected and local == 'menu'
                 if not valid:
                     self.publish(b'')
             if now >= self.next_probe:
