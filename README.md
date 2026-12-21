@@ -403,6 +403,12 @@ partage horizontal et 960 × 1080 en vertical. Les deux champs de vision se
 règlent séparément dans **Options**. Les réglages de contenu et de musique
 demandent **Extra Options**.
 
+À deux joueurs sur le même écran, PartyDeck demande 60 Hz aux deux fenêtres,
+même en arrière-plan. Il règle la limite automatique de Widescreen Fix
+(`FPSLimit=-1`) à 60 images/s dans les copies privées et désactive la VSync
+de DXVK, sauf si `DXVK_CONFIG` impose déjà un intervalle de présentation.
+Un joueur seul sur son écran conserve ses réglages, y compris en LAN.
+
 ### NFS Most Wanted (2005) · Courses LAN et campagne Together
 
 Utilisez la version PC **1.3**. Dans le configurateur, **R3** ou **F1** ouvre le guide.

@@ -18,6 +18,7 @@ ADAPTER = 'nfsu2-lan'
 PROFILE = 'nfsu2'
 LABEL = 'NFS Underground 2 · LAN privé'
 PORT = 9900
+SPLIT_HZ = 60
 EXTRA_OPTIONS_INI = 'NFSU2ExtraOptionsSettings.ini'
 LOBBY_PLUGIN = 'partydeck-nfsu2-lobby.asi'
 LOBBY_PEERS = 'PARTYDECK_NFSU2_LOBBY_PEERS'
@@ -298,8 +299,17 @@ def apply_config(directory, prefix, payload, private_binds=PRIVATE_BINDS):
             # Gamescope's display modes. Preserve unknown INIs and the HUD.
             if width and height and all(value(text, 'MAIN', key) is not None for key in ('ResX', 'ResY')):
                 updates.update(ResX=width, ResY=height)
+            # Widescreen Fix chooses the desktop rate for FPSLimit=-1.
+            # Pin only this automatic value in a two-view private INI.
+            adjusted = patch_ini(text, {'MAIN': updates}) if updates else text
+            if width and height:
+                adjusted, pinned = re.subn(
+                    r'(?im)^([ \t]*FPSLimit[ \t]*=[ \t]*)-1(?=[ \t]*(?://|[;#]|\r?$))',
+                    rf'\g<1>{SPLIT_HZ}', adjusted)
+                if pinned:
+                    updates['FPSLimit'] = SPLIT_HZ
             if updates:
-                bind_ui_file(wide, player, patch_ini(text, {'MAIN': updates}), codec)
+                bind_ui_file(wide, player, adjusted, codec)
                 print(f'Underground 2 {player.name.upper()} · {wide.name} · {updates}', flush=True)
 
     changes = payload.get('extra_options')

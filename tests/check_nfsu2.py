@@ -261,7 +261,8 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
 
     # Fixed dimensions must apply to the private INI alongside the portrait
     # menu scale, with only one bind and no edits to unrelated sections.
-    fixed_ini = b'[MAIN]\r\nResX = 640\r\nResY = 480\r\nFEScale = 1\r\n[Other]\r\nResX=640\r\n'
+    fixed_ini = (b'[MAIN]\r\nResX = 640\r\nResY = 480\r\nFEScale = 1\r\n'
+                 b'FPSLimit = -1 // monitor\r\nFPSLimitMenus = -1\r\n[Other]\r\nResX=640\r\n')
     wide.write_bytes(fixed_ini)
     for width, height in ((960, 1080), (1920, 540)):
         with patch.object(u2.subprocess, 'run') as mount, patch.object(u2, 'configure_plugins') as plugins:
@@ -272,8 +273,23 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
         assert f'ResX = {width}\nResY = {height}\n' in edited
         assert ('FEScale = 0.666667' in edited) == (width == 960)
         assert '[Other]\nResX=640\n' in edited
+        assert b'FPSLimit = 60 // monitor\r\nFPSLimitMenus = -1\r\n' in (player / wide.name).read_bytes()
         assert wide.read_bytes() == fixed_ini
         assert [c.args[0][-1] for c in mount.call_args_list].count(str(wide)) == 1
+
+    # No stale split override in fullscreen. Keep explicit frame caps and
+    # preserve commented-out options even on older INIs without ResX/Y.
+    for cap, split, changed in ((b'-1', False, False), (b'30', True, False), (b'0', True, False),
+                                (b'-2', True, False), (b'-1', True, True)):
+        source = b'[MISC]\n;FPSLimit=-1\nfpslimit=' + cap + b' ; frames\n'
+        wide.write_bytes(source)
+        with patch.object(u2, 'bind_ui_file') as bind:
+            u2.apply_config(game, prefix, dict(player=player, width=1920 if split else 0,
+                                               height=540 if split else 0))
+        assert bind.called == changed
+        if changed:
+            assert bind.call_args.args[2] == '[MISC]\n;FPSLimit=-1\nfpslimit=60 ; frames\n'
+        assert wide.read_bytes() == source
 
     rom = games / names[2]
     profile = defaults(rom)

@@ -333,6 +333,12 @@ player for a horizontal split and 960 × 1080 for a vertical split. Set each
 split’s field of view separately in **Options**. The unlock and music settings
 require **Extra Options**.
 
+With two players on one screen, PartyDeck requests 60 Hz for both windows,
+including the one in the background. It sets Widescreen Fix’s automatic
+limit (`FPSLimit=-1`) to 60 FPS in the private copies and turns off DXVK
+VSync unless `DXVK_CONFIG` already sets a presentation interval.
+A player with a screen to themselves keeps their settings, including in LAN mode.
+
 ### NFS Most Wanted (2005) · LAN races and Together campaign
 
 Use the **1.3** PC game. Press **R3** or **F1** in the configurator to open

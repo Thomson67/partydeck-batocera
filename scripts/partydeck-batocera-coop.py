@@ -35,7 +35,8 @@ import partydeck_bo3 as bo3
 import partydeck_lan as lan
 import partydeck_element_td2 as element
 from partydeck_nfsu2 import (ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS,
-                              LOBBY_PEERS as NFSU2_LOBBY_PEERS, LAN_PORTS as NFSU2_LAN_PORTS)
+                              LOBBY_PEERS as NFSU2_LOBBY_PEERS, LAN_PORTS as NFSU2_LAN_PORTS,
+                              SPLIT_HZ as NFSU2_SPLIT_HZ)
 
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -1370,6 +1371,15 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         print(f"PartyDeck input {player.name.upper()}: libinput {','.join(kb_mouse)}", flush=True)
     helper = str(Path(__file__).resolve())
     sandbox = []
+    if adapter == NFSU2 and screen_count == 2:
+        # Keep both SDL compositors on the same cadence when focus moves.
+        # Each D3D9 client runs on its own private Gamescope display.
+        rate = str(NFSU2_SPLIT_HZ)
+        args.extend(['--nested-refresh', rate, '--nested-unfocused-refresh', rate])
+        config = os.environ.get('DXVK_CONFIG', '')
+        if not re.search(r'(?im)(?:^|;)[ \t]*d3d9\.presentInterval[ \t]*=', config):
+            sandbox.extend(['--setenv', 'DXVK_CONFIG',
+                            ';'.join(filter(None, (config, 'd3d9.presentInterval = 0')))])
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
         # mouse. A shared keyboard for chat does not replace a player's pad.
