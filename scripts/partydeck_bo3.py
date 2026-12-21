@@ -1,4 +1,5 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
+from collections import deque
 from contextlib import contextmanager, suppress
 from functools import lru_cache
 from hashlib import sha256
@@ -637,6 +638,7 @@ def primary_id(info):
 
 PLAYMODES = {b'0': b'zm', b'1': b'mp', b'2': b'cp'}
 LOCAL_MODES = {'zombies': b'zm', 'multiplayer': b'mp'}
+MENU_PHASES = ('menu', 'group', 'partial', 'local', *LOCAL_MODES)
 
 
 def player_count(info):
@@ -697,12 +699,76 @@ def watch_command(paths, *, once=True):
     return fd
 
 
+class PadTrace:
+    """Observe A/B on the assigned gamepads, never a keyboard or gameplay."""
+
+    event = struct.Struct('@llHHi')
+
+    def __init__(self, offset):
+        self.offset = offset
+        self.direct = {}
+        self.events = deque(maxlen=64)
+        self.start = time.monotonic()
+        self.menu = False
+
+    def button(self, index):
+        # Called from the relay thread, after writing to uinput. No printing,
+        # device operations or waiting on the input path.
+        def record(code, value):
+            if value not in (0, 1):
+                return
+            if code is None:
+                action = 'reconnected' if value else 'disconnected'
+            elif self.menu and code in (304, 305):  # BTN_SOUTH / BTN_EAST
+                action = ('A' if code == 304 else 'B') + (' down' if value else ' up')
+            else:
+                return
+            self.events.append((int((time.monotonic()-self.start)*1000), index, action))
+        return record
+
+    def route(self, index, node, relayed, cleanup):
+        route = 'relay' if relayed else 'direct'
+        if not relayed:
+            # A second, read-only evdev descriptor. Never grab the device.
+            try:
+                fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+                cleanup.callback(os.close, fd)
+                self.direct[fd] = self.button(index)
+            except OSError:
+                route = 'unavailable'
+        print(f'PD-BO3 input J{self.offset+index+1} slot={index} route={route}', flush=True)
+
+    def drain(self, phase):
+        in_menu = phase in MENU_PHASES
+        for fd, record in tuple(self.direct.items()):
+            try:
+                for _ in range(4):
+                    data = os.read(fd, self.event.size * 128)
+                    if not data or len(data) % self.event.size:
+                        raise OSError('incomplete input stream')
+                    if self.menu and in_menu:
+                        for _, _, kind, code, value in self.event.iter_unpack(data):
+                            if kind == 1 and code in (304, 305):
+                                record(code, value)
+            except BlockingIOError:
+                pass
+            except OSError:
+                record(None, 0)
+                del self.direct[fd]
+        self.menu = in_menu
+        for _ in range(len(self.events)):
+            ms, index, action = self.events.popleft()
+            print(f'PD-BO3 input +{ms}ms J{self.offset+index+1} slot={index} {action}', flush=True)
+
+
 class MatchState:
     """ezz reads a fixed empty module at each local loading milestone."""
-    phases = ('menu', 'loading', 'live', 'group', 'partial', 'local', *LOCAL_MODES)
+    phases = (*MENU_PHASES, 'loading', 'live')
     names = {f'pd_phase_{s}.lua'.encode(): s for s in phases}
 
-    def __init__(self, base, directory, cleanup):
+    marker = 'rawset(_G, "__pd_phase_read", true)\nreturn false\n'
+
+    def __init__(self, base, directory, cleanup, *, host=False, offset=0):
         from partydeck_profiles import atomic_write
         ui = directory/'ui'
         # BOIII reads these UTF-8 labels in both the host and guest UI.
@@ -713,10 +779,16 @@ class MatchState:
         self.script = header + '\n'.join(local_path(base, path).read_text(encoding='utf-8')
                                          for path in (MATCH_SCRIPT, PARTY_SCRIPT))
         self.phase = 'boot'
+        self.pads = PadTrace(offset)
         self.loading_from = ''
         self.rejoin = False
-        for name in self.names:
-            atomic_write(ui/name.decode(), 'rawset(_G, "__pd_phase_read", true)\nreturn false\n')
+        self.ui = ui
+        self.names = self.names.copy()
+        self.next_marker = {}
+        for name, phase in list(self.names.items()):
+            atomic_write(ui/name.decode(), self.marker)
+            if host:
+                self.prepare_repeat(phase, 1)
         try:
             self.fd = watch_command([ui], once=False)
         except OSError:
@@ -724,6 +796,24 @@ class MatchState:
             self.phase = 'unavailable'
         else:
             cleanup.callback(os.close, self.fd)
+
+    def prepare_repeat(self, phase, index):
+        # ezz displays a notification for every lua_exec. Keep a fresh
+        # require name ready for cached host markers instead. Names come
+        # only from this session's fixed phase table, never from the LAN.
+        path = self.ui/f'pd_phase_{phase}_{index}.lua'
+        try:
+            path.hardlink_to(self.ui/f'pd_phase_{phase}.lua')
+        except OSError:
+            # Some Batocera filesystems do not support hard links.
+            try:
+                with path.open('x', encoding='ascii') as stream:
+                    stream.write(self.marker)
+            except OSError:
+                return
+        name = path.name.encode()
+        self.names[name] = phase
+        self.next_marker[phase] = name, index
 
     def read(self):
         if self.fd is None:
@@ -739,11 +829,17 @@ class MatchState:
                     pos += size
                     if name == b'pd_rejoin.lua':
                         self.rejoin = True
-                    elif (phase := self.names.get(name)) and phase != self.phase:
+                    elif phase := self.names.get(name):
+                        pending = self.next_marker.get(phase)
+                        if pending and name == pending[0]:
+                            self.prepare_repeat(phase, pending[1] + 1)
+                        if phase == self.phase:
+                            continue
                         # Several UI markers can arrive in a single read. Preserve
                         # the phase immediately before loading for this map only.
                         self.loading_from = self.phase if phase == 'loading' else ''
                         self.phase = phase
+        self.pads.drain(self.phase)
         return self.phase
 
 
@@ -757,7 +853,7 @@ class HostMatch:
         directory = join_directory(player, token)
         directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, directory, ignore_errors=True)
-        self.state = MatchState(base, directory, cleanup)
+        self.state = MatchState(base, directory, cleanup, host=True)
         link = network.link
         header = f'local hostPC, seats = true, {len(link.slots)}\n'
         # ezz also tries UPnP when opening a lobby. Only ever do this in
@@ -794,7 +890,7 @@ class GuestJoin:
         seats = self.seats = len(network.link.slots)
         self.host = f'{self.endpoint[0]}:{PORT}'
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
-        self.state = MatchState(base, self.directory, cleanup)
+        self.state = MatchState(base, self.directory, cleanup, offset=network.link.offset)
         header += f'local hostPC, totalSeats = false, {network.link.offset + seats}\n' + self.state.script + '\n'
         atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
         # These private modules carry only a fixed lobby key and a locally
@@ -1325,7 +1421,40 @@ partydeck_bo3_wine() {
     subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
 
 
+def show_trace(base):
+    """Read the last BO3 log without taking the running game's lock."""
+    for path in sorted((base/'logs').glob('partydeck-20*'), reverse=True):
+        if path.is_symlink() or not path.is_file():
+            continue
+        lines, routes = deque(maxlen=90), []
+        found, context = False, 0
+        try:
+            with path.open(errors='replace') as stream:
+                for line in stream:
+                    if 'PD-BO3' in line:
+                        found = True
+                    if re.search(r'(LUI|LobbyVM) script (execution )?error|GSC LOAD ERROR', line, re.I):
+                        context = 8
+                    if context or any(k in line for k in ('PD-BO3', 'BO3 ·', '[Com][Error]', '[Freeze]')):
+                        line = re.sub(r'[\x00-\x1f\x7f]', '', line)[:240]
+                        if 'PD-BO3 input J' in line and len(routes) < 4:
+                            routes.append(line)
+                        else:
+                            lines.append(line)
+                        context = max(0, context - 1)
+        except OSError:
+            continue
+        if found:
+            print(os.uname().nodename, path.name)
+            print(*routes, *lines, sep='\n')
+            return
+    print(tr('BO3 · Aucun journal de session LAN trouvé.'))
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--trace']:
+        show_trace(Path(__file__).resolve().parent)
+        raise SystemExit(0)
     if sys.argv[1:] == ['--progress']:
         from partydeck_couch import bo3_progress
         bo3_progress()

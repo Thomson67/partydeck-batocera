@@ -156,6 +156,21 @@ local function localRoster()
     return pads, n, leader, members
 end
 
+local function samePrivate(pads, n)
+    -- localRoster checked GAME. Require PRIVATE to list exactly the same
+    -- controllers, even if its count happens to match during a transition.
+    local host = Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_HOST
+    local party = host and query(Engine.LobbyGetSessionClients, host, Enum.LobbyType.LOBBY_TYPE_PRIVATE)
+    local list = party and party.sessionClients
+    if type(list) ~= "table" or #list ~= n then return end
+    local seen = {}
+    for _, row in ipairs(list) do
+        if type(row) ~= "table" or flag(row.isLocal) ~= "1" or not pads[row.localController]
+            or seen[row.localController] then return end
+        seen[row.localController] = true
+    end
+    return true
+end
 -- A remote match can leave controller 3 marked used on a three-pad PC.
 -- BOIII checks the raw count against GAME before allowing A. Adjusting
 -- only our own counter would still leave SplitscreenLobbyRoomAvailable false.
@@ -163,18 +178,7 @@ local function surplusFourth()
     if seats ~= 3 or flag(query(Engine.IsControllerBeingUsed, 3)) ~= "1"
         or query(Engine.LobbyJoinCount) ~= 0 then return end
     local pads, n, leader, members = localRoster()
-    if not pads or leader ~= "1" or members ~= n or rawCount() ~= n + 1 then return end
-    -- localRoster checked GAME. Require PRIVATE to list exactly the same
-    -- controllers, even if its count happens to match during a transition.
-    local host = Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_HOST
-    local party = host and query(Engine.LobbyGetSessionClients, host, Enum.LobbyType.LOBBY_TYPE_PRIVATE)
-    local list = party and party.sessionClients
-    if type(list) ~= "table" or #list ~= n then return end
-    for _, row in ipairs(list) do
-        if type(row) ~= "table" or flag(row.isLocal) ~= "1" or not pads[row.localController] then return end
-        pads[row.localController] = nil
-    end
-    return n
+    if pads and leader == "1" and members == n and rawCount() == n + 1 and samePrivate(pads,n) then return n end
 end
 local fourthSamples, fourthTried, fourthRoster = 0, false, nil
 local function reconcileFourth(controller, mode)
@@ -243,10 +247,13 @@ local function orphanSlot()
 end
 local function currentMenu(menu)
     if not menu or (menu.getParent and not menu:getParent()) then
-        local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
-        menu = root and root.getFirstChild and root:getFirstChild()
-        while menu and menu.menuName ~= "Lobby" do
-            menu = menu.getNextSibling and menu:getNextSibling()
+        for _, name in ipairs({"UIRootFull", "UIRoot0"}) do
+            local root = LUI.roots[name]
+            menu = root and root.getFirstChild and root:getFirstChild()
+            while menu and menu.menuName ~= "Lobby" do
+                menu = menu.getNextSibling and menu:getNextSibling()
+            end
+            if menu then break end
         end
     end
     return menu
@@ -254,7 +261,7 @@ end
 local function releaseSecondary(job, pad)
     if not pad or job.cleared[pad] or not LobbyRemoveLocalClientFromLobby then return end
     local menu = currentMenu(job.menu)
-    if not menu or menu.occludedBy or menu.m_inputDisabled then return end
+    if not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions then return end
     job.cleared[pad] = true
     print("PD-BO3 release stale local pad=" .. pad)
     pcall(LobbyRemoveLocalClientFromLobby, menu, pad)
@@ -354,6 +361,59 @@ local function install()
     end
 end
 
+-- Observe the game's button models without consuming a press, changing
+-- focus or writing the model. The mod can clear B before our listener.
+local function bindTrace(menu, pad, button, key)
+    if not key then return end
+    local model = query(Engine.GetModel, query(Engine.GetModelForController, pad), "ButtonBits." .. key)
+    local bindings = menu.__pdTrace
+    local id = button .. pad
+    if not model then return false end
+    if bindings[id] == model then return true end
+    local down, lastClear
+    local function onChange(m)
+        if bindings[id] ~= m or not controllerInMenu() or (menu.getParent and not menu:getParent()) then return end
+        local value = Engine.GetModelValue(m)
+        if type(value) ~= "number" then return end
+        local pressed = CoD.BitUtility.IsBitwiseAndNonZero(value, Enum.LUIButtonFlags.FLAG_DOWN)
+        local ms = query(Engine.milliseconds)
+        local action = pressed and "down" or down and "up" or "clear"
+        if pressed and down then return end
+        if action == "clear" then
+            if button ~= "B" or (ms and lastClear and ms - lastClear < 120) then return end
+            lastClear = ms
+        end
+        down = pressed
+        local port = query(Engine.GamepadsConnectedPort, pad)
+        local blocked = menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions
+        print("PD-BO3 UI ms=" .. tostring(ms or "?") .. " pad=" .. pad
+            .. " port=" .. tostring(type(port) == "number" and port or "?") .. " " .. button .. " " .. action
+            .. " mode=" .. (screen() or "?") .. " used=" .. flag(query(Engine.IsControllerBeingUsed, pad))
+            .. " idle=" .. flag(idle()) .. " input=" .. (blocked and "blocked" or "open")
+            .. " joins=" .. tostring(query(Engine.LobbyJoinCount) or "?"))
+    end
+    menu:subscribeToModel(model, function(m) pcall(onChange, m) end, false)
+    bindings[id] = model
+    return true
+end
+local function traceButtons()
+    if not (hostPC and lanSeats or not hostPC and totalSeats) or not controllerInMenu()
+        or not Enum or not Enum.LUIButton or not Enum.LUIButtonFlags or not Engine.GetModel
+        or not Engine.GetModelForController or not CoD or not CoD.BitUtility then return end
+    local menu = currentMenu()
+    if not menu or not menu.subscribeToModel then return end
+    menu.__pdTrace = menu.__pdTrace or {}
+    local models = ""
+    for pad = 0, seats - 1 do
+        local a = bindTrace(menu, pad, "A", Enum.LUIButton.LUI_KEY_XBA_PSCROSS)
+        local b = bindTrace(menu, pad, "B", Enum.LUIButton.LUI_KEY_XBB_PSCIRCLE)
+        models = models .. " pad" .. pad .. "=" .. (a and "A" or "-") .. (b and "B" or "-")
+    end
+    if menu.__pdTrace.models ~= models then
+        menu.__pdTrace.models = models
+        print("PD-BO3 UI models" .. models)
+    end
+end
 local function startTimer(tick)
     install()
     local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
@@ -362,7 +422,13 @@ local function startTimer(tick)
     state.root = root
     local timer
     timer = LUI.UITimer.newElementTimer(500, false, function()
-        if state.timer == timer then tick() end
+        if state.timer == timer then
+            if not pcall(traceButtons) and not state.traceWarning then
+                state.traceWarning = true
+                print("PD-BO3 UI button observer unavailable")
+            end
+            tick()
+        end
     end)
     state.timer = timer
     root:addElement(timer)
@@ -391,6 +457,7 @@ if hostPC then
         job.remove(job.menu, pad)
         job.gone = flag(query(Engine.IsControllerBeingUsed, pad)) == "0"
     end
+    local releasing
     local function installLeaveGuard()
         local base = CoD and CoD.LobbyBase
         if seats < 3 or not lanSeats or not base or state.leaveBase == base then return end
@@ -398,6 +465,7 @@ if hostPC then
         if type(remove) ~= "function" or type(back) ~= "function" then return end
         state.leaveBase, state.leave = base, nil
         base.RemoveLocalPlayerFromTheLobby = function(menu, pad)
+            if releasing == pad then return remove(menu, pad) end
             -- The mod can still have a B listener on the pre-match menu.
             -- Resolve the live menu when the button is pressed, never later.
             menu = currentMenu(menu) or menu
@@ -467,6 +535,54 @@ if hostPC then
         if job.back then job.back(menu, 0) end
     end
     installLeaveGuard()
+    -- Some departures bypass LobbyBase altogether. Remember actual local
+    -- members, not merely used bits. A pad just joining must never be
+    -- mistaken for one that has left.
+    local listed, missing, released, watchedMode = {}, {}, {}, nil
+    local function reconcileDepartures(controller, mode)
+        if seats < 3 or not lanSeats then return end
+        if controller ~= 0 or mode ~= watchedMode or (mode ~= "zm" and mode ~= "mp") or state.repair then
+            listed, missing, released, watchedMode = {}, {}, {}, mode
+            if controller ~= 0 or (mode ~= "zm" and mode ~= "mp") or state.repair then return end
+        end
+        local pads, n, leader, members = localRoster()
+        if not pads or leader ~= "1" or n ~= members or not idle() or query(Engine.LobbyJoinCount) ~= 0 then
+            missing = {}
+            return
+        end
+        local used = rawCount()
+        if used > n and not samePrivate(pads, n) then
+            if not state.privateMismatch then print("PD-BO3 waiting for matching PRIVATE rows") end
+            state.privateMismatch, missing = true, {}
+            return
+        end
+        state.privateMismatch = nil
+        for pad = seats-1, 1, -1 do
+            if pads[pad] then
+                listed[pad], missing[pad], released[pad] = true, nil, nil
+            elseif flag(query(Engine.IsControllerBeingUsed, pad)) ~= "1" then
+                listed[pad], missing[pad], released[pad] = nil, nil, nil
+            elseif listed[pad] and used > n and used <= seats and not released[pad] then
+                missing[pad] = (missing[pad] or 0) + 1
+                if missing[pad] == 1 then print("PD-BO3 unlisted active pad=" .. pad) end
+                -- Allow the mod's six retry ticks and both native lists to
+                -- settle. Recheck all players before the next release.
+                if missing[pad] >= 7 then
+                    releasing = pad
+                    releaseSecondary({cleared=released}, pad)
+                    releasing = nil
+                    return
+                end
+            else
+                missing[pad] = nil
+            end
+        end
+    end
+    function state.stalePad(pad)
+        if not listed[pad] or state.repair or watchedMode ~= navigation() then return false end
+        local pads, n, leader, members = localRoster()
+        return pads and not pads[pad] and leader == "1" and n == members and rawCount() > n
+    end
     local armed, absent = false, 0
     function state.manual(menu)
         local controller = controllerInMenu()
@@ -518,6 +634,7 @@ if hostPC then
             if ok and line ~= lastRoster then print(line); lastRoster = line end
         end
         reconcileFourth(controller, mode)
+        reconcileDepartures(controller, mode)
         restoreLostHost(controller, mode)
         local title = mode and state.title()
         if title ~= lastTitle then

@@ -3,6 +3,7 @@ local file = assert(io.open("plugins/BO3/partydeck_match.lua"))
 local source = file:read("*a")
 file:close()
 local function session(host, count, total, extra)
+    __pd_phase_repeats = nil
     __pd_loading = nil
     __pd_offered = nil
     local s = {map="core_frontend", members=count, phase="", samples={}, count=count, timers={}, toggles=0}
@@ -495,16 +496,93 @@ for _,nav in ipairs({1,2}) do
         end
     end
 end
+-- The native leave path can remove both rows before either pad turns
+-- inactive. Reproduce 1110 -> L0 -> 1100, including an early A press.
+for _,nav in ipairs({1,2}) do
+    __pd_host_party,__pd_local_pads=nil,nil
+    s=session(true,3,4,party)
+    local models,removed,added={},{},{}
+    local present,used={[0]=true,true,true},{[0]=true,true,true}
+    local menu={menuName="Lobby",subscribeToModel=function(_,model,callback)
+        table.insert(model,callback)
+    end}
+    LUI.roots.UIRoot0.getFirstChild=function() return menu end
+    local function rows()
+        local list={}
+        for i=0,2 do if present[i] then list[#list+1]={isLocal=true,localController=i} end end
+        return list
+    end
+    for i=0,2 do models[i]={["ButtonBits.8"]={},["ButtonBits.9"]={}} end
+    Enum.LUIButton,Enum.LUIButtonFlags={LUI_KEY_XBA_PSCROSS=9,LUI_KEY_XBB_PSCIRCLE=8},{FLAG_DOWN=1}
+    CoD={BitUtility={IsBitwiseAndNonZero=function(v,f) return v==f end},LobbyUtility={GetClientList=rows}}
+    Engine.GetModelForController=function(p) return p end
+    Engine.GetModel=function(p,k) return models[p][k] end
+    Engine.CreateModel=Engine.GetModel
+    Engine.GetModelValue=function(m) return m.value end
+    Engine.GamepadsConnectedPort=function(p) return p end
+    Engine.GetUsedControllerCount=function() return 1+(used[1] and 1 or 0)+(used[2] and 1 or 0) end
+    Engine.IsControllerBeingUsed=function(p) return used[p] or false end
+    Engine.LobbyJoinCount=function() return s.joining and 1 or 0 end
+    Engine.GetLobbyClientCount=function() return #rows() end
+    Engine.LobbyGetSessionClients=function(_,t)
+        local list=rows()
+        if t==0 and s.wrong then list[1].localController=1 end
+        return {sessionClients=list}
+    end
+    LobbyRemoveLocalClientFromLobby=function(m,p)
+        assert(m==menu and p>0 and used[p] and not present[p] and not s.busy and not s.wrong)
+        removed[#removed+1]=p
+        used[p]=false
+    end
+    LobbyAddLocalClient=function(m,p)
+        assert(m==menu and not used[p] and not present[p])
+        added[#added+1]=p
+        used[p],present[p]=true,true
+    end
+    local function press(pad,key)
+        local model=models[pad]["ButtonBits."..key]
+        for _,value in ipairs({1,0}) do
+            model.value=value
+            for _,cb in ipairs(model) do cb(model) end
+        end
+    end
+    s.nav=nav
+    s.init();advance(7)
+    lines={};print=function(line) lines[#lines+1]=line end
+    local old=models[2]["ButtonBits.8"]
+    models[2]["ButtonBits.8"]=nil;advance(2)
+    models[2]["ButtonBits.8"]=old;advance(2)
+    assert(#old==1)
+    press(2,8);present[2]=false;advance(1)
+    press(1,8);present[1]=false
+    s.busy=true;advance(8);s.busy=false
+    s.joining=true;advance(8);s.joining=false
+    s.wrong=true;advance(8);s.wrong=false
+    advance(3);assert(#removed==0)
+    used[2]=false
+    press(1,9);advance(15)
+    print=output
+    local trace=table.concat(lines,"\n")
+    assert(trace:find("pad2=A%-") and trace:find("pad2=AB"))
+    assert(trace:find("pad=2 port=2 B down") and trace:find("pad=1 port=1 A up"))
+    assert(trace:find("A waiting for released pad=1") and trace:find("release stale local pad=1"))
+    assert(#removed==1 and removed[1]==1 and #added==1 and added[1]==1 and used[0] and not used[2])
+    -- No automatic re-add of J3 and no automatic eviction of an incoming pad.
+    used[2]=true;advance(14);assert(#removed==1 and #added==1)
+    used[2]=false;press(2,9);advance(12)
+    assert(#added==2 and added[2]==2 and #rows()==3)
+    LobbyAddLocalClient,LobbyRemoveLocalClientFromLobby=nil,nil
+end
 -- Repeated ZM markers in a single frontend VM must reach the watcher,
 -- even if HKS never executes a previously loaded module again.
 for _,opaque in ipairs({false,true}) do
     __pd_host_party=nil
     s=session(true,3,4)
     s.nav=2
-    local cache,reads,fallbacks={},0,0
+    local cache,reads,commands={},0,0
     local marker="pd_phase_zombies"
     local function read(name)
-        if name==marker then reads=reads+1 end
+        if name:find(marker,1,true) then reads=reads+1 end
         rawset(_G,"__pd_phase_read",true)
     end
     require=function(name)
@@ -513,21 +591,19 @@ for _,opaque in ipairs({false,true}) do
             cache[name]=true
         end
     end
-    Engine.ExecNow=function(c,cmd)
-        assert(c==0)
-        local name=assert(cmd:match("^lua_exec boiii/ui_scripts/partydeck_match/(pd_phase_%a+)%.lua$"))
-        fallbacks=fallbacks+1
-        read(name)
-    end
+    Engine.ExecNow=function() commands=commands+1 end
     Engine.LobbyGetSessionClients=function()
         local list={}
         for i=1,s.members do list[i]={isLocal=true,localController=i-1} end
         return {sessionClients=list}
     end
     advance(6)
-    s.members=2;advance(2)
-    s.members=3;advance(6)
-    assert(reads==2 and fallbacks==(opaque and 1 or 0))
+    for i=1,10 do
+        s.members=2;advance(2)
+        s.members=3;advance(6)
+        if opaque then assert(cache[marker.."_"..i]) end
+    end
+    assert(reads==11 and commands==0)
 end
 -- Capture the mode at load time without exposing arbitrary dvar strings.
 s=session(true,2,4)

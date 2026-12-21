@@ -71,6 +71,7 @@ usage() {
     cat <<'HELP'
 Windows Party — Batocera
   windows-party verifier
+  windows-party trace-bo3
   windows-party configurer ["/chemin/Jeu.wsquashfs"]
   windows-party mettre-a-jour
   windows-party mettre-a-jour-batocera
@@ -330,6 +331,7 @@ case "${1:-verifier}" in
     profil) [[ $# -eq 2 ]] || { usage; exit 2; } ;;
     preparer-ocarina) [[ $# -eq 3 ]] || { usage; exit 2; } ;;
     installer|verifier|mettre-a-jour|mettre-a-jour-batocera) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
+    trace-bo3) [[ $# == 1 ]] || { usage; exit 2; }; exec python3 "$base/partydeck_bo3.py" --trace ;;
     sauvegarde) shift; exec python3 "$base/partydeck_backup.py" "$@" ;;
     dependances) shift; exec python3 "$base/partydeck_dependencies.py" "$base" "$@" ;;
     stockage) [[ $# -le 2 ]] || { usage; exit 2; } ;;

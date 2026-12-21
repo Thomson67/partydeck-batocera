@@ -691,6 +691,52 @@ for mode in (b'frontend', b'FRONTEND', b'core_frontend'):
 for invalid in (b'', b'0000', b'-1', b'0x123', b'abcZ', b'1' * 17):
     assert not bo3.primary_id({b'xuid': invalid})
 
+# Physical A/B traces are bounded and menu-only. The guest uses LAN seat
+# numbers independently of its local Wine window index.
+with TemporaryDirectory() as folder, ExitStack() as cleanup, patch('builtins.print') as report:
+    root = Path(folder)
+    trace = bo3.PadTrace(3)
+    record = trace.button(0)
+    trace.route(0, Path('/unused'), True, cleanup)
+    for phase in ('boot', 'loading', 'live'):
+        trace.drain(phase)
+        record(304, 1)
+    trace.drain('menu')
+    record(304, 1)
+    record(304, 2)
+    record(304, 0)
+    record(30, 1)
+    record(None, 0)
+    record(None, 1)
+    trace.drain('menu')
+    messages = [c.args[0] for c in report.call_args_list]
+    assert len(messages) == 5 and all('J4 slot=0' in msg for msg in messages)
+    assert messages[1].endswith('A down') and messages[2].endswith('A up')
+    assert messages[3].endswith('disconnected') and messages[4].endswith('reconnected')
+    reader, writer = os.pipe2(os.O_NONBLOCK)
+    cleanup.callback(os.close, writer)
+    with patch.object(bo3.os, 'open', return_value=reader):
+        trace.route(0, root/'event9', False, cleanup)
+    os.write(writer, b''.join(trace.event.pack(0,0,*e) for e in [(3,305,1),(1,30,1),(1,305,1)]))
+    trace.drain('partial')
+    assert report.call_count == 7 and report.call_args.args[0].endswith('B down')
+    for phase in ('group', 'zombies', 'multiplayer', 'local', 'partial'):
+        trace.drain(phase)
+        record(305, 0)
+    trace.drain('live')
+    assert report.call_count == 12 and report.call_args.args[0].endswith('B up')
+    logs = root/'logs'
+    logs.mkdir()
+    (logs/'partydeck-20260101').write_text('PD-BO3 old\n')
+    (logs/'partydeck-20260102').write_text('unrelated\n' + '\n'.join(messages) +
+        '\nLobbyVM script execution error\nexample stack\n')
+    (logs/'partydeck-20260103').write_text('another launch\n')
+    report.reset_mock()
+    bo3.show_trace(root)
+    output = str(report.call_args_list)
+    assert '20260102' in output and 'J4 slot=0' in output and 'example stack' in output
+    assert 'unrelated' not in output and 'old' not in output and '20260103' not in output
+
 # A missing or late local reply must not delay or reset the host match.
 assert bo3.MATCH_SCRIPT in (scripts/'install-windows-party.sh').read_text()
 assert bo3.PARTY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
@@ -707,7 +753,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert status['bo3_phase'] == 'boot'
     host_script = (ui/'__init__.lua').read_text()
     assert 'partydeckRepair' in host_script and 'reloadLAN(controller)' in host_script
-    assert not any(action in host_script for action in ('connect ', '"GoBack"', 'pd_rejoin'))
+    assert not any(action in host_script for action in ('connect ', '"GoBack"', 'pd_rejoin', 'lua_exec'))
     for phase in ('menu', 'zombies', 'multiplayer', 'local', 'loading', 'live', 'menu', 'partial', 'group', 'local', 'loading', 'live'):
         (ui/f'pd_phase_{phase}.lua').read_text()
         host.poll()
@@ -716,6 +762,15 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     status.clear()
     host.poll()
     assert status == {'bo3_phase': 'live', 'bo3_loading_from': ''}
+    # Cached HKS modules need a new require name, including on filesystems
+    # without hard links. Observe the actual inotify names on the host.
+    with patch.object(Path, 'hardlink_to', side_effect=OSError()):
+        for i in range(1, 8):
+            for phase in ('menu', 'zombies', 'partial'):
+                (ui/f'pd_phase_{phase}_{i}.lua').read_text()
+                host.poll()
+                assert status['bo3_phase'] == phase
+    assert (ui/'pd_phase_partial_8.lua').exists()
     # One launcher poll or LAN packet may span several marker reads.
     for origin in ('zombies', 'multiplayer', 'group', 'partial'):
         for marker in ('menu', 'partial', origin, 'loading'):

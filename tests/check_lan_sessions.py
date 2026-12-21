@@ -231,7 +231,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             (coop.subprocess, 'run', Mock(return_value=Mock(returncode=0))), (coop.signal,'signal',Mock())):
             stack.enter_context(patch.object(owner, name, value))
         launch = coop.start_player
-        routed = stack.enter_context(patch.object(coop, 'reconnect_players', side_effect=lambda seats, *args: seats))
+        routed = stack.enter_context(patch.object(coop, 'reconnect_players', side_effect=lambda seats, *args, **kw: seats))
         start = stack.enter_context(patch.object(coop, 'start_player'))
         with redirect_stdout(io.StringIO()):
             count = str(seats) if split_only else '4'
@@ -255,6 +255,10 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             bo3_join.assert_not_called()
         routed.assert_called_once()
         assert routed.call_args.args[1] == (0 if host or split_only or adapter == coop.bo3.ADAPTER else remote)
+        if adapter == coop.bo3.ADAPTER and not split_only:
+            assert routed.call_args.kwargs['trace'] is startup.return_value.join.state.pads
+        else:
+            assert 'trace' not in routed.call_args.kwargs
         assert routed.call_args.args[2] is detected
         if adapter == 'nfsu2-lan':
             if 2 <= seats <= 4:

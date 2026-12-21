@@ -438,6 +438,7 @@ EN = {
     'BO3 · Archive 2.8.0 absente ou altérée. Réinstallez PartyDeck.':
         'BO3 · Missing or damaged 2.8.0 archive. Reinstall PartyDeck.',
     'BO3 · Une instance, {p0} manette(s).': 'BO3 · One instance, {p0} controller(s).',
+    'BO3 · Aucun journal de session LAN trouvé.': 'BO3 · No LAN session log found.',
     'Actualisation du thème différée ({p0}).': 'Theme refresh postponed ({p0}).',
     'Fichier local présent': 'Local file present',
     'Aucun fichier local': 'No local file',

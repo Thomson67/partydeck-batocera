@@ -157,6 +157,8 @@ def layout(pad):
 
 
 class Pad:
+    trace = None
+
     def __init__(self, find, node, player):
         self.find = find
         self.stop = threading.Event()
@@ -217,6 +219,8 @@ class Pad:
                 self.held.discard(ev.code)
         if ev.type in (E.EV_KEY, E.EV_ABS, E.EV_SYN):
             self.ui.write_event(ev)
+            if self.trace and ev.type == E.EV_KEY and ev.code in (E.BTN_SOUTH, E.BTN_EAST):
+                self.trace(ev.code, ev.value)
 
     def upload(self, key, data):
         if self.pad:
@@ -261,6 +265,8 @@ class Pad:
             self.pad = None
             self.physical_ids.clear()
             self.sync()
+            if self.trace:
+                self.trace(None, 0)
 
     def connect(self):
         node = self.find()
@@ -279,6 +285,8 @@ class Pad:
                 pad.close()
         self.sync()
         self.reconnected = True
+        if self.trace:
+            self.trace(None, 1)
         for key, data in self.effects.items():
             with suppress(OSError, EvdevError):
                 self.upload(key, data)
@@ -328,7 +336,7 @@ class Pad:
                     dev.close()
 
 
-def attach(device, player, detected, scan, cleanup):
+def attach(device, player, detected, scan, cleanup, *, trace=None):
     find = locator(device, detected, scan)
     if find is None:
         return None
@@ -337,5 +345,6 @@ def attach(device, player, detected, scan, cleanup):
     except (UInputError, EvdevError, OSError, ValueError, KeyError, AttributeError, TypeError):
         return None
     cleanup.callback(pad.close)
+    pad.trace = trace
     return replace(device, node=pad.node,
                    sysfs=(Path('/sys/class/input') / pad.node.name / 'device').resolve())

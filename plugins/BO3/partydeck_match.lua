@@ -1,23 +1,22 @@
 -- Session-local markers. ezz runs the UI scripts during loading
 -- and again on CL_FirstSnapshot. getInfo can list seats before this happens.
 do
-    local seen = {}
+    local repeats = rawget(_G, "__pd_phase_repeats") or {}
+    rawset(_G, "__pd_phase_repeats", repeats)
     local function readPhase(key)
         require("pd_phase_" .. key)
-    end
-    local function refreshPhase(key)
-        -- Some HKS builds cache even a false return. ezz's command reads the
-        -- file synchronously, then runs the chunk on a later frame.
-        Engine.ExecNow(Engine.GetPrimaryController(),
-            "lua_exec boiii/ui_scripts/partydeck_match/pd_phase_" .. key .. ".lua")
     end
     local function signal(key)
         rawset(_G, "__pd_phase_read", nil)
         local ok = pcall(readPhase, key)
         if rawget(_G, "__pd_phase_read") then
-            seen[key] = true
-        elseif hostPC and lanSeats and seen[key] then
-            ok = pcall(refreshPhase, key)
+            repeats[key] = repeats[key] or 0
+        elseif hostPC and lanSeats and repeats[key] then
+            -- HKS may cache a module returning false. Read the next private
+            -- marker silently instead of executing a console command.
+            local nextId = repeats[key] + 1
+            ok = pcall(readPhase, key .. "_" .. nextId) and rawget(_G, "__pd_phase_read")
+            if ok then repeats[key] = nextId end
         end
         print("PD-BO3 phase=" .. key .. (ok and "" or " marker=?"))
     end
@@ -110,9 +109,13 @@ do
                     and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
                     and (not menu.getParent or menu:getParent() ~= nil)
             end
+            local function stale()
+                local party = hostPC and seats > 2 and rawget(_G, "__pd_host_party")
+                return party and party.stalePad and party.stalePad(pad)
+            end
             local function usable()
                 return available() and not menu.m_inputDisabled and not menu.occludedBy
-                    and not menu.m_disableAllButtonActions and not yes(Engine.IsControllerBeingUsed(pad))
+                    and not menu.m_disableAllButtonActions and (not yes(Engine.IsControllerBeingUsed(pad)) or stale())
             end
             local function button(model)
                 if request.model ~= model or not usable() then request.down = nil; return end
@@ -123,6 +126,12 @@ do
                     -- Local Splitscreen reserves this pad for six 500 ms
                     -- ticks and retries itself. Give it the whole window.
                     request.down, request.wait, request.tries = nil, seats > 2 and 8 or 2, 0
+                    request.age = 0
+                    if stale() then
+                        -- The mod ignores A while the old used bit is set.
+                        request.wait = 1
+                        print("PD-BO3 A waiting for released pad=" .. pad)
+                    end
                 end
             end
             -- The menu can survive several B/A cycles. Reuse its listener
@@ -143,7 +152,7 @@ do
             end
             -- The mod can accept B followed by A between timer samples.
             -- Subscribe while the player is still seated. Only a fresh
-            -- gesture on a free pad can arm a fallback.
+            -- gesture on a missing pad can arm a fallback.
             if seats > 2 then subscribe() end
             local attempts = 0
             every(function()
@@ -151,10 +160,16 @@ do
                     if state.pending[pad] == request then state.pending[pad] = nil end
                     return true
                 end
+                if request.wait then
+                    request.age = request.age + 1
+                    if request.age > 20 then request.wait = nil end
+                end
                 if yes(Engine.IsControllerBeingUsed(pad)) then
                     if seats > 2 then
-                        request.down, request.wait = nil, nil
                         subscribe()
+                        if not ((request.down or request.wait) and request.nav == nav() and usable()) then
+                            request.down, request.wait = nil, nil
+                        end
                         return
                     end
                     if request.model or attempts >= 6 then state.pending[pad] = nil; return true end
@@ -166,11 +181,14 @@ do
                 if not usable() or request.nav ~= nav() then request.wait = nil; return end
                 request.wait = request.wait - 1
                 if request.wait > 0 then return end
-                request.wait = nil
                 local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
                 local used = Engine.GetUsedControllerCount()
                 if not LuaUtils.LobbyProcessQueueEmpty() or used < 1 or used >= seats
-                    or not yes(Engine.IsLobbyHost(private)) or Engine.GetLobbyClientCount(private) ~= used then return end
+                    or not yes(Engine.IsLobbyHost(private)) or Engine.GetLobbyClientCount(private) ~= used then
+                    request.wait = hostPC and seats > 2 and 1 or nil
+                    return
+                end
+                request.wait = nil
                 local game = Enum.LobbyType.LOBBY_TYPE_GAME
                 local remote = yes(Engine.IsLobbyActive(game)) and not yes(Engine.IsLobbyHost(game))
                 if seats > 2 then
