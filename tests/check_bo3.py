@@ -671,38 +671,40 @@ for seats in range(1, 5):
         network.open_probe.return_value = nullcontext(probe)
         watch = bo3.Startup()
         watch.captured = True
+        probe.getsockname.return_value = ('0.0.0.0', 39755)
         join = watch.join = bo3.GuestJoin(scripts.parent, player, token, network, cleanup)
-        # A manual start sends no requests. Timeout also leaves the button available.
-        join.wait(lambda: ['ok'])
+        # Both games can launch before the first host reply.
         probe.sendto.assert_not_called()
-        assert join.wait_for_map(probe, lambda: [], timeout=0) == ''
+        network.open_probe.assert_called_once_with(2)
+        probe.setblocking.assert_called_once_with(False)
         ui = join.directory/'__init__.lua'
-        assert 'local expected = ""' in ui.read_text()
+        signal = join.directory/'partydeck_bo3_match.lua'
         assert network.link.game_udp is None
         clock = [0]
-        def advance(seconds):
-            clock[0] += seconds
-            assert clock[0] < 14
         host = ('192.168.247.11', 27017)
-        def answer(data, address):
-            assert data.startswith(b'\xff\xff\xff\xffgetInfo ') and address == host
-            challenge = data.split()[-1]
-            # Frontend, missing player, map change and packet loss all reset the streak.
-            name = [b'core_frontend', b'zm_zod', b'zm_zod', b'zm_zod', b'zm_castle',
-                    b'zm_castle', b'zm_castle', b'zm_castle', b'zm_castle'][probe.sendto.call_count - 1]
-            clients = b'1' if probe.sendto.call_count == 3 else b'2'
-            replies = [(response(challenge), ('192.168.247.12', 27017)), (response(b'old'), host)]
-            if probe.sendto.call_count != 6:
-                replies.append((response(challenge, name, clients=clients), host))
-            probe.recvfrom.side_effect = [*replies] + [BlockingIOError()] * 25
-        probe.sendto.side_effect = answer
-        with patch('time.monotonic', side_effect=lambda: clock[0]), patch('time.sleep', side_effect=advance):
-            join.wait(lambda: [])
-        network.open_probe.assert_called_with(2)
-        assert probe.sendto.call_count == 9
+        def tick(name=b'zm_castle', *, clients=b'2', running=b'1'):
+            def answer(data, address):
+                assert data.startswith(b'\xff\xff\xff\xffgetInfo ') and address == host
+                challenge = data.split()[-1]
+                replies = [(response(challenge), ('192.168.247.12', 27017)), (response(b'old'), host)]
+                if name:
+                    replies.append((response(challenge, name, clients=clients, running=running), host))
+                probe.recvfrom.side_effect = [*replies, BlockingIOError(), BlockingIOError()]
+            probe.sendto.side_effect = answer
+            clock[0] += 1
+            with patch('time.monotonic', return_value=clock[0]), patch('time.sleep', side_effect=AssertionError):
+                watch.poll(None, None)
+                watch.poll(None, None)
+            assert probe.sendto.call_count == clock[0]
+            assert signal.read_text() == f'return "{join.offer}"\n'
+            return join.offer
+        assert not tick(b'core_frontend')
+        assert not tick(clients=b'1')
+        assert not tick(b'zm_zod') and not tick(b'zm_zod')
+        assert not tick() and not tick(None)
+        assert not tick() and not tick() and tick() == 'zm1'
         script = ui.read_text()
         assert f'"192.168.247.11:27017", {seats}, "REJOINDRE J1"' in script
-        assert 'local expected = "zm"' in script
         assert not any(term in script for term in ('FileIO', 'io.open', 'os.getenv', 'unsafe-lua'))
         view = game/'boiii/ui_scripts/partydeck_join'
         with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_SESSION_TOKEN=token,
@@ -725,13 +727,54 @@ for seats in range(1, 5):
                 assert prepare_game_mounts(player) == ()
                 assert str(view) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                 assert str(view) not in os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW', '').split(':')
-        watch.poll(None, None)
+        def frame(port, outgoing, ihl=5):
+            import socket
+            import struct
+            packet = bytearray(22 + ihl * 4)
+            packet[12:14] = b'\x08\x00'
+            packet[14], packet[23] = 0x40 + ihl, 17
+            ips = [network.address(2), host[0]]
+            ports = [port, host[1]]
+            if not outgoing:
+                ips.reverse()
+                ports.reverse()
+            packet[26:34] = b''.join(map(socket.inet_aton, ips))
+            packet[-8:-4] = struct.pack('!HH', *ports)
+            return bytes(packet)
+        observer = network.link.game_udp
+        for outgoing in (True, False):
+            observer.observe(frame(39755, outgoing, 6), outgoing)
+        assert not observer.sent and not observer.replied
+        assert tick() == 'zm1'
+        observer.observe(frame(27017, False), False)
+        assert observer.replied and tick() == 'zm1'
+        observer.observe(frame(27017, True), True)
+        assert observer.sent and not tick() and network.link.game_udp is None
+        # A dropped query or a briefly incomplete roster cannot rejoin a
+        # guest who intentionally left this match, even after reloading the UI.
+        assert not tick(None) and not tick(clients=b'1')
+        assert not any(tick() for _ in range(5)) and join.generation == 1
+        # An explicit host return to the menu re-arms even the exact same map.
+        assert not tick(b'core_frontend')
+        assert not tick() and not tick() and tick() == 'zm2'
+        assert network.link.game_udp is not observer
+        assert not tick(running=b'0')
+        assert not tick() and not tick() and tick() == 'zm3'
+        assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
+        # Temporarily withdraw a stale offer without creating a new match.
+        assert tick(None) == 'mp4' and not tick(None)
+        assert [tick(b'mp_hunted') for _ in range(3)] == ['', '', 'mp4']
         assert ui.read_text() == script
-        network.link.game_udp.sent.add('bo3')
-        watch.poll(None, None)
-        assert 'local expected = ""' in ui.read_text()
-        assert network.link.game_udp is None
+        probe.sendto.side_effect = OSError("closed")
+        with patch("time.monotonic", return_value=clock[0] + 1):
+            watch.poll(None, None)
+        assert not join.offer and network.link.game_udp is None and join.probe is None
         cleanup.close()
         assert not join.directory.exists()
+        network.open_probe.side_effect = RuntimeError('unavailable')
+        with ExitStack() as fallback:
+            manual = bo3.GuestJoin(scripts.parent, player, token, network, fallback)
+            manual.poll()
+            assert manual.probe is None and not manual.offer and ui.read_text() == script
 
 print('BO3: catalog, names, cache, ZIP, mounts, LAN guest joining and six Wine launch paths passed.')

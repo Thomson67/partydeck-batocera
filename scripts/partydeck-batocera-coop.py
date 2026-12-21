@@ -2340,10 +2340,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         link.wait('launch', pump)
                 if adapter == bo3.ADAPTER and not hosting:
                     bo3_startup.join = bo3.GuestJoin(base, player_root/'j1', session_token, network, cleanup)
-                    with lan.waiting(profile, tr('BO3 démarrera quand la carte de J1 sera détectée.'),
-                                     tr('Lancez la carte sur le PC hôte.'),
-                                     accept=tr('Démarrer maintenant et rejoindre manuellement')) as pump:
-                        bo3_startup.join.wait(pump)
                 if bo2_automatic and (not link.host or bo2_mode == 't5sp'):
                     from partydeck_bo2 import HOST_PORT
                     guests = range(link.slots.stop, link.total) if link.host else link.slots

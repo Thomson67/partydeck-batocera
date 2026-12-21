@@ -258,9 +258,10 @@ class Cancelled(Exception):
 class GameUDP:
     """Track per-player game traffic on the private bridge, without storing payloads."""
 
-    def __init__(self, address, port, players):
+    def __init__(self, address, port, players, *, probe_port=None):
         self.address = IPv4Address(address).packed
         self.port = struct.pack('!H', port)
+        self.probe_port = struct.pack('!H', probe_port) if probe_port is not None else None
         self.players = {IPv4Address(ip).packed: name for ip, name in players.items()}
         self.reset()
 
@@ -278,6 +279,10 @@ class GameUDP:
         guest, host, port = (26, 30, 16 + header) if to_host else (30, 26, 14 + header)
         if frame[host:host+4] != self.address or frame[port:port+2] != self.port:
             return
+        if self.probe_port is not None:
+            other = (14 if to_host else 16) + header
+            if frame[other:other+2] == self.probe_port:
+                return
         name = self.players.get(frame[guest:guest+4])
         if name:
             (self.sent if to_host else self.replied).add(name)
@@ -725,7 +730,7 @@ class OpenHost:
 
 
 @contextmanager
-def waiting(profile, message, summary='', *, accept=''):
+def waiting(profile, message, summary=''):
     """Cancellable pairing on the same display used by the game selectors."""
     print(message, flush=True)
     if summary:
@@ -753,8 +758,6 @@ def waiting(profile, message, summary='', *, accept=''):
         pairing = (tr('Association automatique') if profile['lan_pairing'] == 'auto'
                    else tr('Code LAN global') if profile.get('_global_pairing') else profile['lan_code'])
         cancel = control_label('back', family) + '   ' + tr('Annuler')
-        if accept:
-            cancel = control_label('ok', family) + '   ' + accept + '       ' + cancel
 
         def draw(title=role, value=pairing, detail=message, hint=cancel):
             canvas.fill((15, 22, 32))

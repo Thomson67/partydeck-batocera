@@ -1,4 +1,4 @@
--- Guest only. PartyDeck supplies the host, pad count, label and confirmed mode.
+-- Guest only. PartyDeck supplies the host, pad count and label at launch.
 if not Engine or not Engine.Exec or not Engine.GetPrimaryController
     or not Engine.GetUsedControllerCount or not Engine.GetLobbyNetworkMode
     or not Engine.GetCurrentMap or Engine.GetCurrentMap() ~= "core_frontend"
@@ -29,13 +29,23 @@ local function ready()
     return lobby(LobbyData.GetLobbyNav())
 end
 
-local attempted = expected == ""
+-- BOIII resolves local UI modules relative to this script. Refresh only
+-- PartyDeck's own tiny status module, never the game or other mods.
+local function readOffer()
+    local pkg = rawget(_G, "package")
+    if pkg and pkg.loaded then pkg.loaded.partydeck_bo3_match = nil end
+    -- Keep this frame so BOIII can resolve the module's parent directory.
+    local offer = require("partydeck_bo3_match")
+    return offer
+end
+
+local attempted, previous
 local cooldown = 0
-local function join()
+local function join(offer)
     if cooldown > 0 or not ready() then return end
     local controller = Engine.GetPrimaryController()
     if not controller or controller < 0 then return end
-    attempted, cooldown = true, 10
+    attempted, cooldown = offer or attempted, 10
     Engine.Exec(controller, "connect " .. host)
 end
 
@@ -55,24 +65,32 @@ local function install()
         end
         table.insert(buttons, {optionDisplay = label, customId = "partydeckJoin",
             isLargeButton = false, isLastButtonInGroup = true, disabled = false,
-            selected = false, action = join})
+            selected = false, action = function() join(previous) end})
         return buttons
     end
 end
 
-local previous
 local function tick()
     install()
-    if cooldown > 0 then cooldown = cooldown - 1 end
-    if attempted then return end
+    if cooldown > 0 then
+        cooldown = cooldown - 1
+        previous = nil
+        return
+    end
     local mode = ready()
-    if not mode or mode ~= expected then
+    if not mode then
+        previous = nil
+        return
+    end
+    local ok, offer = pcall(readOffer)
+    if not ok or type(offer) ~= "string" or not string.match(offer, "^" .. mode .. "%d+$")
+        or offer == attempted then
         previous = nil
         return
     end
     -- Let the last controller finish joining before issuing a single command.
-    if previous == mode then join() end
-    previous = mode
+    if previous == offer then join(offer) end
+    previous = offer
 end
 install()
 root:addElement(LUI.UITimer.newElementTimer(500, false, tick))

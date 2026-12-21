@@ -235,8 +235,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         coop.read_input_devices.assert_called_once()
         if adapter == coop.bo3.ADAPTER and not host and not split_only:
             bo3_join.assert_called_once()
-            assert link.local['launch'] and waiting.call_args.kwargs['accept']
-            bo3_join.return_value.wait.assert_called_once()
+            assert link.local['launch']
+            bo3_join.return_value.wait.assert_not_called()
             assert startup.return_value.join is bo3_join.return_value
             assert bo3_join.call_args.args[1] == start.call_args.args[1]
             assert bo3_join.call_args.args[2:4] == (link.token, network)
