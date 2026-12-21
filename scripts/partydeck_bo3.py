@@ -918,6 +918,7 @@ class GuestJoin:
         self.loading_mode = b''
         self.loading_candidate = None
         self.early_attempt = None
+        self.trio_until = 0
         self.joined = False
         self.attempts = self.retry_at = 0
         self.generation = self.streak = self.next_probe = 0
@@ -1244,6 +1245,20 @@ class GuestJoin:
                     self.challenge = None
                     self.streak = self.next_probe = 0
                     print('PD-BO3 rejoin requested', flush=True)
+            # With Local Splitscreen hosting three Zombies seats, the
+            # server may advertise the map before assigning its local clients.
+            # Prepare J4's menu as usual, then start a fresh confirmation
+            # immediately on J1's three-client snapshot. Never count replies
+            # to requests sent during loading towards that confirmation.
+            trio = self.seats == 1 and self.network.link.offset == 3
+            if remote != 'live' or local != 'menu' or self.current:
+                self.trio_until = 0
+            elif trio and changed and self.loading_mode == b'zm':
+                self.trio_until = now + 2
+                self.challenge = None
+                self.next_probe = now
+                self.candidate, self.streak = b'', 0
+                print('PD-BO3 3+1 ZM host snapshot, checking map', flush=True)
             # Arm from a stable, strictly local lobby, never a partial group.
             if remote in LOCAL_MODES:
                 self.loading_mode = LOCAL_MODES[remote] if local == 'menu' else b''
@@ -1259,6 +1274,12 @@ class GuestJoin:
             elif remote not in ('loading', 'menu') or local != 'menu':
                 self.loading_mode = b''
             early = remote == 'loading' and bool(self.loading_mode) and not self.current
+            if early and trio and self.loading_mode == b'zm':
+                if changed:
+                    print('PD-BO3 3+1 ZM waiting for host snapshot', flush=True)
+                self.challenge = None
+                self.observe(None)
+                return
             if not early:
                 self.loading_candidate = None
             if remote in ('local', *LOCAL_MODES, 'partial', 'group') and self.current:
@@ -1284,7 +1305,10 @@ class GuestJoin:
                     self.observe(None)
                 # Confirm the map over three samples without delaying either game launch.
                 confirm_map = self.candidate.startswith((b'zm_', b'mp_')) and not self.current
-                self.next_probe = now + (0.5 if early or (confirm_map and remote == 'live') else 1)
+                if now < self.trio_until and self.challenge is None:
+                    self.next_probe = now + 0.15
+                else:
+                    self.next_probe = now + (0.5 if early or (confirm_map and remote == 'live') else 1)
                 self.challenge = secrets.token_hex(12).encode('ascii')
                 try:
                     self.probe.sendto(b'\xff\xff\xff\xffgetInfo ' + self.challenge, self.endpoint)
@@ -1311,6 +1335,10 @@ class GuestJoin:
                     self.observe_loading(info)
                     break
                 name = match_map(info, self.network.link.offset)
+                if now < self.trio_until and name is None:
+                    self.challenge = None
+                    self.observe(None)
+                    break
                 if name is not None:
                     self.challenge = None
                     self.observe(name, now, info)

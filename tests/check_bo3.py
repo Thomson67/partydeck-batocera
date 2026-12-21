@@ -1013,9 +1013,16 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     link.remote['bo3_loading_from'] = 'zombies'
     assert not loading(gametype=b'frontend') and not loading(b'core_frontend')
     assert not loading(b'zm_temple')
-    assert loading(b'zm_temple', elapsed=0.5) == 'zm-loading'
+    assert not any(loading(b'zm_temple', elapsed=0.5) for _ in range(8))
+    assert not guest.early_attempt and not guest.ready['zm'].exists()
+    assert not step('live', name=b'zm_temple', clients=b'2', elapsed=0.05)
+    assert not step('live', name=b'zm_temple', elapsed=0.16)
+    assert not step('live', name=b'zm_temple', elapsed=0.16)
+    assert step('live', name=b'zm_temple', elapsed=0.16) == 'zm1'
     guest.files['zm'].read_text()
-    assert not any(loading(b'zm_temple') for _ in range(6)) and guest.early_attempt
+    (ui/'pd_phase_loading.lua').read_text()
+    assert not any(step('live', name=b'zm_temple') for _ in range(8))
+    assert guest.attempts == 1 and not guest.early_attempt
     del link.remote['bo3_loading_from']
 
     # Cover both PC roles, including a modded PC beside a native PC.
@@ -1049,17 +1056,27 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                                 dict(clients=str(first + 1).encode()), dict(bots=b'?')]:
                     assert not during(**invalid) and not during(**invalid)
                 assert not during(clients=b'0')
-                if prefix == 'mp':
+                trio = (first, second, prefix) == (3, 1, 'zm')
+                if trio:
+                    assert not during() and not during()
+                    assert not guest.offer and not guest.attempts
+                    assert not step('menu')
+                    assert step(phase, fields=fields) == 'zm-prepare'
+                    assert not during()
+                    assert [step('live', name=name, gametype=kind, elapsed=0.16)
+                            for _ in range(3)] == ['', '', 'zm1']
+                elif prefix == 'mp':
                     assert during(clients=str(first+3).encode(), bots=b'3') == 'mp-loading'
                 else:
                     assert during() == 'zm-loading'
                 extra = ('prepare',) if second >= 3 else ()
-                assert guest.active_keys == (prefix,) + extra
+                assert guest.active_keys == ((prefix, 'resume') if trio else (prefix,) + extra)
                 if extra:
                     assert guest.ready['prepare'].read_text() == guest.signal('prepare', guest.command_id, prepare=prefix)
                     assert during() == prefix+'-loading' and not guest.early_attempt
                 guest.files[prefix].read_text()
-                assert not during() and not any(during() for _ in range(6))
+                if not trio:
+                    assert not during() and not any(during() for _ in range(6))
                 (ui/'pd_phase_loading.lua').read_text()
                 assert not any(step('live', name=name, gametype=kind) for _ in range(4))
                 assert guest.current == name and guest.attempts == 1

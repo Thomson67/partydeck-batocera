@@ -622,4 +622,67 @@ s.playing=true
 s.tick()
 assert(s.phase=="live")
 print=output
+
+-- A solo guest (3+1) can have a valid client number but still see the
+-- loading menu. Observation must never reconnect, toggle UI or dismiss it.
+do
+    local guest=session(false,1)
+    local events={}
+    print=function(line) events[#events+1]=line end
+    local loading={id="Loading",getNextSibling=function() end}
+    local parent={getFirstChild=function() return loading end,getNextSibling=function() end}
+    LUI.roots.UIRoot0.getFirstChild=function() return parent end
+    Enum.UIVisibilityBit={BIT_HUD_VISIBLE=0, BIT_WEAPON_HUD_VISIBLE=1, BIT_UI_ACTIVE=26,
+        BIT_SPECTATING_CLIENT=27, BIT_TEAM_SPECTATOR=42, BIT_PLAYER_DEAD=55, BIT_HIDE_FOR_FULLSCREEN_MENU=61}
+    local visible={[26]=true,[61]=true}
+    Engine.IsVisibilityBitSet=function(pad, which) assert(pad==0); return visible[which] or false end
+    Engine.IsCinematicPlaying=function() return false end
+    local timer, notify=LUI.UITimer.newElementTimer,{}
+    Engine.GetModelForController=function(p) return p end
+    Engine.GetModel=function(p,k) if p==0 and k=="scriptNotify" then return notify end end
+    Engine.GetModelValue=function(m) return m.value end
+    LUI.UITimer.newElementTimer=function(...)
+        local t=timer(...)
+        function t:subscribeToModel(m,fn,initial)
+            assert(m==notify and initial==false)
+            m.callback=fn
+        end
+        return t
+    end
+    __boiiiLoadingCancelUiActive={[0]=true}
+    guest.map="zm_temple";guest.init();guest.init()
+    guest.playing=true;guest.tick()
+    assert(guest.phase=="live" and events[#events]:find("loading=1 cancelUI=1 movie=0 hud=0"))
+    assert(events[#events]:find("spawnSeen=0"))
+    local markers=#guest.samples
+    for i=1,12 do guest.tick() end
+    assert(events[#events]:find("loading=1") and #guest.samples==markers)
+    loading=nil;__boiiiLoadingCancelUiActive={}
+    visible={[0]=true,[27]=true,[42]=true}
+    for i=1,10 do guest.tick() end
+    assert(events[#events]:find("loading=0") and events[#events]:find("spectating=1 spectatorTeam=1"))
+    notify.value="player_spawned";notify.callback(notify)
+    notify.value="prematch_timer_ended";notify.callback(notify)
+    visible={[0]=true,[1]=true}
+    for i=1,22 do guest.tick() end
+    local done=#events
+    assert(events[done]:find("hud=1 weapon=1") and events[done]:find("spectating=0"))
+    assert(events[done]:find("spawnSeen=1 startSeen=1"))
+    for i=1,124 do guest.tick() end
+    assert(#events==done and #guest.samples==markers)
+    -- If the overlay never goes away, the timer is still bounded.
+    guest.map="core_frontend";guest.init()
+    guest.map="zm_temple";guest.init();visible={};guest.init()
+    local initial=#events
+    for i=1,180 do guest.tick() end
+    assert(#events==initial+6 and events[#events]:find("tick=120"))
+    guest.map="core_frontend";guest.init()
+    guest.map="mp_test";guest.init();guest.init()
+    guest.map="core_frontend";guest.init()
+    local count=#events
+    for i=1,22 do guest.tick() end
+    assert(#events==count)
+    __boiiiLoadingCancelUiActive=nil
+    print=output
+end
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")

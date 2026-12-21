@@ -250,6 +250,88 @@ do
         LobbyRemoveLocalClientFromLobby = state.remove
         return true
     end
+    -- A first snapshot confirms the connection, but the client can still
+    -- have a Loading menu or be waiting to spawn. Keep this independent
+    -- from the LAN state machine: a hidden HUD must never resend connect.
+    local function bit(value)
+        if yes(value) then return "1" end
+        if value == false or value == 0 then return "0" end
+        return "?"
+    end
+    local function read(fn, ...)
+        if not fn then return nil end
+        local ok, value = pcall(fn, ...)
+        if ok then return value end
+        return nil
+    end
+    local function loadingMenu(controller)
+        local remaining, complete = 200, false
+        local function scan(parent, depth)
+            if not parent or not parent.getFirstChild then return end
+            local child = parent:getFirstChild()
+            while child and remaining > 0 do
+                remaining = remaining - 1
+                if child.menuName == "Loading" or child.id == "Loading" then return true end
+                if depth < 2 and scan(child, depth + 1) then return true end
+                child = child:getNextSibling()
+            end
+        end
+        for _, name in ipairs({"UIRoot" .. controller, "UIRootFull"}) do
+            local root = LUI.roots[name]
+            if root and root.getFirstChild then
+                if scan(root, 0) then return true end
+                complete = true
+            end
+        end
+        if complete and remaining > 0 then return false end
+    end
+    local function observeView(load, every)
+        if not (load.map:match("^zm_") or load.map:match("^mp_")) then return end
+        local pad = Engine.GetPrimaryController()
+        if not pad or pad < 0 then return end
+        local born, tick, spawn, start = read(Engine.milliseconds), 0, "?", "?"
+        local checks = {[0]=true,[4]=true,[10]=true,[20]=true,[40]=true,[80]=true,[120]=true}
+        local function visible(name)
+            local bits = Enum and Enum.UIVisibilityBit
+            return bits and bits[name] and bit(read(Engine.IsVisibilityBitSet, pad, bits[name])) or "?"
+        end
+        local function sample()
+            if rawget(_G, "__pd_loading") ~= load or Engine.GetCurrentMap() ~= load.map then return true end
+            local index = tick
+            tick = tick + 1
+            if not checks[index] then return end
+            local now = read(Engine.milliseconds)
+            local elapsed = born and now and now - born or nil
+            local cancel = rawget(_G, "__boiiiLoadingCancelUiActive")
+            local lock = type(cancel) == "table" and bit(cancel[pad] or false) or "?"
+            local menu = bit(read(loadingMenu, pad))
+            local movie = bit(read(Engine.IsCinematicPlaying))
+            local hud, weapon = visible("BIT_HUD_VISIBLE"), visible("BIT_WEAPON_HUD_VISIBLE")
+            local spec, team = visible("BIT_SPECTATING_CLIENT"), visible("BIT_TEAM_SPECTATOR")
+            local ui, full = visible("BIT_UI_ACTIVE"), visible("BIT_HIDE_FOR_FULLSCREEN_MENU")
+            print("PD-BO3 view " .. (elapsed and "+" .. elapsed .. "ms" or "tick=" .. index)
+                .. " pad=" .. pad .. " loading=" .. menu .. " cancelUI=" .. lock .. " movie=" .. movie
+                .. " hud=" .. hud .. " weapon=" .. weapon .. " ui=" .. ui .. " full=" .. full
+                .. " spectating=" .. spec .. " spectatorTeam=" .. team .. " dead=" .. visible("BIT_PLAYER_DEAD")
+                .. " camera=" .. visible("BIT_CAMERA_ANIM_HIDING_HUD")
+                .. " spawnSeen=" .. spawn .. " startSeen=" .. start)
+            return index >= 120 or (index >= 4 and menu == "0" and movie == "0" and lock ~= "1"
+                and hud == "1" and weapon == "1" and ui == "0" and full == "0" and spec == "0" and team == "0")
+        end
+        local timer = every(sample)
+        -- Only count notifications delivered during this observation.
+        -- A missed event cannot be taken as evidence of a failed spawn.
+        if timer and timer.subscribeToModel then
+            local model = read(Engine.GetModel, read(Engine.GetModelForController, pad), "scriptNotify")
+            if model and pcall(timer.subscribeToModel, timer, model, function(m)
+                if rawget(_G, "__pd_loading") ~= load then return end
+                local event = read(Engine.GetModelValue, m)
+                if event == "player_spawned" then spawn = "1"
+                elseif event == "prematch_timer_ended" then start = "1" end
+            end, false) then spawn, start = "0", "0" end
+        end
+        sample()
+    end
     local function watch()
         if not Engine or not Engine.GetCurrentMap then return end
         local map = Engine.GetCurrentMap()
@@ -266,6 +348,7 @@ do
                 if (not ok or done) and timer.close then timer:close() end
             end)
             root:addElement(timer)
+            return timer
         end
         if not map or map == "" or map == "core_frontend" then
             rawset(_G, "__pd_loading", nil)
@@ -375,6 +458,7 @@ do
             end
             if n ~= seats then return end
             signal("live")
+            if not pcall(observeView, load, every) then print("PD-BO3 view unavailable") end
             return true
         end
         if not load.snapshot or not check() then every(check) end
