@@ -507,7 +507,7 @@ def native_pair_view(player, game, remounted):
 
 
 def lobby_return_view(data, helper):
-    """Change only the final back dispatch in a compatible ezz LobbyVM."""
+    """Patch the trio's private ezz view. Keep the back-only fix on older layouts."""
     header = b'LobbyVM.GoBack = function(params)'
     dispatch = b'backProcessFunc(controller, currentTarget, backTarget, withParty)'
     if (b'\0' in data or b'pdBack(' in data or data.count(header) != 1
@@ -516,8 +516,21 @@ def lobby_return_view(data, helper):
     body = data.split(header, 1)[1].split(b'\nend', 1)[0]
     if dispatch not in body or b'Lobby.Process.GetBackFunc(currentTarget)' not in body:
         return None
-    return data.replace(header, helper + b'\n' + header).replace(
-        dispatch, b'pdBack(backProcessFunc, controller, currentTarget, backTarget, withParty)')
+    data = data.replace(dispatch, b'pdBack(backProcessFunc, controller, currentTarget, backTarget, withParty)')
+    match = b'LobbyVM.OnMatchEnd = function(matchData)'
+    forward = b'LobbyVM.GoForward = function(params)'
+    create = b'local forwardProcess = forwardFunc(controller, currentTarget, nextTarget)'
+    if (all(data.count(key) == 1 for key in (match, forward, create))
+            and data.index(match) < data.index(forward) < data.index(header)
+            and b'pdForward(' not in data and b'pdMatchEnd(' not in data):
+        body = data.split(forward, 1)[1].split(b'\nend', 1)[0]
+        before, _, after = body.partition(create)
+        if (b'Lobby.Process.GetForwardFunc(currentTarget, nextTarget)' in before
+                and b'local disbandParty = params.disbandParty' in before
+                and b'disbandParty == true' in after):
+            return data.replace(match, helper + b'\n' + match + b'\n  pdMatchEnd(matchData)').replace(
+                create, create + b'\n  pdForward(forwardProcess, controller, currentTarget, nextTarget, disbandParty)')
+    return data.replace(header, helper + b'\n' + header)
 
 
 def mount_trio_lobby(base, player, game):

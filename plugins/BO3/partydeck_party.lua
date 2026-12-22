@@ -670,7 +670,7 @@ if hostPC then
             absent = 0
         end
     end
-    local lastTitle, lastRoster
+    local lastTitle, lastRoster, lastLobbyVM
     startTimer(function()
         install()
         installLeaveGuard()
@@ -679,6 +679,14 @@ if hostPC then
         repairTick(controller)
         local mode = controller and screen()
         if controller then
+            if trioHost and Engine.GetGlobalModel then
+                local model = query(Engine.GetModel, query(Engine.GetGlobalModel), "lobbyRoot.pdTrio")
+                local status = model and query(Engine.GetModelValue, model)
+                if type(status) == "string" and status ~= lastLobbyVM then
+                    lastLobbyVM = status
+                    print("PD-BO3 LobbyVM " .. status)
+                end
+            end
             local detail = "host " .. (mode or "?") .. (idle() and "" or " busy")
             local ok, line = pcall(snapshot, detail, rawCount())
             if ok and line ~= lastRoster then print(line); lastRoster = line end

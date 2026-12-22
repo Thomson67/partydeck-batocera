@@ -879,6 +879,16 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert (bo3.join_directory(player, 'd'*32)/'trio-host').is_file()
     assert bo3.LOBBY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
     fixture = b"""require("lua.Lobby.Process.LobbyProcessNavigate")
+LobbyVM.OnMatchEnd = function(matchData)
+  Lobby.Timer.OnMatchEnd(matchData)
+end
+LobbyVM.GoForward = function(params)
+  local disbandParty = params.disbandParty
+  local forwardFunc = Lobby.Process.GetForwardFunc(currentTarget, nextTarget)
+  local forwardProcess = forwardFunc(controller, currentTarget, nextTarget)
+  if forwardProcess ~= nil and disbandParty == true then return end
+  Lobby.ProcessQueue.AddToQueue("forward", forwardProcess)
+end
 LobbyVM.GoBack = function(params)
     local backTarget, backProcessFunc = Lobby.Process.GetBackFunc(currentTarget)
     return backProcessFunc(controller, currentTarget, backTarget, withParty)
@@ -910,6 +920,12 @@ end
             bo3.session_options(scripts.parent,player,game,'boiii.exe',opts)
             assert set(views)==({app,local} if (role,token)==('host','d') else set())
     assert views[app]==views[local] and b'pdBack(backProcessFunc,' in views[app]
+    assert views[app].count(b'pdMatchEnd(matchData)') == 1
+    assert views[app].count(b'pdForward(forwardProcess,') == 1
+    assert views[app].index(b'local function pdForward') < views[app].index(b'LobbyVM.OnMatchEnd =')
+    for changed in (b'OnMatchEnd', b'GoForward', b'GetForwardFunc', b'local forwardProcess', b'disbandParty'):
+        older = bo3.lobby_return_view(fixture.replace(changed,b'other'), b'helper')
+        assert b'pdBack(backProcessFunc,' in older and b'pdForward(' not in older and b'pdMatchEnd(' not in older
     assert app.read_bytes()==local.read_bytes()==outside.read_bytes()==fixture
     for bad in (b'',fixture*2,views[app],fixture.replace(b'GetBackFunc',b'Other'),b'\0'+fixture):
         assert bo3.lobby_return_view(bad,b'helper') is None

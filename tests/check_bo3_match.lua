@@ -390,6 +390,20 @@ for _,nav in ipairs({1,2}) do
         s.nav=nav
         s.init();advance(6)
         assert(cleared==0 and not __pd_host_party.title())
+        -- LobbyVM can have no usable print. Relay the model once per change.
+        local root, events = {}, {}
+        Engine.GetGlobalModel=function() return root end
+        Engine.GetModel=function(parent, key)
+            if parent==root and key=="lobbyRoot.pdTrio" then return root end
+        end
+        print=function(line)
+            if line:find("PD-BO3 LobbyVM",1,true) then events[#events+1]=line end
+        end
+        root.value="ZM match ended";advance(3)
+        root.value="recreate GAME pads=012";advance(3)
+        print=output
+        assert(#events==2 and events[2]=="PD-BO3 LobbyVM recreate GAME pads=012")
+        Engine.GetGlobalModel,Engine.GetModel=nil,nil
         s.map=nav==2 and "zm_temple" or "mp_havoc"
         s.init();s.playing=true;s.init();advance(3)
         assert(s.phase=="live")
