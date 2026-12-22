@@ -492,7 +492,12 @@ for _,count in ipairs({2,3}) do
     end
     local function leave() leaves=leaves+1 end
     local function launch() starts=starts+1 end
-    local base={RemoveLocalPlayerFromTheLobby=leave,LobbyGoBack=function() end,LaunchGame=launch}
+    local function quit() return "native" end
+    OpenPCQuit=function(parent,child,pad)
+        assert(parent==menu and child==menu and pad==0)
+        return "confirm"
+    end
+    local base={RemoveLocalPlayerFromTheLobby=leave,LobbyGoBack=quit,LaunchGame=launch,LobbyQuitOrLeaveParty=quit}
     CoD={LobbyBase=base,perController={[0]={}},BitUtility={IsBitwiseAndNonZero=function(v,f) return v==f end},
         LobbyUtility={GetClientList=function() return rows(false) end}}
     Engine.GetModelForController=function(c) return c end
@@ -514,10 +519,11 @@ for _,count in ipairs({2,3}) do
     LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=leave,function() error("duplicate join") end
     s.init();advance(6)
     assert(s.phase=="zombies")
+    s.nav=5;assert(base.LobbyQuitOrLeaveParty(menu,0)=="native");s.nav=2
     root.value="ZM match ended";advance(4)
     local remove=base.RemoveLocalPlayerFromTheLobby
     if count==2 then
-        assert(remove==leave and base.LaunchGame==launch)
+        assert(remove==leave and base.LaunchGame==launch and base.LobbyQuitOrLeaveParty==quit and base.LobbyGoBack==quit)
         remove(menu,1);base.LaunchGame()
         assert(leaves==1 and starts==1 and not __pd_host_party.paused)
     else
@@ -537,6 +543,11 @@ for _,count in ipairs({2,3}) do
             press(first);s.busy=true;remove(menu,first);s.busy=false;advance(2)
             assert(not __pd_host_party.paused[first] and __pd_host_party.paused[second])
             s.nav=5;root.value="keep GAME pads=012";advance(3)
+            assert(base.LobbyQuitOrLeaveParty(menu,0)=="confirm" and base.LobbyGoBack(menu,0)=="confirm")
+            assert(base.LobbyQuitOrLeaveParty(menu,1)=="native")
+            s.extra=true;assert(base.LobbyQuitOrLeaveParty(menu,0)=="native");s.extra=nil
+            s.joining=true;assert(base.LobbyGoBack(menu,0)=="native");s.joining=nil
+            s.mismatch=true;assert(base.LobbyGoBack(menu,0)=="native");s.mismatch=nil
             CoD.perController[0].localClientChanged=false
             press(second)
             assert(consumed==2*first)
@@ -544,6 +555,7 @@ for _,count in ipairs({2,3}) do
             -- One A must never resume and also start a game.
             base.LaunchGame();assert(starts==first-1)
             advance(100)
+            assert(base.LobbyGoBack(menu,0)=="native")
             assert(CoD.perController[0].localClientChanged)
             assert(not __pd_host_party.paused and s.phase=="zombies" and leaves==0)
             base.LaunchGame();assert(starts==first)
@@ -554,7 +566,7 @@ for _,count in ipairs({2,3}) do
         s.extra=nil;s.nav=1;advance(2);remove(menu,1)
         assert(leaves==2 and not __pd_host_party.paused)
     end
-    LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
+    LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient,OpenPCQuit=nil,nil,nil
 end
 -- Two B requests can reach LobbyBase before the first removal is
 -- visible in PRIVATE. J1's own back action must use the stock prompt.

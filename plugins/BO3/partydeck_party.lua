@@ -530,6 +530,23 @@ if hostPC then
         if type(remove) ~= "function" or type(back) ~= "function" then return end
         state.leaveBase, state.leave = base, nil
         state.stockRemove = remove
+        -- A held GAME makes the PC mode picker ask to disband a second
+        -- time. Confirm exit as the stock solo picker would. Cancelling
+        -- must leave both sessions untouched.
+        local function confirmExit(pad)
+            return pad == 0 and state.heldTrio and type(OpenPCQuit) == "function"
+                and navigation() == "resume" and returnedTrio("resume")
+        end
+        local quit = base.LobbyQuitOrLeaveParty
+        if trioHost and type(quit) == "function" then
+            base.LobbyQuitOrLeaveParty = function(menu, pad)
+                if confirmExit(pad) then
+                    print("PD-BO3 confirm quit with retained GAME")
+                    return OpenPCQuit(menu, menu, pad)
+                end
+                return quit(menu, pad)
+            end
+        end
         local launch = base.LaunchGame
         if trioHost and type(launch) == "function" then
             base.LaunchGame = function(...)
@@ -572,6 +589,10 @@ if hostPC then
             sendLeave(job, pad)
         end
         base.LobbyGoBack = function(menu, pad)
+            if confirmExit(pad) then
+                print("PD-BO3 confirm back with retained GAME")
+                return OpenPCQuit(menu, menu, pad)
+            end
             local job = state.leave
             if pad == 0 and job and job.menu == menu and leaveContext(menu) == job.mode then
                 job.back = back
@@ -752,6 +773,7 @@ if hostPC then
                 local status = model and query(Engine.GetModelValue, model)
                 if type(status) == "string" and status ~= lastLobbyVM then
                     lastLobbyVM = status
+                    state.heldTrio = status == "keep GAME pads=012"
                     if status == "ZM match ended" or status == "keep GAME pads=012"
                         or status == "resume GAME pads=012" then state.trioReturn = true end
                     print("PD-BO3 LobbyVM " .. status)

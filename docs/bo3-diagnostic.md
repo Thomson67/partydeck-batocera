@@ -34,6 +34,8 @@ Après une partie, si PRIVATE et GAME hébergent toujours les trois joueurs loca
 
 Ce changement évite de détruire une inscription que BOIII peut ensuite refuser de rétablir. Après le retour d’une carte à quatre, une réinscription visible chez l’hôte peut rester absente de PRIVATE côté client, puis expirer environ 45 secondes plus tard avec un autre joueur local. Le délai du moteur reste inchangé. Le départ natif reste disponible avant la première partie et en 2+2. La pause ne répare pas un salon déjà incomplet.
 
+Quand le retour au choix du mode a conservé le trio, un deuxième retour du chef ouvre la confirmation de fermeture du jeu. Choisir « Non » permet de revenir dans Zombies avec les trois joueurs.
+
 Le champ `pads` décrit les places natives confirmées, `paused` celles en pause et `ready` celles prêtes. Par exemple, avec `pads=012`, `paused=2` et `ready=01`, le contrôleur 2 peut reprendre avec A. Les numéros suivent les indices BOIII, indépendamment des relais physiques. Pendant la pause, la phase annoncée est `menu`. Le diagnostic arrête le scénario si une inscription disparaît.
 
 ## Lecture des résultats
