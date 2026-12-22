@@ -87,6 +87,7 @@ class Snapshot:
         self.blocked = False
         self.guest_menu = False
         self.host_waiting = False
+        paused = set()
         for line in self.lines:
             if line.startswith(FATAL) or 'EXCEPTION_ACCESS_VIOLATION' in line:
                 self.active = False
@@ -94,7 +95,13 @@ class Snapshot:
                 self.phase = line.split('=', 1)[1]
                 if self.phase not in ('zombies', 'partial', 'menu'):
                     self.row = ''
+                    paused.clear()
                     self.guest_menu = False
+            if m := re.fullmatch(r'PD-BO3 (pause|resume) local pad=([12])', line):
+                if m[1] == 'pause':
+                    paused.add(m[2])
+                else:
+                    paused.discard(m[2])
             if re.match(r'PD-BO3 (zm|resume|mp|cp) ', line):
                 self.guest_menu = line == 'PD-BO3 zm used=1/1 pads=10 private=1/1 game=1/1 rows=L0'
             if line.startswith('PD-BO3 host='):
@@ -114,16 +121,25 @@ class Snapshot:
             if line.startswith('PD-BO3 UI ms='):
                 self.blocked = 'idle=1 input=open joins=0' not in line
         self.pads = roster(self.row)
+        # A reserved seat remains in both lobbies. Never treat a pause
+        # as evidence of a native removal or accept a missing player.
+        self.paused = ''.join(sorted(paused))
+        self.ready = self.pads and ''.join(p for p in self.pads if p not in paused)
         self.resume = self.row.startswith('PD-BO3 host resume ')
         self.mapping = learn(self.lines)
         self.trio = self.routes == {f'J{i+1}': (str(i), 'relay') for i in range(3)}
+
+    def expected_phase(self):
+        if self.pads != '012':
+            return 'partial'
+        return 'menu' if self.resume or self.paused else 'zombies'
 
     def check(self, token=None):
         require(self.active and self.trio, 'inactive-or-not-trio-relay')
         require(token is None or token == self.token, 'stale-snapshot')
         require(self.phase in ('partial', 'zombies', 'menu') and self.pads, 'unsafe-roster-or-phase')
-        settled = ('menu' if self.resume else 'zombies') if self.pads == '012' else 'partial'
-        require(self.phase == settled, 'transitional-roster')
+        require(not self.paused or self.pads == '012', 'lost-reserved-seat')
+        require(self.phase == self.expected_phase(), 'transitional-roster')
         require(not self.blocked, 'input-blocked')
         require(self.mapping, 'ambiguous-controller-map')
 
@@ -134,7 +150,8 @@ class Snapshot:
     def status(self):
         return dict(host=socket.gethostname(), log=self.log, lines=len(self.lines), token=self.token,
                     active=self.active, phase=self.phase, trio_relays=self.trio, connected=self.connected,
-                    pads=self.pads, pad_to_relay=self.mapping, blocked=self.blocked, row=self.row[:220])
+                    pads=self.pads, paused=self.paused, ready=self.ready,
+                    pad_to_relay=self.mapping, blocked=self.blocked, row=self.row[:220])
 
     def events(self, start):
         return [[n, line[:240]] for n, line in enumerate(self.lines, 1)
@@ -268,9 +285,9 @@ def pulse(before, target, key, controls, guard, read=snapshot):
     before.check()
     require(target in before.mapping and key in BUTTONS, 'unknown-button-or-pad')
     if target == '0' and key == 'A' and not before.resume:
-        require(before.pads == '012', 'incomplete-trio')
-    require(target == '0' or (key == 'B' and target in before.pads)
-            or (key == 'A' and target not in before.pads), 'unexpected-seat')
+        require(before.ready == '012', 'incomplete-trio')
+    require(target == '0' or (key == 'B' and target in before.ready)
+            or (key == 'A' and target not in before.ready), 'unexpected-seat')
     # Wait for the previous input/transition to settle and reject stale commands.
     wait_checked(.25, guard)
     read().check(before.token)
@@ -279,7 +296,7 @@ def pulse(before, target, key, controls, guard, read=snapshot):
     if target == '0':
         # Primary navigation requires a fresh visual decision for each step.
         return None
-    wanted = ''.join(sorted(before.pads + target)) if key == 'A' else before.pads.replace(target, '')
+    wanted = ''.join(sorted(before.ready + target)) if key == 'A' else before.ready.replace(target, '')
     until = time.monotonic() + 6
     stable = None
     while time.monotonic() < until:
@@ -293,9 +310,10 @@ def pulse(before, target, key, controls, guard, read=snapshot):
         require(not any(s.startswith(('PD-BO3 input +', 'PD-BO3 unlisted active',
                                       'PD-BO3 release ')) for s in new),
                 'external-input-or-repair')
-        require(after.pads in (None, before.pads, wanted), 'unexpected-roster')
-        full = 'menu' if before.resume else 'zombies'
-        if after.pads == wanted and after.phase == (full if wanted == '012' else 'partial'):
+        require(after.ready in (None, before.ready, wanted), 'unexpected-roster')
+        if before.paused or after.paused:
+            require(after.pads == '012', 'lost-reserved-seat')
+        if after.ready == wanted and after.phase == after.expected_phase():
             stable = stable or time.monotonic()
             if time.monotonic() - stable >= 1.3:
                 after.check()
@@ -310,11 +328,11 @@ def plan(args, state):
     if len(args) == 3 and args[0] == 'tap':
         return [(args[1], args[2])]
     if len(args) == 3 and args[0] == 'cycle':
-        require(not state.resume and state.pads == '012' and all(part in ('12', '21') for part in args[1:]),
+        require(not state.resume and state.ready == '012' and all(part in ('12', '21') for part in args[1:]),
                 'invalid-cycle')
         return [(p, 'B') for p in args[1]] + [(p, 'A') for p in args[2]]
     if len(args) == 2 and args[0] == 'probe':
-        require(args[1] in ('1', '2', '12', '21') and not set(args[1]).intersection(state.pads),
+        require(args[1] in ('1', '2', '12', '21') and not set(args[1]).intersection(state.ready),
                 'invalid-probe')
         return [(p, 'A') for p in args[1]]
     raise Stop('invalid-command')
@@ -337,7 +355,7 @@ def observe(state, guard, started, read=snapshot):
             samples.append(dict(ms=ms, lines=changes))
             cursor = len(now.lines)
             require(len(samples) <= 32, 'too-many-changes')
-        if now.pads != state.pads or now.row != state.row:
+        if now.pads != state.pads or now.row != state.row or now.ready != state.ready:
             return dict(result='roster-changed', initial=state.row, samples=samples, final=now.row)
         wait_checked(.2, guard)
     return dict(result='stable', initial=state.row, samples=samples)

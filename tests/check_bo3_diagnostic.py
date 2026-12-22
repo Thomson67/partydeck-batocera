@@ -129,6 +129,29 @@ class TimingTests(TestCase):
         controls.tap.assert_called_once_with('J2', 'A', self.guard)
         self.assertGreaterEqual(self.now, 102.3)
 
+    def test_reserved_cycle_keeps_real_seats(self):
+        before = host()
+        controls = Mock()
+        for pad, action, phase, ready in [('2', 'pause', 'menu', '01'), ('1', 'pause', 'menu', '0'),
+                                         ('2', 'resume', 'menu', '02'), ('1', 'resume', 'zombies', '012')]:
+            after = snapshot(before.lines + [f'PD-BO3 {action} local pad={pad}', 'PD-BO3 phase='+phase])
+            self.assertEqual((after.status()['pads'], after.ready), ('012', ready))
+            changed = self.now + .6
+            with redirect_stdout(StringIO()):
+                self.assertIs(d.pulse(before, pad, 'B' if action == 'pause' else 'A',
+                                      controls, self.guard, lambda: before if self.now < changed else after), after)
+            before = after
+        self.assertEqual(controls.tap.call_count, 4)
+
+    def test_pause_must_not_cover_a_missing_seat(self):
+        state = host(extra=['PD-BO3 pause local pad=2', 'PD-BO3 phase=menu'])
+        state.check()
+        with self.assertRaisesRegex(d.Stop, 'incomplete-trio'):
+            d.pulse(state, '0', 'A', Mock(), self.guard)
+        with self.assertRaisesRegex(d.Stop, 'lost-reserved-seat'):
+            snapshot(state.lines + [PART, 'PD-BO3 phase=partial']).check()
+        self.assertEqual(snapshot(state.lines + ['PD-BO3 phase=loading']).paused, '')
+
     def guard(self):
         pass
 

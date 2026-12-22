@@ -457,7 +457,53 @@ if hostPC then
     local map = Engine.GetCurrentMap()
     if map and map ~= "" and map ~= "core_frontend" then
         state.repair, state.repairFailed, state.leave = nil, nil, nil
+        state.trioReturn, state.paused, state.retryB, state.resuming = nil, nil, nil, nil
         return
+    end
+    -- With a fixed LAN trio, re-signing even one player after a ZM game
+    -- can leave the host and client copies of PRIVATE out of sync. After
+    -- lobby_hostTimeout BOIII evicts even the other split player. Keep the
+    -- native seats and let B/A change readiness until the next game.
+    local function returnedTrio(mode)
+        if not trioHost or not state.trioReturn or (mode ~= "zm" and mode ~= "resume")
+            or state.repair or state.leave or controllerInMenu() ~= 0
+            or not idle() or query(Engine.LobbyJoinCount) ~= 0 then return end
+        local pads, n, leader, members = localRoster()
+        return n == 3 and leader == "1" and members == n and samePrivate(pads, n)
+    end
+    local function pausePad(pad)
+        state.paused = state.paused or {}
+        state.paused[pad] = true
+        -- Local Splitscreen repeats the stock removal for six ticks, even
+        -- after a quick A. Never reinterpret those retries as another B.
+        state.retryB = state.retryB or {}
+        state.retryB[pad] = 7
+        print("PD-BO3 pause local pad=" .. pad)
+    end
+    function state.resumePad(pad)
+        if not state.paused or not state.paused[pad] or not returnedTrio(navigation()) then return end
+        state.paused[pad] = nil
+        if not next(state.paused) then state.paused = nil end
+        state.resuming = 2
+        print("PD-BO3 resume local pad=" .. pad)
+        return true
+    end
+    local function pauseTick(mode)
+        if state.resuming then state.resuming = state.resuming > 1 and state.resuming - 1 or nil end
+        if state.retryB then
+            for pad = 1, 2 do
+                local ticks = state.retryB[pad]
+                if ticks then state.retryB[pad] = ticks > 1 and ticks - 1 or nil end
+            end
+        end
+        if not state.trioReturn then return end
+        if (mode and mode ~= "resume" and mode ~= "zm")
+            or flag(query(Engine.IsLobbyActive, Enum.LobbyType.LOBBY_TYPE_GAME)) == "0" then
+            state.trioReturn, state.paused, state.retryB = nil, nil, nil
+        elseif state.paused and idle() and (mode == "zm" or mode == "resume") then
+            local pads, n, leader, members = localRoster()
+            if pads and (n ~= seats or leader ~= "1" or members ~= n) then state.paused = nil end
+        end
     end
     -- Local Splitscreen can forward several B presses in the same frame.
     -- Keep its button handling and reservations intact. Serialize only the
@@ -484,6 +530,16 @@ if hostPC then
         if type(remove) ~= "function" or type(back) ~= "function" then return end
         state.leaveBase, state.leave = base, nil
         state.stockRemove = remove
+        local launch = base.LaunchGame
+        if trioHost and type(launch) == "function" then
+            base.LaunchGame = function(...)
+                if (state.paused or state.resuming) and navigation() == "zm" and controllerInMenu() == 0 then
+                    print("PD-BO3 waiting for paused players")
+                    return
+                end
+                return launch(...)
+            end
+        end
         base.RemoveLocalPlayerFromTheLobby = function(menu, pad)
             if releasing == pad then return remove(menu, pad) end
             -- The mod can still have a B listener on the pre-match menu.
@@ -491,6 +547,11 @@ if hostPC then
             menu = currentMenu(menu) or menu
             local mode = leaveContext(menu)
             if trioHost and controllerInMenu() == 0 and pad ~= 0 and emptyParty() then return end
+            if state.retryB and state.retryB[pad] then return end
+            if (pad == 1 or pad == 2) and returnedTrio(navigation()) then
+                pausePad(pad)
+                return
+            end
             if not mode or type(pad) ~= "number" or pad < 1 or pad >= seats then return remove(menu, pad) end
             local job = state.leave
             if job and job.mode == mode and job.menu == menu then
@@ -629,6 +690,10 @@ if hostPC then
     function state.manual(menu)
         local controller = controllerInMenu()
         if not controller or state.repair or state.leave then return end
+        if state.paused and returnedTrio(navigation()) then
+            for pad = 1, 2 do state.resumePad(pad) end
+            return
+        end
         if emptyParty() or orphanSlot() then
             if trioHost and (screen() ~= "resume" or (query(Engine.LobbyJoinCount) or 0) ~= 0) then return end
             armed, absent = false, 0
@@ -636,6 +701,9 @@ if hostPC then
         else addLocalPad(menu, missingPad()) end
     end
     function state.title(target)
+        if state.paused and (not target or target == "zm" or target == "resume") then
+            return "PAUSE" .. (state.paused[1] and " P2" or "") .. (state.paused[2] and " P3" or "") .. "  [A]"
+        end
         if state.repair or emptyParty() or orphanSlot() then
             if trioHost and ((target and target ~= "resume") or screen() ~= "resume") then return end
             if state.repair then return busyLabel end
@@ -684,6 +752,8 @@ if hostPC then
                 local status = model and query(Engine.GetModelValue, model)
                 if type(status) == "string" and status ~= lastLobbyVM then
                     lastLobbyVM = status
+                    if status == "ZM match ended" or status == "keep GAME pads=012"
+                        or status == "resume GAME pads=012" then state.trioReturn = true end
                     print("PD-BO3 LobbyVM " .. status)
                 end
             end
@@ -691,13 +761,23 @@ if hostPC then
             local ok, line = pcall(snapshot, detail, rawCount())
             if ok and line ~= lastRoster then print(line); lastRoster = line end
         end
+        if trioHost then pauseTick(mode) end
         reconcileFourth(controller, mode)
         reconcileDepartures(controller, mode)
         restoreLostHost(controller, mode)
         local title = mode and state.title()
         if title ~= lastTitle then
             lastTitle = title
-            if controller and ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end
+            if controller and trioHost and state.trioReturn and CoD and CoD.perController
+                and CoD.perController[controller] then
+                -- LobbyButtons ignores a bare refresh in LAN Zombies.
+                -- It consumes this UI flag on the next button update.
+                CoD.perController[controller].localClientChanged = true
+                local update = query(Engine.CreateModel, query(Engine.GetGlobalModel), "lobbyRoot.lobbyButtonUpdate")
+                if update then query(Engine.ForceNotifyModelSubscriptions, update) end
+            elseif controller and ForceLobbyButtonUpdate then
+                ForceLobbyButtonUpdate(controller)
+            end
         end
     end)
 end

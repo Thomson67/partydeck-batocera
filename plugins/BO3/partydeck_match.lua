@@ -58,6 +58,8 @@ do
     end
     -- Wait for the selected GAME lobby with exactly the local seats.
     local function localLobby(rows)
+        local trio = hostPC and seats == 3 and lanSeats == 4 and rawget(_G, "__pd_host_party")
+        if trio and trio.paused then return end
         if rows ~= string.rep("L", seats) or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
             or not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or not LuaUtils.LobbyProcessQueueEmpty()
             or not Enum.LobbyNetworkMode or not Engine.GetLobbyNetworkMode then return end
@@ -118,6 +120,18 @@ do
                     and not menu.m_disableAllButtonActions and (not yes(Engine.IsControllerBeingUsed(pad)) or stale())
             end
             local function button(model)
+                local trio = hostPC and seats == 3 and lanSeats == 4 and rawget(_G, "__pd_host_party")
+                if trio and trio.paused and trio.paused[pad] and request.model == model and available()
+                    and not menu.m_inputDisabled and not menu.occludedBy and not menu.m_disableAllButtonActions
+                    and CoD.BitUtility.IsBitwiseAndNonZero(Engine.GetModelValue(model) or 0, Enum.LUIButtonFlags.FLAG_DOWN) then
+                    request.down, request.wait = nil, nil
+                    if trio.resumePad(pad) and Engine.SetModelValue then
+                        -- Like the mod's B handler, consume this gesture
+                        -- before the selected menu item can handle it too.
+                        Engine.SetModelValue(model, 0)
+                    end
+                    return
+                end
                 if request.model ~= model or not usable() then request.down = nil; return end
                 local value = Engine.GetModelValue(model) or 0
                 if CoD.BitUtility.IsBitwiseAndNonZero(value, Enum.LUIButtonFlags.FLAG_DOWN) then

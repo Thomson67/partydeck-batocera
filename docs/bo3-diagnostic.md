@@ -28,6 +28,14 @@ Remplacer `TOKEN` par le champ `token` du dernier `bo3 status` sur le PC concern
 | `bo3 guest-nav TOKEN DOWN` | Test de navigation sur le PC invité avec J4 seul, quand l'hôte est encore au menu. Accepte UP et DOWN. |
 | `bo3 stop` | Interrompt le scénario actif sur ce PC. Aucun réessai ni rétablissement automatique de la composition précédente. |
 
+## Retour de Zombies en LAN 3+1
+
+Après une partie, si PRIVATE et GAME hébergent toujours les trois joueurs locaux seuls, **B met la place en pause**. Le nom reste dans le salon. Une ligne « PAUSE P2 P3 [A] » indique les places en attente. Chaque joueur reprend avec A sur sa propre manette. Le chef peut aussi sélectionner cette ligne pour reprendre toutes les places si une manette est en veille. Une fois tout le monde prêt, le chef valide « Lancer partie » séparément. La jonction de J4 reste automatique.
+
+Ce changement évite de détruire une inscription que BOIII peut ensuite refuser de rétablir. Après le retour d’une carte à quatre, une réinscription visible chez l’hôte peut rester absente de PRIVATE côté client, puis expirer environ 45 secondes plus tard avec un autre joueur local. Le délai du moteur reste inchangé. Le départ natif reste disponible avant la première partie et en 2+2. La pause ne répare pas un salon déjà incomplet.
+
+Le champ `pads` décrit les places natives confirmées, `paused` celles en pause et `ready` celles prêtes. Par exemple, avec `pads=012`, `paused=2` et `ready=01`, le contrôleur 2 peut reprendre avec A. Les numéros suivent les indices BOIII, indépendamment des relais physiques. Pendant la pause, la phase annoncée est `menu`. Le diagnostic arrête le scénario si une inscription disparaît.
+
 ## Lecture des résultats
 
 - L'hôte doit avoir trois relais. Le script recoupe les événements physiques et UI du même lancement pour les trois contrôleurs. Sans correspondance exploitable, il refuse les appuis. Le 2+2 reste exclu des commandes.
