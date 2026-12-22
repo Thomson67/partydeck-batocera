@@ -49,155 +49,108 @@ for _,from in ipairs({zm,mp}) do
 end
 print("BO3 LobbyVM: local ZM/MP returns and native fallback passed.")
 
--- Reproduce the 3+1 mode-select -> Zombies queue. Before a map the stock
--- self-join succeeds. After the map it times out and its interrupt ends
--- PRIVATE. Local actions must keep the original timer and map selection.
-local private,game,host = 0,1,2
-Enum.LobbyClientType.LOBBY_CLIENT_TYPE_ALL=4
-Enum.JoinType={JOIN_TYPE_PARTY=7}
-Enum.SessionStatus={SESSION_STATUS_IDLE=9}
-local function link(a,nextAction,onFailure,onError)
-    a.success,a.failure,a.error=nextAction,onFailure,onError
-    if nextAction then nextAction.parent=a end
+-- On a real 3+1 host the post-match self-join and explicit local creation
+-- both finished at GAME 0/0. Exercise the exact UI -> menu -> ZM round trip
+-- without ever running the destructive part of either native process.
+local game,private,host=1,0,2
+local status,screen,roster,mismatch,joins,remote,active,owner,network
+local events = {}
+local function action(fn) return {run=fn} end
+local function run(q)
+    local step = q.head
+    while step do step.run();step=step.success end
 end
-local function action(name,fn) return {name=name,run=fn} end
-local function hosting() end
-local a={}
-Lobby={Actions=a,Timer={HostingLobby=hosting},
-    Process={AddActions=link,ForceAction=function(x,y) link(x,y,y,y) end}}
-local roster,active,owner,joins,remote,network,server,status,started,attached,fail
-local function reset(pads)
-    roster,active,owner,joins,remote,network,server,status,started,attached,fail={},{},true,0,0,1,false,nil,false,"",nil
-    for _,pad in ipairs(pads) do
-        roster[#roster+1]={localController=pad,isLocal=true}
-        active[pad]=true
-    end
+local function native()
+    return {head=action(function() events[#events+1]="native" end)}
 end
+LobbyVM={UpdateUI=function(p) assert(p.controller==0);screen=p.toTarget end}
+Lobby={Actions={ExecuteScript=action},Interrupt={NONE=0},
+    Process={AppendProcess=function(first,last) first.head.success=last.head end},
+    ProcessNavigate={LeaveGameLobby=function(c,from,to,choice)
+        assert(c==0 and from==zm and to==menu and choice==LuaEnums.LEAVE_WITH_PARTY.WITH)
+        return {head=action(function() events[#events+1]="leave" end)}
+    end}}
 Engine={
     GetPrimaryController=function() return 0 end,
-    GetXUID64=function(c) assert(c==0);return 123 end,
-    LobbyHostAddPrimary=true,LobbyHostAddLocal=true,LobbyClientStart=true,
     GetLobbyNetworkMode=function() return network end,
-    GetLobbyUIScreen=function() return zm.id end,
-    GetLobbyTypeName=function(t) assert(t==game);return "GAME" end,
-    IsLobbyHost=function(t) return t==private and owner end,
-    IsLobbyActive=function(t) return t==private or started end,
-    IsLobbyHostActive=function(t) assert(t==game);return server end,
+    GetLobbyUIScreen=function() return screen.id end,
+    IsLobbyHost=function(t) return owner end,
+    IsLobbyActive=function(t) return t==private or active end,
     LobbyJoinCount=function() return joins end,
-    IsControllerBeingUsed=function(pad) return active[pad] or false end,
-    LobbyGetSessionClients=function(m,t) assert(m==host and t==private);return {sessionClients=roster} end,
-    GetLobbyClientCount=function(m,t,filter)
-        if not t then assert(m==private);return #roster end
+    LobbyGetSessionClients=function(m,t)
         assert(m==host)
-        if t==private then assert(filter==3);return remote end
-        assert(t==game and filter==4);return #attached
+        local rows={}
+        for i,pad in ipairs(roster) do
+            rows[i]={localController=(mismatch and t==game and i==2) and 1 or pad,isLocal=true}
+        end
+        return {sessionClients=rows}
     end,
-    SetSessionStatus=function(t,value) assert(t==private and value==9) end,
+    GetLobbyClientCount=function(m,t,filter)
+        if not t then return #roster end
+        assert(m==host and filter==3)
+        return t==game and remote or 0
+    end,
     GetGlobalModel=function() return 1 end,
     CreateModel=function(_,key) assert(key=="lobbyRoot.pdTrio");return 2 end,
-    SetModelValue=function(_,value) status=value end,
-    Localize=function(k) return k end
+    SetModelValue=function(_,value) status=value end
 }
-a.ExecuteScript=function(fn) return action("script",fn) end
-a.EvaluateFunction=function(fn) return action("check",fn) end
-a.LobbyHostAddPrimary=function(t)
-    assert(t==game)
-    return action("primary",function() assert(server);attached="0" end)
+local function reset()
+    screen,roster,mismatch,joins,remote,active,owner,network=zm,{0,1,2},false,0,0,true,true,1
+    events,status={},nil
 end
-a.LobbyHostAddLocal=function(pad,t)
-    assert(t==game and pad~=0 and pad~=3)
-    return action("add"..pad,function() assert(active[pad]);attached=attached..pad end)
+local function leave()
+    run(back(native,0,zm,menu,0))
 end
-a.LobbyClientStart=function(t) assert(t==game);return action("client",function() started=true end) end
-a.LobbyClientEnd=function(t) assert(t==game);return action("clientEnd",function() started=false end) end
-a.LobbyHostEnd=function(t) assert(t==game);return action("hostEnd",function() server=false end) end
-a.LobbySettings=function(c,t) assert(c==0 and t==menu);return action("settings") end
-a.UpdateUI=function(c,t) assert(c==0 and t==menu);return action("menu") end
-a.CloseSpinner=function() return action("close") end
-a.ErrorPopupMsg=function(k) assert(k=="MENU_FAILED_TO_HOST_LOBBY");return action("error") end
-local function create()
-    local start=action("LobbyHostStart(GAME)",function() server=true end)
-    start.lobbyType,start.controller=game,0
-    local ui,probe,join=action("UpdateUI"),action("InfoProbe"),action("LobbyJoinXUID")
-    ui.toTarget,probe.controller,join.controller,join.joinType=zm,0,0,7
-    probe.info,join.info={xuid=123},{xuid=123}
-    local timer=action("timer")
-    timer.lobbyVMFunc,timer.data=hosting,{lobbyType=game}
-    local interrupt=action("interrupt",function() owner=false end)
-    link(start,ui,interrupt,interrupt);link(ui,probe,interrupt,interrupt)
-    link(probe,join,interrupt,interrupt);link(join,timer,interrupt,interrupt)
-    link(timer,action("map"))
-    return {head=start},ui,probe
+local function enter(t,disband)
+    local q=native()
+    forward(q,0,menu,t,disband)
+    run(q)
 end
-local function run(q)
-    local node,path=q.head,{}
-    while node do
-        assert(#path<24)
-        path[#path+1]=node.name
-        if node.name==fail then node=node.error
-        elseif node.run and node.run()==false then node=node.failure
-        else node=node.success end
-    end
-    return table.concat(path,",")
-end
-reset({0,1,2})
+reset()
 finish({lobbyModule=3,lobbyType=game})
 finish({lobbyModule=host,lobbyType=private})
-local q,ui,probe=create()
-forward(q,0,menu,zm,false)
-assert(ui.success==probe and not status)
+leave()
+assert(status=="keep PRIVATE local=3" and events[1]=="leave")
+reset()
 finish({lobbyModule=host,lobbyType=game})
 assert(status=="ZM match ended")
 for _,pads in ipairs({{0,1,2},{2,0,1},{0,2},{0,1},{0}}) do
-    reset(pads)
-    q,ui,probe=create()
-    forward(q,0,menu,zm,false)
-    fail="LobbyJoinXUID"
-    local path=run(q)
-    local expected="0"..(active[1] and "1" or "")..(active[2] and "2" or "")
-    assert(started and owner and attached==expected and path:find("client,timer,map$"),path)
-    assert(status=="recreate GAME pads="..expected)
+    reset()
+    roster=pads
+    leave()
+    assert(screen==menu and status:find("keep GAME pads="))
+    enter(zm)
+    assert(screen==zm and status:find("resume GAME pads=") and #events==0)
+    enter(zm)
+    assert(events[1]=="native")
 end
-for _,name in ipairs({"primary","add1","add2","client"}) do
-    reset({0,1,2})
-    q=create()
-    forward(q,0,menu,zm,nil)
-    fail=name
-    local path=run(q)
-    assert(owner and not started and not server and path:find("clientEnd,hostEnd,settings,menu,close,error$"),path)
-end
-for _,case in ipairs({"empty","remote","inactive","otherHost","disband","mp","joins","extra","otherXuid",
-                       "duplicate","notLocal","live","unknown","missing","reordered","busy","noPrimary","otherPad"}) do
-    reset({0,1,2})
-    q,ui,probe=create()
-    if case=="empty" then reset({})
-    elseif case=="remote" then remote=1
-    elseif case=="inactive" then active[2]=false
-    elseif case=="otherHost" then owner=false
-    elseif case=="joins" then joins=1
-    elseif case=="extra" then active[3]=true
-    elseif case=="duplicate" then roster[3].localController=1
-    elseif case=="notLocal" then roster[2].isLocal=false
+for _,case in ipairs({"guest","live","empty","remote","inactive","incoming","mismatch","noPrimary","duplicate","extra"}) do
+    reset()
+    if case=="guest" then owner=false
     elseif case=="live" then network=2
-    elseif case=="unknown" then probe.name="unrecognized"
-    elseif case=="otherXuid" then probe.success.info.xuid=999
-    elseif case=="missing" then probe.success=nil
-    elseif case=="reordered" then probe.success.joinType=8
-    elseif case=="busy" then server=true
-    elseif case=="noPrimary" then reset({1,2}) end
-    forward(q,case=="otherPad" and 1 or 0,menu,case=="mp" and mp or zm,case=="disband")
-    assert(ui.success==probe,case)
-end
--- The queued action must recheck the roster rather than attach a pad
--- that left while the mode was switching, or push out a late arrival.
-for _,case in ipairs({"roster","incoming","occupied"}) do
-    reset({0,1,2})
-    q=create()
-    forward(q,0,menu,zm,false)
-    if case=="roster" then reset({0,2})
+    elseif case=="empty" then roster={}
+    elseif case=="remote" then remote=1
+    elseif case=="inactive" then active=false
     elseif case=="incoming" then joins=1
-    else attached="R" end
-    local path=run(q)
-    assert(path:find("check,InfoProbe,LobbyJoinXUID,timer,map$") and not started,path)
+    elseif case=="mismatch" then roster={0,2};mismatch=true
+    elseif case=="noPrimary" then roster={1,2}
+    elseif case=="duplicate" then roster={0,1,1}
+    elseif case=="extra" then roster={0,1,3} end
+    leave()
+    assert(screen==zm and #events==1,case)
 end
-print("BO3 LobbyVM: post-match local GAME, sparse pads, failure cleanup and native joins passed.")
+reset()
+leave()
+roster={0,2}
+enter(zm)
+assert(status=="resume GAME pads=02" and #events==0)
+for _,case in ipairs({"mp","exit","disband","gone"}) do
+    reset()
+    leave()
+    if case=="exit" then run(back(native,0,menu,mp,0))
+    elseif case=="mp" then enter(mp)
+    elseif case=="disband" then enter(zm,true)
+    else active=false;enter(zm) end
+    assert(table.concat(events,",")==(case=="gone" and "native" or "leave,native"),case)
+end
+print("BO3 LobbyVM: local post-match GAME retained, menu round trip and native teardown passed.")

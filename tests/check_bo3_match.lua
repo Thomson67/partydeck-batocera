@@ -400,9 +400,9 @@ for _,nav in ipairs({1,2}) do
             if line:find("PD-BO3 LobbyVM",1,true) then events[#events+1]=line end
         end
         root.value="ZM match ended";advance(3)
-        root.value="recreate GAME pads=012";advance(3)
+        root.value="resume GAME pads=012";advance(3)
         print=output
-        assert(#events==2 and events[2]=="PD-BO3 LobbyVM recreate GAME pads=012")
+        assert(#events==2 and events[2]=="PD-BO3 LobbyVM resume GAME pads=012")
         Engine.GetGlobalModel,Engine.GetModel=nil,nil
         s.map=nav==2 and "zm_temple" or "mp_havoc"
         s.init();s.playing=true;s.init();advance(3)
