@@ -2,6 +2,7 @@
 from contextlib import ExitStack, nullcontext
 from hashlib import sha256
 from io import BytesIO
+from itertools import chain, repeat
 import json
 import os
 from pathlib import Path
@@ -964,7 +965,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         def respond(data, addr):
             count = str(link.offset).encode() if clients is None else clients
             reply = response(data.split()[-1], name, running=running, clients=count, bots=bots).replace(b'tdm', gametype) + fields
-            probe.recvfrom.side_effect = [(reply, addr), BlockingIOError()]
+            probe.recvfrom.side_effect = chain([(reply, addr)], repeat(BlockingIOError))
         probe.sendto.side_effect = respond
         with patch('time.monotonic', return_value=now):
             guest.poll()
@@ -1110,6 +1111,53 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     (ui/'pd_phase_loading.lua').read_text()
     assert not any(step('live', name=b'zm_temple') for _ in range(8))
     assert guest.attempts == 1 and not guest.early_attempt
+
+    # 3+1 on Shangri-La advertises GAME with zero clients for ~3.5 s.
+    # A confirmed origin and uninterrupted replies are both required.
+    (ui/'pd_phase_menu.lua').read_text()
+    assert step('zombies') == 'zm-prepare'
+    def trio_load(**kw):
+        return loading(**({'name': b'zm_temple', 'clients': b'0', 'elapsed': 0.25} | kw))
+    for origin in ('menu', '', 'partial', 'group'):
+        link.remote['bo3_loading_from'] = origin
+        assert not any(trio_load(elapsed=1) for _ in range(4))
+    assert step('zombies') == 'zm-prepare'
+    link.remote['bo3_loading_from'] = 'zombies'
+    for invalid in [dict(clients=b'1'), dict(clients=b'2'), dict(clients=b'3'),
+                    dict(name=b'zm_zod'), dict(gametype=b'zcustom'), dict(running=b'0'),
+                    dict(fields=game.replace(b'game', b'party')), dict(elapsed=2)]:
+        assert not any(trio_load() for _ in range(7))
+        assert not trio_load(**invalid)
+    assert not any(trio_load() for _ in range(7))
+    assert trio_load() == 'zm-loading'
+    assert guest.active_keys == ('zm',)
+    assert not step('partial') and not guest.ready['zm'].exists()
+    assert not guest.early_attempt
+    assert step('zombies') == 'zm-prepare'
+    assert not any(trio_load() for _ in range(8))
+    assert trio_load() == 'zm-loading'
+    guest.files['zm'].read_text()
+    assert not any(trio_load() for _ in range(8))
+    assert guest.early_attempt and not guest.current
+    assert not any(step('live', name=b'zm_temple', elapsed=0.16) for _ in range(3))
+    assert guest.attempts == 1 and not guest.early_attempt
+    assert not any(step('live', name=b'zm_temple') for _ in range(3))
+    assert step('live', name=b'zm_temple') == 'zm2'
+    guest.ready['resume'].read_text()
+    assert not any(step('live', name=b'zm_temple') for _ in range(10))
+    assert guest.attempts == 2
+    # Replay the same map. One early command is sufficient when J4
+    # starts loading before J1's first live snapshot.
+    assert step('zombies') == 'zm-prepare'
+    assert not any(trio_load() for _ in range(8))
+    assert trio_load() == 'zm-loading'
+    guest.ready['zm'].read_text()
+    (ui/'pd_phase_loading.lua').read_text()
+    assert not trio_load() and guest.early_attempt
+    assert not any(step('live', name=b'zm_temple', clients=b'4') for _ in range(4))
+    (ui/'pd_phase_live.lua').read_text()
+    assert not any(step('live', name=b'zm_temple', clients=b'4') for _ in range(8))
+    assert guest.generation == 3 and guest.attempts == 1 and not guest.early_attempt
     del link.remote['bo3_loading_from']
 
     # Cover both PC roles, including a modded PC beside a native PC.

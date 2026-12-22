@@ -38,6 +38,18 @@ Quand le retour au choix du mode a conservé le trio, un deuxième retour du che
 
 Le champ `pads` décrit les places natives confirmées, `paused` celles en pause et `ready` celles prêtes. Par exemple, avec `pads=012`, `paused=2` et `ready=01`, le contrôleur 2 peut reprendre avec A. Les numéros suivent les indices BOIII, indépendamment des relais physiques. Pendant la pause, la phase annoncée est `menu`. Le diagnostic arrête le scénario si une inscription disparaît.
 
+### Passer de 3+1 à 2+1
+
+La pause conserve la place. Éteindre la manette ne la libère pas non plus. Pour changer le nombre de joueurs, terminer la partie et fermer BO3 sur les deux PC. Dans PartyDeck, régler « Joueurs sur ce PC » sur 2 chez l’hôte et 1 chez l’invité. En mode automatique, laisser uniquement ces trois manettes connectées avant de rouvrir le LAN. Le PC invité prend alors la place J3. Le changement en pleine manche n’est pas pris en charge.
+
+## Jonction de J4 en manche 1
+
+En Zombies 3+1, laisser PartyDeck préparer le salon de J4 et lancer la carte depuis l’hôte. Le journal de l’invité doit afficher `host=loading guest=menu from=zombies`. Le serveur peut alors annoncer une carte active avec `lobby=game` et zéro client pendant l’initialisation. Ce compteur est distinct des listes PRIVATE et GAME du salon.
+
+Sur Shangri-La, une jonction immédiate a déjà bloqué le chargement. Attendre que le serveur compte les trois locaux a laissé J4 spectateur. PartyDeck attend donc au moins 1,8 seconde de réponses cohérentes pour la même carte et le même mode avant de proposer la jonction. La ligne `3+1 ZM early join stable_ms=…` indique cette proposition. Si les conditions manquent, la jonction automatique habituelle reste disponible après le chargement. Une proposition déjà lue ne laisse qu’un essai de secours. Le 2+2 garde son fonctionnement natif.
+
+Pour vérifier le résultat, rechercher `connect auto` puis, sur J4, `loading=0`, `hud=1` et `spectating=0` pendant la première manche. Le message qui confirme quatre joueurs sur la même carte peut aussi apparaître quand J4 est spectateur.
+
 ## Lecture des résultats
 
 - L'hôte doit avoir trois relais. Le script recoupe les événements physiques et UI du même lancement pour les trois contrôleurs. Sans correspondance exploitable, il refuse les appuis. Le 2+2 reste exclu des commandes.

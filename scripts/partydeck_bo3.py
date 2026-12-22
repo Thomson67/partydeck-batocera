@@ -977,6 +977,7 @@ class GuestJoin:
         self.lobby_status = None
         self.loading_mode = b''
         self.loading_candidate = None
+        self.loading_since = 0
         self.early_attempt = None
         self.trio_until = 0
         self.joined = False
@@ -1141,7 +1142,7 @@ class GuestJoin:
             print(tr('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                      p0=mode.decode().upper()), flush=True)
 
-    def observe_loading(self, info):
+    def observe_loading(self, info, now, trio_zm):
         # ezz advertises "game" when the game lobby can accept a join.
         # The host's local seats may not yet be counted during loading.
         name = match_map(info, 0)
@@ -1150,6 +1151,7 @@ class GuestJoin:
         if not (mode and name and name.startswith(mode + b'_') and info.get(b'lobby') == b'game'
                 and PLAYMODES.get(info.get(b'playmode')) == mode and info.get(b'dedicated', b'0') == b'0'
                 and humans is not None and humans <= self.network.link.offset
+                and (not trio_zm or humans == 0 or self.offer == 'zm-loading')
                 and (mode == b'mp' or info.get(b'bots') == b'0')):
             self.observe(None)
             return
@@ -1159,8 +1161,18 @@ class GuestJoin:
         if self.loading_candidate != candidate:
             self.observe(None)
             self.loading_candidate = candidate
-        elif self.publish(mode, loading=True):
+            self.loading_since = now
+            return
+        # With Local Splitscreen, connecting at GAME creation can stall
+        # both PCs. On Shangri-La the local clients appear ~3.5 s later,
+        # when J4 would already spectate. Aim inside that window.
+        if trio_zm and now - self.loading_since < 1.8:
+            return
+        if self.publish(mode, loading=True):
             self.unread_at = float('inf')
+            if trio_zm:
+                stable_ms = round((now - self.loading_since) * 1000)
+                print(f'PD-BO3 3+1 ZM early join stable_ms={stable_ms}', flush=True)
             print(tr('BO3 · Jonction pendant le chargement de J1 ({p0}).', p0=name[:64].decode('ascii')), flush=True)
 
     def observe(self, name, now=0, info=None):
@@ -1305,15 +1317,13 @@ class GuestJoin:
                     self.challenge = None
                     self.streak = self.next_probe = 0
                     print('PD-BO3 rejoin requested', flush=True)
-            # With Local Splitscreen hosting three Zombies seats, the
-            # server may advertise the map before assigning its local clients.
-            # Prepare J4's menu as usual, then start a fresh confirmation
-            # immediately on J1's three-client snapshot. Never count replies
-            # to requests sent during loading towards that confirmation.
+            # Keep the three-seat snapshot as a fallback. Never count
+            # loading replies towards live confirmation, even on a replay.
             trio = self.seats == 1 and self.network.link.offset == 3
             if remote != 'live' or local != 'menu' or self.current:
                 self.trio_until = 0
-            elif trio and changed and self.loading_mode == b'zm':
+            elif trio and changed and (self.loading_mode == b'zm'
+                                        or (self.early_attempt and self.early_attempt[0].startswith(b'zm_'))):
                 self.trio_until = now + 2
                 self.challenge = None
                 self.next_probe = now
@@ -1334,12 +1344,14 @@ class GuestJoin:
             elif remote not in ('loading', 'menu') or local != 'menu':
                 self.loading_mode = b''
             early = remote == 'loading' and bool(self.loading_mode) and not self.current
-            if early and trio and self.loading_mode == b'zm':
-                if changed:
-                    print('PD-BO3 3+1 ZM waiting for host snapshot', flush=True)
-                self.challenge = None
-                self.observe(None)
-                return
+            # Only a confirmed trio at launch can explain the temporary
+            # zero in getInfo. A previous menu observation is insufficient.
+            trio_loading = early and trio and self.loading_mode == b'zm'
+            if trio_loading:
+                early = origin == 'zombies'
+                if early and changed:
+                    self.challenge = None
+                    print('PD-BO3 3+1 ZM checking map during loading', flush=True)
             if not early:
                 self.loading_candidate = None
             if remote in ('local', *LOCAL_MODES, 'partial', 'group') and self.current:
@@ -1365,7 +1377,9 @@ class GuestJoin:
                     self.observe(None)
                 # Confirm the map over three samples without delaying either game launch.
                 confirm_map = self.candidate.startswith((b'zm_', b'mp_')) and not self.current
-                if now < self.trio_until and self.challenge is None:
+                if early and trio_loading:
+                    self.next_probe = now + 0.2
+                elif now < self.trio_until and self.challenge is None:
                     self.next_probe = now + 0.15
                 else:
                     self.next_probe = now + (0.5 if early or (confirm_map and remote == 'live') else 1)
@@ -1392,7 +1406,7 @@ class GuestJoin:
                     continue
                 if early:
                     self.challenge = None
-                    self.observe_loading(info)
+                    self.observe_loading(info, now, trio_loading)
                     break
                 name = match_map(info, self.network.link.offset)
                 if now < self.trio_until and name is None:
