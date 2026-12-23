@@ -177,19 +177,23 @@ end
 -- With native 1+1 Campaign the GAME server may already count the
 -- local player while the client's GAME still has no rows. Connecting
 -- from that state can time out and take PRIVATE down with it.
-local function campaignPending(mode)
-    if mode ~= "cp" or seats ~= 1 or totalSeats ~= 2 then return false end
+local function campaignBlock(mode)
+    if mode ~= "cp" or seats ~= 1 or totalSeats ~= 2 then return end
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
     local client = Enum and Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_CLIENT
-    if not client or not game or lobbyInfo(game) ~= "1/1" then return false end
+    local info, owner = lobbyInfo(game)
+    -- PRIVATE can still be local after a successful GAME join.
+    if owner == "0" then return "joined" end
+    if not client or info ~= "1/1" then return end
     local view = query(Engine.LobbyGetSessionClients, client, game)
-    return view and type(view.sessionClients) == "table" and #view.sessionClients == 0
+    local rows = view and view.sessionClients
+    if type(rows) ~= "table" or #rows ~= 1 or flag(rows[1].isLocal) ~= "1" then return "pending" end
 end
 
 function state.manual(menu)
     local controller = controllerInMenu()
     if not controller or state.repair or coolingDown() then return end
-    if campaignPending(screen()) then return end
+    if campaignBlock(screen()) then return end
     local leaving = splitGuest()
     if leaving or emptyParty() or orphanSlot() then
         if beginRepair(controller, menu, leaving) then
@@ -209,7 +213,7 @@ function state.manual(menu)
 end
 
 function state.title(mode)
-    if campaignPending(mode or screen()) then return nil end
+    if campaignBlock(mode or screen()) then return nil end
     if state.repair then return busyLabel or label end
     if emptyParty() or orphanSlot() or splitGuest() then
         if state.repairFailed then return retryLabel or label end
@@ -239,7 +243,7 @@ end
 local function ready(mode)
     if not mode or state.repair or state.awaitPads or coolingDown() or not idle() or not localParty() then return false end
     local game = Enum and Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_GAME
-    if campaignPending(mode) then return false end
+    if campaignBlock(mode) then return false end
     if mode == state.preparing then
         local _, owner, members = lobbyInfo(game)
         return owner == "1" and members == seats and localParty(true)
@@ -434,11 +438,12 @@ local function tick()
         state.awaitPads = nil
         requestMap()
     end
-    local pending = campaignPending(mode) or false
+    local blocked = campaignBlock(mode)
+    local pending = blocked == "pending"
     if pending and not state.cpPending then print("PD-BO3 cp wait for client GAME") end
     state.cpPending = pending
     local title = mode and state.title(mode)
-    if (title or pending) and lastTitle ~= title then
+    if (title or blocked) and lastTitle ~= title then
         lastTitle = title
         if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(controller) end
     end

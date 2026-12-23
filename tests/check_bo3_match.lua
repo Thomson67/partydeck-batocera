@@ -177,7 +177,12 @@ do
     local game, private, update, changes, notices = {value=false}, {value=1}, {}, 0, 0
     local root={["gameClient.isHost"]=game, ["privateClient.isHost"]=private, lobbyButtonUpdate=update}
     DataSources={LobbyRoot={getModel=function(controller) if controller==0 then return root end end}}
-    Engine.LobbyGetSessionClients=function() return {sessionClients={{isLocal=not s.away}}} end
+    Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
+    Engine.LobbyJoinCount=function() return s.joins or 0 end
+    Engine.LobbyGetSessionClients=function(module)
+        if module==1 then return {sessionClients=s.clientRows or {}} end
+        return {sessionClients={{isLocal=not s.away}}}
+    end
     Engine.GetModel=function(r,key) return r[key] end
     Engine.GetModelValue=function(m) return m.value end
     Engine.SetModelValue=function(m,v) changes=changes+1; m.value=v end
@@ -189,15 +194,23 @@ do
     s.remote,s.busy=false,true; advance(6)
     s.busy,s.nav=false,2; advance(6)
     s.nav,s.screen=3,5; advance(6)
-    assert(changes==0)
+    assert(changes==0 and s.toggles==0)
     s.screen,s.nav=nil,5; s.tick()
     s.nav=3; advance(4)
     assert(changes==0)
     s.tick()
     assert(s.phase=="local" and s.toggles==0 and changes==1 and game.value==1 and notices==1)
-    advance(10)
+    s.clientRows={{isLocal=false}}; advance(5)
+    s.clientRows={{isLocal=true},{isLocal=false}}; advance(5)
+    s.clientRows,s.joins={{isLocal=true}},1; advance(5)
+    assert(s.toggles==0)
+    LobbyData.UITargets.UI_CPLOBBYLANCUSTOMGAME={id=4}
+    s.joins,s.nav=0,4; advance(8)
+    assert(s.phase=="menu" and s.toggles==0)
+    s.nav=3; advance(10)
+    assert(s.toggles==1 and s.open)
     s.nav=5; s.tick(); s.nav=3; advance(6)
-    assert(changes==1 and notices==1)
+    assert(changes==1 and notices==1 and s.toggles==1)
     private.value,game.value=0,0
     s.nav=5; s.tick(); s.nav=3; advance(6)
     assert(changes==1 and game.value==0)

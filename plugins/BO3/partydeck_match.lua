@@ -41,6 +41,17 @@ do
         if not private or not yes(Engine.IsLobbyActive(private)) or not yes(Engine.IsLobbyHost(private))
             or Engine.GetLobbyClientCount(private) ~= seats then return end
         if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
+        if seats == 1 and lanSeats == 2 then
+            -- Only offer a healthy 1+1 story lobby. A server-side row
+            -- alone does not mean BOIII decoded the local GAME state.
+            local story = LobbyData.UITargets.UI_CPLOBBYLANGAME
+            local game = Enum.LobbyType.LOBBY_TYPE_GAME
+            if not story or Engine.GetLobbyUIScreen() ~= story.id
+                or Engine.GetUsedControllerCount() ~= 1 or Engine.LobbyJoinCount() ~= 0 then return end
+            local view = Engine.LobbyGetSessionClients(Enum.LobbyModule.LOBBY_MODULE_CLIENT, game)
+            local rows = view and view.sessionClients
+            if type(rows) ~= "table" or #rows ~= 1 or not yes(rows[1].isLocal) then return end
+        end
         local opened = Engine.DvarBool(nil, "friends_open")
         if opened == nil then return end
         rawset(_G, "__pd_offered", true)
@@ -83,6 +94,7 @@ do
                 if pair and pdBothTrial and name == "UI_MPLOBBYLANGAME" then return "pairmp" end
                 if pair then return end
                 if name == "UI_MPLOBBYLANGAME" then return "multiplayer" end
+                if seats == 1 and lanSeats == 2 and name ~= "UI_CPLOBBYLANGAME" then return end
                 return "local"
             end
         end
@@ -518,10 +530,12 @@ do
                     signal("parked")
                 end
                 -- Neither Zombies nor Multiplayer needs an open party.
-                if lanSeats and phase == "local" and not (seats == 1 and lanSeats == 2) then
+                if lanSeats and phase == "local" then
                     local opened = pcall(openLobby, members)
                     if not opened then
-                        lanSeats = nil
+                        -- Keep the live-map fallback and the other modes available.
+                        if seats == 1 and lanSeats == 2 then rawset(_G, "__pd_offered", true)
+                        else lanSeats = nil end
                         print("PD-BO3 host lobby unavailable")
                     end
                 end

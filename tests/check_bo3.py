@@ -1417,16 +1417,36 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                     guest.files['prepare'].read_text()
                     assert step('live', name=name, gametype=kind) == prefix+'2' and guest.attempts == 0
                 assert not step('menu')
-    # The 1+1 guest must keep PRIVATE while J1's campaign is at the menu.
+    # Prepare the 1+1 guest locally. Only an advertised party can invite
+    # from CP, and reading the selector key cannot count as a join.
     link.offset, link.slots = 1, range(1, 2)
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'd'*32, network, cleanup)
     ui = guest.directory/'ui'
     (ui/'pd_phase_menu.lua').read_text()
     fields = b'\\lobby\\party\\playmode\\2'
     assert (guest.directory/'campaign-pair').read_bytes() == b'1\n'
-    assert all(step('local', fields=fields) == 'cp-prepare' for _ in range(5))
+    for closed in (b'\\lobby\\\\playmode\\2', b'\\lobby\\game\\playmode\\2'):
+        assert step('local', fields=closed, gametype=b'coop') == 'cp-prepare'
+        assert guest.active_keys == ('resume',) and guest.watch is None
+    assert not step('local', fields=b'\\lobby\\party\\playmode\\1')
+    assert not step('local', fields=fields+b'\\dedicated\\1')
+    assert step('local', fields=fields, gametype=b'') == 'cp-prepare'
+    # Withdraw an unread invitation when the host leaves or starts early.
+    for phase in ('menu', 'loading'):
+        assert step('local', fields=fields, gametype=b'coop') == 'cp-lobby'
+        assert not step(phase, fields=fields)
+        assert not guest.lobby_sent and not guest.early_attempt and guest.watch is None
+        for key in ('resume', 'cp'):
+            assert not guest.ready[key].exists()
+            assert guest.files[key].read_text() == guest.signal(key, 0)
+    assert all(step('local', fields=fields, gametype=b'coop') == 'cp-lobby' for _ in range(5))
     assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id, prepare='cp')
-    assert not guest.lobby_sent and guest.active_keys == ('resume',)
+    assert not guest.lobby_sent and guest.active_keys == ('resume', 'cp')
+    assert step('local', fields=fields, gametype=b'coop') == 'cp-lobby'
+    assert guest.ready['cp'].read_text() == guest.signal('cp', guest.command_id)
+    assert not step('local', fields=fields, gametype=b'coop') and guest.lobby_sent
+    assert not any(step('local', fields=fields, gametype=b'coop') for _ in range(5))
+    assert not guest.attempts and not step('group', fields=fields, clients=b'2')
     assert not any(step('loading', fields=fields, name=b'cp_mi_eth_prologue',
                         gametype=b'coop') for _ in range(4))
     assert not guest.attempts and not guest.early_attempt

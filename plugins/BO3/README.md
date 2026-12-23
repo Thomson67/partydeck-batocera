@@ -22,7 +22,13 @@ The [experimental fix for Zombies and Multiplayer lobbies in 3+1](lan/README.md)
 
 ## Campagne LAN en 1+1
 
-Avec une manette par PC, ouvrez le menu hors ligne sur les deux machines. J1 choisit **Campagne** puis **Reprendre l’histoire**. Le second PC ouvre automatiquement son salon de campagne. Il rejoint J1 une fois la mission active. Pendant la première cinématique, il est normal que l’invité reste au menu. La reprise du prologue a été testée avec un personnage déjà créé sur les deux profils.
+Avec une manette par PC et un personnage déjà créé sur chaque profil, ouvrez le menu hors ligne sur les deux machines.
+
+1. J1 choisit **Campagne**. J2 reste sur le sélecteur de mode. PartyDeck ouvre la campagne chez J2 et le fait rejoindre automatiquement.
+2. Attendez que les deux salons indiquent **2 joueurs**. J1 voit **Vous êtes chef de groupe** et J2 voit **Aperçu mission**.
+3. J1 choisit **Reprendre l’histoire**. Les deux PC lancent ensemble le chargement de la mission. J2 n’a rien à valider.
+
+Sur le prologue testé avec BOIII 3.1.0, les deux PC commencent la cinématique. Elle peut s’interrompre chez J2 quand sa machine finit de charger. J2 attend alors la fin de la vidéo de J1 avant de pouvoir jouer. Si J1 lance trop tôt, un invité déjà dans le menu Campagne peut encore rejoindre la mission en cours.
 
 PartyDeck sélectionne le mode manuel avant la création de GAME sur les deux PC, uniquement pour le salon de l’histoire en LAN 1+1. Avec le mode d’origine, BOIII 3.1.0 lit la valeur de mode avec un octet bas à `0xf8` et interrompt la lecture du salon. Le mode manuel permet de lire la liste complète. La modification utilise une copie temporaire de `lobby.lua`. Elle conserve les réglages de mission et ne nécessite aucune DLL supplémentaire.
 
@@ -30,7 +36,13 @@ Si la copie cliente de GAME est encore vide, le journal indique `PD-BO3 cp wait 
 
 ## LAN Campaign with one player per PC
 
-With one controller per PC, open the offline menu on both machines. P1 selects **Campaign** and resumes the story. The second PC opens its own Campaign lobby automatically and joins P1 once the mission is live. The guest normally stays in the menu during the opening cinematic. The prologue was tested with an existing character on both profiles.
+With one controller per PC and a character already created on each profile, open the offline menu on both machines.
+
+1. P1 selects **Campaign**. P2 stays on the mode selector. PartyDeck opens Campaign on P2's PC and joins the host automatically.
+2. Wait until both lobbies show **2 players**. P1 is the party leader and P2 sees **Mission Overview**.
+3. P1 selects **Resume Story**. Both PCs start loading the mission together. P2 does not need to confirm.
+
+In the prologue tested with BOIII 3.1.0, the cinematic starts on both PCs. It can stop early for P2 when the guest finishes loading. P2 then waits for P1's video to finish before playing. If P1 starts too early, a guest already in the Campaign menu can still join the active mission.
 
 PartyDeck selects manual mode before GAME starts on both PCs, only for the 1+1 LAN story lobby. With the original setting BOIII 3.1.0 reads a mode whose low byte is `0xf8` and stops reading the lobby. Manual mode lets it read the full roster. The change uses a temporary view of `lobby.lua`, keeps the mission settings and requires no additional DLL.
 

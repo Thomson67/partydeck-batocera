@@ -1085,9 +1085,8 @@ class GuestJoin:
             atomic_write(path, self.signal(key, 0))
         self.host_seats = network.link.offset
         self.expected = self.host_seats + seats
-        # A CP party invite from core_frontend can clear PRIVATE before
-        # the prologue. Prepare the guest locally and wait for a live map.
-        # Keep CP out of the ZM/MP early-join state machine.
+        # In a 1+1 story session, prepare CP first and only connect from
+        # its settled menu. Keep the ZM/MP loading path separate.
         self.preparation_modes = dict(LOCAL_MODES)
         if self.host_seats == seats == 1:
             atomic_write(self.directory/'campaign-pair', '1\n')
@@ -1153,12 +1152,18 @@ class GuestJoin:
         return ('local p = rawget(_G, "__partydeck_join")\n'
                 f'if p then p.{action}("{key}", {attempt}{extra}) end\nreturn false\n')
 
-    def publish(self, mode, *, loading=False):
+    def publish(self, mode, *, loading=False, lobby=False):
         from partydeck_profiles import atomic_write
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
         # BOIII can carry frontend.gsc into the next map on an early merge.
         prepare_only = mode in self.preparation_modes.values() and not self.current and not loading
-        if loading:
+        prepare_keys = ()
+        if lobby and mode == b'cp' and prepare_only:
+            # From the mode selector, only open CP. The CP menu itself
+            # consumes the join once GAME is ready on the guest.
+            suffix, keys = '-lobby', ('resume', 'cp')
+            prepare_keys = ('resume',)
+        elif loading:
             # Only the corresponding mode lobby can consume the early offer.
             suffix, keys = '-loading', (tag,)
         elif prepare_only:
@@ -1167,6 +1172,7 @@ class GuestJoin:
             # map. This key is for preparation only, never a connection.
             if self.pair_trial:
                 keys += ('mp' if tag == 'zm' else 'zm',)
+            prepare_keys = keys
         else:
             suffix = str(self.generation) if self.current else '-lobby'
             # The CP lobby has its own preparation signal. Do not reopen
@@ -1192,7 +1198,7 @@ class GuestJoin:
             pending = {}
             watched = []
             for key in keys:
-                prepare = tag if prepare_only or key == 'prepare' else ''
+                prepare = tag if key in prepare_keys or key == 'prepare' else ''
                 for target in (self.files[key], self.ready[key]):
                     pending[target] = self.directory/target.name
                     atomic_write(pending[target], self.signal(key, self.command_id, prepare=prepare))
@@ -1249,7 +1255,9 @@ class GuestJoin:
         return phase == 'live' or (phase is None and name.startswith(b'cp_'))
 
     def observe_lobby(self, info, now, phase):
-        if mode := self.preparation_modes.get(phase):
+        advertised = lobby_mode(info)
+        mode = self.preparation_modes.get(phase)
+        if mode and not (mode == advertised == b'cp'):
             if (info.get(b'mapname') == b'core_frontend' and info.get(b'dedicated', b'0') == b'0'
                     and PLAYMODES.get(info.get(b'playmode')) == mode):
                 if self.publish(mode):
@@ -1258,16 +1266,16 @@ class GuestJoin:
             else:
                 self.publish(b'')
             return
-        mode = lobby_mode(info)
+        mode = advertised
         status = (info.get(b'lobby') == b'party', bool(info.get(b'gametype')), mode, phase)
         if status != self.lobby_status:
             self.lobby_status = status
             print(f'PD-BO3 lobby open={int(status[0])} gametype={int(status[1])} '
                   f'mode={mode.decode() or "-"} phase={phase}', flush=True)
-        # Other Campaign setups keep the pre-match invitation.
+        # A campaign invitation requires an advertised LAN party.
         if mode != b'cp':
             mode = b''
-        if self.publish(mode):
+        if self.publish(mode, lobby=True):
             self.unread_at = now + 10
             print(tr('BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',
                      p0=mode.decode().upper()), flush=True)

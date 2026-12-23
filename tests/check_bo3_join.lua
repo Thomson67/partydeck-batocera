@@ -341,6 +341,9 @@ for _, mode in ipairs({"zm", "mp", "cp"}) do
             end
             spin(16)
             assert(t.pending==mode and t.calls==0 and not __partydeck_join.title())
+            view.sessionClients={{isLocal=false}}
+            spin(8)
+            assert(t.pending==mode and t.calls==0)
             view.sessionClients={{isLocal=true, localController=0}}
         end
         t.count=seats-1
@@ -355,6 +358,15 @@ for _, mode in ipairs({"zm", "mp", "cp"}) do
         Engine.SetDvar=function(k,v) assert(k=="lobbyLaunch_gameLaunchDelay"); delay=v end
         t.remote=true
         spin(12)
+        if mode=="cp" then
+            assert(not __partydeck_join.title() and #CoD.LobbyMenus.AddButtonsForTarget(0, nav, {})==0)
+            __partydeck_join.manual()
+            assert(t.calls==1 and not t.requests)
+            t.remote=false
+            spin(10)
+            assert(__partydeck_join.title()=="REJOINDRE J1" and t.calls==1)
+            t.remote=true
+        end
         assert(delay==(mode=='cp' and 500 or 2000))
         t.count=seats-1; spin(1)
         assert(delay==500)
