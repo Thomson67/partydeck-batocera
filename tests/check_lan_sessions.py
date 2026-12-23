@@ -47,6 +47,10 @@ def check_display(launch, call, profile, total):
                     and profile['play_mode'] == 'lan' and not call.kwargs['network'].link.host)
             assert (env.get(coop.bo3.PAIR_ENV) == '1') == (adapter == coop.bo3.ADAPTER
                     and profile['play_mode'] == 'lan' and 1 <= len(call.kwargs['network'].link.slots) <= 2)
+            if adapter == 'fh2':
+                assert args[args.index(coop.fh2.RELAY)+1] == '192.168.247.11'
+                assert args[args.index(coop.fh2.RUNNER)+1] == 'GE-Proton11-16-UMU'
+                assert args[args.index('UMU_DIRECT_GAME')+1] == '1'
             if adapter == 'nfsu2-lan':
                 assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
                 assert '--nested-refresh' not in args and '--nested-unfocused-refresh' not in args
@@ -210,6 +214,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_celestenet.stop')
         mock('partydeck_mono.prepare_mono')
         mock('partydeck_d2rloader.sync_readiness')
+        if adapter == 'fh2':
+            mock('partydeck_fh2.provision', return_value='GE-Proton11-16-UMU')
         network = mock('partydeck_private_lan.PrivateLAN').return_value
         if parallel_t6:
             client.side_effect = lambda *_: network.verify_link.assert_called_once()

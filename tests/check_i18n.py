@@ -751,7 +751,8 @@ radeon = GPU('0000:03:00.0', '1002:7550', 'AMD Radeon RX 9070 XT', 'DISCRETE_GPU
 for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en','Game mode','System configuration')):
     lang.set_language(language)
     for game in ['standard', *(entry.adapter for entry in COMMON)]:
-        assert fields(0, game)[0] == ('play_mode', title, ['split', 'lan'])
+        modes = ['split', 'lan', 'online'] if game == 'fh2' else ['split', 'lan']
+        assert fields(0, game)[0] == ('play_mode', title, modes)
         assert not any(key == 'gpu' for key, *_ in fields(0, game))
         rows = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1'))
         assert rows[1][1] == ('Rôle de ce PC' if language == 'fr' else 'This PC’s role')
@@ -805,7 +806,14 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert label_value('lan_players','4') == '4 · Split + LAN'
     split = dict(play_mode='split')
     linked = dict(play_mode='lan')
-    for game, tab in (('sm64coopdx',3), ('l4d2-goldberg',3), ('celestenet',2), ('ocarina-story-coop',2)):
+    assert label_value('play_mode', 'online') == ('En ligne · 1 joueur' if language == 'fr' else 'Online · 1 player')
+    online = dict(play_mode='online')
+    assert [k for k, *_ in fields(1, 'fh2', session=online)] == ['fh2.names.0', 'fh2.server']
+    assert label_value('fh2.server', '') == ('Choisir dans le jeu' if language == 'fr' else 'Choose in game')
+    opts = {k: v for k, _, v in fields(0, 'fh2', session=online)}
+    assert 'online' in opts['play_mode'] and not {'players', 'split', 'lan_role'} & opts.keys()
+    assert 'online' not in dict((k,v) for k,_,v in fields(0, 'standard', session=split))['play_mode']
+    for game, tab in (('fh2',1), ('sm64coopdx',3), ('l4d2-goldberg',3), ('celestenet',2), ('ocarina-story-coop',2)):
         names = {k:v for k,v,_ in fields(tab, game, session=linked) if '.names.' in k}
         assert len(names) == 8
         assert list(names.values())[-1] == ('J8 · Nom' if language == 'fr' else 'Player 8 · Name')

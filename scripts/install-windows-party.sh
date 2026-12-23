@@ -441,7 +441,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_goty_hud.py partydeck_goty_lobby.py
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py
         partydeck_lan.py partydeck_launch_error.py partydeck_mangohud.py partydeck_migrate.py
-        partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py
+        partydeck_fh2.py partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py
         partydeck_nfsu2_lobby.py partydeck_plutonium.py partydeck_private_lan.py
         partydeck_profiles.py partydeck_reconnect.py partydeck_sm64coopdx.py partydeck_soh_camera.py partydeck_soh_hud.py
         partydeck_storage.py partydeck_story_coop.py partydeck_story_lobby.py

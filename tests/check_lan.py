@@ -73,6 +73,8 @@ for count, change, error in ((3, {'game':'borderlands2'}, ValueError), (3, {'gam
 # Both pairing methods must agree on the final split before creating namespaces.
 for pairing in ('auto', 'code'):
     for game, counts, detected, extra, expected in (
+        ('fh2', ('auto','auto'), (4,4), (False,False), (4,4)),
+        ('fh2', ('2','1'), (2,1), (False,False), (2,1)),
         ('sm64coopdx', ('auto','auto'), (4,4), (False,False), (4,4)),
         ('sm64coopdx', ('auto','auto'), (1,3), (False,False), (1,3)),
         ('borderlands2', ('auto','auto'), (4,4), (False,False), (2,2)),

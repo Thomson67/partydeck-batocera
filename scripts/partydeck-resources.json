@@ -1,4 +1,28 @@
 {
+  "Horizon-Connect-1.4.2.zip": {
+    "profile": "fh2",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/fb341c209b1d372bbeaa279b26562ae10bf83eb6/fh2/Horizon-Connect-1.4.2.zip",
+    "size": 13763366,
+    "sha256": "18529ac2e25cf87035e14e57d64de825dbc8dc98c141d8fdfcfbde2ab3683c95",
+    "cache": "fh2/1.4.2-pd1/Horizon-Connect-1.4.2.zip",
+    "fallback": "https://github.com/Xyjio/horizon-connect/releases/download/v1.4.2/Horizon-Connect-1.4.2.zip",
+    "parts": 8
+  },
+  "Forza_XB1_Extra_Options_0.6.1-Azimuth.zip": {
+    "profile": "fh2",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/fb341c209b1d372bbeaa279b26562ae10bf83eb6/fh2/Forza_XB1_Extra_Options_0.6.1-Azimuth.zip",
+    "size": 1305861,
+    "sha256": "63f524843a0b332752eccfe737ce3892f4c84f1d69288552855003d23524efd9",
+    "cache": "fh2/1.4.2-pd1/Forza_XB1_Extra_Options_0.6.1-Azimuth.zip",
+    "fallback": "https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions/releases/download/Azimuth_v1.0.4/Forza_XB1_Extra_Options_0.6.1-Azimuth.zip"
+  },
+  "HorizonConnect-PartyDeck.dll": {
+    "profile": "fh2",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/fb341c209b1d372bbeaa279b26562ae10bf83eb6/fh2/HorizonConnect-PartyDeck.dll",
+    "size": 385024,
+    "sha256": "bc2d06800a286a4053340bc7fb3885cbd9cb7986dcc578f8003d8c99e45e5d81",
+    "cache": "fh2/1.4.2-pd1/HorizonConnect-PartyDeck.dll"
+  },
   "boiii.exe": {
     "profile": "black-ops-3",
     "url": "https://github.com/Ezz-lol/boiii-free/releases/download/v3.1.0/boiii.exe",

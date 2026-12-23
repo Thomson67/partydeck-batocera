@@ -31,7 +31,7 @@ CLOSED = 'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux
 LOCAL_MAX = 4
 # Maximum across both PCs. A game mode can lower this at launch.
 CAPACITIES = {
-    'standard': 8, 'sm64coopdx': 8, 'celestenet': 8, 'ocarina-story-coop': 8,
+    'standard': 8, 'fh2': 8, 'sm64coopdx': 8, 'celestenet': 8, 'ocarina-story-coop': 8,
     'd2rloader': 8, 'element-td2': 8, 'nfsmw-lan': 8, 'l4d2-goldberg': 8,
     'black-ops-1': 8, 'black-ops-2': 8, 'black-ops-3': 8,
     'dont-starve-together': 6, 'nfsu2-lan': 6,
@@ -42,7 +42,7 @@ CAPACITIES = {
 
 # These adapters can start their server or listen for a campaign without
 # knowing the exact remote roster. Other games need the normal lobby handshake.
-OPEN_HOSTS = frozenset({'sm64coopdx', 'borderlands2', 'borderlands-goty', 'dont-starve-together',
+OPEN_HOSTS = frozenset({'fh2', 'sm64coopdx', 'borderlands2', 'borderlands-goty', 'dont-starve-together',
                        'd2rloader', 'celestenet', 'ocarina-story-coop'})
 
 
@@ -182,7 +182,8 @@ def validate(data, *, launching=False):
         data.setdefault(key, default)
         if not isinstance(data[key], str):
             raise ValueError(tr('Réglages LAN invalides.'))
-    if (data['play_mode'] not in ('split', 'lan') or data['lan_role'] not in ('host', 'guest')
+    modes = ('split', 'lan', 'online') if data.get('adapter') == 'fh2' else ('split', 'lan')
+    if (data['play_mode'] not in modes or data['lan_role'] not in ('host', 'guest')
             or data['lan_start'] not in ('together', 'early')
             or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('auto', '1', '2', '3', '4')):
         raise ValueError(tr('Réglages LAN invalides.'))

@@ -34,6 +34,7 @@ import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
 import partydeck_lan as lan
 import partydeck_element_td2 as element
+import partydeck_fh2 as fh2
 from partydeck_nfsu2 import (ADAPTER as NFSU2, HOST_STATUS as NFSU2_HOST_STATUS,
                               LOBBY_PEERS as NFSU2_LOBBY_PEERS, LAN_PORTS as NFSU2_LAN_PORTS)
 
@@ -980,7 +981,8 @@ def _run_wine(original, target, player, saves=None):
     if saves is not None:
         from partydeck_profiles import install_party_runner_hook
         install_party_runner_hook(original, player, track_runner=os.environ.get('PARTYDECK_TRACK_RUNNER') == '1',
-                                  mono_cache=player.parents[2]/'mono-cache')
+                                  mono_cache=player.parents[2]/'mono-cache',
+                                  forced_runner=os.environ.get(fh2.RUNNER))
         from partydeck_mangohud import install_hook as install_mangohud
         install_mangohud(original,player)
         from partydeck_story_coop import install_hook as install_story_coop
@@ -1024,6 +1026,8 @@ def _run_wine(original, target, player, saves=None):
                 bo3.install_hook(base, player, original)
             if profile.get('adapter') == dying.ADAPTER:
                 dying.install_hook(base, player, profile[dying.ADAPTER], original)
+            if profile.get('adapter') == fh2.ADAPTER:
+                fh2.install_hook(base, player, original)
             if profile.get('adapter') == element.ADAPTER:
                 element.install_hook(base, player)
             if profile.get('adapter') == NFSU2:
@@ -1270,7 +1274,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, nfsu2_ports=None,
                  screen_count=None, audio_state=None,
-                 virtual_input=False, join_terminal=None, mw_mode=None):
+                 virtual_input=False, join_terminal=None, mw_mode=None, fh2_runner=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
     if screen_count == 1:
@@ -1329,7 +1333,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter == dying.ADAPTER:
+            elif adapter in (dying.ADAPTER, fh2.ADAPTER):
                 if screen_count > 1:
                     args.extend(['-w', str(width), '-h', str(height), '-S', 'fit'])
             elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
@@ -1349,7 +1353,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     elif nfs_split:
         # Fit the first game window inside this player's tile before Wine starts.
         args.extend(['-S', 'fit'])
-    if dst_display or nfs_split:
+    if dst_display or nfs_split or (adapter == fh2.ADAPTER and screen_count > 1):
         try:
             help_log = Path(__file__).resolve().parent/'logs'/'gamescope-help.log'
             if '--force-windows-fullscreen' in help_log.read_text(errors='replace'):
@@ -1389,6 +1393,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         print(f"PartyDeck input {player.name.upper()}: libinput {','.join(kb_mouse)}", flush=True)
     helper = str(Path(__file__).resolve())
     sandbox = []
+    if adapter == fh2.ADAPTER:
+        sandbox.extend(fh2.sandbox(profile, network, network_index, fh2_runner))
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
         # mouse. A shared keyboard for chat does not replace a player's pad.
@@ -1479,6 +1485,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                                        "SDL_VIDEO_X11_WMCLASS": window_class,
                                        "PARTYDECK_PLAYER_WIDTH": str(width),
                                        "PARTYDECK_PLAYER_HEIGHT": str(height)}
+    environment.pop(fh2.RUNNER, None)
+    environment.pop(fh2.RELAY, None)
     environment.pop('PARTYDECK_PRIVATE_LAN_IP',None)
     environment.pop('PARTYDECK_TWO_PC', None)
     environment.pop(bo3.JOIN_ENV, None)
@@ -1908,6 +1916,13 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     input_mode = 'clavier-j1'
     from partydeck_nfsmw import prepare_multiplayer, SESSIONS as MW_SESSIONS
     adapter = profile.get('adapter', 'standard') if profile else None
+    fh2_runner = None
+    if adapter == fh2.ADAPTER:
+        fh2_runner = fh2.provision(base, original)
+        if fh2.online(profile):
+            count = '1'
+            if input_mode == 'clavier-j2':
+                input_mode = 'clavier-j1'
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
@@ -2178,7 +2193,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if hosting and bo2_mode == 't6zm' and total < 4 and bo2_settings.get('zombie_bots', 0):
                 from partydeck_bo2 import prepare_t6_zombie_bots
                 prepare_t6_zombie_bots(base)
-        if party:
+        if party and adapter != fh2.ADAPTER:
             from partydeck_mono import prepare_mono
             prepare_mono(original, base/'mono-cache')
         runtimes = prepare_shared_steam_runtimes(UMU_HOME, player_root)
@@ -2208,7 +2223,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 raise ValueError(tr('Le LAN privé exige un profil compatible.'))
             use_private=True
         elif requested=='0':use_private=False
-        if adapter == 'nfsmw-lan':
+        if adapter == fh2.ADAPTER:
+            use_private = not fh2.online(profile)
+        elif adapter == 'nfsmw-lan':
             use_private = mw_mode is not None
         elif adapter == fable3.ADAPTER:
             use_private = total == 2
@@ -2220,6 +2237,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             from partydeck_private_lan import PrivateLAN
             if link:
                 network = PrivateLAN(total, subnet_broadcast=True, link=link)
+            elif adapter == fh2.ADAPTER and len(players) == 1:
+                # Single-seat split still gets a loopback-only namespace.
+                network = PrivateLAN(1, shared=True)
             elif adapter == dying.ADAPTER:
                 if len(players) > 1 and profile[adapter]['host_player'] > len(players):
                     raise ValueError(tr('Le joueur hôte choisi ne participe pas à cette session.'))
@@ -2424,7 +2444,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                              shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
                              saves=saves, exit_state=state, join_terminal=join_terminals.get(player),
                              network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
-                             session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
+                             fh2_runner=fh2_runner, session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
                              l4d2_launch=l4d2_launch, celestenet=celestenet, mw_mode=mw_mode,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,

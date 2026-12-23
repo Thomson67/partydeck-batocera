@@ -14,12 +14,14 @@ Play Windows games in split screen on one Batocera PC or test LAN play across tw
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
-## Two-PC LAN test
+## FH2 and two-PC LAN test
+
+[Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) adds split screen, hybrid LAN and online play on this branch based on `test/lan`. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
 
 This experimental branch builds on 1.4.2. Close the games and configurator, then install it on both PCs. Use matching game builds and mods.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
 ```
 
 Restart EmulationStation after updating. **Session** appears in the advanced options for the **Windows Party** system and for each game. In **PartyDeck → Settings**, **Global game mode** and **This PC’s LAN role** edit the same two system options.

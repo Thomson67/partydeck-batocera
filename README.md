@@ -15,12 +15,14 @@ Jouez à plusieurs sur un PC en écran partagé ou testez une partie en LAN sur 
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
-## Test LAN sur deux PC
+## Test FH2 et LAN sur deux PC
+
+[Forza Horizon 2 avec Horizon Connect](docs/FH2.md) ajoute le split, le LAN hybride et le jeu en ligne à cette branche issue de `test/lan`. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
 
 Cette branche expérimentale part de la version 1.4.2. Installez-la sur les deux PC, avec la même version du jeu et des mods. Fermez d’abord les jeux et le configurateur.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
 ```
 
 Redémarrez EmulationStation après la mise à jour. La rubrique **Session** apparaît dans les options avancées du système **Windows Party** et de chaque jeu. Dans **PartyDeck → Paramètres**, **Mode de jeu global** et **Rôle LAN de ce PC** règlent directement les deux options système correspondantes.
@@ -48,7 +50,7 @@ Chaque PC détecte ses périphériques au lancement. L’écran d’attente affi
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utilise J1 à J4 et le second PC J5 à J8. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 
-**[Guide des 17 profils et test SSH sans jeu](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
+**[Guide des 18 profils et test SSH sans jeu](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
 
 ### Préversion v1.5.0-lan.3 · Left 4 Dead 2
 

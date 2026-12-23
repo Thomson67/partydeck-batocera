@@ -269,7 +269,7 @@ def private_game_file(player, target):
 # Only these adapters can replace the game directory itself, including files
 # which do not exist at all in the underlying game (e.g. pdnet.dll).
 ROOT_VIEWS = {'fable3.exe', 'dyinglightgame.exe', 'element td 2.exe'}
-GAME_VIEWS = ROOT_VIEWS | {'speed.exe', 'speed2.exe', 'd2r.exe', 'boiii.exe',
+GAME_VIEWS = ROOT_VIEWS | {'azimuth.exe', 'speed.exe', 'speed2.exe', 'd2r.exe', 'boiii.exe',
                             'celeste.exe', 'hollow_knight.exe', 'soh.exe', 'borderlandsgoty.exe',
                             'dontstarve_steam.exe'}
 
@@ -369,6 +369,8 @@ def restore_game_view(original, directory, paths, visible, mounts):
 def writable_mount(exe, relative, target):
     # Preserve private settings, movie synchronization and writable mod
     # directories. The guest signal and individual mod files stay read-only.
+    if exe == 'azimuth.exe':
+        return str(relative).casefold() == 'mods' and target.is_dir()
     if exe == 'fable3.exe':
         return str(relative) in ('.', 'pdmovie.dat', 'pdguild.dat')
     if exe in ('celeste.exe', 'hollow_knight.exe', 'soh.exe'):

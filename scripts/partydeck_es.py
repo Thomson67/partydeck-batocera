@@ -99,6 +99,9 @@ def overrides(rom, profile):
     system, game = read(rom)
     result = system | game
     adapter = profile.get('adapter', 'standard')
+    # Online is explicit and FH2-only. A later per-game ES choice takes priority.
+    if adapter == 'fh2' and profile.get('play_mode') == 'online' and 'play_mode' not in game:
+        result.pop('play_mode', None)
     if adapter == 'black-ops-3':
         for key in ('input', 'keyboard_player', 'split'):
             result.pop(key, None)

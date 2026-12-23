@@ -50,7 +50,7 @@ En automatique, l’hôte attend le retour de l’IPv4 du premier invité. En as
 
 Sur le PC de J1, choisissez **Session → Mode de jeu → LAN**, **Héberger la partie**, puis **Démarrage de l’hôte → Démarrer sans attendre**. Chargez la campagne ou le monde comme d’habitude. Sur le second PC, choisissez **LAN → Rejoindre la partie** et lancez le même jeu quand vous voulez. Pour Borderlands GOTY Enhanced, attendez que J1 puisse se déplacer, puis validez le personnage de l’invité. La jonction automatique reste active.
 
-Cette option expérimentale est disponible pour SM64CoopDX, Borderlands GOTY Enhanced, Borderlands 2, CelesteNet, Zelda Story Co-op, Don’t Starve Together et Diablo II Resurrected. Elle se choisit avant le lancement. Une session lancée en Split seul ne peut pas passer en LAN en cours de jeu.
+Cette option expérimentale est disponible pour Forza Horizon 2, SM64CoopDX, Borderlands GOTY Enhanced, Borderlands 2, CelesteNet, Zelda Story Co-op, Don’t Starve Together et Diablo II Resurrected. Elle se choisit avant le lancement. Une session lancée en Split seul ne peut pas passer en LAN en cours de jeu.
 
 - **Attendre l’invité** reste le réglage par défaut. Les deux PC peuvent alors équilibrer les places avant de lancer le jeu.
 - **Démarrer sans attendre** fixe les places de l’hôte au lancement. Si le jeu accepte quatre joueurs et que J1 et J2 partagent le premier PC, il reste deux places. Sur le second PC, **Automatique** limite les joueurs à ces places. Un nombre fixe trop élevé empêche la connexion.
@@ -83,6 +83,7 @@ Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. Part
 | Don’t Starve Together | 6 | Vérifiez les places disponibles dans le monde hors ligne. |
 | NFS Underground 2 | 6 | Choisissez une course URL à cinq ou six. Les autres courses sont limitées à quatre. |
 | SM64CoopDX, CelesteNet, Zelda Story Co-op, Diablo II Resurrected, Element TD 2 | 8 | Les réglages du serveur ou du salon peuvent limiter le nombre de places. |
+| [Forza Horizon 2](FH2.md) | 8 en test | GE-Proton-UMU requis. Dans Social, choisissez tous le même mode que J1 puis validez avec X. |
 | NFS Most Wanted 2005 | 4 ou 8 | J1 choisit le mode pour les deux PC. Courses LAN à 2–4 ou Campagne Together à 2–8. Pour changer de mode, quittez le jeu sur les deux PC et relancez-le depuis PartyDeck. |
 | Left 4 Dead 2 | 4 ou 8 | Campagne et coopération à quatre. Au-delà, le sélecteur propose les modes compatibles à deux équipes. |
 | Black Ops | 4 ou 8 | Zombies à quatre. Au-delà, seul Multijoueur est proposé. |
@@ -188,7 +189,7 @@ With automatic pairing, the host waits for the original guest’s IPv4 address. 
 
 On P1’s PC, choose **Session → Game mode → LAN**, **Host game**, then **Host startup → Start immediately**. Load the campaign or world as usual. On the other PC, select **LAN → Join game** and launch the same game later. For Borderlands GOTY Enhanced, let P1 enter the campaign and move, then confirm the guest character. Auto-join still runs.
 
-This experimental option is available for SM64CoopDX, Borderlands GOTY Enhanced, Borderlands 2, CelesteNet, Zelda Story Co-op, Don’t Starve Together and Diablo II Resurrected. Select it before launching. A running Split-only game cannot switch to LAN.
+This experimental option is available for Forza Horizon 2, SM64CoopDX, Borderlands GOTY Enhanced, Borderlands 2, CelesteNet, Zelda Story Co-op, Don’t Starve Together and Diablo II Resurrected. Select it before launching. A running Split-only game cannot switch to LAN.
 
 - **Wait for guest** remains the default. Both PCs can balance seats before the game starts.
 - **Start immediately** fixes the host seats at launch. In a four-player game with two local players, two seats remain. Automatic detection on the guest respects that limit. A higher fixed count prevents pairing.
@@ -211,6 +212,7 @@ PartyDeck reserves one seat for the other PC and checks the combined count when 
 | Borderlands 2, Borderlands GOTY Enhanced, Dying Light, Hollow Knight HKMultiplayer | 4 | Up to 3 + 1 or 2 + 2. |
 | Don’t Starve Together | 6 | Check available slots in the offline world. |
 | NFS Underground 2 | 6 | Use URL races with five or six players. Other races allow four. |
+| [Forza Horizon 2](FH2.md#english) | 8 in testing | Requires GE-Proton-UMU. In Social, choose the same mode as P1 and confirm with X. |
 | SM64CoopDX, CelesteNet, Zelda Story Co-op, Diablo II Resurrected, Element TD 2 | 8 | Server and lobby settings may lower the limit. |
 | NFS Most Wanted 2005 | 4 or 8 | P1 selects the mode for both PCs. LAN races support 2–4 players and Together campaign supports 2–8. To switch modes, quit the game on both PCs and relaunch from PartyDeck. |
 | Left 4 Dead 2 | 4 or 8 | Campaign and co-op allow four. Larger groups can choose compatible two-team modes. |

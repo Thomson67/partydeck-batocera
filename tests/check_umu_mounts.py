@@ -271,7 +271,8 @@ def run():
              (check_selective, 'hollow_knight.exe', 'Managed/Mods/HKMultiplayer'), (check_dst,),
              (check_goty,), (check_selective, 'D2R.exe', 'd2rloader/plugins'),
              (check_selective, 'speed2.exe', 'scripts'), (check_selective, 'speed.exe', 'scripts'),
-             (check_selective, 'boiii.exe', 'boiii/ui_scripts/partydeck_offline'), (check_bo3_pair,)]
+             (check_selective, 'boiii.exe', 'boiii/ui_scripts/partydeck_offline'), (check_bo3_pair,),
+             (check_selective, 'azimuth.exe', 'mods')]
     for index, (check, *args) in enumerate(cases):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

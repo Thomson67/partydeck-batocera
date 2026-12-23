@@ -1,0 +1,61 @@
+name: FH2 private LAN and Proton mounts
+'on':
+  push:
+    branches: ['test/fh2']
+permissions:
+  contents: read
+jobs:
+  fh2:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYGAME_HIDE_SUPPORT_PROMPT: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install Linux test tools
+        run: |
+          python3 -m pip install --only-binary=:all: pygame==2.6.1
+          if ! command -v bwrap || ! command -v ip; then
+            sudo apt-get update -qq
+            sudo apt-get install -y bubblewrap iproute2
+          fi
+      - name: Check installer, profile and both languages
+        run: |
+          bash -n install.sh
+          bash -n scripts/install-windows-party.sh
+          for name in profile_release dependencies profiles catalog es_session i18n game_guide; do
+            python3 tests/check_$name.py
+          done
+      - name: Download the pinned mirror and verify all files before testing the relay
+        env:
+          FH2_NETNS: '1'
+        run: |
+          export FH2_MIRROR="$RUNNER_TEMP/fh2"
+          mkdir -p "$FH2_MIRROR"
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          from urllib.request import urlopen
+          from partydeck_dependencies import CATALOG
+          for asset in CATALOG:
+              if asset.profile != 'fh2':
+                  continue
+              for n in range(asset.parts):
+                  suffix = f'.part{n:02}' if asset.parts > 1 else ''
+                  path = Path(os.environ['FH2_MIRROR']) / (asset.filename + suffix)
+                  with urlopen(asset.origin + suffix, timeout=40) as src, path.open('wb') as dest:
+                      shutil.copyfileobj(src, dest)
+          PY
+          python3 tests/check_fh2.py
+      - name: Two-PC pairing, mixed seats and startup plans
+        run: |
+          python3 tests/check_lan.py
+          python3 tests/check_lan_sessions.py

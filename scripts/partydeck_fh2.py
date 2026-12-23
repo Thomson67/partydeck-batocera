@@ -1,0 +1,343 @@
+"""Forza Horizon 2 on Azimuth. Every change runs in a private PartyDeck view."""
+import configparser
+import io
+import os
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import re
+import secrets
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from zipfile import ZipFile
+
+from partydeck_i18n import tr
+
+ADAPTER = 'fh2'
+LABEL = 'Forza Horizon 2 · Horizon Connect'
+LOADER = 'Forza_XB1_Extra_Options_0.6.1-Azimuth.zip'
+CONNECT = 'Horizon-Connect-1.4.2.zip'
+PLUGIN = 'HorizonConnect-PartyDeck.dll'
+RUNNERS = Path('/userdata/system/wine/custom')
+RUNNER = 'PARTYDECK_FH2_RUNNER'
+RELAY = 'PARTYDECK_FH2_RELAY'
+PORT = 5101
+TITLE = '1a96545b'
+EXE = 'forza_durango_release_final.exe'
+
+
+def matches(rom):
+    title = re.sub('[^a-z0-9]', '', rom.stem.lower())
+    return bool(re.search(r'(?:forzahorizon|^fh)2(?!\d)', title)) and 'fastfurious' not in title
+
+
+def defaults():
+    return dict(names=[f'J{i}' for i in range(1, 9)], server='')
+
+
+def server_address(value):
+    if isinstance(value, str):
+        value = value.strip().lower()
+        if not value:
+            return ''
+        host, _, port = value.rpartition(':')
+        labels = host.split('.')
+        if (len(value) <= 120 and re.fullmatch('[0-9]{1,5}', port)
+                and 0 < int(port) <= 65535
+                and all(re.fullmatch('[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', s) for s in labels)):
+            return value
+    raise ValueError(tr('FH2 · Indiquez une adresse et un port, par exemple ami.ply.gg:12345.'))
+
+
+def validate(options):
+    data = defaults()
+    if options is not None:
+        if not isinstance(options, dict):
+            raise ValueError(tr('Réglages FH2 invalides.'))
+        data.update(options)
+    data['server'] = server_address(data['server'])
+    names = data['names']
+    if (not isinstance(names, list) or len(names) != 8
+            or any(not isinstance(n, str) or not re.fullmatch(r'[\w .]{1,15}', n)
+                   or n.strip() != n for n in names)):
+        raise ValueError(tr('FH2 · Choisissez des noms de 1 à 15 caractères, sans symbole spécial.'))
+    return data
+
+
+def online(profile):
+    return profile.get('adapter') == ADAPTER and profile.get('play_mode') == 'online'
+
+
+def compatible(path):
+    launcher = path/'bin/wine'
+    return (re.fullmatch(r'GE-Proton-?\d[\w.-]*-UMU', path.name, re.I)
+            and (path/'proton').is_file() and launcher.is_file() and os.access(launcher, os.X_OK)
+            and b'UMU_DIRECT_GAME' in launcher.read_bytes())
+
+
+def select_runner(requested, directory=RUNNERS):
+    candidates = [p for p in directory.glob('*-UMU') if compatible(p)]
+    if not candidates:
+        raise ValueError(tr('FH2 · Installez un GE-Proton-UMU avec UMU_DIRECT_GAME via UMU Runner Toolbox.'))
+    # A per-game GE choice wins. An inherited Wine or non-GE runner cannot take over.
+    return max(candidates, key=lambda p: (p.name == requested,
+               tuple(map(int, re.findall(r'\d+', p.name))), p.name)).name
+
+
+def provision(base, rom):
+    from partydeck_dependencies import package
+    from partydeck_profiles import selected_party_runner
+    name = select_runner(selected_party_runner(rom))
+    if not Path('/userdata/system/umu/umu-run').is_file():
+        raise ValueError(tr('FH2 · Installez un GE-Proton-UMU avec UMU_DIRECT_GAME via UMU Runner Toolbox.'))
+    for resource in (LOADER, CONNECT, PLUGIN):
+        package(resource, base)
+    print(f'PartyDeck FH2 · {name} · UMU_DIRECT_GAME=1', flush=True)
+    return name
+
+
+def sandbox(profile, network, index, runner):
+    args = ['--setenv', RUNNER, runner, '--setenv', 'UMU_DIRECT_GAME', '1']
+    if online(profile):
+        if network is not None or index:
+            raise ValueError(tr('FH2 · Le mode en ligne est réservé à un joueur sur ce PC.'))
+        host = 'online'
+    else:
+        if network is None:
+            raise ValueError(tr('FH2 · Réseau privé absent.'))
+        host = network.address(0)
+    return [*args, '--setenv', RELAY, host]
+
+
+def instrument(source, hook):
+    from partydeck_anchor import instrument_native
+    # Keep the existing autorun environment. The last assignments win even if
+    # the solo profile explicitly disabled direct mode. Never change autorun.cmd.
+    source = instrument_native(source, hook, prefix_argument=True, wine_argument=True,
+                               native_display=True, dll_override='winmm=n,b')
+    anchor = shlex.join(hook) + ' "$PWD" "${WINEPOINT:-${GAMENAME}}" "${WINE}" && '
+    if source.count(anchor) < 6:
+        raise ValueError(tr('FH2 · Lanceur Wine incompatible.'))
+    return source.replace(anchor, anchor +
+        'shopt -s nocaseglob && fh2_exe=([aA]zimuth.exe) && '
+        'WINE_CMD="${fh2_exe[0]} --skip-launcher --game=1a96545b" && '
+        "WINE_ENV+=' UMU_DIRECT_GAME=1' && ")
+
+
+def install_hook(base, player, rom):
+    from partydeck_profiles import atomic_write
+    binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
+    hook = [sys.executable, str(base/'partydeck_fh2.py'), str(player), str(rom)]
+    launcher = player/'batocera-wine-fh2'
+    atomic_write(launcher, instrument(binary.read_text(), hook), 0o755)
+    subprocess.run(['bash', '-n', str(launcher)], check=True)
+    subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
+
+
+def ini(data):
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
+    parser.optionxform = str
+    encoding = 'utf-16' if data.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig'
+    parser.read_string(data.decode(encoding))
+    return parser
+
+
+def section(parser, name):
+    key = next((s for s in parser if s.casefold() == name.casefold()), name)
+    if not parser.has_section(key):
+        parser.add_section(key)
+    return parser[key]
+
+
+def update(group, **values):
+    for k, v in values.items():
+        key = next((s for s in group if s.casefold() == k.casefold()), k)
+        group[key] = str(v)
+
+
+def render(parser, encoding='utf-16'):
+    stream = io.StringIO()
+    parser.write(stream, space_around_delimiters=False)
+    return stream.getvalue().replace('\n', '\r\n').encode(encoding)
+
+
+def write_private(path, data):
+    if path.resolve() != path or (path.exists() and not path.is_file()):
+        raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        tmp = Path(out.name)
+        try:
+            out.write(data)
+            out.flush()
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def title_folder(directory, prefix, saved):
+    """Match a configured FH2 folder inside this game's tree, or find a unique installation."""
+    from partydeck_borderlands2 import child
+    drive = prefix/'drive_c'
+    in_c = directory.is_relative_to(drive)
+    root = drive/directory.relative_to(drive).parts[0] if in_c and directory != drive else prefix
+    if directory == drive or root == root.parent:
+        raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
+
+    def valid(path):
+        if not path.is_relative_to(root) or path.resolve() != path:
+            return False
+        mount = child(path, 'Mount')
+        if not mount.is_dir() or mount.is_symlink():
+            return False
+        exe = child(mount, EXE)
+        return exe.resolve() == exe and exe.is_file()
+
+    def windows(path):
+        return str(PureWindowsPath('C:/', *path.relative_to(drive).parts) if in_c else
+                   PureWindowsPath('Z:/', *path.parts[1:]))
+
+    configured = PureWindowsPath(saved.strip('"'))
+    if saved and '..' not in configured.parts:
+        if configured.drive.upper() == 'C:':
+            candidate = drive.joinpath(*configured.parts[1:])
+        elif configured.drive.upper() == 'Z:':
+            candidate = Path('/').joinpath(*configured.parts[1:])
+        else:
+            candidate = directory.joinpath(*configured.parts) if not configured.anchor else None
+        if candidate and valid(candidate):
+            return windows(candidate)
+    matches = set()
+    for parent in {directory, root, directory.parent}:
+        if not parent.is_relative_to(root):
+            continue
+        if valid(parent):
+            matches.add(parent)
+        for folder in parent.iterdir():
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            if valid(folder):
+                matches.add(folder)
+    if len(matches) != 1:
+        raise ValueError(tr('FH2 · Lancez d’abord FH2 en solo dans Azimuth et vérifiez le dossier du jeu.'))
+    return windows(matches.pop())
+
+
+def configure_azimuth(directory, prefix, name):
+    from partydeck_borderlands2 import child
+    data = child(directory, 'data')
+    path = child(data, 'azimuth.ini')
+    if data.resolve() != data or path.is_symlink() or not path.is_file():
+        raise ValueError(tr('FH2 · Lancez d’abord FH2 en solo dans Azimuth et vérifiez le dossier du jeu.'))
+    cfg = ini(path.read_bytes())
+    title = section(cfg, 'title-' + TITLE)
+    saved = next((v for k, v in title.items() if k.lower() == 'folder'), '')
+    update(title, folder=title_folder(directory, prefix, saved))
+    update(section(cfg, 'launcher'), game=TITLE, player_name=name)
+    # This file lives on the seat's normal writable overlay, not on the ROM.
+    write_private(path, render(cfg))
+
+
+def setup_plugins(area, archives, name, host, leader, server=''):
+    """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
+    from partydeck_bottles import regular_directory
+    loader, mod, patch = archives
+    with ZipFile(loader) as eo:
+        winmm = eo.read('winmm.dll')
+        options = ini(eo.read('FH2_ExtraOptions.ini'))
+    update(section(options, 'Frontend'), EnableSocial=1)
+    update(section(options, 'Content'), UnlockDLC=0, OfflineVIP=0, UnlockStormIslandCars=0)
+    update(section(options, 'Compatibility'), DisableParentalLocks=0)
+    base = regular_directory(area/'mods'/'Forza Horizon 2')
+    plugins = regular_directory(base/'Horizon Connect'/'plugins')
+    settings = plugins/'HorizonConnect.ini'
+    with ZipFile(mod) as hc:
+        for info in hc.infolist():
+            member = PurePosixPath(info.filename)
+            if info.is_dir() or not member.parts or member.parts[0] != 'Horizon Connect':
+                continue
+            if '..' in member.parts or '\\' in info.filename or stat.S_ISLNK(info.external_attr >> 16):
+                raise ValueError(tr('FH2 · Archive Horizon Connect invalide.'))
+            target = base/member
+            if target in (settings, plugins/'HorizonConnect.dll'):
+                continue
+            regular_directory(target.parent)
+            write_private(target, hc.read(info))
+        template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
+    write_private(plugins/'HorizonConnect.dll', patch.read_bytes())
+    if settings.is_symlink():
+        raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
+    cfg = ini(settings.read_bytes() if settings.is_file() else template)
+    # Keep the identity even when a new Proton version regenerates MachineGuid.
+    player = section(cfg, 'xbl')
+    if not player.get('Xuid', '').isdigit():
+        update(player, Xuid=0x9000000000000 + 0x10000 + secrets.randbelow(0xfffffff))
+        update(section(cfg, 'net'), LocalAddress='auto')
+    update(player, Owner='', Gamertag=name)
+    public = host == 'online'
+    update(section(cfg, 'online'), AutoServer=1, OpenToLan=int(leader and not public),
+           CheckUpdates=0, LocalPort=PORT)
+    update(section(cfg, 'report'), Ask=0)
+    address = server_address(server) if public else f'{host}:{PORT}'
+    update(section(cfg, 'PartyDeck'), Relay=address)
+    write_private(settings, render(cfg))
+    return winmm, render(options, 'utf-8')
+
+
+def prepare(base, player, rom, directory, prefix, wine):
+    from partydeck_bottles import regular_directory
+    from partydeck_borderlands2 import child
+    from partydeck_dependencies import RESOURCES, ensure
+    from partydeck_profiles import read_profile
+    from partydeck_umu import game_stage, private_game_file, remember_game_mounts
+    profile = read_profile(base, rom)
+    # play_pc() uses a separate Wine bottle. Its game files live in GAMENAME.
+    if rom.suffix.lower() == '.pc':
+        prefix = rom.resolve(strict=True)
+    host = os.environ.get(RELAY, '')
+    runner = os.environ.get(RUNNER, '')
+    if (os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player)
+            or not re.fullmatch(r'j[1-8]', player.name) or player.resolve() != player
+            or game_stage(player) is None or profile.get('adapter') != ADAPTER
+            or not directory.is_relative_to(prefix) or directory.resolve() != directory
+            or online(profile) != (host == 'online')
+            or host not in ('online', '192.168.247.11', '127.0.0.1')
+            or (host == 'online' and player.name != 'j1')):
+        raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
+    if (not runner or Path(runner).name != runner
+            or Path(wine) not in (RUNNERS/runner/'bin/wine', RUNNERS/runner/'bin/wine64')
+            or not compatible(RUNNERS/runner)):
+        raise ValueError(tr('FH2 · GE-Proton-UMU avec UMU_DIRECT_GAME est obligatoire.'))
+    azimuth = child(directory, 'azimuth.exe')
+    if not azimuth.is_file() or azimuth.is_symlink():
+        raise ValueError(tr('FH2 · Le dossier DIR de la commande de lancement doit contenir azimuth.exe.'))
+    archives = [ensure(base, RESOURCES[k], fetch=False) for k in (LOADER, CONNECT, PLUGIN)]
+    area = regular_directory(player/'fh2')
+    name = profile[ADAPTER]['names'][int(player.name[1:])-1]
+    winmm, options = setup_plugins(area, archives, name, host, player.name == 'j1', profile[ADAPTER]['server'])
+    configure_azimuth(directory, prefix, name)
+    with remember_game_mounts(directory, player, azimuth.name) as remounted:
+        mods = regular_directory(child(directory, 'mods'))
+        subprocess.run(['mount', '--bind', str(area/'mods'), str(mods)], check=True)
+        remounted.add(mods)
+        for filename, data in [('winmm.dll', winmm), ('FH2_ExtraOptions.ini', options)]:
+            target = child(directory, filename)
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
+            if not target.exists():
+                target.touch(exist_ok=False)
+            with private_game_file(player, target) as stream:
+                stream.write(data)
+            remounted.add(target)
+    print(f'PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host}', flush=True)
+
+
+if __name__ == '__main__':
+    try:
+        player, rom, directory, prefix, wine = sys.argv[1:]
+        prepare(Path(__file__).resolve().parent, Path(player), Path(rom),
+                Path(directory).resolve(strict=True), Path(prefix).resolve(strict=True), wine)
+    except Exception as error:
+        print(f'PartyDeck FH2 · {error}', file=sys.stderr, flush=True)
+        raise SystemExit(1)

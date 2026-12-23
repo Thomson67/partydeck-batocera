@@ -15,6 +15,19 @@ class Profile:
 
 
 PROFILES = {
+    'fh2': Profile(
+        'Forza Horizon 2', 'ff599d',
+        'Horizon Connect • Split, LAN et jeu en ligne',
+        'Lancez FH2 une fois dans Azimuth et installez un GE-Proton-UMU compatible avec UMU_DIRECT_GAME. Rejoignez la route sur chaque écran.',
+        (
+            ('J1 en Split ou LAN', 'Pause → Social\nChoisissez Online Free Roam ou Online Road Trip. Validez avec X dès que la session est trouvée.'),
+            ('Autres pilotes', 'Dans Social, choisissez le même mode que J1 et validez avec X. PartyDeck renseigne l’adresse de J1.'),
+            ('En ligne · 1 joueur', 'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.'),
+        ),
+        (
+            (1, 'Choisissez un nom par pilote. Les identités sont conservées sur chaque PC.'),
+        ),
+    ),
     'dying-light': Profile(
         'Dying Light', 'ffad51',
         'Campagne en coop • LAN privé',
@@ -296,6 +309,10 @@ def connection_summary(adapter, data):
         yield tr('Rôle de ce PC'), tr('Héberger la partie') if data['lan_role'] == 'host' else tr('Rejoindre la partie')
         local = '1' if adapter == 'fable3-coop' else data['lan_players']
         yield tr('Joueurs sur ce PC'), tr('Automatique') if local == 'auto' else local
+    if adapter == 'fh2':
+        if data.get('play_mode') != 'lan':
+            yield tr('Mode de jeu'), tr('En ligne · 1 joueur') if data.get('play_mode') == 'online' else tr('Split')
+        return
     if adapter == 'black-ops-3':
         from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS, offline_enabled
         options = data.get('bo3', {})
