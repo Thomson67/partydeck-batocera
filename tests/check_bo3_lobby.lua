@@ -157,7 +157,7 @@ print("BO3 LobbyVM: local post-match GAME retained, menu round trip and native t
 
 -- A GAME-only change must never touch PRIVATE, accept partial identities,
 -- or start a second request while the queue is still executing.
-do
+for _,absent in ipairs({1,2}) do
     local file = assert(io.open("plugins/BO3/partydeck_lobby.lua"))
     local src = file:read("*a")
     file:close()
@@ -177,7 +177,8 @@ do
         end,
         LobbyGetSessionClients=function(module,kind)
             local list={}
-            for pad=0,Engine.GetLobbyClientCount(kind)-1 do
+            for i=0,Engine.GetLobbyClientCount(kind)-1 do
+                local pad=(i==1 and kind==game and size==2) and 3-absent or i
                 local id=10+pad
                 if pad==2 and (changed or (wrong and module==1)) then id=17 end
                 list[#list+1]={localController=pad,isLocal=true,xuid=id}
@@ -187,11 +188,11 @@ do
     }
     Lobby={Interrupt={NONE=0},Actions={
         LobbyLocalClientLeave=function(kind,pad,id)
-            assert(kind==game and pad==2 and id==12 and size==3)
+            assert(kind==game and pad==absent and id==10+pad and size==3)
             return {size=2}
         end,
         LobbyHostAddLocal=function(pad,kind)
-            assert(kind==game and pad==2 and size==2)
+            assert(kind==game and pad==absent and size==2)
             return {size=3}
         end,
         ExecuteScript=function(fn) return fn end
@@ -215,20 +216,23 @@ do
     Engine.milliseconds=function() return 100 end
     LobbyVM.OnClientAdded=function(data, token) return data.xuid,token end
     LobbyVM.OnClientRemoved=function() return true end
-    local matchEnd=assert((loadstring or load)("local pdParkTrial=true\n"..src.."\nreturn pdMatchEnd"))()
+    local config = "local pdParkTrial=true\n" .. (absent==1 and "local pdBothTrial=true\n" or "")
+    local matchEnd,back=assert((loadstring or load)(config..src.."\nreturn pdMatchEnd,pdBack"))()
+    assert((LobbyVM.PDGameOnlyP2~=nil)==(absent==1))
+    local leave = absent==1 and LobbyVM.PDGameOnlyP2 or LobbyVM.PDGameOnly
     local ev={lobbyModule=1,lobbyType=game,xuid=12}
     assert(LobbyVM.OnClientAdded(ev)==12 and not history)
-    LobbyVM.PDGameOnly()
+    leave()
     matchEnd({lobbyModule=host,lobbyType=game})
-    empty=true;LobbyVM.PDGameOnly();empty=false
-    wrong=true;LobbyVM.PDGameOnly();wrong=false
-    busy=true;LobbyVM.PDGameOnly();busy=false
+    empty=true;leave();empty=false
+    wrong=true;leave();wrong=false
+    busy=true;leave();busy=false
     assert(calls==0)
     for pass=1,2 do
         LobbyVM.PDPairLimit()
         assert(cap==4)
-        LobbyVM.PDGameOnly()
-        LobbyVM.PDGameOnly()
+        leave()
+        leave()
         local id, token=LobbyVM.OnClientAdded(ev, 77)
         assert(id==12 and token==77 and LobbyVM.OnClientRemoved(ev))
         assert(history==tostring(pass*2).." CG+2@100 CG-2@100")
@@ -236,6 +240,12 @@ do
         changed=true;LobbyVM.PDPairLimit();changed=false
         busy=true;LobbyVM.PDPairLimit();busy=false
         assert(cap==4)
+        Lobby.Process.AppendProcess=function() end
+        local target
+        LobbyVM.UpdateUI=function(data) target=data.toTarget end
+        local result = back(function() error("stock back would disband") end,0,zm,LobbyData.UITargets.UI_MODESELECT)
+        result.head()
+        assert(target==LobbyData.UITargets.UI_MODESELECT and size==2)
         LobbyVM.PDPairLimit()
         assert(cap==2)
         LobbyVM.PDRestoreGame()
@@ -252,7 +262,7 @@ do
     end
     -- A client notification or an unrelated seat cannot rearm the pair.
     LobbyVM.OnClientAdded(ev);LobbyVM.OnClientRemoved(ev)
-    local localDrop={lobbyModule=host,lobbyType=game,xuid=12}
+    local localDrop={lobbyModule=host,lobbyType=game,xuid=10+absent}
     LobbyVM.OnClientRemoved(localDrop)
     assert(status=="restore GAME done")
     LobbyVM.OnClientAdded(localDrop)
@@ -282,15 +292,22 @@ do
     LobbyVM.PDPairLimit()
     assert(cap==2)
     matchEnd({lobbyModule=host,lobbyType=game})
-    -- A much later departure is not a failed A. Never let it re-arm Start.
+    -- A late expiry can only be recovered in the new build and only
+    -- after a fresh request checked against both copies of both lobbies.
     Lobby.ProcessQueue.AddToQueue=function(_,job) size=3;job.head.done() end
     LobbyVM.PDRestoreGame()
     LobbyVM.OnClientAdded(localDrop)
-    Engine.milliseconds=function() return 1131 end
+    Engine.milliseconds=function() return 46711 end
     size=2;LobbyVM.OnClientRemoved(localDrop)
-    assert(status=="restore GAME done")
-    LobbyVM.PDPairLimit()
-    assert(cap==4)
+    if absent==1 then
+        assert(status=="restore GAME dropped")
+        LobbyVM.PDRestoreGame()
+        assert(size==3)
+    else
+        assert(status=="restore GAME done")
+        LobbyVM.PDPairLimit()
+        assert(cap==4)
+    end
     LobbyVM = {}
     local finish=assert((loadstring or load)("local pdPairTrial=true\n"..src.."\nreturn pdMatchEnd"))()
     assert(not LobbyVM.PDGameOnly and not LobbyVM.PDRestoreGame)

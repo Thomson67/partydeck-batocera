@@ -929,6 +929,26 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         assert bo3.trio_plugin(root) == sample
         experimental.write_bytes(sample[:-1]+b'y')
         assert bo3.trio_plugin(root) is None
+    flexible = b'z'*bo3.FLEX_SIZE
+    experimental.write_bytes(flexible)
+    assert bo3.trio_plugin(root) is None
+    with patch.object(bo3, 'FLEX_SHA256', sha256(flexible).hexdigest()), patch.object(network, 'prefix'):
+        assert bo3.trio_plugin(root) == flexible
+        with patch.object(bo3, 'trio_plugin', return_value=flexible) as candidate:
+            bo3.HostMatch(scripts.parent, player, 'c'*32, network, cleanup)
+            directory = bo3.join_directory(player, 'c'*32)
+            assert (directory/'trio-host').read_bytes() == b'lan23\n'
+            assert 'local pdBothTrial = true' in (directory/'ui'/'__init__.lua').read_text()
+            candidate.reset_mock()
+            link.slots = range(2)
+            native = bo3.HostMatch(scripts.parent, player, 'ad'*16, network, cleanup)
+            candidate.assert_not_called()
+            native_dir = bo3.join_directory(player, 'ad'*16)
+            assert not native.pair_trial and not (native_dir/'trio-host').exists()
+            assert 'local pdBothTrial = true' not in (native_dir/'ui'/'__init__.lua').read_text()
+            link.slots = range(3)
+        experimental.write_bytes(flexible[:-1]+b'y')
+        assert bo3.trio_plugin(root) is None
     with patch.object(network, 'prefix'), patch.object(bo3, 'trio_plugin', return_value=sample):
         bo3.HostMatch(scripts.parent, player, '2'*32, network, cleanup)
         assert (bo3.join_directory(player, '2'*32)/'trio-host').read_bytes() == b'lan3\n'

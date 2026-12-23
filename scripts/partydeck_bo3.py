@@ -29,6 +29,8 @@ PLUGIN = 'boiii/plugins/bo3_local_splitscreen.dll'
 # Private build for the LAN trio. Keep it outside the game and Nexus archive.
 TRIO_PLUGIN = 'plugins/BO3/bo3-pd-lan-experiment.dll'
 TRIO_SHA256 = '9c1b67bf776d8d2191d6c68741dd2b571ecebe60490940da42fe237571a819d9'
+FLEX_SHA256 = 'de88549b0377d1fa8681c9bd5e1deac146fdd03c2bf630568384f91b96b75167'
+FLEX_SIZE = 453632
 MP_MENU = 'boiii/ui_scripts/zz_mplan/__init__.lua'
 FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
                    ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
@@ -536,7 +538,7 @@ def lobby_return_view(data, helper):
     return data.replace(header, helper + b'\n' + header)
 
 
-def mount_trio_lobby(base, player, game, *, park=False, pair=False):
+def mount_trio_lobby(base, player, game, *, park=False, pair=False, both=False):
     """ezz resolves LocalAppData/data before game/boiii. Never edit either copy."""
     from partydeck_umu import private_game_file
     roots = [(game, 'boiii')]
@@ -556,6 +558,8 @@ def mount_trio_lobby(base, player, game, *, park=False, pair=False):
             helper = local_path(base, LOBBY_SCRIPT).read_bytes()
             if park:
                 helper = b'local pdParkTrial = true\n' + helper
+            if both:
+                helper = b'local pdBothTrial = true\n' + helper
             elif pair:
                 helper = b'local pdPairTrial = true\n' + helper
             view = lobby_return_view(path.read_bytes(), helper)
@@ -571,10 +575,12 @@ def mount_trio_lobby(base, player, game, *, park=False, pair=False):
 
 def trio_plugin(base):
     source = local_path(base, TRIO_PLUGIN)
-    if not source.is_file() or source.stat().st_size != 450048:
+    if not source.is_file() or source.stat().st_size not in (450048, FLEX_SIZE):
         return None
     data = source.read_bytes()
-    return data if sha256(data).hexdigest() == TRIO_SHA256 else None
+    if (len(data), sha256(data).hexdigest()) in ((450048, TRIO_SHA256), (FLEX_SIZE, FLEX_SHA256)):
+        return data
+    return None
 
 
 def session_options(base, player, game, executable, settings, patch=None):
@@ -615,17 +621,20 @@ def session_options(base, player, game, executable, settings, patch=None):
                 mount_folder(game, 'boiii/ui_scripts/' + folder, source/'ui')
                 if host and (source/'trio-host').is_file():
                     trial = (source/'trio-host').read_bytes()
-                    if trial == b'lan3\n':
+                    both = trial == b'lan23\n'
+                    if both or trial == b'lan3\n':
                         plugin = trio_plugin(base)
-                        if not plugin or native_pair():
+                        expected = FLEX_SHA256 if both else TRIO_SHA256
+                        if not plugin or native_pair() or sha256(plugin).hexdigest() != expected:
                             raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=TRIO_PLUGIN))
                         target = local_path(game, PLUGIN)
                         with private_game_file(player, target) as output:
                             output.write(plugin)
                             output.flush()
                         remounted.add(target)
-                        print('PD-BO3 LAN trio DLL ' + TRIO_SHA256, file=sys.stderr, flush=True)
-                    mount_trio_lobby(base, player, game, park=trial in (b'park\n', b'lan3\n'), pair=trial == b'pair\n')
+                        print('PD-BO3 LAN trio DLL ' + expected, file=sys.stderr, flush=True)
+                    mount_trio_lobby(base, player, game, park=both or trial in (b'park\n', b'lan3\n'),
+                                     pair=trial == b'pair\n', both=both)
 
 
 def prepare(base, player, directory, root, options):
@@ -969,10 +978,9 @@ class HostMatch:
             network.prefix(0)  # refuses a host namespace or a dead holder
             header += f'local lanSeats = {link.total}\n'
             if len(link.slots) == 3 and link.total == 4:
-                # Only a verified private build can repair the route of a
-                # returning third player. Stock installations keep fixed seats.
-                enabled = not test_pair and not test_park and not native_pair() and trio_plugin(base) is not None
-                if enabled:
+                # Only this private build supports either secondary controller.
+                plugin = None if test_pair or test_park or native_pair() else trio_plugin(base)
+                if plugin:
                     test_park = True
                 self.pair_trial = test_pair is True or test_park is True
                 if self.pair_trial:
@@ -980,8 +988,11 @@ class HostMatch:
                 if test_park is True:
                     header += 'local pdParkTrial = true\n'
                 marker = 'park' if test_park is True else 'pair' if self.pair_trial else '1'
-                if enabled:
+                if plugin:
                     marker = 'lan3'
+                    if sha256(plugin).hexdigest() == FLEX_SHA256:
+                        marker = 'lan23'
+                        header += 'local pdBothTrial = true\n'
                 atomic_write(directory/'trio-host', marker + '\n')
         self.state = MatchState(base, directory, cleanup, host=True, trio=self.pair_trial)
         atomic_write(directory/'ui'/'__init__.lua', header + self.state.script)

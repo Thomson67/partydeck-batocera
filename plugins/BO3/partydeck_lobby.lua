@@ -64,7 +64,7 @@ end
 -- can leave the client at GAME 0/0. Its subsequent timeout also ends PRIVATE.
 -- Defer LeaveGameLobby until a different mode is actually chosen. A trip to
 -- mode selection and back then needs only the native UI navigation action.
-local pdHeld = false
+local pdHeld, pdReserved = false, nil
 
 local function pdSessionPads()
     local host = Enum.LobbyModule.LOBBY_MODULE_HOST
@@ -96,7 +96,7 @@ local function pdSessionPads()
 end
 
 local function pdShow(target, hold)
-    local pads = pdSessionPads()
+    local pads = pdSessionPads() or (pdReserved and pdReserved())
     if not pads or not LobbyVM.UpdateUI or not Lobby.Process.AppendProcess then return end
     return Lobby.Actions.ExecuteScript(function()
         -- Stay in the same game mode, with the original map, timer and
@@ -161,9 +161,10 @@ end
 -- match. Only a separate, explicit A can add that same XUID to GAME.
 local function pdInstallPairActions()
     local held, pending, rejoin
-    local function verify(size)
-        if not pdPlayed or not Lobby.ProcessQueue.IsQueueEmpty() or pdActive(Engine.IsInGame())
-            or Engine.GetLobbyUIScreen() ~= LobbyData.UITargets.UI_ZMLOBBYLANGAME.id
+    local function verify(size, navigating)
+        if not pdPlayed or pdActive(Engine.IsInGame())
+            or (not navigating and (not Lobby.ProcessQueue.IsQueueEmpty()
+                or Engine.GetLobbyUIScreen() ~= LobbyData.UITargets.UI_ZMLOBBYLANGAME.id))
             or Engine.GetPrimaryController() ~= 0 or Engine.LobbyJoinCount() ~= 0
             or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then return end
         local m, t = Enum.LobbyModule, Enum.LobbyType
@@ -179,9 +180,13 @@ local function pdInstallPairActions()
                 local seen = {}
                 for _, row in ipairs(list) do
                     local pad = row.localController
-                    if not pdActive(row.isLocal) or (pad ~= 0 and pad ~= 1 and (pad ~= 2 or n ~= 3))
+                    if not pdActive(row.isLocal) or (pad ~= 0 and pad ~= 1 and pad ~= 2)
                         or seen[pad] or not row.xuid or (ids[pad] and ids[pad] ~= row.xuid) then return end
                     ids[pad], seen[pad] = row.xuid, true
+                end
+                if n == 2 then
+                    local absent = held and held.absent or 2
+                    if not seen[0] or not seen[3-absent] then return end
                 end
             end
         end
@@ -194,7 +199,15 @@ local function pdInstallPairActions()
         return true
     end
 
-    -- On a P3 opt-out, keep GAME local during the map. J4 uses
+    -- Stay in the same LAN group on a trip to mode select, including
+    -- when one verified player is still reserved in PRIVATE.
+    if pdParkTrial then
+        pdReserved = function()
+            if held and not pending and sameTrio(verify(2, true)) then return "012" end
+        end
+    end
+
+    -- On an opt-out, keep GAME local during the map. J4 uses
     -- BOIII's normal map connection and returns to a solo Zombies lobby.
     LobbyVM.PDPairLimit = function()
         local ok = pcall(function()
@@ -233,8 +246,8 @@ local function pdInstallPairActions()
         local ms = Engine.milliseconds and Engine.milliseconds()
         -- BOIII can report success and drop the very same local one frame
         -- later. Retain the verified PRIVATE identities only on that path.
-        if rejoin and ms and module == "H" and kind == "G" and seat == "2"
-            and ms >= rejoin.start and ms - rejoin.start <= 1000 then
+        if rejoin and ms and module == "H" and kind == "G" and seat == tostring(rejoin.ids.absent)
+            and ms >= rejoin.start and (ms - rejoin.start <= 1000 or pdBothTrial) then
             if sign == "+" then
                 rejoin.added = true
             elseif rejoin.added then
@@ -262,24 +275,26 @@ local function pdInstallPairActions()
     observe("OnClientAdded", "+")
     observe("OnClientRemoved", "-")
 
-    local function change(restore)
+    local function change(restore, pad)
         if pending or (held ~= nil) ~= restore then return end
         local label = restore and "restore GAME" or "GAME only"
         local ok, reason = pcall(function()
             local ids = verify(restore and 2 or 3)
             if not ids then return "skip" end
+            ids.absent = restore and held.absent or pad
             local game = Enum.LobbyType.LOBBY_TYPE_GAME
             local action
             if restore then
+                pad = held.absent
                 if not sameTrio(ids) then return "changed" end
                 if pdDuoCap or Engine.GetLobbyMaxClients(game) ~= 4 then return "capacity" end
-                action = Lobby.Actions.LobbyHostAddLocal(2, game)
+                action = Lobby.Actions.LobbyHostAddLocal(pad, game)
                 local ms = Engine.milliseconds and Engine.milliseconds()
                 rejoin = ms and {ids=ids, start=ms} or nil
             else
                 rejoin = nil
                 watched, events = ids, {}
-                action = Lobby.Actions.LobbyLocalClientLeave(game, 2, ids[2])
+                action = Lobby.Actions.LobbyLocalClientLeave(game, pad, ids[pad])
             end
             local done = Lobby.Actions.ExecuteScript(function()
                 pending = nil
@@ -308,7 +323,8 @@ local function pdInstallPairActions()
         if not ok then pdReport(label .. " error")
         elseif reason then pdReport(label .. " " .. reason) end
     end
-    LobbyVM.PDGameOnly = function() change(false) end
+    LobbyVM.PDGameOnly = function() change(false, 2) end
+    if pdBothTrial then LobbyVM.PDGameOnlyP2 = function() change(false, 1) end end
     LobbyVM.PDRestoreGame = function() change(true) end
 end
 if pdParkTrial or pdPairTrial then pdInstallPairActions() end
