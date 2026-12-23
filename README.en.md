@@ -16,10 +16,12 @@ Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. 
 
 ## Two-PC LAN
 
-Close all games and the configurator, then run this command on each Batocera PC. It installs the stable version and switches future updates to `main`, even if you previously used a preview. Use matching game builds and mods on both PCs.
+This test branch builds on **PartyDeck 1.5.0** and adds [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) for split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
+
+Close all games and the configurator. Install `test/fh2` over the stable version on each participating PC. Updates will follow `test/fh2`. Use matching game builds and mods on both PCs.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
 ```
 
 Restart EmulationStation after updating. **Session** appears in the advanced options for the **Windows Party** system and for each game. In **PartyDeck → Settings**, **Global game mode** and **This PC’s LAN role** edit the same two system options.
@@ -47,7 +49,7 @@ Each PC detects its inputs at launch. The waiting screen shows local controls an
 
 The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 and the second PC uses P5 to P8. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 
-**[LAN guide for all 17 profiles and the standard profile](docs/LAN.md#english)** · [Release notes](docs/lan-release.md#english)
+**[LAN guide for all 18 profiles and the standard profile](docs/LAN.md#english)** · [Release notes](docs/lan-release.md#english)
 
 ## Version 1.5.0
 
@@ -112,6 +114,8 @@ The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 an
 [Read the 1.1.0 release notes in English and French](https://github.com/Thomson67/partydeck-batocera/releases/tag/v1.1.0)
 
 ## Installation
+
+**To test FH2**, use the [test branch command](#two-pc-lan). The command below installs the stable version. Before switching back, [remove the FH2 entry](docs/FH2.md#english).
 
 On **Batocera x86_64**, close all games and the configurator. Run this command in the Batocera terminal or over SSH to install the stable version.
 

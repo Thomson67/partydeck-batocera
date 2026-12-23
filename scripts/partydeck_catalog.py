@@ -12,6 +12,7 @@ from partydeck_dst import matches as matches_dst
 import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
 import partydeck_element_td2 as element
+import partydeck_fh2 as fh2
 from partydeck_hkmultiplayer import matches as matches_multi
 from partydeck_i18n import tr
 from partydeck_l4d2 import matches as matches_l4d2
@@ -42,6 +43,7 @@ COMMON = (CommonGame(BL2, 'Borderlands 2 · profil commun', BL2),
           CommonGame('celestenet', 'Celeste · CelesteNet en LAN', 'celestenet'),
           CommonGame('dst', "Don't Starve Together · LAN", 'dont-starve-together'),
           CommonGame(dying.ADAPTER, dying.LABEL, dying.ADAPTER),
+          CommonGame(fh2.ADAPTER, fh2.LABEL, fh2.ADAPTER),
           CommonGame(element.ADAPTER, element.LABEL, element.ADAPTER),
           CommonGame('bo1', 'COD Black Ops · Plutonium LAN', BO1),
           CommonGame('bo2', 'COD Black Ops II · LAN', BO2),
@@ -64,7 +66,7 @@ MATCHERS = {
     'ocarina-story-coop': matches_story_coop, 'bo3': bo3.matches,
     'bo1': lambda rom: matches_bo1(rom) and not bo3.matches(rom), 'bo2': matches_bo2,
     D2R: matches_d2r, nfsu2.PROFILE: nfsu2.matches, 'dst': matches_dst,
-    dying.ADAPTER: dying.matches, element.ADAPTER: element.matches,
+    fh2.ADAPTER: fh2.matches, dying.ADAPTER: dying.matches, element.ADAPTER: element.matches,
     'hkmultiplayer': matches_multi, 'celestenet': matches_celeste,
     BL2: matches_bl2, GOTY: matches_goty, 'sm64coopdx': matches_sm64,
     'l4d2': matches_l4d2, 'nfsmw': matches_mw, fable3.ADAPTER: fable3.matches,

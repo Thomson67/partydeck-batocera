@@ -34,7 +34,8 @@ def enter_path(path,expected,host,command):
 
 class PrivateLAN:
     def __init__(self,count,*,shared=False,subnet_broadcast=False,link=None):
-        if type(count) is not int or not 2 <= count <= (8 if link else 4):
+        minimum = 1 if shared and not link else 2
+        if type(count) is not int or not minimum <= count <= (8 if link else 4):
             if link:
                 raise ValueError(tr('Réglages LAN invalides.'))
             raise ValueError(tr('LAN privé : choisissez de 2 à 4 joueurs.'))

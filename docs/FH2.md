@@ -1,0 +1,57 @@
+# Forza Horizon 2 avec Horizon Connect
+
+[English](#english)
+
+Branche expérimentale `test/fh2`, basée sur `main` à la version 1.5.0. Les plafonds sont ceux du lanceur. La fluidité, la compatibilité du jeu avec Proton et la connexion de pilotes réels restent à valider sur Batocera.
+
+## Préparation
+
+1. Vérifiez le lancement solo de **FH2 Xbox One 1.0.0.64 dans Azimuth 1.0.4**. Conservez une copie des sauvegardes. Placez les données du jeu et Azimuth dans le même dossier de jeu, par exemple `drive_c/game/Azimuth/azimuth.exe` et `drive_c/game/Forza Horizon 2/Mount/forza_durango_release_final.exe`. Dans `autorun.cmd`, `DIR` doit mener au dossier d’Azimuth. PartyDeck lit son fichier `data/azimuth.ini`. Avec un jeu `.pc`, placez les deux dossiers dans la même ROM.
+2. Installez un **GE-Proton-UMU** qui gère `UMU_DIRECT_GAME` avec [UMU Runner Toolbox](https://github.com/Thomson67/umu-runner-toolbox). Si le runner Windows Party choisi est compatible, PartyDeck le garde. Sinon, il sélectionne le GE-Proton-UMU compatible le plus récent installé. Sans candidat, il arrête le lancement. Le profil impose `UMU_DIRECT_GAME=1` pour FH2.
+3. Fermez les jeux et le configurateur. Installez cette branche directement sur chaque PC concerné, puis redémarrez EmulationStation. La commande conserve les profils et sauvegardes existants et règle les prochaines mises à jour sur `test/fh2`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
+```
+
+4. Ajoutez **Forza Horizon 2 · Horizon Connect** et associez votre jeu. Au premier lancement sur chaque PC, laissez Internet disponible pour les téléchargements. PartyDeck vérifie la taille et le SHA-256 des trois fichiers avant de lancer les instances. Le mod et son chargeur sont montés dans la vue privée de chaque joueur. La sélection des modes se fait dans **Session**. Le guide est accessible avec **R3** ou **F1**.
+
+## Split et LAN
+
+- **Split** lance une instance par joueur sur le même PC. Essayez d’abord deux manettes en horizontal. Le lanceur permet jusqu’à quatre joueurs locaux.
+- **LAN** relie deux PC. Choisissez **Héberger la partie** d’un côté et **Rejoindre la partie** de l’autre. Essayez 1 + 1 puis 2 + 1 pour l’hybride. Le plafond est de quatre joueurs par PC et huit au total. L’hôte peut choisir **Démarrer sans attendre**.
+- Dans **Options**, les numéros sont ceux de la session entière. En 2 + 1, le joueur du second PC utilise J3. Gardez cette répartition pour retrouver les mêmes profils. Choisissez des noms distincts de 1 à 15 caractères, sans tiret.
+- Une fois sur la route, J1 ouvre **Pause → Social → Online Free Roam** ou **Online Road Trip**. Chaque invité choisit la même activité. **Appuyez sur X si la session trouvée le demande**. L’adresse de J1 est déjà renseignée. Les instances ont un réseau privé sans accès Internet. Chaque pilote dispose de son serveur local et seul J1 ouvre le relais au LAN privé sur UDP 5101.
+
+## En ligne
+
+Choisissez **En ligne · 1 joueur** dans PartyDeck. Ce choix active Internet pour cette instance et reste propre à FH2. Un choix explicite Split ou LAN pour le jeu dans ES reprend la priorité.
+
+- Pour rejoindre un ami depuis la manette, entrez son **adresse:port** dans **Options → Serveur Horizon Connect**, puis choisissez l’activité dans Social.
+- Laissez l’adresse vide pour afficher les serveurs d’Horizon Connect. **View** ou **F12** ouvre également son menu. Pour héberger, utilisez **My server → Set up**. L’hôte doit associer un compte playit.gg vérifié dans un navigateur. L’ouverture du navigateur et le retour vers Gamescope restent à tester sur Batocera. Les invités n’ont pas besoin de compte playit.gg.
+
+## Diagnostic
+
+Vérifiez dans le journal Gamescope de chaque joueur la ligne `PartyDeck FH2`, le nom du runner, `UMU_DIRECT_GAME=1` et la destination. Pour le jeu à plusieurs en privé, elle doit être `192.168.247.11`. Si Social ne répond pas, vérifiez les journaux du mod dans `/userdata/system/windows-party/runtime/<id>/jN/fh2/mods/Forza Horizon 2/Horizon Connect/`. Ne partagez pas les fichiers de configuration ou les secrets playit.gg.
+
+## Retour à la stable
+
+La version 1.5.0 ne connaît pas le profil FH2. Si vous l’avez ajouté, retirez son entrée depuis le configurateur de la branche de test en conservant vos sauvegardes. Fermez les jeux et le configurateur, puis [réinstallez la stable](../README.md#installation) sur chaque PC. Les mises à jour suivront de nouveau `main`.
+
+## English
+
+This experimental branch is based on `main` at version 1.5.0. The limits below are launcher limits. Game performance, Proton compatibility and actual player sessions still need Batocera testing.
+
+1. Run your own **Xbox One FH2 1.0.0.64 with Azimuth 1.0.4** once in solo and back up your saves. Keep Azimuth and the game in the same game tree, e.g. `drive_c/game/Azimuth` and `drive_c/game/Forza Horizon 2` or inside the same `.pc` folder. Point the launcher’s `DIR` to the directory containing `azimuth.exe` and `data/azimuth.ini`.
+2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
+3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
+4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
+5. On the road, P1 selects **Pause → Social → Online Free Roam** or **Online Road Trip**. Others pick the same activity. Press **X** when prompted. The Social tiles point to P1 on the private network. Game instances have no Internet access in these modes.
+6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
+7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
+
+## Sources
+
+- [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
+- [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/fb341c209b1d372bbeaa279b26562ae10bf83eb6/fh2)

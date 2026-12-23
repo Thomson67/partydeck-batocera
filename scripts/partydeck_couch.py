@@ -69,6 +69,7 @@ import partydeck_bo3 as bo3
 import partydeck_lan as lan
 import partydeck_es as es
 import partydeck_element_td2 as element
+import partydeck_fh2 as fh2
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_game_guide import GameGuide, mw_mode_label
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
@@ -190,6 +191,7 @@ def tab_title(adapter, index):
         nfsu2.ADAPTER: ('Session', 'Réseau', 'Options'),
         'nfsmw-lan': ('Session', 'Courses LAN', 'Together', 'Options', 'Graphismes'),
         dying.ADAPTER: ('Session', 'Options', 'Affichage'),
+        fh2.ADAPTER: ('Session', 'Options'),
         element.ADAPTER: ('Session', 'Options'),
         fable3.ADAPTER: {0: 'Session', 1: 'Options', 3: 'Image & son'},
         BO1: BO1_TABS,
@@ -223,6 +225,10 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         options = []
         for key in keys:
             title, values = SESSION_OPTIONS[key]
+            if key == 'play_mode' and adapter == fh2.ADAPTER:
+                values = (*values, 'online')
+            if adapter == fh2.ADAPTER and session.get('play_mode') == 'online' and key in ('players', 'split'):
+                continue
             if key == 'players':
                 title = 'Joueurs'
                 if adapter == fable3.ADAPTER:
@@ -259,6 +265,12 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 (f'{adapter}.vertical_hud_scale', tr('Taille du HUD (vertical)'), list(dying.hud.HUD_SCALES)),
                 (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
                 (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
+    if adapter == fh2.ADAPTER:
+        seats = range(1) if (session or {}).get('play_mode') == 'online' else roster
+        rows = [(f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats]
+        if (session or {}).get('play_mode') == 'online':
+            rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
+        return rows
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
                 (f'{adapter}.right_cursor_speed', tr('Vitesse du curseur · stick droit'), list(element.RIGHT_SPEEDS)),
@@ -591,6 +603,7 @@ def label_value(key, value):
             return f'{value} %'
         return tr({'original': 'D’origine', 'adjusted': 'Ajustés', 'compact': 'Compacts', 'wide': 'Large'}[value])
     if key == 'play_mode':
+        if value == 'online':return tr('En ligne · 1 joueur')
         return tr('Split') if value == 'split' else tr('LAN')
     if key == 'lan_role':
         return tr('Héberger la partie') if value == 'host' else tr('Rejoindre la partie')
@@ -598,6 +611,8 @@ def label_value(key, value):
         return tr('Attendre l’invité') if value == 'together' else tr('Démarrer sans attendre')
     if key == 'lan_pairing':
         return tr('Automatique') if value == 'auto' else tr('Code manuel')
+    if key == 'fh2.server' and not value:
+        return tr('Choisir dans le jeu')
     if key in ('lan_code', 'lan_address') and not value:
         return tr('Détection automatique') if key == 'lan_address' else tr('Saisir le code de l’hôte')
     if key in ('players','lan_players','input') and value == 'auto':
@@ -669,6 +684,8 @@ def label_value(key, value):
             return tr(bo3.LABEL)
         if value == dying.ADAPTER:
             return dying.LABEL
+        if value == fh2.ADAPTER:
+            return tr(fh2.LABEL)
         if value == element.ADAPTER:
             return element.LABEL
         if value == fable3.ADAPTER:
@@ -783,6 +800,7 @@ def fill_profile_options(data, rom):
     dying_settings = data.setdefault(dying.ADAPTER, {})
     for key, value in dying.DEFAULTS.items():
         dying_settings.setdefault(key, value)
+    data.setdefault(fh2.ADAPTER, fh2.defaults())
     data.setdefault(element.ADAPTER, element.defaults())
     data.setdefault('bo1', bo2_defaults(rom, BO1))
     data.setdefault('bo2', bo2_defaults(rom))
@@ -856,6 +874,8 @@ class Model:
         fill_profile_options(self.data, rom)
         if recipe:
             self.data['adapter'] = recipe.adapter
+            if recipe.adapter != fh2.ADAPTER and self.data['play_mode'] == 'online':
+                self.data['play_mode'] = 'split'
             self.common_for_rom[rom] = recipe
         self.local_session = {key: self.data[key] for key in es.OPTIONS}
         self.data.update(session_overrides(rom, self.data, self.global_code, editing=True))
@@ -896,6 +916,8 @@ class Model:
         # Launching also runs save(). Never turn inherited ES settings into
         # permanent per-game overrides just because the user launched a game.
         stored.update(self.local_session | changes)
+        if stored['adapter'] != fh2.ADAPTER and stored['play_mode'] == 'online':
+            stored['play_mode'] = self.data['play_mode']
         for recipe in COMMON:
             if recipe.adapter != stored['adapter']:
                 stored.pop(recipe.id, None)
@@ -904,7 +926,9 @@ class Model:
             subprocess.run([str(self.base / 'windows-party'), 'ajouter', str(self.rom),
                             stored['players'], stored['split'], stored['input']], check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-            es.write(changes, self.rom)
+            # ES has only system-wide split/LAN choices. Clear a stale per-game
+            # choice when the user explicitly picks the FH2-only online mode.
+            es.write(changes | {'play_mode': None} if changes.get('play_mode') == 'online' else changes, self.rom)
         except (OSError, ValueError, subprocess.CalledProcessError):
             from partydeck_profiles import atomic_write
             if previous is None:
@@ -1432,7 +1456,7 @@ class App:
 
     def available_tabs(self):
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:return (0,1,2)
-        if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1)
+        if self.model.data and self.model.data.get('adapter') in (element.ADAPTER,fh2.ADAPTER):return (0,1)
         if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
@@ -2714,6 +2738,8 @@ class App:
                             self.model.data['lan_code'] = ''
                         elif self.model.data['lan_role'] == 'host' and not self.model.data['lan_code']:
                             self.model.data['lan_code'] = lan.new_code()
+                    if key == 'adapter' and self.model.data['play_mode'] == 'online' and self.model.data[key] != fh2.ADAPTER:
+                        self.model.data['play_mode'] = 'split'
                     if key in ('adapter', 'play_mode'):
                         allowed = lan.local_counts(self.model.data['adapter'])
                         if self.model.data['lan_players'] != 'auto' and self.model.data['lan_players'] not in allowed:
@@ -2735,6 +2761,8 @@ class App:
                             raise ValueError(tr('Port : de 1025 à 65534.'))
                         if key == 'hkmultiplayer.port' and not 1024 <= result <= 65535:
                             raise ValueError(tr('Réglages Hollow Knight HKMultiplayer invalides.'))
+                        if key == 'fh2.server':
+                            result = fh2.server_address(text)
                         if key in ('lan_code', 'lan_address'):
                             result = text.strip().lower()
                             if key == 'lan_code' and not result and self.model.data['lan_role'] == 'host':
@@ -2868,6 +2896,11 @@ class App:
                         subtitle = tr('Après le prologue, choisissez LAN. Hôte de la partie · J{p0}', p0=1 if linked else settings['host_player'])
                     else:
                         subtitle = tr('Résolution adaptée au partage')
+                if self.model.data['adapter'] == fh2.ADAPTER:
+                    if self.row < len(rows) and rows[self.row][0] == 'fh2.server':
+                        subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
+                    else:
+                        subtitle = tr('FH2 · Choisissez des noms de 1 à 15 caractères, sans symbole spécial.')
                 if self.model.data['adapter'] == element.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
                     if selected == f'{element.ADAPTER}.private_lan':
@@ -2935,6 +2968,9 @@ class App:
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
+            elif self.model.data.get('adapter') == fh2.ADAPTER and self.model.data.get('play_mode') != 'lan':
+                subtitle = (tr('Internet activé pour J1 · Serveurs Horizon Connect et hébergement via playit.gg')
+                            if fh2.online(self.model.data) else tr('GE-Proton-UMU obligatoire · Social → Balade en ligne ou Road Trip'))
             elif self.model.data.get('play_mode') == 'lan':
                 selected = rows[self.row][0] if self.row < len(rows) else ''
                 manual = self.model.data['lan_pairing'] == 'code'

@@ -17,10 +17,12 @@ Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucle
 
 ## LAN sur deux PC
 
-Fermez les jeux et le configurateur, puis exécutez cette commande sur chaque Batocera. Elle installe la version stable et active les mises à jour depuis `main`, même si vous utilisiez une préversion. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
+Cette branche de test reprend **PartyDeck 1.5.0** et ajoute [Forza Horizon 2 avec Horizon Connect](docs/FH2.md) en Split, LAN, hybride et en ligne. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
+
+Fermez les jeux et le configurateur. Installez `test/fh2` directement sur la stable, sur chaque PC qui participera au LAN. Les mises à jour suivront `test/fh2`. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
 ```
 
 Redémarrez EmulationStation après la mise à jour. La rubrique **Session** apparaît dans les options avancées du système **Windows Party** et de chaque jeu. Dans **PartyDeck → Paramètres**, **Mode de jeu global** et **Rôle LAN de ce PC** règlent directement les deux options système correspondantes.
@@ -48,7 +50,7 @@ Chaque PC détecte ses périphériques au lancement. L’écran d’attente affi
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utilise J1 à J4 et le second PC J5 à J8. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 
-**[Guide LAN des 17 profils et du profil standard](docs/LAN.md)** · [Notes de version](docs/lan-release.md)
+**[Guide LAN des 18 profils et du profil standard](docs/LAN.md)** · [Notes de version](docs/lan-release.md)
 
 ## Version 1.5.0
 
@@ -113,6 +115,8 @@ Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utili
 [Notes de la version 1.1.0 en français et en anglais](https://github.com/Thomson67/partydeck-batocera/releases/tag/v1.1.0)
 
 ## Installation
+
+**Pour tester FH2**, utilisez la [commande de la branche de test](#lan-sur-deux-pc). La commande ci-dessous installe la stable. Avant de revenir sur la stable, [retirez le profil FH2](docs/FH2.md#retour-à-la-stable).
 
 Sur **Batocera x86_64**, fermez les jeux et le configurateur, puis collez cette
 ligne dans un terminal Batocera ou en SSH pour installer la version stable.

@@ -31,6 +31,7 @@ import partydeck_fable3 as fable3
 import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
 import partydeck_element_td2 as element
+import partydeck_fh2 as fh2
 import partydeck_nfsu2 as nfsu2
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
@@ -39,12 +40,13 @@ MARKER = "# Entrée gérée par PartyDeck Wine"
 
 # Capability opt-in belongs to game profiles, never to the generic namespace
 # implementation. Additional adapters can reuse PrivateLAN after validation.
-PRIVATE_LAN_PROFILES = {'nfsmw-lan': 'nfsmw', nfsu2.ADAPTER: nfsu2.PROFILE, BO2: 'bo2', BO1: 'bo1', D2R: D2R,
+PRIVATE_LAN_PROFILES = {fh2.ADAPTER: fh2.ADAPTER, 'nfsmw-lan': 'nfsmw', nfsu2.ADAPTER: nfsu2.PROFILE, BO2: 'bo2', BO1: 'bo1', D2R: D2R,
                         fable3.ADAPTER: fable3.ADAPTER, element.ADAPTER: element.ADAPTER,
                         dying.ADAPTER: dying.ADAPTER}
 
 
 def private_lan_enabled(profile,count):
+    if profile and fh2.online(profile):return False
     if not profile or count not in (2,3,4):return False
     section=PRIVATE_LAN_PROFILES.get(profile.get('adapter'))
     if section is None:return False
@@ -84,6 +86,8 @@ def defaults(rom):
         data.update(adapter=DST, dst=dst_defaults())
     if dying.matches(rom):
         data.update(adapter=dying.ADAPTER, **{dying.ADAPTER: dying.DEFAULTS.copy()})
+    if fh2.matches(rom):
+        data.update(adapter=fh2.ADAPTER, keyboard_player=False, fh2=fh2.defaults())
     if element.matches(rom):
         data.update(adapter=element.ADAPTER, keyboard_player=False, **{element.ADAPTER: element.defaults()})
     if bo3.matches(rom):
@@ -118,7 +122,7 @@ def validate(data, rom):
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
     adapter = data.get("adapter", "standard")
-    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER):
+    if adapter not in ("standard", BL2, GOTY, "sm64coopdx", "l4d2-goldberg", "nfsmw-lan", nfsu2.ADAPTER, "hollowknight-hkmultiplayer", "celestenet", DST, BO1, BO2, bo3.ADAPTER, STORY_COOP, D2R, fable3.ADAPTER, dying.ADAPTER, element.ADAPTER, fh2.ADAPTER):
         raise ValueError(tr("Adaptateur Windows Party inconnu."))
     if adapter == fable3.ADAPTER:
         settings = data.setdefault(adapter, {})
@@ -151,6 +155,8 @@ def validate(data, rom):
         data['dst'] = validate_dst(data.get('dst'))
     if adapter == dying.ADAPTER:
         data[adapter] = dying.validate(data.get(adapter))
+    if adapter == fh2.ADAPTER:
+        data[adapter] = fh2.validate(data.get(adapter))
     if adapter == element.ADAPTER:
         data[adapter] = element.validate(data.get(adapter))
     if adapter == bo3.ADAPTER:
@@ -554,8 +560,8 @@ def track_squashfs_runner(source):
     return block.subn(replace, source)
 
 
-def install_party_runner_hook(rom, player, *, track_runner=False, mono_cache=None):
-    runner=selected_party_runner(rom)
+def install_party_runner_hook(rom, player, *, track_runner=False, mono_cache=None, forced_runner=None):
+    runner=forced_runner or selected_party_runner(rom)
     hidraw=selected_party_hidraw(rom)
     if runner is None and hidraw is None and not track_runner and mono_cache is None:return
     binary=shutil.which('batocera-wine')

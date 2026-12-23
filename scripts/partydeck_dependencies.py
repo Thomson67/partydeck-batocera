@@ -38,6 +38,7 @@ class Asset:
     origin: str = ''
     fallback: str = ''
     mirror: str = ''
+    parts: int = 1
 
     @property
     def tag(self):
@@ -79,7 +80,8 @@ def read_resources():
     for key, row in json.loads(Path(__file__).with_name('partydeck-resources.json').read_text()).items():
         cache = Path(row.get('cache', f"packages/{row['sha256']}/{key}"))
         resources[key] = Asset(row['profile'], '', '', cache.name, str(cache.parent), row['size'],
-                               row['sha256'], row['url'], row.get('fallback', ''), row.get('mirror', ''))
+                               row['sha256'], row['url'], row.get('fallback', ''), row.get('mirror', ''),
+                               row.get('parts', 1))
     lock = plutonium_lock()
     plutonium_lock_url = lock['baseUrl']
     for row in lock['files']:
@@ -158,8 +160,21 @@ def ensure(base, asset, fetch=True):
         with NamedTemporaryFile(dir=path.parent, delete=False) as stage:
             temporary = Path(stage.name)
         try:
-            with urlopen(url, timeout=40) as response, temporary.open('wb') as out:
-                checked_stream(asset, response, out)
+            if url == asset.origin and asset.parts > 1:
+                # The test mirror stores the original archive in numbered chunks.
+                # Never expose a part or an unchecked assembly to the game.
+                with temporary.open('w+b') as out:
+                    for part in range(asset.parts):
+                        with urlopen(f'{url}.part{part:02}', timeout=40) as response:
+                            while block := response.read(1024 * 1024):
+                                if out.tell() + len(block) > asset.size:
+                                    raise ValueError(tr('Archive invalide : {p0}', p0=asset.filename))
+                                out.write(block)
+                    out.seek(0)
+                    checked_stream(asset, out)
+            else:
+                with urlopen(url, timeout=40) as response, temporary.open('wb') as out:
+                    checked_stream(asset, response, out)
             os.replace(temporary, path)
             return path
         except (OSError, HTTPException, ValueError) as error:
