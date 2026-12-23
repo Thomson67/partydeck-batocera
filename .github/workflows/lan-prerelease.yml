@@ -45,13 +45,14 @@ jobs:
           bash -n install.sh
           bash -n scripts/install-windows-party.sh
           python3 -m compileall -q scripts
+          git archive --format=tar HEAD | python3 tests/check_profile_release.py --archive
           failed=0
           check() {
             echo "::group::$2"
             timeout 90 "$1" "$2" || { echo "::error::$2 failed"; failed=1; }
             echo '::endgroup::'
           }
-          for name in profile_release profiles catalog game_guide element_td2_guide i18n hints \
+          for name in profiles catalog game_guide element_td2_guide i18n hints \
             lan_sessions reconnect migration autoconnect bl2_startup borderlands2 bo1_lan \
             bo2 bo3 bo3_lan_plugins fable3 element_td2 element_td2_ui d2rloader story_coop \
             hkmultiplayer sm64coopdx dst celestenet nfsu2 nfsmw dying_light dying_auto_join \

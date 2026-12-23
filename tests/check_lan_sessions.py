@@ -259,10 +259,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             bo3_join.assert_not_called()
         routed.assert_called_once()
         assert routed.call_args.args[1] == (0 if host or split_only or adapter == coop.bo3.ADAPTER else remote)
-        if adapter == coop.bo3.ADAPTER and not split_only:
-            assert routed.call_args.kwargs['trace'] is startup.return_value.join.state.pads
-        else:
-            assert 'trace' not in routed.call_args.kwargs
+        assert 'trace' not in routed.call_args.kwargs
         assert routed.call_args.args[2] is detected
         if adapter == 'nfsu2-lan':
             if 2 <= seats <= 4:

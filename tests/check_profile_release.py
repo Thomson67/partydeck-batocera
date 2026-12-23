@@ -1,7 +1,11 @@
 """Check the profile payload assembled by install-windows-party.sh."""
 from pathlib import Path
+import posixpath
 import re
 import shlex
+import sys
+import tarfile
+from urllib.parse import unquote, urlsplit
 
 root = Path(__file__).resolve().parents[1]
 scripts = root / 'scripts'
@@ -40,3 +44,33 @@ for path in files:
         assert '-test'.encode('utf-16le') not in data, path
 
 print(f'PartyDeck: {len(files)} install entries checked for obsolete diagnostics.')
+
+if '--archive' in sys.argv:
+    # Check what Git actually exports after applying .gitattributes.
+    expected = {p.relative_to(root).as_posix() for p in files}
+    exported = set()
+    links = []
+    with tarfile.open(fileobj=sys.stdin.buffer, mode='r|') as archive:
+        for item in archive:
+            path = Path(item.name)
+            assert not {'tests', '.github', '__pycache__'}.intersection(path.parts), item.name
+            assert path.name not in retired and path.suffix not in {'.log', '.pdb', '.pyc', '.bak'}, item.name
+            if not item.isfile():
+                continue
+            exported.add(item.name)
+            if item.name not in expected and path.suffix != '.md':
+                continue
+            data = archive.extractfile(item).read()
+            if item.name in expected:
+                assert data == (root / path).read_bytes(), item.name
+            if path.suffix == '.md':
+                text = data.decode('utf-8-sig')
+                for url in re.findall(r'\]\(([^\s)]+)', text):
+                    target = urlsplit(url)
+                    if target.path and not target.scheme and not target.netloc and not target.path.startswith('/'):
+                        links.append((item.name, unquote(target.path)))
+    assert not expected - exported, expected - exported
+    for source, link in links:
+        dest = posixpath.normpath(posixpath.join(posixpath.dirname(source), link))
+        assert dest in exported or any(p.startswith(dest + '/') for p in exported), (source, link)
+    print(f'PartyDeck: {len(exported)} exported files and {len(links)} relative links checked.')
