@@ -100,12 +100,17 @@ def bl2_host_address(plan):
     return None
 
 
+def bl2_window(plan):
+    if plan['kind'] == BL2:
+        return plan.get('horizontal_resolution') or plan.get('portrait_resolution')
+
+
 def command_arguments(command, plan):
     """Preserve the original command; recognize only a real target executable."""
     locale = plan.get('bl2_locale')
-    portrait = plan.get('portrait_resolution') if plan['kind'] == BL2 else None
+    window = bl2_window(plan)
     bind_address = bl2_host_address(plan)
-    if not plan['automatic'] and not (locale or portrait or bind_address):
+    if not plan['automatic'] and not (locale or window or bind_address):
         return command, False
     names='|'.join(re.escape(x) for x in EXECUTABLES[plan['kind']])
     pattern=re.compile(r'(?i)(?:^|[\\/\s\"])(?:'+names+r')(?=[\"\s]|$)')
@@ -122,7 +127,7 @@ def command_arguments(command, plan):
     if '+lservercfgfile' in flags and re.search(r'(?i)(?:^|\s)"?\+lservercfgfile(?:["\s=]|$)',command):
         host_cfg=flags.index('+lservercfgfile')
         del flags[host_cfg:host_cfg+2]
-    if locale or portrait or bind_address:
+    if locale or window or bind_address:
         # Keep quoted arguments intact, including descriptive text that mentions a switch.
         end = target.end()
         if command[end:end + 1] == '"':
@@ -133,7 +138,7 @@ def command_arguments(command, plan):
             value = match[1].replace('"', '')
             if bind_address and re.match(r'^-?multihome(?:=|$)', value, re.I):
                 bind_address = None  # Respect the launcher's explicit binding.
-            if portrait and re.fullmatch(r'-?res[xy]=\d+|-(?:portrait|fullscreen|windowed(?:fullscreen)?)', value, re.I):
+            if window and re.fullmatch(r'-?res[xy]=\d+|-(?:portrait|fullscreen|windowed(?:fullscreen)?)', value, re.I):
                 return ''
             if locale and re.fullmatch(r'-language(?:forcooking)?=\w+', value, re.I):
                 return ''
@@ -147,8 +152,8 @@ def command_arguments(command, plan):
                   file=sys.stderr, flush=True)
         if locale:
             flags.append(f'-languageforcooking={locale}')
-        if portrait:
-            width, height = portrait
+        if window:
+            width, height = window
             flags.extend((f'-ResX={width}', f'-ResY={height}', '-WindowedFullscreen'))
     if flags:
         command = command.rstrip() + ' ' + ' '.join(flags)
@@ -374,7 +379,7 @@ def prepare_game(directory, prefix, plan):
     kind=plan['kind']
     willow=kind in SDK_BINARIES
     host=plan['index']+1==plan['host_player']
-    bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or plan.get('portrait_resolution')
+    bl2_overrides = kind == BL2 and (plan.get('bl2_locale') or bl2_window(plan)
                                      or bl2_host_address(plan))
     if willow:
         if configure_sdk(directory,player,plan,allowed):
@@ -466,6 +471,12 @@ def bind_goty_portrait_executable(exe, player):
     return True
 
 
+def needs_willow_sdk(plan):
+    # BL2 still needs the window size with the game's own HUD and manual LAN.
+    horizontal_ui = plan.get('horizontal_resolution') and (plan['kind'] == GOTY or plan.get('horizontal_layout'))
+    return bool(plan['automatic'] or plan.get('portrait_resolution') or plan.get('camera') or horizontal_ui)
+
+
 def configure_sdk(directory,player,plan,allowed):
     """Install the pinned SDK in the private overlay, preserving other loaders."""
     import zipfile
@@ -489,7 +500,7 @@ def configure_sdk(directory,player,plan,allowed):
     elif kind == GOTY and plan.get('language', 'keep') != 'keep':
         from partydeck_goty_lobby import bind_original_language
         bind_original_language(binary, player, plan['language'])
-    if not (plan['automatic'] or plan.get('portrait_resolution') or plan.get('horizontal_resolution') or plan.get('camera')):
+    if not needs_willow_sdk(plan):
         return False
     archive, digest, _ = sdk_source(Path(plan['base']), kind)
     if not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
@@ -531,6 +542,8 @@ def configure_sdk(directory,player,plan,allowed):
     mod=safe_path(child(root,'sdk_mods')/'partydeck_session'/'__init__.py',allowed)
     write_bytes(mod,(Path(plan['base'])/'partydeck_bl2_session.py').read_bytes())
     data=dict(plan)
+    if kind == BL2 and not plan.get('horizontal_layout'):
+        data.pop('horizontal_resolution', None)
     if kind == GOTY and plan.get('two_player_portrait'):
         exe = safe_path(child(binary, EXECUTABLES[GOTY][0]), allowed)
         if bind_goty_portrait_executable(exe, player):
@@ -583,9 +596,9 @@ def install_hook(base, rom, player):
         width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
         height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
         if split == 'horizontal' and 64 <= min(width, height) and max(width, height) <= 32768:
+            plan['horizontal_resolution'] = [width, height]
             layout = bl2_horizontal_layout(settings)
             if layout is not None:
-                plan['horizontal_resolution'] = [width, height]
                 plan['horizontal_layout'] = layout
         elif split == 'vertical' and 64 <= width < height <= 32768:
             plan['portrait_resolution'] = [width, height]
@@ -657,7 +670,7 @@ def install_hook(base, rom, player):
                                                dll_override='dinput8=n,b' if private_matchmaking else None),0o755)
     subprocess.run(['bash','-n',str(replacement)],check=True)
     subprocess.run(['mount','--bind',str(replacement),str(binary)],check=True)
-    if kind in SDK_BINARIES and (plan['automatic'] or plan.get('portrait_resolution') or plan.get('horizontal_resolution') or plan.get('camera')):
+    if kind in SDK_BINARIES and needs_willow_sdk(plan):
         own=os.environ.get('PRESSURE_VESSEL_FILESYSTEMS_RW','')
         os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW']=own+(':' if own else '')+str(player)
         if plan['automatic'] and plan['index']+1!=plan['host_player']:

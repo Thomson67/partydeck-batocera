@@ -270,7 +270,7 @@ def private_game_file(player, target):
 # which do not exist at all in the underlying game (e.g. pdnet.dll).
 ROOT_VIEWS = {'fable3.exe', 'dyinglightgame.exe', 'element td 2.exe'}
 GAME_VIEWS = ROOT_VIEWS | {'speed.exe', 'speed2.exe', 'd2r.exe', 'boiii.exe',
-                            'celeste.exe', 'hollow_knight.exe', 'soh.exe', 'borderlandsgoty.exe',
+                            'celeste.exe', 'hollow_knight.exe', 'soh.exe', 'borderlandsgoty.exe', 'borderlands2.exe',
                             'dontstarve_steam.exe'}
 
 

@@ -173,6 +173,18 @@ with tempfile.TemporaryDirectory() as folder:
                 assert batch.read_text() == expected
                 auto.prepare_game(game, prefix, dict(portrait, portrait_resolution=None, automatic=False))
                 assert batch.read_text() == previous
+            horizontal = dict(plan, kind=auto.BL2, automatic=automatic, index=index,
+                              horizontal_resolution=[1920, 540])
+            expected = 'Borderlands2.exe -nosplash -ResX=1920 -ResY=540 -WindowedFullscreen'
+            assert auto.command_arguments(previous, horizontal) == (expected, True)
+            assert auto.command_arguments(expected, horizontal) == (expected, True)
+            assert auto.launch_command('Borderlands2.exe', horizontal) == expected.replace(' -nosplash', '')
+            with patch.object(auto, 'configure_sdk', return_value=False):
+                wrapped = dict(horizontal, direct=False, original_command='cmd /c bl2-portrait.cmd')
+                auto.prepare_game(game, prefix, wrapped)
+                assert batch.read_text() == expected
+                auto.prepare_game(game, prefix, dict(wrapped, horizontal_resolution=None, automatic=False))
+                assert batch.read_text() == previous
 
     # Only the batch actually selected by the native launcher is modified.
     batch=game/'start.bat';original=b'@echo off\r\nrem sm64coopdx.exe\r\nstart "" "sm64coopdx.exe" -f\r\n'
@@ -341,10 +353,13 @@ with tempfile.TemporaryDirectory() as folder:
                 auto.install_hook(scripts, pc_game, player_dir)
                 launch = json.loads((player_dir/'autoconnect-launch.json').read_text())
                 assert not launch['automatic'] and 'portrait_layout' not in launch
+                assert launch['horizontal_resolution'] == [1920, 540]
+                assert auto.launch_command('Borderlands2.exe', launch) == (
+                    'Borderlands2.exe -ResX=1920 -ResY=540 -WindowedFullscreen')
                 if mode == 'game':
-                    assert 'horizontal_layout' not in launch and 'horizontal_resolution' not in launch
+                    assert 'horizontal_layout' not in launch and not auto.needs_willow_sdk(launch)
                 else:
-                    assert launch['horizontal_resolution'] == [1920, 540]
+                    assert auto.needs_willow_sdk(launch)
                     expected = ((80, 120, 75, 104) if mode == 'auto' else (90, 150, 25, 102))
                     assert tuple(launch['horizontal_layout'][k] for k in ('world_fov', 'hud_scale', 'hud_spread', 'menu_scale')) == expected
         for count in ('1', '3', '4'):
@@ -352,6 +367,7 @@ with tempfile.TemporaryDirectory() as folder:
             auto.install_hook(scripts, pc_game, player)
             launch = json.loads((player/'autoconnect-launch.json').read_text())
             assert 'horizontal_layout' not in launch and 'portrait_layout' not in launch
+            assert not auto.bl2_window(launch)
 
     # Pinned SDK fixture: files stay under the player's game view. Never
     # overwrite an existing loader or change the source SDK zip.
@@ -834,7 +850,17 @@ with tempfile.TemporaryDirectory() as folder:
             bl2_session.load()
             for scale in (1.05, 1.2, 1.5, 2.):
                 assert math.isclose(mission_gap(loaded_hud, scale), 8 * scale)
-            assert 'WillowGame.WillowSystemSettings:LoadSystemSettings' not in callbacks
+            reload_settings = callbacks['WillowGame.WillowSystemSettings:LoadSystemSettings']
+            local_pc.Player.ViewportClient.GetViewportSize.return_value = (None, SimpleNamespace(X=1920, Y=540))
+            option = SimpleNamespace(Name='Resolution', CurrValue=0, ValueCount=1, ValueStrings=['1280x720'])
+            settings = SimpleNamespace(SystemOptions=[option], QueuedResolution=-1,
+                                       SupportedResolutions=[SimpleNamespace(Width=1280, Height=720)])
+            for _ in range(2):
+                reload_settings(settings, None, None, None)
+            assert option.ValueStrings == ['1280x720', '1920x540'] and option.CurrValue == 1
+            settings.QueuedResolution = option.CurrValue = 0
+            reload_settings(settings, None, None, None)
+            assert option.CurrValue == 0
             assert 'WillowGame.PauseGFxMovie:Start' not in callbacks
             player_tick = callbacks['Engine.PlayerController:PlayerTick']
             local_pc.IsZoomed.return_value = True

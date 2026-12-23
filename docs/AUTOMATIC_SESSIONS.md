@@ -36,6 +36,11 @@ jeu » ouvre le salon pour les cartes et variantes supplémentaires.
 
 ## Borderlands 2 : SDK privé
 
+En partage horizontal à deux, chaque instance reçoit la taille de sa fenêtre dès le premier lancement.
+Sur un écran 1920×1080, cela donne 1920×540 par joueur. Si le jeu doit créer son fichier
+`WillowEngine.ini`, PartyDeck lui présente une copie privée de `DefaultEngine.ini` à cette taille.
+Le choix du préréglage du HUD et la connexion manuelle restent indépendants de la résolution.
+
 Le premier lancement multijoueur avec cette option télécharge le SDK officiel
 Willow2 v3.8 (environ 13 Mo compressés). Le SHA-256 est fixé dans le module ;
 une archive différente est refusée. Le téléchargement est conservé dans

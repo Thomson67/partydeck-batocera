@@ -273,8 +273,9 @@ def child(directory, name):
     return directory / name
 
 
-def goty_root(directory):
-    if directory.name.casefold() == 'win64' and directory.parent.name.casefold() == 'binaries':
+def willow_root(directory, kind):
+    binaries = 'win64' if kind == GOTY else 'win32'
+    if directory.name.casefold() == binaries and directory.parent.name.casefold() == 'binaries':
         return directory.parent.parent
     return directory
 
@@ -284,7 +285,7 @@ def goty_mounts(directory, plan):
     from partydeck_umu import remember_game_mounts
     if plan.get('kind') != GOTY:
         return nullcontext()
-    return remember_game_mounts(goty_root(directory), Path(plan['player']), 'BorderlandsGOTY.exe')
+    return remember_game_mounts(willow_root(directory, GOTY), Path(plan['player']), 'BorderlandsGOTY.exe')
 
 
 def targets(prefix, allowed, kind=BL2):
@@ -292,8 +293,6 @@ def targets(prefix, allowed, kind=BL2):
     excluded = {'public', 'default', 'default user', 'all users'}
     candidates = [p for p in users.iterdir() if p.name.casefold() not in excluded
                   and p.is_dir()] if users.is_dir() else []
-    if not candidates and kind == BL2:
-        raise ValueError(tr('Préfixe {p0} sans utilisateur Wine. Lancez d’abord le jeu une fois en solo.', p0=TITLES[kind]))
     existing, fallbacks = [], []
     for user in sorted(candidates):
         safe_path(user, allowed)
@@ -531,7 +530,7 @@ def goty_restore_display(player, path, text, changes, template, records):
     return ''.join(lines)
 
 
-def bind_goty_defaults(target, private, changes):
+def bind_willow_defaults(target, private, changes):
     """Let the game generate a complete first-run INI at the split resolution."""
     info = target.stat()
     before = target.read_bytes()
@@ -622,7 +621,7 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         coop = payload.get('session_players', screen_players) > 1
         changes = goty_overrides(options, width, height, shared=shared, coop=coop)
         if directory is not None:
-            game = goty_root(directory)
+            game = willow_root(directory, kind)
             # .pc keeps its mounted game content outside the separate Wine prefix.
             default_ini = safe_path(child(child(child(game, 'WillowGame'), 'Config'), 'DefaultEngine.ini'), game_roots)
             private = safe_path(player/'goty-coop-DefaultEngine.ini', (player,))
@@ -648,12 +647,24 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
     paths = []
     for candidate in dict.fromkeys(prefixes):
         paths.extend(targets(candidate, allowed, kind))
+    if kind == BL2 and payload.get('horizontal_pair') and directory is not None:
+        # UE3 may regenerate a partial user INI from 1280x720 defaults on first
+        # boot. Give it a complete private template before Wine creates the user.
+        if not paths or any(not path.is_file() for path in paths):
+            game = safe_path(willow_root(directory, kind), game_roots)
+            candidate = child(child(child(game, 'WillowGame'), 'Config'), 'DefaultEngine.ini')
+            template_ini = safe_path(candidate, game_roots)
+            if template_ini.is_file():
+                default_ini = template_ini
+                private = safe_path(player/'bl2-coop-DefaultEngine.ini', (player,))
+    if kind == BL2 and not paths and not payload.get('horizontal_pair'):
+        raise ValueError(tr('Préfixe {p0} sans utilisateur Wine. Lancez d’abord le jeu une fois en solo.', p0=TITLES[kind]))
     # Validate and prepare every path before touching any player configuration.
     edits, retired = (game_config_edits(directory or prefix/'drive_c/game',options,index,game_roots,player)
                       if kind == BL2 else ([], []))
     incomplete = []
     for path in dict.fromkeys(paths):
-        if kind == GOTY and not path.is_file():
+        if (kind == GOTY or default_ini is not None) and not path.is_file():
             # The engine needs to generate its complete configuration on first boot.
             continue
         before = path.read_bytes() if path.exists() else b''
@@ -690,7 +701,12 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         write_bytes(record, content)
     if default_ini is not None and default_ini.is_file():
         # Keep the previous template until all existing player INIs have been migrated.
-        bind_goty_defaults(default_ini, private, changes)
+        if kind == BL2:
+            from partydeck_umu import remember_game_mounts
+            with remember_game_mounts(game, player, 'Borderlands2.exe'):
+                bind_willow_defaults(default_ini, private, changes)
+        else:
+            bind_willow_defaults(default_ini, private, changes)
     for stamp in retired:
         safe_path(stamp,(player,))
         write_bytes(stamp,b'Language override retired\n')
@@ -717,6 +733,10 @@ def install_hook(base, rom, player):
     if kind == GOTY:
         launch['session_players'] = int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1'))
         launch['screen_players'] = int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', launch['session_players']))
+    elif kind == BL2:
+        launch['horizontal_pair'] = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'horizontal'
+                                     and os.environ.get('PARTYDECK_SCREEN_PLAYERS',
+                                                        os.environ.get('PARTYDECK_SESSION_PLAYERS')) == '2')
     if rom.suffix.lower() == '.pc':
         launch['pc_content'] = str(rom.resolve())
     atomic_write(payload, json.dumps(launch))

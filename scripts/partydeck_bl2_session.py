@@ -1168,6 +1168,22 @@ def load():
         hud_at = None if layout is None else 0
         layout = layout or {}
         split_ui = Bl2SplitUI(bl2_horizontal or bl2_size, find_enum('GFxScaleMode').SM_ShowAll, layout)
+
+        def bl2_viewport(pc):
+            if pc is None or pc.Player is None or pc.Player.ViewportClient is None:
+                return None
+            _, size = pc.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
+            return int(size.X), int(size.Y)
+
+        @hook('WillowGame.WillowSystemSettings:LoadSystemSettings', Type.POST)
+        def bl2_system_settings(obj, args, ret, func):
+            try:
+                viewport = bl2_viewport(get_pc())
+            except IndexError:
+                viewport = None
+            sync_bl2_resolution_list(obj, bl2_horizontal or bl2_size, viewport, make_struct)
+
+        argument_hooks.append(bl2_system_settings)
         bl2_world_fov = layout.get('world_fov', 0)
         bl2_fov_pending = False
         if bl2_world_fov:
@@ -1221,20 +1237,6 @@ def load():
                                         layout.get('weapon_down', 0), layout.get('weapon_size', 100))
         weapon_error_at = 0
 
-        def bl2_viewport(pc):
-            if pc is None or pc.Player is None or pc.Player.ViewportClient is None:
-                return None
-            _, size = pc.Player.ViewportClient.GetViewportSize(make_struct('Vector2D'))
-            return int(size.X), int(size.Y)
-
-        @hook('WillowGame.WillowSystemSettings:LoadSystemSettings', Type.POST)
-        def bl2_system_settings(obj, args, ret, func):
-            try:
-                viewport = bl2_viewport(get_pc())
-            except IndexError:
-                viewport = None
-            sync_bl2_resolution_list(obj, bl2_size, viewport, make_struct)
-
         @hook('WillowGame.WillowGFxUIManager:PlayMovie', Type.POST)
         def bl2_open_movie(obj, args, ret, func):
             split_ui.fit(ret)
@@ -1269,7 +1271,7 @@ def load():
         def bl2_training_message(obj, args, ret, func):
             split_ui.fit_training_message(obj)
 
-        argument_hooks.extend((bl2_system_settings, bl2_open_movie, bl2_start_movie, bl2_screen_menu,
+        argument_hooks.extend((bl2_open_movie, bl2_start_movie, bl2_screen_menu,
                                bl2_options_opened, bl2_travel_opened, bl2_training_message))
     display_world = None
     display_at = 0

@@ -255,6 +255,47 @@ with tempfile.TemporaryDirectory() as folder:
     assert read_profile(root,rom)['borderlands2']==bl2.defaults()
     forced=bl2.overrides(legacy,960,1080)
     assert forced['SystemSettings']['WindowedFullscreen']=='True' and forced['SystemSettings']['ResX']==960
+    # A new prefix may have no Wine user yet. UE3 must generate its own full
+    # INI using the player's actual tile, even when starting from Binaries/Win32.
+    import partydeck_umu as umu
+    fresh = root/'fresh'
+    game = fresh/'Borderlands 2.pc'
+    binary = game/'Binaries/Win32'
+    binary.mkdir(parents=True)
+    template = game/'WillowGame/Config/DefaultEngine.ini'
+    template.parent.mkdir(parents=True)
+    original = (ORIGINAL.replace('1920', '1280').replace('1080', '720')
+                + '[WinDrv.WindowsClient]\r\nStartupResolutionX=1280\r\nStartupResolutionY=720\r\n')
+    template.write_bytes(original.encode())
+    for seat, height in (('j1', 540), ('j2', 541)):
+        player = fresh/seat
+        prefix = player/'prefix'
+        user = prefix/'drive_c/users/steamuser'
+        if seat == 'j2':
+            user.mkdir(parents=True)
+        payload = dict(player=str(player), kind=bl2.BL2, settings=bl2.defaults(), pc_content=str(game),
+                       width=1920, height=height, horizontal_pair=True)
+        record = player/'mounts.json'
+        with patch.object(umu, 'GAME_MOUNTS', record), patch.object(bl2.subprocess, 'run') as mount, \
+                patch('partydeck_storage.mounted_paths', side_effect=[set(), {template}]):
+            bl2.apply_config(prefix, payload, private_binds=(), directory=binary)
+            private = player/'bl2-coop-DefaultEngine.ini'
+            mount.assert_called_once_with(['mount', '--bind', str(private), str(template)], check=True)
+            assert json.loads(record.read_text())['paths'] == [str(template.relative_to(game))]
+            assert private.stat().st_mtime_ns == template.stat().st_mtime_ns
+            text = private.read_text()
+            assert 'ResX=1920' in text and f'ResY={height}' in text and 'bAutoDetectSettings=False' in text
+            assert 'StartupResolutionX=1920' in text and f'StartupResolutionY={height}' in text
+            assert 'WindowedFullscreen=True' in text and text.count('Suppress=') == 2
+            assert template.read_bytes() == original.encode()
+        ini = user/'Documents/My Games/Borderlands 2/WillowGame/Config/WillowEngine.ini'
+        assert not ini.exists()
+        ini.parent.mkdir(parents=True)
+        ini.write_bytes(ORIGINAL.encode())
+        with patch.object(bl2.subprocess, 'run') as mount:
+            bl2.apply_config(prefix, payload, private_binds=(), directory=game)
+            mount.assert_not_called()
+        assert f'ResY={height}' in ini.read_text() and ini.read_text().count('ShadowSplit=') == 2
     for index,(width,height) in enumerate(((1920,540),(960,1080),(960,540),(1280,720)),1):
         player=root/f'j{index}'
         prefix=player/'prefix'
