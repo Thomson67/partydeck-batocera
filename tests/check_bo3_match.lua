@@ -169,6 +169,40 @@ s.nav=3; advance(5)
 assert(s.phase=="local" and s.toggles==1)
 s.open=false; s.tick(); s.tick()
 assert(s.toggles==1 and not s.open)
+-- A first campaign entry may still show the guest's mission overview
+-- despite owning both lobbies. Never change roles on a partial transition.
+do
+    s=session(true,1,2)
+    s.nav=3
+    local game, private, update, changes, notices = {value=false}, {value=1}, {}, 0, 0
+    local root={["gameClient.isHost"]=game, ["privateClient.isHost"]=private, lobbyButtonUpdate=update}
+    DataSources={LobbyRoot={getModel=function(controller) if controller==0 then return root end end}}
+    Engine.LobbyGetSessionClients=function() return {sessionClients={{isLocal=not s.away}}} end
+    Engine.GetModel=function(r,key) return r[key] end
+    Engine.GetModelValue=function(m) return m.value end
+    Engine.SetModelValue=function(m,v) changes=changes+1; m.value=v end
+    Engine.GetUsedControllerCount=function() return 1 end
+    Engine.GetLobbyUIScreen=function() return s.screen or s.nav end
+    Engine.ForceNotifyModelSubscriptions=function(m) if m==update then notices=notices+1 end end
+    s.away=true; advance(6)
+    s.away,s.remote=false,true; advance(6)
+    s.remote,s.busy=false,true; advance(6)
+    s.busy,s.nav=false,2; advance(6)
+    s.nav,s.screen=3,5; advance(6)
+    assert(changes==0)
+    s.screen,s.nav=nil,5; s.tick()
+    s.nav=3; advance(4)
+    assert(changes==0)
+    s.tick()
+    assert(s.phase=="local" and s.toggles==0 and changes==1 and game.value==1 and notices==1)
+    advance(10)
+    s.nav=5; s.tick(); s.nav=3; advance(6)
+    assert(changes==1 and notices==1)
+    private.value,game.value=0,0
+    s.nav=5; s.tick(); s.nav=3; advance(6)
+    assert(changes==1 and game.value==0)
+    DataSources=nil
+end
 s=session(true,2,4)
 s.open=true; s.tick()
 s.members=4; s.tick()

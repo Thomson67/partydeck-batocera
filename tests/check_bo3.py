@@ -1377,12 +1377,31 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                     guest.files['prepare'].read_text()
                     assert step('live', name=name, gametype=kind) == prefix+'2' and guest.attempts == 0
                 assert not step('menu')
-    # Only campaign still uses an open front-end party.
+    # The 1+1 guest must keep PRIVATE while J1's campaign is at the menu.
     link.offset, link.slots = 1, range(1, 2)
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'd'*32, network, cleanup)
     ui = guest.directory/'ui'
     (ui/'pd_phase_menu.lua').read_text()
     fields = b'\\lobby\\party\\playmode\\2'
+    assert all(step('local', fields=fields) == 'cp-prepare' for _ in range(5))
+    assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id, prepare='cp')
+    assert not guest.lobby_sent and guest.active_keys == ('resume',)
+    assert not any(step('loading', fields=fields, name=b'cp_mi_eth_prologue',
+                        gametype=b'coop') for _ in range(4))
+    assert not guest.attempts and not guest.early_attempt
+    assert [step('live', fields=fields, name=b'cp_mi_eth_prologue', gametype=b'coop')
+            for _ in range(3)] == ['', '', 'cp1']
+    assert guest.active_keys == ('cp',)
+    assert guest.files['resume'].read_text() == guest.signal('resume', 0)
+    assert not guest.ready['resume'].exists()
+    assert step('live', fields=fields, name=b'cp_mi_eth_prologue', gametype=b'coop') == 'cp1'
+    assert not guest.attempts and guest.files['cp'].read_text() == guest.signal('cp', guest.command_id)
+    assert not step('menu')
+    # Other campaign configurations retain the existing pre-match invitation.
+    link.offset, link.slots = 2, range(2, 4)
+    guest = bo3.GuestJoin(scripts.parent, Path(folder)/'cp-pair', '4'*32, network, cleanup)
+    ui = guest.directory/'ui'
+    (ui/'pd_phase_menu.lua').read_text()
     assert step('local', fields=fields) == 'cp-lobby'
     assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id)
     assert not step('local', fields=fields) and guest.lobby_sent

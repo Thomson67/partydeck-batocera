@@ -285,6 +285,30 @@ do
         if ok then return value end
         return nil
     end
+    -- The LAN campaign menu reads gameClient.isHost, which BOIII can
+    -- leave false even after both local lobbies elect this controller.
+    -- Only called on entry to a stable, strictly local 1+1 lobby.
+    local function campaignButtons()
+        local target = LobbyData.UITargets.UI_CPLOBBYLANGAME
+        if not target or LobbyData.GetLobbyNav() ~= target.id or read(Engine.GetLobbyUIScreen) ~= target.id then return end
+        local pad = read(Engine.GetPrimaryController)
+        if not pad or pad < 0 or read(Engine.GetUsedControllerCount) ~= 1 then return end
+        local root = DataSources and DataSources.LobbyRoot and read(DataSources.LobbyRoot.getModel, pad)
+        local private = root and read(Engine.GetModel, root, "privateClient.isHost")
+        local game = root and read(Engine.GetModel, root, "gameClient.isHost")
+        if not private or not game or not yes(read(Engine.GetModelValue, private)) then return end
+        local value = read(Engine.GetModelValue, game)
+        if value ~= false and value ~= 0 and value ~= true then return end
+        -- The native menu tests for the number 1, including on PC.
+        read(Engine.SetModelValue, game, 1)
+        if read(Engine.GetModelValue, game) ~= 1 then return end
+        local controller = CoD and CoD.perController and CoD.perController[pad]
+        if controller then controller.localClientChanged = true end
+        read(ForceLobbyButtonUpdate, pad)
+        local update = read(Engine.GetModel, root, "lobbyButtonUpdate")
+        if update then read(Engine.ForceNotifyModelSubscriptions, update) end
+        print("PD-BO3 host cp buttons isHost=" .. tostring(value) .. " -> 1")
+    end
     -- In a parked trio the same three XUIDs can be listed before and after
     -- A, yet the engine may have assigned a different slot on one side.
     -- Compare only small seat numbers. Never log the lookup keys.
@@ -484,6 +508,9 @@ do
                     report("menu")
                     return
                 end
+                if phase == "local" and seats == 1 and lanSeats == 2 and reported ~= phase then
+                    pcall(campaignButtons)
+                end
                 report(phase)
                 if phase == "partial" and trio and trio.parkReturn and not trio.parkSignalled
                     and members == 2 and rows == "LL" and pdParkTrial then
@@ -491,7 +518,7 @@ do
                     signal("parked")
                 end
                 -- Neither Zombies nor Multiplayer needs an open party.
-                if lanSeats and phase == "local" then
+                if lanSeats and phase == "local" and not (seats == 1 and lanSeats == 2) then
                     local opened = pcall(openLobby, members)
                     if not opened then
                         lanSeats = nil
@@ -507,7 +534,7 @@ do
         rawset(_G, "__pd_loading", load)
         if load.snapshot then print("PD-BO3 snapshot") else signal("loading") end
         if not load.snapshot and type(map) == "string" and Engine.DvarString
-            and (map:match("^zm_[%w_]+$") or map:match("^mp_[%w_]+$")) then
+            and (map:match("^zm_[%w_]+$") or map:match("^mp_[%w_]+$") or map:match("^cp_[%w_]+$")) then
             local function mode(key)
                 local ok, value = pcall(Engine.DvarString, nil, key)
                 if ok and type(value) == "string" and value:match("^[%w_]+$") then

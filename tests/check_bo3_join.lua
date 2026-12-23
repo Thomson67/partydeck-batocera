@@ -305,15 +305,16 @@ assert(z.calls == 3 and not z.pending)
 
 -- The local mod can need its own mode lobby to seat pads 3/4. The
 -- preparation key must never consume the invitation while a pad is missing.
-for _, mode in ipairs({"zm", "mp"}) do
-    for seats=1,(mode=="zm" and 3 or 4) do
+for _, mode in ipairs({"zm", "mp", "cp"}) do
+    for seats=1,(mode=="cp" and 1 or mode=="zm" and 3 or 4) do
         local t=frontend(seats,seats+1)
-        local nav = mode=="zm" and 2 or 1
+        local nav = mode=="cp" and 3 or mode=="zm" and 2 or 1
         t.nav, t.count = 5, seats>2 and 1 or seats
         local function spin(n) for _=1,n do t.tick() end end
         Enum.LobbyType={LOBBY_TYPE_PRIVATE=0,LOBBY_TYPE_GAME=1}
         LobbyData.UITargets.UI_ZMLOBBYLANGAME={id=2,name="ZMLAN"}
         LobbyData.UITargets.UI_MPLOBBYLANGAME={id=1,name="MPLAN"}
+        LobbyData.UITargets.UI_CPLOBBYLANGAME={id=3,name="CPLAN"}
         CoD.LobbyUtility={GetClientList=function()
             local rows={}
             for i=1,t.count do rows[i]={isLocal=true, localController=i-1} end
@@ -332,6 +333,16 @@ for _, mode in ipairs({"zm", "mp"}) do
         __partydeck_join.prepareMode(seats>2 and "prepare" or "resume", 1, mode)
         assert(t.nav==nav and t.calls==0)
         t.pending=mode
+        if mode=="cp" then
+            local view={sessionClients={}}
+            Enum.LobbyModule={LOBBY_MODULE_CLIENT=1}
+            Engine.LobbyGetSessionClients=function(mod, kind)
+                if mod==1 and kind==1 then return view end
+            end
+            spin(16)
+            assert(t.pending==mode and t.calls==0 and not __partydeck_join.title())
+            view.sessionClients={{isLocal=true, localController=0}}
+        end
         t.count=seats-1
         spin(20)
         assert(t.pending==mode and t.calls==0)
@@ -344,11 +355,11 @@ for _, mode in ipairs({"zm", "mp"}) do
         Engine.SetDvar=function(k,v) assert(k=="lobbyLaunch_gameLaunchDelay"); delay=v end
         t.remote=true
         spin(12)
-        assert(delay==2000)
+        assert(delay==(mode=='cp' and 500 or 2000))
         t.count=seats-1; spin(1)
         assert(delay==500)
         t.count=seats; spin(1)
-        assert(delay==2000)
+        assert(delay==(mode=='cp' and 500 or 2000))
     end
 end
 

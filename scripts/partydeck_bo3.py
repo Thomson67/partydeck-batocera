@@ -1048,6 +1048,12 @@ class GuestJoin:
             atomic_write(path, self.signal(key, 0))
         self.host_seats = network.link.offset
         self.expected = self.host_seats + seats
+        # A CP party invite from core_frontend can clear PRIVATE before
+        # the prologue. Prepare the guest locally and wait for a live map.
+        # Keep CP out of the ZM/MP early-join state machine.
+        self.preparation_modes = dict(LOCAL_MODES)
+        if self.host_seats == seats == 1:
+            self.preparation_modes['local'] = b'cp'
         self.partial = 0
         self.reported_phase = None
         self.packet_attempt = 0
@@ -1104,7 +1110,7 @@ class GuestJoin:
         # also works when the VM discards the module's return value.
         action = 'notify'
         extra = ''
-        if prepare in ('zm', 'mp'):
+        if prepare in ('zm', 'mp', 'cp'):
             action, extra = 'prepareMode', f', "{prepare}"'
         return ('local p = rawget(_G, "__partydeck_join")\n'
                 f'if p then p.{action}("{key}", {attempt}{extra}) end\nreturn false\n')
@@ -1112,9 +1118,8 @@ class GuestJoin:
     def publish(self, mode, *, loading=False):
         from partydeck_profiles import atomic_write
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
-        # Never connect from core_frontend for ZM/MP. BOIII can carry
-        # frontend.gsc into the next map if we merge parties too early.
-        prepare_only = tag in ('zm', 'mp') and not self.current and not loading
+        # BOIII can carry frontend.gsc into the next map on an early merge.
+        prepare_only = mode in self.preparation_modes.values() and not self.current and not loading
         if loading:
             # Only the corresponding mode lobby can consume the early offer.
             suffix, keys = '-loading', (tag,)
@@ -1125,9 +1130,10 @@ class GuestJoin:
             if self.pair_trial:
                 keys += ('mp' if tag == 'zm' else 'zm',)
         else:
-            # The live offer also covers guests still at mode selection.
             suffix = str(self.generation) if self.current else '-lobby'
-            keys = (tag, 'resume')
+            # The CP lobby has its own preparation signal. Do not reopen
+            # Campaign when the guest explicitly backs out during a mission.
+            keys = (tag,) if tag == 'cp' and 'local' in self.preparation_modes else (tag, 'resume')
         # A late 3/4-pad guest may still need the local mode menu in
         # order to seat everyone, even when J1 is already on the map.
         if self.seats >= 3 and tag in ('zm', 'mp'):
@@ -1205,8 +1211,7 @@ class GuestJoin:
         return phase == 'live' or (phase is None and name.startswith(b'cp_'))
 
     def observe_lobby(self, info, now, phase):
-        if phase in LOCAL_MODES:
-            mode = LOCAL_MODES[phase]
+        if mode := self.preparation_modes.get(phase):
             if (info.get(b'mapname') == b'core_frontend' and info.get(b'dedicated', b'0') == b'0'
                     and PLAYMODES.get(info.get(b'playmode')) == mode):
                 if self.publish(mode):
@@ -1221,7 +1226,7 @@ class GuestJoin:
             self.lobby_status = status
             print(f'PD-BO3 lobby open={int(status[0])} gametype={int(status[1])} '
                   f'mode={mode.decode() or "-"} phase={phase}', flush=True)
-        # Only Campaign keeps the pre-match invitation.
+        # Other Campaign setups keep the pre-match invitation.
         if mode != b'cp':
             mode = b''
         if self.publish(mode):
@@ -1491,7 +1496,7 @@ class GuestJoin:
                 if self.offer.endswith('-loading'):
                     valid = early and self.offer == self.loading_mode.decode() + '-loading'
                 elif self.offer.endswith('-prepare'):
-                    valid = local == 'menu' and LOCAL_MODES.get(remote) == self.offer[:2].encode()
+                    valid = local == 'menu' and self.preparation_modes.get(remote) == self.offer[:2].encode()
                 elif self.current:
                     valid = self.map_ready(self.current, remote) and local not in ('loading', 'live')
                 else:
