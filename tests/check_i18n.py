@@ -95,17 +95,16 @@ for language, title, restart in (
 
 for language, titles in (
         ('fr', ('Résolution classique', 'Zoom fin · maintenir L3 + R3 pour basculer',
-                'Placement de la carte', 'Ultrawide en partage horizontal à deux',
-                'Rétablir l’affichage d’origine')),
+                'Placement de la carte', 'Rétablir l’affichage d’origine')),
         ('en', ('Legacy resolution', 'Fine zoom · hold L3 + R3 to toggle',
-                'Map placement', 'Ultrawide for two players in horizontal split',
-                'Restore original display'))):
+                'Map placement', 'Restore original display'))):
     lang.set_language(language)
     d2r_app = SimpleNamespace(model=SimpleNamespace(data={'adapter': 'd2rloader'}))
     assert App.available_tabs(d2r_app) == (0, 1, 2, 4, 3)
     assert tuple(label for _, label, _ in fields(2, 'd2rloader')) == titles
     for tab in (2, 3):
         horizontal = fields(tab, 'd2rloader', session={'split': 'horizontal', 'players': '2'})
+        assert all(key != 'd2rloader.horizontal_ultrawide' for key, _, _ in horizontal)
         for key, _, choices in horizontal:
             if key.startswith('d2rloader.horizontal.'):
                 for choice in choices:

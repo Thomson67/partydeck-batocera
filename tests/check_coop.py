@@ -991,7 +991,8 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     d2r_profile['d2rloader'] = {'fine_zoom': 4}
     for player, box in zip(('j1', 'j2'), coop.layout((0, 0, 1920, 1080), 2, 'horizontal')):
         coop.start_player(base, base/player, game, game, [], box, f'd2r-{player}',
-                          saves=base/'saves', player_count=2, network=network, d2r=True, d2r_ultrawide=True)
+                          saves=base/'saves', player_count=2, split='horizontal', network=network,
+                          d2r=True, d2r_ultrawide=True)
         args = popen.call_args.args[0]
         for option, value in (('-w', '2560'), ('-h', '720'), ('-S', 'fit'), ('-W', '1920'), ('-H', '540')):
             assert args[args.index(option) + 1] == value

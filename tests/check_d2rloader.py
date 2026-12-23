@@ -30,13 +30,14 @@ display_defaults = {'legacy_resolution': 'keep', 'large_font': 'keep', 'chat_fon
                     'menuTextFit': 'adjusted', 'menuLayout': 'wide', 'resolution_scale': 'keep', 'anti_aliasing': 'keep',
                     'graphics_preset': 'keep', 'dynamic_resolution': 'keep', 'vsync': 'keep',
                     'text_locale': 'keep', 'audio_locale': 'keep'}
-assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, 'horizontal_ultrawide': True, **display_defaults}
-assert d2r.validate({'automatic': False}) == {'automatic': False, 'horizontal_ultrawide': True, **display_defaults}
+assert validate(profile, rom)[d2r.ADAPTER] == {'automatic': True, **display_defaults}
+assert d2r.validate({'automatic': False}) == {'automatic': False, **display_defaults}
 assert d2r.validate({'fine_zoom': 4, 'zoom_key': 'Z'}) == d2r.defaults() | {
     'fine_zoom': 4, 'horizontal': horizontal | {'fine_zoom': 4}}
 legacy = d2r.defaults()
 legacy.pop('horizontal')
 assert d2r.validate(legacy | horizontal) == d2r.defaults()
+assert d2r.validate(legacy | horizontal | {'horizontal_ultrawide': False}) == d2r.defaults()
 old_horizontal = horizontal | {'legacy_resolution': '800x600'}
 assert d2r.validate(legacy | old_horizontal) == d2r.defaults() | {'horizontal': old_horizontal}
 assert d2r.validate({'horizontal': old_horizontal}) == d2r.defaults() | {'horizontal': old_horizontal}
@@ -44,10 +45,10 @@ assert d2r.validate(legacy | {'horizontal_ultrawide': False, 'ultrawide_hud': 'k
 assert d2r.validate(legacy | {'horizontal_ultrawide': True, 'ultrawide_hud': 'keep'}) == d2r.defaults()
 assert d2r.validate(legacy | {'ultrawide_hud': 'centered'})['ultrawide_hud'] == 'centered'
 disabled = d2r.defaults() | {'horizontal_ultrawide': False, 'ultrawide_hud': 'keep'}
-assert d2r.validate(disabled) == disabled
+assert d2r.validate(disabled) == d2r.defaults() | {'ultrawide_hud': 'keep'}
 custom = d2r.validate(legacy | {'automap': 'left', 'horizontal_ultrawide': False, 'large_font': 'off'})
 assert custom['horizontal']['automap'] == 'left' and custom['horizontal']['large_font'] == 'off'
-assert not custom['horizontal_ultrawide'] and d2r.validate(custom) == custom
+assert 'horizontal_ultrawide' not in custom and d2r.validate(custom) == custom
 assert d2r.validate(d2r.restore_display_defaults(custom))['horizontal'] == d2r.HORIZONTAL_STOCK
 for bad in (None, {}, horizontal | {'automap': 'bad'}, horizontal | {'fine_zoom': True}, horizontal | {'vsync': 'off'}):
     try:

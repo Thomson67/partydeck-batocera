@@ -317,17 +317,25 @@ with tempfile.TemporaryDirectory() as directory:
         app.draw()
         return [get(app.model.data, key) for key, _, choices in app.current_fields() if choices]
     assert display_rows(3) == ['auto', 'on', 'medium', 'full']
-    assert display_rows(2) == ['640x480', 3, 'right', True]
+    assert display_rows(2) == ['640x480', 3, 'right']
+    for players, split in (('1', 'horizontal'), ('2', 'vertical'), ('3', 'horizontal'), ('4', 'horizontal')):
+        app.model.data.update(players=players, split=split)
+        assert display_rows(2) == ['keep', 0, 'keep']
+        assert display_rows(3) == ['auto', 'keep', 'keep']
+    app.model.data.update(players='2', split='horizontal')
+    assert display_rows(3) == ['auto', 'on', 'medium', 'full']
+    assert display_rows(2) == ['640x480', 3, 'right']
     app.row = 1
     app.action('right')
     assert display_rows(2)[1] == 4
     app.model.data.update(play_mode='lan', players='2', lan_players='1')
-    assert display_rows(2)[:3] == ['keep', 0, 'keep']
+    assert display_rows(2) == ['keep', 0, 'keep']
     assert display_rows(3) == ['auto', 'keep', 'keep']
     app.model.data.update(lan_players='2', split='vertical')
-    assert display_rows(2)[:3] == ['keep', 0, 'keep']
+    assert display_rows(2) == ['keep', 0, 'keep']
     app.model.data.update(split='horizontal')
-    assert display_rows(2)[:2] == ['640x480', 4]
+    assert display_rows(3) == ['auto', 'on', 'medium', 'full']
+    assert display_rows(2) == ['640x480', 4, 'right']
     app.action('right')
     with patch('partydeck_couch.subprocess.run', return_value=Mock(returncode=0)):
         app.action('save')
@@ -342,8 +350,7 @@ with tempfile.TemporaryDirectory() as directory:
     rom.touch()
     profile = defaults(rom)
     profile.update(players='2', split='vertical')
-    profile['d2rloader'].update(automatic=False, music_j1_only=False,
-                               horizontal_ultrawide=True, text_scale=130, panelScale=110)
+    profile['d2rloader'].update(automatic=False, music_j1_only=False, text_scale=130, panelScale=110)
     save_profile(base, rom, profile)
     app = App(base, rom, windowed=True)
     app.tab, app.pane = 3, 'settings'
@@ -370,7 +377,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert saved['players'] == '2' and saved['split'] == 'vertical'
     reset = saved['d2rloader']
     assert reset['hud_mode'] == 'stock' and reset['text_scale'] == 100 and reset['panelScale'] == 100
-    assert not reset['horizontal_ultrawide'] and not reset['automatic'] and not reset['music_j1_only']
+    assert 'horizontal_ultrawide' not in reset and not reset['automatic'] and not reset['music_j1_only']
     assert len(reset['display_reset']) == 32
     app.pg.quit()
 

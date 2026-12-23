@@ -150,7 +150,7 @@ def matches(rom):
 
 
 def defaults():
-    return {'automatic': True, 'horizontal_ultrawide': True, 'fine_zoom': 0,
+    return {'automatic': True, 'fine_zoom': 0,
             'text_scale': 0, 'hud_mode': 'auto', 'display_reset': '',
             'music_j1_only': True, **HUD_HORIZONTAL, **dict.fromkeys(LANGUAGE_FIELDS, 'keep'),
             **{key: next(iter(choices)) for key, choices in DISPLAY_CHOICES.items()},
@@ -159,7 +159,7 @@ def defaults():
 
 def restore_display_defaults(options):
     return options | dict.fromkeys(DISPLAY_CHOICES, 'keep') | {
-        'horizontal_ultrawide': False, 'fine_zoom': 0, 'text_scale': 100, 'hud_mode': 'stock',
+        'fine_zoom': 0, 'text_scale': 100, 'hud_mode': 'stock',
         'horizontal': HORIZONTAL_STOCK.copy(),
         **HUD_STOCK,
         'display_reset': uuid4().hex,
@@ -176,7 +176,7 @@ def validate(options):
         values['anti_aliasing'] = 'taa'
     if 'hud_mode' not in options and values['text_scale'] == 100:
         values['text_scale'] = 0  # Previous profiles saved the old default explicitly.
-    if (any(type(values[key]) is not bool for key in ('automatic', 'horizontal_ultrawide', 'music_j1_only'))
+    if (any(type(values[key]) is not bool for key in ('automatic', 'music_j1_only'))
             or type(values['fine_zoom']) is not int or values['fine_zoom'] not in ZOOM_STEPS
             or type(values['text_scale']) is not int or values['text_scale'] not in (0, *TEXT_SCALES)
             or values['hud_mode'] not in (*HUD_PROFILES, 'original')
@@ -193,9 +193,9 @@ def validate(options):
         previous = {key: values[key] for key in HORIZONTAL_DEFAULTS}
         if previous == HORIZONTAL_STOCK and not values['display_reset'] and values['hud_mode'] == 'auto':
             if values['ultrawide_hud'] == 'keep':
-                values.update(horizontal_ultrawide=True, ultrawide_hud='full')
+                values['ultrawide_hud'] = 'full'
         elif (previous in (HORIZONTAL_DEFAULTS, HORIZONTAL_DEFAULTS | {'legacy_resolution': '800x600'})
-              and values['horizontal_ultrawide'] and values['ultrawide_hud'] == 'full'):
+              and values['ultrawide_hud'] == 'full'):
             # Keep the saved horizontal preset (including the old 800x600 one) out of other layouts.
             values.update(HORIZONTAL_STOCK, horizontal=previous)
         else:
@@ -671,7 +671,7 @@ def prepare(directory, prefix, player, plugin_source, automatic, rom, *, ultrawi
     display = screen_options(validate(display), players, split_pair)
     if fullscreen_lan():
         # Keep the loader and the stock layout restore path active after Split.
-        display.update(hud_mode='stock', fine_zoom=0, horizontal_ultrawide=False, ultrawide_hud='keep')
+        display.update(hud_mode='stock', fine_zoom=0, ultrawide_hud='keep')
         ultrawide = None
     display = resolve_hud(display, players, horizontal)
     ultrawide_hud = display['ultrawide_hud'] if split_pair else 'keep'

@@ -1290,7 +1290,8 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     d2r_display = None
     args = [str(app / "AppRun"), "gamescope-kbm", "--backend=sdl", "--borderless",
             "-W", str(width), "-H", str(height)]
-    wide_mode = ultrawide_mode(width, height) if d2r_ultrawide and screen_count == 2 else None
+    d2r_horizontal = screen_count == 2 and split == 'horizontal'
+    wide_mode = ultrawide_mode(width, height) if d2r_ultrawide and d2r_horizontal else None
     if wide_mode:
         args.extend(['-w', str(wide_mode[0]), '-h', str(wide_mode[1]), '-S', 'fit'])
     if saves is not None:
@@ -1559,7 +1560,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     if d2r_display is not None:
         # Diablo II moves its controller cursor inside the nested display.
         environment.setdefault('gamescope_cursor_composite', '2')
-        if screen_count == 2 and split == 'horizontal':
+        if d2r_horizontal:
             environment['PARTYDECK_D2R_HORIZONTAL'] = '1'
     if d2r:
         environment.update(PARTYDECK_D2R='manual', PARTYDECK_D2R_HOST=network.address(0))
@@ -2055,7 +2056,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                      readiness_dir as d2r_readiness_dir, sync_readiness)
     d2r_profile = party and (profile or {}).get('adapter') == D2R
     d2r = d2r_profile and total > 1
-    wide_requested = (d2r and paired and split == 'horizontal' and profile[D2R]['horizontal_ultrawide']
+    wide_requested = (d2r and paired and split == 'horizontal'
                       and any(n == 2 and ultrawide_mode(w, h) for n, (_, _, w, h) in zip(screen_counts, boxes)))
     if d2r and link and not open_host:
         # Every verified status includes this request. A running host instead

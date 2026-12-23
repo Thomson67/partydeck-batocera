@@ -90,7 +90,8 @@ def check_display(launch, call, profile, total):
                 assert env.get('PARTYDECK_D2R_ZOOM') == zoom
                 assert env['PARTYDECK_D2R_HOST'] == '192.168.247.11'
                 assert ('PARTYDECK_D2R_HORIZONTAL' in env) == (count == 2 and orientation == 'horizontal')
-                assert ('PARTYDECK_D2R_ULTRAWIDE' in env) == call.kwargs['d2r_ultrawide']
+                assert ('PARTYDECK_D2R_ULTRAWIDE' in env) == (
+                    call.kwargs['d2r_ultrawide'] and count == 2 and orientation == 'horizontal')
                 assert env['PARTYDECK_D2R'] == 'automatic'
 
 
@@ -115,7 +116,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         if early:
             profile['lan_start'] = 'early'
         if adapter == d2r.ADAPTER:
-            profile[adapter]['horizontal_ultrawide'] = wide
+            # Old profiles can request the opposite of the current screen layout.
+            profile[adapter]['horizontal_ultrawide'] = not wide
         profile['borderlands-goty'].update(private_matchmaking=host, host_player=2)
         if adapter in SELECTABLE_MODES:
             profile[PROFILE_KEYS[adapter]]['automatic_join'] = auto_join
@@ -312,7 +314,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
                 if host:
                     runtime = d2r.D2R_WIDE_RUNTIME if shared_wide else d2r.D2R_RUNTIME
                     assert listen.call_args.args[0].setup['d2r_runtime'] == runtime
-            assert read_profile(base, rom)[adapter]['horizontal_ultrawide'] is wide
+            assert 'horizontal_ultrawide' not in read_profile(base, rom)[adapter]
         active = mode is not None and auto_join
         if parallel_t6:
             assert link.local['launch'] and 'match' not in link.remote
@@ -541,8 +543,7 @@ for hosting in (True, False):
     cases += 1
 session('dying-light', True, 1, 1, early=True)
 cases += 2
-# One fullscreen PC and one horizontal split, in either direction. A saved
-# preference alone must not select the older loader on a fullscreen display.
+# One fullscreen PC and one horizontal split, in either direction.
 for host in (True, False):
     session(d2r.ADAPTER, host, 1, 2, automatic=True, wide=True, peer_wide=True, expect_wide_runtime=True)
     session(d2r.ADAPTER, host, 2, 1, automatic=True, wide=True, expect_wide_runtime=True)
@@ -551,6 +552,9 @@ for host in (True, False):
     session(d2r.ADAPTER, host, 2, 2, automatic=True, peer_wide=True, expect_wide_runtime=True)
     cases += 5
 session(d2r.ADAPTER, True, 2, 0, wide=True, expect_wide_runtime=True)
+for seats in (3, 4):
+    session(d2r.ADAPTER, True, seats, 0, wide=True)
+    cases += 1
 session(d2r.ADAPTER, True, 1, 2, early=True)
 for pinned in (d2r.D2R_WIDE_RUNTIME, d2r.D2R_RUNTIME):
     use_wide = pinned == d2r.D2R_WIDE_RUNTIME

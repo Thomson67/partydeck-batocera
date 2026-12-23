@@ -130,9 +130,11 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 **Diablo II Resurrected et Ultrawide**
 
-Par défaut, le partage horizontal à deux utilise la résolution classique 640×480, un zoom de 3 crans, la minicarte en haut à droite et Ultrawide. Le HUD automatique utilise les grandes polices, le chat en taille moyenne et le HUD Ultrawide en pleine largeur. Ces réglages s’appliquent en local et en LAN selon le nombre de joueurs sur chaque écran.
+PartyDeck active automatiquement Ultrawide sur les écrans compatibles partagés horizontalement par deux joueurs, en local comme en LAN. L’ancien interrupteur a été retiré et son état enregistré est ignoré. En 2+1, seul l’écran des deux joueurs en bénéficie.
 
-Mettez PartyDeck à jour sur les deux PC. Avec **Attendre l’invité**, PartyDeck choisit D2RLoader 1.4.0-beta pour les deux PC si un écran utilise Ultrawide, et 1.4.1-beta dans les autres cas. Seuls les écrans en partage horizontal compatibles reçoivent le plugin. Vous pouvez désactiver **Ultrawide en partage horizontal à deux** dans **Affichage**.
+Par défaut, ce partage utilise la résolution classique 640×480, un zoom de 3 crans et la minicarte en haut à droite. Le HUD est réglé sur **Automatique**, avec les grandes polices activées, un chat de taille moyenne et le HUD Ultrawide en pleine largeur. Vous pouvez ajuster ces valeurs dans **Affichage** et **HUD**. Le solo, le partage vertical et la grille conservent leurs réglages habituels.
+
+Mettez PartyDeck à jour sur les deux PC. Avec **Attendre l’invité**, PartyDeck choisit D2RLoader 1.4.0-beta pour les deux PC si un écran utilise Ultrawide, et 1.4.1-beta dans les autres cas.
 
 Avec **Démarrer sans attendre**, l’hôte utilise 1.4.0-beta pour accueillir un invité en Ultrawide. À chaque reconnexion, l’invité reprend la version de l’hôte. Si la session a commencé en 1.4.1-beta et que vous souhaitez passer en Ultrawide, relancez le jeu sur les deux PC.
 
@@ -239,9 +241,11 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 
 **Diablo II Resurrected and Ultrawide**
 
-Two players sharing a screen horizontally default to 640×480 legacy resolution, three zoom steps, the minimap in the top right and Ultrawide. The automatic HUD uses large fonts, medium chat text and a full-width Ultrawide HUD. These defaults follow the number of players on each screen in local and LAN sessions.
+PartyDeck automatically enables Ultrawide on compatible screens shared horizontally by two players, both locally and over LAN. The old toggle has been removed and its saved value is ignored. In a 2+1 session, only the screen shared by two players uses Ultrawide.
 
-Update PartyDeck on both PCs. When starting together, PartyDeck selects D2RLoader 1.4.0-beta on both PCs if any screen uses Ultrawide, and 1.4.1-beta otherwise. Only compatible horizontal split screens receive the plugin. To turn it off, disable **Ultrawide for two players in horizontal split** under **Display**.
+This layout defaults to 640×480 legacy resolution, three zoom steps and the minimap in the top right. The HUD defaults to **Automatic** with large fonts enabled, medium chat text and a full-width Ultrawide HUD. You can adjust these settings under **Display** and **HUD**. Solo, vertical split and grid layouts keep their usual settings.
+
+Update PartyDeck on both PCs. When starting together, PartyDeck selects D2RLoader 1.4.0-beta on both PCs if any screen uses Ultrawide, and 1.4.1-beta otherwise.
 
 When starting before the guest, the host uses 1.4.0-beta so the guest can use Ultrawide. Reconnecting guests use the running host’s version. If you started a session with 1.4.1-beta, restart the game on both PCs to switch to Ultrawide.
 

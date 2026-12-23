@@ -254,7 +254,7 @@ PROFILES = {
         ),
         (
             (1, 'Automatisez l’hébergement et la connexion. Choisissez la langue des voix et des textes. Limitez la musique à J1.'),
-            (2, 'Réglez résolution classique, carte, mode ultralarge et zoom fin. Maintenez L3 + R3 pour changer de zoom.'),
+            (2, 'À deux en partage horizontal, Ultrawide est automatique. Maintenez L3 + R3 pour changer de zoom.'),
             (4, 'Choisissez la qualité, l’échelle de résolution, la résolution dynamique, la VSync et l’anticrénelage.'),
             (3, 'Adaptez textes, chat, barre d’action, potions, panneaux et menus.'),
         ),
