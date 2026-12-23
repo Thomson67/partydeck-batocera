@@ -1,8 +1,8 @@
-# Essais LAN sur deux PC Batocera
+# Jouer en LAN sur deux PC Batocera
 
 [English](#english) · [Installation de la branche de test](../README.md#test-lan-sur-deux-pc)
 
-## Vérifier la liaison sans jeu
+## Vérification facultative de la liaison sans jeu
 
 Dans deux terminaux SSH, exécutez la première commande sur l’hôte puis la seconde sur l’invité. Le diagnostic recherche automatiquement l’autre PC, sans code à saisir. Ce test indépendant ne modifie aucun profil.
 
@@ -87,12 +87,12 @@ Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. Part
 | Left 4 Dead 2 | 4 ou 8 | Campagne et coopération à quatre. Au-delà, le sélecteur propose les modes compatibles à deux équipes. |
 | Black Ops | 4 ou 8 | Zombies à quatre. Au-delà, seul Multijoueur est proposé. |
 | Black Ops II | 8 | Zombies à cinq ou plus reste expérimental sur les cartes compatibles Plutonium, sans bots. Revenez à quatre si la carte échoue. |
-| Black Ops III | 8 en test | Zombies à 4 au total, campagne à 2 par PC. En Multijoueur, vérifiez les places disponibles pour le mode choisi. |
+| Black Ops III | 2, 4 ou 8 | Campagne en 1 + 1, Zombies à 4 au total. En Multijoueur, jusqu’à 8 selon le mode. Les parties à plus de 4 restent expérimentales. |
 | Standard | 8 en test | Respectez la limite du jeu et du serveur. PartyDeck ne peut pas la détecter automatiquement. |
 
 Ces plafonds indiquent ce que PartyDeck autorise sur la branche de test. Pour les modes choisis dans le jeu, vérifiez directement les places du salon. Avec 4 + 4, conservez J1 à J4 sur l’hôte et J5 à J8 sur l’invité pour retrouver vos sauvegardes. Black Ops III utilise une seule instance par PC.
 
-## Essais en jeu
+## Démarrer une partie
 
 Dans **Session**, choisissez **Héberger la partie** et **Rejoindre la partie**. Pour jouer sans code, choisissez **Association LAN → Automatique** sur les deux PC. S’il y a plusieurs parties compatibles, sélectionnez l’IPv4 de l’hôte avec les flèches ou la croix directionnelle et validez. Avec le profil standard, les fichiers de jeu doivent avoir le même nom hors extension. Si leurs noms diffèrent, choisissez **Code manuel** sur les deux PC.
 
@@ -100,13 +100,13 @@ Pour tous les jeux, ouvrez **Paramètres → Code LAN global** et saisissez le m
 
 Installez les mêmes versions de jeu et de mods. Utilisez le même profil, le même port et les mêmes choix d’automatisation. En LAN le premier joueur du PC hôte est J1. Quand le jeu demande une adresse pour rejoindre J1, entrez **192.168.247.11**. Le champ IPv4 de PartyDeck sert à localiser le PC physique sur votre réseau domestique.
 
-Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul ne valide aucun jeu.
+Les étapes suivantes décrivent le lancement de chaque jeu. Pour les commandes à la manette, ouvrez le guide du profil avec **R3** ou **F1**.
 
-| Profil | Premier essai conseillé |
+| Profil | Comment rejoindre la partie |
 | --- | --- |
-| SM64CoopDX | Activez l’hébergement automatique. Essayez 4 + 1, puis 4 + 4 et vérifiez les noms de J5 à J8. |
+| SM64CoopDX | Activez la connexion automatique. J1 choisit le fichier de sauvegarde et ouvre le serveur. Les invités attendent la connexion. |
 | Left 4 Dead 2 | J1 choisit la campagne. Les invités démarrent avec J1 par défaut. Pour un hôte plus lent ou un choix en jeu, réglez **Options → Démarrage des invités LAN → Attendre la carte** sur le PC invité. |
-| Borderlands 2 | Activez la connexion SDK, puis chargez la campagne sur J1. |
+| Borderlands 2 | Activez la connexion automatique et indiquez le même nom d’hôte sur les deux PC. Laissez les invités au menu. Si plusieurs salons ont le même nom, sélectionnez celui de J1. |
 | Borderlands GOTY Enhanced | La connexion automatique est active sur les deux PC, quel que soit le réglage Split. J1 lance sa campagne hors ligne. Chaque invité valide son personnage et appuie sur Jouer si le salon reste ouvert. Attendez de pouvoir bouger dans chaque campagne, sans mettre en pause. |
 | Black Ops | En Zombies et en Multijoueur, laissez les invités passer l’intro et atteindre le menu pendant que J1 prépare la carte. La jonction automatique fonctionne aussi pour les joueurs en Split sur le PC hôte. |
 | Black Ops II | J1 choisit Multijoueur ou Zombies. Après la vérification du LAN, les deux PC lancent BO2 en parallèle. Les invités peuvent passer l’intro et rester au menu pendant que J1 prépare la carte. Pour tester la reconnexion, changez de carte sur J1 sans fermer BO2. |
@@ -208,18 +208,18 @@ PartyDeck reserves one seat for the other PC and checks the combined count when 
 | Left 4 Dead 2 | 4 or 8 | Campaign and co-op allow four. Larger groups can choose compatible two-team modes. |
 | Black Ops | 4 or 8 | Zombies allows four. Only Multiplayer is offered above four. |
 | Black Ops II | 8 | Five or more in Zombies is experimental on compatible Plutonium maps, without bots. Try four if a map fails. |
-| Black Ops III | 8 experimental | Four total in Zombies, two per PC in Campaign. In Multiplayer, check available slots for the selected mode. |
+| Black Ops III | 2, 4 or 8 | Campaign in 1 + 1, Zombies with up to 4 in total. Multiplayer supports up to 8 depending on mode. Groups larger than 4 remain experimental. |
 | Standard | 8 experimental | Check the game and server limits manually. |
 
 These are PartyDeck limits for the test branch. Check the lobby for modes selected in-game. With 4 + 4, keep P1–P4 on the host and P5–P8 on the guest to reuse the same saves. Black Ops III uses a single instance per PC.
 
-### In-game checks
+### Starting a game
 
-| Profile | Suggested check |
+| Profile | How to join |
 | --- | --- |
-| SM64CoopDX | Enable automatic hosting. Try 4 + 1 and then 4 + 4. Check P5–P8 names. |
+| SM64CoopDX | Enable automatic connection. P1 selects the save file and opens the server. Guests wait for the connection. |
 | Left 4 Dead 2 | P1 selects the campaign. Guests start with P1 by default. For slower hosts or in-game map selection, set **Options → LAN guest launch → Wait for the map** on the guest PC. |
-| Borderlands 2 | Enable SDK auto-join and load the host campaign. |
+| Borderlands 2 | Enable auto-join and use the same host name on both PCs. Guests wait at the menu. If two lobbies share a name, select the one hosted by P1. |
 | Borderlands GOTY Enhanced | Auto-join is active on both PCs independently of Split settings. P1 starts an offline campaign. Each guest confirms a character and presses Play if the lobby stays open. Wait until everyone can move in their own campaign without pausing. |
 | Black Ops | In Zombies and Multiplayer, guests can skip the intro and reach the menu while P1 prepares the map. Auto-join also covers split-screen guests on the host PC. |
 | Black Ops II | P1 chooses Multiplayer or Zombies. After the LAN check, both PCs launch BO2 in parallel. Guests can skip the intro and stay at the menu while P1 sets up the match. To test reconnection, have P1 leave the map and start another without closing BO2. |

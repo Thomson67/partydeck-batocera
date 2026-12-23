@@ -10,11 +10,18 @@ os.environ['SDL_VIDEODRIVER'] = 'dummy'
 repo = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_catalog import COMMON
-import partydeck_nfsu2 as u2
 from partydeck_couch import App, tab_title, control_label
 from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, SWITCH_PAGE, connection_summary
 from partydeck_i18n import set_language, tr
 from partydeck_profiles import defaults, save_profile
+from partydeck_lan import CAPACITIES
+
+
+assert {item.adapter for item in COMMON} | {'standard'} == set(PROFILES) == set(CAPACITIES) - {'diagnostic'}
+titles = {'borderlands-goty': 'Borderlands Game of the Year Enhanced',
+          'dont-starve-together': 'Dont Starve Together', 'ocarina-story-coop': 'Ship of Harkinian Story Co-op',
+          'hollowknight-hkmultiplayer': 'Hollow Knight HKMultiplayer', 'd2rloader': 'Diablo II Resurrected',
+          'nfsmw-lan': 'Need for Speed Most Wanted 2005', 'nfsu2-lan': 'Need for Speed Underground 2'}
 
 
 class MeasuredGuide(GameGuide):
@@ -57,11 +64,11 @@ with tempfile.TemporaryDirectory() as directory:
     for language in ('fr', 'en'):
         set_language(language)
         for adapter in PROFILES:
-            data = dict(app.model.data, adapter=adapter)
+            data = defaults(base / (titles.get(adapter, PROFILES[adapter].title) + '.wsquashfs'))
+            assert data.get('adapter', 'standard') == adapter, adapter
+            data['adapter'] = adapter
             if adapter == 'black-ops-3':
                 data['bo3'] = dict(language='portuguese', orientation='horizontal', view='bars', offline=True)
-            if adapter == u2.ADAPTER:
-                data[u2.PROFILE] = u2.defaults()
             if adapter == 'nfsmw-lan':
                 data['nfsmw'] = dict(private_lan=True, auto_lan=False, multiplayer='ask')
             guide = MeasuredGuide(pg, data, tab_title)

@@ -47,7 +47,13 @@ Each PC detects its inputs at launch. The waiting screen shows local controls an
 
 The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 and the second PC uses P5 to P8. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 
-**[Game profiles and standalone SSH test](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
+**[LAN guide for all 17 profiles and the standard profile](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
+
+### Preview v1.5.0-lan.4
+
+- **Black Ops III** installs the LAN plugins for 3 + 1 and 2 + 2 automatically. Press **R3** or **F1** for the game guide. The [BO3 guide](docs/BLACK_OPS_III.md#english) covers known limitations and the 1 + 1 campaign.
+- **Borderlands 2** sets the horizontal split resolution on first launch. With auto-join enabled, DLC checks run faster and the picture may pause for a few seconds. In Split, PartyDeck recognizes the host’s lobby even when the profile’s host name is blank.
+- **Diablo II Resurrected** enables Ultrawide and dedicated readability settings for two-player horizontal split. **Fable III** defaults to music on P1 only for new profiles.
 
 ### Preview v1.5.0-lan.3 · Left 4 Dead 2
 

@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory() as folder:
                          logs.parent/'borderlands-goty-native-portrait-window-mode'))
     retired[:0] = [normal/'bl2-auto-lan.mode', normal/'j1'/'bl2-affichage.txt',
                    normal/'j2'/'bl2-native-trace.mode', normal/'j3'/'bl2-native-args.log']
-    kept.append(normal/'j2'/'bl2-lan.log')
+    kept.extend((normal/'j2'/'bl2-lan.log', normal/'j2'/'logs/bl2-dlc.log', normal/'j2'/'logs/bl2-startup.log'))
     retired.insert(0, base/'runtime'/'fedcba0987654321'/'j1'/'borderlands-goty-hip-aim.json')
     kept.extend((base/'runtime'/'custom'/'j1'/'borderlands-goty-hip-aim.json',
                  test.parent/'saves'/'Save0001.sav'))
@@ -160,6 +160,8 @@ with tempfile.TemporaryDirectory() as folder:
     repair = base/'reparer-borderlands-partydeck.py'
     repair.write_bytes((Path(__file__).resolve().parent/'fixtures'/repair.name).read_bytes())
     generated = {
+        normal/'j1'/'logs/bl2-dlc.log': 'prefetch files=91 bytes=13230653 ms=50\n',
+        normal/'j1'/'logs/bl2-startup.log': '+0ms SDK\r\n+2040ms DoDlcEnumeration\r\n+14000ms Frontend viewport=1920x540\r\n',
         normal/'j1'/'bl2-lan.log': '2026-12-21 02:01:44 J1; host J1; port 7777.\r\nLAN module enabled.',
         normal/'j1'/'borderlands-goty-lan.log': '2026-12-21 02:01:44 J1; host J1; port 7777.\n',
         normal/'j1'/'logs/bo3-launch.txt': 'BlackOps3.exe PE=06531394\n./boiii.exe -launch -noupdate\n',

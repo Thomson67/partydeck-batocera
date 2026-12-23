@@ -1,13 +1,10 @@
 -- Runs only in the isolated 3+1 host LobbyVM, never in the frontend UI.
 local function pdReport(status)
-    -- LobbyVM's print isn't always routed to the LUI log. Share only a
-    -- short status, never a player name, XUID or a command.
+    -- Pass lobby state to the frontend so it can preserve local seats.
     if pcall and Engine.GetGlobalModel and Engine.CreateModel and Engine.SetModelValue then
         pcall(function()
             Engine.SetModelValue(Engine.CreateModel(Engine.GetGlobalModel(), "lobbyRoot.pdTrio"), status)
         end)
-    elseif print then
-        print("PD-BO3 LobbyVM " .. status)
     end
 end
 

@@ -9,7 +9,7 @@ la session ou un port UDP déjà occupé provoque un refus avant le lancement.
 
 | Profil | Réglage | Fonctionnement |
 | --- | --- | --- |
-| Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Faites Continuer sur l’hôte. Les invités ouvrent le navigateur LAN du jeu et sélectionnent le salon de l’hôte. |
+| Borderlands 2 | Joueurs → Connexion automatique à l’hôte (SDK privé) | Avec la connexion automatique, laissez les invités au menu. L’hôte peut les retrouver au salon avant de choisir Continuer. |
 | Borderlands GOTY Enhanced | Activée en LAN. En Split, voir Joueurs → Connexion automatique en LAN privé. | Le joueur hôte lance sa campagne. Chaque invité valide son personnage dans son salon. PartyDeck lance sa campagne locale avant la connexion. |
 | SM64CoopDX | Options → Héberger et rejoindre automatiquement | L'hôte démarre un serveur avec la sauvegarde choisie dans le profil ; les clients attendent son ouverture de port, puis démarrent en connexion directe. |
 | Left 4 Dead 2 | Options → Héberger et rejoindre automatiquement | Avec « Choisir dans le jeu », l'hôte choisit le mode et le type de serveur dans le salon. Une carte sélectionnée dans le mini-lanceur démarre sur l'hôte dans le mode choisi. Les invités démarrent avec J1 en LAN par défaut. En Split, ils attendent la carte. |
@@ -50,13 +50,6 @@ Avec la connexion automatique, le SDK demande au jeu de charger les paquets DLC 
 synchrone pendant la première recherche à l’écran titre. L’image peut rester fixe quelques
 secondes. Le jeu termine lui-même ses vérifications et retrouve son réglage habituel avant
 le menu. Le solo et la connexion manuelle conservent le chargement habituel.
-
-Dans le dossier `runtime/<identifiant du jeu>/jN/logs`, `bl2-dlc.log` indique le volume lu par cette
-instance. Quand le SDK est actif, `bl2-startup.log` indique les étapes observées depuis son chargement
-et, si disponible, la résolution au premier menu. Les temps sont relatifs à chaque instance.
-Une étape peut avoir commencé avant le chargement du SDK. L’écart entre deux lignes peut aussi
-inclure d’autres tâches du jeu. Pour chronométrer la recherche, soustrayez le temps de
-`DoDlcEnumeration` à celui de `DownloadPatcherFiles` dans le même journal.
 
 Le premier lancement multijoueur avec cette option télécharge le SDK officiel
 Willow2 v3.8 (environ 13 Mo compressés). Le SHA-256 est fixé dans le module ;
@@ -192,8 +185,7 @@ Under **Players → Game language**, select an installed language for all instan
 With auto-join enabled, the SDK asks the game to load DLC packages synchronously during
 the first title-screen check. The image may pause for several seconds. The game runs its
 own checks and returns to its usual loading mode before the menu. Solo and manual sessions
-keep their usual loading behavior. To time the check, subtract the `DoDlcEnumeration` timestamp
-from `DownloadPatcherFiles` in the same player's `logs/bl2-startup.log`.
+keep their usual loading behavior.
 
 In Borderlands GOTY Enhanced, P1 automatically hosts LAN sessions. In Split, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.
 The selected host starts the offline campaign. PartyDeck opens the lobby on each guest screen.

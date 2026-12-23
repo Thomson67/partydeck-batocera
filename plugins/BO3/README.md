@@ -40,7 +40,7 @@ Si le lecteur ou le fichier manque, BO3 conserve son chargement habituel. Si J1 
 
 PartyDeck sélectionne le mode manuel avant la création de GAME sur les deux PC, uniquement pour le salon de l’histoire en LAN 1+1. Avec le mode d’origine, BOIII 3.1.0 lit la valeur de mode avec un octet bas à `0xf8` et interrompt la lecture du salon. Le mode manuel permet de lire la liste complète. La modification utilise une copie temporaire de `lobby.lua`. Elle conserve les réglages de mission et ne nécessite aucune DLL supplémentaire.
 
-Si la copie cliente de GAME est encore vide, le journal indique `PD-BO3 cp wait for client GAME`. PartyDeck suspend la connexion automatique et masque « Rejoindre J1 » pour préserver PRIVATE.
+Si le salon de jeu est encore vide côté invité, PartyDeck attend et masque « Rejoindre J1 » pour préserver le groupe privé.
 
 ## LAN Campaign with one player per PC
 
@@ -62,4 +62,4 @@ If the player or video file is missing, BO3 keeps its usual loading behavior. If
 
 PartyDeck selects manual mode before GAME starts on both PCs, only for the 1+1 LAN story lobby. With the original setting BOIII 3.1.0 reads a mode whose low byte is `0xf8` and stops reading the lobby. Manual mode lets it read the full roster. The change uses a temporary view of `lobby.lua`, keeps the mission settings and requires no additional DLL.
 
-If the GAME client roster is still empty the log shows `PD-BO3 cp wait for client GAME`. PartyDeck defers automatic connection and hides “Join P1” to protect PRIVATE.
+When the guest still sees an empty game lobby, PartyDeck waits and hides “Join P1” to preserve the private party.

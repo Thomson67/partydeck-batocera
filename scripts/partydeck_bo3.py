@@ -1,5 +1,4 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
-from collections import deque
 from contextlib import ExitStack, contextmanager, suppress
 from functools import lru_cache
 from hashlib import sha256
@@ -565,7 +564,6 @@ def native_pair_view(player, game, remounted, plugin=None):
             if route:
                 with (view / Path(NATIVE_PLUGIN).name).open('xb') as output:
                     output.write(plugin)
-                print('PD-BO3 native pair verified', file=sys.stderr, flush=True)
             activate(view, target)
             remounted.add(target)
 
@@ -619,7 +617,6 @@ def campaign_lobby_view(data):
       and pdMode == Enum.eGameModes.MODE_GAME_INVALID
       and Enum.eGameModes.MODE_GAME_MATCHMAKING_MANUAL then
       pdMode = Enum.eGameModes.MODE_GAME_MATCHMAKING_MANUAL
-      if print then print("PD-BO3 LobbyVM CP LAN manual") end
     end
     Engine.TEMPGameModeSetMode(pdMode)''')
 
@@ -654,7 +651,6 @@ def mount_lobby_views(player, game, transform):
             for user in users.iterdir():
                 if not user.is_symlink() and user.is_dir():
                     roots.append((user, 'AppData/Local/boiii/data'))
-    mounted = 0
     for root, relative in roots:
         try:
             path = local_path(root, relative + '/lua/lobby/lobby.lua')
@@ -665,10 +661,8 @@ def mount_lobby_views(player, game, transform):
                 continue
             with private_game_file(player, path) as output:
                 output.write(view)
-            mounted += 1
         except (OSError, ValueError, subprocess.CalledProcessError):
             continue
-    print(f'PD-BO3 LobbyVM private views={mounted}', file=sys.stderr, flush=True)
 
 
 def mount_trio_lobby(base, player, game, *, park=False, pair=False, both=False):
@@ -752,7 +746,6 @@ def session_options(base, player, game, executable, settings, patch=None):
                             output.write(plugin)
                             output.flush()
                         remounted.add(target)
-                        print('PD-BO3 LAN trio DLL ' + expected, file=sys.stderr, flush=True)
                     mount_trio_lobby(base, player, game, park=both or trial in (b'park\n', b'lan3\n'),
                                      pair=trial == b'pair\n', both=both)
 
@@ -913,68 +906,6 @@ def watch_command(paths, *, once=True):
     return fd
 
 
-class PadTrace:
-    """Observe A/B on the assigned gamepads, never a keyboard or gameplay."""
-
-    event = struct.Struct('@llHHi')
-
-    def __init__(self, offset):
-        self.offset = offset
-        self.direct = {}
-        self.events = deque(maxlen=64)
-        self.start = time.monotonic()
-        self.menu = False
-
-    def button(self, index):
-        # Called from the relay thread, after writing to uinput. No printing,
-        # device operations or waiting on the input path.
-        def record(code, value):
-            if value not in (0, 1):
-                return
-            if code is None:
-                action = 'reconnected' if value else 'disconnected'
-            elif self.menu and code in (304, 305):  # BTN_SOUTH / BTN_EAST
-                action = ('A' if code == 304 else 'B') + (' down' if value else ' up')
-            else:
-                return
-            self.events.append((int((time.monotonic()-self.start)*1000), index, action))
-        return record
-
-    def route(self, index, node, relayed, cleanup):
-        route = 'relay' if relayed else 'direct'
-        if not relayed:
-            # A second, read-only evdev descriptor. Never grab the device.
-            try:
-                fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-                cleanup.callback(os.close, fd)
-                self.direct[fd] = self.button(index)
-            except OSError:
-                route = 'unavailable'
-        print(f'PD-BO3 input J{self.offset+index+1} slot={index} route={route}', flush=True)
-
-    def drain(self, phase):
-        in_menu = phase in MENU_PHASES
-        for fd, record in tuple(self.direct.items()):
-            try:
-                for _ in range(4):
-                    data = os.read(fd, self.event.size * 128)
-                    if not data or len(data) % self.event.size:
-                        raise OSError('incomplete input stream')
-                    if self.menu and in_menu:
-                        for _, _, kind, code, value in self.event.iter_unpack(data):
-                            if kind == 1 and code in (304, 305):
-                                record(code, value)
-            except BlockingIOError:
-                pass
-            except OSError:
-                record(None, 0)
-                del self.direct[fd]
-        self.menu = in_menu
-        for _ in range(len(self.events)):
-            ms, index, action = self.events.popleft()
-            print(f'PD-BO3 input +{ms}ms J{self.offset+index+1} slot={index} {action}', flush=True)
-
-
 # Only stock story intros. The local UI and the host must name the same
 # movie. Never pass a path, URL or option received from the LAN to a player.
 CAMPAIGN_MOVIES = (
@@ -1091,7 +1022,6 @@ class CampaignMovie:
                 self.tracks = prologue_files(tracks, self.files)
         except (OSError, ValueError):
             self.files.close()
-            print('PD-BO3 cp sound unavailable', flush=True)
 
     def play_sound(self):
         # The guest loses BO3's own sound at its first mission snapshot.
@@ -1110,10 +1040,9 @@ class CampaignMovie:
                     f'--start={position:.3f}', '--lavfi-complex=' + mix,
                     *[f'--audio-file=fd://{fd}' for fd in fds[1:]], '--', f'fd://{fds[0]}']
             self.sound = subprocess.Popen(args, pass_fds=fds, stdin=subprocess.DEVNULL)
-            print(f'PD-BO3 cp sound start={position:.3f}', flush=True)
 
     @staticmethod
-    def stop_player(player, kind):
+    def stop_player(player):
         if player is None:
             return
         if player.poll() is None:
@@ -1123,14 +1052,13 @@ class CampaignMovie:
             except subprocess.TimeoutExpired:
                 player.kill()
                 player.wait()
-        print(f'PD-BO3 cp {kind} exit={player.returncode}', flush=True)
 
     def close(self):
         self.tracks = ()
         self.files.close()
-        self.stop_player(self.sound, 'sound')
+        self.stop_player(self.sound)
         self.sound = None
-        self.stop_player(self.process, 'movie')
+        self.stop_player(self.process)
         self.process = None
 
     def poll(self, local, movie, remote, origin, advertised, now):
@@ -1149,7 +1077,7 @@ class CampaignMovie:
                 try:
                     self.play_sound()
                 except (OSError, ValueError):
-                    print('PD-BO3 cp sound unavailable', flush=True)
+                    pass
             return
         if (self.attempted or local != 'loading' or not together
                 or movie not in CAMPAIGN_MOVIES or advertised != movie or now - self.started > 5):
@@ -1172,7 +1100,6 @@ class CampaignMovie:
         if movie == 'prologue':
             self.video_start = time.monotonic()
             self.prepare_sound(video)
-        print(f'PD-BO3 cp movie start={movie} elapsed={now-self.started:.3f}', flush=True)
 
 
 class MatchState:
@@ -1182,7 +1109,7 @@ class MatchState:
 
     marker = 'rawset(_G, "__pd_phase_read", true)\nreturn false\n'
 
-    def __init__(self, base, directory, cleanup, *, host=False, offset=0, trio=False):
+    def __init__(self, base, directory, cleanup, *, host=False, trio=False):
         from partydeck_profiles import atomic_write
         ui = directory/'ui'
         # BOIII reads these UTF-8 labels in both the host and guest UI.
@@ -1195,7 +1122,6 @@ class MatchState:
         self.movie = None
         self.movie_markers = {}
         self.phase = 'boot'
-        self.pads = PadTrace(offset)
         self.loading_from = ''
         self.pair = False
         self.parked = False
@@ -1272,7 +1198,6 @@ class MatchState:
                         if phase == 'parked':
                             if self.phase == 'partial':
                                 self.parked = True
-                                print('PD-BO3 host confirmed parked pair', flush=True)
                             continue
                         # The same two clients may also be a transient trio.
                         # Only a confirmed pair can declare a two-local map.
@@ -1292,14 +1217,13 @@ class MatchState:
                         # the phase immediately before loading for this map only.
                         self.loading_from = self.phase if phase == 'loading' else ''
                         self.phase = phase
-        self.pads.drain(self.phase)
         return self.phase
 
 
 class HostMatch:
     """Advertise local gameplay via the existing LAN link, including to late guests."""
 
-    def __init__(self, base, player, token, network, cleanup, *, test_pair=False, test_park=False):
+    def __init__(self, base, player, token, network, cleanup):
         from partydeck_private_lan import PrivateLAN
         from partydeck_profiles import atomic_write
         self.network = network
@@ -1307,7 +1231,7 @@ class HostMatch:
         directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, directory, ignore_errors=True)
         link = network.link
-        self.pair_trial = False
+        self.dynamic_pair = False
         header = f'local hostPC, seats = true, {len(link.slots)}\n'
         # ezz also tries UPnP when opening a lobby. Only ever do this in
         # PartyDeck's isolated namespace, which has no default route.
@@ -1321,22 +1245,17 @@ class HostMatch:
                 header += 'local pdNativePair = true\n'
             if len(link.slots) == 3 and link.total == 4:
                 # Only the current trio build supports either secondary controller.
-                plugin = None if test_pair or test_park or native_pair() else trio_plugin(base)
+                plugin = None if native_pair() else trio_plugin(base)
+                marker = '1'
                 if plugin:
-                    test_park = True
-                self.pair_trial = test_pair is True or test_park is True
-                if self.pair_trial:
-                    header += 'local pdPairTrial = true\n'
-                if test_park is True:
-                    header += 'local pdParkTrial = true\n'
-                marker = 'park' if test_park is True else 'pair' if self.pair_trial else '1'
-                if plugin:
+                    self.dynamic_pair = True
+                    header += 'local pdPairTrial = true\nlocal pdParkTrial = true\n'
                     marker = 'lan3'
                     if sha256(plugin).hexdigest() == FLEX_SHA256:
                         marker = 'lan23'
                         header += 'local pdBothTrial = true\n'
                 atomic_write(directory/'trio-host', marker + '\n')
-        self.state = MatchState(base, directory, cleanup, host=True, trio=self.pair_trial)
+        self.state = MatchState(base, directory, cleanup, host=True, trio=self.dynamic_pair)
         if (directory/'campaign-pair').is_file():
             self.state.enable_movies()
         atomic_write(directory/'ui'/'__init__.lua', header + self.state.script)
@@ -1347,7 +1266,7 @@ class HostMatch:
         extra = {}
         if self.state.movie_markers:
             extra['bo3_movie'] = self.state.movie or ''
-        if self.pair_trial:
+        if self.dynamic_pair:
             extra['bo3_locals'] = 2 if self.state.pair or self.state.parked else 3
         self.network.link.publish(bo3_phase=phase, bo3_loading_from=self.state.loading_from, **extra)
 
@@ -1355,7 +1274,7 @@ class HostMatch:
 class GuestJoin:
     """Watch J1 in the background for the entire lifetime of the guest game."""
 
-    def __init__(self, base, player, token, network, cleanup, *, test_pair=True):
+    def __init__(self, base, player, token, network, cleanup):
         from partydeck_profiles import atomic_write
         self.network = network
         self.endpoint = (str(IPv4Address(network.address(0))), PORT)
@@ -1377,12 +1296,12 @@ class GuestJoin:
         if self.native_duo:
             atomic_write(self.directory/'native-pair', '1\n')
             header += 'local pdNativePair = true\n'
-        self.pair_trial = test_pair is True and seats == 1 and network.link.offset == 3
-        if self.pair_trial:
+        self.dynamic_pair = seats == 1 and network.link.offset == 3
+        if self.dynamic_pair:
             self.pair_played = self.detach = False
             atomic_write(self.directory/'ui'/'pd_detach.lua', 'return false\n')
             header += 'local pdPairTrial = true\n'
-        self.state = MatchState(base, self.directory, cleanup, offset=network.link.offset)
+        self.state = MatchState(base, self.directory, cleanup)
         self.movie = None
         if network.link.offset == seats == 1:
             self.state.enable_movies()
@@ -1417,7 +1336,6 @@ class GuestJoin:
         self.active_keys = ()
         self.command_id = 0
         self.lobby_sent = False
-        self.lobby_status = None
         self.loading_mode = b''
         self.loading_candidate = None
         self.loading_since = 0
@@ -1499,7 +1417,7 @@ class GuestJoin:
             suffix, keys = '-prepare', ('resume',)
             # The solo guest may have returned to the other mode after a
             # map. This key is for preparation only, never a connection.
-            if self.pair_trial:
+            if self.dynamic_pair:
                 keys += ('mp' if tag == 'zm' else 'zm',)
             prepare_keys = keys
         else:
@@ -1596,11 +1514,6 @@ class GuestJoin:
                 self.publish(b'')
             return
         mode = advertised
-        status = (info.get(b'lobby') == b'party', bool(info.get(b'gametype')), mode, phase)
-        if status != self.lobby_status:
-            self.lobby_status = status
-            print(f'PD-BO3 lobby open={int(status[0])} gametype={int(status[1])} '
-                  f'mode={mode.decode() or "-"} phase={phase}', flush=True)
         # A campaign invitation requires an advertised LAN party.
         if mode != b'cp':
             mode = b''
@@ -1637,9 +1550,6 @@ class GuestJoin:
             return
         if self.publish(mode, loading=True):
             self.unread_at = float('inf')
-            if trio_zm:
-                stable_ms = round((now - self.loading_since) * 1000)
-                print(f'PD-BO3 3+1 ZM early join stable_ms={stable_ms}', flush=True)
             print(tr('BO3 · Jonction pendant le chargement de J1 ({p0}).', p0=name[:64].decode('ascii')), flush=True)
 
     def observe(self, name, now=0, info=None):
@@ -1657,7 +1567,6 @@ class GuestJoin:
                     print(tr('BO3 · J1 a quitté la carte. Attente de la prochaine partie.'), flush=True)
                     self.current = b''
                     self.lobby_sent = False
-                    self.lobby_status = None
                 link.game_udp = self.traffic = None
                 if (self.state.phase == 'menu' and info
                         and (phase in LOCAL_MODES or (phase == 'local' and not self.lobby_sent))):
@@ -1771,13 +1680,11 @@ class GuestJoin:
                 advertised = status.get('bo3_movie') if isinstance(status, dict) else None
                 try:
                     self.movie.poll(local, self.state.movie, remote, origin, advertised, now)
-                except OSError as error:
-                    print(f'PD-BO3 cp movie unavailable errno={error.errno}', flush=True)
+                except OSError:
+                    pass
             changed = (remote, local) != self.reported_phase
             if changed:
                 self.reported_phase = remote, local
-                detail = f' from={origin}' if remote == 'loading' and origin in MatchState.phases else ''
-                print(f'PD-BO3 host={remote or "legacy"} guest={local}{detail}', flush=True)
             if self.state.rejoin:
                 self.state.rejoin = False
                 # A voluntary exit must not pull the guest back into the same
@@ -1790,11 +1697,10 @@ class GuestJoin:
                     self.early_attempt = None
                     self.challenge = None
                     self.streak = self.next_probe = 0
-                    print('PD-BO3 rejoin requested', flush=True)
             # Keep the three-seat snapshot as a fallback. Never count
             # loading replies towards live confirmation, even on a replay.
             trio = self.seats == 1 and self.network.link.offset == 3
-            if trio and self.pair_trial:
+            if trio and self.dynamic_pair:
                 # J4 keeps its address, port and relay for the entire session.
                 # Only the required local roster changes for this map.
                 status = self.network.link.remote
@@ -1816,7 +1722,6 @@ class GuestJoin:
                               'if p and p.finishPair then p.finishPair() end\n') if detach else ''
                     atomic_write(self.directory/'ui'/'pd_detach.lua', marker + 'return false\n')
                     self.detach = detach
-                    print(f'PD-BO3 J4 pair return={detach}', flush=True)
                 if wanted != self.host_seats:
                     self.host_seats = wanted
                     self.expected = wanted + 1
@@ -1824,7 +1729,6 @@ class GuestJoin:
                     self.loading_candidate = None
                     self.candidate, self.streak, self.next_probe = b'', 0, now
                     self.publish(b'')
-                    print(f'PD-BO3 host locals={wanted} guest=J4', flush=True)
             if remote != 'live' or local != 'menu' or self.current:
                 self.trio_until = 0
             elif trio and changed and (self.loading_mode == b'zm'
@@ -1833,7 +1737,6 @@ class GuestJoin:
                 self.challenge = None
                 self.next_probe = now
                 self.candidate, self.streak = b'', 0
-                print('PD-BO3 3+1 ZM host snapshot, checking map', flush=True)
             # Arm from a stable, strictly local lobby, never a partial group.
             if remote in LOCAL_MODES:
                 self.loading_mode = LOCAL_MODES[remote] if local == 'menu' else b''
@@ -1864,7 +1767,6 @@ class GuestJoin:
                 # ("resume") still waits for the live invitation.
                 if early and changed:
                     self.challenge = None
-                    print('PD-BO3 3+1 ZM checking map during loading', flush=True)
             if not early:
                 self.loading_candidate = None
             if remote in ('local', *LOCAL_MODES, 'partial', 'group') and self.current:
@@ -2036,56 +1938,9 @@ partydeck_bo3_wine() {
     subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
 
 
-def show_trace(base):
-    """Read the last BO3 log without taking the running game's lock."""
-    for path in sorted((base/'logs').glob('partydeck-20*'), reverse=True):
-        if path.is_symlink() or not path.is_file():
-            continue
-        # A burst of B events can push the departure, first snapshot and
-        # recovery attempt out of the report. Reserve room for both streams.
-        lines, buttons, routes = deque(maxlen=90), deque(maxlen=90), []
-        found, context, crash_until = False, 0, -1
-        try:
-            with path.open(errors='replace') as stream:
-                for number, line in enumerate(stream):
-                    if 'PD-BO3' in line:
-                        found = True
-                    if re.search(r'(LUI|LobbyVM) script (execution )?error|GSC LOAD ERROR', line, re.I):
-                        context = 8
-                    if 'CRASH DETECTED' in line:
-                        crash_until = number + 10
-                    crash = number <= crash_until and re.search(
-                        r'CRASH DETECTED|^\s*(?:Exception|Module|Function|Thread|Details):', line)
-                    if crash or context or any(k in line for k in ('PD-BO3', 'BO3 ·', '[Com][Error]', '[Freeze]')):
-                        line = re.sub(r'[\x00-\x1f\x7f]', '', line)[:240]
-                        if 'PD-BO3 input J' in line and len(routes) < 4:
-                            routes.append(line)
-                        elif ('PD-BO3 input +' in line or 'PD-BO3 UI ms=' in line) and re.search(
-                                r' [AB] (?:up|down|clear)\b', line):
-                            buttons.append((number, line))
-                        else:
-                            lines.append((number, line))
-                        context = max(0, context - 1)
-        except OSError:
-            continue
-        if found:
-            print(os.uname().nodename, path.name)
-            keep = min(len(buttons), max(30, 90 - len(lines)))
-            while len(buttons) > keep:
-                buttons.popleft()
-            while len(lines) + keep > 90:
-                lines.popleft()
-            print(*routes, *(line for _, line in sorted((*lines, *buttons))), sep='\n')
-            return
-    print(tr('BO3 · Aucun journal de session LAN trouvé.'))
-
-
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--stage-lan':
         install_lan_plugins(Path(sys.argv[2]), Path(__file__).resolve().parent)
-        raise SystemExit(0)
-    if sys.argv[1:] == ['--trace']:
-        show_trace(Path(__file__).resolve().parent)
         raise SystemExit(0)
     if sys.argv[1:] == ['--progress']:
         from partydeck_couch import bo3_progress

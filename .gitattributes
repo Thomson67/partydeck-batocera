@@ -1,5 +1,8 @@
 /AGENTS.md export-ignore
 /tests export-ignore
+/.github export-ignore
+/docs/bo3-diagnostic.md export-ignore
+/scripts/partydeck_bo3_diagnostic.py export-ignore
 /docs/development export-ignore
 /plugins/NativeWide/tests export-ignore
 /scripts/reparer-borderlands-partydeck.py export-ignore

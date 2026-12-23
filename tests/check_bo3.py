@@ -692,77 +692,6 @@ for mode in (b'frontend', b'FRONTEND', b'core_frontend'):
 for invalid in (b'', b'0000', b'-1', b'0x123', b'abcZ', b'1' * 17):
     assert not bo3.primary_id({b'xuid': invalid})
 
-# Physical A/B traces are bounded and menu-only. The guest uses LAN seat
-# numbers independently of its local Wine window index.
-with TemporaryDirectory() as folder, ExitStack() as cleanup, patch('builtins.print') as report:
-    root = Path(folder)
-    trace = bo3.PadTrace(3)
-    record = trace.button(0)
-    trace.route(0, Path('/unused'), True, cleanup)
-    for phase in ('boot', 'loading', 'live'):
-        trace.drain(phase)
-        record(304, 1)
-    trace.drain('menu')
-    record(304, 1)
-    record(304, 2)
-    record(304, 0)
-    record(30, 1)
-    record(None, 0)
-    record(None, 1)
-    trace.drain('menu')
-    messages = [c.args[0] for c in report.call_args_list]
-    assert len(messages) == 5 and all('J4 slot=0' in msg for msg in messages)
-    assert messages[1].endswith('A down') and messages[2].endswith('A up')
-    assert messages[3].endswith('disconnected') and messages[4].endswith('reconnected')
-    reader, writer = os.pipe2(os.O_NONBLOCK)
-    cleanup.callback(os.close, writer)
-    with patch.object(bo3.os, 'open', return_value=reader):
-        trace.route(0, root/'event9', False, cleanup)
-    os.write(writer, b''.join(trace.event.pack(0,0,*e) for e in [(3,305,1),(1,30,1),(1,305,1)]))
-    trace.drain('partial')
-    assert report.call_count == 7 and report.call_args.args[0].endswith('B down')
-    for phase in ('group', 'zombies', 'multiplayer', 'local', 'partial'):
-        trace.drain(phase)
-        record(305, 0)
-    trace.drain('live')
-    assert report.call_count == 12 and report.call_args.args[0].endswith('B up')
-    logs = root/'logs'
-    logs.mkdir()
-    (logs/'partydeck-20260101').write_text('PD-BO3 old\n')
-    (logs/'partydeck-20260102').write_text('unrelated\n' + '\n'.join(messages) +
-        '\nLobbyVM script execution error\nexample stack\n')
-    (logs/'partydeck-20260103').write_text('another launch\n')
-    report.reset_mock()
-    bo3.show_trace(root)
-    output = str(report.call_args_list)
-    assert '20260102' in output and 'J4 slot=0' in output and 'example stack' in output
-    assert 'unrelated' not in output and 'old' not in output and '20260103' not in output
-    with (logs/'partydeck-20260102').open('a') as log:
-        log.write('PD-BO3 phase=live\nPD-BO3 host zm used=3/3 pads=1110\n')
-        for ms in range(120):
-            log.write(f'PD-BO3 input +{ms}ms J2 slot=1 B down\n')
-            if ms == 100:
-                log.write('PD-BO3 input +100ms J1 slot=0 disconnected\n')
-            log.write(f'PD-BO3 UI ms={ms} pad=2 port=2 B down mode=zm input=blocked\n')
-        log.write('PD-BO3 reload empty LAN party\n')
-    report.reset_mock()
-    bo3.show_trace(root)
-    lines = report.call_args.args
-    assert len(lines) == 91 and lines[0].endswith('route=relay')
-    assert 'PD-BO3 phase=live' in lines and 'PD-BO3 host zm used=3/3 pads=1110' in lines
-    assert 'PD-BO3 input +100ms J1 slot=0 disconnected' in lines
-    assert '+119ms' in lines[-3] and 'UI ms=119' in lines[-2] and 'reload empty' in lines[-1]
-    with (logs/'partydeck-20260102').open('a') as log:
-        log.write('========== CRASH DETECTED ==========\n  Exception: EXCEPTION_ACCESS_VIOLATION (0xC0000005)\n'
-                  '  Module: BlackOps3.exe + 0x1234\n  Source: private path\n  Thread: 10 (Main)\n'
-                  '  Details: Attempted to read from 0x0\n' + '\n'*10 + '  Module: unrelated\n')
-    report.reset_mock()
-    bo3.show_trace(root)
-    lines = report.call_args.args
-    assert len(lines) == 91 and 'CRASH DETECTED' in lines[-5] and '0xC0000005' in lines[-4]
-    assert 'BlackOps3.exe' in lines[-3] and 'Main' in lines[-2] and 'Details:' in lines[-1]
-    assert not any('private path' in line or 'unrelated' in line for line in lines)
-
 # A missing or late local reply must not delay or reset the host match.
 assert bo3.MATCH_SCRIPT in (scripts/'install-windows-party.sh').read_text()
 assert bo3.PARTY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
@@ -856,7 +785,7 @@ for local_id, expected in [(b'00abc', 'la même identité LAN'), (b'DEF', 'Ident
                 join.poll()
                 join.poll()
             assert join.offer == ('zm1' if now >= 3 else '')
-        messages = [call.args[0] for call in report.call_args_list if not call.args[0].startswith('PD-BO3')]
+        messages = [call.args[0] for call in report.call_args_list]
         assert len(messages) == 2 and expected in messages[-1]
         assert all(value not in str(messages).upper() for value in ('ABC', 'DEF'))
 
@@ -900,10 +829,11 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert not list(pair_ui.glob('pd_phase_pair*.lua'))
     assert 'local pdPairTrial = true' not in (pair_ui/'__init__.lua').read_text()
     link.publish.assert_called_with(bo3_phase='boot', bo3_loading_from='')
-    with patch.object(network, 'prefix'):
-        trio = bo3.HostMatch(scripts.parent, player, 'f'*32, network, cleanup, test_pair=True)
+    with patch.object(network, 'prefix'), patch.object(bo3, 'trio_plugin', return_value=b'legacy trio'):
+        trio = bo3.HostMatch(scripts.parent, player, 'f'*32, network, cleanup)
     pair_ui = bo3.join_directory(player, 'f'*32)/'ui'
-    assert (pair_ui.parent/'trio-host').read_text() == 'pair\n'
+    assert (pair_ui.parent/'trio-host').read_text() == 'lan3\n'
+    assert 'local pdParkTrial = true' in (pair_ui/'__init__.lua').read_text()
     assert 'local pdPairTrial = true' in (pair_ui/'__init__.lua').read_text()
     def report(marker, phase, count, origin=''):
         (pair_ui/f'pd_phase_{marker}.lua').read_text()
@@ -937,13 +867,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     report('loading', 'loading', 3, 'zombies')
     report('pairlive', 'loading', 3, 'zombies')
     report('live', 'live', 3)
-    with patch.object(network, 'prefix'):
-        parked = bo3.HostMatch(scripts.parent, player, '7'*32, network, cleanup, test_park=True)
-    directory = bo3.join_directory(player, '7'*32)
-    assert (directory/'trio-host').read_text() == 'park\n'
-    assert 'local pdParkTrial = true' in (directory/'ui'/'__init__.lua').read_text()
-    # A stock installation stays fixed. Test the opt-in without shipping
-    # the private DLL or depending on any Windows installation.
+    # Verify both plugin versions without installing a DLL.
     sample = b'x'*450048
     experimental = root/bo3.TRIO_PLUGIN
     experimental.parent.mkdir(parents=True, exist_ok=True)
@@ -970,7 +894,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
             native = bo3.HostMatch(scripts.parent, player, 'ad'*16, network, cleanup)
             candidate.assert_not_called()
             native_dir = bo3.join_directory(player, 'ad'*16)
-            assert not native.pair_trial and not (native_dir/'trio-host').exists()
+            assert not native.dynamic_pair and not (native_dir/'trio-host').exists()
             assert not (native_dir/'campaign-pair').exists()
             assert 'local pdBothTrial = true' not in (native_dir/'ui'/'__init__.lua').read_text()
             link.slots = range(3)
@@ -981,7 +905,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         assert (bo3.join_directory(player, '2'*32)/'trio-host').read_bytes() == b'lan3\n'
         link.slots = range(2)
         native = bo3.HostMatch(scripts.parent, player, '3'*32, network, cleanup)
-        assert not native.pair_trial and not (bo3.join_directory(player, '3'*32)/'trio-host').exists()
+        assert not native.dynamic_pair and not (bo3.join_directory(player, '3'*32)/'trio-host').exists()
     link.slots, link.total = range(1), 2
     with patch.object(network, 'prefix'):
         story_host = bo3.HostMatch(scripts.parent, player, 'c1'*16, network, cleanup)
@@ -1451,7 +1375,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         assert guest.expected == count+1 and guest.host_seats == count
         assert guest.local_endpoint[0] == network.address(3)
     assert 'local pdPairTrial = true' in (ui/'__init__.lua').read_text()
-    guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', '6'*32, network, cleanup, test_pair=True)
+    guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', '6'*32, network, cleanup)
     ui = guest.directory/'ui'
     assert 'local pdPairTrial = true' in (ui/'__init__.lua').read_text()
     (ui/'pd_phase_menu.lua').read_text()

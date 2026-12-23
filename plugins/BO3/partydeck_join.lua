@@ -10,47 +10,6 @@ end
 local map = Engine.GetCurrentMap()
 if map and map ~= "" and map ~= "core_frontend" then
     pcall(restoreDelay)
-    -- The HUD may show fewer active players than the scoreboard. Observe
-    -- client numbers only, never names, and never use this to trigger a join.
-    if pdPairTrial == true and totalSeats == 4 and seats == 1 and map:match("^zm_") then
-        pcall(function()
-            local load = rawget(_G, "__pd_loading")
-            local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
-            if not root or not load or not load.snapshot or load.map ~= map or load.pdScores then return end
-            local function sample(t)
-                local ids, teams = {}, Enum.team_t
-                local column = Enum.scoreBoardColumns_e.SCOREBOARD_COLUMN_CLIENTNUM
-                if not column then return end
-                for _, team in ipairs({teams.TEAM_FREE, teams.TEAM_ALLIES, teams.TEAM_AXIS}) do
-                    local n = Engine.GetScoreboardTeamClientCount(team)
-                    if type(n) == "number" and n >= 1 and n <= 4 then
-                        for i = 0, n-1 do
-                            local id = tonumber(Engine.GetScoreboardPlayerData(i, team, column))
-                            if id and id >= 0 and id < 4 then ids[id] = true end
-                        end
-                    end
-                end
-                local visible = ""
-                for i = 0, 3 do visible = visible .. (ids[i] and tostring(i) or "-") end
-                local me = Engine.GetClientNum(0)
-                if type(me) ~= "number" or me < 0 or me >= 4 then me = "?" end
-                print("PD-BO3 trial guest seat=" .. me .. " scores=" .. visible .. " seconds=" .. t)
-            end
-            local timer, t = nil, 0
-            timer = LUI.UITimer.newElementTimer(1000, false, function()
-                t = t + 1
-                if rawget(_G, "__pd_loading") ~= load or query(Engine.GetCurrentMap) ~= map then
-                    timer:close()
-                    return
-                end
-                if t == 4 or t == 18 or t == 30 then
-                    if not pcall(sample, t) or t == 30 then timer:close() end
-                end
-            end)
-            root:addElement(timer)
-            load.pdScores = true
-        end)
-    end
     state.rejoining, state.repair, state.repairFailed, state.awaitPads = nil, nil, nil, nil
     state.splitReturn = nil
     return
@@ -111,8 +70,6 @@ local function replayTiming(mode)
         local actual = Engine.DvarInt(nil, launchDelay)
         if actual ~= delay then state.replayDelay.applied = actual end
     end
-    print("PD-BO3 replay delay=" .. delay .. " ack=" .. ack .. " fade=" .. fade
-        .. " effective=" .. tostring(state.replayDelay.applied or delay))
 end
 
 -- BOIII joins from the PRIVATE lobby. After a disconnect its GAME lobby
@@ -140,7 +97,6 @@ local function join(automatic)
     if count() ~= seats and not (idle() and incompleteGame()) then return end
     state.preparing, state.rejoining = nil, nil
     state.pressed = Engine.milliseconds and Engine.milliseconds()
-    print(automatic and "PD-BO3 connect auto" or "PD-BO3 connect manual")
     Engine.Exec(controller, "connect " .. host)
 end
 -- Re-arm a previously completed match on explicit input. In the closed
@@ -158,7 +114,6 @@ local function requestMap()
         return
     end
     state.rejoining = true
-    print("PD-BO3 rejoin queued")
 end
 
 -- After the secondary pad leaves with B, adding it directly to the
@@ -198,7 +153,6 @@ function state.manual(menu)
     local leaving = splitGuest()
     if leaving or emptyParty() or orphanSlot() then
         if beginRepair(controller, menu, leaving) then
-            print("PD-BO3 rebuilding split guest party")
             local ok, result = backWithParty(controller, true)
             if not ok or result == false then state.repair, state.repairFailed = nil, true end
         end
@@ -302,7 +256,7 @@ function state.prepareMode(key, attempt, mode)
             or query(Engine.GetLobbyNetworkMode) ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
             or type(target) ~= "table" or type(target.id) ~= "number" or not Engine.LobbyVM_CallFunc then return end
         state.lastPrepare = attempt
-        local ok = pcall(function()
+        pcall(function()
             local params = {controller=0, toTarget=target.id}
             if Engine.LobbyVM_CallFunc("LobbySettings", params) == false then return end
             -- Refresh the guest's own waiting room. The local preview
@@ -320,7 +274,6 @@ function state.prepareMode(key, attempt, mode)
             if Engine.LobbyVM_CallFunc("UpdateUI", params) == false then return end
             state.preparing = mode
         end)
-        print("PD-BO3 prepare switch " .. key .. " to " .. mode .. " sent=" .. tostring(ok and state.preparing == mode))
         return
     end
     if detached and mode == "zm" and key == "resume" then return end
@@ -340,7 +293,6 @@ function state.prepareMode(key, attempt, mode)
     local ok = pcall(Engine.LobbyVM_CallFunc, "GoForward", {
         controller = controller, navToMenu = target.name, withParty = true, disbandParty = false})
     state.preparing = ok and mode or nil
-    print("PD-BO3 prepare " .. mode .. (ok and "" or " unavailable"))
 end
 
 -- A PartyDeck module only reports its local mode and attempt number. Both
@@ -366,19 +318,17 @@ local function observeLobby(mode, used)
     end
     local line
     if not idle() then
-        line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " busy"
+        line = mode .. " used=" .. used .. "/" .. seats .. " busy"
     else
         local ok
         ok, line = pcall(snapshot, mode, used)
-        if not ok then line = "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " rows=?" end
+        if not ok then line = mode .. " used=" .. used .. "/" .. seats .. " rows=?" end
     end
     -- A split seat can disappear within two seconds of connect. Observe
     -- during the cooldown without advancing the next join's stability test.
     local cooling = coolingDown()
     if lastLine ~= line then
         lastLine, stable = line, 0
-        local elapsed = cooling and " +" .. (Engine.milliseconds() - state.pressed) .. "ms" or ""
-        print(line .. elapsed)
     else
         stable = cooling and 0 or stable + 1
     end
@@ -410,17 +360,11 @@ function state.finishPair()
     local choice = LuaEnums and LuaEnums.LEAVE_WITH_PARTY and LuaEnums.LEAVE_WITH_PARTY.WITH
     if choice == nil then return end
     detached = true
-    local ok, accepted = backWithParty(0, choice)
-    print("PD-BO3 J4 leave stale GAME sent=" .. tostring(ok and accepted ~= false))
+    backWithParty(0, choice)
 end
 local function observePairReturn()
     if pdPairTrial ~= true or seats ~= 1 or totalSeats ~= 4 or detached or stable < 5
         or lobbyInfo(Enum.LobbyType.LOBBY_TYPE_GAME) ~= "3/0" then return end
-    if stable == 5 then
-        print("PD-BO3 J4 return private=" .. describeRows(privateClients())
-            .. " joins=" .. tostring(query(Engine.LobbyJoinCount))
-            .. " net=" .. tostring(query(Engine.GetLobbyNetworkMode)) .. " ready=" .. tostring(stalePair()))
-    end
     -- Let the host finish its two five-sample roster checks before
     -- reading this one-shot marker. Some HKS builds cache false modules.
     if stable >= 16 and stable < 32 and stalePair() then require("pd_detach") end
@@ -458,7 +402,6 @@ if pdNativePair and seats == 2 and totalSeats == 4 then
         if not ok or accepted == false then return end
         detached = true
         state.splitReturn = {id=id, mode=mode, left=18}
-        print("PD-BO3 native pair return " .. mode)
     end
 end
 
@@ -497,7 +440,6 @@ local function tick()
     end
     local blocked = campaignBlock(mode)
     local pending = blocked == "pending"
-    if pending and not state.cpPending then print("PD-BO3 cp wait for client GAME") end
     state.cpPending = pending
     local title = mode and state.title(mode)
     if (title or blocked) and lastTitle ~= title then
@@ -540,6 +482,5 @@ local function tick()
         Engine.Exec(controller, "lua_exec boiii/ui_scripts/partydeck_join/ready_" .. key .. ".lua")
     end
 end
-print("PD-BO3 frontend seats=" .. seats)
 -- A map transition can detach the old timer even when the root survives.
 startTimer(tick)

@@ -752,11 +752,7 @@ def warm_game_cache(directory, prefix, payload):
     if payload.get('pc_content'):
         roots.append(Path(payload['pc_content']).resolve())
     game = safe_path(willow_root(directory, BL2), roots)
-    started = time.monotonic()
-    files, size = prefetch_dlc(game)
-    elapsed = round(1000 * (time.monotonic() - started))
-    out = safe_path(player/'logs/bl2-dlc.log', (player,))
-    write_bytes(out, f"prefetch files={files} bytes={size} ms={elapsed}\n".encode())
+    prefetch_dlc(game)
 
 
 def install_hook(base, rom, player):

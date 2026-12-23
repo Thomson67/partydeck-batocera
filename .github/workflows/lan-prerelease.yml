@@ -16,7 +16,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  checks:
+    if: github.repository == 'Thomson67/partydeck-batocera' && github.ref == 'refs/heads/test/lan' && !github.event.deleted && !github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch the public commit without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q .
+          git fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lua5.1 python3-evdev python3-pygame python3-pil fonts-dejavu-core
+      - name: Check profiles, guides, LAN sessions and release contents
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          export PATH="/usr/bin:$PATH"
+          bash -n install.sh
+          bash -n scripts/install-windows-party.sh
+          python3 -m compileall -q scripts
+          failed=0
+          check() {
+            echo "::group::$2"
+            timeout 90 "$1" "$2" || { echo "::error::$2 failed"; failed=1; }
+            echo '::endgroup::'
+          }
+          for name in profile_release profiles catalog game_guide element_td2_guide i18n hints \
+            lan_sessions reconnect migration autoconnect bl2_startup borderlands2 bo1_lan \
+            bo2 bo3 bo3_lan_plugins fable3 element_td2 element_td2_ui d2rloader story_coop \
+            hkmultiplayer sm64coopdx dst celestenet nfsu2 nfsmw dying_light dying_auto_join \
+            l4d2 soh_common goty_display lan lan_open_host lan_pads; do
+            check python3 "tests/check_$name.py"
+          done
+          for file in tests/check_*.lua; do check lua5.1 "$file"; done
+          exit "$failed"
+
   publish:
+    needs: checks
     if: github.repository == 'Thomson67/partydeck-batocera' && github.ref == 'refs/heads/test/lan' && !github.event.deleted && !github.event.created
     runs-on: ubuntu-latest
     timeout-minutes: 5

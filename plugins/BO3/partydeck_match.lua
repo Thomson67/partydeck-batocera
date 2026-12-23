@@ -18,11 +18,6 @@ do
             ok = pcall(readPhase, key .. "_" .. nextId) and rawget(_G, "__pd_phase_read")
             if ok then repeats[key] = nextId end
         end
-        if key == "parked" then
-            print("PD-BO3 parked marker=" .. tostring(ok and rawget(_G, "__pd_phase_read")))
-        else
-            print("PD-BO3 phase=" .. key .. (ok and "" or " marker=?"))
-        end
     end
     local function yes(value)
         return value == true or value == 1
@@ -57,7 +52,6 @@ do
         rawset(_G, "__pd_offered", true)
         if opened == false or opened == 0 then
             Engine.ExecNow(controller, "friends_open")
-            print("PD-BO3 host opening LAN lobby")
         end
     end
     -- Count the host's actual local and remote seats on roster changes.
@@ -163,7 +157,6 @@ do
                     if stale() then
                         -- The mod ignores A while the old used bit is set.
                         request.wait = 1
-                        print("PD-BO3 A waiting for released pad=" .. pad)
                     end
                 end
             end
@@ -238,8 +231,6 @@ do
                 if request.tries > 0 and (remote or not Engine.AreLocalFilesReady
                     or not yes(Engine.AreLocalFilesReady(pad))) then return end
                 request.tries = request.tries + 1
-                print("PD-BO3 retry local pad=" .. pad .. " attempt=" .. request.tries
-                    .. (remote and " guest" or " local"))
                 LobbyAddLocalClient(menu, pad)
                 if remote and not hostPC and pdNativePair and seats == 2 and totalSeats == 4
                     and not yes(Engine.IsControllerBeingUsed(pad)) then
@@ -324,41 +315,6 @@ do
         read(ForceLobbyButtonUpdate, pad)
         local update = read(Engine.GetModel, root, "lobbyButtonUpdate")
         if update then read(Engine.ForceNotifyModelSubscriptions, update) end
-        print("PD-BO3 host cp buttons isHost=" .. tostring(value) .. " -> 1")
-    end
-    -- In a parked trio the same three XUIDs can be listed before and after
-    -- A, yet the engine may have assigned a different slot on one side.
-    -- Compare only small seat numbers. Never log the lookup keys.
-    local function traceSeats(stage, clients)
-        if not (pdPairTrial and hostPC and seats == 3 and lanSeats == 4) then return end
-        local function slot(n)
-            if type(n) ~= "number" then return "?" end
-            return n >= 0 and n < 64 and n == math.floor(n) and tostring(n) or "-"
-        end
-        local t, m = Enum.LobbyType, Enum.LobbyModule
-        local function roster(module)
-            local view = read(Engine.LobbyGetSessionClients, module, t.LOBBY_TYPE_GAME)
-            local rows = view and view.sessionClients
-            if type(rows) ~= "table" then return "?" end
-            local entries = {}
-            for _, row in ipairs(rows) do
-                local pad = yes(row.isLocal) and slot(row.localController) or "R"
-                local id = row.xuid and read(Engine.GetLobbyClientNumByXUID, module, t.LOBBY_TYPE_GAME, row.xuid)
-                entries[#entries+1] = pad .. "/" .. slot(id) .. (yes(row.isHost) and "*" or "")
-            end
-            return table.concat(entries, ",")
-        end
-        local slots = {}
-        for pad=0,3 do
-            if yes(read(Engine.IsControllerBeingUsed, pad)) then
-                slots[#slots+1] = pad .. "/" .. slot(read(Engine.GetLocalClientNum, pad))
-                    .. (clients and ("/" .. slot(clients[pad])) or "")
-            end
-        end
-        print("PD-BO3 seats " .. stage .. " primary=" .. slot(read(Engine.GetPrimaryController))
-            .. " local=" .. table.concat(slots, ",") .. " HG=" .. roster(m.LOBBY_MODULE_HOST)
-            .. " CG=" .. roster(m.LOBBY_MODULE_CLIENT)
-            .. " max=" .. slot(read(Engine.GetLobbyMaxClients, t.LOBBY_TYPE_GAME)))
     end
     local function loadingMenu(controller)
         local remaining, complete = 200, false
@@ -382,11 +338,10 @@ do
         if complete and remaining > 0 then return false end
     end
     local function observeView(load, every)
-        if not (load.map:match("^zm_") or load.map:match("^mp_")) then return end
+        if hostPC or seats ~= 1 or not load.map:match("^mp_") then return end
         local pad = Engine.GetPrimaryController()
         if not pad or pad < 0 then return end
-        local born, tick, spawn, start = read(Engine.milliseconds), 0, "?", "?"
-        local checks = {[0]=true,[4]=true,[10]=true,[20]=true,[40]=true,[80]=true,[120]=true}
+        local tick, spawn = 0, "?"
         local function visible(name)
             local bits = Enum and Enum.UIVisibilityBit
             return bits and bits[name] and bit(read(Engine.IsVisibilityBitSet, pad, bits[name])) or "?"
@@ -395,14 +350,12 @@ do
             if rawget(_G, "__pd_loading") ~= load or Engine.GetCurrentMap() ~= load.map then return true end
             local index = tick
             tick = tick + 1
-            if not checks[index] then return end
-            local now = read(Engine.milliseconds)
-            local elapsed = born and now and now - born or nil
+            if index ~= 0 and index ~= 4 then return index > 4 end
             local cancel = rawget(_G, "__boiiiLoadingCancelUiActive")
             local lock = type(cancel) == "table" and bit(cancel[pad] or false) or "?"
             local menu = bit(read(loadingMenu, pad))
             local movie = bit(read(Engine.IsCinematicPlaying))
-            local hud, weapon = visible("BIT_HUD_VISIBLE"), visible("BIT_WEAPON_HUD_VISIBLE")
+            local hud = visible("BIT_HUD_VISIBLE")
             local spec, team = visible("BIT_SPECTATING_CLIENT"), visible("BIT_TEAM_SPECTATOR")
             local ui, full = visible("BIT_UI_ACTIVE"), visible("BIT_HIDE_FOR_FULLSCREEN_MENU")
             -- A map connection can land the solo LAN guest on the spectator
@@ -416,17 +369,9 @@ do
                 and menu == "0" and movie == "0" and lock ~= "1" and hud == "1" and ui == "0" and full == "0"
                 and spec == "1" and team == "1" and visible("BIT_PLAYER_DEAD") == "0" and spawn == "0"
                 and read(Engine.DvarString, nil, "g_gametype") == "tdm" then
-                local ok = pcall(Engine.SendMenuResponse, pad, "ChangeTeam", "autoassign")
-                print("PD-BO3 MP autoassign sent=" .. tostring(ok))
+                pcall(Engine.SendMenuResponse, pad, "ChangeTeam", "autoassign")
             end
-            print("PD-BO3 view " .. (elapsed and "+" .. elapsed .. "ms" or "tick=" .. index)
-                .. " pad=" .. pad .. " loading=" .. menu .. " cancelUI=" .. lock .. " movie=" .. movie
-                .. " hud=" .. hud .. " weapon=" .. weapon .. " ui=" .. ui .. " full=" .. full
-                .. " spectating=" .. spec .. " spectatorTeam=" .. team .. " dead=" .. visible("BIT_PLAYER_DEAD")
-                .. " camera=" .. visible("BIT_CAMERA_ANIM_HIDING_HUD")
-                .. " spawnSeen=" .. spawn .. " startSeen=" .. start)
-            return index >= 120 or (index >= 4 and menu == "0" and movie == "0" and lock ~= "1"
-                and hud == "1" and weapon == "1" and ui == "0" and full == "0" and spec == "0" and team == "0")
+            return index >= 4
         end
         local timer = every(sample)
         -- Only count notifications delivered during this observation.
@@ -436,9 +381,8 @@ do
             if model and pcall(timer.subscribeToModel, timer, model, function(m)
                 if rawget(_G, "__pd_loading") ~= load then return end
                 local event = read(Engine.GetModelValue, m)
-                if event == "player_spawned" then spawn = "1"
-                elseif event == "prematch_timer_ended" then start = "1" end
-            end, false) then spawn, start = "0", "0" end
+                if event == "player_spawned" then spawn = "1" end
+            end, false) then spawn = "0" end
         end
         sample()
     end
@@ -453,7 +397,6 @@ do
         local key = clip and pdMovies[clip]
         if key then
             readPhase(key)
-            print("PD-BO3 cp movie ready=" .. clip)
         end
     end
     local function watch()
@@ -462,13 +405,11 @@ do
         local function every(callback)
             local root = LUI and LUI.roots and (LUI.roots.UIRootFull or LUI.roots.UIRoot0)
             if not root or not root.addElement or not LUI.UITimer or not LUI.UITimer.newElementTimer then
-                print("PD-BO3 timer=?")
                 return
             end
             local timer
             timer = LUI.UITimer.newElementTimer(500, false, function()
                 local ok, done = pcall(callback)
-                if not ok then print("PD-BO3 sample=?") end
                 if (not ok or done) and timer.close then timer:close() end
             end)
             root:addElement(timer)
@@ -494,7 +435,7 @@ do
                 end
             end
             if not hostPC then return end
-            local last, lastRows, candidate, samples, reported = nil, nil, nil, 0, "menu"
+        local candidate, samples, reported = nil, 0, "menu"
             local function report(phase)
                 if phase ~= reported then reported = phase; signal(phase) end
             end
@@ -502,19 +443,13 @@ do
                 if Engine.GetCurrentMap() ~= "core_frontend" then return true end
                 local game = Enum.LobbyType.LOBBY_TYPE_GAME
                 if not yes(Engine.IsLobbyActive(game)) or not yes(Engine.IsLobbyHost(game)) then
-                    last, lastRows, candidate, samples = nil, nil, nil, 0
+                candidate, samples = nil, 0
                     report("menu")
                     return
                 end
                 local members = Engine.GetLobbyClientCount(game)
                 local ok, rows = pcall(hostRows, game)
                 if not ok then rows = "?" end
-                if members ~= last or rows ~= lastRows then
-                    last, lastRows = members, rows
-                    pcall(traceSeats, "menu")
-                    print("PD-BO3 host lobby=" .. members .. " seats=" .. seats
-                        .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. rows)
-                end
                 local phase = "local"
                 local trio = seats == 3 and lanSeats == 4 and rawget(_G, "__pd_host_party")
                 if trio and (trio.restoreProbe or (trio.privatePending and trio.privatePending())) then
@@ -556,7 +491,6 @@ do
                         -- Keep the live-map fallback and the other modes available.
                         if seats == 1 and lanSeats == 2 then rawset(_G, "__pd_offered", true)
                         else lanSeats = nil end
-                        print("PD-BO3 host lobby unavailable")
                     end
                 end
             end)
@@ -566,21 +500,9 @@ do
         local prior = rawget(_G, "__pd_loading")
         local load = {map = map, snapshot = prior and prior.map == map}
         rawset(_G, "__pd_loading", load)
-        if load.snapshot then print("PD-BO3 snapshot") else
+        if not load.snapshot then
             signal("loading")
             if pdMovies then pcall(campaignMovie, map) end
-        end
-        if not load.snapshot and type(map) == "string" and Engine.DvarString
-            and (map:match("^zm_[%w_]+$") or map:match("^mp_[%w_]+$") or map:match("^cp_[%w_]+$")) then
-            local function mode(key)
-                local ok, value = pcall(Engine.DvarString, nil, key)
-                if ok and type(value) == "string" and value:match("^[%w_]+$") then
-                    return value:sub(1, 32)
-                end
-                return "?"
-            end
-            print("PD-BO3 loading map=" .. map:sub(1, 64) .. " ui=" .. mode("ui_gametype")
-                .. " game=" .. mode("g_gametype") .. " server=" .. mode("sv_gametype"))
         end
         local function check()
             if rawget(_G, "__pd_loading") ~= load or Engine.GetCurrentMap() ~= map then return true end
@@ -591,30 +513,17 @@ do
                     or not yes(Engine.IsVisibilityBitSet(Engine.GetPrimaryController(), bits.BIT_HUD_VISIBLE)) then return end
             end
             local ids, n = {}, 0
-            local clients = pdPairTrial and hostPC and seats == 3 and lanSeats == 4 and {}
             local limit = Engine.GetMaxLocalControllers and Engine.GetMaxLocalControllers() or 4
             for i = 0, math.min(4, limit) - 1 do
                 if yes(Engine.IsControllerBeingUsed(i)) then
                     local id = Engine.GetClientNum(i)
-                    if clients then clients[i] = id end
                     if type(id) == "number" and id >= 0 and id < 64 and not ids[id] then
                         ids[id], n = true, n + 1
                     end
                 end
             end
-            if clients then
-                load.checks = (load.checks or 0) + 1
-                if n ~= load.count or load.checks == 4 or load.checks == 20 then
-                    pcall(traceSeats, "tick" .. load.checks, clients)
-                end
-            end
             if n ~= load.count then
-                if pdPairTrial and hostPC and seats == 3 then
-                    local rows = read(hostRows, Enum.LobbyType.LOBBY_TYPE_GAME)
-                    print("PD-BO3 live GAME=" .. tostring(rows) .. " used=" .. tostring(read(Engine.GetUsedControllerCount)) .. " split=" .. tostring(read(Engine.DvarInt, nil, "splitscreen_playerCount")))
-                end
                 load.pair = 0
-                print("PD-BO3 snapshot local=" .. n .. "/" .. seats)
                 load.count = n
             end
             if n ~= seats then
@@ -631,16 +540,15 @@ do
                 load.pair = (load.pair or 0) + 1
                 if load.pair < 3 then return end
                 load.pairReported = true
-                print("PD-BO3 snapshot duo rows=" .. rows)
                 signal("pairlive")
-                if not pcall(observeView, load, every) then print("PD-BO3 view unavailable") end
+                pcall(observeView, load, every)
                 return
             end
             signal("live")
-            if not load.pairReported and not pcall(observeView, load, every) then print("PD-BO3 view unavailable") end
+            if not load.pairReported then pcall(observeView, load, every) end
             return true
         end
         if not load.snapshot or not check() then every(check) end
     end
-    if not pcall(watch) then print("PD-BO3 phase=?") end
+    pcall(watch)
 end

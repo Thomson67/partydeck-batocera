@@ -499,8 +499,7 @@ end
 local out, lines = print, {}
 print = function(line) lines[#lines+1] = line end
 local r = returning()
--- A remote lobby briefly has both split seats and then only one. Log
--- changes even before the cooldown expires, without sending a second join.
+-- Losing a split seat during cooldown must not cause another join.
 r.count, r.host, r.pending = 2, true, "zm"
 r.rows = {{isLocal=true, localController=0}, {isLocal=true, localController=1}}
 r.advance(5)
@@ -509,17 +508,14 @@ r.host = false
 r.rows = {{isLocal=false}, {isLocal=false}, r.rows[1], r.rows[2]}
 lines = {}
 r.advance(4)
-assert(#lines==1 and lines[1]:find("game=4/0 rows=RRL0L1 +500ms", 1, true))
 table.remove(r.rows,3)
 r.advance(1)
-assert(#lines==2 and lines[2]:find("game=3/0 rows=RRL1 +2500ms", 1, true))
 r.advance(12)
-assert(r.calls == 1 and #lines==2)
+assert(r.calls == 1 and #lines==0)
 r = returning()
 lines = {}
 r.advance(6)
-assert(r.calls == 0 and #lines == 1)
-assert(lines[1] == "PD-BO3 zm used=4/2 pads=1111 private=2/1 game=3/0 rows=RRL1")
+assert(r.calls == 0 and #lines == 0)
 r.advance(40)
 assert(r.calls == 0)
 r.pending = "zm"
@@ -529,7 +525,7 @@ assert(r.calls == 1 and not r.pending)
 r = returning()
 r.rows = {{isLocal=true, localController=0}, {isLocal=false}, {isLocal=false}}
 r.advance(20)
-assert(lines[#lines] == "PD-BO3 zm used=4/2 pads=1111 private=2/1 game=3/0 rows=L0RR")
+assert(#lines==0)
 assert(r.calls == 0)
 r.pending = "zm"
 r.advance(24)
@@ -946,52 +942,19 @@ r = fullLobby()
 Engine.SetDvar = function() error("read-only") end
 r.advance(4)
 assert(dvars[key] == 300 and r.calls == 0)
--- The optional guest probe follows one snapshot, including the loss of
--- clients 0 and 1 while the local client still sees the map.
+-- Reloading a live guest must not install a scoreboard polling timer.
 for _, config in ipairs({{1, true}, {1, false}, {2, true}}) do
     local s = frontend(config[1], 4, config[2])
     s.map = "zm_temple"
-    local timer, count, ids = nil, 0, {3, 0, 2, 1}
-    Enum.team_t = {TEAM_FREE=0, TEAM_ALLIES=1, TEAM_AXIS=2}
-    Enum.scoreBoardColumns_e = {SCOREBOARD_COLUMN_CLIENTNUM=7}
-    Engine.GetScoreboardTeamClientCount = function(team) return team == 1 and #ids or 0 end
-    Engine.GetScoreboardPlayerData = function(row, team, column)
-        assert(team == 1 and column == 7)
-        return tostring(ids[row+1])
-    end
-    Engine.GetClientNum = function() return 3 end
-    LUI.UITimer.newElementTimer = function(ms, once, tick)
-        assert(ms == 1000 and not once)
-        count = count+1
-        timer = {tick=tick, close=function(self) self.closed=true end}
-        return timer
-    end
+    local count = 0
+    LUI.UITimer.newElementTimer = function() count=count+1 end
     __pd_loading = {map=s.map}
     s.reload()
     assert(count == 0)
     __pd_loading.snapshot = true
     s.reload()
     s.reload()
-    if config[1] == 1 and config[2] then
-        assert(count == 1)
-        local before = #lines
-        for i = 1, 30 do
-            if i == 19 then ids = {3, 2} end
-            assert(not timer.closed)
-            timer.tick()
-        end
-        assert(timer.closed and #lines == before+3)
-        assert(lines[before+1] == "PD-BO3 trial guest seat=3 scores=0123 seconds=4")
-        assert(lines[before+3] == "PD-BO3 trial guest seat=3 scores=--23 seconds=30")
-        __pd_loading = {map=s.map, snapshot=true}
-        s.reload()
-        assert(count == 2)
-        __pd_loading = nil
-        timer.tick()
-        assert(timer.closed)
-    else
-        assert(count == 0)
-    end
+    assert(count==0)
     __pd_loading = nil
     assert(s.calls == 0)
 end

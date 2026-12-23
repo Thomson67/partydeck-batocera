@@ -1,4 +1,4 @@
-"""BL2 cache, native DLC loading and startup timings, without Wine or a game."""
+"""BL2 cache and native DLC loading, without Wine or a game."""
 import json
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_borderlands2 as bl2
-from partydeck_bl2_session import speed_up_bl2_dlc, trace_bl2_startup
+from partydeck_bl2_session import speed_up_bl2_dlc
 from partydeck_profiles import defaults
 
 
@@ -59,29 +59,9 @@ with tempfile.TemporaryDirectory() as tmp:
     manifest = player/'borderlands2-launch.json'
     subprocess.run([sys.executable, '-B', bl2.__file__, manifest, binary, prefix, '--prefetch-dlc'],
                    env=dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player)), check=True, timeout=10)
-    assert 'files=6 bytes=24' in (player/'logs/bl2-dlc.log').read_text()
+    assert not (player/'logs/bl2-dlc.log').exists()
     assert not (prefix/'drive_c/users').exists()
 
-    # A missing callback, a second menu visit and unavailable logs must not
-    # interrupt the game or run a startup step on the player's behalf.
-    clock = [0]
-    callbacks = {}
-
-    def register(target, stage, callback):
-        if stage == 'DoSparkAuthentication':
-            raise ValueError('unsupported event')
-        callbacks[stage] = callback
-
-    path = player/'logs/bl2-startup.log'
-    trace_bl2_startup(path, register, viewport=lambda: (1920, 540), now=lambda: clock[0])
-    for step, stage in enumerate(('DoDlcEnumeration', 'DoDlcEnumeration', 'DownloadPatcherFiles',
-                                  'Frontend', 'CreateSession', 'Frontend'), 1):
-        clock[0] = step
-        assert callbacks[stage](None, None, None, None) is None
-    assert path.read_text().splitlines() == ['+0ms SDK', '+1000ms DoDlcEnumeration',
-                                             '+3000ms DownloadPatcherFiles', '+4000ms Frontend viewport=1920x540']
-    trace_bl2_startup(root/'missing/log', register)
-    assert callbacks['Frontend']() is None
 
 def sdk_trial(*, asynchronous=True, register_cleanup=True):
     callbacks = {}
@@ -144,4 +124,4 @@ fire('DownloadPatcherFiles')
 assert [entry.args for entry in toggle.call_args_list] == [(False,), (True,), (True,)]
 log.assert_called_once()
 
-print('BL2 startup cache, DLC loading and timing checks OK')
+print('BL2 startup cache, DLC loading checks OK')

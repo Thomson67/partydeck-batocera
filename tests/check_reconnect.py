@@ -40,17 +40,11 @@ with ExitStack() as stack, patch.dict(sys.modules, partydeck_reconnect=bridge):
     assert route([[pads[0]], [pads[1]]], 0, pads, stack) == [[pads[0]], ['relay']]
     # One shared BO3 window on the guest. Keep the LAN offset separate
     # from the local slot, including on a direct-access fallback.
-    trace = Mock()
     bridge.attach.reset_mock()
     bridge.attach.side_effect = [pads[2], None]
-    assert route([pads[:2]], 2, pads, stack, trace=trace) == [[pads[2], pads[1]]]
-    assert [(c.args[1], c.kwargs['trace']) for c in bridge.attach.call_args_list] == [
-        ('j3', trace.button.return_value), ('j4', trace.button.return_value)]
-    assert [c.args for c in trace.route.call_args_list] == [
-        (0, pads[2].node, True, stack), (1, pads[1].node, False, stack)]
-    trace.button.reset_mock()
-    assert route([[keyboard]], 0, [keyboard], stack, trace=trace) == [[keyboard]]
-    trace.button.assert_not_called()
+    assert route([pads[:2]], 2, pads, stack) == [[pads[2], pads[1]]]
+    assert [c.args[1] for c in bridge.attach.call_args_list] == ['j3', 'j4']
+    assert route([[keyboard]], 0, [keyboard], stack) == [[keyboard]]
 with ExitStack() as stack, patch.dict(sys.modules, partydeck_reconnect=None):
     assert route([pads], 0, pads, stack) == [pads]
 
@@ -300,8 +294,6 @@ def threaded_relays(root, stack):
         relays.append(item)
     endpoints = [p.ui for p in relays]
     # Physical disconnect/reconnect events are distinct from an in-game B.
-    traced = []
-    relays[1].trace = lambda code, value: traced.append((code, value))
     exit_request = stack.enter_context(patch.object(relay, 'request_exit'))
     relays[0].exit = {E.BTN_SOUTH, E.BTN_START}
     event(0, E.EV_KEY, E.BTN_START, 1)
@@ -324,10 +316,10 @@ def threaded_relays(root, stack):
         event(i, E.EV_ABS, E.ABS_X, -900-i)
     wait_until(lambda: values(E.EV_ABS, E.ABS_X) == [-900-i for i in seats])
     assert endpoints == [p.ui for p in relays]
-    assert traced == [(E.BTN_SOUTH, 1), (None, 0), (None, 1)]
     event(1, E.EV_KEY, E.BTN_EAST, 1)
+    wait_until(lambda: relays[1].ui.values.get((E.EV_KEY, E.BTN_EAST)) == 1)
     event(1, E.EV_KEY, E.BTN_EAST, 0)
-    wait_until(lambda: traced[-2:] == [(E.BTN_EAST, 1), (E.BTN_EAST, 0)])
+    wait_until(lambda: relays[1].ui.values[E.EV_KEY, E.BTN_EAST] == 0)
     for i in seats:
         event(i, E.EV_KEY, E.BTN_SOUTH, 1)
         event(i, E.EV_KEY, E.BTN_START, 1)

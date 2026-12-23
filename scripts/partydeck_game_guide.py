@@ -25,7 +25,7 @@ PROFILES = {
             ('Invité · connexion automatique', 'Fermez les dialogues et laissez les commandes des invités au repos. Chacun tente de rejoindre l’hôte dès que sa campagne est prête.'),
         ),
         (
-            (1, 'Jonction automatique de 2 à 4 joueurs, désactivée par défaut. En LAN, activez-la sur les deux PC. J1 héberge la partie.'),
+            (1, 'La jonction automatique est désactivée par défaut. En Split, choisissez l’hôte. En LAN, activez-la sur les deux PC pour rejoindre J1 à 2–4 joueurs.'),
             (2, 'Réglez séparément le partage horizontal et vertical. En mode personnalisé, ajustez le champ de vision, le HUD, les objectifs, les textes et les boutons.'),
         ),
     ),
@@ -40,7 +40,7 @@ PROFILES = {
         ),
         (
             (1, 'En Split, choisissez le joueur hôte. En LAN, J1 héberge la partie. Vous pouvez choisir la langue, passer les logos et activer la jonction automatique.'),
-            (3, 'Réglez la VSync, le champ de vision et la taille des textes et menus. Limitez la musique à J1. En Split, vous pouvez aussi atténuer les voix en double chez l’invité.'),
+            (3, 'Par défaut, seul J1 entend la musique, même si J2 héberge. Réglez la VSync, le champ de vision, les textes et les menus. En Split, vous pouvez atténuer les voix en double.'),
         ),
     ),
     'borderlands-goty': Profile(
@@ -48,7 +48,7 @@ PROFILES = {
         'Campagne en coop • Connexion LAN privée',
         'Chaque joueur doit pouvoir contrôler son personnage dans sa campagne. La connexion démarre dès que le profil de l’invité est chargé.',
         (
-            ('Hôte', 'En LAN, J1 héberge automatiquement. En Split, activez la connexion dans Joueurs. Lancez la campagne hors ligne.'),
+            ('Hôte', 'En LAN, J1 héberge automatiquement. En Split, activez la connexion dans Joueurs et choisissez l’hôte. Lancez votre campagne hors ligne.'),
             ('Invités', 'Dans chaque salon, choisissez ou créez un personnage. Validez, puis appuyez sur Jouer si le salon reste ouvert.'),
             ('En jeu', 'Laissez la campagne locale démarrer. PartyDeck rejoint l’hôte dès que les personnages sont prêts, sans recherche de salon LAN.'),
         ),
@@ -60,10 +60,10 @@ PROFILES = {
     'borderlands2': Profile(
         'Borderlands 2', 'ffcb5c',
         'Campagne en coop • Réseau local',
-        'Les invités peuvent rejoindre dès que l’hôte a lancé sa campagne et que son salon LAN apparaît. Ils n’ont pas besoin d’être à la même mission.',
+        'Au démarrage, l’image peut rester fixe pendant la recherche des DLC. Attendez le menu. Avec la jonction automatique, les invités peuvent déjà rejoindre le salon.',
         (
-            ('Hôte', 'Choisissez un personnage, puis Continuer. Pour une nouvelle campagne, terminez la création du personnage.'),
-            ('Invités', 'En connexion automatique, restez au menu. PartyDeck ouvre la liste LAN et cherche le nom de l’hôte.'),
+            ('Hôte', 'Pour reprendre une campagne, choisissez un personnage puis Continuer. Pour une nouvelle partie, terminez la création du personnage.'),
+            ('Invités', 'Restez au menu. En Split, le nom de l’hôte peut rester vide. Sur deux PC, indiquez le même nom d’hôte dans Joueurs. En cas de doublon, choisissez le salon.'),
             ('Jonction manuelle', 'Options de réseau → Réseau local\nSur chaque écran invité, ouvrez « Trouver des parties » et sélectionnez le salon de l’hôte.'),
         ),
         (
@@ -76,7 +76,7 @@ PROFILES = {
         'Défense de tours • Coop et affrontements en LAN',
         'Attendez que tout le monde soit au menu principal. Un salon auto-hébergé peut rester invisible dans la liste des parties.',
         (
-            ('Hôte', 'Multijoueur → Créer partie\nAvec le LAN privé activé dans Options, un seul joueur doit créer le salon.'),
+            ('Hôte', 'Multijoueur → Créer partie\nChoisissez la région LAN. Seul l’hôte crée le salon. En Split, activez le LAN privé dans Options.'),
             ('Invitation', 'Cliquez sur « Inviter » sous la liste des joueurs. Les invités restent au menu principal. PartyDeck accepte pour eux.'),
             ('Départ', 'Vérifiez que tous les noms figurent dans le salon. Choisissez les règles et lancez la partie.'),
         ),
@@ -87,7 +87,7 @@ PROFILES = {
     'black-ops-1': Profile(
         'Call of Duty: Black Ops', 'ff9c6a',
         'Multijoueur et Zombies • Plutonium T5 en LAN',
-        'Les invités rejoignent quand J1 lance la carte. Ouvrir le salon privé ne suffit pas.',
+        'Les invités rejoignent quand J1 lance la carte. En LAN, Zombies accepte 4 joueurs au total. Au-delà, choisissez Multijoueur.',
         (
             ('Mode de jeu', 'Au lancement, choisissez Multijoueur ou Zombies dans le sélecteur PartyDeck.'),
             ('J1', 'Ouvrez le salon privé si nécessaire, choisissez la carte et les règles, puis lancez la partie.'),
@@ -102,7 +102,7 @@ PROFILES = {
     'black-ops-2': Profile(
         'Call of Duty: Black Ops II', 'ff9c6a',
         'Multijoueur et Zombies • Plutonium T6 en LAN',
-        'La connexion se déclenche au lancement de la carte par J1. En Zombies, J1 peut attendre les invités pendant le chargement.',
+        'J1 lance la carte pour déclencher la connexion. En Zombies à plus de 4, choisissez une carte compatible Plutonium et jouez sans bots. Ce mode est expérimental.',
         (
             ('Mode de jeu', 'Au lancement, choisissez Multijoueur ou Zombies dans le sélecteur PartyDeck.'),
             ('J1', 'En ligne → Parties personnalisées\nSi le salon ne s’ouvre pas automatiquement, suivez ce chemin. Choisissez la carte et lancez la partie.'),
@@ -130,7 +130,7 @@ PROFILES = {
         'Plateforme en coop • Connexion directe',
         'Les invités rejoignent quand l’hôte a ouvert sa sauvegarde et que son serveur répond.',
         (
-            ('Préparation', 'Dans Options, choisissez l’hôte et le fichier de sauvegarde à utiliser pour la partie commune.'),
+            ('Préparation', 'Dans Options, choisissez le fichier de sauvegarde commun. En Split, choisissez aussi l’hôte. En LAN, J1 héberge.'),
             ('Connexion automatique', 'Laissez l’hôte démarrer. Les invités se connectent à son serveur sans avoir à saisir d’adresse.'),
             ('Connexion manuelle', 'Héberger → Connexion Directe\nCôté invité, ouvrez Rejoindre → Connexion Directe et saisissez l’adresse et le port de l’hôte.'),
         ),
@@ -148,7 +148,7 @@ PROFILES = {
         (
             ('Avant de lancer', 'Choisissez un mode et une campagne ou une carte dans PartyDeck. En Campagne et en Réalisme, réglez aussi la difficulté.'),
             ('Hôte', 'Si vous avez choisi « Choisir dans le jeu », créez un salon dans le mode voulu, choisissez un serveur local et lancez la partie.'),
-            ('Invités', 'Si J1 choisit la carte en jeu ou si la connexion échoue, réglez « Démarrage des invités LAN » sur « Attendre la carte » dans les options du PC invité.'),
+            ('Invités', 'Si J1 choisit la carte en jeu ou si la connexion échoue, choisissez « Démarrage des invités LAN → Attendre la carte » sur le PC invité.'),
         ),
         (
             (1, 'Donnez un nom différent à chaque joueur pour retrouver facilement vos partenaires dans la partie.'),
@@ -173,7 +173,7 @@ PROFILES = {
     'nfsu2-lan': Profile(
         'NFS Underground 2', '93baff',
         'Courses multijoueurs • Réseau local',
-        'Les invités rejoignent J1 dès que son serveur est prêt. À cinq ou six joueurs, choisissez une course URL.',
+        'Les invités rejoignent le serveur de J1. À 5 ou 6 joueurs, choisissez une course URL. Les autres courses acceptent 4 joueurs au maximum.',
         (
             ('J1', 'Depuis le menu principal, choisissez Réseau local. PartyDeck crée le serveur. Choisissez votre voiture et créez la course.'),
             ('Invités', 'Restez au menu principal. Après la connexion au serveur de J1, choisissez votre voiture et ouvrez la liste des salons.'),
@@ -186,7 +186,7 @@ PROFILES = {
     ),
     'hollowknight-hkmultiplayer': Profile(
         'Hollow Knight', 'abbfff',
-        'Aventure en coop • HKMultiplayer',
+        'Aventure en coop • HKMultiplayer • 4 joueurs maximum',
         'Les invités peuvent entrer dès que J1 a ouvert le monde coop. Les sauvegardes solo restent séparées.',
         (
             ('Préparation', 'Activez la connexion automatique dans Réseau et sélectionnez le monde commun dans Coop.'),
@@ -202,7 +202,7 @@ PROFILES = {
     'celestenet': Profile(
         'Celeste', 'ffa4c3',
         'Plateforme à plusieurs • Serveur local CelesteNet',
-        'Vous pouvez vous retrouver dès que les jeux sont connectés au serveur. Chacun garde sa progression et doit entrer dans le même chapitre pour voir les autres.',
+        'Chaque joueur garde sa progression. Pour vous voir, connectez-vous au serveur puis entrez dans la même salle du même chapitre.',
         (
             ('Connexion automatique', 'Lancez les jeux et laissez Everest charger les mods. PartyDeck démarre le serveur et connecte chaque écran.'),
             ('Connexion manuelle', 'Dans les options de CelesteNet, choisissez la connexion au serveur local (« Connect to local server » en anglais).'),
@@ -216,7 +216,7 @@ PROFILES = {
     'dont-starve-together': Profile(
         'Don’t Starve Together', 'ffbe80',
         'Survie en coop • Monde hors ligne en LAN',
-        'Les invités rejoignent quand le monde de J1 est ouvert. PartyDeck adapte le nombre de places dans la limite du mode choisi.',
+        'Les invités rejoignent le monde hors ligne de J1. En LAN, prévoyez jusqu’à 6 places au total selon le mode choisi.',
         (
             ('J1', 'Créez un monde hors ligne ou reprenez un monde existant. Laissez le chargement se terminer.'),
             ('Invités', 'Restez au menu principal. PartyDeck recherche le monde de J1 et vous y connecte automatiquement.'),
@@ -229,7 +229,7 @@ PROFILES = {
     ),
     'ocarina-story-coop': Profile(
         'Ship of Harkinian', '79e2b9',
-        'Zelda Ocarina of Time • Aventure partagée avec Story Co-op',
+        'Zelda Ocarina of Time • Story Co-op • Jusqu’à 8 joueurs en LAN',
         'Le groupe se forme au démarrage du serveur local. Chaque joueur doit ensuite choisir un fichier de sauvegarde sur son écran.',
         (
             ('Préparation', 'Dans Réseau, activez la formation automatique du groupe. Gardez le même code de campagne pour reprendre votre aventure.'),
@@ -254,9 +254,9 @@ PROFILES = {
         ),
         (
             (1, 'Automatisez l’hébergement et la connexion. Choisissez la langue des voix et des textes. Limitez la musique à J1.'),
-            (2, 'À deux en partage horizontal, Ultrawide est automatique. Maintenez L3 + R3 pour changer de zoom.'),
+            (2, 'À deux en horizontal, Ultrawide est automatique. Par défaut, la minicarte est en haut à droite et le zoom est à 3 crans. Maintenez L3 + R3 pour basculer.'),
             (4, 'Choisissez la qualité, l’échelle de résolution, la résolution dynamique, la VSync et l’anticrénelage.'),
-            (3, 'Adaptez textes, chat, barre d’action, potions, panneaux et menus.'),
+            (3, 'À deux en horizontal, le HUD utilise par défaut toute la largeur, de grandes polices et un chat de taille moyenne.'),
         ),
     ),
     'standard': Profile(
@@ -265,7 +265,7 @@ PROFILES = {
         'Ce profil lance une fenêtre par joueur. Pour jouer ensemble, il faut que le jeu propose lui-même un mode multijoueur compatible.',
         (
             ('Préparation', 'Vérifiez que chaque joueur peut ouvrir le menu du jeu et contrôler sa propre fenêtre.'),
-            ('Hôte', 'Si le jeu propose un réseau local, créez une partie dans son menu multijoueur. Notez le nom du salon.'),
+            ('Hôte', 'Si le jeu propose un réseau local, créez une partie dans son menu multijoueur. Sur deux PC, vérifiez le nombre de places proposé par le jeu.'),
             ('Invités', 'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.'),
         ),
         (),
@@ -282,7 +282,7 @@ BO3_LAN_STEPS = (
     ('J1 lance avec les joueurs locaux',
      'En Zombies, lancez à 3/4 en 3 + 1, 2/4 en 2 + 2 ou 1/4 en 1 + 1. Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. En multi, choisissez votre classe avec A.'),
     ('Campagne en 1 + 1',
-     'Avec un personnage par PC, J1 ouvre Campagne et J2 attend au choix du mode. À 2 joueurs sur chaque écran, J1 choisit « Reprendre l’histoire ». Quittez la mission avant de fermer BO3.'),
+     'Un personnage par PC. J1 ouvre Campagne, J2 attend au choix du mode. Quand les deux écrans affichent 2 joueurs, J1 choisit « Reprendre l’histoire ». J2 reste sur « Aperçu mission ».'),
 )
 BO3_LAN_RETURN = (
     ('3 + 1 · Départ de J2 ou J3',

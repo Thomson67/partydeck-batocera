@@ -18,9 +18,11 @@ def payload(name, directory):
 
 files = (payload('modules', scripts) + payload('assets', root) + payload('templates', root)
          + [root / 'plugins/partydeck_bo1_zombies.gsc', root / 'install.sh'])
-retired = {'partydeck_dying_log.py', 'partydeck_together_diagnostic.py',
+retired = {'partydeck_bo3_diagnostic.py', 'bo3_pilot.py', 'partydeck_dying_log.py', 'partydeck_together_diagnostic.py',
            'reparer-borderlands-partydeck.py'}
-traces = (b'PARTYDECK_DYING_DEBUG', b'partydeck_dying_log', b'bo3-launch.txt',
+traces = (b'PD-BO3', b'PadTrace', b'trace-bo3', b'bl2-dlc.log', b'bl2-startup.log',
+          b'bl2-measure.log', b'bl2-fields.log', b'partydeck:startup:', b'pdScores', b'bindTrace',
+          b'PARTYDECK_DYING_DEBUG', b'partydeck_dying_log', b'bo3-launch.txt',
           b'bo3-last.txt', b'bl2-lan.log', b'borderlands-goty-lan.log',
           b'partydeck_l4d2_console.log', b'TD2LAN_8080_', b'PartyDeck NFSMW: race UDP 3658 redirect active',
           b'PartyDeck NFSU2: LAN assistance active', b'PartyDeck NFSU2: driving FOV active',

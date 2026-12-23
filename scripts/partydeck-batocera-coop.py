@@ -529,10 +529,10 @@ def dbus_socket_mounts(address):
             yield "--ro-bind", str(path), str(path)
 
 
-def reconnect_players(players, offset, detected, cleanup, *, trace=None):
+def reconnect_players(players, offset, detected, cleanup):
     # Keep one endpoint per physical pad, including BO3's shared Wine view.
     # Pad2Key and Dying Light's DualSense translator read it just like evdev.
-    if not trace and not any(d.category == GAMEPADS and not d.streamed for seat in players for d in seat):
+    if not any(d.category == GAMEPADS and not d.streamed for seat in players for d in seat):
         return players
     try:
         from partydeck_reconnect import attach
@@ -542,19 +542,14 @@ def reconnect_players(players, offset, detected, cleanup, *, trace=None):
     for slot, devices in enumerate(players, offset + 1):
         seat = []
         for index, device in enumerate(devices):
-            probe = trace.button(index) if trace and device.category == GAMEPADS else None
-            relay = None
             if device.category == GAMEPADS and not device.streamed:
                 player = f'j{slot + index}'
-                opts = {'trace': probe} if probe else {}
-                relay = attach(device, player, detected, read_input_devices, cleanup, **opts) if attach else None
+                relay = attach(device, player, detected, read_input_devices, cleanup) if attach else None
                 if relay is None:
                     print(tr('Manette {p0} : reconnexion automatique indisponible, accès direct conservé.',
                              p0=player.upper()), flush=True)
                 else:
                     device = relay
-            if probe:
-                trace.route(index, device.node, relay is not None, cleanup)
             seat.append(device)
         result.append(seat)
     return result
@@ -2379,10 +2374,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             casc_blocks = package(WHEEL, base)
         # The same endpoints feed Wine, the toolbox watcher and automatic restarts.
         # A LAN seat is multiplayer even when it occupies a whole PC.
-        if link and bo3_startup and bo3_startup.join:
-            players = reconnect_players(players, offset, detected, cleanup, trace=bo3_startup.join.state.pads)
-        else:
-            players = reconnect_players(players, offset, detected, cleanup)
+        players = reconnect_players(players, offset, detected, cleanup)
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             slot = index + offset
             player = player_root / f"j{slot}"

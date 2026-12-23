@@ -180,7 +180,8 @@ def retire_profile_traces(base):
                 candidates.extend(player/name for name in names)
                 if game.parent.name == 'runtime':
                     candidates.extend(player/name for name in (
-                        'logs/bo3-launch.txt', 'bl2-lan.log', 'bl2-affichage.txt', 'bl2-native-trace.mode', 'bl2-native-trace.start',
+                    'logs/bl2-dlc.log', 'logs/bl2-startup.log',
+                    'logs/bo3-launch.txt', 'bl2-lan.log', 'bl2-affichage.txt', 'bl2-native-trace.mode', 'bl2-native-trace.start',
                         'bl2-native-join.host', 'bl2-native-lan.log', 'bl2-native-args.log'))
     candidates = [path for path in candidates if path.is_file() and path.resolve() == path]
     if not candidates:
@@ -200,6 +201,17 @@ def retire_profile_traces(base):
             with path.open('rb') as binary:
                 if file_digest(binary, 'sha256').hexdigest() != old_tools[path.name]:
                     continue
+        elif path.name in ('bl2-dlc.log', 'bl2-startup.log'):
+            if info.st_size > 1024:
+                continue
+            data = path.read_bytes()
+            if path.name == 'bl2-dlc.log':
+                if not re.fullmatch(rb'prefetch files=\d+ bytes=\d+ ms=\d+\r?\n', data):
+                    continue
+            elif not re.fullmatch(rb'\+\d+ms SDK\r?\n(?:\+\d+ms (?:DoDlcEnumeration|DownloadPatcherFiles|'
+                                  rb'DoSparkAuthentication|DoStartupDeviceSelection|CreateSession|ContinueToMenu|'
+                                  rb'Frontend(?: viewport=\d+x\d+)?)\r?\n){0,7}', data):
+                continue
         elif path.name in ('bl2-lan.log', 'borderlands-goty-lan.log'):
             with path.open('rb') as log:
                 if not lan_header.fullmatch(log.readline(96)):

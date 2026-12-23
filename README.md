@@ -48,7 +48,13 @@ Chaque PC détecte ses périphériques au lancement. L’écran d’attente affi
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utilise J1 à J4 et le second PC J5 à J8. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 
-**[Guide des 17 profils et test SSH sans jeu](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
+**[Guide LAN des 17 profils et du profil standard](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
+
+### Préversion v1.5.0-lan.4
+
+- **Black Ops III** installe automatiquement les modules LAN pour les groupes 3 + 1 et 2 + 2. Ouvrez le guide avec **R3** ou **F1** pour voir les étapes de chaque mode. La [fiche BO3](docs/BLACK_OPS_III.md) détaille les limites connues et la campagne en 1 + 1.
+- **Borderlands 2** règle la résolution dès le premier démarrage en partage horizontal. La recherche des DLC est accélérée avec la connexion automatique. L’image peut rester fixe quelques secondes. En Split, PartyDeck reconnaît le nom du salon même si le nom de l’hôte est vide dans le profil.
+- **Diablo II Resurrected** active Ultrawide et des réglages de lisibilité dédiés à deux en horizontal. **Fable III** réserve par défaut la musique à J1 pour les nouveaux profils.
 
 ### Préversion v1.5.0-lan.3 · Left 4 Dead 2
 

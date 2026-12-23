@@ -181,11 +181,10 @@ print = function(line) lines[#lines+1] = line end
 s.members=4
 for i=1,4 do s.tick() end
 assert(s.phase=="group" and not s.open and s.toggles==0)
-assert(#lines==2 and lines[1]:match("rows=LLRR$"))
+assert(#lines==0)
 s.members=3; s.tick()
 assert(s.phase=="partial" and not s.open and s.toggles==0)
-assert(#lines==4 and lines[3]:match("rows=LLR$"))
-assert(not table.concat(lines):find("secret"))
+assert(#lines==0)
 print=output
 s.members=4
 for i=1,20 do s.tick() end
@@ -480,19 +479,17 @@ for _,nav in ipairs({1,2}) do
         s.nav=nav
         s.init();advance(6)
         assert(cleared==0 and not __pd_host_party.title())
-        -- LobbyVM can have no usable print. Relay the model once per change.
-        local root, events = {}, {}
+        -- The frontend must still consume the LobbyVM state silently.
+        local root = {}
         Engine.GetGlobalModel=function() return root end
         Engine.GetModel=function(parent, key)
             if parent==root and key=="lobbyRoot.pdTrio" then return root end
         end
-        print=function(line)
-            if line:find("PD-BO3 LobbyVM",1,true) then events[#events+1]=line end
-        end
+        lines = {};print=function(line) lines[#lines+1]=line end
         root.value="ZM match ended";advance(3)
         root.value="resume GAME pads=012";advance(3)
         print=output
-        assert(#events==2 and events[2]=="PD-BO3 LobbyVM resume GAME pads=012")
+        assert(#lines==0 and __pd_host_party.heldTrio==false)
         Engine.GetGlobalModel,Engine.GetModel=nil,nil
         s.map=nav==2 and "zm_temple" or "mp_havoc"
         s.init();s.playing=true;s.init();advance(3)
@@ -1098,7 +1095,7 @@ for _,nav in ipairs({1,2}) do
     local old=models[2]["ButtonBits.8"]
     models[2]["ButtonBits.8"]=nil;advance(2)
     models[2]["ButtonBits.8"]=old;advance(2)
-    assert(#old==1)
+    assert(#old==0)
     press(2,8);present[2]=false;advance(1)
     press(1,8);present[1]=false
     s.busy=true;advance(8);s.busy=false
@@ -1114,10 +1111,7 @@ for _,nav in ipairs({1,2}) do
     used[2]=false
     press(1,9);advance(15)
     print=output
-    local trace=table.concat(lines,"\n")
-    assert(trace:find("pad2=A%-") and trace:find("pad2=AB"))
-    assert(trace:find("pad=2 port=2 B down") and trace:find("pad=1 port=1 A up"))
-    assert(trace:find("A waiting for released pad=1") and trace:find("release stale local pad=1"))
+    assert(#lines==0)
     assert(#removed==1 and removed[1]==1 and #added==1 and added[1]==1 and used[0] and not used[2])
     -- No automatic re-add of J3 and no automatic eviction of an incoming pad.
     used[2]=true;advance(14);assert(#removed==1 and #added==1)
@@ -1192,15 +1186,14 @@ Engine.DvarString=function(_,key)
 end
 s.map="zm_temple"
 s.init()
-assert(s.phase=="loading" and lines[2]=="PD-BO3 loading map=zm_temple ui=zclassic game=frontend server=?")
+assert(s.phase=="loading" and #lines==0)
 s.init()
 s.playing=true
 s.tick()
 assert(s.phase=="live")
 print=output
 
--- A controller and a lobby slot are different indices. Trace a gap without
--- disclosing an XUID, repeating indefinitely or advancing a stalled load.
+-- A missing client must not advance a stalled load or expose player data.
 do
     local events={}
     print=function(line) events[#events+1]=line end
@@ -1218,15 +1211,7 @@ do
     Engine.GetClientNum=function() return -1 end
     trial.map="zm_temple";trial.init();trial.init();trial.playing=true
     for i=1,130 do trial.tick() end
-    local seen=0
-    for _,line in ipairs(events) do
-        assert(not line:find("hidden"))
-        if line:find("PD-BO3 seats tick",1,true) then
-            seen=seen+1
-            assert(line:find("local=0/0/-,1/1/-,2/2/- HG=0/0*,2/3 CG=0/0*,2/-",1,true))
-        end
-    end
-    assert(seen==3 and trial.phase=="loading")
+    assert(#events==0 and trial.phase=="loading")
     print=output
 end
 
@@ -1259,22 +1244,16 @@ do
     __boiiiLoadingCancelUiActive={[0]=true}
     guest.map="zm_temple";guest.init();guest.init()
     guest.playing=true;guest.tick()
-    assert(guest.phase=="live" and events[#events]:find("loading=1 cancelUI=1 movie=0 hud=0"))
-    assert(events[#events]:find("spawnSeen=0"))
+    assert(guest.phase=="live" and #events==0)
     local markers=#guest.samples
     for i=1,12 do guest.tick() end
-    assert(events[#events]:find("loading=1") and #guest.samples==markers)
+    assert(#events==0 and #guest.samples==markers)
     loading=nil;__boiiiLoadingCancelUiActive={}
     visible={[0]=true,[27]=true,[42]=true}
     for i=1,10 do guest.tick() end
-    assert(events[#events]:find("loading=0") and events[#events]:find("spectating=1 spectatorTeam=1"))
-    notify.value="player_spawned";notify.callback(notify)
-    notify.value="prematch_timer_ended";notify.callback(notify)
     visible={[0]=true,[1]=true}
     for i=1,22 do guest.tick() end
     local done=#events
-    assert(events[done]:find("hud=1 weapon=1") and events[done]:find("spectating=0"))
-    assert(events[done]:find("spawnSeen=1 startSeen=1"))
     for i=1,124 do guest.tick() end
     assert(#events==done and #guest.samples==markers)
     -- If the overlay never goes away, the timer is still bounded.
@@ -1282,7 +1261,7 @@ do
     guest.map="zm_temple";guest.init();visible={};guest.init()
     local initial=#events
     for i=1,180 do guest.tick() end
-    assert(#events==initial+6 and events[#events]:find("tick=120"))
+    assert(#events==initial)
     guest.map="core_frontend";guest.init()
     guest.map="mp_test";guest.init();guest.init()
     guest.map="core_frontend";guest.init()
