@@ -267,6 +267,42 @@ function state.prepareMode(key, attempt, mode)
     -- After leaving the former host's GAME, attempting to host a new
     -- solo ZM lobby can time out and take PRIVATE down with it. Wait for
     -- the confirmed map at mode selection instead.
+    -- After a map the solo guest can still host a local GAME in the
+    -- previous mode. Recreating it can time out and take PRIVATE down.
+    -- Change the native settings and navigation only. The real map
+    -- invitation is still required before connecting to the host.
+    if pdPairTrial == true and totalSeats == 4 and seats == 1
+        and ((key == "zm" and mode == "mp") or (key == "mp" and mode == "zm")) then
+        local target = LobbyData.UITargets[mode == "zm" and "UI_ZMLOBBYLANGAME" or "UI_MPLOBBYLANGAME"]
+        if key ~= previous or attempt <= (state.lastPrepare or 0) or attempt <= (state.lastAttempt or 0)
+            or navigation() ~= key or controllerInMenu() ~= 0 or not ready(key)
+            or not localParty(true) or not localRows(1) or rawCount() ~= 1
+            or lobbyInfo(Enum.LobbyType.LOBBY_TYPE_GAME) ~= "1/1"
+            or query(Engine.LobbyJoinCount) ~= 0 or not Enum.LobbyNetworkMode
+            or query(Engine.GetLobbyNetworkMode) ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+            or type(target) ~= "table" or type(target.id) ~= "number" or not Engine.LobbyVM_CallFunc then return end
+        state.lastPrepare = attempt
+        local ok = pcall(function()
+            local params = {controller=0, toTarget=target.id}
+            if Engine.LobbyVM_CallFunc("LobbySettings", params) == false then return end
+            -- Refresh the guest's own waiting room. The local preview
+            -- does not choose the host map or the guest's class.
+            local game = Enum.LobbyType.LOBBY_TYPE_GAME
+            local map = mode == "mp" and "mp_sector" or "zm_zod"
+            local rules = mode == "mp" and "tdm" or "zclassic"
+            if target.maxClients then query(Engine.SetLobbyMaxClients, game, target.maxClients) end
+            query(Engine.SetGametype, rules)
+            query(Engine.GameLobbySetMap, map)
+            query(Engine.SetDvar, "ui_mapname", map)
+            query(Engine.SetDvar, "ui_gametype", rules)
+            local model = query(Engine.CreateModel, query(Engine.GetGlobalModel), "lobbyRoot.selectedMapId")
+            if model then query(Engine.SetModelValue, model, map) end
+            if Engine.LobbyVM_CallFunc("UpdateUI", params) == false then return end
+            state.preparing = mode
+        end)
+        print("PD-BO3 prepare switch " .. key .. " to " .. mode .. " sent=" .. tostring(ok and state.preparing == mode))
+        return
+    end
     if detached and mode == "zm" and key == "resume" then return end
     if previous ~= "resume" or (mode ~= "zm" and mode ~= "mp")
         or attempt <= (state.lastPrepare or 0) or attempt <= (state.lastAttempt or 0) then return end
@@ -328,7 +364,7 @@ end
 -- acknowledgement from the host that both GAME lists are local again.
 local function stalePair()
     if detached or pdPairTrial ~= true or seats ~= 1 or totalSeats ~= 4
-        or controllerInMenu() ~= 0 or navigation() ~= "zm" or not idle() or coolingDown()
+        or controllerInMenu() ~= 0 or (navigation() ~= "zm" and navigation() ~= "mp") or not idle() or coolingDown()
         or state.repair or state.rejoining or rawCount() ~= 1 or not localParty(true)
         or query(Engine.LobbyJoinCount) ~= 0 or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
         or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
@@ -372,7 +408,7 @@ local function tick()
     pcall(replayTiming, mode)
     local joined = mode and incompleteGame() and seats or count()
     observeLobby(mode, rawCount())
-    if pdPairTrial == true and mode == "zm" then pcall(observePairReturn) end
+    if pdPairTrial == true and (mode == "zm" or mode == "mp") then pcall(observePairReturn) end
     repairTick(controller)
     reconcileFourth(controller, mode)
     if not controller then state.awaitPads, state.rejoining, state.repairFailed = nil, nil, nil end
@@ -410,7 +446,7 @@ local function tick()
     -- On a replay the solo guest can already be in Zombies, with no
     -- prepareMode call. A two-second poll can miss the whole 3+1 window.
     local fourth = pdPairTrial == true and seats == 1 and totalSeats == 4
-        and (mode == "zm" or (mode == "resume" and detached))
+        and (mode == "zm" or mode == "mp" or (mode == "resume" and detached))
     interval = (fourth or mode == state.preparing) and 0 or 3
     state.notified = false
     pcall(poll, key)

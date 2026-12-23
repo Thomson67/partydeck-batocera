@@ -155,6 +155,59 @@ for _,case in ipairs({"mp","exit","disband","gone"}) do
 end
 print("BO3 LobbyVM: local post-match GAME retained, menu round trip and native teardown passed.")
 
+-- With the two-pad plugin, change the settings of the retained local
+-- session instead of dropping GAME. A different mode needs its own map.
+do
+    reset()
+    local file=assert(io.open("plugins/BO3/partydeck_lobby.lua"))
+    local src=file:read("*a")
+    file:close()
+    local map,rules,capacity,timer="zm_temple","zclassic",4
+    local function dvar(value)
+        return {get=function() return value end,set=function(_,v) value=v end}
+    end
+    Dvar={ui_mapname=dvar(map),ui_gametype=dvar(rules)}
+    zm.maxClients,mp.maxClients,zm.mainMode,mp.mainMode=4,18,2,1
+    Engine.GetLobbyMainMode=function() return screen.mainMode end
+    Engine.SetLobbyMaxClients=function(kind,n) assert(kind==game);capacity=n end
+    Engine.SetGametype=function(v) rules=v end
+    Engine.GameLobbySetMap=function(v) map=v end
+    Engine.CreateModel=function(_,key) return key end
+    Engine.SetModelValue=function(key,v)
+        if key=="lobbyRoot.pdTrio" then status=v else assert(key=="lobbyRoot.selectedMapId" and v==map) end
+    end
+    Lobby.Core={GetMainModeStr=function(id) return id==1 and "mp" or "zm" end}
+    Lobby.Timer={HostingLobby=function(p) timer=p.mainMode end}
+    Lobby.Actions.SwitchMode=function(c,m) return action(function() assert(c==0 and (m=="mp" or m=="zm")) end) end
+    Lobby.Actions.LobbySettings=function(_,t) return action(function() assert(t==zm or t==mp) end) end
+    Lobby.Actions.LobbyVMCall=function(fn,p) return action(function() fn(p) end) end
+    Lobby.Process.AddActions=function(a,b) a.success=b end
+    local goBack,finish,goForward=assert((loadstring or load)(
+        "local pdBothTrial=true\n"..src.."\nreturn pdBack,pdMatchEnd,pdForward"))()
+    finish({lobbyModule=host,lobbyType=game})
+    local function change(from,to)
+        run(goBack(native,0,from,menu,0))
+        assert(screen==menu)
+        local q=native()
+        goForward(q,0,menu,to,false)
+        run(q)
+        assert(screen==to and #events==0 and timer==to.mainMode)
+        assert(capacity==to.maxClients and Dvar.ui_mapname:get()==map and Dvar.ui_gametype:get()==rules)
+    end
+    change(zm,mp)
+    assert(map=="mp_sector" and rules=="tdm")
+    Dvar.ui_mapname:set("mp_kung_fu")
+    change(mp,zm)
+    assert(map=="zm_temple" and rules=="zclassic")
+    change(zm,mp)
+    assert(map=="mp_kung_fu" and rules=="tdm")
+    remote=1
+    run(goBack(native,0,mp,menu,0))
+    assert(events[1]=="native" and screen==mp)
+    Dvar=nil
+end
+
+
 -- A GAME-only change must never touch PRIVATE, accept partial identities,
 -- or start a second request while the queue is still executing.
 for _,absent in ipairs({1,2}) do

@@ -16,6 +16,6 @@ the MinHook and Hacker Disassembler Engine licenses.
 
 Build `92272f3582` · SHA-256 `db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376`
 
-Le [correctif expérimental de retour de J3](lan/README.md) requiert une compilation privée distincte. La branche ne distribue pas de DLL modifiée.
+Le [correctif expérimental des salons Zombies et multijoueur en 3+1](lan/README.md) requiert une compilation privée distincte. La branche ne distribue pas de DLL modifiée.
 
-The [experimental fix for a returning third local player](lan/README.md) requires a separate private build. This branch ships the original archive and the source of the fix.
+The [experimental fix for Zombies and Multiplayer lobbies in 3+1](lan/README.md) requires a separate private build. This branch ships the original archive and the source of the fix.

@@ -9,6 +9,7 @@ local function session(host, count, total, extra, pairTrial)
     local s = {map="core_frontend", members=count, phase="", samples={}, count=count, timers={}, toggles=0}
     local init = assert((loadstring or load)("local hostPC, seats, lanSeats = "
         .. tostring(host) .. ", " .. count .. ", " .. tostring(total) .. "\n"
+        .. (not host and total and "local totalSeats = "..total.."\n" or "")
         .. (pairTrial and "local pdPairTrial = true\n" or "")
         .. ((pairTrial == "parked" or pairTrial == "both") and "local pdParkTrial = true\n" or "")
         .. (pairTrial == "both" and "local pdBothTrial = true\n" or "") .. source .. (extra or "")))
@@ -604,18 +605,22 @@ for _,count in ipairs({2,3}) do
 end
 -- Play a map with one secondary opted out, then restore it on the next
 -- Start. Simulate a fresh frontend, including the two surplus used bits.
-for _,absent in ipairs({1,2}) do
-    for _,remote in ipairs({false,true,"legacy","parked","repeat","dropped","inactive"}) do
+local function checkReturn(absent,mp)
+    local phase,pairPhase = mp and "multiplayer" or "zombies",mp and "pairmp" or "pair"
+    local capacity,ended = mp and 18 or 4,mp and "MP match ended" or "ZM match ended"
+    local cases = mp and {"parked","repeat","dropped","inactive"}
+        or {false,true,"legacy","parked","repeat","dropped","inactive"}
+    for _,remote in ipairs(cases) do
         local park = type(remote)=="string"
         __pd_host_party,__pd_local_pads=nil,nil
         s=session(true,3,4,party,remote=="legacy" and "parked" or park and "both" or true)
-        local models,root,started,added,removed={[1]={},[2]={}},{value="ZM match ended"},0,0,0
+        local models,root,started,added,removed={[1]={},[2]={}},{value=ended},0,0,0
         local used={[0]=true,true,true,false}
         local menu={menuName="Lobby",subscribeToModel=function(_,model,cb) model.cb=cb end}
         LUI.roots.UIRoot0.getFirstChild=function() return menu end
         Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
         Enum.LUIButton,Enum.LUIButtonFlags={LUI_KEY_XBA_PSCROSS=9},{FLAG_DOWN=1}
-        LobbyData={GetLobbyNav=function() return 2 end,UITargets={UI_ZMLOBBYLANGAME={id=2}}}
+        LobbyData={GetLobbyNav=function() return mp and 1 or 2 end,UITargets={UI_ZMLOBBYLANGAME={id=2},UI_MPLOBBYLANGAME={id=1}}}
         local function rows(kind,module)
             local list={}
             if kind==1 and s.extra then list[1]={isLocal=false} end
@@ -659,7 +664,7 @@ for _,absent in ipairs({1,2}) do
         Engine.LobbyGetSessionClients=function(m,t) return {sessionClients=rows(t,m)} end
         local countClients=function(t) return #rows(t) end
         Engine.GetLobbyClientCount=countClients
-        Engine.GetLobbyMaxClients=function() return s.cap or 4 end
+        Engine.GetLobbyMaxClients=function() return s.cap or capacity end
         Engine.LobbyVM_CallFunc=function(op)
             assert(op=="PDPairLimit" and countClients(1)==2 and countClients(0)==2)
             s.cap=2
@@ -699,7 +704,7 @@ for _,absent in ipairs({1,2}) do
             base.LaunchGame(menu,nil,"start");advance(6)
             assert(commands==2 and started==0 and s.out==absent)
             s.out=nil;advance(12)
-            assert(s.phase=="zombies" and not __pd_host_party.paused)
+            assert(s.phase==phase and not __pd_host_party.paused)
             assert(removed==0 and added==0 and not s.cap)
             commands=0
         end
@@ -726,11 +731,11 @@ for _,absent in ipairs({1,2}) do
                 assert(commands==0 and started==0)
             else
                 assert(commands==1 and started==1 and used[absent] and removed==0 and s.cap==2)
-                assert(s.phase=="pair" and #rows(1)==2 and #rows(0)==3)
-                s.map="zm_temple";s.init()
+                assert(s.phase==pairPhase and #rows(1)==2 and #rows(0)==3)
+                s.map=mp and "mp_kung_fu" or "zm_temple";s.init()
                 __pd_host_party,__pd_local_pads=nil,nil
-                root.value="ZM match ended"
-                s.map,s.mismatch,used[3],s.cap="core_frontend",true,true,4
+                root.value=ended
+                s.map,s.mismatch,used[3],s.cap="core_frontend",true,true,capacity
                 CoD.LobbyBase={RemoveLocalPlayerFromTheLobby=LobbyRemoveLocalClientFromLobby,
                     LobbyGoBack=function() end,LaunchGame=function() started=started+1 end}
                 s.init();advance(14)
@@ -738,17 +743,17 @@ for _,absent in ipairs({1,2}) do
                 s.mismatch,s.cap=nil,2;advance(15)
                 assert(not used[3] and used[absent] and not __pd_host_party.parkReturn)
                 if remote=="inactive" then used[absent]=false end
-                s.cap=4;advance(8)
+                s.cap=capacity;advance(8)
                 assert(not used[3] and __pd_host_party.parkReturn and s.phase=="parked")
                 if remote=="inactive" then
                     assert(not used[absent] and __pd_host_party.title():find("P"..(absent+1).." INDISPONIBLE",1,true))
                     local m=models[absent];m.value=1;m.cb(m)
                     assert(m.value==0 and commands==1 and not used[absent])
                     s.mismatch=true;CoD.LobbyBase.LaunchGame();advance(12)
-                    assert(started==1 and commands==1 and s.cap==4)
+                    assert(started==1 and commands==1 and s.cap==capacity)
                     s.mismatch=nil
                     CoD.LobbyBase.LaunchGame();advance(15)
-                    assert(started==2 and commands==1 and s.cap==2 and s.phase=="pair")
+                    assert(started==2 and commands==1 and s.cap==2 and s.phase==pairPhase)
                     assert(removed==0 and added==0 and not used[absent])
                 elseif remote=="dropped" then
                     local m=models[absent]
@@ -764,32 +769,32 @@ for _,absent in ipairs({1,2}) do
                     CoD.LobbyBase.LaunchGame()
                     assert(not __pd_host_party.probeSent)
                     advance(2)
-                    assert(commands==3 and started==1 and s.cap==4)
+                    assert(commands==3 and started==1 and s.cap==capacity)
                     root.value="restore GAME dropped"
                     advance(10)
                     assert(__pd_host_party.title():find("P"..(absent+1).." INDISPONIBLE",1,true))
                     m.value=0;m.cb(m);m.value=1;m.cb(m)
-                    assert(commands==3 and started==1 and s.cap==4)
+                    assert(commands==3 and started==1 and s.cap==capacity)
                     s.incoming=true;CoD.LobbyBase.LaunchGame()
                     assert(not __pd_host_party.probeSent)
                     s.incoming=nil
                     CoD.LobbyBase.LaunchGame();CoD.LobbyBase.LaunchGame();advance(15)
-                    assert(started==2 and commands==3 and s.cap==2 and s.phase=="pair")
+                    assert(started==2 and commands==3 and s.cap==2 and s.phase==pairPhase)
                     assert(removed==0 and added==0 and used[absent])
                 elseif remote=="repeat" then
                     s.mismatch=true;CoD.LobbyBase.LaunchGame();advance(15)
-                    assert(started==1 and commands==1 and s.cap==4)
+                    assert(started==1 and commands==1 and s.cap==capacity)
                     s.mismatch=nil
                     CoD.LobbyBase.LaunchGame();CoD.LobbyBase.LaunchGame();advance(15)
-                    assert(started==2 and commands==1 and s.cap==2 and s.phase=="pair")
+                    assert(started==2 and commands==1 and s.cap==2 and s.phase==pairPhase)
                     assert(removed==0 and added==0 and used[absent])
                 else
                     local m=models[absent]
                     m.value=1;m.cb(m)
                     s.transient=true;advance(1);s.transient=nil
-                    assert(__pd_host_party.parkReturn and s.phase~="zombies")
+                    assert(__pd_host_party.parkReturn and s.phase~=phase)
                     s.out=nil;advance(1);s.out=absent
-                    assert(__pd_host_party.parkReturn and s.phase~="zombies")
+                    assert(__pd_host_party.parkReturn and s.phase~=phase)
                     -- A queue completion is not a new GAME row. Keep waiting
                     -- through the normal timeout and ignore a second Start.
                     advance(105)
@@ -797,14 +802,14 @@ for _,absent in ipairs({1,2}) do
                     assert(commands==2 and #rows(1)==2 and started==1 and __pd_host_party.paused[absent])
                     s.out=nil
                     advance(12)
-                    assert(commands==2 and #rows(1)==3 and #rows(0)==3 and s.phase=="zombies")
+                    assert(commands==2 and #rows(1)==3 and #rows(0)==3 and s.phase==phase)
                     assert(added==0 and removed==0)
                 end
             end
         else
             base.LaunchGame(menu,nil,"start");advance(8)
-            assert(removed==1 and started==1 and s.phase=="pair")
-            s.map="zm_temple";s.init()
+            assert(removed==1 and started==1 and s.phase==pairPhase)
+            s.map=mp and "mp_kung_fu" or "zm_temple";s.init()
             s.playing=true;s.init();advance(5)
             assert(s.phase=="pairlive")
             used[absent],s.out=true,nil
@@ -867,7 +872,7 @@ for _,absent in ipairs({1,2}) do
                 -- The five-sample menu observation starts only after CP agrees.
                 assert(s.phase=="menu")
                 advance(4)
-                assert(s.phase=="zombies")
+                assert(s.phase==phase)
                 -- A controller can report used even after its lobby row is lost.
                 s.out=absent
                 base.LaunchGame()
@@ -876,6 +881,10 @@ for _,absent in ipairs({1,2}) do
         end
         LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
     end
+end
+for _,absent in ipairs({1,2}) do
+    checkReturn(absent,false)
+    checkReturn(absent,true)
 end
 -- Two B requests can reach LobbyBase before the first removal is
 -- visible in PRIVATE. J1's own back action must use the stock prompt.
@@ -1196,5 +1205,36 @@ do
     assert(#events==count)
     __boiiiLoadingCancelUiActive=nil
     print=output
+end
+-- A solo MP guest on the spectator team may request auto-assign once
+-- before first spawn, without choosing a class or changing an active player.
+for _,case in ipairs({"solo","playing","menu","dead","spawn","zombies","other","stock","two"}) do
+    local guest=session(false,case=="two" and 2 or 1,4,nil,case~="stock")
+    local requests,notify=0,{}
+    LUI.roots.UIRoot0.getFirstChild=function() end
+    Enum.UIVisibilityBit={BIT_HUD_VISIBLE=0, BIT_WEAPON_HUD_VISIBLE=1, BIT_UI_ACTIVE=26,
+        BIT_SPECTATING_CLIENT=27, BIT_TEAM_SPECTATOR=42, BIT_PLAYER_DEAD=55, BIT_HIDE_FOR_FULLSCREEN_MENU=61}
+    local bits={[0]=true,[1]=true,[27]=true,[42]=case~="playing",[26]=case=="menu",[55]=case=="dead"}
+    Engine.IsVisibilityBitSet=function(_,key) return bits[key] or false end
+    Engine.IsCinematicPlaying=function() return false end
+    Engine.GetModelForController=function(p) return p end
+    Engine.GetModel=function() return notify end
+    Engine.GetModelValue=function() return "player_spawned" end
+    local timer=LUI.UITimer.newElementTimer
+    LUI.UITimer.newElementTimer=function(...)
+        local t=timer(...)
+        function t:subscribeToModel(m,fn) m.callback=fn end
+        return t
+    end
+    Engine.DvarString=function() return case=="other" and "dm" or "tdm" end
+    Engine.SendMenuResponse=function(p,menu,key)
+        assert(p==0 and menu=="ChangeTeam" and key=="autoassign")
+        requests=requests+1
+    end
+    guest.map=case=="zombies" and "zm_temple" or "mp_sector"
+    guest.init();guest.init();guest.playing=true;guest.tick()
+    if case=="spawn" then notify.callback(notify) end
+    for i=1,125 do guest.tick() end
+    assert(requests==(case=="solo" and 1 or 0),case)
 end
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")

@@ -904,6 +904,15 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     (pair_ui/'pd_phase_parked.lua').read_text()
     trio.poll()
     link.publish.assert_called_with(bo3_phase='partial', bo3_loading_from='', bo3_locals=2)
+    report('pairmp', 'multiplayer', 2)
+    report('loading', 'loading', 2, 'multiplayer')
+    report('pairlive', 'live', 2)
+    report('menu', 'menu', 3)
+    report('multiplayer', 'multiplayer', 3)
+    report('loading', 'loading', 3, 'multiplayer')
+    report('pairlive', 'loading', 3, 'multiplayer')
+    report('live', 'live', 3)
+    report('menu', 'menu', 3)
     report('pairgroup', 'group', 2)
     report('loading', 'loading', 2, 'group')
     report('pairlive', 'live', 2)
@@ -1242,6 +1251,11 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     link.remote['bo3_locals'] = 2
     step('zombies')
     assert guest.expected == 3 and guest.host_seats == 2
+    for count in (3, 2, 3):
+        link.remote['bo3_locals'] = count
+        step('multiplayer')
+        assert guest.expected == count+1 and guest.host_seats == count
+        assert guest.local_endpoint[0] == network.address(3)
     assert 'local pdPairTrial = true' in (ui/'__init__.lua').read_text()
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', '6'*32, network, cleanup, test_pair=True)
     ui = guest.directory/'ui'
@@ -1316,6 +1330,8 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                 for key in guest.active_keys:
                     assert guest.ready[key].read_text() == guest.signal(key, 1, prepare=prefix)
                 assert ('prepare' in guest.active_keys) == (second >= 3)
+                other_mode = 'mp' if prefix == 'zm' else 'zm'
+                assert (other_mode in guest.active_keys) == ((first, second) == (3, 1))
                 assert not guest.ready[prefix].exists()
                 assert not step('partial') and not any(during() for _ in range(3))
                 assert step(phase, fields=fields) == prefix + '-prepare'
@@ -1323,8 +1339,13 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                                 dict(clients=str(first + 1).encode()), dict(bots=b'?')]:
                     assert not during(**invalid) and not during(**invalid)
                 assert not during(clients=b'0')
-                trio = (first, second, prefix) == (3, 1, 'zm')
-                if trio:
+                trio = (first, second) == (3, 1)
+                if trio and prefix == 'mp':
+                    assert not any(during(clients=b'10', bots=b'7') for _ in range(5))
+                    assert not guest.offer and not guest.attempts and not guest.early_attempt
+                    assert [step('live', name=name, gametype=kind, clients=b'10', bots=b'7')
+                            for _ in range(3)] == ['', '', 'mp1']
+                elif trio:
                     assert not during() and not during()
                     assert not guest.offer and not guest.attempts
                     assert not step('menu')

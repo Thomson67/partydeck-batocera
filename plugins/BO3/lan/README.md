@@ -1,23 +1,31 @@
-# Zombies LAN à deux ou trois joueurs locaux avec J4
+# Zombies et multijoueur en LAN à deux ou trois joueurs locaux avec J4
 
 Cette expérience concerne BATOCERA en 3+1, avec un seul invité natif sur le second PC. Le dépôt contient le code de la correction. La DLL expérimentale reste privée et le ZIP original de Local Splitscreen reste intact. Le montage est limité au processus hôte et vérifie la taille et l’empreinte de la DLL. Le 2+2 reste natif.
 
 ## À la manette
 
-Après une carte à quatre, attendre le salon Zombies et fermer le rapport de bataille s’il le recouvre. Les numéros ci-dessous correspondent aux joueurs affichés dans BO3. Ils peuvent différer des numéros des manettes dans PartyDeck.
+Après une carte à quatre, attendre le salon du mode choisi et fermer le rapport de bataille s’il le recouvre. Les numéros ci-dessous correspondent aux joueurs affichés dans BO3. Ils peuvent différer des numéros des manettes dans PartyDeck.
 
 * **B sur J2** laisse J1 et J3 dans la liste. **B sur J3** laisse J1 et J2. Vérifier les deux noms et le compteur avant de lancer avec le chef. Si la liste ne change pas, relâcher B puis appuyer de nouveau. Après une carte, le premier appui peut n’envoyer qu’un effacement de touche à l’interface.
 * **A sur la même manette** remet le joueur dans la liste, avant de lancer ou au retour de la carte en duo. Attendre les trois noms avant de lancer à quatre.
 * Un second départ simultané met le joueur restant en pause et bloque le lancement. Faire revenir un des deux joueurs avec A avant de lancer. J1 reste chef de groupe. Son bouton **B** ouvre la sortie du salon. J4 continue à rejoindre automatiquement sur le second PC.
 
-Le comportement dépend de la DLL reconnue par [partydeck_bo3.py](../../../scripts/partydeck_bo3.py). La version `FLEX_SHA256` permet le choix de J2 ou J3. La version antérieure `TRIO_SHA256` réserve uniquement J3 et attend le lancement pour modifier la liste. Avec le mod standard, B garde son rôle de pause après une carte et le trio reste fixe.
+Le comportement dépend de la DLL reconnue par [partydeck_bo3.py](../../../scripts/partydeck_bo3.py). La version `FLEX_SHA256` permet le choix de J2 ou J3 dans les deux modes. La version antérieure `TRIO_SHA256` réserve uniquement J3 et attend le lancement pour modifier la liste. Avec le mod standard, B garde son rôle de pause après une carte et le trio reste fixe.
 
 ## Fonctionnement
 
-1. LobbyVM retire de GAME uniquement le joueur qui a appuyé sur B. PRIVATE conserve les trois profils. La vérification compare les identités par manette dans les deux copies de chaque salon. J1 doit rester présent. La capacité de GAME reste à quatre pour permettre un retour immédiat. Elle passe à deux au lancement du duo, puis revient à quatre au salon.
+1. LobbyVM retire de GAME uniquement le joueur qui a appuyé sur B. PRIVATE conserve les trois profils. La vérification compare les identités par manette dans les deux copies de chaque salon. J1 doit rester présent. La capacité du salon est de quatre en Zombies et de dix-huit en multijoueur LAN. Elle passe à deux au lancement du duo puis reprend la valeur du mode au retour.
 2. Au départ de J2, les manettes 0 et 2 restent utilisées. BO3 ne crée que les écrans 0 et 1. [reprise.inl](reprise.inl) affecte temporairement la manette de J3 au deuxième écran et à sa liaison locale dans GAME. À chaque retour de carte, le nettoyage du mod peut confondre la réinitialisation des places avec un départ. Il attend au maximum 180 mises à jour de la manette principale dans le menu. Le mod réactive les places manquantes uniquement si les trois identités sont encore dans PRIVATE et si les locaux de GAME sont ceux de la carte qui vient de se terminer.
 3. Quand A réinscrit un joueur dans GAME, BOIII peut lui attribuer une liaison RAWIP malgré sa liaison locale dans PRIVATE. Le mod rétablit uniquement les liaisons locales observées pour les mêmes identités dans le dernier trio valide. La place attribuée par le serveur peut changer. Le délai réseau du jeu reste inchangé.
 4. Si BOIII annule immédiatement un ajout, LobbyVM le signale. Après six observations concordantes du duo, une seule nouvelle demande est permise. La validation du trio demande trois observations concordantes. Une manette inactive, un groupe vide ou des identités incompatibles bloquent l’ajout.
+
+## Changer de mode après une carte
+
+Le chef revient au choix des modes avec **B** puis sélectionne Zombies ou Multijoueur. La liste locale doit garder les mêmes joueurs. Le salon multijoueur peut contenir des bots. Ils ne comptent pas dans le nombre de manettes attendu.
+
+Après une carte, BOIII peut perdre la copie cliente de GAME si on détruit le salon local pour le recréer. Avec la version `FLEX_SHA256`, LobbyVM garde GAME et PRIVATE, applique les réglages et le compte à rebours du mode de destination et remet sa capacité. Le dernier couple carte et règles de chaque mode est gardé en mémoire pendant les changements. Au premier passage sans carte mémorisée, les choix sont Combine en match à mort par équipe ou Shadows of Evil en Zombies. Le chef peut changer la carte avant le lancement.
+
+Le second PC ne change de mode automatiquement que si J4 est seul dans ses deux salons locaux. Son aperçu de carte reste local et peut différer de celui du chef. La connexion suit la carte lancée par J1. En multijoueur, J4 attend que l’hôte soit en jeu et que la carte soit confirmée. En match à mort par équipe, s’il est encore dans l’équipe des spectateurs sans aucun menu au premier affichage, PartyDeck demande une seule affectation automatique avant sa première apparition. J4 choisit sa classe avec **A**. En Zombies, la jonction se fait toujours pendant le chargement. La campagne et le 2+2 natif ne passent pas par la gestion du trio.
 
 ## Intégration du code
 
@@ -32,5 +40,7 @@ Base de test [LocalPlayer123, Local Splitscreen 2.8.0](https://github.com/LocalP
 ## Vérification
 
 Sur Shangri-La, conserver le même lancement pour cinq cartes. Alterner le trio, le duo J1/J3, le trio, le duo J1/J2 puis le trio. À chaque départ, vérifier les noms avant de choisir Lancer partie. Après le retour de chaque joueur, attendre au moins 50 secondes pour couvrir l’ancienne expiration. Vérifier également l’aller-retour par le menu principal quand un joueur est réservé.
+
+Pour tester le changement de mode, terminer une partie sur Shangri-La et passer en multijoueur sans fermer les jeux. Les trois noms doivent rester visibles et la capacité doit passer de quatre à dix-huit sur l’hôte. Lancer Combine puis vérifier que J4 arrive au choix de classe. Après le retour au salon, refaire un essai à deux joueurs locaux et réintégrer le joueur absent. Revenir en Zombies et vérifier la carte, le nombre de places et les noms.
 
 Le banc [check_bo3_trio.cpp](../../../tests/check_bo3_trio.cpp) simule les reprises, l’inversion des places serveur, les refus et la conservation de PRIVATE. Les scénarios de salon, de carte et d’invité sont dans les tests Lua et Python BO3. En jeu, vérifier les trois vues locales et J4 encore présent après 30 secondes, puis le retour du salon à trois. Le premier relevé `snapshot local=0/3` peut aussi apparaître sur une carte réussie.

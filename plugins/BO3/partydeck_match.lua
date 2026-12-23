@@ -80,6 +80,7 @@ do
             local target = LobbyData.UITargets[name]
             if target == nav or (type(target) == "table" and target.id == nav) then
                 if name == "UI_ZMLOBBYLANGAME" then return pair and "pair" or "zombies" end
+                if pair and pdBothTrial and name == "UI_MPLOBBYLANGAME" then return "pairmp" end
                 if pair then return end
                 if name == "UI_MPLOBBYLANGAME" then return "multiplayer" end
                 return "local"
@@ -363,6 +364,19 @@ do
             local hud, weapon = visible("BIT_HUD_VISIBLE"), visible("BIT_WEAPON_HUD_VISIBLE")
             local spec, team = visible("BIT_SPECTATING_CLIENT"), visible("BIT_TEAM_SPECTATOR")
             local ui, full = visible("BIT_UI_ACTIVE"), visible("BIT_HIDE_FOR_FULLSCREEN_MENU")
+            -- A map connection can land the solo LAN guest on the spectator
+            -- team without a class menu. Only handle the initial spawn in TDM.
+            if index == 0 then
+                load.teamCandidate = not hostPC and pdPairTrial == true and totalSeats == 4 and seats == 1
+                    and load.map:match("^mp_") and pad == 0 and spec == "1" and team == "1"
+                    and hud == "1" and ui == "0" and full == "0"
+            elseif index == 4 and load.teamCandidate and Engine.SendMenuResponse
+                and menu == "0" and movie == "0" and lock ~= "1" and hud == "1" and ui == "0" and full == "0"
+                and spec == "1" and team == "1" and visible("BIT_PLAYER_DEAD") == "0" and spawn == "0"
+                and read(Engine.DvarString, nil, "g_gametype") == "tdm" then
+                local ok = pcall(Engine.SendMenuResponse, pad, "ChangeTeam", "autoassign")
+                print("PD-BO3 MP autoassign sent=" .. tostring(ok))
+            end
             print("PD-BO3 view " .. (elapsed and "+" .. elapsed .. "ms" or "tick=" .. index)
                 .. " pad=" .. pad .. " loading=" .. menu .. " cancelUI=" .. lock .. " movie=" .. movie
                 .. " hud=" .. hud .. " weapon=" .. weapon .. " ui=" .. ui .. " full=" .. full
@@ -465,7 +479,7 @@ do
                 if phase ~= candidate then candidate, samples = phase, 0 end
                 -- Five half-second samples span two seconds. Any transition
                 -- cancels readiness immediately, even at the same headcount.
-                if lanSeats and (phase == "local" or phase == "zombies" or phase == "pair" or phase == "multiplayer") and samples < 4 then
+                if lanSeats and (phase == "local" or phase == "zombies" or phase == "pair" or phase == "pairmp" or phase == "multiplayer") and samples < 4 then
                     samples = samples + 1
                     report("menu")
                     return
@@ -544,7 +558,7 @@ do
                 -- watching for its third client if the snapshot was early.
                 if load.pairReported then return end
                 if not hostPC or seats ~= 3 or lanSeats ~= 4 or pdPairTrial ~= true or n ~= 2
-                    or not map:match("^zm_") then return end
+                    or not (map:match("^zm_") or (pdBothTrial and map:match("^mp_"))) then return end
                 local ok, rows = pcall(hostRows, Enum.LobbyType.LOBBY_TYPE_GAME)
                 if not ok or (rows ~= "LL" and rows ~= "LLR" and rows ~= "LRL" and rows ~= "RLL") then
                     load.pair = 0

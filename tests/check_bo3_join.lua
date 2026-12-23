@@ -131,6 +131,37 @@ for _, seats in ipairs({1, 2}) do
     end
 end
 LuaEnums = nil
+-- A cross-mode preparation can only switch the solo fourth player
+-- from a confirmed, single-member local game. It never issues connect.
+for _,nav in ipairs({1,2}) do
+    local s=frontend(1,4,true)
+    s.nav=nav
+    LobbyData.UITargets.UI_ZMLOBBYLANGAME={id=2}
+    local here,nextMode=nav==1 and "mp" or "zm",nav==1 and "zm" or "mp"
+    local calls,owner,joins=0,true,0
+    local me={isLocal=true,localController=0,xuid=18}
+    Enum.LobbyType={LOBBY_TYPE_PRIVATE=0,LOBBY_TYPE_GAME=1}
+    LuaEnums={LEAVE_WITH_PARTY={WITH=2}}
+    Engine.IsLobbyActive=function() return true end
+    Engine.IsLobbyHost=function(k) return k==0 or owner end
+    Engine.LobbyJoinCount=function() return joins end
+    Engine.GetLobbyClientCount=function() return 1 end
+    Engine.IsControllerBeingUsed=function(p) return p==0 end
+    CoD.LobbyUtility={GetClientList=function() return {me} end}
+    Engine.LobbyVM_CallFunc=function(action,p)
+        assert(action==(calls==0 and "LobbySettings" or "UpdateUI") and p.controller==0 and p.toTarget==3-nav)
+        calls=calls+1
+    end
+    for i=1,8 do s.tick() end
+    local prepare=__partydeck_join.prepareMode
+    prepare(here,1,here)
+    owner=false;prepare(here,2,nextMode)
+    owner,joins=true,1;prepare(here,3,nextMode)
+    assert(calls==0)
+    joins=0;prepare(here,4,nextMode);prepare(here,4,nextMode)
+    assert(calls==2 and s.calls==0)
+end
+
 -- After a replay there may be no prepareMode. A solo J4 must see a
 -- short offer before the first snapshot, even just after a poll.
 for _,trial in ipairs({true,false}) do

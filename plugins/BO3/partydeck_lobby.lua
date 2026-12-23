@@ -37,26 +37,34 @@ end
 
 -- A fresh frontend after a map has new LUI state, but the lobby VM
 -- receives the match end. Keep the first entry into Zombies stock.
-local pdPlayed, pdDuoCap = false, false
+local pdPlayed, pdDuoCap
+local function pdMode(id)
+    local targets = LobbyData.UITargets
+    if id == targets.UI_ZMLOBBYLANGAME.id then return "ZM" end
+    if pdBothTrial and targets.UI_MPLOBBYLANGAME and id == targets.UI_MPLOBBYLANGAME.id then return "MP" end
+end
+local function pdCapacity()
+    return pdPlayed == "MP" and 18 or 4
+end
 local function pdActive(value)
     return value == true or value == 1
 end
 local function pdRestoreCapacity(game)
     if pdActive(Engine.IsLobbyHost(game)) and Engine.GetLobbyMaxClients(game) == 2 then
-        Engine.SetLobbyMaxClients(game, 4)
+        Engine.SetLobbyMaxClients(game, pdCapacity())
     end
 end
 local function pdMatchEnd(data)
     if data.lobbyModule == Enum.LobbyModule.LOBBY_MODULE_HOST
         and data.lobbyType == Enum.LobbyType.LOBBY_TYPE_GAME
         and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
-        and Engine.GetLobbyUIScreen() == LobbyData.UITargets.UI_ZMLOBBYLANGAME.id then
-        pdPlayed = true
+        and pdMode(Engine.GetLobbyUIScreen()) then
+        pdPlayed = pdMode(Engine.GetLobbyUIScreen())
         if pdDuoCap then
             pcall(pdRestoreCapacity, data.lobbyType)
             pdDuoCap = false
         end
-        pdReport("ZM match ended")
+        pdReport(pdPlayed .. " match ended")
     end
 end
 
@@ -64,7 +72,7 @@ end
 -- can leave the client at GAME 0/0. Its subsequent timeout also ends PRIVATE.
 -- Defer LeaveGameLobby until a different mode is actually chosen. A trip to
 -- mode selection and back then needs only the native UI navigation action.
-local pdHeld, pdReserved = false, nil
+local pdHeld, pdReserved, pdResetJoin
 
 local function pdSessionPads()
     local host = Enum.LobbyModule.LOBBY_MODULE_HOST
@@ -102,16 +110,18 @@ local function pdShow(target, hold)
         -- Stay in the same game mode, with the original map, timer and
         -- local clients. UpdateUI sets both LobbyNav and the engine screen.
         LobbyVM.UpdateUI({controller=0, toTarget=target})
-        pdHeld = hold
+        pdHeld = hold and pdPlayed or nil
         pdReport((hold and "keep GAME pads=" or "resume GAME pads=") .. pads)
     end)
 end
 
 local function pdLeaveHeld(process)
     local targets = LobbyData.UITargets
-    pdHeld = false
+    local source = pdHeld == "MP" and targets.UI_MPLOBBYLANGAME or targets.UI_ZMLOBBYLANGAME
+    pdHeld = nil
+    if pdResetJoin then pdResetJoin() end
     if not pdActive(Engine.IsLobbyActive(Enum.LobbyType.LOBBY_TYPE_GAME)) then return end
-    local leave = Lobby.ProcessNavigate.LeaveGameLobby(0, targets.UI_ZMLOBBYLANGAME,
+    local leave = Lobby.ProcessNavigate.LeaveGameLobby(0, source,
         targets.UI_MODESELECT, LuaEnums.LEAVE_WITH_PARTY.WITH, "")
     Lobby.Process.AppendProcess(leave, process)
     process.head = leave.head
@@ -126,7 +136,7 @@ local function pdBack(original, controller, current, target, choice)
         if process then pdLeaveHeld(process) end
         return process
     end
-    if pdPlayed and controller == 0 and current.id == targets.UI_ZMLOBBYLANGAME.id
+    if pdPlayed and controller == 0 and pdMode(current.id) == pdPlayed
         and target.id == targets.UI_MODESELECT.id then
         local ok, action = pcall(pdShow, target, true)
         if ok and action then
@@ -144,10 +154,47 @@ local function pdBack(original, controller, current, target, choice)
     return original(controller, current, target, choice)
 end
 
+-- Both LAN modes share a local GAME. Apply the destination's normal
+-- settings and timer without ending the client session after a map.
+local pdChoices = {}
+local function pdSwitch(target)
+    local pads = pdSessionPads() or (pdReserved and pdReserved())
+    if not pads or pdDuoCap or not LobbyVM.UpdateUI then return end
+    local game = Enum.LobbyType.LOBBY_TYPE_GAME
+    local mode = pdMode(target.id)
+    local map, rules = Dvar.ui_mapname:get(), Dvar.ui_gametype:get()
+    if type(map) == "string" and map:match(pdHeld == "MP" and "^mp_[%w_]+$" or "^zm_[%w_]+$")
+        and type(rules) == "string" and rules:match("^[%w_]+$") then
+        pdChoices[pdHeld] = {map=map, rules=rules}
+    end
+    local choice = pdChoices[mode] or (mode == "MP" and {map="mp_sector", rules="tdm"}
+        or {map="zm_zod", rules="zclassic"})
+    local first = Lobby.Actions.SwitchMode(0, Lobby.Core.GetMainModeStr(target.mainMode))
+    local settings = Lobby.Actions.LobbySettings(0, target)
+    local timer = Lobby.Actions.LobbyVMCall(Lobby.Timer.HostingLobby, {
+        controller=0, lobbyType=game, mainMode=target.mainMode, lobbyTimerType=target.lobbyTimerType})
+    local show = Lobby.Actions.ExecuteScript(function()
+        Engine.SetLobbyMaxClients(game, target.maxClients)
+        Engine.SetGametype(choice.rules)
+        Engine.GameLobbySetMap(choice.map)
+        Dvar.ui_gametype:set(choice.rules)
+        Dvar.ui_mapname:set(choice.map)
+        Engine.SetModelValue(Engine.CreateModel(Engine.GetGlobalModel(), "lobbyRoot.selectedMapId"), choice.map)
+        LobbyVM.UpdateUI({controller=0, toTarget=target})
+        pdHeld, pdPlayed = nil, mode
+        pdReport("switch GAME " .. mode .. " pads=" .. pads .. " max=" .. tostring(target.maxClients)
+            .. " map=" .. choice.map .. " rules=" .. choice.rules .. " mode=" .. tostring(Engine.GetLobbyMainMode()))
+    end)
+    Lobby.Process.AddActions(first, settings)
+    Lobby.Process.AddActions(settings, timer)
+    Lobby.Process.AddActions(timer, show)
+    return first
+end
+
 local function pdForward(process, controller, current, target, disband)
     if not pdHeld or not process or current.id ~= LobbyData.UITargets.UI_MODESELECT.id then return end
-    if controller == 0 and disband ~= true and target.id == LobbyData.UITargets.UI_ZMLOBBYLANGAME.id then
-        local ok, action = pcall(pdShow, target, false)
+    if controller == 0 and disband ~= true and pdMode(target.id) then
+        local ok, action = pcall(pdHeld == pdMode(target.id) and pdShow or pdSwitch, target, false)
         if ok and action then
             process.head = action
             return
@@ -161,10 +208,11 @@ end
 -- match. Only a separate, explicit A can add that same XUID to GAME.
 local function pdInstallPairActions()
     local held, pending, rejoin
+    pdResetJoin = function() rejoin, held = nil, nil end
     local function verify(size, navigating)
         if not pdPlayed or pdActive(Engine.IsInGame())
             or (not navigating and (not Lobby.ProcessQueue.IsQueueEmpty()
-                or Engine.GetLobbyUIScreen() ~= LobbyData.UITargets.UI_ZMLOBBYLANGAME.id))
+                or pdMode(Engine.GetLobbyUIScreen()) ~= pdPlayed))
             or Engine.GetPrimaryController() ~= 0 or Engine.LobbyJoinCount() ~= 0
             or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then return end
         local m, t = Enum.LobbyModule, Enum.LobbyType
@@ -215,7 +263,7 @@ local function pdInstallPairActions()
             local ids = verify(2)
             if not ids or (pdParkTrial and not sameTrio(ids)) then return end
             local game = Enum.LobbyType.LOBBY_TYPE_GAME
-            if Engine.GetLobbyMaxClients(game) ~= 4 then return end
+            if Engine.GetLobbyMaxClients(game) ~= pdCapacity() then return end
             rejoin = nil
             Engine.SetLobbyMaxClients(game, 2)
             pdDuoCap = Engine.GetLobbyMaxClients(game) == 2
@@ -287,7 +335,7 @@ local function pdInstallPairActions()
             if restore then
                 pad = held.absent
                 if not sameTrio(ids) then return "changed" end
-                if pdDuoCap or Engine.GetLobbyMaxClients(game) ~= 4 then return "capacity" end
+                if pdDuoCap or Engine.GetLobbyMaxClients(game) ~= pdCapacity() then return "capacity" end
                 action = Lobby.Actions.LobbyHostAddLocal(pad, game)
                 local ms = Engine.milliseconds and Engine.milliseconds()
                 rejoin = ms and {ids=ids, start=ms} or nil

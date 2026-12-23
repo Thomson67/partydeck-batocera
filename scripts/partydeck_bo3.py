@@ -883,7 +883,7 @@ class MatchState:
         if host and trio:
             self.names.update({b'pd_phase_parked.lua': 'parked',
                                b'pd_phase_pair.lua': 'pair', b'pd_phase_pairlive.lua': 'pairlive',
-                               b'pd_phase_pairgroup.lua': 'pairgroup'})
+                               b'pd_phase_pairmp.lua': 'pairmp', b'pd_phase_pairgroup.lua': 'pairgroup'})
         self.next_marker = {}
         for name, phase in list(self.names.items()):
             atomic_write(ui/name.decode(), self.marker)
@@ -945,9 +945,9 @@ class MatchState:
                                 continue
                             phase = 'live'
                         elif phase != 'loading':
-                            self.pair = phase in ('pair', 'pairgroup')
+                            self.pair = phase in ('pair', 'pairmp', 'pairgroup')
                             if self.pair:
-                                phase = 'zombies' if phase == 'pair' else 'group'
+                                phase = {'pair': 'zombies', 'pairmp': 'multiplayer', 'pairgroup': 'group'}[phase]
                         if phase == self.phase:
                             continue
                         self.parked = False
@@ -1120,6 +1120,10 @@ class GuestJoin:
             suffix, keys = '-loading', (tag,)
         elif prepare_only:
             suffix, keys = '-prepare', ('resume',)
+            # The solo guest may have returned to the other mode after a
+            # map. This key is for preparation only, never a connection.
+            if self.pair_trial:
+                keys += ('mp' if tag == 'zm' else 'zm',)
         else:
             # The live offer also covers guests still at mode selection.
             suffix = str(self.generation) if self.current else '-lobby'
@@ -1405,11 +1409,11 @@ class GuestJoin:
             trio = self.seats == 1 and self.network.link.offset == 3
             if trio and self.pair_trial:
                 # J4 keeps its address, port and relay for the entire session.
-                # Only the required Zombies roster changes for this map.
+                # Only the required local roster changes for this map.
                 status = self.network.link.remote
                 count = status.get('bo3_locals') if isinstance(status, dict) else None
                 pair = type(count) is int and count == 2 and (
-                    remote in ('zombies', 'group', 'live') or (remote == 'loading' and origin in ('zombies', 'group')))
+                    remote in (*LOCAL_MODES, 'group', 'live') or (remote == 'loading' and origin in (*LOCAL_MODES, 'group')))
                 wanted = 2 if pair else 3
                 if local == 'loading':
                     self.pair_played = False
@@ -1458,6 +1462,10 @@ class GuestJoin:
             elif remote not in ('loading', 'menu') or local != 'menu':
                 self.loading_mode = b''
             early = remote == 'loading' and bool(self.loading_mode) and not self.current
+            # After switching to MP, the server can answer getInfo and
+            # still disconnect J4 before the host's first snapshot.
+            if trio and self.loading_mode == b'mp':
+                early = False
             # Only a confirmed trio at launch can explain the temporary
             # zero in getInfo. A previous menu observation is insufficient.
             trio_loading = early and trio and self.loading_mode == b'zm'
