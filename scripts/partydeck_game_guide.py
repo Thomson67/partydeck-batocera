@@ -114,8 +114,8 @@ PROFILES = {
     ),
     'black-ops-3': Profile(
         'Call of Duty: Black Ops III', 'ff913c',
-        'Un seul joueur par PC en ligne • Zombies à 4 • Multijoueur LAN jusqu’à 8 en test',
-        'En LAN, ajoutez la deuxième manette avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes 3 et 4 dans le salon du mode. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Après B, appuyez sur A ou choisissez « Ajouter la manette » avec la première. Si le salon est vide, choisissez « Reformer le groupe » et ajoutez les manettes manquantes. Si le PC invité a quitté avec son groupe intact, utilisez « Rejoindre J1 ».',
+        'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur à 4 en local',
+        'Pour jouer sur un seul PC, choisissez le mode Split. Pour deux PC, ouvrez la page LAN de ce guide.',
         (
             ('Préparation', 'Allumez les manettes avant de lancer le jeu. Dans Session, laissez Joueurs sur Automatique ou choisissez le nombre de manettes.'),
             ('Choix du mode', 'Le mode en ligne est limité à un seul joueur par PC. Pour le solo local ou l’écran scindé, choisissez Jouer hors ligne, puis Campagne, Zombies ou Multijoueur.'),
@@ -273,7 +273,28 @@ PROFILES = {
 }
 
 
+BO3_LAN_MODES = 'LAN • Zombies à 4 au total • Multijoueur jusqu’à 8 en test • Campagne en 1 + 1'
+BO3_LAN_STEPS = (
+    ('Sur les deux PC',
+     'Dans Session, choisissez LAN. J1 héberge, l’autre PC rejoint. Réglez le nombre de manettes de chaque côté et gardez « Démarrer hors ligne » activé.'),
+    ('Zombies et Multijoueur',
+     'Au choix du mode, appuyez sur A si vous avez une 2e manette. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes 3 et 4 dans le salon du mode.'),
+    ('J1 lance avec les joueurs locaux',
+     'En Zombies, lancez à 3/4 en 3 + 1, 2/4 en 2 + 2 ou 1/4 en 1 + 1. Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. En multi, choisissez votre classe avec A.'),
+    ('Campagne en 1 + 1',
+     'Avec un personnage par PC, J1 ouvre Campagne et J2 attend au choix du mode. À 2 joueurs sur chaque écran, J1 choisit « Reprendre l’histoire ». Quittez la mission avant de fermer BO3.'),
+)
+BO3_LAN_RETURN = (
+    ('3 + 1 avec le module privé',
+     'J2 ou J3 peut quitter avec B et revenir avec A sur la même manette. Vérifiez les noms avant de lancer. J4 rejoint automatiquement.'),
+    ('2 + 2 avec le module privé',
+     'Le second joueur de chaque PC part avec B et revient avec A. Si les duos se séparent, attendez deux noms par PC. J1 peut alors lancer.'),
+    ('Quitter partie en multi',
+     'En 1 + 1 ou 2 + 2, le chef invité sort avec son groupe. Si EXE_CONFIGSTRINGMISMATCH3 apparaît, validez OK. Attendez la prochaine carte de J1.'),
+)
+
 SIZE = (1920, 1080)
+SWITCH_PAGE = (1150, 971, 352, 80)
 CLOSE = (1530, 971, 320, 80)
 CONTROLS = (997, 971, 505, 80)
 INK = (11, 19, 34)
@@ -301,6 +322,8 @@ def connection_summary(adapter, data):
         options = data.get('bo3', {})
         offline = offline_enabled(options, data.get('play_mode') == 'lan')
         yield tr('Démarrer hors ligne'), tr('Activé') if offline else tr('Désactivé')
+        if data.get('play_mode') == 'lan':
+            return
         yield tr('Langue du jeu'), tr(LANGUAGES[options.get('language', 'keep')])
         choices = [tr(labels[options[key]]) for key, labels in (('orientation', ORIENTATIONS), ('view', VIEWS))
                    if options.get(key, 'keep') != 'keep']
@@ -350,7 +373,7 @@ def wrap(font, message, width):
 
 
 class GameGuide:
-    """One modal page per game. Repaint only if artwork or input device changes."""
+    """Offline guide with a separate LAN page for Black Ops III."""
 
     def __init__(self, pg, data, tab_title):
         self.pg = pg
@@ -358,11 +381,39 @@ class GameGuide:
         self.profile = PROFILES.get(self.adapter, PROFILES['standard'])
         self.accent = pg.Color('#' + self.profile.accent)
         self.controls = self.adapter == 'element-td2'
-        self.summary = list(connection_summary(self.adapter, data))
+        self.has_lan_page = self.adapter == 'black-ops-3'
+        self.lan_page = self.has_lan_page and data.get('play_mode') == 'lan'
+        # BO3 stores independent offline settings for Split and LAN.
+        local = dict(data, play_mode='split') if self.has_lan_page else data
+        self.options_summary = list(connection_summary(self.adapter, local))
+        if self.lan_page:
+            self.lan_summary = list(connection_summary(self.adapter, data))
+        elif self.has_lan_page:
+            self.lan_summary = [(tr('Mode de jeu'), tr('Split'))] if 'play_mode' in data else []
         self.options = [(tab_title(self.adapter, i), tr(text)) for i, text in self.profile.options]
         self.fonts = {}
         self.cache_key = None
         self.error = ''
+
+    @property
+    def summary(self):
+        return self.lan_summary if self.lan_page else self.options_summary
+
+    @property
+    def first_button(self):
+        if self.has_lan_page:
+            return SWITCH_PAGE
+        return CONTROLS if self.controls else CLOSE
+
+    def navigate(self, action):
+        if not self.has_lan_page:
+            return
+        if action in ('left', 'prev'):
+            self.lan_page = False
+        elif action in ('right', 'next'):
+            self.lan_page = True
+        elif action == 'ok':
+            self.lan_page = not self.lan_page
 
     def font(self, size, bold=False):
         if (size, bold) not in self.fonts:
@@ -390,10 +441,15 @@ class GameGuide:
             points = [(90 + direction*dx, 49 + dy) for dx, dy in
                       ((0, -9), (8, -13), (19, -13), (19, 9), (9, 9), (0, 13))]
             draw.lines(surface, accent, True, points, 3)
-        self.text('PARTYDECK    /    ' + tr('Guide de jeu').upper(), 130, 50, 24, accent, True)
+        heading = 'PARTYDECK    /    ' + tr('Guide de jeu').upper()
+        if self.has_lan_page:
+            page = '2 / 2    ' + tr('LAN à deux PC') if self.lan_page else '1 / 2    ' + tr('Jeu local')
+            heading += '    /    ' + page.upper()
+        self.text(heading, 130, 50, 24, accent, True)
         self.text(tr(self.profile.title), 66, 111, 58, bold=True)
         # Batocera can resolve DejaVu Sans to ExtraLight, which lacks U+2022.
-        parts = [part.strip() for part in tr(self.profile.modes).split('•')]
+        modes = BO3_LAN_MODES if self.lan_page else self.profile.modes
+        parts = [part.strip() for part in tr(modes).split('•')]
         size = 30
         gap = 32
         while size > 20 and (sum(self.font(size).size(part)[0] for part in parts)
@@ -438,12 +494,17 @@ class GameGuide:
 
     def instructions(self):
         draw, surface, accent = self.pg.draw, self.surface, self.accent
-        alternatives = self.adapter == 'nfsmw-lan'
-        heading = tr('Quand rejoindre ?') if self.profile.options else tr('Avant de commencer')
-        if alternatives:
-            heading = tr('Choisir le mode de jeu')
-        blocks = [(heading, tr(self.profile.ready))]
-        blocks.extend((tr(role), tr(body)) for role, body in self.profile.steps)
+        alternatives = self.adapter == 'nfsmw-lan' or self.lan_page
+        if self.lan_page:
+            blocks = [(tr(title), tr(body)) for title, body in BO3_LAN_STEPS]
+        else:
+            heading = tr('Avant de commencer')
+            if alternatives:
+                heading = tr('Choisir le mode de jeu')
+            elif self.profile.options and not self.has_lan_page:
+                heading = tr('Quand rejoindre ?')
+            blocks = [(heading, tr(self.profile.ready))]
+            blocks.extend((tr(role), tr(body)) for role, body in self.profile.steps)
         size, advance, lines, heights, extra = self.layout(blocks, 886, 590, 31)
         y = 273
         gap = min(61, 25 + max(0, extra)//3)
@@ -455,7 +516,7 @@ class GameGuide:
                 draw.lines(surface, accent, False, [(113, y-12), (113, y), (122, y+5)], 4)
             else:
                 if alternatives:
-                    # These are mutually exclusive modes, not consecutive steps.
+                    # These sections describe different modes.
                     draw.circle(surface, accent, (113, y), 10)
                 else:
                     draw.circle(surface, accent, (113, y), 25)
@@ -475,10 +536,13 @@ class GameGuide:
             y = 281 + i*12
             draw.line(surface, accent, (1136, y), (1176, y), 3)
             draw.circle(surface, accent, (x, y), 6)
-        self.text(tr('Réglages du profil'), 1200, 293, 35, bold=True)
+        self.text(tr('Retour au salon') if self.lan_page else tr('Réglages du profil'), 1200, 293, 35, bold=True)
         draw.line(surface, DIVIDER, (1136, 340), (1814, 340), 2)
-        blocks = self.options or [(tr('Profil standard'), tr(
-            'Ce profil ne propose aucun réglage propre au jeu. Utilisez les menus du jeu pour choisir les règles et les options réseau.'))]
+        if self.lan_page:
+            blocks = [(tr(title), tr(body)) for title, body in BO3_LAN_RETURN]
+        else:
+            blocks = self.options or [(tr('Profil standard'), tr(
+                'Ce profil ne propose aucun réglage propre au jeu. Utilisez les menus du jeu pour choisir les règles et les options réseau.'))]
         size, advance, lines, heights, extra = self.layout(blocks, 674, 536, 29)
         gap = min(54, max(0, extra)//max(1, len(blocks)-1))
         y = 383
@@ -499,7 +563,7 @@ class GameGuide:
 
     def footer(self):
         # Keep each label with its value, including when a second button is present.
-        width = (CONTROLS if self.controls else CLOSE)[0] - 70 - 28
+        width = self.first_button[0] - 70 - 28
 
         def span(row):
             return sum(row) + 48 * (len(row) - 1)
@@ -547,12 +611,14 @@ class GameGuide:
             self.surface.blit(logo, logo.get_rect(midleft=(70, 1011)))
         if self.controls:
             self.button(CONTROLS, ok, tr('Ouvrir les commandes'), True)
+        elif self.has_lan_page:
+            self.button(SWITCH_PAGE, ok, tr('Jeu local') if self.lan_page else tr('LAN à deux PC'), True)
         self.button(CLOSE, back, tr('Retour'), False)
         return self.surface
 
     def draw(self, screen, back, ok, artwork, logo):
         area = self.pg.Rect((0, 0), SIZE).fit(screen.get_rect())
-        key = (back, ok, artwork, logo, area.size, self.error)
+        key = (back, ok, artwork, logo, area.size, self.error, self.lan_page)
         if key != self.cache_key:
             image = self.render(back, ok, artwork, logo)
             self.page = image if area.size == SIZE else self.pg.transform.smoothscale(image, area.size)
@@ -567,5 +633,5 @@ class GameGuide:
                           zip(position, area.topleft, SIZE, area.size))
             if self.pg.Rect(CLOSE).collidepoint(point):
                 return 'back'
-            if self.controls and self.pg.Rect(CONTROLS).collidepoint(point):
+            if self.pg.Rect(self.first_button).collidepoint(point):
                 return 'ok'

@@ -122,21 +122,11 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 | Black Ops III | En Zombies et Multijoueur, J1 lance la première carte avec ses joueurs locaux. Le PC invité rejoint pendant le chargement ou dès l’entrée en jeu. Voir ci-dessous. |
 | Standard | Utilisez le menu LAN du jeu s’il est disponible. PartyDeck n’ajoute pas de multijoueur à un jeu solo. |
 
-**Black Ops III en Zombies et Multijoueur**
+**Black Ops III sur deux PC**
 
-1. Choisissez le nombre de manettes sur chaque PC. Avec une ou deux, BOIII gère les joueurs et leurs noms. Avec trois ou quatre, ce PC utilise Local Splitscreen et les noms personnalisés. En **1 + 3**, seul le PC invité charge donc le mod. Le mode Split local conserve ses réglages.
-2. **Démarrer hors ligne** est activé par défaut en LAN. Les deux jeux démarrent ensemble. Le PC invité utilise une identité distincte (`-alias`) dont le nom peut finir par `(A)`. Aucune permission Lua supplémentaire n’est nécessaire.
-3. Au choix du mode, ajoutez la deuxième manette de chaque PC avec **A**. **Seul J1 ouvre Zombies ou Multijoueur**. Le PC invité prépare le même mode en local. Ajoutez les troisième et quatrième manettes avec **A** dans le salon du mode choisi sur leur PC. Vérifiez le nombre de joueurs locaux de chaque côté.
-4. **J1 lance la carte avec ses joueurs locaux**. En Zombies, cela donne **1/4 en 1 + 3**, **2/4 en 2 + 2** ou **3/4 en 3 + 1**. Le groupe rejoint automatiquement pendant le chargement de J1 ou dès son entrée en jeu.
-5. Si le groupe est complet au retour, J1 peut relancer directement. Le PC invité peut attendre jusqu’à 1,5 seconde de plus à la relance pour recevoir les réglages de la carte.
-
-**Retour au salon avec les manettes**
-
-- Après **B**, appuyez sur **A** avec la même manette dans le salon du mode. Avec trois ou quatre joueurs locaux, laissez environ quatre secondes au mod et à PartyDeck. Si la place reste libre, la première manette peut choisir **Ajouter la manette 2**, **3** ou **4** selon la place affichée. Les numéros correspondent aux manettes de ce PC.
-- Si le salon affiche **0 joueur**, revenez au choix du mode sur ce PC. Sur un hôte à trois ou quatre manettes, PartyDeck tente une fois de rétablir le groupe disparu. Si le groupe reste vide ou si une manette est encore comptée sans son joueur, choisissez **Reformer le groupe** avec la première manette. Attendez la fin de la récupération, puis ajoutez les joueurs manquants avec **A**. **Nouvel essai** permet de relancer la récupération.
-- En **3 + 1**, vérifiez que J1 est revenu, ajoutez J2 au choix du mode, puis J3 dans le salon Zombies ou Multijoueur. J1 peut alors lancer la carte à trois. Le PC de J4 rejoint pendant le chargement ou à l’entrée en jeu.
-- Si J4 a quitté et que son retour avec **A** échoue alors que J3 est encore chez J1, J3 peut choisir **Reformer le groupe**. J3 quitte alors le salon distant pour reformer son groupe avec J4. J1 garde son salon.
-- Après récupération, le PC invité redemande la jonction une fois son groupe complet. Si le PC invité est sorti avec son groupe intact, choisissez **Rejoindre J1**. **Attente de J1** indique que la demande est enregistrée. Si J1 est au salon, il doit lancer la carte avec ses joueurs locaux.
+- En **Zombies et Multijoueur**, chaque PC ajoute sa deuxième manette avec **A** au choix du mode s’il en a une. Seul J1 ouvre le mode. Ajoutez les troisième et quatrième manettes locales dans le salon. J1 lance avec ses joueurs locaux. En Zombies, lancez à **3/4 en 3 + 1**, **2/4 en 2 + 2** ou **1/4 en 1 + 1**. L’autre PC rejoint automatiquement.
+- En **Campagne 1 + 1**, J1 ouvre Campagne et J2 attend au choix du mode. Attendez **2 joueurs** sur les deux écrans avant de choisir **Reprendre l’histoire** chez J1.
+- Dans le configurateur, **R3** ou **F1** ouvre le guide. La [fiche LAN de BO3](BLACK_OPS_III.md) détaille le retour au salon, les modules privés, le message de sortie en Multijoueur et le salon vide en Campagne.
 
 **Diablo II Resurrected et Ultrawide**
 
@@ -241,21 +231,11 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 | Black Ops III | In Zombies and Multiplayer, P1 starts the first map with the local players. The guest PC joins while P1 loads the map or once P1 is in game. See below. |
 | Standard | Join via the game’s LAN menu if supported. Single-player games require their own multiplayer support. |
 
-**Black Ops III in Zombies and Multiplayer**
+**Black Ops III on two PCs**
 
-1. Select the controller count on each PC. BOIII handles players and names natively with one or two controllers. A PC with three or four uses Local Splitscreen and custom names. In **1 + 3**, only the guest PC loads the mod. Local Split mode keeps its settings.
-2. **Start offline** defaults to on for LAN. Both games start together. The guest PC uses a separate identity (`-alias`) whose name may end in `(A)`. No extra Lua permissions are needed.
-3. At mode selection, add the second controller on each PC with **A**. **Only P1 opens Zombies or Multiplayer**. The guest PC prepares the same mode locally. Add controllers three and four with **A** in that mode’s local lobby on their PC. Check the local player count on both PCs.
-4. **P1 starts the map with the local players**. In Zombies this means **1/4 in 1 + 3**, **2/4 in 2 + 2** or **3/4 in 3 + 1**. The group joins automatically while P1 loads the map or once P1 is in game.
-5. If everyone stays together on return, P1 can start the next match directly. The guest PC may wait up to 1.5 extra seconds on replay to receive map settings.
-
-**Returning to the lobby with controllers**
-
-- After leaving with **B**, press **A** on the same controller in the mode lobby. With three or four local players, allow about four seconds for the mod and PartyDeck. If the seat stays empty, use the primary controller to select **Add controller 2**, **3** or **4** as shown. Numbers refer to controllers on this PC.
-- If the lobby shows **0 players**, return to mode selection on that PC. On a host with three or four controllers, PartyDeck tries once to restore the missing party. If it stays empty or a controller is still counted without its player, choose **Rebuild party** with the primary controller. Wait for recovery to finish, then add missing players with **A**. Choose **Try again** if needed.
-- In **3 + 1**, check that P1 has returned, add P2 at mode selection, then add P3 in the Zombies or Multiplayer lobby. P1 can now start the map with three players. P4 joins during loading or once the match starts.
-- If P4 leaves and **A** fails while P3 is still with P1, P3 can choose **Rebuild party**. P3 then leaves the remote lobby to restore the local party with P4. P1 keeps the lobby.
-- Once the guest party is complete again, PartyDeck requests a new invitation. If the guest PC left with its party intact, choose **Join P1**. **Waiting for P1** confirms that the request is queued. If P1 is in the lobby, start the map with the local players.
+- For **Zombies and Multiplayer**, add a second controller with **A** at mode selection on each PC if present. Only P1 opens the mode. Add the third and fourth local controllers in the mode lobby. P1 starts with the local players. In Zombies, start at **3/4 in 3 + 1**, **2/4 in 2 + 2** or **1/4 in 1 + 1**. The other PC joins automatically.
+- For **1 + 1 Campaign**, P1 opens Campaign while P2 waits at mode selection. Wait for **2 players** on both screens before P1 selects **Resume Story**.
+- In the configurator, **R3** or **F1** opens the guide. The [BO3 LAN guide](BLACK_OPS_III.md#english) covers returning to the lobby, private plugins, the Multiplayer exit message and empty Campaign lobbies.
 
 **Diablo II Resurrected and Ultrawide**
 

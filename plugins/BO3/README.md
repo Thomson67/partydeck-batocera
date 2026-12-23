@@ -16,9 +16,9 @@ the MinHook and Hacker Disassembler Engine licenses.
 
 Build `92272f3582` · SHA-256 `db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376`
 
-Le [correctif expérimental des salons Zombies et multijoueur en 3+1](lan/README.md) requiert une compilation privée distincte. La branche ne distribue pas de DLL modifiée.
+Le [guide LAN de BO3](../../docs/BLACK_OPS_III.md) présente la référence `bo3-lan-1d02f1b` et les problèmes connus. Les [correctifs de retour au salon en 3+1 et 2+2](lan/README.md) utilisent deux modules privés distincts. La branche fournit leurs sources. Les DLL modifiées restent privées.
 
-The [experimental fix for Zombies and Multiplayer lobbies in 3+1](lan/README.md) requires a separate private build. This branch ships the original archive and the source of the fix.
+See the [BO3 LAN guide](../../docs/BLACK_OPS_III.md#english) for reference version `bo3-lan-1d02f1b` and known issues. The [3+1 and 2+2 lobby fixes](lan/README.md) use separate private plugins. The branch includes the sources. The modified DLLs remain private.
 
 ## Campagne LAN en 1+1
 
@@ -27,6 +27,8 @@ Avec une manette par PC et un personnage déjà créé sur chaque profil, ouvrez
 1. J1 choisit **Campagne**. J2 reste sur le sélecteur de mode. PartyDeck ouvre la campagne chez J2 et le fait rejoindre automatiquement.
 2. Attendez que les deux salons indiquent **2 joueurs**. J1 voit **Vous êtes chef de groupe** et J2 voit **Aperçu mission**.
 3. J1 choisit **Reprendre l’histoire**. Les deux PC lancent ensemble le chargement de la mission. J2 n’a rien à valider.
+
+Quittez la mission avant de fermer BO3. Si J1 ferme le jeu en pleine mission, J2 peut revenir à un salon vide après validation du message de déconnexion.
 
 Pour les missions compatibles, si les deux PC annoncent la même cinématique, PartyDeck affiche sur J2 la vidéo du jeu avec le lecteur `mpv` de Batocera. Elle reste visible quand BO3 ferme son écran de chargement en avance. La lecture s’arrête à la fin de la vidéo ou quand J1 entre en mission. Le prologue a été vérifié en 1+1 avec BOIII 3.1.0, X11 et mpv 0.41.
 
@@ -47,6 +49,8 @@ With one controller per PC and a character already created on each profile, open
 1. P1 selects **Campaign**. P2 stays on the mode selector. PartyDeck opens Campaign on P2's PC and joins the host automatically.
 2. Wait until both lobbies show **2 players**. P1 is the party leader and P2 sees **Mission Overview**.
 3. P1 selects **Resume Story**. Both PCs start loading the mission together. P2 does not need to confirm.
+
+Leave the mission before closing BO3. If P1 closes the game during a mission, P2 may return to an empty lobby after dismissing the disconnect message.
 
 For supported missions, when both PCs report the same cinematic, PartyDeck plays the game's local video on P2's screen with Batocera's `mpv`. The picture stays visible when BO3 closes its loading screen early. Playback ends when the video finishes or P1 enters the mission. The prologue was tested with one player per PC, BOIII 3.1.0, X11 and mpv 0.41.
 

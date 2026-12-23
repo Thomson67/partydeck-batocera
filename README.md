@@ -305,19 +305,17 @@ avec autorisation et vérifié par SHA-256. Il est également disponible sur le
 [miroir des dépendances](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 Voir les [crédits et licences](plugins/BO3/README.md).
 
-En **LAN**, PartyDeck choisit le mode de chaque PC séparément. BOIII gère une
-ou deux manettes en natif. À trois ou quatre manettes sur un PC, ce PC utilise
-le mod Local Splitscreen. En **Zombies** (quatre joueurs au total) et en
-**Multijoueur** (jusqu’à huit en test), ajoutez les manettes avec **A**.
-Seul J1 choisit le mode. Chaque PC prépare son propre salon. J1 lance la carte
-avec ses joueurs locaux, par exemple à **2/4 en 2 + 2**. Le PC invité rejoint
-pendant le chargement de J1 ou dès son entrée en jeu. Après un départ avec
-**B**, revenez avec **A**. Si le salon indique zéro joueur sur l’un des PC,
-choisissez **Reformer le groupe** avec sa première manette. Ajoutez les
-troisième et quatrième manettes locales dans le salon du mode choisi.
-Si les invités sont partis avec leur groupe intact,
-choisissez **Rejoindre J1**.
-Voir le [guide LAN](docs/LAN.md) pour les cas de reconnexion.
+En **LAN**, sélectionnez BO3 dans le configurateur et appuyez sur **R3** ou **F1**.
+La page **LAN à deux PC** s’ouvre directement avec un profil LAN. **A** ou
+**Entrée** change de page. En Zombies et Multijoueur, J1 lance avec les joueurs
+locaux de chaque PC, par exemple à **2/4 en 2 + 2** chez J1. Le groupe invité
+rejoint automatiquement. En campagne **1 + 1**, attendez deux noms sur chaque
+écran avant de choisir **Reprendre l’histoire** chez J1.
+
+Le [guide LAN de Black Ops III](docs/BLACK_OPS_III.md) détaille les départs
+avec **B**, les retours avec **A**, les modules privés utilisés lors des
+essais et les problèmes connus. Le tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b)
+conserve la version de jeu validée avant l’ajout de la deuxième page.
 
 Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)
 depuis le miroir et utilise la [publication officielle](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0)

@@ -330,10 +330,36 @@ EN = {
     'Ouvrez la liste des parties sur le même réseau et choisissez le salon de l’hôte. La connexion est manuelle.': 'Open the server list on the same network and choose the host’s lobby. Joining is manual.',
 
     'COD Black Ops III · Écran scindé 4 joueurs': 'COD Black Ops III · 4-player split screen',
-    'Un seul joueur par PC en ligne • Zombies à 4 • Multijoueur LAN jusqu’à 8 en test':
-        'One player per PC online • 4 in Zombies • Testing up to 8 in LAN Multiplayer',
-    'En LAN, ajoutez la deuxième manette avec A sur les deux PC au choix du mode. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes 3 et 4 dans le salon du mode. J1 lance la carte avec ses joueurs locaux (2/4 en 2 + 2). Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. Après B, appuyez sur A ou choisissez « Ajouter la manette » avec la première. Si le salon est vide, choisissez « Reformer le groupe » et ajoutez les manettes manquantes. Si le PC invité a quitté avec son groupe intact, utilisez « Rejoindre J1 ».':
-        'On LAN, add the second controller with A on both PCs at mode selection. Only P1 opens Zombies or Multiplayer. Add controllers 3 and 4 in the mode lobby. P1 starts the map with the local players (2/4 in 2 + 2). Guests join while P1 loads the map or once P1 is in game. After leaving with B, press A or choose “Add controller” with the primary controller. If the lobby is empty, choose “Rebuild party” and add any missing controllers. If the guest PC left with its party intact, use “Join P1”.',
+    'Un seul joueur par PC en ligne • Campagne à 2 • Zombies et Multijoueur à 4 en local':
+        'One player per PC online • 2 in Campaign • 4 in local Zombies and Multiplayer',
+    'Pour jouer sur un seul PC, choisissez le mode Split. Pour deux PC, ouvrez la page LAN de ce guide.':
+        'Choose Split to play on one PC. For two PCs, open the LAN page of this guide.',
+    'Jeu local': 'Local play',
+    'LAN à deux PC': 'Two-PC LAN',
+    'Retour au salon': 'Back in the lobby',
+    'Sur les deux PC': 'On both PCs',
+    'Dans Session, choisissez LAN. J1 héberge, l’autre PC rejoint. Réglez le nombre de manettes de chaque côté et gardez « Démarrer hors ligne » activé.':
+        'Select LAN under Session. P1 hosts and the other PC joins. Set the controller count on each PC and keep “Start offline” on.',
+    'Zombies et Multijoueur': 'Zombies and Multiplayer',
+    'Au choix du mode, appuyez sur A si vous avez une 2e manette. Seul J1 ouvre Zombies ou Multijoueur. Ajoutez les manettes 3 et 4 dans le salon du mode.':
+        'At mode selection, press A on the second controller if you have one. Only P1 opens Zombies or Multiplayer. Add controllers 3 and 4 in the mode lobby.',
+    'J1 lance avec les joueurs locaux': 'P1 starts with the local players',
+    'En Zombies, lancez à 3/4 en 3 + 1, 2/4 en 2 + 2 ou 1/4 en 1 + 1. Les invités rejoignent pendant le chargement de J1 ou dès son entrée en jeu. En multi, choisissez votre classe avec A.':
+        'In Zombies, start at 3/4 in 3 + 1, 2/4 in 2 + 2 or 1/4 in 1 + 1. Guests join while P1 loads the map or enters the game. In Multiplayer, press A to pick a class.',
+    'Campagne en 1 + 1': 'Campaign in 1 + 1',
+    'Avec un personnage par PC, J1 ouvre Campagne et J2 attend au choix du mode. À 2 joueurs sur chaque écran, J1 choisit « Reprendre l’histoire ». Quittez la mission avant de fermer BO3.':
+        'With a character on each PC, P1 opens Campaign while P2 waits at mode selection. When both screens show 2 players, P1 selects “Resume Story”. Leave the mission before closing BO3.',
+    '3 + 1 avec le module privé': '3 + 1 with the private plugin',
+    'J2 ou J3 peut quitter avec B et revenir avec A sur la même manette. Vérifiez les noms avant de lancer. J4 rejoint automatiquement.':
+        'P2 or P3 can leave with B and return with A on the same controller. Check names before starting. P4 joins automatically.',
+    '2 + 2 avec le module privé': '2 + 2 with the private plugin',
+    'Le second joueur de chaque PC part avec B et revient avec A. Si les duos se séparent, attendez deux noms par PC. J1 peut alors lancer.':
+        'The second player on each PC leaves with B and returns with A. If the pairs split up, wait for two names per PC. P1 can then start.',
+    'Quitter partie en multi': 'Leaving a Multiplayer match',
+    'En 1 + 1 ou 2 + 2, le chef invité sort avec son groupe. Si EXE_CONFIGSTRINGMISMATCH3 apparaît, validez OK. Attendez la prochaine carte de J1.':
+        'In 1 + 1 or 2 + 2, the guest leader leaves with the group. If EXE_CONFIGSTRINGMISMATCH3 appears, press OK. Wait for P1’s next map.',
+    'LAN • Zombies à 4 au total • Multijoueur jusqu’à 8 en test • Campagne en 1 + 1':
+        'LAN • 4 total in Zombies • Testing up to 8 in Multiplayer • Campaign in 1 + 1',
     'Nouvel essai': 'Try again',
     'Ajouter la manette': 'Add controller',
     'Attente de J1': 'Waiting for P1',

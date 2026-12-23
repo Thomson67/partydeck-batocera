@@ -2453,6 +2453,8 @@ class App:
             elif isinstance(self.guide, GameGuide):
                 if action == 'ok' and self.guide.controls:
                     self.open_controls()
+                else:
+                    self.guide.navigate(action)
             elif action in ('left', 'right'):
                 self.guide.shifted = action == 'right'
             elif action in ('prev', 'next', 'ok'):

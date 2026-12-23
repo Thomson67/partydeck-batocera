@@ -12,7 +12,7 @@ sys.path.insert(0, str(repo / 'scripts'))
 from partydeck_catalog import COMMON
 import partydeck_nfsu2 as u2
 from partydeck_couch import App, tab_title, control_label
-from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, CONTROLS, connection_summary
+from partydeck_game_guide import GameGuide, PROFILES, SIZE, CLOSE, SWITCH_PAGE, connection_summary
 from partydeck_i18n import set_language, tr
 from partydeck_profiles import defaults, save_profile
 
@@ -36,7 +36,7 @@ class MeasuredGuide(GameGuide):
             assert bounds.right < 1430, (self.adapter, message, bounds)
         else:
             assert bounds.right <= 1850, (self.adapter, message, bounds)
-            button = CONTROLS if self.controls else CLOSE
+            button = self.first_button
             if x < button[0]:
                 assert size >= 24
                 assert bounds.right <= button[0] - 28 and bounds.bottom <= 1070, (self.adapter, message, bounds)
@@ -79,12 +79,20 @@ with tempfile.TemporaryDirectory() as directory:
                 guide = MeasuredGuide(pg, lan, tab_title)
                 guide.labels = []
                 guide.render('B', 'A', (), None)
-                limit = (CONTROLS if guide.controls else CLOSE)[0]
+                assert guide.lan_page == (adapter == 'black-ops-3')
+                limit = guide.first_button[0]
                 footer = [r for r in guide.labels if r.top >= 955 and r.left < limit]
                 assert len(footer) == 2*len(guide.summary), (adapter, role, guide.summary)
                 assert len({r.centery for r in footer}) <= 2
                 if adapter == 'borderlands2' and language == 'fr' and role == 'host':
                     assert len(guide.summary) == 5 and len({r.centery for r in footer}) == 2
+                if adapter == 'black-ops-3':
+                    for mode in ('keyboard', 'ps', 'xbox'):
+                        for action in ('right', 'ok', 'next', 'prev'):
+                            guide.navigate(action)
+                            guide.labels = []
+                            guide.render(control_label('back', mode), control_label('ok', mode), art, None)
+                            assert guide.lan_page == (action in ('right', 'next'))
     network = dict(play_mode='lan', lan_role='host', lan_players='auto')
     assert dict(connection_summary('sm64coopdx', network))['Players on this PC'] == 'Automatic'
     assert dict(connection_summary('fable3-coop', network))['Players on this PC'] == '1'
@@ -137,5 +145,29 @@ with tempfile.TemporaryDirectory() as directory:
     assert app.guide.adapter == COMMON[0].adapter and app.model.data is None
     app.action('back')
     assert app.guide is None and app.model.rom is None
+
+    bo3 = next(row for row in COMMON if row.adapter == 'black-ops-3')
+    app.model.select(bo3)
+    app.model.rows = [bo3]
+    app.action('guide')
+    assert app.guide.has_lan_page and not app.guide.lan_page
+    with patch.object(app, 'launch') as launch, patch.object(app, 'save') as save:
+        for size in ((1280, 720), (1024, 768), (1920, 800)):
+            app.screen = pg.display.set_mode(size)
+            app.draw()
+            local = app.guide.page
+            app.action('ok')
+            app.draw()
+            assert app.guide.lan_page and app.guide.page is not local
+            area = pg.Rect((0, 0), SIZE).fit(app.screen.get_rect())
+            app.guide_click(tuple(start + v * length // full for v, length, full, start in
+                                  zip(pg.Rect(SWITCH_PAGE).center, area.size, SIZE, area.topleft)))
+            assert not app.guide.lan_page
+        app.action('right')
+        assert app.guide.lan_page
+        app.action('back')
+        assert app.guide is None and app.model.data is None
+        launch.assert_not_called()
+        save.assert_not_called()
 
 print('Game guide — layout, both locales, mouse, controller, keyboard and pending edits OK')

@@ -238,18 +238,17 @@ permission, verified by SHA-256 and also available on the
 [dependency mirror](https://github.com/Thomson67/partydeck-dependencies/releases/tag/BO3-Local-Splitscreen-v2.8.0).
 See [credits and licenses](plugins/BO3/README.md).
 
-On **LAN**, PartyDeck chooses the setup independently on each PC. BOIII handles
-one or two controllers natively. A PC with three or four controllers uses
-the Local Splitscreen mod. In **Zombies** (four players total) and
-**Multiplayer** (up to eight in testing), add controllers with **A**.
-Only P1 selects the mode. Each PC prepares its own lobby. P1 starts the map
-with the local players, for example at **2/4 in 2 + 2**. The guest PC joins
-while P1 loads the map or once P1 is in game. After leaving with **B**, press
-**A** to return. If either PC shows zero players, choose **Rebuild party**
-with its primary controller. Add the third and fourth local controllers in
-the selected mode’s lobby.
-If the guests left with their party intact, choose **Join P1**.
-See the [LAN guide](docs/LAN.md) for reconnection instructions.
+On **LAN**, select BO3 in the configurator and press **R3** or **F1**.
+A LAN profile opens the **Two-PC LAN** page directly. Press **A** or **Enter**
+to switch pages. In Zombies and Multiplayer, P1 starts with the local players,
+for example at **2/4 in 2 + 2**. The guest group joins automatically.
+In **1 + 1 Campaign**, wait for two names on each screen before P1 selects
+**Resume Story**.
+
+The [Black Ops III LAN guide](docs/BLACK_OPS_III.md#english) covers leaving
+with **B**, returning with **A**, the private plugins used in testing and
+known issues. Tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b)
+preserves the tested gameplay version before the second guide page was added.
 
 On first launch, PartyDeck downloads [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)
 from the mirror, falling back to the [official release](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0).

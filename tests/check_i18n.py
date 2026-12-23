@@ -20,7 +20,7 @@ from partydeck_story_coop import defaults as story_defaults
 from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
 from partydeck_couch import tab_title
-from partydeck_game_guide import PROFILES, GameGuide
+from partydeck_game_guide import BO3_LAN_MODES, BO3_LAN_RETURN, BO3_LAN_STEPS, PROFILES, GameGuide
 
 assert set(PROFILES) == {game.adapter for game in COMMON} | {'standard'}
 for adapter, guide in PROFILES.items():
@@ -29,6 +29,9 @@ for adapter, guide in PROFILES.items():
     assert tuple(i for i, _ in guide.options) == App.available_tabs(dummy)[1:], adapter
     strings = [guide.modes, guide.ready, *(s for step in guide.steps for s in step),
                *(s for _, s in guide.options)]
+    if adapter == 'black-ops-3':
+        strings.extend([BO3_LAN_MODES, 'Jeu local', 'LAN à deux PC', 'Retour au salon',
+                        *(s for pair in BO3_LAN_STEPS + BO3_LAN_RETURN for s in pair)])
     for locale in ('fr', 'en'):
         lang.set_language(locale)
         assert control_label('guide', 'keyboard') == 'F1'
@@ -1148,20 +1151,24 @@ for language, title, last in (
                             (lang.tr('Langue du jeu'), lang.tr('Français'))]
     assert 'LocalPlayer123' in page.options[0][1]
     assert ('BOIII gère les noms' if language == 'fr' else 'BOIII handles player names') in page.options[0][1]
-    join = 'Rejoindre J1' if language == 'fr' else 'Join P1'
-    assert lang.tr('Rejoindre J1') == join and join in lang.tr(page.profile.ready)
-    assert ('Après B' if language == 'fr' else 'leaving with B') in lang.tr(page.profile.ready)
-    assert lang.tr('Reformer le groupe') in lang.tr(page.profile.ready)
-    assert lang.tr('Ajouter la manette') in lang.tr(page.profile.ready)
-    assert ('3 et 4 dans le salon' if language == 'fr' else '3 and 4 in the mode lobby') in lang.tr(page.profile.ready)
+    assert lang.tr('Rejoindre J1') == ('Rejoindre J1' if language == 'fr' else 'Join P1')
+    assert page.has_lan_page and not page.lan_page
+    assert 'LAN' in lang.tr(page.profile.ready)
+    lan_steps = ' '.join(lang.tr(s) for step in BO3_LAN_STEPS for s in step)
+    lan_return = ' '.join(lang.tr(s) for step in BO3_LAN_RETURN for s in step)
+    assert lang.tr('Reformer le groupe') not in lan_steps + lan_return + lang.tr(page.profile.ready)
+    assert ('3 et 4 dans le salon' if language == 'fr' else '3 and 4 in the mode lobby') in lan_steps
+    assert ('Reprendre l’histoire' if language == 'fr' else 'Resume Story') in lan_steps
+    assert ('J4 rejoint automatiquement' if language == 'fr' else 'P4 joins automatically') in lan_return
+    assert all(key in lan_return for key in ('3 + 1', '2 + 2', '1 + 1', ' A ', ' B ', 'OK'))
     for fr, en in (('Reformer le groupe', 'Rebuild party'), ('Création du groupe', 'Rebuilding party'),
                    ('Attente de J1', 'Waiting for P1'), ('Ajouter la manette', 'Add controller'),
                    ('Nouvel essai', 'Try again')):
         assert lang.tr(fr) == (fr if language == 'fr' else en)
-    assert ('2/4 en 2 + 2' if language == 'fr' else '2/4 in 2 + 2') in lang.tr(page.profile.ready)
-    assert ('pendant le chargement de J1' if language == 'fr' else 'while P1 loads the map') in lang.tr(page.profile.ready)
+    assert ('2/4 en 2 + 2' if language == 'fr' else '2/4 in 2 + 2') in lan_steps
+    assert ('pendant le chargement de J1' if language == 'fr' else 'while P1 loads the map') in lan_steps
     assert ('À trois ou quatre' if language == 'fr' else 'With three or four') in page.options[0][1]
-    assert ('Seul J1 ouvre Zombies ou Multijoueur' if language == 'fr' else 'Only P1 opens Zombies or Multiplayer') in lang.tr(page.profile.ready)
+    assert ('Seul J1 ouvre Zombies ou Multijoueur' if language == 'fr' else 'Only P1 opens Zombies or Multiplayer') in lan_steps
     for message in ('BO3 · LAN · Mode natif de BOIII sur ce PC (une ou deux manettes).',
                     'BO3 · Préparation du salon local ({p0}). En attente de la carte de J1.',
                     'BO3 · Jonction pendant le chargement de J1 ({p0}).',
@@ -1177,9 +1184,9 @@ for language, title, last in (
                     'BO3 · Les deux joueurs principaux utilisent la même identité LAN malgré -alias.',
                     'BO3 · Identités LAN distinctes pour les deux joueurs principaux.'):
         assert lang.tr(message, p0='ZM', p1=4) == (message if language == 'fr' else lang.EN[message]).format(p0='ZM', p1=4)
-    assert ('sur les deux PC' if language == 'fr' else 'on both PCs') in lang.tr(page.profile.ready)
-    assert ('au choix du mode' if language == 'fr' else 'at mode selection') in lang.tr(page.profile.ready)
-    assert ('Si le PC invité a quitté' if language == 'fr' else 'If the guest PC left') in lang.tr(page.profile.ready)
+    assert ('Sur les deux PC' if language == 'fr' else 'On both PCs') in lan_steps
+    assert ('Au choix du mode' if language == 'fr' else 'At mode selection') in lan_steps
+    assert ('prochaine carte de J1' if language == 'fr' else 'P1’s next map') in lan_return
     assert ('limité à un seul joueur par PC' if language == 'fr' else 'one player per PC') in lang.tr(page.profile.steps[1][1])
     assert ('Un seul joueur par PC en ligne' if language == 'fr' else 'One player per PC online') in lang.tr(page.profile.modes)
     assert 'Vertical' in page.options[0][1] and ('Bandes noires' if language == 'fr' else 'Black Bars') in page.options[0][1]
@@ -1241,7 +1248,13 @@ for language, title, last in (
     for enabled in (True, False):
         assert model.data['bo3']['lan_offline'] is enabled
         lan_guide = GameGuide(Mock(), model.data, tab_title)
+        assert lan_guide.lan_page
         assert dict(lan_guide.summary)[options[1][1]] == label_value('bo3.lan_offline', enabled)
+        lan_guide.navigate('left')
+        assert dict(lan_guide.summary)[options[1][1]] == label_value('bo3.offline', False)
+        lan_guide.navigate('right')
+        assert dict(lan_guide.summary)[lang.tr('Joueurs sur ce PC')] == '2'
+        assert model.data['play_mode'] == 'lan' and model.data['bo3']['lan_offline'] is enabled
         model.data['bo3']['lan_offline'] = False
     model.data.update(play_mode='split')
     assert App.current_fields(screen) == options and not model.data['bo3']['offline']
