@@ -40,7 +40,7 @@ PAYLOAD = ('xlive.dll', 'XLiveLessNess/modules/xlln-fable-3.dll')
 NAMES = {'j1': 'PartyDeck J1', 'j2': 'PartyDeck J2'}
 DISPLAY_OPTIONS = {'fov': (-1, *FOV), 'text_scale': (0, *TEXT_SCALE), 'portrait_menu_scale': PORTRAIT_MENU_SCALE}
 CHOICES = {**DISPLAY_OPTIONS, 'host_player': (1, 2), 'language': tuple(LANGUAGES)}
-DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': False, 'fov': -1, 'text_scale': 0,
+DEFAULTS = {'vsync': False, 'auto_join': True, 'skip_intro': False, 'music_j1_only': True, 'fov': -1, 'text_scale': 0,
             'portrait_menu_scale': 120, 'host_player': 1, 'nearby_voice': True, 'language': 'auto'}
 
 

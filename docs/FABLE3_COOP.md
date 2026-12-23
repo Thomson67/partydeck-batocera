@@ -45,6 +45,8 @@ supplémentaire, avec un maximum combiné de 150 % en vertical.
 
 En partage vertical ou horizontal, les vidéos plein écran conservent leurs proportions. PartyDeck centre chaque vidéo dans la fenêtre du joueur.
 
+**Image & son → Musique uniquement pour J1** est activé par défaut, même si J2 héberge la partie. Désactivez cette option pour entendre aussi la musique chez J2. Les profils qui ont déjà enregistré un choix le conservent.
+
 Sur des enceintes communes, activez **Image & son → Atténuer les voix en double chez l’invité**. L’hôte choisi garde ses voix au volume du jeu. Lorsque les héros sont proches, les voix de l’invité restent coupées jusqu’à 16 unités de jeu, puis retrouvent progressivement leur volume entre 16 et 24 unités. Une scène partagée, une consigne identique du Sceau de la Guilde ou la lecture simultanée de la même vidéo peuvent atténuer la copie de l’invité même à grande distance. Pour un marchand en boutique ou à un étal, PartyDeck compare le vendeur et la réplique jouée sur chaque instance. Si seul l’invité entend le marchand ou reçoit une consigne du Sceau, il garde ses voix. Si l’hôte passe ou met en pause la vidéo, l’invité en reprend le son.
 
 ## English
@@ -77,5 +79,7 @@ PartyDeck limits frames and text boxes to the space available in each player's v
 **Interface text size** offers additional magnification up to a combined 150% in portrait.
 
 In either split orientation, fullscreen videos retain their aspect ratio and are centered in each player's viewport.
+
+**Graphics & audio → Music on player 1 only** is on by default, even when P2 hosts. Turn it off to hear music on P2 as well. Existing profiles keep their saved preference.
 
 For shared speakers, enable **Graphics & audio → Reduce duplicate dialogue on the guest**. The selected host keeps the game’s voice volume. The guest’s voices stay muted within 16 game units and gradually return to full volume between 16 and 24 units. Shared foreground scenes, matching Guild Seal lines and simultaneous playback of the same movie can suppress the guest’s copy even at a distance. For merchants in shops and at stalls, PartyDeck matches both the seller and the spoken line across instances at any distance. A merchant or Guild Seal line heard only by the guest remains audible. If the host skips or pauses a movie, the guest resumes its soundtrack.

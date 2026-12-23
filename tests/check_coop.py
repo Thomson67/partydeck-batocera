@@ -1042,7 +1042,7 @@ with (patch.object(coop.subprocess, 'Popen') as popen,
     network.child_prefix.return_value = []
     for host in (1, 2):
         for automatic in (False, True):
-            fable_settings.update(host_player=host, auto_join=automatic, music_j1_only=True,
+            fable_settings.update(host_player=host, auto_join=automatic,
                                   language='fr-fr', fov=0, text_scale=100)
             for index in (0, 1):
                 slot = f'j{index + 1}'

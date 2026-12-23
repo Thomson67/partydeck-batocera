@@ -455,6 +455,11 @@ with tempfile.TemporaryDirectory() as temporary:
     rom = base / 'Fable III.wsquashfs'
     data = validate(defaults(rom), rom)
     assert data['players'] == '2' and data['adapter'] == fable3.ADAPTER
+    assert data[fable3.ADAPTER]['music_j1_only'] is True
+    data[fable3.ADAPTER]['music_j1_only'] = False
+    assert validate(data, rom)[fable3.ADAPTER]['music_j1_only'] is False
+    del data[fable3.ADAPTER]['music_j1_only']
+    assert validate(data, rom)[fable3.ADAPTER]['music_j1_only'] is True
     assert private_lan_enabled(data, 2) and not private_lan_enabled(data, 1)
     assert recipe_for(rom).adapter == fable3.ADAPTER
     del data[fable3.ADAPTER]
