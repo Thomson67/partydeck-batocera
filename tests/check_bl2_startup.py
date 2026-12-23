@@ -1,15 +1,15 @@
-"""BL2 cache warmup and passive SDK startup timings, without Wine or a game."""
+"""BL2 cache, native DLC loading and startup timings, without Wine or a game."""
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_borderlands2 as bl2
-from partydeck_bl2_session import trace_bl2_startup
+from partydeck_bl2_session import speed_up_bl2_dlc, trace_bl2_startup
 from partydeck_profiles import defaults
 
 
@@ -83,4 +83,65 @@ with tempfile.TemporaryDirectory() as tmp:
     trace_bl2_startup(root/'missing/log', register)
     assert callbacks['Frontend']() is None
 
-print('BL2 startup cache and timing checks OK')
+def sdk_trial(*, asynchronous=True, register_cleanup=True):
+    callbacks = {}
+    manager = Mock()
+    manager.StaticUsesAsynchronousInstallation.return_value = asynchronous
+    log = Mock()
+
+    def register(path, phase, identifier, callback):
+        if phase == 'post' and not register_cleanup:
+            return False
+        callbacks[path.split(':')[-1], phase] = callback
+        return False  # Willow2 3.8 also does this when a timing hook already exists.
+
+    def fire(stage, phase='pre'):
+        assert callbacks[stage, phase](None, None, None, None) is None
+
+    hooks = Mock(Type=Mock(PRE='pre', POST_UNCONDITIONAL='post'), add_hook=register,
+                 has_hook=lambda path, phase, key: (path.split(':')[-1], phase) in callbacks)
+    speed_up_bl2_dlc(manager, hooks, log)
+    return manager.StaticSetUsesAsynchronousInstallation, fire, callbacks, log
+
+
+refresh = 'RefreshDLCComplete'
+toggle, fire, _, log = sdk_trial()
+fire(refresh)
+fire(refresh, 'post')
+fire('DoDlcEnumeration')
+toggle.assert_not_called()
+fire(refresh)
+toggle.assert_called_once_with(False)
+fire(refresh, 'post')
+fire('DownloadPatcherFiles')
+fire('Start')
+fire('DoDlcEnumeration')
+fire(refresh)
+fire(refresh, 'post')
+assert [entry.args for entry in toggle.call_args_list] == [(False,), (True,)]
+log.assert_not_called()
+
+for step in ('Start', 'DownloadPatcherFiles'):
+    toggle, fire, _, _ = sdk_trial()
+    fire('DoDlcEnumeration')
+    fire(step)
+    fire(refresh)
+    toggle.assert_not_called()
+
+toggle, fire, _, _ = sdk_trial(asynchronous=False)
+fire('DoDlcEnumeration')
+fire(refresh)
+fire(refresh, 'post')
+toggle.assert_not_called()
+assert not sdk_trial(register_cleanup=False)[2]
+
+toggle, fire, _, log = sdk_trial()
+toggle.side_effect = [None, RuntimeError('busy'), None]
+fire('DoDlcEnumeration')
+fire(refresh)
+fire(refresh, 'post')
+fire('DownloadPatcherFiles')
+assert [entry.args for entry in toggle.call_args_list] == [(False,), (True,), (True,)]
+log.assert_called_once()
+
+print('BL2 startup cache, DLC loading and timing checks OK')

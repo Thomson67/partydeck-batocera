@@ -1007,6 +1007,61 @@ def trace_bl2_startup(path, register, viewport=None, now=time.monotonic):
             continue
 
 
+def speed_up_bl2_dlc(manager, hooks, log):
+    """Load the first title-screen DLC batch synchronously, inside its native callback."""
+    title = 'WillowGame.WillowGFxMoviePressStart:'
+    refresh = 'Engine.DownloadableContentManager:RefreshDLCComplete'
+    types = hooks.Type
+    armed = finished = changed = False
+
+    def arm(*args):
+        nonlocal armed
+        armed = not finished
+
+    def restore(*args):
+        nonlocal changed
+        if changed:
+            try:
+                manager.StaticSetUsesAsynchronousInstallation(True)
+                changed = False
+            except Exception as error:
+                log(f'PartyDeck BL2 DLC restore: {error}')
+
+    def finish(*args):
+        nonlocal finished, armed
+        finished, armed = True, False
+        restore()
+
+    def begin(*args):
+        nonlocal changed, finished, armed
+        if not armed:
+            return
+        finished, armed = True, False
+        try:
+            if manager.StaticUsesAsynchronousInstallation():
+                changed = True
+                manager.StaticSetUsesAsynchronousInstallation(False)
+        except Exception as error:
+            restore()
+            log(f'PartyDeck BL2 DLC: {error}')
+
+    # Register cleanup first. Never change the engine flag without a matching
+    # post-hook, including when another mod blocks the native function.
+    for path, phase, callback in (
+            (refresh, types.POST_UNCONDITIONAL, restore),
+            (title+'DownloadPatcherFiles', types.PRE, finish),
+            ('WillowGame.FrontendGFxMovie:Start', types.PRE, finish),
+            (title+'DoDlcEnumeration', types.PRE, arm),
+            (refresh, types.PRE, begin)):
+        key = 'partydeck:dlc:' + callback.__name__
+        if hooks.has_hook(path, phase, key):
+            return
+        # Willow2 3.8 can return False for a new ID on an already hooked function.
+        hooks.add_hook(path, phase, key, callback)
+        if not hooks.has_hook(path, phase, key):
+            return
+
+
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -1402,6 +1457,10 @@ def load():
                 viewport = (lambda: bl2_viewport(get_pc())) if bl2_size or bl2_horizontal else None
                 trace_bl2_startup(trace, lambda target, stage, callback:
                                   add_hook(target, Type.PRE, 'partydeck:startup:' + stage, callback), viewport)
+                if config.get('automatic'):
+                    from unrealsdk import find_class, hooks
+                    manager = find_class('DownloadableContentManager').ClassDefaultObject
+                    speed_up_bl2_dlc(manager, hooks, log)
             except (ImportError, ValueError, RuntimeError, TypeError, AttributeError):
                 pass
     if bl2_horizontal and horizontal_hud > 100:

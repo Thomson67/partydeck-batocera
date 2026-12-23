@@ -46,11 +46,17 @@ et leurs paquets de démarrage pendant que Wine se lance. Cette lecture anticip�
 Elle s’arrête après 16 Mio ou environ six secondes. Le jeu reste responsable de détecter les contenus
 installés. Le gain éventuel dépend du stockage et de l’état du cache.
 
+Avec la connexion automatique, le SDK demande au jeu de charger les paquets DLC de façon
+synchrone pendant la première recherche à l’écran titre. L’image peut rester fixe quelques
+secondes. Le jeu termine lui-même ses vérifications et retrouve son réglage habituel avant
+le menu. Le solo et la connexion manuelle conservent le chargement habituel.
+
 Dans le dossier `runtime/<identifiant du jeu>/jN/logs`, `bl2-dlc.log` indique le volume lu par cette
 instance. Quand le SDK est actif, `bl2-startup.log` indique les étapes observées depuis son chargement
 et, si disponible, la résolution au premier menu. Les temps sont relatifs à chaque instance.
 Une étape peut avoir commencé avant le chargement du SDK. L’écart entre deux lignes peut aussi
-inclure d’autres tâches du jeu.
+inclure d’autres tâches du jeu. Pour chronométrer la recherche, soustrayez le temps de
+`DoDlcEnumeration` à celui de `DownloadPatcherFiles` dans le même journal.
 
 Le premier lancement multijoueur avec cette option télécharge le SDK officiel
 Willow2 v3.8 (environ 13 Mo compressés). Le SHA-256 est fixé dans le module ;
@@ -171,6 +177,12 @@ lobby advertises its private address to local and remote guests. This also appli
 An existing `-multihome` argument takes precedence. If guests get stuck connecting, check that it
 points to the correct address.
 Under **Players → Game language**, select an installed language for all instances in manual or automatic mode. **Keep current** uses the game’s usual language.
+
+With auto-join enabled, the SDK asks the game to load DLC packages synchronously during
+the first title-screen check. The image may pause for several seconds. The game runs its
+own checks and returns to its usual loading mode before the menu. Solo and manual sessions
+keep their usual loading behavior. To time the check, subtract the `DoDlcEnumeration` timestamp
+from `DownloadPatcherFiles` in the same player's `logs/bl2-startup.log`.
 
 In Borderlands GOTY Enhanced, P1 automatically hosts LAN sessions. In Split, enable **Auto-join on a private LAN** and choose a participant under **Players → Host player**.
 The selected host starts the offline campaign. PartyDeck opens the lobby on each guest screen.
