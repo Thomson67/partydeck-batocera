@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from itertools import islice
 
 PRESETS = ('keep', 'low', 'medium', 'high', 'max')
 PRESET_LABELS = dict(keep='Conserver les réglages', low='Bas', medium='Moyen', high='Élevé', max='Max')
@@ -712,6 +714,51 @@ def apply_config(prefix, payload, private_binds=PRIVATE_BINDS, directory=None, w
         write_bytes(stamp,b'Language override retired\n')
 
 
+def prefetch_dlc(game, *, max_bytes=16 * 1024 * 1024, seconds=6):
+    """Prime the filesystem cache during Wine startup, leaving enumeration to BL2."""
+    dlc = game / 'DLC'
+    if dlc.is_symlink() or not dlc.is_dir():
+        return 0, 0
+    deadline = time.monotonic() + seconds
+    total = files = 0
+    packs = [p for p in islice(dlc.iterdir(), 64) if not p.is_symlink() and p.is_dir()]
+    # Read the small descriptors first. Maps, movies, textures and character
+    # data do not belong in this pass. Never follow links outside the game.
+    for relative in ('Compat/contver.bin', 'Compat/Config/WillowDlc.ini',
+                     'Lic/contver.bin', 'Lic/Config/ConfigInstall/WillowDlc.ini', 'Lic/WillowDLC.ini',
+                     'Compat/Content/{name}_Startup_SF.upk'):
+        for pack in packs:
+            if total >= max_bytes or time.monotonic() >= deadline:
+                return files, total
+            path = pack / relative.format(name=pack.name)
+            try:
+                if path.resolve(strict=True) != path or not path.is_file():
+                    continue
+                with path.open('rb') as stream:
+                    files += 1
+                    while total < max_bytes and time.monotonic() < deadline:
+                        chunk = stream.read(min(max_bytes - total, 256 * 1024))
+                        if not chunk:
+                            break
+                        total += len(chunk)
+            except (OSError, RuntimeError):
+                continue
+    return files, total
+
+
+def warm_game_cache(directory, prefix, payload):
+    player = Path(payload['player']).resolve()
+    roots = [p.resolve() for p in (prefix, player, *PRIVATE_BINDS)]
+    if payload.get('pc_content'):
+        roots.append(Path(payload['pc_content']).resolve())
+    game = safe_path(willow_root(directory, BL2), roots)
+    started = time.monotonic()
+    files, size = prefetch_dlc(game)
+    elapsed = round(1000 * (time.monotonic() - started))
+    out = safe_path(player/'logs/bl2-dlc.log', (player,))
+    write_bytes(out, f"prefetch files={files} bytes={size} ms={elapsed}\n".encode())
+
+
 def install_hook(base, rom, player):
     from partydeck_anchor import instrument_native
     from partydeck_profiles import profile_path, read_profile, atomic_write
@@ -730,13 +777,14 @@ def install_hook(base, rom, player):
     if index not in range(4):
         raise ValueError(tr('Numéro de joueur {p0} invalide.', p0=TITLES[kind]))
     launch = dict(kind=kind, settings=options, player=str(player), index=index, width=width, height=height)
-    if kind == GOTY:
-        launch['session_players'] = int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1'))
-        launch['screen_players'] = int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', launch['session_players']))
-    elif kind == BL2:
+    launch['session_players'] = int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1'))
+    launch['screen_players'] = int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', launch['session_players']))
+    if kind == BL2:
         launch['horizontal_pair'] = (os.environ.get('PARTYDECK_SESSION_SPLIT') == 'horizontal'
-                                     and os.environ.get('PARTYDECK_SCREEN_PLAYERS',
-                                                        os.environ.get('PARTYDECK_SESSION_PLAYERS')) == '2')
+                                     and launch['screen_players'] == 2)
+        guest = profile.get('play_mode') == 'lan' and profile.get('lan_role') == 'guest'
+        first = launch['session_players'] - launch['screen_players'] if guest else 0
+        launch['prefetch_dlc'] = launch['session_players'] > 1 and index == first
     if rom.suffix.lower() == '.pc':
         launch['pc_content'] = str(rom.resolve())
     atomic_write(payload, json.dumps(launch))
@@ -761,9 +809,21 @@ if __name__ == '__main__':
             raise ValueError(tr('Le profil {p0} doit être appliqué dans la session Wine privée du joueur.', p0=title))
         # Arguments: payload, current game directory, native Wine prefix.
         directory = Path(sys.argv[2])
+        warm = payload.get('kind') == BL2 and payload.get('prefetch_dlc')
+        if sys.argv[4:] == ['--prefetch-dlc']:
+            if warm:
+                warm_game_cache(directory, Path(sys.argv[3]), payload)
+            raise SystemExit(0)
         with goty_mounts(directory, payload):
             apply_config(Path(sys.argv[3]), payload, directory=directory,
                          wine=sys.argv[4] if len(sys.argv) > 4 else None)
+        if warm:
+            # Do not keep the launcher's pipes open or delay the game on a slow NAS.
+            try:
+                subprocess.Popen([sys.executable, '-B', __file__, *sys.argv[1:4], '--prefetch-dlc'],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
     except (OSError,ValueError,KeyError,TypeError) as error:
         print(f'Windows Party / {title} : {error}',file=sys.stderr)
         raise SystemExit(1)

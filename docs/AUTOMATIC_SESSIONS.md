@@ -41,6 +41,17 @@ Sur un écran 1920×1080, cela donne 1920×540 par joueur. Si le jeu doit créer
 `WillowEngine.ini`, PartyDeck lui présente une copie privée de `DefaultEngine.ini` à cette taille.
 Le choix du préréglage du HUD et la connexion manuelle restent indépendants de la résolution.
 
+En multijoueur, une instance par PC lit en arrière-plan les petits fichiers de configuration des DLC
+et leurs paquets de démarrage pendant que Wine se lance. Cette lecture anticipée est expérimentale.
+Elle s’arrête après 16 Mio ou environ six secondes. Le jeu reste responsable de détecter les contenus
+installés. Le gain éventuel dépend du stockage et de l’état du cache.
+
+Dans le dossier `runtime/<identifiant du jeu>/jN/logs`, `bl2-dlc.log` indique le volume lu par cette
+instance. Quand le SDK est actif, `bl2-startup.log` indique les étapes observées depuis son chargement
+et, si disponible, la résolution au premier menu. Les temps sont relatifs à chaque instance.
+Une étape peut avoir commencé avant le chargement du SDK. L’écart entre deux lignes peut aussi
+inclure d’autres tâches du jeu.
+
 Le premier lancement multijoueur avec cette option télécharge le SDK officiel
 Willow2 v3.8 (environ 13 Mo compressés). Le SHA-256 est fixé dans le module ;
 une archive différente est refusée. Le téléchargement est conservé dans

@@ -974,6 +974,39 @@ class Bl2WeaponView:
         self.hip_weight = weight
 
 
+def trace_bl2_startup(path, register, viewport=None, now=time.monotonic):
+    """Record the first startup only. A stage may already be over when the SDK loads."""
+    origin = now()
+    seen = set()
+
+    def mark(stage):
+        if stage in seen or 'Frontend' in seen:
+            return
+        seen.add(stage)
+        elapsed = round(1000 * (now() - origin))
+        if stage == 'Frontend' and viewport is not None:
+            try:
+                width, height = viewport()
+                stage += f' viewport={width}x{height}'
+            except (AttributeError, IndexError, ReferenceError, RuntimeError, TypeError, ValueError):
+                pass
+        try:
+            with path.open('w' if stage == 'SDK' else 'a', encoding='ascii') as stream:
+                stream.write(f'+{elapsed}ms {stage}\n')
+        except OSError:
+            pass
+
+    mark('SDK')
+    for stage in ('DoDlcEnumeration', 'DownloadPatcherFiles', 'DoSparkAuthentication',
+                  'DoStartupDeviceSelection', 'CreateSession', 'ContinueToMenu', 'Frontend'):
+        target = ('WillowGame.FrontendGFxMovie:Start' if stage == 'Frontend'
+                  else 'WillowGame.WillowGFxMoviePressStart:' + stage)
+        try:
+            register(target, stage, lambda *args, name=stage: mark(name))
+        except (ValueError, RuntimeError, AttributeError):
+            continue
+
+
 def load():
     from mods_base import build_mod, get_pc, hook
     from unrealsdk import logging
@@ -1361,6 +1394,16 @@ def load():
     # PartyDeck session plan, rather than an SDK preference, owns activation.
     if config.get('automatic') or display_size or camera or bl2_size or bl2_horizontal:
         mod.enable()
+        if (os.name == 'nt' and config.get('kind') == 'borderlands2'
+                and config.get('player') and config['player'] == os.environ.get('PARTYDECK_PRIVATE_PLAYER')):
+            try:
+                from unrealsdk.hooks import Type, add_hook
+                trace = Path('Z:' + config['player'].replace('/', '\\'))/'logs/bl2-startup.log'
+                viewport = (lambda: bl2_viewport(get_pc())) if bl2_size or bl2_horizontal else None
+                trace_bl2_startup(trace, lambda target, stage, callback:
+                                  add_hook(target, Type.PRE, 'partydeck:startup:' + stage, callback), viewport)
+            except (ImportError, ValueError, RuntimeError, TypeError, AttributeError):
+                pass
     if bl2_horizontal and horizontal_hud > 100:
         for definition in find_all('WillowHUDGFxMovieDefinition'):
             align_bl2_mission_tracker(definition)
