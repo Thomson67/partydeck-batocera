@@ -1,6 +1,6 @@
 # Jouer en LAN sur deux PC Batocera
 
-[English](#english) · [Installation de la branche de test](../README.md#test-lan-sur-deux-pc)
+[English](#english) · [Installation sur les deux PC](../README.md#lan-sur-deux-pc)
 
 ## Vérification facultative de la liaison sans jeu
 
@@ -90,7 +90,7 @@ Dans **Session**, vous pouvez aussi choisir de un à quatre joueurs par PC. Part
 | Black Ops III | 2, 4 ou 8 | Campagne en 1 + 1, Zombies à 4 au total. En Multijoueur, jusqu’à 8 selon le mode. Les parties à plus de 4 restent expérimentales. |
 | Standard | 8 en test | Respectez la limite du jeu et du serveur. PartyDeck ne peut pas la détecter automatiquement. |
 
-Ces plafonds indiquent ce que PartyDeck autorise sur la branche de test. Pour les modes choisis dans le jeu, vérifiez directement les places du salon. Avec 4 + 4, conservez J1 à J4 sur l’hôte et J5 à J8 sur l’invité pour retrouver vos sauvegardes. Black Ops III utilise une seule instance par PC.
+Ces plafonds indiquent les limites de PartyDeck. Pour les modes choisis dans le jeu, vérifiez directement les places du salon. Avec 4 + 4, conservez J1 à J4 sur l’hôte et J5 à J8 sur l’invité pour retrouver vos sauvegardes. Black Ops III utilise une seule instance par PC.
 
 ## Démarrer une partie
 
@@ -148,7 +148,7 @@ Sur le second PC, si Plutonium lit la commande et qu’aucun paquet de jeu ne ci
 
 ## English
 
-[Install the test branch](../README.en.md#two-pc-lan-test). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. Use `host --players 4` and `guest --players 4` to test all eight players without controllers or a game. Choose 1–4 independently per PC. Each player uses the same UDP port and must receive packets from every other player. Save both outputs on failure.
+[Install on both PCs](../README.en.md#two-pc-lan). Run the SSH commands above on the host and guest, respectively. Both PCs pair automatically. For manual pairing, use `host --manual` and `guest --manual` and enter the temporary host code on the guest. Both must report **LAN verified between the two PCs**. Use `host --players 4` and `guest --players 4` to test all eight players without controllers or a game. Choose 1–4 independently per PC. Each player uses the same UDP port and must receive packets from every other player. Save both outputs on failure.
 
 If discovery fails or SSH lists multiple hosts, append the host’s actual LAN IPv4 address to the guest command, for example `guest 192.168.1.40`. Check UDP 39754, device isolation on Wi-Fi, Linux network namespaces, bridge, veth and `/dev/net/tun`. Use a trusted LAN. With **LAN pairing → Automatic**, any compatible client on the LAN can join while the host is waiting for the first guest. The temporary key goes directly to the guest. The saved code stays on the PC. Select **Manual code** on both PCs to require the shared code. Game traffic is unencrypted in both modes. Router port forwarding is unnecessary. Games run without an Internet route. Complete in-game downloads in Split first. Game logs are under `/userdata/system/windows-party/logs/`.
 
@@ -211,7 +211,7 @@ PartyDeck reserves one seat for the other PC and checks the combined count when 
 | Black Ops III | 2, 4 or 8 | Campaign in 1 + 1, Zombies with up to 4 in total. Multiplayer supports up to 8 depending on mode. Groups larger than 4 remain experimental. |
 | Standard | 8 experimental | Check the game and server limits manually. |
 
-These are PartyDeck limits for the test branch. Check the lobby for modes selected in-game. With 4 + 4, keep P1–P4 on the host and P5–P8 on the guest to reuse the same saves. Black Ops III uses a single instance per PC.
+These are the player limits in PartyDeck. Check the lobby for modes selected in-game. With 4 + 4, keep P1–P4 on the host and P5–P8 on the guest to reuse the same saves. Black Ops III uses a single instance per PC.
 
 ### Starting a game
 

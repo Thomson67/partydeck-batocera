@@ -2,7 +2,7 @@
 
 [Français](README.md) · [English](README.en.md)
 
-Play Windows games in split screen on one Batocera PC or test LAN play across two PCs.
+Play Windows games in split screen on one Batocera PC or over LAN across two PCs.
 
 - Supports one to four players per PC and up to eight on LAN, depending on the game and mode.
 - Uses existing `.wine`, `.pc` and `.wsquashfs` games from the Windows system.
@@ -14,12 +14,12 @@ Play Windows games in split screen on one Batocera PC or test LAN play across tw
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
-## Two-PC LAN test
+## Two-PC LAN
 
-This experimental branch builds on 1.4.2. Close the games and configurator, then install it on both PCs. Use matching game builds and mods.
+Close all games and the configurator, then run this command on each Batocera PC. It installs the stable version and switches future updates to `main`, even if you previously used a preview. Use matching game builds and mods on both PCs.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
 ```
 
 Restart EmulationStation after updating. **Session** appears in the advanced options for the **Windows Party** system and for each game. In **PartyDeck → Settings**, **Global game mode** and **This PC’s LAN role** edit the same two system options.
@@ -47,19 +47,21 @@ Each PC detects its inputs at launch. The waiting screen shows local controls an
 
 The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 and the second PC uses P5 to P8. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 
-**[LAN guide for all 17 profiles and the standard profile](docs/LAN.md#english)** · Run the stable Installation command on each PC to switch back.
+**[LAN guide for all 17 profiles and the standard profile](docs/LAN.md#english)** · [Release notes](docs/lan-release.md#english)
 
-### Preview v1.5.0-lan.4
+## Version 1.5.0
+
+- **Two-PC LAN** supports up to eight players depending on the game and mode. Under **Session**, select **Host game** on one PC and **Join game** on the other.
 
 - **Black Ops III** installs the LAN plugins for 3 + 1 and 2 + 2 automatically. Press **R3** or **F1** for the game guide. The [BO3 guide](docs/BLACK_OPS_III.md#english) covers known limitations and the 1 + 1 campaign.
 - **Borderlands 2** sets the horizontal split resolution on first launch. With auto-join enabled, DLC checks run faster and the picture may pause for a few seconds. In Split, PartyDeck recognizes the host’s lobby even when the profile’s host name is blank.
 - **Diablo II Resurrected** enables Ultrawide and dedicated readability settings for two-player horizontal split. **Fable III** defaults to music on P1 only for new profiles.
 
-### Preview v1.5.0-lan.3 · Left 4 Dead 2
+### Left 4 Dead 2
 
 - Under **Options**, all three field of view settings default to **Auto**. Each screen uses **Auto (90°)** for full screen or grid view, **Auto (75°)** for horizontal split and **Auto (105°)** for vertical split.
 - For each layout, you can also choose a fixed angle from 75° to 120° in 5° steps, or choose **In-game setting** to let L4D2 control the field of view. Weapon field of view stays unchanged.
-- Upgrading switches previous defaults to **Auto**. Other angles and **In-game setting** selections from lan.2 are preserved.
+- Upgrading switches previous defaults to **Auto**. Other angles and **In-game setting** selections are preserved.
 - LAN guests start with P1 by default. If joining times out, set **Options → LAN guest launch → Wait for the map** on the guest PC. Split still checks for a playable map.
 - For compatible installations in `C:\game\bin`, PartyDeck supplies the path to Goldberg at launch to help prevent intermittent hangs. The original DLL, archive and saves stay intact.
 

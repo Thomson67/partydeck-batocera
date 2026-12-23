@@ -1,6 +1,6 @@
 # Black Ops III en LAN sur deux PC
 
-[English](#english) · [Installation LAN](../README.md#test-lan-sur-deux-pc) · [Aide réseau](LAN.md)
+[English](#english) · [Installation LAN](../README.md#lan-sur-deux-pc) · [Aide réseau](LAN.md)
 
 **Qui lance la partie ?** J1 choisit le mode sur le PC hôte. En Zombies ou en Multijoueur, J1 peut lancer dès que chaque PC affiche ses propres joueurs. En Campagne, attendez que les deux écrans affichent les deux joueurs dans le même salon.
 
@@ -58,7 +58,7 @@ Le [complément audio du prologue](../plugins/BO3/README.md#campagne-lan-en-11) 
 
 Le tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b) désigne le code de jeu testé sur `test/lan` avec BOIII 3.1.0 et Local Splitscreen 2.8.0. Les deux pages du guide sont un ajout ultérieur.
 
-Sur **test/lan**, l’installateur récupère [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) sur chaque PC. Les DLL correspondent à la référence ci-dessus. L’installation automatique est postérieure au tag. Laissez le ZIP d’origine de Local Splitscreen intact. Aucune copie manuelle n’est nécessaire.
+Depuis la version 1.5.0, l’installateur récupère [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) sur chaque PC. Les DLL correspondent à la référence ci-dessus. L’installation automatique est postérieure au tag. Laissez le ZIP d’origine de Local Splitscreen intact. Aucune copie manuelle n’est nécessaire.
 
 Les [modules LAN](../plugins/BO3/lan/README.md) sont installés avec leur notice dans `/userdata/system/windows-party/plugins/BO3/`. Le mode 3 + 1 utilise `bo3-pd-lan-experiment.dll` chez J1 et le 2 + 2 utilise `bo3-pd-native.dll` sur les deux PC. Le 1 + 1 et le Split local conservent leur fonctionnement habituel.
 
@@ -68,7 +68,7 @@ Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijou
 
 ## English
 
-[LAN setup](../README.en.md#two-pc-lan-test) · [Network troubleshooting](LAN.md#english)
+[LAN setup](../README.en.md#two-pc-lan) · [Network troubleshooting](LAN.md#english)
 
 **Who starts the game?** P1 chooses the mode on the host PC. In Zombies and Multiplayer, start when each PC shows its own local players. In Campaign, wait until both screens show both players in the same lobby.
 
@@ -126,7 +126,7 @@ Use one controller and one character per PC. Start both games offline over LAN. 
 
 Tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b) identifies the gameplay code tested on `test/lan` with BOIII 3.1.0 and Local Splitscreen 2.8.0. The two-page guide was added later.
 
-On **test/lan**, the installer downloads [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) on each PC. The DLLs match the tested version above. Automatic installation was added after the tag. Leave the original Local Splitscreen ZIP untouched. No manual copying is required.
+Starting with version 1.5.0, the installer downloads [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) on each PC. The DLLs match the tested version above. Automatic installation was added after the tag. Leave the original Local Splitscreen ZIP untouched. No manual copying is required.
 
 The [LAN plugins](../plugins/BO3/lan/README.md) and their notices are installed under `/userdata/system/windows-party/plugins/BO3/`. The 3 + 1 setup uses `bo3-pd-lan-experiment.dll` on the host. The 2 + 2 setup uses `bo3-pd-native.dll` on both PCs. The 1 + 1 and local Split modes keep their usual behavior.
 

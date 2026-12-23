@@ -2,7 +2,7 @@
 
 [Français](README.md) · [English](README.en.md)
 
-Jouez à plusieurs sur un PC en écran partagé ou testez une partie en LAN sur deux PC Batocera.
+Jouez à plusieurs en écran partagé sur un PC ou en LAN sur deux PC Batocera.
 
 - Formats `.wine`, `.pc` et `.wsquashfs`, conservés dans le système Windows.
 - De un à quatre joueurs par PC et jusqu’à huit en LAN selon le jeu et le mode.
@@ -15,12 +15,12 @@ Jouez à plusieurs sur un PC en écran partagé ou testez une partie en LAN sur 
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
-## Test LAN sur deux PC
+## LAN sur deux PC
 
-Cette branche expérimentale part de la version 1.4.2. Installez-la sur les deux PC, avec la même version du jeu et des mods. Fermez d’abord les jeux et le configurateur.
+Fermez les jeux et le configurateur, puis exécutez cette commande sur chaque Batocera. Elle installe la version stable et active les mises à jour depuis `main`, même si vous utilisiez une préversion. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/lan/install.sh | PARTYDECK_REVISION=test/lan bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
 ```
 
 Redémarrez EmulationStation après la mise à jour. La rubrique **Session** apparaît dans les options avancées du système **Windows Party** et de chaque jeu. Dans **PartyDeck → Paramètres**, **Mode de jeu global** et **Rôle LAN de ce PC** règlent directement les deux options système correspondantes.
@@ -48,19 +48,21 @@ Chaque PC détecte ses périphériques au lancement. L’écran d’attente affi
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utilise J1 à J4 et le second PC J5 à J8. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 
-**[Guide LAN des 17 profils et du profil standard](docs/LAN.md)** · Pour revenir à la version stable sur chaque machine, utilisez la commande de la section Installation.
+**[Guide LAN des 17 profils et du profil standard](docs/LAN.md)** · [Notes de version](docs/lan-release.md)
 
-### Préversion v1.5.0-lan.4
+## Version 1.5.0
+
+- **LAN sur deux PC** permet de répartir jusqu’à huit joueurs selon le jeu et le mode. Dans **Session**, choisissez **Héberger la partie** sur un PC et **Rejoindre la partie** sur l’autre.
 
 - **Black Ops III** installe automatiquement les modules LAN pour les groupes 3 + 1 et 2 + 2. Ouvrez le guide avec **R3** ou **F1** pour voir les étapes de chaque mode. La [fiche BO3](docs/BLACK_OPS_III.md) détaille les limites connues et la campagne en 1 + 1.
 - **Borderlands 2** règle la résolution dès le premier démarrage en partage horizontal. La recherche des DLC est accélérée avec la connexion automatique. L’image peut rester fixe quelques secondes. En Split, PartyDeck reconnaît le nom du salon même si le nom de l’hôte est vide dans le profil.
 - **Diablo II Resurrected** active Ultrawide et des réglages de lisibilité dédiés à deux en horizontal. **Fable III** réserve par défaut la musique à J1 pour les nouveaux profils.
 
-### Préversion v1.5.0-lan.3 · Left 4 Dead 2
+### Left 4 Dead 2
 
 - Dans **Options**, les trois champs de vision sont sur **Auto** par défaut. Chaque écran utilise **Auto (90°)** en plein écran ou en grille, **Auto (75°)** en partage horizontal et **Auto (105°)** en partage vertical.
 - Pour chaque affichage, vous pouvez aussi choisir un angle fixe de 75° à 120° par pas de 5°, ou **Réglage du jeu** pour laisser L4D2 gérer le champ de vision. Le champ de vision de l’arme reste inchangé.
-- À la mise à jour, les anciennes valeurs par défaut passent sur **Auto**. Les autres angles et les choix **Réglage du jeu** de la préversion lan.2 sont conservés.
+- À la mise à jour, les anciennes valeurs par défaut passent sur **Auto**. Les autres angles et les choix **Réglage du jeu** sont conservés.
 - Les invités LAN démarrent avec J1 par défaut. Si la connexion expire, réglez **Options → Démarrage des invités LAN → Attendre la carte** sur le PC invité. Le mode Split garde la détection de la carte.
 - Pour les installations compatibles dans `C:\game\bin`, PartyDeck fournit le chemin à Goldberg au lancement pour éviter un blocage intermittent. La DLL, l’archive et les sauvegardes d’origine restent intactes.
 

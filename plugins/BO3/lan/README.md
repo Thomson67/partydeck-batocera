@@ -1,8 +1,8 @@
 # Zombies et multijoueur en LAN à deux PC
 
-[PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) fournit les deux modules et la notice MinHook/HDE. L’installateur de `test/lan` les vérifie avant de remplacer les fichiers dans `plugins/BO3/`. Les modules déjà conformes restent en place. Le ZIP de 213 625 octets a pour SHA-256 `854a89557624f0cf278ae143fc22468f9d014025418383195cce9bfa36427cce`. Le cache se trouve sous `dependencies/bo3/lan/1.0.0/`. Le paquet inclut les sources PartyDeck et les instructions de compilation dans `src/`.
+[PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) fournit les deux modules et la notice MinHook/HDE. L’installateur de PartyDeck les vérifie avant de remplacer les fichiers dans `plugins/BO3/`. Les modules déjà conformes restent en place. Le ZIP de 213 625 octets a pour SHA-256 `854a89557624f0cf278ae143fc22468f9d014025418383195cce9bfa36427cce`. Le cache se trouve sous `dependencies/bo3/lan/1.0.0/`. Le paquet inclut les sources PartyDeck et les instructions de compilation dans `src/`.
 
-The `test/lan` installer verifies both plugins and their notices from [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0). Valid files remain in place. The package includes PartyDeck sources and build instructions in `src/`.
+The PartyDeck installer verifies both plugins and their notices from [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0). Valid files remain in place. The package includes PartyDeck sources and build instructions in `src/`.
 
 ## Deux duos natifs en LAN
 
