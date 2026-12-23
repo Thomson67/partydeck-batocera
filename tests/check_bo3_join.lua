@@ -6,7 +6,7 @@ file = assert(io.open("plugins/BO3/partydeck_party.lua", "r"))
 local shared = file:read("*a")
 template = shared .. "\n" .. template
 file:close()
-local function frontend(seats, total, pairTrial)
+local function frontend(seats, total, pairTrial, nativePair)
     __partydeck_join = nil
     local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, now = 0}
     Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LAN = 1}}
@@ -67,6 +67,7 @@ local function frontend(seats, total, pairTrial)
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
     header = header .. 'local totalSeats = ' .. (total or 4) .. '\n'
     if pairTrial then header = header .. 'local pdPairTrial = true\n' end
+    if nativePair then header = header .. 'local pdNativePair = true\n' end
     local run = assert((loadstring or load)(header .. template))
     function s.reload(keepRoot)
         if not keepRoot then LUI.roots.UIRootFull = newRoot() end
@@ -481,8 +482,8 @@ assert(s.calls == 2)
 
 -- Returning from a 2+2 game can show three rows but report four used
 -- controllers. Only the launcher can confirm that P1 actually ended it.
-local function returning()
-    local r = frontend(2)
+local function returning(nativePair)
+    local r = frontend(2, 4, false, nativePair)
     r.nav, r.count = 2, 4
     r.rows = {{isLocal = false}, {isLocal = 0},
               {isLocal = true, localController = 1, gamertag = "private-name"}}
@@ -628,8 +629,61 @@ r.advance(12); __partydeck_join.manual()
 assert(r.requests==2 and restores==1 and r.calls==1)
 r.pending="resume"; r.advance(12)
 assert(r.calls==2)
--- B on P4 leaves one primary and two remote rows. Nothing should
--- disband this group until the primary explicitly asks to restore it.
+-- With the optional native plugin a refused A can bring the pair back
+-- to the mode picker once. No connection before a confirmed map offer.
+for _, nav in ipairs({1,2}) do
+    for _, case in ipairs({"ok","changed","timeout","reject"}) do
+        local p=returning(true)
+        local menu,backs,adds={menuName="Lobby"},0,0
+        LUI.roots.UIRootFull.getFirstChild=function() return menu end
+        p.nav,p.game,p.count=nav,true,1
+        local row={isLocal=true, localController=0, xuid=99}
+        p.rows={row,{isLocal=false},{isLocal=false}}
+        Enum.LobbyModule={LOBBY_MODULE_HOST=0,LOBBY_MODULE_CLIENT=1}
+        LuaEnums={LEAVE_WITH_PARTY={WITH=2}}
+        Engine.IsControllerBeingUsed=function(i) return i<p.count end
+        Engine.IsLobbyActive=function(t) return t==0 or p.game end
+        Engine.GetLobbyClientCount=function(t) return t==0 and p.count or #p.rows end
+        Engine.LobbyJoinCount=function() return 0 end
+        Engine.LobbyGetSessionClients=function(m,t)
+            if t==1 then return {sessionClients=p.rows} end
+            return {sessionClients=m==1 and p.stale and {} or {row}}
+        end
+        Engine.LobbyVM_CallFunc=function(op,args)
+            assert(op=="GoBack" and args.controller==0 and args.withParty==2)
+            backs=backs+1
+            return case~="reject"
+        end
+        LobbyAddLocalClient=function(m,pad)
+            assert(m==menu and pad==1 and not p.game and p.nav==5)
+            adds=adds+1
+            p.rows[2]={isLocal=true,localController=1,xuid=98}
+            p.count=2
+        end
+        local retry=__partydeck_join.retrySplit
+        p.advance(8)
+        retry(0)
+        p.stale=true;retry(1);p.stale=false
+        p.idle=false;retry(1);p.idle=true
+        p.mode=0;retry(1);p.mode=1
+        assert(backs==0 and adds==0)
+        retry(1)
+        assert(backs==1)
+        if case=="timeout" then p.advance(24) end
+        if case=="changed" then row.xuid=55 end
+        p.nav,p.game,p.rows=5,false,{row}
+        p.advance(12)
+        assert(backs==1 and adds==(case=="ok" and 1 or 0) and p.calls==0)
+        if case=="ok" then
+            __partydeck_join.prepareMode("resume",8,nav==1 and "mp" or "zm")
+            assert(backs==1 and not __partydeck_join.preparing)
+            p.pending="resume";p.advance(10)
+            assert(p.calls==1)
+        end
+        LobbyAddLocalClient,LuaEnums=nil,nil
+    end
+end
+-- Without the plugin, keep the primary's manual action.
 for _, nav in ipairs({1,2}) do
     r = returning()
     r.nav, r.managed, r.count, r.game, r.private = nav, true, 1, true, 1

@@ -1,6 +1,32 @@
-# Zombies et multijoueur en LAN à deux ou trois joueurs locaux avec J4
+# Zombies et multijoueur en LAN à deux PC
 
-Cette expérience concerne BATOCERA en 3+1, avec un seul invité natif sur le second PC. Le dépôt contient le code de la correction. La DLL expérimentale reste privée et le ZIP original de Local Splitscreen reste intact. Le montage est limité au processus hôte et vérifie la taille et l’empreinte de la DLL. Le 2+2 reste natif.
+## Deux duos natifs en LAN
+
+En 2+2, former les deux duos avant la première carte. Au retour, le deuxième joueur de chaque PC peut quitter avec **B** et revenir avec **A**. Si BO3 refuse le retour du second joueur invité dans le groupe distant, son PC revient au choix des modes. Attendre les deux noms sur chaque écran, puis lancer depuis le PC hôte. Le duo invité rejoint automatiquement pendant le chargement. Le départ du chef de groupe et la fermeture du serveur sont des opérations distinctes.
+
+Cette prise en charge utilise le module privé facultatif `plugins/BO3/bo3-pd-native.dll` sur les deux PC, avec BOIII 3.1.0. [native.c](native.c) et [native_routes.h](native_routes.h) mémorisent la liaison locale de chaque membre de PRIVATE. Quand BOIII lui attribue une liaison RAWIP pendant un ajout, ils restaurent la liaison déjà observée pour le même identifiant et la même manette. Dans GAME, ils exigent aussi le même objet client que dans PRIVATE. Le module ne crée aucun joueur.
+
+Compilation privée x86-64 Windows avec Zig 0.14.1 et MinHook 1.3.4 (Tsuda Kageyu et contributeurs), en C avec `-O2 -s -shared -fms-extensions -DWIN32`, répertoire d’en-têtes `include` et sources `src/buffer.c`, `src/hook.c`, `src/trampoline.c` et `src/hde/hde64.c` de MinHook. Conserver la [licence et les mentions de MinHook](https://github.com/TsudaKageyu/minhook/blob/v1.3.4/LICENSE.txt) avec toute copie binaire. Le dépôt ne fournit aucune DLL. Seule la version dont la taille et l’empreinte sont validées dans PartyDeck est montée dans la session. Sans cette version, la gestion native reste inchangée. Le test [check_bo3_native.c](../../../tests/check_bo3_native.c) couvre les changements d’identité, les places invalides et la restauration des deux liaisons.
+
+## Two native LAN pairs
+
+In 2+2, seat both pairs before the first map. Back in the lobby, the second player on each PC can press **B** to leave and **A** to return. If BO3 rejects the second guest's return to the remote group, the guest PC goes back to mode selection. Wait for two names on each screen and launch from the host. The guests join automatically during loading. Leaving as the group leader and closing the server are separate actions.
+
+The optional private `plugins/BO3/bo3-pd-native.dll` is checked for size and SHA-256 on both PCs. It restores only previously observed local routes for the same identity and controller in BOIII 3.1.0. The regular 2+2 path remains available without the DLL. The 3+1 plugin is separate. Build [native.c](native.c) for Windows x86-64 with Zig 0.14.1 and MinHook 1.3.4 using the files and flags above. Include the MinHook license and notices with any binary copy.
+
+## Sortie du PC invité en 1+1 et 2+2
+
+En Zombies et en multijoueur, **Quitter partie** depuis le chef invité fait sortir le groupe de ce PC. J1 peut continuer. En multijoueur, BOIII peut afficher `EXE_CONFIGSTRINGMISMATCH3` après la sortie. Valider **OK** et vérifier les noms au choix des modes. En cas de fermeture du serveur, valider le message de déconnexion. Après une sortie normale du PC invité, attendre que J1 lance une nouvelle carte pour le rejoindre automatiquement.
+
+[partydeck_guest_lobby.lua](../partydeck_guest_lobby.lua) demande à BOIII de quitter GAME avec le groupe. Si le message ci-dessus arrive après le retour au choix des modes, la récupération qui détruirait une seconde fois le groupe est évitée uniquement pendant 30 secondes et pour les mêmes identités locales. Les messages du jeu et les autres traitements d’erreur sont conservés. En match à mort par équipe 1+1, un invité bloqué dans l’équipe des spectateurs avant sa première apparition reçoit une demande d’affectation automatique. Il choisit ensuite sa classe.
+
+## Leaving from the guest PC in 1+1 and 2+2
+
+In Zombies and Multiplayer, the guest leader's **Leave Game** takes the local group out of the match. The host can keep playing. In Multiplayer BOIII may display `EXE_CONFIGSTRINGMISMATCH3` after leaving. Press **OK** and check the names at mode selection. The next host map starts a new automatic join. The guest script keeps the original error dialog and avoids a second recovery only for the same local players, within 30 seconds of leaving GAME. In 1+1 Team Deathmatch a guest stuck on the spectator team before the first spawn gets one auto-assign request and can then pick a class.
+
+## Trio local avec un invité
+
+Cette expérience concerne BATOCERA en 3+1, avec un seul invité natif sur le second PC. Le dépôt contient le code de la correction. La DLL expérimentale reste privée et le ZIP original de Local Splitscreen reste intact. Le montage est limité au processus hôte et vérifie la taille et l’empreinte de la DLL.
 
 ## À la manette
 

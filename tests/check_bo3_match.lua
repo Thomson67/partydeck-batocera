@@ -1294,8 +1294,9 @@ do
 end
 -- A solo MP guest on the spectator team may request auto-assign once
 -- before first spawn, without choosing a class or changing an active player.
-for _,case in ipairs({"solo","playing","menu","dead","spawn","zombies","other","stock","two"}) do
-    local guest=session(false,case=="two" and 2 or 1,4,nil,case~="stock")
+for _,case in ipairs({"solo","playing","menu","dead","spawn","zombies","other","stock","two","one","leader","story"}) do
+    local small=case=="one" or case=="leader" or case=="story"
+    local guest=session(case=="leader",case=="two" and 2 or 1,small and 2 or 4,nil,not small and case~="stock")
     local requests,notify=0,{}
     LUI.roots.UIRoot0.getFirstChild=function() end
     Enum.UIVisibilityBit={BIT_HUD_VISIBLE=0, BIT_WEAPON_HUD_VISIBLE=1, BIT_UI_ACTIVE=26,
@@ -1317,10 +1318,10 @@ for _,case in ipairs({"solo","playing","menu","dead","spawn","zombies","other","
         assert(p==0 and menu=="ChangeTeam" and key=="autoassign")
         requests=requests+1
     end
-    guest.map=case=="zombies" and "zm_temple" or "mp_sector"
+    guest.map=case=="zombies" and "zm_temple" or case=="story" and "cp_mi_eth_prologue" or "mp_sector"
     guest.init();guest.init();guest.playing=true;guest.tick()
     if case=="spawn" then notify.callback(notify) end
     for i=1,125 do guest.tick() end
-    assert(requests==(case=="solo" and 1 or 0),case)
+    assert(requests==((case=="solo" or case=="one") and 1 or 0),case)
 end
 print("BO3: menus, intact group, loading, first snapshot, incomplete pads, HUD and replay passed.")

@@ -31,6 +31,9 @@ TRIO_PLUGIN = 'plugins/BO3/bo3-pd-lan-experiment.dll'
 TRIO_SHA256 = '9c1b67bf776d8d2191d6c68741dd2b571ecebe60490940da42fe237571a819d9'
 FLEX_SHA256 = 'de88549b0377d1fa8681c9bd5e1deac146fdd03c2bf630568384f91b96b75167'
 FLEX_SIZE = 453632
+NATIVE_PLUGIN = 'plugins/BO3/bo3-pd-native.dll'
+NATIVE_SHA256 = '70decdb1bee571006b601f2ad16671bd71aad07c0267b2b92a477fc1b85a10f8'
+NATIVE_SIZE = 30720
 MP_MENU = 'boiii/ui_scripts/zz_mplan/__init__.lua'
 FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
                    ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
@@ -51,6 +54,7 @@ JOIN_SCRIPT = 'plugins/BO3/partydeck_join.lua'
 MATCH_SCRIPT = 'plugins/BO3/partydeck_match.lua'
 PARTY_SCRIPT = 'plugins/BO3/partydeck_party.lua'
 LOBBY_SCRIPT = 'plugins/BO3/partydeck_lobby.lua'
+GUEST_LOBBY_SCRIPT = 'plugins/BO3/partydeck_guest_lobby.lua'
 JOIN_ENV = 'PARTYDECK_BO3_GUEST'
 PAIR_ENV = 'PARTYDECK_BO3_NATIVE_PAIR'
 PORT = 27017
@@ -492,7 +496,16 @@ def native_pair():
             and os.environ.get(JOIN_ENV) in ('host', '1'))
 
 
-def native_pair_view(player, game, remounted):
+def native_plugin(base):
+    source = local_path(base, NATIVE_PLUGIN)
+    if source.is_file() and source.stat().st_size == NATIVE_SIZE:
+        data = source.read_bytes()
+        if sha256(data).hexdigest() == NATIVE_SHA256:
+            return data
+    return None
+
+
+def native_pair_view(player, game, remounted, plugin=None):
     """Hide the four-seat extension from BOIII even after an earlier local session."""
     from partydeck_managed_mods import activate, private_directory
     if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
@@ -505,8 +518,16 @@ def native_pair_view(player, game, remounted):
         if not target.is_dir():
             continue
         omit = {entry.name for entry in target.iterdir() if entry.name.casefold() in excluded}
-        if omit:
+        route = folder == 'plugins' and plugin is not None
+        if route:
+            omit.update(entry.name for entry in target.iterdir()
+                        if entry.name.casefold() == Path(NATIVE_PLUGIN).name)
+        if omit or route:
             view = private_directory(player, 'bo3-' + folder, target, omit)
+            if route:
+                with (view / Path(NATIVE_PLUGIN).name).open('xb') as output:
+                    output.write(plugin)
+                print('PD-BO3 native pair verified', file=sys.stderr, flush=True)
             activate(view, target)
             remounted.add(target)
 
@@ -563,6 +584,25 @@ def campaign_lobby_view(data):
       if print then print("PD-BO3 LobbyVM CP LAN manual") end
     end
     Engine.TEMPGameModeSetMode(pdMode)''')
+
+
+def guest_lobby_view(data, helper, *, story):
+    """Keep campaign setup independent of the native guest's ZM/MP exit."""
+    campaign = campaign_lobby_view(data) if story else None
+    header = b'LobbyVM.LobbyClientLeftEvent = function(event)'
+    if (not helper or b'\0' in data or data.count(header) != 1
+            or data.count(b'LobbyVM.OnComErrorCleanup = function(comErrorData)') != 1
+            or b'PD native guest' in data):
+        return campaign
+    view = campaign or data
+    # Keep BOIII's migration/recovery checks, queue, sound and notification.
+    # Change only the action for a lost GAME host, never a PRIVATE host.
+    lost = b'LobbyVM.LobbyHostLeftNoMigration = function(lobbyData)'
+    queue = b'Lobby.ProcessQueue.AddToQueue("HostLeftNoMigrationGame", Lobby.Process.Recover(controller))'
+    if view.count(lost) == view.count(queue) == 1 and queue in view.split(lost)[1].split(b'\nend', 1)[0]:
+        view = view.replace(queue, queue.replace(b'Lobby.Process.Recover(controller)',
+            b'pdGuestLeave(lobbyData) or Lobby.Process.Recover(controller)'))
+    return b'local pdGuestLeave\n' + view + b'\n' + helper
 
 
 def mount_lobby_views(player, game, transform):
@@ -627,7 +667,9 @@ def session_options(base, player, game, executable, settings, patch=None):
     if patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable) as remounted:
             if native_pair():
-                native_pair_view(player, game, remounted)
+                source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
+                plugin = native_plugin(base) if (source/'native-pair').is_file() else None
+                native_pair_view(player, game, remounted, plugin)
             if patch:
                 target = local_path(game, 'BlackOps3.exe')
                 if not patch.is_file() or patch.stat().st_size != PATCH_SIZE:
@@ -652,7 +694,12 @@ def session_options(base, player, game, executable, settings, patch=None):
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
                 folder = 'partydeck_join' if guest else 'partydeck_match'
                 mount_folder(game, 'boiii/ui_scripts/' + folder, source/'ui')
-                if native_pair() and (source/'campaign-pair').is_file():
+                story = (source/'campaign-pair').is_file()
+                if native_pair() and guest and (story or (source/'native-pair').is_file()):
+                    path = local_path(base, GUEST_LOBBY_SCRIPT)
+                    helper = path.read_bytes() if path.is_file() else None
+                    mount_lobby_views(player, game, lambda data: guest_lobby_view(data, helper, story=story))
+                elif native_pair() and story:
                     mount_lobby_views(player, game, campaign_lobby_view)
                 if host and (source/'trio-host').is_file():
                     trial = (source/'trio-host').read_bytes()
@@ -1231,6 +1278,9 @@ class HostMatch:
             header += f'local lanSeats = {link.total}\n'
             if len(link.slots) == 1 and link.total == 2:
                 atomic_write(directory/'campaign-pair', '1\n')
+            if len(link.slots) == 2 and link.total == 4 and native_plugin(base):
+                atomic_write(directory/'native-pair', '1\n')
+                header += 'local pdNativePair = true\n'
             if len(link.slots) == 3 and link.total == 4:
                 # Only this private build supports either secondary controller.
                 plugin = None if test_pair or test_park or native_pair() else trio_plugin(base)
@@ -1285,6 +1335,10 @@ class GuestJoin:
         seats = self.seats = len(network.link.slots)
         self.host = f'{self.endpoint[0]}:{PORT}'
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
+        self.native_duo = seats == network.link.offset == 2 and native_plugin(base) is not None
+        if self.native_duo:
+            atomic_write(self.directory/'native-pair', '1\n')
+            header += 'local pdNativePair = true\n'
         self.pair_trial = test_pair is True and seats == 1 and network.link.offset == 3
         if self.pair_trial:
             self.pair_played = self.detach = False
@@ -1384,6 +1438,13 @@ class GuestJoin:
         tag = {b'zm': 'zm', b'mp': 'mp', b'cp': 'cp'}.get(mode, '')
         # BOIII can carry frontend.gsc into the next map on an early merge.
         prepare_only = mode in self.preparation_modes.values() and not self.current and not loading
+        # A returning native pair can join from the mode picker. Creating
+        # an intermediate GAME there can time out and discard PRIVATE.
+        # Do not keep triggering BOIII's "Executed ready_resume" toast.
+        returning_pair = (self.native_duo or self.host_seats == self.seats == 1) and (
+            self.generation and tag in ('zm', 'mp'))
+        if returning_pair and prepare_only:
+            tag = ''
         prepare_keys = ()
         if lobby and mode == b'cp' and prepare_only:
             # From the mode selector, only open CP. The CP menu itself
@@ -1391,8 +1452,11 @@ class GuestJoin:
             suffix, keys = '-lobby', ('resume', 'cp')
             prepare_keys = ('resume',)
         elif loading:
-            # Only the corresponding mode lobby can consume the early offer.
+            # A restored 2+2 pair waits in PRIVATE at mode selection. Waiting
+            # until J1 is live makes both guests spectators for round one.
             suffix, keys = '-loading', (tag,)
+            if returning_pair:
+                keys += ('resume',)
         elif prepare_only:
             suffix, keys = '-prepare', ('resume',)
             # The solo guest may have returned to the other mode after a

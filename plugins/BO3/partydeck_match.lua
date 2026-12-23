@@ -241,6 +241,11 @@ do
                 print("PD-BO3 retry local pad=" .. pad .. " attempt=" .. request.tries
                     .. (remote and " guest" or " local"))
                 LobbyAddLocalClient(menu, pad)
+                if remote and not hostPC and pdNativePair and seats == 2 and totalSeats == 4
+                    and not yes(Engine.IsControllerBeingUsed(pad)) then
+                    local guest = rawget(_G, "__partydeck_join")
+                    if guest and guest.retrySplit then guest.retrySplit(pad) end
+                end
                 if ForceLobbyButtonUpdate then ForceLobbyButtonUpdate(pad) end
                 if not remote and request.tries < 2 and not yes(Engine.IsControllerBeingUsed(pad)) then
                     request.wait = 3
@@ -403,7 +408,8 @@ do
             -- A map connection can land the solo LAN guest on the spectator
             -- team without a class menu. Only handle the initial spawn in TDM.
             if index == 0 then
-                load.teamCandidate = not hostPC and pdPairTrial == true and totalSeats == 4 and seats == 1
+                load.teamCandidate = not hostPC and seats == 1
+                    and (totalSeats == 2 or (pdPairTrial == true and totalSeats == 4))
                     and load.map:match("^mp_") and pad == 0 and spec == "1" and team == "1"
                     and hud == "1" and ui == "0" and full == "0"
             elseif index == 4 and load.teamCandidate and Engine.SendMenuResponse

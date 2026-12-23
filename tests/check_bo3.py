@@ -873,6 +873,22 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
 
     assert not (ui.parent/'trio-host').exists()
     assert not list(ui.glob('pd_phase_pair*.lua'))
+    assert not (ui.parent/'native-pair').exists()
+    plugin_base = Path(folder)/'optional'
+    native = plugin_base/bo3.NATIVE_PLUGIN
+    native.parent.mkdir(parents=True)
+    sample = b'x'*bo3.NATIVE_SIZE
+    native.write_bytes(sample)
+    assert bo3.native_plugin(plugin_base) is None
+    with patch.object(bo3, 'NATIVE_SHA256', sha256(sample).hexdigest()):
+        assert bo3.native_plugin(plugin_base) == sample
+        native.write_bytes(sample[:-1])
+        assert bo3.native_plugin(plugin_base) is None
+    with patch.object(network, 'prefix'), patch.object(bo3, 'native_plugin', return_value=sample):
+        bo3.HostMatch(scripts.parent, Path(folder)/'j1', '9'*32, network, cleanup)
+        paired = bo3.join_directory(Path(folder)/'j1', '9'*32)
+        assert (paired/'native-pair').is_file() and not (paired/'campaign-pair').exists()
+        assert 'local pdNativePair = true' in (paired/'ui/__init__.lua').read_text()
     link.publish.assert_called_with(bo3_phase='boot', bo3_loading_from='')
     root = Path(folder)
     player = root/'j1'
@@ -1101,6 +1117,21 @@ end
                 cp_source.replace(b'params.toTarget', b'other'), cp_source.replace(b'  if dedicated', b'end\n  if dedicated')):
         assert bo3.campaign_lobby_view(bad) is None
     assert bo3.LOBBY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+    assert bo3.GUEST_LOBBY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
+    helper = (scripts.parent/bo3.GUEST_LOBBY_SCRIPT).read_bytes()
+    hooks = (b'LobbyVM.LobbyClientLeftEvent = function(event) end\n'
+             b'LobbyVM.OnComErrorCleanup = function(comErrorData) end\n')
+    assert bo3.guest_lobby_view(cp_source, helper, story=True) == cp_view
+    preamble = b'local pdGuestLeave\n'
+    assert bo3.guest_lobby_view(hooks, helper, story=False) == preamble+hooks+b'\n'+helper
+    assert bo3.guest_lobby_view(cp_source+hooks, helper, story=True) == preamble+cp_view+hooks+b'\n'+helper
+    loss = (b'LobbyVM.LobbyHostLeftNoMigration = function(lobbyData)\n'
+            b'  Lobby.ProcessQueue.AddToQueue("HostLeftNoMigrationGame", Lobby.Process.Recover(controller))\nend\n')
+    assert b'pdGuestLeave(lobbyData) or Lobby.Process.Recover' in bo3.guest_lobby_view(hooks+loss, helper, story=False)
+    assert bo3.guest_lobby_view(hooks+loss*2, helper, story=False).count(loss) == 2
+    assert bo3.guest_lobby_view(cp_source+hooks, None, story=True) == cp_view+hooks
+    for bad in (b'', b'\0'+hooks, hooks*2, hooks+helper, hooks.replace(b'LeftEvent', b'Other')):
+        assert bo3.guest_lobby_view(bad, helper, story=False) is None
     fixture = b"""require("lua.Lobby.Process.LobbyProcessNavigate")
 LobbyVM.OnMatchEnd = function(matchData)
   Lobby.Timer.OnMatchEnd(matchData)
@@ -1185,6 +1216,20 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
                               open_probe=lambda i: nullcontext(probe))
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', 'c'*32, network, cleanup)
     ui = guest.directory/'ui'
+    with patch.object(bo3, 'native_plugin', return_value=b'fixture'):
+        paired = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', '8'*32, network, cleanup)
+        assert (paired.directory/'native-pair').is_file()
+        assert 'local pdNativePair = true' in (paired.directory/'ui/__init__.lua').read_text()
+        paired.publish(b'zm', loading=True)
+        assert paired.active_keys == ('zm',)
+        paired.publish(b'')
+        paired.generation = 1
+        for mode in (b'zm', b'mp'):
+            paired.publish(mode)
+            assert not paired.active_keys and not paired.ready['resume'].exists()
+            paired.publish(mode, loading=True)
+            assert paired.active_keys == (mode.decode(), 'resume')
+            paired.publish(b'')
     script = (ui/'__init__.lua').read_text()
     assert '"GoForward"' in script
     assert '"StartPartyLobby"' not in script
@@ -1534,6 +1579,15 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     (ui/'pd_phase_menu.lua').read_text()
     fields = b'\\lobby\\party\\playmode\\2'
     assert (guest.directory/'campaign-pair').read_bytes() == b'1\n'
+    assert not guest.native_duo
+    guest.generation = 1
+    for mode in (b'zm', b'mp'):
+        guest.publish(mode)
+        assert not guest.active_keys
+        guest.publish(mode, loading=True)
+        assert guest.active_keys == (mode.decode(), 'resume')
+        guest.publish(b'')
+    guest.generation = 0
     for closed in (b'\\lobby\\\\playmode\\2', b'\\lobby\\game\\playmode\\2'):
         assert step('local', fields=closed, gametype=b'coop') == 'cp-prepare'
         assert guest.active_keys == ('resume',) and guest.watch is None

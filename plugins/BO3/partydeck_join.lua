@@ -52,6 +52,7 @@ if map and map ~= "" and map ~= "core_frontend" then
         end)
     end
     state.rejoining, state.repair, state.repairFailed, state.awaitPads = nil, nil, nil, nil
+    state.splitReturn = nil
     return
 end
 
@@ -323,6 +324,9 @@ function state.prepareMode(key, attempt, mode)
         return
     end
     if detached and mode == "zm" and key == "resume" then return end
+    -- After returning to the mode picker, creating another local GAME
+    -- can time out. Wait for the real map offer with both pads in PRIVATE.
+    if detached and pdNativePair and mode == "mp" and key == "resume" then return end
     local campaign = mode == "cp" and seats == 1 and totalSeats == 2
     if previous ~= "resume" or (mode ~= "zm" and mode ~= "mp" and not campaign)
         or attempt <= (state.lastPrepare or 0) or attempt <= (state.lastAttempt or 0) then return end
@@ -422,6 +426,58 @@ local function observePairReturn()
     if stable >= 16 and stable < 32 and stalePair() then require("pd_detach") end
 end
 
+-- The native guest cannot add a second pad to the remote GAME after
+-- a match. Only a fresh A on the missing pad can move this pair back
+-- to their local menu. Never disconnect on B or on a LAN offer.
+local function localLeader()
+    local t, m = Enum.LobbyType, Enum.LobbyModule
+    if not t or not m or not m.LOBBY_MODULE_CLIENT or controllerInMenu() ~= 0
+        or state.repair or state.rejoining or state.awaitPads or coolingDown()
+        or not idle() or rawCount() ~= 1 or query(Engine.LobbyJoinCount) ~= 0
+        or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
+        or flag(query(Engine.IsControllerBeingUsed, 1)) ~= "0"
+        or not localParty(true, 1) or not samePrivate({[0]=true}, 1) then return end
+    local view = query(Engine.LobbyGetSessionClients, m.LOBBY_MODULE_CLIENT, t.LOBBY_TYPE_PRIVATE)
+    local list = view and view.sessionClients
+    local party = privateClients()
+    if describeRows(list) == "L0" and describeRows(party) == "L0" and list[1].xuid == party[1].xuid then
+        return list[1].xuid
+    end
+end
+if pdNativePair and seats == 2 and totalSeats == 4 then
+    function state.retrySplit(pad)
+        if pad ~= 1 or state.splitReturn or not Engine.LobbyVM_CallFunc then return end
+        local mode = navigation()
+        local pads, n, leader, members = localRoster()
+        if (mode ~= "zm" and mode ~= "mp") or not pads or n ~= 1 or leader ~= "0"
+            or (members ~= 2 and members ~= 3) then return end
+        local id = localLeader()
+        local choice = LuaEnums and LuaEnums.LEAVE_WITH_PARTY and LuaEnums.LEAVE_WITH_PARTY.WITH
+        if not id or choice == nil then return end
+        local ok, accepted = backWithParty(0, choice)
+        if not ok or accepted == false then return end
+        detached = true
+        state.splitReturn = {id=id, mode=mode, left=18}
+        print("PD-BO3 native pair return " .. mode)
+    end
+end
+
+local function returnTick(mode)
+    local job = state.splitReturn
+    job.left = job.left - 1
+    if job.left <= 0 or rawCount() ~= 1 or state.repair or not controllerInMenu()
+        or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+        or (mode and mode ~= "resume" and mode ~= job.mode) then
+        state.splitReturn = nil
+        return
+    end
+    if mode ~= "resume" or stable < 2 or not localAtMenu(1) or localLeader() ~= job.id then return end
+    local menu = currentMenu()
+    if not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions then return end
+    state.splitReturn = nil
+    addLocalPad(menu, 1)
+end
+
 local function tick()
     install()
     local controller = controllerInMenu()
@@ -429,6 +485,7 @@ local function tick()
     pcall(replayTiming, mode)
     local joined = mode and incompleteGame() and seats or count()
     observeLobby(mode, rawCount())
+    if state.splitReturn then returnTick(mode) end
     if pdPairTrial == true and (mode == "zm" or mode == "mp") then pcall(observePairReturn) end
     repairTick(controller)
     reconcileFourth(controller, mode)
@@ -472,7 +529,9 @@ local function tick()
     -- prepareMode call. A two-second poll can miss the whole 3+1 window.
     local fourth = pdPairTrial == true and seats == 1 and totalSeats == 4
         and (mode == "zm" or mode == "mp" or (mode == "resume" and detached))
-    interval = (fourth or mode == state.preparing) and 0 or 3
+    local restoredPair = mode == "resume" and ((pdNativePair and detached) or
+        (seats == 1 and totalSeats == 2 and state.lastAttempt ~= nil))
+    interval = (fourth or restoredPair or mode == state.preparing) and 0 or 3
     state.notified = false
     pcall(poll, key)
     -- Some HKS builds cache even a module returning false. In that case

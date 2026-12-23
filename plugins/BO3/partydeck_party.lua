@@ -114,10 +114,19 @@ local function snapshot(mode, used)
                 type(slot) == "number" and slot >= 0 and slot < 4 and tostring(slot) or "?")
         end
     end
-    local privateRows = hostPC and owner == "1" and describeRows(privateClients())
+    local privateRows = (hostPC or pdNativePair) and owner == "1" and describeRows(privateClients())
+    local copies = ""
+    if pdNativePair and Enum.LobbyModule then
+        local function client(kind)
+            local rows = query(Engine.LobbyGetSessionClients, Enum.LobbyModule.LOBBY_MODULE_CLIENT, kind)
+            return describeRows(rows and rows.sessionClients)
+        end
+        copies = " CP=" .. client(types.LOBBY_TYPE_PRIVATE) .. " CG=" .. client(types.LOBBY_TYPE_GAME)
+    end
     return "PD-BO3 " .. mode .. " used=" .. used .. "/" .. seats .. " pads=" .. pads
         .. " private=" .. private .. " game=" .. game .. " rows=" .. describeRows(clients())
         .. (privateRows and " privateRows=" .. privateRows or "")
+        .. copies
         .. (slots == "" and "" or " localByPad=" .. slots .. " primary=" .. tostring(query(Engine.GetPrimaryController)))
 end
 
@@ -1252,7 +1261,14 @@ if hostPC then
             end
             local detail = "host " .. (mode or "?") .. (idle() and "" or " busy")
             local ok, line = pcall(snapshot, detail, rawCount())
-            if ok and line ~= lastRoster then print(line); lastRoster = line end
+            if ok and line ~= lastRoster then
+                print(line)
+                lastRoster = line
+                if pdNativePair and idle() and (mode == "zm" or mode == "mp") then
+                    local node = query(Engine.GetModel, query(Engine.GetGlobalModel), "lobbyRoot.gameClientDataUpdate")
+                    if node then query(Engine.ForceNotifyModelSubscriptions, node) end
+                end
+            end
         end
         if trioHost then pauseTick(mode) end
         if trioHost and trioMode(mode) and controller == 0 and idle() and Enum.LobbyModule then
