@@ -538,7 +538,34 @@ def lobby_return_view(data, helper):
     return data.replace(header, helper + b'\n' + header)
 
 
-def mount_trio_lobby(base, player, game, *, park=False, pair=False, both=False):
+def campaign_lobby_view(data):
+    """Choose a representable game mode before BOIII creates the LAN story lobby."""
+    header = b'LobbyVM.LobbySettings = function(params)'
+    setter = b'Engine.TEMPGameModeSetMode(target.eGameModes)'
+    if b'\0' in data or data.count(header) != 1 or data.count(setter) != 1:
+        return None
+    body = data.split(header, 1)[1].split(b'\nend', 1)[0]
+    before = body.partition(setter)[0]
+    if (setter not in body or b'local isDevMap = params.isDevMap' not in before
+            or b'local target = params.toTarget' not in before
+            or b'Engine.SetLobbyMode(target.lobbyType, target.lobbyMode)' not in before):
+        return None
+    # In v3.1.0, GAME rejects the signed representation of MODE_GAME_INVALID
+    # (low byte 0xf8). Keep the CP target, reset and UI handling unchanged.
+    return data.replace(setter, b'''local pdMode = target.eGameModes
+    local story = LobbyData.UITargets.UI_CPLOBBYLANGAME
+    if story and target.id == story.id and not isDevMap
+      and target.networkMode == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+      and target.mainMode == Enum.LobbyMainMode.LOBBY_MAINMODE_CP
+      and pdMode == Enum.eGameModes.MODE_GAME_INVALID
+      and Enum.eGameModes.MODE_GAME_MATCHMAKING_MANUAL then
+      pdMode = Enum.eGameModes.MODE_GAME_MATCHMAKING_MANUAL
+      if print then print("PD-BO3 LobbyVM CP LAN manual") end
+    end
+    Engine.TEMPGameModeSetMode(pdMode)''')
+
+
+def mount_lobby_views(player, game, transform):
     """ezz resolves LocalAppData/data before game/boiii. Never edit either copy."""
     from partydeck_umu import private_game_file
     roots = [(game, 'boiii')]
@@ -555,14 +582,7 @@ def mount_trio_lobby(base, player, game, *, park=False, pair=False, both=False):
             path = local_path(root, relative + '/lua/lobby/lobby.lua')
             if not path.is_file() or path.stat().st_size > 1024 * 1024:
                 continue
-            helper = local_path(base, LOBBY_SCRIPT).read_bytes()
-            if park:
-                helper = b'local pdParkTrial = true\n' + helper
-            if both:
-                helper = b'local pdBothTrial = true\n' + helper
-            elif pair:
-                helper = b'local pdPairTrial = true\n' + helper
-            view = lobby_return_view(path.read_bytes(), helper)
+            view = transform(path.read_bytes())
             if view is None:
                 continue
             with private_game_file(player, path) as output:
@@ -571,6 +591,19 @@ def mount_trio_lobby(base, player, game, *, park=False, pair=False, both=False):
         except (OSError, ValueError, subprocess.CalledProcessError):
             continue
     print(f'PD-BO3 LobbyVM private views={mounted}', file=sys.stderr, flush=True)
+
+
+def mount_trio_lobby(base, player, game, *, park=False, pair=False, both=False):
+    def transform(data):
+        helper = local_path(base, LOBBY_SCRIPT).read_bytes()
+        if park:
+            helper = b'local pdParkTrial = true\n' + helper
+        if both:
+            helper = b'local pdBothTrial = true\n' + helper
+        elif pair:
+            helper = b'local pdPairTrial = true\n' + helper
+        return lobby_return_view(data, helper)
+    mount_lobby_views(player, game, transform)
 
 
 def trio_plugin(base):
@@ -619,6 +652,8 @@ def session_options(base, player, game, executable, settings, patch=None):
                     raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=script))
                 folder = 'partydeck_join' if guest else 'partydeck_match'
                 mount_folder(game, 'boiii/ui_scripts/' + folder, source/'ui')
+                if native_pair() and (source/'campaign-pair').is_file():
+                    mount_lobby_views(player, game, campaign_lobby_view)
                 if host and (source/'trio-host').is_file():
                     trial = (source/'trio-host').read_bytes()
                     both = trial == b'lan23\n'
@@ -977,6 +1012,8 @@ class HostMatch:
         if isinstance(network, PrivateLAN) and not network.shared and link.host:
             network.prefix(0)  # refuses a host namespace or a dead holder
             header += f'local lanSeats = {link.total}\n'
+            if len(link.slots) == 1 and link.total == 2:
+                atomic_write(directory/'campaign-pair', '1\n')
             if len(link.slots) == 3 and link.total == 4:
                 # Only this private build supports either secondary controller.
                 plugin = None if test_pair or test_park or native_pair() else trio_plugin(base)
@@ -1053,6 +1090,7 @@ class GuestJoin:
         # Keep CP out of the ZM/MP early-join state machine.
         self.preparation_modes = dict(LOCAL_MODES)
         if self.host_seats == seats == 1:
+            atomic_write(self.directory/'campaign-pair', '1\n')
             self.preparation_modes['local'] = b'cp'
         self.partial = 0
         self.reported_phase = None

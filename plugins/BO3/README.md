@@ -22,12 +22,16 @@ The [experimental fix for Zombies and Multiplayer lobbies in 3+1](lan/README.md)
 
 ## Campagne LAN en 1+1
 
-Sur BOIII 3.1.0, les deux PC peuvent ouvrir le menu Campagne alors que la copie de GAME côté client est vide. J1 retrouve les commandes de reprise si le moteur le confirme comme hôte des deux salons locaux. Le second PC prépare son salon et attend que son joueur apparaisse aussi côté client. Pendant cette attente, PartyDeck masque « Rejoindre J1 » et suspend la connexion automatique pour éviter de vider PRIVATE. Le journal indique `PD-BO3 cp wait for client GAME`.
+Avec une manette par PC, ouvrez le menu hors ligne sur les deux machines. J1 choisit **Campagne** puis **Reprendre l’histoire**. Le second PC ouvre automatiquement son salon de campagne. Il rejoint J1 une fois la mission active. Pendant la première cinématique, il est normal que l’invité reste au menu. La reprise du prologue a été testée avec un personnage déjà créé sur les deux profils.
 
-La coopération en mission reste en échec sur le prologue. Deux noms dans le salon de J1 ne suffisent pas à confirmer la connexion.
+PartyDeck sélectionne le mode manuel avant la création de GAME sur les deux PC, uniquement pour le salon de l’histoire en LAN 1+1. Avec le mode d’origine, BOIII 3.1.0 lit la valeur de mode avec un octet bas à `0xf8` et interrompt la lecture du salon. Le mode manuel permet de lire la liste complète. La modification utilise une copie temporaire de `lobby.lua`. Elle conserve les réglages de mission et ne nécessite aucune DLL supplémentaire.
+
+Si la copie cliente de GAME est encore vide, le journal indique `PD-BO3 cp wait for client GAME`. PartyDeck suspend la connexion automatique et masque « Rejoindre J1 » pour préserver PRIVATE.
 
 ## LAN Campaign with one player per PC
 
-On BOIII 3.1.0 both PCs can open Campaign while the client copy of GAME is empty. The host regains the resume controls once the engine confirms ownership of both local lobbies. The guest prepares its local lobby and waits for the client roster to appear. During this wait PartyDeck hides “Join P1” and defers the connection to protect PRIVATE. The log shows `PD-BO3 cp wait for client GAME`.
+With one controller per PC, open the offline menu on both machines. P1 selects **Campaign** and resumes the story. The second PC opens its own Campaign lobby automatically and joins P1 once the mission is live. The guest normally stays in the menu during the opening cinematic. The prologue was tested with an existing character on both profiles.
 
-Co-op still fails in the prologue. Two names on the host screen alone do not confirm a working connection.
+PartyDeck selects manual mode before GAME starts on both PCs, only for the 1+1 LAN story lobby. With the original setting BOIII 3.1.0 reads a mode whose low byte is `0xf8` and stops reading the lobby. Manual mode lets it read the full roster. The change uses a temporary view of `lobby.lua`, keeps the mission settings and requires no additional DLL.
+
+If the GAME client roster is still empty the log shows `PD-BO3 cp wait for client GAME`. PartyDeck defers automatic connection and hides “Join P1” to protect PRIVATE.

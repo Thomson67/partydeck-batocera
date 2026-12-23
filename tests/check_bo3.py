@@ -947,6 +947,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
             bo3.HostMatch(scripts.parent, player, 'c'*32, network, cleanup)
             directory = bo3.join_directory(player, 'c'*32)
             assert (directory/'trio-host').read_bytes() == b'lan23\n'
+            assert not (directory/'campaign-pair').exists()
             assert 'local pdBothTrial = true' in (directory/'ui'/'__init__.lua').read_text()
             candidate.reset_mock()
             link.slots = range(2)
@@ -954,6 +955,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
             candidate.assert_not_called()
             native_dir = bo3.join_directory(player, 'ad'*16)
             assert not native.pair_trial and not (native_dir/'trio-host').exists()
+            assert not (native_dir/'campaign-pair').exists()
             assert 'local pdBothTrial = true' not in (native_dir/'ui'/'__init__.lua').read_text()
             link.slots = range(3)
         experimental.write_bytes(flexible[:-1]+b'y')
@@ -964,7 +966,31 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         link.slots = range(2)
         native = bo3.HostMatch(scripts.parent, player, '3'*32, network, cleanup)
         assert not native.pair_trial and not (bo3.join_directory(player, '3'*32)/'trio-host').exists()
-        link.slots = range(3)
+    link.slots, link.total = range(1), 2
+    with patch.object(network, 'prefix'):
+        bo3.HostMatch(scripts.parent, player, 'c1'*16, network, cleanup)
+    story = bo3.join_directory(player, 'c1'*16)
+    assert (story/'campaign-pair').read_bytes() == b'1\n'
+    assert not (story/'trio-host').exists()
+    link.slots, link.total = range(3), 4
+    cp_source = b"""LobbyVM.LobbySettings = function(params)
+  local target = params.toTarget
+  local isDevMap = params.isDevMap
+  Engine.SetLobbyMode(target.lobbyType, target.lobbyMode)
+  if dedicated then
+    Engine.TEMPGameModeSetMode(Enum.eGameModes.MODE_GAME_MATCHMAKING_PLAYLIST)
+  else
+    Engine.TEMPGameModeSetMode(target.eGameModes)
+  end
+end
+"""
+    cp_view = bo3.campaign_lobby_view(cp_source)
+    assert b'UI_CPLOBBYLANGAME' in cp_view and b'LOBBY_NETWORKMODE_LAN' in cp_view
+    assert b'MODE_GAME_MATCHMAKING_MANUAL' in cp_view and b'MODE_GAME_MATCHMAKING_PLAYLIST' in cp_view
+    assert b'pdBack' not in cp_view and b'target.eGameModes =' not in cp_view
+    for bad in (b'', b'\0'+cp_source, cp_view, cp_source*2, cp_source.replace(b'SetLobbyMode', b'Other'),
+                cp_source.replace(b'params.toTarget', b'other'), cp_source.replace(b'  if dedicated', b'end\n  if dedicated')):
+        assert bo3.campaign_lobby_view(bad) is None
     assert bo3.LOBBY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
     fixture = b"""require("lua.Lobby.Process.LobbyProcessNavigate")
 LobbyVM.OnMatchEnd = function(matchData)
@@ -1017,6 +1043,20 @@ end
     assert app.read_bytes()==local.read_bytes()==outside.read_bytes()==fixture
     for bad in (b'',fixture*2,views[app],fixture.replace(b'GetBackFunc',b'Other'),b'\0'+fixture):
         assert bo3.lobby_return_view(bad,b'helper') is None
+    for path in (app, local):
+        path.write_bytes(cp_source)
+    with patch.dict(os.environ, env), patch('partydeck_umu.private_game_file', capture_view), \
+            patch('partydeck_umu.remember_game_mounts', return_value=nullcontext()), \
+            patch.object(bo3, 'mount_folder'), patch.object(bo3, 'native_pair_view'):
+        for role, token, native in [('host','c1'*16,'1'), ('1','c1'*16,'1'), ('host','c1'*16,'0'),
+                                    ('host','3'*32,'1'), ('1','3'*32,'1')]:
+            views.clear()
+            os.environ.update(PARTYDECK_BO3_GUEST=role, PARTYDECK_SESSION_TOKEN=token,
+                              PARTYDECK_BO3_NATIVE_PAIR=native)
+            bo3.session_options(scripts.parent, player, game, 'boiii.exe', opts)
+            wanted = {app: cp_view, local: cp_view} if token == 'c1'*16 and native == '1' else {}
+            assert views == wanted
+    assert app.read_bytes() == local.read_bytes() == cp_source and outside.read_bytes() == fixture
 
 lobby = {b'mapname': b'core_frontend', b'lobby': b'party', b'gametype': b'zclassic',
          b'playmode': b'0', b'sv_running': b'0'}
@@ -1383,6 +1423,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = guest.directory/'ui'
     (ui/'pd_phase_menu.lua').read_text()
     fields = b'\\lobby\\party\\playmode\\2'
+    assert (guest.directory/'campaign-pair').read_bytes() == b'1\n'
     assert all(step('local', fields=fields) == 'cp-prepare' for _ in range(5))
     assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id, prepare='cp')
     assert not guest.lobby_sent and guest.active_keys == ('resume',)
@@ -1402,6 +1443,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     guest = bo3.GuestJoin(scripts.parent, Path(folder)/'cp-pair', '4'*32, network, cleanup)
     ui = guest.directory/'ui'
     (ui/'pd_phase_menu.lua').read_text()
+    assert not (guest.directory/'campaign-pair').exists()
     assert step('local', fields=fields) == 'cp-lobby'
     assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id)
     assert not step('local', fields=fields) and guest.lobby_sent
