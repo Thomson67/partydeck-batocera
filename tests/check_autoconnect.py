@@ -418,6 +418,34 @@ with tempfile.TemporaryDirectory() as folder:
     assert json.loads(path.read_text())==dict(token='a'*32,ready=True,address='192.168.1.141',port=7777)
     cfg=dict(blplan,index=1,host_marker=str(path))
 
+    # An empty host override leaves the actual LAN persona up to the game.
+    # Only use a name observed by the host in this local session.
+    local = dict(cfg, automatic=True, host_name='')
+    host_pc = SimpleNamespace(PlayerReplicationInfo=SimpleNamespace(PlayerName='  Nom LAN  '))
+    bl2_session.publish_local_host(dict(local, index=0), host_pc)
+    identity = bl2_session.local_host_file(local)
+    assert identity.is_file()
+    assert bl2_session.local_host_name(local, 'j1') == 'nom lan'
+    assert bl2_session.local_host_name(dict(local, host_name='Alice'), 'alice') == 'alice'
+    assert bl2_session.local_host_name(dict(local, lan_host='192.168.247.11'), 'j1') == 'j1'
+    assert bl2_session.local_host_name(dict(local, token='b'*32), 'j1') == 'j1'
+    browser = Mock(bSearchingForGames=False, IncompatibleGameVersionsServerIndex=[])
+    join = bl2_session.NativeJoin(local, 'j1', lambda func, ServerIndex: ServerIndex)
+    for names in (['j1'], ['Nom LAN', 'NOM LAN']):
+        browser.SortedResults = [SimpleNamespace(Name=name) for name in names]
+        join.select(browser)
+    browser.SortedResults = [SimpleNamespace(Name='j1'), SimpleNamespace(Name='Nom LAN')]
+    for blocked in ([1], 1):
+        browser.IncompatibleGameVersionsServerIndex = blocked
+        join.select(browser)
+    browser.HandleServerBrowserItemClick.assert_not_called()
+    browser.IncompatibleGameVersionsServerIndex = [0]
+    join.select(browser)
+    join.select(browser)
+    browser.HandleServerBrowserItemClick.assert_called_once_with(1)
+    identity.write_text('{')
+    assert bl2_session.local_host_name(local, 'j1') == 'j1'
+
     # Willow2 auto_enable restores saved settings only. A fresh PartyDeck
     # session must explicitly activate the registered local-player hook.
     module_path=game/'sdk_mods/partydeck_session/__init__.py'

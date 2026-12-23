@@ -10,6 +10,49 @@ from uuid import uuid4
 
 NET_STANDALONE, NET_LISTEN_SERVER, NET_CLIENT = 0, 2, 3
 GOTY = 'borderlands-goty'
+
+
+def local_host_file(config):
+    """Only split-screen players on this PC share the host's runtime directory."""
+    if (config.get('kind') == 'borderlands2' and config.get('automatic')
+            and not config.get('lan_host') and not config.get('host_name')
+            and config.get('host_marker') and config.get('token')):
+        return Path(config['host_marker']).with_name('bl2-host-name.json')
+    return None
+
+
+def publish_local_host(config, pc):
+    path = local_host_file(config)
+    if path is None:
+        return
+    try:
+        name = pc.PlayerReplicationInfo.PlayerName.strip()
+        if not name or len(name) > 128:
+            return
+        pending = path.with_name(uuid4().hex + '.tmp')
+        try:
+            pending.write_text(json.dumps(dict(token=config['token'], name=name)), encoding='utf-8')
+            pending.replace(path)
+        finally:
+            pending.unlink(missing_ok=True)
+    except (AttributeError, OSError, ReferenceError, RuntimeError, TypeError, ValueError):
+        pass
+
+
+def local_host_name(config, default):
+    path = local_host_file(config)
+    if path is not None:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(data, dict) and data.get('token') == config['token']:
+                name = data.get('name')
+                if isinstance(name, str) and name.strip() and len(name) <= 128:
+                    return name.strip().casefold()
+        except (OSError, ValueError):
+            pass
+    return default
+
+
 class NativeJoin:
     """Select a uniquely matching row in the game's own LAN browser once."""
     def __init__(self, config, host_name, wrap):
@@ -21,11 +64,17 @@ class NativeJoin:
     def select(self, browser):
         if self.attempted or not self.host_name or browser.bSearchingForGames:return
         if not ready_host(self.config):return
+        host_name = local_host_name(self.config, self.host_name)
         matches=[index for index,result in enumerate(browser.SortedResults)
-                 if str(result.Name).strip().casefold()==self.host_name]
+                 if str(result.Name).strip().casefold()==host_name]
         if len(matches)!=1:return
         index=matches[0]
-        if index==browser.IncompatibleGameVersionsServerIndex:return
+        # Willow2 exposes an array of incompatible rows on BL2.
+        blocked = browser.IncompatibleGameVersionsServerIndex
+        if isinstance(blocked, int):
+            blocked = (blocked,)
+        if index in blocked:
+            return
         click=browser.HandleServerBrowserItemClick
         # Use the SDK's initialized argument struct for the UI platform fields.
         # No native search result or session pointer is constructed by PartyDeck.
@@ -87,6 +136,8 @@ class LanFrontend:
             # Run after the front-end is initialized, outside its Start hook.
             self.menu_world=self.weak(world)
             self.requested=True
+            if not can_join:
+                publish_local_host(self.config, pc)
             pc.AttemptNetworkTransition(1,2,True)
             return
         # A LAN front-end can already have a local listen lobby. Match the

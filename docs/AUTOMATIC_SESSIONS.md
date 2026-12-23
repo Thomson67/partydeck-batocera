@@ -68,7 +68,13 @@ En LAN sur deux PC, PartyDeck ajoute `-multihome=192.168.247.11` au lancement de
 annonce son adresse privée aux invités locaux et distants. Ce réglage s’applique aussi en jonction manuelle.
 Si votre lanceur définit déjà `-multihome`, son choix est conservé. En cas de blocage sur « Connexion en cours »,
 vérifiez que cette option ne désigne pas une autre adresse.
-Le port par défaut est 7777. PartyDeck attend qu’un processus de l’hôte ouvre le port avant d’ouvrir le navigateur LAN des invités. Le compagnon sélectionne le salon correspondant au nom de l’hôte (par défaut, j1 pour J1). Si aucun nom ne correspond ou si plusieurs salons portent ce nom, la sélection reste manuelle. Le compagnon ne modifie aucun personnage ni
+Le port par défaut est 7777. PartyDeck attend qu’un processus de l’hôte ouvre le port avant
+d’ouvrir le navigateur LAN des invités. Un nom d’hôte renseigné dans **Joueurs** reste
+prioritaire. En écran partagé sur un PC, si le champ est vide, PartyDeck utilise le nom que
+le jeu donne à l’hôte pour cette session. Si ce nom est indisponible ou en LAN sur deux PC,
+le nom par défaut reste `j1` pour J1. Le jeu ne rejoint automatiquement qu’un seul salon
+compatible portant le nom attendu. En cas d’absence ou de doublon, choisissez le salon
+manuellement. Le compagnon ne modifie aucun personnage ni
 aucune sauvegarde. La sélection du personnage client reste à vérifier en jeu.
 Dans **Joueurs → Langue du jeu**, choisissez une langue installée pour toutes les instances,
 en mode manuel ou automatique. **Conserver** utilise la langue habituelle du jeu.
@@ -170,7 +176,12 @@ be selected in each profile together with the UDP port.
 Borderlands 2 enables the pinned, checksum-verified Willow2 SDK v3.8 in
 each player's private overlay and requests LAN mode at the main menu. The host selects
 a character and continues the game. Guests wait for the host to own the configured UDP port,
-then open the native LAN browser and select the uniquely matching host name. If the name does not match or is ambiguous, select the lobby manually. If the game reports a failure, the player can retry from the LAN menu. Existing incompatible loaders/SDK files are preserved, with
+then open the native LAN browser. A host name set under **Players** takes priority.
+In split screen on one PC, a blank name uses the host's in-game name for this session.
+If that name is unavailable or the session spans two PCs, the default remains `j1` for P1.
+Only a unique, compatible match is selected. If there is no match or the name is ambiguous,
+select the lobby manually. If the game reports a failure, the player can retry from the LAN menu.
+Existing incompatible loaders/SDK files are preserved, with
 manual LAN fallback. The host chooses their character before starting the game.
 In two-PC LAN sessions, PartyDeck adds `-multihome=192.168.247.11` to P1’s launch command so the
 lobby advertises its private address to local and remote guests. This also applies to manual joins.
