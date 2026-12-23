@@ -6,7 +6,7 @@ file = assert(io.open("plugins/BO3/partydeck_party.lua", "r"))
 local shared = file:read("*a")
 template = shared .. "\n" .. template
 file:close()
-local function frontend(seats, total)
+local function frontend(seats, total, pairTrial)
     __partydeck_join = nil
     local s = {map = "core_frontend", mode = 1, count = 1, nav = 0, calls = 0, checks = 0, idle = true, now = 0}
     Enum = {LobbyNetworkMode = {LOBBY_NETWORKMODE_LAN = 1}}
@@ -66,6 +66,7 @@ local function frontend(seats, total)
     end}}
     local header = 'local host, seats, label = "192.168.247.11:27017", ' .. seats .. ', "REJOINDRE J1"\n'
     header = header .. 'local totalSeats = ' .. (total or 4) .. '\n'
+    if pairTrial then header = header .. 'local pdPairTrial = true\n' end
     local run = assert((loadstring or load)(header .. template))
     function s.reload(keepRoot)
         if not keepRoot then LUI.roots.UIRootFull = newRoot() end
@@ -76,6 +77,75 @@ local function frontend(seats, total)
     return s
 end
 
+-- The host first has to confirm that J4 is absent from both GAME lists.
+for _, seats in ipairs({1, 2}) do
+    for _, trial in ipairs({true, false}) do
+        local s = frontend(seats, 4, trial)
+        local me = {isLocal=true, localController=0, xuid=21}
+        local allow, calls, count = false, 0, 0
+        s.nav = 2
+        Enum.LobbyModule = {LOBBY_MODULE_HOST=0}
+        Enum.LobbyType = {LOBBY_TYPE_PRIVATE=0, LOBBY_TYPE_GAME=1}
+        LuaEnums = {LEAVE_WITH_PARTY={WITH=2}}
+        Engine.IsLobbyActive = function() return true end
+        Engine.LobbyJoinCount = function() return 0 end
+        Engine.IsControllerBeingUsed = function(i) return i == 0 end
+        Engine.IsLobbyHost = function(k) return k == 0 end
+        Engine.GetLobbyClientCount = function(k) return k == 0 and count or 3 end
+        Engine.LobbyGetSessionClients = function() return {sessionClients={me}} end
+        CoD.LobbyUtility = {GetClientList=function() return {{isLocal=false},me,{isLocal=false}} end}
+        Engine.LobbyVM_CallFunc = function(key, data)
+            assert(key == "GoBack" and data.withParty == 2 and data.controller == 0)
+            calls = calls+1
+        end
+        require = function(name)
+            if name == "pd_detach" and allow then __partydeck_join.finishPair() end
+        end
+        for i=1,10 do s.tick() end
+        count = 1
+        for i=1,10 do s.tick() end
+        assert(calls == 0)
+        allow = true
+        for i=1,22 do s.tick() end
+        assert(calls == ((seats == 1 and trial) and 1 or 0))
+        if calls==1 then
+            -- After the return to mode select, J4 keeps its solo PRIVATE
+            -- and only consumes a real map offer. No intermediate GAME.
+            s.nav=5
+            Engine.IsLobbyActive=function(kind) return kind==0 end
+            CoD.LobbyUtility.GetClientList=function() return {me} end
+            LobbyData.UITargets.UI_ZMLOBBYLANGAME={id=2,name="zm"}
+            local reads=0
+            require=function(name)
+                assert(name=="partydeck_resume")
+                reads=reads+1
+                if reads==1 then
+                    __partydeck_join.prepareMode("resume",1,"zm")
+                else
+                    __partydeck_join.notify("resume",2)
+                end
+            end
+            for i=1,6 do s.tick() end
+            assert(reads==2 and calls==1 and s.calls==1)
+        end
+    end
+end
+LuaEnums = nil
+-- After a replay there may be no prepareMode. A solo J4 must see a
+-- short offer before the first snapshot, even just after a poll.
+for _,trial in ipairs({true,false}) do
+    local s=frontend(1,4,trial)
+    s.nav=2
+    for i=1,5 do s.tick() end
+    assert(s.checks==1 and s.calls==0)
+    s.pending="zm"
+    s.tick()
+    if not trial then
+        assert(s.checks==1 and s.calls==0)
+        for i=1,3 do s.tick() end
+    end
+    assert(s.checks==2 and s.calls==1)
+end
 for seats = 1, 4 do
     for nav, mode in ipairs({"mp", "zm", "cp", "cp"}) do
         local s = frontend(seats)
@@ -768,5 +838,54 @@ r = fullLobby()
 Engine.SetDvar = function() error("read-only") end
 r.advance(4)
 assert(dvars[key] == 300 and r.calls == 0)
+-- The optional guest probe follows one snapshot, including the loss of
+-- clients 0 and 1 while the local client still sees the map.
+for _, config in ipairs({{1, true}, {1, false}, {2, true}}) do
+    local s = frontend(config[1], 4, config[2])
+    s.map = "zm_temple"
+    local timer, count, ids = nil, 0, {3, 0, 2, 1}
+    Enum.team_t = {TEAM_FREE=0, TEAM_ALLIES=1, TEAM_AXIS=2}
+    Enum.scoreBoardColumns_e = {SCOREBOARD_COLUMN_CLIENTNUM=7}
+    Engine.GetScoreboardTeamClientCount = function(team) return team == 1 and #ids or 0 end
+    Engine.GetScoreboardPlayerData = function(row, team, column)
+        assert(team == 1 and column == 7)
+        return tostring(ids[row+1])
+    end
+    Engine.GetClientNum = function() return 3 end
+    LUI.UITimer.newElementTimer = function(ms, once, tick)
+        assert(ms == 1000 and not once)
+        count = count+1
+        timer = {tick=tick, close=function(self) self.closed=true end}
+        return timer
+    end
+    __pd_loading = {map=s.map}
+    s.reload()
+    assert(count == 0)
+    __pd_loading.snapshot = true
+    s.reload()
+    s.reload()
+    if config[1] == 1 and config[2] then
+        assert(count == 1)
+        local before = #lines
+        for i = 1, 30 do
+            if i == 19 then ids = {3, 2} end
+            assert(not timer.closed)
+            timer.tick()
+        end
+        assert(timer.closed and #lines == before+3)
+        assert(lines[before+1] == "PD-BO3 trial guest seat=3 scores=0123 seconds=4")
+        assert(lines[before+3] == "PD-BO3 trial guest seat=3 scores=--23 seconds=30")
+        __pd_loading = {map=s.map, snapshot=true}
+        s.reload()
+        assert(count == 2)
+        __pd_loading = nil
+        timer.tick()
+        assert(timer.closed)
+    else
+        assert(count == 0)
+    end
+    __pd_loading = nil
+    assert(s.calls == 0)
+end
 print = out
 print("BO3: guest lobby, roster, frontend rebuild, mode selection, private party preservation and manual retry passed.")

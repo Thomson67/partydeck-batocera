@@ -18,7 +18,11 @@ do
             ok = pcall(readPhase, key .. "_" .. nextId) and rawget(_G, "__pd_phase_read")
             if ok then repeats[key] = nextId end
         end
-        print("PD-BO3 phase=" .. key .. (ok and "" or " marker=?"))
+        if key == "parked" then
+            print("PD-BO3 parked marker=" .. tostring(ok and rawget(_G, "__pd_phase_read")))
+        else
+            print("PD-BO3 phase=" .. key .. (ok and "" or " marker=?"))
+        end
     end
     local function yes(value)
         return value == true or value == 1
@@ -57,24 +61,26 @@ do
         return rows
     end
     -- Wait for the selected GAME lobby with exactly the local seats.
-    local function localLobby(rows)
+    local function localLobby(rows, pair)
         local trio = hostPC and seats == 3 and lanSeats == 4 and rawget(_G, "__pd_host_party")
         if trio and trio.paused then return end
-        if rows ~= string.rep("L", seats) or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
+        local expected = pair and 2 or seats
+        if rows ~= string.rep("L", expected) or not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
             or not LuaUtils or not LuaUtils.LobbyProcessQueueEmpty or not LuaUtils.LobbyProcessQueueEmpty()
             or not Enum.LobbyNetworkMode or not Engine.GetLobbyNetworkMode then return end
         local lan = Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
         local private = Enum.LobbyType.LOBBY_TYPE_PRIVATE
         if not lan or Engine.GetLobbyNetworkMode() ~= lan or not private
             or not yes(Engine.IsLobbyActive(private)) or not yes(Engine.IsLobbyHost(private))
-            or Engine.GetLobbyClientCount(private) ~= seats then return end
+            or Engine.GetLobbyClientCount(private) ~= ((pair and trio and trio.parkReady) and 3 or expected) then return end
         local nav = LobbyData.GetLobbyNav()
         if not nav then return end
         for _, name in ipairs({"UI_ZMLOBBYLANGAME", "UI_MPLOBBYLANGAME",
                                 "UI_CPLOBBYLANGAME", "UI_CPLOBBYLANCUSTOMGAME"}) do
             local target = LobbyData.UITargets[name]
             if target == nav or (type(target) == "table" and target.id == nav) then
-                if name == "UI_ZMLOBBYLANGAME" then return "zombies" end
+                if name == "UI_ZMLOBBYLANGAME" then return pair and "pair" or "zombies" end
+                if pair then return end
                 if name == "UI_MPLOBBYLANGAME" then return "multiplayer" end
                 return "local"
             end
@@ -278,6 +284,40 @@ do
         if ok then return value end
         return nil
     end
+    -- In a parked trio the same three XUIDs can be listed before and after
+    -- A, yet the engine may have assigned a different slot on one side.
+    -- Compare only small seat numbers. Never log the lookup keys.
+    local function traceSeats(stage, clients)
+        if not (pdPairTrial and hostPC and seats == 3 and lanSeats == 4) then return end
+        local function slot(n)
+            if type(n) ~= "number" then return "?" end
+            return n >= 0 and n < 64 and n == math.floor(n) and tostring(n) or "-"
+        end
+        local t, m = Enum.LobbyType, Enum.LobbyModule
+        local function roster(module)
+            local view = read(Engine.LobbyGetSessionClients, module, t.LOBBY_TYPE_GAME)
+            local rows = view and view.sessionClients
+            if type(rows) ~= "table" then return "?" end
+            local entries = {}
+            for _, row in ipairs(rows) do
+                local pad = yes(row.isLocal) and slot(row.localController) or "R"
+                local id = row.xuid and read(Engine.GetLobbyClientNumByXUID, module, t.LOBBY_TYPE_GAME, row.xuid)
+                entries[#entries+1] = pad .. "/" .. slot(id) .. (yes(row.isHost) and "*" or "")
+            end
+            return table.concat(entries, ",")
+        end
+        local slots = {}
+        for pad=0,3 do
+            if yes(read(Engine.IsControllerBeingUsed, pad)) then
+                slots[#slots+1] = pad .. "/" .. slot(read(Engine.GetLocalClientNum, pad))
+                    .. (clients and ("/" .. slot(clients[pad])) or "")
+            end
+        end
+        print("PD-BO3 seats " .. stage .. " primary=" .. slot(read(Engine.GetPrimaryController))
+            .. " local=" .. table.concat(slots, ",") .. " HG=" .. roster(m.LOBBY_MODULE_HOST)
+            .. " CG=" .. roster(m.LOBBY_MODULE_CLIENT)
+            .. " max=" .. slot(read(Engine.GetLobbyMaxClients, t.LOBBY_TYPE_GAME)))
+    end
     local function loadingMenu(controller)
         local remaining, complete = 200, false
         local function scan(parent, depth)
@@ -401,11 +441,22 @@ do
                 if not ok then rows = "?" end
                 if members ~= last or rows ~= lastRows then
                     last, lastRows = members, rows
+                    pcall(traceSeats, "menu")
                     print("PD-BO3 host lobby=" .. members .. " seats=" .. seats
                         .. " expected=" .. tostring(lanSeats or "?") .. " rows=" .. rows)
                 end
                 local phase = "local"
-                if members < seats then phase = "partial"
+                local trio = seats == 3 and lanSeats == 4 and rawget(_G, "__pd_host_party")
+                if trio and (trio.restoreProbe or (trio.privatePending and trio.privatePending())) then
+                    phase = "partial"
+                elseif trio and trio.pairReady and trio.pairReady() then
+                    if members == 3 then phase = "pairgroup"
+                    else phase = localLobby(rows, true) or "partial" end
+                elseif trio and trio.duo then
+                    -- A pending restore may already show three rows in HOST.
+                    -- Wait for the CLIENT PRIVATE acknowledgement as well.
+                    phase = "partial"
+                elseif members < seats then phase = "partial"
                 elseif members > seats then
                     phase = lanSeats and members ~= lanSeats and "partial" or "group"
                 elseif lanSeats then
@@ -414,12 +465,17 @@ do
                 if phase ~= candidate then candidate, samples = phase, 0 end
                 -- Five half-second samples span two seconds. Any transition
                 -- cancels readiness immediately, even at the same headcount.
-                if lanSeats and (phase == "local" or phase == "zombies" or phase == "multiplayer") and samples < 4 then
+                if lanSeats and (phase == "local" or phase == "zombies" or phase == "pair" or phase == "multiplayer") and samples < 4 then
                     samples = samples + 1
                     report("menu")
                     return
                 end
                 report(phase)
+                if phase == "partial" and trio and trio.parkReturn and not trio.parkSignalled
+                    and members == 2 and rows == "LL" and pdParkTrial then
+                    trio.parkSignalled = true
+                    signal("parked")
+                end
                 -- Neither Zombies nor Multiplayer needs an open party.
                 if lanSeats and phase == "local" then
                     local opened = pcall(openLobby, members)
@@ -457,22 +513,53 @@ do
                     or not yes(Engine.IsVisibilityBitSet(Engine.GetPrimaryController(), bits.BIT_HUD_VISIBLE)) then return end
             end
             local ids, n = {}, 0
+            local clients = pdPairTrial and hostPC and seats == 3 and lanSeats == 4 and {}
             local limit = Engine.GetMaxLocalControllers and Engine.GetMaxLocalControllers() or 4
             for i = 0, math.min(4, limit) - 1 do
                 if yes(Engine.IsControllerBeingUsed(i)) then
                     local id = Engine.GetClientNum(i)
+                    if clients then clients[i] = id end
                     if type(id) == "number" and id >= 0 and id < 64 and not ids[id] then
                         ids[id], n = true, n + 1
                     end
                 end
             end
+            if clients then
+                load.checks = (load.checks or 0) + 1
+                if n ~= load.count or load.checks == 4 or load.checks == 20 then
+                    pcall(traceSeats, "tick" .. load.checks, clients)
+                end
+            end
             if n ~= load.count then
+                if pdPairTrial and hostPC and seats == 3 then
+                    local rows = read(hostRows, Enum.LobbyType.LOBBY_TYPE_GAME)
+                    print("PD-BO3 live GAME=" .. tostring(rows) .. " used=" .. tostring(read(Engine.GetUsedControllerCount)) .. " split=" .. tostring(read(Engine.DvarInt, nil, "splitscreen_playerCount")))
+                end
+                load.pair = 0
                 print("PD-BO3 snapshot local=" .. n .. "/" .. seats)
                 load.count = n
             end
-            if n ~= seats then return end
+            if n ~= seats then
+                -- MatchState ignores pairlive for a regular trio. Keep
+                -- watching for its third client if the snapshot was early.
+                if load.pairReported then return end
+                if not hostPC or seats ~= 3 or lanSeats ~= 4 or pdPairTrial ~= true or n ~= 2
+                    or not map:match("^zm_") then return end
+                local ok, rows = pcall(hostRows, Enum.LobbyType.LOBBY_TYPE_GAME)
+                if not ok or (rows ~= "LL" and rows ~= "LLR" and rows ~= "LRL" and rows ~= "RLL") then
+                    load.pair = 0
+                    return
+                end
+                load.pair = (load.pair or 0) + 1
+                if load.pair < 3 then return end
+                load.pairReported = true
+                print("PD-BO3 snapshot duo rows=" .. rows)
+                signal("pairlive")
+                if not pcall(observeView, load, every) then print("PD-BO3 view unavailable") end
+                return
+            end
             signal("live")
-            if not pcall(observeView, load, every) then print("PD-BO3 view unavailable") end
+            if not load.pairReported and not pcall(observeView, load, every) then print("PD-BO3 view unavailable") end
             return true
         end
         if not load.snapshot or not check() then every(check) end

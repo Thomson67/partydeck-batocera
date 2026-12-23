@@ -154,3 +154,156 @@ for _,case in ipairs({"mp","exit","disband","gone"}) do
     assert(table.concat(events,",")==(case=="gone" and "native" or "leave,native"),case)
 end
 print("BO3 LobbyVM: local post-match GAME retained, menu round trip and native teardown passed.")
+
+-- A GAME-only change must never touch PRIVATE, accept partial identities,
+-- or start a second request while the queue is still executing.
+do
+    local file = assert(io.open("plugins/BO3/partydeck_lobby.lua"))
+    local src = file:read("*a")
+    file:close()
+    LobbyVM = {}
+    Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
+    local size, calls, wrong, changed, empty, busy = 3, 0
+    Engine = {
+        GetLobbyNetworkMode=function() return 1 end,
+        GetLobbyUIScreen=function() return zm.id end,
+        GetPrimaryController=function() return 0 end,
+        LobbyJoinCount=function() return 0 end,
+        IsLobbyHost=function() return true end, IsLobbyActive=function() return true end,
+        IsInGame=function() return false end,
+        GetLobbyClientCount=function(kind, _, filter)
+            if filter then return 0 end
+            return empty and 0 or kind==private and 3 or size
+        end,
+        LobbyGetSessionClients=function(module,kind)
+            local list={}
+            for pad=0,Engine.GetLobbyClientCount(kind)-1 do
+                local id=10+pad
+                if pad==2 and (changed or (wrong and module==1)) then id=17 end
+                list[#list+1]={localController=pad,isLocal=true,xuid=id}
+            end
+            return {sessionClients=list}
+        end
+    }
+    Lobby={Interrupt={NONE=0},Actions={
+        LobbyLocalClientLeave=function(kind,pad,id)
+            assert(kind==game and pad==2 and id==12 and size==3)
+            return {size=2}
+        end,
+        LobbyHostAddLocal=function(pad,kind)
+            assert(kind==game and pad==2 and size==2)
+            return {size=3}
+        end,
+        ExecuteScript=function(fn) return fn end
+    },Process={AddActions=function(op,done) op.done=done end},
+    ProcessQueue={IsQueueEmpty=function() return not busy end,
+        AddToQueue=function(_,job)
+            assert(not job.force)
+            size,calls=job.head.size,calls+1
+            job.head.done()
+        end}}
+    local cap = 4
+    Engine.GetLobbyMaxClients=function(kind) assert(kind==game);return cap end
+    Engine.SetLobbyMaxClients=function(kind,n) assert(kind==game);cap=n end
+    local history, status
+    Engine.GetGlobalModel=function() return 1 end
+    Engine.CreateModel=function(_, name) return name end
+    Engine.SetModelValue=function(name, value)
+        if name=="lobbyRoot.pdSeatEvents" then history=value end
+        if name=="lobbyRoot.pdTrio" then status=value end
+    end
+    Engine.milliseconds=function() return 100 end
+    LobbyVM.OnClientAdded=function(data, token) return data.xuid,token end
+    LobbyVM.OnClientRemoved=function() return true end
+    local matchEnd=assert((loadstring or load)("local pdParkTrial=true\n"..src.."\nreturn pdMatchEnd"))()
+    local ev={lobbyModule=1,lobbyType=game,xuid=12}
+    assert(LobbyVM.OnClientAdded(ev)==12 and not history)
+    LobbyVM.PDGameOnly()
+    matchEnd({lobbyModule=host,lobbyType=game})
+    empty=true;LobbyVM.PDGameOnly();empty=false
+    wrong=true;LobbyVM.PDGameOnly();wrong=false
+    busy=true;LobbyVM.PDGameOnly();busy=false
+    assert(calls==0)
+    for pass=1,2 do
+        LobbyVM.PDPairLimit()
+        assert(cap==4)
+        LobbyVM.PDGameOnly()
+        LobbyVM.PDGameOnly()
+        local id, token=LobbyVM.OnClientAdded(ev, 77)
+        assert(id==12 and token==77 and LobbyVM.OnClientRemoved(ev))
+        assert(history==tostring(pass*2).." CG+2@100 CG-2@100")
+        wrong=true;LobbyVM.PDPairLimit();wrong=false
+        changed=true;LobbyVM.PDPairLimit();changed=false
+        busy=true;LobbyVM.PDPairLimit();busy=false
+        assert(cap==4)
+        LobbyVM.PDPairLimit()
+        assert(cap==2)
+        LobbyVM.PDRestoreGame()
+        assert(calls==2*pass-1 and size==2)
+        matchEnd({lobbyModule=host,lobbyType=private})
+        assert(cap==2)
+        matchEnd({lobbyModule=host,lobbyType=game})
+        assert(cap==4)
+        changed=true;LobbyVM.PDRestoreGame();changed=false
+        assert(calls==2*pass-1 and size==2)
+        LobbyVM.PDRestoreGame()
+        LobbyVM.PDRestoreGame()
+        assert(calls==2*pass and size==3)
+    end
+    -- A client notification or an unrelated seat cannot rearm the pair.
+    LobbyVM.OnClientAdded(ev);LobbyVM.OnClientRemoved(ev)
+    local localDrop={lobbyModule=host,lobbyType=game,xuid=12}
+    LobbyVM.OnClientRemoved(localDrop)
+    assert(status=="restore GAME done")
+    LobbyVM.OnClientAdded(localDrop)
+    size=2
+    Engine.milliseconds=function() return 115 end
+    LobbyVM.OnClientRemoved(localDrop)
+    assert(status=="restore GAME dropped")
+    changed=true;LobbyVM.PDPairLimit();changed=false
+    assert(cap==4)
+    LobbyVM.PDPairLimit()
+    assert(cap==2 and size==2 and calls==4)
+    matchEnd({lobbyModule=host,lobbyType=game})
+    assert(cap==4)
+    -- Some runs report both native events before the queue completes.
+    Lobby.ProcessQueue.AddToQueue=function(_,job)
+        local timer=115
+        Engine.milliseconds=function() return timer end
+        size=3
+        LobbyVM.OnClientAdded(localDrop)
+        timer=130
+        size=2
+        LobbyVM.OnClientRemoved(localDrop)
+        job.head.done()
+    end
+    LobbyVM.PDRestoreGame()
+    assert(status=="restore GAME dropped" and size==2)
+    LobbyVM.PDPairLimit()
+    assert(cap==2)
+    matchEnd({lobbyModule=host,lobbyType=game})
+    -- A much later departure is not a failed A. Never let it re-arm Start.
+    Lobby.ProcessQueue.AddToQueue=function(_,job) size=3;job.head.done() end
+    LobbyVM.PDRestoreGame()
+    LobbyVM.OnClientAdded(localDrop)
+    Engine.milliseconds=function() return 1131 end
+    size=2;LobbyVM.OnClientRemoved(localDrop)
+    assert(status=="restore GAME done")
+    LobbyVM.PDPairLimit()
+    assert(cap==4)
+    LobbyVM = {}
+    local finish=assert((loadstring or load)("local pdPairTrial=true\n"..src.."\nreturn pdMatchEnd"))()
+    assert(not LobbyVM.PDGameOnly and not LobbyVM.PDRestoreGame)
+    finish({lobbyModule=host,lobbyType=game})
+    LobbyVM.PDPairLimit()
+    assert(cap==4)
+    Engine.GetLobbyClientCount=function(kind,_,filter) return filter and 0 or 2 end
+    busy=true;LobbyVM.PDPairLimit();busy=false
+    assert(cap==4)
+    LobbyVM.PDPairLimit()
+    assert(cap==2)
+    finish({lobbyModule=1,lobbyType=game})
+    assert(cap==2)
+    finish({lobbyModule=host,lobbyType=game})
+    assert(cap==4)
+end

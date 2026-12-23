@@ -26,6 +26,9 @@ ADAPTER = 'black-ops-3'
 LABEL = 'COD Black Ops III · Écran scindé 4 joueurs'
 CLIENT = 'boiii.exe'
 PLUGIN = 'boiii/plugins/bo3_local_splitscreen.dll'
+# Private build for the LAN trio. Keep it outside the game and Nexus archive.
+TRIO_PLUGIN = 'plugins/BO3/bo3-pd-lan-experiment.dll'
+TRIO_SHA256 = '9c1b67bf776d8d2191d6c68741dd2b571ecebe60490940da42fe237571a819d9'
 MP_MENU = 'boiii/ui_scripts/zz_mplan/__init__.lua'
 FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
                    ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
@@ -533,7 +536,7 @@ def lobby_return_view(data, helper):
     return data.replace(header, helper + b'\n' + header)
 
 
-def mount_trio_lobby(base, player, game):
+def mount_trio_lobby(base, player, game, *, park=False, pair=False):
     """ezz resolves LocalAppData/data before game/boiii. Never edit either copy."""
     from partydeck_umu import private_game_file
     roots = [(game, 'boiii')]
@@ -550,7 +553,12 @@ def mount_trio_lobby(base, player, game):
             path = local_path(root, relative + '/lua/lobby/lobby.lua')
             if not path.is_file() or path.stat().st_size > 1024 * 1024:
                 continue
-            view = lobby_return_view(path.read_bytes(), local_path(base, LOBBY_SCRIPT).read_bytes())
+            helper = local_path(base, LOBBY_SCRIPT).read_bytes()
+            if park:
+                helper = b'local pdParkTrial = true\n' + helper
+            elif pair:
+                helper = b'local pdPairTrial = true\n' + helper
+            view = lobby_return_view(path.read_bytes(), helper)
             if view is None:
                 continue
             with private_game_file(player, path) as output:
@@ -559,6 +567,14 @@ def mount_trio_lobby(base, player, game):
         except (OSError, ValueError, subprocess.CalledProcessError):
             continue
     print(f'PD-BO3 LobbyVM private views={mounted}', file=sys.stderr, flush=True)
+
+
+def trio_plugin(base):
+    source = local_path(base, TRIO_PLUGIN)
+    if not source.is_file() or source.stat().st_size != 450048:
+        return None
+    data = source.read_bytes()
+    return data if sha256(data).hexdigest() == TRIO_SHA256 else None
 
 
 def session_options(base, player, game, executable, settings, patch=None):
@@ -598,7 +614,18 @@ def session_options(base, player, game, executable, settings, patch=None):
                 folder = 'partydeck_join' if guest else 'partydeck_match'
                 mount_folder(game, 'boiii/ui_scripts/' + folder, source/'ui')
                 if host and (source/'trio-host').is_file():
-                    mount_trio_lobby(base, player, game)
+                    trial = (source/'trio-host').read_bytes()
+                    if trial == b'lan3\n':
+                        plugin = trio_plugin(base)
+                        if not plugin or native_pair():
+                            raise ValueError(tr('BO3 · Fichier manquant dans le jeu ({p0}).', p0=TRIO_PLUGIN))
+                        target = local_path(game, PLUGIN)
+                        with private_game_file(player, target) as output:
+                            output.write(plugin)
+                            output.flush()
+                        remounted.add(target)
+                        print('PD-BO3 LAN trio DLL ' + TRIO_SHA256, file=sys.stderr, flush=True)
+                    mount_trio_lobby(base, player, game, park=trial in (b'park\n', b'lan3\n'), pair=trial == b'pair\n')
 
 
 def prepare(base, player, directory, root, options):
@@ -826,7 +853,7 @@ class MatchState:
 
     marker = 'rawset(_G, "__pd_phase_read", true)\nreturn false\n'
 
-    def __init__(self, base, directory, cleanup, *, host=False, offset=0):
+    def __init__(self, base, directory, cleanup, *, host=False, offset=0, trio=False):
         from partydeck_profiles import atomic_write
         ui = directory/'ui'
         # BOIII reads these UTF-8 labels in both the host and guest UI.
@@ -839,9 +866,15 @@ class MatchState:
         self.phase = 'boot'
         self.pads = PadTrace(offset)
         self.loading_from = ''
+        self.pair = False
+        self.parked = False
         self.rejoin = False
         self.ui = ui
         self.names = self.names.copy()
+        if host and trio:
+            self.names.update({b'pd_phase_parked.lua': 'parked',
+                               b'pd_phase_pair.lua': 'pair', b'pd_phase_pairlive.lua': 'pairlive',
+                               b'pd_phase_pairgroup.lua': 'pairgroup'})
         self.next_marker = {}
         for name, phase in list(self.names.items()):
             atomic_write(ui/name.decode(), self.marker)
@@ -891,8 +924,24 @@ class MatchState:
                         pending = self.next_marker.get(phase)
                         if pending and name == pending[0]:
                             self.prepare_repeat(phase, pending[1] + 1)
+                        if phase == 'parked':
+                            if self.phase == 'partial':
+                                self.parked = True
+                                print('PD-BO3 host confirmed parked pair', flush=True)
+                            continue
+                        # The same two clients may also be a transient trio.
+                        # Only a confirmed pair can declare a two-local map.
+                        if phase == 'pairlive':
+                            if not self.pair or self.phase != 'loading':
+                                continue
+                            phase = 'live'
+                        elif phase != 'loading':
+                            self.pair = phase in ('pair', 'pairgroup')
+                            if self.pair:
+                                phase = 'zombies' if phase == 'pair' else 'group'
                         if phase == self.phase:
                             continue
+                        self.parked = False
                         # Several UI markers can arrive in a single read. Preserve
                         # the phase immediately before loading for this map only.
                         self.loading_from = self.phase if phase == 'loading' else ''
@@ -904,15 +953,15 @@ class MatchState:
 class HostMatch:
     """Advertise local gameplay via the existing LAN link, including to late guests."""
 
-    def __init__(self, base, player, token, network, cleanup):
+    def __init__(self, base, player, token, network, cleanup, *, test_pair=False, test_park=False):
         from partydeck_private_lan import PrivateLAN
         from partydeck_profiles import atomic_write
         self.network = network
         directory = join_directory(player, token)
         directory.mkdir(mode=0o700)
         cleanup.callback(shutil.rmtree, directory, ignore_errors=True)
-        self.state = MatchState(base, directory, cleanup, host=True)
         link = network.link
+        self.pair_trial = False
         header = f'local hostPC, seats = true, {len(link.slots)}\n'
         # ezz also tries UPnP when opening a lobby. Only ever do this in
         # PartyDeck's isolated namespace, which has no default route.
@@ -920,19 +969,36 @@ class HostMatch:
             network.prefix(0)  # refuses a host namespace or a dead holder
             header += f'local lanSeats = {link.total}\n'
             if len(link.slots) == 3 and link.total == 4:
-                atomic_write(directory/'trio-host', '1\n')
+                # Only a verified private build can repair the route of a
+                # returning third player. Stock installations keep fixed seats.
+                enabled = not test_pair and not test_park and not native_pair() and trio_plugin(base) is not None
+                if enabled:
+                    test_park = True
+                self.pair_trial = test_pair is True or test_park is True
+                if self.pair_trial:
+                    header += 'local pdPairTrial = true\n'
+                if test_park is True:
+                    header += 'local pdParkTrial = true\n'
+                marker = 'park' if test_park is True else 'pair' if self.pair_trial else '1'
+                if enabled:
+                    marker = 'lan3'
+                atomic_write(directory/'trio-host', marker + '\n')
+        self.state = MatchState(base, directory, cleanup, host=True, trio=self.pair_trial)
         atomic_write(directory/'ui'/'__init__.lua', header + self.state.script)
         self.poll()
 
     def poll(self):
         phase = self.state.read()
-        self.network.link.publish(bo3_phase=phase, bo3_loading_from=self.state.loading_from)
+        extra = {}
+        if self.pair_trial:
+            extra['bo3_locals'] = 2 if self.state.pair or self.state.parked else 3
+        self.network.link.publish(bo3_phase=phase, bo3_loading_from=self.state.loading_from, **extra)
 
 
 class GuestJoin:
     """Watch J1 in the background for the entire lifetime of the guest game."""
 
-    def __init__(self, base, player, token, network, cleanup):
+    def __init__(self, base, player, token, network, cleanup, *, test_pair=True):
         from partydeck_profiles import atomic_write
         self.network = network
         self.endpoint = (str(IPv4Address(network.address(0))), PORT)
@@ -950,6 +1016,11 @@ class GuestJoin:
         seats = self.seats = len(network.link.slots)
         self.host = f'{self.endpoint[0]}:{PORT}'
         header = f'local host, seats, label = "{self.host}", {seats}, {title}\n'
+        self.pair_trial = test_pair is True and seats == 1 and network.link.offset == 3
+        if self.pair_trial:
+            self.pair_played = self.detach = False
+            atomic_write(self.directory/'ui'/'pd_detach.lua', 'return false\n')
+            header += 'local pdPairTrial = true\n'
         self.state = MatchState(base, self.directory, cleanup, offset=network.link.offset)
         header += f'local hostPC, totalSeats = false, {network.link.offset + seats}\n' + self.state.script + '\n'
         atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
@@ -964,7 +1035,8 @@ class GuestJoin:
         self.ready = {m: self.directory/'ui'/f'ready_{m}.lua' for m in self.files}
         for key, path in self.files.items():
             atomic_write(path, self.signal(key, 0))
-        self.expected = network.link.offset + seats
+        self.host_seats = network.link.offset
+        self.expected = self.host_seats + seats
         self.partial = 0
         self.reported_phase = None
         self.packet_attempt = 0
@@ -1150,7 +1222,7 @@ class GuestJoin:
         mode = self.loading_mode
         if not (mode and name and name.startswith(mode + b'_') and info.get(b'lobby') == b'game'
                 and PLAYMODES.get(info.get(b'playmode')) == mode and info.get(b'dedicated', b'0') == b'0'
-                and humans is not None and humans <= self.network.link.offset
+                and humans is not None and humans <= self.host_seats
                 and (not trio_zm or humans == 0 or self.offer == 'zm-loading')
                 and (mode == b'mp' or info.get(b'bots') == b'0')):
             self.observe(None)
@@ -1244,7 +1316,7 @@ class GuestJoin:
         # menu. Ask the local instance for its own map before disarming joins.
         players = human_players(info)
         check_map = (not self.joined and self.streak >= 3 and self.current == self.candidate
-                     and players > self.network.link.offset)
+                     and players > self.host_seats)
         host_id = 0 if self.identity_checked else primary_id(info)
         if not check_map and (not host_id or now < self.next_identity_check):
             return
@@ -1320,6 +1392,37 @@ class GuestJoin:
             # Keep the three-seat snapshot as a fallback. Never count
             # loading replies towards live confirmation, even on a replay.
             trio = self.seats == 1 and self.network.link.offset == 3
+            if trio and self.pair_trial:
+                # J4 keeps its address, port and relay for the entire session.
+                # Only the required Zombies roster changes for this map.
+                status = self.network.link.remote
+                count = status.get('bo3_locals') if isinstance(status, dict) else None
+                pair = type(count) is int and count == 2 and (
+                    remote in ('zombies', 'group', 'live') or (remote == 'loading' and origin in ('zombies', 'group')))
+                wanted = 2 if pair else 3
+                if local == 'loading':
+                    self.pair_played = False
+                elif local == remote == 'live':
+                    self.pair_played = pair
+                # Only a verified post-match pair can publish partial/2.
+                # Never place LAN data or a supplied command in a UI file.
+                detach = (self.pair_played and local == 'menu' and remote == 'partial'
+                          and type(count) is int and count == 2)
+                if detach != self.detach:
+                    from partydeck_profiles import atomic_write
+                    marker = ('local p = rawget(_G, "__partydeck_join")\n'
+                              'if p and p.finishPair then p.finishPair() end\n') if detach else ''
+                    atomic_write(self.directory/'ui'/'pd_detach.lua', marker + 'return false\n')
+                    self.detach = detach
+                    print(f'PD-BO3 J4 pair return={detach}', flush=True)
+                if wanted != self.host_seats:
+                    self.host_seats = wanted
+                    self.expected = wanted + 1
+                    self.guest_probe = self.challenge = None
+                    self.loading_candidate = None
+                    self.candidate, self.streak, self.next_probe = b'', 0, now
+                    self.publish(b'')
+                    print(f'PD-BO3 host locals={wanted} guest=J4', flush=True)
             if remote != 'live' or local != 'menu' or self.current:
                 self.trio_until = 0
             elif trio and changed and (self.loading_mode == b'zm'
@@ -1349,6 +1452,10 @@ class GuestJoin:
             trio_loading = early and trio and self.loading_mode == b'zm'
             if trio_loading:
                 early = origin == 'zombies'
+                # The detach marker gives Lua permission to leave a stale
+                # GAME. J4 can already be alone in Zombies and ignore it.
+                # Early offers only target "zm". A guest at mode selection
+                # ("resume") still waits for the live invitation.
                 if early and changed:
                     self.challenge = None
                     print('PD-BO3 3+1 ZM checking map during loading', flush=True)
@@ -1408,7 +1515,7 @@ class GuestJoin:
                     self.challenge = None
                     self.observe_loading(info, now, trio_loading)
                     break
-                name = match_map(info, self.network.link.offset)
+                name = match_map(info, self.host_seats)
                 if now < self.trio_until and name is None:
                     self.challenge = None
                     self.observe(None)

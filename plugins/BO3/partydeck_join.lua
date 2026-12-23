@@ -10,6 +10,47 @@ end
 local map = Engine.GetCurrentMap()
 if map and map ~= "" and map ~= "core_frontend" then
     pcall(restoreDelay)
+    -- The HUD may show fewer active players than the scoreboard. Observe
+    -- client numbers only, never names, and never use this to trigger a join.
+    if pdPairTrial == true and totalSeats == 4 and seats == 1 and map:match("^zm_") then
+        pcall(function()
+            local load = rawget(_G, "__pd_loading")
+            local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
+            if not root or not load or not load.snapshot or load.map ~= map or load.pdScores then return end
+            local function sample(t)
+                local ids, teams = {}, Enum.team_t
+                local column = Enum.scoreBoardColumns_e.SCOREBOARD_COLUMN_CLIENTNUM
+                if not column then return end
+                for _, team in ipairs({teams.TEAM_FREE, teams.TEAM_ALLIES, teams.TEAM_AXIS}) do
+                    local n = Engine.GetScoreboardTeamClientCount(team)
+                    if type(n) == "number" and n >= 1 and n <= 4 then
+                        for i = 0, n-1 do
+                            local id = tonumber(Engine.GetScoreboardPlayerData(i, team, column))
+                            if id and id >= 0 and id < 4 then ids[id] = true end
+                        end
+                    end
+                end
+                local visible = ""
+                for i = 0, 3 do visible = visible .. (ids[i] and tostring(i) or "-") end
+                local me = Engine.GetClientNum(0)
+                if type(me) ~= "number" or me < 0 or me >= 4 then me = "?" end
+                print("PD-BO3 trial guest seat=" .. me .. " scores=" .. visible .. " seconds=" .. t)
+            end
+            local timer, t = nil, 0
+            timer = LUI.UITimer.newElementTimer(1000, false, function()
+                t = t + 1
+                if rawget(_G, "__pd_loading") ~= load or query(Engine.GetCurrentMap) ~= map then
+                    timer:close()
+                    return
+                end
+                if t == 4 or t == 18 or t == 30 then
+                    if not pcall(sample, t) or t == 30 then timer:close() end
+                end
+            end)
+            root:addElement(timer)
+            load.pdScores = true
+        end)
+    end
     state.rejoining, state.repair, state.repairFailed, state.awaitPads = nil, nil, nil, nil
     return
 end
@@ -130,6 +171,9 @@ local function splitGuest()
         and n < seats and rawCount() == n
 end
 
+local function backWithParty(controller, choice)
+    return pcall(Engine.LobbyVM_CallFunc, "GoBack", {controller=controller, withParty=choice})
+end
 function state.manual(menu)
     local controller = controllerInMenu()
     if not controller or state.repair or coolingDown() then return end
@@ -137,8 +181,7 @@ function state.manual(menu)
     if leaving or emptyParty() or orphanSlot() then
         if beginRepair(controller, menu, leaving) then
             print("PD-BO3 rebuilding split guest party")
-            local ok, result = pcall(Engine.LobbyVM_CallFunc, "GoBack", {
-                controller=controller, withParty=true})
+            local ok, result = backWithParty(controller, true)
             if not ok or result == false then state.repair, state.repairFailed = nil, true end
         end
         return
@@ -218,8 +261,13 @@ local function preparationKey()
     if n < seats and seats < 3 then return end
     if localAtMenu(n) then return n == seats and "resume" or "prepare" end
 end
+local detached = false
 function state.prepareMode(key, attempt, mode)
     state.notified = true
+    -- After leaving the former host's GAME, attempting to host a new
+    -- solo ZM lobby can time out and take PRIVATE down with it. Wait for
+    -- the confirmed map at mode selection instead.
+    if detached and mode == "zm" and key == "resume" then return end
     if previous ~= "resume" or (mode ~= "zm" and mode ~= "mp")
         or attempt <= (state.lastPrepare or 0) or attempt <= (state.lastAttempt or 0) then return end
     local controller = controllerInMenu()
@@ -275,6 +323,48 @@ local function observeLobby(mode, used)
     end
 end
 
+-- A solo J4 can return to a remote GAME which the host has already left.
+-- The local poller only grants this after a shared pair game and an
+-- acknowledgement from the host that both GAME lists are local again.
+local function stalePair()
+    if detached or pdPairTrial ~= true or seats ~= 1 or totalSeats ~= 4
+        or controllerInMenu() ~= 0 or navigation() ~= "zm" or not idle() or coolingDown()
+        or state.repair or state.rejoining or rawCount() ~= 1 or not localParty(true)
+        or query(Engine.LobbyJoinCount) ~= 0 or flag(query(Engine.IsControllerBeingUsed, 0)) ~= "1"
+        or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
+        or lobbyInfo(Enum.LobbyType.LOBBY_TYPE_GAME) ~= "3/0" then return end
+    local party, list = privateClients(), clients()
+    if describeRows(party) ~= "L0" or not party[1].xuid or type(list) ~= "table" or #list ~= 3 then return end
+    local here = 0
+    for _, row in ipairs(list) do
+        if flag(row.isLocal) == "1" then
+            if row.localController ~= 0 or row.xuid ~= party[1].xuid then return end
+            here = here+1
+        elseif flag(row.isLocal) ~= "0" then return end
+    end
+    return here == 1
+end
+function state.finishPair()
+    if not stalePair() or stable < 5 or not Engine.LobbyVM_CallFunc then return end
+    local choice = LuaEnums and LuaEnums.LEAVE_WITH_PARTY and LuaEnums.LEAVE_WITH_PARTY.WITH
+    if choice == nil then return end
+    detached = true
+    local ok, accepted = backWithParty(0, choice)
+    print("PD-BO3 J4 leave stale GAME sent=" .. tostring(ok and accepted ~= false))
+end
+local function observePairReturn()
+    if pdPairTrial ~= true or seats ~= 1 or totalSeats ~= 4 or detached or stable < 5
+        or lobbyInfo(Enum.LobbyType.LOBBY_TYPE_GAME) ~= "3/0" then return end
+    if stable == 5 then
+        print("PD-BO3 J4 return private=" .. describeRows(privateClients())
+            .. " joins=" .. tostring(query(Engine.LobbyJoinCount))
+            .. " net=" .. tostring(query(Engine.GetLobbyNetworkMode)) .. " ready=" .. tostring(stalePair()))
+    end
+    -- Let the host finish its two five-sample roster checks before
+    -- reading this one-shot marker. Some HKS builds cache false modules.
+    if stable >= 16 and stable < 32 and stalePair() then require("pd_detach") end
+end
+
 local function tick()
     install()
     local controller = controllerInMenu()
@@ -282,6 +372,7 @@ local function tick()
     pcall(replayTiming, mode)
     local joined = mode and incompleteGame() and seats or count()
     observeLobby(mode, rawCount())
+    if pdPairTrial == true and mode == "zm" then pcall(observePairReturn) end
     repairTick(controller)
     reconcileFourth(controller, mode)
     if not controller then state.awaitPads, state.rejoining, state.repairFailed = nil, nil, nil end
@@ -316,7 +407,11 @@ local function tick()
     if interval > 0 then interval = interval - 1; return end
     -- The host may only be joinable for a short part of the loading
     -- screen. Check every half-second while the prepared lobby is waiting.
-    interval = mode == state.preparing and 0 or 3
+    -- On a replay the solo guest can already be in Zombies, with no
+    -- prepareMode call. A two-second poll can miss the whole 3+1 window.
+    local fourth = pdPairTrial == true and seats == 1 and totalSeats == 4
+        and (mode == "zm" or (mode == "resume" and detached))
+    interval = (fourth or mode == state.preparing) and 0 or 3
     state.notified = false
     pcall(poll, key)
     -- Some HKS builds cache even a module returning false. In that case

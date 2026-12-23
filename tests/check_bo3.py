@@ -872,12 +872,70 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert 'local lanSeats = 4' in (ui/'__init__.lua').read_text()
 
     assert not (ui.parent/'trio-host').exists()
+    assert not list(ui.glob('pd_phase_pair*.lua'))
+    link.publish.assert_called_with(bo3_phase='boot', bo3_loading_from='')
     root = Path(folder)
     player = root/'j1'
     link.slots = range(3)
     with patch.object(network, 'prefix'):
         trio = bo3.HostMatch(scripts.parent, player, 'd'*32, network, cleanup)
-    assert (bo3.join_directory(player, 'd'*32)/'trio-host').is_file()
+    assert (bo3.join_directory(player, 'd'*32)/'trio-host').read_text() == '1\n'
+    pair_ui = bo3.join_directory(player, 'd'*32)/'ui'
+    assert not list(pair_ui.glob('pd_phase_pair*.lua'))
+    assert 'local pdPairTrial = true' not in (pair_ui/'__init__.lua').read_text()
+    link.publish.assert_called_with(bo3_phase='boot', bo3_loading_from='')
+    with patch.object(network, 'prefix'):
+        trio = bo3.HostMatch(scripts.parent, player, 'f'*32, network, cleanup, test_pair=True)
+    pair_ui = bo3.join_directory(player, 'f'*32)/'ui'
+    assert (pair_ui.parent/'trio-host').read_text() == 'pair\n'
+    assert 'local pdPairTrial = true' in (pair_ui/'__init__.lua').read_text()
+    def report(marker, phase, count, origin=''):
+        (pair_ui/f'pd_phase_{marker}.lua').read_text()
+        trio.poll()
+        link.publish.assert_called_with(bo3_phase=phase, bo3_loading_from=origin, bo3_locals=count)
+    report('partial', 'partial', 3)
+    report('pairlive', 'partial', 3)
+    report('pair', 'zombies', 2)
+    report('pairlive', 'zombies', 2)
+    report('loading', 'loading', 2, 'zombies')
+    report('pairlive', 'live', 2)
+    report('menu', 'menu', 3)
+    report('partial', 'partial', 3)
+    (pair_ui/'pd_phase_parked.lua').read_text()
+    trio.poll()
+    link.publish.assert_called_with(bo3_phase='partial', bo3_loading_from='', bo3_locals=2)
+    report('pairgroup', 'group', 2)
+    report('loading', 'loading', 2, 'group')
+    report('pairlive', 'live', 2)
+    report('menu', 'menu', 3)
+    report('zombies', 'zombies', 3)
+    report('loading', 'loading', 3, 'zombies')
+    report('pairlive', 'loading', 3, 'zombies')
+    report('live', 'live', 3)
+    with patch.object(network, 'prefix'):
+        parked = bo3.HostMatch(scripts.parent, player, '7'*32, network, cleanup, test_park=True)
+    directory = bo3.join_directory(player, '7'*32)
+    assert (directory/'trio-host').read_text() == 'park\n'
+    assert 'local pdParkTrial = true' in (directory/'ui'/'__init__.lua').read_text()
+    # A stock installation stays fixed. Test the opt-in without shipping
+    # the private DLL or depending on any Windows installation.
+    sample = b'x'*450048
+    experimental = root/bo3.TRIO_PLUGIN
+    experimental.parent.mkdir(parents=True, exist_ok=True)
+    assert bo3.trio_plugin(root) is None
+    experimental.write_bytes(sample)
+    assert bo3.trio_plugin(root) is None
+    with patch.object(bo3, 'TRIO_SHA256', sha256(sample).hexdigest()):
+        assert bo3.trio_plugin(root) == sample
+        experimental.write_bytes(sample[:-1]+b'y')
+        assert bo3.trio_plugin(root) is None
+    with patch.object(network, 'prefix'), patch.object(bo3, 'trio_plugin', return_value=sample):
+        bo3.HostMatch(scripts.parent, player, '2'*32, network, cleanup)
+        assert (bo3.join_directory(player, '2'*32)/'trio-host').read_bytes() == b'lan3\n'
+        link.slots = range(2)
+        native = bo3.HostMatch(scripts.parent, player, '3'*32, network, cleanup)
+        assert not native.pair_trial and not (bo3.join_directory(player, '3'*32)/'trio-host').exists()
+        link.slots = range(3)
     assert bo3.LOBBY_SCRIPT in (scripts/'install-windows-party.sh').read_text()
     fixture = b"""require("lua.Lobby.Process.LobbyProcessNavigate")
 LobbyVM.OnMatchEnd = function(matchData)
@@ -1158,6 +1216,60 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     (ui/'pd_phase_live.lua').read_text()
     assert not any(step('live', name=b'zm_temple', clients=b'4') for _ in range(8))
     assert guest.generation == 3 and guest.attempts == 1 and not guest.early_attempt
+    # The host can play with two and then three local clients while
+    # J4 keeps the same LAN address. Exercise the live fallback too.
+    (ui/'pd_phase_menu.lua').read_text()
+    link.remote['bo3_locals'] = 2
+    step('zombies')
+    assert guest.expected == 3 and guest.host_seats == 2
+    assert 'local pdPairTrial = true' in (ui/'__init__.lua').read_text()
+    guest = bo3.GuestJoin(scripts.parent, Path(folder)/'j1', '6'*32, network, cleanup, test_pair=True)
+    ui = guest.directory/'ui'
+    assert 'local pdPairTrial = true' in (ui/'__init__.lua').read_text()
+    (ui/'pd_phase_menu.lua').read_text()
+    for value in (True, '2', 2.0, 0, 1, 4, None):
+        link.remote['bo3_locals'] = value
+        step('zombies')
+        assert guest.expected == 4
+    link.remote['bo3_locals'] = 2
+    assert step('zombies') == 'zm-prepare'
+    # Eight replies at 250 ms span 1.75 s. The ninth reaches 2 s.
+    assert not any(trio_load() for _ in range(8))
+    assert trio_load() == 'zm-loading'
+    assert not step('menu')
+    for count in (2, 3):
+        link.remote['bo3_locals'] = count
+        assert step('zombies') == 'zm-prepare'
+        assert guest.expected == count+1 and guest.host_seats == count
+        assert guest.local_endpoint[0] == network.address(3)
+        assert not trio_load()
+        def late(clients):
+            return step('live', name=b'zm_temple', clients=str(clients).encode(), elapsed=0.16)
+        assert not any(late(count-1) for _ in range(4))
+        assert not late(count) and not late(count) and late(count).startswith('zm')
+        assert not step('menu')
+    link.remote['bo3_locals'] = 2
+    step('partial')
+    assert 'finishPair' not in (ui/'pd_detach.lua').read_text()
+    (ui/'pd_phase_live.lua').read_text()
+    step('live', name=b'zm_temple', clients=b'3')
+    (ui/'pd_phase_menu.lua').read_text()
+    step('partial')
+    assert 'finishPair' in (ui/'pd_detach.lua').read_text()
+    step('menu')
+    assert 'finishPair' not in (ui/'pd_detach.lua').read_text()
+    link.remote['bo3_locals'] = 3
+    assert step('zombies') == 'zm-prepare'
+    assert not any(trio_load() for _ in range(8)) and trio_load() == 'zm-loading'
+    assert guest.active_keys == ('zm',)
+    assert not late(3) and not late(3) and late(3).startswith('zm')
+    assert guest.active_keys == ('zm', 'resume')
+    (ui/'pd_phase_loading.lua').read_text()
+    trio_load()
+    assert not guest.pair_played
+    (ui/'pd_phase_menu.lua').read_text()
+    step('menu')
+    del link.remote['bo3_locals']
     del link.remote['bo3_loading_from']
 
     # Cover both PC roles, including a modded PC beside a native PC.

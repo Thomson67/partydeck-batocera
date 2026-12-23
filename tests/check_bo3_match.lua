@@ -2,13 +2,15 @@
 local file = assert(io.open("plugins/BO3/partydeck_match.lua"))
 local source = file:read("*a")
 file:close()
-local function session(host, count, total, extra)
+local function session(host, count, total, extra, pairTrial)
     __pd_phase_repeats = nil
     __pd_loading = nil
     __pd_offered = nil
     local s = {map="core_frontend", members=count, phase="", samples={}, count=count, timers={}, toggles=0}
     local init = assert((loadstring or load)("local hostPC, seats, lanSeats = "
-        .. tostring(host) .. ", " .. count .. ", " .. tostring(total) .. "\n" .. source .. (extra or "")))
+        .. tostring(host) .. ", " .. count .. ", " .. tostring(total) .. "\n"
+        .. (pairTrial and "local pdPairTrial = true\n" or "")
+        .. (pairTrial == "parked" and "local pdParkTrial = true\n" or "") .. source .. (extra or "")))
     require = function(name)
         s.phase = assert(name:match("^pd_phase_(%a+)$"))
         s.samples[#s.samples+1] = s.phase
@@ -508,7 +510,15 @@ for _,count in ipairs({2,3}) do
         if parent==root and key=="lobbyRoot.pdTrio" then return root end
     end
     Engine.GetUsedControllerCount=function() return count end
-    Engine.LobbyGetSessionClients=function(_,t) return {sessionClients=rows(t==0)} end
+    Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
+    Engine.LobbyGetSessionClients=function(module,t)
+        local clients=rows(t==0)
+        if module==1 then
+            if (t==0 and s.privateLag) or (t==1 and s.gameLag) then table.remove(clients,count) end
+            if t==0 and s.duplicateClient then clients[count].localController=0 end
+        end
+        return {sessionClients=clients}
+    end
     Engine.GetLobbyClientCount=function(t) return #rows(t==0) end
     Engine.LobbyJoinCount=function() return s.joining and 1 or 0 end
     Engine.SetModelValue=function(m,v)
@@ -522,11 +532,30 @@ for _,count in ipairs({2,3}) do
     s.nav=5;assert(base.LobbyQuitOrLeaveParty(menu,0)=="native");s.nav=2
     root.value="ZM match ended";advance(4)
     local remove=base.RemoveLocalPlayerFromTheLobby
+    -- Actual return: HOST lists 012, both CLIENT views still show 01.
+    -- Suppress both the ready marker and the launch, including a late
+    -- press after the usual 45-second eviction window. Never drop a pad.
+    s.privateLag,s.gameLag=true,true
+    advance(100)
     if count==2 then
+        assert(s.phase=="zombies")
         assert(remove==leave and base.LaunchGame==launch and base.LobbyQuitOrLeaveParty==quit and base.LobbyGoBack==quit)
         remove(menu,1);base.LaunchGame()
         assert(leaves==1 and starts==1 and not __pd_host_party.paused)
     else
+        base.LaunchGame()
+        assert(s.phase=="partial" and starts==0 and leaves==0)
+        s.privateLag,s.duplicateClient=nil,true
+        advance(8);base.LaunchGame()
+        assert(s.phase=="partial" and starts==0 and leaves==0)
+        s.duplicateClient=nil
+        advance(6)
+        assert(s.phase=="zombies" and starts==0 and leaves==0)
+        -- Recheck on the actual gesture, before the next phase sample.
+        s.privateLag=true
+        base.LaunchGame();assert(starts==0 and leaves==0)
+        s.privateLag=nil
+        s.gameLag=nil
         local function press(i)
             models[i].value=1;models[i].callback(models[i])
             models[i].value=0;models[i].callback(models[i])
@@ -560,13 +589,261 @@ for _,count in ipairs({2,3}) do
             assert(not __pd_host_party.paused and s.phase=="zombies" and leaves==0)
             base.LaunchGame();assert(starts==first)
         end
-        remove(menu,2);advance(1);__pd_host_party.manual(menu);advance(8)
+        remove(menu,2);advance(4)
+        assert(__pd_host_party.title():find("PAUSE P3",1,true))
+        base.LaunchGame();advance(8)
+        assert(starts==2 and leaves==0 and s.phase=="menu")
+        __pd_host_party.manual(menu);advance(8)
         assert(not __pd_host_party.paused and s.phase=="zombies" and leaves==0)
         s.extra=true;remove(menu,1);assert(leaves==1 and not __pd_host_party.paused)
         s.extra=nil;s.nav=1;advance(2);remove(menu,1)
         assert(leaves==2 and not __pd_host_party.paused)
     end
     LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient,OpenPCQuit=nil,nil,nil
+end
+-- Play a map with one secondary opted out, then restore it on the next
+-- Start. Simulate a fresh frontend, including the two surplus used bits.
+for _,absent in ipairs({1,2}) do
+    for _,remote in ipairs({false,true,"parked","repeat","dropped","inactive"}) do
+        local park = type(remote)=="string"
+        __pd_host_party,__pd_local_pads=nil,nil
+        s=session(true,3,4,party,park and "parked" or true)
+        local models,root,started,added,removed={[1]={},[2]={}},{value="ZM match ended"},0,0,0
+        local used={[0]=true,true,true,false}
+        local menu={menuName="Lobby",subscribeToModel=function(_,model,cb) model.cb=cb end}
+        LUI.roots.UIRoot0.getFirstChild=function() return menu end
+        Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
+        Enum.LUIButton,Enum.LUIButtonFlags={LUI_KEY_XBA_PSCROSS=9},{FLAG_DOWN=1}
+        LobbyData={GetLobbyNav=function() return 2 end,UITargets={UI_ZMLOBBYLANGAME={id=2}}}
+        local function rows(kind,module)
+            local list={}
+            if kind==1 and s.extra then list[1]={isLocal=false} end
+            for i=0,2 do
+                if i~=s.out or (park and kind==0) then
+                    list[#list+1]={isLocal=true,localController=i,xuid=10+i}
+                end
+            end
+            if module==1 and s.mismatch then list[#list].localController=0 end
+            if module==1 and kind==1 and s.transient then
+                list[3]={isLocal=true,localController=2,xuid=12}
+            end
+            if module==1 and kind==0 and s.lag then
+                for i,row in ipairs(list) do
+                    if row.localController==absent then table.remove(list,i);break end
+                end
+            end
+            return list
+        end
+        local base={LobbyGoBack=function() end,LaunchGame=function(...)
+            assert(select("#",...)==3 and select(3,...)=="start")
+            started=started+1
+        end,RemoveLocalPlayerFromTheLobby=function(m,p)
+            assert(m==menu and p==absent and not s.out)
+            removed,s.out,used[p]=removed+1,p,false
+        end}
+        CoD={LobbyBase=base,perController={[0]={}},BitUtility={IsBitwiseAndNonZero=function(v,f) return v==f end},
+            LobbyUtility={GetClientList=function() return rows(1) end}}
+        Engine.GetModelForController=function(c) return c end
+        Engine.CreateModel=function(c) return models[c] end
+        Engine.GetModelValue=function(m) return m.value end
+        Engine.GetGlobalModel=function() return root end
+        Engine.GetModel=function(parent,key) if parent==root and key=="lobbyRoot.pdTrio" then return root end end
+        Engine.SetModelValue=function(m,v) m.value=v;m.cb(m) end
+        Engine.GetUsedControllerCount=function()
+            local n=0
+            for i=0,3 do if used[i] then n=n+1 end end
+            return n
+        end
+        Engine.IsControllerBeingUsed=function(i) return used[i] end
+        Engine.LobbyGetSessionClients=function(m,t) return {sessionClients=rows(t,m)} end
+        local countClients=function(t) return #rows(t) end
+        Engine.GetLobbyClientCount=countClients
+        Engine.GetLobbyMaxClients=function() return s.cap or 4 end
+        Engine.LobbyVM_CallFunc=function(op)
+            assert(op=="PDPairLimit" and countClients(1)==2 and countClients(0)==2)
+            s.cap=2
+        end
+        Engine.LobbyJoinCount=function() return s.incoming and 1 or 0 end
+        Engine.SetLocalClientToInactive=function(p)
+            assert(p==3 or p==s.out)
+            used[p]=false
+        end
+        LobbyRemoveLocalClientFromLobby=base.RemoveLocalPlayerFromTheLobby
+        LobbyAddLocalClient=function(m,p)
+            assert(m==menu and p==absent and not used[p] and Engine.GetLobbyClientCount(1)==2)
+            if s.refuse then error("native add refused") end
+            added,s.out,used[p]=added+1,nil,true
+        end
+        s.init();advance(7)
+        base.RemoveLocalPlayerFromTheLobby(menu,absent);advance(1)
+        local expectedTitle = park and absent==1 and "PAUSE P2" or "2+1"
+        assert(__pd_host_party.title():find(expectedTitle,1,true) and removed==0)
+        if park then
+            local commands=0
+            Engine.LobbyVM_CallFunc=function(action)
+                if action=="PDPairLimit" then
+                    assert(s.out==2 and #rows(1)==2 and #rows(0)==3)
+                    s.cap=2
+                    return
+                end
+                commands=commands+1
+                if action=="PDGameOnly" then s.out=2
+                elseif action=="PDRestoreGame" then root.value="restore GAME done" end
+            end
+            base.LaunchGame(menu,nil,"start");advance(14)
+            if absent==1 then
+                assert(commands==0 and started==0)
+            else
+                assert(commands==1 and started==1 and used[2] and removed==0 and s.cap==2)
+                assert(s.phase=="pair" and #rows(1)==2 and #rows(0)==3)
+                s.map="zm_temple";s.init()
+                __pd_host_party,__pd_local_pads=nil,nil
+                s.map,s.mismatch,used[3],s.cap="core_frontend",true,true,4
+                CoD.LobbyBase={RemoveLocalPlayerFromTheLobby=LobbyRemoveLocalClientFromLobby,
+                    LobbyGoBack=function() end,LaunchGame=function() started=started+1 end}
+                s.init();advance(14)
+                assert(used[3] and not __pd_host_party.parkReturn)
+                s.mismatch,s.cap=nil,2;advance(15)
+                assert(not used[3] and used[2] and not __pd_host_party.parkReturn)
+                if remote=="inactive" then used[2]=false end
+                s.cap=4;advance(8)
+                assert(not used[3] and __pd_host_party.parkReturn and s.phase=="parked")
+                if remote=="inactive" then
+                    assert(not used[2] and __pd_host_party.title():find("P3 INDISPONIBLE",1,true))
+                    local m=models[2];m.value=1;m.cb(m)
+                    assert(m.value==0 and commands==1 and not used[2])
+                    s.mismatch=true;CoD.LobbyBase.LaunchGame();advance(12)
+                    assert(started==1 and commands==1 and s.cap==4)
+                    s.mismatch=nil
+                    CoD.LobbyBase.LaunchGame();advance(15)
+                    assert(started==2 and commands==1 and s.cap==2 and s.phase=="pair")
+                    assert(removed==0 and added==0 and not used[2])
+                elseif remote=="dropped" then
+                    local m=models[2]
+                    m.value=1;m.cb(m)
+                    advance(10)
+                    assert(__pd_host_party.title()=="P3 EN ATTENTE")
+                    root.value="restore GAME dropped"
+                    advance(5)
+                    CoD.LobbyBase.LaunchGame()
+                    assert(not __pd_host_party.probeSent and started==1)
+                    s.mismatch=true;advance(8)
+                    s.mismatch=nil;advance(5)
+                    CoD.LobbyBase.LaunchGame()
+                    assert(not __pd_host_party.probeSent)
+                    advance(2)
+                    assert(commands==3 and started==1 and s.cap==4)
+                    root.value="restore GAME dropped"
+                    advance(10)
+                    assert(__pd_host_party.title():find("P3 INDISPONIBLE",1,true))
+                    m.value=0;m.cb(m);m.value=1;m.cb(m)
+                    assert(commands==3 and started==1 and s.cap==4)
+                    s.incoming=true;CoD.LobbyBase.LaunchGame()
+                    assert(not __pd_host_party.probeSent)
+                    s.incoming=nil
+                    CoD.LobbyBase.LaunchGame();CoD.LobbyBase.LaunchGame();advance(15)
+                    assert(started==2 and commands==3 and s.cap==2 and s.phase=="pair")
+                    assert(removed==0 and added==0 and used[2])
+                elseif remote=="repeat" then
+                    s.mismatch=true;CoD.LobbyBase.LaunchGame();advance(15)
+                    assert(started==1 and commands==1 and s.cap==4)
+                    s.mismatch=nil
+                    CoD.LobbyBase.LaunchGame();CoD.LobbyBase.LaunchGame();advance(15)
+                    assert(started==2 and commands==1 and s.cap==2 and s.phase=="pair")
+                    assert(removed==0 and added==0 and used[2])
+                else
+                    local m=models[2]
+                    m.value=1;m.cb(m)
+                    s.transient=true;advance(1);s.transient=nil
+                    assert(__pd_host_party.parkReturn and s.phase~="zombies")
+                    s.out=nil;advance(1);s.out=2
+                    assert(__pd_host_party.parkReturn and s.phase~="zombies")
+                    -- A queue completion is not a new GAME row. Keep waiting
+                    -- through the normal timeout and ignore a second Start.
+                    advance(105)
+                    CoD.LobbyBase.LaunchGame()
+                    assert(commands==2 and #rows(1)==2 and started==1 and __pd_host_party.paused[2])
+                    s.out=nil
+                    advance(12)
+                    assert(commands==2 and #rows(1)==3 and #rows(0)==3 and s.phase=="zombies")
+                    assert(added==0 and removed==0)
+                end
+            end
+        else
+            base.LaunchGame(menu,nil,"start");advance(8)
+            assert(removed==1 and started==1 and s.phase=="pair")
+            s.map="zm_temple";s.init()
+            s.playing=true;s.init();advance(5)
+            assert(s.phase=="pairlive")
+            used[absent],s.out=true,nil
+            advance(2);assert(s.phase=="live")
+            s.out=absent
+            s.map,s.playing,s.extra,s.mismatch="core_frontend",false,remote,true
+            used[3],used[absent]=true,true
+            __pd_host_party,__pd_local_pads=nil,nil
+            -- New LUI objects like those created on a map change.
+            CoD.LobbyBase={RemoveLocalPlayerFromTheLobby=LobbyRemoveLocalClientFromLobby,
+                LobbyGoBack=function() end,LaunchGame=function() started=started+1 end}
+            base=CoD.LobbyBase
+            s.init();advance(9)
+            base.LaunchGame()
+            assert(started==1)
+            assert(used[3] and not __pd_host_party.duo)
+            s.mismatch,s.incoming=nil,true;advance(6)
+            assert(used[3])
+            s.incoming=nil;advance(12)
+            assert(not used[3] and used[absent] and __pd_host_party.duo==absent)
+            local function press()
+                local m=models[absent]
+                m.value=1;m.cb(m)
+                m.value=0;m.cb(m)
+            end
+            press();base.LaunchGame();advance(110)
+            assert(started==1 and added==0 and __pd_host_party.title():find("3+1",1,true))
+            base.RemoveLocalPlayerFromTheLobby(menu,absent);advance(9)
+            assert(__pd_host_party.paused[absent] and removed==1)
+            press();advance(5)
+            s.mismatch=true;base.LaunchGame();advance(2)
+            assert(added==0 and started==1 and used[absent])
+            s.mismatch=nil
+            if remote then
+                base.LaunchGame();advance(18)
+                assert(used[absent] and started==1 and added==0)
+                assert(Engine.GetLobbyClientCount==countClients)
+                s.extra=false;advance(7)
+                s.refuse=true;base.LaunchGame();advance(18)
+                assert(Engine.GetLobbyClientCount==countClients and started==1 and added==0)
+                assert(__pd_host_party.paused[absent])
+                s.refuse=nil;press();advance(5)
+            end
+            -- Real return from a pair: HOST has all three immediately, but
+            -- CLIENT PRIVATE can remain at L0L1 until both secondaries expire.
+            base.LaunchGame();advance(6)
+            assert(added==0 and started==1)
+            s.lag=true;advance(1)
+            assert(added==1 and started==1)
+            if remote then
+                -- A persistent split between HOST and CLIENT must not be
+                -- considered a success, even on a second explicit Start.
+                advance(100);base.LaunchGame();advance(6)
+                assert(added==1 and started==1 and removed==1)
+                assert(s.phase=="partial")
+                assert(Engine.GetLobbyClientCount==countClients)
+            else
+                s.lag=false;advance(3)
+                assert(added==1 and started==2 and removed==1 and Engine.GetLobbyClientCount==countClients)
+                -- The five-sample menu observation starts only after CP agrees.
+                assert(s.phase=="menu")
+                advance(4)
+                assert(s.phase=="zombies")
+                -- A controller can report used even after its lobby row is lost.
+                s.out=absent
+                base.LaunchGame()
+                assert(started==2)
+            end
+        end
+        LobbyRemoveLocalClientFromLobby,LobbyAddLocalClient=nil,nil
+    end
 end
 -- Two B requests can reach LobbyBase before the first removal is
 -- visible in PRIVATE. J1's own back action must use the stock prompt.
@@ -665,9 +942,10 @@ for _,nav in ipairs({1,2}) do
     Engine.IsControllerBeingUsed=function(p) return used[p] or false end
     Engine.LobbyJoinCount=function() return s.joining and 1 or 0 end
     Engine.GetLobbyClientCount=function() return #rows() end
-    Engine.LobbyGetSessionClients=function(_,t)
+    Engine.LobbyGetSessionClients=function(module,t)
         local list=rows()
         if t==0 and s.wrong then list[1].localController=1 end
+        if t==0 and module==1 and s.staleCP then list[#list+1]={isLocal=true,localController=1} end
         return {sessionClients=list}
     end
     LobbyRemoveLocalClientFromLobby=function(m,p)
@@ -699,6 +977,12 @@ for _,nav in ipairs({1,2}) do
     s.busy=true;advance(8);s.busy=false
     s.joining=true;advance(8);s.joining=false
     s.wrong=true;advance(8);s.wrong=false
+    if nav==2 then
+        Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
+        s.staleCP=true;advance(100)
+        assert(#removed==0 and not __pd_host_party.stalePad(1))
+        s.staleCP=false
+    end
     advance(3);assert(#removed==0)
     used[2]=false
     press(1,9);advance(15)
@@ -787,6 +1071,37 @@ s.playing=true
 s.tick()
 assert(s.phase=="live")
 print=output
+
+-- A controller and a lobby slot are different indices. Trace a gap without
+-- disclosing an XUID, repeating indefinitely or advancing a stalled load.
+do
+    local events={}
+    print=function(line) events[#events+1]=line end
+    local trial=session(true,3,4,nil,"parked")
+    Enum.LobbyModule.LOBBY_MODULE_CLIENT=1
+    Engine.LobbyGetSessionClients=function(module)
+        return {sessionClients={{isLocal=true,localController=0,isHost=true,xuid="hidden0"},
+            {isLocal=true,localController=2,xuid="hidden2"}}}
+    end
+    Engine.GetLobbyClientNumByXUID=function(module,kind,id)
+        if id=="hidden0" then return 0 end
+        return module==2 and 3 or -1
+    end
+    Engine.GetLocalClientNum=function(pad) return pad end
+    Engine.GetClientNum=function() return -1 end
+    trial.map="zm_temple";trial.init();trial.init();trial.playing=true
+    for i=1,130 do trial.tick() end
+    local seen=0
+    for _,line in ipairs(events) do
+        assert(not line:find("hidden"))
+        if line:find("PD-BO3 seats tick",1,true) then
+            seen=seen+1
+            assert(line:find("local=0/0/-,1/1/-,2/2/- HG=0/0*,2/3 CG=0/0*,2/-",1,true))
+        end
+    end
+    assert(seen==3 and trial.phase=="loading")
+    print=output
+end
 
 -- A solo guest (3+1) can have a valid client number but still see the
 -- loading menu. Observation must never reconnect, toggle UI or dismiss it.

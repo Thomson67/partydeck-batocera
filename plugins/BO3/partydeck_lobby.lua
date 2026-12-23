@@ -37,19 +37,27 @@ end
 
 -- A fresh frontend after a map has new LUI state, but the lobby VM
 -- receives the match end. Keep the first entry into Zombies stock.
-local pdPlayed = false
+local pdPlayed, pdDuoCap = false, false
+local function pdActive(value)
+    return value == true or value == 1
+end
+local function pdRestoreCapacity(game)
+    if pdActive(Engine.IsLobbyHost(game)) and Engine.GetLobbyMaxClients(game) == 2 then
+        Engine.SetLobbyMaxClients(game, 4)
+    end
+end
 local function pdMatchEnd(data)
     if data.lobbyModule == Enum.LobbyModule.LOBBY_MODULE_HOST
         and data.lobbyType == Enum.LobbyType.LOBBY_TYPE_GAME
         and Engine.GetLobbyNetworkMode() == Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN
         and Engine.GetLobbyUIScreen() == LobbyData.UITargets.UI_ZMLOBBYLANGAME.id then
         pdPlayed = true
+        if pdDuoCap then
+            pcall(pdRestoreCapacity, data.lobbyType)
+            pdDuoCap = false
+        end
         pdReport("ZM match ended")
     end
-end
-
-local function pdActive(value)
-    return value == true or value == 1
 end
 
 -- After a ZM match even a successful LobbyHostStart/AddPrimary/ClientStart
@@ -148,3 +156,159 @@ local function pdForward(process, controller, current, target, disband)
     -- A different mode needs BO3's normal teardown before its own creation.
     pdLeaveHeld(process)
 end
+
+-- The trio host can keep a signed-in local in PRIVATE across a two-screen
+-- match. Only a separate, explicit A can add that same XUID to GAME.
+local function pdInstallPairActions()
+    local held, pending, rejoin
+    local function verify(size)
+        if not pdPlayed or not Lobby.ProcessQueue.IsQueueEmpty() or pdActive(Engine.IsInGame())
+            or Engine.GetLobbyUIScreen() ~= LobbyData.UITargets.UI_ZMLOBBYLANGAME.id
+            or Engine.GetPrimaryController() ~= 0 or Engine.LobbyJoinCount() ~= 0
+            or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then return end
+        local m, t = Enum.LobbyModule, Enum.LobbyType
+        local ids = {}
+        for _, kind in ipairs({t.LOBBY_TYPE_PRIVATE, t.LOBBY_TYPE_GAME}) do
+            local n = pdParkTrial and kind == t.LOBBY_TYPE_PRIVATE and 3 or size
+            if not pdActive(Engine.IsLobbyActive(kind)) or not pdActive(Engine.IsLobbyHost(kind))
+                or Engine.GetLobbyClientCount(kind) ~= n
+                or Engine.GetLobbyClientCount(m.LOBBY_MODULE_HOST, kind, Enum.LobbyClientType.LOBBY_CLIENT_TYPE_REMOTE) ~= 0 then return end
+            for _, module in ipairs({m.LOBBY_MODULE_HOST, m.LOBBY_MODULE_CLIENT}) do
+                local list = Engine.LobbyGetSessionClients(module, kind).sessionClients
+                if type(list) ~= "table" or #list ~= n then return end
+                local seen = {}
+                for _, row in ipairs(list) do
+                    local pad = row.localController
+                    if not pdActive(row.isLocal) or (pad ~= 0 and pad ~= 1 and (pad ~= 2 or n ~= 3))
+                        or seen[pad] or not row.xuid or (ids[pad] and ids[pad] ~= row.xuid) then return end
+                    ids[pad], seen[pad] = row.xuid, true
+                end
+            end
+        end
+        if ids[0] and ids[1] and ids[0] ~= ids[1] and ids[1] ~= ids[2] and ids[0] ~= ids[2] then return ids end
+    end
+
+    local function sameTrio(ids)
+        if not held or not ids then return false end
+        for pad=0,2 do if held[pad] ~= ids[pad] then return false end end
+        return true
+    end
+
+    -- On a P3 opt-out, keep GAME local during the map. J4 uses
+    -- BOIII's normal map connection and returns to a solo Zombies lobby.
+    LobbyVM.PDPairLimit = function()
+        local ok = pcall(function()
+            if pending or pdDuoCap then return end
+            local ids = verify(2)
+            if not ids or (pdParkTrial and not sameTrio(ids)) then return end
+            local game = Enum.LobbyType.LOBBY_TYPE_GAME
+            if Engine.GetLobbyMaxClients(game) ~= 4 then return end
+            rejoin = nil
+            Engine.SetLobbyMaxClients(game, 2)
+            pdDuoCap = Engine.GetLobbyMaxClients(game) == 2
+            pdReport("duo limit=" .. tostring(pdDuoCap))
+        end)
+        if not ok then pdReport("duo limit error") end
+    end
+    if not pdParkTrial then return end
+
+    -- Keep native notifications even when an add and a drop both occur
+    -- between UI ticks. Only labels relative to our verified trio leave VM.
+    local watched, events, serial = nil, {}, 0
+    local function record(sign, data)
+        if not watched then return end
+        local m, t = Enum.LobbyModule, Enum.LobbyType
+        local module = data.lobbyModule == m.LOBBY_MODULE_HOST and "H"
+            or data.lobbyModule == m.LOBBY_MODULE_CLIENT and "C"
+        local kind = data.lobbyType == t.LOBBY_TYPE_GAME and "G"
+            or data.lobbyType == t.LOBBY_TYPE_PRIVATE and "P"
+        if not module or not kind then return end
+        local seat = "?"
+        for pad=0,2 do
+            if watched[pad] == data.xuid then seat = tostring(pad) end
+        end
+        if seat == "?" and Engine.IsLocalClient and data.xuid then
+            seat = pdActive(Engine.IsLocalClient(data.xuid)) and "L" or "R"
+        end
+        local ms = Engine.milliseconds and Engine.milliseconds()
+        -- BOIII can report success and drop the very same local one frame
+        -- later. Retain the verified PRIVATE identities only on that path.
+        if rejoin and ms and module == "H" and kind == "G" and seat == "2"
+            and ms >= rejoin.start and ms - rejoin.start <= 1000 then
+            if sign == "+" then
+                rejoin.added = true
+            elseif rejoin.added then
+                rejoin.dropped = true
+                if rejoin.done then
+                    held = rejoin.ids
+                    pdReport("restore GAME dropped")
+                end
+            end
+        end
+        serial = serial + 1
+        events[#events+1] = module .. kind .. sign .. seat .. "@" .. tostring(ms or "?")
+        if #events > 10 then table.remove(events, 1) end
+        local model = Engine.CreateModel(Engine.GetGlobalModel(), "lobbyRoot.pdSeatEvents")
+        Engine.SetModelValue(model, tostring(serial) .. " " .. table.concat(events, " "))
+    end
+    local function observe(name, sign)
+        local original = LobbyVM[name]
+        if type(original) ~= "function" then return end
+        LobbyVM[name] = function(data, ...)
+            pcall(record, sign, data)
+            return original(data, ...)
+        end
+    end
+    observe("OnClientAdded", "+")
+    observe("OnClientRemoved", "-")
+
+    local function change(restore)
+        if pending or (held ~= nil) ~= restore then return end
+        local label = restore and "restore GAME" or "GAME only"
+        local ok, reason = pcall(function()
+            local ids = verify(restore and 2 or 3)
+            if not ids then return "skip" end
+            local game = Enum.LobbyType.LOBBY_TYPE_GAME
+            local action
+            if restore then
+                if not sameTrio(ids) then return "changed" end
+                if pdDuoCap or Engine.GetLobbyMaxClients(game) ~= 4 then return "capacity" end
+                action = Lobby.Actions.LobbyHostAddLocal(2, game)
+                local ms = Engine.milliseconds and Engine.milliseconds()
+                rejoin = ms and {ids=ids, start=ms} or nil
+            else
+                rejoin = nil
+                watched, events = ids, {}
+                action = Lobby.Actions.LobbyLocalClientLeave(game, 2, ids[2])
+            end
+            local done = Lobby.Actions.ExecuteScript(function()
+                pending = nil
+                if restore and rejoin then
+                    rejoin.done = true
+                    if rejoin.dropped then
+                        held = rejoin.ids
+                        pdReport("restore GAME dropped")
+                        return
+                    end
+                end
+                if restore then held = nil else held = ids end
+                pdReport(label .. " done")
+            end)
+            local fail = Lobby.Actions.ExecuteScript(function()
+                pending = nil
+                rejoin = nil
+                pdReport(label .. " fail")
+            end)
+            Lobby.Process.AddActions(action, done, fail, fail)
+            pending = true
+            pdReport(label .. " requested")
+            Lobby.ProcessQueue.AddToQueue(restore and "PDRestoreGame" or "PDGameOnly",
+                {head=action, interrupt=Lobby.Interrupt.NONE, force=false, cancellable=false})
+        end)
+        if not ok then pdReport(label .. " error")
+        elseif reason then pdReport(label .. " " .. reason) end
+    end
+    LobbyVM.PDGameOnly = function() change(false) end
+    LobbyVM.PDRestoreGame = function() change(true) end
+end
+if pdParkTrial or pdPairTrial then pdInstallPairActions() end

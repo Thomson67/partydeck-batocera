@@ -200,6 +200,8 @@ local function reconcileFourth(controller, mode)
     if flag(query(Engine.IsControllerBeingUsed, 3)) == "0" then fourthTried = false end
     local n = controller == 0 and (mode == "zm" or mode == "mp") and not state.repair
         and not fourthTried and idle() and surplusFourth()
+    -- On a Zombies pair return, pairReturn also checks the client copies.
+    if pdPairTrial == true and mode == "zm" and state.trioReturn and n == 2 then n = nil end
     fourthSamples = n and (fourthRoster == n and fourthSamples + 1 or 1) or 0
     fourthRoster = n
     if fourthSamples < 5 then return end
@@ -211,6 +213,107 @@ local function reconcileFourth(controller, mode)
 end
 
 local trioHost = hostPC and seats == 3 and lanSeats == 4
+local pairTrial = trioHost and pdPairTrial == true
+-- Count controllers separately from J4, who can stay in GAME after
+-- a map. The frontend and its models are recreated on every return.
+local function clientPrivateMatches(pads, n)
+    local modules = Enum.LobbyModule
+    local session = modules and modules.LOBBY_MODULE_CLIENT and query(Engine.LobbyGetSessionClients,
+        modules.LOBBY_MODULE_CLIENT, Enum.LobbyType.LOBBY_TYPE_PRIVATE)
+    local list = session and session.sessionClients
+    if type(list) ~= "table" or #list ~= n then return false end
+    local seen = {}
+    for _, row in ipairs(list) do
+        if type(row) ~= "table" or flag(row.isLocal) ~= "1" or not pads[row.localController]
+            or seen[row.localController] then return false end
+        seen[row.localController] = true
+    end
+    return true
+end
+if trioHost then
+    -- A new HOST row after a ZM map can precede the CLIENT acknowledgement
+    -- by a tick, or never reach it. A correct count alone is insufficient.
+    -- CLIENT GAME can lag even on a successful four-player launch.
+    function state.privatePending()
+        if not state.trioReturn or navigation() ~= "zm" or not Enum.LobbyModule
+            or not Enum.LobbyModule.LOBBY_MODULE_CLIENT then return false end
+        local _, owner, count = lobbyInfo(Enum.LobbyType.LOBBY_TYPE_PRIVATE)
+        if owner ~= "1" then return false end
+        local list = privateClients()
+        if type(list) ~= "table" or #list ~= count or count < 1 or count > seats then return true end
+        local pads = {}
+        for _, row in ipairs(list) do
+            if type(row) ~= "table" or flag(row.isLocal) ~= "1" then return true end
+            local pad = row.localController
+            if (pad ~= 0 and pad ~= 1 and pad ~= 2) or pads[pad] then return true end
+            pads[pad] = true
+        end
+        return not pads[0] or not clientPrivateMatches(pads, count)
+    end
+end
+local function localPair(pad)
+    if not pairTrial or controllerInMenu() ~= 0 or navigation() ~= "zm" or not idle()
+        or state.repair or query(Engine.LobbyJoinCount) ~= 0 then return end
+    local pads, n, leader, members = localRoster()
+    if n ~= 2 or leader ~= "1" or (members ~= 2 and members ~= 3)
+        or not samePrivate(pads, 2) or (pad and pads[pad]) then return end
+    return pads[1] and 2 or 1, members
+end
+-- Before touching a used bit, require all four session lists to agree
+-- on *which* two locals are playing, even when controller 1 is absent.
+local function verifiedPair(pad)
+    local missing, members = localPair(pad)
+    local modules, types = Enum.LobbyModule, Enum.LobbyType
+    if not missing or not modules or not modules.LOBBY_MODULE_CLIENT then return end
+    for _, module in ipairs({modules.LOBBY_MODULE_HOST, modules.LOBBY_MODULE_CLIENT}) do
+        for _, kind in ipairs({types.LOBBY_TYPE_PRIVATE, types.LOBBY_TYPE_GAME}) do
+            local session = query(Engine.LobbyGetSessionClients, module, kind)
+            local rows = session and session.sessionClients
+            if type(rows) ~= "table" or #rows ~= (kind == types.LOBBY_TYPE_GAME and members or 2) then return end
+            local found = {}
+            for _, row in ipairs(rows) do
+                if type(row) ~= "table" or flag(row.isLocal) == "?" then return end
+                if flag(row.isLocal) == "1" then
+                    local id = row.localController
+                    if (id ~= 0 and id ~= 3-missing) or found[id] then return end
+                    found[id] = true
+                end
+            end
+            if not found[0] or not found[3-missing] then return end
+        end
+    end
+    return missing, members
+end
+if pairTrial then
+    function state.pairReady()
+        return state.duo and not state.leave and not state.paused and not state.restore
+            and rawCount() == 2 and localPair(state.duo)
+    end
+end
+local function pairReturn()
+    if state.leave or state.duo or not state.trioReturn then return end
+    local pad, members = verifiedPair()
+    local key = pad and (10*members + pad)
+    state.pairSamples = key and (state.pairKey == key and state.pairSamples+1 or 1) or 0
+    state.pairKey = key
+    if state.pairSamples < 5 then return end
+    local fourth = flag(query(Engine.IsControllerBeingUsed, 3))
+    if fourth == "1" then
+        if not fourthTried and Engine.SetLocalClientToInactive then
+            fourthTried, state.pairSamples = true, 0
+            print("PD-BO3 release unlisted pair pad=3")
+            pcall(Engine.SetLocalClientToInactive, 3)
+        end
+        return
+    end
+    local active = flag(query(Engine.IsControllerBeingUsed, pad))
+    if fourth ~= "0" or active == "?" or rawCount() ~= (active == "1" and 3 or 2) then return end
+    -- Keep the unused secondary reserved. This prevents the mod from
+    -- signing it in on A before the leader actually starts the game.
+    state.duo = pad
+    state.paused = {[pad]=true}
+    print("PD-BO3 returned duo pad=" .. pad .. " members=" .. members)
+end
 local function missingPad(wanted)
     if not LobbyAddLocalClient then return end
     local pads, n, leader = localRoster()
@@ -225,6 +328,7 @@ local function missingPad(wanted)
     end
 end
 local function addLocalPad(menu, pad)
+    if state.duo == pad and state.trioReturn then return end
     if state.repair or not controllerInMenu() or not pad or not menu
         or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions
         or (menu.getParent and not menu:getParent()) or not idle() or missingPad(pad) ~= pad then return end
@@ -274,6 +378,128 @@ local function currentMenu(menu)
         end
     end
     return menu
+end
+local function pdParkLayout(surplus, restored, inactive)
+    if not pairTrial or not pdParkTrial or controllerInMenu() ~= 0 or navigation() ~= "zm" or not idle()
+        or state.repair or query(Engine.LobbyJoinCount) ~= 0
+        or Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LAN then return end
+    local m, t = Enum.LobbyModule, Enum.LobbyType
+    local ids = {}
+    for _, kind in ipairs({t.LOBBY_TYPE_PRIVATE, t.LOBBY_TYPE_GAME}) do
+        local n = (restored or kind == t.LOBBY_TYPE_PRIVATE) and 3 or 2
+        local _, owner, count = lobbyInfo(kind)
+        if owner ~= "1" or n ~= count then return end
+        for _, module in ipairs({m.LOBBY_MODULE_HOST, m.LOBBY_MODULE_CLIENT}) do
+            local view = query(Engine.LobbyGetSessionClients, module, kind)
+            local rows = view and view.sessionClients
+            if type(rows) ~= "table" or #rows ~= n then return end
+            local seen = {}
+            for _, row in ipairs(rows) do
+                local pad = row.localController
+                if flag(row.isLocal) ~= "1" or (pad ~= 0 and pad ~= 1 and (pad ~= 2 or n ~= 3))
+                    or seen[pad] or not row.xuid or (ids[pad] and ids[pad] ~= row.xuid) then return end
+                ids[pad], seen[pad] = row.xuid, true
+            end
+        end
+    end
+    return ids[0] ~= ids[1] and ids[2] ~= ids[0] and ids[2] ~= ids[1]
+        and flag(query(Engine.IsControllerBeingUsed, 0)) == "1"
+        and flag(query(Engine.IsControllerBeingUsed, 1)) == "1"
+        and flag(query(Engine.IsControllerBeingUsed, 2)) == (inactive and "0" or "1")
+        and flag(query(Engine.IsControllerBeingUsed, 3)) == (surplus and "1" or "0")
+end
+local function pdParked(surplus)
+    return pdParkLayout(surplus, false)
+end
+local function pdPairLayout()
+    if state.parkInactive then
+        return rawCount() == 2 and pdParkLayout(false, false, true)
+    end
+    return rawCount() == 3 and pdParked()
+end
+local function pdTraceRestore()
+    local root = LUI and LUI.roots and (LUI.roots.UIRootFull or LUI.roots.UIRoot0)
+    if not root or not root.addElement or not LUI.UITimer or not LUI.UITimer.newElementTimer then return end
+    local before, tick, timer = nil, 0
+    local function sample()
+        tick = tick + 1
+        if tick > 60 or not state.restoreProbe or navigation() ~= "zm" then return true end
+        local function game(module)
+            local s = query(Engine.LobbyGetSessionClients, module, Enum.LobbyType.LOBBY_TYPE_GAME)
+            return describeRows(s and s.sessionClients)
+        end
+        local m = Enum.LobbyModule
+        local row = "HG=" .. game(m.LOBBY_MODULE_HOST) .. " CG=" .. game(m.LOBBY_MODULE_CLIENT)
+        if before ~= row or tick == 60 then
+            print("PD-BO3 restore sample=" .. tick .. " " .. row .. " ms=" .. tostring(query(Engine.milliseconds)))
+            before = row
+        end
+    end
+    timer = LUI.UITimer.newElementTimer(16, false, function()
+        local ok, done = pcall(sample)
+        if (not ok or done) and timer.close then timer:close() end
+    end)
+    root:addElement(timer)
+    sample()
+end
+local function pdQueuePair(menu, start)
+    state.probeSent = true
+    state.retriedP3 = nil
+    state.restoreProbe, state.dropSamples, state.trioSamples = nil, nil, nil
+    state.parkReturn = nil
+    state.pdPark = {menu=menu, start=start, ticks=0, stable=0}
+    state.pairReady = function() return state.parkReady and pdPairLayout() end
+end
+local function pdParkTick()
+    local job = state.pdPark
+    if not job then
+        if not state.trioReturn or state.parkReady or state.parkReturn or state.restoreProbe then return end
+        local extra = rawCount() == 4 and pdParked(true)
+        state.parkExtra = extra and (state.parkExtra or 0)+1 or 0
+        if state.parkExtra == 5 and not fourthTried and Engine.SetLocalClientToInactive then
+            fourthTried = true
+            print("PD-BO3 release parked surplus pad=3")
+            pcall(Engine.SetLocalClientToInactive, 3)
+            return
+        end
+        -- Some returns never set the two surplus controller bits. A stock
+        -- sign-in of P3 would then re-add the whole existing PRIVATE trio.
+        local inactive = rawCount() == 2
+        if state.parkInactive ~= inactive then state.parkAge = 0 end
+        state.parkInactive = inactive
+        local parked = query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) == 4 and pdPairLayout()
+        state.parkAge = parked and (state.parkAge or 0)+1 or 0
+        if state.parkAge == 5 then
+            state.paused = {[2]=true}
+            state.parkReturn = true
+            print(inactive and "PD-BO3 returned parked inactive pad=2" or "PD-BO3 returned parked trio pad=2")
+        end
+        return
+    end
+    job.ticks = job.ticks+1
+    if job.ticks > 28 or job.menu ~= currentMenu() or job.menu.occludedBy or job.menu.m_inputDisabled
+        or job.menu.m_disableAllButtonActions or not state.trioReturn or navigation() ~= "zm" then
+        print("PD-BO3 park stopped")
+        state.pdPark = nil
+        return
+    end
+    if not pdPairLayout() then job.stable = 0; return end
+    if not job.capacity then
+        job.capacity = true
+        pcall(Engine.LobbyVM_CallFunc, "PDPairLimit", {})
+        return
+    end
+    if query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) ~= 2 then return end
+    job.stable = job.stable+1
+    if job.stable == 1 then
+        state.paused = nil
+        state.parkReady = true
+        print("PD-BO3 park confirmed")
+    end
+    if job.stable < 9 then return end
+    state.pdPark = nil
+    print("PD-BO3 start parked pair")
+    job.start()
 end
 local function releaseSecondary(job, pad, remove)
     remove = remove or LobbyRemoveLocalClientFromLobby
@@ -458,6 +684,10 @@ if hostPC then
     if map and map ~= "" and map ~= "core_frontend" then
         state.repair, state.repairFailed, state.leave = nil, nil, nil
         state.trioReturn, state.paused, state.retryB, state.resuming = nil, nil, nil, nil
+        state.pairSamples, state.pairKey, state.duo, state.restore = nil, nil, nil, nil
+        state.parkReady, state.probeSent, state.pdPark, state.parkReturn = nil, nil, nil, nil
+        state.restoreProbe, state.parkExtra, state.parkAge, state.parkSignalled = nil, nil, nil, nil
+        state.dropSamples, state.trioSamples, state.parkInactive = nil, nil, nil
         return
     end
     -- With a fixed LAN trio, re-signing even one player after a ZM game
@@ -481,7 +711,19 @@ if hostPC then
         print("PD-BO3 pause local pad=" .. pad)
     end
     function state.resumePad(pad)
-        if not state.paused or not state.paused[pad] or not returnedTrio(navigation()) then return end
+        if pad == 2 and state.parkReturn and state.parkInactive then return true end
+        if pad == 2 and state.parkReturn and state.restoreProbe then return true end
+        if pad == 2 and state.parkReturn and not state.restoreProbe and pdParked() and rawCount() == 3
+            and query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) == 4 then
+            state.restoreProbe = true
+            pcall(pdTraceRestore)
+            local ok = pcall(Engine.LobbyVM_CallFunc, "PDRestoreGame", {})
+            print("PD-BO3 restore GAME sent=" .. tostring(ok))
+            return true
+        end
+        if not state.paused or not state.paused[pad] then return end
+        if state.duo == pad and verifiedPair(pad) then state.restore = pad
+        elseif not returnedTrio(navigation()) then return end
         state.paused[pad] = nil
         if not next(state.paused) then state.paused = nil end
         state.resuming = 2
@@ -499,10 +741,10 @@ if hostPC then
         if not state.trioReturn then return end
         if (mode and mode ~= "resume" and mode ~= "zm")
             or flag(query(Engine.IsLobbyActive, Enum.LobbyType.LOBBY_TYPE_GAME)) == "0" then
-            state.trioReturn, state.paused, state.retryB = nil, nil, nil
+            state.trioReturn, state.paused, state.retryB, state.duo, state.restore = nil, nil, nil, nil, nil
         elseif state.paused and idle() and (mode == "zm" or mode == "resume") then
             local pads, n, leader, members = localRoster()
-            if pads and (n ~= seats or leader ~= "1" or members ~= n) then state.paused = nil end
+            if pads and not state.duo and (n ~= seats or leader ~= "1" or members ~= n) then state.paused = nil end
         end
     end
     -- Local Splitscreen can forward several B presses in the same frame.
@@ -550,8 +792,83 @@ if hostPC then
         local launch = base.LaunchGame
         if trioHost and type(launch) == "function" then
             base.LaunchGame = function(...)
-                if (state.paused or state.resuming) and navigation() == "zm" and controllerInMenu() == 0 then
-                    print("PD-BO3 waiting for paused players")
+                if navigation() == "zm" and controllerInMenu() == 0 then
+                    if state.privatePending() then
+                        print("PD-BO3 start blocked: PRIVATE mismatch")
+                        return
+                    end
+                    if not pairTrial then
+                        if state.paused or state.resuming then
+                            print("PD-BO3 waiting for paused players")
+                            return
+                        end
+                        return launch(...)
+                    end
+                    if state.probeSent or state.resuming or state.leave then return end
+                    if state.restoreProbe and not (state.parkReturn and state.dropSamples == 6) then return end
+                    if not state.paused and not state.duo and not state.parkReturn then
+                        if state.trioReturn then
+                            local pads, n = localRoster()
+                            if not pads or n == 2 or rawCount() ~= n or not samePrivate(pads, n) then
+                                print("PD-BO3 waiting for matching local seats")
+                                return
+                            end
+                        end
+                        return launch(...)
+                    end
+                    local menu = currentMenu()
+                    if not menu or menu.occludedBy or menu.m_inputDisabled or menu.m_disableAllButtonActions then return end
+                    local args, count = {...}, select("#", ...)
+                    local expand = unpack or table.unpack
+                    if not expand then return end
+                    local job = {mode="zm", menu=menu, eligible={}, pending={}, remove=remove,
+                        start=function() launch(expand(args, 1, count)) end}
+                    if state.parkReturn then
+                        -- An explicit second Start with P3 still parked needs
+                        -- a fresh capacity check, never another removal.
+                        if pdPairLayout()
+                            and query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) == 4 then
+                            pdQueuePair(menu, job.start)
+                        end
+                        return
+                    end
+                    if state.duo then
+                        local pad, members = verifiedPair(state.duo)
+                        if not pad then return end
+                        if state.pairReady() then return launch(...) end
+                        if not state.restore and not (state.paused and state.paused[pad]) then return end
+                        if state.restore and members ~= 2 then
+                            print("PD-BO3 restore blocked: remote in GAME")
+                            return
+                        end
+                        job.pad, job.remote, job.stable, job.ticks = pad, members-2, 0, 0
+                        job.add = state.restore
+                        if rawCount() == 3 and flag(query(Engine.IsControllerBeingUsed, pad)) == "1"
+                            and Engine.SetLocalClientToInactive then
+                            print("PD-BO3 release reserved pad=" .. pad)
+                            pcall(Engine.SetLocalClientToInactive, pad)
+                        elseif rawCount() ~= 2 then return end
+                        state.leave, state.paused, state.restore = job, nil, nil
+                        print("PD-BO3 start " .. (job.add and "trio" or "duo") .. " pad=" .. pad)
+                        return
+                    end
+                    -- Cancel a B with A without re-signing a client.
+                    -- Only an explicit Start commits a single opt-out.
+                    local pad = state.paused[1] and 1 or 2
+                    if state.paused[3-pad] or not returnedTrio("zm") or rawCount() ~= 3 then
+                        print("PD-BO3 waiting for paused players")
+                        return
+                    end
+                    if not pdParkTrial then
+                        state.leave, state.paused = job, nil
+                        print("PD-BO3 start duo pad=" .. pad)
+                        sendLeave(job, pad)
+                    elseif pad == 2 and not state.probeSent and clientPrivateMatches({[0]=true,[1]=true,[2]=true}, 3) then
+                        state.probeSent = true
+                        local ok = pcall(Engine.LobbyVM_CallFunc, "PDGameOnly", {})
+                        print("PD-BO3 GAME only sent=" .. tostring(ok))
+                        if ok then pdQueuePair(menu, job.start) end
+                    end
                     return
                 end
                 return launch(...)
@@ -564,13 +881,22 @@ if hostPC then
             menu = currentMenu(menu) or menu
             local mode = leaveContext(menu)
             if trioHost and controllerInMenu() == 0 and pad ~= 0 and emptyParty() then return end
+            if pdParkTrial and (state.probeSent or state.parkReturn) and (pad == 1 or pad == 2) then return end
             if state.retryB and state.retryB[pad] then return end
+            if state.duo and state.trioReturn and (pad == 1 or pad == 2) and navigation() == "zm" then
+                if pad == state.duo and not state.leave and verifiedPair(pad) then
+                    state.restore = nil
+                    pausePad(pad)
+                end
+                return
+            end
             if (pad == 1 or pad == 2) and returnedTrio(navigation()) then
                 pausePad(pad)
                 return
             end
             if not mode or type(pad) ~= "number" or pad < 1 or pad >= seats then return remove(menu, pad) end
             local job = state.leave
+            if job and job.start then return end
             if job and job.mode == mode and job.menu == menu then
                 -- The mod also retries the same pad until BOIII clears it.
                 if job.eligible[pad] then
@@ -601,6 +927,14 @@ if hostPC then
             return back(menu, pad)
         end
     end
+    -- Do not override the native capacity check when J4 is still in GAME.
+    local function restoreAtLaunch(job)
+        local pad, members = verifiedPair(job.pad)
+        if not LobbyAddLocalClient or not pad or members ~= 2 then return end
+        job.sent = true
+        local ok = pcall(LobbyAddLocalClient, job.menu, job.pad)
+        print("PD-BO3 restore at launch pad=" .. job.pad .. " ok=" .. tostring(ok))
+    end
     local function leaveTick()
         local job = state.leave
         if not job then return end
@@ -608,11 +942,36 @@ if hostPC then
         job.ticks = job.ticks + 1
         if leaveContext(menu) ~= job.mode or job.ticks > 14 or menu.occludedBy then
             state.leave = nil
+            if job.add and localPair(job.pad) then state.paused = {[job.pad]=true} end
             print("PD-BO3 leave stopped pad=" .. job.pad)
             return
         end
         local pads, n, leader, members = localRoster()
-        if pads and (leader ~= "1" or n ~= members) then state.leave = nil; return end
+        if pads and (leader ~= "1" or members ~= n + (job.remote or 0)) then state.leave = nil; return end
+        if job.add then
+            if not idle() or not pads or menu.m_inputDisabled or menu.m_disableAllButtonActions
+                or query(Engine.LobbyJoinCount) ~= 0 then job.stable = 0; return end
+            if not job.sent then
+                -- Releasing the reservation and signing in within one frame
+                -- can leave a late GAME departure behind the new row. Wait
+                -- for the same pair on both modules through the mod retries.
+                local pad, size = verifiedPair(job.pad)
+                local clear = pad == job.pad and size == 2 and rawCount() == 2 and missingPad(pad) == pad
+                job.stable = clear and (job.stable + 1) or 0
+                if job.stable >= 7 then
+                    job.stable = 0
+                    restoreAtLaunch(job)
+                end
+                return
+            end
+            job.stable = n == 3 and rawCount() == 3 and samePrivate(pads, 3)
+                and clientPrivateMatches(pads, 3) and job.stable + 1 or 0
+            if job.stable < 2 then return end
+            state.leave, state.duo = nil, nil
+            print("PD-BO3 start trio host ready")
+            job.start()
+            return
+        end
         if flag(query(Engine.IsControllerBeingUsed, job.pad)) == "0" then
             job.gone = true
         elseif job.gone and pads and pads[job.pad] then
@@ -622,6 +981,17 @@ if hostPC then
         end
         local ready = idle() and pads and not pads[job.pad] and rawCount() == n
             and not menu.m_inputDisabled and not menu.m_disableAllButtonActions
+        if job.start then ready = ready and localPair(job.pad) end
+        if job.start and job.pad == 2 and ready then
+            local pad, size = verifiedPair(2)
+            if pad ~= 2 or size ~= 2 then job.stable = 0; return end
+            if not job.capacity then
+                job.capacity = true
+                pcall(Engine.LobbyVM_CallFunc, "PDPairLimit", {})
+                return
+            end
+            if query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) ~= 2 then return end
+        end
         job.stable = ready and job.stable + 1 or 0
         if job.stable < 2 then return end
         print("PD-BO3 leave confirmed pad=" .. job.pad)
@@ -634,14 +1004,30 @@ if hostPC then
             end
         end
         state.leave = nil
+        if trioHost and job.mode == "zm" and localPair(job.pad) then
+            state.duo = job.pad
+            print("PD-BO3 duo confirmed pad=" .. job.pad)
+        elseif not state.trioReturn then
+            state.duo = nil
+        end
         -- Only replay an explicit J1 request through the normal prompt.
-        if job.back then job.back(menu, 0) end
+        if job.back then job.back(menu, 0)
+        elseif job.start and state.pairReady() then job.start() end
     end
     installLeaveGuard()
     -- Some departures bypass LobbyBase altogether. Remember actual local
     -- members, not merely used bits. A pad just joining must never be
     -- mistaken for one that has left.
     local listed, missing, released, watchedMode = {}, {}, {}, nil
+    local function consistentPrivate(mode, pads, n)
+        if not samePrivate(pads, n) then return false end
+        -- A timeout can evict both secondaries on HOST while CLIENT
+        -- PRIVATE still lists one of them. Never sign it out as stale.
+        if trioHost and mode == "zm" and Enum.LobbyModule and Enum.LobbyModule.LOBBY_MODULE_CLIENT then
+            return clientPrivateMatches(pads, n)
+        end
+        return true
+    end
     local function reconcileDepartures(controller, mode)
         if seats < 3 or not lanSeats then return end
         local resume = trioHost and mode == "resume"
@@ -668,7 +1054,7 @@ if hostPC then
             return
         end
         local used = rawCount()
-        if used > n and not samePrivate(pads, n) then
+        if used > n and not consistentPrivate(mode, pads, n) then
             if not state.privateMismatch then print("PD-BO3 waiting for matching PRIVATE rows") end
             state.privateMismatch, missing = true, {}
             return
@@ -706,12 +1092,18 @@ if hostPC then
             return not leader and samePrivate(pads, n)
         end
         return leader == "1" and n == members
+            and (not trioHost or watchedMode ~= "zm" or consistentPrivate(watchedMode, pads, n))
     end
     local armed, absent = false, 0
     function state.manual(menu)
         local controller = controllerInMenu()
         if not controller or state.repair or state.leave then return end
-        if state.paused and returnedTrio(navigation()) then
+        if state.restore and verifiedPair(state.restore) then
+            pausePad(state.restore)
+            state.restore = nil
+            return
+        end
+        if state.paused and (returnedTrio(navigation()) or (state.duo and verifiedPair(state.duo))) then
             for pad = 1, 2 do state.resumePad(pad) end
             return
         end
@@ -722,7 +1114,19 @@ if hostPC then
         else addLocalPad(menu, missingPad()) end
     end
     function state.title(target)
+        if state.parkReturn and state.parkInactive and (not target or target == "zm") then
+            return "2+1   P3 INDISPONIBLE"
+        end
+        if state.restoreProbe and state.parkReturn and (not target or target == "zm") then
+            return state.dropSamples == 6 and "2+1   P3 INDISPONIBLE" or "P3 EN ATTENTE"
+        end
+        if state.restore and (not target or target == "zm") then
+            return "3+1   [B] - P" .. (state.restore + 1)
+        end
         if state.paused and (not target or target == "zm" or target == "resume") then
+            if pairTrial and (not pdParkTrial or state.paused[2]) and state.paused[1] ~= state.paused[2] then
+                return "2+1   [A] + P" .. (state.paused[1] and "2" or "3")
+            end
             return "PAUSE" .. (state.paused[1] and " P2" or "") .. (state.paused[2] and " P3" or "") .. "  [A]"
         end
         if state.repair or emptyParty() or orphanSlot() then
@@ -759,7 +1163,7 @@ if hostPC then
             absent = 0
         end
     end
-    local lastTitle, lastRoster, lastLobbyVM
+    local lastTitle, lastRoster, lastLobbyVM, lastSeatEvents
     startTimer(function()
         install()
         installLeaveGuard()
@@ -769,6 +1173,14 @@ if hostPC then
         local mode = controller and screen()
         if controller then
             if trioHost and Engine.GetGlobalModel then
+                if pdParkTrial then
+                    local node = query(Engine.GetModel, query(Engine.GetGlobalModel), "lobbyRoot.pdSeatEvents")
+                    local value = node and query(Engine.GetModelValue, node)
+                    if type(value) == "string" and value ~= lastSeatEvents then
+                        print("PD-BO3 seat events " .. value)
+                        lastSeatEvents = value
+                    end
+                end
                 local model = query(Engine.GetModel, query(Engine.GetGlobalModel), "lobbyRoot.pdTrio")
                 local status = model and query(Engine.GetModelValue, model)
                 if type(status) == "string" and status ~= lastLobbyVM then
@@ -784,9 +1196,65 @@ if hostPC then
             if ok and line ~= lastRoster then print(line); lastRoster = line end
         end
         if trioHost then pauseTick(mode) end
+        if trioHost and mode == "zm" and controller == 0 and idle() and Enum.LobbyModule then
+            local function view(module, kind)
+                local session = query(Engine.LobbyGetSessionClients, module, kind)
+                return describeRows(session and session.sessionClients)
+            end
+            local m, t = Enum.LobbyModule, Enum.LobbyType
+            local detail = "HP=" .. view(m.LOBBY_MODULE_HOST, t.LOBBY_TYPE_PRIVATE)
+                .. " HG=" .. view(m.LOBBY_MODULE_HOST, t.LOBBY_TYPE_GAME)
+                .. " CP=" .. view(m.LOBBY_MODULE_CLIENT, t.LOBBY_TYPE_PRIVATE)
+                .. " CG=" .. view(m.LOBBY_MODULE_CLIENT, t.LOBBY_TYPE_GAME)
+            if detail ~= state.compared then
+                print("PD-BO3 compare " .. detail .. " ms=" .. tostring(query(Engine.milliseconds)))
+                state.compared = detail
+            end
+        elseif mode ~= "zm" then
+            state.compared = nil
+        end
+        if pairTrial and mode == "zm" and not pdParkTrial then pairReturn() end
+        if pairTrial and pdParkTrial then
+            pdParkTick()
+            if state.restoreProbe and state.parkReturn then
+                -- CG can gain P3 for just one sample before dropping back
+                -- to 01. Require both copies of both sessions to settle.
+                local ok = returnedTrio("zm") and pdParkLayout(false, true)
+                    and query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) == 4
+                state.trioSamples = ok and (state.trioSamples or 0)+1 or 0
+                -- A native HG+2/HG-2 can occur in a single frame. Retry
+                -- the validated GAME add once after six stable samples.
+                -- Never replay a physical button, a removal or a launch.
+                local pair = lastLobbyVM == "restore GAME dropped" and pdParked() and rawCount() == 3
+                    and query(Engine.GetLobbyMaxClients, Enum.LobbyType.LOBBY_TYPE_GAME) == 4
+                state.dropSamples = pair and math.min(6, (state.dropSamples or 0)+1) or 0
+                if state.dropSamples == 6 and not state.retriedP3 then
+                    local menu = currentMenu()
+                    if menu and not menu.occludedBy and not menu.m_inputDisabled and not menu.m_disableAllButtonActions
+                        and not state.probeSent and not state.leave and not state.parkInactive then
+                        state.retriedP3, state.dropSamples, state.restoreProbe = true, nil, nil
+                        print("PD-BO3 retry confirmed P3 drop")
+                        state.resumePad(2)
+                    end
+                end
+                if state.trioSamples >= 3 then
+                    state.dropSamples = nil
+                    state.paused, state.parkReturn, state.trioSamples = nil, nil, nil
+                    state.restoreProbe, state.parkAge, state.parkExtra = nil, nil, nil
+                    print("PD-BO3 resume local pad=2")
+                end
+            end
+        end
+        if trioHost and mode == "zm" and state.duo and not state.leave and rawCount() == 3 then
+            local pads, n, leader = localRoster()
+            if n == 3 and leader == "1" and samePrivate(pads, n) and clientPrivateMatches(pads, n) then
+                print("PD-BO3 trio restored")
+                state.duo, state.restore, state.paused = nil, nil, nil
+            end
+        end
         reconcileFourth(controller, mode)
-        reconcileDepartures(controller, mode)
-        restoreLostHost(controller, mode)
+        if not state.probeSent then reconcileDepartures(controller, mode) end
+        if not state.probeSent then restoreLostHost(controller, mode) end
         local title = mode and state.title()
         if title ~= lastTitle then
             lastTitle = title
