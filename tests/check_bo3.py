@@ -968,10 +968,53 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         assert not native.pair_trial and not (bo3.join_directory(player, '3'*32)/'trio-host').exists()
     link.slots, link.total = range(1), 2
     with patch.object(network, 'prefix'):
-        bo3.HostMatch(scripts.parent, player, 'c1'*16, network, cleanup)
+        story_host = bo3.HostMatch(scripts.parent, player, 'c1'*16, network, cleanup)
     story = bo3.join_directory(player, 'c1'*16)
     assert (story/'campaign-pair').read_bytes() == b'1\n'
     assert not (story/'trio-host').exists()
+    assert not native.state.movie_markers
+    story_ui = story/'ui'
+    for key in ('group', 'loading', 'movie_prologue'):
+        (story_ui/f'pd_phase_{key}.lua').read_text()
+    story_host.poll()
+    link.publish.assert_called_with(bo3_phase='loading', bo3_loading_from='group', bo3_movie='prologue')
+    (story_ui/'pd_phase_live.lua').read_text()
+    story_host.poll()
+    link.publish.assert_called_with(bo3_phase='live', bo3_loading_from='', bo3_movie='')
+    # No playback outside a shared 1+1 load. A remote string must never
+    # select a file. No retry if the player exits early or is unavailable.
+    with patch.dict(os.environ, DISPLAY=':0'), patch.object(bo3.subprocess, 'Popen') as launch:
+        film = bo3.CampaignMovie(story_ui, cleanup)
+        video = Path('/game/video/cp_prologue_load_loadingmovie.mkv')
+        film.source = Mock(return_value=video)
+        launch.return_value.poll.return_value = None
+        film.poll('loading', 'prologue', 'group', '', '', 1)
+        film.poll('loading', 'prologue', 'loading', 'local', 'prologue', 1)
+        film.poll('loading', 'prologue', 'loading', 'group', '../prologue', 1)
+        film.poll('loading', None, 'loading', 'group', 'prologue', 1)
+        film.poll('loading', '../x', 'loading', 'group', '../x', 1)
+        film.source.assert_not_called()
+        film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 2)
+        film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 3)
+        film.poll('live', None, 'loading', 'group', 'prologue', 15)
+        assert launch.call_count == 1
+        args = launch.call_args.args[0]
+        assert args[0] == 'mpv' and args[-2:] == ['--', str(video)]
+        assert '--no-audio' in args and '--no-input-gamepad' in args
+        launch.return_value.terminate.assert_not_called()
+        film.poll('live', None, 'live', '', '', 16)
+        launch.return_value.terminate.assert_called_once()
+        film.poll('menu', None, 'group', '', '', 17)
+        film.poll('loading', None, 'loading', 'group', 'prologue', 18)
+        film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 35)
+        assert launch.call_count == 1
+        film.poll('menu', None, 'group', '', '', 44)
+        film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 45)
+        assert launch.call_count == 2
+        launch.return_value.poll.return_value = 0
+        film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 46)
+        film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 47)
+        assert launch.call_count == 2 and film.process is None
     link.slots, link.total = range(3), 4
     cp_source = b"""LobbyVM.LobbySettings = function(params)
   local target = params.toTarget
@@ -1464,6 +1507,7 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     ui = guest.directory/'ui'
     (ui/'pd_phase_menu.lua').read_text()
     assert not (guest.directory/'campaign-pair').exists()
+    assert guest.movie is None and not guest.state.movie_markers
     assert step('local', fields=fields) == 'cp-lobby'
     assert guest.files['resume'].read_text() == guest.signal('resume', guest.command_id)
     assert not step('local', fields=fields) and guest.lobby_sent

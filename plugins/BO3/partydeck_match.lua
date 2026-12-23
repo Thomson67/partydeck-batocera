@@ -436,6 +436,20 @@ do
         end
         sample()
     end
+    local function campaignMovie(map)
+        if not pdMovies or not map:match("^cp_mi_") or not yes(read(Engine.IsCinematicPlaying))
+            or not yes(read(Engine.IsCinematicMp4)) or yes(read(Engine.IsCampaignModeZombies))
+            or yes(read(Engine.DvarBool, nil, "boiii_skipCinematics")) then return end
+        local asset = CoD and read(CoD.GetMapValue, map, "introMovie")
+        if type(asset) ~= "string" then return end
+        -- The part following ':' is the sound event, not the filename.
+        local clip = asset:lower():match("^[^:]+")
+        local key = clip and pdMovies[clip]
+        if key then
+            readPhase(key)
+            print("PD-BO3 cp movie ready=" .. clip)
+        end
+    end
     local function watch()
         if not Engine or not Engine.GetCurrentMap then return end
         local map = Engine.GetCurrentMap()
@@ -546,7 +560,10 @@ do
         local prior = rawget(_G, "__pd_loading")
         local load = {map = map, snapshot = prior and prior.map == map}
         rawset(_G, "__pd_loading", load)
-        if load.snapshot then print("PD-BO3 snapshot") else signal("loading") end
+        if load.snapshot then print("PD-BO3 snapshot") else
+            signal("loading")
+            if pdMovies then pcall(campaignMovie, map) end
+        end
         if not load.snapshot and type(map) == "string" and Engine.DvarString
             and (map:match("^zm_[%w_]+$") or map:match("^mp_[%w_]+$") or map:match("^cp_[%w_]+$")) then
             local function mode(key)

@@ -53,6 +53,45 @@ local function session(host, count, total, extra, pairTrial)
     return s
 end
 
+-- BO3 reports a video name and a sound event. Only an active stock
+-- mission movie can produce the fixed local marker, once per load.
+for _, host in ipairs({true,false}) do
+    local s=session(host,1,2)
+    local found=0
+    pdMovies={cp_prologue_load_loadingmovie="movie_prologue"}
+    require=function(key)
+        if key=="pd_phase_movie_prologue" then found=found+1
+        else assert(key=="pd_phase_loading" or key=="pd_phase_menu") end
+    end
+    CoD={GetMapValue=function(map,field)
+        assert(field=="introMovie" and map==s.map)
+        return s.asset
+    end}
+    Engine.IsCinematicPlaying=function() return s.playingMovie end
+    Engine.IsCinematicMp4=function() return true end
+    Engine.IsCampaignModeZombies=function() return s.nightmares end
+    Engine.DvarBool=function() return s.skip end
+    local function loadMap(map)
+        __pd_loading=nil
+        s.map=map
+        s.init()
+    end
+    s.asset="CP_prologue_load_loadingmovie:bik_cp_prologue_load_loadingmovie"
+    loadMap("cp_mi_eth_prologue")
+    s.playingMovie=true
+    loadMap("zm_temple")
+    loadMap("mp_sector")
+    s.skip=true; loadMap("cp_mi_eth_prologue")
+    s.skip,s.nightmares=false,true; loadMap("cp_mi_eth_prologue")
+    s.nightmares=false; s.asset="../prologue"; loadMap("cp_mi_eth_prologue")
+    assert(found==0)
+    s.asset="CP_prologue_load_loadingmovie:bik_cp_prologue_load_loadingmovie"
+    loadMap("cp_mi_eth_prologue")
+    s.init()
+    assert(found==1)
+    pdMovies,CoD=nil,nil
+end
+
 for _, host in ipairs({true,false}) do
     for seats=1,3 do
         local s=session(host,seats)

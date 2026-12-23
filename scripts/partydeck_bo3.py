@@ -890,6 +890,84 @@ class PadTrace:
             print(f'PD-BO3 input +{ms}ms J{self.offset+index+1} slot={index} {action}', flush=True)
 
 
+# Only stock story intros. The local UI and the host must name the same
+# movie. Never pass a path, URL or option received from the LAN to a player.
+CAMPAIGN_MOVIES = (
+    'aquifiers', 'biodome', 'blackstation', 'infection', 'lotus3', 'lotustowers',
+    'newworld', 'prologue', 'ramsesstation', 'sgen', 'vengeance', 'zurich',
+)
+
+
+class CampaignMovie:
+    """Keep the original picture on the guest when BO3 drops its loading UI."""
+
+    def __init__(self, ui, cleanup):
+        self.ui = ui
+        self.process = None
+        self.started = None
+        self.attempted = False
+        cleanup.callback(self.close)
+
+    def source(self, movie):
+        # The game mount belongs to the Wine session. Match the private
+        # UI file by inode, even if Wine renames the main thread.
+        script = self.ui/'__init__.lua'
+        for pid in Path('/proc').glob('[0-9]*'):
+            with suppress(OSError, ValueError):
+                game = pid/'cwd'
+                if not (game/'boiii/ui_scripts/partydeck_join/__init__.lua').samefile(script):
+                    continue
+                video = local_path(game, f'video/cp_{movie}_load_loadingmovie.mkv')
+                if video.is_file():
+                    return video
+
+    def close(self):
+        player, self.process = self.process, None
+        if player is None:
+            return
+        if player.poll() is None:
+            player.terminate()
+            try:
+                player.wait(timeout=0.4)
+            except subprocess.TimeoutExpired:
+                player.kill()
+                player.wait()
+        print(f'PD-BO3 cp movie exit={player.returncode}', flush=True)
+
+    def poll(self, local, movie, remote, origin, advertised, now):
+        if local not in ('loading', 'live'):
+            self.close()
+            self.started = None
+            self.attempted = False
+            return
+        if self.started is None and local == 'loading':
+            self.started = now
+        together = remote == 'loading' and origin == 'group'
+        if self.process is not None:
+            if not together or self.process.poll() is not None or now - self.started > 240:
+                self.close()
+            return
+        if (self.attempted or local != 'loading' or not together
+                or movie not in CAMPAIGN_MOVIES or advertised != movie or now - self.started > 5):
+            return
+        self.attempted = True
+        if not re.fullmatch(r':[0-9]+(?:\.0)?', os.environ.get('DISPLAY', '')):
+            return
+        video = self.source(movie)
+        if video is None:
+            return
+        # mpv runs alongside the game, only for the unvoiced MKV. Keep
+        # BO3 in control of sound, controllers and skipping the intro.
+        args = ['mpv', '--no-config', '--load-scripts=no', '--no-resume-playback',
+                '--no-input-default-bindings', '--no-input-vo-keyboard', '--no-input-gamepad',
+                '--no-input-media-keys', '--input-cursor-passthrough=yes', '--no-input-cursor',
+                '--no-input-terminal', '--focus-on=never', '--no-stop-screensaver',
+                '--osd-level=0', '--no-audio', '--sub-auto=no', '--no-border',
+                '--quiet', '--no-msg-color', '--ontop', '--fullscreen', '--vo=x11', '--', str(video)]
+        self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL)
+        print(f'PD-BO3 cp movie start={movie} elapsed={now-self.started:.3f}', flush=True)
+
+
 class MatchState:
     """ezz reads a fixed empty module at each local loading milestone."""
     phases = (*MENU_PHASES, 'loading', 'live')
@@ -907,6 +985,8 @@ class MatchState:
             json.dumps(text.upper(), ensure_ascii=False) for text in labels) + '\n'
         self.script = header + '\n'.join(local_path(base, path).read_text(encoding='utf-8')
                                          for path in (MATCH_SCRIPT, PARTY_SCRIPT))
+        self.movie = None
+        self.movie_markers = {}
         self.phase = 'boot'
         self.pads = PadTrace(offset)
         self.loading_from = ''
@@ -931,6 +1011,17 @@ class MatchState:
             self.phase = 'unavailable'
         else:
             cleanup.callback(os.close, self.fd)
+
+    def enable_movies(self):
+        from partydeck_profiles import atomic_write
+        entries = []
+        for movie in CAMPAIGN_MOVIES:
+            key = 'movie_' + movie
+            name = f'pd_phase_{key}.lua'
+            self.movie_markers[name.encode()] = movie
+            atomic_write(self.ui/name, self.marker)
+            entries.append(f'cp_{movie}_load_loadingmovie="{key}"')
+        self.script = 'local pdMovies = {' + ','.join(entries) + '}\n' + self.script
 
     def prepare_repeat(self, phase, index):
         # ezz displays a notification for every lua_exec. Keep a fresh
@@ -962,7 +1053,10 @@ class MatchState:
                     pos += 16
                     name = data[pos:pos+size].rstrip(b'\0')
                     pos += size
-                    if name == b'pd_rejoin.lua':
+                    if name in self.movie_markers:
+                        if self.phase == 'loading':
+                            self.movie = self.movie_markers[name]
+                    elif name == b'pd_rejoin.lua':
                         self.rejoin = True
                     elif phase := self.names.get(name):
                         pending = self.next_marker.get(phase)
@@ -985,6 +1079,7 @@ class MatchState:
                                 phase = {'pair': 'zombies', 'pairmp': 'multiplayer', 'pairgroup': 'group'}[phase]
                         if phase == self.phase:
                             continue
+                        self.movie = None
                         self.parked = False
                         # Several UI markers can arrive in a single read. Preserve
                         # the phase immediately before loading for this map only.
@@ -1032,12 +1127,16 @@ class HostMatch:
                         header += 'local pdBothTrial = true\n'
                 atomic_write(directory/'trio-host', marker + '\n')
         self.state = MatchState(base, directory, cleanup, host=True, trio=self.pair_trial)
+        if (directory/'campaign-pair').is_file():
+            self.state.enable_movies()
         atomic_write(directory/'ui'/'__init__.lua', header + self.state.script)
         self.poll()
 
     def poll(self):
         phase = self.state.read()
         extra = {}
+        if self.state.movie_markers:
+            extra['bo3_movie'] = self.state.movie or ''
         if self.pair_trial:
             extra['bo3_locals'] = 2 if self.state.pair or self.state.parked else 3
         self.network.link.publish(bo3_phase=phase, bo3_loading_from=self.state.loading_from, **extra)
@@ -1070,6 +1169,10 @@ class GuestJoin:
             atomic_write(self.directory/'ui'/'pd_detach.lua', 'return false\n')
             header += 'local pdPairTrial = true\n'
         self.state = MatchState(base, self.directory, cleanup, offset=network.link.offset)
+        self.movie = None
+        if network.link.offset == seats == 1:
+            self.state.enable_movies()
+            self.movie = CampaignMovie(self.state.ui, cleanup)
         header += f'local hostPC, totalSeats = false, {network.link.offset + seats}\n' + self.state.script + '\n'
         atomic_write(self.directory/'ui'/'__init__.lua', header + local_path(base, JOIN_SCRIPT).read_text(encoding='utf-8'))
         # These private modules carry only a fixed lobby key and a locally
@@ -1124,6 +1227,8 @@ class GuestJoin:
             self.watch = None
 
     def disabled(self, error):
+        if self.movie:
+            self.movie.close()
         self.probe = None
         with suppress(OSError):
             (self.directory/'ui'/'pd_rejoin.lua').unlink(missing_ok=True)
@@ -1437,6 +1542,13 @@ class GuestJoin:
             remote, origin = self.host_status()
             if remote not in (None, 'boot', 'unavailable', *MatchState.phases):
                 remote = '?'
+            if self.movie:
+                status = self.network.link.remote
+                advertised = status.get('bo3_movie') if isinstance(status, dict) else None
+                try:
+                    self.movie.poll(local, self.state.movie, remote, origin, advertised, now)
+                except OSError as error:
+                    print(f'PD-BO3 cp movie unavailable errno={error.errno}', flush=True)
             changed = (remote, local) != self.reported_phase
             if changed:
                 self.reported_phase = remote, local

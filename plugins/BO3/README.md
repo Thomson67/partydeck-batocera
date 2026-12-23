@@ -28,7 +28,11 @@ Avec une manette par PC et un personnage déjà créé sur chaque profil, ouvrez
 2. Attendez que les deux salons indiquent **2 joueurs**. J1 voit **Vous êtes chef de groupe** et J2 voit **Aperçu mission**.
 3. J1 choisit **Reprendre l’histoire**. Les deux PC lancent ensemble le chargement de la mission. J2 n’a rien à valider.
 
-Sur le prologue testé avec BOIII 3.1.0, les deux PC commencent la cinématique. Elle peut s’interrompre chez J2 quand sa machine finit de charger. J2 attend alors la fin de la vidéo de J1 avant de pouvoir jouer. Si J1 lance trop tôt, un invité déjà dans le menu Campagne peut encore rejoindre la mission en cours.
+Pour les missions compatibles, si les deux PC annoncent la même cinématique, PartyDeck affiche sur J2 la vidéo du jeu avec le lecteur `mpv` de Batocera. Elle reste visible quand BO3 ferme son écran de chargement en avance. La lecture s’arrête à la fin de la vidéo ou quand J1 entre en mission. Le prologue a été vérifié en 1+1 avec BOIII 3.1.0, X11 et mpv 0.41.
+
+**Gardez le son de J1 pour écouter toute l’introduction.** Le fichier vidéo du prologue est muet. BO3 coupe le son de J2 quand son chargement se termine. PartyDeck ne copie aucun média et ne transmet aucun son entre les PC.
+
+Si le lecteur ou le fichier manque, BO3 conserve son chargement habituel. Si J1 lance trop tôt, un invité déjà dans le menu Campagne peut encore rejoindre la mission en cours.
 
 PartyDeck sélectionne le mode manuel avant la création de GAME sur les deux PC, uniquement pour le salon de l’histoire en LAN 1+1. Avec le mode d’origine, BOIII 3.1.0 lit la valeur de mode avec un octet bas à `0xf8` et interrompt la lecture du salon. Le mode manuel permet de lire la liste complète. La modification utilise une copie temporaire de `lobby.lua`. Elle conserve les réglages de mission et ne nécessite aucune DLL supplémentaire.
 
@@ -42,7 +46,11 @@ With one controller per PC and a character already created on each profile, open
 2. Wait until both lobbies show **2 players**. P1 is the party leader and P2 sees **Mission Overview**.
 3. P1 selects **Resume Story**. Both PCs start loading the mission together. P2 does not need to confirm.
 
-In the prologue tested with BOIII 3.1.0, the cinematic starts on both PCs. It can stop early for P2 when the guest finishes loading. P2 then waits for P1's video to finish before playing. If P1 starts too early, a guest already in the Campaign menu can still join the active mission.
+For supported missions, when both PCs report the same cinematic, PartyDeck plays the game's local video on P2's screen with Batocera's `mpv`. The picture stays visible when BO3 closes its loading screen early. Playback ends when the video finishes or P1 enters the mission. The prologue was tested with one player per PC, BOIII 3.1.0, X11 and mpv 0.41.
+
+**Keep P1's sound on for the full introduction.** The prologue video file has no audio track. BO3 stops P2's audio when that PC finishes loading. PartyDeck does not copy media or transmit audio between PCs.
+
+If the player or video file is missing, BO3 keeps its usual loading behavior. If P1 starts too early, a guest already in the Campaign menu can still join the active mission.
 
 PartyDeck selects manual mode before GAME starts on both PCs, only for the 1+1 LAN story lobby. With the original setting BOIII 3.1.0 reads a mode whose low byte is `0xf8` and stops reading the lobby. Manual mode lets it read the full roster. The change uses a temporary view of `lobby.lua`, keeps the mission settings and requires no additional DLL.
 
