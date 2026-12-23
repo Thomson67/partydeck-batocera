@@ -973,6 +973,49 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
     assert (story/'campaign-pair').read_bytes() == b'1\n'
     assert not (story/'trio-host').exists()
     assert not native.state.movie_markers
+    # A small synthetic v15 bank has no game content. Names select entries
+    # regardless of order. Wrong codecs, channels and ranges must fail closed.
+    import struct
+    source = story/'mock-game'
+    source.mkdir()
+    (source/'localization.txt').write_bytes(b'language = french\r\n')
+
+    def intro_bank(lang, names, channels):
+        path = source/f'zone/snd/{lang}/core_post_gfx.{lang}.sabs'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        bank = bytearray(6144 + 128*len(names))
+        struct.pack_into('<4s5I8xQQ', bank, 0, b'2UX#', 15, 36, 16, 64, len(names), len(bank), 4096)
+        for i, name in enumerate(names):
+            pos = 2048 + 64*i
+            samples = 90 * 48000
+            struct.pack_into('<II4xQ', bank, 4100 + 36*i, 42, samples, pos)
+            struct.pack_into('>4s14xQ', bank, pos, b'fLaC',
+                             (48000 << 44) | ((channels-1) << 41) | samples)
+            struct.pack_into('128s', bank, 6144 + 128*i, name + b'.SN85.pc.snd')
+        path.write_bytes(bank)
+        return path
+
+    center = rb'fr\load\cp\prologue\prologue_load_c_all'
+    stereo = rb'bik\cp_prologue\prologue_load_'
+    common = intro_bank('all', [stereo+b'sur', stereo+b'lr'], 2)
+    voice = intro_bank('fr', [center], 1)
+    assert bo3.prologue_tracks(source) == [(common, 2112, 42), (common, 2048, 42), (voice, 2048, 42)]
+    intro_bank('fr', [center, center], 1)
+    assert bo3.prologue_tracks(source) is None
+    intro_bank('fr', [center], 2)
+    assert bo3.prologue_tracks(source) is None
+    intro_bank('fr', [center], 1)
+    with voice.open('r+b') as f:
+        f.seek(4112)
+        f.write(struct.pack('<Q', 4095))
+    assert bo3.prologue_tracks(source) is None
+    intro_bank('fr', [center], 1)
+    with voice.open('r+b') as f:
+        f.seek(2048)
+        f.write(b'junk')
+    assert bo3.prologue_tracks(source) is None
+    (source/'localization.txt').write_bytes(b'unknown\n')
+    assert bo3.prologue_tracks(source) is None
     story_ui = story/'ui'
     for key in ('group', 'loading', 'movie_prologue'):
         (story_ui/f'pd_phase_{key}.lua').read_text()
@@ -996,7 +1039,13 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         film.source.assert_not_called()
         film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 2)
         film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 3)
-        film.poll('live', None, 'loading', 'group', 'prologue', 15)
+        film.tracks = (10, 11, 12)
+        with patch.object(bo3.subprocess, 'Popen', side_effect=OSError) as audio:
+            film.poll('live', None, 'loading', 'group', 'prologue', 15)
+            film.poll('live', None, 'loading', 'group', 'prologue', 15.5)
+            audio.assert_called_once()
+            assert audio.call_args.kwargs['pass_fds'] == (10, 11, 12)
+            assert not film.tracks
         assert launch.call_count == 1
         args = launch.call_args.args[0]
         assert args[0] == 'mpv' and args[-2:] == ['--', str(video)]
@@ -1015,6 +1064,23 @@ with TemporaryDirectory() as folder, ExitStack() as cleanup:
         film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 46)
         film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 47)
         assert launch.call_count == 2 and film.process is None
+        # A skip after the guest's first snapshot stops both players.
+        film.poll('group', None, 'group', '', '', 50)
+        picture, sound = Mock(), Mock()
+        picture.poll.return_value = sound.poll.return_value = None
+        launch.side_effect = [picture, sound]
+        with patch.object(film, 'prepare_sound') as prepare:
+            film.poll('loading', 'prologue', 'loading', 'group', 'prologue', 51)
+            prepare.assert_called_once_with(video)
+        film.tracks = (10, 11, 12)
+        film.poll('live', None, 'loading', 'group', 'prologue', 64)
+        film.poll('live', None, 'loading', 'group', 'prologue', 65)
+        assert film.process is picture and film.sound is sound
+        assert '--no-video' in launch.call_args.args[0]
+        film.poll('live', None, 'live', '', '', 66)
+        picture.terminate.assert_called_once()
+        sound.terminate.assert_called_once()
+        assert film.sound is film.process is None and not film.tracks
     link.slots, link.total = range(3), 4
     cp_source = b"""LobbyVM.LobbySettings = function(params)
   local target = params.toTarget

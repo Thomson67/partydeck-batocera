@@ -30,7 +30,9 @@ Avec une manette par PC et un personnage déjà créé sur chaque profil, ouvrez
 
 Pour les missions compatibles, si les deux PC annoncent la même cinématique, PartyDeck affiche sur J2 la vidéo du jeu avec le lecteur `mpv` de Batocera. Elle reste visible quand BO3 ferme son écran de chargement en avance. La lecture s’arrête à la fin de la vidéo ou quand J1 entre en mission. Le prologue a été vérifié en 1+1 avec BOIII 3.1.0, X11 et mpv 0.41.
 
-**Gardez le son de J1 pour écouter toute l’introduction.** Le fichier vidéo du prologue est muet. BO3 coupe le son de J2 quand son chargement se termine. PartyDeck ne copie aucun média et ne transmet aucun son entre les PC.
+**Son du prologue sur J2.** Le fichier vidéo est muet. Quand BO3 termine le chargement sur J2 et coupe son propre son, PartyDeck reprend les voix, la musique et les effets à la position estimée dans la vidéo. Il lit les pistes du jeu en mémoire sur J2, dans la langue du jeu. Aucun son ne passe d’un PC à l’autre. Le volume de cette partie dépend du lecteur de Batocera et peut différer du volume du jeu.
+
+Ce complément concerne uniquement le prologue de l’histoire en 1+1. Il a été testé en français. Si les trois pistes locales sont absentes ou incompatibles, ou sur les autres missions, gardez le son de J1 pour écouter l’intégralité de la cinématique.
 
 Si le lecteur ou le fichier manque, BO3 conserve son chargement habituel. Si J1 lance trop tôt, un invité déjà dans le menu Campagne peut encore rejoindre la mission en cours.
 
@@ -48,7 +50,9 @@ With one controller per PC and a character already created on each profile, open
 
 For supported missions, when both PCs report the same cinematic, PartyDeck plays the game's local video on P2's screen with Batocera's `mpv`. The picture stays visible when BO3 closes its loading screen early. Playback ends when the video finishes or P1 enters the mission. The prologue was tested with one player per PC, BOIII 3.1.0, X11 and mpv 0.41.
 
-**Keep P1's sound on for the full introduction.** The prologue video file has no audio track. BO3 stops P2's audio when that PC finishes loading. PartyDeck does not copy media or transmit audio between PCs.
+**Prologue sound for P2.** The video file has no audio track. When BO3 finishes loading on P2 and stops its own sound, PartyDeck resumes the voices, music and effects at the estimated position in the video. It reads the local game's tracks into memory on P2 in the game's language. No audio travels between PCs. The player's volume may differ from the game's volume.
+
+This feature covers the 1+1 story prologue only and was tested in French. If the three local tracks are missing or incompatible, or for other missions, keep P1's sound on for the full cinematic.
 
 If the player or video file is missing, BO3 keeps its usual loading behavior. If P1 starts too early, a guest already in the Campaign menu can still join the active mission.
 

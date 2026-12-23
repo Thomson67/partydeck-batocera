@@ -1,6 +1,6 @@
 """Black Ops III: a single private ezz BOIII session with up to four pads."""
 from collections import deque
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPException
@@ -898,12 +898,86 @@ CAMPAIGN_MOVIES = (
 )
 
 
+def prologue_tracks(game):
+    """Match the named, unmodified streams in the local BO3 v15 banks."""
+    with local_path(game, 'localization.txt').open('rb') as f:
+        token = re.match(rb'\A(?:\xef\xbb\xbf)?[ \t]*(?:language[ \t]*=[ \t]*)?([a-z]+)[ \t]*\r?\n',
+                         f.read(128), re.I)
+    if not token:
+        return
+    lang = PACKS.get(token[1].decode('ascii').lower(), ('',))[0]
+    if not lang:
+        return
+    tracks = []
+    for zone, stems, channels in (
+        ('all', (r'bik\cp_prologue\prologue_load_lr', r'bik\cp_prologue\prologue_load_sur'), 2),
+        (lang, (rf'{lang}\load\cp\prologue\prologue_load_c_all',), 1),
+    ):
+        bank = local_path(game, f'zone/snd/{zone}/core_post_gfx.{zone}.sabs')
+        with bank.open('rb') as f:
+            length = os.fstat(f.fileno()).st_size
+            header = f.read(48)
+            if len(header) != 48 or not header.startswith(b'2UX#'):
+                return
+            version, stride, count, size, index = struct.unpack_from('<II8xI8xQQ', header, 4)
+            names = length - count * 128
+            if (version != 15 or stride != 36 or not 1 <= count <= 4096 or length != size
+                    or not 2048 <= index <= names - count * stride):
+                return
+            f.seek(names)
+            table = f.read(count * 128)
+            for stem in stems:
+                pattern = re.escape(stem.encode()) + rb'\.SN\d{1,3}\.pc\.snd'
+                matches = [i for i in range(count) if re.fullmatch(
+                    pattern, table[128*i:128*i+128].split(b'\0', 1)[0], re.I)]
+                if len(matches) != 1:
+                    return
+                f.seek(index + matches[0] * stride)
+                entry = f.read(stride)
+                if len(entry) != stride:
+                    return
+                size, samples, offset = struct.unpack_from('<II4xQ', entry, 4)
+                if not (42 <= size <= 16*1024*1024 and 2048 <= offset <= index - size
+                        and 89*48000 <= samples <= 95*48000):
+                    return
+                f.seek(offset)
+                info = f.read(42)
+                if len(info) != 42 or not info.startswith(b'fLaC') or info[4] & 127:
+                    return
+                audio = int.from_bytes(info[18:26], 'big')
+                if (audio >> 44 != 48000 or (audio >> 41 & 7) + 1 != channels
+                        or audio & ((1 << 36) - 1) != samples):
+                    return
+                tracks.append((bank, offset, size))
+    return tracks
+
+
+def prologue_files(tracks, stack):
+    fds = []
+    for path, offset, size in tracks:
+        fd = os.memfd_create('bo3-intro')
+        stack.callback(os.close, fd)
+        with path.open('rb') as f:
+            while size:
+                copied = os.sendfile(fd, f.fileno(), offset, size)
+                if not copied:
+                    raise OSError('short intro')
+                offset += copied
+                size -= copied
+        os.lseek(fd, 0, os.SEEK_SET)
+        fds.append(fd)
+    return fds
+
+
 class CampaignMovie:
     """Keep the original picture on the guest when BO3 drops its loading UI."""
 
     def __init__(self, ui, cleanup):
         self.ui = ui
         self.process = None
+        self.sound = None
+        self.tracks = ()
+        self.files = ExitStack()
         self.started = None
         self.attempted = False
         cleanup.callback(self.close)
@@ -921,8 +995,40 @@ class CampaignMovie:
                 if video.is_file():
                     return video
 
-    def close(self):
-        player, self.process = self.process, None
+    def prepare_sound(self, video):
+        # Load the three bounded streams into anonymous RAM while BO3
+        # still plays the intro. Never write media into the game or saves.
+        if not hasattr(os, 'memfd_create') or not hasattr(os, 'sendfile'):
+            return
+        try:
+            tracks = prologue_tracks(video.parent.parent)
+            if tracks:
+                self.tracks = prologue_files(tracks, self.files)
+        except (OSError, ValueError):
+            self.files.close()
+            print('PD-BO3 cp sound unavailable', flush=True)
+
+    def play_sound(self):
+        # The guest loses BO3's own sound at its first mission snapshot.
+        fds, self.tracks = self.tracks, ()
+        with self.files:
+            position = time.monotonic() - self.video_start
+            if position >= 89 or self.process.poll() is not None:
+                return
+            mix = ('[aid1]aformat=channel_layouts=stereo[l];[aid2]aformat=channel_layouts=stereo[s];'
+                   '[aid3]pan=stereo|c0=c0|c1=c0[c];'
+                   "[l][s][c]amix=inputs=3:weights='1 0.5 0.85':normalize=0,volume=0.08[ao]")
+            args = ['mpv', '--no-config', '--load-scripts=no', '--no-resume-playback',
+                    '--no-input-default-bindings', '--no-input-gamepad', '--no-input-media-keys',
+                    '--no-input-terminal', '--no-video', '--audio-display=no', '--quiet',
+                    '--no-msg-color', '--audio-client-name=PartyDeck-BO3', '--sub-auto=no',
+                    f'--start={position:.3f}', '--lavfi-complex=' + mix,
+                    *[f'--audio-file=fd://{fd}' for fd in fds[1:]], '--', f'fd://{fds[0]}']
+            self.sound = subprocess.Popen(args, pass_fds=fds, stdin=subprocess.DEVNULL)
+            print(f'PD-BO3 cp sound start={position:.3f}', flush=True)
+
+    @staticmethod
+    def stop_player(player, kind):
         if player is None:
             return
         if player.poll() is None:
@@ -932,7 +1038,15 @@ class CampaignMovie:
             except subprocess.TimeoutExpired:
                 player.kill()
                 player.wait()
-        print(f'PD-BO3 cp movie exit={player.returncode}', flush=True)
+        print(f'PD-BO3 cp {kind} exit={player.returncode}', flush=True)
+
+    def close(self):
+        self.tracks = ()
+        self.files.close()
+        self.stop_player(self.sound, 'sound')
+        self.sound = None
+        self.stop_player(self.process, 'movie')
+        self.process = None
 
     def poll(self, local, movie, remote, origin, advertised, now):
         if local not in ('loading', 'live'):
@@ -946,6 +1060,11 @@ class CampaignMovie:
         if self.process is not None:
             if not together or self.process.poll() is not None or now - self.started > 240:
                 self.close()
+            elif self.tracks and local == 'live':
+                try:
+                    self.play_sound()
+                except (OSError, ValueError):
+                    print('PD-BO3 cp sound unavailable', flush=True)
             return
         if (self.attempted or local != 'loading' or not together
                 or movie not in CAMPAIGN_MOVIES or advertised != movie or now - self.started > 5):
@@ -965,6 +1084,9 @@ class CampaignMovie:
                 '--osd-level=0', '--no-audio', '--sub-auto=no', '--no-border',
                 '--quiet', '--no-msg-color', '--ontop', '--fullscreen', '--vo=x11', '--', str(video)]
         self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL)
+        if movie == 'prologue':
+            self.video_start = time.monotonic()
+            self.prepare_sound(video)
         print(f'PD-BO3 cp movie start={movie} elapsed={now-self.started:.3f}', flush=True)
 
 
