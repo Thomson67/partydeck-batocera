@@ -126,7 +126,7 @@ Les comportements ci-dessous sont à valider sur deux machines. Le test SSH seul
 
 - En **Zombies et Multijoueur**, chaque PC ajoute sa deuxième manette avec **A** au choix du mode s’il en a une. Seul J1 ouvre le mode. Ajoutez les troisième et quatrième manettes locales dans le salon. J1 lance avec ses joueurs locaux. En Zombies, lancez à **3/4 en 3 + 1**, **2/4 en 2 + 2** ou **1/4 en 1 + 1**. L’autre PC rejoint automatiquement.
 - En **Campagne 1 + 1**, J1 ouvre Campagne et J2 attend au choix du mode. Attendez **2 joueurs** sur les deux écrans avant de choisir **Reprendre l’histoire** chez J1.
-- Dans le configurateur, **R3** ou **F1** ouvre le guide. La [fiche LAN de BO3](BLACK_OPS_III.md) détaille le retour au salon, les modules privés, le message de sortie en Multijoueur et le salon vide en Campagne.
+- Dans le configurateur, **R3** ou **F1** ouvre le guide. La [fiche LAN de BO3](BLACK_OPS_III.md) détaille le retour au salon, l’installation automatique des modules, le message de sortie en Multijoueur et le salon vide en Campagne.
 
 **Diablo II Resurrected et Ultrawide**
 
@@ -235,7 +235,7 @@ These are PartyDeck limits for the test branch. Check the lobby for modes select
 
 - For **Zombies and Multiplayer**, add a second controller with **A** at mode selection on each PC if present. Only P1 opens the mode. Add the third and fourth local controllers in the mode lobby. P1 starts with the local players. In Zombies, start at **3/4 in 3 + 1**, **2/4 in 2 + 2** or **1/4 in 1 + 1**. The other PC joins automatically.
 - For **1 + 1 Campaign**, P1 opens Campaign while P2 waits at mode selection. Wait for **2 players** on both screens before P1 selects **Resume Story**.
-- In the configurator, **R3** or **F1** opens the guide. The [BO3 LAN guide](BLACK_OPS_III.md#english) covers returning to the lobby, private plugins, the Multiplayer exit message and empty Campaign lobbies.
+- In the configurator, **R3** or **F1** opens the guide. The [BO3 LAN guide](BLACK_OPS_III.md#english) covers returning to the lobby, automatic plugin installation, the Multiplayer exit message and empty Campaign lobbies.
 
 **Diablo II Resurrected and Ultrawide**
 

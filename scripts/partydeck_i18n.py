@@ -349,10 +349,10 @@ EN = {
     'Campagne en 1 + 1': 'Campaign in 1 + 1',
     'Avec un personnage par PC, J1 ouvre Campagne et J2 attend au choix du mode. À 2 joueurs sur chaque écran, J1 choisit « Reprendre l’histoire ». Quittez la mission avant de fermer BO3.':
         'With a character on each PC, P1 opens Campaign while P2 waits at mode selection. When both screens show 2 players, P1 selects “Resume Story”. Leave the mission before closing BO3.',
-    '3 + 1 avec le module privé': '3 + 1 with the private plugin',
+    '3 + 1 · Départ de J2 ou J3': '3 + 1 · P2 or P3 leaves',
     'J2 ou J3 peut quitter avec B et revenir avec A sur la même manette. Vérifiez les noms avant de lancer. J4 rejoint automatiquement.':
         'P2 or P3 can leave with B and return with A on the same controller. Check names before starting. P4 joins automatically.',
-    '2 + 2 avec le module privé': '2 + 2 with the private plugin',
+    '2 + 2 · Départ de J2 ou J4': '2 + 2 · P2 or P4 leaves',
     'Le second joueur de chaque PC part avec B et revient avec A. Si les duos se séparent, attendez deux noms par PC. J1 peut alors lancer.':
         'The second player on each PC leaves with B and returns with A. If the pairs split up, wait for two names per PC. P1 can then start.',
     'Quitter partie en multi': 'Leaving a Multiplayer match',
@@ -453,6 +453,7 @@ EN = {
         'BO3 · Invalid name (up to 31 UTF-8 bytes, no double quotes, semicolons or backslashes).',
     'BO3 · Lien symbolique interdit pour {p0}.': 'BO3 · Symbolic link not allowed for {p0}.',
     'BO3 · Préparation du client ou du mod impossible ({p0}).': 'BO3 · Could not prepare the client or mod ({p0}).',
+    'BO3 · Installation des modules LAN différée ({p0}).': 'BO3 · LAN plugin installation postponed ({p0}).',
     'BO3 · Une seule instance privée est nécessaire.': 'BO3 · A single private instance is required.',
     'BO3 · Dossier hors de la vue privée du jeu.': 'BO3 · Folder outside the private game view.',
     'BO3 · BlackOps3.exe introuvable. Vérifiez DIR dans autorun.cmd.':

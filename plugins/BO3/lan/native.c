@@ -1,4 +1,4 @@
-// Optional private BOIII v3.1.0 plugin for PartyDeck's native 2+2.
+// PartyDeck BOIII v3.1.0 plugin for PartyDeck's native 2+2.
 // No four-seat patches. Same controller callback and session layout as
 // Local Splitscreen 2.8.0. All roster access stays on the game's thread.
 #define WIN32_LEAN_AND_MEAN

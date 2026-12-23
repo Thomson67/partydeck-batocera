@@ -26,7 +26,7 @@ ADAPTER = 'black-ops-3'
 LABEL = 'COD Black Ops III · Écran scindé 4 joueurs'
 CLIENT = 'boiii.exe'
 PLUGIN = 'boiii/plugins/bo3_local_splitscreen.dll'
-# Private build for the LAN trio. Keep it outside the game and Nexus archive.
+# Keep both LAN modules outside the game and the original Nexus archive.
 TRIO_PLUGIN = 'plugins/BO3/bo3-pd-lan-experiment.dll'
 TRIO_SHA256 = '9c1b67bf776d8d2191d6c68741dd2b571ecebe60490940da42fe237571a819d9'
 FLEX_SHA256 = 'de88549b0377d1fa8681c9bd5e1deac146fdd03c2bf630568384f91b96b75167'
@@ -34,6 +34,8 @@ FLEX_SIZE = 453632
 NATIVE_PLUGIN = 'plugins/BO3/bo3-pd-native.dll'
 NATIVE_SHA256 = '70decdb1bee571006b601f2ad16671bd71aad07c0267b2b92a477fc1b85a10f8'
 NATIVE_SIZE = 30720
+LAN_NOTICE = 'plugins/BO3/BO3-LAN-NOTICES.txt'
+LAN_NOTICE_SHA256 = 'ca22cab5350482c0e5f19ac99fedf58f1d77ed04c2ee5f000645be382143ef3f'
 MP_MENU = 'boiii/ui_scripts/zz_mplan/__init__.lua'
 FILES = (PLUGIN, *(f'boiii/ui_scripts/zz_{name}/__init__.lua' for name in
                    ('table_insert', 'splitscreen', 'mplan', 'splitscreen_roster', 'splitscreen_settings')))
@@ -127,9 +129,45 @@ def packages(base, *, fetch):
     return files
 
 
-def provision(base):
+def install_lan_plugins(base, staging=None):
+    """Stage verified LAN files at install time, or repair them before LAN isolation."""
+    from partydeck_dependencies import BO3_LAN, ensure
+    expected = ((TRIO_PLUGIN, FLEX_SIZE, FLEX_SHA256),
+                (NATIVE_PLUGIN, NATIVE_SIZE, NATIVE_SHA256),
+                (LAN_NOTICE, 6176, LAN_NOTICE_SHA256))
+    missing = {}
+    for relative, size, digest in expected:
+        path = local_path(base, relative)
+        if path.is_file() and path.stat().st_size == size and file_sha256(path) == digest:
+            continue
+        missing[relative] = path if staging is None else local_path(staging, relative)
+    if not missing:
+        return
+    try:
+        archive = ensure(base, BO3_LAN)
+    except OSError as error:
+        # A mirror outage must not block other games or remove a working plugin.
+        print(tr('BO3 · Installation des modules LAN différée ({p0}).', p0=error), file=sys.stderr)
+        return
+    payload = {}
+    with ZipFile(archive) as package:
+        for relative, size, digest in expected:
+            name = Path(relative).name
+            if package.namelist().count(name) != 1 or package.getinfo(name).file_size != size:
+                raise ValueError(tr('Archive invalide : {p0}', p0=name))
+            data = package.read(name)
+            if sha256(data).hexdigest() != digest:
+                raise ValueError(tr('Archive invalide : {p0}', p0=name))
+            payload[relative] = data
+    for relative, path in missing.items():
+        write_bytes(path, payload[relative])
+
+
+def provision(base, *, link=None):
     try:
         packages(base, fetch=True)
+        if link and link.total == 4 and (len(link.slots) == 2 or (link.host and len(link.slots) == 3)):
+            install_lan_plugins(base)
     except (OSError, BadZipFile, HTTPException, RuntimeError) as error:
         raise ValueError(tr('BO3 · Préparation du client ou du mod impossible ({p0}).', p0=error)) from error
 
@@ -1282,7 +1320,7 @@ class HostMatch:
                 atomic_write(directory/'native-pair', '1\n')
                 header += 'local pdNativePair = true\n'
             if len(link.slots) == 3 and link.total == 4:
-                # Only this private build supports either secondary controller.
+                # Only the current trio build supports either secondary controller.
                 plugin = None if test_pair or test_park or native_pair() else trio_plugin(base)
                 if plugin:
                     test_park = True
@@ -2043,6 +2081,9 @@ def show_trace(base):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--stage-lan':
+        install_lan_plugins(Path(sys.argv[2]), Path(__file__).resolve().parent)
+        raise SystemExit(0)
     if sys.argv[1:] == ['--trace']:
         show_trace(Path(__file__).resolve().parent)
         raise SystemExit(0)

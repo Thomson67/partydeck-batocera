@@ -7,6 +7,14 @@
     "cache": "bo3/3.1.0/boiii.exe",
     "mirror": "ezz-boiii-v3.1.0/boiii.exe"
   },
+  "PartyDeck-BO3-LAN-1.0.0.zip": {
+    "profile": "black-ops-3",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/2f96d8f9c102b3587387dbd635000213dd7ff999/paquets/PartyDeck-BO3-LAN-1.0.0.zip",
+    "size": 213625,
+    "sha256": "854a89557624f0cf278ae143fc22468f9d014025418383195cce9bfa36427cce",
+    "cache": "bo3/lan/1.0.0/PartyDeck-BO3-LAN-1.0.0.zip",
+    "mirror": "PartyDeck-BO3-LAN-v1.0.0/PartyDeck-BO3-LAN-1.0.0.zip"
+  },
   "DyingLightScePad-4.0.zip": {
     "profile": "dying-light",
     "url": "https://github.com/WujekFoliarz/Dying-Light-1-DUALSENSE-MOD/releases/download/4.0/Release.zip",

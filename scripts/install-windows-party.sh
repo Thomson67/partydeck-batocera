@@ -518,6 +518,13 @@ if [[ ${1:-verifier} == installer ]]; then
         chmod 0600 "$staging/$file"
     done
     stage_xwayland_launcher "$staging"
+    # The helper only stages missing or outdated files, after checking the whole package.
+    python3 -B "$staging/partydeck_bo3.py" --stage-lan "$base" 9>&-
+    for file in plugins/BO3/{bo3-pd-lan-experiment.dll,bo3-pd-native.dll,BO3-LAN-NOTICES.txt}; do
+        if [[ -f $staging/$file ]]; then
+            assets+=("$file")
+        fi
+    done
     for file in "${modules[@]}" partydeck_bo1_zombies.gsc partydeck-xwayland; do
         mv -fT -- "$staging/$file" "$base/$file"
     done

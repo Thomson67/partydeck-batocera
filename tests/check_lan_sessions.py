@@ -179,7 +179,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         startup = mock('partydeck_bo3.Startup')
         bo3_join = mock('partydeck_bo3.GuestJoin')
         bo3_host = mock('partydeck_bo3.HostMatch')
-        mock('partydeck_bo3.provision')
+        bo3_provision = mock('partydeck_bo3.provision')
         monitor = mock('partydeck_bo2.AutoJoin')
         wait_map = mock('partydeck_bo2.wait_zombies_map', return_value=3)
         mock('partydeck_bo2.startup_ready', return_value=True)
@@ -237,6 +237,8 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             count = str(seats) if split_only else '4'
             assert coop._run_session(base, base, rom, rom, count, orientation, input_mode, party=True) == 0
         coop.read_input_devices.assert_called_once()
+        if adapter == coop.bo3.ADAPTER:
+            bo3_provision.assert_called_once_with(base, link=None if split_only else link)
         if adapter == coop.bo3.ADAPTER and host and not split_only:
             bo3_host.assert_called_once()
             assert startup.return_value.join is bo3_host.return_value

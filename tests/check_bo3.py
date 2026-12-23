@@ -329,7 +329,7 @@ with TemporaryDirectory() as folder:
     base = Path(folder)
     from dataclasses import replace
     import partydeck_dependencies as deps
-    assert {a.filename for a in deps.CATALOG if a.profile == bo3.ADAPTER} == {bo3.CLIENT}
+    assert {a.filename for a in deps.CATALOG if a.profile == bo3.ADAPTER} == {bo3.CLIENT, deps.BO3_LAN.filename}
     original = deps.RESOURCES[bo3.CLIENT]
     assert original.origin.endswith('/v3.1.0/boiii.exe')
     assert original.urls() == (deps.MIRROR + '/ezz-boiii-v3.1.0/boiii.exe', original.origin)

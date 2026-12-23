@@ -16,9 +16,9 @@ the MinHook and Hacker Disassembler Engine licenses.
 
 Build `92272f3582` · SHA-256 `db7fc37e564332c3e7b55bcbe23d93c2b7cb7db0c03cd501e873e45a30dd1376`
 
-Le [guide LAN de BO3](../../docs/BLACK_OPS_III.md) présente la référence `bo3-lan-1d02f1b` et les problèmes connus. Les [correctifs de retour au salon en 3+1 et 2+2](lan/README.md) utilisent deux modules privés distincts. La branche fournit leurs sources. Les DLL modifiées restent privées.
+Le [guide LAN de BO3](../../docs/BLACK_OPS_III.md) présente la référence `bo3-lan-1d02f1b` et les problèmes connus. Les [correctifs de retour au salon en 3+1 et 2+2](lan/README.md) utilisent deux modules distincts de [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0), installés automatiquement sur les deux PC. La version dérivée du mod 3+1 est distribuée avec autorisation. Voir `BO3-LAN-NOTICES.txt` dans le paquet pour les crédits et les licences.
 
-See the [BO3 LAN guide](../../docs/BLACK_OPS_III.md#english) for reference version `bo3-lan-1d02f1b` and known issues. The [3+1 and 2+2 lobby fixes](lan/README.md) use separate private plugins. The branch includes the sources. The modified DLLs remain private.
+See the [BO3 LAN guide](../../docs/BLACK_OPS_III.md#english) for reference version `bo3-lan-1d02f1b` and known issues. The [3+1 and 2+2 lobby fixes](lan/README.md) use separate plugins from [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0), installed automatically on both PCs. The modified 3+1 build is distributed with permission. See `BO3-LAN-NOTICES.txt` in the package for credits and licenses.
 
 ## Campagne LAN en 1+1
 

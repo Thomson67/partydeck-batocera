@@ -246,7 +246,7 @@ In **1 + 1 Campaign**, wait for two names on each screen before P1 selects
 **Resume Story**.
 
 The [Black Ops III LAN guide](docs/BLACK_OPS_III.md#english) covers leaving
-with **B**, returning with **A**, the private plugins used in testing and
+with **B**, returning with **A**, automatic LAN plugin installation and
 known issues. Tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b)
 preserves the tested gameplay version before the second guide page was added.
 

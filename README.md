@@ -313,8 +313,8 @@ rejoint automatiquement. En campagne **1 + 1**, attendez deux noms sur chaque
 écran avant de choisir **Reprendre l’histoire** chez J1.
 
 Le [guide LAN de Black Ops III](docs/BLACK_OPS_III.md) détaille les départs
-avec **B**, les retours avec **A**, les modules privés utilisés lors des
-essais et les problèmes connus. Le tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b)
+avec **B**, les retours avec **A**, l’installation des modules LAN, les
+problèmes connus et leurs solutions. Le tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b)
 conserve la version de jeu validée avant l’ajout de la deuxième page.
 
 Au premier lancement, PartyDeck télécharge [ezz BOIII 3.1.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/ezz-boiii-v3.1.0)

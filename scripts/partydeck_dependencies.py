@@ -90,6 +90,7 @@ def read_resources():
 
 
 RESOURCES = read_resources()
+BO3_LAN = RESOURCES['PartyDeck-BO3-LAN-1.0.0.zip']
 HK_LEGACY = RESOURCES['HKMultiplayer-0.53.2.zip']
 HK_MOD = RESOURCES['HKMultiplayer-PartyDeck-0.53.2.zip']
 SCEPAD_LEGACY = RESOURCES['DyingLightScePad-4.0.zip']
@@ -278,6 +279,9 @@ def import_pack(base, source):
         if not all(isinstance(p, str) for p in profiles):
             raise ValueError(invalid)
         assets = selection(profiles, importing=True)
+        # Older BO3 packs only carried boiii.exe. Keep verifying the entire old manifest.
+        if BO3_LAN in assets and BO3_LAN.filename not in pack.namelist():
+            assets.remove(BO3_LAN)
         if HK_MOD in assets and descriptor != manifest(assets):
             assets = [HK_LEGACY if a == HK_MOD else a for a in assets]
         if descriptor != manifest(assets):

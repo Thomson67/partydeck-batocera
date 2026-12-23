@@ -33,8 +33,8 @@ Le premier nombre désigne le PC hôte. Le second désigne le PC invité. Les nu
 
 Utilisez **B** sur la manette du joueur secondaire dans le salon, puis **A** sur la même manette pour revenir. Attendez la mise à jour des noms avant de lancer. **B sur J1** commande la sortie du salon. Éteindre une manette peut laisser sa place occupée.
 
-- **3 + 1 avec le module privé du trio.** Après une carte, J2 peut partir en laissant J1 et J3. J3 peut partir en laissant J1 et J2. J1 peut alors jouer une carte en **2 + 1** avec J4. Pour revenir en **3 + 1**, appuyez sur **A** et attendez les trois noms locaux. Si le premier **B** a seulement fermé un écran, relâchez-le puis réessayez une fois dans le salon. Si les deux secondaires sont partis, faites-en revenir un avant de lancer.
-- **2 + 2 avec le module privé des duos.** J2 et J4 sont les seconds joueurs de leur PC. Quand J2 part et revient dans le salon partagé, le compteur peut passer de 4 à 3 puis à 4. Quand J4 revient, le PC invité peut retourner au choix des modes. Dès que chaque écran montre deux noms, J1 lance. Les invités rejoignent automatiquement.
+- **3 + 1 avec le module du trio.** Après une carte, J2 peut partir en laissant J1 et J3. J3 peut partir en laissant J1 et J2. J1 peut alors jouer une carte en **2 + 1** avec J4. Pour revenir en **3 + 1**, appuyez sur **A** et attendez les trois noms locaux. Si le premier **B** a seulement fermé un écran, relâchez-le puis réessayez une fois dans le salon. Si les deux secondaires sont partis, faites-en revenir un avant de lancer.
+- **2 + 2 avec le module des duos.** J2 et J4 sont les seconds joueurs de leur PC. Quand J2 part et revient dans le salon partagé, le compteur peut passer de 4 à 3 puis à 4. Quand J4 revient, le PC invité peut retourner au choix des modes. Dès que chaque écran montre deux noms, J1 lance. Les invités rejoignent automatiquement.
 - **1 + 1 ou 2 + 2 en cours de partie.** Si le chef invité choisit **Quitter partie**, tout son groupe sort. J1 peut continuer. Les invités peuvent rester au choix des modes jusqu’au prochain lancement de J1. La jonction reprend automatiquement. Une perte complète du serveur interrompt la carte.
 
 ## Campagne en 1 + 1
@@ -58,7 +58,11 @@ Le [complément audio du prologue](../plugins/BO3/README.md#campagne-lan-en-11) 
 
 Le tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b) désigne le code de jeu testé sur `test/lan` avec BOIII 3.1.0 et Local Splitscreen 2.8.0. Les deux pages du guide sont un ajout ultérieur.
 
-Les [modules privés](../plugins/BO3/lan/README.md) sont distincts du mod standard distribué avec PartyDeck. Le trio utilise `bo3-pd-lan-experiment.dll` sur l’hôte. Les duos utilisent `bo3-pd-native.dll` sur les deux PC. Une installation depuis GitHub seule conserve le fonctionnement standard. Après une carte, le trio standard reste fixe et la reprise des duos peut différer. Le 1 + 1 fonctionne sans ces modules.
+Sur **test/lan**, l’installateur récupère [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) sur chaque PC. Les DLL correspondent à la référence ci-dessus. L’installation automatique est postérieure au tag. Laissez le ZIP d’origine de Local Splitscreen intact. Aucune copie manuelle n’est nécessaire.
+
+Les [modules LAN](../plugins/BO3/lan/README.md) sont installés avec leur notice dans `/userdata/system/windows-party/plugins/BO3/`. Le mode 3 + 1 utilise `bo3-pd-lan-experiment.dll` chez J1 et le 2 + 2 utilise `bo3-pd-native.dll` sur les deux PC. Le 1 + 1 et le Split local conservent leur fonctionnement habituel.
+
+PartyDeck vérifie la taille et le SHA-256 de chaque fichier. Si une DLL manque, PartyDeck utilise son cache ou télécharge le paquet. Si les deux sources sont indisponibles, le journal signale une installation différée. PartyDeck réessaie au lancement LAN concerné. Sans le module du trio, le groupe reste fixe après la première carte. Sans le module des duos, le retour d’un joueur peut échouer.
 
 Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijoueur selon la répartition, et le prologue de campagne en 1 + 1. La coupure de manettes a été simulée sur les relais en 2 + 2. Les coupures Bluetooth physiques, toutes les cartes et le Multijoueur à huit restent à vérifier.
 
@@ -97,8 +101,8 @@ The host count comes first. Player numbers refer to the players on screen. Physi
 
 In the lobby, press **B** on a secondary controller to leave and **A** on that controller to return. Check names before starting. **B on P1** exits the lobby. Switching off a controller can leave its seat occupied.
 
-- **3 + 1 with the private trio plugin.** After a map, P2 can leave P1 and P3 together, or P3 can leave P1 and P2 together. P1 can play a **2 + 1** map with P4. To restore **3 + 1**, press **A** and wait for three local names. If **B** only closed a screen, release it and try once in the lobby. If both secondary players left, bring one back before starting.
-- **2 + 2 with the private pairs plugin.** P2 and P4 are the secondary players on their respective PCs. When P2 leaves and returns in the shared lobby, the count can go from 4 to 3 and back to 4. P4’s return may take the guest PC back to mode selection. Once each screen shows two names, P1 can start. Both guests join automatically.
+- **3 + 1 with the trio plugin.** After a map, P2 can leave P1 and P3 together, or P3 can leave P1 and P2 together. P1 can play a **2 + 1** map with P4. To restore **3 + 1**, press **A** and wait for three local names. If **B** only closed a screen, release it and try once in the lobby. If both secondary players left, bring one back before starting.
+- **2 + 2 with the pairs plugin.** P2 and P4 are the secondary players on their respective PCs. When P2 leaves and returns in the shared lobby, the count can go from 4 to 3 and back to 4. P4’s return may take the guest PC back to mode selection. Once each screen shows two names, P1 can start. Both guests join automatically.
 - **During a match in 1 + 1 or 2 + 2.** When the guest leader selects **Leave Game**, that PC’s group leaves together. P1 can keep playing. Guests can wait at mode selection until P1 starts the next map. They rejoin automatically. Losing the server ends the match.
 
 ### Campaign in 1 + 1
@@ -122,6 +126,10 @@ Use one controller and one character per PC. Start both games offline over LAN. 
 
 Tag [bo3-lan-1d02f1b](https://github.com/Thomson67/partydeck-batocera/tree/bo3-lan-1d02f1b) identifies the gameplay code tested on `test/lan` with BOIII 3.1.0 and Local Splitscreen 2.8.0. The two-page guide was added later.
 
-The [private plugins](../plugins/BO3/lan/README.md) are separate from the standard mod bundled with PartyDeck. The trio uses `bo3-pd-lan-experiment.dll` on the host. Pairs use `bo3-pd-native.dll` on both PCs. A GitHub-only installation keeps standard behavior. After a match the standard trio stays fixed and rejoining with pairs may differ. The 1 + 1 setup works without either plugin.
+On **test/lan**, the installer downloads [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) on each PC. The DLLs match the tested version above. Automatic installation was added after the tag. Leave the original Local Splitscreen ZIP untouched. No manual copying is required.
+
+The [LAN plugins](../plugins/BO3/lan/README.md) and their notices are installed under `/userdata/system/windows-party/plugins/BO3/`. The 3 + 1 setup uses `bo3-pd-lan-experiment.dll` on the host. The 2 + 2 setup uses `bo3-pd-native.dll` on both PCs. The 1 + 1 and local Split modes keep their usual behavior.
+
+PartyDeck checks file sizes and SHA-256 digests. Missing plugins are restored from cache or downloaded. If neither source is available, the log reports a deferred installation. PartyDeck retries before the next relevant LAN session. Without the trio plugin, the trio stays fixed after the first map. Without the pairs plugin, a player may fail to rejoin.
 
 Tests covered Shangri-La in Zombies, Knockout or Combine in Multiplayer depending on the setup, and the 1 + 1 Campaign prologue. Controller loss was simulated at the relay level in 2 + 2. Physical Bluetooth outages, every map and eight-player Multiplayer remain unverified.

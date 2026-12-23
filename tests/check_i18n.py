@@ -1170,6 +1170,7 @@ for language, title, last in (
     assert ('À trois ou quatre' if language == 'fr' else 'With three or four') in page.options[0][1]
     assert ('Seul J1 ouvre Zombies ou Multijoueur' if language == 'fr' else 'Only P1 opens Zombies or Multiplayer') in lan_steps
     for message in ('BO3 · LAN · Mode natif de BOIII sur ce PC (une ou deux manettes).',
+                    'BO3 · Installation des modules LAN différée ({p0}).',
                     'BO3 · Préparation du salon local ({p0}). En attente de la carte de J1.',
                     'BO3 · Jonction pendant le chargement de J1 ({p0}).',
                     'BO3 · Salon de J1 ouvert ({p0}). Jonction avant le lancement de la carte.',

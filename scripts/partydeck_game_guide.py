@@ -285,9 +285,9 @@ BO3_LAN_STEPS = (
      'Avec un personnage par PC, J1 ouvre Campagne et J2 attend au choix du mode. À 2 joueurs sur chaque écran, J1 choisit « Reprendre l’histoire ». Quittez la mission avant de fermer BO3.'),
 )
 BO3_LAN_RETURN = (
-    ('3 + 1 avec le module privé',
+    ('3 + 1 · Départ de J2 ou J3',
      'J2 ou J3 peut quitter avec B et revenir avec A sur la même manette. Vérifiez les noms avant de lancer. J4 rejoint automatiquement.'),
-    ('2 + 2 avec le module privé',
+    ('2 + 2 · Départ de J2 ou J4',
      'Le second joueur de chaque PC part avec B et revient avec A. Si les duos se séparent, attendez deux noms par PC. J1 peut alors lancer.'),
     ('Quitter partie en multi',
      'En 1 + 1 ou 2 + 2, le chef invité sort avec son groupe. Si EXE_CONFIGSTRINGMISMATCH3 apparaît, validez OK. Attendez la prochaine carte de J1.'),

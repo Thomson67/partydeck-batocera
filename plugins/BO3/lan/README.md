@@ -1,18 +1,22 @@
 # Zombies et multijoueur en LAN à deux PC
 
+[PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0) fournit les deux modules et la notice MinHook/HDE. L’installateur de `test/lan` les vérifie avant de remplacer les fichiers dans `plugins/BO3/`. Les modules déjà conformes restent en place. Le ZIP de 213 625 octets a pour SHA-256 `854a89557624f0cf278ae143fc22468f9d014025418383195cce9bfa36427cce`. Le cache se trouve sous `dependencies/bo3/lan/1.0.0/`. Le paquet inclut les sources PartyDeck et les instructions de compilation dans `src/`.
+
+The `test/lan` installer verifies both plugins and their notices from [PartyDeck BO3 LAN 1.0.0](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-BO3-LAN-v1.0.0). Valid files remain in place. The package includes PartyDeck sources and build instructions in `src/`.
+
 ## Deux duos natifs en LAN
 
 En 2+2, former les deux duos avant la première carte. Au retour, le deuxième joueur de chaque PC peut quitter avec **B** et revenir avec **A**. Si BO3 refuse le retour du second joueur invité dans le groupe distant, son PC revient au choix des modes. Attendre les deux noms sur chaque écran, puis lancer depuis le PC hôte. Le duo invité rejoint automatiquement pendant le chargement. Le départ du chef de groupe et la fermeture du serveur sont des opérations distinctes.
 
-Cette prise en charge utilise le module privé facultatif `plugins/BO3/bo3-pd-native.dll` sur les deux PC, avec BOIII 3.1.0. [native.c](native.c) et [native_routes.h](native_routes.h) mémorisent la liaison locale de chaque membre de PRIVATE. Quand BOIII lui attribue une liaison RAWIP pendant un ajout, ils restaurent la liaison déjà observée pour le même identifiant et la même manette. Dans GAME, ils exigent aussi le même objet client que dans PRIVATE. Le module ne crée aucun joueur.
+Cette prise en charge utilise le module LAN `plugins/BO3/bo3-pd-native.dll` sur les deux PC, avec BOIII 3.1.0. [native.c](native.c) et [native_routes.h](native_routes.h) mémorisent la liaison locale de chaque membre de PRIVATE. Quand BOIII lui attribue une liaison RAWIP pendant un ajout, ils restaurent la liaison déjà observée pour le même identifiant et la même manette. Dans GAME, ils exigent aussi le même objet client que dans PRIVATE. Le module ne crée aucun joueur.
 
-Compilation privée x86-64 Windows avec Zig 0.14.1 et MinHook 1.3.4 (Tsuda Kageyu et contributeurs), en C avec `-O2 -s -shared -fms-extensions -DWIN32`, répertoire d’en-têtes `include` et sources `src/buffer.c`, `src/hook.c`, `src/trampoline.c` et `src/hde/hde64.c` de MinHook. Conserver la [licence et les mentions de MinHook](https://github.com/TsudaKageyu/minhook/blob/v1.3.4/LICENSE.txt) avec toute copie binaire. Le dépôt ne fournit aucune DLL. Seule la version dont la taille et l’empreinte sont validées dans PartyDeck est montée dans la session. Sans cette version, la gestion native reste inchangée. Le test [check_bo3_native.c](../../../tests/check_bo3_native.c) couvre les changements d’identité, les places invalides et la restauration des deux liaisons.
+Compilation x86-64 Windows avec Zig 0.14.1 et MinHook 1.3.4 (Tsuda Kageyu et contributeurs), en C avec `-O2 -s -shared -fms-extensions -DWIN32`, répertoire d’en-têtes `include` et sources `src/buffer.c`, `src/hook.c`, `src/trampoline.c` et `src/hde/hde64.c` de MinHook. Conserver la [licence et les mentions de MinHook](https://github.com/TsudaKageyu/minhook/blob/v1.3.4/LICENSE.txt) avec toute copie binaire. Seule la version dont la taille et l’empreinte sont validées dans PartyDeck est montée dans la session. Sans cette version, la gestion native reste inchangée. Le test [check_bo3_native.c](../../../tests/check_bo3_native.c) couvre les changements d’identité, les places invalides et la restauration des deux liaisons.
 
 ## Two native LAN pairs
 
 In 2+2, seat both pairs before the first map. Back in the lobby, the second player on each PC can press **B** to leave and **A** to return. If BO3 rejects the second guest's return to the remote group, the guest PC goes back to mode selection. Wait for two names on each screen and launch from the host. The guests join automatically during loading. Leaving as the group leader and closing the server are separate actions.
 
-The optional private `plugins/BO3/bo3-pd-native.dll` is checked for size and SHA-256 on both PCs. It restores only previously observed local routes for the same identity and controller in BOIII 3.1.0. The regular 2+2 path remains available without the DLL. The 3+1 plugin is separate. Build [native.c](native.c) for Windows x86-64 with Zig 0.14.1 and MinHook 1.3.4 using the files and flags above. Include the MinHook license and notices with any binary copy.
+The installed `plugins/BO3/bo3-pd-native.dll` is checked for size and SHA-256 on both PCs. It restores only previously observed local routes for the same identity and controller in BOIII 3.1.0. The regular 2+2 path remains available without the DLL. The 3+1 plugin is separate. Build [native.c](native.c) for Windows x86-64 with Zig 0.14.1 and MinHook 1.3.4 using the files and flags above. Include the MinHook license and notices with any binary copy.
 
 ## Sortie du PC invité en 1+1 et 2+2
 
@@ -26,7 +30,7 @@ In Zombies and Multiplayer, the guest leader's **Leave Game** takes the local gr
 
 ## Trio local avec un invité
 
-Cette expérience concerne BATOCERA en 3+1, avec un seul invité natif sur le second PC. Le dépôt contient le code de la correction. La DLL expérimentale reste privée et le ZIP original de Local Splitscreen reste intact. Le montage est limité au processus hôte et vérifie la taille et l’empreinte de la DLL.
+La configuration 3+1 utilise un seul invité natif sur le second PC. La DLL adaptée est distribuée avec autorisation. Le ZIP original de Local Splitscreen reste intact. Le montage est limité au processus hôte et vérifie la taille et l’empreinte de la DLL.
 
 ## À la manette
 
@@ -61,7 +65,7 @@ Base de test [LocalPlayer123, Local Splitscreen 2.8.0](https://github.com/LocalP
 2. Dans `13_lobby_join.inl`, déclarer `namespace pd_trio { bool unpacking(); }` avant `guest2_input_frame`. Dans celle-ci, préfixer le test `guest2_lobby_enrolled && guest2_listed_in_game_lobby()` par `!pd_trio::unpacking() &&`. Conserver le traitement de B.
 3. Inclure le contenu de `reprise.inl` avant la définition de `set_active_stub`. Dans cette fonction, appeler `pd_trio::before_activation()` juste avant `drop_seats_outside_lobby()`, puis `pd_trio::prepare(true)` juste après et avant l’appel d’origine.
 4. Dans `14_player4_fixes.inl`, juste après `per_controller_update_hook.invoke<void>(controller)`, ajouter `if (controller == 0) pd_trio::prepare(false);`.
-5. La compilation privée utilise MinHook 1.3.4, Zig 0.14.1, C++20, cible Windows x86-64 de base, `SS_NO_UPDATE_CHECK` et aucune sonde. Vérifier le chargement avec le test autonome du mod. Une reconstruction différente n’active pas le montage sans validation explicite de son empreinte et de sa taille.
+5. La compilation utilise MinHook 1.3.4, Zig 0.14.1, C++20, cible Windows x86-64 de base, `SS_NO_UPDATE_CHECK` et aucune sonde. Vérifier le chargement avec le test autonome du mod. Une reconstruction différente n’active pas le montage sans validation explicite de son empreinte et de sa taille.
 
 ## Vérification
 

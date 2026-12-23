@@ -1959,7 +1959,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         # From here on, layout, storage and cleanup count processes, not pads.
         players = [[pad for seat in players for pad in seat]]
         bo3_startup = bo3.Startup()
-        bo3.provision(base)
+        bo3.provision(base, link=link)
         print(tr('BO3 · Une instance, {p0} manette(s).', p0=len(players[0])), flush=True)
     if adapter == fable3.ADAPTER:
         players = players[:2]
