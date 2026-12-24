@@ -815,7 +815,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     music = ('fh2.music_j1_only', 'Musique uniquement pour J1' if language == 'fr'
              else 'Music on player 1 only', [True, False])
     for mode in (split, linked):
-        assert fields(1, 'fh2', session=mode)[:2] == [direct, music]
+        follow = ('fh2.auto_join', 'Rejoindre J1 automatiquement' if language == 'fr'
+                  else 'Join player 1 automatically', [True, False])
+        assert fields(1, 'fh2', session=mode)[:3] == [direct, music, follow]
     assert fields(1, 'fh2', session=online)[0] == direct
     assert lang.tr('FH2 · Dimensions de la zone de jeu invalides.') == (
         'FH2 · Dimensions de la zone de jeu invalides.' if language == 'fr' else 'FH2 · Invalid game viewport dimensions.')

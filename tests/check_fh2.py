@@ -151,7 +151,8 @@ def sessions(root):
         'FH2 (5A9771A4).wine', 'Forza Horizon 2 Presents Fast + Furious.pc', 'FH2 F+F.wine'))
     legacy = fh.validate({'server': 'old.net:5101', 'names': ['Pilot']*8})
     assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
-    for flag in ('skip_launcher', 'music_j1_only'):
+    assert legacy['auto_join']
+    for flag in ('skip_launcher', 'music_j1_only', 'auto_join'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -275,35 +276,57 @@ def plugins(root):
         archive.writestr('winmm.dll', b'loader')
         archive.writestr('FH2_ExtraOptions.ini', b'[Frontend]\nEnableSocial=0\n'
                          b'[Compatibility]\nDisableParentalLocks=1\nGenerateMissingSaveCommits=1')
-    dll.write_bytes(b'patched')
+    with ZipFile(dll, 'w') as archive:
+        archive.writestr('HorizonConnect-PartyDeck.dll', b'patched')
+        archive.writestr('relay.py', b'private')
     with ZipFile(hc, 'w') as archive:
         archive.writestr('Horizon Connect/plugins/HorizonConnect.ini', '[xbl]\nXuid=auto\n[servers]\nS1=Original')
         archive.writestr('Horizon Connect/plugins/HorizonConnect.dll', b'original')
+        archive.writestr('Horizon Connect/plugins/HorizonConnect/server/relay.py', b'upstream')
     ids = set()
     for i in (1, 2):
         area = root/f'j{i}'
-        def configure(host, server=''):
-            _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server, music_j1_only=False)
+        def configure(host, server='', auto=True):
+            _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
+                                          music_j1_only=False, auto_join=auto)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
             assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
             assert extra['Compatibility']['GenerateMissingSaveCommits'] == '1'
             settings = area/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
             assert settings.with_suffix('.dll').read_bytes() == b'patched'
-            return fh.ini(settings.read_bytes())
+            relay = settings.parent/'HorizonConnect/server/relay.py'
+            assert relay.read_bytes() == (b'private' if i == 1 and host != 'online' else b'upstream')
+            cfg = fh.ini(settings.read_bytes())
+            assert cfg['PartyDeck']['AutoJoin'] == str(int(auto and i != 1 and host == '192.168.247.11'))
+            return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')
         assert cfg['online']['OpenToLan'] == str(int(i==1))
         assert cfg['PartyDeck']['Relay'] == '192.168.247.11:5101'
         assert cfg['servers']['S1'] == 'Original'
+        assert cfg['servers']['S2'] == 'PartyDeck LAN|192.168.247.11:5101'
+        assert dict(configure('192.168.247.11', auto=False)['servers']) == dict(cfg['servers'])
         ids.add(cfg['xbl']['Xuid'])
         if i==1:
             online = configure('online', 'friend.ply.gg:12345')
+            assert dict(online['servers']) == {'S1':'Original'}
             assert online['online']['OpenToLan'] == '0' and online['PartyDeck']['Relay'] == 'friend.ply.gg:12345'
             chooser = configure('online')
             assert not chooser['PartyDeck']['Relay'] and chooser['xbl']['Xuid'] == cfg['xbl']['Xuid']
             local = configure('127.0.0.1')
+            assert local['servers']['S2'] == 'PartyDeck LAN|127.0.0.1:5101'
             assert local['xbl']['Xuid'] == cfg['xbl']['Xuid']
     assert len(ids)==2
+    for saved in ('Home|192.168.247.11:5101', '192.168.247.11:5101'):
+        cfg = fh.ini(('[servers]\ns1=' + saved).encode())
+        fh.private_server_tile(cfg, '192.168.247.11:5101')
+        fh.private_server_tile(cfg, '')
+        assert dict(cfg['servers']) == {'s1':saved}
+    cfg = fh.ini(b'[servers]')
+    full = {f'S{i}':f'Friend {i}|host{i}:5101' for i in range(1,13)}
+    cfg['servers'].update(full)
+    fh.private_server_tile(cfg, '192.168.247.11:5101')
+    assert dict(cfg['servers']) == full
     rejects(fh.mute_music, b'unsupported version')
     with patch.object(fh, 'mute_music', return_value=b'music off') as mute:
         for i in range(1, 9):
@@ -319,9 +342,47 @@ def plugins(root):
     rejects(fh.setup_plugins, root/'j1', (eo, hc, dll), 'J1', '192.168.247.11', True)
 
 
+def check_host_mode(server):
+    """Only player 1's synced, unambiguous activity may trigger a join."""
+    from types import SimpleNamespace
+    import threading
+    sys.path.insert(0, str(server))
+    import relay
+    udp = Mock()
+    peer = SimpleNamespace(user=17, synced=True, is_bot=False)
+    other = SimpleNamespace(user=23, synced=True, is_bot=False)
+    free = SimpleNamespace(mu=threading.Lock(), peers={}, leader_xuid=17)
+    trip = SimpleNamespace(mu=threading.Lock(), peers={})
+    hub = relay.Hub(udp, {'freeroam':free, 'roadtrip':trip})
+    def expect(mode):
+        addr = ('192.168.247.12', 5100)
+        udp.recvfrom.side_effect = [(b'PDH2?', addr), StopIteration]
+        udp.sendto.reset_mock()
+        try:
+            hub.run()
+        except StopIteration:
+            pass
+        udp.sendto.assert_called_once_with(b'PDH2!' + bytes([mode]), addr)
+    free.peers[0] = other
+    expect(0)
+    trip.peers[1] = peer
+    peer.synced = False
+    expect(0)
+    peer.synced = True
+    expect(2)
+    free.peers[1] = peer
+    expect(0)
+    trip.peers.clear()
+    expect(1)
+    free.peers.clear()
+    expect(0)
+    print('FH2 host activity: waiting, late join, Road Trip, transition, Free Roam and exit passed.')
+
+
 def check_relay(server):
     """Run the verified mod's Python relay, with one network namespace per seat."""
     import select
+    check_host_mode(server)
     server_code = """import sys, threading
 sys.path.insert(0,sys.argv[1])
 import relay
@@ -338,6 +399,8 @@ data, sender = sock.recvfrom(1400)
 assert sender == ('192.168.247.11',5101) and data.startswith(b'FH2O!')
 info = json.loads(data[5:])
 assert info['players']==0 and info['roadtrip']==0 and info['max']>=8
+sock.sendto(b'PDH2?', ('192.168.247.11', 5101))
+assert sock.recvfrom(1400) == (b'PDH2!'+bytes([0]), sender)
 """
     if not os.getenv('FH2_NETNS'):
         # Restricted CI machines may forbid the netlink socket needed by ip.
@@ -433,7 +496,7 @@ def linux_view(source, count, width, height, render_height):
             assert original[0x25e05] == 0 and muted[0x25e05] == 1
             assert original[0x25f90:0x25f93] == b'\x0f\x93\xc0' and muted[0x25f90:0x25f93] == b'\xb0\x01\x90'
             binary = runner(base/'custom', 'GE-Proton11-16-UMU')
-            player, rom = base/'j2', base/'FH2.wsquashfs'
+            player, rom = base/('j1' if render_height == 720 else 'j2'), base/'FH2.wsquashfs'
             stage = player/'.proton-test'
             stage.mkdir(parents=True)
             rom.touch()
@@ -470,14 +533,14 @@ def linux_view(source, count, width, height, render_height):
                     path = folder/'data/azimuth.ini'
                     cfg = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(path)]))
                     assert cfg['title-'+fh.TITLE]['folder'] == r'C:\game\Forza Horizon 2'
-                    assert cfg['launcher']['player_name'] == 'J2'
+                    assert cfg['launcher']['player_name'] == player.name.upper()
                     assert cfg['launcher']['display'] == ('fullscreen' if render_height else 'windowed')
                     assert cfg['title-'+fh.TITLE]['aspect'] == ('display' if render_height else '16:9')
                     assert cfg['title-'+fh.TITLE]['resolution'] == str(render_height or 2160)
                     assert cfg['title-'+fh.TITLE]['graphics'] == 'high'
                     assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
                     assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == bool(render_height)
-                    assert (folder/'winmm.dll').read_bytes() == muted
+                    assert (folder/'winmm.dll').read_bytes() == (original if player.name == 'j1' else muted)
                     extra = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(folder/'FH2_ExtraOptions.ini')]))
                     assert extra['Frontend']['EnableSocial'] == '1'
                     assert extra['Compatibility']['DisableParentalLocks'] == '1'
@@ -485,8 +548,14 @@ def linux_view(source, count, width, height, render_height):
                     assert str(folder/'mods') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
+                    config = fh.ini(dll.with_suffix('.ini').read_bytes())
+                    assert config['PartyDeck']['AutoJoin'] == str(int(player.name != 'j1'))
+                    assert config['servers']['S1'] == 'PartyDeck LAN|192.168.247.11:5101'
                     assert str(dll.parent) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
-                    assert subprocess.check_output([*runtime_command(), 'cat', dll]) == (source/fh.PLUGIN).read_bytes()
+                    with ZipFile(source/fh.PLUGIN) as bundle:
+                        expected = bundle.read('HorizonConnect-PartyDeck.dll')
+                    assert b'FH2PluginVehicleUpdate\0' in expected
+                    assert subprocess.check_output([*runtime_command(), 'cat', dll]) == expected
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
                 if render_height:
                     assert not (base/'upper/drive_c/game'/relative/'data/azimuth.ini').exists()

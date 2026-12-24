@@ -21,7 +21,7 @@ ADAPTER = 'fh2'
 LABEL = 'Forza Horizon 2 · Horizon Connect'
 LOADER = 'Forza_XB1_Extra_Options_0.6.1-Azimuth.zip'
 CONNECT = 'Horizon-Connect-1.4.2.zip'
-PLUGIN = 'HorizonConnect-PartyDeck.dll'
+PLUGIN = 'HorizonConnect-PartyDeck.zip'
 RUNNERS = Path('/userdata/system/wine/custom')
 RUNNER = 'PARTYDECK_FH2_RUNNER'
 RELAY = 'PARTYDECK_FH2_RELAY'
@@ -41,7 +41,7 @@ def matches(rom):
 
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
-                skip_launcher=True, music_j1_only=True)
+                skip_launcher=True, music_j1_only=True, auto_join=True)
 
 
 def server_address(value):
@@ -64,7 +64,7 @@ def validate(options):
         if not isinstance(options, dict):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
-    if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only')):
+    if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only', 'auto_join')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
     names = data['names']
@@ -300,7 +300,37 @@ def mute_music(winmm):
     return bytes(private)
 
 
-def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True):
+def private_server_tile(cfg, address):
+    """Offer the same relay in View/F12 as on the Social tiles."""
+    servers = section(cfg, 'servers')
+    party = section(cfg, 'PartyDeck')
+    previous = party.pop('PrivateServer', '')
+    # Horizon Connect 1.4.2 reads S1..S32, shows up to 12 and reorders them
+    # after joining. Track only our own unchanged entry, never a slot number.
+    slots = {k.lower(): k for k in servers if re.fullmatch(r'[sS]([1-9]|[12]\d|3[0-2])', k)}
+    if previous:
+        for key in slots.values():
+            if servers[key] == f'PartyDeck LAN|{previous}':
+                del servers[key]
+                break
+        # Older lists import LastJoin on first open, including after a mode switch.
+        online = section(cfg, 'online')
+        if previous != address and online.get('LastJoin') == previous:
+            del online['LastJoin']
+    if not address:
+        return
+    entries = [servers[k] for k in slots.values() if servers.get(k)]
+    if len(entries) >= 12 or any(value.rpartition('|')[-1] == address for value in entries):
+        return
+    for i in range(1, 13):
+        key = slots.get(f's{i}', f'S{i}')
+        if not servers.get(key):
+            servers[key] = f'PartyDeck LAN|{address}'
+            party['PrivateServer'] = address
+            break
+
+
+def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -332,7 +362,12 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             regular_directory(target.parent)
             write_private(target, hc.read(info))
         template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
-    write_private(plugins/'HorizonConnect.dll', patch.read_bytes())
+    with ZipFile(patch) as bundle:
+        write_private(plugins/'HorizonConnect.dll', bundle.read('HorizonConnect-PartyDeck.dll'))
+        if leader and not public:
+            # Only the private host answers activity queries. Restore the
+            # upstream server from the main ZIP when switching to online.
+            write_private(plugins/'HorizonConnect/server/relay.py', bundle.read('relay.py'))
     if settings.is_symlink():
         raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
     cfg = ini(settings.read_bytes() if settings.is_file() else template)
@@ -346,7 +381,9 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
            CheckUpdates=0, LocalPort=PORT)
     update(section(cfg, 'report'), Ask=0)
     address = server_address(server) if public else f'{host}:{PORT}'
-    update(section(cfg, 'PartyDeck'), Relay=address)
+    follow = auto_join and not leader and host == '192.168.247.11'
+    update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow))
+    private_server_tile(cfg, '' if public else address)
     write_private(settings, render(cfg))
     return winmm, render(options, 'utf-8')
 
@@ -405,7 +442,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     name = settings['names'][int(player.name[1:])-1]
     leader = player.name == 'j1'
     winmm, options = setup_plugins(area, archives, name, host, leader, settings['server'],
-                                   music_j1_only=settings['music_j1_only'])
+                                   music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'])
     width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
     height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
     display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)))

@@ -40,7 +40,14 @@ Le journal de chaque joueur indique la taille à l’écran (`tile`) et la réso
 - **Split** lance une instance par joueur sur le même PC. Essayez d’abord deux manettes en horizontal. Le lanceur permet jusqu’à quatre joueurs locaux.
 - **LAN** relie deux PC. Choisissez **Héberger la partie** d’un côté et **Rejoindre la partie** de l’autre. Essayez 1 + 1 puis 2 + 1 pour l’hybride. Le plafond est de quatre joueurs par PC et huit au total. L’hôte peut choisir **Démarrer sans attendre**.
 - Dans **Options**, les numéros sont ceux de la session entière. En 2 + 1, le joueur du second PC utilise J3. Gardez cette répartition pour retrouver les mêmes profils. Choisissez des noms distincts de 1 à 15 caractères, sans tiret.
-- Une fois sur la route, J1 ouvre **Pause → Social → Online Free Roam** ou **Online Road Trip**. Chaque invité choisit la même activité. **Appuyez sur X si la session trouvée le demande**. L’adresse de J1 est déjà renseignée. Les instances ont un réseau privé sans accès Internet. Chaque pilote dispose de son serveur local et seul J1 ouvre le relais au LAN privé sur UDP 5101.
+
+### Rejoindre à la manette
+
+1. Une fois sur la route, J1 ouvre **Pause → Social** et choisit **Online Free Roam** ou **Online Road Trip**. Si Social est verrouillé, J1 peut utiliser le menu View décrit ci-dessous.
+2. **Rejoindre J1 automatiquement** est activé par défaut dans les options du profil. Sur chaque autre écran, arrivez sur la route et relâchez les boutons. Une fois J1 connecté, PartyDeck tente d’ouvrir Pause une fois et de rejoindre la même activité. Si Pause ne s’ouvre pas, ouvrez-le à la manette. Validez avec la touche indiquée si le jeu demande une confirmation.
+3. Pour rejoindre manuellement, y compris après une déconnexion, ouvrez **Pause → View → même activité → Server List → PartyDeck LAN**. Utilisez la touche affectée à View ou **F12**. Passez les pages de présentation au premier lancement. Tous les joueurs, y compris J1, choisissent le même serveur. **My server** sert à héberger sur Internet.
+
+Chaque pilote dispose de son serveur local. Seul J1 ouvre le relais sur le réseau privé, sans accès Internet, sur UDP 5101. L’entrée temporaire **PartyDeck LAN** reprend l’adresse de J1. Si cette adresse est déjà enregistrée, utilisez son nom existant. Une liste pleine de 12 serveurs reste intacte. La jonction automatique est limitée à une tentative par invité et par lancement. En LAN, mettez les deux PC à jour et réglez l’option sur chaque PC qui accueille des invités.
 
 ## En ligne
 
@@ -69,7 +76,7 @@ This experimental branch is based on `main` at version 1.5.0. The limits below a
 2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
 3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
-5. On the road, P1 selects **Pause → Social → Online Free Roam** or **Online Road Trip**. Others pick the same activity. Press **X** when prompted. The Social tiles point to P1 on the private network. Game instances have no Internet access in these modes.
+5. On the road, P1 selects **Pause → Social → Online Free Roam** or **Online Road Trip**. With **Join player 1 automatically** enabled by default, guests should get on the road and release the buttons. Once P1 is connected, each guest tries to open Pause and join once per launch. Open Pause manually if needed and confirm any in-game prompt. In LAN, update both PCs. Game instances have no Internet access in these modes.
 6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
 7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
 
@@ -96,6 +103,8 @@ Each log shows the output size (`tile`) and requested Azimuth resolution (`rende
 
 ### Split-screen troubleshooting
 
+If Social is locked or you need to rejoin, use **Pause → View or F12 → same activity → Server List → PartyDeck LAN** on each screen, including P1. Finish the introduction on first use. A matching saved address retains its name. Full lists of 12 servers are preserved. **My server** is for Internet hosting.
+
 If the Social activities are locked in Split or LAN, check each player's `FH2_ExtraOptions.log` for `EnableSocial=1` and `DisableParentalLocks=1`. The first setting shows the tab. The second keeps the Extra Options 0.6.1 default for Azimuth's local multiplayer and user-created content permissions in private sessions. It does not change any Xbox account settings.
 
 If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** mode. In Azimuth’s `FH2_ExtraOptions.log`, `loader disabled` with `Windows error=267` means Extra Options rejected the mods folder. Update the branch and restart both players. After selecting Road Trip under Social, check each player's `plugins/HorizonConnect.log` for `PartyDeck: Social -> 192.168.247.11:5101 (2)`. This confirms that the mod handled the menu selection.
@@ -104,4 +113,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/fb341c209b1d372bbeaa279b26562ae10bf83eb6/fh2)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/45cd600bbbaffd1a7ee96caf91d5bb314082f977/fh2)

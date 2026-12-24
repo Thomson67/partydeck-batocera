@@ -21,7 +21,7 @@ PROFILES = {
         'Lancez FH2 une fois dans Azimuth et installez un GE-Proton-UMU compatible avec UMU_DIRECT_GAME. Rejoignez la route sur chaque écran.',
         (
             ('J1 en Split ou LAN', 'Pause → Social\nChoisissez Online Free Roam ou Online Road Trip. Validez avec X dès que la session est trouvée.'),
-            ('Autres pilotes', 'Dans Social, choisissez le même mode que J1 et validez avec X. PartyDeck renseigne l’adresse de J1.'),
+            ('Autres pilotes', 'Sur la route, attendez la jonction automatique ou ouvrez Pause. Pour rejoindre manuellement, utilisez View ou F12 → même activité → Server List → PartyDeck LAN.'),
             ('En ligne · 1 joueur', 'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.'),
         ),
         (

@@ -271,6 +271,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
         if not online:
             rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
+            rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
         rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
             rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
@@ -2908,6 +2909,8 @@ class App:
                         subtitle = tr('Démarre Forza Horizon 2 même si Fast & Furious était le dernier jeu lancé.')
                     elif selected == 'fh2.music_j1_only':
                         subtitle = tr('J2 à J8 gardent les moteurs, les voix et les effets, y compris sur le second PC.')
+                    elif selected == 'fh2.auto_join':
+                        subtitle = tr('Une tentative par invité, une fois sur la route. Si besoin, ouvrez Pause avec la manette.')
                     elif selected == 'fh2.server':
                         subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
                     else:
