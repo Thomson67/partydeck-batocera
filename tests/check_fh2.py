@@ -207,14 +207,14 @@ def fake_game(folder, stamp=0x565501ed, size=0x03a18000):
     (folder/'Mount'/fh.EXE).write_bytes(header)
 
 
-def installation(directory):
+def installation(directory, *, game_root=None):
     (directory/'data').mkdir(parents=True)
     (directory/'Azimuth.exe').touch()
     (directory/'data/azimuth.ini').write_text(
         '[launcher]\ngame=other\ndisplay=windowed\n[video]\nheight=720\n'
         '[title-1a96545b]\naspect=16:9\nresolution=2160\ngraphics=high\n'
         '[title-5a9771a4]\naspect=21:9\nresolution=900\n', encoding='utf-16')
-    fake_game(directory.parent/'Forza Horizon 2')
+    fake_game((game_root or directory.parent)/'Forza Horizon 2')
 
 
 def displays(root):
@@ -372,6 +372,32 @@ assert info['players']==0 and info['roadtrip']==0 and info['max']>=8
         network.close()
 
 
+def check_mod_layout(command, mods, private):
+    # Wine marks a directory as a reparse point if its device differs from
+    # its parent's. Extra Options rejects such roots before loading any DLL.
+    probe = """
+from pathlib import Path
+import sys
+mods = Path(sys.argv[1])
+title = mods/'Forza Horizon 2'
+addon = title/'Horizon Connect'
+for path in (mods, title, mods/'Cache', mods/'Forza Motorsport 5', addon):
+    path.mkdir(exist_ok=True)
+    assert not path.is_symlink() and path.is_dir()
+    here, parent = path.stat(), (path/'..').stat()
+    assert here.st_dev == parent.st_dev and here.st_ino != parent.st_ino, ('EO error 267', path)
+assert not (mods/'solo.txt').exists()
+assert (addon/'mod.json').is_file()
+assert not (addon/'plugins/solo.dll').exists()
+(title/'loadorder.txt').write_text('Horizon Connect\\r\\n')
+(addon/'plugins/HorizonConnect.log').write_text('J2 test')
+"""
+    subprocess.run([*command, sys.executable, '-B', '-c', probe, mods], check=True)
+    package = Path('Forza Horizon 2/Horizon Connect')
+    assert (mods/package/'mod.json').read_bytes() == (private/package/'mod.json').read_bytes()
+    assert (private/package/'plugins/HorizonConnect.log').read_text() == 'J2 test'
+    print(f'Extra Options directory checks and private plugin writes passed for {mods}.')
+
 
 def linux_test(source):
     from check_umu_mounts import mount
@@ -406,7 +432,17 @@ def linux_view(source, count, width, height, render_height):
             rom.touch()
             profiles.save_profile(base, rom, profiles.defaults(rom))
             lower, prefix = base/'solo', base/'native'
-            installation(lower/'drive_c/game/Azimuth')
+            # Azimuth can sit directly at S:\drive_c\game or one level below.
+            relative = Path('.') if render_height == 720 else Path('Azimuth')
+            stock = lower/'drive_c/game'/relative
+            installation(stock, game_root=lower/'drive_c/game')
+            solo = stock/'mods'
+            if count == 1:
+                # The player's original mod package must stay hidden and intact.
+                plugins = solo/'Forza Horizon 2/Horizon Connect/plugins'
+                plugins.mkdir(parents=True)
+                (plugins/'solo.dll').write_bytes(b'solo')
+                (solo/'solo.txt').write_text('original')
             for d in (base/'upper',base/'work',prefix):
                 d.mkdir()
             mount('-t','overlay','-o',f'lowerdir={lower},upperdir={base}/upper,workdir={base}/work,userxattr',
@@ -418,12 +454,12 @@ def linux_view(source, count, width, height, render_height):
                                PARTYDECK_PLAYER_WIDTH=str(width), PARTYDECK_PLAYER_HEIGHT=str(height),
                                PRESSURE_VESSEL_FILESYSTEMS_RO='', PRESSURE_VESSEL_FILESYSTEMS_RW=''):
                 game = prefix/'drive_c/game'
-                fh.prepare(base, player, rom, game/'Azimuth', prefix, str(binary))
+                fh.prepare(base, player, rom, game/relative, prefix, str(binary))
                 direct, target = aliases(base, game)
-                os.chdir(direct/'Azimuth')
+                os.chdir(direct/relative)
                 applied = umu.prepare_game_mounts(player)
                 assert len(applied) == (8 if render_height else 6), applied
-                for folder in (direct/'Azimuth', target/'Azimuth'):
+                for folder in (direct/relative, target/relative):
                     path = folder/'data/azimuth.ini'
                     cfg = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(path)]))
                     assert cfg['title-'+fh.TITLE]['folder'] == r'C:\game\Forza Horizon 2'
@@ -435,18 +471,26 @@ def linux_view(source, count, width, height, render_height):
                     assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
                     assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == bool(render_height)
                     assert (folder/'winmm.dll').read_bytes() == muted
+                    check_mod_layout(runtime_command(), folder/'mods', player/'fh2/mods')
                     assert str(folder/'mods') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
+                    assert str(dll.parent) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == (source/fh.PLUGIN).read_bytes()
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
                 if render_height:
-                    assert not (base/'upper/drive_c/game/Azimuth/data/azimuth.ini').exists()
+                    assert not (base/'upper/drive_c/game'/relative/'data/azimuth.ini').exists()
                 if render_height == 720:
                     check_relay(dll.parent/'HorizonConnect/server')
-                assert not (lower/'drive_c/game/Azimuth/mods').exists()
-                assert not (lower/'drive_c/game/Azimuth/winmm.dll').exists()
-                assert 'game=other' in (lower/'drive_c/game/Azimuth/data/azimuth.ini').read_text(encoding='utf-16')
+                if count == 1:
+                    assert (plugins/'solo.dll').read_bytes() == b'solo'
+                    assert (solo/'solo.txt').read_text() == 'original'
+                    assert not (solo/'Forza Horizon 2/loadorder.txt').exists()
+                else:
+                    assert not solo.exists()
+                assert not (stock/'.partydeck-fh2-mods').exists()
+                assert not (stock/'winmm.dll').exists()
+                assert 'game=other' in (stock/'data/azimuth.ini').read_text(encoding='utf-16')
         finally:
             os.chdir('/')
             subprocess.run(['umount','-l',base], check=True)

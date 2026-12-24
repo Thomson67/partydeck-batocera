@@ -53,6 +53,8 @@ Choisissez **En ligne · 1 joueur** dans PartyDeck. Ce choix active Internet pou
 
 Vérifiez dans le journal Gamescope de chaque joueur la ligne `PartyDeck FH2`, le nom du runner, `UMU_DIRECT_GAME=1` et la destination. Pour le jeu à plusieurs en privé, elle doit être `192.168.247.11`. Si Social ne répond pas, vérifiez les journaux du mod dans `/userdata/system/windows-party/runtime/<id>/jN/fh2/mods/Forza Horizon 2/Horizon Connect/`. Ne partagez pas les fichiers de configuration ou les secrets playit.gg.
 
+Si les deux écrans signalent une perte de connexion à Xbox Live en Split, gardez le mode **Split**. Dans le dossier d’Azimuth, la mention `loader disabled` avec `Windows error=267` dans `FH2_ExtraOptions.log` indique qu’Extra Options a refusé le dossier des mods. Mettez à jour la branche et relancez les deux joueurs. Après avoir choisi Road Trip dans Social, cherchez `PartyDeck: Social -> 192.168.247.11:5101 (2)` dans le fichier `plugins/HorizonConnect.log` de chaque joueur. Cette ligne confirme que le mod a pris en charge le bouton.
+
 ## Retour à la stable
 
 La version 1.5.0 ne connaît pas le profil FH2. Si vous l’avez ajouté, retirez son entrée depuis le configurateur de la branche de test en conservant vos sauvegardes. Fermez les jeux et le configurateur, puis [réinstallez la stable](../README.md#installation) sur chaque PC. Les mises à jour suivront de nouveau `main`.
@@ -89,6 +91,10 @@ PartyDeck does not automatically reconnect these two models in FH2. If a control
 When players share a display, PartyDeck matches FH2 to each player's area. On a 1920 × 1080 screen, horizontal split gives each player 1920 × 540. Azimuth renders at 2560 × 720 and Gamescope scales down while preserving the aspect ratio. Vertical split gives each player 960 × 1080. Menus and videos may keep their 16:9 framing.
 
 Each log shows the output size (`tile`) and requested Azimuth resolution (`render`). Changes to `azimuth.ini` during split play are temporary. A single player on a screen keeps their usual display settings (`display=original`), including in hybrid LAN sessions.
+
+### Split-screen troubleshooting
+
+If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** mode. In Azimuth’s `FH2_ExtraOptions.log`, `loader disabled` with `Windows error=267` means Extra Options rejected the mods folder. Update the branch and restart both players. After selecting Road Trip under Social, check each player's `plugins/HorizonConnect.log` for `PartyDeck: Social -> 192.168.247.11:5101 (2)`. This confirms that the mod handled the menu selection.
 
 ## Sources
 

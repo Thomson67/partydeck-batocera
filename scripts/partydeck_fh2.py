@@ -348,6 +348,27 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     return winmm, render(options, 'utf-8')
 
 
+def mount_mods(directory, area):
+    """Keep the directories checked by Extra Options on Azimuth's filesystem."""
+    from partydeck_bottles import regular_directory
+    from partydeck_borderlands2 import child
+
+    # Wine reports a directory on another device as a reparse point. Binding
+    # the runtime's mods/ over the game overlay disables the loader (error 267).
+    # Use a sibling in this player's game overlay to hide any solo mods, and
+    # cross devices only below the package, where the plugin keeps its state.
+    mods = regular_directory(child(directory, 'mods'))
+    view = regular_directory(directory/'.partydeck-fh2-mods')
+    package = Path('Forza Horizon 2/Horizon Connect')
+    private = area/'mods'/package
+    regular_directory(view/package/'plugins')
+    write_private(view/package/'mod.json', (private/'mod.json').read_bytes())
+    subprocess.run(['mount', '--bind', view, mods], check=True)
+    plugins = mods/package/'plugins'
+    subprocess.run(['mount', '--bind', private/'plugins', plugins], check=True)
+    return mods, plugins
+
+
 def prepare(base, player, rom, directory, prefix, wine):
     from partydeck_bottles import regular_directory
     from partydeck_borderlands2 import child
@@ -389,9 +410,7 @@ def prepare(base, player, rom, directory, prefix, wine):
         temporary_ini = configure_azimuth(directory, prefix, name, player=player, display=display)
         if temporary_ini is not None:
             remounted.add(temporary_ini)
-        mods = regular_directory(child(directory, 'mods'))
-        subprocess.run(['mount', '--bind', str(area/'mods'), str(mods)], check=True)
-        remounted.add(mods)
+        remounted.update(mount_mods(directory, area))
         for filename, data in [('winmm.dll', winmm), ('FH2_ExtraOptions.ini', options)]:
             target = child(directory, filename)
             if target.is_symlink() or (target.exists() and not target.is_file()):

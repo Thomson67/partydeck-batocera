@@ -371,7 +371,7 @@ def writable_mount(exe, relative, target):
     # directories. The guest signal and individual mod files stay read-only.
     if exe == 'azimuth.exe':
         name = str(relative).casefold()
-        return ((name == 'mods' and target.is_dir())
+        return ((name in ('mods', 'mods/forza horizon 2/horizon connect/plugins') and target.is_dir())
                 or (name == 'data/azimuth.ini' and target.is_file()))
     if exe == 'fable3.exe':
         return str(relative) in ('.', 'pdmovie.dat', 'pdguild.dat')
