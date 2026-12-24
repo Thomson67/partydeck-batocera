@@ -370,7 +370,9 @@ def writable_mount(exe, relative, target):
     # Preserve private settings, movie synchronization and writable mod
     # directories. The guest signal and individual mod files stay read-only.
     if exe == 'azimuth.exe':
-        return str(relative).casefold() == 'mods' and target.is_dir()
+        name = str(relative).casefold()
+        return ((name == 'mods' and target.is_dir())
+                or (name == 'data/azimuth.ini' and target.is_file()))
     if exe == 'fable3.exe':
         return str(relative) in ('.', 'pdmovie.dat', 'pdguild.dat')
     if exe in ('celeste.exe', 'hollow_knight.exe', 'soh.exe'):

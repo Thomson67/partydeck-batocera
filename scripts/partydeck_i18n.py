@@ -73,6 +73,7 @@ EN = {
     'FH2 · Le mode en ligne est réservé à un joueur sur ce PC.': 'FH2 · Online mode allows one player on this PC.',
     'FH2 · Réseau privé absent.': 'FH2 · Missing private network.',
     'FH2 · Lanceur Wine incompatible.': 'FH2 · Incompatible Wine launcher.',
+    'FH2 · Dimensions de la zone de jeu invalides.': 'FH2 · Invalid game viewport dimensions.',
     'Lancer FH2 sans le menu Azimuth': 'Skip the Azimuth menu and launch FH2',
     'Démarre Forza Horizon 2 même si Fast & Furious était le dernier jeu lancé.': 'Start Forza Horizon 2 even if Fast & Furious was the last game played.',
     'J2 à J8 gardent les moteurs, les voix et les effets, y compris sur le second PC.': 'Players 2–8 keep engine sounds, voices and effects, including on the second PC.',

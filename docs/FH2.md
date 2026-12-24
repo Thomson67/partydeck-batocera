@@ -27,6 +27,10 @@ Le réglage audio s’applique uniquement à la copie privée d’Extra Options 
 
 ## Split et LAN
 
+Quand plusieurs joueurs partagent un écran, PartyDeck adapte automatiquement le format de FH2 à la zone de chacun. Sur un écran 1920 × 1080, le partage horizontal affiche deux images de 1920 × 540. Azimuth calcule chaque image en 2560 × 720, puis Gamescope la réduit en conservant ses proportions. En vertical, chaque joueur a une image de 960 × 1080. Les menus et les vidéos peuvent garder leur cadrage 16:9.
+
+Le journal de chaque joueur indique la taille à l’écran (`tile`) et la résolution demandée à Azimuth (`render`). En partage, les changements apportés à `azimuth.ini` restent temporaires. Avec un seul joueur sur l’écran, même en LAN hybride, PartyDeck conserve les réglages d’affichage habituels (`display=original`).
+
 - **Split** lance une instance par joueur sur le même PC. Essayez d’abord deux manettes en horizontal. Le lanceur permet jusqu’à quatre joueurs locaux.
 - **LAN** relie deux PC. Choisissez **Héberger la partie** d’un côté et **Rejoindre la partie** de l’autre. Essayez 1 + 1 puis 2 + 1 pour l’hybride. Le plafond est de quatre joueurs par PC et huit au total. L’hôte peut choisir **Démarrer sans attendre**.
 - Dans **Options**, les numéros sont ceux de la session entière. En 2 + 1, le joueur du second PC utilise J3. Gardez cette répartition pour retrouver les mêmes profils. Choisissez des noms distincts de 1 à 15 caractères, sans tiret.
@@ -67,6 +71,12 @@ Both settings default to on, including for existing profiles.
 - **Music on player 1 only** mutes the music channel for P2–P8 in Split and LAN. P1 is on the host PC. Turn the option off on the second PC to hear music on all its instances. Engine sounds, voices, effects and single-player online audio keep their usual settings.
 
 Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes and solo files stay intact. Check the log for `skip_launcher=1` and `music=original` on P1 or `music=muted` on the other players.
+
+### Split resolution
+
+When players share a display, PartyDeck matches FH2 to each player's area. On a 1920 × 1080 screen, horizontal split gives each player 1920 × 540. Azimuth renders at 2560 × 720 and Gamescope scales down while preserving the aspect ratio. Vertical split gives each player 960 × 1080. Menus and videos may keep their 16:9 framing.
+
+Each log shows the output size (`tile`) and requested Azimuth resolution (`render`). Changes to `azimuth.ini` during split play are temporary. A single player on a screen keeps their usual display settings (`display=original`), including in hybrid LAN sessions.
 
 ## Sources
 

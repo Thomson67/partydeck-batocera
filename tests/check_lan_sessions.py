@@ -36,7 +36,8 @@ def check_display(launch, call, profile, total):
           patch.object(coop.element, 'controls', return_value=nullcontext(Mock(nodes=[]))),
           patch.object(coop, 'start_compositor') as start,
           redirect_stdout(io.StringIO())):
-        for orientation in ('vertical', 'horizontal'):
+        orientations = (call.kwargs['split'],) if adapter == 'fh2' else ('vertical', 'horizontal')
+        for orientation in orientations:
             launch(*call.args, **(call.kwargs | {'exit_state': None, 'split': orientation}))
             args, env = start.call_args.args[:2]
             assert (env.get('PARTYDECK_TWO_PC') == '1') == (profile['play_mode'] == 'lan'), adapter
@@ -51,6 +52,17 @@ def check_display(launch, call, profile, total):
                 assert args[args.index(coop.fh2.RELAY)+1] == '192.168.247.11'
                 assert args[args.index(coop.fh2.RUNNER)+1] == 'GE-Proton11-16-UMU'
                 assert args[args.index('UMU_DIRECT_GAME')+1] == '1'
+                width, height = call.args[5][2:]
+                assert args[args.index('-W')+1] == env['PARTYDECK_PLAYER_WIDTH'] == str(width)
+                assert args[args.index('-H')+1] == env['PARTYDECK_PLAYER_HEIGHT'] == str(height)
+                if count == 1:
+                    assert '-w' not in args and '-h' not in args and '-S' not in args
+                else:
+                    render = ((1280, 720) if count > 2 else
+                              (2560, 720) if orientation == 'horizontal' else (960, 1080))
+                    assert args[args.index('-w')+1] == str(render[0])
+                    assert args[args.index('-h')+1] == str(render[1])
+                    assert args[args.index('-S')+1] == 'fit'
             if adapter == 'nfsu2-lan':
                 assert ('-S' in args and args[args.index('-S')+1] == 'fit') == (count == 2)
                 assert '--nested-refresh' not in args and '--nested-unfocused-refresh' not in args
@@ -489,6 +501,10 @@ for invalid in ('lan', 'anything'):
     else:
         raise AssertionError('invalid mode or race with five players')
 cases = 0
+for wide in (False, True):
+    session('fh2', True, 2, 0, automatic=True, wide=wide)
+    session('fh2', False, 2, 1, automatic=True, wide=wide)
+    cases += 2
 for local in (2, 3, 4):
     session('nfsu2-lan', True, local, 0)
     cases += 1

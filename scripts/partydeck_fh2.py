@@ -79,6 +79,19 @@ def online(profile):
     return profile.get('adapter') == ADAPTER and profile.get('play_mode') == 'online'
 
 
+def split_display(width, height, screen_count):
+    """Virtual display for Azimuth. Gamescope still outputs the exact seat rectangle."""
+    if screen_count <= 1:
+        return None
+    if width <= 0 or height <= 0:
+        raise ValueError(tr('FH2 · Dimensions de la zone de jeu invalides.'))
+    # Azimuth 1.0.4 selects the render height and derives width from the
+    # display. Keep the same aspect even below 720p, e.g. 1920x540 -> 2560x720.
+    render_height = min(4320, max(720, height + height % 2))
+    render_width = 2 * max(1, (width * render_height + height) // (2 * height))
+    return render_width, render_height
+
+
 def compatible(path):
     launcher = path/'bin/wine'
     return (re.fullmatch(r'GE-Proton-?\d[\w.-]*-UMU', path.name, re.I)
@@ -249,8 +262,9 @@ def title_folder(directory, prefix, saved):
     return windows(matches.pop())
 
 
-def configure_azimuth(directory, prefix, name):
+def configure_azimuth(directory, prefix, name, *, player=None, display=None):
     from partydeck_borderlands2 import child
+    from partydeck_umu import private_game_file
     data = child(directory, 'data')
     path = child(data, 'azimuth.ini')
     if data.resolve() != data or path.is_symlink() or not path.is_file():
@@ -259,8 +273,17 @@ def configure_azimuth(directory, prefix, name):
     title = section(cfg, 'title-' + TITLE)
     saved = next((v for k, v in title.items() if k.lower() == 'folder'), '')
     update(title, folder=title_folder(directory, prefix, saved))
-    update(section(cfg, 'launcher'), game=TITLE, player_name=name)
-    # This file lives on the seat's normal writable overlay, not on the ROM.
+    launcher = section(cfg, 'launcher')
+    update(launcher, game=TITLE, player_name=name)
+    if display is not None:
+        # Keep split settings out of the persistent player overlay. A later
+        # single-seat LAN or online session must recover the previous display.
+        update(launcher, display='fullscreen')
+        update(title, aspect='display', resolution=display[1])
+        with private_game_file(player, path) as stream:
+            stream.write(render(cfg))
+        return path
+    # A full screen per player keeps the regular writable overlay.
     write_private(path, render(cfg))
 
 
@@ -359,8 +382,13 @@ def prepare(base, player, rom, directory, prefix, wine):
     leader = player.name == 'j1'
     winmm, options = setup_plugins(area, archives, name, host, leader, settings['server'],
                                    music_j1_only=settings['music_j1_only'])
-    configure_azimuth(directory, prefix, name)
+    width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
+    height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
+    display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)))
     with remember_game_mounts(directory, player, azimuth.name) as remounted:
+        temporary_ini = configure_azimuth(directory, prefix, name, player=player, display=display)
+        if temporary_ini is not None:
+            remounted.add(temporary_ini)
         mods = regular_directory(child(directory, 'mods'))
         subprocess.run(['mount', '--bind', str(area/'mods'), str(mods)], check=True)
         remounted.add(mods)
@@ -374,8 +402,10 @@ def prepare(base, player, rom, directory, prefix, wine):
                 stream.write(data)
             remounted.add(target)
     music = 'muted' if settings['music_j1_only'] and not leader else 'original'
+    video = (f'tile={width}x{height} · render={display[0]}x{display[1]} · aspect=display'
+             if display else 'display=original')
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
-          f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music}", flush=True)
+          f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · {video}", flush=True)
 
 
 if __name__ == '__main__':

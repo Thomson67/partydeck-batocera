@@ -151,8 +151,30 @@ def fake_game(folder, stamp=0x565501ed, size=0x03a18000):
 def installation(directory):
     (directory/'data').mkdir(parents=True)
     (directory/'Azimuth.exe').touch()
-    (directory/'data/azimuth.ini').write_text('[launcher]\ngame=other\n[video]\nheight=720\n', encoding='utf-16')
+    (directory/'data/azimuth.ini').write_text(
+        '[launcher]\ngame=other\ndisplay=windowed\n[video]\nheight=720\n'
+        '[title-1a96545b]\naspect=16:9\nresolution=2160\ngraphics=high\n'
+        '[title-5a9771a4]\naspect=21:9\nresolution=900\n', encoding='utf-16')
     fake_game(directory.parent/'Forza Horizon 2')
+
+
+def displays(root):
+    # count is per monitor, including hybrid LAN and multiple outputs.
+    assert fh.split_display(1920, 1080, 1) is None
+    for width, height, count, expected in (
+            (1920, 540, 2, (2560, 720)), (960, 1080, 2, (960, 1080)),
+            (1280, 360, 2, (2560, 720)), (640, 720, 2, (640, 720)),
+            (2560, 720, 2, (2560, 720)), (1280, 1440, 2, (1280, 1440)),
+            (3840, 1080, 2, (3840, 1080)), (1920, 2160, 2, (1920, 2160)),
+            (960, 540, 3, (1280, 720)), (960, 540, 4, (1280, 720)),
+            (1280, 400, 2, (2304, 720)), (640, 800, 2, (640, 800))):
+        assert fh.split_display(width, height, count) == expected
+        assert width * expected[1] == height * expected[0]
+    for w, h in ((1366, 384), (683, 768), (1921, 541), (2560, 719)):
+        rw, rh = fh.split_display(w, h, 2)
+        assert rh >= 720 and rw % 2 == rh % 2 == 0 and abs(rw*h - w*rh) <= h
+    rejects(fh.split_display, 0, 540, 2)
+    rejects(fh.split_display, 960, 0, 2)
 
 
 def multi_title(root):
@@ -293,8 +315,15 @@ assert info['players']==0 and info['roadtrip']==0 and info['max']>=8
 
 
 def linux_test(source):
-    from check_umu_mounts import aliases, mount, runtime_command
+    from check_umu_mounts import mount
     mount('--make-rprivate', '/')
+    for count, width, height, render_height in (
+            (2, 1920, 540, 720), (2, 960, 1080, 1080), (1, 1920, 1080, None)):
+        linux_view(source, count, width, height, render_height)
+
+
+def linux_view(source, count, width, height, render_height):
+    from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
         mount('-t', 'tmpfs', 'none', base)
@@ -326,24 +355,36 @@ def linux_test(source):
             with patch.object(fh,'RUNNERS',base/'custom'), patch.object(umu,'GAME_MOUNTS',base/'mounts.json'), \
                     patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_UMU_GAME_STAGE=str(stage),
                                PARTYDECK_FH2_RUNNER=binary.parents[1].name, PARTYDECK_FH2_RELAY='192.168.247.11',
+                               PARTYDECK_SESSION_PLAYERS='4', PARTYDECK_SCREEN_PLAYERS=str(count),
+                               PARTYDECK_PLAYER_WIDTH=str(width), PARTYDECK_PLAYER_HEIGHT=str(height),
                                PRESSURE_VESSEL_FILESYSTEMS_RO='', PRESSURE_VESSEL_FILESYSTEMS_RW=''):
                 game = prefix/'drive_c/game'
                 fh.prepare(base, player, rom, game/'Azimuth', prefix, str(binary))
                 direct, target = aliases(base, game)
                 os.chdir(direct/'Azimuth')
                 applied = umu.prepare_game_mounts(player)
-                assert len(applied) == 6, applied
+                assert len(applied) == (8 if render_height else 6), applied
                 for folder in (direct/'Azimuth', target/'Azimuth'):
-                    cfg = fh.ini((folder/'data/azimuth.ini').read_bytes())
+                    path = folder/'data/azimuth.ini'
+                    cfg = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(path)]))
                     assert cfg['title-'+fh.TITLE]['folder'] == r'C:\game\Forza Horizon 2'
                     assert cfg['launcher']['player_name'] == 'J2'
+                    assert cfg['launcher']['display'] == ('fullscreen' if render_height else 'windowed')
+                    assert cfg['title-'+fh.TITLE]['aspect'] == ('display' if render_height else '16:9')
+                    assert cfg['title-'+fh.TITLE]['resolution'] == str(render_height or 2160)
+                    assert cfg['title-'+fh.TITLE]['graphics'] == 'high'
+                    assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
+                    assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == bool(render_height)
                     assert (folder/'winmm.dll').read_bytes() == muted
                     assert str(folder/'mods') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == (source/fh.PLUGIN).read_bytes()
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
-                check_relay(dll.parent/'HorizonConnect/server')
+                if render_height:
+                    assert not (base/'upper/drive_c/game/Azimuth/data/azimuth.ini').exists()
+                if render_height == 720:
+                    check_relay(dll.parent/'HorizonConnect/server')
                 assert not (lower/'drive_c/game/Azimuth/mods').exists()
                 assert not (lower/'drive_c/game/Azimuth/winmm.dll').exists()
                 assert 'game=other' in (lower/'drive_c/game/Azimuth/data/azimuth.ini').read_text(encoding='utf-16')
@@ -354,7 +395,7 @@ def linux_test(source):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, multi_title, plugins)):
+        for index, check in enumerate((launchers, sessions, downloads, displays, multi_title, plugins)):
             path = Path(temp)/str(index)
             path.mkdir()
             check(path)

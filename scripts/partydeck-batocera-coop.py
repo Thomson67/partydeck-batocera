@@ -1329,9 +1329,12 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                 if narrow_vertical_tile or small_grid_tile:
                     # Let Diablo II lay out its menus and HUD in 16:9 before Gamescope fits the frame.
                     args.extend(['-w', '1280', '-h', '720', '-S', 'fit'])
-            elif adapter in (dying.ADAPTER, fh2.ADAPTER):
-                if screen_count > 1:
-                    args.extend(['-w', str(width), '-h', str(height), '-S', 'fit'])
+            elif adapter == fh2.ADAPTER:
+                display = fh2.split_display(width, height, screen_count)
+                if display:
+                    args.extend(['-w', str(display[0]), '-h', str(display[1]), '-S', 'fit'])
+            elif adapter == dying.ADAPTER and screen_count > 1:
+                args.extend(['-w', str(width), '-h', str(height), '-S', 'fit'])
             elif adapter in (BL2,GOTY,fable3.ADAPTER,element.ADAPTER,'l4d2-goldberg','nfsmw-lan',NFSU2,'hollowknight-hkmultiplayer'):
                 args.extend(['-w',str(width),'-h',str(height)])
                 if adapter == 'l4d2-goldberg':
