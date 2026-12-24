@@ -29,6 +29,7 @@ from partydeck_dst import KEYBOARD_SEAT as DST_KEYBOARD, split_display as dst_sp
 from partydeck_storage import session as storage_session, settings as storage_settings
 from partydeck_i18n import tr
 from partydeck_migrate import PARTY_ROMS
+from partydeck_uinput import dualsense_model
 import partydeck_fable3 as fable3
 import partydeck_dying_light as dying
 import partydeck_bo3 as bo3
@@ -530,7 +531,7 @@ def dbus_socket_mounts(address):
             yield "--ro-bind", str(path), str(path)
 
 
-def reconnect_players(players, offset, detected, cleanup):
+def reconnect_players(players, offset, detected, cleanup, *, adapter=None):
     # Keep one endpoint per physical pad, including BO3's shared Wine view.
     # Pad2Key and Dying Light's DualSense translator read it just like evdev.
     if not any(d.category == GAMEPADS and not d.streamed for seat in players for d in seat):
@@ -545,6 +546,14 @@ def reconnect_players(players, offset, detected, cleanup):
         for index, device in enumerate(devices):
             if device.category == GAMEPADS and not device.streamed:
                 player = f'j{slot + index}'
+                # FH2-DualSense opens the controller via HID. Keep the physical
+                # sysfs path so sandbox_arguments exposes only this pad's hidraw.
+                model = dualsense_model(device.sysfs) if adapter == fh2.ADAPTER else None
+                if model:
+                    print(tr('FH2 · J{p0} · {p1} en accès direct, sans reconnexion automatique.',
+                             p0=slot + index, p1=model), flush=True)
+                    seat.append(device)
+                    continue
                 relay = attach(device, player, detected, read_input_devices, cleanup) if attach else None
                 if relay is None:
                     print(tr('Manette {p0} : reconnexion automatique indisponible, accès direct conservé.',
@@ -2397,7 +2406,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             casc_blocks = package(WHEEL, base)
         # The same endpoints feed Wine, the toolbox watcher and automatic restarts.
         # A LAN seat is multiplayer even when it occupies a whole PC.
-        players = reconnect_players(players, offset, detected, cleanup)
+        players = reconnect_players(players, offset, detected, cleanup, adapter=adapter)
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             slot = index + offset
             player = player_root / f"j{slot}"

@@ -186,6 +186,9 @@ this relay. If PartyDeck cannot identify a pad reliably or the relay is
 unavailable, it keeps direct input. You may then need to restart the game
 after a disconnection.
 
+The [Forza Horizon 2](docs/FH2.md#dualsense-and-dualsense-edge) profile
+always uses direct access for physical DualSense and DualSense Edge controllers.
+
 Source games stay in `/userdata/roms/windows`. Windows Party entries are small launchers that reuse the original games’ scraped media. Choose the runner in EmulationStation’s Windows Party options. **Auto** inherits the original Windows game’s runner.
 
 - For controllers using direct input, **Enable HIDRAW** offers Auto, Enabled and Disabled globally or per game. Auto inherits the original Windows setting. Each instance has access only to its assigned controllers.

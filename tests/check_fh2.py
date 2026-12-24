@@ -1,8 +1,10 @@
 """FH2 smoke test, no game required. Set FH2_MIRROR to a local fh2/ mirror
 for an additional test with the real ZIPs and private UMU mounts on Linux.
 """
+from contextlib import ExitStack
 from dataclasses import replace
 from hashlib import sha256
+from importlib import import_module
 from io import BytesIO
 import os
 from pathlib import Path
@@ -10,7 +12,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
@@ -28,6 +30,63 @@ def rejects(fn, *args):
     except ValueError:
         return
     raise AssertionError(fn)
+
+
+def controllers(root):
+    coop = import_module('partydeck-batocera-coop')
+
+    def pad(index, bus, vendor, product):
+        hid = root/f'{bus}:{vendor}:{product}.{index:04d}'
+        sysfs = hid/f'input/input{index}'
+        (sysfs/'id').mkdir(parents=True)
+        for key, value in (('vendor', vendor), ('product', product), ('bustype', bus)):
+            (sysfs/'id'/key).write_text(value + '\n')
+        raw = root/f'raw/hidraw{index}'
+        raw.mkdir(parents=True)
+        (raw/'device').symlink_to(hid)
+        return coop.Device(Path(f'/dev/input/event{index}'), coop.GAMEPADS, '', sysfs)
+
+    sony = pad(1, '0005', '054c', '0ce6')
+    edge = pad(2, '0003', '054C', '0DF2')
+    xbox = pad(3, '0003', '045e', '028e')
+    ds4 = pad(4, '0005', '054c', '09cc')
+    other = pad(5, '0003', '1234', '0ce6')
+    spare = pad(6, '0005', '054c', '0ce6')
+    detected = [sony, edge, xbox, ds4, other, spare]
+    bridge = Mock()
+    bridge.attach.side_effect = lambda d, seat, *_: replace(d, sysfs=root/'virtual'/seat)
+    with ExitStack() as stack:
+        stack.enter_context(patch.dict(sys.modules, partydeck_reconnect=bridge))
+        stack.enter_context(patch.object(coop, 'UMU_HOME', root/'offline'))
+        stack.enter_context(patch.object(coop, 'player_paths', return_value=[]))
+        raw_nodes = {Path('/dev')/p.name for p in (root/'raw').iterdir()}
+        exists = Path.exists
+        stack.enter_context(patch.object(Path, 'exists', lambda p: p in raw_nodes or exists(p)))
+        # Reverse the seats to catch routing by slot instead of physical device.
+        seats = coop.reconnect_players([[edge], [sony]], 0, detected, stack, adapter=fh.ADAPTER)
+        assert seats == [[edge], [sony]]
+        bridge.attach.assert_not_called()
+        for slot, devices in enumerate(seats, 1):
+            args = coop.sandbox_arguments(root/f'j{slot}', devices, hidraw=root/'raw')
+            for index, device in enumerate(detected, 1):
+                node = f'/dev/hidraw{index}'
+                if device in devices:
+                    assert node not in args and str(device.node) in args
+                else:
+                    assert str(device.node) not in args
+                    assert args[args.index(node)-2:args.index(node)] == ['--ro-bind', '/dev/null']
+
+        mixed = coop.reconnect_players([[sony], [xbox]], 2, detected, stack, adapter=fh.ADAPTER)
+        bridge.attach.assert_called_once_with(xbox, 'j4', detected, coop.read_input_devices, stack)
+        assert mixed[0] == [sony] and mixed[1][0].sysfs == root/'virtual/j4'
+        streamed = replace(sony, streamed=True)
+        bridge.attach.reset_mock()
+        seats = coop.reconnect_players([[ds4], [other], [streamed]], 0, detected, stack, adapter=fh.ADAPTER)
+        assert [c.args[0] for c in bridge.attach.call_args_list] == [ds4, other]
+        assert seats[2] == [streamed]
+        bridge.attach.reset_mock()
+        coop.reconnect_players([[sony], [edge]], 0, detected, stack, adapter=coop.dying.ADAPTER)
+        assert [c.args[0] for c in bridge.attach.call_args_list] == [sony, edge]
 
 
 def runner(root, name, direct=True):
@@ -395,7 +454,7 @@ def linux_view(source, count, width, height, render_height):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, displays, multi_title, plugins)):
+        for index, check in enumerate((launchers, sessions, downloads, displays, multi_title, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()
             check(path)

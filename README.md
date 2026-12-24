@@ -228,6 +228,9 @@ HIDRAW natives ne traversent pas ce relais. Si la manette ne peut pas être
 identifiée de façon fiable ou si le relais est indisponible, PartyDeck
 conserve l’accès direct. Une coupure peut alors nécessiter de relancer le jeu.
 
+Le profil [Forza Horizon 2](docs/FH2.md#dualsense-et-dualsense-edge) utilise
+toujours l’accès direct pour les DualSense et DualSense Edge physiques.
+
 Les sources restent dans `/userdata/roms/windows` ; les entrées Windows Party
 sont de petits lanceurs. Les médias de scraping du jeu original sont réutilisés.
 Le runner peut être choisi dans les options ES de Windows Party ; Auto reprend

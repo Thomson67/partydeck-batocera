@@ -819,6 +819,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert fields(1, 'fh2', session=online)[0] == direct
     assert lang.tr('FH2 · Dimensions de la zone de jeu invalides.') == (
         'FH2 · Dimensions de la zone de jeu invalides.' if language == 'fr' else 'FH2 · Invalid game viewport dimensions.')
+    assert lang.tr('FH2 · J{p0} · {p1} en accès direct, sans reconnexion automatique.', p0=3, p1='DualSense Edge') == (
+        'FH2 · J3 · DualSense Edge en accès direct, sans reconnexion automatique.' if language == 'fr'
+        else 'FH2 · P3 · Direct DualSense Edge access, automatic reconnection off.')
     assert [k for k, *_ in fields(1, 'fh2', session=online)] == ['fh2.skip_launcher', 'fh2.names.0', 'fh2.server']
     assert label_value('fh2.server', '') == ('Choisir dans le jeu' if language == 'fr' else 'Choose in game')
     opts = {k: v for k, _, v in fields(0, 'fh2', session=online)}

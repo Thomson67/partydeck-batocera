@@ -17,6 +17,18 @@ EVIOCGRAB = 0x40044590
 SYN = EVENT.pack(0, 0, 0, 0, 0)
 
 
+def dualsense_model(path):
+    """Identify the assigned evdev pad by Sony IDs on USB and Bluetooth."""
+    try:
+        vendor, product = (int((path/'id'/key).read_text().strip(), 16)
+                           for key in ('vendor', 'product'))
+    except (OSError, ValueError):
+        return None
+    if vendor == 0x054c:
+        return {0x0ce6: 'DualSense', 0x0df2: 'DualSense Edge'}.get(product)
+    return None
+
+
 def event_node(sysname, category):
     source = Path('/sys/class/input') / sysname
     deadline = time.monotonic() + 3

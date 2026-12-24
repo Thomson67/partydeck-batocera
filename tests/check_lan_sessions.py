@@ -276,6 +276,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         else:
             bo3_join.assert_not_called()
         routed.assert_called_once()
+        assert routed.call_args.kwargs['adapter'] == adapter
         assert routed.call_args.args[1] == (0 if host or split_only or adapter == coop.bo3.ADAPTER else remote)
         assert 'trace' not in routed.call_args.kwargs
         assert routed.call_args.args[2] is detected

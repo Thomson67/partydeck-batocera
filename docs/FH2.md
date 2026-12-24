@@ -25,6 +25,12 @@ Ces deux réglages sont activés par défaut, y compris pour un profil existant.
 
 Le réglage audio s’applique uniquement à la copie privée d’Extra Options 0.6.1 au lancement. Les volumes enregistrés et les fichiers du jeu solo restent intacts. Dans les journaux, cherchez `skip_launcher=1` et `music=original` pour J1 ou `music=muted` pour les autres joueurs.
 
+## DualSense et DualSense Edge
+
+Le profil FH2 donne à chaque joueur un accès direct à sa propre DualSense ou DualSense Edge, en USB ou en Bluetooth. Allumez les manettes avant de lancer le jeu. Si vous utilisez le mod FH2-DualSense, laissez-le dans le dossier du jeu et cochez **Activer HIDRAW** pour ce jeu dans Windows Party.
+
+PartyDeck ne gère pas la reconnexion automatique de ces deux modèles dans FH2. Si une manette se déconnecte, vous devrez peut-être relancer la session. Les autres manettes conservent leur fonctionnement habituel.
+
 ## Split et LAN
 
 Quand plusieurs joueurs partagent un écran, PartyDeck adapte automatiquement le format de FH2 à la zone de chacun. Sur un écran 1920 × 1080, le partage horizontal affiche deux images de 1920 × 540. Azimuth calcule chaque image en 2560 × 720, puis Gamescope la réduit en conservant ses proportions. En vertical, chaque joueur a une image de 960 × 1080. Les menus et les vidéos peuvent garder leur cadrage 16:9.
@@ -71,6 +77,12 @@ Both settings default to on, including for existing profiles.
 - **Music on player 1 only** mutes the music channel for P2–P8 in Split and LAN. P1 is on the host PC. Turn the option off on the second PC to hear music on all its instances. Engine sounds, voices, effects and single-player online audio keep their usual settings.
 
 Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes and solo files stay intact. Check the log for `skip_launcher=1` and `music=original` on P1 or `music=muted` on the other players.
+
+### DualSense and DualSense Edge
+
+The FH2 profile gives each player direct access to their own DualSense or DualSense Edge over USB or Bluetooth. Turn on the controllers before launching the game. If you use the FH2-DualSense mod, leave **Enable HIDRAW** on for this game in Windows Party. Keep the mod in your game installation.
+
+PartyDeck does not automatically reconnect these two models in FH2. If a controller disconnects, you may need to restart the session. Other controllers work as usual.
 
 ### Split resolution
 

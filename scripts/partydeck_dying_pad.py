@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import subprocess
 
+from partydeck_uinput import dualsense_model
+
 
 MODE = 'PARTYDECK_DYING_PAD'
 XINPUT_VIEW = 'dying-light-xinput'
@@ -12,12 +14,7 @@ XINPUT_FRAME = 'partydeck-pad.bin'
 
 def is_dualsense(path):
     """Match the assigned controller on either USB or Bluetooth, regardless of HIDRAW."""
-    try:
-        vendor, product = (int((path/'id'/key).read_text().strip(), 16)
-                           for key in ('vendor', 'product'))
-    except (OSError, ValueError):
-        return False
-    return vendor == 0x054c and product in (0x0ce6, 0x0df2)
+    return dualsense_model(path) is not None
 
 
 def seat_arguments(mode):
