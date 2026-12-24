@@ -25,6 +25,19 @@ Ces deux réglages sont activés par défaut, y compris pour un profil existant.
 
 Le réglage audio s’applique uniquement à la copie privée d’Extra Options 0.6.1 au lancement. Les volumes enregistrés et les fichiers du jeu solo restent intacts. Dans les journaux, cherchez `skip_launcher=1` et `music=original` pour J1 ou `music=muted` pour les autres joueurs.
 
+## Graphismes
+
+Chaque option utilise par défaut **Réglage d’Azimuth**. Les autres choix s’appliquent à tous les joueurs du PC, y compris en plein écran. Chaque PC du LAN peut choisir ses valeurs. PartyDeck utilise un fichier temporaire pour préserver les réglages solo et ceux de Fast & Furious.
+
+| Option | Choix |
+| --- | --- |
+| Préréglage graphique | Bas, Par défaut, Élevé, Ultra, Personnalisé |
+| Limite de FPS | 30, 60, 90, 120, 144, 165, 240 |
+| VSync | Désactivé, Activé |
+| Anticrénelage | Désactivé, MSAA 2×, MSAA 4× |
+
+**Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
+
 ## DualSense et DualSense Edge
 
 Le profil FH2 donne à chaque joueur un accès direct à sa propre DualSense ou DualSense Edge, en USB ou en Bluetooth. Allumez les manettes avant de lancer le jeu. Si vous utilisez le mod FH2-DualSense, laissez-le dans le dossier du jeu et cochez **Activer HIDRAW** pour ce jeu dans Windows Party.
@@ -41,11 +54,13 @@ Le journal de chaque joueur indique la taille à l’écran (`tile`) et la réso
 - **LAN** relie deux PC. Choisissez **Héberger la partie** d’un côté et **Rejoindre la partie** de l’autre. Essayez 1 + 1 puis 2 + 1 pour l’hybride. Le plafond est de quatre joueurs par PC et huit au total. L’hôte peut choisir **Démarrer sans attendre**.
 - Dans **Options**, les numéros sont ceux de la session entière. En 2 + 1, le joueur du second PC utilise J3. Gardez cette répartition pour retrouver les mêmes profils. Choisissez des noms distincts de 1 à 15 caractères, sans tiret.
 
-### Rejoindre à la manette
+### Créer et rejoindre à la manette
 
-1. Une fois sur la route, J1 ouvre **Pause → Social** et choisit **Online Free Roam** ou **Online Road Trip**. Si Social est verrouillé, J1 peut utiliser le menu View décrit ci-dessous.
+1. Dans **Options → Partie de J1 au démarrage**, laissez **Choisir à la manette** pour décider en jeu. Sur la route, relâchez les boutons environ deux secondes. J1 choisit **Balade libre** ou **Road Trip**. PartyDeck sélectionne son relais privé. Retour annule la demande. Pour passer directement à une activité, réglez-la dans Options. **Manuel** désactive cette ouverture automatique.
 2. **Rejoindre J1 automatiquement** est activé par défaut dans les options du profil. Sur chaque autre écran, arrivez sur la route et relâchez les boutons. Une fois J1 connecté, PartyDeck tente d’ouvrir Pause une fois et de rejoindre la même activité. Si Pause ne s’ouvre pas, ouvrez-le à la manette. Validez avec la touche indiquée si le jeu demande une confirmation.
-3. Pour rejoindre manuellement, y compris après une déconnexion, ouvrez **Pause → View → même activité → Server List → PartyDeck LAN**. Utilisez la touche affectée à View ou **F12**. Passez les pages de présentation au premier lancement. Tous les joueurs, y compris J1, choisissent le même serveur. **My server** sert à héberger sur Internet.
+3. Pour rejoindre manuellement, y compris après une déconnexion, ouvrez **Pause → View → même activité → Server List → PartyDeck LAN**. Sur DualSense, essayez la touche Créer à gauche du pavé tactile. Au clavier, utilisez **F12**. Passez les pages de présentation au premier lancement. Tous les joueurs, y compris J1, choisissent le même serveur. **My server** sert à héberger sur Internet.
+
+En **Road Trip**, votez puis conduisez chaque voiture jusqu’au point de départ. Le vote garde sa durée normale si un joueur attendu manque. L’arrivée du premier pilote ne réduit plus le trajet des autres à 30 secondes. Le compteur se prolonge tant qu’un pilote connecté est en route. S’il est en pause, reprenez le trajet ou quittez la session sur cet écran. Après l’arrivée, si une confirmation de disponibilité manque encore au bout de deux minutes, le relais propose un nouveau vote. Vérifiez dans le journal du serveur de J1 que la ligne `participants` inclut les deux pilotes.
 
 Chaque pilote dispose de son serveur local. Seul J1 ouvre le relais sur le réseau privé, sans accès Internet, sur UDP 5101. L’entrée temporaire **PartyDeck LAN** reprend l’adresse de J1. Si cette adresse est déjà enregistrée, utilisez son nom existant. Une liste pleine de 12 serveurs reste intacte. La jonction automatique est limitée à une tentative par invité et par lancement. En LAN, mettez les deux PC à jour et réglez l’option sur chaque PC qui accueille des invités.
 
@@ -76,7 +91,7 @@ This experimental branch is based on `main` at version 1.5.0. The limits below a
 2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
 3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
-5. On the road, P1 selects **Pause → Social → Online Free Roam** or **Online Road Trip**. With **Join player 1 automatically** enabled by default, guests should get on the road and release the buttons. Once P1 is connected, each guest tries to open Pause and join once per launch. Open Pause manually if needed and confirm any in-game prompt. In LAN, update both PCs. Game instances have no Internet access in these modes.
+5. Leave **Options → Player 1 activity at startup → Choose with controller** selected. Once on the road, release the buttons for about two seconds. P1 selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Join player 1 automatically** enabled, guests join once per launch. Open Pause manually if needed and confirm any in-game prompt. Update both LAN PCs. Game instances have no Internet access in these modes.
 6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
 7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
 
@@ -88,6 +103,23 @@ Both settings default to on, including for existing profiles.
 - **Music on player 1 only** mutes the music channel for P2–P8 in Split and LAN. P1 is on the host PC. Turn the option off on the second PC to hear music on all its instances. Engine sounds, voices, effects and single-player online audio keep their usual settings.
 
 Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes and solo files stay intact. Check the log for `skip_launcher=1` and `music=original` on P1 or `music=muted` on the other players.
+
+### Graphics
+
+Each setting defaults to **Use Azimuth setting**. Overrides apply to everyone on this PC, including full-screen sessions. Each LAN PC has its own settings. The temporary file preserves both single-player settings and the Fast & Furious section.
+
+| Option | Choices |
+| --- | --- |
+| Graphics preset | Low, Default, High, Ultra, Custom |
+| FPS limit | 30, 60, 90, 120, 144, 165, 240 |
+| VSync | Disabled, Enabled |
+| Anti-aliasing | Disabled, MSAA 2×, MSAA 4× |
+
+**Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
+
+### Road Trip
+
+Vote and drive each car to the destination. The normal voting window remains open for expected guests. The first arrival no longer gives others only 30 seconds. The drive timer extends while a connected driver is still on the way. Resume driving or leave the session if someone is paused. After arrival, a missing Ready message after two minutes triggers a new vote. Check the host server log for both drivers on the `participants` line.
 
 ### DualSense and DualSense Edge
 
@@ -113,4 +145,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/45cd600bbbaffd1a7ee96caf91d5bb314082f977/fh2)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/91a3c32795afcdd1df2b4234d967739e4512c4cd/fh2)

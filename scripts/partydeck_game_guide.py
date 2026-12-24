@@ -20,12 +20,13 @@ PROFILES = {
         'Horizon Connect • Split, LAN et jeu en ligne',
         'Lancez FH2 une fois dans Azimuth et installez un GE-Proton-UMU compatible avec UMU_DIRECT_GAME. Rejoignez la route sur chaque écran.',
         (
-            ('J1 en Split ou LAN', 'Pause → Social\nChoisissez Online Free Roam ou Online Road Trip. Validez avec X dès que la session est trouvée.'),
-            ('Autres pilotes', 'Sur la route, attendez la jonction automatique ou ouvrez Pause. Pour rejoindre manuellement, utilisez View ou F12 → même activité → Server List → PartyDeck LAN.'),
+            ('J1 en Split ou LAN', 'Sur la route, relâchez les boutons. Choisissez Balade libre ou Road Trip à la manette. Le serveur privé est sélectionné automatiquement. Si besoin, ouvrez Pause.'),
+            ('Autres pilotes', 'Relâchez les boutons pour rejoindre J1. En manuel, ouvrez Pause → View (Créer sur DualSense) ou F12 → même activité → Server List → PartyDeck LAN.'),
             ('En ligne · 1 joueur', 'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.'),
         ),
         (
-            (1, 'Choisissez les noms, le lancement direct de FH2 et la musique pour J1. En LAN, J1 est sur le PC hôte.'),
+            (1, 'Réglez la partie de J1, la jonction des invités, les noms et la musique. En LAN, J1 est sur le PC hôte.'),
+            (2, 'Choisissez le préréglage, les FPS, la VSync et l’anticrénelage pour les joueurs de ce PC.'),
         ),
     ),
     'dying-light': Profile(

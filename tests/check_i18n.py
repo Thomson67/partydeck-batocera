@@ -817,7 +817,28 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     for mode in (split, linked):
         follow = ('fh2.auto_join', 'Rejoindre J1 automatiquement' if language == 'fr'
                   else 'Join player 1 automatically', [True, False])
-        assert fields(1, 'fh2', session=mode)[:3] == [direct, music, follow]
+        host = ('fh2.host_mode', 'Partie de J1 au démarrage' if language == 'fr'
+                else 'Player 1 activity at startup', ['choose', 'freeroam', 'roadtrip', 'manual'])
+        assert fields(1, 'fh2', session=mode)[:4] == [direct, music, host, follow]
+    assert fields(1, 'fh2', session=dict(linked, lan_role='guest'))[:3] == [direct, music, follow]
+    assert [label_value('fh2.host_mode', v) for v in host[2]] == (
+        ['Choisir à la manette', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
+        else ['Choose with controller', 'Free Roam', 'Road Trip', 'Manual'])
+    assert tab_title('fh2', 2) == ('Graphismes' if language == 'fr' else 'Graphics')
+    for mode in (split, linked, online):
+        controls = fields(2, 'fh2', session=mode)
+        assert [title for _, title, _ in controls] == (
+            ['Préréglage graphique', 'Limite de FPS', 'VSync', 'Anticrénelage'] if language == 'fr'
+            else ['Graphics preset', 'FPS limit', 'VSync', 'Anti-aliasing'])
+        keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'
+        options = {k: [label_value(k, v) for v in vals] for k, _, vals in controls}
+        assert options['fh2.graphics'] == [keep] + (
+            ['Bas', 'Par défaut', 'Élevé', 'Ultra', 'Personnalisé'] if language == 'fr'
+            else ['Low', 'Default', 'High', 'Ultra', 'Custom'])
+        assert options['fh2.frame_rate'] == [keep] + [f'{n} FPS' for n in (30,60,90,120,144,165,240)]
+        off, on = ('Désactivé', 'Activé') if language == 'fr' else ('Disabled', 'Enabled')
+        assert options['fh2.vsync'] == [keep, off, on]
+        assert options['fh2.antialiasing'] == [keep, off, 'MSAA 2×', 'MSAA 4×']
     assert fields(1, 'fh2', session=online)[0] == direct
     assert lang.tr('FH2 · Dimensions de la zone de jeu invalides.') == (
         'FH2 · Dimensions de la zone de jeu invalides.' if language == 'fr' else 'FH2 · Invalid game viewport dimensions.')

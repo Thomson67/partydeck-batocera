@@ -191,7 +191,7 @@ def tab_title(adapter, index):
         nfsu2.ADAPTER: ('Session', 'Réseau', 'Options'),
         'nfsmw-lan': ('Session', 'Courses LAN', 'Together', 'Options', 'Graphismes'),
         dying.ADAPTER: ('Session', 'Options', 'Affichage'),
-        fh2.ADAPTER: ('Session', 'Options'),
+        fh2.ADAPTER: ('Session', 'Options', 'Graphismes'),
         element.ADAPTER: ('Session', 'Options'),
         fable3.ADAPTER: {0: 'Session', 1: 'Options', 3: 'Image & son'},
         BO1: BO1_TABS,
@@ -266,11 +266,18 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
                 (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == fh2.ADAPTER:
+        if tab == 2:
+            return [('fh2.graphics', tr('Préréglage graphique'), list(fh2.VIDEO['graphics'])),
+                    ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
+                    ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
+                    ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing']))]
         online = (session or {}).get('play_mode') == 'online'
         seats = range(1) if online else roster
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
         if not online:
             rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
+            if not network or session.get('lan_role') != 'guest':
+                rows.append(('fh2.host_mode', tr('Partie de J1 au démarrage'), list(fh2.HOST_MODES)))
             rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
         rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
@@ -618,6 +625,17 @@ def label_value(key, value):
         return tr('Automatique') if value == 'auto' else tr('Code manuel')
     if key == 'fh2.server' and not value:
         return tr('Choisir dans le jeu')
+    if key == 'fh2.host_mode':
+        return {'choose': tr('Choisir à la manette'), 'freeroam': tr('Balade libre'),
+                'roadtrip': tr('Road Trip'), 'manual': tr('Manuel')}[value]
+    if section == fh2.ADAPTER and setting in fh2.VIDEO:
+        if value == 'keep':
+            return tr('Réglage d’Azimuth')
+        if setting == 'frame_rate':
+            return f'{value} FPS'
+        return {'low': tr('Bas'), 'default': tr('Par défaut'), 'high': tr('Élevé'),
+                'ultra': tr('Ultra'), 'custom': tr('Personnalisé'), 'off': tr('Désactivé'),
+                'on': tr('Activé'), 'msaax2': tr('MSAA 2×'), 'msaax4': tr('MSAA 4×')}[value]
     if key in ('lan_code', 'lan_address') and not value:
         return tr('Détection automatique') if key == 'lan_address' else tr('Saisir le code de l’hôte')
     if key in ('players','lan_players','input') and value == 'auto':
@@ -1462,8 +1480,8 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
-        if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:return (0,1,2)
-        if self.model.data and self.model.data.get('adapter') in (element.ADAPTER,fh2.ADAPTER):return (0,1)
+        if self.model.data and self.model.data.get('adapter') in (dying.ADAPTER,fh2.ADAPTER):return (0,1,2)
+        if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1)
         if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == 'celestenet':return (0,1,2)
@@ -2909,8 +2927,16 @@ class App:
                         subtitle = tr('Démarre Forza Horizon 2 même si Fast & Furious était le dernier jeu lancé.')
                     elif selected == 'fh2.music_j1_only':
                         subtitle = tr('J2 à J8 gardent les moteurs, les voix et les effets, y compris sur le second PC.')
+                    elif selected == 'fh2.host_mode':
+                        subtitle = tr('Sur la route, relâchez les boutons pour lancer la partie. Le choix manuel reste disponible.')
                     elif selected == 'fh2.auto_join':
                         subtitle = tr('Une tentative par invité, une fois sur la route. Si besoin, ouvrez Pause avec la manette.')
+                    elif selected == 'fh2.frame_rate':
+                        subtitle = tr('Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.')
+                    elif selected == 'fh2.graphics':
+                        subtitle = tr('Personnalisé utilise les détails déjà configurés dans Azimuth pour FH2.')
+                    elif self.tab == 2:
+                        subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':
                         subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
                     else:
@@ -2984,7 +3010,7 @@ class App:
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             elif self.model.data.get('adapter') == fh2.ADAPTER and self.model.data.get('play_mode') != 'lan':
                 subtitle = (tr('Internet activé pour J1 · Serveurs Horizon Connect et hébergement via playit.gg')
-                            if fh2.online(self.model.data) else tr('GE-Proton-UMU obligatoire · Social → Balade en ligne ou Road Trip'))
+                            if fh2.online(self.model.data) else tr('GE-Proton-UMU obligatoire · Choisissez la partie de J1 dans Options.'))
             elif self.model.data.get('play_mode') == 'lan':
                 selected = rows[self.row][0] if self.row < len(rows) else ''
                 manual = self.model.data['lan_pairing'] == 'code'

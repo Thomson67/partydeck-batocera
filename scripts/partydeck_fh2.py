@@ -15,7 +15,7 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-from partydeck_i18n import tr
+from partydeck_i18n import get_language, tr
 
 ADAPTER = 'fh2'
 LABEL = 'Forza Horizon 2 · Horizon Connect'
@@ -27,6 +27,15 @@ RUNNER = 'PARTYDECK_FH2_RUNNER'
 RELAY = 'PARTYDECK_FH2_RELAY'
 PORT = 5101
 TITLE = '1a96545b'
+HOST_MODES = {'choose': 3, 'freeroam': 1, 'roadtrip': 2, 'manual': 0}
+# Azimuth per-title keys. "keep" never writes a value, including when a
+# launcher setting is missing or the monitor uses a non-standard refresh rate.
+VIDEO = {
+    'graphics': ('keep', 'low', 'default', 'high', 'ultra', 'custom'),
+    'frame_rate': ('keep', '30', '60', '90', '120', '144', '165', '240'),
+    'vsync': ('keep', 'off', 'on'),
+    'antialiasing': ('keep', 'off', 'msaax2', 'msaax4'),
+}
 EXE = 'forza_durango_release_final.exe'
 WINMM_SHA256 = '97c3eec397b355431c61f7e9cdbe603d13db4290bb69c86c55e3806519811508'
 
@@ -41,7 +50,8 @@ def matches(rom):
 
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
-                skip_launcher=True, music_j1_only=True, auto_join=True)
+                skip_launcher=True, music_j1_only=True, auto_join=True,
+                host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
 def server_address(value):
@@ -65,6 +75,9 @@ def validate(options):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
     if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only', 'auto_join')):
+        raise ValueError(tr('Réglages FH2 invalides.'))
+    if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
+            or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
     names = data['names']
@@ -262,7 +275,7 @@ def title_folder(directory, prefix, saved):
     return windows(matches.pop())
 
 
-def configure_azimuth(directory, prefix, name, *, player=None, display=None):
+def configure_azimuth(directory, prefix, name, *, player=None, display=None, video=None):
     from partydeck_borderlands2 import child
     from partydeck_umu import private_game_file
     data = child(directory, 'data')
@@ -275,11 +288,14 @@ def configure_azimuth(directory, prefix, name, *, player=None, display=None):
     update(title, folder=title_folder(directory, prefix, saved))
     launcher = section(cfg, 'launcher')
     update(launcher, game=TITLE, player_name=name)
+    overrides = {k: video[k] for k in VIDEO if video and video.get(k, 'keep') != 'keep'}
+    update(title, **overrides)
     if display is not None:
-        # Keep split settings out of the persistent player overlay. A later
-        # single-seat LAN or online session must recover the previous display.
         update(launcher, display='fullscreen')
         update(title, aspect='display', resolution=display[1])
+    if display is not None or overrides:
+        # A temporary INI also makes "keep" reversible for full-screen LAN
+        # and online sessions, without changing the saved Azimuth profile.
         with private_game_file(player, path) as stream:
             stream.write(render(cfg))
         return path
@@ -330,7 +346,8 @@ def private_server_tile(cfg, address):
             break
 
 
-def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True):
+def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
+                  host_mode='choose'):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -368,6 +385,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             # Only the private host answers activity queries. Restore the
             # upstream server from the main ZIP when switching to online.
             write_private(plugins/'HorizonConnect/server/relay.py', bundle.read('relay.py'))
+            if host == '192.168.247.11':
+                write_private(plugins/'HorizonConnect/server/roadtrip.py', bundle.read('roadtrip.py'))
     if settings.is_symlink():
         raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
     cfg = ini(settings.read_bytes() if settings.is_file() else template)
@@ -382,7 +401,9 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     update(section(cfg, 'report'), Ask=0)
     address = server_address(server) if public else f'{host}:{PORT}'
     follow = auto_join and not leader and host == '192.168.247.11'
-    update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow))
+    start = HOST_MODES[host_mode] if leader and host == '192.168.247.11' else 0
+    update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow), HostMode=start,
+           French=int(get_language() == 'fr'))
     private_server_tile(cfg, '' if public else address)
     write_private(settings, render(cfg))
     return winmm, render(options, 'utf-8')
@@ -442,12 +463,13 @@ def prepare(base, player, rom, directory, prefix, wine):
     name = settings['names'][int(player.name[1:])-1]
     leader = player.name == 'j1'
     winmm, options = setup_plugins(area, archives, name, host, leader, settings['server'],
-                                   music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'])
+                                   music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
+                                   host_mode=settings['host_mode'])
     width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
     height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
     display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)))
     with remember_game_mounts(directory, player, azimuth.name) as remounted:
-        temporary_ini = configure_azimuth(directory, prefix, name, player=player, display=display)
+        temporary_ini = configure_azimuth(directory, prefix, name, player=player, display=display, video=settings)
         if temporary_ini is not None:
             remounted.add(temporary_ini)
         remounted.update(mount_mods(directory, area))
@@ -463,6 +485,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     music = 'muted' if settings['music_j1_only'] and not leader else 'original'
     video = (f'tile={width}x{height} · render={display[0]}x{display[1]} · aspect=display'
              if display else 'display=original')
+    video += ''.join(f' · {key}={settings[key]}' for key in VIDEO if settings[key] != 'keep')
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · {video}", flush=True)
 

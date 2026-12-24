@@ -151,7 +151,13 @@ def sessions(root):
         'FH2 (5A9771A4).wine', 'Forza Horizon 2 Presents Fast + Furious.pc', 'FH2 F+F.wine'))
     legacy = fh.validate({'server': 'old.net:5101', 'names': ['Pilot']*8})
     assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
-    assert legacy['auto_join']
+    assert legacy['auto_join'] and legacy['host_mode'] == 'choose'
+    assert all(legacy[k] == 'keep' for k in fh.VIDEO)
+    for key, choices in {**fh.VIDEO, 'host_mode': fh.HOST_MODES}.items():
+        for value in choices:
+            assert fh.validate({key: value})[key] == value
+        for bad in (None, [], False, 'invalid', '30\nvsync=off'):
+            rejects(fh.validate, {key: bad})
     for flag in ('skip_launcher', 'music_j1_only', 'auto_join'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
@@ -162,7 +168,8 @@ def sessions(root):
         model = Model(root, rom)
         assert model.data['adapter'] == 'fh2'
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
-        model.data['fh2'].update(skip_launcher=False, music_j1_only=False)
+        custom = dict(host_mode='roadtrip', graphics='ultra', frame_rate='60', vsync='off', antialiasing='msaax2')
+        model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
         model.save()
@@ -176,6 +183,7 @@ def sessions(root):
         lan = profiles.read_profile(root, rom)
         assert lan['play_mode'] == 'lan' and len(lan['fh2']['names']) == 8
         assert not lan['fh2']['skip_launcher'] and not lan['fh2']['music_j1_only']
+        assert all(lan['fh2'][key] == value for key, value in custom.items())
         rejects(fh.sandbox, lan, None, 0, 'ge')
         assert fh.sandbox(lan, PrivateLAN(2), 1, 'ge')[-1] == '192.168.247.11'
     for bad in ('abc', 'example.com:1\n[bad]', 'bad:0', 'a:70000', 'foo bar:12', None):
@@ -214,7 +222,8 @@ def installation(directory, *, game_root=None):
     (directory/'data/azimuth.ini').write_text(
         '[launcher]\ngame=other\ndisplay=windowed\n[video]\nheight=720\n'
         '[title-1a96545b]\naspect=16:9\nresolution=2160\ngraphics=high\n'
-        '[title-5a9771a4]\naspect=21:9\nresolution=900\n', encoding='utf-16')
+        'frame_rate=75\nvsync=on\nantialiasing=msaax4\nshadow_detail=high\n'
+        '[title-5a9771a4]\naspect=21:9\nresolution=900\ngraphics=default\n', encoding='utf-16')
     fake_game((game_root or directory.parent)/'Forza Horizon 2')
 
 
@@ -279,16 +288,18 @@ def plugins(root):
     with ZipFile(dll, 'w') as archive:
         archive.writestr('HorizonConnect-PartyDeck.dll', b'patched')
         archive.writestr('relay.py', b'private')
+        archive.writestr('roadtrip.py', b'group')
     with ZipFile(hc, 'w') as archive:
         archive.writestr('Horizon Connect/plugins/HorizonConnect.ini', '[xbl]\nXuid=auto\n[servers]\nS1=Original')
         archive.writestr('Horizon Connect/plugins/HorizonConnect.dll', b'original')
         archive.writestr('Horizon Connect/plugins/HorizonConnect/server/relay.py', b'upstream')
+        archive.writestr('Horizon Connect/plugins/HorizonConnect/server/roadtrip.py', b'upstream')
     ids = set()
     for i in (1, 2):
         area = root/f'j{i}'
-        def configure(host, server='', auto=True):
+        def configure(host, server='', auto=True, mode='choose'):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
-                                          music_j1_only=False, auto_join=auto)
+                                          music_j1_only=False, auto_join=auto, host_mode=mode)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
             assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
@@ -297,8 +308,12 @@ def plugins(root):
             assert settings.with_suffix('.dll').read_bytes() == b'patched'
             relay = settings.parent/'HorizonConnect/server/relay.py'
             assert relay.read_bytes() == (b'private' if i == 1 and host != 'online' else b'upstream')
+            trip = relay.with_name('roadtrip.py')
+            assert trip.read_bytes() == (b'group' if i == 1 and host == '192.168.247.11' else b'upstream')
             cfg = fh.ini(settings.read_bytes())
             assert cfg['PartyDeck']['AutoJoin'] == str(int(auto and i != 1 and host == '192.168.247.11'))
+            expected = fh.HOST_MODES[mode] if i == 1 and host == '192.168.247.11' else 0
+            assert cfg['PartyDeck']['HostMode'] == str(expected)
             return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')
         assert cfg['online']['OpenToLan'] == str(int(i==1))
@@ -306,6 +321,8 @@ def plugins(root):
         assert cfg['servers']['S1'] == 'Original'
         assert cfg['servers']['S2'] == 'PartyDeck LAN|192.168.247.11:5101'
         assert dict(configure('192.168.247.11', auto=False)['servers']) == dict(cfg['servers'])
+        for mode in ('roadtrip', 'manual', 'freeroam', 'choose'):
+            assert configure('192.168.247.11', mode=mode)['xbl']['Xuid'] == cfg['xbl']['Xuid']
         ids.add(cfg['xbl']['Xuid'])
         if i==1:
             online = configure('online', 'friend.ply.gg:12345')
@@ -377,6 +394,57 @@ def check_host_mode(server):
     free.peers.clear()
     expect(0)
     print('FH2 host activity: waiting, late join, Road Trip, transition, Free Roam and exit passed.')
+    check_roadtrip(relay.roadtrip)
+
+
+def check_roadtrip(rt):
+    """Replay the two-player case where P2 reaches the race before P1."""
+    from types import SimpleNamespace
+    r = Mock(event_state=None)
+    r.now.return_value = 10_000
+    a, b = [SimpleNamespace(synced=True, rt_started=True, ready=False, rt_pstate=rt.DRIVE,
+                            index=i, console_id=i, is_bot=False) for i in (1, 2)]
+    r.who.side_effect = lambda p: f'J{p.index}'
+    r.peers = {1:a}
+    trip = rt.RoadTrip(r, None)
+    trip.broadcast = Mock()
+    trip.joining = lambda: set()
+    trip.race = lambda: 13
+    trip.new_round = Mock()
+    trip.party_seats = 2
+    trip.state, trip.end_ms, trip.votes = rt.VOTE, 70_000, {1:0}
+    trip.check_all_voted()
+    assert trip.end_ms == 70_000
+    r.peers[2] = b
+    trip.votes[2] = 1
+    trip.check_all_voted()
+    assert trip.end_ms == 20_000
+    trip.state, trip.end_ms = rt.DRIVE, 361_000
+    b.rt_pstate, b.ready = rt.ARRIVED, True
+    for now in (248_000, 278_000, 351_000, 398_000):
+        r.now.return_value = now
+        trip.tick()
+        assert trip.state == rt.DRIVE and trip.end_ms > now
+    r.roadtrip_event.assert_not_called()
+    a.rt_pstate = rt.ARRIVED
+    trip.tick()
+    assert trip.state == rt.PREPARE
+    r.roadtrip_event.assert_not_called()
+    a.ready = True
+    trip.tick()
+    r.roadtrip_event.assert_called_once_with(13)
+    # Even if the second Ready never arrives, there is no one-player grid.
+    r.roadtrip_event.reset_mock()
+    a.ready = False
+    trip.check_ready(True)
+    r.roadtrip_event.assert_not_called()
+    trip.new_round.assert_called_once()
+    # A disconnected console cannot keep a remaining driver waiting.
+    del r.peers[1]
+    b.ready = True
+    trip.check_ready(False)
+    r.roadtrip_event.assert_called_once_with(13)
+    print('Road Trip vote, late arrival, simultaneous start, missing Ready and disconnect passed.')
 
 
 def check_relay(server):
@@ -474,10 +542,12 @@ def linux_test(source):
     mount('--make-rprivate', '/')
     for count, width, height, render_height in (
             (2, 1920, 540, 720), (2, 960, 1080, 1080), (1, 1920, 1080, None)):
-        linux_view(source, count, width, height, render_height)
+        video = dict(graphics='custom', frame_rate='60', vsync='off', antialiasing='msaax2')
+        linux_view(source, count, width, height, render_height, video if count == 2 else {})
+    linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'))
 
 
-def linux_view(source, count, width, height, render_height):
+def linux_view(source, count, width, height, render_height, video):
     from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -500,7 +570,9 @@ def linux_view(source, count, width, height, render_height):
             stage = player/'.proton-test'
             stage.mkdir(parents=True)
             rom.touch()
-            profiles.save_profile(base, rom, profiles.defaults(rom))
+            profile = profiles.defaults(rom)
+            profile['fh2'].update(video, host_mode='roadtrip')
+            profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
             relative = Path('.') if render_height == 720 else Path('Azimuth')
@@ -528,7 +600,8 @@ def linux_view(source, count, width, height, render_height):
                 direct, target = aliases(base, game)
                 os.chdir(direct/relative)
                 applied = umu.prepare_game_mounts(player)
-                assert len(applied) == (8 if render_height else 6), applied
+                temporary = bool(render_height or video)
+                assert len(applied) == (8 if temporary else 6), applied
                 for folder in (direct/relative, target/relative):
                     path = folder/'data/azimuth.ini'
                     cfg = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(path)]))
@@ -537,9 +610,14 @@ def linux_view(source, count, width, height, render_height):
                     assert cfg['launcher']['display'] == ('fullscreen' if render_height else 'windowed')
                     assert cfg['title-'+fh.TITLE]['aspect'] == ('display' if render_height else '16:9')
                     assert cfg['title-'+fh.TITLE]['resolution'] == str(render_height or 2160)
-                    assert cfg['title-'+fh.TITLE]['graphics'] == 'high'
+                    expected_video = dict(graphics='high', frame_rate='75', vsync='on', antialiasing='msaax4')
+                    expected_video.update(video)
+                    assert all(cfg['title-'+fh.TITLE][k] == v for k,v in expected_video.items())
+                    assert cfg['title-'+fh.TITLE]['shadow_detail'] == 'high'
+                    assert cfg['title-5a9771a4']['graphics'] == 'default'
+                    assert 'frame_rate' not in cfg['title-5a9771a4']
                     assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
-                    assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == bool(render_height)
+                    assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == temporary
                     assert (folder/'winmm.dll').read_bytes() == (original if player.name == 'j1' else muted)
                     extra = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(folder/'FH2_ExtraOptions.ini')]))
                     assert extra['Frontend']['EnableSocial'] == '1'
@@ -550,14 +628,16 @@ def linux_view(source, count, width, height, render_height):
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
                     config = fh.ini(dll.with_suffix('.ini').read_bytes())
                     assert config['PartyDeck']['AutoJoin'] == str(int(player.name != 'j1'))
+                    assert config['PartyDeck']['HostMode'] == ('2' if player.name == 'j1' else '0')
                     assert config['servers']['S1'] == 'PartyDeck LAN|192.168.247.11:5101'
                     assert str(dll.parent) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     with ZipFile(source/fh.PLUGIN) as bundle:
                         expected = bundle.read('HorizonConnect-PartyDeck.dll')
                     assert b'FH2PluginVehicleUpdate\0' in expected
+                    assert b'PartyDeck: auto host' in expected and b'PartyDeck: host choice' in expected
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == expected
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
-                if render_height:
+                if temporary:
                     assert not (base/'upper/drive_c/game'/relative/'data/azimuth.ini').exists()
                 if render_height == 720:
                     check_relay(dll.parent/'HorizonConnect/server')
