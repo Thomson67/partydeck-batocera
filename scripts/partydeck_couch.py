@@ -266,9 +266,13 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
                 (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == fh2.ADAPTER:
-        seats = range(1) if (session or {}).get('play_mode') == 'online' else roster
-        rows = [(f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats]
-        if (session or {}).get('play_mode') == 'online':
+        online = (session or {}).get('play_mode') == 'online'
+        seats = range(1) if online else roster
+        rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
+        if not online:
+            rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
+        rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
+        if online:
             rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
         return rows
     if adapter == element.ADAPTER:
@@ -800,7 +804,9 @@ def fill_profile_options(data, rom):
     dying_settings = data.setdefault(dying.ADAPTER, {})
     for key, value in dying.DEFAULTS.items():
         dying_settings.setdefault(key, value)
-    data.setdefault(fh2.ADAPTER, fh2.defaults())
+    fh2_settings = data.setdefault(fh2.ADAPTER, {})
+    for key, value in fh2.defaults().items():
+        fh2_settings.setdefault(key, value)
     data.setdefault(element.ADAPTER, element.defaults())
     data.setdefault('bo1', bo2_defaults(rom, BO1))
     data.setdefault('bo2', bo2_defaults(rom))
@@ -2897,7 +2903,12 @@ class App:
                     else:
                         subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == fh2.ADAPTER:
-                    if self.row < len(rows) and rows[self.row][0] == 'fh2.server':
+                    selected = rows[self.row][0] if self.row < len(rows) else ''
+                    if selected == 'fh2.skip_launcher':
+                        subtitle = tr('Démarre Forza Horizon 2 même si Fast & Furious était le dernier jeu lancé.')
+                    elif selected == 'fh2.music_j1_only':
+                        subtitle = tr('J2 à J8 gardent les moteurs, les voix et les effets, y compris sur le second PC.')
+                    elif selected == 'fh2.server':
                         subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
                     else:
                         subtitle = tr('FH2 · Choisissez des noms de 1 à 15 caractères, sans symbole spécial.')

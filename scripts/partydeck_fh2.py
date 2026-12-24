@@ -1,5 +1,6 @@
 """Forza Horizon 2 on Azimuth. Every change runs in a private PartyDeck view."""
 import configparser
+from hashlib import sha256
 import io
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -8,6 +9,7 @@ import secrets
 import shlex
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,15 +28,20 @@ RELAY = 'PARTYDECK_FH2_RELAY'
 PORT = 5101
 TITLE = '1a96545b'
 EXE = 'forza_durango_release_final.exe'
+WINMM_SHA256 = '97c3eec397b355431c61f7e9cdbe603d13db4290bb69c86c55e3806519811508'
 
 
 def matches(rom):
-    title = re.sub('[^a-z0-9]', '', rom.stem.lower())
-    return bool(re.search(r'(?:forzahorizon|^fh)2(?!\d)', title)) and 'fastfurious' not in title
+    # A combined "FH2 + Fast & Furious" ROM is usable, a standalone FnF is not.
+    title = re.sub('[^a-z0-9+]', '', rom.stem.lower())
+    title = re.split(r'\+(?=fast|fn?f|fh2|forzahorizon2)', title, maxsplit=1)[0].replace('+', '')
+    return bool(re.search(r'(?:forzahorizon|^fh)2(?!\d)', title)) and not re.search(
+        r'fast(?:and|n)?furious|5a9771a4|(?:2|presents)f(?:and|n)?f', title)
 
 
 def defaults():
-    return dict(names=[f'J{i}' for i in range(1, 9)], server='')
+    return dict(names=[f'J{i}' for i in range(1, 9)], server='',
+                skip_launcher=True, music_j1_only=True)
 
 
 def server_address(value):
@@ -57,6 +64,8 @@ def validate(options):
         if not isinstance(options, dict):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
+    if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only')):
+        raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
     names = data['names']
     if (not isinstance(names, list) or len(names) != 8
@@ -111,7 +120,7 @@ def sandbox(profile, network, index, runner):
     return [*args, '--setenv', RELAY, host]
 
 
-def instrument(source, hook):
+def instrument(source, hook, skip_launcher=True):
     from partydeck_anchor import instrument_native
     # Keep the existing autorun environment. The last assignments win even if
     # the solo profile explicitly disabled direct mode. Never change autorun.cmd.
@@ -120,18 +129,21 @@ def instrument(source, hook):
     anchor = shlex.join(hook) + ' "$PWD" "${WINEPOINT:-${GAMENAME}}" "${WINE}" && '
     if source.count(anchor) < 6:
         raise ValueError(tr('FH2 · Lanceur Wine incompatible.'))
+    # Replace even a solo command explicitly targeting Fast & Furious. Azimuth
+    # takes a game alias on the command line and a title ID in azimuth.ini.
+    args = ' --skip-launcher --game=fh2' if skip_launcher else ''
     return source.replace(anchor, anchor +
         'shopt -s nocaseglob && fh2_exe=([aA]zimuth.exe) && '
-        'WINE_CMD="${fh2_exe[0]} --skip-launcher --game=1a96545b" && '
+        f'WINE_CMD="${{fh2_exe[0]}}{args}" && '
         "WINE_ENV+=' UMU_DIRECT_GAME=1' && ")
 
 
-def install_hook(base, player, rom):
+def install_hook(base, player, rom, skip_launcher):
     from partydeck_profiles import atomic_write
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     hook = [sys.executable, str(base/'partydeck_fh2.py'), str(player), str(rom)]
     launcher = player/'batocera-wine-fh2'
-    atomic_write(launcher, instrument(binary.read_text(), hook), 0o755)
+    atomic_write(launcher, instrument(binary.read_text(), hook, skip_launcher), 0o755)
     subprocess.run(['bash', '-n', str(launcher)], check=True)
     subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
 
@@ -176,6 +188,19 @@ def write_private(path, data):
             tmp.unlink(missing_ok=True)
 
 
+def fh2_build(exe):
+    """All Azimuth titles use EXE. Match the same FH2 build as Horizon Connect."""
+    with exe.open('rb') as binary:
+        header = binary.read(4096)
+    if len(header) < 64 or header[:2] != b'MZ':
+        return False
+    pe, = struct.unpack_from('<I', header, 60)
+    return (64 <= pe <= len(header) - 264
+            and header[pe:pe+6] == b'PE\0\0\x64\x86'
+            and struct.unpack_from('<I', header, pe+8)[0] == 0x565501ed
+            and struct.unpack_from('<I', header, pe+80)[0] == 0x03a18000)
+
+
 def title_folder(directory, prefix, saved):
     """Match a configured FH2 folder inside this game's tree, or find a unique installation."""
     from partydeck_borderlands2 import child
@@ -192,7 +217,7 @@ def title_folder(directory, prefix, saved):
         if not mount.is_dir() or mount.is_symlink():
             return False
         exe = child(mount, EXE)
-        return exe.resolve() == exe and exe.is_file()
+        return exe.resolve() == exe and exe.is_file() and fh2_build(exe)
 
     def windows(path):
         return str(PureWindowsPath('C:/', *path.relative_to(drive).parts) if in_c else
@@ -220,7 +245,7 @@ def title_folder(directory, prefix, saved):
             if valid(folder):
                 matches.add(folder)
     if len(matches) != 1:
-        raise ValueError(tr('FH2 · Lancez d’abord FH2 en solo dans Azimuth et vérifiez le dossier du jeu.'))
+        raise ValueError(tr('FH2 · Sélectionnez le dossier de Forza Horizon 2 1.0.0.64 dans Azimuth et lancez-le une fois en solo.'))
     return windows(matches.pop())
 
 
@@ -239,13 +264,28 @@ def configure_azimuth(directory, prefix, name):
     write_private(path, render(cfg))
 
 
-def setup_plugins(area, archives, name, host, leader, server=''):
+def mute_music(winmm):
+    """Extra Options 0.6.1, fh2/audio_volume.c. Only edit the private DLL bytes."""
+    # The Music VCA is bit 0 of desired_mutes. Start muted even before the
+    # first options load. On every subsequent set_audio_options, keep bit 0
+    # set regardless of the saved slider, leaving the other four bits alone.
+    if sha256(winmm).hexdigest() != WINMM_SHA256:
+        raise ValueError(tr('FH2 · Version audio incompatible. Désactivez « Musique uniquement pour J1 » ou réinstallez Extra Options 0.6.1.'))
+    private = bytearray(winmm)
+    private[0x25e05] = 1  # audio_volume_prepare_hooks: desired_mutes = 1
+    private[0x25f90:0x25f93] = b'\xb0\x01\x90'  # setae al -> mov al, 1; nop
+    return bytes(private)
+
+
+def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
     with ZipFile(loader) as eo:
         winmm = eo.read('winmm.dll')
         options = ini(eo.read('FH2_ExtraOptions.ini'))
+    if music_j1_only and not leader and host != 'online':
+        winmm = mute_music(winmm)
     update(section(options, 'Frontend'), EnableSocial=1)
     update(section(options, 'Content'), UnlockDLC=0, OfflineVIP=0, UnlockStormIslandCars=0)
     update(section(options, 'Compatibility'), DisableParentalLocks=0)
@@ -314,8 +354,11 @@ def prepare(base, player, rom, directory, prefix, wine):
         raise ValueError(tr('FH2 · Le dossier DIR de la commande de lancement doit contenir azimuth.exe.'))
     archives = [ensure(base, RESOURCES[k], fetch=False) for k in (LOADER, CONNECT, PLUGIN)]
     area = regular_directory(player/'fh2')
-    name = profile[ADAPTER]['names'][int(player.name[1:])-1]
-    winmm, options = setup_plugins(area, archives, name, host, player.name == 'j1', profile[ADAPTER]['server'])
+    settings = profile[ADAPTER]
+    name = settings['names'][int(player.name[1:])-1]
+    leader = player.name == 'j1'
+    winmm, options = setup_plugins(area, archives, name, host, leader, settings['server'],
+                                   music_j1_only=settings['music_j1_only'])
     configure_azimuth(directory, prefix, name)
     with remember_game_mounts(directory, player, azimuth.name) as remounted:
         mods = regular_directory(child(directory, 'mods'))
@@ -330,7 +373,9 @@ def prepare(base, player, rom, directory, prefix, wine):
             with private_game_file(player, target) as stream:
                 stream.write(data)
             remounted.add(target)
-    print(f'PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host}', flush=True)
+    music = 'muted' if settings['music_j1_only'] and not leader else 'original'
+    print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
+          f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music}", flush=True)
 
 
 if __name__ == '__main__':

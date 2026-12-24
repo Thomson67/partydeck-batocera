@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import BytesIO
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -70,12 +71,13 @@ GAMENAME=$1
 WINE_DIR=.
 WINE=$2
 VDESKTOP=desktop
-WINE_CMD=wrong.exe
+WINE_CMD='azimuth.exe --skip-launcher --game=5a9771a4'
 WINE_ENV='UMU_DIRECT_GAME=0 OTHER=kept WINEDLLOVERRIDES=dxgi=n'
 """
-    script = fh.instrument(src, ['true']) + preamble + 'play_pc\nplay_wine\nWINE_LANG=C\nplay_squashfs'
-    lines = subprocess.check_output(['bash', '-c', script, 'test', game, chosen], text=True).splitlines()
-    assert lines == ['1|dxgi=n;winmm=n,b|kept|Azimuth.exe --skip-launcher --game=1a96545b'] * 3, lines
+    for skip, args in [(True, ' --skip-launcher --game=fh2'), (False, '')]:
+        script = fh.instrument(src, ['true'], skip) + preamble + 'play_pc\nplay_wine\nWINE_LANG=C\nplay_squashfs'
+        lines = subprocess.check_output(['bash', '-c', script, 'test', game, chosen], text=True).splitlines()
+        assert lines == ['1|dxgi=n;winmm=n,b|kept|Azimuth.exe' + args] * 3, lines
 
 
 def sessions(root):
@@ -83,14 +85,24 @@ def sessions(root):
     rom = root/'Forza Horizon 2 (Azimuth).wsquashfs'
     rom.touch()
     assert fh.matches(rom) and fh.matches(root/'FH2.pc')
-    assert not any(fh.matches(root/name) for name in ('FH20.pc', 'Forza Horizon 5.wine',
-                                                       'Forza Horizon 2 Presents Fast & Furious.pc'))
+    assert fh.matches(root/'FH2 + Fast & Furious.wine')
+    assert not any(fh.matches(root/name) for name in (
+        'FH20.pc', 'Forza Horizon 5.wine', 'Forza Horizon 2 Presents Fast & Furious.pc',
+        'Forza Horizon 2 Presents Fast and Furious.wine', 'FH2 F&F.wsquashfs', 'FH2 FnF.pc',
+        'FH2 (5A9771A4).wine', 'Forza Horizon 2 Presents Fast + Furious.pc', 'FH2 F+F.wine'))
+    legacy = fh.validate({'server': 'old.net:5101', 'names': ['Pilot']*8})
+    assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
+    for flag in ('skip_launcher', 'music_j1_only'):
+        for bad in (1, 'false', None):
+            rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
         es.CONFIG.touch()
         es.write({'play_mode':'lan'})
         es.write({'play_mode':'split'}, rom)
         model = Model(root, rom)
         assert model.data['adapter'] == 'fh2'
+        assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
+        model.data['fh2'].update(skip_launcher=False, music_j1_only=False)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
         model.save()
@@ -103,6 +115,7 @@ def sessions(root):
         es.write({'play_mode':'lan'}, rom)
         lan = profiles.read_profile(root, rom)
         assert lan['play_mode'] == 'lan' and len(lan['fh2']['names']) == 8
+        assert not lan['fh2']['skip_launcher'] and not lan['fh2']['music_j1_only']
         rejects(fh.sandbox, lan, None, 0, 'ge')
         assert fh.sandbox(lan, PrivateLAN(2), 1, 'ge')[-1] == '192.168.247.11'
     for bad in ('abc', 'example.com:1\n[bad]', 'bad:0', 'a:70000', 'foo bar:12', None):
@@ -125,13 +138,48 @@ def downloads(root):
                 asset.origin+'.part00', asset.origin+'.part01'] + ([] if not i else [asset.fallback])
 
 
+def fake_game(folder, stamp=0x565501ed, size=0x03a18000):
+    header = bytearray(4096)
+    header[:2] = b'MZ'
+    struct.pack_into('<I', header, 60, 128)
+    struct.pack_into('<4sHHI', header, 128, b'PE\0\0', 0x8664, 1, stamp)
+    struct.pack_into('<I', header, 128+80, size)
+    (folder/'Mount').mkdir(parents=True, exist_ok=True)
+    (folder/'Mount'/fh.EXE).write_bytes(header)
+
+
 def installation(directory):
     (directory/'data').mkdir(parents=True)
     (directory/'Azimuth.exe').touch()
     (directory/'data/azimuth.ini').write_text('[launcher]\ngame=other\n[video]\nheight=720\n', encoding='utf-16')
-    title = directory.parent/'Forza Horizon 2'
-    (title/'Mount').mkdir(parents=True)
-    (title/'Mount'/fh.EXE).touch()
+    fake_game(directory.parent/'Forza Horizon 2')
+
+
+def multi_title(root):
+    base = root/'drive_c/game'
+    azimuth = base/'Azimuth'
+    installation(azimuth)
+    fast = base/'Fast & Furious'
+    fake_game(fast, stamp=123)
+    # A launcher used for FnF last, with a stale FH2 path and the same EXE name.
+    path = azimuth/'data/azimuth.ini'
+    path.write_text('[launcher]\ngame=5a9771a4\n[title-5a9771a4]\nfolder=C:\\game\\Fast & Furious\n'
+                    '[title-1A96545B]\nFolder=C:\\game\\Fast & Furious\ncontent=StormIsland\n', encoding='utf-16')
+    fh.configure_azimuth(azimuth, root, 'Pilot')
+    cfg = fh.ini(path.read_bytes())
+    assert cfg['launcher']['game'] == '1a96545b'
+    assert cfg['title-1A96545B']['Folder'] == r'C:\game\Forza Horizon 2'
+    assert cfg['title-1A96545B']['content'] == 'StormIsland'
+    assert cfg['title-5a9771a4']['folder'] == r'C:\game\Fast & Furious'
+    # Two valid copies require an explicit path. A lone FnF must never win.
+    fake_game(base/'Backup')
+    rejects(fh.title_folder, azimuth, root, '')
+    fh.configure_azimuth(azimuth, root, 'Pilot')
+    fake_game(base/'Backup', size=123)
+    (base/'Forza Horizon 2/Mount'/fh.EXE).write_bytes(b'MZ')
+    before = path.read_bytes()
+    rejects(fh.configure_azimuth, azimuth, root, 'Other')
+    assert path.read_bytes() == before
 
 
 def plugins(root):
@@ -153,7 +201,7 @@ def plugins(root):
     for i in (1, 2):
         area = root/f'j{i}'
         def configure(host, server=''):
-            fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server)
+            fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server, music_j1_only=False)
             settings = area/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
             assert settings.with_suffix('.dll').read_bytes() == b'patched'
             return fh.ini(settings.read_bytes())
@@ -168,9 +216,19 @@ def plugins(root):
             chooser = configure('online')
             assert not chooser['PartyDeck']['Relay'] and chooser['xbl']['Xuid'] == cfg['xbl']['Xuid']
     assert len(ids)==2
+    rejects(fh.mute_music, b'unsupported version')
+    with patch.object(fh, 'mute_music', return_value=b'music off') as mute:
+        for i in range(1, 9):
+            for enabled in (True, False):
+                winmm, _ = fh.setup_plugins(root/f'j{i}', (eo, hc, dll), f'J{i}', '192.168.247.11',
+                                            i==1, music_j1_only=enabled)
+                assert winmm == (b'music off' if i > 1 and enabled else b'loader')
+        assert fh.setup_plugins(root/'j1', (eo, hc, dll), 'J1', 'online', True,
+                                music_j1_only=True)[0] == b'loader'
+        assert mute.call_count == 7
     with ZipFile(hc, 'a') as archive:
         archive.writestr('Horizon Connect/../../escaped', b'bad')
-    rejects(fh.setup_plugins, root/'j3', (eo, hc, dll), 'J3', '192.168.247.11', False)
+    rejects(fh.setup_plugins, root/'j1', (eo, hc, dll), 'J1', '192.168.247.11', True)
 
 
 def check_relay(server):
@@ -247,6 +305,12 @@ def linux_test(source):
                 for key in (fh.LOADER, fh.CONNECT, fh.PLUGIN):
                     deps.package(key, base)
                 assert get.call_count == 10
+            with ZipFile(source/fh.LOADER) as eo:
+                original = eo.read('winmm.dll')
+            muted = fh.mute_music(original)
+            assert sha256(muted).hexdigest() == 'e446776364bc0780474fce0fcabf4b5304e12336f7de92f216ad95c3b0dc246e'
+            assert original[0x25e05] == 0 and muted[0x25e05] == 1
+            assert original[0x25f90:0x25f93] == b'\x0f\x93\xc0' and muted[0x25f90:0x25f93] == b'\xb0\x01\x90'
             binary = runner(base/'custom', 'GE-Proton11-16-UMU')
             player, rom = base/'j2', base/'FH2.wsquashfs'
             stage = player/'.proton-test'
@@ -273,6 +337,7 @@ def linux_test(source):
                     cfg = fh.ini((folder/'data/azimuth.ini').read_bytes())
                     assert cfg['title-'+fh.TITLE]['folder'] == r'C:\game\Forza Horizon 2'
                     assert cfg['launcher']['player_name'] == 'J2'
+                    assert (folder/'winmm.dll').read_bytes() == muted
                     assert str(folder/'mods') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
@@ -280,6 +345,7 @@ def linux_test(source):
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
                 check_relay(dll.parent/'HorizonConnect/server')
                 assert not (lower/'drive_c/game/Azimuth/mods').exists()
+                assert not (lower/'drive_c/game/Azimuth/winmm.dll').exists()
                 assert 'game=other' in (lower/'drive_c/game/Azimuth/data/azimuth.ini').read_text(encoding='utf-16')
         finally:
             os.chdir('/')
@@ -288,7 +354,7 @@ def linux_test(source):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, plugins)):
+        for index, check in enumerate((launchers, sessions, downloads, multi_title, plugins)):
             path = Path(temp)/str(index)
             path.mkdir()
             check(path)

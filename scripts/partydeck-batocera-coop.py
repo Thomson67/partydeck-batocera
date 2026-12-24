@@ -1022,7 +1022,7 @@ def _run_wine(original, target, player, saves=None):
             if profile.get('adapter') == dying.ADAPTER:
                 dying.install_hook(base, player, profile[dying.ADAPTER], original)
             if profile.get('adapter') == fh2.ADAPTER:
-                fh2.install_hook(base, player, original)
+                fh2.install_hook(base, player, original, profile[fh2.ADAPTER]['skip_launcher'])
             if profile.get('adapter') == element.ADAPTER:
                 element.install_hook(base, player)
             if profile.get('adapter') == NFSU2:

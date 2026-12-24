@@ -16,6 +16,15 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/f
 
 4. Ajoutez **Forza Horizon 2 · Horizon Connect** et associez votre jeu. Au premier lancement sur chaque PC, laissez Internet disponible pour les téléchargements. PartyDeck vérifie la taille et le SHA-256 des trois fichiers avant de lancer les instances. Le mod et son chargeur sont montés dans la vue privée de chaque joueur. La sélection des modes se fait dans **Session**. Le guide est accessible avec **R3** ou **F1**.
 
+## Options de lancement et de son
+
+Ces deux réglages sont activés par défaut, y compris pour un profil existant.
+
+- **Lancer FH2 sans le menu Azimuth** cible Forza Horizon 2, même si vous avez joué à Fast & Furious en dernier. Les deux jeux peuvent partager Azimuth. PartyDeck vérifie la version de FH2 avant de lancer les instances. Si plusieurs copies de FH2 sont présentes, sélectionnez la bonne dans Azimuth en solo. Désactivez cette option pour afficher le menu avec FH2 présélectionné.
+- **Musique uniquement pour J1** coupe le canal musical de J2 à J8 en Split et en LAN. En LAN, J1 est sur le PC hôte. Sur le second PC, désactivez cette option si vous souhaitez entendre la musique sur toutes ses instances. Les moteurs, les voix et les effets gardent leurs réglages. Le mode en ligne à un joueur conserve le son habituel.
+
+Le réglage audio s’applique uniquement à la copie privée d’Extra Options 0.6.1 au lancement. Les volumes enregistrés et les fichiers du jeu solo restent intacts. Dans les journaux, cherchez `skip_launcher=1` et `music=original` pour J1 ou `music=muted` pour les autres joueurs.
+
 ## Split et LAN
 
 - **Split** lance une instance par joueur sur le même PC. Essayez d’abord deux manettes en horizontal. Le lanceur permet jusqu’à quatre joueurs locaux.
@@ -49,6 +58,15 @@ This experimental branch is based on `main` at version 1.5.0. The limits below a
 5. On the road, P1 selects **Pause → Social → Online Free Roam** or **Online Road Trip**. Others pick the same activity. Press **X** when prompted. The Social tiles point to P1 on the private network. Game instances have no Internet access in these modes.
 6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
 7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
+
+### Launch and audio options
+
+Both settings default to on, including for existing profiles.
+
+- **Skip the Azimuth menu and launch FH2** starts the base game even if Fast & Furious was played last. Both can share one Azimuth installation. PartyDeck checks the FH2 build before launch. If you have multiple FH2 copies, select the right one in solo Azimuth first. Turn the option off to show the menu with FH2 preselected.
+- **Music on player 1 only** mutes the music channel for P2–P8 in Split and LAN. P1 is on the host PC. Turn the option off on the second PC to hear music on all its instances. Engine sounds, voices, effects and single-player online audio keep their usual settings.
+
+Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes and solo files stay intact. Check the log for `skip_launcher=1` and `music=original` on P1 or `music=muted` on the other players.
 
 ## Sources
 

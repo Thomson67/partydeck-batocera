@@ -25,7 +25,7 @@ PROFILES = {
             ('En ligne · 1 joueur', 'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.'),
         ),
         (
-            (1, 'Choisissez un nom par pilote. Les identités sont conservées sur chaque PC.'),
+            (1, 'Choisissez les noms, le lancement direct de FH2 et la musique pour J1. En LAN, J1 est sur le PC hôte.'),
         ),
     ),
     'dying-light': Profile(

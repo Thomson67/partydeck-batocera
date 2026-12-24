@@ -810,7 +810,14 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     linked = dict(play_mode='lan')
     assert label_value('play_mode', 'online') == ('En ligne · 1 joueur' if language == 'fr' else 'Online · 1 player')
     online = dict(play_mode='online')
-    assert [k for k, *_ in fields(1, 'fh2', session=online)] == ['fh2.names.0', 'fh2.server']
+    direct = ('fh2.skip_launcher', 'Lancer FH2 sans le menu Azimuth' if language == 'fr'
+              else 'Skip the Azimuth menu and launch FH2', [True, False])
+    music = ('fh2.music_j1_only', 'Musique uniquement pour J1' if language == 'fr'
+             else 'Music on player 1 only', [True, False])
+    for mode in (split, linked):
+        assert fields(1, 'fh2', session=mode)[:2] == [direct, music]
+    assert fields(1, 'fh2', session=online)[0] == direct
+    assert [k for k, *_ in fields(1, 'fh2', session=online)] == ['fh2.skip_launcher', 'fh2.names.0', 'fh2.server']
     assert label_value('fh2.server', '') == ('Choisir dans le jeu' if language == 'fr' else 'Choose in game')
     opts = {k: v for k, _, v in fields(0, 'fh2', session=online)}
     assert 'online' in opts['play_mode'] and not {'players', 'split', 'lan_role'} & opts.keys()
