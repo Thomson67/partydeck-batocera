@@ -58,5 +58,10 @@ jobs:
           python3 tests/check_fh2.py
       - name: Two-PC pairing, mixed seats and startup plans
         run: |
-          python3 tests/check_lan.py
+          # The eight peers only use 127.0.0.0/8. Keep their UDP traffic off
+          # the runner's shared network, just like the isolated FH2 relay.
+          unshare --user --map-root-user --net sh -ec '
+            ip link set lo up
+            exec python3 tests/check_lan.py
+          '
           python3 tests/check_lan_sessions.py
