@@ -309,9 +309,13 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         options = ini(eo.read('FH2_ExtraOptions.ini'))
     if music_j1_only and not leader and host != 'online':
         winmm = mute_music(winmm)
+    public = host == 'online'
     update(section(options, 'Frontend'), EnableSocial=1)
     update(section(options, 'Content'), UnlockDLC=0, OfflineVIP=0, UnlockStormIslandCars=0)
-    update(section(options, 'Compatibility'), DisableParentalLocks=0)
+    # EnableSocial only exposes the tab. Private sessions need Extra Options'
+    # stock compatibility setting for Azimuth's offline multiplayer status.
+    if public:
+        update(section(options, 'Compatibility'), DisableParentalLocks=0)
     base = regular_directory(area/'mods'/'Forza Horizon 2')
     plugins = regular_directory(base/'Horizon Connect'/'plugins')
     settings = plugins/'HorizonConnect.ini'
@@ -338,7 +342,6 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         update(player, Xuid=0x9000000000000 + 0x10000 + secrets.randbelow(0xfffffff))
         update(section(cfg, 'net'), LocalAddress='auto')
     update(player, Owner='', Gamertag=name)
-    public = host == 'online'
     update(section(cfg, 'online'), AutoServer=1, OpenToLan=int(leader and not public),
            CheckUpdates=0, LocalPort=PORT)
     update(section(cfg, 'report'), Ask=0)

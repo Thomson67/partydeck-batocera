@@ -273,7 +273,8 @@ def plugins(root):
     eo, hc, dll = (root/name for name in (fh.LOADER, fh.CONNECT, fh.PLUGIN))
     with ZipFile(eo, 'w') as archive:
         archive.writestr('winmm.dll', b'loader')
-        archive.writestr('FH2_ExtraOptions.ini', b'[Frontend]\nEnableSocial=0')
+        archive.writestr('FH2_ExtraOptions.ini', b'[Frontend]\nEnableSocial=0\n'
+                         b'[Compatibility]\nDisableParentalLocks=1\nGenerateMissingSaveCommits=1')
     dll.write_bytes(b'patched')
     with ZipFile(hc, 'w') as archive:
         archive.writestr('Horizon Connect/plugins/HorizonConnect.ini', '[xbl]\nXuid=auto\n[servers]\nS1=Original')
@@ -282,7 +283,11 @@ def plugins(root):
     for i in (1, 2):
         area = root/f'j{i}'
         def configure(host, server=''):
-            fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server, music_j1_only=False)
+            _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server, music_j1_only=False)
+            extra = fh.ini(options)
+            assert extra['Frontend']['EnableSocial'] == '1'
+            assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
+            assert extra['Compatibility']['GenerateMissingSaveCommits'] == '1'
             settings = area/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
             assert settings.with_suffix('.dll').read_bytes() == b'patched'
             return fh.ini(settings.read_bytes())
@@ -296,6 +301,8 @@ def plugins(root):
             assert online['online']['OpenToLan'] == '0' and online['PartyDeck']['Relay'] == 'friend.ply.gg:12345'
             chooser = configure('online')
             assert not chooser['PartyDeck']['Relay'] and chooser['xbl']['Xuid'] == cfg['xbl']['Xuid']
+            local = configure('127.0.0.1')
+            assert local['xbl']['Xuid'] == cfg['xbl']['Xuid']
     assert len(ids)==2
     rejects(fh.mute_music, b'unsupported version')
     with patch.object(fh, 'mute_music', return_value=b'music off') as mute:
@@ -471,6 +478,9 @@ def linux_view(source, count, width, height, render_height):
                     assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
                     assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == bool(render_height)
                     assert (folder/'winmm.dll').read_bytes() == muted
+                    extra = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(folder/'FH2_ExtraOptions.ini')]))
+                    assert extra['Frontend']['EnableSocial'] == '1'
+                    assert extra['Compatibility']['DisableParentalLocks'] == '1'
                     check_mod_layout(runtime_command(), folder/'mods', player/'fh2/mods')
                     assert str(folder/'mods') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
