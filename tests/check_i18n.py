@@ -821,6 +821,13 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
                 else 'Player 1 activity at startup', ['choose', 'freeroam', 'roadtrip', 'manual'])
         assert fields(1, 'fh2', session=mode)[:4] == [direct, music, host, follow]
     assert fields(1, 'fh2', session=dict(linked, lan_role='guest'))[:3] == [direct, music, follow]
+    festival = ('fh2.festival_fix', 'Correctif d’entrée au festival' if language == 'fr'
+                else 'Festival entry fix', [True, False])
+    assert festival in fields(1, 'fh2', session=split)
+    assert [label_value(festival[0], v) for v in festival[2]] == (
+        ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
+    for mode in (linked, online):
+        assert not any(key == festival[0] for key, *_ in fields(1, 'fh2', session=mode))
     assert [label_value('fh2.host_mode', v) for v in host[2]] == (
         ['Choisir à la manette', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
         else ['Choose with controller', 'Free Roam', 'Road Trip', 'Manual'])

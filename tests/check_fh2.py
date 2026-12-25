@@ -151,14 +151,14 @@ def sessions(root):
         'FH2 (5A9771A4).wine', 'Forza Horizon 2 Presents Fast + Furious.pc', 'FH2 F+F.wine'))
     legacy = fh.validate({'server': 'old.net:5101', 'names': ['Pilot']*8})
     assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
-    assert legacy['auto_join'] and legacy['host_mode'] == 'choose'
+    assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert all(legacy[k] == 'keep' for k in fh.VIDEO)
     for key, choices in {**fh.VIDEO, 'host_mode': fh.HOST_MODES}.items():
         for value in choices:
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
-    for flag in ('skip_launcher', 'music_j1_only', 'auto_join'):
+    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -168,7 +168,8 @@ def sessions(root):
         model = Model(root, rom)
         assert model.data['adapter'] == 'fh2'
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
-        custom = dict(host_mode='roadtrip', graphics='ultra', frame_rate='60', vsync='off', antialiasing='msaax2')
+        custom = dict(host_mode='roadtrip', graphics='ultra', frame_rate='60', vsync='off', antialiasing='msaax2',
+                      festival_fix=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
@@ -304,6 +305,21 @@ def multi_title(root):
     before = path.read_bytes()
     rejects(fh.configure_azimuth, azimuth, root, 'Other')
     assert path.read_bytes() == before
+
+
+def festival(root):
+    frame = b'<node state="global.wait_one_frame" />'
+    wait = b'<node state="global.wait_for_streaming" />'
+    pair = frame + wait + b'\0'
+    # A standalone wait or a similarly named state must not change.
+    prefix = wait + b'\0<node state="global.wait_for_streaming_around_local_human_car" />\0'
+    source = prefix + pair + b'unchanged'
+    rejects(fh.festival_entry, source)
+    with patch.object(fh, 'WINMM_SHA256', sha256(source).hexdigest()):
+        assert fh.festival_entry(source) == prefix + frame + b' ' * len(wait) + b'\0unchanged'
+    for invalid in (prefix, pair * 2, pair[:-1] + b'x'):
+        with patch.object(fh, 'WINMM_SHA256', sha256(invalid).hexdigest()):
+            rejects(fh.festival_entry, invalid)
 
 
 def plugins(root):
@@ -573,15 +589,15 @@ assert not (addon/'plugins/solo.dll').exists()
 def linux_test(source):
     from check_umu_mounts import mount
     mount('--make-rprivate', '/')
-    for count, width, height, render_height in (
-            (2, 1920, 540, 720), (2, 960, 1080, 1080), (1, 1920, 1080, None)):
+    for width, height, render_height in ((1920, 540, 720), (960, 1080, 1080)):
         video = dict(graphics='high' if render_height == 720 else 'custom',
                      frame_rate='60', vsync='off', antialiasing='msaax2')
-        linux_view(source, count, width, height, render_height, video if count == 2 else {})
-    linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'))
+        linux_view(source, 2, width, height, render_height, video)
+    linux_view(source, 1, 1920, 1080, None, {}, mode='lan')
+    linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'), festival_fix=False)
 
 
-def linux_view(source, count, width, height, render_height, video):
+def linux_view(source, count, width, height, render_height, video, *, mode='split', festival_fix=True):
     from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -605,7 +621,8 @@ def linux_view(source, count, width, height, render_height, video):
             stage.mkdir(parents=True)
             rom.touch()
             profile = profiles.defaults(rom)
-            profile['fh2'].update(video, host_mode='roadtrip')
+            profile['play_mode'] = mode
+            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix)
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -655,7 +672,12 @@ def linux_view(source, count, width, height, render_height, video):
                     assert 'frame_rate' not in cfg['title-5a9771a4']
                     assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
                     assert (str(path) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')) == temporary
-                    assert (folder/'winmm.dll').read_bytes() == (original if player.name == 'j1' else muted)
+                    expected = original if player.name == 'j1' else muted
+                    if mode == 'split' and festival_fix:
+                        wait = b'<node state="global.wait_for_streaming" />'
+                        assert expected.count(wait) == 1
+                        expected = expected.replace(wait, b' ' * len(wait))
+                    assert subprocess.check_output([*runtime_command(), 'cat', str(folder/'winmm.dll')]) == expected
                     extra = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(folder/'FH2_ExtraOptions.ini')]))
                     assert extra['Frontend']['EnableSocial'] == '1'
                     assert extra['Compatibility']['DisableParentalLocks'] == '1'
@@ -694,7 +716,7 @@ def linux_view(source, count, width, height, render_height, video):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets,
+        for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets, festival,
                                        multi_title, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()

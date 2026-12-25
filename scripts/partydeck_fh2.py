@@ -43,6 +43,7 @@ GRAPHICS_DETAILS = frozenset({
 })
 EXE = 'forza_durango_release_final.exe'
 WINMM_SHA256 = '97c3eec397b355431c61f7e9cdbe603d13db4290bb69c86c55e3806519811508'
+MUTED_WINMM_SHA256 = 'e446776364bc0780474fce0fcabf4b5304e12336f7de92f216ad95c3b0dc246e'
 
 
 def matches(rom):
@@ -55,7 +56,7 @@ def matches(rom):
 
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
-                skip_launcher=True, music_j1_only=True, auto_join=True,
+                skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
@@ -79,7 +80,7 @@ def validate(options):
         if not isinstance(options, dict):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
-    if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only', 'auto_join')):
+    if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
@@ -327,6 +328,20 @@ def mute_music(winmm):
     return bytes(private)
 
 
+def festival_entry(winmm):
+    """Keep the one-frame camera transition, without EO's extra streaming wait."""
+    # Extra Options 0.6.1, fh2/garage.c: return_garage_plan inserts this
+    # pair in garage.xml even for a normal drive-in at the main festival.
+    # Match the entire template, including its terminator. Space padding
+    # preserves the XML length, other strings and all native game waits.
+    frame = b'<node state="global.wait_one_frame" />'
+    wait = b'<node state="global.wait_for_streaming" />'
+    pair = frame + wait + b'\0'
+    if sha256(winmm).hexdigest() not in (WINMM_SHA256, MUTED_WINMM_SHA256) or winmm.count(pair) != 1:
+        raise ValueError(tr('FH2 · Le correctif du festival nécessite Extra Options 0.6.1. Désactivez le correctif ou réinstallez cette version.'))
+    return winmm.replace(pair, frame + b' ' * len(wait) + b'\0', 1)
+
+
 def private_server_tile(cfg, address):
     """Offer the same relay in View/F12 as on the Social tiles."""
     servers = section(cfg, 'servers')
@@ -476,6 +491,9 @@ def prepare(base, player, rom, directory, prefix, wine):
     winmm, options = setup_plugins(area, archives, name, host, leader, settings['server'],
                                    music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
                                    host_mode=settings['host_mode'])
+    festival = profile['play_mode'] == 'split' and settings['festival_fix']
+    if festival:
+        winmm = festival_entry(winmm)
     width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
     height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
     display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)))
@@ -498,7 +516,8 @@ def prepare(base, player, rom, directory, prefix, wine):
              if display else 'display=original')
     video += ''.join(f' · {key}={settings[key]}' for key in VIDEO if settings[key] != 'keep')
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
-          f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · {video}", flush=True)
+          f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
+          f"festival_fix={int(festival)} · {video}", flush=True)
 
 
 if __name__ == '__main__':

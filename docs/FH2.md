@@ -25,6 +25,12 @@ Ces deux réglages sont activés par défaut, y compris pour un profil existant.
 
 Le réglage audio s’applique uniquement à la copie privée d’Extra Options 0.6.1 au lancement. Les volumes enregistrés et les fichiers du jeu solo restent intacts. Dans les journaux, cherchez `skip_launcher=1` et `music=original` pour J1 ou `music=muted` pour les autres joueurs.
 
+## Entrée au festival en Split
+
+Dans **Options**, **Correctif d’entrée au festival** est activé par défaut en Split. Il retire l’attente de chargement ajoutée par Extra Options 0.6.1 après le démarrage de la caméra dans le garage du festival principal. La transition d’une image et les chargements du jeu restent en place. Chaque joueur utilise une copie temporaire. Le LAN, le mode En ligne et le jeu solo restent inchangés.
+
+Pour tester, rejoignez la Balade libre à deux et entrez au festival depuis la route, un joueur à la fois. Vérifiez que le menu apparaît et que chaque voiture peut ressortir. Si le décor reste incomplet, désactivez l’option et relancez. La ligne `PartyDeck FH2` indique `festival_fix=1` quand le correctif est actif.
+
 ## Graphismes
 
 Chaque option utilise par défaut **Réglage d’Azimuth**. Les autres choix s’appliquent à tous les joueurs du PC, y compris en plein écran. Chaque PC du LAN peut choisir ses valeurs. PartyDeck utilise un fichier temporaire pour préserver les réglages solo et ceux de Fast & Furious.
@@ -103,6 +109,12 @@ Both settings default to on, including for existing profiles.
 - **Music on player 1 only** mutes the music channel for P2–P8 in Split and LAN. P1 is on the host PC. Turn the option off on the second PC to hear music on all its instances. Engine sounds, voices, effects and single-player online audio keep their usual settings.
 
 Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes and solo files stay intact. Check the log for `skip_launcher=1` and `music=original` on P1 or `music=muted` on the other players.
+
+### Festival entry in Split mode
+
+In **Options**, **Festival entry fix** defaults to on in Split mode. It removes the extra streaming wait that Extra Options 0.6.1 adds after the camera starts in the main festival garage. The one-frame transition and the game's own loading steps remain in place. Each player uses a temporary copy. LAN, Online and single-player sessions are unchanged.
+
+To test it, join Free Roam together and drive into the festival one player at a time. Check that the menu opens and that each car can leave. If scenery stays incomplete, turn the option off and restart. The `PartyDeck FH2` log line shows `festival_fix=1` when the fix is active.
 
 ### Graphics
 
