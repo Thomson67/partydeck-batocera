@@ -36,7 +36,7 @@ Chaque option utilise par défaut **Réglage d’Azimuth**. Les autres choix s�
 | VSync | Désactivé, Activé |
 | Anticrénelage | Désactivé, MSAA 2×, MSAA 4× |
 
-**Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
+**Bas**, **Par défaut**, **Élevé** et **Ultra** laissent Azimuth appliquer tous les détails du niveau choisi, même si le profil solo utilise d’autres réglages pour les ombres ou les reflets. **Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
 
 ## DualSense et DualSense Edge
 
@@ -115,7 +115,7 @@ Each setting defaults to **Use Azimuth setting**. Overrides apply to everyone on
 | VSync | Disabled, Enabled |
 | Anti-aliasing | Disabled, MSAA 2×, MSAA 4× |
 
-**Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
+**Low**, **Default**, **High** and **Ultra** let Azimuth apply all the details of the selected preset, even if your single-player profile uses different settings for shadows or reflections. **Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
 
 ### Road Trip
 

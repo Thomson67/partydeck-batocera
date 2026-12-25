@@ -1,7 +1,7 @@
 """FH2 smoke test, no game required. Set FH2_MIRROR to a local fh2/ mirror
 for an additional test with the real ZIPs and private UMU mounts on Linux.
 """
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from hashlib import sha256
 from importlib import import_module
@@ -244,6 +244,39 @@ def displays(root):
         assert rh >= 720 and rw % 2 == rh % 2 == 0 and abs(rw*h - w*rh) <= h
     rejects(fh.split_display, 0, 540, 2)
     rejects(fh.split_display, 960, 0, 2)
+
+
+def graphics_presets(root):
+    game = root/'drive_c/game'
+    installation(game, game_root=game)
+    path = game/'data/azimuth.ini'
+    details = dict(Shadow_Detail='ultra', shadow_distance='ultra', shadow_redraw='ultra',
+                   reflections='ultra', scenery_detail='ultra', car_detail='ultra',
+                   particles='high', motion_blur='on', texture_filtering='16x')
+    cfg = fh.ini(path.read_bytes())
+    title = cfg['title-'+fh.TITLE]
+    del title['shadow_detail']
+    title.update(details, graphics='ultra', language='fr-FR')
+    other = cfg['title-5a9771a4']
+    other.update(details)
+    original = fh.render(cfg)
+    path.write_bytes(original)
+    for preset in ('high', 'low', 'default', 'ultra', 'custom', 'keep'):
+        video = dict(graphics=preset, frame_rate='60', antialiasing='msaax2', vsync='off')
+        out = BytesIO()
+        with patch.object(umu, 'private_game_file', return_value=nullcontext(out)):
+            fh.configure_azimuth(game, root, 'J1', player=root/'j1', display=(2560, 720), video=video)
+        assert path.read_bytes() == original
+        applied = fh.ini(out.getvalue())
+        assert dict(applied['title-5a9771a4']) == dict(other)
+        actual = applied['title-'+fh.TITLE]
+        assert actual['graphics'] == ('ultra' if preset == 'keep' else preset)
+        assert actual['language'] == 'fr-FR' and actual['resolution'] == '720'
+        assert all(actual[k] == video[k] for k in ('frame_rate', 'antialiasing', 'vsync'))
+        if preset in ('custom', 'keep'):
+            assert all(actual[k] == v for k, v in details.items())
+        else:
+            assert not ({k.lower() for k in actual} & {k.lower() for k in details}), preset
 
 
 def multi_title(root):
@@ -542,7 +575,8 @@ def linux_test(source):
     mount('--make-rprivate', '/')
     for count, width, height, render_height in (
             (2, 1920, 540, 720), (2, 960, 1080, 1080), (1, 1920, 1080, None)):
-        video = dict(graphics='custom', frame_rate='60', vsync='off', antialiasing='msaax2')
+        video = dict(graphics='high' if render_height == 720 else 'custom',
+                     frame_rate='60', vsync='off', antialiasing='msaax2')
         linux_view(source, count, width, height, render_height, video if count == 2 else {})
     linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'))
 
@@ -613,7 +647,10 @@ def linux_view(source, count, width, height, render_height, video):
                     expected_video = dict(graphics='high', frame_rate='75', vsync='on', antialiasing='msaax4')
                     expected_video.update(video)
                     assert all(cfg['title-'+fh.TITLE][k] == v for k,v in expected_video.items())
-                    assert cfg['title-'+fh.TITLE]['shadow_detail'] == 'high'
+                    if video.get('graphics') in ('low', 'high'):
+                        assert 'shadow_detail' not in cfg['title-'+fh.TITLE]
+                    else:
+                        assert cfg['title-'+fh.TITLE]['shadow_detail'] == 'high'
                     assert cfg['title-5a9771a4']['graphics'] == 'default'
                     assert 'frame_rate' not in cfg['title-5a9771a4']
                     assert cfg['title-5a9771a4']['aspect'] == '21:9' and cfg['title-5a9771a4']['resolution'] == '900'
@@ -657,7 +694,8 @@ def linux_view(source, count, width, height, render_height, video):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, displays, multi_title, plugins, controllers)):
+        for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets,
+                                       multi_title, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()
             check(path)

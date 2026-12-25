@@ -36,6 +36,11 @@ VIDEO = {
     'vsync': ('keep', 'off', 'on'),
     'antialiasing': ('keep', 'off', 'msaax2', 'msaax4'),
 }
+# Azimuth reads these per-title overrides after expanding the graphics preset.
+GRAPHICS_DETAILS = frozenset({
+    'shadow_detail', 'shadow_distance', 'shadow_redraw', 'reflections',
+    'scenery_detail', 'car_detail', 'particles', 'motion_blur', 'texture_filtering',
+})
 EXE = 'forza_durango_release_final.exe'
 WINMM_SHA256 = '97c3eec397b355431c61f7e9cdbe603d13db4290bb69c86c55e3806519811508'
 
@@ -289,6 +294,12 @@ def configure_azimuth(directory, prefix, name, *, player=None, display=None, vid
     launcher = section(cfg, 'launcher')
     update(launcher, game=TITLE, player_name=name)
     overrides = {k: video[k] for k in VIDEO if video and video.get(k, 'keep') != 'keep'}
+    if overrides.get('graphics') in ('low', 'default', 'high', 'ultra'):
+        # Let Azimuth expand the selected preset for this build. Only the
+        # temporary FH2 section changes; custom and inherited details survive.
+        for key in list(title):
+            if key.casefold() in GRAPHICS_DETAILS:
+                del title[key]
     update(title, **overrides)
     if display is not None:
         update(launcher, display='fullscreen')
