@@ -58,7 +58,7 @@ def matches(rom):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
-                single_queue=True, auto_confirm=True, map_travel=False,
+                single_queue=True, auto_confirm=True, map_travel=False, traffic=True,
                 host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
@@ -83,7 +83,8 @@ def validate(options):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
-            'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue', 'auto_confirm', 'map_travel')):
+            'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
+            'auto_confirm', 'map_travel', 'traffic')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
@@ -500,7 +501,7 @@ def dualsense20(path):
 
 
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
-                  host_mode='choose', auto_confirm=True, dualsense=False):
+                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=True):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -510,6 +511,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     if music_j1_only and not leader and host != 'online':
         winmm = mute_music(winmm)
     public = host == 'online'
+    split_host = split and leader and host == '192.168.247.11'
     update(section(options, 'Frontend'), EnableSocial=1)
     update(section(options, 'Content'), UnlockDLC=0, OfflineVIP=0, UnlockStormIslandCars=0)
     # EnableSocial only exposes the tab. Private sessions need Extra Options'
@@ -543,6 +545,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             write_private(plugins/'HorizonConnect/server/relay.py', bundle.read('relay.py'))
             if host == '192.168.247.11':
                 write_private(plugins/'HorizonConnect/server/roadtrip.py', bundle.read('roadtrip.py'))
+            if split_host:
+                write_private(plugins/'HorizonConnect/server/traffic.py', bundle.read('traffic.py'))
     if settings.is_symlink():
         raise ValueError(tr('FH2 · Chemin privé invalide ou redirigé.'))
     cfg = ini(settings.read_bytes() if settings.is_file() else template)
@@ -561,6 +565,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     automated = bool(follow or start)
     update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow), HostMode=start,
            AutoConfirm=int(automated and auto_confirm), DualSense20=int(automated and dualsense),
+           NoTraffic=int(split_host and not traffic),
            French=int(get_language() == 'fr'))
     private_server_tile(cfg, '' if public else address)
     write_private(settings, render(cfg))
@@ -640,14 +645,15 @@ def prepare(base, player, rom, directory, prefix, wine):
         temporary_ini, folder = configure_azimuth(directory, prefix, name, player=player, display=display, video=settings)
         if temporary_ini is not None:
             remounted.add(temporary_ini)
-        travel = host == '192.168.247.11' and profile['play_mode'] == 'split' and settings['map_travel']
-        media = session_media(folder, automatic, travel)
+        split = host == '192.168.247.11' and profile['play_mode'] == 'split'
+        media = session_media(folder, automatic, split and settings['map_travel'])
         # Never schedule an X press in addition to the native confirmation.
         confirmation = 'native' if media['network_matchmaking.xml'] else 'button' if automatic else 'manual'
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
+            split=split, traffic=settings['traffic'],
             dualsense=host == '192.168.247.11' and dualsense20(child(directory, 'd3d12.dll')))
         if festival:
             winmm = festival_entry(winmm)
@@ -668,7 +674,8 @@ def prepare(base, player, rom, directory, prefix, wine):
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
-          f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · {video}", flush=True)
+          f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · "
+          f"traffic={int(not split or settings['traffic'])} · {video}", flush=True)
 
 
 if __name__ == '__main__':

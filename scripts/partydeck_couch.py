@@ -286,6 +286,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             if not network:
                 rows.append(('fh2.festival_fix', tr('Correctif d’entrée au festival'), [True, False]))
                 rows.append(('fh2.map_travel', tr('Voyage instantané · chargement local'), [True, False]))
+                rows.append(('fh2.traffic', tr('Circulation partagée'), [True, False]))
         rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
             rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
@@ -2942,6 +2943,8 @@ class App:
                         subtitle = tr('Confirme automatiquement la session privée en Balade libre et en Road Trip.')
                     elif selected == 'fh2.map_travel':
                         subtitle = tr('Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.')
+                    elif selected == 'fh2.traffic':
+                        subtitle = tr('Désactivez pour tester les voyages et le garage sans voitures de circulation en Split.')
                     elif selected == 'fh2.festival_fix':
                         subtitle = tr('Évite une attente ajoutée par Extra Options. Désactivez si le décor du festival reste incomplet.')
                     elif selected == 'fh2.frame_rate':

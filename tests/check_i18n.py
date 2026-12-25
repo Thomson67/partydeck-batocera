@@ -833,8 +833,10 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     travel = ('fh2.map_travel', 'Voyage instantané · chargement local' if language == 'fr'
               else 'Fast travel · local streaming', [True, False])
     assert travel in fields(1, 'fh2', session=split)
+    traffic = ('fh2.traffic', 'Circulation partagée' if language == 'fr' else 'Shared traffic', [True, False])
+    assert traffic in fields(1, 'fh2', session=split)
     for mode in (linked, online):
-        assert not any(key == travel[0] for key, *_ in fields(1, 'fh2', session=mode))
+        assert not any(key in (travel[0], traffic[0]) for key, *_ in fields(1, 'fh2', session=mode))
     assert [label_value(festival[0], v) for v in festival[2]] == (
         ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
     for mode in (linked, online):

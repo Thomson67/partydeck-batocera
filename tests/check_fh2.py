@@ -166,7 +166,7 @@ def sessions(root):
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
-    assert not legacy['map_travel']
+    assert not legacy['map_travel'] and legacy['traffic']
     proxy = root/'d3d12.dll'
     proxy.write_bytes(b'unknown')
     assert not fh.dualsense20(proxy)
@@ -192,7 +192,8 @@ def sessions(root):
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
-    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue', 'auto_confirm', 'map_travel'):
+    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
+                 'auto_confirm', 'map_travel', 'traffic'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -204,7 +205,7 @@ def sessions(root):
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
         assert model.data['fh2']['single_queue']
         custom = dict(host_mode='roadtrip', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
-                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True)
+                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
@@ -426,19 +427,21 @@ def plugins(root):
         archive.writestr('fh2srv.py', b'offers')
         archive.writestr('relay.py', b'private')
         archive.writestr('roadtrip.py', b'group')
+        archive.writestr('traffic.py', b'recover')
     with ZipFile(hc, 'w') as archive:
         archive.writestr('Horizon Connect/plugins/HorizonConnect.ini', '[xbl]\nXuid=auto\n[servers]\nS1=Original')
         archive.writestr('Horizon Connect/plugins/HorizonConnect.dll', b'original')
         archive.writestr('Horizon Connect/plugins/HorizonConnect/server/fh2srv.py', b'upstream')
         archive.writestr('Horizon Connect/plugins/HorizonConnect/server/relay.py', b'upstream')
         archive.writestr('Horizon Connect/plugins/HorizonConnect/server/roadtrip.py', b'upstream')
+        archive.writestr('Horizon Connect/plugins/HorizonConnect/server/traffic.py', b'upstream')
     ids = set()
     for i in (1, 2):
         area = root/f'j{i}'
-        def configure(host, server='', auto=True, mode='choose', confirm=True):
+        def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=True):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
                                           music_j1_only=False, auto_join=auto, host_mode=mode,
-                                          auto_confirm=confirm, dualsense=True)
+                                          auto_confirm=confirm, dualsense=True, split=split, traffic=traffic)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
             assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
@@ -450,6 +453,9 @@ def plugins(root):
             trip = relay.with_name('roadtrip.py')
             assert trip.read_bytes() == (b'group' if i == 1 and host == '192.168.247.11' else b'upstream')
             cfg = fh.ini(settings.read_bytes())
+            host_split = i == 1 and host == '192.168.247.11' and split
+            assert relay.with_name('traffic.py').read_bytes() == (b'recover' if host_split else b'upstream')
+            assert cfg['PartyDeck']['NoTraffic'] == str(int(host_split and not traffic))
             assert cfg['PartyDeck']['AutoJoin'] == str(int(auto and i != 1 and host == '192.168.247.11'))
             expected = fh.HOST_MODES[mode] if i == 1 and host == '192.168.247.11' else 0
             assert cfg['PartyDeck']['HostMode'] == str(expected)
@@ -460,6 +466,8 @@ def plugins(root):
             assert relay.with_name('fh2srv.py').read_bytes() == (b'offers' if offers else b'upstream')
             return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')
+        for split in (True, False, True):
+            assert configure('192.168.247.11', split=split, traffic=False)['xbl']['Xuid'] == cfg['xbl']['Xuid']
         assert cfg['online']['OpenToLan'] == str(int(i==1))
         assert cfg['PartyDeck']['Relay'] == '192.168.247.11:5101'
         assert cfg['servers']['S1'] == 'Original'
@@ -718,7 +726,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             rom.touch()
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
-            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True)
+            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True, traffic=False)
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -786,6 +794,10 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
                     config = fh.ini(dll.with_suffix('.ini').read_bytes())
+                    host_split = mode == 'split' and player.name == 'j1'
+                    assert config['PartyDeck']['NoTraffic'] == str(int(host_split))
+                    traffic_script = (dll.parent/'HorizonConnect/server/traffic.py').read_bytes()
+                    assert (b'def recover_traffic(' in traffic_script) == host_split
                     assert config['PartyDeck']['AutoJoin'] == str(int(player.name != 'j1'))
                     assert config['PartyDeck']['AutoConfirm'] == str(int(not native))
                     flow = folder/'mods/Forza Horizon 2/PartyDeck/media/stateflow'

@@ -31,6 +31,12 @@ Dans **Options**, **Correctif d’entrée au festival** est activé par défaut 
 
 Pour tester, rejoignez la Balade libre à deux et entrez au festival depuis la route, un joueur à la fois. Vérifiez que le menu apparaît et que chaque voiture peut ressortir. Si le décor reste incomplet, désactivez l’option et relancez. La ligne `PartyDeck FH2` indique `festival_fix=1` quand le correctif est actif.
 
+## Circulation partagée en Split
+
+Le relais de J1 vérifie si chaque voiture de circulation a encore un pilote simulé. Quand une instance arrête de gérer une voiture, le relais attend jusqu’à cinq secondes qu’une autre instance puisse la reprendre. Si aucune n’est prête, il retire cette voiture. Les voitures des joueurs restent en place. Dans le journal du serveur, `unowned` indique combien de voitures attendent encore. Les compteurs `reassigned` et `retired` totalisent les reprises et les retraits.
+
+Pour isoler un blocage, commencez en Balade libre avec **Options → Circulation partagée** activée par défaut. Essayez le voyage de J2, puis le garage de J1 une fois les deux joueurs sur la route. Si le blocage revient, désactivez uniquement la circulation et relancez. Cette option envoie `--no-traffic` au relais de J1 pour toute la partie Split. Elle ne modifie ni le LAN ni le mode En ligne.
+
 ## Voyage instantané depuis la carte en Split
 
 Si le voyage reste bloqué en Balade libre, activez **Options → Voyage instantané · chargement local** et relancez le jeu. Cette option expérimentale est désactivée par défaut. Elle utilise l’attente du chargement autour de la voiture locale sur les deux chemins de la carte du menu Pause. Les trajets automatiques du Road Trip et des courses conservent leur enchaînement. PartyDeck prépare ces fichiers dans la vue privée du joueur et conserve le ZIP d’origine.
@@ -78,7 +84,7 @@ Pour changer d’activité, **J1 seul** ouvre **Pause → Social → Road Trip e
 
 **Confirmer la session (X / Carré)** est activé par défaut. PartyDeck prépare une copie locale de `network_matchmaking.xml` pour que FH2 rejoigne directement les parties privées en Balade libre et en Road Trip. La ligne `PartyDeck FH2` indique `confirm=native`. Les demandes publiques, les invitations et Storm Island gardent leurs réglages. Si les deux entrées privées ne sont pas reconnues, `confirm=button` indique que PartyDeck peut tenter un seul appui sur X (Carré sur DualSense) après la réponse du serveur local. Les deux méthodes sont exclusives. Si le bandeau reste affiché, confirmez à la manette. Désactivez l’option pour conserver la confirmation manuelle sans perdre le suivi de J1. Le choix de J1, les votes et les voitures restent sous votre contrôle.
 
-La commande automatique de Pause utilise la manette de chaque instance. PartyDeck réessaie une fois si le menu ne s’ouvre pas. Ouvrez-le avec Start ou Options si besoin. La prise en charge directe de **FH2-DualSense test20** exige la version reconnue du module local. Le fichier d’origine reste intact. Le mode **Manuel** de J1 et les invités avec jonction désactivée gardent les commandes manuelles.
+La commande automatique de Pause utilise la manette de chaque instance. PartyDeck réessaie en l’absence de réponse, jusqu’à trois tentatives pour J1 et deux pour les invités. Ouvrez-le avec Start ou Options si besoin. La prise en charge directe de **FH2-DualSense test20** exige la version reconnue du module local. Le fichier d’origine reste intact. Le mode **Manuel** de J1 et les invités avec jonction désactivée gardent les commandes manuelles.
 
 En **Road Trip**, votez puis conduisez chaque voiture jusqu’au point de départ. Le vote garde sa durée normale si un joueur attendu manque. L’arrivée du premier pilote ne réduit plus le trajet des autres à 30 secondes. Le compteur se prolonge tant qu’un pilote connecté est en route. S’il est en pause, reprenez le trajet ou quittez la session sur cet écran. Après l’arrivée, si une confirmation de disponibilité manque encore au bout de deux minutes, le relais propose un nouveau vote. Vérifiez dans le journal du serveur de J1 que la ligne `participants` inclut les deux pilotes.
 
@@ -111,7 +117,7 @@ This experimental branch is based on `main` at version 1.5.0. The limits below a
 2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
 3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
-5. Leave **Options → Player 1 activity at startup → Choose with controller** selected. Once on the road, release the buttons for about two seconds. P1 selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Join player 1 automatically** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails twice, press Start or Options. Update both LAN PCs. Game instances have no Internet access in these modes.
+5. Leave **Options → Player 1 activity at startup → Choose with controller** selected. Once on the road, release the buttons for about two seconds. P1 selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Join player 1 automatically** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails, press Start or Options. PartyDeck makes up to three attempts for P1 and two for guests. Update both LAN PCs. Game instances have no Internet access in these modes.
 6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
 7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
 
@@ -144,6 +150,12 @@ The four settings below default to **Use Azimuth setting**. Overrides apply to e
 **Low**, **Default**, **High** and **Ultra** let Azimuth apply all the details of the selected preset, even if your single-player profile uses different settings for shadows or reflections. **Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
 
 **VKD3D · Single queue** defaults to enabled in **Split**, including on existing profiles. With two or more local players, PartyDeck adds `single_queue` to each instance’s `VKD3D_CONFIG` options. This is an experiment for D3D12 crashes and may lower FPS. To compare, turn it off under **Graphics** and restart the session. Options set outside PartyDeck still apply. LAN, Online and single-player sessions are unchanged.
+
+### Shared traffic in Split
+
+P1's relay checks whether each civilian car still has a driver. When the instance simulating a car stops managing it, the relay allows up to five seconds for another instance to take over. If none is ready, the relay removes that car. Player cars are unaffected. In the server log, `unowned` counts waiting cars. The `reassigned` and `retired` counters track completed handovers and removals.
+
+To check a loading issue, start Free Roam with **Options → Shared traffic** on, the default. Try fast travel on P2 and then garage entry on P1 once both are driving. If loading hangs again, turn off traffic alone and restart. This option passes `--no-traffic` to P1's relay for the entire Split session. LAN and Online are unchanged.
 
 ### Fast travel from the map in Split
 
@@ -183,4 +195,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/d2309c4bbdc5296a2f317b4b897ea3b17d8c85d5/fh2)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/8b7fde5d180639ee40ece5d64a7909000db5abae/fh2)

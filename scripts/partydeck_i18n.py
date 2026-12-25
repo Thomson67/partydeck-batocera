@@ -120,6 +120,8 @@ EN = {
     'Confirmer la session (X / Carré)': 'Confirm session (X / Square)',
     'Confirme automatiquement la session privée en Balade libre et en Road Trip.': 'Automatically confirm the private session in Free Roam and Road Trip.',
     'Voyage instantané · chargement local': 'Fast travel · local streaming',
+    'Circulation partagée': 'Shared traffic',
+    'Désactivez pour tester les voyages et le garage sans voitures de circulation en Split.': 'Turn off to test fast travel and garage entry without civilian traffic in Split.',
     'Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.': 'Try this if map travel hangs in Split. Wait for the scenery around your car to load.',
     'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.': 'Open Horizon Connect with View or F12. Select a server or set up playit.gg under My server to host.',
     'Mode de jeu global': 'Global game mode',
