@@ -95,7 +95,7 @@ def runner(root, name, direct=True):
     (path/'proton').touch()
     binary = path/'bin/wine'
     binary.write_text('#!/bin/bash\n' + ('# UMU_DIRECT_GAME\n' if direct else '') +
-                      'echo "$UMU_DIRECT_GAME|$WINEDLLOVERRIDES|$OTHER|$*"\n')
+                      'echo "$UMU_DIRECT_GAME|$WINEDLLOVERRIDES|$OTHER|$*|${VKD3D_CONFIG-unset}"\n')
     if not direct:
         binary.write_text('#!/bin/bash\nexit 1\n')
     binary.chmod(0o755)
@@ -133,10 +133,22 @@ VDESKTOP=desktop
 WINE_CMD='azimuth.exe --skip-launcher --game=5a9771a4'
 WINE_ENV='UMU_DIRECT_GAME=0 OTHER=kept WINEDLLOVERRIDES=dxgi=n'
 """
-    for skip, args in [(True, ' --skip-launcher --game=fh2'), (False, '')]:
-        script = fh.instrument(src, ['true'], skip) + preamble + 'play_pc\nplay_wine\nWINE_LANG=C\nplay_squashfs'
-        lines = subprocess.check_output(['bash', '-c', script, 'test', game, chosen], text=True).splitlines()
-        assert lines == ['1|dxgi=n;winmm=n,b|kept|Azimuth.exe' + args] * 3, lines
+    for enabled, inherited, override, expected in (
+            (False, None, '', 'unset'), (False, 'nodxr', '', 'nodxr'),
+            (True, None, '', 'single_queue'), (True, 'nodxr', '', 'nodxr,single_queue'),
+            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug'),
+            (True, 'nodxr', ' VKD3D_CONFIG=vk_debug', 'vk_debug,single_queue'),
+            (True, '$(echo literal)', '', '$(echo literal),single_queue')):
+        env = os.environ.copy()
+        env.pop('VKD3D_CONFIG', None)
+        if inherited is not None:
+            env['VKD3D_CONFIG'] = inherited
+        for skip, args in [(True, ' --skip-launcher --game=fh2'), (False, '')]:
+            script = fh.instrument(src, ['true'], skip, single_queue=enabled) + preamble
+            script += f"WINE_ENV+='{override}'\nplay_pc\nplay_wine\nWINE_LANG=C\nplay_squashfs"
+            lines = subprocess.check_output(['bash', '-c', script, 'test', game, chosen],
+                                            env=env, text=True).splitlines()
+            assert lines == [f'1|dxgi=n;winmm=n,b|kept|Azimuth.exe{args}|{expected}'] * 3, lines
 
 
 def sessions(root):
@@ -152,13 +164,24 @@ def sessions(root):
     legacy = fh.validate({'server': 'old.net:5101', 'names': ['Pilot']*8})
     assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
+    assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
+    split = dict(adapter='fh2', play_mode='split', fh2=legacy)
+    with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
+        assert not fh.use_single_queue(split)
+        for count in ('2', '3', '4'):
+            os.environ['PARTYDECK_SESSION_PLAYERS'] = count
+            assert fh.use_single_queue(split)
+            assert not fh.use_single_queue(dict(split, fh2=dict(legacy, single_queue=False)))
+            assert not fh.use_single_queue(dict(split, adapter='standard'))
+            for mode in ('lan', 'online'):
+                assert not fh.use_single_queue(dict(split, play_mode=mode))
     assert all(legacy[k] == 'keep' for k in fh.VIDEO)
     for key, choices in {**fh.VIDEO, 'host_mode': fh.HOST_MODES}.items():
         for value in choices:
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
-    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix'):
+    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -168,8 +191,9 @@ def sessions(root):
         model = Model(root, rom)
         assert model.data['adapter'] == 'fh2'
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
-        custom = dict(host_mode='roadtrip', graphics='ultra', frame_rate='60', vsync='off', antialiasing='msaax2',
-                      festival_fix=False)
+        assert model.data['fh2']['single_queue']
+        custom = dict(host_mode='roadtrip', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
+                      festival_fix=False, single_queue=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '

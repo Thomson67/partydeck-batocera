@@ -834,9 +834,12 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert tab_title('fh2', 2) == ('Graphismes' if language == 'fr' else 'Graphics')
     for mode in (split, linked, online):
         controls = fields(2, 'fh2', session=mode)
-        assert [title for _, title, _ in controls] == (
+        titles = (
             ['Préréglage graphique', 'Limite de FPS', 'VSync', 'Anticrénelage'] if language == 'fr'
             else ['Graphics preset', 'FPS limit', 'VSync', 'Anti-aliasing'])
+        if mode == split:
+            titles.append('VKD3D · File unique' if language == 'fr' else 'VKD3D · Single queue')
+        assert [title for _, title, _ in controls] == titles
         keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'
         options = {k: [label_value(k, v) for v in vals] for k, _, vals in controls}
         assert options['fh2.graphics'] == [keep] + (
@@ -846,6 +849,7 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         off, on = ('Désactivé', 'Activé') if language == 'fr' else ('Disabled', 'Enabled')
         assert options['fh2.vsync'] == [keep, off, on]
         assert options['fh2.antialiasing'] == [keep, off, 'MSAA 2×', 'MSAA 4×']
+        assert options.get('fh2.single_queue') == ([on, off] if mode == split else None)
     assert fields(1, 'fh2', session=online)[0] == direct
     assert lang.tr('FH2 · Dimensions de la zone de jeu invalides.') == (
         'FH2 · Dimensions de la zone de jeu invalides.' if language == 'fr' else 'FH2 · Invalid game viewport dimensions.')

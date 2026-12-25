@@ -33,7 +33,7 @@ Pour tester, rejoignez la Balade libre à deux et entrez au festival depuis la r
 
 ## Graphismes
 
-Chaque option utilise par défaut **Réglage d’Azimuth**. Les autres choix s’appliquent à tous les joueurs du PC, y compris en plein écran. Chaque PC du LAN peut choisir ses valeurs. PartyDeck utilise un fichier temporaire pour préserver les réglages solo et ceux de Fast & Furious.
+Les quatre options ci-dessous utilisent par défaut **Réglage d’Azimuth**. Les autres choix s’appliquent à tous les joueurs du PC, y compris en plein écran. Chaque PC du LAN peut choisir ses valeurs. PartyDeck utilise un fichier temporaire pour préserver les réglages solo et ceux de Fast & Furious.
 
 | Option | Choix |
 | --- | --- |
@@ -43,6 +43,8 @@ Chaque option utilise par défaut **Réglage d’Azimuth**. Les autres choix s�
 | Anticrénelage | Désactivé, MSAA 2×, MSAA 4× |
 
 **Bas**, **Par défaut**, **Élevé** et **Ultra** laissent Azimuth appliquer tous les détails du niveau choisi, même si le profil solo utilise d’autres réglages pour les ombres ou les reflets. **Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
+
+**VKD3D · File unique** est activé par défaut en mode **Split**, y compris sur les profils existants. À partir de deux joueurs locaux, PartyDeck ajoute `single_queue` aux options `VKD3D_CONFIG` de chaque instance. Ce test vise les plantages D3D12 et peut réduire les FPS. Pour comparer, désactivez-le dans **Graphismes** et relancez la partie. Les options définies en dehors de PartyDeck restent en vigueur. Aucun changement en LAN, en ligne ou avec un seul joueur.
 
 ## DualSense et DualSense Edge
 
@@ -65,6 +67,8 @@ Le journal de chaque joueur indique la taille à l’écran (`tile`) et la réso
 1. Dans **Options → Partie de J1 au démarrage**, laissez **Choisir à la manette** pour décider en jeu. Sur la route, relâchez les boutons environ deux secondes. J1 choisit **Balade libre** ou **Road Trip**. PartyDeck sélectionne son relais privé. Retour annule la demande. Pour passer directement à une activité, réglez-la dans Options. **Manuel** désactive cette ouverture automatique.
 2. **Rejoindre J1 automatiquement** est activé par défaut dans les options du profil. Sur chaque autre écran, arrivez sur la route et relâchez les boutons. Une fois J1 connecté, PartyDeck tente d’ouvrir Pause une fois et de rejoindre la même activité. Si Pause ne s’ouvre pas, ouvrez-le à la manette. Validez avec la touche indiquée si le jeu demande une confirmation.
 3. Pour rejoindre manuellement, y compris après une déconnexion, ouvrez **Pause → View → même activité → Server List → PartyDeck LAN**. Sur DualSense, essayez la touche Créer à gauche du pavé tactile. Au clavier, utilisez **F12**. Passez les pages de présentation au premier lancement. Tous les joueurs, y compris J1, choisissent le même serveur. **My server** sert à héberger sur Internet.
+
+Pour passer de **Balade libre** à **Road Trip** sans relancer le jeu, ouvrez **Pause → Social → Road Trip en ligne** sur J1, puis sur chaque autre écran. La jonction automatique ne se répète pas lors du changement de mode. Évitez **X → Rejoindre** sur la carte, qui peut échouer sans contacter le relais privé. Si la tuile Social est verrouillée, utilisez la méthode manuelle ci-dessus.
 
 En **Road Trip**, votez puis conduisez chaque voiture jusqu’au point de départ. Le vote garde sa durée normale si un joueur attendu manque. L’arrivée du premier pilote ne réduit plus le trajet des autres à 30 secondes. Le compteur se prolonge tant qu’un pilote connecté est en route. S’il est en pause, reprenez le trajet ou quittez la session sur cet écran. Après l’arrivée, si une confirmation de disponibilité manque encore au bout de deux minutes, le relais propose un nouveau vote. Vérifiez dans le journal du serveur de J1 que la ligne `participants` inclut les deux pilotes.
 
@@ -118,7 +122,7 @@ To test it, join Free Roam together and drive into the festival one player at a 
 
 ### Graphics
 
-Each setting defaults to **Use Azimuth setting**. Overrides apply to everyone on this PC, including full-screen sessions. Each LAN PC has its own settings. The temporary file preserves both single-player settings and the Fast & Furious section.
+The four settings below default to **Use Azimuth setting**. Overrides apply to everyone on this PC, including full-screen sessions. Each LAN PC has its own settings. The temporary file preserves both single-player settings and the Fast & Furious section.
 
 | Option | Choices |
 | --- | --- |
@@ -129,7 +133,11 @@ Each setting defaults to **Use Azimuth setting**. Overrides apply to everyone on
 
 **Low**, **Default**, **High** and **Ultra** let Azimuth apply all the details of the selected preset, even if your single-player profile uses different settings for shadows or reflections. **Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
 
+**VKD3D · Single queue** defaults to enabled in **Split**, including on existing profiles. With two or more local players, PartyDeck adds `single_queue` to each instance’s `VKD3D_CONFIG` options. This is an experiment for D3D12 crashes and may lower FPS. To compare, turn it off under **Graphics** and restart the session. Options set outside PartyDeck still apply. LAN, Online and single-player sessions are unchanged.
+
 ### Road Trip
+
+To switch from **Free Roam** to **Road Trip** without restarting, open **Pause → Social → Online Road Trip** on P1 and then on each other screen. Auto-join runs only once at startup. Avoid **X → Join** on the map, which can fail without contacting the private relay. If the Social tile is locked, use **Pause → View (Create on DualSense) or F12 → Online Road Trip → Server List → PartyDeck LAN** on each screen.
 
 Vote and drive each car to the destination. The normal voting window remains open for expected guests. The first arrival no longer gives others only 30 seconds. The drive timer extends while a connected driver is still on the way. Resume driving or leave the session if someone is paused. After arrival, a missing Ready message after two minutes triggers a new vote. Check the host server log for both drivers on the `participants` line.
 

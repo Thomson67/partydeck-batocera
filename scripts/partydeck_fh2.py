@@ -57,7 +57,7 @@ def matches(rom):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
-                host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
+                single_queue=True, host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
 def server_address(value):
@@ -80,7 +80,8 @@ def validate(options):
         if not isinstance(options, dict):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
-    if not all(isinstance(data[key], bool) for key in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix')):
+    if not all(isinstance(data[key], bool) for key in (
+            'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
@@ -152,7 +153,13 @@ def sandbox(profile, network, index, runner):
     return [*args, '--setenv', RELAY, host]
 
 
-def instrument(source, hook, skip_launcher=True):
+def use_single_queue(profile):
+    return (profile.get('adapter') == ADAPTER and profile.get('play_mode') == 'split'
+            and int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')) > 1
+            and profile[ADAPTER]['single_queue'])
+
+
+def instrument(source, hook, skip_launcher=True, *, single_queue=False):
     from partydeck_anchor import instrument_native
     # Keep the existing autorun environment. The last assignments win even if
     # the solo profile explicitly disabled direct mode. Never change autorun.cmd.
@@ -164,18 +171,32 @@ def instrument(source, hook, skip_launcher=True):
     # Replace even a solo command explicitly targeting Fast & Furious. Azimuth
     # takes a game alias on the command line and a title ID in azimuth.ini.
     args = ' --skip-launcher --game=fh2' if skip_launcher else ''
+    env = ' UMU_DIRECT_GAME=1'
+    if single_queue:
+        # Expand only at the native launcher's final WINE_ENV assignment, so
+        # an autorun.cmd override takes precedence over inherited flags. Never
+        # interpolate the user's config into the shell script itself.
+        env += r''' VKD3D_CONFIG="$(
+            cfg=${VKD3D_CONFIG:-}
+            if [[ ! $cfg =~ (^|[,\;[:space:]])single_queue($|[,\;[:space:]]) ]]; then
+                cfg="${cfg:+$cfg,}single_queue"
+            fi
+            printf %s "$cfg"
+        )"'''
     return source.replace(anchor, anchor +
         'shopt -s nocaseglob && fh2_exe=([aA]zimuth.exe) && '
         f'WINE_CMD="${{fh2_exe[0]}}{args}" && '
-        "WINE_ENV+=' UMU_DIRECT_GAME=1' && ")
+        f'WINE_ENV+={shlex.quote(env)} && ')
 
 
-def install_hook(base, player, rom, skip_launcher):
+def install_hook(base, player, rom, profile):
     from partydeck_profiles import atomic_write
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     hook = [sys.executable, str(base/'partydeck_fh2.py'), str(player), str(rom)]
     launcher = player/'batocera-wine-fh2'
-    atomic_write(launcher, instrument(binary.read_text(), hook, skip_launcher), 0o755)
+    source = instrument(binary.read_text(), hook, profile[ADAPTER]['skip_launcher'],
+                        single_queue=use_single_queue(profile))
+    atomic_write(launcher, source, 0o755)
     subprocess.run(['bash', '-n', str(launcher)], check=True)
     subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
 
@@ -517,7 +538,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     video += ''.join(f' · {key}={settings[key]}' for key in VIDEO if settings[key] != 'keep')
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
-          f"festival_fix={int(festival)} · {video}", flush=True)
+          f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · {video}", flush=True)
 
 
 if __name__ == '__main__':

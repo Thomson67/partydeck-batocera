@@ -267,10 +267,13 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == fh2.ADAPTER:
         if tab == 2:
-            return [('fh2.graphics', tr('Préréglage graphique'), list(fh2.VIDEO['graphics'])),
+            rows = [('fh2.graphics', tr('Préréglage graphique'), list(fh2.VIDEO['graphics'])),
                     ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
                     ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
                     ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing']))]
+            if (session or {}).get('play_mode', 'split') == 'split':
+                rows.append(('fh2.single_queue', tr('VKD3D · File unique'), [True, False]))
+            return rows
         online = (session or {}).get('play_mode') == 'online'
         seats = range(1) if online else roster
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
@@ -2939,6 +2942,8 @@ class App:
                         subtitle = tr('Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.')
                     elif selected == 'fh2.graphics':
                         subtitle = tr('Personnalisé utilise les détails déjà configurés dans Azimuth pour FH2.')
+                    elif selected == 'fh2.single_queue':
+                        subtitle = tr('Test de stabilité D3D12 dès 2 joueurs en Split. Peut faire baisser les FPS.')
                     elif self.tab == 2:
                         subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':
