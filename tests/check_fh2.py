@@ -165,6 +165,17 @@ def sessions(root):
     assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
+    assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
+    assert not legacy['map_travel']
+    proxy = root/'d3d12.dll'
+    proxy.write_bytes(b'unknown')
+    assert not fh.dualsense20(proxy)
+    with patch.object(fh, 'DUALSENSE20_SHA256', sha256(b'known').hexdigest()):
+        proxy.write_bytes(b'known')
+        assert fh.dualsense20(proxy)
+        link = root/'redirect.dll'
+        link.symlink_to(proxy)
+        assert not fh.dualsense20(link)
     split = dict(adapter='fh2', play_mode='split', fh2=legacy)
     with patch.dict(os.environ, PARTYDECK_SESSION_PLAYERS='1'):
         assert not fh.use_single_queue(split)
@@ -181,7 +192,7 @@ def sessions(root):
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
-    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue'):
+    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue', 'auto_confirm', 'map_travel'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -193,7 +204,7 @@ def sessions(root):
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
         assert model.data['fh2']['single_queue']
         custom = dict(host_mode='roadtrip', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
-                      festival_fix=False, single_queue=False)
+                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
@@ -304,6 +315,58 @@ def graphics_presets(root):
             assert not ({k.lower() for k in actual} & {k.lower() for k in details}), preset
 
 
+def mock_flow(folder, encoding='utf-8'):
+    media = folder/'Mount/Media'
+    media.mkdir(parents=True, exist_ok=True)
+    request = ('<node state="matchmake" start_matchmaking_state="request_{}_{}" '
+               'wait_matchmaking_state="wait_for_{}_match_request" show_join_confirmation="true"/>')
+    requests = [request.format(role, mode, role) for role in ('private', 'public')
+                for mode in ('freeroam', 'road_trip', 'island_freeroam', 'car_meet')]
+    network = '<test>\r\n<!--' + requests[0] + '-->' + ''.join(requests) + '</test>'
+    journey = ('<state id="fast_travel_to_position"><node state="place_player_car"/>'
+               '<!-- preserve me --><node state="wait_for_fast_travel" />'
+               '<node state="place_player_car"/><node state="post_fast_travel"/></state>')
+    travel = ('<test><behavior id="WaitForFastTravelStreaming"/>' + journey +
+              '<state id="other"><node state="wait_for_fast_travel" /></state></test>')
+    call = '<node id="fast_travel" state="fast_travel.fast_travel_to_position"/>'
+    pause = '<test><!--' + call + '-->' + call * 2 + '</test>'
+    path = media/'StateFlow.zip'
+    with ZipFile(path, 'w') as archive:
+        for key, xml in [('network_matchmaking', network), ('fast_travel', travel), ('pause', pause)]:
+            archive.writestr(key+'.xml', xml.encode(encoding))
+    return path, network, travel, pause
+
+
+def stateflows(root):
+    from xml.etree import ElementTree as ET
+    for encoding in ('utf-8-sig', 'utf-16', 'utf-16-be'):
+        path, network, travel, pause = mock_flow(root, encoding)
+        original = path.read_bytes()
+        media = fh.session_media(root, True, True)
+        tree = ET.fromstring(media['network_matchmaking.xml'].decode(encoding))
+        assert [node.get('start_matchmaking_state') for node in tree if node.get('show_join_confirmation') == 'false'] == [
+            'request_private_freeroam', 'request_private_road_trip']
+        restored = media['network_matchmaking.xml'].decode(encoding).replace('confirmation="false"', 'confirmation="true"')
+        assert restored.encode(encoding) == network.encode(encoding)
+        route = ET.fromstring(media['fast_travel.xml'].decode(encoding))
+        assert route.find('state[@id="fast_travel_to_position"]')[1].get('state') == 'wait_for_fast_travel'
+        assert route.find('state[@id="pd_travel_from_map_view"]')[1].get('state') == 'global.wait_for_streaming_around_local_human_car'
+        assert route.find('state[@id="other"]')[0].get('state') == 'wait_for_fast_travel'
+        assert [n.get('state') for n in ET.fromstring(media['pause.xml'].decode(encoding))] == [
+            'fast_travel.pd_travel_from_map_view'] * 2
+        assert fh.private_matchmaking(network * 2) is None
+        assert fh.private_matchmaking(network.replace('request_private_freeroam', 'unknown')) is None
+        assert fh.map_destination(travel.replace('place_player_car', 'other')) is None
+        assert fh.map_calls(pause * 2) is None
+        assert not any(fh.session_media(root, False, False).values())
+        assert path.read_bytes() == original
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('pause.xml', pause)
+    assert not any(fh.session_media(root, True, True).values())
+    path.write_bytes(b'bad')
+    assert not any(fh.session_media(root, True, True).values())
+
+
 def multi_title(root):
     base = root/'drive_c/game'
     azimuth = base/'Azimuth'
@@ -360,19 +423,22 @@ def plugins(root):
                          b'[Compatibility]\nDisableParentalLocks=1\nGenerateMissingSaveCommits=1')
     with ZipFile(dll, 'w') as archive:
         archive.writestr('HorizonConnect-PartyDeck.dll', b'patched')
+        archive.writestr('fh2srv.py', b'offers')
         archive.writestr('relay.py', b'private')
         archive.writestr('roadtrip.py', b'group')
     with ZipFile(hc, 'w') as archive:
         archive.writestr('Horizon Connect/plugins/HorizonConnect.ini', '[xbl]\nXuid=auto\n[servers]\nS1=Original')
         archive.writestr('Horizon Connect/plugins/HorizonConnect.dll', b'original')
+        archive.writestr('Horizon Connect/plugins/HorizonConnect/server/fh2srv.py', b'upstream')
         archive.writestr('Horizon Connect/plugins/HorizonConnect/server/relay.py', b'upstream')
         archive.writestr('Horizon Connect/plugins/HorizonConnect/server/roadtrip.py', b'upstream')
     ids = set()
     for i in (1, 2):
         area = root/f'j{i}'
-        def configure(host, server='', auto=True, mode='choose'):
+        def configure(host, server='', auto=True, mode='choose', confirm=True):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
-                                          music_j1_only=False, auto_join=auto, host_mode=mode)
+                                          music_j1_only=False, auto_join=auto, host_mode=mode,
+                                          auto_confirm=confirm, dualsense=True)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
             assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
@@ -387,6 +453,11 @@ def plugins(root):
             assert cfg['PartyDeck']['AutoJoin'] == str(int(auto and i != 1 and host == '192.168.247.11'))
             expected = fh.HOST_MODES[mode] if i == 1 and host == '192.168.247.11' else 0
             assert cfg['PartyDeck']['HostMode'] == str(expected)
+            active = host == '192.168.247.11' and (mode != 'manual' if i == 1 else auto)
+            assert cfg['PartyDeck']['DualSense20'] == str(int(active))
+            assert cfg['PartyDeck']['AutoConfirm'] == str(int(active and confirm))
+            offers = host == '192.168.247.11' and confirm
+            assert relay.with_name('fh2srv.py').read_bytes() == (b'offers' if offers else b'upstream')
             return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')
         assert cfg['online']['OpenToLan'] == str(int(i==1))
@@ -394,6 +465,7 @@ def plugins(root):
         assert cfg['servers']['S1'] == 'Original'
         assert cfg['servers']['S2'] == 'PartyDeck LAN|192.168.247.11:5101'
         assert dict(configure('192.168.247.11', auto=False)['servers']) == dict(cfg['servers'])
+        assert configure('192.168.247.11', confirm=False)['xbl']['Xuid'] == cfg['xbl']['Xuid']
         for mode in ('roadtrip', 'manual', 'freeroam', 'choose'):
             assert configure('192.168.247.11', mode=mode)['xbl']['Xuid'] == cfg['xbl']['Xuid']
         ids.add(cfg['xbl']['Xuid'])
@@ -646,13 +718,17 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             rom.touch()
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
-            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix)
+            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True)
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
             relative = Path('.') if render_height == 720 else Path('Azimuth')
             stock = lower/'drive_c/game'/relative
             installation(stock, game_root=lower/'drive_c/game')
+            native = render_height is not None or mode == 'lan'
+            if native:
+                statefile = mock_flow(lower/'drive_c/game/Forza Horizon 2')[0]
+                original_state = statefile.read_bytes()
             solo = stock/'mods'
             if count == 1:
                 # The player's original mod package must stay hidden and intact.
@@ -711,6 +787,15 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
                     config = fh.ini(dll.with_suffix('.ini').read_bytes())
                     assert config['PartyDeck']['AutoJoin'] == str(int(player.name != 'j1'))
+                    assert config['PartyDeck']['AutoConfirm'] == str(int(not native))
+                    flow = folder/'mods/Forza Horizon 2/PartyDeck/media/stateflow'
+                    assert (flow/'network_matchmaking.xml').exists() == native
+                    for filename in ('pause.xml', 'fast_travel.xml'):
+                        assert (flow/filename).exists() == (native and mode == 'split')
+                    if native:
+                        assert (flow/'network_matchmaking.xml').read_bytes().count(b'show_join_confirmation="false"') == 2
+                        assert statefile.read_bytes() == original_state
+                    assert config['PartyDeck']['DualSense20'] == '0'
                     assert config['PartyDeck']['HostMode'] == ('2' if player.name == 'j1' else '0')
                     assert config['servers']['S1'] == 'PartyDeck LAN|192.168.247.11:5101'
                     assert str(dll.parent) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
@@ -718,6 +803,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         expected = bundle.read('HorizonConnect-PartyDeck.dll')
                     assert b'FH2PluginVehicleUpdate\0' in expected
                     assert b'PartyDeck: auto host' in expected and b'PartyDeck: host choice' in expected
+                    assert b'PartyDeck: confirm private session' in expected
+                    assert (b'X-PartyDeck-Session' in (dll.parent/'HorizonConnect/server/fh2srv.py').read_bytes()) != native
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == expected
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
                 if temporary:
@@ -741,7 +828,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
         for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets, festival,
-                                       multi_title, plugins, controllers)):
+                                       multi_title, stateflows, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()
             check(path)

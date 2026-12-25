@@ -13,7 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from partydeck_i18n import get_language, tr
 
@@ -44,6 +44,7 @@ GRAPHICS_DETAILS = frozenset({
 EXE = 'forza_durango_release_final.exe'
 WINMM_SHA256 = '97c3eec397b355431c61f7e9cdbe603d13db4290bb69c86c55e3806519811508'
 MUTED_WINMM_SHA256 = 'e446776364bc0780474fce0fcabf4b5304e12336f7de92f216ad95c3b0dc246e'
+DUALSENSE20_SHA256 = '7560cd14725105186b0d80b3eefb026ed40a03f8f09e20f86e4b6c2b6a0d96d5'
 
 
 def matches(rom):
@@ -57,7 +58,8 @@ def matches(rom):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
-                single_queue=True, host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
+                single_queue=True, auto_confirm=True, map_travel=False,
+                host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
 def server_address(value):
@@ -81,7 +83,7 @@ def validate(options):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
-            'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue')):
+            'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue', 'auto_confirm', 'map_travel')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
@@ -272,10 +274,6 @@ def title_folder(directory, prefix, saved):
         exe = child(mount, EXE)
         return exe.resolve() == exe and exe.is_file() and fh2_build(exe)
 
-    def windows(path):
-        return str(PureWindowsPath('C:/', *path.relative_to(drive).parts) if in_c else
-                   PureWindowsPath('Z:/', *path.parts[1:]))
-
     configured = PureWindowsPath(saved.strip('"'))
     if saved and '..' not in configured.parts:
         if configured.drive.upper() == 'C:':
@@ -285,7 +283,7 @@ def title_folder(directory, prefix, saved):
         else:
             candidate = directory.joinpath(*configured.parts) if not configured.anchor else None
         if candidate and valid(candidate):
-            return windows(candidate)
+            return candidate
     matches = set()
     for parent in {directory, root, directory.parent}:
         if not parent.is_relative_to(root):
@@ -299,7 +297,7 @@ def title_folder(directory, prefix, saved):
                 matches.add(folder)
     if len(matches) != 1:
         raise ValueError(tr('FH2 · Sélectionnez le dossier de Forza Horizon 2 1.0.0.64 dans Azimuth et lancez-le une fois en solo.'))
-    return windows(matches.pop())
+    return matches.pop()
 
 
 def configure_azimuth(directory, prefix, name, *, player=None, display=None, video=None):
@@ -312,7 +310,11 @@ def configure_azimuth(directory, prefix, name, *, player=None, display=None, vid
     cfg = ini(path.read_bytes())
     title = section(cfg, 'title-' + TITLE)
     saved = next((v for k, v in title.items() if k.lower() == 'folder'), '')
-    update(title, folder=title_folder(directory, prefix, saved))
+    folder = title_folder(directory, prefix, saved)
+    drive = prefix/'drive_c'
+    windows = (PureWindowsPath('C:/', *folder.relative_to(drive).parts) if directory.is_relative_to(drive)
+               else PureWindowsPath('Z:/', *folder.parts[1:]))
+    update(title, folder=str(windows))
     launcher = section(cfg, 'launcher')
     update(launcher, game=TITLE, player_name=name)
     overrides = {k: video[k] for k in VIDEO if video and video.get(k, 'keep') != 'keep'}
@@ -331,9 +333,104 @@ def configure_azimuth(directory, prefix, name, *, player=None, display=None, vid
         # and online sessions, without changing the saved Azimuth profile.
         with private_game_file(player, path) as stream:
             stream.write(render(cfg))
-        return path
+        return path, folder
     # A full screen per player keeps the regular writable overlay.
     write_private(path, render(cfg))
+    return None, folder
+
+
+def stateflow_override(folder, name, transform):
+    """Read one member of the verified FH2 title. Preserve encoding, BOM and line endings."""
+    from partydeck_borderlands2 import child
+    try:
+        archive = child(child(child(folder, 'Mount'), 'media'), 'stateflow.zip')
+        if archive.resolve() != archive or not archive.is_file():
+            return None
+        with ZipFile(archive) as source:
+            found = [m for m in source.infolist() if m.filename.casefold() == name]
+            if len(found) != 1 or found[0].file_size > 4 * 1024 * 1024:
+                return None
+            data = source.read(found[0])
+        encoding = ('utf-16-le' if data.startswith((b'\xff\xfe', b'<\0')) else
+                    'utf-16-be' if data.startswith((b'\xfe\xff', b'\0<')) else 'utf-8')
+        result = transform(data.decode(encoding))
+        return result.encode(encoding) if result else None
+    except (OSError, ValueError, BadZipFile, RuntimeError):
+        return None
+
+
+def private_matchmaking(xml):
+    """Select FH2's own immediate join branch for the two private mainland requests."""
+    targets = {'request_private_freeroam', 'request_private_road_trip'}
+    edited = []
+
+    def change(match):
+        tag = match[0]
+        if not tag.startswith('<node'):
+            return tag
+        attrs = dict(re.findall(r'\s(\w+)\s*=\s*"([^"]*)"', tag))
+        key = attrs.get('start_matchmaking_state')
+        if (key in targets and attrs.get('state') == 'matchmake'
+                and attrs.get('wait_matchmaking_state') == 'wait_for_private_match_request'
+                and attrs.get('show_join_confirmation') == 'true'):
+            edited.append(key)
+            return re.sub(r'(\sshow_join_confirmation\s*=\s*")true"', r'\g<1>false"', tag)
+        return tag
+
+    result = re.sub(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>|<node\s[^>]*>', change, xml, flags=re.S)
+    if len(edited) == len(targets) and set(edited) == targets:
+        return result
+    return None
+
+
+def visible_tags(xml):
+    """Keep offsets stable when matching around comments and CDATA."""
+    return re.sub(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>', lambda m: ' ' * len(m[0]), xml, flags=re.S)
+
+
+def map_destination(xml):
+    """Keep the original travel state for Road Trip. Give the map a separate copy."""
+    tags = visible_tags(xml)
+    if 'pd_travel_from_map_view' in xml or 'WaitForFastTravelStreaming' not in tags:
+        return None
+    states = list(re.finditer(r'<state\s+id="fast_travel_to_position"\s*>.*?</state>', tags, re.S))
+    if len(states) != 1:
+        return None
+    state = states[0][0]
+    waits = list(re.finditer(r'<node\s+state="wait_for_fast_travel"\s*/>', state))
+    place = 'state="place_player_car"'
+    if (len(waits) != 1 or len(re.findall(r'<state\s', state)) != 1 or state.count(place) != 2
+            or not state.index(place) < waits[0].start() < state.rindex(place) < state.find('state="post_fast_travel"')):
+        return None
+    original = xml[states[0].start():states[0].end()]
+    local = '<node state="global.wait_for_streaming_around_local_human_car" />'
+    copy = original[:waits[0].start()] + local + original[waits[0].end():]
+    copy = copy.replace('id="fast_travel_to_position"', 'id="pd_travel_from_map_view"', 1)
+    end = states[0].end()
+    return xml[:end] + '\n' + copy + xml[end:]
+
+
+def map_calls(xml):
+    """Only the two map actions in pause.xml may call the alternate state."""
+    calls = list(re.finditer(r'<node\s+id="fast_travel"\s+state="fast_travel\.(fast_travel_to_position)"',
+                             visible_tags(xml)))
+    if 'pd_travel_from_map_view' in xml or len(calls) != 2:
+        return None
+    for call in reversed(calls):
+        xml = xml[:call.start(1)] + 'pd_travel_from_map_view' + xml[call.end(1):]
+    return xml
+
+
+def session_media(folder, automatic, travel):
+    files = dict.fromkeys(('network_matchmaking.xml', 'fast_travel.xml', 'pause.xml'))
+    if automatic:
+        files['network_matchmaking.xml'] = stateflow_override(folder, 'network_matchmaking.xml', private_matchmaking)
+    if travel:
+        destination = stateflow_override(folder, 'fast_travel.xml', map_destination)
+        calls = stateflow_override(folder, 'pause.xml', map_calls)
+        if destination and calls:
+            files['fast_travel.xml'], files['pause.xml'] = destination, calls
+    return files
 
 
 def mute_music(winmm):
@@ -393,8 +490,17 @@ def private_server_tile(cfg, address):
             break
 
 
+def dualsense20(path):
+    """Only enable the optional controller bridge on the known local proxy."""
+    try:
+        return (not path.is_symlink() and path.is_file() and path.stat().st_size < 1024 * 1024
+                and sha256(path.read_bytes()).hexdigest() == DUALSENSE20_SHA256)
+    except OSError:
+        return False
+
+
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
-                  host_mode='choose'):
+                  host_mode='choose', auto_confirm=True, dualsense=False):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -428,6 +534,9 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
     with ZipFile(patch) as bundle:
         write_private(plugins/'HorizonConnect.dll', bundle.read('HorizonConnect-PartyDeck.dll'))
+        if host == '192.168.247.11' and auto_confirm:
+            # Each player has a local session directory, including guests.
+            write_private(plugins/'HorizonConnect/server/fh2srv.py', bundle.read('fh2srv.py'))
         if leader and not public:
             # Only the private host answers activity queries. Restore the
             # upstream server from the main ZIP when switching to online.
@@ -449,14 +558,16 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     address = server_address(server) if public else f'{host}:{PORT}'
     follow = auto_join and not leader and host == '192.168.247.11'
     start = HOST_MODES[host_mode] if leader and host == '192.168.247.11' else 0
+    automated = bool(follow or start)
     update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow), HostMode=start,
+           AutoConfirm=int(automated and auto_confirm), DualSense20=int(automated and dualsense),
            French=int(get_language() == 'fr'))
     private_server_tile(cfg, '' if public else address)
     write_private(settings, render(cfg))
     return winmm, render(options, 'utf-8')
 
 
-def mount_mods(directory, area):
+def mount_mods(directory, area, overrides):
     """Keep the directories checked by Extra Options on Azimuth's filesystem."""
     from partydeck_bottles import regular_directory
     from partydeck_borderlands2 import child
@@ -471,6 +582,16 @@ def mount_mods(directory, area):
     private = area/'mods'/package
     regular_directory(view/package/'plugins')
     write_private(view/package/'mod.json', (private/'mod.json').read_bytes())
+    # Horizon Connect has its own manifest-defined media directory. Use a
+    # separate loose-media addon, on the same filesystem as the EO loader.
+    flow = view/'Forza Horizon 2/PartyDeck/media/stateflow'
+    if any(overrides.values()) or flow.exists():
+        regular_directory(flow)
+        for name, data in overrides.items():
+            if data:
+                write_private(flow/name, data)
+            else:
+                (flow/name).unlink(missing_ok=True)
     subprocess.run(['mount', '--bind', view, mods], check=True)
     plugins = mods/package/'plugins'
     subprocess.run(['mount', '--bind', private/'plugins', plugins], check=True)
@@ -509,20 +630,28 @@ def prepare(base, player, rom, directory, prefix, wine):
     settings = profile[ADAPTER]
     name = settings['names'][int(player.name[1:])-1]
     leader = player.name == 'j1'
-    winmm, options = setup_plugins(area, archives, name, host, leader, settings['server'],
-                                   music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
-                                   host_mode=settings['host_mode'])
     festival = profile['play_mode'] == 'split' and settings['festival_fix']
-    if festival:
-        winmm = festival_entry(winmm)
+    automatic = (host == '192.168.247.11' and settings['auto_confirm']
+                 and (settings['host_mode'] != 'manual' if leader else settings['auto_join']))
     width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
     height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
     display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)))
     with remember_game_mounts(directory, player, azimuth.name) as remounted:
-        temporary_ini = configure_azimuth(directory, prefix, name, player=player, display=display, video=settings)
+        temporary_ini, folder = configure_azimuth(directory, prefix, name, player=player, display=display, video=settings)
         if temporary_ini is not None:
             remounted.add(temporary_ini)
-        remounted.update(mount_mods(directory, area))
+        travel = host == '192.168.247.11' and profile['play_mode'] == 'split' and settings['map_travel']
+        media = session_media(folder, automatic, travel)
+        # Never schedule an X press in addition to the native confirmation.
+        confirmation = 'native' if media['network_matchmaking.xml'] else 'button' if automatic else 'manual'
+        winmm, options = setup_plugins(
+            area, archives, name, host, leader, settings['server'],
+            music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
+            host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
+            dualsense=host == '192.168.247.11' and dualsense20(child(directory, 'd3d12.dll')))
+        if festival:
+            winmm = festival_entry(winmm)
+        remounted.update(mount_mods(directory, area, media))
         for filename, data in [('winmm.dll', winmm), ('FH2_ExtraOptions.ini', options)]:
             target = child(directory, filename)
             if target.is_symlink() or (target.exists() and not target.is_file()):
@@ -538,7 +667,8 @@ def prepare(base, player, rom, directory, prefix, wine):
     video += ''.join(f' · {key}={settings[key]}' for key in VIDEO if settings[key] != 'keep')
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
-          f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · {video}", flush=True)
+          f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
+          f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · {video}", flush=True)
 
 
 if __name__ == '__main__':

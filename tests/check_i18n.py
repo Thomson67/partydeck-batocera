@@ -821,9 +821,20 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
                 else 'Player 1 activity at startup', ['choose', 'freeroam', 'roadtrip', 'manual'])
         assert fields(1, 'fh2', session=mode)[:4] == [direct, music, host, follow]
     assert fields(1, 'fh2', session=dict(linked, lan_role='guest'))[:3] == [direct, music, follow]
+    confirm = ('fh2.auto_confirm', 'Confirmer la session (X / Carré)' if language == 'fr'
+               else 'Confirm session (X / Square)', [True, False])
+    for mode in (split, linked, dict(linked, lan_role='guest')):
+        assert confirm in fields(1, 'fh2', session=mode)
+    assert [label_value(confirm[0], v) for v in confirm[2]] == (
+        ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
     festival = ('fh2.festival_fix', 'Correctif d’entrée au festival' if language == 'fr'
                 else 'Festival entry fix', [True, False])
     assert festival in fields(1, 'fh2', session=split)
+    travel = ('fh2.map_travel', 'Voyage instantané · chargement local' if language == 'fr'
+              else 'Fast travel · local streaming', [True, False])
+    assert travel in fields(1, 'fh2', session=split)
+    for mode in (linked, online):
+        assert not any(key == travel[0] for key, *_ in fields(1, 'fh2', session=mode))
     assert [label_value(festival[0], v) for v in festival[2]] == (
         ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
     for mode in (linked, online):

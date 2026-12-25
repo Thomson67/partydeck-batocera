@@ -282,8 +282,10 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             if not network or session.get('lan_role') != 'guest':
                 rows.append(('fh2.host_mode', tr('Partie de J1 au démarrage'), list(fh2.HOST_MODES)))
             rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
+            rows.append(('fh2.auto_confirm', tr('Confirmer la session (X / Carré)'), [True, False]))
             if not network:
                 rows.append(('fh2.festival_fix', tr('Correctif d’entrée au festival'), [True, False]))
+                rows.append(('fh2.map_travel', tr('Voyage instantané · chargement local'), [True, False]))
         rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
             rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
@@ -2935,7 +2937,11 @@ class App:
                     elif selected == 'fh2.host_mode':
                         subtitle = tr('Sur la route, relâchez les boutons pour lancer la partie. Le choix manuel reste disponible.')
                     elif selected == 'fh2.auto_join':
-                        subtitle = tr('Une tentative par invité, une fois sur la route. Si besoin, ouvrez Pause avec la manette.')
+                        subtitle = tr('Les invités suivent J1 au démarrage et à chaque passage entre Balade libre et Road Trip.')
+                    elif selected == 'fh2.auto_confirm':
+                        subtitle = tr('Confirme automatiquement la session privée en Balade libre et en Road Trip.')
+                    elif selected == 'fh2.map_travel':
+                        subtitle = tr('Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.')
                     elif selected == 'fh2.festival_fix':
                         subtitle = tr('Évite une attente ajoutée par Extra Options. Désactivez si le décor du festival reste incomplet.')
                     elif selected == 'fh2.frame_rate':
