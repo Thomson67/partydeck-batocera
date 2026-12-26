@@ -58,7 +58,7 @@ def matches(rom):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
-                single_queue=True, auto_confirm=True, map_travel=False, traffic=True, native_events=True,
+                single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
@@ -84,7 +84,10 @@ def validate(options):
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
             'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-            'auto_confirm', 'map_travel', 'traffic', 'native_events')):
+            'auto_confirm', 'map_travel', 'native_events')):
+        raise ValueError(tr('Réglages FH2 invalides.'))
+    # Keep both saved boolean choices. Only the road-only experiment uses a string.
+    if not isinstance(data['traffic'], bool) and data['traffic'] != 'road':
         raise ValueError(tr('Réglages FH2 invalides.'))
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
@@ -520,7 +523,7 @@ def dualsense20(path):
 
 
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
-                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=True):
+                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -530,7 +533,9 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     if music_j1_only and not leader and host != 'online':
         winmm = mute_music(winmm)
     public = host == 'online'
-    split_host = split and leader and host == '192.168.247.11'
+    split = split and host == '192.168.247.11'
+    split_host = split and leader
+    road_traffic = split and traffic == 'road'
     update(section(options, 'Frontend'), EnableSocial=1)
     update(section(options, 'Content'), UnlockDLC=0, OfflineVIP=0, UnlockStormIslandCars=0)
     # EnableSocial only exposes the tab. Private sessions need Extra Options'
@@ -555,8 +560,9 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
     with ZipFile(patch) as bundle:
         write_private(plugins/'HorizonConnect.dll', bundle.read('HorizonConnect-PartyDeck.dll'))
-        if host == '192.168.247.11' and auto_confirm:
-            # Each player has a local session directory, including guests.
+        if host == '192.168.247.11' and (auto_confirm or (split_host and road_traffic)):
+            # The offer fallback uses the local session directory. The Split
+            # host also needs the road-traffic launch flag with native offers.
             write_private(plugins/'HorizonConnect/server/fh2srv.py', bundle.read('fh2srv.py'))
         if leader and not public:
             # Only the private host answers activity queries. Restore the
@@ -584,7 +590,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     automated = bool(follow or start)
     update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow), HostMode=start,
            AutoConfirm=int(automated and auto_confirm), DualSense20=int(automated and dualsense),
-           NoTraffic=int(split_host and not traffic),
+           Split=int(split), NoTraffic=int(split_host and not traffic), RoadTraffic=int(road_traffic),
            French=int(get_language() == 'fr'))
     private_server_tile(cfg, '' if public else address)
     write_private(settings, render(cfg))
@@ -694,7 +700,8 @@ def prepare(base, player, rom, directory, prefix, wine):
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
           f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · "
-          f"native_events={int(events)} · traffic={int(not split or settings['traffic'])} · {video}", flush=True)
+          f"native_events={int(events)} · traffic={int(not split or bool(settings['traffic']))} · "
+          f"road_traffic={int(split and settings['traffic'] == 'road')} · {video}", flush=True)
 
 
 if __name__ == '__main__':

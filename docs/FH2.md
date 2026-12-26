@@ -41,9 +41,13 @@ Pour tester, rejoignez la Balade libre à deux et entrez au festival depuis la r
 
 ## Circulation partagée en Split
 
-Le relais de J1 vérifie si chaque voiture de circulation a encore un pilote simulé. Quand une instance arrête de gérer une voiture, le relais attend jusqu’à cinq secondes qu’une autre instance puisse la reprendre. Si aucune n’est prête, il retire cette voiture. Les voitures des joueurs restent en place. Dans le journal du serveur, `unowned` indique combien de voitures attendent encore. Les compteurs `reassigned` et `retired` totalisent les reprises et les retraits.
+Dans **Options → Circulation partagée**, choisissez un mode, enregistrez puis relancez FH2. Ce choix concerne les voitures civiles de la partie Split. Il ne modifie ni les voitures des joueurs ni les modes LAN et En ligne.
 
-Pour isoler un blocage, commencez en Balade libre avec **Options → Circulation partagée** activée par défaut. Essayez le voyage de J2, puis le garage de J1 une fois les deux joueurs sur la route. Si le blocage revient, désactivez uniquement la circulation et relancez. Cette option envoie `--no-traffic` au relais de J1 pour toute la partie Split. Elle ne modifie ni le LAN ni le mode En ligne.
+- **Désactivé** est le réglage recommandé. Le relais de J1 démarre avec `--no-traffic`. C’est le réglage des nouveaux profils et des profils sans valeur enregistrée.
+- **Sur la route** est expérimental. La circulation reprend pour chaque joueur après deux secondes avec les commandes de conduite disponibles, même à l’arrêt. Elle se suspend pour ce joueur dans les menus, pendant un chargement ou en cas de perte de focus. Les participants à une course restent sans circulation jusqu’au retour sur la route. Un autre joueur peut continuer à rouler avec la circulation. En Road Trip, la circulation est limitée au trajet vers le départ.
+- **En continu** conserve le comportement de l’ancienne option activée. Si une voiture perd son pilote simulé, le relais attend jusqu’à cinq secondes qu’une autre instance puisse la reprendre avant de la retirer. Des chargements sans fin ont été observés dans ce mode à l’entrée du garage, en voyage rapide et sur la grille.
+
+Le réglage déjà enregistré reste prioritaire. Pour tester **Sur la route**, entrez au garage depuis la route, faites un voyage rapide puis lancez une course à deux. Le journal de lancement affiche `road_traffic=1`. Recherchez `PartyDeck: road traffic` dans le journal du relais de J1 pour voir les suspensions et les reprises. Le signal indique si le jeu rend le contrôle de la voiture, sans identifier chaque écran de chargement. Si le blocage revient, sélectionnez **Désactivé** et relancez la partie.
 
 ## Voyage instantané depuis la carte en Split
 
@@ -89,6 +93,8 @@ Le journal de chaque joueur indique la taille à l’écran (`tile`) et la réso
 3. Pour rejoindre manuellement, y compris après une déconnexion, ouvrez **Pause → View → même activité → Server List → PartyDeck LAN**. Sur DualSense, essayez la touche Créer à gauche du pavé tactile. Au clavier, utilisez **F12**. Passez les pages de présentation au premier lancement. Tous les joueurs, y compris J1, choisissent le même serveur. **My server** sert à héberger sur Internet.
 
 Pour changer d’activité, **J1 seul** ouvre **Pause → Social → Road Trip en ligne** ou **Balade libre en ligne**. Les invités suivent le changement après confirmation du relais. Évitez **X → Rejoindre** sur la carte. Si la tuile Social est verrouillée, utilisez la méthode manuelle ci-dessus sur J1.
+
+Si les deux joueurs quittent la session après une période d’inactivité, les départs de course en ligne peuvent disparaître. Vérifiez la liste des joueurs. En Split, J1 peut rouvrir **Pause → Social → Balade libre en ligne**. Avec **Rejoindre J1 automatiquement**, J2 suit aussi une nouvelle connexion à la même activité. Si seul J2 a quitté, utilisez la jonction manuelle. Le délai d’inactivité du jeu reste inchangé.
 
 **Confirmer la session (X / Carré)** est activé par défaut. PartyDeck prépare une copie locale de `network_matchmaking.xml` pour que FH2 rejoigne directement les parties privées en Balade libre et en Road Trip. La ligne `PartyDeck FH2` indique `confirm=native`. Les demandes publiques, les invitations et Storm Island gardent leurs réglages. Si les deux entrées privées ne sont pas reconnues, `confirm=button` indique que PartyDeck peut tenter un seul appui sur X (Carré sur DualSense) après la réponse du serveur local. Les deux méthodes sont exclusives. Si le bandeau reste affiché, confirmez à la manette. Désactivez l’option pour conserver la confirmation manuelle sans perdre le suivi de J1. Le choix de J1, les votes et les voitures restent sous votre contrôle.
 
@@ -167,9 +173,13 @@ The four settings below default to **Use Azimuth setting**. Overrides apply to e
 
 ### Shared traffic in Split
 
-P1's relay checks whether each civilian car still has a driver. When the instance simulating a car stops managing it, the relay allows up to five seconds for another instance to take over. If none is ready, the relay removes that car. Player cars are unaffected. In the server log, `unowned` counts waiting cars. The `reassigned` and `retired` counters track completed handovers and removals.
+Choose a mode in **Options → Shared traffic**, save and restart FH2. This only affects civilian cars in Split. Player cars, LAN and Online remain unchanged.
 
-To check a loading issue, start Free Roam with **Options → Shared traffic** on, the default. Try fast travel on P2 and then garage entry on P1 once both are driving. If loading hangs again, turn off traffic alone and restart. This option passes `--no-traffic` to P1's relay for the entire Split session. LAN and Online are unchanged.
+- **Disabled** is recommended. P1’s relay starts with `--no-traffic`. This is the default for new profiles and profiles without a saved value.
+- **On the road** is experimental. Traffic resumes independently for each player after two seconds with driving controls available, even when parked. Menus, loading or loss of focus suspend that player’s traffic. Participants have no civilian traffic during races. Other drivers can keep their traffic. On Road Trips traffic is limited to the drive to the event.
+- **Always on** retains the old enabled setting. When a car loses its simulated driver, the relay allows up to five seconds for another player to take over before removing it. Loading stalls have been observed at the garage, during fast travel and on the grid in this mode.
+
+Saved choices take priority. To try **On the road**, enter the garage from the road, fast travel and start a race together. The startup log shows `road_traffic=1`. Look for `PartyDeck: road traffic` in P1's relay log for suspend and resume messages. The signal reflects driving controls and cannot identify every loading screen. If a loading screen hangs, choose **Disabled** and restart.
 
 ### Fast travel from the map in Split
 
@@ -180,6 +190,8 @@ Look for `map_travel=1` on the `PartyDeck FH2` line to check that both files wer
 ### Road Trip
 
 To switch activities, **P1 alone** opens **Pause → Social → Online Road Trip** or **Online Free Roam**. Guests follow once the private relay confirms the change. Avoid **X → Join** on the map. If the Social tile is locked, use **Pause → View (Create on DualSense) or F12 → activity → Server List → PartyDeck LAN** on P1. Guests can also use this path to rejoin manually.
+
+If both players disconnect after inactivity, online races may disappear from the map. Check the player list. In Split, P1 can reopen **Pause → Social → Online Free Roam**. With auto-join enabled, P2 also follows a new P1 connection to the same activity. If only P2 left, rejoin manually. The game’s inactivity timer is unchanged.
 
 **Confirm session (X / Square)** defaults to on. PartyDeck prepares a local copy of `network_matchmaking.xml` so FH2 can join private Free Roam and Road Trip sessions directly. Check for `confirm=native` in the `PartyDeck FH2` log line. Public requests, invitations and Storm Island keep their settings. If PartyDeck cannot match both entries, `confirm=button` allows one X press (Square on DualSense) after the local server response. Only one method runs. If the banner stays up, confirm manually. Turn the option off to keep manual confirmation while following P1. Manual hosting and guests with auto-join disabled stay manual. The driver still chooses the activity, votes and selects a car. Direct controller support for FH2-DualSense test20 requires the recognized local build. Its file stays intact.
 
@@ -211,4 +223,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 - [FH2MP analysis of Extra Options and online event markers](https://github.com/Charelene/FH2MP/blob/a1e87f79fcb8a2b4ce748abe70d9b9c5f77ea4ab/shim/src/eo_routes.inc)
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/8b7fde5d180639ee40ece5d64a7909000db5abae/fh2)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/007e9f0c14d84d57a3187828a821c12b9171abfd/fh2)

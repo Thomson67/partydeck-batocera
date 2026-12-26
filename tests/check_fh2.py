@@ -166,7 +166,11 @@ def sessions(root):
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
-    assert not legacy['map_travel'] and legacy['traffic'] and legacy['native_events']
+    assert not legacy['map_travel'] and legacy['traffic'] is False and legacy['native_events']
+    for traffic in (True, False, 'road'):
+        assert fh.validate({'traffic': traffic})['traffic'] == traffic
+    for bad in (0, 'on', 'always', [], {}):
+        rejects(fh.validate, {'traffic':bad})
     proxy = root/'d3d12.dll'
     proxy.write_bytes(b'unknown')
     assert not fh.dualsense20(proxy)
@@ -204,8 +208,9 @@ def sessions(root):
         assert model.data['adapter'] == 'fh2'
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
         assert model.data['fh2']['single_queue']
+        assert model.data['fh2']['traffic'] is False
         custom = dict(host_mode='roadtrip', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
-                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic=False,
+                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic='road',
                       native_events=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
@@ -476,8 +481,11 @@ def plugins(root):
             trip = relay.with_name('roadtrip.py')
             assert trip.read_bytes() == (b'group' if i == 1 and host == '192.168.247.11' else b'upstream')
             cfg = fh.ini(settings.read_bytes())
-            host_split = i == 1 and host == '192.168.247.11' and split
+            private_split = host == '192.168.247.11' and split
+            host_split = i == 1 and private_split
             assert relay.with_name('traffic.py').read_bytes() == (b'recover' if host_split else b'upstream')
+            assert cfg['PartyDeck']['Split'] == str(int(private_split))
+            assert cfg['PartyDeck']['RoadTraffic'] == str(int(private_split and traffic == 'road'))
             assert cfg['PartyDeck']['NoTraffic'] == str(int(host_split and not traffic))
             assert cfg['PartyDeck']['AutoJoin'] == str(int(auto and i != 1 and host == '192.168.247.11'))
             expected = fh.HOST_MODES[mode] if i == 1 and host == '192.168.247.11' else 0
@@ -485,12 +493,16 @@ def plugins(root):
             active = host == '192.168.247.11' and (mode != 'manual' if i == 1 else auto)
             assert cfg['PartyDeck']['DualSense20'] == str(int(active))
             assert cfg['PartyDeck']['AutoConfirm'] == str(int(active and confirm))
-            offers = host == '192.168.247.11' and confirm
+            offers = (host == '192.168.247.11' and confirm) or (host_split and traffic == 'road')
             assert relay.with_name('fh2srv.py').read_bytes() == (b'offers' if offers else b'upstream')
             return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')
         for split in (True, False, True):
-            assert configure('192.168.247.11', split=split, traffic=False)['xbl']['Xuid'] == cfg['xbl']['Xuid']
+            for value in ('road', True, False):
+                result = configure('192.168.247.11', split=split, traffic=value, confirm=False)
+                assert result['xbl']['Xuid'] == cfg['xbl']['Xuid']
+        configure('online', traffic='road')
+        configure('192.168.247.11', traffic='road', auto=False, mode='manual')
         assert cfg['online']['OpenToLan'] == str(int(i==1))
         assert cfg['PartyDeck']['Relay'] == '192.168.247.11:5101'
         assert cfg['servers']['S1'] == 'Original'
@@ -542,20 +554,24 @@ def check_host_mode(server):
     sys.path.insert(0, str(server))
     import relay
     udp = Mock()
-    peer = SimpleNamespace(user=17, synced=True, is_bot=False)
+    peer = SimpleNamespace(user=17, synced=True, is_bot=False, joined=0)
     other = SimpleNamespace(user=23, synced=True, is_bot=False)
     free = SimpleNamespace(mu=threading.Lock(), peers={}, leader_xuid=17)
     trip = SimpleNamespace(mu=threading.Lock(), peers={})
     hub = relay.Hub(udp, {'freeroam':free, 'roadtrip':trip})
-    def expect(mode):
+    def expect(mode, session=None):
         addr = ('192.168.247.12', 5100)
-        udp.recvfrom.side_effect = [(b'PDH2?', addr), StopIteration]
+        request = b'PDH2?' if session is None else b'PDS2?'
+        udp.recvfrom.side_effect = [(request, addr), StopIteration]
         udp.sendto.reset_mock()
         try:
             hub.run()
         except StopIteration:
             pass
-        udp.sendto.assert_called_once_with(b'PDH2!' + bytes([mode]), addr)
+        reply = request[:-1] + b'!' + bytes([mode])
+        if session is not None:
+            reply += session.to_bytes(4, 'little')
+        udp.sendto.assert_called_once_with(reply, addr)
     free.peers[0] = other
     expect(0)
     trip.peers[1] = peer
@@ -565,10 +581,16 @@ def check_host_mode(server):
     expect(2)
     free.peers[1] = peer
     expect(0)
+    expect(0,0)
     trip.peers.clear()
     expect(1)
+    expect(1,1)
     free.peers.clear()
     expect(0)
+    expect(0,0)
+    peer.joined = 2
+    free.peers[1] = peer
+    expect(1,3)
     print('FH2 host activity: waiting, late join, Road Trip, transition, Free Roam and exit passed.')
     check_roadtrip(relay.roadtrip)
 
@@ -630,7 +652,7 @@ def check_relay(server):
     server_code = """import sys, threading
 sys.path.insert(0,sys.argv[1])
 import relay
-relay.start(None, threading.Lock(), 5101, host='::')
+relay.start(None, threading.Lock(), 5101, host='::', traffic_models=[42], road_traffic=True)
 print('READY',flush=True)
 sys.stdin.buffer.read()
 """
@@ -645,6 +667,9 @@ info = json.loads(data[5:])
 assert info['players']==0 and info['roadtrip']==0 and info['max']>=8
 sock.sendto(b'PDH2?', ('192.168.247.11', 5101))
 assert sock.recvfrom(1400) == (b'PDH2!'+bytes([0]), sender)
+sock.sendto(b'PDT2'+bytes([1]), ('192.168.247.11', 5101))
+sock.sendto(b'PDS2?', ('192.168.247.11', 5101))
+assert sock.recvfrom(1400) == (b'PDS2!'+bytes(5), sender)
 """
     if not os.getenv('FH2_NETNS'):
         # Restricted CI machines may forbid the netlink socket needed by ip.
@@ -657,7 +682,7 @@ assert sock.recvfrom(1400) == (b'PDH2!'+bytes([0]), sender)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as port:
             port.bind(('127.0.0.1', 0))
             number = port.getsockname()[1]
-        relay.start(None, threading.Lock(), number, host='127.0.0.1')
+        relay.start(None, threading.Lock(), number, host='127.0.0.1', traffic_models=[42], road_traffic=True)
         for idx in range(1,5):
             client = probe.replace('192.168.247.11','127.0.0.1').replace('5101',str(number))
             client = client.replace("('', 5100)", f"('127.0.0.{idx}', 0)")
@@ -719,14 +744,14 @@ def linux_test(source):
     for width, height, render_height in ((1920, 540, 720), (960, 1080, 1080)):
         video = dict(graphics='high' if render_height == 720 else 'custom',
                      frame_rate='60', vsync='off', antialiasing='msaax2')
-        linux_view(source, 2, width, height, render_height, video)
+        linux_view(source, 2, width, height, render_height, video, traffic='road')
     linux_view(source, 1, 1920, 1080, None, {}, mode='lan')
     linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'),
                festival_fix=False, native_events=False)
 
 
 def linux_view(source, count, width, height, render_height, video, *, mode='split', festival_fix=True,
-               native_events=True):
+               native_events=True, traffic=False):
     from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -752,7 +777,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
             profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True,
-                                  traffic=False, native_events=native_events)
+                                  traffic=traffic, native_events=native_events)
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -828,7 +853,10 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
                     config = fh.ini(dll.with_suffix('.ini').read_bytes())
                     host_split = mode == 'split' and player.name == 'j1'
-                    assert config['PartyDeck']['NoTraffic'] == str(int(host_split))
+                    road = traffic == 'road' and mode == 'split'
+                    assert config['PartyDeck']['NoTraffic'] == str(int(host_split and not traffic))
+                    assert config['PartyDeck']['RoadTraffic'] == str(int(road))
+                    assert config['PartyDeck']['Split'] == str(int(mode == 'split'))
                     traffic_script = (dll.parent/'HorizonConnect/server/traffic.py').read_bytes()
                     assert (b'def recover_traffic(' in traffic_script) == host_split
                     assert config['PartyDeck']['AutoJoin'] == str(int(player.name != 'j1'))
@@ -849,7 +877,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                     assert b'FH2PluginVehicleUpdate\0' in expected
                     assert b'PartyDeck: auto host' in expected and b'PartyDeck: host choice' in expected
                     assert b'PartyDeck: confirm private session' in expected
-                    assert (b'X-PartyDeck-Session' in (dll.parent/'HorizonConnect/server/fh2srv.py').read_bytes()) != native
+                    assert (b'X-PartyDeck-Session' in (dll.parent/'HorizonConnect/server/fh2srv.py').read_bytes()) == (
+                        not native or (road and host_split))
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == expected
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
                 if temporary:
