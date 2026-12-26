@@ -574,9 +574,7 @@ def check_host_mode(server):
     free = SimpleNamespace(mu=threading.Lock(), peers={}, leader_xuid=17)
     trip = SimpleNamespace(mu=threading.Lock(), peers={})
     hub = relay.Hub(udp, {'freeroam':free, 'roadtrip':trip})
-    def expect(mode, session=None):
-        addr = ('192.168.247.12', 5100)
-        request = b'PDH2?' if session is None else b'PDS2?'
+    def request_status(request, addr, mode, session):
         udp.recvfrom.side_effect = [(request, addr), StopIteration]
         udp.sendto.reset_mock()
         try:
@@ -587,11 +585,20 @@ def check_host_mode(server):
         if session is not None:
             reply += session.to_bytes(4, 'little')
         udp.sendto.assert_called_once_with(reply, addr)
+    def expect(mode, session=None):
+        request_status(b'PDH2?' if session is None else b'PDS2?', ('192.168.247.12', 5100), mode, session)
+    def recovery(busy, ticket):
+        for addr in [('192.168.247.11', 42012), ('::ffff:192.168.247.11', 42012, 0, 0)]:
+            request_status(b'PDR2?', addr, busy, ticket)
+    recovery(0, 0)
     free.peers[0] = other
     expect(0)
+    hub.race_exit = 13
+    recovery(0, 13)
     trip.peers[1] = peer
     peer.synced = False
     expect(0)
+    recovery(1, 0)
     peer.synced = True
     expect(2)
     free.peers[1] = peer
@@ -606,6 +613,7 @@ def check_host_mode(server):
     peer.joined = 2
     free.peers[1] = peer
     expect(1,3)
+    recovery(1, 0)
     print('FH2 host activity: waiting, late join, Road Trip, transition, Free Roam and exit passed.')
     check_roadtrip(relay.roadtrip)
 
@@ -892,6 +900,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                     assert b'FH2PluginVehicleUpdate\0' in expected
                     assert b'PartyDeck: auto host' in expected and b'PartyDeck: host choice' in expected
                     assert b'PartyDeck: confirm private session' in expected
+                    assert b'PartyDeck: host race exit' in expected
+                    assert b'PartyDeck: Wine Gamepad fallback' in expected
                     assert (b'X-PartyDeck-Session' in (dll.parent/'HorizonConnect/server/fh2srv.py').read_bytes()) == (
                         not native or (road and host_split))
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == expected
