@@ -842,6 +842,15 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert travel in fields(1, 'fh2', session=split)
     traffic = ('fh2.traffic', 'Circulation partagée' if language == 'fr' else 'Shared traffic', [False, 'road'])
     assert traffic in fields(1, 'fh2', session=split)
+    rivals = ('fh2.rivals', 'Adversaires IA · essai' if language == 'fr' else 'AI opponents · experimental',
+              ['off','novice','easy','average','above_average','highly_skilled','expert','pro','unbeatable'])
+    for mode in (split, linked):
+        assert rivals in fields(1, 'fh2', session=mode)
+    for mode in (online, dict(linked, lan_role='guest')):
+        assert not any(key == rivals[0] for key, *_ in fields(1, 'fh2', session=mode))
+    assert [label_value(rivals[0], k) for k in rivals[2]] == (
+        ['Désactivé','Débutant','Facile','Moyen','Au-dessus de la moyenne','Très doué','Expert','Pro','Imbattable']
+        if language == 'fr' else ['Disabled','New Racer','Easy','Medium','Above Average','Highly Skilled','Expert','Pro','Unbeatable'])
     assert [label_value(traffic[0], v) for v in traffic[2]] == (
         ['Désactivé', 'Sur la route'] if language == 'fr' else ['Disabled', 'On the road'])
     for mode in (linked, online):

@@ -33,6 +33,16 @@ Le réglage audio s’applique uniquement à la copie privée d’Extra Options 
 
 Si la carte est vide malgré les filtres, vérifiez **Options → Balade libre · départs de course**, activé par défaut en Split et en LAN. Extra Options 0.6.1 renomme les points de départ pour son option solo « Show All Events », qui ne reçoit pas les changements d’état du mode en ligne. PartyDeck conserve les noms et la liste d’épreuves d’origine du jeu dans les instances privées. Le réglage solo d’Extra Options ne peut donc plus ajouter d’épreuves dans ces instances. Les fichiers solo et le mode En ligne de PartyDeck restent inchangés. Pour comparer, désactivez cette option et relancez. Le journal de lancement indique `native_events=1` quand le correctif est actif.
 
+## Adversaires IA en course privée
+
+L’hôte peut choisir **Options → Adversaires IA · essai** en Split et en LAN. Le réglage est désactivé par défaut. Les huit niveaux, de Débutant à Imbattable, ajustent l’allure du relais. Laissez la circulation partagée désactivée pour ce test.
+
+1. Lancez une course classique en Balade libre privée. Faites participer tous les joueurs. Au moins un pilote doit terminer la course avec une voiture du jeu de base, sans téléportation ni longue interruption des données.
+2. Relancez la même épreuve avec les mêmes règles et la même classe, sans fermer FH2. Le relais essaie de compléter la grille à douze, soit dix adversaires à deux. Il garde au maximum six tracés en mémoire par activité. Le relais du Road Trip utilise son propre historique.
+3. Dans le dernier journal du serveur de J1, cherchez `PartyDeck rivals:` puis `learned track` à l’arrivée et `offline profiles` à la revanche. Si les voitures manquent ou si le chargement pose problème, désactivez l’option puis relancez FH2.
+
+Les noms et les traits disponibles viennent du cache solo local. Le relais utilise le tracé appris pour calculer la progression de chaque adversaire. Il choisit des véhicules de série selon la classe, les limites d’indice de performance et, lorsqu’elle est connue, la catégorie de la voiture de référence. Le choix exact du solo, les réglages mécaniques, la conduite native et les collisions ne sont pas reproduits. Le placement, les temps et le classement restent à vérifier en jeu. Les épreuves avec spectateurs, les modes Roi et Infection et les données non reconnues conservent les pilotes humains seuls. Aucun réglage ne s’applique aux serveurs Internet.
+
 ## Entrée au festival en Split
 
 Dans **Options**, **Correctif d’entrée au festival** est activé par défaut en Split. Il retire l’attente de chargement ajoutée par Extra Options 0.6.1 après le démarrage de la caméra dans le garage du festival principal. La transition d’une image et les chargements du jeu restent en place. Chaque joueur utilise une copie temporaire. Le LAN, le mode En ligne et le jeu solo restent inchangés.
@@ -153,6 +163,16 @@ Join the same private Free Roam session with at least two players. Once both car
 
 **Options → Free Roam · race starts** defaults to on for Split and LAN. Extra Options 0.6.1 renames the starts for its solo Show All Events feature, which misses online state changes. PartyDeck keeps the original game’s activation names and event list. Show All Events can no longer add solo races inside these private instances. Solo files and PartyDeck Online are unchanged. Turn it off and relaunch to compare. Look for `native_events=1` in the startup log.
 
+### Private race opponents
+
+On the Split or LAN host, **Options → AI opponents · experimental** defaults to off. Eight levels from New Racer to Unbeatable adjust server pace. Leave shared traffic disabled for this test.
+
+1. Have everyone enter a standard private Free Roam race. At least one driver must finish in a base game car without teleporting or prolonged packet gaps.
+2. Run the same race with the same rules and class again without closing FH2. The relay aims for twelve cars, including ten rivals for two humans. It keeps up to six lines in memory per activity. Road Trip has its own history.
+3. In P1’s latest server log look for `PartyDeck rivals:`, `learned track` at the finish and `offline profiles` at the rematch. Disable this option and relaunch if cars are missing or loading hangs.
+
+Names and available driving traits come from the local offline cache. The server calculates each driver's progress along the learned line. Stock base game vehicles match the class, performance limits and the reference car’s category when available. Exact solo selection, tuning, native driving and collisions are outside this prototype. Grid placement, timings and results need in-game testing. Races with spectators, King, Infection and unrecognized data keep human drivers only. Internet servers are unaffected.
+
 ### Festival entry in Split mode
 
 In **Options**, **Festival entry fix** defaults to on in Split mode. It removes the extra streaming wait that Extra Options 0.6.1 adds after the camera starts in the main festival garage. The one-frame transition and the game's own loading steps remain in place. Each player uses a temporary copy. LAN, Online and single-player sessions are unchanged.
@@ -229,4 +249,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 - [FH2MP analysis of Extra Options and online event markers](https://github.com/Charelene/FH2MP/blob/a1e87f79fcb8a2b4ce748abe70d9b9c5f77ea4ab/shim/src/eo_routes.inc)
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/562d328a21a8ecac58e23a0ca0ce1ec0c453c799/fh2)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/6e186f8f3c277da70121244e0d95ae87d0b6d33f/fh2)

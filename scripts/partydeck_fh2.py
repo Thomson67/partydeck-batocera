@@ -28,6 +28,7 @@ RELAY = 'PARTYDECK_FH2_RELAY'
 PORT = 5101
 TITLE = '1a96545b'
 HOST_MODES = {'choose': 3, 'freeroam': 1, 'roadtrip': 2, 'manual': 0}
+RIVALS = ('off', 'novice', 'easy', 'average', 'above_average', 'highly_skilled', 'expert', 'pro', 'unbeatable')
 # Azimuth per-title keys. "keep" never writes a value, including when a
 # launcher setting is missing or the monitor uses a non-standard refresh rate.
 VIDEO = {
@@ -59,7 +60,7 @@ def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
-                host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
+                host_mode='choose', rivals='off', **dict.fromkeys(VIDEO, 'keep'))
 
 
 def server_address(value):
@@ -97,6 +98,7 @@ def validate(options):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['traffic'] = traffic_mode(data['traffic'])
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
+            or data['rivals'] not in RIVALS
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
@@ -530,7 +532,7 @@ def dualsense20(path):
 
 
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
-                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False):
+                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False, rivals='off'):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -567,9 +569,15 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
     with ZipFile(patch) as bundle:
         write_private(plugins/'HorizonConnect.dll', bundle.read('HorizonConnect-PartyDeck.dll'))
-        if host == '192.168.247.11' and (auto_confirm or (split_host and road_traffic)):
+        with_rivals = leader and host == '192.168.247.11' and rivals != 'off'
+        if leader and host == '192.168.247.11':
+            server_dir = regular_directory(plugins/'HorizonConnect/server')
+            write_private(server_dir/'partydeck-rivals.txt', rivals.encode('ascii'))
+            if with_rivals:
+                write_private(server_dir/'pd_rivals.py', bundle.read('pd_rivals.py'))
+        if host == '192.168.247.11' and (auto_confirm or with_rivals or (split_host and road_traffic)):
             # The offer fallback uses the local session directory. The Split
-            # host also needs the road-traffic launch flag with native offers.
+            # host needs the road-traffic flag. Rivals need the solo UserInfo profiles.
             write_private(plugins/'HorizonConnect/server/fh2srv.py', bundle.read('fh2srv.py'))
         if leader and not public:
             # Only the private host answers activity queries. Restore the
@@ -685,7 +693,7 @@ def prepare(base, player, rom, directory, prefix, wine):
             area, archives, name, host, leader, settings['server'],
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
-            split=split, traffic=settings['traffic'],
+            split=split, traffic=settings['traffic'], rivals=settings['rivals'],
             dualsense=host == '192.168.247.11' and dualsense20(child(directory, 'd3d12.dll')))
         events = host != 'online' and settings['native_events']
         winmm = session_fixes(winmm, festival=festival, events=events)
@@ -707,6 +715,7 @@ def prepare(base, player, rom, directory, prefix, wine):
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
           f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · "
+          f"rivals={settings['rivals'] if leader and host == '192.168.247.11' else 'off'} · "
           f"native_events={int(events)} · traffic={int(not split or bool(settings['traffic']))} · "
           f"road_traffic={int(split and settings['traffic'] == 'road')} · {video}", flush=True)
 

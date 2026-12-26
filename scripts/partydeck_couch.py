@@ -284,6 +284,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
             rows.append(('fh2.auto_confirm', tr('Confirmer la session (X / Carré)'), [True, False]))
             rows.append(('fh2.native_events', tr('Balade libre · départs de course'), [True, False]))
+            if not network or session.get('lan_role') != 'guest':
+                rows.append(('fh2.rivals', tr('Adversaires IA · essai'), list(fh2.RIVALS)))
             if not network:
                 rows.append(('fh2.festival_fix', tr('Correctif d’entrée au festival'), [True, False]))
                 rows.append(('fh2.map_travel', tr('Voyage instantané · chargement local'), [True, False]))
@@ -636,6 +638,11 @@ def label_value(key, value):
         return tr('Choisir dans le jeu')
     if key == 'fh2.traffic':
         return tr('Sur la route') if value else tr('Désactivé')
+    if key == 'fh2.rivals':
+        return {'off': tr('Désactivé'), 'novice': tr('Débutant'), 'easy': tr('Facile'),
+                'average': tr('Moyen'), 'above_average': tr('Au-dessus de la moyenne'),
+                'highly_skilled': tr('Très doué'), 'expert': tr('Expert'), 'pro': tr('Pro'),
+                'unbeatable': tr('Imbattable')}[value]
     if key == 'fh2.host_mode':
         return {'choose': tr('Choisir à la manette'), 'freeroam': tr('Balade libre'),
                 'roadtrip': tr('Road Trip'), 'manual': tr('Manuel')}[value]
@@ -2946,6 +2953,8 @@ class App:
                         subtitle = tr('Confirme automatiquement la session privée en Balade libre et en Road Trip.')
                     elif selected == 'fh2.native_events':
                         subtitle = tr('Rétablit les repères du jeu en Split et LAN. Le chef de session lance la course sur place.')
+                    elif selected == 'fh2.rivals':
+                        subtitle = tr('Terminez la course puis rejouez-la avec les mêmes règles pour compléter la grille à 12.')
                     elif selected == 'fh2.map_travel':
                         subtitle = tr('Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.')
                     elif selected == 'fh2.traffic':
