@@ -58,7 +58,7 @@ def matches(rom):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
-                single_queue=True, auto_confirm=True, map_travel=False, traffic=True,
+                single_queue=True, auto_confirm=True, map_travel=False, traffic=True, native_events=True,
                 host_mode='choose', **dict.fromkeys(VIDEO, 'keep'))
 
 
@@ -84,7 +84,7 @@ def validate(options):
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
             'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-            'auto_confirm', 'map_travel', 'traffic')):
+            'auto_confirm', 'map_travel', 'traffic', 'native_events')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
@@ -447,8 +447,27 @@ def mute_music(winmm):
     return bytes(private)
 
 
-def festival_entry(winmm):
-    """Keep the one-frame camera transition, without EO's extra streaming wait."""
+def session_fixes(winmm, *, festival, events):
+    """Apply the selected changes to a verified private Extra Options 0.6.1 copy."""
+    if not (festival or events):
+        return winmm
+    verified = sha256(winmm).hexdigest() in (WINMM_SHA256, MUTED_WINMM_SHA256)
+    if events:
+        # EO's offline_events.c renames every activation, but its replacement
+        # gates miss the network feature updates (see FH2MP's eo_routes.inc).
+        # Let FH2 use its own activation names and its own online event list.
+        # Keeping the stock query also excludes EO's two synthetic solo races.
+        # Each row starts with site, original_call, destination (three RVAs).
+        # Set destination = original_call so EO leaves these two calls alone.
+        rows = ((0x7cacea, 0x30bda0, 0x810ce1),   # offline_events_route_gate
+                (0x9ee766, 0x22c300, 0x9eea74))   # offline_events_extra_routes
+        for site, original, redirect in rows:
+            row = struct.pack('<III', site, original, redirect)
+            if not verified or winmm.count(row) != 1:
+                raise ValueError(tr('FH2 · Le correctif des épreuves nécessite Extra Options 0.6.1. Désactivez-le ou réinstallez cette version.'))
+            winmm = winmm.replace(row, struct.pack('<III', site, original, original), 1)
+    if not festival:
+        return winmm
     # Extra Options 0.6.1, fh2/garage.c: return_garage_plan inserts this
     # pair in garage.xml even for a normal drive-in at the main festival.
     # Match the entire template, including its terminator. Space padding
@@ -456,7 +475,7 @@ def festival_entry(winmm):
     frame = b'<node state="global.wait_one_frame" />'
     wait = b'<node state="global.wait_for_streaming" />'
     pair = frame + wait + b'\0'
-    if sha256(winmm).hexdigest() not in (WINMM_SHA256, MUTED_WINMM_SHA256) or winmm.count(pair) != 1:
+    if not verified or winmm.count(pair) != 1:
         raise ValueError(tr('FH2 · Le correctif du festival nécessite Extra Options 0.6.1. Désactivez le correctif ou réinstallez cette version.'))
     return winmm.replace(pair, frame + b' ' * len(wait) + b'\0', 1)
 
@@ -655,8 +674,8 @@ def prepare(base, player, rom, directory, prefix, wine):
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'],
             dualsense=host == '192.168.247.11' and dualsense20(child(directory, 'd3d12.dll')))
-        if festival:
-            winmm = festival_entry(winmm)
+        events = host != 'online' and settings['native_events']
+        winmm = session_fixes(winmm, festival=festival, events=events)
         remounted.update(mount_mods(directory, area, media))
         for filename, data in [('winmm.dll', winmm), ('FH2_ExtraOptions.ini', options)]:
             target = child(directory, filename)
@@ -675,7 +694,7 @@ def prepare(base, player, rom, directory, prefix, wine):
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
           f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · "
-          f"traffic={int(not split or settings['traffic'])} · {video}", flush=True)
+          f"native_events={int(events)} · traffic={int(not split or settings['traffic'])} · {video}", flush=True)
 
 
 if __name__ == '__main__':

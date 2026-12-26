@@ -25,6 +25,14 @@ Ces deux réglages sont activés par défaut, y compris pour un profil existant.
 
 Le réglage audio s’applique uniquement à la copie privée d’Extra Options 0.6.1 au lancement. Les volumes enregistrés et les fichiers du jeu solo restent intacts. Dans les journaux, cherchez `skip_launcher=1` et `music=original` pour J1 ou `music=muted` pour les autres joueurs.
 
+## Lancer une course en Balade libre
+
+1. Rejoignez la même Balade libre privée à deux et attendez que les deux joueurs puissent conduire. Repérez le chef de session avec l’étoile dans la liste des joueurs.
+2. Sur son écran, ouvrez la carte. Dans **LB / L1 → Changer de filtre**, gardez **Épreuves de course** et **Playground Games**. Essayez la course d’accélération de l’aérodrome. Le chef doit conduire jusqu’au départ pour choisir les règles et lancer l’épreuve. Les autres joueurs ont environ 15 secondes pour accepter l’invitation.
+3. Les icônes vertes avec une voiture blanche indiquent des **Défis collector**. Leur mode coopératif reste en développement dans Horizon Connect 1.4.2. Pour un **Road Trip**, J1 passe par **Pause → Social → Road Trip en ligne**. La commande **Rejoindre** du globe bleu sur la carte ne sélectionne pas le relais privé de PartyDeck.
+
+Si la carte est vide malgré les filtres, vérifiez **Options → Balade libre · départs de course**, activé par défaut en Split et en LAN. Extra Options 0.6.1 renomme les points de départ pour son option solo « Show All Events », qui ne reçoit pas les changements d’état du mode en ligne. PartyDeck conserve les noms et la liste d’épreuves d’origine du jeu dans les instances privées. Le réglage solo d’Extra Options ne peut donc plus ajouter d’épreuves dans ces instances. Les fichiers solo et le mode En ligne de PartyDeck restent inchangés. Pour comparer, désactivez cette option et relancez. Le journal de lancement indique `native_events=1` quand le correctif est actif.
+
 ## Entrée au festival en Split
 
 Dans **Options**, **Correctif d’entrée au festival** est activé par défaut en Split. Il retire l’attente de chargement ajoutée par Extra Options 0.6.1 après le démarrage de la caméra dans le garage du festival principal. La transition d’une image et les chargements du jeu restent en place. Chaque joueur utilise une copie temporaire. Le LAN, le mode En ligne et le jeu solo restent inchangés.
@@ -130,6 +138,12 @@ Both settings default to on, including for existing profiles.
 
 Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes and solo files stay intact. Check the log for `skip_launcher=1` and `music=original` on P1 or `music=muted` on the other players.
 
+### Starting a race in Free Roam
+
+Join the same private Free Roam session with at least two players. Once both cars can drive, the leader (star in the player list) can use **LB / L1** on the map to show races and Playground Games. Try the drag race at the airfield. Drive to the starting point, choose the rules and start the event. Other players have about 15 seconds to accept the invite. Green car icons mark Bucket List challenges. Co-op Bucket Lists are still in development in Horizon Connect 1.4.2. To switch to a Road Trip, P1 uses **Pause → Social → Online Road Trip**. The blue globe’s Join action does not select the PartyDeck relay.
+
+**Options → Free Roam · race starts** defaults to on for Split and LAN. Extra Options 0.6.1 renames the starts for its solo Show All Events feature, which misses online state changes. PartyDeck keeps the original game’s activation names and event list. Show All Events can no longer add solo races inside these private instances. Solo files and PartyDeck Online are unchanged. Turn it off and relaunch to compare. Look for `native_events=1` in the startup log.
+
 ### Festival entry in Split mode
 
 In **Options**, **Festival entry fix** defaults to on in Split mode. It removes the extra streaming wait that Extra Options 0.6.1 adds after the camera starts in the main festival garage. The one-frame transition and the game's own loading steps remain in place. Each player uses a temporary copy. LAN, Online and single-player sessions are unchanged.
@@ -193,6 +207,8 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 
 ## Sources
 
+- [Horizon Connect 1.4.2 activities and limitations](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/ROADMAP.md)
+- [FH2MP analysis of Extra Options and online event markers](https://github.com/Charelene/FH2MP/blob/a1e87f79fcb8a2b4ce748abe70d9b9c5f77ea4ab/shim/src/eo_routes.inc)
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
 - [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/8b7fde5d180639ee40ece5d64a7909000db5abae/fh2)

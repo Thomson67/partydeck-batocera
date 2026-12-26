@@ -283,6 +283,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 rows.append(('fh2.host_mode', tr('Partie de J1 au démarrage'), list(fh2.HOST_MODES)))
             rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
             rows.append(('fh2.auto_confirm', tr('Confirmer la session (X / Carré)'), [True, False]))
+            rows.append(('fh2.native_events', tr('Balade libre · départs de course'), [True, False]))
             if not network:
                 rows.append(('fh2.festival_fix', tr('Correctif d’entrée au festival'), [True, False]))
                 rows.append(('fh2.map_travel', tr('Voyage instantané · chargement local'), [True, False]))
@@ -2941,6 +2942,8 @@ class App:
                         subtitle = tr('Les invités suivent J1 au démarrage et à chaque passage entre Balade libre et Road Trip.')
                     elif selected == 'fh2.auto_confirm':
                         subtitle = tr('Confirme automatiquement la session privée en Balade libre et en Road Trip.')
+                    elif selected == 'fh2.native_events':
+                        subtitle = tr('Rétablit les repères du jeu en Split et LAN. Le chef de session lance la course sur place.')
                     elif selected == 'fh2.map_travel':
                         subtitle = tr('Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.')
                     elif selected == 'fh2.traffic':

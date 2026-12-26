@@ -166,7 +166,7 @@ def sessions(root):
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
-    assert not legacy['map_travel'] and legacy['traffic']
+    assert not legacy['map_travel'] and legacy['traffic'] and legacy['native_events']
     proxy = root/'d3d12.dll'
     proxy.write_bytes(b'unknown')
     assert not fh.dualsense20(proxy)
@@ -193,7 +193,7 @@ def sessions(root):
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
     for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-                 'auto_confirm', 'map_travel', 'traffic'):
+                 'auto_confirm', 'map_travel', 'traffic', 'native_events'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -205,7 +205,8 @@ def sessions(root):
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
         assert model.data['fh2']['single_queue']
         custom = dict(host_mode='roadtrip', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
-                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic=False)
+                      festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic=False,
+                      native_events=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
@@ -396,18 +397,40 @@ def multi_title(root):
 
 
 def festival(root):
+    def apply(data):
+        return fh.session_fixes(data, festival=True, events=False)
+
     frame = b'<node state="global.wait_one_frame" />'
     wait = b'<node state="global.wait_for_streaming" />'
     pair = frame + wait + b'\0'
     # A standalone wait or a similarly named state must not change.
     prefix = wait + b'\0<node state="global.wait_for_streaming_around_local_human_car" />\0'
     source = prefix + pair + b'unchanged'
-    rejects(fh.festival_entry, source)
+    rejects(apply, source)
     with patch.object(fh, 'WINMM_SHA256', sha256(source).hexdigest()):
-        assert fh.festival_entry(source) == prefix + frame + b' ' * len(wait) + b'\0unchanged'
+        assert apply(source) == prefix + frame + b' ' * len(wait) + b'\0unchanged'
     for invalid in (prefix, pair * 2, pair[:-1] + b'x'):
         with patch.object(fh, 'WINMM_SHA256', sha256(invalid).hexdigest()):
-            rejects(fh.festival_entry, invalid)
+            rejects(apply, invalid)
+
+
+def race_starts(root):
+    def apply(data):
+        return fh.session_fixes(data, festival=False, events=True)
+
+    route = struct.pack('<III', 0x7cacea, 0x30bda0, 0x810ce1)
+    extra = struct.pack('<III', 0x9ee766, 0x22c300, 0x9eea74)
+    other = struct.pack('<III', 0x899335, 0x899010, 0x816f04)
+    data = route + other + extra
+    expected = route[:8] + route[4:8] + other + extra[:8] + extra[4:8]
+    assert fh.session_fixes(data, festival=False, events=False) == data
+    rejects(apply, data)
+    for key in ('WINMM_SHA256', 'MUTED_WINMM_SHA256'):
+        with patch.object(fh, key, sha256(data).hexdigest()):
+            assert apply(data) == expected
+    for invalid in (route, extra, data + route, extra + data, data[:-1]):
+        with patch.object(fh, 'WINMM_SHA256', sha256(invalid).hexdigest()):
+            rejects(apply, invalid)
 
 
 def plugins(root):
@@ -698,10 +721,12 @@ def linux_test(source):
                      frame_rate='60', vsync='off', antialiasing='msaax2')
         linux_view(source, 2, width, height, render_height, video)
     linux_view(source, 1, 1920, 1080, None, {}, mode='lan')
-    linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'), festival_fix=False)
+    linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'),
+               festival_fix=False, native_events=False)
 
 
-def linux_view(source, count, width, height, render_height, video, *, mode='split', festival_fix=True):
+def linux_view(source, count, width, height, render_height, video, *, mode='split', festival_fix=True,
+               native_events=True):
     from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -726,7 +751,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             rom.touch()
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
-            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True, traffic=False)
+            profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True,
+                                  traffic=False, native_events=native_events)
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -785,6 +811,13 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         wait = b'<node state="global.wait_for_streaming" />'
                         assert expected.count(wait) == 1
                         expected = expected.replace(wait, b' ' * len(wait))
+                    if native_events:
+                        # Independent check at the pinned 0.6.1 file offsets.
+                        # Only the two call destinations may change in this step.
+                        expected = bytearray(expected)
+                        for offset, target in ((0xb2090, 0x30bda0), (0xb20d0, 0x22c300)):
+                            assert struct.unpack_from('<I', expected, offset+4)[0] == target
+                            struct.pack_into('<I', expected, offset+8, target)
                     assert subprocess.check_output([*runtime_command(), 'cat', str(folder/'winmm.dll')]) == expected
                     extra = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(folder/'FH2_ExtraOptions.ini')]))
                     assert extra['Frontend']['EnableSocial'] == '1'
@@ -839,7 +872,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets, festival,
+        for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets, festival, race_starts,
                                        multi_title, stateflows, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()
