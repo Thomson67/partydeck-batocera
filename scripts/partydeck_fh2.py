@@ -76,6 +76,15 @@ def server_address(value):
     raise ValueError(tr('FH2 · Indiquez une adresse et un port, par exemple ami.ply.gg:12345.'))
 
 
+def traffic_mode(value):
+    # Older profiles stored True for continuous traffic, which can stall loading.
+    if value is True or value == 'road':
+        return 'road'
+    if value is False:
+        return False
+    raise ValueError(tr('Réglages FH2 invalides.'))
+
+
 def validate(options):
     data = defaults()
     if options is not None:
@@ -86,9 +95,7 @@ def validate(options):
             'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
             'auto_confirm', 'map_travel', 'native_events')):
         raise ValueError(tr('Réglages FH2 invalides.'))
-    # Keep both saved boolean choices. Only the road-only experiment uses a string.
-    if not isinstance(data['traffic'], bool) and data['traffic'] != 'road':
-        raise ValueError(tr('Réglages FH2 invalides.'))
+    data['traffic'] = traffic_mode(data['traffic'])
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
@@ -535,7 +542,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     public = host == 'online'
     split = split and host == '192.168.247.11'
     split_host = split and leader
-    road_traffic = split and traffic == 'road'
+    road_traffic = split and traffic_mode(traffic) == 'road'
     update(section(options, 'Frontend'), EnableSocial=1)
     update(section(options, 'Content'), UnlockDLC=0, OfflineVIP=0, UnlockStormIslandCars=0)
     # EnableSocial only exposes the tab. Private sessions need Extra Options'
@@ -590,7 +597,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     automated = bool(follow or start)
     update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow), HostMode=start,
            AutoConfirm=int(automated and auto_confirm), DualSense20=int(automated and dualsense),
-           Split=int(split), NoTraffic=int(split_host and not traffic), RoadTraffic=int(road_traffic),
+           Split=int(split), NoTraffic=int(split_host and not road_traffic), RoadTraffic=int(road_traffic),
            French=int(get_language() == 'fr'))
     private_server_tile(cfg, '' if public else address)
     write_private(settings, render(cfg))

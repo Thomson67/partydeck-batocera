@@ -287,7 +287,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             if not network:
                 rows.append(('fh2.festival_fix', tr('Correctif d’entrée au festival'), [True, False]))
                 rows.append(('fh2.map_travel', tr('Voyage instantané · chargement local'), [True, False]))
-                rows.append(('fh2.traffic', tr('Circulation partagée'), [False, 'road', True]))
+                rows.append(('fh2.traffic', tr('Circulation partagée'), [False, 'road']))
         rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
             rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
@@ -635,7 +635,7 @@ def label_value(key, value):
     if key == 'fh2.server' and not value:
         return tr('Choisir dans le jeu')
     if key == 'fh2.traffic':
-        return {False: tr('Désactivé'), 'road': tr('Sur la route'), True: tr('En continu')}[value]
+        return tr('Sur la route') if value else tr('Désactivé')
     if key == 'fh2.host_mode':
         return {'choose': tr('Choisir à la manette'), 'freeroam': tr('Balade libre'),
                 'roadtrip': tr('Road Trip'), 'manual': tr('Manuel')}[value]

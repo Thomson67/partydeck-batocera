@@ -6,6 +6,7 @@ from dataclasses import replace
 from hashlib import sha256
 from importlib import import_module
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import struct
@@ -167,7 +168,8 @@ def sessions(root):
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
     assert not legacy['map_travel'] and legacy['traffic'] is False and legacy['native_events']
-    for traffic in (True, False, 'road'):
+    assert fh.validate({'traffic': True})['traffic'] == 'road'
+    for traffic in (False, 'road'):
         assert fh.validate({'traffic': traffic})['traffic'] == traffic
     for bad in (0, 'on', 'always', [], {}):
         rejects(fh.validate, {'traffic':bad})
@@ -216,6 +218,17 @@ def sessions(root):
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
         model.save()
+        # A profile saved before the option was retired must work on direct
+        # launch and in the configurator, without having to resave it first.
+        path = profiles.profile_path(root, rom)
+        old = json.loads(path.read_text())
+        old['fh2']['traffic'] = True
+        path.write_text(json.dumps(old))
+        assert profiles.read_profile(root, rom)['fh2']['traffic'] == 'road'
+        model = Model(root, rom)
+        assert model.data['fh2']['traffic'] == 'road'
+        model.save()
+        assert json.loads(path.read_text())['fh2']['traffic'] == 'road'
         profile = profiles.read_profile(root, rom)
         assert fh.online(profile) and es.read(rom) == ({'play_mode':'lan'}, {})
         assert profile['fh2']['server'] == 'friend.ply.gg:12345'
@@ -466,7 +479,7 @@ def plugins(root):
     ids = set()
     for i in (1, 2):
         area = root/f'j{i}'
-        def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=True):
+        def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=False):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
                                           music_j1_only=False, auto_join=auto, host_mode=mode,
                                           auto_confirm=confirm, dualsense=True, split=split, traffic=traffic)
@@ -485,15 +498,17 @@ def plugins(root):
             host_split = i == 1 and private_split
             assert relay.with_name('traffic.py').read_bytes() == (b'recover' if host_split else b'upstream')
             assert cfg['PartyDeck']['Split'] == str(int(private_split))
-            assert cfg['PartyDeck']['RoadTraffic'] == str(int(private_split and traffic == 'road'))
+            assert cfg['PartyDeck']['RoadTraffic'] == str(int(private_split and bool(traffic)))
             assert cfg['PartyDeck']['NoTraffic'] == str(int(host_split and not traffic))
+            if host_split:
+                assert {cfg['PartyDeck']['NoTraffic'], cfg['PartyDeck']['RoadTraffic']} == {'0', '1'}
             assert cfg['PartyDeck']['AutoJoin'] == str(int(auto and i != 1 and host == '192.168.247.11'))
             expected = fh.HOST_MODES[mode] if i == 1 and host == '192.168.247.11' else 0
             assert cfg['PartyDeck']['HostMode'] == str(expected)
             active = host == '192.168.247.11' and (mode != 'manual' if i == 1 else auto)
             assert cfg['PartyDeck']['DualSense20'] == str(int(active))
             assert cfg['PartyDeck']['AutoConfirm'] == str(int(active and confirm))
-            offers = (host == '192.168.247.11' and confirm) or (host_split and traffic == 'road')
+            offers = (host == '192.168.247.11' and confirm) or (host_split and bool(traffic))
             assert relay.with_name('fh2srv.py').read_bytes() == (b'offers' if offers else b'upstream')
             return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')

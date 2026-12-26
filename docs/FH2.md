@@ -45,9 +45,10 @@ Dans **Options → Circulation partagée**, choisissez un mode, enregistrez puis
 
 - **Désactivé** est le réglage recommandé. Le relais de J1 démarre avec `--no-traffic`. C’est le réglage des nouveaux profils et des profils sans valeur enregistrée.
 - **Sur la route** est expérimental. La circulation reprend pour chaque joueur après deux secondes avec les commandes de conduite disponibles, même à l’arrêt. Elle se suspend pour ce joueur dans les menus, pendant un chargement ou en cas de perte de focus. Les participants à une course restent sans circulation jusqu’au retour sur la route. Un autre joueur peut continuer à rouler avec la circulation. En Road Trip, la circulation est limitée au trajet vers le départ.
-- **En continu** conserve le comportement de l’ancienne option activée. Si une voiture perd son pilote simulé, le relais attend jusqu’à cinq secondes qu’une autre instance puisse la reprendre avant de la retirer. Des chargements sans fin ont été observés dans ce mode à l’entrée du garage, en voyage rapide et sur la grille.
 
-Le réglage déjà enregistré reste prioritaire. Pour tester **Sur la route**, entrez au garage depuis la route, faites un voyage rapide puis lancez une course à deux. Le journal de lancement affiche `road_traffic=1`. Recherchez `PartyDeck: road traffic` dans le journal du relais de J1 pour voir les suspensions et les reprises. Le signal indique si le jeu rend le contrôle de la voiture, sans identifier chaque écran de chargement. Si le blocage revient, sélectionnez **Désactivé** et relancez la partie.
+Si la circulation était activée en permanence dans votre ancien profil, PartyDeck utilise désormais **Sur la route** pour éviter les blocages de chargement. Les profils avec circulation désactivée restent inchangés.
+
+Pour tester **Sur la route**, entrez au garage depuis la route, faites un voyage rapide puis lancez une course à deux. Le journal de lancement affiche `road_traffic=1`. Recherchez `PartyDeck: road traffic` dans le journal du relais de J1 pour voir les suspensions et les reprises. Le signal indique si le jeu rend le contrôle de la voiture, sans identifier chaque écran de chargement. Si le blocage revient, sélectionnez **Désactivé** et relancez la partie.
 
 ## Voyage instantané depuis la carte en Split
 
@@ -177,9 +178,10 @@ Choose a mode in **Options → Shared traffic**, save and restart FH2. This only
 
 - **Disabled** is recommended. P1’s relay starts with `--no-traffic`. This is the default for new profiles and profiles without a saved value.
 - **On the road** is experimental. Traffic resumes independently for each player after two seconds with driving controls available, even when parked. Menus, loading or loss of focus suspend that player’s traffic. Participants have no civilian traffic during races. Other drivers can keep their traffic. On Road Trips traffic is limited to the drive to the event.
-- **Always on** retains the old enabled setting. When a car loses its simulated driver, the relay allows up to five seconds for another player to take over before removing it. Loading stalls have been observed at the garage, during fast travel and on the grid in this mode.
 
-Saved choices take priority. To try **On the road**, enter the garage from the road, fast travel and start a race together. The startup log shows `road_traffic=1`. Look for `PartyDeck: road traffic` in P1's relay log for suspend and resume messages. The signal reflects driving controls and cannot identify every loading screen. If a loading screen hangs, choose **Disabled** and restart.
+Profiles with continuous traffic enabled now use **On the road** to reduce loading stalls. Profiles with traffic disabled keep that setting.
+
+To try **On the road**, enter the garage from the road, fast travel and start a race together. The startup log shows `road_traffic=1`. Look for `PartyDeck: road traffic` in P1's relay log for suspend and resume messages. The signal reflects driving controls and cannot identify every loading screen. If a loading screen hangs, choose **Disabled** and restart.
 
 ### Fast travel from the map in Split
 

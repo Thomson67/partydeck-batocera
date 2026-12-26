@@ -840,10 +840,10 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     travel = ('fh2.map_travel', 'Voyage instantané · chargement local' if language == 'fr'
               else 'Fast travel · local streaming', [True, False])
     assert travel in fields(1, 'fh2', session=split)
-    traffic = ('fh2.traffic', 'Circulation partagée' if language == 'fr' else 'Shared traffic', [False, 'road', True])
+    traffic = ('fh2.traffic', 'Circulation partagée' if language == 'fr' else 'Shared traffic', [False, 'road'])
     assert traffic in fields(1, 'fh2', session=split)
     assert [label_value(traffic[0], v) for v in traffic[2]] == (
-        ['Désactivé', 'Sur la route', 'En continu'] if language == 'fr' else ['Disabled', 'On the road', 'Always on'])
+        ['Désactivé', 'Sur la route'] if language == 'fr' else ['Disabled', 'On the road'])
     for mode in (linked, online):
         assert not any(key in (travel[0], traffic[0]) for key, *_ in fields(1, 'fh2', session=mode))
     assert [label_value(festival[0], v) for v in festival[2]] == (
