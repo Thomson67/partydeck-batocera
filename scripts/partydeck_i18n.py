@@ -126,7 +126,7 @@ EN = {
     'Adversaires IA · essai': 'AI opponents · experimental',
     'Débutant': 'New Racer', 'Au-dessus de la moyenne': 'Above Average',
     'Très doué': 'Highly Skilled', 'Expert': 'Expert', 'Pro': 'Pro', 'Imbattable': 'Unbeatable',
-    'Terminez la course puis rejouez-la avec les mêmes règles pour compléter la grille à 12.': 'Finish the race and repeat it with the same rules to fill the grid to 12.',
+    'Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.': 'Up to 12 drivers from the first race when the game has a compatible racing line.',
     'Balade libre · départs de course': 'Free Roam · race starts',
     'Rétablit les repères du jeu en Split et LAN. Le chef de session lance la course sur place.': 'Restore the game’s markers in Split and LAN. The session leader starts the race at the marker.',
     'FH2 · Le correctif des épreuves nécessite Extra Options 0.6.1. Désactivez-le ou réinstallez cette version.': 'FH2 · The race fix requires Extra Options 0.6.1. Turn off the fix or reinstall this version.',

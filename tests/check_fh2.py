@@ -469,6 +469,7 @@ def plugins(root):
         archive.writestr('fh2srv.py', b'offers')
         archive.writestr('relay.py', b'private')
         archive.writestr('pd_rivals.py', b'drivers')
+        archive.writestr('pd_routes.py', b'tracks')
         archive.writestr('roadtrip.py', b'group')
         archive.writestr('traffic.py', b'recover')
     with ZipFile(hc, 'w') as archive:
@@ -515,6 +516,7 @@ def plugins(root):
                 assert relay.with_name('partydeck-rivals.txt').read_text() == rivals
                 if rivals != 'off':
                     assert relay.with_name('pd_rivals.py').read_bytes() == b'drivers'
+                    assert relay.with_name('pd_routes.py').read_bytes() == b'tracks'
             elif i == 2:
                 assert not relay.with_name('partydeck-rivals.txt').exists()
             offers = (host == '192.168.247.11' and confirm) or (host_split and bool(traffic)) or (
@@ -922,7 +924,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         assert (server/'partydeck-rivals.txt').read_text() == rivals
                         assert b"'profiles': DRIVATARS" in (server/'fh2srv.py').read_bytes()
                         with ZipFile(source/fh.PLUGIN) as bundle:
-                            assert (server/'pd_rivals.py').read_bytes() == bundle.read('pd_rivals.py')
+                            for script in ('pd_rivals.py', 'pd_routes.py'):
+                                assert (server/script).read_bytes() == bundle.read(script)
                         subprocess.run([*runtime_command(), sys.executable, '-IB', '-c',
                                         "import sys; sys.path.insert(0,sys.argv[1]); import pd_rivals, relay; "
                                         "assert len(pd_rivals.PACE) == 8 and relay.MAX_PLAYERS == 12",

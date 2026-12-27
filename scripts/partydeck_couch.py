@@ -2954,7 +2954,7 @@ class App:
                     elif selected == 'fh2.native_events':
                         subtitle = tr('Rétablit les repères du jeu en Split et LAN. Le chef de session lance la course sur place.')
                     elif selected == 'fh2.rivals':
-                        subtitle = tr('Terminez la course puis rejouez-la avec les mêmes règles pour compléter la grille à 12.')
+                        subtitle = tr('Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.')
                     elif selected == 'fh2.map_travel':
                         subtitle = tr('Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.')
                     elif selected == 'fh2.traffic':

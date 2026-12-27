@@ -574,7 +574,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             server_dir = regular_directory(plugins/'HorizonConnect/server')
             write_private(server_dir/'partydeck-rivals.txt', rivals.encode('ascii'))
             if with_rivals:
-                write_private(server_dir/'pd_rivals.py', bundle.read('pd_rivals.py'))
+                for script in ('pd_rivals.py', 'pd_routes.py'):
+                    write_private(server_dir/script, bundle.read(script))
         if host == '192.168.247.11' and (auto_confirm or with_rivals or (split_host and road_traffic)):
             # The offer fallback uses the local session directory. The Split
             # host needs the road-traffic flag. Rivals need the solo UserInfo profiles.

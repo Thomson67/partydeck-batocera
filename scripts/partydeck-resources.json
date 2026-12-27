@@ -1,7 +1,7 @@
 {
   "Horizon-Connect-1.4.2.zip": {
     "profile": "fh2",
-    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/6e186f8f3c277da70121244e0d95ae87d0b6d33f/fh2/Horizon-Connect-1.4.2.zip",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/76337088f23774d67293e6e2bd03852ace94fec3/fh2/Horizon-Connect-1.4.2.zip",
     "size": 13763366,
     "sha256": "18529ac2e25cf87035e14e57d64de825dbc8dc98c141d8fdfcfbde2ab3683c95",
     "cache": "fh2/1.4.2-pd1/Horizon-Connect-1.4.2.zip",
@@ -10,7 +10,7 @@
   },
   "Forza_XB1_Extra_Options_0.6.1-Azimuth.zip": {
     "profile": "fh2",
-    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/6e186f8f3c277da70121244e0d95ae87d0b6d33f/fh2/Forza_XB1_Extra_Options_0.6.1-Azimuth.zip",
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/76337088f23774d67293e6e2bd03852ace94fec3/fh2/Forza_XB1_Extra_Options_0.6.1-Azimuth.zip",
     "size": 1305861,
     "sha256": "63f524843a0b332752eccfe737ce3892f4c84f1d69288552855003d23524efd9",
     "cache": "fh2/1.4.2-pd1/Forza_XB1_Extra_Options_0.6.1-Azimuth.zip",
@@ -18,10 +18,10 @@
   },
   "HorizonConnect-PartyDeck.zip": {
     "profile": "fh2",
-    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/6e186f8f3c277da70121244e0d95ae87d0b6d33f/fh2/HorizonConnect-PartyDeck.zip",
-    "size": 249669,
-    "sha256": "4e5e454704bc542ab79a9feb38e95f772b4d7f4f4d27a0d8a8f9e7eb6fdc442a",
-    "cache": "fh2/1.4.2-pd9/HorizonConnect-PartyDeck.zip"
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/76337088f23774d67293e6e2bd03852ace94fec3/fh2/HorizonConnect-PartyDeck.zip",
+    "size": 255350,
+    "sha256": "a5d05dffaefbb81a5411e38fbef67fb29667564962e2d4eaee3026a2d23d143c",
+    "cache": "fh2/1.4.2-pd10/HorizonConnect-PartyDeck.zip"
   },
   "boiii.exe": {
     "profile": "black-ops-3",

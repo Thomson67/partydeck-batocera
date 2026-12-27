@@ -848,6 +848,8 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         assert rivals in fields(1, 'fh2', session=mode)
     for mode in (online, dict(linked, lan_role='guest')):
         assert not any(key == rivals[0] for key, *_ in fields(1, 'fh2', session=mode))
+    hint = 'Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.'
+    assert lang.tr(hint) == (hint if language == 'fr' else 'Up to 12 drivers from the first race when the game has a compatible racing line.')
     assert [label_value(rivals[0], k) for k in rivals[2]] == (
         ['Désactivé','Débutant','Facile','Moyen','Au-dessus de la moyenne','Très doué','Expert','Pro','Imbattable']
         if language == 'fr' else ['Disabled','New Racer','Easy','Medium','Above Average','Highly Skilled','Expert','Pro','Unbeatable'])

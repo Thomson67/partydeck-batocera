@@ -37,11 +37,11 @@ Si la carte est vide malgré les filtres, vérifiez **Options → Balade libre �
 
 L’hôte peut choisir **Options → Adversaires IA · essai** en Split et en LAN. Le réglage est désactivé par défaut. Les huit niveaux, de Débutant à Imbattable, ajustent l’allure du relais. Laissez la circulation partagée désactivée pour ce test.
 
-1. Lancez une course classique en Balade libre privée. Faites participer tous les joueurs. Au moins un pilote doit terminer la course avec une voiture du jeu de base, sans téléportation ni longue interruption des données.
-2. Relancez la même épreuve avec les mêmes règles et la même classe, sans fermer FH2. Le relais essaie de compléter la grille à douze, soit dix adversaires à deux. Il garde au maximum six tracés en mémoire par activité. Le relais du Road Trip utilise son propre historique.
-3. Dans le dernier journal du serveur de J1, cherchez `PartyDeck rivals:` puis `learned track` à l’arrivée et `offline profiles` à la revanche. Si les voitures manquent ou si le chargement pose problème, désactivez l’option puis relancez FH2.
+1. Lancez une course classique en Balade libre privée avec tous les joueurs. Le relais de J1 cherche le tracé IA du jeu dès le premier départ. À deux humains, il vise dix adversaires pour compléter la grille à douze.
+2. Dans le dernier journal du serveur de J1, cherchez `PartyDeck rivals:`. Pour la piste 859 par exemple, `track 859 from Route414.owt` indique que le tracé est lu. Vérifiez ensuite `10 offline profiles` et la grille à l’écran.
+3. En cas de tracé absent ou incompatible, `learning track` signale le passage à l’apprentissage. Terminez une course avec une voiture du jeu de base, sans téléportation ni longue interruption. Après `learned track`, rejouez-la dans la même session avec les mêmes règles et la même classe. Chaque activité garde jusqu’à six tracés appris en mémoire.
 
-Les noms et les traits disponibles viennent du cache solo local. Le relais utilise le tracé appris pour calculer la progression de chaque adversaire. Il choisit des véhicules de série selon la classe, les limites d’indice de performance et, lorsqu’elle est connue, la catégorie de la voiture de référence. Le choix exact du solo, les réglages mécaniques, la conduite native et les collisions ne sont pas reproduits. Le placement, les temps et le classement restent à vérifier en jeu. Les épreuves avec spectateurs, les modes Roi et Infection et les données non reconnues conservent les pilotes humains seuls. Aucun réglage ne s’applique aux serveurs Internet.
+Le relais lit les profils du cache solo et les trajectoires installées chez J1. Il calcule la vitesse en fonction des virages et choisit les voitures de série selon la classe, les limites d’indice de performance et la catégorie de référence disponible. La sélection exacte du solo, les réglages mécaniques, la conduite native et les collisions ne sont pas reproduits. Le placement, l’orientation et le classement restent à vérifier en jeu. Les épreuves avec spectateurs, les modes Roi et Infection et les données non reconnues conservent les pilotes humains seuls. Les serveurs Internet restent inchangés. Si le chargement pose problème, désactivez l’option puis relancez FH2.
 
 ## Entrée au festival en Split
 
@@ -167,11 +167,11 @@ Join the same private Free Roam session with at least two players. Once both car
 
 On the Split or LAN host, **Options → AI opponents · experimental** defaults to off. Eight levels from New Racer to Unbeatable adjust server pace. Leave shared traffic disabled for this test.
 
-1. Have everyone enter a standard private Free Roam race. At least one driver must finish in a base game car without teleporting or prolonged packet gaps.
-2. Run the same race with the same rules and class again without closing FH2. The relay aims for twelve cars, including ten rivals for two humans. It keeps up to six lines in memory per activity. Road Trip has its own history.
-3. In P1’s latest server log look for `PartyDeck rivals:`, `learned track` at the finish and `offline profiles` at the rematch. Disable this option and relaunch if cars are missing or loading hangs.
+1. Have everyone enter a standard private Free Roam race. P1’s relay looks up the game’s AI line before the first start. It aims for twelve drivers, including ten opponents for two humans.
+2. In P1’s latest server log look for `PartyDeck rivals:`. For example, `track 859 from Route414.owt` indicates a successful read. Check for `10 offline profiles` and count the cars on screen.
+3. A missing or incompatible route triggers `learning track`. Finish in a base game car without teleporting or prolonged packet gaps. After `learned track`, replay the same event with the same rules and class during this session. Each activity keeps up to six learned lines in memory.
 
-Names and available driving traits come from the local offline cache. The server calculates each driver's progress along the learned line. Stock base game vehicles match the class, performance limits and the reference car’s category when available. Exact solo selection, tuning, native driving and collisions are outside this prototype. Grid placement, timings and results need in-game testing. Races with spectators, King, Infection and unrecognized data keep human drivers only. Internet servers are unaffected.
+The relay reads P1’s offline profiles and installed racing lines. It adjusts speed for bends and filters stock vehicles by class, performance limits and available reference category. Exact solo selection, tuning, native driving and collisions are outside this prototype. Grid placement, orientation and results need in-game testing. Races with spectators, King, Infection and unrecognized data keep human drivers only. Internet servers are unaffected. Disable the option and relaunch if loading hangs.
 
 ### Festival entry in Split mode
 
@@ -249,4 +249,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 - [FH2MP analysis of Extra Options and online event markers](https://github.com/Charelene/FH2MP/blob/a1e87f79fcb8a2b4ce748abe70d9b9c5f77ea4ab/shim/src/eo_routes.inc)
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/6e186f8f3c277da70121244e0d95ae87d0b6d33f/fh2)
+- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/76337088f23774d67293e6e2bd03852ace94fec3/fh2)
