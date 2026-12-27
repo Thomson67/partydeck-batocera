@@ -167,7 +167,8 @@ def sessions(root):
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
-    assert legacy['rivals'] == 'off'
+    assert legacy['rivals'] == 'off' and legacy['grid_mode'] == 'random'
+    assert fh.validate({'rivals': 'expert'})['grid_mode'] == 'random'
     assert not legacy['map_travel'] and legacy['traffic'] is False and legacy['native_events']
     assert fh.validate({'traffic': True})['traffic'] == 'road'
     for traffic in (False, 'road'):
@@ -194,7 +195,8 @@ def sessions(root):
             for mode in ('lan', 'online'):
                 assert not fh.use_single_queue(dict(split, play_mode=mode))
     assert all(legacy[k] == 'keep' for k in fh.VIDEO)
-    for key, choices in {**fh.VIDEO, 'host_mode': fh.HOST_MODES, 'rivals': fh.RIVALS}.items():
+    for key, choices in {**fh.VIDEO, 'host_mode': fh.HOST_MODES, 'rivals': fh.RIVALS,
+                         'grid_mode': fh.GRID_MODES}.items():
         for value in choices:
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
@@ -212,7 +214,7 @@ def sessions(root):
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
         assert model.data['fh2']['single_queue']
         assert model.data['fh2']['traffic'] is False
-        custom = dict(host_mode='roadtrip', rivals='average', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
+        custom = dict(host_mode='roadtrip', rivals='average', grid_mode='last', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
                       festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic='road',
                       native_events=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
@@ -482,10 +484,12 @@ def plugins(root):
     ids = set()
     for i in (1, 2):
         area = root/f'j{i}'
-        def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=False, rivals='off'):
+        def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=False,
+                      rivals='off', grid_mode='random'):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
                                           music_j1_only=False, auto_join=auto, host_mode=mode,
-                                          auto_confirm=confirm, dualsense=True, split=split, traffic=traffic, rivals=rivals)
+                                          auto_confirm=confirm, dualsense=True, split=split, traffic=traffic,
+                                          rivals=rivals, grid_mode=grid_mode)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
             assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
@@ -513,7 +517,8 @@ def plugins(root):
             assert cfg['PartyDeck']['AutoConfirm'] == str(int(active and confirm))
             private_host = host == '192.168.247.11' and i == 1
             if private_host:
-                assert relay.with_name('partydeck-rivals.txt').read_text() == rivals
+                control = 'off' if rivals == 'off' else f'{rivals} {grid_mode}'
+                assert relay.with_name('partydeck-rivals.txt').read_text() == control
                 if rivals != 'off':
                     assert relay.with_name('pd_rivals.py').read_bytes() == b'drivers'
                     assert relay.with_name('pd_routes.py').read_bytes() == b'tracks'
@@ -525,7 +530,8 @@ def plugins(root):
             return cfg
         cfg = configure('192.168.247.11', 'unused.invalid:1')
         for split in (True, False, True):
-            configure('192.168.247.11', split=split, rivals='expert', confirm=False)
+            for grid_mode in fh.GRID_MODES:
+                configure('192.168.247.11', split=split, rivals='expert', grid_mode=grid_mode, confirm=False)
             for value in ('road', True, False):
                 result = configure('192.168.247.11', split=split, traffic=value, confirm=False)
                 assert result['xbl']['Xuid'] == cfg['xbl']['Xuid']
@@ -815,7 +821,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
             profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True,
-                                  traffic=traffic, native_events=native_events, rivals=rivals)
+                                  traffic=traffic, native_events=native_events, rivals=rivals, grid_mode='last')
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -921,7 +927,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         not native or (road and host_split) or rivals != 'off')
                     if rivals != 'off':
                         server = dll.parent/'HorizonConnect/server'
-                        assert (server/'partydeck-rivals.txt').read_text() == rivals
+                        assert (server/'partydeck-rivals.txt').read_text() == rivals + ' last'
                         assert b"'profiles': DRIVATARS" in (server/'fh2srv.py').read_bytes()
                         with ZipFile(source/fh.PLUGIN) as bundle:
                             for script in ('pd_rivals.py', 'pd_routes.py'):

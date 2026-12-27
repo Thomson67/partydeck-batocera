@@ -26,7 +26,7 @@ PROFILES = {
             ('En ligne · 1 joueur', 'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.'),
         ),
         (
-            (1, 'Réglez la partie de J1, la jonction des invités, les noms et la musique. En LAN, J1 est sur le PC hôte.'),
+            (1, 'Réglez la partie et la jonction des invités. Activez les adversaires IA sur le PC de J1 pour choisir la position de départ.'),
             (2, 'Choisissez le préréglage, les FPS, la VSync et l’anticrénelage pour les joueurs de ce PC.'),
         ),
     ),

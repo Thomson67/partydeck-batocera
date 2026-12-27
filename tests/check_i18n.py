@@ -824,33 +824,28 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
                 else 'Player 1 activity at startup', ['choose', 'freeroam', 'roadtrip', 'manual'])
         assert fields(1, 'fh2', session=mode)[:4] == [direct, music, host, follow]
     assert fields(1, 'fh2', session=dict(linked, lan_role='guest'))[:3] == [direct, music, follow]
-    confirm = ('fh2.auto_confirm', 'Confirmer la session (X / Carré)' if language == 'fr'
-               else 'Confirm session (X / Square)', [True, False])
-    races = ('fh2.native_events', 'Balade libre · départs de course' if language == 'fr'
-             else 'Free Roam · race starts', [True, False])
-    for mode in (split, linked, dict(linked, lan_role='guest')):
-        assert confirm in fields(1, 'fh2', session=mode)
-        assert races in fields(1, 'fh2', session=mode)
-    assert [label_value(races[0], v) for v in races[2]] == (
-        ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
+    hidden = {'fh2.auto_confirm', 'fh2.native_events', 'fh2.single_queue', 'fh2.festival_fix', 'fh2.map_travel'}
+    for mode in (split, linked, dict(linked, lan_role='guest'), online):
+        assert not hidden.intersection(key for tab in (0, 1, 2) for key, *_ in fields(tab, 'fh2', session=mode))
     assert lang.tr('Courir en Balade libre') == ('Courir en Balade libre' if language == 'fr'
                                                else 'Racing in Free Roam')
-    assert [label_value(confirm[0], v) for v in confirm[2]] == (
-        ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
-    festival = ('fh2.festival_fix', 'Correctif d’entrée au festival' if language == 'fr'
-                else 'Festival entry fix', [True, False])
-    assert festival in fields(1, 'fh2', session=split)
-    travel = ('fh2.map_travel', 'Voyage instantané · chargement local' if language == 'fr'
-              else 'Fast travel · local streaming', [True, False])
-    assert travel in fields(1, 'fh2', session=split)
     traffic = ('fh2.traffic', 'Circulation partagée' if language == 'fr' else 'Shared traffic', [False, 'road'])
     assert traffic in fields(1, 'fh2', session=split)
-    rivals = ('fh2.rivals', 'Adversaires IA · essai' if language == 'fr' else 'AI opponents · experimental',
+    rivals = ('fh2.rivals', 'Adversaires IA' if language == 'fr' else 'AI opponents',
               ['off','novice','easy','average','above_average','highly_skilled','expert','pro','unbeatable'])
+    grid = ('fh2.grid_mode', 'Position de départ' if language == 'fr' else 'Starting position', ['random', 'last'])
+    assert [label_value(grid[0], k) for k in grid[2]] == (
+        ['Aléatoire', 'En fond de grille'] if language == 'fr' else ['Random', 'Back of the grid'])
     for mode in (split, linked):
         assert rivals in fields(1, 'fh2', session=mode)
+        for level in ('off','expert'):
+            opts = fields(1, 'fh2', session=dict(mode, fh2=dict(rivals=level)))
+            assert (grid in opts) == (level != 'off')
+            if level != 'off':
+                assert opts.index(grid) == opts.index(rivals) + 1
     for mode in (online, dict(linked, lan_role='guest')):
-        assert not any(key == rivals[0] for key, *_ in fields(1, 'fh2', session=mode))
+        opts = fields(1, 'fh2', session=dict(mode, fh2=dict(rivals='expert')))
+        assert not any(key in (rivals[0], grid[0]) for key, *_ in opts)
     hint = 'Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.'
     assert lang.tr(hint) == (hint if language == 'fr' else 'Up to 12 drivers from the first race when the game has a compatible racing line.')
     assert [label_value(rivals[0], k) for k in rivals[2]] == (
@@ -859,11 +854,7 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert [label_value(traffic[0], v) for v in traffic[2]] == (
         ['Désactivé', 'Sur la route'] if language == 'fr' else ['Disabled', 'On the road'])
     for mode in (linked, online):
-        assert not any(key in (travel[0], traffic[0]) for key, *_ in fields(1, 'fh2', session=mode))
-    assert [label_value(festival[0], v) for v in festival[2]] == (
-        ['Activé', 'Désactivé'] if language == 'fr' else ['Enabled', 'Disabled'])
-    for mode in (linked, online):
-        assert not any(key == festival[0] for key, *_ in fields(1, 'fh2', session=mode))
+        assert not any(key == traffic[0] for key, *_ in fields(1, 'fh2', session=mode))
     assert [label_value('fh2.host_mode', v) for v in host[2]] == (
         ['Choisir à la manette', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
         else ['Choose with controller', 'Free Roam', 'Road Trip', 'Manual'])
@@ -873,8 +864,6 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         titles = (
             ['Préréglage graphique', 'Limite de FPS', 'VSync', 'Anticrénelage'] if language == 'fr'
             else ['Graphics preset', 'FPS limit', 'VSync', 'Anti-aliasing'])
-        if mode == split:
-            titles.append('VKD3D · File unique' if language == 'fr' else 'VKD3D · Single queue')
         assert [title for _, title, _ in controls] == titles
         keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'
         options = {k: [label_value(k, v) for v in vals] for k, _, vals in controls}
@@ -885,7 +874,6 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         off, on = ('Désactivé', 'Activé') if language == 'fr' else ('Disabled', 'Enabled')
         assert options['fh2.vsync'] == [keep, off, on]
         assert options['fh2.antialiasing'] == [keep, off, 'MSAA 2×', 'MSAA 4×']
-        assert options.get('fh2.single_queue') == ([on, off] if mode == split else None)
     assert fields(1, 'fh2', session=online)[0] == direct
     assert lang.tr('FH2 · Dimensions de la zone de jeu invalides.') == (
         'FH2 · Dimensions de la zone de jeu invalides.' if language == 'fr' else 'FH2 · Invalid game viewport dimensions.')

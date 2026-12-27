@@ -271,8 +271,6 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                     ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
                     ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
                     ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing']))]
-            if (session or {}).get('play_mode', 'split') == 'split':
-                rows.append(('fh2.single_queue', tr('VKD3D · File unique'), [True, False]))
             return rows
         online = (session or {}).get('play_mode') == 'online'
         seats = range(1) if online else roster
@@ -282,13 +280,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             if not network or session.get('lan_role') != 'guest':
                 rows.append(('fh2.host_mode', tr('Partie de J1 au démarrage'), list(fh2.HOST_MODES)))
             rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
-            rows.append(('fh2.auto_confirm', tr('Confirmer la session (X / Carré)'), [True, False]))
-            rows.append(('fh2.native_events', tr('Balade libre · départs de course'), [True, False]))
             if not network or session.get('lan_role') != 'guest':
-                rows.append(('fh2.rivals', tr('Adversaires IA · essai'), list(fh2.RIVALS)))
+                rows.append(('fh2.rivals', tr('Adversaires IA'), list(fh2.RIVALS)))
+                if (session or {}).get('fh2', {}).get('rivals', 'off') != 'off':
+                    rows.append(('fh2.grid_mode', tr('Position de départ'), list(fh2.GRID_MODES)))
             if not network:
-                rows.append(('fh2.festival_fix', tr('Correctif d’entrée au festival'), [True, False]))
-                rows.append(('fh2.map_travel', tr('Voyage instantané · chargement local'), [True, False]))
                 rows.append(('fh2.traffic', tr('Circulation partagée'), [False, 'road']))
         rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
@@ -638,6 +634,8 @@ def label_value(key, value):
         return tr('Choisir dans le jeu')
     if key == 'fh2.traffic':
         return tr('Sur la route') if value else tr('Désactivé')
+    if key == 'fh2.grid_mode':
+        return {'random': tr('Aléatoire'), 'last': tr('En fond de grille')}[value]
     if key == 'fh2.rivals':
         return {'off': tr('Désactivé'), 'novice': tr('Débutant'), 'easy': tr('Facile'),
                 'average': tr('Moyen'), 'above_average': tr('Au-dessus de la moyenne'),
@@ -2949,24 +2947,16 @@ class App:
                         subtitle = tr('Sur la route, relâchez les boutons pour lancer la partie. Le choix manuel reste disponible.')
                     elif selected == 'fh2.auto_join':
                         subtitle = tr('Les invités suivent J1 au démarrage et à chaque passage entre Balade libre et Road Trip.')
-                    elif selected == 'fh2.auto_confirm':
-                        subtitle = tr('Confirme automatiquement la session privée en Balade libre et en Road Trip.')
-                    elif selected == 'fh2.native_events':
-                        subtitle = tr('Rétablit les repères du jeu en Split et LAN. Le chef de session lance la course sur place.')
                     elif selected == 'fh2.rivals':
                         subtitle = tr('Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.')
-                    elif selected == 'fh2.map_travel':
-                        subtitle = tr('Essai en Split si le voyage depuis la carte bloque. Attend le décor autour de votre voiture.')
+                    elif selected == 'fh2.grid_mode':
+                        subtitle = tr('Tirage à chaque course ou départ derrière les IA, avec J1 en dernière position.')
                     elif selected == 'fh2.traffic':
                         subtitle = tr('« Sur la route » coupe la circulation en course et pendant les chargements. En cas de blocage, désactivez-la.')
-                    elif selected == 'fh2.festival_fix':
-                        subtitle = tr('Évite une attente ajoutée par Extra Options. Désactivez si le décor du festival reste incomplet.')
                     elif selected == 'fh2.frame_rate':
                         subtitle = tr('Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.')
                     elif selected == 'fh2.graphics':
                         subtitle = tr('Personnalisé utilise les détails déjà configurés dans Azimuth pour FH2.')
-                    elif selected == 'fh2.single_queue':
-                        subtitle = tr('Test de stabilité D3D12 dès 2 joueurs en Split. Peut faire baisser les FPS.')
                     elif self.tab == 2:
                         subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':

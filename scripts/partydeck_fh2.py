@@ -28,6 +28,7 @@ RELAY = 'PARTYDECK_FH2_RELAY'
 PORT = 5101
 TITLE = '1a96545b'
 HOST_MODES = {'choose': 3, 'freeroam': 1, 'roadtrip': 2, 'manual': 0}
+GRID_MODES = ('random', 'last')
 RIVALS = ('off', 'novice', 'easy', 'average', 'above_average', 'highly_skilled', 'expert', 'pro', 'unbeatable')
 # Azimuth per-title keys. "keep" never writes a value, including when a
 # launcher setting is missing or the monitor uses a non-standard refresh rate.
@@ -60,7 +61,7 @@ def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
-                host_mode='choose', rivals='off', **dict.fromkeys(VIDEO, 'keep'))
+                host_mode='choose', rivals='off', grid_mode=GRID_MODES[0], **dict.fromkeys(VIDEO, 'keep'))
 
 
 def server_address(value):
@@ -98,7 +99,7 @@ def validate(options):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['traffic'] = traffic_mode(data['traffic'])
     if (not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
-            or data['rivals'] not in RIVALS
+            or data['rivals'] not in RIVALS or data['grid_mode'] not in GRID_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
@@ -476,7 +477,7 @@ def session_fixes(winmm, *, festival, events):
         for site, original, redirect in rows:
             row = struct.pack('<III', site, original, redirect)
             if not verified or winmm.count(row) != 1:
-                raise ValueError(tr('FH2 · Le correctif des épreuves nécessite Extra Options 0.6.1. Désactivez-le ou réinstallez cette version.'))
+                raise ValueError(tr('FH2 · Le correctif des épreuves nécessite Extra Options 0.6.1. Réinstallez cette version.'))
             winmm = winmm.replace(row, struct.pack('<III', site, original, original), 1)
     if not festival:
         return winmm
@@ -488,7 +489,7 @@ def session_fixes(winmm, *, festival, events):
     wait = b'<node state="global.wait_for_streaming" />'
     pair = frame + wait + b'\0'
     if not verified or winmm.count(pair) != 1:
-        raise ValueError(tr('FH2 · Le correctif du festival nécessite Extra Options 0.6.1. Désactivez le correctif ou réinstallez cette version.'))
+        raise ValueError(tr('FH2 · Le correctif du festival nécessite Extra Options 0.6.1. Réinstallez cette version.'))
     return winmm.replace(pair, frame + b' ' * len(wait) + b'\0', 1)
 
 
@@ -532,7 +533,8 @@ def dualsense20(path):
 
 
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
-                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False, rivals='off'):
+                  host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
+                  rivals='off', grid_mode=GRID_MODES[0]):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -572,7 +574,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         with_rivals = leader and host == '192.168.247.11' and rivals != 'off'
         if leader and host == '192.168.247.11':
             server_dir = regular_directory(plugins/'HorizonConnect/server')
-            write_private(server_dir/'partydeck-rivals.txt', rivals.encode('ascii'))
+            control = f'{rivals} {grid_mode}' if with_rivals else 'off'
+            write_private(server_dir/'partydeck-rivals.txt', control.encode('ascii'))
             if with_rivals:
                 for script in ('pd_rivals.py', 'pd_routes.py'):
                     write_private(server_dir/script, bundle.read(script))
@@ -694,7 +697,7 @@ def prepare(base, player, rom, directory, prefix, wine):
             area, archives, name, host, leader, settings['server'],
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
-            split=split, traffic=settings['traffic'], rivals=settings['rivals'],
+            split=split, traffic=settings['traffic'], rivals=settings['rivals'], grid_mode=settings['grid_mode'],
             dualsense=host == '192.168.247.11' and dualsense20(child(directory, 'd3d12.dll')))
         events = host != 'online' and settings['native_events']
         winmm = session_fixes(winmm, festival=festival, events=events)
