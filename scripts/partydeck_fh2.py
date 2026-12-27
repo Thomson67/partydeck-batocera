@@ -189,14 +189,18 @@ def instrument(source, hook, skip_launcher=True, *, single_queue=False):
     args = ' --skip-launcher --game=fh2' if skip_launcher else ''
     env = ' UMU_DIRECT_GAME=1'
     if single_queue:
+        # Test the descriptor-buffer fallback alongside the existing split
+        # workaround. Keep the saved opt-out for both flags.
         # Expand only at the native launcher's final WINE_ENV assignment, so
         # an autorun.cmd override takes precedence over inherited flags. Never
         # interpolate the user's config into the shell script itself.
         env += r''' VKD3D_CONFIG="$(
             cfg=${VKD3D_CONFIG:-}
-            if [[ ! $cfg =~ (^|[,\;[:space:]])single_queue($|[,\;[:space:]]) ]]; then
-                cfg="${cfg:+$cfg,}single_queue"
-            fi
+            for fh2_flag in single_queue no_descriptor_heap; do
+                if [[ ! $cfg =~ (^|[,\;[:space:]])"$fh2_flag"($|[,\;[:space:]]) ]]; then
+                    cfg="${cfg:+$cfg,}$fh2_flag"
+                fi
+            done
             printf %s "$cfg"
         )"'''
     return source.replace(anchor, anchor +
@@ -769,9 +773,10 @@ def prepare(base, player, rom, directory, prefix, wine):
     video = (f'tile={width}x{height} · render={display[0]}x{display[1]} · aspect=display'
              if display else 'display=original')
     video += ''.join(f' · {key}={settings[key]}' for key in VIDEO if settings[key] != 'keep')
+    split_vkd3d = int(use_single_queue(profile))
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
-          f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
+          f"festival_fix={int(festival)} · single_queue={split_vkd3d} · no_descriptor_heap={split_vkd3d} · "
           f"confirm={confirmation} · handoff={int(handoff)} · map_travel={int(bool(media['pause.xml']))} · "
           f"rivals={settings['rivals'] if leader and host == '192.168.247.11' else 'off'} · "
           f"native_events={int(events)} · traffic={int(not split or bool(settings['traffic']))} · "

@@ -83,7 +83,7 @@ Les quatre options ci-dessous utilisent par défaut **Réglage d’Azimuth**. Le
 
 **Bas**, **Par défaut**, **Élevé** et **Ultra** laissent Azimuth appliquer tous les détails du niveau choisi, même si le profil solo utilise d’autres réglages pour les ombres ou les reflets. **Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
 
-À partir de deux joueurs en **Split**, PartyDeck ajoute par défaut `single_queue` aux options `VKD3D_CONFIG` de chaque instance pour limiter les plantages D3D12. Cela peut réduire les FPS. Les profils qui avaient désactivé ce réglage gardent leur choix. Le LAN, le mode En ligne et le jeu solo restent inchangés.
+À partir de deux joueurs en **Split**, cette version de test ajoute `no_descriptor_heap` à `single_queue` dans `VKD3D_CONFIG` pour chaque joueur à chaque lancement. L’objectif est de vérifier sur plusieurs courses si les plantages D3D12 (`0x887a0005`) se raréfient. Les FPS peuvent varier. Le journal de lancement indique `single_queue=1` et `no_descriptor_heap=1` quand PartyDeck demande les deux options. Les profils qui avaient désactivé la file unique conservent leur choix et ne reçoivent aucune des deux options. Le LAN, le mode En ligne et le jeu solo restent inchangés.
 
 ## DualSense et DualSense Edge
 
@@ -202,7 +202,7 @@ The four settings below default to **Use Azimuth setting**. Overrides apply to e
 
 **Low**, **Default**, **High** and **Ultra** let Azimuth apply all the details of the selected preset, even if your single-player profile uses different settings for shadows or reflections. **Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
 
-With two or more players in **Split**, PartyDeck adds `single_queue` to each instance’s `VKD3D_CONFIG` by default to reduce D3D12 crashes. This can lower the frame rate. Profiles that disabled this setting keep their choice. LAN, Online and single-player sessions are unchanged.
+With two or more players in **Split**, this test build adds `no_descriptor_heap` alongside `single_queue` to each player’s `VKD3D_CONFIG` on every launch. The aim is to see whether D3D12 crashes (`0x887a0005`) become less frequent over several races. Frame rates may change. The launch log shows `single_queue=1` and `no_descriptor_heap=1` when PartyDeck requests both flags. Profiles that previously disabled the single queue keep that choice and receive neither flag. LAN, Online and single-player sessions are unchanged.
 
 ### Shared traffic in Split
 

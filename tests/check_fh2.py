@@ -134,22 +134,30 @@ VDESKTOP=desktop
 WINE_CMD='azimuth.exe --skip-launcher --game=5a9771a4'
 WINE_ENV='UMU_DIRECT_GAME=0 OTHER=kept WINEDLLOVERRIDES=dxgi=n'
 """
+    trial = 'single_queue,no_descriptor_heap'
     for enabled, inherited, override, expected in (
             (False, None, '', 'unset'), (False, 'nodxr', '', 'nodxr'),
-            (True, None, '', 'single_queue'), (True, 'nodxr', '', 'nodxr,single_queue'),
-            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug'),
-            (True, 'nodxr', ' VKD3D_CONFIG=vk_debug', 'vk_debug,single_queue'),
-            (True, '$(echo literal)', '', '$(echo literal),single_queue')):
+            (False, 'single_queue', '', 'single_queue'),
+            (True, None, '', trial), (True, 'nodxr', '', 'nodxr,' + trial),
+            (True, 'no_descriptor_heap', '', 'no_descriptor_heap,single_queue'),
+            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug,no_descriptor_heap'),
+            (True, trial, '', trial),
+            (True, 'no_descriptor_heap;single_queue vk_debug', '', 'no_descriptor_heap;single_queue vk_debug'),
+            (True, 'no_descriptor_heap_extra', '', 'no_descriptor_heap_extra,' + trial),
+            (True, 'nodxr', ' VKD3D_CONFIG=vk_debug', 'vk_debug,' + trial),
+            (True, 'nodxr', ' VKD3D_CONFIG=single_queue', trial),
+            (True, '$(echo literal)', '', '$(echo literal),' + trial)):
         env = os.environ.copy()
         env.pop('VKD3D_CONFIG', None)
         if inherited is not None:
             env['VKD3D_CONFIG'] = inherited
         for skip, args in [(True, ' --skip-launcher --game=fh2'), (False, '')]:
             script = fh.instrument(src, ['true'], skip, single_queue=enabled) + preamble
-            script += f"WINE_ENV+='{override}'\nplay_pc\nplay_wine\nWINE_LANG=C\nplay_squashfs"
+            script += f"WINE_ENV+='{override}'\n"
+            script += 'for WINE_LANG in "" C; do play_pc; play_wine; play_winetgz; play_squashfs; done'
             lines = subprocess.check_output(['bash', '-c', script, 'test', game, chosen],
                                             env=env, text=True).splitlines()
-            assert lines == [f'1|dxgi=n;winmm=n,b|kept|Azimuth.exe{args}|{expected}'] * 3, lines
+            assert lines == [f'1|dxgi=n;winmm=n,b|kept|Azimuth.exe{args}|{expected}'] * 8, lines
 
 
 def sessions(root):
