@@ -360,6 +360,71 @@ def mock_flow(folder, encoding='utf-8'):
     return path, network, travel, pause
 
 
+def private_switches(root):
+    from xml.etree import ElementTree as ET
+    # Minimal graph. The original state is shared with public matchmaking.
+    graph = """<state id="wait_for_join_session_without_confirmation">
+<node state="can_join_session"><exit id="yes" target="_fire_matchmaking_join_session" /></node>
+<node id="_fire_matchmaking_join_session" state="fire_matchmaking_join_session" />
+<node id="wait_for_next_frame_before_joining" state="global.wait_for_next_frame" />
+<node state="wait_for_able_to_join_session" />
+<node state="network.apply_online_feature_state_for_joining_limbo"/>
+<node id="_cancel_matchmaking" state="cancel_matchmaking"/>
+</state>
+<state id="matchmake">
+<node state="{start_matchmaking_state}" />
+<!-- keep confirmation links in the copy -->
+<node state="{wait_matchmaking_state}" />
+<node id="show_join_confirmation" state="global.check_bool" argument="{show_join_confirmation}">
+<exit id="true" target="_wait_for_join_session_confirmation" />
+<exit id="false" target="_join_and_wait_for_session_join" />
+</node>
+<node id="_wait_for_join_session_confirmation" state="wait_for_join_session_confirmation">
+<exit id="failed" target=".exit"/>
+</node>
+<node id="_join_and_wait_for_session_join" state="join_and_wait_for_session_join" start_join_state="join_matchmaking_found_session"/>
+</state>"""
+    for encoding in ('utf-8-sig', 'utf-16', 'utf-16-be'):
+        path, network, _, _ = mock_flow(root, encoding)
+        network = network.replace('<test>', '<test>' + graph + '<!--<state id="matchmake"></state>-->')
+        with ZipFile(path, 'w') as archive:
+            archive.writestr('network_matchmaking.xml', network.encode(encoding))
+        original = path.read_bytes()
+        assert fh.session_media(root, False, False)['network_matchmaking.xml'] is None
+        raw = fh.session_media(root, True, False)['network_matchmaking.xml']
+        result = raw.decode(encoding)
+        assert path.read_bytes() == original and graph in result
+        assert fh.private_matchmaking(result) is None
+        tree = ET.fromstring(result)
+        calls = {node.get('start_matchmaking_state'): node for node in tree.findall('node')}
+        for key, node in calls.items():
+            direct = key in ('request_private_freeroam', 'request_private_road_trip')
+            assert node.get('state') == ('pd_private_matchmake' if direct else 'matchmake')
+            if not direct:
+                assert node.get('show_join_confirmation') == 'true'
+        switch, = tree.findall('state[@id="pd_private_matchmake"]')
+        nodes = {node.get('id'): node for node in switch.findall('node')}
+        gate = nodes['show_join_confirmation']
+        assert gate.get('state') == 'network.is_in_network_session'
+        targets = {link.get('id'): nodes[link.get('target')] for link in gate.findall('exit')}
+        assert targets['not_in_network_session'].get('start_join_state') == 'join_matchmaking_found_session'
+        wait = targets['in_network_session']
+        assert wait.get('state') == 'wait_for_join_session_without_confirmation'
+        assert wait.find('exit').get('target') == '.exit'
+        implicit = network.replace('<exit id="true" target="_wait_for_join_session_confirmation" />', '')
+        assert 'pd_private_matchmake' in fh.private_matchmaking(implicit)
+        # Missing or ambiguous built-in states retain the previous direct path.
+        for edited in (network.replace('fire_matchmaking_join_session"', 'unknown"'),
+                       network.replace('join_matchmaking_found_session', 'unknown'),
+                       network.replace(graph, graph * 2),
+                       network.replace('state="global.check_bool"', 'state="different"'),
+                       network.replace('id="false"', 'id="other"'),
+                       network.replace('target="_join_and_wait_for_session_join"', 'target="_other"')):
+            fallback = fh.private_matchmaking(edited)
+            assert 'pd_private_matchmake' not in fallback
+            assert fallback.count('show_join_confirmation="false"') == 2
+
+
 def stateflows(root):
     from xml.etree import ElementTree as ET
     for encoding in ('utf-8-sig', 'utf-16', 'utf-16-be'):
@@ -959,7 +1024,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
         for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets, festival, race_starts,
-                                       multi_title, stateflows, plugins, controllers)):
+                                       multi_title, stateflows, private_switches, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()
             check(path)

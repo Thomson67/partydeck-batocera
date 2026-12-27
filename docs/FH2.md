@@ -109,6 +109,8 @@ Le journal de chaque joueur indique la taille à l’écran (`tile`) et la réso
 
 Pour changer d’activité, **J1 seul** ouvre **Pause → Social → Road Trip en ligne** ou **Balade libre en ligne**. Les invités suivent le changement après confirmation du relais. Évitez **X → Rejoindre** sur la carte. Si la tuile Social est verrouillée, utilisez la méthode manuelle ci-dessus sur J1.
 
+En Split et en LAN privés, `handoff=1` dans la ligne `PartyDeck FH2` indique que PartyDeck a reconnu les étapes de changement de session du jeu. Lors du premier départ depuis le solo, la connexion reste directe. Pour passer d’une session active à l’autre, PartyDeck essaie la confirmation automatique du jeu, qui signale la jonction puis attend que FH2 soit prêt. Si la structure du jeu diffère, `handoff=0` indique que le comportement précédent est conservé. Si la recherche tourne en boucle, annulez-la et choisissez directement **Road Trip** sur J1 au prochain lancement.
+
 En Split avec **Choisir à la manette**, si le jeu déconnecte J1 pendant une course inachevée, PartyDeck propose de nouveau les deux activités une fois les commandes de conduite disponibles en Balade libre hors ligne. Relâchez les boutons. **Retour** annule cette proposition pour cette sortie. Quitter volontairement en pleine course peut déclencher la même proposition. Le délai d’inactivité du jeu reste inchangé.
 
 Si les courses disparaissent après une déconnexion, vérifiez la liste des joueurs. Pour relancer la session manuellement, J1 ouvre **Pause → Social → Balade libre en ligne**. Avec **Rejoindre J1 automatiquement**, J2 suit aussi une nouvelle connexion à la même activité. Si seul J2 a quitté, utilisez la jonction manuelle.
@@ -222,6 +224,8 @@ The startup log shows `map_travel=1` when PartyDeck has prepared the two private
 ### Road Trip
 
 To switch activities, **P1 alone** opens **Pause → Social → Online Road Trip** or **Online Free Roam**. Guests follow once the private relay confirms the change. Avoid **X → Join** on the map. If the Social tile is locked, use **Pause → View (Create on DualSense) or F12 → activity → Server List → PartyDeck LAN** on P1. Guests can also use this path to rejoin manually.
+
+In private Split and LAN sessions, `handoff=1` in the `PartyDeck FH2` log line means PartyDeck recognized the game's session switch steps. The first connection from solo stays direct. When changing an active session, PartyDeck tries the game's automatic confirmation, which signals the join and waits until FH2 is ready. If the game structure differs, `handoff=0` means the previous behavior is preserved. If the search keeps looping, cancel it and select **Road Trip** directly on P1 at the next launch.
 
 In Split with **Choose with controller**, if FH2 disconnects P1 during an unfinished race, PartyDeck offers the two activities again once driving controls return in offline Free Roam. Release the buttons. **Back** dismisses this offer for that exit. Leaving voluntarily mid-race can trigger the same prompt. The game’s inactivity timer is unchanged.
 

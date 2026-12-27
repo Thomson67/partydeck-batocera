@@ -373,8 +373,59 @@ def stateflow_override(folder, name, transform):
         return None
 
 
+def private_switch(xml):
+    """Keep the direct first join. For a live session change, use FH2's silent handoff."""
+    tags = visible_tags(xml)
+    if 'pd_private_matchmake' in xml:
+        return None
+
+    def one(pattern, text):
+        hits = list(re.finditer(pattern, text, re.S))
+        return hits[0] if len(hits) == 1 else None
+
+    # Derive a separate state from the installed game. Public matchmaking,
+    # invites, Car Meets and Storm Island must keep their original flow.
+    main = one(r'<state\s+id="matchmake"[^>]*>.*?</state>', tags)
+    silent = one(r'<state\s+id="wait_for_join_session_without_confirmation"[^>]*>.*?</state>', tags)
+    if not main or not silent or any(len(re.findall(r'<state\s', part[0])) != 1 for part in (main, silent)):
+        return None
+    steps = re.findall(r'<node\s+[^>]*?\bstate="([^"]+)"', silent[0])
+    if steps[:5] != ['can_join_session', 'fire_matchmaking_join_session', 'global.wait_for_next_frame',
+                     'wait_for_able_to_join_session', 'network.apply_online_feature_state_for_joining_limbo']:
+        return None
+    branch = one(r'<node\s+id="show_join_confirmation"\s+state="global.check_bool"\s+'
+                 r'argument="\{show_join_confirmation\}"\s*>.*?</node>', main[0])
+    wait = one(r'<node\s+id="_wait_for_join_session_confirmation"\s+state="(wait_for_join_session_confirmation)"',
+               main[0])
+    join = one(r'<node\s+id="_join_and_wait_for_session_join"\s+state="join_and_wait_for_session_join"\s+'
+               r'start_join_state="join_matchmaking_found_session"', main[0])
+    if not (branch and wait and join and branch.end() <= wait.start() < join.start()):
+        return None
+    # Keep the game's own targets, including the default fall-through when
+    # the "true" exit is implicit. Reject unknown branch layouts.
+    links = re.findall(r'<exit\s+id="([^"]+)"\s+target="([^"]+)"\s*/>', branch[0])
+    expected = {'true': '_wait_for_join_session_confirmation', 'false': '_join_and_wait_for_session_join'}
+    if (len(re.findall(r'<node\s', branch[0])) != 1 or len(links) != branch[0].count('<exit')
+            or dict(links).get('false') != expected['false']
+            or len(links) != len(dict(links)) or any(expected.get(k) != v for k, v in links)):
+        return None
+    copy = xml[main.start():main.end()]
+    # Edit from right to left to preserve offsets in this state, comments
+    # and all other event and failure transitions.
+    gate = copy[branch.start():branch.end()]
+    gate = re.sub(r'state="global.check_bool"\s+argument="\{show_join_confirmation\}"',
+                  'state="network.is_in_network_session"', gate, count=1)
+    gate = gate.replace('id="true"', 'id="in_network_session"').replace('id="false"', 'id="not_in_network_session"')
+    copy = copy[:wait.start(1)] + 'wait_for_join_session_without_confirmation' + copy[wait.end(1):]
+    copy = copy[:branch.start()] + gate + copy[branch.end():]
+    copy = copy.replace('id="matchmake"', 'id="pd_private_matchmake"', 1)
+    newline = '\r\n' if '\r\n' in xml else '\n'
+    return xml[:main.end()] + newline + copy + xml[main.end():]
+
+
 def private_matchmaking(xml):
-    """Select FH2's own immediate join branch for the two private mainland requests."""
+    """Select the native automatic join for the two private mainland requests."""
+    switch = private_switch(xml)
     targets = {'request_private_freeroam', 'request_private_road_trip'}
     edited = []
 
@@ -388,10 +439,12 @@ def private_matchmaking(xml):
                 and attrs.get('wait_matchmaking_state') == 'wait_for_private_match_request'
                 and attrs.get('show_join_confirmation') == 'true'):
             edited.append(key)
+            if switch:
+                return re.sub(r'(\sstate\s*=\s*")matchmake"', r'\g<1>pd_private_matchmake"', tag)
             return re.sub(r'(\sshow_join_confirmation\s*=\s*")true"', r'\g<1>false"', tag)
         return tag
 
-    result = re.sub(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>|<node\s[^>]*>', change, xml, flags=re.S)
+    result = re.sub(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>|<node\s[^>]*>', change, switch or xml, flags=re.S)
     if len(edited) == len(targets) and set(edited) == targets:
         return result
     return None
@@ -693,6 +746,7 @@ def prepare(base, player, rom, directory, prefix, wine):
         media = session_media(folder, automatic, split and settings['map_travel'])
         # Never schedule an X press in addition to the native confirmation.
         confirmation = 'native' if media['network_matchmaking.xml'] else 'button' if automatic else 'manual'
+        handoff = b'pd_private_matchmake' in (media['network_matchmaking.xml'] or b'').replace(b'\0', b'')
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
@@ -718,7 +772,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
           f"game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={int(use_single_queue(profile))} · "
-          f"confirm={confirmation} · map_travel={int(bool(media['pause.xml']))} · "
+          f"confirm={confirmation} · handoff={int(handoff)} · map_travel={int(bool(media['pause.xml']))} · "
           f"rivals={settings['rivals'] if leader and host == '192.168.247.11' else 'off'} · "
           f"native_events={int(events)} · traffic={int(not split or bool(settings['traffic']))} · "
           f"road_traffic={int(split and settings['traffic'] == 'road')} · {video}", flush=True)
