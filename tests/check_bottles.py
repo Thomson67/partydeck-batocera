@@ -163,6 +163,11 @@ def check_copy_verification(case):
                 assert b.compact_tree(upper, lower, objects, copy_up_origin=True)['files'] == 1
                 assert not src.exists() and dest.samefile(obj) and obj.read_bytes() == payload
                 assert b.copy_metadata(dest.stat()) == b.copy_metadata(before)
+                # Wine can restore this same DLL on the next launch.
+                shutil.copy2(dest, src)
+                assert b.compact_tree(upper, lower, objects, copy_up_origin=True)['files'] == 1
+                assert not src.exists() and dest.samefile(obj) and dest.read_bytes() == payload
+                assert obj.stat().st_nlink == 2 and list(dest.parent.iterdir()) == [dest]
             else:
                 try:
                     b.compact_tree(upper, lower, objects, copy_up_origin=True)

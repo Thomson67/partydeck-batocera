@@ -440,9 +440,13 @@ def compact_tree(upper, lower, objects, *, eligible=None, copy_up_origin=False):
         candidate = dest.with_name('.link-' + uuid.uuid4().hex)
         try:
             os.link(obj, candidate)
-            os.replace(candidate, dest)
+            try:
+                os.replace(candidate, dest)
+            finally:
+                # POSIX rename is a no-op if both names already refer to
+                # the same inode (a repeated, byte-identical copy-up).
+                candidate.unlink(missing_ok=True)
         except OSError:
-            candidate.unlink(missing_ok=True)
             # No original removed if hardlinking is unsupported/cross-device.
             continue
         _check_private_file(path, info)
