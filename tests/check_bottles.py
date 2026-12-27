@@ -119,6 +119,73 @@ with tempfile.TemporaryDirectory() as folder:
     check_named_bottles(Path(folder))
 
 
+def check_copy_verification(case):
+    """Reproduce a successful cp with unchanged metadata but wrong DLL bytes."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        upper, lower, objects = root/'upper', root/'lower', root/'objects'
+        src = upper/'system32/d3d12core.dll'
+        dest = lower/src.relative_to(upper)
+        src.parent.mkdir(parents=True)
+        payload = b'Windows runtime' * 8192
+        src.write_bytes(payload)
+        src.chmod(0o775)
+        before = src.stat()
+        key = b._key(src, before, b._attributes(src))
+        obj = objects/key[:2]/key
+        if case == 'existing':
+            obj.parent.mkdir(parents=True)
+            obj.write_bytes(b'bad object')
+        attempts = []
+        real_run = subprocess.run
+
+        def copy(command, **kwargs):
+            if command[0] != 'cp':
+                return real_run(command, **kwargs)
+            mode = next(arg.split('=')[1] for arg in command if arg.startswith('--reflink='))
+            tmp = Path(command[-1])
+            assert list(tmp.parent.glob('.object-*')) == [tmp]
+            attempts.append(mode)
+            if case == 'io':
+                raise subprocess.CalledProcessError(1, command)
+            result = real_run(command, **kwargs)
+            if case == 'changed':
+                src.write_bytes(b'updated')
+            elif case == 'both' or (case == 'retry' and mode == 'auto'):
+                with tmp.open('r+b') as out:
+                    out.write(b'X')
+                os.utime(tmp, ns=(before.st_atime_ns, before.st_mtime_ns))
+                assert b.copy_metadata(tmp.stat()) == b.copy_metadata(before)
+            return result
+
+        with patch.object(b.subprocess, 'run', side_effect=copy):
+            if case in ('normal', 'retry'):
+                assert b.compact_tree(upper, lower, objects, copy_up_origin=True)['files'] == 1
+                assert not src.exists() and dest.samefile(obj) and obj.read_bytes() == payload
+                assert b.copy_metadata(dest.stat()) == b.copy_metadata(before)
+            else:
+                try:
+                    b.compact_tree(upper, lower, objects, copy_up_origin=True)
+                except (RuntimeError, subprocess.CalledProcessError) as error:
+                    assert isinstance(error, subprocess.CalledProcessError) == (case == 'io')
+                else:
+                    raise AssertionError(f'Unverified copy accepted: {case}')
+                assert src.read_bytes() == (b'updated' if case == 'changed' else payload)
+                assert not dest.exists()
+                if case == 'existing':
+                    assert obj.read_bytes() == b'bad object'
+                else:
+                    assert not obj.exists()
+        assert not list(objects.rglob('.object-*'))
+        assert attempts == ([] if case == 'existing' else
+                            ['auto', 'never'] if case in ('retry', 'both') else ['auto'])
+
+
+for case in ('normal', 'retry', 'both', 'changed', 'existing', 'io'):
+    check_copy_verification(case)
+print('Bottles: verified fallback, unchanged source, I/O errors and damaged objects checked.')
+
+
 def fixture(root, count=2):
     original=root/'Game.wine'
     windows=original/'drive_c/windows'

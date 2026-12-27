@@ -353,6 +353,42 @@ def _key(path, info, attrs):
     return key.hexdigest()
 
 
+def _check_private_file(path, info):
+    current = path.lstat()
+    if file_identity(current) != file_identity(info) or copy_metadata(current) != copy_metadata(info):
+        raise RuntimeError(tr('Bottle modifiée pendant la mutualisation : {p0}', p0=path))
+
+
+def _copy_bottle_object(path, info, obj, digest, copy_up_origin):
+    # A successful reflink can still yield different bytes. Discard that
+    # temporary inode and retry once against the same original fingerprint.
+    for mode in ('auto', 'never'):
+        fd, name = tempfile.mkstemp(prefix='.object-', dir=obj.parent)
+        os.close(fd)
+        tmp = Path(name)
+        try:
+            subprocess.run(['cp', '--preserve=all', f'--reflink={mode}', '--sparse=always',
+                            '--', str(path), str(tmp)], check=True)
+            if copy_up_origin:
+                for key in set(os.listxattr(tmp, follow_symlinks=False)).intersection(OVERLAY_ORIGINS):
+                    os.removexattr(tmp, key, follow_symlinks=False)
+            os.chown(tmp, info.st_uid, info.st_gid)
+            attrs = _attributes(tmp)
+            verified = attrs is not None and _key(tmp, tmp.stat(), attrs) == digest
+            _check_private_file(path, info)
+            if not verified:
+                continue
+            with tmp.open('rb') as stream:
+                os.fsync(stream.fileno())
+            tmp.replace(obj)
+            if mode == 'never':
+                print(tr('Copie sans reflink vérifiée pour {p0}.', p0=path), flush=True)
+            return
+        finally:
+            tmp.unlink(missing_ok=True)
+    raise RuntimeError(tr('Vérification de bottle échouée : {p0}', p0=path))
+
+
 def compact_tree(upper, lower, objects, *, eligible=None, copy_up_origin=False):
     """Publish a lower hardlink BEFORE unlinking its identical private upper.
 
@@ -394,24 +430,7 @@ def compact_tree(upper, lower, objects, *, eligible=None, copy_up_origin=False):
         obj = objects/digest[:2]/digest
         obj.parent.mkdir(exist_ok=True)
         if not obj.exists():
-            fd, name = tempfile.mkstemp(prefix='.object-', dir=obj.parent)
-            os.close(fd)
-            tmp = Path(name)
-            try:
-                subprocess.run(['cp', '--preserve=all', '--reflink=auto', '--sparse=always', '--', str(path), str(tmp)], check=True)
-                if copy_up_origin:
-                    for key in set(os.listxattr(tmp, follow_symlinks=False)).intersection(OVERLAY_ORIGINS):
-                        os.removexattr(tmp, key, follow_symlinks=False)
-                os.chown(tmp, info.st_uid, info.st_gid)
-                # Publish only complete, verified bytes and metadata.
-                copied_attrs = _attributes(tmp)
-                if copied_attrs is None or _key(tmp, tmp.stat(), copied_attrs) != digest:
-                    raise RuntimeError(tr('Vérification de bottle échouée : {p0}', p0=path))
-                with tmp.open('rb') as stream:
-                    os.fsync(stream.fileno())
-                tmp.replace(obj)
-            finally:
-                tmp.unlink(missing_ok=True)
+            _copy_bottle_object(path, info, obj, digest, copy_up_origin)
         elif obj.is_symlink() or not obj.is_file() or _key(obj, obj.stat(), _attributes(obj)) != digest:
             raise RuntimeError(tr('Fichier commun de bottle altéré : {p0}', p0=obj))
         dest = lower/path.relative_to(upper)
@@ -426,9 +445,7 @@ def compact_tree(upper, lower, objects, *, eligible=None, copy_up_origin=False):
             candidate.unlink(missing_ok=True)
             # No original removed if hardlinking is unsupported/cross-device.
             continue
-        current = path.lstat()
-        if (current.st_ino, current.st_dev, current.st_size, current.st_mtime_ns, current.st_ctime_ns) != (info.st_ino, info.st_dev, info.st_size, info.st_mtime_ns, info.st_ctime_ns):
-            raise RuntimeError(tr('Bottle modifiée pendant la mutualisation : {p0}', p0=path))
+        _check_private_file(path, info)
         # Ensure the lower directory entry survives an interrupted operation.
         fd = os.open(dest.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:

@@ -1633,6 +1633,7 @@ EN.update({
     'Sauvegardes {p0} · Bottles {p1} · Travail {p2} · Caches/logs {p3}': 'Saves {p0} · Bottles {p1} · Runtime {p2} · Caches/logs {p3}',
     'Vue Windows incohérente : {p0}': 'Inconsistent Windows view: {p0}',
     'Vérification de bottle échouée : {p0}': 'Bottle verification failed: {p0}',
+    'Copie sans reflink vérifiée pour {p0}.': 'Verified copy without reflink for {p0}.',
 })
 
 

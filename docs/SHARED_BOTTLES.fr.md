@@ -28,6 +28,11 @@ programme ne devine pas qu'un fichier inconnu est jetable.
 - Les fichiers Windows réguliers strictement identiques (contenu, droits,
   propriétaire, date de modification et attributs) sont mutualisés entre
   joueurs, jeux et runners lorsque le disque permet les liens physiques.
+- Si la vérification d’une nouvelle copie échoue et que la source est stable,
+  PartyDeck supprime la copie temporaire et réessaie une fois sans reflink.
+  Le journal indique « Copie sans reflink vérifiée » en cas de réussite.
+  Si la seconde copie diffère aussi, PartyDeck conserve le fichier privé et
+  interrompt la mutualisation. Le chemin du fichier figure dans le journal.
 - Chaque joueur conserve sa propre vue OverlayFS et ses modifications. Les
   objets partagés ne sont jamais ouverts en écriture par les jeux. Les fichiers
   utilisateurs, registres, données de jeu et sauvegardes ne sont pas mutualisés.
@@ -76,6 +81,9 @@ PartyDeck moves technical prefixes/content uppers out of the saves tree into
 `saves/windows-party`; registry, users, settings and non-externalized saves stay
 private in each player's technical bottle. Only identical Windows system files
 are shared through immutable lower layers with per-player copy-on-write views.
+If a new copy fails verification and the source is unchanged, PartyDeck discards
+that copy and retries once without reflink. If verification fails again, it
+keeps the original private file, stops compaction and logs the affected path.
 The physical directories in `players/` use the game file or folder name.
 PartyDeck adds an ID when the name is already in use. Windows bases in `seeds/`
 use the game name and a generation ID.

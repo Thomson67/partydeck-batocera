@@ -53,6 +53,9 @@ for language, title, restart in (
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
     assert lang.tr('METTRE À JOUR PARTYDECK') == title
+    assert lang.tr('Copie sans reflink vérifiée pour {p0}.', p0='d3d12core.dll') == (
+        'Copie sans reflink vérifiée pour d3d12core.dll.' if language == 'fr' else
+        'Verified copy without reflink for d3d12core.dll.')
     manual_celeste = 'En mode manuel, choisissez « Se connecter localement » dans les options CelesteNet.'
     assert lang.tr(manual_celeste) == (manual_celeste if language == 'fr' else
                                        'For manual connection, choose “Connect to local server” in CelesteNet settings.')
