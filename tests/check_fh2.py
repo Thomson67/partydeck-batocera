@@ -653,19 +653,25 @@ def plugins(root):
     with patch.object(fh, 'mute_music', return_value=b'music off') as mute:
         for i in range(1, 9):
             for enabled in (True, False):
-                winmm, _ = fh.setup_plugins(root/f'j{i}', (eo, hc, dll), f'J{i}', '192.168.247.11',
+                winmm, _ = fh.setup_plugins(root/f'j{i}'/'fh2', (eo, hc, dll), f'J{i}', '192.168.247.11',
                                             i==1, music_j1_only=enabled)
                 assert winmm == (b'music off' if i > 1 and enabled else b'loader')
-        assert fh.setup_plugins(root/'j1', (eo, hc, dll), 'J1', 'online', True,
+        assert fh.setup_plugins(root/'j1'/'fh2', (eo, hc, dll), 'J1', 'online', True,
                                 music_j1_only=True)[0] == b'loader'
         assert mute.call_count == 7
+        # The host can move to J2. The music setting stays with the first screen.
+        for i in (1, 2):
+            winmm, _ = fh.setup_plugins(root/f'j{i}'/'fh2', (eo, hc, dll), f'J{i}',
+                                        '192.168.247.11', i == 2, music_j1_only=True)
+            assert winmm == (b'loader' if i == 1 else b'music off')
+        assert mute.call_count == 8
     with ZipFile(hc, 'a') as archive:
         archive.writestr('Horizon Connect/../../escaped', b'bad')
     rejects(fh.setup_plugins, root/'j1', (eo, hc, dll), 'J1', '192.168.247.11', True)
 
 
 def check_host_mode(server):
-    """Only player 1's synced, unambiguous activity may trigger a join."""
+    """Only the host's synced, unambiguous activity may trigger a join."""
     from types import SimpleNamespace
     import threading
     sys.path.insert(0, str(server))
@@ -673,8 +679,12 @@ def check_host_mode(server):
     udp = Mock()
     peer = SimpleNamespace(user=17, synced=True, is_bot=False, joined=0)
     other = SimpleNamespace(user=23, synced=True, is_bot=False)
-    free = SimpleNamespace(mu=threading.Lock(), peers={}, leader_xuid=17)
-    trip = SimpleNamespace(mu=threading.Lock(), peers={})
+    class World(SimpleNamespace):
+        pd_ip = staticmethod(relay.Relay.pd_ip)
+        pd_guest_session = relay.Relay.pd_guest_session
+
+    free = World(mu=threading.Lock(), peers={}, leader_xuid=17)
+    trip = World(mu=threading.Lock(), peers={})
     hub = relay.Hub(udp, {'freeroam':free, 'roadtrip':trip})
     def request_status(request, addr, mode, session):
         udp.recvfrom.side_effect = [(request, addr), StopIteration]
