@@ -2,7 +2,7 @@
 
 [English](#english)
 
-Branche expérimentale `test/fh2`, basée sur `main` à la version 1.5.0. Les plafonds sont ceux du lanceur. La fluidité, la compatibilité du jeu avec Proton et la connexion de pilotes réels restent à valider sur Batocera.
+Branche expérimentale `test/fh2` basée sur la version 1.5.0. Les essais v48 ont porté sur deux joueurs en Split sur un PC Batocera avec GPU AMD. Les plafonds du lanceur ne garantissent pas la même stabilité sur d’autres configurations.
 
 ## Préparation
 
@@ -14,7 +14,7 @@ Branche expérimentale `test/fh2`, basée sur `main` à la version 1.5.0. Les pl
 curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
 ```
 
-4. Ajoutez **Forza Horizon 2 · Horizon Connect** et associez votre jeu. Au premier lancement sur chaque PC, laissez Internet disponible pour les téléchargements. PartyDeck vérifie la taille et le SHA-256 des trois fichiers avant de lancer les instances. Le mod et son chargeur sont montés dans la vue privée de chaque joueur. La sélection des modes se fait dans **Session**. Le guide est accessible avec **R3** ou **F1**.
+4. Ajoutez **Forza Horizon 2 · Horizon Connect** et associez votre jeu. Au premier lancement sur chaque PC, laissez Internet disponible pour les téléchargements. PartyDeck vérifie la taille et le SHA-256 de chaque archive avant de lancer les instances. Le mod et son chargeur sont montés dans la vue privée de chaque joueur. La sélection des modes se fait dans **Session**. Le guide est accessible avec **R3** ou **F1**.
 
 ## Options de lancement et de son
 
@@ -28,24 +28,26 @@ Le réglage audio s’applique uniquement à la copie privée d’Extra Options 
 ## Lancer une course en Balade libre
 
 1. Rejoignez la même Balade libre privée à deux et attendez que les deux joueurs puissent conduire. Repérez le chef de session avec l’étoile dans la liste des joueurs.
-2. Sur son écran, ouvrez la carte. Dans **LB / L1 → Changer de filtre**, gardez **Épreuves de course** et **Playground Games**. Essayez la course d’accélération de l’aérodrome. Le chef doit conduire jusqu’au départ pour choisir les règles et lancer l’épreuve. Les autres joueurs ont environ 15 secondes pour accepter l’invitation.
-3. Les icônes vertes avec une voiture blanche indiquent des **Défis collector**. Leur mode coopératif reste en développement dans Horizon Connect 1.4.2. Pour un **Road Trip**, J1 passe par **Pause → Social → Road Trip en ligne**. La commande **Rejoindre** du globe bleu sur la carte ne sélectionne pas le relais privé de PartyDeck.
+2. Sur son écran, ouvrez la carte. Dans **LB / L1 → Changer de filtre**, gardez **Épreuves de course** et **Playground Games**. Choisissez une épreuve visible. La piste d’accélération de l’aérodrome a été testée par un vote Road Trip dédié. Aucun départ en Balade libre n’a été observé pour cette piste. Le chef doit conduire jusqu’au départ pour choisir les règles et lancer l’épreuve. Les autres joueurs ont environ 15 secondes pour accepter l’invitation.
+3. Les icônes vertes avec une voiture blanche indiquent des **Défis collector**. En Split, le défi coopératif n° 1 a validé le score cumulé des deux joueurs et conservé le résultat après redémarrage. Pour un **Road Trip**, l’hôte passe par **Pause → Social → Road Trip en ligne**. La commande **Rejoindre** du globe bleu sur la carte ne sélectionne pas le relais privé de PartyDeck.
 
 En Split et en LAN, PartyDeck conserve par défaut les noms des départs et la liste d’épreuves d’origine du jeu. Cela permet aux repères de réagir aux changements de la session en ligne. Le jeu solo et le mode En ligne de PartyDeck gardent leurs propres réglages.
 
-## Adversaires IA en course privée
+## Joueur hôte et IA en partie privée
 
-Sur le PC hôte en Split ou en LAN, choisissez **Options → Adversaires IA**. L’option est désactivée par défaut. Les huit niveaux, de Débutant à Imbattable, ajustent l’allure des adversaires. Laissez la circulation partagée désactivée si vous rencontrez des blocages.
+Dans **Joueurs → Joueur hôte**, sélectionnez le pilote qui choisira les épreuves. Si sa manette manque, J1 prend la relève pour cette session. Les positions à l’écran et les sauvegardes restent liées aux joueurs. En LAN, le PC hôte garde ce choix.
 
-Une fois le niveau choisi, **Position de départ** apparaît juste en dessous. **Aléatoire** (par défaut) mélange tous les pilotes à chaque course avec IA. **En fond de grille** place les humains derrière les IA et J1 en dernier s’il participe. Avec deux humains et dix IA, J2 part 11ᵉ et J1 12ᵉ. Les courses entre humains gardent leur grille habituelle.
+Sur le PC hôte, **Joueurs → Niveau des IA** est désactivé par défaut. Choisissez l’un des huit niveaux pour régler séparément les courses en balade libre, les courses Road Trip, Roi et Infecté. **Nombre d’IA · Roi** permet de choisir de 1 à 10 adversaires (6 par défaut). **Position de départ** permet de mélanger la grille ou de partir derrière les IA.
 
 Pour jouer ensemble, choisissez **Équipe** dans les règles de la course en jeu. Avec deux humains et dix IA, J1 et J2 ont quatre coéquipiers IA et six adversaires. Le relais rééquilibre les équipes sur la grille si un pilote se retire pendant le chargement. Avec un nombre impair de pilotes, l’écart est d’une place. Si J1 et J2 sont les seuls partants, ils courent l’un contre l’autre.
 
 1. Lancez une course classique en Balade libre privée. J2 peut ignorer l’invitation et rester sur la route. Le relais cherche le tracé dès la première course et réserve une place à chaque joueur connecté. Il peut ajouter dix IA si J1 et J2 sont connectés, même si seul J1 court, ou onze si seul J1 est connecté.
-2. Dans le dernier journal du serveur de J1, cherchez `PartyDeck rivals:`. Pour la piste 859 par exemple, `track 859 from Route414.owt` indique que le tracé est lu. À deux joueurs connectés, vérifiez ensuite `10 offline profiles`. La mention `green after` indique le délai avant le premier mouvement des IA. Le relais attend 4,5 secondes après le début du compte à rebours. Ce délai reste une estimation du moment où « Partez » apparaît.
+2. Dans le dernier journal du serveur de l’hôte, cherchez `PartyDeck rivals:`. Pour la piste 859 par exemple, `track 859 from Route414.owt` indique que le tracé est lu. À deux joueurs connectés, vérifiez ensuite `10 offline profiles`. La mention `green after` indique le délai avant le premier mouvement des IA. Le relais attend 4,5 secondes après le début du compte à rebours. Ce délai reste une estimation du moment où « Partez » apparaît.
 3. En cas de tracé absent ou incompatible, `learning track` signale le passage à l’apprentissage. Terminez une course avec une voiture du jeu de base, sans téléportation ni longue interruption. Après `learned track`, rejouez-la dans la même session avec les mêmes règles et la même classe. Chaque activité garde jusqu’à six tracés appris en mémoire.
 
-Le relais lit les profils du cache solo et les trajectoires installées chez J1. Il calcule la vitesse en fonction des virages et choisit les voitures de série selon la classe, les limites d’indice de performance et la catégorie de référence disponible. La sélection exacte du solo, les réglages mécaniques, la conduite native et les collisions ne sont pas reproduits. Le placement, l’orientation et le classement restent à vérifier en jeu. Les modes Roi et Infection ainsi que les épreuves aux règles non reconnues restent réservés aux humains. Les serveurs Internet restent inchangés. Si le chargement pose problème, désactivez l’option puis relancez FH2.
+Le relais utilise les profils locaux de l’hôte et les tracés compatibles. Le paquet v48 ajoute 79 profils de course et 24 cartes de guidage pour les arènes. Les règles non reconnues peuvent conduire à une partie entre humains. Les serveurs Internet gardent leur fonctionnement habituel.
+
+**Limites observées en Split** — Le classement affiché en course peut être décalé après l’arrivée des IA, même quand les résultats finaux par équipe sont corrects. Un pilote classé non arrivé à 0 % peut recevoir une récompense.
 
 ## Entrée au festival en Split
 
@@ -57,7 +59,7 @@ La ligne `PartyDeck FH2` indique `festival_fix=1` quand ce correctif est actif. 
 
 Dans **Options → Circulation partagée**, choisissez un mode, enregistrez puis relancez FH2. Ce choix concerne les voitures civiles de la partie Split. Il ne modifie ni les voitures des joueurs ni les modes LAN et En ligne.
 
-- **Désactivé** est le réglage recommandé. Le relais de J1 démarre avec `--no-traffic`. C’est le réglage des nouveaux profils et des profils sans valeur enregistrée.
+- **Désactivé** est le réglage recommandé. Le relais de l’hôte démarre avec `--no-traffic`. C’est le réglage des nouveaux profils et des profils sans valeur enregistrée.
 - **Sur la route** est expérimental. La circulation reprend pour chaque joueur après deux secondes avec les commandes de conduite disponibles, même à l’arrêt. Elle se suspend pour ce joueur dans les menus, pendant un chargement ou en cas de perte de focus. Les participants à une course restent sans circulation jusqu’au retour sur la route. Un autre joueur peut continuer à rouler avec la circulation. En Road Trip, la circulation est limitée au trajet vers le départ.
 
 Si la circulation était activée en permanence dans votre ancien profil, PartyDeck utilise désormais **Sur la route** pour éviter les blocages de chargement. Les profils avec circulation désactivée restent inchangés.
@@ -83,7 +85,13 @@ Les quatre options ci-dessous utilisent par défaut **Réglage d’Azimuth**. Le
 
 **Bas**, **Par défaut**, **Élevé** et **Ultra** laissent Azimuth appliquer tous les détails du niveau choisi, même si le profil solo utilise d’autres réglages pour les ombres ou les reflets. **Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
 
-À partir de deux joueurs en **Split**, cette version de test ajoute `no_descriptor_heap` à `single_queue` dans `VKD3D_CONFIG` pour chaque joueur à chaque lancement. L’objectif est de vérifier sur plusieurs courses si les plantages D3D12 (`0x887a0005`) se raréfient. Les FPS peuvent varier. Le journal de lancement indique `single_queue=1` et `no_descriptor_heap=1` quand PartyDeck demande les deux options. Les profils qui avaient désactivé la file unique conservent leur choix et ne reçoivent aucune des deux options. Le LAN, le mode En ligne et le jeu solo restent inchangés.
+**Champ de vision (FOV) · vertical** ajuste la vue en écran partagé vertical. Sur une version compatible, PartyDeck utilise une copie privée temporaire d’Azimuth 1.0.4 pour adapter les proportions et l’interface. L’exécutable solo reste intact.
+
+### Stabilité AMD en Split · v48
+
+À partir de deux joueurs en Split, PartyDeck complète les options VKD3D avec `pipeline_library_app_cache`, `single_queue`, `no_descriptor_heap` et `fault`, désactive `VK_EXT_descriptor_buffer` et conserve des journaux séparés. Le réglage existant `single_queue=false` désactive ces ajustements.
+
+La couche Vulkan locale `VK_LAYER_FH2_measure47` (version 48) diffère la destruction de certaines textures 2D à allocation éparse sans mémoire associée sur les GPU AMD compatibles. La réservation d’adresse reste bornée et prend fin à la destruction du périphérique. Le test de 16 manches alternées de Roi et d’Infection sans relancer FH2 s’est terminé sans crash. Cet essai ne permet pas d’attribuer la cause initiale à un composant précis.
 
 ## DualSense et DualSense Edge
 
@@ -99,29 +107,29 @@ Le journal de chaque joueur indique la taille à l’écran (`tile`) et la réso
 
 - **Split** lance une instance par joueur sur le même PC. Essayez d’abord deux manettes en horizontal. Le lanceur permet jusqu’à quatre joueurs locaux.
 - **LAN** relie deux PC. Choisissez **Héberger la partie** d’un côté et **Rejoindre la partie** de l’autre. Essayez 1 + 1 puis 2 + 1 pour l’hybride. Le plafond est de quatre joueurs par PC et huit au total. L’hôte peut choisir **Démarrer sans attendre**.
-- Dans **Options**, les numéros sont ceux de la session entière. En 2 + 1, le joueur du second PC utilise J3. Gardez cette répartition pour retrouver les mêmes profils. Choisissez des noms distincts de 1 à 15 caractères, sans tiret.
+- Dans **Joueurs**, les numéros sont ceux de la session entière. En 2 + 1, le joueur du second PC utilise J3. Gardez cette répartition pour retrouver les mêmes profils. Choisissez des noms distincts de 1 à 15 caractères, sans tiret.
 
 ### Créer et rejoindre à la manette
 
-1. Dans **Options → Partie de J1 au démarrage**, laissez **Choisir à la manette** pour décider en jeu. Sur la route, relâchez les boutons environ deux secondes. J1 choisit **Balade libre** ou **Road Trip**. PartyDeck sélectionne son relais privé. Retour annule la demande. Pour passer directement à une activité, réglez-la dans Options. **Manuel** désactive cette ouverture automatique.
-2. Laissez **Rejoindre J1 automatiquement** activé sur le PC des invités. Quand J1 a rejoint le relais privé, les autres pilotes suivent son choix dès qu’ils sont sur la route et que les boutons sont relâchés. Le suivi reste actif pour les changements d’activité. Si un pilote est encore au garage ou en chargement, attendez son retour sur la route.
+1. Dans **Options → Partie au démarrage**, laissez **Choisir à la manette** pour décider en jeu. Sur la route, relâchez les boutons environ deux secondes. L’hôte choisit **Balade libre** ou **Road Trip**. PartyDeck sélectionne son relais privé. Retour annule la demande. Pour passer directement à une activité, réglez-la dans Options. **Manuel** désactive cette ouverture automatique.
+2. Laissez **Rejoindre l’hôte automatiquement** activé sur le PC des invités. Quand l’hôte a rejoint le relais privé, les autres pilotes suivent son choix dès qu’ils sont sur la route et que les boutons sont relâchés. Le suivi reste actif pour les changements d’activité. Si un pilote est encore au garage ou en chargement, attendez son retour sur la route.
 3. Pour rejoindre manuellement, y compris après une déconnexion, ouvrez **Pause → View → même activité → Server List → PartyDeck LAN**. Sur DualSense, essayez la touche Créer à gauche du pavé tactile. Au clavier, utilisez **F12**. Passez les pages de présentation au premier lancement. Tous les joueurs, y compris J1, choisissent le même serveur. **My server** sert à héberger sur Internet.
 
-Pour changer d’activité, **J1 seul** ouvre **Pause → Social → Road Trip en ligne** ou **Balade libre en ligne**. Les invités suivent le changement après confirmation du relais. Évitez **X → Rejoindre** sur la carte. Si la tuile Social est verrouillée, utilisez la méthode manuelle ci-dessus sur J1.
+Pour changer d’activité, **l’hôte** ouvre **Pause → Social → Road Trip en ligne** ou **Balade libre en ligne**. Les invités suivent le changement après confirmation du relais. Évitez **X → Rejoindre** sur la carte. Si la tuile Social est verrouillée, utilisez la méthode manuelle ci-dessus sur l’hôte.
 
-En Split et en LAN privés, `handoff=1` dans la ligne `PartyDeck FH2` indique que PartyDeck a reconnu les étapes de changement de session du jeu. Lors du premier départ depuis le solo, la connexion reste directe. Pour passer d’une session active à l’autre, PartyDeck essaie la confirmation automatique du jeu, qui signale la jonction puis attend que FH2 soit prêt. Si la structure du jeu diffère, `handoff=0` indique que le comportement précédent est conservé. Si la recherche tourne en boucle, annulez-la et choisissez directement **Road Trip** sur J1 au prochain lancement.
+En Split et en LAN privés, `handoff=1` dans la ligne `PartyDeck FH2` indique que PartyDeck a reconnu les étapes de changement de session du jeu. Lors du premier départ depuis le solo, la connexion reste directe. Pour passer d’une session active à l’autre, PartyDeck essaie la confirmation automatique du jeu, qui signale la jonction puis attend que FH2 soit prêt. Si la structure du jeu diffère, `handoff=0` indique que le comportement précédent est conservé. Si la recherche tourne en boucle, annulez-la et choisissez directement **Road Trip** sur l’hôte au prochain lancement.
 
-En Split avec **Choisir à la manette**, si le jeu déconnecte J1 pendant une course inachevée, PartyDeck propose de nouveau les deux activités une fois les commandes de conduite disponibles en Balade libre hors ligne. Relâchez les boutons. **Retour** annule cette proposition pour cette sortie. Quitter volontairement en pleine course peut déclencher la même proposition. Le délai d’inactivité du jeu reste inchangé.
+En Split avec **Choisir à la manette**, si le jeu déconnecte l’hôte pendant une course inachevée, PartyDeck propose de nouveau les deux activités une fois les commandes de conduite disponibles en Balade libre hors ligne. Relâchez les boutons. **Retour** annule cette proposition pour cette sortie. Quitter volontairement en pleine course peut déclencher la même proposition. Le délai d’inactivité du jeu reste inchangé.
 
-Si les courses disparaissent après une déconnexion, vérifiez la liste des joueurs. Pour relancer la session manuellement, J1 ouvre **Pause → Social → Balade libre en ligne**. Avec **Rejoindre J1 automatiquement**, J2 suit aussi une nouvelle connexion à la même activité. Si seul J2 a quitté, utilisez la jonction manuelle.
+Si les courses disparaissent après une déconnexion, vérifiez la liste des joueurs. Pour relancer la session manuellement, l’hôte ouvre **Pause → Social → Balade libre en ligne**. Avec **Rejoindre l’hôte automatiquement**, l’invité suit aussi une nouvelle connexion à la même activité. Si seul l’invité a quitté, utilisez la jonction manuelle.
 
-Par défaut, PartyDeck confirme automatiquement les sessions privées en Balade libre et en Road Trip. La ligne `PartyDeck FH2` indique `confirm=native` pour la méthode intégrée au jeu ou `confirm=button` pour un appui automatique. Si le bandeau reste affiché, confirmez avec X ou Carré. Le choix de J1, les votes et les voitures restent sous votre contrôle.
+Par défaut, PartyDeck confirme automatiquement les sessions privées en Balade libre et en Road Trip. La ligne `PartyDeck FH2` indique `confirm=native` pour la méthode intégrée au jeu ou `confirm=button` pour un appui automatique. Si le bandeau reste affiché, confirmez avec X ou Carré. Le choix de l’hôte, les votes et les voitures restent sous votre contrôle.
 
-La commande automatique de Pause utilise la manette de chaque instance. PartyDeck tente jusqu’à cinq appuis pour J1 en Split, trois pour J1 en LAN et deux pour les invités. Si le premier appui de J1 en Split reste sans réponse, PartyDeck essaie aussi la manette détectée par Wine, à condition qu’une seule soit visible dans cette instance. Ouvrez Pause avec Start ou Options si besoin. La prise en charge directe de **FH2-DualSense test20** exige la version reconnue du module local. Le fichier d’origine reste intact. Le mode **Manuel** de J1 et les invités avec jonction désactivée gardent les commandes manuelles.
+La commande automatique de Pause utilise la manette de chaque instance. PartyDeck tente jusqu’à cinq appuis pour l’hôte en Split, trois pour l’hôte en LAN et deux pour les invités. Si le premier appui de l’hôte en Split reste sans réponse, PartyDeck essaie aussi la manette détectée par Wine, à condition qu’une seule soit visible dans cette instance. Ouvrez Pause avec Start ou Options si besoin. La prise en charge directe de **FH2-DualSense test20** exige la version reconnue du module local. Le fichier d’origine reste intact. Le mode **Manuel** de l’hôte et les invités avec jonction désactivée gardent les commandes manuelles.
 
 En **Road Trip**, votez puis conduisez chaque voiture jusqu’au point de départ. Le vote garde sa durée normale si un joueur attendu manque. L’arrivée du premier pilote ne réduit plus le trajet des autres à 30 secondes. Le compteur se prolonge tant qu’un pilote connecté est en route. S’il est en pause, reprenez le trajet ou quittez la session sur cet écran. Après l’arrivée, si une confirmation de disponibilité manque encore au bout de deux minutes, le relais propose un nouveau vote. Vérifiez dans le journal du serveur de J1 que la ligne `participants` inclut les deux pilotes.
 
-Chaque pilote dispose de son serveur local. Seul J1 ouvre le relais sur le réseau privé, sans accès Internet, sur UDP 5101. L’entrée temporaire **PartyDeck LAN** reprend l’adresse de J1. Si cette adresse est déjà enregistrée, utilisez son nom existant. Une liste pleine de 12 serveurs reste intacte. En LAN, mettez les deux PC à jour et réglez l’option sur chaque PC qui accueille des invités.
+Chaque pilote dispose de son serveur local. Seul l’hôte ouvre le relais sur le réseau privé, sans accès Internet, sur UDP 5101. L’entrée temporaire **PartyDeck LAN** reprend l’adresse de l’hôte. Si cette adresse est déjà enregistrée, utilisez son nom existant. Une liste pleine de 12 serveurs reste intacte. En LAN, mettez les deux PC à jour et réglez l’option sur chaque PC qui accueille des invités.
 
 ## En ligne
 
@@ -144,13 +152,13 @@ La version 1.5.0 ne connaît pas le profil FH2. Si vous l’avez ajouté, retire
 
 ## English
 
-This experimental branch is based on `main` at version 1.5.0. The limits below are launcher limits. Game performance, Proton compatibility and actual player sessions still need Batocera testing.
+This experimental branch builds on version 1.5.0. The v48 tests covered two local players in Split on one AMD Batocera PC. The launcher limits do not guarantee the same stability on other configurations.
 
 1. Run your own **Xbox One FH2 1.0.0.64 with Azimuth 1.0.4** once in solo and back up your saves. Keep Azimuth and the game in the same game tree, e.g. `drive_c/game/Azimuth` and `drive_c/game/Forza Horizon 2` or inside the same `.pc` folder. Point the launcher’s `DIR` to the directory containing `azimuth.exe` and `data/azimuth.ini`.
 2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
 3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
-5. Leave **Options → Player 1 activity at startup → Choose with controller** selected. Once on the road, release the buttons for about two seconds. P1 selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Join player 1 automatically** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails, press Start or Options. PartyDeck makes up to five attempts for P1 in Split, three for P1 in LAN and two for guests. After a missed Start in Split, P1 can also use Wine’s Gamepad interface if the instance sees exactly one gamepad. Update both LAN PCs. Game instances have no Internet access in these modes.
+5. Leave **Options → Startup activity → Choose with controller** selected. Once on the road, release the buttons for about two seconds. The host selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Auto-join the host** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails, press Start or Options. PartyDeck makes up to five attempts for the host in Split, three for the host in LAN and two for guests. After a missed Start in Split, The host can also use Wine’s Gamepad interface if the instance sees exactly one gamepad. Update both LAN PCs. Game instances have no Internet access in these modes.
 6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
 7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
 
@@ -165,23 +173,25 @@ Only the private Extra Options 0.6.1 copy is adjusted at startup. Saved volumes 
 
 ### Starting a race in Free Roam
 
-Join the same private Free Roam session with at least two players. Once both cars can drive, the leader (star in the player list) can use **LB / L1** on the map to show races and Playground Games. Try the drag race at the airfield. Drive to the starting point, choose the rules and start the event. Other players have about 15 seconds to accept the invite. Green car icons mark Bucket List challenges. Co-op Bucket Lists are still in development in Horizon Connect 1.4.2. To switch to a Road Trip, P1 uses **Pause → Social → Online Road Trip**. The blue globe’s Join action does not select the PartyDeck relay.
+Join the same private Free Roam session with at least two players. Once both cars can drive, the leader (star in the player list) can use **LB / L1** on the map to show races and Playground Games. Choose a visible event. The airfield drag race was tested with a dedicated Road Trip vote. No start marker was observed for it in Free Roam. Drive to the starting point, choose the rules and start the event. Other players have about 15 seconds to accept the invite. Green car icons mark Bucket List challenges. Co-op challenge #1 in Split combined both scores and kept the result after restarting. To switch to a Road Trip, the host uses **Pause → Social → Online Road Trip**. The blue globe’s Join action does not select the PartyDeck relay.
 
 In Split and LAN, PartyDeck keeps the original race markers and event list by default so they respond to online session changes. Single-player and PartyDeck Online keep their own settings.
 
-### Private race opponents
+### Private session host and AI
 
-On the Split or LAN host, **Options → AI opponents** defaults to off. Eight levels from New Racer to Unbeatable adjust the opponents’ pace. Leave shared traffic disabled if loading hangs.
+Choose the driver who selects events in **Players → Host player**. If their controller is missing, P1 hosts this session. Screen positions and saves stay with each player. In LAN, the host PC makes this choice.
 
-Choose a difficulty to reveal **Starting position**. **Random** (default) shuffles the whole grid for each race with AI. **Back of the grid** places human entrants behind the AI, with P1 last when racing. With two humans and ten AI opponents, P2 starts 11th and P1 starts 12th. Human-only grids keep their original order.
+On the host PC, **Players → AI difficulty** defaults to disabled. Choose one of eight levels to configure Free Roam races, Road Trip races, King and Infected separately. **AI count · King** ranges from 1 to 10 and defaults to 6. **Starting position** lets you shuffle the field or start behind the AI.
 
 Choose team racing in the in-game event rules to play together. With two humans and ten AI drivers, P1 and P2 get four AI teammates and six opponents. The relay balances the grid again if a driver leaves during loading. With an odd number of entrants, team sizes differ by one. If P1 and P2 are the only entrants, they race head to head.
 
 1. Start a standard private Free Roam race. P2 can ignore the invite and keep driving. The relay looks up the racing line before the first start and reserves a slot for each connected player. It can add ten opponents with two connected players, even when only P1 races, or eleven when only P1 is connected.
-2. In P1’s latest server log look for `PartyDeck rivals:`. For example, `track 859 from Route414.owt` indicates a successful read. With two connected players, check for `10 offline profiles`. The `green after` entry shows how long the AI waited before moving. The relay waits 4.5 seconds after the countdown starts. This is an estimate of when GO appears.
+2. In the host’s latest server log look for `PartyDeck rivals:`. For example, `track 859 from Route414.owt` indicates a successful read. With two connected players, check for `10 offline profiles`. The `green after` entry shows how long the AI waited before moving. The relay waits 4.5 seconds after the countdown starts. This is an estimate of when GO appears.
 3. A missing or incompatible route triggers `learning track`. Finish in a base game car without teleporting or prolonged packet gaps. After `learned track`, replay the same event with the same rules and class during this session. Each activity keeps up to six learned lines in memory.
 
-The relay reads P1’s offline profiles and installed racing lines. It adjusts speed for bends and filters stock vehicles by class, performance limits and available reference category. Exact solo selection, tuning, native driving and collisions are outside this prototype. Grid placement, orientation and results need in-game testing. King, Infection and races with unrecognized rules remain human-only. Internet servers are unaffected. Disable the option and relaunch if loading hangs.
+The relay uses the host’s local profiles and compatible racing lines. The v48 package adds 79 race profiles and 24 arena navigation grids. Unrecognized rules can result in a human-only event. Internet servers are unaffected.
+
+**Known issues in Split** — Live positions may be wrong after AI drivers finish even when final team scores are correct. A player with a DNF at 0% may receive a reward.
 
 ### Festival entry in Split mode
 
@@ -202,13 +212,19 @@ The four settings below default to **Use Azimuth setting**. Overrides apply to e
 
 **Low**, **Default**, **High** and **Ultra** let Azimuth apply all the details of the selected preset, even if your single-player profile uses different settings for shadows or reflections. **Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
 
-With two or more players in **Split**, this test build adds `no_descriptor_heap` alongside `single_queue` to each player’s `VKD3D_CONFIG` on every launch. The aim is to see whether D3D12 crashes (`0x887a0005`) become less frequent over several races. Frame rates may change. The launch log shows `single_queue=1` and `no_descriptor_heap=1` when PartyDeck requests both flags. Profiles that previously disabled the single queue keep that choice and receive neither flag. LAN, Online and single-player sessions are unchanged.
+**Field of view (FOV) · vertical** adjusts the vertical split view. On a compatible build, PartyDeck adapts the aspect ratio and HUD in a temporary private copy of Azimuth 1.0.4. The solo executable stays intact.
+
+### AMD stability in Split · v48
+
+With at least two local players in Split, PartyDeck appends `pipeline_library_app_cache`, `single_queue`, `no_descriptor_heap` and `fault` to VKD3D settings, disables `VK_EXT_descriptor_buffer` and keeps separate logs. The existing `single_queue=false` opt-out disables these adjustments.
+
+On compatible AMD GPUs the local Vulkan layer `VK_LAYER_FH2_measure47` (version 48) defers the destruction of certain unbound sparse 2D textures. It keeps a bounded address reservation until device teardown. The 16-round alternating King and Infected run finished without restarting FH2 or crashing. This does not identify which component caused the original crash.
 
 ### Shared traffic in Split
 
 Choose a mode in **Options → Shared traffic**, save and restart FH2. This only affects civilian cars in Split. Player cars, LAN and Online remain unchanged.
 
-- **Disabled** is recommended. P1’s relay starts with `--no-traffic`. This is the default for new profiles and profiles without a saved value.
+- **Disabled** is recommended. the host’s relay starts with `--no-traffic`. This is the default for new profiles and profiles without a saved value.
 - **On the road** is experimental. Traffic resumes independently for each player after two seconds with driving controls available, even when parked. Menus, loading or loss of focus suspend that player’s traffic. Participants have no civilian traffic during races. Other drivers can keep their traffic. On Road Trips traffic is limited to the drive to the event.
 
 Profiles with continuous traffic enabled now use **On the road** to reduce loading stalls. Profiles with traffic disabled keep that setting.
@@ -223,13 +239,13 @@ The startup log shows `map_travel=1` when PartyDeck has prepared the two private
 
 ### Road Trip
 
-To switch activities, **P1 alone** opens **Pause → Social → Online Road Trip** or **Online Free Roam**. Guests follow once the private relay confirms the change. Avoid **X → Join** on the map. If the Social tile is locked, use **Pause → View (Create on DualSense) or F12 → activity → Server List → PartyDeck LAN** on P1. Guests can also use this path to rejoin manually.
+To switch activities, **the host** opens **Pause → Social → Online Road Trip** or **Online Free Roam**. Guests follow once the private relay confirms the change. Avoid **X → Join** on the map. If the Social tile is locked, use **Pause → View (Create on DualSense) or F12 → activity → Server List → PartyDeck LAN** on the host. Guests can also use this path to rejoin manually.
 
-In private Split and LAN sessions, `handoff=1` in the `PartyDeck FH2` log line means PartyDeck recognized the game's session switch steps. The first connection from solo stays direct. When changing an active session, PartyDeck tries the game's automatic confirmation, which signals the join and waits until FH2 is ready. If the game structure differs, `handoff=0` means the previous behavior is preserved. If the search keeps looping, cancel it and select **Road Trip** directly on P1 at the next launch.
+In private Split and LAN sessions, `handoff=1` in the `PartyDeck FH2` log line means PartyDeck recognized the game's session switch steps. The first connection from solo stays direct. When changing an active session, PartyDeck tries the game's automatic confirmation, which signals the join and waits until FH2 is ready. If the game structure differs, `handoff=0` means the previous behavior is preserved. If the search keeps looping, cancel it and select **Road Trip** directly on the host at the next launch.
 
-In Split with **Choose with controller**, if FH2 disconnects P1 during an unfinished race, PartyDeck offers the two activities again once driving controls return in offline Free Roam. Release the buttons. **Back** dismisses this offer for that exit. Leaving voluntarily mid-race can trigger the same prompt. The game’s inactivity timer is unchanged.
+In Split with **Choose with controller**, if FH2 disconnects the host during an unfinished race, PartyDeck offers the two activities again once driving controls return in offline Free Roam. Release the buttons. **Back** dismisses this offer for that exit. Leaving voluntarily mid-race can trigger the same prompt. The game’s inactivity timer is unchanged.
 
-If races disappear after a disconnect, check the player list. P1 can restart manually via **Pause → Social → Online Free Roam**. With auto-join enabled, P2 also follows a new P1 connection to the same activity. If only P2 left, rejoin manually.
+If races disappear after a disconnect, check the player list. The host can restart manually via **Pause → Social → Online Free Roam**. With auto-join enabled, the guest also follows a new connection by the host to the same activity. If only the guest left, rejoin manually.
 
 PartyDeck automatically confirms private Free Roam and Road Trip sessions by default. The `PartyDeck FH2` line shows `confirm=native` for direct confirmation or `confirm=button` for an automatic button press. If the banner stays up, confirm with X or Square. The driver still chooses the activity, votes and selects a car.
 
@@ -261,4 +277,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 - [FH2MP analysis of Extra Options and online event markers](https://github.com/Charelene/FH2MP/blob/a1e87f79fcb8a2b4ce748abe70d9b9c5f77ea4ab/shim/src/eo_routes.inc)
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck mirror, GPL sources, notices and Proton patch](https://github.com/Thomson67/partydeck-dependencies/tree/bd835f3e94c321e39213b3a1034a2d3f2c20242b/fh2)
+- [PartyDeck FH2 v48 mirror, sources, notices and SHA-256](https://github.com/Thomson67/partydeck-dependencies/tree/2abb09f62e41058df2824f1af7984e0d99a949b4/fh2/v48)

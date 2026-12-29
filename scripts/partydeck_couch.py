@@ -191,7 +191,7 @@ def tab_title(adapter, index):
         nfsu2.ADAPTER: ('Session', 'Réseau', 'Options'),
         'nfsmw-lan': ('Session', 'Courses LAN', 'Together', 'Options', 'Graphismes'),
         dying.ADAPTER: ('Session', 'Options', 'Affichage'),
-        fh2.ADAPTER: ('Session', 'Options', 'Graphismes'),
+        fh2.ADAPTER: ('Session', 'Options', 'Joueurs', 'Graphismes'),
         element.ADAPTER: ('Session', 'Options'),
         fable3.ADAPTER: {0: 'Session', 1: 'Options', 3: 'Image & son'},
         BO1: BO1_TABS,
@@ -266,29 +266,43 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 (f'{adapter}.vertical_text_scale', tr('Texte des missions (vertical)'), list(dying.hud.TEXT_SCALES)),
                 (f'{adapter}.vertical_prompt_scale', tr('Textes et boutons (vertical)'), list(dying.hud.TEXT_SCALES))] if tab == 2 else []
     if adapter == fh2.ADAPTER:
-        if tab == 2:
-            rows = [('fh2.graphics', tr('Préréglage graphique'), list(fh2.VIDEO['graphics'])),
+        data = session or {}
+        online = data.get('play_mode') == 'online'
+        host = fh2.host_seats(data)
+        if tab == 3:
+            return [('fh2.graphics', tr('Préréglage graphique'), list(fh2.VIDEO['graphics'])),
                     ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
                     ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
-                    ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing']))]
+                    ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing'])),
+                    ('fh2.vertical_fov', tr('Champ de vision (FOV) · vertical'), list(fh2.VERTICAL_FOV))]
+        if tab == 2:
+            rows = []
+            if len(host) > 1:
+                rows.append(('fh2.host_player', tr('Joueur hôte'), host))
+            seats = range(1) if online else roster if network else range(len(host))
+            rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
+            if host and (network or len(host) > 1):
+                rows.append(('fh2.rivals', tr('Niveau des IA'), list(fh2.RIVALS)))
+                if data.get('fh2', {}).get('rivals','off') != 'off':
+                    rows.extend([
+                        ('fh2.ai_free', tr('IA · Courses en balade libre'), [True, False]),
+                        ('fh2.ai_trip', tr('IA · Courses Road Trip'), [True, False]),
+                        ('fh2.ai_king', tr('IA · Roi'), [True, False]),
+                        *([('fh2.king_count', tr('Nombre d’IA · Roi'), list(range(1,11)))]
+                          if data['fh2'].get('ai_king',True) else []),
+                        ('fh2.ai_infected', tr('IA · Infecté'), [True, False]),
+                        ('fh2.grid_mode', tr('Position de départ'), list(fh2.GRID_MODES))])
             return rows
-        online = (session or {}).get('play_mode') == 'online'
-        seats = range(1) if online else roster
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
-        if not online:
-            rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
-            if not network or session.get('lan_role') != 'guest':
-                rows.append(('fh2.host_mode', tr('Partie de J1 au démarrage'), list(fh2.HOST_MODES)))
-            rows.append(('fh2.auto_join', tr('Rejoindre J1 automatiquement'), [True, False]))
-            if not network or session.get('lan_role') != 'guest':
-                rows.append(('fh2.rivals', tr('Adversaires IA'), list(fh2.RIVALS)))
-                if (session or {}).get('fh2', {}).get('rivals', 'off') != 'off':
-                    rows.append(('fh2.grid_mode', tr('Position de départ'), list(fh2.GRID_MODES)))
-            if not network:
-                rows.append(('fh2.traffic', tr('Circulation partagée'), [False, 'road']))
-        rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
         if online:
             rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
+        else:
+            rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
+            if host:
+                rows.append(('fh2.host_mode', tr('Partie au démarrage'), list(fh2.HOST_MODES)))
+            rows.append(('fh2.auto_join', tr('Rejoindre l’hôte automatiquement'), [True, False]))
+            if not network:
+                rows.append(('fh2.traffic', tr('Circulation partagée'), [False, 'road']))
         return rows
     if adapter == element.ADAPTER:
         return [(f'{adapter}.cursor_speed', tr('Vitesse du curseur · stick gauche'), list(element.SPEEDS)),
@@ -588,6 +602,11 @@ def put(data, key, value):
 
 
 def label_value(key, value):
+    if key=='fh2.vertical_fov':
+        if value=='stock':return tr('Original FH2')
+        return tr('Par défaut') if value==0 else f'{value:+d}°'
+    if key=='fh2.king_count':
+        return str(value)
     if key.startswith(f'{D2R}.horizontal.'):
         key = f'{D2R}.' + key.rsplit('.', 1)[1]
     section, _, setting = key.partition('.')
@@ -701,7 +720,7 @@ def label_value(key, value):
         if value == L4D2_FOV_AUTO:
             return tr('Auto ({p0}°)', p0=L4D2_FOV_DEFAULTS[setting])
         return f'{value}°' if value else tr('Réglage du jeu')
-    if key in ('fable3-coop.host_player', 'dying-light.host_player'):
+    if key in ('fable3-coop.host_player', 'dying-light.host_player', 'fh2.host_player'):
         return tr('J{p0}', p0=value)
     if key in ('fable3-coop.text_scale', 'fable3-coop.portrait_menu_scale'):
         return f'{value} %'
@@ -1496,7 +1515,8 @@ class App:
         self.notice, self.notice_until = text, time.monotonic() + 5
 
     def available_tabs(self):
-        if self.model.data and self.model.data.get('adapter') in (dying.ADAPTER,fh2.ADAPTER):return (0,1,2)
+        if self.model.data and self.model.data.get('adapter') == fh2.ADAPTER:return (0,1,2,3)
+        if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:return (0,1,2)
         if self.model.data and self.model.data.get('adapter') == element.ADAPTER:return (0,1)
         if self.model.data and self.model.data.get('adapter') == fable3.ADAPTER:return (0,1,3)
         if self.model.data and self.model.data.get('adapter') == DST:return (0,1,3)
@@ -1525,7 +1545,7 @@ class App:
                     session=self.model.data)
         network = (self.model.data or {}).get('play_mode') == 'lan'
         if network:
-            rows = [r for r in rows if not r[0].endswith(('.host_player', '.private_lan'))]
+            rows = [r for r in rows if r[0] == 'fh2.host_player' or not r[0].endswith(('.host_player', '.private_lan'))]
             if self.model.data.get('adapter') == fable3.ADAPTER:
                 rows = [r for r in rows if not r[0].endswith('.nearby_voice')]
         if self.model.data and self.model.data.get('adapter') == dying.ADAPTER:
@@ -2773,6 +2793,11 @@ class App:
                 elif choices:
                     index = choices.index(value) if value in choices else 0
                     put(self.model.data, key, choices[(index + (-1 if action == 'left' else 1)) % len(choices)])
+                    if (self.model.data.get('adapter') == fh2.ADAPTER
+                            and key in ('players','lan_players','play_mode','lan_role')):
+                        slots = fh2.host_seats(self.model.data)
+                        if slots and self.model.data['fh2']['host_player'] not in slots:
+                            self.model.data['fh2']['host_player'] = 1
                     if (key in ('lan_pairing', 'lan_role', 'play_mode') and not self.model.global_code
                             and self.model.data['lan_pairing'] == 'code'):
                         if key == 'lan_role' and self.model.data['lan_role'] == 'guest':
@@ -2939,25 +2964,37 @@ class App:
                         subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == fh2.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
-                    if selected == 'fh2.skip_launcher':
+                    if not selected:
+                        subtitle = ''
+                    elif selected == 'fh2.skip_launcher':
                         subtitle = tr('Démarre Forza Horizon 2 même si Fast & Furious était le dernier jeu lancé.')
                     elif selected == 'fh2.music_j1_only':
                         subtitle = tr('J2 à J8 gardent les moteurs, les voix et les effets, y compris sur le second PC.')
                     elif selected == 'fh2.host_mode':
                         subtitle = tr('Sur la route, relâchez les boutons pour lancer la partie. Le choix manuel reste disponible.')
                     elif selected == 'fh2.auto_join':
-                        subtitle = tr('Les invités suivent J1 au démarrage et à chaque passage entre Balade libre et Road Trip.')
+                        subtitle = tr('Les invités suivent l’hôte au démarrage et lors des changements d’activité.')
+                    elif selected == 'fh2.host_player':
+                        subtitle = tr('L’hôte choisit les épreuves. Si sa manette est absente, J1 héberge cette session.')
                     elif selected == 'fh2.rivals':
-                        subtitle = tr('Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.')
+                        subtitle = tr('Choisissez un niveau pour régler les IA par mode. Désactivé coupe toutes les IA.')
+                    elif selected == 'fh2.king_count':
+                        subtitle = tr('De 1 à 10 IA, selon les places libres. Ce nombre vaut aussi pour Roi en Road Trip.')
+                    elif selected in ('fh2.ai_king','fh2.ai_infected'):
+                        subtitle = tr('Arènes expérimentales · Ce réglage vaut aussi pour les manches en Road Trip.')
+                    elif selected in ('fh2.ai_free','fh2.ai_trip'):
+                        subtitle = tr('Ce réglage concerne les courses. Roi et Infecté ont leurs propres interrupteurs.')
                     elif selected == 'fh2.grid_mode':
-                        subtitle = tr('Tirage à chaque course ou départ derrière les IA, avec J1 en dernière position.')
+                        subtitle = tr('Départ aléatoire ou derrière les IA, avec l’hôte en dernière position.')
                     elif selected == 'fh2.traffic':
                         subtitle = tr('« Sur la route » coupe la circulation en course et pendant les chargements. En cas de blocage, désactivez-la.')
                     elif selected == 'fh2.frame_rate':
                         subtitle = tr('Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.')
+                    elif selected == 'fh2.vertical_fov':
+                        subtitle = tr('Pour les deux joueurs en vertical. Les cinq caméras sont limitées à 90°. « Par défaut » conserve le cadrage actuel.')
                     elif selected == 'fh2.graphics':
                         subtitle = tr('Personnalisé utilise les détails déjà configurés dans Azimuth pour FH2.')
-                    elif self.tab == 2:
+                    elif self.tab == 3:
                         subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':
                         subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
@@ -3029,17 +3066,24 @@ class App:
                         subtitle = tr('PartyDeck récupère l’EXE compatible (106 Mo) si nécessaire. Désactivez pour laisser BOIII le proposer.')
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
-                self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
+                if self.model.data['adapter'] == fh2.ADAPTER and self.tab == 2 and len(rows)>7 and self.row < len(rows):
+                    self.text(subtitle, 418, 310, 16, (150, 169, 193), 850)
+                    self.text(f'{self.row+1} / {len(rows)}', 1300, 310, 16, (144, 223, 234), 85)
+                else:
+                    self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             elif self.model.data.get('adapter') == fh2.ADAPTER and self.model.data.get('play_mode') != 'lan':
                 subtitle = (tr('Internet activé pour J1 · Serveurs Horizon Connect et hébergement via playit.gg')
-                            if fh2.online(self.model.data) else tr('GE-Proton-UMU obligatoire · Choisissez la partie de J1 dans Options.'))
+                            if fh2.online(self.model.data) else tr('Choisissez l’hôte et les IA dans Joueurs, puis l’activité de départ dans Options.'))
+                self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
             elif self.model.data.get('play_mode') == 'lan':
                 selected = rows[self.row][0] if self.row < len(rows) else ''
                 manual = self.model.data['lan_pairing'] == 'code'
                 adapter = self.model.data['adapter']
                 subtitle = tr('J1 héberge · Jusqu’à {total} joueurs sur les deux PC · Grille à 3 ou 4 sur un écran',
                               total=lan.capacity(adapter))
-                if adapter == GOTY:
+                if adapter == fh2.ADAPTER:
+                    subtitle = tr('Le PC hôte choisit le joueur qui dirige la partie et les IA dans Joueurs.')
+                elif adapter == GOTY:
                     subtitle = tr('Jusqu’à 4 joueurs · Jonction automatique à J1 après le lancement des campagnes.')
                 elif adapter == BO2:
                     subtitle = tr('Multijoueur jusqu’à 8 · Zombies à 5–8 expérimental sur les cartes compatibles')

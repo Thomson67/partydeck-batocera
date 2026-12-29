@@ -1,0 +1,90 @@
+"""Exercise the published FH2 mirror without a game or an installed PartyDeck."""
+from hashlib import sha256
+import os
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import partydeck_dependencies as deps
+import partydeck_fh2 as fh
+import partydeck_fh2_assets as assets
+
+
+def check_release(source):
+    def local(url, timeout):
+        return (source / url.rsplit('/', 1)[1]).open('rb')
+
+    with tempfile.TemporaryDirectory() as folder, patch.object(deps, 'urlopen', side_effect=local) as get:
+        base = Path(folder).resolve()
+        root = base / 'dependencies/fh2'
+        assets.prepare(base)
+        assert get.call_count == 1
+        assert len(assets.FILES) == 105
+        for name, digest in assets.FILES.items():
+            assert sha256((root / name).read_bytes()).hexdigest() == digest
+        layer = root / assets.LAYER
+        binary, manifest = layer / 'sonde47.so', layer / 'sonde47.json'
+        with patch.object(assets, 'package', side_effect=AssertionError('unexpected fetch')):
+            assets.prepare(base)
+        marker = layer / 'local.txt'
+        marker.write_bytes(b'keep')
+        # Exercise the production layer lookup without installing anything in /userdata.
+        def redirected(*parts):
+            path = Path(*parts)
+            if path == Path('/userdata/system/windows-party/dependencies/fh2') / assets.LAYER:
+                return layer
+            return path
+
+        def launcher():
+            anchor = 'true "$PWD" "${WINEPOINT:-${GAMENAME}}" "${WINE}" && '
+            with patch('partydeck_anchor.instrument_native', return_value=anchor * 8), \
+                    patch('pathlib.Path', side_effect=redirected):
+                return fh.instrument('', ['true'], single_queue=True,
+                                     error_log='partydeck-vkd3d-j2-20261229T115900Z-1234abcd.log')
+
+        assert 'VK_LAYER_FH2_measure47' in launcher()
+        manifest.unlink()
+        assert 'VK_LAYER_FH2_measure47' not in launcher()
+        binary.write_bytes(b'broken')
+        assets.prepare(base)
+        assert marker.read_bytes() == b'keep'
+        assert 'VK_LAYER_FH2_measure47' in launcher()
+        assert get.call_count == 1
+        assert binary.read_bytes().startswith(b'\x7fELF') and manifest.is_file()
+        if os.name == 'posix':
+            manifest.unlink()
+            manifest.symlink_to(marker)
+            try:
+                assets.prepare(base)
+            except ValueError:
+                assert marker.read_bytes() == b'keep'
+            else:
+                raise AssertionError('redirected layer manifest accepted')
+            manifest.unlink()
+            assets.prepare(base)
+
+        # The installed module lives next to dependencies. Test that same layout.
+        packages = [deps.package(name, base) for name in (fh.LOADER, fh.CONNECT, fh.PLUGIN)]
+        with ZipFile(packages[2]) as bundle:
+            original = bundle.read('HorizonConnect-PartyDeck.dll')
+        with patch.object(fh, '__file__', str(base / 'partydeck_fh2.py')):
+            for seat, digest in (
+                    ('j1', '34914fe080ff3999c7dd5ba27799e836596617e56a11e24ce96fc4520ee064cd'),
+                    ('j2', 'd4b616bb8549afcb54321bacc82104f3219acbbb7481fc57b500b23e83f5dce0')):
+                area = base / 'game' / seat / 'area'
+                fh.setup_plugins(area, packages, seat, '192.168.247.11', seat == 'j1',
+                                 split=True, host_mode='roadtrip', rivals='average', king_count=4)
+                plugins = area / 'mods/Forza Horizon 2/Horizon Connect/plugins'
+                dll = (plugins / 'HorizonConnect.dll').read_bytes()
+                assert dll != original and sha256(dll).hexdigest() == digest
+                if seat == 'j1':
+                    server = plugins / 'HorizonConnect/server'
+                    assert (server / 'partydeck-rivals.txt').read_text() == 'average random'
+                    for name in ('relay.py', 'pd_rivals.py', 'pd_routes.py', 'fh2srv.py'):
+                        compile((server / name).read_bytes(), name, 'exec')
+                    assert b'PD_KING_COUNT = 4' in (server / 'pd_rivals.py').read_bytes()
+                    for name, expected in assets.FILES.items():
+                        if name.endswith(('.nav', '.pdr')):
+                            assert sha256((server / Path(name).name).read_bytes()).hexdigest() == expected
+        print('FH2 v48 installation, offline reuse, repair, host, guest and AI navigation passed.')

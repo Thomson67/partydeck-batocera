@@ -230,6 +230,7 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
         mock('partydeck_d2rloader.sync_readiness')
         if adapter == 'fh2':
             mock('partydeck_fh2.provision', return_value='GE-Proton11-16-UMU')
+            mock('partydeck_fh2_assets.prepare')
         network = mock('partydeck_private_lan.PrivateLAN').return_value
         if parallel_t6:
             client.side_effect = lambda *_: network.verify_link.assert_called_once()

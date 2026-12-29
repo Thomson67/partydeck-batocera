@@ -119,6 +119,11 @@ def launchers(root):
     template = '() {\n if [[ -n "$WINE_LANG" ]]; then\n' + line + ' else\n' + line + ' fi\n}\n'
     src = ''.join('play_'+name + (template.replace('WINEPOINT}/', 'GAMENAME}/') if name=='pc' else template)
                   for name in ('pc', 'wine', 'winetgz', 'squashfs'))
+    log = 'partydeck-vkd3d-j1-20261229T091200Z-12abcdef.log'
+    logged = fh.instrument(src, ['true'], error_log=log, single_queue=True, mesa_trial=True)
+    assert 'VKD3D_DEBUG=err' in logged and log in logged and 'VK_EXT_descriptor_buffer' in logged
+    assert 'MESA_SHADER_CACHE_DIR=' in logged
+    assert 'VK_EXT_descriptor_buffer' not in fh.instrument(src, ['true'], error_log=log)
     rejects_source = src.replace('play_wine()', 'legacy()')
     try:
         fh.instrument(rejects_source, ['true'])
@@ -134,18 +139,18 @@ VDESKTOP=desktop
 WINE_CMD='azimuth.exe --skip-launcher --game=5a9771a4'
 WINE_ENV='UMU_DIRECT_GAME=0 OTHER=kept WINEDLLOVERRIDES=dxgi=n'
 """
-    trial = 'single_queue,no_descriptor_heap'
+    trial = 'pipeline_library_app_cache,single_queue,no_descriptor_heap,fault'
     for enabled, inherited, override, expected in (
             (False, None, '', 'unset'), (False, 'nodxr', '', 'nodxr'),
             (False, 'single_queue', '', 'single_queue'),
             (True, None, '', trial), (True, 'nodxr', '', 'nodxr,' + trial),
-            (True, 'no_descriptor_heap', '', 'no_descriptor_heap,single_queue'),
-            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug,no_descriptor_heap'),
+            (True, 'no_descriptor_heap', '', 'no_descriptor_heap,pipeline_library_app_cache,single_queue,fault'),
+            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug,pipeline_library_app_cache,no_descriptor_heap,fault'),
             (True, trial, '', trial),
-            (True, 'no_descriptor_heap;single_queue vk_debug', '', 'no_descriptor_heap;single_queue vk_debug'),
+            (True, 'no_descriptor_heap;single_queue vk_debug', '', 'no_descriptor_heap;single_queue vk_debug,pipeline_library_app_cache,fault'),
             (True, 'no_descriptor_heap_extra', '', 'no_descriptor_heap_extra,' + trial),
             (True, 'nodxr', ' VKD3D_CONFIG=vk_debug', 'vk_debug,' + trial),
-            (True, 'nodxr', ' VKD3D_CONFIG=single_queue', trial),
+            (True, 'nodxr', ' VKD3D_CONFIG=single_queue', 'single_queue,pipeline_library_app_cache,no_descriptor_heap,fault'),
             (True, '$(echo literal)', '', '$(echo literal),' + trial)):
         env = os.environ.copy()
         env.pop('VKD3D_CONFIG', None)
@@ -176,6 +181,11 @@ def sessions(root):
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
     assert legacy['rivals'] == 'off' and legacy['grid_mode'] == 'random'
+    assert legacy['host_player'] == 1 and legacy['king_count'] == 6 and legacy['vertical_fov'] == 0
+    assert all(legacy[k] for k in ('ai_free', 'ai_trip', 'ai_king', 'ai_infected'))
+    assert fh.host_seats(dict(play_mode='split', players='2')) == [1, 2]
+    assert fh.host_seats(dict(play_mode='lan', lan_role='guest')) == []
+    assert fh.host_seats(dict(play_mode='online')) == []
     assert fh.validate({'rivals': 'expert'})['grid_mode'] == 'random'
     assert not legacy['map_travel'] and legacy['traffic'] is False and legacy['native_events']
     assert fh.validate({'traffic': True})['traffic'] == 'road'
@@ -590,8 +600,8 @@ def plugins(root):
             assert cfg['PartyDeck']['AutoConfirm'] == str(int(active and confirm))
             private_host = host == '192.168.247.11' and i == 1
             if private_host:
-                control = 'off' if rivals == 'off' else f'{rivals} {grid_mode}'
-                assert relay.with_name('partydeck-rivals.txt').read_text() == control
+                # Synthetic scripts lack the pd13 anchors. The safe fallback is humans only.
+                assert relay.with_name('partydeck-rivals.txt').read_text() == 'off'
                 if rivals != 'off':
                     assert relay.with_name('pd_rivals.py').read_bytes() == b'drivers'
                     assert relay.with_name('pd_routes.py').read_bytes() == b'tracks'
@@ -1004,11 +1014,18 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         assert b"'profiles': DRIVATARS" in (server/'fh2srv.py').read_bytes()
                         with ZipFile(source/fh.PLUGIN) as bundle:
                             for script in ('pd_rivals.py', 'pd_routes.py'):
-                                assert (server/script).read_bytes() == bundle.read(script)
+                                changed = (server/script).read_bytes()
+                                assert changed != bundle.read(script)
+                                compile(changed, script, 'exec')
+                        assert b'PD_KING_COUNT = 6' in (server/'pd_rivals.py').read_bytes()
                         subprocess.run([*runtime_command(), sys.executable, '-IB', '-c',
                                         "import sys; sys.path.insert(0,sys.argv[1]); import pd_rivals, relay; "
                                         "assert len(pd_rivals.PACE) == 8 and relay.MAX_PLAYERS == 12",
                                         str(server)], check=True)
+                    if mode == 'split':
+                        expected = fh.pd_solo_guard23(expected)
+                        if not host_split:
+                            expected = fh.pd_guest25(expected)
                     assert subprocess.check_output([*runtime_command(), 'cat', dll]) == expected
                     assert (dll.parent/'HorizonConnect/python/python.exe').is_file()
                 if temporary:
@@ -1037,6 +1054,8 @@ if __name__ == '__main__':
             path.mkdir()
             check(path)
     if os.environ.get('FH2_MIRROR'):
+        from check_fh2_v48 import check_release
+        check_release(Path(os.environ['FH2_MIRROR']).resolve())
         subprocess.run(['unshare','-Urm',sys.executable,'-B','-c',
                         'import sys; from pathlib import Path; from check_fh2 import linux_test; linux_test(Path(sys.argv[1]))',
                         Path(os.environ['FH2_MIRROR']).resolve()], cwd=Path(__file__).resolve().parent, check=True)

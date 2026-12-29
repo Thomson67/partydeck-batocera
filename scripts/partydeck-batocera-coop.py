@@ -531,6 +531,107 @@ def dbus_socket_mounts(address):
             yield "--ro-bind", str(path), str(path)
 
 
+def _fh2_trigger_off(bus, sequence):
+    """Output only. Keep the motors, lights, speaker and microphone unchanged."""
+    import zlib
+    if bus == 0x03:  # Linux BUS_USB
+        report = bytearray(63)
+        report[0] = 0x02
+        start = 1
+    elif bus == 0x05:  # BUS_BLUETOOTH
+        report = bytearray(78)
+        report[:3] = bytes((0x31, (sequence & 15) << 4, 0x10))
+        start = 3
+    else:
+        raise ValueError('unsupported DualSense bus')
+    # SDL testcontroller.c (CyclePS5TriggerEffect), DS5EffectsState_t.
+    report[start] = 0x0c
+    report[start + 10] = report[start + 21] = 0x05
+    if bus == 0x05:
+        # Linux hid-playstation.c uses 0xa2 before the Bluetooth output data.
+        report[-4:] = zlib.crc32(b'\xa2' + report[:-4]).to_bytes(4, 'little')
+    return bytes(report)
+
+
+def _fh2_pad_off(device, model):
+    """Only reopen the exact physical hidraw endpoint assigned to this player."""
+    import errno
+    import fcntl
+    import stat
+    import struct
+    pad = device.sysfs
+    event = Path('/sys/class/input') / device.node.name / 'device'
+    if not re.fullmatch(r'event[0-9]+', device.node.name) or event.resolve(strict=True) != pad:
+        raise ValueError('assigned input changed')
+    matches = []
+    for raw in Path('/sys/class/hidraw').glob('hidraw[0-9]*'):
+        if not re.fullmatch(r'hidraw[0-9]+', raw.name):
+            continue
+        try:
+            parent = (raw / 'device').resolve(strict=True)
+        except OSError:
+            continue
+        if pad.is_relative_to(parent):
+            matches.append((raw, parent))
+    if len(matches) != 1:
+        raise ValueError('no unique hidraw endpoint')
+    raw, parent = matches[0]
+    fd = os.open(Path('/dev') / raw.name, os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        number = f'{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}'
+        if (not stat.S_ISCHR(info.st_mode) or (raw / 'dev').read_text().strip() != number
+                or (raw / 'device').resolve(strict=True) != parent or event.resolve(strict=True) != pad):
+            raise ValueError('device changed')
+        # HIDIOCGRAWINFO (Linux x86_64). Verify the open fd before writing.
+        bus, vendor, product = struct.unpack('=IHH', fcntl.ioctl(fd, 0x80084803, bytes(8)))
+        if (vendor != 0x054c or product != {'DualSense': 0x0ce6, 'DualSense Edge': 0x0df2}[model]
+                or bus not in (3, 5) or bus != int((pad / 'id/bustype').read_text().strip(), 16)):
+            raise ValueError('HID identity mismatch')
+        # The last Bluetooth sequence sent by Wine is unknown. Use two
+        # successive frames so a controller discarding repeats still sees Off.
+        sent = 0
+        for seq in range(3):
+            if seq:
+                time.sleep(.035)
+            data = _fh2_trigger_off(bus, seq)
+            try:
+                if os.write(fd, data) == len(data):
+                    sent += 1
+            except OSError as error:
+                if error.errno not in (errno.EINTR, errno.EBUSY, errno.EAGAIN):
+                    if sent:
+                        break
+                    raise
+            if sent == (2 if bus == 5 else 1):
+                break
+        if not sent:
+            raise OSError(errno.EIO, 'no complete trigger report')
+        return 'Bluetooth' if bus == 5 else 'USB'
+    finally:
+        os.close(fd)
+
+
+def _fh2_release_triggers(players, offset):
+    """Best effort after the last Wine process, once per local FH2 pad."""
+    done = set()
+    for slot, devices in enumerate(players, offset + 1):
+        for device in devices:
+            try:
+                if device.category != GAMEPADS or device.streamed or device.sysfs in done:
+                    continue
+                model = dualsense_model(device.sysfs)
+                if not model:
+                    continue
+                done.add(device.sysfs)
+                link = _fh2_pad_off(device, model)
+                print(f'PartyDeck FH2 · J{slot} · {model} {link} · L2/R2 OFF sent', flush=True)
+            except Exception as error:
+                # A disconnected pad must not mask Wine's status or stop cleanup of the other seats.
+                print(f'PartyDeck FH2 · J{slot} · L2/R2 OFF skipped '
+                      f'({type(error).__name__}, errno={getattr(error, "errno", None)})', flush=True)
+
+
 def reconnect_players(players, offset, detected, cleanup, *, adapter=None):
     # Keep one endpoint per physical pad, including BO3's shared Wine view.
     # Pad2Key and Dying Light's DualSense translator read it just like evdev.
@@ -1402,6 +1503,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
     helper = str(Path(__file__).resolve())
     sandbox = []
     if adapter == fh2.ADAPTER:
+        network_index = fh2.network_seat(profile, network, network_index)
         sandbox.extend(fh2.sandbox(profile, network, network_index, fh2_runner))
     if adapter == element.ADAPTER:
         # Use the seat assignment before Pad2Key creates its own keyboard and
@@ -1931,6 +2033,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             count = '1'
             if input_mode == 'clavier-j2':
                 input_mode = 'clavier-j1'
+        else:
+            import partydeck_fh2_assets
+            partydeck_fh2_assets.prepare(base)
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
@@ -2696,7 +2801,10 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     bo2_join.close()
                 if virtual_watcher is not None:virtual_watcher.close()
             finally:
-                try:stop_players(processes,states=states)
+                try:
+                    stop_players(processes,states=states)
+                    if adapter == fh2.ADAPTER and processes:
+                        _fh2_release_triggers(players[:len(processes)], offset)
                 finally:
                     try:
                         if story_server is not None:

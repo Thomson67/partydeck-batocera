@@ -110,6 +110,9 @@ EN = {
     'Ultra': 'Ultra',
     'MSAA 2×': 'MSAA 2×',
     'MSAA 4×': 'MSAA 4×',
+    'Champ de vision (FOV) · vertical': 'Field of view (FOV) · vertical',
+    'Original FH2': 'FH2 original',
+    'Pour les deux joueurs en vertical. Les cinq caméras sont limitées à 90°. « Par défaut » conserve le cadrage actuel.': 'Both players in vertical split. All five cameras are capped at 90°. Default keeps the current framing.',
     'Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.': 'Choose a limit for your display. Azimuth may cap FPS at its refresh rate.',
     'Personnalisé utilise les détails déjà configurés dans Azimuth pour FH2.': 'Custom uses the existing FH2 detail settings from Azimuth.',
     'Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.': 'This applies to all players on this PC and keeps your single-player settings intact.',
@@ -1629,6 +1632,10 @@ EN.update({
     'Vérification de bottle échouée : {p0}': 'Bottle verification failed: {p0}',
     'Copie sans reflink vérifiée pour {p0}.': 'Verified copy without reflink for {p0}.',
 })
+
+
+EN.update({'Nombre d’IA · Roi': 'AI count · King', 'De 1 à 10 IA, selon les places libres. Ce nombre vaut aussi pour Roi en Road Trip.': '1 to 10 AI drivers, limited by free slots. Also applies to King during a Road Trip.'})
+EN.update({'Niveau des IA': 'AI difficulty', 'IA · Courses en balade libre': 'AI · Free Roam races', 'IA · Courses Road Trip': 'AI · Road Trip races', 'IA · Roi': 'AI · King', 'IA · Infecté': 'AI · Infected', 'Partie au démarrage': 'Startup activity', 'Rejoindre l’hôte automatiquement': 'Auto-join the host', 'Les invités suivent l’hôte au démarrage et lors des changements d’activité.': 'Guests follow the host at startup and when switching activities.', 'Choisissez l’hôte et les IA dans Joueurs, puis l’activité de départ dans Options.': 'Choose the host and AI settings in Players and the starting activity in Options.', 'Le PC hôte choisit le joueur qui dirige la partie et les IA dans Joueurs.': 'The host PC selects the host player and AI settings under Players.', 'L’hôte choisit les épreuves. Si sa manette est absente, J1 héberge cette session.': 'The host picks events. If the chosen seat is missing, P1 hosts this session.', 'Choisissez un niveau pour régler les IA par mode. Désactivé coupe toutes les IA.': 'Select a difficulty to set AI by mode. Off disables all AI opponents.', 'Arènes expérimentales · Ce réglage vaut aussi pour les manches en Road Trip.': 'Experimental arenas · This also applies during a Road Trip.', 'Ce réglage concerne les courses. Roi et Infecté ont leurs propres interrupteurs.': 'Races only. King and Infected have their own switches.', 'Départ aléatoire ou derrière les IA, avec l’hôte en dernière position.': 'Random order or behind AI drivers, with the host at the back.', 'Réglez la partie au démarrage et la jonction des invités.': 'Choose the starting activity and how guests join.', 'Nommez les joueurs. Sur le PC hôte, choisissez le joueur hôte, le niveau et les modes avec IA.': 'Name the players. On the host PC, select the host player, AI level and modes.', 'Sur la route, relâchez les boutons. L’hôte choisit Balade libre ou Road Trip. Si nécessaire, ouvrez Pause avec Start et confirmez avec X ou Carré.': 'On the road, release the buttons. The host chooses Free Roam or Road Trip. If needed, pause with Start and confirm with X or Square.', 'L’hôte change de mode via Pause → Social. Les invités suivent depuis la route. En manuel, Pause → View (Créer sur DualSense) ou F12 → activité → Server List → PartyDeck LAN.': 'The host switches modes through Pause → Social. Guests follow from the road. Manual mode uses Pause → View (Create on DualSense) or F12 → activity → Server List → PartyDeck LAN.'})
 
 
 def message_body(message):
