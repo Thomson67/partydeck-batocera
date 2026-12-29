@@ -60,6 +60,7 @@ def matches(rom):
 
 
 AI_KEYS = ('ai_free', 'ai_trip', 'ai_king', 'ai_infected')
+ARENA_COUNTS = range(1, 11)
 
 
 def host_seats(profile):
@@ -138,7 +139,8 @@ def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
-                host_mode='choose', host_player=1, king_count=6, vertical_fov=0, rivals='off', grid_mode=GRID_MODES[0],
+                host_mode='choose', host_player=1, king_count=6, infected_count=10,
+                vertical_fov=0, rivals='off', grid_mode=GRID_MODES[0],
                 **dict.fromkeys(AI_KEYS, True), **dict.fromkeys(VIDEO, 'keep'))
 
 
@@ -177,7 +179,8 @@ def validate(options):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['traffic'] = traffic_mode(data['traffic'])
     if (type(data['host_player']) is not int or data['host_player'] not in range(1,5)
-            or type(data['king_count']) is not int or not 1<=data['king_count']<=10
+            or any(type(data[k]) is not int or data[k] not in ARENA_COUNTS
+                   for k in ('king_count', 'infected_count'))
             or not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or type(data['vertical_fov']) not in (str,int) or data['vertical_fov'] not in VERTICAL_FOV
             or data['rivals'] not in RIVALS or data['grid_mode'] not in GRID_MODES
@@ -1895,6 +1898,8 @@ class ArenaCar:
 
 
 PD_KING_COUNT = 6
+PD_INFECTED_COUNT = 10
+
 
 class Arena:
     def __init__(self, ring, frames, poses):
@@ -2051,9 +2056,8 @@ class Arena:
 
 def arena_begin(ai, r, limit):
     ai.clear()
-    count = limit-len(r.peers)
-    names = [name for name in ai.styles if name not in r.names.values()]
-    if (count<=0 or len(names)<count or count>len(r.free)+1 or not r.participants
+    slots = min(limit - len(r.peers), len(r.free) + 1)
+    if (slots <= 0 or not r.participants
             or any(not p.synced or r.peers.get(p.addr) is not p for p in r.participants)):
         return
     state = gameopts.merge([(u.pos,u.val) for u in r.lobby_log.get((6,0),())])
@@ -2062,9 +2066,12 @@ def arena_begin(ai, r, limit):
     opts = {k:v for k,(_,v) in gameopts.fields(*state).items()}
     trip = r.rt.race() if r.rt else None
     track, mode, ring, frames = arena_data(ai.db,opts.get(4),trip)
-    king = mode==gameopts.RACE_MODE_KING if trip is not None else r.tag['name']=='King'
-    if king:
-        count=min(count,PD_KING_COUNT)
+    # In a Road Trip the event ID disambiguates a provisional King tag.
+    infected = mode == gameopts.RACE_MODE_INFECTION if trip is not None else r.tag['name'] == 'Infection'
+    count = min(slots, PD_INFECTED_COUNT if infected else PD_KING_COUNT)
+    names = [name for name in ai.styles if name not in r.names.values()]
+    if len(names) < count:
+        return
     area = Arena(ring,frames,ai.poses)
     try:
         area.nav = DriveMap(track,frames)
@@ -2418,7 +2425,7 @@ def pd_trip27(relay,ai):
     r=pd_edit(r,'                for m, ro in self.in_order(peer, msg, o):',"                for m, ro in self.in_order(peer, msg, o):\n                    if m==8 and self.rt and self.tag and ro['router']==1:\n                        self.pd_tag_update34(peer,ro)")
     return r.encode(),pd_edit(ai,b'            scores = driver.scores((now-self.go_at)*.001)\n',b'            scores = driver.scores((now-self.go_at)*.001)\n            if r.rt and driver.bot.finished:driver.bot.pd_finish27=(r.event_no,(now-self.go_at)*.001)\n')
 
-def pd_setup_arenas(server, ai_modes, split, king_count=6):
+def pd_setup_arenas(server, ai_modes, split, king_count=6, infected_count=10):
     relay, rivals = server/'relay.py', server/'pd_rivals.py'
     try:
         # The relay is written last. If the second write fails, the original
@@ -2428,9 +2435,10 @@ def pd_setup_arenas(server, ai_modes, split, king_count=6):
             # LAN hosts need the same selection code, without private design data.
             raw = pd_rivals_script(raw.decode('utf-8')).encode('utf-8')
         r, ai = pd_arena_code(relay.read_bytes(), raw)
-        if type(king_count) is not int or king_count not in range(1,11):
-            raise ValueError('King count')
-        ai=pd_edit(ai,b'PD_KING_COUNT = 6',f'PD_KING_COUNT = {king_count}'.encode())
+        if any(type(n) is not int or n not in ARENA_COUNTS for n in (king_count, infected_count)):
+            raise ValueError('Invalid arena AI count')
+        ai = pd_edit(ai, b'PD_KING_COUNT = 6', f'PD_KING_COUNT = {king_count}'.encode())
+        ai = pd_edit(ai, b'PD_INFECTED_COUNT = 10', f'PD_INFECTED_COUNT = {infected_count}'.encode())
         r = mode_relay(r, ai_modes)
         r = pd_profile_ids(r, split)
         if split:r,ai=pd_roadtrip17(r,ai)
@@ -2524,7 +2532,8 @@ def pd_guest25(raw):
 
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
                   host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
-                  rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True), king_count=6):
+                  rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True),
+                  king_count=6, infected_count=10):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -2594,7 +2603,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
                     and os.environ.get('PARTYDECK_SCREEN_PLAYERS')=='2')
     pd_setup_designs(area, plugins/'HorizonConnect/server', split and rivals != 'off', leader)
     if with_rivals:
-        pd_setup_arenas(plugins/'HorizonConnect/server', ai_modes, split, king_count)
+        pd_setup_arenas(plugins/'HorizonConnect/server', ai_modes, split, king_count, infected_count)
     if split_host and auto_join:
         relay = plugins/'HorizonConnect/server/relay.py'
         try:
@@ -3047,6 +3056,7 @@ def prepare(base, player, rom, directory, prefix, wine):
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'], rivals=settings['rivals'], grid_mode=settings['grid_mode'],
             ai_modes=ai_enabled_modes(settings), king_count=settings["king_count"],
+            infected_count=settings["infected_count"],
             dualsense=host == '192.168.247.11' and dualsense20(child(directory, 'd3d12.dll')))
         events = host != 'online' and settings['native_events']
         winmm = session_fixes(winmm, festival=festival, events=events)

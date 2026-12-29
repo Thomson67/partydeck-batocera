@@ -2,13 +2,46 @@
 from hashlib import sha256
 import os
 from pathlib import Path
+import sys
 import tempfile
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import partydeck_dependencies as deps
 import partydeck_fh2 as fh
 import partydeck_fh2_assets as assets
+
+
+def check_arena_counts(server):
+    """Run the generated relay's arena planner up to its call to spawn the cars."""
+    with patch.dict(sys.modules), patch.object(sys, 'path', [str(server), *sys.path]):
+        import pd_rivals as drivers
+        from gameopts import RACE_MODE_INFECTION, RACE_MODE_KING
+
+        for tag, event, humans, expected in (
+                ('Infection', None, 2, 7), ('King', None, 2, 4),
+                ('King', RACE_MODE_INFECTION, 2, 7), ('Infection', RACE_MODE_KING, 2, 4),
+                ('Infection', None, 8, 4), ('Infection', None, 12, 0)):
+            peers = {i: SimpleNamespace(addr=i, index=i, synced=True, user=i+1) for i in range(humans)}
+            trip = Mock(winner=0, cand={'classes': [255]}) if event is not None else None
+            if trip:
+                trip.race.return_value = 123
+            relay = Mock(peers=peers, participants=list(peers.values()), free=list(range(humans, 11)),
+                         bots=[], names={}, tag={'name': tag}, rt=trip, leader=0, lobby_log={}, kind='test')
+            ai = Mock(styles={str(i): {} for i in range(10)}, cars={1: (1, 2, .5)})
+            ai.fleet.side_effect = lambda cars, count, designs: [cars[0]] * count
+            ai.candidates.return_value = [(1, 2, .5)]
+            with patch.multiple(drivers.gameopts, merge=lambda _: (1, 1), fields=lambda *_: {}), \
+                    patch.multiple(drivers, arena_data=lambda *_: (1, event, [], []), Arena=Mock(),
+                                   DriveMap=Mock(), player_values=lambda *_: {103: 1}, objects=Mock(),
+                                   pd_paint_fleet=lambda ai, r, src, fleet, *args: fleet):
+                drivers.arena_begin(ai, relay, 12)
+            if expected:
+                relay.bots_add.assert_called_once()
+                assert len(relay.bots_add.call_args.args[1]) == expected
+            else:
+                relay.bots_add.assert_not_called()
 
 
 def check_release(source):
@@ -74,7 +107,7 @@ def check_release(source):
                     ('j2', 'd4b616bb8549afcb54321bacc82104f3219acbbb7481fc57b500b23e83f5dce0')):
                 area = base / 'game' / seat / 'area'
                 fh.setup_plugins(area, packages, seat, '192.168.247.11', seat == 'j1',
-                                 split=True, host_mode='roadtrip', rivals='average', king_count=4)
+                                 split=True, host_mode='roadtrip', rivals='average', king_count=4, infected_count=7)
                 plugins = area / 'mods/Forza Horizon 2/Horizon Connect/plugins'
                 dll = (plugins / 'HorizonConnect.dll').read_bytes()
                 assert dll != original and sha256(dll).hexdigest() == digest
@@ -84,6 +117,8 @@ def check_release(source):
                     for name in ('relay.py', 'pd_rivals.py', 'pd_routes.py', 'fh2srv.py'):
                         compile((server / name).read_bytes(), name, 'exec')
                     assert b'PD_KING_COUNT = 4' in (server / 'pd_rivals.py').read_bytes()
+                    assert b'PD_INFECTED_COUNT = 7' in (server / 'pd_rivals.py').read_bytes()
+                    check_arena_counts(server)
                     for name, expected in assets.FILES.items():
                         if name.endswith(('.nav', '.pdr')):
                             assert sha256((server / Path(name).name).read_bytes()).hexdigest() == expected

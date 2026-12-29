@@ -182,6 +182,12 @@ def sessions(root):
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
     assert legacy['rivals'] == 'off' and legacy['grid_mode'] == 'random'
     assert legacy['host_player'] == 1 and legacy['king_count'] == 6 and legacy['vertical_fov'] == 0
+    assert legacy['infected_count'] == 10
+    for value in range(1, 11):
+        settings = fh.validate({'king_count': 4, 'infected_count': value})
+        assert settings['infected_count'] == value and settings['king_count'] == 4
+    for invalid in (0, 11, -1, True, 3.0, '5', None, []):
+        rejects(fh.validate, {'infected_count': invalid})
     assert all(legacy[k] for k in ('ai_free', 'ai_trip', 'ai_king', 'ai_infected'))
     assert fh.host_seats(dict(play_mode='split', players='2')) == [1, 2]
     assert fh.host_seats(dict(play_mode='lan', lan_role='guest')) == []
@@ -232,7 +238,8 @@ def sessions(root):
         assert model.data['fh2']['skip_launcher'] and model.data['fh2']['music_j1_only']
         assert model.data['fh2']['single_queue']
         assert model.data['fh2']['traffic'] is False
-        custom = dict(host_mode='roadtrip', rivals='average', grid_mode='last', graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
+        custom = dict(host_mode='roadtrip', rivals='average', grid_mode='last', king_count=2, infected_count=7,
+                      graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
                       festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic='road',
                       native_events=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
@@ -914,7 +921,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
             profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True,
-                                  traffic=traffic, native_events=native_events, rivals=rivals, grid_mode='last')
+                                  traffic=traffic, native_events=native_events, rivals=rivals, grid_mode='last',
+                                  infected_count=3)
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -1028,6 +1036,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                                 assert changed != bundle.read(script)
                                 compile(changed, script, 'exec')
                         assert b'PD_KING_COUNT = 6' in (server/'pd_rivals.py').read_bytes()
+                        assert b'PD_INFECTED_COUNT = 3' in (server/'pd_rivals.py').read_bytes()
                         subprocess.run([*runtime_command(), sys.executable, '-IB', '-c',
                                         "import sys; sys.path.insert(0,sys.argv[1]); import pd_rivals, relay; "
                                         "assert len(pd_rivals.PACE) == 8 and relay.MAX_PLAYERS == 12",

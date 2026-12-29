@@ -843,20 +843,25 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
             assert (grid in opts) == (level != 'off')
             if level != 'off':
                 names = ['IA · Courses en balade libre', 'IA · Courses Road Trip', 'IA · Roi',
-                         'Nombre d’IA · Roi', 'IA · Infecté'] if language == 'fr' else [
-                         'AI · Free Roam races', 'AI · Road Trip races', 'AI · King', 'AI count · King', 'AI · Infected']
+                         'Nombre d’IA · Roi', 'IA · Infecté', 'Nombre d’IA · Infecté'] if language == 'fr' else [
+                         'AI · Free Roam races', 'AI · Road Trip races', 'AI · King', 'AI count · King',
+                         'AI · Infected', 'AI count · Infected']
                 group = opts[opts.index(rivals)+1:opts.index(grid)]
                 assert [title for _, title, _ in group] == names
                 assert [k for k, *_ in group] == ['fh2.ai_free', 'fh2.ai_trip', 'fh2.ai_king',
-                                                  'fh2.king_count', 'fh2.ai_infected']
-                assert group[3][2] == list(range(1, 11))
-                disabled = fields(2, 'fh2', session=dict(mode, fh2=dict(rivals=level, ai_king=False)))
-                assert 'fh2.king_count' not in {k for k, *_ in disabled}
+                                                  'fh2.king_count', 'fh2.ai_infected', 'fh2.infected_count']
+                assert group[3][2] == group[5][2] == list(range(1, 11))
+                assert label_value('fh2.infected_count', 7) == '7'
+                for king, infected in ((False, True), (True, False), (False, False)):
+                    data = dict(rivals=level, ai_king=king, ai_infected=infected)
+                    keys = {k for k, *_ in fields(2, 'fh2', session=dict(mode, fh2=data))}
+                    assert ('fh2.king_count' in keys) == king
+                    assert ('fh2.infected_count' in keys) == infected
             else:
-                assert not any(k.startswith('fh2.ai_') for k, *_ in opts)
+                assert not any(k.startswith('fh2.ai_') or k.endswith('_count') for k, *_ in opts)
     for mode in (online, dict(linked, lan_role='guest')):
         opts = fields(2, 'fh2', session=dict(mode, fh2=dict(rivals='expert')))
-        assert not any(key in (rivals[0], grid[0]) for key, *_ in opts)
+        assert not any(key in (rivals[0], grid[0], 'fh2.king_count', 'fh2.infected_count') for key, *_ in opts)
     hint = 'Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.'
     assert lang.tr(hint) == (hint if language == 'fr' else 'Up to 12 drivers from the first race when the game has a compatible racing line.')
     assert [label_value(rivals[0], k) for k in rivals[2]] == (

@@ -288,9 +288,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                         ('fh2.ai_free', tr('IA · Courses en balade libre'), [True, False]),
                         ('fh2.ai_trip', tr('IA · Courses Road Trip'), [True, False]),
                         ('fh2.ai_king', tr('IA · Roi'), [True, False]),
-                        *([('fh2.king_count', tr('Nombre d’IA · Roi'), list(range(1,11)))]
+                        *([('fh2.king_count', tr('Nombre d’IA · Roi'), list(fh2.ARENA_COUNTS))]
                           if data['fh2'].get('ai_king',True) else []),
                         ('fh2.ai_infected', tr('IA · Infecté'), [True, False]),
+                        *([('fh2.infected_count', tr('Nombre d’IA · Infecté'), list(fh2.ARENA_COUNTS))]
+                          if data['fh2'].get('ai_infected', True) else []),
                         ('fh2.grid_mode', tr('Position de départ'), list(fh2.GRID_MODES))])
             return rows
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
@@ -605,7 +607,7 @@ def label_value(key, value):
     if key=='fh2.vertical_fov':
         if value=='stock':return tr('Original FH2')
         return tr('Par défaut') if value==0 else f'{value:+d}°'
-    if key=='fh2.king_count':
+    if key in ('fh2.king_count', 'fh2.infected_count'):
         return str(value)
     if key.startswith(f'{D2R}.horizontal.'):
         key = f'{D2R}.' + key.rsplit('.', 1)[1]
@@ -2980,6 +2982,8 @@ class App:
                         subtitle = tr('Choisissez un niveau pour régler les IA par mode. Désactivé coupe toutes les IA.')
                     elif selected == 'fh2.king_count':
                         subtitle = tr('De 1 à 10 IA, selon les places libres. Ce nombre vaut aussi pour Roi en Road Trip.')
+                    elif selected == 'fh2.infected_count':
+                        subtitle = tr('De 1 à 10 IA, selon les places libres. Ce nombre vaut aussi pour Infecté en Road Trip.')
                     elif selected in ('fh2.ai_king','fh2.ai_infected'):
                         subtitle = tr('Arènes expérimentales · Ce réglage vaut aussi pour les manches en Road Trip.')
                     elif selected in ('fh2.ai_free','fh2.ai_trip'):

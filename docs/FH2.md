@@ -37,7 +37,7 @@ En Split et en LAN, PartyDeck conserve par défaut les noms des départs et la l
 
 Dans **Joueurs → Joueur hôte**, sélectionnez le pilote qui choisira les épreuves. Si sa manette manque, J1 prend la relève pour cette session. Les positions à l’écran et les sauvegardes restent liées aux joueurs. En LAN, le PC hôte garde ce choix.
 
-Sur le PC hôte, **Joueurs → Niveau des IA** est désactivé par défaut. Choisissez l’un des huit niveaux pour régler séparément les courses en balade libre, les courses Road Trip, Roi et Infecté. **Nombre d’IA · Roi** permet de choisir de 1 à 10 adversaires (6 par défaut). **Position de départ** permet de mélanger la grille ou de partir derrière les IA.
+Sur le PC hôte, **Joueurs → Niveau des IA** est désactivé par défaut. Choisissez l’un des huit niveaux pour régler séparément les courses en balade libre, les courses Road Trip, Roi et Infecté. Activez **IA · Infecté** pour afficher **Nombre d’IA · Infecté**. Roi et Infecté acceptent chacun de 1 à 10 IA, dans la limite des places libres. Les valeurs par défaut sont de 6 pour Roi et de 10 pour Infecté. Ces réglages s’appliquent aussi en Road Trip. **Position de départ** permet de mélanger la grille ou de partir derrière les IA.
 
 Pour jouer ensemble, choisissez **Équipe** dans les règles de la course en jeu. Avec deux humains et dix IA, J1 et J2 ont quatre coéquipiers IA et six adversaires. Le relais rééquilibre les équipes sur la grille si un pilote se retire pendant le chargement. Avec un nombre impair de pilotes, l’écart est d’une place. Si J1 et J2 sont les seuls partants, ils courent l’un contre l’autre.
 
@@ -181,7 +181,7 @@ In Split and LAN, PartyDeck keeps the original race markers and event list by de
 
 Choose the driver who selects events in **Players → Host player**. If their controller is missing, P1 hosts this session. Screen positions and saves stay with each player. In LAN, the host PC makes this choice.
 
-On the host PC, **Players → AI difficulty** defaults to disabled. Choose one of eight levels to configure Free Roam races, Road Trip races, King and Infected separately. **AI count · King** ranges from 1 to 10 and defaults to 6. **Starting position** lets you shuffle the field or start behind the AI.
+On the host PC, **Players → AI difficulty** defaults to disabled. Choose one of eight levels to configure Free Roam races, Road Trip races, King and Infected separately. Enable **AI · Infected** to show **AI count · Infected**. King and Infected each allow 1 to 10 AI drivers, limited by free slots. King defaults to 6 and Infected to 10. Both settings also apply during a Road Trip. **Starting position** lets you shuffle the field or start behind the AI.
 
 Choose team racing in the in-game event rules to play together. With two humans and ten AI drivers, P1 and P2 get four AI teammates and six opponents. The relay balances the grid again if a driver leaves during loading. With an odd number of entrants, team sizes differ by one. If P1 and P2 are the only entrants, they race head to head.
 
