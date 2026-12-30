@@ -128,11 +128,39 @@ class Status:
     trip: int | None
     capacity: int
     ms: int
+    ipv4: str = ''
+    checked_at: float = 0.0
 
 
 def suggested_activity(info):
     """Prefer the populated activity. Older relays report free roam only."""
     return 'roadtrip' if info and info.trip and not info.free else 'freeroam'
+
+
+def public_endpoint(address):
+    host, _, port = fh2.server_address(address).rpartition(':')
+    if '.' not in host:
+        return None
+    endpoints = socket.getaddrinfo(host, int(port), socket.AF_INET, socket.SOCK_DGRAM)
+    return next(((addr[0], int(port)) for *_, addr in endpoints if public_ip(addr[0])), None)
+
+
+def guest_address(address, info=None):
+    """Resolve playit on Batocera for this launch only, before Wine opens Pause."""
+    if not tunnel(address):
+        return address
+    # Reuse the IP that actually answered this room's status request. A quick
+    # launch or a saved profile may have no recent answer, so resolve natively.
+    if (info and info.ipv4 and 0 <= time.monotonic() - info.checked_at < 60
+            and public_ip(info.ipv4)):
+        return info.ipv4 + ':' + address.rpartition(':')[2]
+    try:
+        target = public_endpoint(address)
+    except (OSError, ValueError):
+        target = None
+    if not target:
+        raise ValueError(tr('FH2 · Impossible de trouver l’adresse du serveur playit.gg. Actualisez les salons et réessayez.'))
+    return f'{target[0]}:{target[1]}'
 
 
 def status(address, *, local=False):
@@ -141,11 +169,7 @@ def status(address, *, local=False):
         if local:
             target = ('127.0.0.1', fh2.PORT)
         else:
-            host, _, port = fh2.server_address(address).rpartition(':')
-            if '.' not in host:
-                return None
-            endpoints = socket.getaddrinfo(host, int(port), socket.AF_INET, socket.SOCK_DGRAM)
-            target = next((addr for *_, addr in endpoints if public_ip(addr[0])), None)
+            target = public_endpoint(address)
             if not target:
                 return None
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -164,7 +188,7 @@ def status(address, *, local=False):
         if (type(capacity) is int and 1 <= capacity <= 64
                 and type(free) is int and 0 <= free <= capacity
                 and (trip is None or type(trip) is int and 0 <= trip <= 64)):
-            return Status(free, trip, capacity, ms)
+            return Status(free, trip, capacity, ms, '' if local else target[0], time.monotonic())
     except NETWORK_ERRORS:
         pass
     return None

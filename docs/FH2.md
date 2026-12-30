@@ -74,6 +74,10 @@ Le journal indique `map_travel=1` si PartyDeck a préparé les deux fichiers pri
 
 ## Graphismes
 
+**Résolution de rendu → Automatique** utilise par défaut la zone de chaque joueur sur l’écran détecté. Sur un écran 1920 × 1080, FH2 demande ainsi 1080p en plein écran, même si Azimuth a mémorisé 2160p. En écran partagé, PartyDeck adapte la résolution à chaque zone et respecte le minimum de 720 lignes d’Azimuth.
+
+Pour un joueur seul sur son écran, y compris en ligne, choisissez une hauteur fixe de **720p, 900p, 1080p, 1200p, 1440p, 1600p, 1800p ou 2160p** pour régler la charge graphique. La largeur suit les proportions de l’écran. **Réglage d’Azimuth** conserve le réglage habituel du jeu. Lorsque plusieurs joueurs partagent le même écran, le calcul automatique reste prioritaire pour préserver le cadrage et les menus.
+
 Les quatre options ci-dessous utilisent par défaut **Réglage d’Azimuth**. Les autres choix s’appliquent à tous les joueurs du PC, y compris en plein écran. Chaque PC du LAN peut choisir ses valeurs. PartyDeck utilise un fichier temporaire pour préserver les réglages solo et ceux de Fast & Furious.
 
 | Option | Choix |
@@ -113,7 +117,7 @@ PartyDeck ne gère pas la reconnexion automatique de ces deux modèles dans FH2.
 
 Quand plusieurs joueurs partagent un écran, PartyDeck adapte automatiquement le format de FH2 à la zone de chacun. Sur un écran 1920 × 1080, le partage horizontal affiche deux images de 1920 × 540. Azimuth calcule chaque image en 2560 × 720, puis Gamescope la réduit en conservant ses proportions. En vertical, chaque joueur a une image de 960 × 1080. Les menus et les vidéos peuvent garder leur cadrage 16:9.
 
-Le journal de chaque joueur indique la taille à l’écran (`tile`) et la résolution demandée à Azimuth (`render`). En partage, les changements apportés à `azimuth.ini` restent temporaires. Avec un seul joueur sur l’écran, même en LAN hybride, PartyDeck conserve les réglages d’affichage habituels (`display=original`).
+Le journal de chaque joueur indique la taille à l’écran (`tile`) et la résolution demandée à Azimuth (`render`). En plein écran, `display=original` indique que vous avez choisi **Réglage d’Azimuth**. Les changements de résolution dans `azimuth.ini` sont temporaires.
 
 - **Split** lance une instance par joueur sur le même PC. Essayez d’abord deux manettes en horizontal. Le lanceur permet jusqu’à quatre joueurs locaux.
 - **LAN** relie deux PC. Choisissez **Héberger la partie** d’un côté et **Rejoindre la partie** de l’autre. Essayez 1 + 1 puis 2 + 1 pour l’hybride. Le plafond est de quatre joueurs par PC et huit au total. L’hôte peut choisir **Démarrer sans attendre**.
@@ -186,6 +190,8 @@ Dans le configurateur, choisissez **En ligne · 1 joueur** puis **Options → Se
 
 Sans annuaire, demandez à l’hôte l’adresse publique affichée dans **My server**, port compris. Dans **Options → Serveur Horizon Connect**, entrez par exemple `ami.tun.ply.gg:12345` puis appuyez sur **START/Options**. L’adresse choisie a priorité sur l’hébergement automatique. Les invités n’ont besoin ni d’un compte playit.gg ni d’un tunnel.
 
+Pour rejoindre automatiquement un salon playit.gg, PartyDeck transmet au jeu l’IPv4 publique et le port du salon. Le lanceur réutilise la réponse du salon pendant moins d’une minute ou résout son nom sur Batocera. Les favoris conservent le nom du serveur. La ligne `internet_relay=ipv4` confirme la préparation de l’adresse. L’entrée effective dans la partie se vérifie dans le salon.
+
 Gardez **Annuaire communautaire** sur **PartyDeck · Automatique** (champ vide) pour consulter les salons publics du [service commun](../servers/fh2/README.md). Enregistrez le profil pour conserver les favoris du configurateur. Les favoris et la saisie manuelle restent disponibles si le service est indisponible. Un groupe peut aussi indiquer son propre service sur workers.dev.
 
 ### Connexion de l’invité
@@ -231,6 +237,7 @@ This experimental branch builds on version 1.5.0. The v48 tests covered two loca
 6. In EmulationStation, **Session → Game mode → Online** opens the selected game’s server tab directly. Set this per game or for the whole system. Games without PartyDeck Online support prompt you to choose **Split** or **LAN** in their own options.
    **Windows Party → PartyDeck Online** opens the full directory without changing the saved Split or LAN profile. FH2 is the first supported game. Use **LB/RB** to browse tabs, **Up/Down** to select, **Left/Right** to change activity and **A/Cross** or **START/Options** to launch and join. **X** saves a favorite, **Y** refreshes and **SELECT** enters an address. Favorites and direct connections work during directory outages.
    Press **R3** or **F1** to **Create a lobby** even with an empty list. Select the activity and visibility. Press **START/Options** to link playit.gg by QR code if needed, then **START/Options** to host. The link persists. Hosting here leaves your saved join address and profile settings intact.
+   When joining a playit.gg lobby automatically, PartyDeck passes the public IPv4 address and port to the game. It uses a lobby response less than one minute old or resolves the name on Batocera. Favorites retain the server name. The log entry `internet_relay=ipv4` confirms address preparation. Check the lobby to confirm that the player joined.
    The existing configurator also supports joining. Choose **Online**, leave **Community directory** blank and press **START/Options** on a session under **Options → Horizon Connect servers**. A join address takes priority over automatic hosting. Release the controls for a few seconds once on the road. Automatic selection picks Road Trip when it is the only populated activity, otherwise Free Roam. Override this in **Activity to join**. For **Manual** or if the automatic attempt fails, select the host’s activity under **Pause → Social**.
 7. To host, choose **Link playit.gg**, scan the private QR code and approve this PC on your phone once. Verify the associated account. Guests need no account. Pick **Session visibility** and **Activity to host** (Free Roam by default, or Road Trip). With no join address, **START/Options** or **Launch as host** in the configurator starts the tunnel and joins the activity when driving controls are ready. Leave the controller idle during the transition. Some game builds may still require confirmation. **Options → Automatic hosting** is on by default. When disabled, **Host a session** still clears the join address and hosts once. Direct EmulationStation launches that skip the configurator stay manual. For manual fallback, press **View** or **F12** in Pause, select an activity and open **My server → Set up** or **Join**.
 8. **Public** is the default and advertises your reachable tunnel while hosting with an active directory. Saved **Unlisted** settings are preserved. Select **Unlisted** before launching FH2 to hide the session. Choosing a server to join or changing directories also disables listing. To re-enable it, select **Public** and confirm. The shared directory renews listings every two minutes and expires them after 270 seconds without renewal. Favorites, direct connections and ongoing games still work if the daily directory limit is reached. Anyone who knows your address can join even after unlisting. Horizon Connect 1.4.2 has no session password. Revoke the agent on playit.gg to unlink the PC.
@@ -274,6 +281,10 @@ In Split mode, PartyDeck skips the extra wait introduced by Extra Options 0.6.1 
 The `PartyDeck FH2` log line shows `festival_fix=1` when the fix is active. Technical settings saved in existing profiles still apply.
 
 ### Graphics
+
+**Render resolution → Automatic** uses each player’s area on the detected display by default. On a 1920 × 1080 screen, full-screen FH2 requests 1080p even when Azimuth previously used 2160p. Shared screens always use automatic sizing for each viewport, with Azimuth’s minimum render height of 720 pixels.
+
+For one player per screen, including online play, choose **720p, 900p, 1080p, 1200p, 1440p, 1600p, 1800p or 2160p** to set a fixed render height. Width follows the display’s aspect ratio. **Use Azimuth setting** keeps the game’s original display settings.
 
 The four settings below default to **Use Azimuth setting**. Overrides apply to everyone on this PC, including full-screen sessions. Each LAN PC has its own settings. The temporary file preserves both single-player settings and the Fast & Furious section.
 
@@ -345,7 +356,7 @@ PartyDeck does not automatically reconnect these two models in FH2. If a control
 
 When players share a display, PartyDeck matches FH2 to each player's area. On a 1920 × 1080 screen, horizontal split gives each player 1920 × 540. Azimuth renders at 2560 × 720 and Gamescope scales down while preserving the aspect ratio. Vertical split gives each player 960 × 1080. Menus and videos may keep their 16:9 framing.
 
-Each log shows the output size (`tile`) and requested Azimuth resolution (`render`). Changes to `azimuth.ini` during split play are temporary. A single player on a screen keeps their usual display settings (`display=original`), including in hybrid LAN sessions.
+Each log shows the output size (`tile`) and requested Azimuth resolution (`render`). Full-screen players who select **Use Azimuth setting** see `display=original`. Resolution changes in `azimuth.ini` are temporary.
 
 ### Split-screen troubleshooting
 

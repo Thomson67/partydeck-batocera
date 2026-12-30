@@ -891,9 +891,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     for mode in (split, linked, online):
         controls = fields(3, 'fh2', session=mode)
         titles = (
-            ['Préréglage graphique', 'Limite de FPS', 'VSync', 'Anticrénelage', 'Champ de vision (FOV) · vertical',
+            ['Préréglage graphique', 'Résolution de rendu', 'Limite de FPS', 'VSync', 'Anticrénelage', 'Champ de vision (FOV) · vertical',
              'Distance caméra · vertical', 'Hauteur caméra · vertical'] if language == 'fr'
-            else ['Graphics preset', 'FPS limit', 'VSync', 'Anti-aliasing', 'Field of view (FOV) · vertical',
+            else ['Graphics preset', 'Render resolution', 'FPS limit', 'VSync', 'Anti-aliasing', 'Field of view (FOV) · vertical',
                   'Camera distance · vertical', 'Camera height · vertical'])
         assert [title for _, title, _ in controls] == titles
         keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'
@@ -907,6 +907,12 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         assert options['fh2.antialiasing'] == [keep, off, 'MSAA 2×', 'MSAA 4×']
         stock = 'Original FH2' if language == 'fr' else 'FH2 original'
         automatic = 'Automatique' if language == 'fr' else 'Automatic'
+        assert options['fh2.render_resolution'] == [
+            automatic, '720p', '900p', '1080p', '1200p', '1440p', '1600p', '1800p', '2160p', keep]
+        assert lang.tr('Automatique suit la zone de chaque joueur. Les hauteurs fixes et le réglage d’Azimuth s’appliquent en plein écran.').startswith(
+            'Automatique suit' if language == 'fr' else 'Automatic fits')
+        assert lang.tr('FH2 · Impossible de trouver l’adresse du serveur playit.gg. Actualisez les salons et réessayez.').startswith(
+            'FH2 · Impossible' if language == 'fr' else 'FH2 · Could not')
         assert options['fh2.vertical_distance'][0] == automatic
         assert stock in options['fh2.vertical_distance']
         assert ('Par défaut' if language == 'fr' else 'Default') in options['fh2.vertical_height']

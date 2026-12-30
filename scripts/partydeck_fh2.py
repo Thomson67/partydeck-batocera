@@ -41,6 +41,7 @@ RIVALS = ('off', 'novice', 'easy', 'average', 'above_average', 'highly_skilled',
 VERTICAL_FOV = ('stock', -15, -10, -5, 0, 5, 10, 15, 20)
 VERTICAL_DISTANCE = ('auto', *range(-150, 101, 25))
 VERTICAL_HEIGHT = tuple(range(-40, 61, 10))
+RENDER_RESOLUTIONS = ('auto', '720', '900', '1080', '1200', '1440', '1600', '1800', '2160', 'keep')
 VIDEO = {
     'graphics': ('keep', 'low', 'default', 'high', 'ultra', 'custom'),
     'frame_rate': ('keep', '30', '60', '90', '120', '144', '165', '240'),
@@ -145,7 +146,7 @@ def mode_relay(data, flags):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 favorites=[], directory='', publish=True, online_auto_host=True, online_activity='freeroam',
-                join_activity='auto',
+                join_activity='auto', render_resolution='auto',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,
@@ -194,6 +195,7 @@ def validate(options):
             or not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or data['online_activity'] not in ONLINE_ACTIVITIES
             or data['join_activity'] not in JOIN_ACTIVITIES
+            or data['render_resolution'] not in RENDER_RESOLUTIONS
             or type(data['vertical_fov']) not in (str,int) or data['vertical_fov'] not in VERTICAL_FOV
             or type(data['vertical_distance']) not in (str, int) or data['vertical_distance'] not in VERTICAL_DISTANCE
             or type(data['vertical_height']) is not int or data['vertical_height'] not in VERTICAL_HEIGHT
@@ -286,15 +288,19 @@ def pd_vertical_profile28(loader):
     if loader.count(profile)!=1:raise ValueError('Extra Options 0.6.1 host profile')
     return loader.replace(profile,bytes.fromhex(PD_VERTICAL_BUILD),1)
 
-def split_display(width, height, screen_count):
+def split_display(width, height, screen_count, resolution='auto'):
     """Virtual display for Azimuth. Gamescope still outputs the exact seat rectangle."""
-    if screen_count <= 1:
+    # A shared display must keep its per-seat geometry, including the vertical HUD.
+    if screen_count > 1:
+        resolution = 'auto'
+    elif resolution == 'keep':
         return None
-    if width <= 0 or height <= 0:
+    if width <= 0 or height <= 0 or resolution not in RENDER_RESOLUTIONS:
         raise ValueError(tr('FH2 · Dimensions de la zone de jeu invalides.'))
     # Azimuth 1.0.4 selects the render height and derives width from the
     # display. Keep the same aspect even below 720p, e.g. 1920x540 -> 2560x720.
-    render_height = min(4320, max(720, height + height % 2))
+    requested = height if resolution == 'auto' else int(resolution)
+    render_height = min(4320, max(720, requested + requested % 2))
     render_width = 2 * max(1, (width * render_height + height) // (2 * height))
     return render_width, render_height
 
@@ -2612,6 +2618,12 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     if joining and (not public or not leader or not server_address(server) or split
                     or internet or joining not in (1, 2)):
         raise ValueError(tr('Réglages FH2 invalides.'))
+    if joining:
+        # A configurator launch may not have passed through the server browser.
+        from partydeck_fh2_online import guest_address
+        server = guest_address(server_address(server))
+        numeric = bool(re.fullmatch(r'(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+', server))
+        print('PartyDeck FH2 · internet_relay=' + ('ipv4' if numeric else 'hostname'), flush=True)
     split = split and host == '192.168.247.11'
     split_host = split and leader
     road_traffic = split and traffic_mode(traffic) == 'road'
@@ -3151,7 +3163,8 @@ def prepare(base, player, rom, directory, prefix, wine):
                  and (settings['host_mode'] != 'manual' if leader else settings['auto_join']))
     width = int(os.environ.get('PARTYDECK_PLAYER_WIDTH', 0))
     height = int(os.environ.get('PARTYDECK_PLAYER_HEIGHT', 0))
-    display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)))
+    display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)),
+                            settings['render_resolution'])
     with remember_game_mounts(directory, player, azimuth.name) as remounted:
         temporary_ini, folder = configure_azimuth(directory, prefix, name, player=player, display=display, video=settings)
         if temporary_ini is not None:

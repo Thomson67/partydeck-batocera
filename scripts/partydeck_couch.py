@@ -285,6 +285,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         host = fh2.host_seats(data)
         if tab == 3:
             return [('fh2.graphics', tr('Préréglage graphique'), list(fh2.VIDEO['graphics'])),
+                    ('fh2.render_resolution', tr('Résolution de rendu'), list(fh2.RENDER_RESOLUTIONS)),
                     ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
                     ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
                     ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing'])),
@@ -707,6 +708,10 @@ def label_value(key, value):
     if key in ('fh2.host_mode', 'fh2.online_activity', 'fh2.join_activity'):
         return {'choose': tr('Choisir à la manette'), 'freeroam': tr('Balade libre'),
                 'roadtrip': tr('Road Trip'), 'manual': tr('Manuel')}[value]
+    if key == 'fh2.render_resolution':
+        if value == 'auto':
+            return tr('Automatique')
+        return tr('Réglage d’Azimuth') if value == 'keep' else f'{value}p'
     if section == fh2.ADAPTER and setting in fh2.VIDEO:
         if value == 'keep':
             return tr('Réglage d’Azimuth')
@@ -3238,6 +3243,8 @@ class App:
                         subtitle = tr('Départ aléatoire ou derrière les IA, avec l’hôte en dernière position.')
                     elif selected == 'fh2.traffic':
                         subtitle = tr('« Sur la route » coupe la circulation en course et pendant les chargements. En cas de blocage, désactivez-la.')
+                    elif selected == 'fh2.render_resolution':
+                        subtitle = tr('Automatique suit la zone de chaque joueur. Les hauteurs fixes et le réglage d’Azimuth s’appliquent en plein écran.')
                     elif selected == 'fh2.frame_rate':
                         subtitle = tr('Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.')
                     elif selected == 'fh2.vertical_distance':

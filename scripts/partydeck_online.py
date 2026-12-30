@@ -104,7 +104,9 @@ def launch(base, rom=None):
     digest = profile_path(base, rom).stem
     if invitation.server:
         env.pop(fh2.HOST_REQUEST, None)
-        env[fh2.JOIN_REQUEST] = '/'.join((digest, invitation.activity, invitation.server))
+        info = invitation.game.rooms.stats.get(invitation.server)
+        destination = net.guest_address(invitation.server, info)
+        env[fh2.JOIN_REQUEST] = '/'.join((digest, invitation.activity, destination))
     else:
         if profile['fh2']['directory'] != invitation.game.rooms.options['directory']:
             raise ValueError(tr('Le profil a changé. Rouvrez PartyDeck Online.'))

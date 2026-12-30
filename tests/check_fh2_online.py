@@ -19,6 +19,7 @@ import partydeck_i18n as lang
 
 HOST = 'fh2.example.workers.dev'
 ROOM = 'room.tun.ply.gg:12345'
+ROOM_IP = '93.184.216.34'
 
 
 def finish(rooms):
@@ -60,6 +61,45 @@ def protocol():
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def guest_relay():
+    """Only locally mocked DNS and UDP, including Wine's failed DNS case."""
+    def endpoint(ip):
+        return (socket.AF_INET, socket.SOCK_DGRAM, 17, '', (ip, 12345))
+
+    replies = [endpoint('127.0.0.1'), endpoint(ROOM_IP)]
+    numeric = ROOM_IP + ':12345'
+    with patch.object(socket, 'getaddrinfo', return_value=replies) as dns, \
+            patch.object(socket, 'socket') as udp:
+        sock = udp.return_value.__enter__.return_value
+        sock.recv.return_value = b'FH2O!{"players":2,"max":12}'
+        with patch.object(time, 'monotonic', return_value=100):
+            info = net.status(ROOM)
+        sock.connect.assert_called_once_with((ROOM_IP, 12345))
+        assert info.ipv4 == ROOM_IP
+        dns.reset_mock()
+        with patch.object(time, 'monotonic', return_value=120):
+            assert net.guest_address(ROOM, info) == numeric
+        assert net.guest_address(numeric) == numeric
+        assert net.guest_address('custom.example:9876') == 'custom.example:9876'
+        dns.assert_not_called()
+        # A stale status must not point the next game at yesterday's address.
+        dns.return_value = [endpoint('93.184.216.35')]
+        with patch.object(time, 'monotonic', return_value=200):
+            assert net.guest_address(ROOM, info) == '93.184.216.35:12345'
+        assert net.guest_address(ROOM) == '93.184.216.35:12345'
+        for result in ([], [endpoint('10.0.0.1')], socket.gaierror()):
+            if isinstance(result, Exception):
+                dns.side_effect = result
+            else:
+                dns.return_value = result
+            try:
+                net.guest_address(ROOM)
+            except ValueError as error:
+                assert 'playit.gg' in str(error) and ROOM not in str(error)
+            else:
+                raise AssertionError('No valid public endpoint')
 
 
 def browser(root):
@@ -316,7 +356,7 @@ def online_launcher(root):
     j1 = root / 'runtime' / path.stem / 'j1'
     with patch.object(net, 'endpoint', return_value=HOST), \
             patch.object(net, 'fetch_rooms', return_value=[ROOM, other]) as fetch, \
-            patch.object(net, 'status', return_value=net.Status(0, 3, 12, 21)) as status:
+            patch.object(net, 'status', return_value=net.Status(0, 3, 12, 21, ROOM_IP, time.monotonic())) as status:
         app = hub.Online(root, windowed=True)
         rooms = app.games[0].rooms
         finish(rooms)
@@ -365,7 +405,8 @@ def online_launcher(root):
             app.storage_future.result(timeout=3)
             with patch.object(hub, 'Online', return_value=app), patch.object(hub.os, 'execve') as execute, \
                     patch.dict(os.environ, {fh2.HOST_REQUEST: path.stem}):
-                assert hub.launch(root) == 0
+                with patch.object(socket, 'getaddrinfo', side_effect=AssertionError('second DNS lookup')):
+                    assert hub.launch(root) == 0
                 launcher, args, env = execute.call_args.args
                 assert args[:4] == [str(root/'windows-party'), 'party', str(rom), '1']
                 assert launcher == args[0] and fh2.HOST_REQUEST not in env
@@ -373,7 +414,7 @@ def online_launcher(root):
         with patch.dict(os.environ, env, clear=True), patch.object(profiles.es, 'overrides', return_value={'play_mode': 'lan'}):
             selected = profiles.read_profile(root, rom)
             assert selected['play_mode'] == 'online' and selected['players'] == '1'
-            assert selected['fh2']['server'] == ROOM and not selected['fh2']['publish']
+            assert selected['fh2']['server'] == ROOM_IP + ':12345' and not selected['fh2']['publish']
             assert not selected['fh2']['online_auto_host']
             assert fh2.internet_join(selected, j1) == 2 and fh2.internet_host(selected, j1, 'paired') == 0
             assert fh2.internet_join(selected, j1.parent/'j2') == 0
@@ -383,6 +424,7 @@ def online_launcher(root):
             fh2.online_invitation(untouched, 'another-game')
             assert untouched['play_mode'] == 'split' and not untouched['fh2']['server']
         assert path.read_bytes() == before
+        assert ROOM in profiles.stored_profile(root, rom)['fh2']['favorites']
         # Existing configurator profiles default to automatic activity detection.
         opts = selected['fh2']
         opts.pop('join_activity')
@@ -555,6 +597,7 @@ def check_online():
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             protocol()
+            guest_relay()
             browser(root)
             pairing(root)
             controller(root)

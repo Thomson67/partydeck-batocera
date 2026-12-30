@@ -224,8 +224,9 @@ def sessions(root):
             for mode in ('lan', 'online'):
                 assert not fh.use_single_queue(dict(split, play_mode=mode))
     assert all(legacy[k] == 'keep' for k in fh.VIDEO)
+    assert legacy['render_resolution'] == 'auto'
     for key, choices in {**fh.VIDEO, 'host_mode': fh.HOST_MODES, 'rivals': fh.RIVALS,
-                         'grid_mode': fh.GRID_MODES}.items():
+                         'grid_mode': fh.GRID_MODES, 'render_resolution': fh.RENDER_RESOLUTIONS}.items():
         for value in choices:
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
@@ -363,7 +364,15 @@ def installation(directory, *, game_root=None):
 
 def displays(root):
     # count is per monitor, including hybrid LAN and multiple outputs.
-    assert fh.split_display(1920, 1080, 1) is None
+    assert fh.split_display(1920, 1080, 1) == (1920, 1080)
+    assert fh.split_display(3840, 2160, 1) == (3840, 2160)
+    assert fh.split_display(1920, 1080, 1, 'keep') is None
+    assert fh.split_display(1920, 1080, 1, '900') == (1600, 900)
+    assert fh.split_display(1920, 1080, 1, '2160') == (3840, 2160)
+    assert fh.split_display(1920, 1200, 1, '900') == (1440, 900)
+    for choice in fh.RENDER_RESOLUTIONS:
+        assert fh.split_display(960, 1080, 2, choice) == (960, 1080)
+        assert fh.split_display(1920, 540, 2, choice) == (2560, 720)
     for width, height, count, expected in (
             (1920, 540, 2, (2560, 720)), (960, 1080, 2, (960, 1080)),
             (1280, 360, 2, (2560, 720)), (640, 720, 2, (640, 720)),
@@ -692,6 +701,21 @@ def plugins(root):
             online = configure('online', 'friend.ply.gg:12345')
             assert dict(online['servers']) == {'S1':'Original'}
             assert online['online']['OpenToLan'] == '0' and online['PartyDeck']['Relay'] == 'friend.ply.gg:12345'
+            # A saved tunnel and an already resolved invitation reach the same
+            # numeric relay in Horizon Connect, without a Wine DNS lookup.
+            import socket
+            endpoint = (socket.AF_INET, socket.SOCK_DGRAM, 17, '', ('93.184.216.34', 12345))
+            for activity, address in [(1, 'friend.ply.gg:12345'), (2, '93.184.216.34:12345')]:
+                with patch.object(socket, 'getaddrinfo', return_value=[endpoint]) as resolve:
+                    fh.setup_plugins(area, (eo, hc, dll), 'J1', 'online', True, address, joining=activity)
+                    assert resolve.call_count == (1 if activity == 1 else 0)
+                folder = area/'mods/Forza Horizon 2/Horizon Connect/plugins'
+                guest = fh.ini((folder/'HorizonConnect.ini').read_bytes())
+                assert (folder/'HorizonConnect.dll').read_bytes() == b'paired'
+                assert guest['PartyDeck']['Relay'] == '93.184.216.34:12345'
+                assert guest['PartyDeck']['InternetJoin'] == str(activity)
+                assert guest['PartyDeck']['InternetHost'] == '0'
+                assert dict(guest['servers']) == {'S1':'Original'}
             chooser = configure('online')
             linked = configure('online', agent_id='1234567812345678')
             assert linked['online']['SecretName'] == 'partydeck-playit.txt'
@@ -953,13 +977,15 @@ def linux_test(source):
         linux_view(source, 2, width, height, render_height, video, traffic='road')
     linux_view(source, 2, 1920, 540, 720, dict(graphics='high', frame_rate='60', vsync='off',
                                              antialiasing='msaax2'), rivals='average')
-    linux_view(source, 1, 1920, 1080, None, {}, mode='lan')
+    linux_view(source, 1, 1920, 1080, None, {}, mode='lan', resolution='keep')
+    linux_view(source, 1, 1920, 1080, 1080, dict(graphics='low', frame_rate='60', vsync='off', antialiasing='msaax2'))
+    linux_view(source, 1, 1920, 1080, 900, {}, resolution='900')
     linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'),
-               festival_fix=False, native_events=False)
+               festival_fix=False, native_events=False, resolution='keep')
 
 
 def linux_view(source, count, width, height, render_height, video, *, mode='split', festival_fix=True,
-               native_events=True, traffic=False, rivals='off'):
+               native_events=True, traffic=False, rivals='off', resolution='auto'):
     from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -985,6 +1011,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             profile = profiles.defaults(rom)
             profile['play_mode'] = mode
             profile['fh2'].update(video, host_mode='roadtrip', festival_fix=festival_fix, map_travel=True,
+                                  render_resolution=resolution,
                                   traffic=traffic, native_events=native_events, rivals=rivals, grid_mode='last',
                                   infected_count=3)
             profiles.save_profile(base, rom, profile)

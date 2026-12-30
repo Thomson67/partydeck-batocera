@@ -62,6 +62,8 @@ def get_language():
 
 
 EN = {
+    'FH2 · Impossible de trouver l’adresse du serveur playit.gg. Actualisez les salons et réessayez.':
+        'FH2 · Could not resolve the playit.gg server address. Refresh the lobby list and try again.',
     'Organisez vos parties entre amis depuis le canapé. Choisissez un jeu, attribuez les manettes et réglez le partage de l’écran. Windows Party mémorise vos réglages pour jouer sur le même PC, en réseau local ou en ligne selon le jeu.':
         'Set up a multiplayer session from the couch. Pick a game, assign controllers and choose a split-screen layout. Windows Party remembers your settings for playing on one PC, over a local network or online, depending on the game.',
     'Parcourez les salons en ligne des jeux compatibles, consultez les places disponibles et ajoutez des serveurs à vos favoris. Rejoignez vos amis ou créez votre propre salon directement à la manette.':
@@ -204,6 +206,9 @@ EN = {
     'Road Trip': 'Road Trip',
     'Sur la route, relâchez les boutons pour lancer la partie. Le choix manuel reste disponible.': 'Release the buttons on the road to start the session. You can also choose in game.',
     'Réglage d’Azimuth': 'Use Azimuth setting',
+    'Résolution de rendu': 'Render resolution',
+    'Automatique suit la zone de chaque joueur. Les hauteurs fixes et le réglage d’Azimuth s’appliquent en plein écran.':
+        'Automatic fits each player’s area. Fixed heights and the Azimuth setting apply to full-screen play.',
     'Limite de FPS': 'FPS limit',
     'Ultra': 'Ultra',
     'MSAA 2×': 'MSAA 2×',
