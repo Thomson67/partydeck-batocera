@@ -56,10 +56,14 @@ def check_display(launch, call, profile, total):
                 assert args[args.index('-W')+1] == env['PARTYDECK_PLAYER_WIDTH'] == str(width)
                 assert args[args.index('-H')+1] == env['PARTYDECK_PLAYER_HEIGHT'] == str(height)
                 if count == 1:
-                    assert '-w' not in args and '-h' not in args and '-S' not in args
+                    expected = {'auto': (1920, 1080), '900': (1600, 900), 'keep': None}
+                    render = expected[profile['fh2']['render_resolution']]
                 else:
                     render = ((1280, 720) if count > 2 else
                               (2560, 720) if orientation == 'horizontal' else (960, 1080))
+                if render is None:
+                    assert '-w' not in args and '-h' not in args and '-S' not in args
+                else:
                     assert args[args.index('-w')+1] == str(render[0])
                     assert args[args.index('-h')+1] == str(render[1])
                     assert args[args.index('-S')+1] == 'fit'
@@ -453,6 +457,11 @@ def session(adapter, host, seats, remote, *, automatic=False, pad_count=None, ke
             assert call.kwargs['session_token'] == link.token
             if automatic and not keyboard and remote <= 2:
                 check_display(launch, call, stored, link.total)
+                if adapter == 'fh2' and seats == 1 and via_es:
+                    assert stored['fh2']['render_resolution'] == 'auto'
+                    for resolution in ('900', 'keep'):
+                        with patch.dict(stored['fh2'], render_resolution=resolution):
+                            check_display(launch, call, stored, link.total)
             if mode:
                 assert call.kwargs['bo2_settings']['mode'] == mode
         assert select.called == (host and mode is not None)
