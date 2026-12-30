@@ -183,6 +183,10 @@ def sessions(root):
     assert legacy['rivals'] == 'off' and legacy['grid_mode'] == 'random'
     assert legacy['host_player'] == 1 and legacy['king_count'] == 6 and legacy['vertical_fov'] == 0
     assert legacy['infected_count'] == 10
+    assert legacy['vertical_distance'] == 'auto' and legacy['vertical_height'] == 0
+    for name in ('vertical_distance', 'vertical_height'):
+        for invalid in (False, None, [], 0.0, '10', 1000, -200):
+            rejects(fh.validate, {name: invalid})
     for value in range(1, 11):
         settings = fh.validate({'king_count': 4, 'infected_count': value})
         assert settings['infected_count'] == value and settings['king_count'] == 4
@@ -239,6 +243,7 @@ def sessions(root):
         assert model.data['fh2']['single_queue']
         assert model.data['fh2']['traffic'] is False
         custom = dict(host_mode='roadtrip', rivals='average', grid_mode='last', king_count=2, infected_count=7,
+                      vertical_fov=15, vertical_distance=-75, vertical_height=20,
                       graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
                       festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic='road',
                       native_events=False)
@@ -274,6 +279,49 @@ def sessions(root):
         rejects(fh.server_address, bad)
     for name in ('', 'bad-name', 'a\nb', 'a'*16):
         rejects(fh.validate, {'names': [name] + fh.defaults()['names'][1:]})
+
+
+def vertical_cameras(root):
+    # Synthetic settings file. Exercise the original digest guard separately.
+    entries = {f'{cam}\\FOV': initial for cam, (initial, _) in fh.PD_CAMERA29.items()}
+    for cam, (radius, height, ground, _, _) in fh.FOLLOW_CAMERAS.items():
+        entries.update({f'{cam}\\RadiusOffsetGlobal': radius, f'{cam}\\HeightOffsetGlobal': height,
+                        f'{cam}\\HeightMinAboveGround': ground, f'{cam}\\HeightMaxAboveGround': ground,
+                        f'{cam}\\TargetYOffsetGlobal': '0.8'})
+    data = ''.join(f'{key} {value}\r\n' for key, value in entries.items()).encode()
+    rejects(fh.pd_cam29, data)
+    with patch.object(fh, 'sha256') as digest:
+        digest.return_value.hexdigest.return_value = '730701ef97101257cc2e6f3ded8419275126ed05f8f815fa3935da6c5c1ba7b2'
+        assert fh.pd_cam29(data, 'stock') == data
+        for offset in fh.VERTICAL_FOV:
+            result = fh.pd_cam29(data, offset)
+            values = dict(line.split() for line in result.decode().splitlines())
+            assert values.keys() == entries.keys()
+            for cam, (initial, target) in fh.PD_CAMERA29.items():
+                expected = float(initial) if offset == 'stock' else min(90, int(target) + offset)
+                assert float(values[cam + '\\FOV']) == expected
+            for cam in fh.FOLLOW_CAMERAS:
+                key = cam + '\\RadiusOffsetGlobal'
+                if offset == 'stock' or offset <= 0:
+                    assert values[key] == entries[key]
+                else:
+                    assert float(values[key]) < float(entries[key])
+                assert values[cam + '\\TargetYOffsetGlobal'] == entries[cam + '\\TargetYOffsetGlobal']
+        manual = dict(line.split() for line in fh.pd_cam29(data, 20, -50, 20).decode().splitlines())
+        assert manual['FollowLowCam\\RadiusOffsetGlobal'] == '-0.65'
+        assert manual['FollowHighCam\\RadiusOffsetGlobal'] == '-0.7'
+        assert manual['FollowLowCam\\HeightMinAboveGround'] == '2'
+        assert manual['FollowHighCam\\HeightMaxAboveGround'] == '2.28'
+        assert fh.pd_cam29(data, 0) == fh.pd_cam29(data, 0, 0, 0)
+        assert fh.pd_cam29(data, 20) != fh.pd_cam29(data, 20, 0, 0)
+        # 76 + 15 and 76 + 20 both reach the same 90 degree cap.
+        high = fh.camera_offsets('FollowHighCam', 20, 'auto', 0)
+        assert high == fh.camera_offsets('FollowHighCam', 15, 'auto', 0)
+        assert high[0] < 0 and high[1] < 0
+        assert fh.camera_offsets('FollowLowCam', 20, 'auto', 0) != high
+        assert fh.camera_offsets('FollowHighCam', 20, 'auto', 20) == (high[0], high[1] + .2)
+        assert fh.camera_offsets('FollowLowCam', 20, 25, -10) == (.25, -.1)
+        rejects(fh.pd_cam29, data.replace(b'RadiusOffsetGlobal', b'Unknown'), 20)
 
 
 def downloads(root):
@@ -1067,7 +1115,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as temp:
-        for index, check in enumerate((launchers, sessions, downloads, displays, graphics_presets, festival, race_starts,
+        for index, check in enumerate((launchers, sessions, vertical_cameras, downloads, displays, graphics_presets, festival, race_starts,
                                        multi_title, stateflows, private_switches, plugins, controllers)):
             path = Path(temp)/str(index)
             path.mkdir()

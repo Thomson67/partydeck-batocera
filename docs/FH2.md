@@ -85,7 +85,15 @@ Les quatre options ci-dessous utilisent par défaut **Réglage d’Azimuth**. Le
 
 **Bas**, **Par défaut**, **Élevé** et **Ultra** laissent Azimuth appliquer tous les détails du niveau choisi, même si le profil solo utilise d’autres réglages pour les ombres ou les reflets. **Personnalisé** réutilise les détails configurés dans Azimuth pour FH2. Pour une fréquence particulière déjà choisie dans le lanceur, gardez **Réglage d’Azimuth**. Si vous affichez le lanceur, ses modifications ultérieures peuvent remplacer ces valeurs pendant la session.
 
-**Champ de vision (FOV) · vertical** ajuste la vue en écran partagé vertical. Sur une version compatible, PartyDeck utilise une copie privée temporaire d’Azimuth 1.0.4 pour adapter les proportions et l’interface. L’exécutable solo reste intact.
+À deux joueurs en **Split vertical**, les trois réglages de caméra dans **Graphismes** s’appliquent aux deux écrans au prochain lancement.
+
+- **Champ de vision (FOV) · vertical** conserve les cinq vues réglables. Le cadrage par défaut utilise 67° en vue extérieure basse et 76° en vue haute. Chaque vue est limitée à 90°.
+- **Distance caméra · vertical** est sur **Automatique** par défaut. Quand vous augmentez le FOV au-dessus de 0°, PartyDeck rapproche et abaisse légèrement les deux caméras extérieures pour conserver la taille apparente de la voiture. La compensation tient compte de l’angle réellement obtenu. **Original FH2** garde la distance d’origine. Un décalage manuel de −150 à +100 cm remplace la compensation, avec des valeurs négatives pour rapprocher la caméra.
+- **Hauteur caméra · vertical** ajuste le cadrage choisi de −40 à +60 cm. **Par défaut** conserve le cadrage automatique ou manuel sans décalage supplémentaire.
+
+La distance et la hauteur laissent les vues conducteur, capot et pare-chocs intactes. Le calibrage a été effectué sur une Ferrari 360 CS à l’arrêt à 960 × 1080 par joueur. Le résultat varie avec le véhicule et les mouvements de la caméra.
+
+Sur une version compatible, PartyDeck utilise une copie privée temporaire d’Azimuth 1.0.4 pour adapter les proportions et l’interface. L’exécutable solo reste intact.
 
 ### Stabilité AMD en Split · v48
 
@@ -212,7 +220,15 @@ The four settings below default to **Use Azimuth setting**. Overrides apply to e
 
 **Low**, **Default**, **High** and **Ultra** let Azimuth apply all the details of the selected preset, even if your single-player profile uses different settings for shadows or reflections. **Custom** reuses the FH2 detail settings from Azimuth. Keep **Use Azimuth setting** for a specific monitor refresh rate already stored in the launcher. Changes in the launcher can override these settings for the current session.
 
-**Field of view (FOV) · vertical** adjusts the vertical split view. On a compatible build, PartyDeck adapts the aspect ratio and HUD in a temporary private copy of Azimuth 1.0.4. The solo executable stays intact.
+For two players in **vertical Split**, the three camera settings in **Graphics** apply to both screens at the next launch.
+
+- **Field of view (FOV) · vertical** adjusts all five views. The default low and high chase cameras use 67° and 76°. Each view is capped at 90°.
+- **Camera distance · vertical** defaults to **Automatic**. Above a 0° FOV offset, PartyDeck moves both chase cameras closer and lowers them slightly to preserve the apparent size of the car. It uses the actual capped angle. Choose **FH2 original** to keep the original distance or set a manual offset from −150 to +100 cm to replace automatic compensation. Negative offsets move the camera closer.
+- **Camera height · vertical** adjusts the chosen framing by −40 to +60 cm. **Default** adds no further offset.
+
+Distance and height leave the driver, hood and bumper views untouched. Calibration used a stationary Ferrari 360 CS at 960 × 1080 per player. Results vary with the car and camera movement.
+
+On a compatible build, PartyDeck adapts the aspect ratio and HUD in a temporary private copy of Azimuth 1.0.4. The solo executable stays intact.
 
 ### AMD stability in Split · v48
 

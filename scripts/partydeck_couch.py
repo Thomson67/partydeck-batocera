@@ -274,7 +274,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                     ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
                     ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
                     ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing'])),
-                    ('fh2.vertical_fov', tr('Champ de vision (FOV) · vertical'), list(fh2.VERTICAL_FOV))]
+                    ('fh2.vertical_fov', tr('Champ de vision (FOV) · vertical'), list(fh2.VERTICAL_FOV)),
+                    ('fh2.vertical_distance', tr('Distance caméra · vertical'), list(fh2.VERTICAL_DISTANCE)),
+                    ('fh2.vertical_height', tr('Hauteur caméra · vertical'), list(fh2.VERTICAL_HEIGHT))]
         if tab == 2:
             rows = []
             if len(host) > 1:
@@ -607,6 +609,12 @@ def label_value(key, value):
     if key=='fh2.vertical_fov':
         if value=='stock':return tr('Original FH2')
         return tr('Par défaut') if value==0 else f'{value:+d}°'
+    if key in ('fh2.vertical_distance', 'fh2.vertical_height'):
+        if value == 'auto':
+            return tr('Automatique')
+        if value == 0:
+            return tr('Par défaut') if key == 'fh2.vertical_height' else tr('Original FH2')
+        return f'{value:+d} cm'
     if key in ('fh2.king_count', 'fh2.infected_count'):
         return str(value)
     if key.startswith(f'{D2R}.horizontal.'):
@@ -2994,6 +3002,10 @@ class App:
                         subtitle = tr('« Sur la route » coupe la circulation en course et pendant les chargements. En cas de blocage, désactivez-la.')
                     elif selected == 'fh2.frame_rate':
                         subtitle = tr('Choisissez une limite adaptée à votre écran. Azimuth peut limiter les FPS selon sa fréquence.')
+                    elif selected == 'fh2.vertical_distance':
+                        subtitle = tr('En vue extérieure, Automatique rapproche la caméra quand le champ s’élargit. Une valeur négative la rapproche aussi.')
+                    elif selected == 'fh2.vertical_height':
+                        subtitle = tr('En vue extérieure, une valeur positive monte la caméra et une valeur négative la baisse.')
                     elif selected == 'fh2.vertical_fov':
                         subtitle = tr('Pour les deux joueurs en vertical. Les cinq caméras sont limitées à 90°. « Par défaut » conserve le cadrage actuel.')
                     elif selected == 'fh2.graphics':

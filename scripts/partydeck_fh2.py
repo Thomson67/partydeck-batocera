@@ -3,6 +3,7 @@ import configparser
 import json
 from hashlib import sha256
 import io
+import math
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
@@ -34,6 +35,8 @@ RIVALS = ('off', 'novice', 'easy', 'average', 'above_average', 'highly_skilled',
 # Azimuth per-title keys. "keep" never writes a value, including when a
 # launcher setting is missing or the monitor uses a non-standard refresh rate.
 VERTICAL_FOV = ('stock', -15, -10, -5, 0, 5, 10, 15, 20)
+VERTICAL_DISTANCE = ('auto', *range(-150, 101, 25))
+VERTICAL_HEIGHT = tuple(range(-40, 61, 10))
 VIDEO = {
     'graphics': ('keep', 'low', 'default', 'high', 'ultra', 'custom'),
     'frame_rate': ('keep', '30', '60', '90', '120', '144', '165', '240'),
@@ -140,7 +143,8 @@ def defaults():
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,
-                vertical_fov=0, rivals='off', grid_mode=GRID_MODES[0],
+                vertical_fov=0, vertical_distance='auto', vertical_height=0,
+                rivals='off', grid_mode=GRID_MODES[0],
                 **dict.fromkeys(AI_KEYS, True), **dict.fromkeys(VIDEO, 'keep'))
 
 
@@ -183,6 +187,8 @@ def validate(options):
                    for k in ('king_count', 'infected_count'))
             or not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or type(data['vertical_fov']) not in (str,int) or data['vertical_fov'] not in VERTICAL_FOV
+            or type(data['vertical_distance']) not in (str, int) or data['vertical_distance'] not in VERTICAL_DISTANCE
+            or type(data['vertical_height']) is not int or data['vertical_height'] not in VERTICAL_HEIGHT
             or data['rivals'] not in RIVALS or data['grid_mode'] not in GRID_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
@@ -2711,14 +2717,51 @@ PD_PAGES29 = {
     'A_RoadTripRewardsCutsceneDestination': ('49f0d112b65c9a799123','0.57','0.5,0.5'),
     'A_RoadTripRewardsCutsceneFinal': ('ebe54f2966cdd213b576','0.57','0.5,0.5')
 }
-def pd_cam29(data,offset=0):
-    if sha256(data).hexdigest()!='730701ef97101257cc2e6f3ded8419275126ed05f8f815fa3935da6c5c1ba7b2':
+# Follow cameras only. Position offsets are stored in metres in CameraSettings.ini.
+# The two stock chase views have different framing and each stops at 90 degrees.
+FOLLOW_CAMERAS = {
+    # Original radius, height, ground limit, then horizontal and vertical correction
+    # in metres per unit of projected scale lost. Calibrated on both 960x1080 views.
+    'FollowLowCam': ('-0.15', '0.9', '1.8', 3.06, 0.60),
+    'FollowHighCam': ('-0.2', '-1.74', '2.08', 3.18, 0.78),
+}
+
+
+def camera_offsets(camera, offset, distance, height):
+    """Return radius and height adjustments, in metres relative to FH2's chase camera."""
+    if distance != 'auto':
+        return distance / 100, height / 100
+    if offset == 'stock' or offset <= 0:
+        return 0, height / 100
+    base = int(PD_CAMERA29[camera][1])
+    wide = min(base + offset, 90)
+    scale = math.tan(math.radians(base / 2)) / math.tan(math.radians(wide / 2))
+    # Moving closer also reveals more of the roof. Lower the eye slightly,
+    # leaving the aim point and all damping/spring parameters untouched.
+    radius_gain, height_gain = FOLLOW_CAMERAS[camera][3:]
+    return radius_gain * (scale - 1), height_gain * (scale - 1) + height / 100
+
+
+def pd_cam29(data, offset=0, distance='auto', height=0):
+    if sha256(data).hexdigest() != '730701ef97101257cc2e6f3ded8419275126ed05f8f815fa3935da6c5c1ba7b2':
         raise ValueError('CameraSettings.ini')
-    if offset=='stock':return data
-    for key,(old,new) in PD_CAMERA29.items():
-        new=str(min(90,int(new)+offset))
-        name=(key+'\\FOV ').encode()
-        data=pd_edit(data,name+old.encode()+b'\r\n',name+new.encode()+b'\r\n')
+
+    def replace_value(blob, camera, field, old, value):
+        name = f'{camera}\\{field} '.encode('ascii')
+        return pd_edit(blob, name + old.encode('ascii') + b'\r\n',
+                       name + f'{value:.5f}'.rstrip('0').rstrip('.').encode('ascii') + b'\r\n')
+
+    if offset != 'stock':
+        for camera, (old, base) in PD_CAMERA29.items():
+            data = replace_value(data, camera, 'FOV', old, min(90, int(base) + offset))
+    for camera, (radius, original_height, ground, _, _) in FOLLOW_CAMERAS.items():
+        delta, elevation = camera_offsets(camera, offset, distance, height)
+        if delta:
+            data = replace_value(data, camera, 'RadiusOffsetGlobal', radius, float(radius) + delta)
+        if elevation:
+            for field, old in (('HeightOffsetGlobal', original_height),
+                               ('HeightMinAboveGround', ground), ('HeightMaxAboveGround', ground)):
+                data = replace_value(data, camera, field, old, float(old) + elevation)
     return data
 
 
@@ -2833,7 +2876,7 @@ def pd_scene29(name,source,credits=None):
     ET.fromstring(text)
     return text.encode()
 
-def pd_portrait_media29(folder,credits,display=None,offset=0):
+def pd_portrait_media29(folder, credits, display=None, offset=0, distance='auto', height=0):
     from partydeck_borderlands2 import child
     media=child(child(folder,'Mount'),'media')
     def item(source,name):
@@ -2847,7 +2890,7 @@ def pd_portrait_media29(folder,credits,display=None,offset=0):
             if path.resolve()!=path or not path.is_file():raise ValueError(archive)
             with ZipFile(path) as source:
                 if archive=='Camera.zip':
-                    result['Camera/CameraSettings.ini']=pd_cam29(item(source,'CameraSettings.ini'),offset)
+                    result['Camera/CameraSettings.ini']=pd_cam29(item(source, 'CameraSettings.ini'), offset, distance, height)
                 else:
                     pages={}
                     for key in PD_PAGES29:
@@ -3068,7 +3111,9 @@ def prepare(base, player, rom, directory, prefix, wine):
             settings['rivals']!='off' and settings['ai_king'])
         preset=pd_king_preset(folder,split and settings['rivals']!='off' and settings['ai_king'])
         credit_view = race_credit_view(folder, split)
-        portrait29 = pd_portrait_media29(folder,credit_view,display,settings["vertical_fov"]) if vertical else {}
+        portrait29 = pd_portrait_media29(
+            folder, credit_view, display, settings['vertical_fov'],
+            settings['vertical_distance'], settings['vertical_height']) if vertical else {}
         portrait29.update(hud35)
         remounted.update(mount_mods(directory, area, media, private_modes, credit_view, preset, portrait29))
         for filename, data in [('winmm.dll', winmm), ('FH2_ExtraOptions.ini', options)]:

@@ -1635,6 +1635,12 @@ EN.update({
 
 
 EN.update({
+    'Distance caméra · vertical': 'Camera distance · vertical',
+    'Hauteur caméra · vertical': 'Camera height · vertical',
+    'En vue extérieure, Automatique rapproche la caméra quand le champ s’élargit. Une valeur négative la rapproche aussi.':
+        'In chase view, Auto moves the camera closer as the view widens. Negative values move it closer manually.',
+    'En vue extérieure, une valeur positive monte la caméra et une valeur négative la baisse.':
+        'In chase view, positive values raise the camera and negative values lower it.',
     'Nombre d’IA · Infecté': 'AI count · Infected',
     'De 1 à 10 IA, selon les places libres. Ce nombre vaut aussi pour Infecté en Road Trip.':
         '1 to 10 AI drivers, limited by free slots. Also applies to Infected during a Road Trip.',

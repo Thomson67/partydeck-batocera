@@ -881,8 +881,10 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     for mode in (split, linked, online):
         controls = fields(3, 'fh2', session=mode)
         titles = (
-            ['Préréglage graphique', 'Limite de FPS', 'VSync', 'Anticrénelage', 'Champ de vision (FOV) · vertical'] if language == 'fr'
-            else ['Graphics preset', 'FPS limit', 'VSync', 'Anti-aliasing', 'Field of view (FOV) · vertical'])
+            ['Préréglage graphique', 'Limite de FPS', 'VSync', 'Anticrénelage', 'Champ de vision (FOV) · vertical',
+             'Distance caméra · vertical', 'Hauteur caméra · vertical'] if language == 'fr'
+            else ['Graphics preset', 'FPS limit', 'VSync', 'Anti-aliasing', 'Field of view (FOV) · vertical',
+                  'Camera distance · vertical', 'Camera height · vertical'])
         assert [title for _, title, _ in controls] == titles
         keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'
         options = {k: [label_value(k, v) for v in vals] for k, _, vals in controls}
@@ -893,6 +895,12 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         off, on = ('Désactivé', 'Activé') if language == 'fr' else ('Disabled', 'Enabled')
         assert options['fh2.vsync'] == [keep, off, on]
         assert options['fh2.antialiasing'] == [keep, off, 'MSAA 2×', 'MSAA 4×']
+        stock = 'Original FH2' if language == 'fr' else 'FH2 original'
+        automatic = 'Automatique' if language == 'fr' else 'Automatic'
+        assert options['fh2.vertical_distance'][0] == automatic
+        assert stock in options['fh2.vertical_distance']
+        assert ('Par défaut' if language == 'fr' else 'Default') in options['fh2.vertical_height']
+        assert '-50 cm' in options['fh2.vertical_distance'] and '+20 cm' in options['fh2.vertical_height']
     assert fields(1, 'fh2', session=online)[0] == direct
     assert lang.tr('FH2 · Dimensions de la zone de jeu invalides.') == (
         'FH2 · Dimensions de la zone de jeu invalides.' if language == 'fr' else 'FH2 · Invalid game viewport dimensions.')
