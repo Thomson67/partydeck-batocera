@@ -29,6 +29,7 @@ RUNNER = 'PARTYDECK_FH2_RUNNER'
 RELAY = 'PARTYDECK_FH2_RELAY'
 HOST_REQUEST = 'PARTYDECK_FH2_HOST_REQUEST'
 JOIN_REQUEST = 'PARTYDECK_FH2_JOIN_REQUEST'
+ONLINE_AMD = 'PARTYDECK_FH2_ONLINE_AMD'
 ONLINE_ACTIVITIES = ('freeroam', 'roadtrip')
 JOIN_ACTIVITIES = ('auto', *ONLINE_ACTIVITIES, 'manual')
 PORT = 5101
@@ -148,7 +149,7 @@ def mode_relay(data, flags):
 def defaults():
     options = dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 favorites=[], directory='', publish=True, online_auto_host=True, online_activity='freeroam',
-                join_activity='auto', render_resolution='auto',
+                join_activity='auto', render_resolution='auto', online_amd=True,
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,
@@ -209,7 +210,7 @@ def validate(options):
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
             'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-            'auto_confirm', 'map_travel', 'native_events', 'online_auto_host')):
+            'auto_confirm', 'map_travel', 'native_events', 'online_auto_host', 'online_amd')):
         raise ValueError(tr('Réglages FH2 invalides.'))
     check_rules(data)
     check_rules(data, 'online_')
@@ -523,7 +524,32 @@ def sandbox(profile, network, index, runner):
     return [*args, '--setenv', RELAY, host]
 
 
+def online_amd_gpu(cards, env):
+    """Follow the renderer chosen for Wine. Avoid guessing on mixed-vendor systems."""
+    if env.get('__NV_PRIME_RENDER_OFFLOAD') == '1' or env.get('__VK_LAYER_NV_optimus') == 'NVIDIA_only':
+        return False
+    selector = (env.get('DRI_PRIME') or env.get('MESA_VK_DEVICE_SELECT') or '').rstrip('!').lower()
+    if selector and not selector.isdecimal():
+        cards = [c for c in cards if selector in (c.prime.rstrip('!'), c.pci_id)]
+    return bool(cards) and all(c.pci_id.startswith('1002:') for c in cards)
+
+
+def select_online_amd(profile, environment):
+    """Run after Gamescope and Wine GPU selection, before creating the Wine view."""
+    from partydeck_display import discover_gpus
+    environment.pop(ONLINE_AMD, None)
+    if not online(profile) or not profile[ADAPTER]['online_amd']:
+        return False
+    if not online_amd_gpu(discover_gpus(environment=environment), environment):
+        return False
+    # The v48 layer checks the actual Vulkan vendor and sparse residency support again.
+    environment[ONLINE_AMD] = '1'
+    return True
+
+
 def use_single_queue(profile):
+    if online(profile):
+        return profile[ADAPTER]['online_amd'] and os.environ.get(ONLINE_AMD) == '1'
     return (profile.get('adapter') == ADAPTER and profile.get('play_mode') == 'split'
             and int(os.environ.get('PARTYDECK_SESSION_PLAYERS', '1')) > 1
             and profile[ADAPTER]['single_queue'])
@@ -556,9 +582,12 @@ def pd_mesa24(player, profile):
 def pd_error_log31(player, profile):
     # Both private Wine prefixes contain Azimuth's own C:/game/data/logs.
     # VKD3D opens the file with "w". Never reuse a previous session's name.
-    if (profile.get('adapter') != ADAPTER or profile.get('play_mode') != 'split'
-            or os.environ.get('PARTYDECK_SESSION_PLAYERS') != '2'
-            or player.name not in ('j1','j2')):
+    if online(profile):
+        if player.name != 'j1' or not use_single_queue(profile):
+            return None
+    elif (profile.get('adapter') != ADAPTER or profile.get('play_mode') != 'split'
+          or os.environ.get('PARTYDECK_SESSION_PLAYERS') != '2'
+          or player.name not in ('j1','j2')):
         return None
     import time
     stamp=time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
@@ -584,9 +613,9 @@ def instrument(source, hook, skip_launcher=True, *, single_queue=False, mesa_tri
         # Last assignment takes precedence over batocera-wine's VKD3D_DEBUG=none.
         env += ' VKD3D_DEBUG=err VKD3D_LOG_FILE=C:/game/data/logs/' + error_log
         if single_queue:
-            # FH2 split screen only. Keep the existing extension list and the single_queue opt-out.
+            # Keep the existing extension list for both Split and AMD Online.
             env += r' VKD3D_DISABLE_EXTENSIONS="${VKD3D_DISABLE_EXTENSIONS:+${VKD3D_DISABLE_EXTENSIONS},}VK_EXT_descriptor_buffer"'
-            # FH2 split AMD, v48. Fail back to v46 if the optional pair is absent.
+            # Fall back to the VKD3D flags if the optional v48 layer is absent.
             from hashlib import sha256
             from pathlib import Path
             layer = Path('/userdata/system/windows-party/dependencies/fh2/1.4.2-pd13-amd-v48/leger48/compat')
@@ -630,10 +659,15 @@ def install_hook(base, player, rom, profile):
     binary = Path(shutil.which('batocera-wine') or '/usr/bin/batocera-wine').resolve()
     hook = [sys.executable, str(base/'partydeck_fh2.py'), str(player), str(rom)]
     launcher = player/'batocera-wine-fh2'
+    error_log = pd_error_log31(player, profile)
     source = instrument(binary.read_text(), hook, profile[ADAPTER]['skip_launcher'],
                         single_queue=use_single_queue(profile),
                         mesa_trial=pd_mesa24(player, profile),
-                        error_log=pd_error_log31(player, profile))
+                        error_log=error_log)
+    if online(profile):
+        layer = 'VK_LAYER_FH2_measure47' in source
+        print(f"PartyDeck FH2 · online_amd={int(use_single_queue(profile))} · v48_requested={int(layer)} · "
+              f"vkd3d_log={error_log or 'off'}", flush=True)
     atomic_write(launcher, source, 0o755)
     subprocess.run(['bash', '-n', str(launcher)], check=True)
     subprocess.run(['mount', '--bind', str(launcher), str(binary)], check=True)
@@ -736,7 +770,7 @@ def title_folder(directory, prefix, saved):
     return matches.pop()
 
 
-def configure_azimuth(directory, prefix, name, *, player=None, display=None, video=None):
+def configure_azimuth(directory, prefix, name, *, player=None, display=None, video=None, private_name=False):
     from partydeck_borderlands2 import child
     from partydeck_umu import private_game_file
     data = child(directory, 'data')
@@ -764,7 +798,7 @@ def configure_azimuth(directory, prefix, name, *, player=None, display=None, vid
     if display is not None:
         update(launcher, display='fullscreen')
         update(title, aspect='display', resolution=display[1])
-    if display is not None or overrides:
+    if display is not None or overrides or private_name:
         # A temporary INI also makes "keep" reversible for full-screen LAN
         # and online sessions, without changing the saved Azimuth profile.
         with private_game_file(player, path) as stream:
@@ -3189,7 +3223,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     from partydeck_bottles import regular_directory
     from partydeck_borderlands2 import child
     from partydeck_dependencies import RESOURCES, ensure
-    from partydeck_profiles import read_profile
+    from partydeck_profiles import online_name, read_profile
     from partydeck_umu import game_stage, private_game_file, remember_game_mounts
     profile = read_profile(base, rom)
     # play_pc() uses a separate Wine bottle. Its game files live in GAMENAME.
@@ -3228,7 +3262,8 @@ def prepare(base, player, rom, directory, prefix, wine):
     rules = race_rules(settings, host == 'online')
     if host == 'online' and (not internet or not any(ai_enabled_modes(rules))):
         rules['rivals'] = 'off'
-    name = settings['names'][int(player.name[1:])-1]
+    nickname = online_name(base) if host == 'online' else ''
+    name = nickname or settings['names'][int(player.name[1:])-1]
     leader = leading_seat(player, host)
     festival = profile['play_mode'] == 'split' and settings['festival_fix']
     automatic = (host == '192.168.247.11' and settings['auto_confirm']
@@ -3238,7 +3273,8 @@ def prepare(base, player, rom, directory, prefix, wine):
     display = split_display(width, height, int(os.environ.get('PARTYDECK_SCREEN_PLAYERS', 1)),
                             settings['render_resolution'])
     with remember_game_mounts(directory, player, azimuth.name) as remounted:
-        temporary_ini, folder = configure_azimuth(directory, prefix, name, player=player, display=display, video=settings)
+        temporary_ini, folder = configure_azimuth(directory, prefix, name, player=player, display=display,
+                                                  video=settings, private_name=bool(nickname))
         if temporary_ini is not None:
             remounted.add(temporary_ini)
         split = host == '192.168.247.11' and profile['play_mode'] == 'split'

@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 
 from partydeck_profiles import (defaults, stored_profile, save_profile, profile_path, session_overrides,
                                validate, remove_profile, relink_profile, atomic_write,
-                               source_scrape, absolute_path, sync_library_scrapes)
+                               source_scrape, absolute_path, sync_library_scrapes, online_name, save_online_name)
 from partydeck_anchor import VOLUME_FIELDS
 from partydeck_catalog import COMMON, CommonGame, catalog_rows, is_rom, recipe_for, set_unlinked
 from partydeck_borderlands2 import (BL2, BL2_HORIZONTAL_CHOICES, BL2_LANGUAGES, BL2_PORTRAIT_CHOICES, BL2_SPLIT_MODES, GOTY, GOTY_FOV, GOTY_WEAPON_OFFSETS, GOTY_HUD_SCALES, GOTY_LANGUAGES,
@@ -81,7 +81,8 @@ from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES
 TABS = ['Session', 'Réseau', 'Joueurs', 'Image & son', 'Gameplay']
 BO1_TABS = ('Session', 'Options', 'Affichage', 'Bots')
 D2R_RESTORE_DISPLAY = 'restore_d2r_display'
-KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'guide':'F1', 'save':'F2', 'search':'F3', 'add':'Inser', 'launch':'F5', 'tabs':'PgUp/PgDn'}
+KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'guide':'F1', 'save':'F2', 'search':'F3', 'nickname':'F4',
+              'add':'Inser', 'launch':'F5', 'online_guide':'F6', 'tabs':'PgUp/PgDn'}
 STORAGE_OPTIONS = (
     ('auto_clean', 'Entretien automatique'),
     ('cache_mib', 'Caches cumulés (Mio)'),
@@ -96,6 +97,7 @@ DISPLAY_MENU = 'Écrans des joueurs'
 DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS')
 AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
 GLOBAL_CODE = 'Code LAN global'
+ONLINE_NAME = 'Pseudo en ligne'
 SESSION_ROWS = {title: key for key, title in es.GLOBAL.items()}
 # Keep connection details and the adapter in the local game profile.
 SESSION_OPTIONS = es.OPTIONS | {
@@ -103,7 +105,7 @@ SESSION_OPTIONS = es.OPTIONS | {
     'lan_address': ('IPv4 de l’hôte (facultatif)', None),
     'adapter': ('Profil du jeu', ('standard', *(game.adapter for game in COMMON))),
 }
-DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', *SESSION_ROWS, GLOBAL_CODE, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
+DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', ONLINE_NAME, *SESSION_ROWS, GLOBAL_CODE, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
                   'METTRE À JOUR LE RUNTIME', 'Sauvegardes PartyDeck', 'DÉSINSTALLER WINDOWS PARTY')
 
 
@@ -140,6 +142,10 @@ def control_label(action, mode):
         return tr(KEY_LABELS[action])
     if action == 'guide':
         return 'R3'
+    if action == 'nickname':
+        return 'L3'
+    if action == 'online_guide':
+        return 'R2' if mode == 'ps' else 'RT'
     if action == 'tabs':
         return 'L1/R1' if mode == 'ps' else 'LB/RB'
     if action == 'launch':
@@ -308,6 +314,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                     ('fh2.frame_rate', tr('Limite de FPS'), list(fh2.VIDEO['frame_rate'])),
                     ('fh2.vsync', tr('VSync'), list(fh2.VIDEO['vsync'])),
                     ('fh2.antialiasing', tr('Anticrénelage'), list(fh2.VIDEO['antialiasing'])),
+                    *([('fh2.online_amd', tr('Protection AMD en ligne · v48'), [True, False])] if online else []),
                     ('fh2.vertical_fov', tr('Champ de vision (FOV) · vertical'), list(fh2.VERTICAL_FOV)),
                     ('fh2.vertical_distance', tr('Distance caméra · vertical'), list(fh2.VERTICAL_DISTANCE)),
                     ('fh2.vertical_height', tr('Hauteur caméra · vertical'), list(fh2.VERTICAL_HEIGHT))]
@@ -315,8 +322,11 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             rows = []
             if len(host) > 1:
                 rows.append(('fh2.host_player', tr('Joueur hôte'), host))
-            seats = range(1) if online else roster if network else range(len(host))
-            rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
+            if online:
+                rows.append(('online_name', tr(ONLINE_NAME), None))
+            else:
+                seats = roster if network else range(len(host))
+                rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
             if online or (host and (network or len(host) > 1)):
                 rows.extend(fh2_ai_fields(data.get('fh2', {}), online=online))
             return rows
@@ -1104,6 +1114,7 @@ class Pads:
     """SDL standardized mappings, with ES mappings for unrecognized devices."""
     def __init__(self, pg):
         self.pg, self.devices = pg, []
+        self.online_shortcuts = False
         self.previous = set()
         self.raw = []
         self.family = 'xbox'
@@ -1175,6 +1186,11 @@ class Pads:
                                            ('prev', 9), ('next', 10), ('up', 11), ('down', 12), ('left', 13), ('right', 14)]:
                         if pad.get_button(button):
                             held.add(action)
+                    if self.online_shortcuts:
+                        if pad.get_button(self.pg.CONTROLLER_BUTTON_LEFTSTICK):
+                            held.add('nickname')
+                        if pad.get_axis(self.pg.CONTROLLER_AXIS_TRIGGERRIGHT) > 16000:
+                            held.add('online_guide')
                     for axis, neg, pos in [(0, 'left', 'right'), (1, 'up', 'down')]:
                         value = pad.get_axis(axis)
                         if abs(value) > 16000:
@@ -1183,6 +1199,7 @@ class Pads:
                     for action, name in [('ok', 'b'), ('back', 'a'), ('save', 'y'), ('search', 'x'),
                                          ('add', 'select'), ('launch', 'start'), ('prev', 'pageup'), ('next', 'pagedown'),
                                          ('guide', 'r3'),
+                                         *([('nickname', 'l3'), ('online_guide', 'r2')] if self.online_shortcuts else []),
                                          *[(a, a) for a in ('up', 'down', 'left', 'right')]]:
                         m = mapping.get(name)
                         if not m:
@@ -1496,6 +1513,7 @@ class App:
         self.render_text = lru_cache(maxsize=512)(self.render_label)
         self.clock = pg.time.Clock()
         self.model = Model(base, rom)
+        self.online_name = online_name(base)
         self.template_volumes = dict(Master=40, MainMusic=100, SubMusic=100, Fanfare=100, SFX=100)
         template = Path(base) / 'templates/soh-common.json'
         if template.is_file():
@@ -1946,6 +1964,13 @@ class App:
             self.desktop_row=0
         except (OSError,ValueError) as error:self.toast(str(error))
 
+    def edit_online_name(self):
+        def remember(text):
+            self.online_name = save_online_name(self.model.base, text)
+            self.toast(tr('Pseudo en ligne enregistré.') if self.online_name else tr('Nom de J1 rétabli en ligne.'))
+        self.edit(tr('Pseudo en ligne · 15 caractères maximum · Vide pour utiliser le nom de J1'),
+                  self.online_name, remember)
+
     def set_global_code(self, text):
         self.model.global_code = lan.save_global_code(self.model.base, text)
         self.model.refresh_session()
@@ -1986,6 +2011,10 @@ class App:
             if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
                 self.gpus = discover_gpus()
+                return
+            if row == ONLINE_NAME:
+                if action == 'ok':
+                    self.edit_online_name()
                 return
             if row == GLOBAL_CODE:
                 if action == 'ok':
@@ -2099,6 +2128,8 @@ class App:
                 if key == 'play_mode' and selected == 'online':
                     value = tr('Online')
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
+            if title == ONLINE_NAME:
+                self.text(self.online_name or tr('Nom de J1'),445,y+32,20,(144,223,234),910)
             if title == GLOBAL_CODE:
                 value = tr('Défini · Afficher ou modifier') if self.model.global_code else tr('Par jeu')
                 self.text(value,445,y+32,20,(144,223,234),910)
@@ -2119,6 +2150,8 @@ class App:
         if self.display_menu_open:
             self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
             self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
+        elif rows[self.desktop_row] == ONLINE_NAME:
+            self.text(tr('Sur ce PC, pour héberger ou rejoindre. Laissez vide pour utiliser le nom de J1.'),418,710,16,width=950)
         elif rows[self.desktop_row] == GLOBAL_CODE:
             self.text(tr('Saisissez le même code sur les deux PC. Videz le champ pour rétablir les codes par jeu.'),418,710,16,width=950)
             self.text(tr('Le code active l’association manuelle sauf si ES impose la détection automatique.'),418,735,16,width=950)
@@ -3003,6 +3036,10 @@ class App:
                         self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%buttons
                     return
                 key, title, choices = rows[self.row]
+                if key == 'online_name':
+                    if action == 'ok':
+                        self.edit_online_name()
+                    return
                 if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host', 'fh2.host_rules'):
                     if action != 'ok':
                         return
@@ -3239,6 +3276,8 @@ class App:
                         subtitle = ''
                     elif selected == 'fh2.skip_launcher':
                         subtitle = tr('Démarre Forza Horizon 2 même si Fast & Furious était le dernier jeu lancé.')
+                    elif selected == 'online_name':
+                        subtitle = tr('Pseudo commun à PartyDeck Online sur ce PC. Validé ici, il est enregistré immédiatement.')
                     elif selected == 'fh2.music_j1_only':
                         subtitle = tr('J2 à J8 gardent les moteurs, les voix et les effets, y compris sur le second PC.')
                     elif selected == 'fh2.host_mode':
@@ -3263,6 +3302,8 @@ class App:
                         subtitle = tr('Départ aléatoire ou derrière les IA, avec l’hôte en dernière position.')
                     elif selected == 'fh2.traffic':
                         subtitle = tr('« Sur la route » coupe la circulation en course et pendant les chargements. En cas de blocage, désactivez-la.')
+                    elif selected == 'fh2.online_amd':
+                        subtitle = tr('Sur GPU AMD compatible, applique la protection v48 et conserve un journal VKD3D par lancement en ligne.')
                     elif selected == 'fh2.render_resolution':
                         subtitle = tr('Automatique suit la zone de chaque joueur. Les hauteurs fixes et le réglage d’Azimuth s’appliquent en plein écran.')
                     elif selected == 'fh2.frame_rate':
@@ -3436,6 +3477,8 @@ class App:
                              else label_value(key, get(self.model.data, key)))
                     if key == 'play_mode' and self.model.data[key] == 'online' and self.model.data['adapter'] not in lan.ONLINE_ADAPTERS:
                         value = tr('Online indisponible')
+                    if key == 'online_name':
+                        value = self.online_name or self.model.data['fh2']['names'][0]
                     if key == 'fh2.playit' and playit_paired(self.fh2_agent_path()):
                         value = tr('Association enregistrée')
                     if key == 'fh2.server' and auto_host:
@@ -3600,6 +3643,8 @@ class App:
         keymap = {self.pg.K_UP:'up', self.pg.K_DOWN:'down', self.pg.K_LEFT:'left', self.pg.K_RIGHT:'right',
                   self.pg.K_RETURN:'ok', self.pg.K_ESCAPE:'back', self.pg.K_F1:'guide', self.pg.K_F2:'save', self.pg.K_F3:'search',
                   self.pg.K_INSERT:'add', self.pg.K_F5:'launch', self.pg.K_PAGEUP:'prev', self.pg.K_PAGEDOWN:'next'}
+        if self.pads.online_shortcuts:
+            keymap.update({self.pg.K_F4:'nickname', self.pg.K_F6:'online_guide'})
         redraw_events = {self.pg.WINDOWEXPOSED, self.pg.WINDOWSHOWN, self.pg.WINDOWRESTORED,
                          self.pg.WINDOWSIZECHANGED, self.pg.WINDOWRESIZED, self.pg.VIDEOEXPOSE}
         redraw = True

@@ -211,6 +211,30 @@ def read_profile(base, rom):
     return validate(lan.with_global_code(data, code), rom)
 
 
+def checked_online_name(text):
+    """A blank preference follows the local game's P1 name."""
+    name = text.strip()
+    if name and not re.fullmatch(r'[\w .]{1,15}', name):
+        raise ValueError(tr('Pseudo invalide. Utilisez 15 caractères maximum, lettres, chiffres, espaces, points ou tirets bas.'))
+    return name
+
+
+def online_name(base):
+    path = Path(base) / 'online-name'
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 64:
+            return ''
+        return checked_online_name(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+
+
+def save_online_name(base, text):
+    name = checked_online_name(text)
+    atomic_write(Path(base) / 'online-name', name, mode=0o600)
+    return name
+
+
 def atomic_write(path, text, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():

@@ -99,7 +99,11 @@ La distance et la hauteur laissent les vues conducteur, capot et pare-chocs inta
 
 Sur une version compatible, PartyDeck utilise une copie privée temporaire d’Azimuth 1.0.4 pour adapter les proportions et l’interface. L’exécutable solo reste intact.
 
-### Stabilité AMD en Split · v48
+### Stabilité AMD en Split et en ligne · v48
+
+En ligne, **Graphismes → Protection AMD en ligne · v48** est activée par défaut pour l’hôte et l’invité. Quand PartyDeck identifie un GPU AMD, il prépare les réglages VKD3D décrits ci-dessous et la couche v48. La couche vérifie à nouveau le GPU Vulkan et sa compatibilité. Si le choix est ambigu sur un PC avec des GPU de marques différentes, sélectionnez le GPU AMD dans les paramètres de Windows Party. Le LAN et le Split gardent leurs propres réglages.
+
+Le journal de lancement indique `online_amd=1` et `v48_requested=1` lorsque le lanceur demande la couche vérifiée. Le journal d’erreurs `partydeck-vkd3d-j1-*.log` est distinct à chaque lancement dans `data/logs`. Ces indicateurs décrivent le lancement. La stabilité en Road Trip via Internet reste à confirmer en jeu.
 
 À partir de deux joueurs en Split, PartyDeck complète les options VKD3D avec `pipeline_library_app_cache`, `single_queue`, `no_descriptor_heap` et `fault`, désactive `VK_EXT_descriptor_buffer` et conserve des journaux séparés. Le réglage existant `single_queue=false` désactive ces ajustements.
 
@@ -150,6 +154,10 @@ Chaque pilote dispose de son serveur local. Seul l’hôte ouvre le relais sur l
 Dans les options avancées d’EmulationStation, choisissez **Session → Mode de jeu → Online** pour FH2 ou pour tout le système Windows Party. Le lancement de FH2 ouvre alors directement son onglet dans PartyDeck Online, même si une adresse est déjà enregistrée. Le réglage du jeu passe avant celui du système, puis vient le profil PartyDeck. Pour un jeu incompatible, le message de lancement rappelle comment choisir **Split** ou **LAN** pour ce jeu uniquement.
 
 ### PartyDeck Online
+
+**Guide en ligne** — Dans le configurateur, choisissez le mode **En ligne** et appuyez sur **R3** ou **F1**. Dans le lanceur, utilisez **RT/R2** ou **F6**. Le guide ouvre la page correspondant à l’écran en cours, pour rejoindre une partie, héberger avec [playit.gg](https://playit.gg/) ou choisir les options du serveur. Naviguez avec gauche/droite ou les boutons de tranche. **B/Rond** revient à l’écran précédent.
+
+**Pseudo en ligne** est commun au configurateur et au lanceur sur ce PC. Dans PartyDeck Online, appuyez sur **L3** ou **F4** depuis la liste ou la création d’un salon. Le même champ figure dans **Paramètres → Pseudo en ligne** et dans **FH2 → En ligne → Joueurs**. Saisissez jusqu’à 15 caractères puis validez avec **X/Carré** ou Entrée. Videz le champ pour reprendre le nom de J1. Le pseudo est enregistré dès validation et s’applique au prochain lancement, comme hôte ou invité. Les noms en Split et LAN, l’identifiant du joueur et ses sauvegardes restent inchangés.
 
 Après la mise à jour et le redémarrage d’EmulationStation, ouvrez **Windows Party → PartyDeck Online**. Si FH2 n’est pas encore associé, **A/Croix** ouvre le configurateur. FH2 est le premier jeu disponible.
 
@@ -312,7 +320,15 @@ Distance and height leave the driver, hood and bumper views untouched. Calibrati
 
 On a compatible build, PartyDeck adapts the aspect ratio and HUD in a temporary private copy of Azimuth 1.0.4. The solo executable stays intact.
 
-### AMD stability in Split · v48
+### Online guide and player name
+
+In the configurator, select **Online** and press **R3** or **F1**. In the launcher, press **RT/R2** or **F6**. Use left/right or the shoulder buttons to read about joining, hosting with [playit.gg](https://playit.gg/) and server options. Press **B/Circle** to return.
+
+Press **L3** or **F4** in the launcher to edit your **Online name**. You can also use **Settings → Online name** or **FH2 → Online → Players**. Confirm up to 15 characters to save the name on this PC for hosting and joining. Clear it to use P1’s name again. Split and LAN names, player IDs and saves remain unchanged.
+
+### AMD stability in Split and Online · v48
+
+**Graphics → Online AMD protection · v48** is enabled by default for online hosts and guests. When PartyDeck identifies an AMD GPU it prepares the VKD3D flags below and the verified v48 layer. The layer checks the actual Vulkan GPU and sparse residency support. If mixed GPUs make selection ambiguous, choose the AMD GPU in Windows Party settings. The launch log reports `online_amd=1` and `v48_requested=1` when requested. Each protected session gets a separate `partydeck-vkd3d-j1-*.log` in `data/logs`. Online Road Trip stability still needs in-game confirmation. LAN and Split retain their own settings.
 
 With at least two local players in Split, PartyDeck appends `pipeline_library_app_cache`, `single_queue`, `no_descriptor_heap` and `fault` to VKD3D settings, disables `VK_EXT_descriptor_buffer` and keeps separate logs. The existing `single_queue=false` opt-out disables these adjustments.
 

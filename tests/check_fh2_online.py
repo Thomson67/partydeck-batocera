@@ -246,6 +246,36 @@ def controller(root):
         assert opts['publish'] is True and opts['online_auto_host'] is True
         agent = root / 'fh2-playit' / profile_path(root, rom).name
         game = root / 'runtime' / agent.stem
+        import partydeck_profiles as profiles
+        import partydeck_couch as ui
+        app.tab, app.row = 2, 0
+        assert app.current_fields()[0][0] == 'online_name'
+        app.action('guide')
+        assert app.guide.online_pages and app.guide.online_page == 0
+        app.action('next')
+        app.draw()
+        assert app.guide.online_page == 1
+        app.action('back')
+        app.action('ok')
+        app.keyboard['value'] = '  Pilote 67  '
+        app.action('save')
+        assert app.online_name == profiles.online_name(root) == 'Pilote 67'
+        assert opts['names'][0] == 'J1'
+        app.tab, app.row = 3, 5
+        assert app.current_fields()[5][0] == 'fh2.online_amd' and opts['online_amd']
+        app.action('right')
+        assert not opts['online_amd'] and opts['single_queue']
+        app.action('left')
+        app.tab = 1
+        app.desktop_open = True
+        app.display_menu_open = False
+        app.desktop_row = ui.DESKTOP_TITLES.index(ui.ONLINE_NAME)
+        app.action('ok')
+        assert app.keyboard['value'] == 'Pilote 67'
+        app.keyboard['value'] = ''
+        app.action('save')
+        app.action('back')
+        assert not app.desktop_open and not profiles.online_name(root)
 
         def launch(expected, action='launch'):
             with patch.object(app, 'save', return_value=True), patch.object(app, 'storage_job') as job, \
@@ -522,10 +552,41 @@ def online_host(root):
             edit.assert_not_called()
         config.write_text(global_online)
         fetch.reset_mock()
+        profiles.save_online_name(root, 'Joueur_67')
         app = hub.Online(root, rom=rom, windowed=True)
         finish(app.games[0].rooms)
         assert app.games[0].rom == rom and app.filter == 1
+        assert app.online_name == 'Joueur_67'
+        assert ui.control_label('online_guide', 'keyboard') == 'F6'
+        assert ui.control_label('online_guide', 'ps') == 'R2'
+        assert ui.control_label('online_guide', 'xbox') == 'RT'
+        app.action('online_guide')
+        assert app.guide.online_page == 0
+        app.action('next')
+        app.draw()
+        assert app.guide.online_page == 1
+        app.action('online_guide')
+        assert app.guide is None and not app.host
+        app.action('nickname')
+        assert app.keyboard['value'] == 'Joueur_67'
+        app.keyboard['value'] = 'Annulation'
+        app.action('back')
+        assert profiles.online_name(root) == 'Joueur_67' and not app.keyboard
         app.action('guide')
+        app.action('online_guide')
+        assert app.guide.online_page == 1
+        app.action('back')
+        app.action('nickname')
+        for invalid in ('u' * 16, 'Bad/Name', 'two\nlines'):
+            app.keyboard['value'] = invalid
+            app.action('save')
+            assert app.keyboard and profiles.online_name(root) == 'Joueur_67'
+        app.keyboard['value'] = 'Léa.67'
+        app.action('save')
+        assert app.host and not app.keyboard and profiles.online_name(root) == 'Léa.67'
+        assert profiles.stored_profile(root, rom)['fh2']['names'][0] == 'J1'
+        assert ui.control_label('nickname', 'keyboard') == 'F4'
+        assert ui.control_label('nickname', 'xbox') == ui.control_label('nickname', 'ps') == 'L3'
         app.draw()
         assert app.host.game.rom == rom and not app.host.publish
         with patch.object(playit.Pairing, 'worker'):
@@ -565,6 +626,10 @@ def online_host(root):
         app.action('down')
         app.action('ok')
         assert app.host.rule_row == 0 and app.host.rules['online_rivals'] == 'easy'
+        app.action('online_guide')
+        assert app.guide.online_page == 2
+        app.action('back')
+        assert app.host.rule_row == 0
         app.action('right')
         app.action('down')
         app.action('left')
@@ -597,6 +662,7 @@ def online_host(root):
                     app.action('guide')
                     app.action('up')
                     assert app.host.row == 3 and not app.host.publish and app.host.paired
+                    assert app.online_name == 'Léa.67'
                 app.action('launch' if public else 'ok')
                 app.storage_future.result(timeout=3)
                 with patch.object(hub, 'Online', return_value=app), patch.object(hub.os, 'execve') as execute:

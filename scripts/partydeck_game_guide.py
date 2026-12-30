@@ -309,6 +309,71 @@ BO3_LAN_RETURN = (
      'En 1 + 1 ou 2 + 2, le chef invité sort avec son groupe. Si EXE_CONFIGSTRINGMISMATCH3 apparaît, validez OK. Attendez la prochaine carte de J1.'),
 )
 
+@dataclass(frozen=True)
+class OnlinePage:
+    title: str
+    sidebar: str
+    steps: tuple
+    details: tuple
+
+
+ONLINE_GUIDES = {
+    'fh2': (
+        OnlinePage("Rejoindre un salon", "Trouver ses amis", (
+            ("Avant de rejoindre",
+             "Un joueur par PC. Seul l’hôte a besoin d’un compte playit.gg. Lancez FH2 une fois dans Azimuth avant votre première partie."),
+            ("Choisir un salon",
+             "Dans PartyDeck Online, choisissez Forza Horizon 2 avec LB/RB. Dans le configurateur, ouvrez Options → Serveurs Horizon Connect."),
+            ("Rejoindre la bonne activité",
+             "Sélectionnez le salon. Gauche et droite changent l’activité. Choisissez celle de l’hôte, puis appuyez sur START/Options."),
+            ("Une fois sur la route",
+             "Relâchez les commandes quelques secondes. Si la connexion ne démarre pas, ouvrez Pause → Social et choisissez la même activité."),
+        ), (
+            ("Salon absent",
+             "Dans le lanceur, Y ou Triangle actualise la liste. Demandez à l’hôte si son tunnel est prêt et son salon public."),
+            ("Invitation directe",
+             "Avec SELECT ou SHARE, entrez l’adresse et le port reçus de l’hôte, par exemple ami.ply.gg:12345. X ou Carré ajoute un favori."),
+            ("Votre pseudo",
+             "L3 ou F4 dans le lanceur, ou Joueurs dans le configurateur. Videz le champ pour reprendre le nom de J1."),
+        )),
+        OnlinePage("Héberger avec playit.gg", "Première connexion", (
+            ("Compte de l’hôte",
+             "Sur votre téléphone, ouvrez playit.gg. Connectez-vous ou créez un compte, puis confirmez votre adresse e-mail."),
+            ("Associer ce PC",
+             "Dans le lanceur, R3 ou F1 ouvre Créer un salon. Choisissez Associer playit.gg. Dans le configurateur, ce choix se trouve dans Options."),
+            ("Valider sur le téléphone",
+             "Scannez le QR code ou recopiez le lien privé. Autorisez ce PC puis revenez au salon. L’association reste enregistrée."),
+            ("Démarrer la partie",
+             "Choisissez l’activité, la visibilité et les options du serveur. Lancez FH2 en hôte. Sur la route, relâchez les commandes."),
+        ), (
+            ("Le tunnel",
+             "Horizon Connect crée ou réutilise le tunnel. Attendez que le serveur soit prêt. Partagez seulement l’adresse du salon."),
+            ("Accès au salon",
+             "Public affiche le salon dans l’annuaire. Non répertorié le masque. Il n’y a pas de mot de passe. Toute personne ayant l’adresse peut entrer."),
+            ("Échec de création",
+             "Si vous voyez RequiresVerifiedAccount, vérifiez l’e-mail du compte associé. Pour changer de compte, appuyez sur X ou Carré dans Créer un salon."),
+        )),
+        OnlinePage("Courses et réglages du salon", "Options du serveur", (
+            ("Réglages de l’hôte",
+             "Créer un salon → Options du serveur vaut pour cette partie. Pour garder vos choix, ouvrez Options → Options du serveur dans le configurateur et enregistrez."),
+            ("Courses en Balade libre",
+             "Le chef marqué d’une étoile roule jusqu’au départ. Si la carte est vide, ouvrez les filtres avec LB/L1 et affichez les épreuves de course et Playground Games."),
+            ("Départ en Road Trip",
+             "Votez, puis conduisez chacun jusqu’au départ. Attendez que tous aient chargé leur voiture et la scène avant le départ."),
+            ("Changer d’activité",
+             "Dans Pause → Social, choisissez tous la même activité. Pour les courses par équipes, le chef choisit Équipe dans les règles en jeu."),
+        ), (
+            ("Difficulté et modes",
+             "Les IA sont désactivées par défaut. Choisissez un niveau, puis activez les courses en Balade libre, les courses Road Trip, Roi ou Infecté séparément."),
+            ("Nombre d’IA",
+             "Roi et Infecté acceptent chacun de 1 à 10 IA selon les places libres. Ces nombres valent aussi pour les arènes en Road Trip."),
+            ("Grille de départ",
+             "Choisissez Aléatoire ou En fond de grille. Les IA complètent la grille sur les tracés compatibles. L’annuaire compte seulement les humains."),
+        )),
+    ),
+}
+
+
 SIZE = (1920, 1080)
 SWITCH_PAGE = (1150, 971, 352, 80)
 CLOSE = (1530, 971, 320, 80)
@@ -393,12 +458,14 @@ def wrap(font, message, width):
 
 
 class GameGuide:
-    """Offline guide with a separate LAN page for Black Ops III."""
+    """Local content, with dedicated pages for supported online games."""
 
     def __init__(self, pg, data, tab_title):
         self.pg = pg
         self.adapter = data.get('adapter', 'standard')
         self.profile = PROFILES.get(self.adapter, PROFILES['standard'])
+        self.online_pages = ONLINE_GUIDES.get(self.adapter, ()) if data.get('play_mode') == 'online' else ()
+        self.online_page = 0
         self.accent = pg.Color('#' + self.profile.accent)
         self.controls = self.adapter == 'element-td2'
         self.has_lan_page = self.adapter == 'black-ops-3'
@@ -410,22 +477,29 @@ class GameGuide:
             self.lan_summary = list(connection_summary(self.adapter, data))
         elif self.has_lan_page:
             self.lan_summary = [(tr('Mode de jeu'), tr('Split'))] if 'play_mode' in data else []
-        self.options = [(tab_title(self.adapter, i), tr(text)) for i, text in self.profile.options]
+        self.options = [] if self.online_pages else [(tab_title(self.adapter, i), tr(text)) for i, text in self.profile.options]
         self.fonts = {}
         self.cache_key = None
         self.error = ''
 
     @property
     def summary(self):
+        if self.online_pages:
+            return [(tr('Pages du guide'), tr('Gauche / Droite ou LB/RB'))]
         return self.lan_summary if self.lan_page else self.options_summary
 
     @property
     def first_button(self):
-        if self.has_lan_page:
+        if self.has_lan_page or self.online_pages:
             return SWITCH_PAGE
         return CONTROLS if self.controls else CLOSE
 
     def navigate(self, action):
+        if self.online_pages:
+            if action in ('left', 'prev', 'right', 'next', 'ok'):
+                step = -1 if action in ('left', 'prev') else 1
+                self.online_page = (self.online_page + step) % len(self.online_pages)
+            return
         if not self.has_lan_page:
             return
         if action in ('left', 'prev'):
@@ -462,13 +536,18 @@ class GameGuide:
                       ((0, -9), (8, -13), (19, -13), (19, 9), (9, 9), (0, 13))]
             draw.lines(surface, accent, True, points, 3)
         heading = 'PARTYDECK    /    ' + tr('Guide de jeu').upper()
-        if self.has_lan_page:
+        if self.online_pages:
+            heading = 'PARTYDECK    /    ' + tr('Guide en ligne').upper()
+            heading += f'    /    {self.online_page+1} / {len(self.online_pages)}'
+        elif self.has_lan_page:
             page = '2 / 2    ' + tr('LAN à deux PC') if self.lan_page else '1 / 2    ' + tr('Jeu local')
             heading += '    /    ' + page.upper()
         self.text(heading, 130, 50, 24, accent, True)
         self.text(tr(self.profile.title), 66, 111, 58, bold=True)
         # Batocera can resolve DejaVu Sans to ExtraLight, which lacks U+2022.
         modes = BO3_LAN_MODES if self.lan_page else self.profile.modes
+        if self.online_pages:
+            modes = self.online_pages[self.online_page].title
         parts = [part.strip() for part in tr(modes).split('•')]
         size = 30
         gap = 32
@@ -515,7 +594,9 @@ class GameGuide:
     def instructions(self):
         draw, surface, accent = self.pg.draw, self.surface, self.accent
         alternatives = self.adapter == 'nfsmw-lan' or self.lan_page
-        if self.lan_page:
+        if self.online_pages:
+            blocks = [(tr(title), tr(body)) for title, body in self.online_pages[self.online_page].steps]
+        elif self.lan_page:
             blocks = [(tr(title), tr(body)) for title, body in BO3_LAN_STEPS]
         else:
             heading = tr('Avant de commencer')
@@ -556,9 +637,14 @@ class GameGuide:
             y = 281 + i*12
             draw.line(surface, accent, (1136, y), (1176, y), 3)
             draw.circle(surface, accent, (x, y), 6)
-        self.text(tr('Retour au salon') if self.lan_page else tr('Réglages du profil'), 1200, 293, 35, bold=True)
+        sidebar = tr('Retour au salon') if self.lan_page else tr('Réglages du profil')
+        if self.online_pages:
+            sidebar = tr(self.online_pages[self.online_page].sidebar)
+        self.text(sidebar, 1200, 293, 35, bold=True)
         draw.line(surface, DIVIDER, (1136, 340), (1814, 340), 2)
-        if self.lan_page:
+        if self.online_pages:
+            blocks = [(tr(title), tr(body)) for title, body in self.online_pages[self.online_page].details]
+        elif self.lan_page:
             blocks = [(tr(title), tr(body)) for title, body in BO3_LAN_RETURN]
         else:
             blocks = self.options or [(tr('Profil standard'), tr(
@@ -629,7 +715,10 @@ class GameGuide:
             self.footer()
         elif logo is not None:
             self.surface.blit(logo, logo.get_rect(midleft=(70, 1011)))
-        if self.controls:
+        if self.online_pages:
+            label = tr('Première page') if self.online_page == len(self.online_pages)-1 else tr('Page suivante')
+            self.button(SWITCH_PAGE, ok, label, True)
+        elif self.controls:
             self.button(CONTROLS, ok, tr('Ouvrir les commandes'), True)
         elif self.has_lan_page:
             self.button(SWITCH_PAGE, ok, tr('Jeu local') if self.lan_page else tr('LAN à deux PC'), True)
@@ -638,7 +727,7 @@ class GameGuide:
 
     def draw(self, screen, back, ok, artwork, logo):
         area = self.pg.Rect((0, 0), SIZE).fit(screen.get_rect())
-        key = (back, ok, artwork, logo, area.size, self.error, self.lan_page)
+        key = (back, ok, artwork, logo, area.size, self.error, self.lan_page, self.online_page)
         if key != self.cache_key:
             image = self.render(back, ok, artwork, logo)
             self.page = image if area.size == SIZE else self.pg.transform.smoothscale(image, area.size)

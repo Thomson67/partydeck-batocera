@@ -2033,13 +2033,15 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             count = '1'
             if input_mode == 'clavier-j2':
                 input_mode = 'clavier-j1'
-        if not fh2.online(profile) or fh2.online_assets(profile, profile_path(base, original).stem):
-            import partydeck_fh2_assets
-            partydeck_fh2_assets.prepare(base)
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':
         from partydeck_hkmultiplayer import session_code
         os.environ['PARTYDECK_HKMULTIPLAYER_CODE']=session_code()
     apply_graphics_environment(os.environ, gpu)
+    if adapter == fh2.ADAPTER:
+        amd = fh2.select_online_amd(profile, os.environ)
+        if not fh2.online(profile) or amd or fh2.online_assets(profile, profile_path(base, original).stem):
+            import partydeck_fh2_assets
+            partydeck_fh2_assets.prepare(base)
     if not keyboard_player:
         input_mode = "auto"
     elif adapter == 'nfsmw-lan' and count == '1' and input_mode == 'clavier-j2':

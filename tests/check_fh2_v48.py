@@ -113,6 +113,39 @@ def check_online_races(base, packages, online):
         assert b'party_drive' in (server/'roadtrip.py').read_bytes()
 
 
+def check_online_amd(launcher):
+    from partydeck_display import GPU
+    rx = GPU('0000:03:00.0', '1002:7550', 'RX 9070 XT')
+    apu = GPU('0000:0a:00.0', '1002:15bf', '780M')
+    intel = GPU('0000:00:02.0', '8086:1234', 'Intel')
+    profile = dict(adapter='fh2', play_mode='online', fh2=fh.defaults())
+    logs = set()
+    for cards, selectors, enabled in (
+            ([rx], {}, True), ([apu], {}, True), ([rx, apu], {}, True), ([], {}, False),
+            ([intel], {}, False), ([rx, intel], {}, False),
+            ([rx, intel], {'DRI_PRIME': rx.prime}, True),
+            ([rx, intel], {'DRI_PRIME': intel.prime}, False),
+            ([rx, intel], {'MESA_VK_DEVICE_SELECT': '1002:7550!'}, True),
+            ([rx], {'__NV_PRIME_RENDER_OFFLOAD': '1'}, False)):
+        with patch.dict(os.environ, selectors, clear=True), patch('partydeck_display.discover_gpus', return_value=cards):
+            assert fh.select_online_amd(profile, os.environ) is enabled
+            assert fh.use_single_queue(profile) is enabled
+            log = fh.pd_error_log31(Path('j1'), profile)
+            assert not fh.pd_error_log31(Path('j2'), profile)
+            assert bool(log) == enabled
+            launch = launcher(enabled, log)
+            for flag in ('VK_LAYER_FH2_measure47', 'VKD3D_DEBUG=err', 'single_queue', 'no_descriptor_heap',
+                         'VK_EXT_descriptor_buffer', 'pipeline_library_app_cache', 'fault'):
+                assert (flag in launch) == enabled, flag
+            if enabled:
+                assert log.startswith('partydeck-vkd3d-j1-') and log in launch and log not in logs
+                logs.add(log)
+            disabled = dict(profile, fh2=dict(profile['fh2'], online_amd=False))
+            assert not fh.select_online_amd(disabled, os.environ) and not fh.use_single_queue(disabled)
+            assert fh.ONLINE_AMD not in os.environ
+            assert not fh.select_online_amd(dict(profile, play_mode='lan'), os.environ)
+
+
 def check_mangohud_lookup(binary):
     """Repeat the Vulkan query made by Batocera's MangoHud before device creation."""
     if sys.platform != 'linux' or os.uname().machine != 'x86_64':
@@ -164,14 +197,14 @@ def check_release(source):
                 return layer
             return path
 
-        def launcher():
+        def launcher(enabled=True, log='partydeck-vkd3d-j2-20261229T115900Z-1234abcd.log'):
             anchor = 'true "$PWD" "${WINEPOINT:-${GAMENAME}}" "${WINE}" && '
             with patch('partydeck_anchor.instrument_native', return_value=anchor * 8), \
                     patch('pathlib.Path', side_effect=redirected):
-                return fh.instrument('', ['true'], single_queue=True,
-                                     error_log='partydeck-vkd3d-j2-20261229T115900Z-1234abcd.log')
+                return fh.instrument('', ['true'], single_queue=enabled, error_log=log)
 
         assert 'VK_LAYER_FH2_measure47' in launcher()
+        check_online_amd(launcher)
         assert f'VK_ADD_LAYER_PATH="/userdata/system/windows-party/dependencies/fh2/{assets.LAYER}$' in launcher()
         # Upgrading from the pre-MangoHud v48 must leave the previous layer intact.
         previous = layer.parent / 'sonde47.so'

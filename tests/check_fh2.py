@@ -178,7 +178,7 @@ def sessions(root):
     legacy = fh.validate({'server': 'old.net:5101', 'names': ['Pilot']*8})
     assert legacy['skip_launcher'] and legacy['music_j1_only'] and legacy['names'][0] == 'Pilot'
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
-    assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
+    assert legacy['single_queue'] and legacy['online_amd'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
     assert legacy['online_auto_host'] and not fh.validate({'online_auto_host': False})['online_auto_host']
     assert legacy['rivals'] == 'off' and legacy['grid_mode'] == 'random'
@@ -231,7 +231,7 @@ def sessions(root):
             assert fh.validate({key: value})[key] == value
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
-    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
+    for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue', 'online_amd',
                  'auto_confirm', 'map_travel', 'traffic', 'native_events', 'online_auto_host'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
@@ -980,8 +980,8 @@ def linux_test(source):
     linux_view(source, 1, 1920, 1080, None, {}, mode='lan', resolution='keep')
     linux_view(source, 1, 1920, 1080, 1080, dict(graphics='low', frame_rate='60', vsync='off', antialiasing='msaax2'))
     linux_view(source, 1, 1920, 1080, 900, {}, resolution='900')
-    for role in ('host', 'guest'):
-        linux_view(source, 1, 1920, 1080, 1080, {}, mode='online', internet_role=role)
+    linux_view(source, 1, 1920, 1080, 1080, {}, mode='online', internet_role='host')
+    linux_view(source, 1, 1920, 1080, None, {}, mode='online', internet_role='guest', resolution='keep')
     linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'),
                festival_fix=False, native_events=False, resolution='keep')
 
@@ -1022,12 +1022,13 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                                       online_activity='freeroam', join_activity='freeroam',
                                       server='93.184.216.34:12345' if internet_role == 'guest' else '')
             profiles.save_profile(base, rom, profile)
+            profiles.save_online_name(base, 'Pilote.67')
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
             relative = Path('.') if render_height == 720 else Path('Azimuth')
             stock = lower/'drive_c/game'/relative
             installation(stock, game_root=lower/'drive_c/game')
-            native = render_height is not None or mode == 'lan'
+            native = render_height is not None or mode in ('lan', 'online')
             if native:
                 statefile = mock_flow(lower/'drive_c/game/Forza Horizon 2')[0]
                 original_state = statefile.read_bytes()
@@ -1057,13 +1058,14 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                 direct, target = aliases(base, game)
                 os.chdir(direct/relative)
                 applied = umu.prepare_game_mounts(player)
-                temporary = bool(render_height or video)
+                temporary = bool(render_height or video or internet_role)
                 assert len(applied) == (8 if temporary else 6), applied
                 for folder in (direct/relative, target/relative):
                     path = folder/'data/azimuth.ini'
                     cfg = fh.ini(subprocess.check_output([*runtime_command(), 'cat', str(path)]))
                     assert cfg['title-'+fh.TITLE]['folder'] == r'C:\game\Forza Horizon 2'
-                    assert cfg['launcher']['player_name'] == player.name.upper()
+                    player_name = 'Pilote.67' if internet_role else player.name.upper()
+                    assert cfg['launcher']['player_name'] == player_name
                     assert cfg['launcher']['display'] == ('fullscreen' if render_height else 'windowed')
                     assert cfg['title-'+fh.TITLE]['aspect'] == ('display' if render_height else '16:9')
                     assert cfg['title-'+fh.TITLE]['resolution'] == str(render_height or 2160)
@@ -1099,6 +1101,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                     assert str(folder/'winmm.dll') in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
                     dll = folder/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.dll'
                     config = fh.ini(dll.with_suffix('.ini').read_bytes())
+                    assert config['xbl']['Gamertag'] == player_name
+                    assert profiles.stored_profile(base, rom)['fh2']['names'][0] == 'J1'
                     host_split = mode == 'split' and player.name == 'j1'
                     road = traffic == 'road' and mode == 'split'
                     assert config['PartyDeck']['NoTraffic'] == str(int(host_split and not traffic))

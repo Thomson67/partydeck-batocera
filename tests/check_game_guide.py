@@ -81,6 +81,18 @@ with tempfile.TemporaryDirectory() as directory:
                 assert len(subtitle) == len(tr(guide.profile.modes).split('•'))
                 for left, right in zip(subtitle, subtitle[1:]):
                     assert guide.surface.get_at(((left.right + right.left)//2, 174)) == guide.accent
+            if adapter == 'fh2':
+                for mode in ('keyboard', 'ps', 'xbox'):
+                    guide = MeasuredGuide(pg, dict(data, play_mode='online'), tab_title)
+                    assert len(guide.online_pages) == 3 and not guide.has_lan_page
+                    for index, action in enumerate(('right', 'next', 'ok')):
+                        assert guide.online_page == index
+                        guide.labels = []
+                        guide.render(control_label('back', mode), control_label('ok', mode), art, None)
+                        guide.navigate(action)
+                    assert guide.online_page == 0
+                    guide.navigate('left')
+                    assert guide.online_page == 2
             for role, count in (('host', 'auto'), ('guest', '2')):
                 lan = dict(data, play_mode='lan', lan_role=role, lan_players=count)
                 guide = MeasuredGuide(pg, lan, tab_title)

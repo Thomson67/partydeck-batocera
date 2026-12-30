@@ -122,6 +122,91 @@ EN = {
     'Les IA occupent les places libres au départ.': 'AI drivers fill the free spots at the start.',
     'Revenir à la création du salon': 'Back to lobby setup',
     'Connexion à playit.gg': 'Connect to playit.gg',
+    'Pseudo en ligne': 'Online name',
+    'Protection AMD en ligne · v48': 'Online AMD protection · v48',
+    'Sur GPU AMD compatible, applique la protection v48 et conserve un journal VKD3D par lancement en ligne.': 'On supported AMD GPUs, use v48 protection and keep a separate VKD3D log for each online launch.',
+    'F4': 'F4',
+    'Guide': 'Guide',
+    "Guide en ligne": "Online guide",
+    "Page suivante": "Next page",
+    "Première page": "First page",
+    "Pages du guide": "Guide pages",
+    "Gauche / Droite ou LB/RB": "Left / Right or LB/RB",
+    "F6": "F6",
+    "Rejoindre un salon": "Join a lobby",
+    "Trouver ses amis": "Find friends",
+    "Avant de rejoindre": "Before you join",
+    "Un joueur par PC. Seul l’hôte a besoin d’un compte playit.gg. Lancez FH2 une fois dans Azimuth avant votre première partie.":
+        "One player per PC. Only the host needs a playit.gg account. Run FH2 once in Azimuth before your first session.",
+    "Choisir un salon": "Choose a lobby",
+    "Dans PartyDeck Online, choisissez Forza Horizon 2 avec LB/RB. Dans le configurateur, ouvrez Options → Serveurs Horizon Connect.":
+        "In PartyDeck Online, use LB/RB to pick Forza Horizon 2. In the configurator, open Options → Horizon Connect servers.",
+    "Rejoindre la bonne activité": "Join the right activity",
+    "Sélectionnez le salon. Gauche et droite changent l’activité. Choisissez celle de l’hôte, puis appuyez sur START/Options.":
+        "Select the lobby. Left and right change the activity. Match the host’s activity, then press START/Options.",
+    "Une fois sur la route": "Once on the road",
+    "Relâchez les commandes quelques secondes. Si la connexion ne démarre pas, ouvrez Pause → Social et choisissez la même activité.":
+        "Release the controls for a few seconds. If joining does not start, open Pause → Social and select the same activity.",
+    "Salon absent": "Missing lobby",
+    "Dans le lanceur, Y ou Triangle actualise la liste. Demandez à l’hôte si son tunnel est prêt et son salon public.":
+        "In the launcher, Y or Triangle refreshes the list. Ask the host if the tunnel is ready and the lobby is public.",
+    "Invitation directe": "Direct invitation",
+    "Avec SELECT ou SHARE, entrez l’adresse et le port reçus de l’hôte, par exemple ami.ply.gg:12345. X ou Carré ajoute un favori.":
+        "Press SELECT or SHARE and enter the host’s address and port, for example friend.ply.gg:12345. X or Square adds a favorite.",
+    "Votre pseudo": "Your online name",
+    "L3 ou F4 dans le lanceur, ou Joueurs dans le configurateur. Videz le champ pour reprendre le nom de J1.":
+        "Use L3 or F4 in the launcher, or Players in the configurator. Clear the field to use P1’s name.",
+    "Héberger avec playit.gg": "Host with playit.gg",
+    "Première connexion": "First connection",
+    "Compte de l’hôte": "Host account",
+    "Sur votre téléphone, ouvrez playit.gg. Connectez-vous ou créez un compte, puis confirmez votre adresse e-mail.":
+        "Open playit.gg on your phone. Sign in or create an account, then verify your email address.",
+    "Associer ce PC": "Link this PC",
+    "Dans le lanceur, R3 ou F1 ouvre Créer un salon. Choisissez Associer playit.gg. Dans le configurateur, ce choix se trouve dans Options.":
+        "In the launcher, press R3 or F1 to create a lobby. Select Link playit.gg. In the configurator, look under Options.",
+    "Valider sur le téléphone": "Confirm on your phone",
+    "Scannez le QR code ou recopiez le lien privé. Autorisez ce PC puis revenez au salon. L’association reste enregistrée.":
+        "Scan the QR code or enter the private link. Approve this PC and return to the lobby. The link is saved.",
+    "Démarrer la partie": "Start hosting",
+    "Choisissez l’activité, la visibilité et les options du serveur. Lancez FH2 en hôte. Sur la route, relâchez les commandes.":
+        "Choose the activity, visibility and server options. Launch FH2 as host. Release the controls once on the road.",
+    "Le tunnel": "The tunnel",
+    "Horizon Connect crée ou réutilise le tunnel. Attendez que le serveur soit prêt. Partagez seulement l’adresse du salon.":
+        "Horizon Connect creates or reuses the tunnel. Wait for the server to be ready. Only share the lobby address.",
+    "Accès au salon": "Lobby access",
+    "Public affiche le salon dans l’annuaire. Non répertorié le masque. Il n’y a pas de mot de passe. Toute personne ayant l’adresse peut entrer.":
+        "Public lists the lobby in the directory. Unlisted hides it. There is no password. Anyone with the address can join.",
+    "Échec de création": "Hosting failed",
+    "Si vous voyez RequiresVerifiedAccount, vérifiez l’e-mail du compte associé. Pour changer de compte, appuyez sur X ou Carré dans Créer un salon.":
+        "If you see RequiresVerifiedAccount, verify the linked account’s email. To switch accounts, press X or Square in Create a lobby.",
+    "Courses et réglages du salon": "Races and lobby settings",
+    "Réglages de l’hôte": "Host settings",
+    "Créer un salon → Options du serveur vaut pour cette partie. Pour garder vos choix, ouvrez Options → Options du serveur dans le configurateur et enregistrez.":
+        "Create a lobby → Server options applies to this session. To keep your choices, use Options → Server options in the configurator and save.",
+    "Courses en Balade libre": "Free Roam races",
+    "Le chef marqué d’une étoile roule jusqu’au départ. Si la carte est vide, ouvrez les filtres avec LB/L1 et affichez les épreuves de course et Playground Games.":
+        "The leader marked with a star drives to the start. If the map is empty, press LB/L1 and enable race events and Playground Games.",
+    "Départ en Road Trip": "Starting a Road Trip",
+    "Votez, puis conduisez chacun jusqu’au départ. Attendez que tous aient chargé leur voiture et la scène avant le départ.":
+        "Vote and drive to the start on each PC. Wait until everyone has loaded their car and the race scene.",
+    "Dans Pause → Social, choisissez tous la même activité. Pour les courses par équipes, le chef choisit Équipe dans les règles en jeu.":
+        "In Pause → Social, everyone selects the same activity. For team races, the leader selects Team in the in-game rules.",
+    "Difficulté et modes": "Difficulty and modes",
+    "Les IA sont désactivées par défaut. Choisissez un niveau, puis activez les courses en Balade libre, les courses Road Trip, Roi ou Infecté séparément.":
+        "AI is off by default. Choose a difficulty, then enable Free Roam races, Road Trip races, King or Infected separately.",
+    "Nombre d’IA": "AI count",
+    "Roi et Infecté acceptent chacun de 1 à 10 IA selon les places libres. Ces nombres valent aussi pour les arènes en Road Trip.":
+        "King and Infected each allow 1 to 10 AI drivers, subject to available slots. These counts also apply to Road Trip arenas.",
+    "Grille de départ": "Starting grid",
+    "Choisissez Aléatoire ou En fond de grille. Les IA complètent la grille sur les tracés compatibles. L’annuaire compte seulement les humains.":
+        "Choose Random or Back of the grid. AI fills the grid on supported tracks. The directory counts human players only.",
+    'Pseudo en ligne enregistré.': 'Online name saved.',
+    'Nom de J1 rétabli en ligne.': 'Online name reset to P1’s name.',
+    'Nom de J1': 'P1 name',
+    'Pseudo en ligne · 15 caractères maximum · Vide pour utiliser le nom de J1': 'Online name · Up to 15 characters · Leave blank to use P1’s name',
+    'Pseudo invalide. Utilisez 15 caractères maximum, lettres, chiffres, espaces, points ou tirets bas.': 'Use up to 15 letters, digits, spaces, periods or underscores.',
+    'Sur ce PC, pour héberger ou rejoindre. Laissez vide pour utiliser le nom de J1.': 'For hosting or joining on this PC. Leave blank to use P1’s name.',
+    'Pseudo commun à PartyDeck Online sur ce PC. Validé ici, il est enregistré immédiatement.': 'Shared with PartyDeck Online on this PC. Confirm to save immediately.',
     'IA': 'AI',
     'PC associé': 'PC linked',
     'Association requise': 'Link required',

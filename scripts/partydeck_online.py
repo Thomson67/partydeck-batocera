@@ -10,7 +10,8 @@ import partydeck_fh2 as fh2
 import partydeck_fh2_online as net
 from partydeck_fh2_playit import Pairing, paired as playit_paired
 from partydeck_catalog import is_rom
-from partydeck_couch import App, context_hints, control_label, fh2_ai_fields, label_value
+from partydeck_couch import App, context_hints, control_label, fh2_ai_fields, label_value, tab_title
+from partydeck_game_guide import GameGuide
 from partydeck_i18n import tr
 from partydeck_profiles import atomic_write, profile_path, stored_profile
 
@@ -136,6 +137,7 @@ GOLD = (255, 201, 90)
 class Online(App):
     def __init__(self, base, windowed=False, rom=None):
         super().__init__(base, windowed=windowed)
+        self.pads.online_shortcuts = True
         self.pg.display.set_caption('PartyDeck Online')
         self.fonts.update({n: self.pg.font.SysFont('DejaVu Sans', n, bold=True) for n in (19, 23, 27, 35, 44)})
         self.games = list(sources(self.model, rom))
@@ -149,7 +151,12 @@ class Online(App):
         self.select_first()
 
     def has_guide(self):
-        return False
+        return self.guide is not None
+
+    def open_guide(self):
+        self.guide = GameGuide(self.pg, {'adapter': fh2.ADAPTER, 'play_mode': 'online'}, tab_title)
+        if self.host:
+            self.guide.online_page = 2 if self.host.rule_row is not None else 1
 
     def layout_x(self, x):
         return round(x * self.canvas.get_width() / 1440)
@@ -287,6 +294,9 @@ class Online(App):
             self.running = False
             self.accepted = False
             return
+        if self.guide is not None:
+            super().action('back' if action == 'online_guide' else action, held_for)
+            return
         if self.keyboard:
             self.keyboard_action(action)
             return
@@ -301,6 +311,12 @@ class Online(App):
                 self.toast(tr('Lancement annulé.'))
             return
         self.notice_until = 0
+        if action == 'online_guide' and not self.fh2_link:
+            self.open_guide()
+            return
+        if action == 'nickname' and not self.fh2_link:
+            self.edit_online_name()
+            return
         if self.host:
             self.host_action(action)
             return
@@ -395,6 +411,11 @@ class Online(App):
             self.tile(x+7*i, y+20-h, 4, h, color if info and info.ms <= (500,250,135,75)[i] else LINE, radius=2)
 
     def draw(self):
+        if self.guide is not None:
+            self.guide.draw(self.screen, control_label('back', self.input_mode),
+                            control_label('ok', self.input_mode), (), self.logo)
+            self.pg.display.flip()
+            return
         self.poll_storage()
         if self.layout_target != self.screen.get_size():
             self.resize_layout(self.screen.get_size())
@@ -405,6 +426,11 @@ class Online(App):
         self.text('PartyDeck', 51, 35, 44, WHITE, 290)
         self.tile(333, 49, 118, 34, MINT, radius=7)
         self.text('ONLINE', 351, 53, 19, INK, 100)
+        name = self.online_name or game.rooms.options['names'][0]
+        self.tile(484, 39, 545, 54, (23, 39, 55), radius=10)
+        self.text(control_label('nickname', self.input_mode), 501, 54, 18, MINT, 44)
+        self.text(tr('Pseudo en ligne'), 552, 54, 18, MUTED, 178)
+        self.text(name, 735, 52, 19, WHITE, 275)
         sub = tr('Actualisation des serveurs…') if rooms.busy else (
             tr('Annuaire connecté') if rooms.active else tr('Annuaire indisponible'))
         self.tile(1070, 62, 10, 10, MINT if rooms.active else GOLD, radius=5)
@@ -422,11 +448,22 @@ class Online(App):
         self.tile(x, 130, 288, 48, MINT if self.host else (31, 65, 72), radius=10)
         self.text(control_label('guide', self.input_mode), x+18, 142, 18, INK if self.host else MINT, 47)
         self.text(tr('Créer un salon'), x+70, 140, 19, INK if self.host else MINT, 210)
+        self.tile(958, 130, 178, 48, (38, 53, 73), radius=10)
+        self.text(control_label('online_guide', self.input_mode), 975, 142, 18, MINT, 47)
+        self.text(tr('Guide'), 1029, 140, 19, WHITE, 101)
         self.hint('tabs', tr('Onglets'), 1166, 138, 200)
         if self.host:
             self.draw_host()
         else:
             self.draw_rooms(game)
+        if self.keyboard:
+            self.draw_keyboard()
+            self.tile(50, 827, 1340, 68, INK, radius=0)
+            self.hint('ok', tr('Saisir'), 56, 843, 250)
+            self.hint('save', tr('Valider'), 325, 843, 250)
+            self.hint('back', tr('Annuler'), 1210, 843, 182)
+            if self.notice_until > time.monotonic():
+                self.text(self.notice, 226, 712, 18, GOLD, 990)
         if self.launch_pending or self.launch_error:
             self.tile(220,332,1000,225,(21,34,54),MINT if not self.launch_error else GOLD)
             title = tr('Création du salon…') if self.host else tr('Connexion au salon…')
@@ -568,13 +605,7 @@ class Online(App):
         if not game.rom:
             primary = tr('Configurer')
         self.hint('back',tr('Retour'),1210,843,182)
-        if self.keyboard:
-            self.draw_keyboard()
-            self.hint('ok',tr('Saisir'),56,843,250)
-            self.hint('save',tr('Valider'),325,843,250)
-            if self.notice_until > time.monotonic():
-                self.text(self.notice,226,712,18,GOLD,990)
-        else:
+        if not self.keyboard:
             self.hint('ok',primary,56,843,258)
             if rows and game.rom:
                 self.hint('save',tr('Favori'),325,843,210)

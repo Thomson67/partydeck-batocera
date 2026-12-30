@@ -21,7 +21,7 @@ from partydeck_story_coop import defaults as story_defaults
 from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
 from partydeck_couch import tab_title
-from partydeck_game_guide import BO3_LAN_MODES, BO3_LAN_RETURN, BO3_LAN_STEPS, PROFILES, GameGuide
+from partydeck_game_guide import BO3_LAN_MODES, BO3_LAN_RETURN, BO3_LAN_STEPS, ONLINE_GUIDES, PROFILES, GameGuide
 
 assert set(PROFILES) == {game.adapter for game in COMMON} | {'standard'}
 for adapter, guide in PROFILES.items():
@@ -30,6 +30,12 @@ for adapter, guide in PROFILES.items():
     assert tuple(i for i, _ in guide.options) == App.available_tabs(dummy)[1:], adapter
     strings = [guide.modes, guide.ready, *(s for step in guide.steps for s in step),
                *(s for _, s in guide.options)]
+    for section in ONLINE_GUIDES.get(adapter, ()):
+        text = [section.title, section.sidebar, *(s for row in section.steps + section.details for s in row)]
+        for value in text:
+            assert value in lang.EN
+            assert not any(term in value or term in lang.EN[value] for term in ('Split', ' LAN'))
+        strings.extend(text)
     if adapter == 'black-ops-3':
         strings.extend([BO3_LAN_MODES, 'Jeu local', 'LAN à deux PC', 'Retour au salon',
                         *(s for pair in BO3_LAN_STEPS + BO3_LAN_RETURN for s in pair)])
@@ -902,6 +908,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
              'Distance caméra · vertical', 'Hauteur caméra · vertical'] if language == 'fr'
             else ['Graphics preset', 'Render resolution', 'FPS limit', 'VSync', 'Anti-aliasing', 'Field of view (FOV) · vertical',
                   'Camera distance · vertical', 'Camera height · vertical'])
+        if mode == online:
+            titles.insert(5, 'Protection AMD en ligne · v48' if language == 'fr' else 'Online AMD protection · v48')
+            assert controls[5][::2] == ('fh2.online_amd', [True, False])
         assert [title for _, title, _ in controls] == titles
         keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'
         options = {k: [label_value(k, v) for v in vals] for k, _, vals in controls}
@@ -969,7 +978,10 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         else 'Directory limit reached. Favorites and manual entry are still available.')
     for mode in (split, linked):
         assert not {k for k, *_ in browser[1:]}.intersection(k for k, *_ in fields(1, 'fh2', session=mode))
-    assert [k for k, *_ in fields(2, 'fh2', session=online)] == ['fh2.names.0', 'fh2.online_rivals']
+    names = fields(2, 'fh2', session=online)
+    assert [k for k, *_ in names] == ['online_name', 'fh2.online_rivals']
+    assert names[0][1] == ('Pseudo en ligne' if language == 'fr' else 'Online name')
+    assert lang.tr('Nom de J1') == ('Nom de J1' if language == 'fr' else 'P1 name')
     assert label_value('fh2.server', '') == ('Choisir dans le jeu' if language == 'fr' else 'Choose in game')
     opts = {k: v for k, _, v in fields(0, 'fh2', session=online)}
     assert 'online' in opts['play_mode'] and not {'players', 'split', 'lan_role'} & opts.keys()
