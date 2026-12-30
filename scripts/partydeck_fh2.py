@@ -140,7 +140,7 @@ def mode_relay(data, flags):
 
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
-                favorites=[], directory='', publish=False,
+                favorites=[], directory='', publish=True,
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,

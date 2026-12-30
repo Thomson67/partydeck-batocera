@@ -3208,11 +3208,13 @@ class App:
                     elif selected == 'fh2.playit':
                         subtitle = tr('Pour héberger, associez ce PC depuis votre téléphone puis ouvrez My server dans FH2.')
                     elif selected == 'fh2.host':
-                        subtitle = tr('Efface le serveur invité et lance FH2. En jeu, ouvrez My server puis Set up ou Join.')
+                        subtitle = (tr('Salon public sur l’annuaire actif. Dans FH2, ouvrez My server puis Set up ou Join.')
+                                    if self.model.data['fh2']['publish'] else
+                                    tr('Efface le serveur invité et lance FH2. En jeu, ouvrez My server puis Set up ou Join.'))
                     elif selected == 'fh2.directory':
                         subtitle = tr('Vide pour l’annuaire PartyDeck commun à tous. Une adresse workers.dev permet de changer de communauté.')
                     elif selected == 'fh2.publish':
-                        subtitle = tr('Après confirmation, votre salon sera annoncé pendant que vous hébergez. Désactivez pour jouer en privé.')
+                        subtitle = tr('Public par défaut. Choisissez Non répertorié pour masquer le salon. Son adresse reste utilisable.')
                     else:
                         subtitle = tr('FH2 · Choisissez des noms de 1 à 15 caractères, sans symbole spécial.')
                 if self.model.data['adapter'] == element.ADAPTER:

@@ -913,6 +913,7 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert browser[1][1] == ('Serveurs Horizon Connect' if language == 'fr' else 'Horizon Connect servers')
     assert browser[3][1] == ('Associer playit.gg' if language == 'fr' else 'Link playit.gg')
     assert label_value('fh2.publish', False) == ('Non répertorié' if language == 'fr' else 'Unlisted')
+    assert label_value('fh2.publish', True) == 'Public'
     assert lang.tr('Afficher le QR code') == ('Afficher le QR code' if language == 'fr' else 'Show QR code')
     for mode in (split, linked):
         assert not {k for k, *_ in browser[1:]}.intersection(k for k, *_ in fields(1, 'fh2', session=mode))

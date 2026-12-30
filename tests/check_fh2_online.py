@@ -69,7 +69,10 @@ def browser(root):
                     'S2=PartyDeck LAN|192.168.247.11:5101\nS3=Invalid\n', encoding='utf-16')
     assert net.read_servers(root) == (ROOM, ['buddy.ply.gg:44'])
     options = fh2.validate({'favorites': ['buddy.ply.gg:44']})
-    assert not options['publish'] and not options['directory']
+    assert options['publish'] and not options['directory']
+    assert fh2.defaults()['publish'] is True
+    assert fh2.validate({'publish': False})['publish'] is False
+    assert fh2.validate({'server': ROOM})['publish'] is False
     feed = [{'endpoint': HOST}, {'servers': [ROOM, ROOM, 'localhost:12345', '127.0.0.1:5101']}]
     with patch.object(net, 'request', side_effect=feed) as call, patch.object(net, 'status', return_value=None):
         rooms = net.Browser(root, options)
@@ -87,12 +90,16 @@ def browser(root):
             assert not rooms.active and rooms.problem == problem and ROOM in rooms.addresses
 
     profile = {'adapter': 'fh2', 'fh2': options, 'play_mode': 'online'}
-    with ExitStack() as stack, patch.object(net.Publisher, 'run') as run:
-        net.advertise(stack, root, profile)
-        options['publish'] = True
+    with ExitStack() as stack, patch.object(net, 'Publisher') as publisher:
+        net.advertise(stack, root, dict(profile, fh2=dict(options, publish=False)))
+        net.advertise(stack, root, dict(profile, fh2=dict(options, server=ROOM)))
         for mode in ('lan', 'split'):
             net.advertise(stack, root, dict(profile, play_mode=mode))
-        assert not run.called
+        publisher.assert_not_called()
+        net.advertise(stack, root, profile)
+        publisher.assert_called_once_with(root / 'fh2', '')
+        publisher.return_value.thread.start.assert_called_once()
+    publisher.return_value.close.assert_called_once()
     pub = net.Publisher(root, HOST)
     pub.host = HOST
     with patch.object(net, 'request') as call, patch.object(net, 'status', side_effect=[None, True, True, None]):
@@ -158,6 +165,7 @@ def controller(root):
         app.pane = 'settings'
         app.model.data['play_mode'] = 'online'
         opts = app.model.data['fh2']
+        assert opts['publish'] is True
         for language in ('fr', 'en'):
             lang.set_language(language)
             app.row = 1
