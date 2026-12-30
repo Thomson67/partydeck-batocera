@@ -872,6 +872,13 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     for mode in (online, dict(linked, lan_role='guest')):
         opts = fields(2, 'fh2', session=dict(mode, fh2=dict(rivals='expert')))
         assert not any(key in (rivals[0], grid[0], 'fh2.king_count', 'fh2.infected_count') for key, *_ in opts)
+    host_opts = fields(2, 'fh2', session=dict(online, fh2=dict(online_rivals='expert')))
+    assert host_opts[1][1] == ('Serveur · Niveau des IA' if language == 'fr' else 'Server · AI difficulty')
+    assert [k for k, *_ in host_opts[1:]] == ['fh2.online_' + k for k in (
+        'rivals', 'ai_free', 'ai_trip', 'ai_king', 'king_count', 'ai_infected', 'infected_count', 'grid_mode')]
+    assert [title for _, title, _ in host_opts[2:-1]] == names
+    assert label_value('fh2.online_rivals', 'average') == ('Moyen' if language == 'fr' else 'Medium')
+    assert label_value('fh2.online_grid_mode', 'last') == ('En fond de grille' if language == 'fr' else 'Back of the grid')
     hint = 'Jusqu’à 12 pilotes dès la première course si le jeu fournit un tracé compatible.'
     assert lang.tr(hint) == (hint if language == 'fr' else 'Up to 12 drivers from the first race when the game has a compatible racing line.')
     assert [label_value(rivals[0], k) for k in rivals[2]] == (
@@ -925,23 +932,30 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         else 'FH2 · P3 · Direct DualSense Edge access, automatic reconnection off.')
     browser = fields(1, 'fh2', session=online)
     assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
-        'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host', 'fh2.join_activity', 'fh2.directory']
-    assert browser[8][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
+        'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host_rules',
+        'fh2.host', 'fh2.join_activity', 'fh2.directory']
+    assert browser[7][1] == ('Options du serveur' if language == 'fr' else 'Server options')
+    assert label_value('fh2.host_rules', '') == ('Courses et IA' if language == 'fr' else 'Races and AI')
+    assert browser[9][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
     for french, english in [('Tous les jeux', 'All games'), ('Favoris', 'Favorites'),
                             ('Créer un salon', 'Create a lobby'), ('PC associé', 'PC linked'),
+                            ('Connexion à playit.gg', 'Connect to playit.gg'), ('IA', 'AI'),
+                            ('Revenir à la création du salon', 'Back to lobby setup'),
+                            ('Choisissez un niveau pour activer les IA.', 'Choose a difficulty to enable AI.'),
+                            ('Les IA occupent les places libres au départ.', 'AI drivers fill the free spots at the start.'),
                             ('Association requise', 'Link required'), ('Création du salon…', 'Creating lobby…'),
                             ('Hébergement · 1 joueur sur ce PC', 'Hosting · 1 player on this PC'),
                             ('Lancer et rejoindre', 'Launch and join'), ('Latence', 'Latency'),
                             ('Saisir une adresse', 'Enter address'), ('Rejoindre', 'Join')]:
         assert lang.tr(french) == (french if language == 'fr' else english)
-    assert [label_value('fh2.join_activity', v) for v in browser[8][2]] == (
+    assert [label_value('fh2.join_activity', v) for v in browser[9][2]] == (
         ['Automatique', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
         else ['Automatic', 'Free Roam', 'Road Trip', 'Manual'])
     assert browser[4][1:] == ('Hébergement automatique' if language == 'fr' else 'Automatic hosting', [True, False])
     assert label_value('fh2.online_auto_host', True) == ('Activé' if language == 'fr' else 'Enabled')
     assert label_value('fh2.online_auto_host', False) == ('Désactivé' if language == 'fr' else 'Disabled')
     assert lang.tr('LANCER EN HÔTE') == ('LANCER EN HÔTE' if language == 'fr' else 'LAUNCH AS HOST')
-    assert browser[7][1] == ('Héberger une partie' if language == 'fr' else 'Host a session')
+    assert browser[8][1] == ('Héberger une partie' if language == 'fr' else 'Host a session')
     assert browser[6][1] == ('Activité à héberger' if language == 'fr' else 'Activity to host')
     assert browser[6][2] == ['freeroam', 'roadtrip']
     assert label_value('fh2.online_activity', 'freeroam') == ('Balade libre' if language == 'fr' else 'Free Roam')
@@ -955,7 +969,7 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         else 'Directory limit reached. Favorites and manual entry are still available.')
     for mode in (split, linked):
         assert not {k for k, *_ in browser[1:]}.intersection(k for k, *_ in fields(1, 'fh2', session=mode))
-    assert [k for k, *_ in fields(2, 'fh2', session=online)] == ['fh2.names.0']
+    assert [k for k, *_ in fields(2, 'fh2', session=online)] == ['fh2.names.0', 'fh2.online_rivals']
     assert label_value('fh2.server', '') == ('Choisir dans le jeu' if language == 'fr' else 'Choose in game')
     opts = {k: v for k, _, v in fields(0, 'fh2', session=online)}
     assert 'online' in opts['play_mode'] and not {'players', 'split', 'lan_role'} & opts.keys()

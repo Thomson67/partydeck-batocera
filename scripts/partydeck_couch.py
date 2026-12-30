@@ -71,7 +71,7 @@ import partydeck_es as es
 import partydeck_element_td2 as element
 import partydeck_fh2 as fh2
 import partydeck_fh2_online as fh2_online
-from partydeck_fh2_playit import Pairing
+from partydeck_fh2_playit import Pairing, paired as playit_paired
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_game_guide import GameGuide, mw_mode_label
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
@@ -217,6 +217,25 @@ def tab_title(adapter, index):
     return tr(names.get(adapter, TABS)[index])
 
 
+def fh2_ai_fields(options, *, online=False):
+    """Same modes and order on the couch and in the room creator."""
+    prefix = 'online_' if online else ''
+    def row(key, label, values):
+        return ('fh2.' + prefix + key, label, list(values))
+    rows = [row('rivals', tr('Serveur · Niveau des IA') if online else tr('Niveau des IA'), fh2.RIVALS)]
+    if options.get(prefix + 'rivals', 'off') != 'off':
+        rows.extend([row('ai_free', tr('IA · Courses en balade libre'), (True, False)),
+                     row('ai_trip', tr('IA · Courses Road Trip'), (True, False)),
+                     row('ai_king', tr('IA · Roi'), (True, False))])
+        if options.get(prefix + 'ai_king', True):
+            rows.append(row('king_count', tr('Nombre d’IA · Roi'), fh2.ARENA_COUNTS))
+        rows.append(row('ai_infected', tr('IA · Infecté'), (True, False)))
+        if options.get(prefix + 'ai_infected', True):
+            rows.append(row('infected_count', tr('Nombre d’IA · Infecté'), fh2.ARENA_COUNTS))
+        rows.append(row('grid_mode', tr('Position de départ'), fh2.GRID_MODES))
+    return rows
+
+
 def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session=None):
     network = (session or {}).get('play_mode') == 'lan'
     roster = range(lan.capacity(adapter) if network else 4)
@@ -298,19 +317,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                 rows.append(('fh2.host_player', tr('Joueur hôte'), host))
             seats = range(1) if online else roster if network else range(len(host))
             rows.extend((f'fh2.names.{i}', tr('J{p0} · {p1}', p0=i+1, p1=tr('Nom')), None) for i in seats)
-            if host and (network or len(host) > 1):
-                rows.append(('fh2.rivals', tr('Niveau des IA'), list(fh2.RIVALS)))
-                if data.get('fh2', {}).get('rivals','off') != 'off':
-                    rows.extend([
-                        ('fh2.ai_free', tr('IA · Courses en balade libre'), [True, False]),
-                        ('fh2.ai_trip', tr('IA · Courses Road Trip'), [True, False]),
-                        ('fh2.ai_king', tr('IA · Roi'), [True, False]),
-                        *([('fh2.king_count', tr('Nombre d’IA · Roi'), list(fh2.ARENA_COUNTS))]
-                          if data['fh2'].get('ai_king',True) else []),
-                        ('fh2.ai_infected', tr('IA · Infecté'), [True, False]),
-                        *([('fh2.infected_count', tr('Nombre d’IA · Infecté'), list(fh2.ARENA_COUNTS))]
-                          if data['fh2'].get('ai_infected', True) else []),
-                        ('fh2.grid_mode', tr('Position de départ'), list(fh2.GRID_MODES))])
+            if online or (host and (network or len(host) > 1)):
+                rows.extend(fh2_ai_fields(data.get('fh2', {}), online=online))
             return rows
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
         if online:
@@ -320,6 +328,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                          ('fh2.online_auto_host', tr('Hébergement automatique'), [True, False]),
                          ('fh2.publish', tr('Visibilité du salon'), None),
                          ('fh2.online_activity', tr('Activité à héberger'), list(fh2.ONLINE_ACTIVITIES)),
+                         ('fh2.host_rules', tr('Options du serveur'), None),
                          ('fh2.host', tr('Héberger une partie'), None),
                          ('fh2.join_activity', tr('Activité à rejoindre'), list(fh2.JOIN_ACTIVITIES)),
                          ('fh2.directory', tr('Annuaire communautaire'), None)])
@@ -629,6 +638,10 @@ def put(data, key, value):
 
 
 def label_value(key, value):
+    if key.startswith('fh2.online_') and key[4:] in fh2.ONLINE_RULES:
+        key = 'fh2.' + key[len('fh2.online_'):]
+    if key == 'fh2.host_rules':
+        return tr('Courses et IA')
     if key=='fh2.vertical_fov':
         if value=='stock':return tr('Original FH2')
         return tr('Par défaut') if value==0 else f'{value:+d}°'
@@ -2649,7 +2662,7 @@ class App:
         if not fh2.online(self.model.data):
             return False
         options = self.model.data['fh2']
-        return options['online_auto_host'] and not options['server'] and self.fh2_agent_path().is_file()
+        return options['online_auto_host'] and not options['server'] and playit_paired(self.fh2_agent_path())
 
     def launch(self, *, fh2_host=False):
         data = self.model.data or {}
@@ -2990,7 +3003,7 @@ class App:
                         self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%buttons
                     return
                 key, title, choices = rows[self.row]
-                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host'):
+                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host', 'fh2.host_rules'):
                     if action != 'ok':
                         return
                     options = self.model.data['fh2']
@@ -3000,9 +3013,12 @@ class App:
                         self.fh2_rooms = fh2_online.Browser(area, options)
                     elif key == 'fh2.playit':
                         self.fh2_link = Pairing(self.fh2_agent_path())
+                    elif key == 'fh2.host_rules':
+                        self.tab = 2
+                        self.row = next(i for i, row in enumerate(self.current_fields()) if row[0] == 'fh2.online_rivals')
                     elif key == 'fh2.host':
                         agent = self.fh2_agent_path()
-                        if not agent.is_file():
+                        if not playit_paired(agent):
                             self.fh2_link = Pairing(agent)
                             return
                         options['server'] = ''
@@ -3217,6 +3233,8 @@ class App:
                         subtitle = tr('Résolution adaptée au partage')
                 if self.model.data['adapter'] == fh2.ADAPTER:
                     selected = rows[self.row][0] if self.row < len(rows) else ''
+                    if selected.startswith('fh2.online_') and selected[4:] in fh2.ONLINE_RULES:
+                        selected = 'fh2.' + selected[len('fh2.online_'):]
                     if not selected:
                         subtitle = ''
                     elif selected == 'fh2.skip_launcher':
@@ -3229,6 +3247,8 @@ class App:
                         subtitle = tr('Les invités suivent l’hôte au démarrage et lors des changements d’activité.')
                     elif selected == 'fh2.host_player':
                         subtitle = tr('L’hôte choisit les épreuves. Si sa manette est absente, J1 héberge cette session.')
+                    elif selected == 'fh2.host_rules' or (selected == 'fh2.rivals' and fh2.online(self.model.data)):
+                        subtitle = tr('Choisissez un niveau pour régler les IA par mode. Ces options s’appliquent aux salons que vous hébergez.')
                     elif selected == 'fh2.rivals':
                         subtitle = tr('Choisissez un niveau pour régler les IA par mode. Désactivé coupe toutes les IA.')
                     elif selected == 'fh2.king_count':
@@ -3416,7 +3436,7 @@ class App:
                              else label_value(key, get(self.model.data, key)))
                     if key == 'play_mode' and self.model.data[key] == 'online' and self.model.data['adapter'] not in lan.ONLINE_ADAPTERS:
                         value = tr('Online indisponible')
-                    if key == 'fh2.playit' and self.fh2_agent_path().is_file():
+                    if key == 'fh2.playit' and playit_paired(self.fh2_agent_path()):
                         value = tr('Association enregistrée')
                     if key == 'fh2.server' and auto_host:
                         value = tr('Aucun')

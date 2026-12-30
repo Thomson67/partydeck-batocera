@@ -8,9 +8,9 @@ import time
 
 import partydeck_fh2 as fh2
 import partydeck_fh2_online as net
-from partydeck_fh2_playit import Pairing
+from partydeck_fh2_playit import Pairing, paired as playit_paired
 from partydeck_catalog import is_rom
-from partydeck_couch import App, context_hints, control_label, label_value
+from partydeck_couch import App, context_hints, control_label, fh2_ai_fields, label_value
 from partydeck_i18n import tr
 from partydeck_profiles import atomic_write, profile_path, stored_profile
 
@@ -27,7 +27,10 @@ class Host:
     game: Source
     activity: str
     publish: bool
+    rules: dict
     row: int = 0
+    rule_row: int | None = None
+    paired: bool = False
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class Invitation:
     activity: str
     server: str = ''
     publish: bool = False
+    rules: dict | None = None
 
 
 def sources(model, preferred=None):
@@ -112,7 +116,10 @@ def launch(base, rom=None):
             raise ValueError(tr('Le profil a changé. Rouvrez PartyDeck Online.'))
         env.pop(fh2.JOIN_REQUEST, None)
         visibility = 'public' if invitation.publish else 'unlisted'
-        env[fh2.HOST_REQUEST] = '/'.join((digest, invitation.activity, visibility))
+        request = [digest, invitation.activity, visibility]
+        if invitation.rules is not None:
+            request.append(json.dumps(fh2.server_rules(invitation.rules), separators=(',', ':')))
+        env[fh2.HOST_REQUEST] = '/'.join(request)
     os.execve(launcher, [launcher, 'party', str(rom), '1', profile['split'], profile['input']], env)
     return 0
 
@@ -202,11 +209,32 @@ class Online(App):
     def open_host(self):
         game = self.selected_source()
         options = game.rooms.options
-        self.host = Host(game, options['online_activity'], options['publish'])
+        self.host = Host(game, options['online_activity'], options['publish'], fh2.server_rules(options))
+        if game.rom:
+            self.host.paired = playit_paired(self.agent_path())
 
     def agent_path(self):
         base = self.model.base
         return base / 'fh2-playit' / profile_path(base, self.host.game.rom).name
+
+    def open_pairing(self):
+        self.fh2_link = Pairing(self.agent_path())
+        if self.fh2_link.state == 'initial':
+            self.fh2_link.start()
+
+    def rule_action(self, action):
+        host = self.host
+        rows = fh2_ai_fields(host.rules, online=True)
+        i = host.rule_row
+        if action == 'back' or (action == 'ok' and i == len(rows)):
+            host.rule_row = None
+        elif action in ('up', 'down'):
+            host.rule_row = (i + (1 if action == 'down' else -1)) % (len(rows) + 1)
+        elif i < len(rows) and action in ('ok', 'left', 'right'):
+            field, _, values = rows[i]
+            key = field.removeprefix('fh2.')
+            index = values.index(host.rules[key])
+            host.rules[key] = values[(index + (-1 if action == 'left' else 1)) % len(values)]
 
     def host_action(self, action):
         host = self.host
@@ -214,8 +242,12 @@ class Online(App):
             if action == 'back' or (action == 'ok' and self.fh2_link.state == 'linked'):
                 # Close just the QR dialog, leaving the room browser alive.
                 super().close_fh2_panel()
+                host.paired = playit_paired(self.agent_path())
             elif action == 'ok':
                 self.fh2_link.start()
+            return
+        if host.rule_row is not None and action not in ('launch', 'save'):
+            self.rule_action(action)
             return
         if action in ('back', 'guide', 'next', 'prev'):
             self.host = None
@@ -229,17 +261,17 @@ class Online(App):
                 self.running = False
             return
         if action in ('up', 'down'):
-            host.row = (host.row + (1 if action == 'down' else -1)) % 3
+            host.row = (host.row + (1 if action == 'down' else -1)) % 4
         elif action == 'save':
-            self.fh2_link = Pairing(self.agent_path())
-        elif action == 'launch' or (action == 'ok' and host.row == 2):
+            self.open_pairing()
+        elif action == 'launch' or (action == 'ok' and host.row == 3):
             if not is_rom(host.game.rom):
                 self.toast(tr('Jeu introuvable'))
-            elif not self.agent_path().is_file():
-                self.fh2_link = Pairing(self.agent_path())
-                self.fh2_link.start()
+            elif not playit_paired(self.agent_path()):
+                host.paired = False
+                self.open_pairing()
             else:
-                self.invitation = Invitation(host.game, host.activity, publish=host.publish)
+                self.invitation = Invitation(host.game, host.activity, publish=host.publish, rules=host.rules.copy())
                 self.launch_pending = True
                 self.storage_job('launch')
         elif action in ('left', 'right', 'ok'):
@@ -247,6 +279,8 @@ class Online(App):
                 host.activity = 'roadtrip' if host.activity == 'freeroam' else 'freeroam'
             elif host.row == 1:
                 host.publish = not host.publish
+            elif host.row == 2:
+                host.rule_row = 0
 
     def action(self, action, held_for=0):
         if action == 'quit':
@@ -402,6 +436,23 @@ class Online(App):
             self.hint('back',tr('Retour'),265,488,250)
         self.present()
 
+    def draw_rules(self, host):
+        self.text(tr('Options du serveur'), 53, 220, 27, WHITE, 785)
+        rows = fh2_ai_fields(host.rules, online=True)
+        rows.append(('', tr('Revenir à la création du salon'), None))
+        for i, (field, title, _) in enumerate(rows):
+            active = host.rule_row == i
+            y = 266 + i * 53
+            self.tile(50, y, 832, 48, (29,57,69) if active else SURFACE, MINT if active else None)
+            self.text(title, 76, y+10, 20, WHITE, 448)
+            if field:
+                value = label_value(field, host.rules[field.removeprefix('fh2.')])
+                self.text('‹  '+value+'  ›', 547, y+10, 20, MINT if active else MUTED, 320)
+            else:
+                self.hint('back', tr('Retour'), 547, y+7, 300)
+        if host.rules['online_rivals'] == 'off':
+            self.text(tr('Choisissez un niveau pour activer les IA.'), 53, 390, 20, MUTED, 824)
+
     def draw_host(self):
         host = self.host
         game = host.game
@@ -410,24 +461,32 @@ class Online(App):
             for action, label in context_hints(self.help_context(), self.input_mode):
                 self.hint(action, label, 1170 if action == 'back' else 56, 843, 216 if action == 'back' else 750)
             return
-        paired = bool(game.rom and self.agent_path().is_file())
-        launch = tr('Lancer FH2 en hôte') if paired else tr('Associer playit.gg')
+        paired = host.paired
+        launch = tr('Lancer FH2 en hôte') if paired else tr('Connexion à playit.gg')
         if not game.rom:
             launch = tr('Ouvrir le configurateur')
-        self.text(tr('Créer un salon'), 53, 220, 27, WHITE, 785)
-        if game.rom:
+        if host.rule_row is None:
+            self.text(tr('Créer un salon'), 53, 220, 27, WHITE, 785)
+        if host.rule_row is not None:
+            self.draw_rules(host)
+        elif game.rom:
             for i, (title, value) in enumerate((
                     (tr('Activité à héberger'), label_value('fh2.online_activity', host.activity)),
                     (tr('Visibilité du salon'), label_value('fh2.publish', host.publish)),
-                    (launch, None))):
-                y = 279 + i * 102
+                    (tr('Options du serveur'), label_value('fh2.rivals', host.rules['online_rivals'])),
+                    (launch if paired else tr('Associer playit.gg'), None))):
+                y = 273 + i * 79
                 active = host.row == i
-                self.tile(50, y, 832, 88, (29,57,69) if active else SURFACE, MINT if active else None)
-                self.text(title, 82, y+28, 23, WHITE, 440)
-                if value is not None:
-                    self.text('‹  '+value+'  ›', 550, y+29, 22, MINT if active else MUTED, 310)
+                self.tile(50, y, 832, 68, (29,57,69) if active else SURFACE, MINT if active else None)
+                self.text(title, 82, y+18, 23, WHITE, 440)
+                if i == 2:
+                    self.text(tr('IA')+' · '+value+'  ›', 540, y+19, 20, MINT if active else MUTED, 330)
+                elif value is not None:
+                    self.text('‹  '+value+'  ›', 550, y+19, 22, MINT if active else MUTED, 310)
+                elif not paired:
+                    self.text(tr('Connexion par QR code'), 540, y+19, 20, MINT if active else GOLD, 330)
                 else:
-                    self.hint('ok', tr('Valider'), 550, y+27, 292)
+                    self.hint('ok', tr('Valider'), 550, y+17, 292)
             if host.publish:
                 self.text(game.rooms.options['directory'] or tr('Annuaire PartyDeck'), 54, 613, 22, WHITE, 822)
                 self.text(tr('Votre adresse playit.gg sera publiée pour cette partie.'), 54, 655, 20, MUTED, 822)
@@ -444,7 +503,9 @@ class Online(App):
         self.tile(939,653,424,79,(31,73,76),radius=12)
         self.hint('launch', launch, 960, 677, 390)
         message = tr('Ces choix valent uniquement pour cette partie.')
-        if host.publish and not game.rooms.active:
+        if host.rule_row is not None and host.rules['online_rivals'] != 'off':
+            message = tr('Les IA occupent les places libres au départ.') + ' ' + message
+        elif host.publish and not game.rooms.active:
             message = game.rooms.message()
         if self.notice_until > time.monotonic():
             message = self.notice

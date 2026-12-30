@@ -649,7 +649,7 @@ def plugins(root):
             relay = settings.parent/'HorizonConnect/server/relay.py'
             assert relay.read_bytes() == (b'private' if i == 1 and host != 'online' else b'upstream')
             trip = relay.with_name('roadtrip.py')
-            assert trip.read_bytes() == (b'group' if i == 1 and host == '192.168.247.11' else b'upstream')
+            assert trip.read_bytes() == (b'group' if internet or (i == 1 and host == '192.168.247.11') else b'upstream')
             cfg = fh.ini(settings.read_bytes())
             private_split = host == '192.168.247.11' and split
             host_split = i == 1 and private_split
@@ -980,12 +980,14 @@ def linux_test(source):
     linux_view(source, 1, 1920, 1080, None, {}, mode='lan', resolution='keep')
     linux_view(source, 1, 1920, 1080, 1080, dict(graphics='low', frame_rate='60', vsync='off', antialiasing='msaax2'))
     linux_view(source, 1, 1920, 1080, 900, {}, resolution='900')
+    for role in ('host', 'guest'):
+        linux_view(source, 1, 1920, 1080, 1080, {}, mode='online', internet_role=role)
     linux_view(source, 1, 1920, 1080, None, dict(graphics='low', antialiasing='off'),
                festival_fix=False, native_events=False, resolution='keep')
 
 
 def linux_view(source, count, width, height, render_height, video, *, mode='split', festival_fix=True,
-               native_events=True, traffic=False, rivals='off', resolution='auto'):
+               native_events=True, traffic=False, rivals='off', resolution='auto', internet_role=None):
     from check_umu_mounts import aliases, mount, runtime_command
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp)
@@ -1004,7 +1006,7 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
             assert original[0x25e05] == 0 and muted[0x25e05] == 1
             assert original[0x25f90:0x25f93] == b'\x0f\x93\xc0' and muted[0x25f90:0x25f93] == b'\xb0\x01\x90'
             binary = runner(base/'custom', 'GE-Proton11-16-UMU')
-            player, rom = base/('j1' if render_height == 720 else 'j2'), base/'FH2.wsquashfs'
+            player, rom = base/('j1' if render_height == 720 or internet_role else 'j2'), base/'FH2.wsquashfs'
             stage = player/'.proton-test'
             stage.mkdir(parents=True)
             rom.touch()
@@ -1014,6 +1016,11 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                                   render_resolution=resolution,
                                   traffic=traffic, native_events=native_events, rivals=rivals, grid_mode='last',
                                   infected_count=3)
+            if internet_role:
+                profile['players'] = '1'
+                profile['fh2'].update(online_rivals='easy', online_grid_mode='last',
+                                      online_activity='freeroam', join_activity='freeroam',
+                                      server='93.184.216.34:12345' if internet_role == 'guest' else '')
             profiles.save_profile(base, rom, profile)
             lower, prefix = base/'solo', base/'native'
             # Azimuth can sit directly at S:\drive_c\game or one level below.
@@ -1042,7 +1049,11 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                                PARTYDECK_PLAYER_WIDTH=str(width), PARTYDECK_PLAYER_HEIGHT=str(height),
                                PRESSURE_VESSEL_FILESYSTEMS_RO='', PRESSURE_VESSEL_FILESYSTEMS_RW=''):
                 game = prefix/'drive_c/game'
-                fh.prepare(base, player, rom, game/relative, prefix, str(binary))
+                if internet_role:
+                    os.environ.update(PARTYDECK_FH2_RELAY='online', PARTYDECK_SESSION_PLAYERS='1',
+                                      PARTYDECK_FH2_HOST_REQUEST=base.name if internet_role == 'host' else '')
+                with patch('partydeck_fh2_playit.install_agent', return_value='1234567812345678'):
+                    fh.prepare(base, player, rom, game/relative, prefix, str(binary))
                 direct, target = aliases(base, game)
                 os.chdir(direct/relative)
                 applied = umu.prepare_game_mounts(player)
@@ -1105,9 +1116,22 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         assert (flow/'network_matchmaking.xml').read_bytes().count(b'show_join_confirmation="false"') == 2
                         assert statefile.read_bytes() == original_state
                     assert config['PartyDeck']['DualSense20'] == '0'
+                    assert str(dll.parent) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
+                    if internet_role:
+                        hosting = internet_role == 'host'
+                        assert config['PartyDeck']['HostMode'] == config['online']['OpenToLan'] == '0'
+                        assert config['PartyDeck']['InternetHost'] == str(int(hosting))
+                        assert config['PartyDeck']['InternetJoin'] == str(int(not hosting))
+                        assert config['PartyDeck']['Relay'] == ('' if hosting else '93.184.216.34:12345')
+                        with ZipFile(source/fh.PLUGIN) as bundle:
+                            assert subprocess.check_output([*runtime_command(), 'cat', dll]) == bundle.read('HorizonConnect-Online.dll')
+                        server = dll.parent / 'HorizonConnect/server'
+                        control = server / 'partydeck-rivals.txt'
+                        assert (control.read_text() if control.exists() else 'off') == ('easy last' if hosting else 'off')
+                        assert (b'PD_AI_MODES' in (server / 'relay.py').read_bytes()) == hosting
+                        continue
                     assert config['PartyDeck']['HostMode'] == ('2' if player.name == 'j1' else '0')
                     assert config['servers']['S1'] == 'PartyDeck LAN|192.168.247.11:5101'
-                    assert str(dll.parent) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
                     with ZipFile(source/fh.PLUGIN) as bundle:
                         expected = bundle.read('HorizonConnect-PartyDeck.dll')
                     assert b'FH2PluginVehicleUpdate\0' in expected

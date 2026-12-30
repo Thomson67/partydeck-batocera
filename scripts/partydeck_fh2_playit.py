@@ -82,15 +82,29 @@ def save_agent(path, key):
     atomic_write(path, json.dumps({'agent': key, 'id': secrets.token_hex(8)}), mode=0o600)
 
 
-def install_agent(path, prefix):
-    """Give HC its own SecretName inside the current private J1 Wine view only."""
-    from partydeck_profiles import atomic_write
+def agent_record(path):
     if not path.is_file() or path.resolve() != path or path.stat().st_size > 512:
-        return ''
+        return None
     record = json.loads(path.read_text(encoding='utf-8'))
     if (not isinstance(record, dict) or not valid_key(record.get('agent'))
             or not re.fullmatch('[a-f0-9]{16}', str(record.get('id', '')))):
         raise ValueError('agent')
+    return record
+
+
+def paired(path):
+    try:
+        return agent_record(path) is not None
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def install_agent(path, prefix):
+    """Give HC its own SecretName inside the current private J1 Wine view only."""
+    from partydeck_profiles import atomic_write
+    record = agent_record(path)
+    if not record:
+        return ''
     if not prefix.is_absolute() or prefix.resolve() != prefix:
         return ''
     for root in (prefix / 'pfx', prefix):
@@ -111,7 +125,7 @@ class Pairing:
     """Network work runs off the UI thread. Only the active dialog can commit a link."""
     def __init__(self, path):
         self.path = path
-        self.state = 'paired' if path.is_file() else 'initial'
+        self.state = 'paired' if paired(path) else 'initial'
         self.ready = threading.Event()
         self.stop = threading.Event()
         self.url = ''

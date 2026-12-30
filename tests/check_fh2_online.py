@@ -296,6 +296,16 @@ def controller(root):
             app.action('ok')
             assert not opts['publish']
             app.row = 7
+            app.action('ok')
+            assert app.tab == 2 and app.current_fields()[app.row][0] == 'fh2.online_rivals'
+            app.action('right')
+            assert opts['online_rivals'] == 'novice' and opts['rivals'] == 'off'
+            app.draw()
+            app.action('left')
+            assert opts['online_rivals'] == 'off'
+            app.action('prev')
+            assert app.tab == 1
+            app.row = 8
             if not agent.exists():
                 app.action('ok')
                 assert app.fh2_link and not app.fh2_host_requested
@@ -316,7 +326,7 @@ def controller(root):
                 finish(app.fh2_rooms)
                 launch(0)  # START from the server browser joins the selected room.
             assert opts['server'] == ROOM and not opts['publish']
-            app.row = 7
+            app.row = 8
             launch(0)  # An existing address takes priority even on the Host row.
             assert opts['server'] == ROOM
             opts.update(server='', online_activity='freeroam')
@@ -325,7 +335,7 @@ def controller(root):
             assert not opts['online_auto_host']
             app.draw()
             launch(0)
-            app.row = 7
+            app.row = 8
             launch(1, 'ok')  # Explicit one-time Host still works with the preference off.
             assert not opts['online_auto_host']
             app.row = 4
@@ -470,7 +480,7 @@ def online_host(root):
             data.update(adapter='fh2', players='2', configure_before_launch=True)
             data['fh2'] = fh2.defaults()
         if path == rom:
-            data['fh2'].update(server=ROOM, online_auto_host=False)
+            data['fh2'].update(server=ROOM, online_auto_host=False, rivals='pro', online_rivals='easy')
         profiles.save_profile(root, path, data)
     path = profiles.profile_path(root, rom)
     original = path.read_bytes()
@@ -532,9 +542,18 @@ def online_host(root):
         assert not app.items()
         app.action('next')
         assert app.host and app.agent_path().name == path.name
-        # A dummy association marker is enough for the UI, never call playit.gg.
+        # A stale empty marker is not a valid association. No playit.gg request.
         app.agent_path().parent.mkdir(exist_ok=True)
         app.agent_path().touch()
+        with patch.object(playit.Pairing, 'worker'):
+            app.action('save')
+            link = app.fh2_link
+            assert link.state == 'waiting' and link.matrix and link.url.startswith('https://playit.gg/claim/')
+            link.result = ('linked', 'test-device-only-0000')
+            link.ready.set()
+            link.poll()
+            app.action('ok')
+            assert app.host.paired and not app.fh2_link and not app.launch_pending
         app.action('save')
         assert app.fh2_link.state == 'paired'
         app.action('back')
@@ -543,6 +562,27 @@ def online_host(root):
         app.action('ok')
         assert app.host.publish and app.host.activity == 'roadtrip'
         app.draw()
+        app.action('down')
+        app.action('ok')
+        assert app.host.rule_row == 0 and app.host.rules['online_rivals'] == 'easy'
+        app.action('right')
+        app.action('down')
+        app.action('left')
+        assert app.host.rules['online_rivals'] == 'average' and not app.host.rules['online_ai_free']
+        app.action('down')
+        app.action('down')
+        app.action('ok')
+        assert not app.host.rules['online_ai_king']
+        app.action('down')
+        app.action('down')
+        app.action('left')
+        assert app.host.rules['online_infected_count'] == 9
+        app.action('down')
+        app.action('right')
+        app.draw()
+        app.action('back')
+        assert app.host.rule_row is None and app.host.rules['online_grid_mode'] == 'last'
+        assert app.games[0].rooms.options['online_rivals'] == 'easy'
         fetch.assert_called_once_with(HOST)
         with patch.object(ui, 'prepare_launch', return_value=None), patch.dict(os.environ, {fh2.JOIN_REQUEST: 'old'}):
             app.action('launch')
@@ -556,7 +596,7 @@ def online_host(root):
                     finish(app.games[0].rooms)
                     app.action('guide')
                     app.action('up')
-                    assert app.host.row == 2 and not app.host.publish
+                    assert app.host.row == 3 and not app.host.publish and app.host.paired
                 app.action('launch' if public else 'ok')
                 app.storage_future.result(timeout=3)
                 with patch.object(hub, 'Online', return_value=app), patch.object(hub.os, 'execve') as execute:
@@ -571,6 +611,23 @@ def online_host(root):
                     assert not session['fh2']['server'] and session['fh2']['publish'] is public
                     assert fh2.internet_join(session, j1) == 0
                     assert fh2.internet_host(session, j1, 'linked') == expected
+                    assert fh2.online_assets(session, path.stem) and not fh2.online_assets(session, 'another')
+                    assert session['fh2']['rivals'] == 'pro'
+                    rules = fh2.race_rules(session['fh2'], True)
+                    assert rules['rivals'] == ('average' if public else 'easy')
+                    assert rules['infected_count'] == (9 if public else 10)
+                    assert rules['grid_mode'] == ('last' if public else 'random')
+                    assert rules['ai_free'] is rules['ai_king'] is (not public)
+                    for broken in ({'server': ROOM}, dict(app.invitation.rules, online_infected_count=11),
+                                   dict(app.invitation.rules, online_ai_free=1)):
+                        request = path.stem + '/freeroam/public/' + json.dumps(broken)
+                        with patch.dict(os.environ, {fh2.HOST_REQUEST: request}):
+                            try:
+                                profiles.read_profile(root, rom)
+                            except ValueError:
+                                pass
+                            else:
+                                raise AssertionError('invalid host rules')
                     assert not fh2.internet_host(session, j1, '')
                     assert not fh2.internet_host(session, j1.parent/'j2', 'linked')
                     assert not fh2.internet_host(session, root/'another/j1', 'linked')

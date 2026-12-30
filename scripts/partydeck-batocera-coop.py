@@ -2033,7 +2033,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             count = '1'
             if input_mode == 'clavier-j2':
                 input_mode = 'clavier-j1'
-        else:
+        if not fh2.online(profile) or fh2.online_assets(profile, profile_path(base, original).stem):
             import partydeck_fh2_assets
             partydeck_fh2_assets.prepare(base)
     if profile and profile.get('adapter')=='hollowknight-hkmultiplayer':

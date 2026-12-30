@@ -1,9 +1,11 @@
 """Exercise the published FH2 mirror without a game or an installed PartyDeck."""
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import socket
 import sys
+import threading
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -43,6 +45,72 @@ def check_arena_counts(server):
                 assert len(relay.bots_add.call_args.args[1]) == expected
             else:
                 relay.bots_add.assert_not_called()
+
+
+def check_online_races(base, packages, online):
+    """Run the published relay without a socket, a game or an actual playit association."""
+    area = base / 'internet-races' / 'j1' / 'fh2'
+    plugins = area / 'mods/Forza Horizon 2/Horizon Connect/plugins'
+    server = plugins / 'HorizonConnect/server'
+    for mode in (1, 2):
+        fh.setup_plugins(area, packages, 'J1', 'online', True, agent_id='1234567812345678',
+                         internet=mode, rivals='average', grid_mode='last', king_count=4, infected_count=7,
+                         ai_modes=(True, False, True, True))
+        assert (plugins/'HorizonConnect.dll').read_bytes() == online
+        cfg = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
+        assert cfg['online']['OpenToLan'] == cfg['PartyDeck']['Split'] == '0'
+        assert cfg['PartyDeck']['InternetHost'] == str(mode)
+        assert (server/'partydeck-rivals.txt').read_text() == 'average last'
+        service = (server/'fh2srv.py').read_bytes()
+        assert b"'profiles': DRIVATARS" in service and b'X-PartyDeck-Session' not in service
+        script = (server/'relay.py').read_bytes()
+        assert b'FH2O?' in script and not any(k in script for k in (b'PDH2?', b'PDS2?', b'PDT2', b'PDR2?'))
+        assert not (server/'partydeck-designs.json').exists()
+        for name, digest in assets.FILES.items():
+            if name.endswith(('.nav', '.pdr')):
+                assert sha256((server / Path(name).name).read_bytes()).hexdigest() == digest
+        check_arena_counts(server)
+        with patch.dict(sys.modules), patch.object(sys, 'path', [str(server), *sys.path]):
+            import relay
+            import pd_rivals
+            udp = Mock()
+            with patch.object(relay, 'open_socket', return_value=udp), patch.object(threading, 'Thread'), \
+                    patch.object(pd_rivals, 'Rivals') as planner:
+                planner.return_value.styles = {'driver': {}}
+                planner.return_value.cars = {1: ()}
+                planner.return_value.grid_mode = 'last'
+                free = relay.start(None, threading.Lock(), leader_xuid=15, gamedb='test', profiles=['driver'])
+                assert planner.call_count == 2
+                planner.assert_called_with('average', 'test', ['driver'], 'last')
+            trip = free.hub.worlds['roadtrip']
+            assert free.pd_mode_enabled() == ('freeroam', True)
+            assert trip.pd_mode_enabled() == ('roadtrip', False)
+            assert hasattr(trip.rt, 'party_drive')
+            # The public directory counts humans only, even when the grid is full of bots.
+            free.peers = {i: SimpleNamespace(user=i, is_bot=i > 2) for i in range(1, 11)}
+            address = ('127.0.0.1', 12345)
+            udp.recvfrom.side_effect = [(b'FH2O?', address), StopIteration]
+            try:
+                free.hub.run()
+            except StopIteration:
+                pass
+            udp.sendto.assert_called_once()
+            data, target = udp.sendto.call_args.args
+            assert target == address and data.startswith(b'FH2O!')
+            info = json.loads(data[5:])
+            assert info['players'] == 2 and info['roadtrip'] == 0
+        # A previous host may join as a guest. No local AI or LAN-only settings may survive.
+        fh.setup_plugins(area, packages, 'J1', 'online', True, server='93.184.216.34:12345',
+                         joining=mode, rivals='expert')
+        assert (server/'partydeck-rivals.txt').read_text() == 'off'
+        assert b'private_rivals' not in (server/'relay.py').read_bytes()
+        assert b'party_drive' not in (server/'roadtrip.py').read_bytes()
+        assert b'X-PartyDeck-Session' not in (server/'fh2srv.py').read_bytes()
+        fh.setup_plugins(area, packages, 'J1', 'online', True, agent_id='1234567812345678',
+                         internet=mode, rivals='average', ai_modes=(False,)*4)
+        assert (server/'partydeck-rivals.txt').read_text() == 'off'
+        assert b'private_rivals' not in (server/'relay.py').read_bytes()
+        assert b'party_drive' in (server/'roadtrip.py').read_bytes()
 
 
 def check_mangohud_lookup(binary):
@@ -159,6 +227,7 @@ def check_release(source):
             assert cfg['PartyDeck']['Relay'] == '93.184.216.34:12345'
             assert cfg['PartyDeck']['HostMode'] == cfg['PartyDeck']['AutoJoin'] == cfg['online']['OpenToLan'] == '0'
         with patch.object(fh, '__file__', str(base / 'partydeck_fh2.py')):
+            check_online_races(base, packages, online)
             for seat, digest in (
                     ('j1', '34914fe080ff3999c7dd5ba27799e836596617e56a11e24ce96fc4520ee064cd'),
                     ('j2', 'd4b616bb8549afcb54321bacc82104f3219acbbb7481fc57b500b23e83f5dce0')):

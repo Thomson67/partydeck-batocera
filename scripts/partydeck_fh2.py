@@ -69,6 +69,8 @@ def matches(rom):
 
 AI_KEYS = ('ai_free', 'ai_trip', 'ai_king', 'ai_infected')
 ARENA_COUNTS = range(1, 11)
+AI_SETTINGS = ('rivals', *AI_KEYS, 'king_count', 'infected_count', 'grid_mode')
+ONLINE_RULES = tuple('online_' + key for key in AI_SETTINGS)
 
 
 def host_seats(profile):
@@ -144,7 +146,7 @@ def mode_relay(data, flags):
 
 
 def defaults():
-    return dict(names=[f'J{i}' for i in range(1, 9)], server='',
+    options = dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 favorites=[], directory='', publish=True, online_auto_host=True, online_activity='freeroam',
                 join_activity='auto', render_resolution='auto',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
@@ -153,6 +155,27 @@ def defaults():
                 vertical_fov=0, vertical_distance='auto', vertical_height=0,
                 rivals='off', grid_mode=GRID_MODES[0],
                 **dict.fromkeys(AI_KEYS, True), **dict.fromkeys(VIDEO, 'keep'))
+    # Existing public rooms stay human-only until the host opts in.
+    options.update({'online_' + key: options[key] for key in AI_SETTINGS})
+    return options
+
+
+def server_rules(options):
+    """Only these local host preferences may travel with a one-shot launch."""
+    return {key: options[key] for key in ONLINE_RULES}
+
+
+def check_rules(options, prefix=''):
+    if (options[prefix + 'rivals'] not in RIVALS or options[prefix + 'grid_mode'] not in GRID_MODES
+            or any(type(options[prefix + key]) is not bool for key in AI_KEYS)
+            or any(type(options[prefix + k]) is not int or options[prefix + k] not in ARENA_COUNTS
+                   for k in ('king_count', 'infected_count'))):
+        raise ValueError(tr('Réglages FH2 invalides.'))
+
+
+def race_rules(options, internet):
+    """Keep Internet hosting preferences separate from LAN and Split."""
+    return {key: options[('online_' if internet else '') + key] for key in AI_SETTINGS}
 
 
 def server_address(value):
@@ -186,12 +209,12 @@ def validate(options):
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
             'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-            'auto_confirm', 'map_travel', 'native_events', 'online_auto_host', *AI_KEYS)):
+            'auto_confirm', 'map_travel', 'native_events', 'online_auto_host')):
         raise ValueError(tr('Réglages FH2 invalides.'))
+    check_rules(data)
+    check_rules(data, 'online_')
     data['traffic'] = traffic_mode(data['traffic'])
     if (type(data['host_player']) is not int or data['host_player'] not in range(1,5)
-            or any(type(data[k]) is not int or data[k] not in ARENA_COUNTS
-                   for k in ('king_count', 'infected_count'))
             or not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or data['online_activity'] not in ONLINE_ACTIVITIES
             or data['join_activity'] not in JOIN_ACTIVITIES
@@ -199,7 +222,6 @@ def validate(options):
             or type(data['vertical_fov']) not in (str,int) or data['vertical_fov'] not in VERTICAL_FOV
             or type(data['vertical_distance']) not in (str, int) or data['vertical_distance'] not in VERTICAL_DISTANCE
             or type(data['vertical_height']) is not int or data['vertical_height'] not in VERTICAL_HEIGHT
-            or data['rivals'] not in RIVALS or data['grid_mode'] not in GRID_MODES
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
@@ -233,9 +255,19 @@ def online_invitation(data, digest):
             raise ValueError(tr('Réglages FH2 invalides.'))
         data[ADAPTER].update(server=address, join_activity=activity, publish=False, online_auto_host=False)
     elif host.startswith(prefix):
-        activity, _, visibility = host[len(prefix):].partition('/')
+        activity, _, payload = host[len(prefix):].partition('/')
+        visibility, extra, encoded = payload.partition('/')
         if activity not in ONLINE_ACTIVITIES or visibility not in ('public', 'unlisted'):
             raise ValueError(tr('Réglages FH2 invalides.'))
+        if extra:
+            try:
+                rules = json.loads(encoded) if len(encoded) <= 512 else None
+            except ValueError:
+                rules = None
+            if not isinstance(rules, dict) or rules.keys() != set(ONLINE_RULES):
+                raise ValueError(tr('Réglages FH2 invalides.'))
+            check_rules(rules, 'online_')
+            data[ADAPTER].update(rules)
         data[ADAPTER].update(server='', online_activity=activity, publish=visibility == 'public')
     else:
         # A plain digest comes from the configurator and uses its saved settings.
@@ -263,6 +295,15 @@ def internet_host(profile, player, agent_id):
             and os.environ.get(HOST_REQUEST, '').partition('/')[0] == player.parent.name):
         return HOST_MODES[profile[ADAPTER]['online_activity']]
     return 0
+
+
+def online_assets(profile, digest):
+    """Only an explicit Internet host with at least one active AI mode needs navigation."""
+    if not online(profile) or os.environ.get(HOST_REQUEST, '').partition('/')[0] != digest:
+        return False
+    settings = profile[ADAPTER]
+    rules = race_rules(settings, True)
+    return not settings['server'] and rules['rivals'] != 'off' and any(ai_enabled_modes(rules))
 
 
 
@@ -2495,7 +2536,22 @@ def pd_trip27(relay,ai):
     r=pd_edit(r,'                for m, ro in self.in_order(peer, msg, o):',"                for m, ro in self.in_order(peer, msg, o):\n                    if m==8 and self.rt and self.tag and ro['router']==1:\n                        self.pd_tag_update34(peer,ro)")
     return r.encode(),pd_edit(ai,b'            scores = driver.scores((now-self.go_at)*.001)\n',b'            scores = driver.scores((now-self.go_at)*.001)\n            if r.rt and driver.bot.finished:driver.bot.pd_finish27=(r.event_no,(now-self.go_at)*.001)\n')
 
-def pd_setup_arenas(server, ai_modes, split, king_count=6, infected_count=10):
+def online_race_relay(races, upstream):
+    """Keep the original Internet dispatch loop, including the public room counters.
+
+    Only the gameplay code needs the PartyDeck variant. The LAN driving,
+    session polling and local host controls do not belong on the tunnel.
+    """
+    start = races.index(b'    def driving(self, addr, active):')
+    end = races.index(b'def private_rivals(', start)
+    original = upstream.index(b'    def run(self):')
+    loop = upstream[original:upstream.index(b'def start(', original)]
+    result = races[:start] + loop + races[end:]
+    compile(result, 'relay.py', 'exec')
+    return result
+
+
+def pd_setup_arenas(server, ai_modes, split, king_count=6, infected_count=10, *, internet_source=None):
     relay, rivals = server/'relay.py', server/'pd_rivals.py'
     try:
         # The relay is written last. If the second write fails, the original
@@ -2504,7 +2560,7 @@ def pd_setup_arenas(server, ai_modes, split, king_count=6, infected_count=10):
         if not split:
             # LAN hosts need the same selection code, without private design data.
             raw = pd_rivals_script(raw.decode('utf-8')).encode('utf-8')
-        r, ai = pd_arena_code(relay.read_bytes(), raw)
+        r, ai = pd_arena_code(relay.read_bytes() if internet_source is None else internet_source, raw)
         if any(type(n) is not int or n not in ARENA_COUNTS for n in (king_count, infected_count)):
             raise ValueError('Invalid arena AI count')
         ai = pd_edit(ai, b'PD_KING_COUNT = 6', f'PD_KING_COUNT = {king_count}'.encode())
@@ -2525,6 +2581,15 @@ def pd_setup_arenas(server, ai_modes, split, king_count=6, infected_count=10):
         routes = server/'pd_routes.py'
         write_private(routes, pd_routes_code(routes.read_bytes()))
         write_private(rivals, ai)
+        if internet_source is not None:
+            r = online_race_relay(r, relay.read_bytes())
+            # Keep the original local web service. Pass its stock driver profiles
+            # to the race planner without enabling private session offers.
+            service = server/'fh2srv.py'
+            source = pd_edit(service.read_bytes(), b'drivatar_names=[',
+                             b"**({'profiles': DRIVATARS} if hasattr(relay, 'private_rivals') else {}), drivatar_names=[")
+            compile(source, 'fh2srv.py', 'exec')
+            write_private(service, source)
         write_private(relay, r)
         print('PartyDeck FH2 · AI modes free/trip/king/infected', ai_modes, flush=True)
     except (OSError, ValueError, SyntaxError) as error:
@@ -2655,14 +2720,18 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             if not leader and auto_join:
                 hc_dll=pd_guest25(hc_dll)
         write_private(plugins/'HorizonConnect.dll', hc_dll)
-        with_rivals = leader and host == '192.168.247.11' and rivals != 'off'
-        if leader and host == '192.168.247.11':
+        private_host = leader and host == '192.168.247.11'
+        with_rivals = (private_host or bool(internet)) and rivals != 'off' and (not internet or any(ai_modes))
+        internet_source = None
+        if private_host or internet:
             server_dir = regular_directory(plugins/'HorizonConnect/server')
             control = f'{rivals} {grid_mode}' if with_rivals else 'off'
             write_private(server_dir/'partydeck-rivals.txt', control.encode('ascii'))
             if with_rivals:
                 for script in ('pd_rivals.py', 'pd_routes.py'):
                     write_private(server_dir/script, bundle.read(script))
+                if internet:
+                    internet_source = bundle.read('relay.py')
         elif (plugins/'HorizonConnect/server/partydeck-rivals.txt').is_file():
             # A former host can now join as a guest or use the public server.
             write_private(plugins/'HorizonConnect/server/partydeck-rivals.txt', b'off')
@@ -2670,12 +2739,11 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             # The offer fallback uses the local session directory. The Split
             # host needs the road-traffic flag. Rivals need the solo UserInfo profiles.
             write_private(plugins/'HorizonConnect/server/fh2srv.py', bundle.read('fh2srv.py'))
+        if private_host or internet:
+            # Wait for the drivers present at the vote and at the starting line.
+            write_private(plugins/'HorizonConnect/server/roadtrip.py', bundle.read('roadtrip.py'))
         if leader and not public:
-            # Only the private host answers activity queries. Restore the
-            # upstream server from the main ZIP when switching to online.
             write_private(plugins/'HorizonConnect/server/relay.py', bundle.read('relay.py'))
-            if host == '192.168.247.11':
-                write_private(plugins/'HorizonConnect/server/roadtrip.py', bundle.read('roadtrip.py'))
             if split_host:
                 write_private(plugins/'HorizonConnect/server/traffic.py', bundle.read('traffic.py'))
     pd_stage_duel(area,plugins,split and not public and rivals!='off' and ai_modes[0])
@@ -2683,7 +2751,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
                     and os.environ.get('PARTYDECK_SCREEN_PLAYERS')=='2')
     pd_setup_designs(area, plugins/'HorizonConnect/server', split and rivals != 'off', leader)
     if with_rivals:
-        pd_setup_arenas(plugins/'HorizonConnect/server', ai_modes, split, king_count, infected_count)
+        pd_setup_arenas(plugins/'HorizonConnect/server', ai_modes, split, king_count, infected_count,
+                        internet_source=internet_source)
     if split_host and auto_join:
         relay = plugins/'HorizonConnect/server/relay.py'
         try:
@@ -3156,6 +3225,9 @@ def prepare(base, player, rom, directory, prefix, wine):
             print('PartyDeck FH2 · playit setup unavailable, use My server in game', flush=True)
     internet = internet_host(profile, player, agent_id)
     joining = internet_join(profile, player)
+    rules = race_rules(settings, host == 'online')
+    if host == 'online' and (not internet or not any(ai_enabled_modes(rules))):
+        rules['rivals'] = 'off'
     name = settings['names'][int(player.name[1:])-1]
     leader = leading_seat(player, host)
     festival = profile['play_mode'] == 'split' and settings['festival_fix']
@@ -3192,11 +3264,13 @@ def prepare(base, player, rom, directory, prefix, wine):
             agent_id=agent_id, internet=internet, joining=joining,
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
-            split=split, traffic=settings['traffic'], rivals=settings['rivals'], grid_mode=settings['grid_mode'],
-            ai_modes=ai_enabled_modes(settings), king_count=settings["king_count"],
-            infected_count=settings["infected_count"],
+            split=split, traffic=settings['traffic'], rivals=rules['rivals'], grid_mode=rules['grid_mode'],
+            ai_modes=ai_enabled_modes(rules), king_count=rules['king_count'],
+            infected_count=rules['infected_count'],
             dualsense=(host == '192.168.247.11' or bool(internet)) and dualsense20(child(directory, 'd3d12.dll')))
-        events = host != 'online' and settings['native_events']
+        # Both endpoints need FH2's own route activations when the session
+        # switches from solo to Free Roam, including via the playit tunnel.
+        events = settings['native_events']
         winmm = session_fixes(winmm, festival=festival, events=events)
         if vertical: winmm=pd_vertical_profile28(winmm)
         if hud35:
@@ -3229,7 +3303,7 @@ def prepare(base, player, rom, directory, prefix, wine):
           f"host_seat={int(leader)} · internet_host={internet} · internet_join={joining} · game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={split_vkd3d} · no_descriptor_heap={split_vkd3d} · fault={split_vkd3d} · pipeline_library_app_cache={split_vkd3d} · "
           f"confirm={confirmation} · handoff={int(handoff)} · map_travel={int(bool(media['pause.xml']))} · "
-          f"rivals={settings['rivals'] if leader and host == '192.168.247.11' else 'off'} · "
+          f"rivals={rules['rivals'] if internet or (leader and host == '192.168.247.11') else 'off'} · "
           f"native_events={int(events)} · traffic={int(not split or bool(settings['traffic']))} · "
           f"road_traffic={int(split and settings['traffic'] == 'road')} · {video}", flush=True)
 
