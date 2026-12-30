@@ -181,7 +181,7 @@ class Pairing:
             'initial': tr('Associez ce PC une seule fois pour héberger. Les invités peuvent jouer sans compte.'),
             'waiting': tr('Scannez ce code, connectez-vous sur playit.gg et confirmez l’association de ce PC.'),
             'paired': tr('Association enregistrée sur ce PC. Réassociez uniquement pour changer de compte ou après révocation.'),
-            'linked': tr('Association enregistrée. Dans FH2, ouvrez My server puis Set up ou Join.'),
+            'linked': tr('Association enregistrée. Vérifiez votre compte playit.gg puis choisissez Héberger une partie.'),
             'expired': tr('Lien expiré. Générez un nouveau code.'),
             'rejected': tr('Association refusée sur playit.gg.'),
             'error': tr('Impossible de terminer l’association avec playit.gg. Réessayez.'),

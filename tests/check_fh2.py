@@ -606,6 +606,7 @@ def plugins(root):
                          b'[Compatibility]\nDisableParentalLocks=1\nGenerateMissingSaveCommits=1')
     with ZipFile(dll, 'w') as archive:
         archive.writestr('HorizonConnect-PartyDeck.dll', b'patched')
+        archive.writestr('HorizonConnect-Online.dll', b'paired')
         archive.writestr('fh2srv.py', b'offers')
         archive.writestr('relay.py', b'private')
         archive.writestr('pd_rivals.py', b'drivers')
@@ -623,17 +624,17 @@ def plugins(root):
     for i in (1, 2):
         area = root/f'j{i}'
         def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=False,
-                      rivals='off', grid_mode='random', agent_id=''):
+                      rivals='off', grid_mode='random', agent_id='', internet=0):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
                                           music_j1_only=False, auto_join=auto, host_mode=mode,
                                           auto_confirm=confirm, dualsense=True, split=split, traffic=traffic,
-                                          rivals=rivals, grid_mode=grid_mode, agent_id=agent_id)
+                                          rivals=rivals, grid_mode=grid_mode, agent_id=agent_id, internet=internet)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
-            assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
+            assert extra['Compatibility']['DisableParentalLocks'] == '1'
             assert extra['Compatibility']['GenerateMissingSaveCommits'] == '1'
             settings = area/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
-            assert settings.with_suffix('.dll').read_bytes() == b'patched'
+            assert settings.with_suffix('.dll').read_bytes() == (b'paired' if agent_id and host == 'online' else b'patched')
             relay = settings.parent/'HorizonConnect/server/relay.py'
             assert relay.read_bytes() == (b'private' if i == 1 and host != 'online' else b'upstream')
             trip = relay.with_name('roadtrip.py')
@@ -651,7 +652,8 @@ def plugins(root):
             expected = fh.HOST_MODES[mode] if i == 1 and host == '192.168.247.11' else 0
             assert cfg['PartyDeck']['HostMode'] == str(expected)
             active = host == '192.168.247.11' and (mode != 'manual' if i == 1 else auto)
-            assert cfg['PartyDeck']['DualSense20'] == str(int(active))
+            assert cfg['PartyDeck']['DualSense20'] == str(int(active or bool(internet)))
+            assert cfg['PartyDeck']['InternetHost'] == str(internet)
             assert cfg['PartyDeck']['AutoConfirm'] == str(int(active and confirm))
             private_host = host == '192.168.247.11' and i == 1
             if private_host:
@@ -697,6 +699,10 @@ def plugins(root):
             ini_path.write_bytes(fh.render(linked))
             assert configure('online', agent_id='1234567812345678')['online']['HostAddress'] == 'host.ply.gg:12345'
             assert not configure('online', agent_id='2345678923456789')['online']['HostAddress']
+            for activity in (1, 2):
+                cfg = configure('online', agent_id='2345678923456789', internet=activity)
+                assert cfg['PartyDeck']['Relay'] == '' and cfg['PartyDeck']['HostMode'] == '0'
+            assert configure('online', agent_id='2345678923456789')['PartyDeck']['InternetHost'] == '0'
             assert not chooser['PartyDeck']['Relay'] and chooser['xbl']['Xuid'] == cfg['xbl']['Xuid']
             local = configure('127.0.0.1')
             assert local['servers']['S2'] == 'PartyDeck LAN|127.0.0.1:5101'

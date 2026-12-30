@@ -909,7 +909,10 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         else 'FH2 · P3 · Direct DualSense Edge access, automatic reconnection off.')
     browser = fields(1, 'fh2', session=online)
     assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
-        'fh2.playit', 'fh2.host', 'fh2.publish', 'fh2.directory']
+        'fh2.playit', 'fh2.host', 'fh2.publish', 'fh2.online_activity', 'fh2.directory']
+    assert browser[6][1] == ('Activité à héberger' if language == 'fr' else 'Activity to host')
+    assert browser[6][2] == ['freeroam', 'roadtrip']
+    assert label_value('fh2.online_activity', 'freeroam') == ('Balade libre' if language == 'fr' else 'Free Roam')
     assert browser[1][1] == ('Serveurs Horizon Connect' if language == 'fr' else 'Horizon Connect servers')
     assert browser[3][1] == ('Associer playit.gg' if language == 'fr' else 'Link playit.gg')
     assert label_value('fh2.publish', False) == ('Non répertorié' if language == 'fr' else 'Unlisted')

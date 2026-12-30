@@ -156,7 +156,7 @@ def pairing(root):
 
 def controller(root):
     os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
-    from partydeck_couch import App
+    from partydeck_couch import App, configure, profile_path
     rom = root / 'FH2.wsquashfs'
     rom.touch()
     app = App(root, rom, windowed=True)
@@ -195,9 +195,33 @@ def controller(root):
             app.action('ok')
             assert not opts['publish']
             app.row = 4
-            with patch.object(app, 'launch') as launch:
+            agent = root / 'fh2-playit' / profile_path(root, rom).name
+            if not agent.exists():
                 app.action('ok')
-                launch.assert_called_once()
+                assert app.fh2_link and not app.fh2_host_requested
+                app.action('back')
+                playit.save_agent(agent, 'test-device-only-0000')
+            with patch.object(app, 'save', return_value=True), patch.object(app, 'storage_job') as launch:
+                app.action('ok')
+                launch.assert_called_once_with('launch')
+                assert app.fh2_host_requested and app.launch_pending
+                app.launch_pending = False
+            game = root / 'runtime' / agent.stem
+            with patch.dict(os.environ, {}), patch('partydeck_couch.App', return_value=app), \
+                    patch.object(app, 'run', return_value=True):
+                assert configure(root, rom, single=True) == rom
+                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 1
+                assert fh2.internet_host(app.model.data, game/'j2', 'agent') == 0
+                assert fh2.internet_host(app.model.data, game/'j1', '') == 0
+                assert fh2.internet_host(app.model.data, root/'other/j1', 'agent') == 0
+                opts['online_activity'] = 'roadtrip'
+                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 2
+                opts['server'] = ROOM
+                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 0
+                opts.update(online_activity='freeroam', server='')
+                app.fh2_host_requested = False
+                configure(root, rom, single=True)
+                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 0
     finally:
         app.close_fh2_panel()
         app.library_pool.shutdown(wait=True)

@@ -135,6 +135,18 @@ def check_release(source):
         packages = [deps.package(name, base) for name in (fh.LOADER, fh.CONNECT, fh.PLUGIN)]
         with ZipFile(packages[2]) as bundle:
             original = bundle.read('HorizonConnect-PartyDeck.dll')
+            online = bundle.read('HorizonConnect-Online.dll')
+            assert sha256(online).hexdigest() == '186e1a905f546b7c220fe65b9dc5f3f3e64e7e9aad0297de3f98c961540cbe48'
+        for mode in (1, 2):
+            area = base / 'internet' / 'j1' / 'fh2'
+            _, options = fh.setup_plugins(area, packages, 'J1', 'online', True,
+                                         agent_id='1234567812345678', internet=mode)
+            plugins = area / 'mods/Forza Horizon 2/Horizon Connect/plugins'
+            assert (plugins/'HorizonConnect.dll').read_bytes() == online
+            assert fh.ini(options)['Compatibility']['DisableParentalLocks'] == '1'
+            cfg = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
+            assert cfg['PartyDeck']['InternetHost'] == str(mode) and not cfg['PartyDeck']['Relay']
+            assert cfg['online']['OpenToLan'] == '0' and cfg['online']['SecretName'] == 'partydeck-playit.txt'
         with patch.object(fh, '__file__', str(base / 'partydeck_fh2.py')):
             for seat, digest in (
                     ('j1', '34914fe080ff3999c7dd5ba27799e836596617e56a11e24ce96fc4520ee064cd'),
