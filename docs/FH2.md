@@ -101,6 +101,8 @@ Sur une version compatible, PartyDeck utilise une copie privée temporaire d’A
 
 La couche Vulkan locale `VK_LAYER_FH2_measure47` (version 48) diffère la destruction de certaines textures 2D à allocation éparse sans mémoire associée sur les GPU AMD compatibles. La réservation d’adresse reste bornée et prend fin à la destruction du périphérique. Le test de 16 manches alternées de Roi et d’Infection sans relancer FH2 s’est terminé sans crash. Cet essai ne permet pas d’attribuer la cause initiale à un composant précis.
 
+Sur Batocera 43apuv.1, MangoHud peut demander `vkCreateDevice` à la couche v48 sans fournir d’instance Vulkan. La couche accepte désormais cette requête. En écran partagé, les deux compteurs de FPS peuvent fonctionner avec la protection AMD active. Au premier lancement après la mise à jour, PartyDeck récupère le paquet corrigé si la couche compatible manque. Les réglages de caméra et de MangoHud sont conservés.
+
 ## DualSense et DualSense Edge
 
 Le profil FH2 donne à chaque joueur un accès direct à sa propre DualSense ou DualSense Edge, en USB ou en Bluetooth. Allumez les manettes avant de lancer le jeu. Si vous utilisez le mod FH2-DualSense, laissez-le dans le dossier du jeu et cochez **Activer HIDRAW** pour ce jeu dans Windows Party.
@@ -236,6 +238,8 @@ With at least two local players in Split, PartyDeck appends `pipeline_library_ap
 
 On compatible AMD GPUs the local Vulkan layer `VK_LAYER_FH2_measure47` (version 48) defers the destruction of certain unbound sparse 2D textures. It keeps a bounded address reservation until device teardown. The 16-round alternating King and Infected run finished without restarting FH2 or crashing. This does not identify which component caused the original crash.
 
+On Batocera 43apuv.1, MangoHud can request `vkCreateDevice` from the v48 layer without passing a Vulkan instance. The layer now accepts this lookup. Both split-screen FPS counters can run with the AMD fix active. On the first launch after updating, PartyDeck fetches the new package if the compatible layer is missing. Camera and MangoHud settings are preserved.
+
 ### Shared traffic in Split
 
 Choose a mode in **Options → Shared traffic**, save and restart FH2. This only affects civilian cars in Split. Player cars, LAN and Online remain unchanged.
@@ -293,4 +297,4 @@ If both screens report a lost Xbox Live connection, keep PartyDeck in **Split** 
 - [FH2MP analysis of Extra Options and online event markers](https://github.com/Charelene/FH2MP/blob/a1e87f79fcb8a2b4ce748abe70d9b9c5f77ea4ab/shim/src/eo_routes.inc)
 - [Horizon Connect 1.4.2 by Xyjio](https://github.com/Xyjio/horizon-connect/tree/v1.4.2) · [Installation](https://github.com/Xyjio/horizon-connect/blob/v1.4.2/docs/INSTALL.md)
 - [Forza XB1 Extra Options 0.6.1 by RokkuDayo](https://github.com/RokkuDayo/ForzaHorizon2_ExtraOptions)
-- [PartyDeck FH2 v48 mirror, sources, notices and SHA-256](https://github.com/Thomson67/partydeck-dependencies/tree/2abb09f62e41058df2824f1af7984e0d99a949b4/fh2/v48)
+- [PartyDeck FH2 v48 mirror, sources, notices and SHA-256](https://github.com/Thomson67/partydeck-dependencies/tree/023317b43a693d43d17394ccc66f3d6893d3d0f6/fh2/v48)

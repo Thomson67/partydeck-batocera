@@ -484,17 +484,17 @@ def instrument(source, hook, skip_launcher=True, *, single_queue=False, mesa_tri
             # FH2 split AMD, v48. Fail back to v46 if the optional pair is absent.
             from hashlib import sha256
             from pathlib import Path
-            layer = Path('/userdata/system/windows-party/dependencies/fh2/1.4.2-pd13-amd-v48/leger48')
+            layer = Path('/userdata/system/windows-party/dependencies/fh2/1.4.2-pd13-amd-v48/leger48/compat')
             try:
                 enabled = layer.resolve() == layer and all(
                     not (layer/name).is_symlink() and (layer/name).is_file()
                     and (layer/name).stat().st_size <= 65536
                     and sha256((layer/name).read_bytes()).hexdigest() == digest
-                    for name, digest in {'sonde47.so': 'e94059d996921a6d4052726eff121cf73a8d174cb95da26e6bd9ac98e300f9aa', 'sonde47.json': '15f8e3414ea1fe23d96b2d77ebc9edd070666756644cb4874c6bcd25c90eb580'}.items())
+                    for name, digest in {'sonde47.so': 'b4b2bb5bbe7a63bf5ec23ce1f52a24262d4ac339098a0937c5414a8eb503474d', 'sonde47.json': '15f8e3414ea1fe23d96b2d77ebc9edd070666756644cb4874c6bcd25c90eb580'}.items())
             except (OSError, RuntimeError):
                 enabled = False
             if enabled:
-                env += r' VK_ADD_LAYER_PATH="/userdata/system/windows-party/dependencies/fh2/1.4.2-pd13-amd-v48/leger48${VK_ADD_LAYER_PATH:+:${VK_ADD_LAYER_PATH}}"'
+                env += r' VK_ADD_LAYER_PATH="/userdata/system/windows-party/dependencies/fh2/1.4.2-pd13-amd-v48/leger48/compat${VK_ADD_LAYER_PATH:+:${VK_ADD_LAYER_PATH}}"'
                 env += r' VK_INSTANCE_LAYERS="VK_LAYER_FH2_measure47${VK_INSTANCE_LAYERS:+:${VK_INSTANCE_LAYERS}}"'
 
     if mesa_trial:

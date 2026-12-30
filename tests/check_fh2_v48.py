@@ -44,6 +44,31 @@ def check_arena_counts(server):
                 relay.bots_add.assert_not_called()
 
 
+def check_mangohud_lookup(binary):
+    """Repeat the Vulkan query made by Batocera's MangoHud before device creation."""
+    if sys.platform != 'linux' or os.uname().machine != 'x86_64':
+        return
+    import ctypes as c
+
+    # VkNegotiateLayerInterface from vk_layer.h. No Vulkan driver or GPU needed.
+    lookup = c.CFUNCTYPE(c.c_void_p, c.c_void_p, c.c_char_p)
+
+    class Interface(c.Structure):
+        _fields_ = [('sType', c.c_int), ('pNext', c.c_void_p), ('version', c.c_uint32),
+                    ('get_instance_proc', lookup), ('get_device_proc', c.c_void_p),
+                    ('get_physical_device_proc', c.c_void_p)]
+
+    layer = c.CDLL(str(binary))
+    negotiate = layer.vkNegotiateLoaderLayerInterfaceVersion
+    negotiate.argtypes = [c.POINTER(Interface)]
+    negotiate.restype = c.c_int
+    interface = Interface(sType=1, version=2)
+    assert negotiate(c.byref(interface)) == 0 and interface.version == 2
+    assert interface.get_instance_proc(None, b'vkCreateInstance')
+    assert interface.get_instance_proc(None, b'vkCreateDevice')
+    assert not interface.get_instance_proc(None, b'vkDestroyInstance')
+
+
 def check_release(source):
     def local(url, timeout):
         return (source / url.rsplit('/', 1)[1]).open('rb')
@@ -58,6 +83,7 @@ def check_release(source):
             assert sha256((root / name).read_bytes()).hexdigest() == digest
         layer = root / assets.LAYER
         binary, manifest = layer / 'sonde47.so', layer / 'sonde47.json'
+        check_mangohud_lookup(binary)
         with patch.object(assets, 'package', side_effect=AssertionError('unexpected fetch')):
             assets.prepare(base)
         marker = layer / 'local.txt'
@@ -77,6 +103,14 @@ def check_release(source):
                                      error_log='partydeck-vkd3d-j2-20261229T115900Z-1234abcd.log')
 
         assert 'VK_LAYER_FH2_measure47' in launcher()
+        assert f'VK_ADD_LAYER_PATH="/userdata/system/windows-party/dependencies/fh2/{assets.LAYER}$' in launcher()
+        # Upgrading from the pre-MangoHud v48 must leave the previous layer intact.
+        previous = layer.parent / 'sonde47.so'
+        previous.write_bytes(b'old v48')
+        binary.unlink()
+        assert 'VK_LAYER_FH2_measure47' not in launcher()
+        assets.prepare(base)
+        assert previous.read_bytes() == b'old v48' and 'VK_LAYER_FH2_measure47' in launcher()
         manifest.unlink()
         assert 'VK_LAYER_FH2_measure47' not in launcher()
         binary.write_bytes(b'broken')

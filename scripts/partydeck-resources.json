@@ -25,10 +25,10 @@
   },
   "PartyDeck-FH2-v48.zip": {
     "profile": "fh2",
-    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/2abb09f62e41058df2824f1af7984e0d99a949b4/fh2/v48/PartyDeck-FH2-v48.zip",
-    "size": 5168318,
-    "sha256": "8bc73940706f9a886d6954eaf68c8039304500fbb914415cebacaf51b243a4b6",
-    "cache": "fh2/1.4.2-pd13-v48/PartyDeck-FH2-v48.zip"
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/023317b43a693d43d17394ccc66f3d6893d3d0f6/fh2/v48/PartyDeck-FH2-v48.zip",
+    "size": 5168362,
+    "sha256": "f44608153ec98d05001748a4e5dac53edb6751d815c8d0ad6feb1a8dea3b88d6",
+    "cache": "fh2/1.4.2-pd13-v48-compat/PartyDeck-FH2-v48.zip"
   },
   "boiii.exe": {
     "profile": "black-ops-3",
