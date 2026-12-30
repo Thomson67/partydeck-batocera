@@ -15,6 +15,7 @@ import partydeck_dying_light as dying
 import partydeck_element_td2_guide as gamepad
 from partydeck_couch import App,AUTO_UPDATE,GLOBAL_CODE,BO1_TABS,STORAGE_GAME_ROW,STORAGE_OPTIONS,control_label,context_hints,fields,label_value
 from partydeck_profiles import defaults,save_profile,read_profile,profile_path,edit_profile_legacy
+from partydeck_profiles import MENU_DESCRIPTIONS
 from partydeck_anchor import graphics_defaults
 from partydeck_story_coop import defaults as story_defaults
 from partydeck_storage import DEFAULTS,human,preflight
@@ -52,6 +53,11 @@ for language, title, restart in (
         ('fr', 'METTRE À JOUR PARTYDECK', 'Relancer PartyDeck'),
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
+    assert set(MENU_DESCRIPTIONS) == {'configurator', 'online'}
+    assert len(set(MENU_DESCRIPTIONS.values())) == 2
+    for description in MENU_DESCRIPTIONS.values():
+        assert description in lang.EN and lang.EN[description] != description
+        assert lang.tr(description) == (description if language == 'fr' else lang.EN[description])
     assert lang.tr('METTRE À JOUR PARTYDECK') == title
     assert lang.tr('Copie sans reflink vérifiée pour {p0}.', p0='d3d12core.dll') == (
         'Copie sans reflink vérifiée pour d3d12core.dll.' if language == 'fr' else

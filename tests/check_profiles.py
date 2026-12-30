@@ -18,6 +18,7 @@ sys.path.insert(0, str(script.parent))
 spec = importlib.util.spec_from_file_location("profiles", script)
 profiles = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(profiles)
+import partydeck_i18n as lang
 
 with tempfile.TemporaryDirectory() as folder:
     base = Path(folder)
@@ -109,8 +110,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert len(games) == len(profiles.MENUS) == 2
     for name, (_, stem) in profiles.MENUS.items():
         game = next(g for g in games if g.findtext('path') == './'+name)
-        assert game.findtext('thumbnail').endswith(stem+'-box2d.jpg')
-        assert game.findtext('boxart').endswith(stem+'-box3d.png')
+        assert game.findtext('thumbnail').endswith(stem+'-box3d.png')
+        assert game.findtext('boxart').endswith(stem+'-box2d.jpg')
+        assert game.findtext('desc') == profiles.MENU_DESCRIPTIONS[stem]
+        assert game.findtext('developer') == 'Thomson67'
+        assert game.findtext('publisher') == 'Thomson67'
         assert game.findtext('image').endswith(stem+'-image.png')
         assert game.findtext('fanart').endswith(stem+'-fanart.jpg')
         logo = 'online-marquee.png' if stem == 'online' else 'windows-party.png'
@@ -126,13 +130,19 @@ with tempfile.TemporaryDirectory() as folder:
                     assert head.startswith(b'\x89PNG\r\n\x1a\n')
                     if field == 'image':
                         assert int.from_bytes(head[16:20],'big') * 9 == int.from_bytes(head[20:24],'big') * 16
-                    elif stem == 'online' or field == 'boxart':
+                    elif stem == 'online' or field == 'thumbnail':
                         assert head[25] == 6  # RGBA
     profiles.install_menu(base, roms)
     assert game_list.read_bytes() == installed
     settings = root/'system/configs/emulationstation/es_settings.cfg'
     settings.parent.mkdir(parents=True)
-    settings.write_text('<config><string name="ScrapperThumbSrc" value="box-3D"/></config>')
+    settings.write_text('<config><string name="ScrapperThumbSrc" value="box-2D"/></config>')
+    # Upgrade both entries from the old default 2D thumbnails.
+    for game in games:
+        thumb, box = game.find('thumbnail'), game.find('boxart')
+        thumb.text, box.text = box.text, thumb.text
+        for field in ('desc', 'developer', 'publisher'):
+            game.remove(game.find(field))
     games[0].find('image').text = './custom.png'
     games[0].find('name').text = 'Custom'
     ET.SubElement(games[0], 'playcount').text = '42'
@@ -147,6 +157,12 @@ with tempfile.TemporaryDirectory() as folder:
         assert len(updates) == 2 and game_list.read_bytes() == user_before
         assert updates.find('game/image') is None and updates.find('game/playcount') is None
         assert updates.find('game/favorite') is None and updates.find('game/fanart') is not None
+        for update in updates:
+            assert update.findtext('thumbnail').endswith('-box3d.png')
+            assert update.findtext('boxart').endswith('-box2d.jpg')
+            assert update.findtext('desc') in profiles.MENU_DESCRIPTIONS.values()
+            assert update.findtext('developer') == 'Thomson67'
+            assert update.findtext('publisher') == 'Thomson67'
         api.side_effect = OSError('offline')
         profiles.install_menu(base, roms)
     games = ET.parse(game_list).getroot()
@@ -158,4 +174,20 @@ with tempfile.TemporaryDirectory() as folder:
     assert (roms/'gamelist.xml.partydeck-before').read_bytes() == user_before
     assert profiles.sync_library_scrapes(base, roms) == 0
 
-print("Profils, lancement direct et médias des deux menus vérifiés.")
+    custom = {'desc': 'Mon menu', 'developer': 'Dev', 'publisher': 'Éditeur',
+              'thumbnail': './local-3d.png', 'boxart': './local-2d.jpg'}
+    for field, text in custom.items():
+        games[0].find(field).text = text
+    desc = games[1].findtext('desc')
+    ET.ElementTree(games).write(game_list, encoding='utf-8')
+    lang.set_language('en')
+    assert profiles.sync_library_scrapes(base, roms) == 1
+    changed = ET.parse(game_list).getroot()
+    assert all(changed[0].findtext(k) == v for k, v in custom.items())
+    assert changed[1].findtext('desc') == lang.EN[desc]
+    assert profiles.sync_library_scrapes(base, roms) == 0
+    lang.set_language('fr')
+    assert profiles.sync_library_scrapes(base, roms) == 1
+    assert ET.parse(game_list).getroot()[1].findtext('desc') == desc
+
+print("Profils, lancement direct, médias et fiches des deux menus vérifiés.")

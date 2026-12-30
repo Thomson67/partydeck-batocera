@@ -21,7 +21,7 @@ Cette branche de test reprend **PartyDeck 1.5.0** et ajoute [Forza Horizon 2 ave
 
 Dans **Windows Party → [PartyDeck Online](docs/FH2.md#partydeck-online)**, appuyez sur **A/Croix** pour rejoindre le salon sélectionné ou sur **R3** pour créer le vôtre. FH2 est le premier jeu pris en charge.
 
-L’installation fournit [cinq visuels par menu](assets/launchers/README.md) pour le configurateur et PartyDeck Online. EmulationStation peut afficher la jaquette 2D ou le boîtier 3D selon vos préférences et votre thème. Vos visuels personnalisés restent prioritaires.
+Le configurateur et PartyDeck Online ont chacun une [fiche avec cinq visuels](assets/launchers/README.md), une description et les crédits. La miniature (`thumbnail`) utilise le boîtier 3D et le champ `boxart` la jaquette 2D. La mise à jour conserve vos visuels et textes personnalisés.
 
 Fermez les jeux et le configurateur. Installez `test/fh2` directement sur la stable, sur chaque PC qui participera au LAN. Les mises à jour suivront `test/fh2`. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
 

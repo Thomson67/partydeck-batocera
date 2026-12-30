@@ -62,6 +62,10 @@ def get_language():
 
 
 EN = {
+    'Organisez vos parties entre amis depuis le canapé. Choisissez un jeu, attribuez les manettes et réglez le partage de l’écran. Windows Party mémorise vos réglages pour jouer sur le même PC, en réseau local ou en ligne selon le jeu.':
+        'Set up a multiplayer session from the couch. Pick a game, assign controllers and choose a split-screen layout. Windows Party remembers your settings for playing on one PC, over a local network or online, depending on the game.',
+    'Parcourez les salons en ligne des jeux compatibles, consultez les places disponibles et ajoutez des serveurs à vos favoris. Rejoignez vos amis ou créez votre propre salon directement à la manette.':
+        'Browse online lobbies for supported games, check for open spots and save your favorite servers. Use your controller to join friends or host a lobby of your own.',
     'Connexion par QR code': 'QR code sign-in',
     'Serveurs Horizon Connect': 'Horizon Connect servers',
     'Favori': 'Favorite',

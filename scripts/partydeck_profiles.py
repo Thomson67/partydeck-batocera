@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Persistent Windows Party profiles and their optional graphical editor."""
-from partydeck_i18n import tr, choice_label
+from partydeck_i18n import EN, tr, choice_label
 import partydeck_lan as lan
 import partydeck_es as es
 import hashlib
@@ -41,6 +41,11 @@ MENUS = {
     "Configurer Windows Party.sh": ("configurer", "configurator"),
     "PartyDeck Online.sh": ("online", "online"),
 }
+MENU_DESCRIPTIONS = {
+    'configurator': 'Organisez vos parties entre amis depuis le canapé. Choisissez un jeu, attribuez les manettes et réglez le partage de l’écran. Windows Party mémorise vos réglages pour jouer sur le même PC, en réseau local ou en ligne selon le jeu.',
+    'online': 'Parcourez les salons en ligne des jeux compatibles, consultez les places disponibles et ajoutez des serveurs à vos favoris. Rejoignez vos amis ou créez votre propre salon directement à la manette.',
+}
+MENU_CREDITS = {'developer': 'Thomson67', 'publisher': 'Thomson67'}
 
 
 # Capability opt-in belongs to game profiles, never to the generic namespace
@@ -358,28 +363,19 @@ def source_scrape(rom, cache):
 
 
 def launcher_media(base, stem):
-    """ES uses thumbnail for the chosen box and boxart for the alternate."""
+    """Keep the 3D thumbnail and flat box art independent of game scraper settings."""
     assets = base / 'assets'
     folder = assets / 'launchers'
-    flat = folder / f'{stem}-box2d.jpg'
-    case = folder / f'{stem}-box3d.png'
-    settings = base.parent / 'configs/emulationstation/es_settings.cfg'
-    try:
-        prefs = {n.get('name'): n.get('value') for n in ET.parse(settings).iter('string')}
-    except (OSError, ET.ParseError):
-        prefs = {}
-    source = prefs.get('ScrapperThumbSrc') or prefs.get('ScrapperImageSrc')
-    primary, alternate = (case, flat) if source == 'box-3D' else (flat, case)
     return {
-        'thumbnail': primary,
-        'boxart': alternate,
+        'thumbnail': folder / f'{stem}-box3d.png',
+        'boxart': folder / f'{stem}-box2d.jpg',
         'image': folder / f'{stem}-image.png',
         'fanart': folder / f'{stem}-fanart.jpg',
         'marquee': assets / 'windows-party.png' if stem == 'configurator' else folder / 'online-marquee.png',
     }
 
 
-def add_launcher_media(root, entry, media):
+def add_launcher_metadata(root, entry, media):
     """Fill missing fields, preserving custom scrapes and local ES state."""
     folder = entry.parent
     matches = [game for game in root.findall('game') if game.findtext('path')
@@ -392,20 +388,25 @@ def add_launcher_media(root, entry, media):
     update = ET.Element('game')
     ET.SubElement(update, 'path').text = game.findtext('path')
     boxes = {media['thumbnail'], media['boxart']}
-    for field, asset in media.items():
+    description = MENU_DESCRIPTIONS[MENUS[entry.name][1]]
+    fields = {**media, 'desc': tr(description), **MENU_CREDITS}
+    for field, target in fields.items():
         existing = game.find(field)
         value = (existing.text or '').strip() if existing is not None else ''
-        if value:
-            # Only swap the two bundled covers when ES changes its box preference.
-            if field not in ('thumbnail', 'boxart'):
-                continue
+        if value == str(target):
+            continue
+        if value and field in ('thumbnail', 'boxart'):
+            # Migrate the old reversed pair, never a custom cover.
             current = absolute_path(value, folder)
-            if current == asset or current not in boxes:
+            if current == target or current not in boxes:
                 continue
+        elif value and (field != 'desc' or value not in (description, EN[description])):
+            # Only the bundled description follows language changes.
+            continue
         if existing is None:
             existing = ET.SubElement(game, field)
-        existing.text = str(asset)
-        ET.SubElement(update, field).text = str(asset)
+        existing.text = str(target)
+        ET.SubElement(update, field).text = existing.text
     if len(update) == 1:
         return None
     if not game.findtext('name'):
@@ -463,7 +464,7 @@ def sync_scrapes(pairs, roms, menus=()):
                 return sorted(ET.tostring(child) for child in children)
             if contents(ET.fromstring(previous))!=contents(game):changed.append(game)
         for entry, media in menus:
-            update = add_launcher_media(root, entry, media)
+            update = add_launcher_metadata(root, entry, media)
             if update is not None:
                 changed.append(update)
         if not changed:return 0
