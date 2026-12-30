@@ -2,6 +2,7 @@
 from hashlib import sha256
 import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -148,11 +149,14 @@ def check_release(source):
             assert cfg['PartyDeck']['InternetHost'] == str(mode) and not cfg['PartyDeck']['Relay']
             assert cfg['online']['OpenToLan'] == '0' and cfg['online']['SecretName'] == 'partydeck-playit.txt'
             assert cfg['PartyDeck']['InternetJoin'] == '0'
-            fh.setup_plugins(area, packages, 'J1', 'online', True, server='example.ply.gg:12345', joining=mode)
+            endpoint = (socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP, '', ('93.184.216.34', 12345))
+            with patch.object(socket, 'getaddrinfo', return_value=[endpoint]) as resolve:
+                fh.setup_plugins(area, packages, 'J1', 'online', True, server='example.ply.gg:12345', joining=mode)
+            resolve.assert_called_once_with('example.ply.gg', 12345, socket.AF_INET, socket.SOCK_DGRAM)
             cfg = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
             assert (plugins/'HorizonConnect.dll').read_bytes() == online
             assert cfg['PartyDeck']['InternetJoin'] == str(mode) and cfg['PartyDeck']['InternetHost'] == '0'
-            assert cfg['PartyDeck']['Relay'] == 'example.ply.gg:12345'
+            assert cfg['PartyDeck']['Relay'] == '93.184.216.34:12345'
             assert cfg['PartyDeck']['HostMode'] == cfg['PartyDeck']['AutoJoin'] == cfg['online']['OpenToLan'] == '0'
         with patch.object(fh, '__file__', str(base / 'partydeck_fh2.py')):
             for seat, digest in (
