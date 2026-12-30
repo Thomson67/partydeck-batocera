@@ -316,9 +316,10 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             rows.extend([('fh2.browser', tr('Serveurs Horizon Connect'), None),
                          ('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None),
                          ('fh2.playit', tr('Associer playit.gg'), None),
-                         ('fh2.host', tr('Héberger une partie'), None),
+                         ('fh2.online_auto_host', tr('Hébergement automatique'), [True, False]),
                          ('fh2.publish', tr('Visibilité du salon'), None),
                          ('fh2.online_activity', tr('Activité à héberger'), list(fh2.ONLINE_ACTIVITIES)),
+                         ('fh2.host', tr('Héberger une partie'), None),
                          ('fh2.directory', tr('Annuaire communautaire'), None)])
         else:
             rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
@@ -2609,12 +2610,21 @@ class App:
                 self.toast(message)
         return False
 
+    def fh2_agent_path(self):
+        return self.model.base / 'fh2-playit' / profile_path(self.model.base, self.model.rom).name
+
+    def fh2_auto_host(self):
+        if not fh2.online(self.model.data):
+            return False
+        options = self.model.data['fh2']
+        return options['online_auto_host'] and not options['server'] and self.fh2_agent_path().is_file()
+
     def launch(self, *, fh2_host=False):
         if self.storage_future is not None:
             self.toast(tr('Attendez la fin de l’analyse / du nettoyage.'))
             return
         if self.save(launching=True):
-            self.fh2_host_requested = fh2_host
+            self.fh2_host_requested = fh2_host or self.fh2_auto_host()
             self.launch_pending = True
             self.storage_job('launch')
 
@@ -2948,14 +2958,14 @@ class App:
                     if action != 'ok':
                         return
                     options = self.model.data['fh2']
-                    digest = profile_path(self.model.base, self.model.rom).stem
                     if key == 'fh2.browser':
+                        digest = profile_path(self.model.base, self.model.rom).stem
                         area = self.model.base / 'runtime' / digest / 'j1/fh2'
                         self.fh2_rooms = fh2_online.Browser(area, options)
                     elif key == 'fh2.playit':
-                        self.fh2_link = Pairing(self.model.base / 'fh2-playit' / (digest + '.json'))
+                        self.fh2_link = Pairing(self.fh2_agent_path())
                     elif key == 'fh2.host':
-                        agent = self.model.base / 'fh2-playit' / (digest + '.json')
+                        agent = self.fh2_agent_path()
                         if not agent.is_file():
                             self.fh2_link = Pairing(agent)
                             return
@@ -3210,17 +3220,19 @@ class App:
                     elif self.tab == 3:
                         subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':
-                        subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
+                        subtitle = tr('Indiquez une adresse pour rejoindre un serveur via Social. Elle a priorité sur l’hébergement automatique.')
                     elif selected == 'fh2.browser':
                         subtitle = tr('Consultez les joueurs et le ping des salons publics, de vos favoris et des serveurs enregistrés en jeu.')
                     elif selected == 'fh2.playit':
                         subtitle = tr('Associez ce PC une fois depuis votre téléphone avec un compte playit.gg vérifié.')
+                    elif selected == 'fh2.online_auto_host':
+                        subtitle = tr('Avec playit.gg associé et aucun serveur choisi, START/Options crée votre salon et vous y connecte.')
                     elif selected == 'fh2.host':
                         subtitle = (tr('Démarre le tunnel, rejoint votre activité et annonce le salon si l’annuaire est actif.')
                                     if self.model.data['fh2']['publish'] else
                                     tr('Démarre le tunnel et rejoint votre activité sans publier le salon.'))
                     elif selected == 'fh2.online_activity':
-                        subtitle = tr('Cette activité démarre automatiquement avec Héberger une partie, une fois la voiture sur la route.')
+                        subtitle = tr('Quand vous hébergez, cette activité démarre une fois la voiture sur la route.')
                     elif selected == 'fh2.directory':
                         subtitle = tr('Vide pour l’annuaire PartyDeck commun à tous. Une adresse workers.dev permet de changer de communauté.')
                     elif selected == 'fh2.publish':
@@ -3346,6 +3358,7 @@ class App:
                 elif self.model.data['adapter'] == bo3.ADAPTER:
                     subtitle = tr('BO3 expérimental · 4 par PC en Multijoueur, 4 au total en Zombies, 2 par PC en campagne')
                 self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
+            auto_host = self.fh2_auto_host()
             offset = max(0, min(self.row, len(rows)-1) - 6)
             for i, (key, title, choices) in enumerate(rows[offset:offset+7], offset):
                 y = 348+(i-offset)*57
@@ -3358,9 +3371,10 @@ class App:
                 else:
                     value = (tr('Rétablir') if key == D2R_RESTORE_DISPLAY
                              else label_value(key, get(self.model.data, key)))
-                    if key == 'fh2.playit' and (self.model.base/'fh2-playit'/profile_path(
-                            self.model.base, self.model.rom).name).is_file():
+                    if key == 'fh2.playit' and self.fh2_agent_path().is_file():
                         value = tr('Association enregistrée')
+                    if key == 'fh2.server' and auto_host:
+                        value = tr('Aucun')
                     if key == 'input' and not self.model.data.get('keyboard_player', True):
                         value = tr('Manettes uniquement')
                     if key == 'lan_code' and self.model.global_code:
@@ -3373,7 +3387,7 @@ class App:
                                  (99, 203, 219) if focused else (63, 83, 107))
                         self.text(value, 961, y+6, 20, (221, 236, 243), 400)
             remove_label = tr('DISSOCIER LE JEU') if recipe_for(self.model.rom,self.model.data.get('adapter')) else tr('RETIRER LE JEU')
-            labels = [tr('LANCER LA PARTIE'), tr('ENREGISTRER'), remove_label]
+            labels = [tr('LANCER EN HÔTE') if auto_host else tr('LANCER LA PARTIE'), tr('ENREGISTRER'), remove_label]
             if self.has_guide():
                 labels.append(tr('GUIDE'))
             for i, label in enumerate(labels):
@@ -3604,8 +3618,7 @@ def configure(base, rom=None, single=False):
         if app.restart_requested:
             launcher = str(Path(base) / 'windows-party')
             os.execv(launcher, [launcher, 'configurer', *([str(rom)] if rom is not None else [])])
-        # Hand off one explicit host launch to windows-party, including the
-        # single-game configurator used by ES. Never persist it in a profile.
+        # Hand off this launch only, including the single-game configurator used by ES.
         if accepted and getattr(app, 'fh2_host_requested', False) is True and fh2.online(app.model.data):
             os.environ[fh2.HOST_REQUEST] = profile_path(app.model.base, app.model.rom).stem
         else:

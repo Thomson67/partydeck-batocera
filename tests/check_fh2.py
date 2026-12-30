@@ -180,6 +180,7 @@ def sessions(root):
     assert legacy['auto_join'] and legacy['host_mode'] == 'choose' and legacy['festival_fix']
     assert legacy['single_queue'] and 'single_queue' not in fh.VIDEO
     assert legacy['auto_confirm'] and not fh.validate({'auto_confirm': False})['auto_confirm']
+    assert legacy['online_auto_host'] and not fh.validate({'online_auto_host': False})['online_auto_host']
     assert legacy['rivals'] == 'off' and legacy['grid_mode'] == 'random'
     assert legacy['host_player'] == 1 and legacy['king_count'] == 6 and legacy['vertical_fov'] == 0
     assert legacy['infected_count'] == 10
@@ -230,7 +231,7 @@ def sessions(root):
         for bad in (None, [], False, 'invalid', '30\nvsync=off'):
             rejects(fh.validate, {key: bad})
     for flag in ('skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-                 'auto_confirm', 'map_travel', 'traffic', 'native_events'):
+                 'auto_confirm', 'map_travel', 'traffic', 'native_events', 'online_auto_host'):
         for bad in (1, 'false', None):
             rejects(fh.validate, {flag: bad})
     with patch.object(es, 'CONFIG', root/'batocera.conf'), patch.object(subprocess, 'run'):
@@ -246,7 +247,7 @@ def sessions(root):
                       vertical_fov=15, vertical_distance=-75, vertical_height=20,
                       graphics='high', frame_rate='60', vsync='off', antialiasing='msaax2',
                       festival_fix=False, single_queue=False, auto_confirm=False, map_travel=True, traffic='road',
-                      native_events=False)
+                      native_events=False, online_auto_host=False)
         model.data['fh2'].update(skip_launcher=False, music_j1_only=False, **custom)
         model.data['play_mode'] = 'online'
         model.data['fh2']['server'] = ' FRIEND.ply.gg:12345 '
@@ -265,6 +266,7 @@ def sessions(root):
         profile = profiles.read_profile(root, rom)
         assert fh.online(profile) and es.read(rom) == ({'play_mode':'lan'}, {})
         assert profile['fh2']['server'] == 'friend.ply.gg:12345'
+        assert profile['fh2']['online_auto_host'] is False
         assert fh.sandbox(profile, None, 0, 'ge')[-1] == 'online'
         rejects(fh.sandbox, profile, PrivateLAN(2), 0, 'ge')
         rejects(fh.sandbox, profile, None, 1, 'ge')

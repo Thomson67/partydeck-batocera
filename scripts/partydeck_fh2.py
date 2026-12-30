@@ -142,7 +142,7 @@ def mode_relay(data, flags):
 
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
-                favorites=[], directory='', publish=True, online_activity='freeroam',
+                favorites=[], directory='', publish=True, online_auto_host=True, online_activity='freeroam',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,
@@ -182,7 +182,7 @@ def validate(options):
         data.update(options)
     if not all(isinstance(data[key], bool) for key in (
             'skip_launcher', 'music_j1_only', 'auto_join', 'festival_fix', 'single_queue',
-            'auto_confirm', 'map_travel', 'native_events', *AI_KEYS)):
+            'auto_confirm', 'map_travel', 'native_events', 'online_auto_host', *AI_KEYS)):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['traffic'] = traffic_mode(data['traffic'])
     if (type(data['host_player']) is not int or data['host_player'] not in range(1,5)
@@ -212,7 +212,7 @@ def online(profile):
 
 
 def internet_host(profile, player, agent_id):
-    """Only the explicit Host action carries the current game ID through exec."""
+    """Only honor the configurator's host request for this game and seat."""
     if (online(profile) and agent_id and player.name == 'j1' and not profile[ADAPTER]['server']
             and os.environ.get(HOST_REQUEST) == player.parent.name):
         return HOST_MODES[profile[ADAPTER]['online_activity']]

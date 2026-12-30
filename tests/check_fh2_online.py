@@ -165,7 +165,26 @@ def controller(root):
         app.pane = 'settings'
         app.model.data['play_mode'] = 'online'
         opts = app.model.data['fh2']
-        assert opts['publish'] is True
+        assert opts['publish'] is True and opts['online_auto_host'] is True
+        agent = root / 'fh2-playit' / profile_path(root, rom).name
+        game = root / 'runtime' / agent.stem
+
+        def launch(expected, action='launch'):
+            with patch.object(app, 'save', return_value=True), patch.object(app, 'storage_job') as job, \
+                    patch.dict(os.environ, {fh2.HOST_REQUEST: agent.stem}), \
+                    patch('partydeck_couch.App', return_value=app), patch.object(app, 'run', return_value=True):
+                app.action(action)
+                job.assert_called_once_with('launch')
+                assert app.launch_pending and app.fh2_host_requested is bool(expected)
+                assert configure(root, rom, single=True) == rom
+                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == expected
+                assert fh2.internet_host(app.model.data, game/'j2', 'agent') == 0
+                assert fh2.internet_host(app.model.data, game/'j1', '') == 0
+                assert fh2.internet_host(app.model.data, root/'other/j1', 'agent') == 0
+                app.action('back')
+                assert not app.launch_pending and not app.fh2_host_requested
+
+        launch(0)  # No paired device yet.
         for language in ('fr', 'en'):
             lang.set_language(language)
             app.row = 1
@@ -194,34 +213,46 @@ def controller(root):
             assert opts['publish'] and not opts['server']
             app.action('ok')
             assert not opts['publish']
-            app.row = 4
-            agent = root / 'fh2-playit' / profile_path(root, rom).name
+            app.row = 7
             if not agent.exists():
                 app.action('ok')
                 assert app.fh2_link and not app.fh2_host_requested
                 app.action('back')
                 playit.save_agent(agent, 'test-device-only-0000')
-            with patch.object(app, 'save', return_value=True), patch.object(app, 'storage_job') as launch:
+            launch(1)  # START, including unlisted sessions.
+            assert not opts['publish']
+            app.row = 6
+            app.action('right')
+            opts['publish'] = True
+            launch(2)  # START on the activity setting, public Road Trip.
+            app.row = len(app.current_fields())
+            launch(2, 'ok')  # Launch button at the bottom of the configurator.
+            app.row = 1
+            with patch.object(net, 'endpoint', return_value=HOST), patch.object(net, 'fetch_rooms', return_value=[ROOM]), \
+                    patch.object(net, 'status', return_value=net.Status(3, 2, 11, 40)):
                 app.action('ok')
-                launch.assert_called_once_with('launch')
-                assert app.fh2_host_requested and app.launch_pending
-                app.launch_pending = False
-            game = root / 'runtime' / agent.stem
-            with patch.dict(os.environ, {}), patch('partydeck_couch.App', return_value=app), \
-                    patch.object(app, 'run', return_value=True):
-                assert configure(root, rom, single=True) == rom
-                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 1
-                assert fh2.internet_host(app.model.data, game/'j2', 'agent') == 0
-                assert fh2.internet_host(app.model.data, game/'j1', '') == 0
-                assert fh2.internet_host(app.model.data, root/'other/j1', 'agent') == 0
-                opts['online_activity'] = 'roadtrip'
-                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 2
-                opts['server'] = ROOM
-                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 0
-                opts.update(online_activity='freeroam', server='')
-                app.fh2_host_requested = False
-                configure(root, rom, single=True)
-                assert fh2.internet_host(app.model.data, game/'j1', 'agent') == 0
+                finish(app.fh2_rooms)
+                launch(0)  # START from the server browser joins the selected room.
+            assert opts['server'] == ROOM and not opts['publish']
+            app.row = 7
+            launch(0)  # An existing address takes priority even on the Host row.
+            assert opts['server'] == ROOM
+            opts.update(server='', online_activity='freeroam')
+            app.row = 4
+            app.action('left')
+            assert not opts['online_auto_host']
+            app.draw()
+            launch(0)
+            app.row = 7
+            launch(1, 'ok')  # Explicit one-time Host still works with the preference off.
+            assert not opts['online_auto_host']
+            app.row = 4
+            app.action('right')
+            app.draw()
+            launch(1)
+            app.model.data['play_mode'] = 'split'
+            launch(0)
+            app.model.data['play_mode'] = 'online'
     finally:
         app.close_fh2_panel()
         app.library_pool.shutdown(wait=True)

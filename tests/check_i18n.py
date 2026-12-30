@@ -909,7 +909,12 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         else 'FH2 · P3 · Direct DualSense Edge access, automatic reconnection off.')
     browser = fields(1, 'fh2', session=online)
     assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
-        'fh2.playit', 'fh2.host', 'fh2.publish', 'fh2.online_activity', 'fh2.directory']
+        'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host', 'fh2.directory']
+    assert browser[4][1:] == ('Hébergement automatique' if language == 'fr' else 'Automatic hosting', [True, False])
+    assert label_value('fh2.online_auto_host', True) == ('Activé' if language == 'fr' else 'Enabled')
+    assert label_value('fh2.online_auto_host', False) == ('Désactivé' if language == 'fr' else 'Disabled')
+    assert lang.tr('LANCER EN HÔTE') == ('LANCER EN HÔTE' if language == 'fr' else 'LAUNCH AS HOST')
+    assert browser[7][1] == ('Héberger une partie' if language == 'fr' else 'Host a session')
     assert browser[6][1] == ('Activité à héberger' if language == 'fr' else 'Activity to host')
     assert browser[6][2] == ['freeroam', 'roadtrip']
     assert label_value('fh2.online_activity', 'freeroam') == ('Balade libre' if language == 'fr' else 'Free Roam')
