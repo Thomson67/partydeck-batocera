@@ -18,10 +18,10 @@
   },
   "HorizonConnect-PartyDeck.zip": {
     "profile": "fh2",
-    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/9a410c646c52c68d386ba36e6faa5b6dd6a2d375/fh2/online1/HorizonConnect-PartyDeck.zip",
-    "size": 367963,
-    "sha256": "f510e4f28888ddbf794c6b8e03e09fd667ac1f53127cec3ea6d16744500c23a5",
-    "cache": "fh2/1.4.2-pd13-online1/HorizonConnect-PartyDeck.zip"
+    "url": "https://raw.githubusercontent.com/Thomson67/partydeck-dependencies/b5835bf8aed39b42e9f0515ca2d5e8343a9c06b8/fh2/online2/HorizonConnect-PartyDeck.zip",
+    "size": 368457,
+    "sha256": "6dd8533c5c71f9e6193b5670cd67e5d4159778102a02ee00d922e66e09227a54",
+    "cache": "fh2/1.4.2-pd13-online2/HorizonConnect-PartyDeck.zip"
   },
   "PartyDeck-FH2-v48.zip": {
     "profile": "fh2",

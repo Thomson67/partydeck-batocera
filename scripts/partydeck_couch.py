@@ -320,6 +320,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                          ('fh2.publish', tr('Visibilité du salon'), None),
                          ('fh2.online_activity', tr('Activité à héberger'), list(fh2.ONLINE_ACTIVITIES)),
                          ('fh2.host', tr('Héberger une partie'), None),
+                         ('fh2.join_activity', tr('Activité à rejoindre'), list(fh2.JOIN_ACTIVITIES)),
                          ('fh2.directory', tr('Annuaire communautaire'), None)])
         else:
             rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
@@ -701,7 +702,9 @@ def label_value(key, value):
                 'average': tr('Moyen'), 'above_average': tr('Au-dessus de la moyenne'),
                 'highly_skilled': tr('Très doué'), 'expert': tr('Expert'), 'pro': tr('Pro'),
                 'unbeatable': tr('Imbattable')}[value]
-    if key in ('fh2.host_mode', 'fh2.online_activity'):
+    if key == 'fh2.join_activity' and value == 'auto':
+        return tr('Automatique')
+    if key in ('fh2.host_mode', 'fh2.online_activity', 'fh2.join_activity'):
         return {'choose': tr('Choisir à la manette'), 'freeroam': tr('Balade libre'),
                 'roadtrip': tr('Road Trip'), 'manual': tr('Manuel')}[value]
     if section == fh2.ADAPTER and setting in fh2.VIDEO:
@@ -2465,7 +2468,11 @@ class App:
             self.edit(tr('Serveur Horizon Connect (facultatif)'), '', enter)
         elif rooms.addresses:
             delta = {'up': -1, 'down': 1, 'prev': -7, 'next': 7}
-            if action in delta:
+            if action in ('left', 'right'):
+                modes = fh2.JOIN_ACTIVITIES
+                index = modes.index(options['join_activity'])
+                options['join_activity'] = modes[(index + (1 if action == 'right' else -1)) % len(modes)]
+            elif action in delta:
                 rooms.index = (rooms.index + delta[action]) % len(rooms.addresses)
             elif action in ('ok', 'launch'):
                 options.update(server=rooms.selected(), publish=False)
@@ -2473,7 +2480,7 @@ class App:
                 if action == 'launch':
                     self.launch()
                 else:
-                    self.toast(tr('Serveur choisi. Lancez FH2 puis choisissez votre activité dans Social.'))
+                    self.toast(tr('Serveur choisi. Appuyez sur START/Options pour lancer FH2.'))
 
     def draw_fh2_panel(self):
         cyan, muted = (124, 227, 241), (170, 192, 216)
@@ -2543,7 +2550,9 @@ class App:
             self.text(tr('Aucun serveur enregistré'), 146, 350, 28)
             self.text(tr('Ajoutez l’adresse fournie par un hôte ou ouvrez My server dans FH2 pour héberger.'),
                       146, 405, 20, muted, 1130)
-        self.text(tr('Après le lancement, choisissez Balade libre ou Road Trip dans Social.'), 144, 727, 18, muted, 1140)
+        activity = self.model.data['fh2']['join_activity']
+        self.text(tr('Activité à rejoindre') + '    ‹  ' + label_value('fh2.join_activity', activity) + '  ›',
+                  144, 727, 18, cyan, 1140)
 
     def edit(self, title, value, callback):
         self.keyboard = dict(title=title, value=str(value), row=0, col=0, shift=False, done=callback)
@@ -2558,6 +2567,20 @@ class App:
             return
         self.keyboard = None
         self.pg.key.stop_text_input()
+
+    def draw_keyboard(self):
+        k = self.keyboard
+        self.box((200, 180, 1040, 600), (25, 34, 52), (91, 207, 228))
+        self.text(k['title'], 230, 198, 28, width=980)
+        self.box((224, 250, 992, 60), (12, 19, 33))
+        self.text(k['value'][-55:] + '│', 240, 263, 24, width=950)
+        for r, keys in enumerate(self.keys):
+            cell = 970 // len(keys)
+            row_height = 360 // len(self.keys)
+            for c, key in enumerate(keys):
+                rect = (235+c*cell, 334+r*row_height, cell-7, row_height-6)
+                self.box(rect, (47, 118, 144) if (r,c) == (k['row'],k['col']) else (38, 47, 66))
+                self.text(key.upper() if k['shift'] and len(key)==1 else tr(key), rect[0]+9, rect[1]+14, 20, width=cell-17)
 
     def keyboard_action(self, action):
         k = self.keyboard
@@ -3220,7 +3243,7 @@ class App:
                     elif self.tab == 3:
                         subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':
-                        subtitle = tr('Indiquez une adresse pour rejoindre un serveur via Social. Elle a priorité sur l’hébergement automatique.')
+                        subtitle = tr('Un serveur choisi a priorité sur l’hébergement. Le jeu le rejoint une fois la voiture sur la route.')
                     elif selected == 'fh2.browser':
                         subtitle = tr('Consultez les joueurs et le ping des salons publics, de vos favoris et des serveurs enregistrés en jeu.')
                     elif selected == 'fh2.playit':
@@ -3233,6 +3256,8 @@ class App:
                                     tr('Démarre le tunnel et rejoint votre activité sans publier le salon.'))
                     elif selected == 'fh2.online_activity':
                         subtitle = tr('Quand vous hébergez, cette activité démarre une fois la voiture sur la route.')
+                    elif selected == 'fh2.join_activity':
+                        subtitle = tr('Automatique suit les joueurs du salon. Manuel laisse le choix dans le menu Social.')
                     elif selected == 'fh2.directory':
                         subtitle = tr('Vide pour l’annuaire PartyDeck commun à tous. Une adresse workers.dev permet de changer de communauté.')
                     elif selected == 'fh2.publish':
@@ -3475,18 +3500,7 @@ class App:
         if self.fh2_rooms or self.fh2_link or self.fh2_confirm:
             self.draw_fh2_panel()
         if self.keyboard:
-            k = self.keyboard
-            self.box((200, 180, 1040, 600), (25, 34, 52), (91, 207, 228))
-            self.text(k['title'], 230, 198, 28, width=980)
-            self.box((224, 250, 992, 60), (12, 19, 33))
-            self.text(k['value'][-55:] + '│', 240, 263, 24, width=950)
-            for r, keys in enumerate(self.keys):
-                cell = 970 // len(keys)
-                row_height = 360 // len(self.keys)
-                for c, key in enumerate(keys):
-                    rect = (235+c*cell, 334+r*row_height, cell-7, row_height-6)
-                    self.box(rect, (47, 118, 144) if (r,c) == (k['row'],k['col']) else (38, 47, 66))
-                    self.text(key.upper() if k['shift'] and len(key)==1 else tr(key), rect[0]+9, rect[1]+14, 20, width=cell-17)
+            self.draw_keyboard()
         if self.modal:
             self.box((230, 340, 980, 210), (36, 45, 65), (100, 213, 230))
             self.text(self.modal, 255, 368, 24, width=920)
@@ -3524,6 +3538,9 @@ class App:
         if time.monotonic() < self.notice_until:
             self.box((100, 743, 1240, 57), (48, 73, 91))
             self.text(self.notice, 120, 759, 20, width=1200)
+        self.present()
+
+    def present(self):
         if self.canvas.get_size() == self.screen.get_size():
             self.screen.blit(self.canvas, (0, 0))
         else:
@@ -3531,6 +3548,12 @@ class App:
             if self.presented_frame is not self.screen:
                 self.screen.blit(self.presented_frame, (0, 0))
         self.pg.display.flip()
+
+    def poll_rooms(self):
+        if self.fh2_rooms and not self.fh2_rooms.pending.empty():
+            self.fh2_rooms.poll()
+            return True
+        return False
 
     def run(self, single=False):
         self.single = single
@@ -3579,9 +3602,7 @@ class App:
                     self.action(action, time.monotonic() - self.pads.pressed_at[action])
                     redraw = True
                 now = time.monotonic()
-                if self.fh2_rooms and not self.fh2_rooms.pending.empty():
-                    self.fh2_rooms.poll()
-                    redraw = True
+                redraw |= self.poll_rooms()
                 if self.fh2_link and self.fh2_link.ready.is_set():
                     self.fh2_link.poll()
                     redraw = True

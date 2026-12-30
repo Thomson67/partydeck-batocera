@@ -19,6 +19,8 @@ Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucle
 
 Cette branche de test reprend **PartyDeck 1.5.0** et ajoute [Forza Horizon 2 avec Horizon Connect](docs/FH2.md) en Split, LAN, hybride et en ligne. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
 
+Dans **Windows Party → [PartyDeck Online](docs/FH2.md#partydeck-online)**, sélectionnez un salon avec la croix directionnelle et appuyez sur **A/Croix**. PartyDeck lance FH2 et demande à Horizon Connect de rejoindre l’activité une fois sur la route. FH2 est le premier jeu pris en charge.
+
 Fermez les jeux et le configurateur. Installez `test/fh2` directement sur la stable, sur chaque PC qui participera au LAN. Les mises à jour suivront `test/fh2`. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
 
 ```bash

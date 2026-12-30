@@ -1,0 +1,402 @@
+"""Controller-first public directory. A launch invitation lives for one process tree."""
+from dataclasses import dataclass
+import json
+import math
+import os
+from pathlib import Path
+import time
+
+import partydeck_fh2 as fh2
+import partydeck_fh2_online as net
+from partydeck_catalog import is_rom
+from partydeck_couch import App, label_value
+from partydeck_i18n import tr
+from partydeck_profiles import atomic_write, profile_path, stored_profile
+
+
+@dataclass
+class Source:
+    title: str
+    rom: Path | None
+    rooms: net.Browser
+
+
+def sources(model):
+    """One query per directory, shared between the game, all-games and favorites tabs."""
+    for rom in model.library_entries:
+        if not is_rom(rom):
+            continue
+        profile = stored_profile(model.base, rom)
+        if profile.get('adapter') == fh2.ADAPTER:
+            path = profile_path(model.base, rom)
+            area = model.base / 'runtime' / path.stem / 'j1/fh2'
+            options = profile[fh2.ADAPTER]
+            yield Source('Forza Horizon 2', rom, net.Browser(area, options))
+            return
+    # Public sessions remain discoverable before the user links a game.
+    yield Source('Forza Horizon 2', None, net.Browser(model.base / 'unlinked', fh2.defaults()))
+
+
+def room_title(address):
+    host = address.rpartition(':')[0]
+    if net.tunnel(address):
+        return host.partition('.')[0].replace('-', ' ').title()
+    return host
+
+
+def favorite(base, rom, address):
+    """Change only the favorites list, preserving ES overrides and the saved launch mode."""
+    path = profile_path(base, rom)
+    if path.is_symlink():
+        raise ValueError(tr('Le profil est un lien symbolique : {p0}', p0=path))
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    if data.get('adapter') != fh2.ADAPTER or data.get('rom') != str(rom):
+        raise ValueError(tr('Réglages FH2 invalides.'))
+    values = fh2.validate(data['fh2'])['favorites']
+    if address in values:
+        values.remove(address)
+    elif len(values) >= net.MAX_FAVORITES:
+        raise ValueError(tr('FH2 · Vous pouvez garder 16 favoris.'))
+    else:
+        values.append(fh2.server_address(address))
+    data['fh2']['favorites'] = values
+    if path.read_bytes() != raw:
+        raise ValueError(tr('Le profil a changé. Rouvrez PartyDeck Online.'))
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+    return values
+
+
+def launch(base):
+    app = Online(base)
+    if not app.run():
+        return 0
+    launcher = str(base / 'windows-party')
+    if app.configure_game:
+        os.execv(launcher, [launcher, 'configurer'])
+        return 0
+    rom, target, activity = app.invitation
+    profile = stored_profile(base, rom)
+    if not is_rom(rom) or profile.get('adapter') != fh2.ADAPTER:
+        raise ValueError(tr('Jeu introuvable'))
+    # Both the main launcher and J1's Wine helper resolve the same per-game invitation.
+    env = os.environ.copy()
+    env.pop(fh2.HOST_REQUEST, None)
+    env[fh2.JOIN_REQUEST] = '/'.join((profile_path(base, rom).stem, activity, target))
+    os.execve(launcher, [launcher, 'party', str(rom), '1', profile['split'], profile['input']], env)
+    return 0
+
+
+INK = (11, 17, 29)
+SURFACE = (23, 33, 50)
+LINE = (49, 65, 87)
+MUTED = (157, 177, 201)
+WHITE = (244, 248, 255)
+MINT = (86, 237, 199)
+GOLD = (255, 201, 90)
+
+
+class Online(App):
+    def __init__(self, base, windowed=False):
+        super().__init__(base, windowed=windowed)
+        self.pg.display.set_caption('PartyDeck Online')
+        self.fonts.update({n: self.pg.font.SysFont('DejaVu Sans', n, bold=True) for n in (19, 23, 27, 35, 44)})
+        self.games = list(sources(self.model))
+        self.filter = 0
+        self.selection = None
+        self.choices = {}
+        self.invitation = None
+        self.configure_game = False
+        self.scenery = self.landscape()
+        self.select_first()
+
+    def has_guide(self):
+        return False
+
+    def layout_x(self, x):
+        return round(x * self.canvas.get_width() / 1440)
+
+    def close_fh2_panel(self):
+        for source in self.games:
+            source.rooms.closed.set()
+        super().close_fh2_panel()
+
+    def items(self):
+        result = []
+        for n, game in enumerate(self.games):
+            if self.filter not in (0, n+1, len(self.games)+1):
+                continue
+            for addr in game.rooms.addresses:
+                if self.filter <= len(self.games) or addr in game.rooms.favorites:
+                    result.append((n, addr))
+        return result
+
+    def select_first(self):
+        rows = self.items()
+        if self.selection not in rows:
+            self.selection = rows[0] if rows else None
+
+    def poll_rooms(self):
+        changed = False
+        for source in self.games:
+            if not source.rooms.pending.empty():
+                source.rooms.poll()
+                changed = True
+        if changed:
+            self.select_first()
+        return changed
+
+    def selected_source(self):
+        index = self.selection[0] if self.selection else max(0, self.filter-1)
+        return self.games[index if index < len(self.games) else 0]
+
+    def activity(self):
+        if self.selection in self.choices:
+            return self.choices[self.selection]
+        if self.selection:
+            return net.suggested_activity(self.selected_source().rooms.stats.get(self.selection[1]))
+        return 'freeroam'
+
+    def add_address(self, text):
+        address = fh2.server_address(text)
+        if not address:
+            return
+        game = self.selected_source()
+        game.rooms.options['server'] = address
+        game.rooms.rebuild()
+        self.filter = self.games.index(game)+1
+        self.selection = (self.filter-1, address)
+        game.rooms.refresh()
+
+    def action(self, action, held_for=0):
+        if action == 'quit':
+            self.running = False
+            self.accepted = False
+            return
+        if self.keyboard:
+            self.keyboard_action(action)
+            return
+        if self.launch_error:
+            if action in ('ok', 'back'):
+                self.launch_error = None
+            return
+        if self.launch_pending or self.storage_future:
+            if action == 'back':
+                self.launch_pending = False
+                self.invitation = None
+                self.toast(tr('Lancement annulé.'))
+            return
+        self.notice_until = 0
+        self.select_first()
+        game = self.selected_source()
+        rows = self.items()
+        if action == 'back':
+            self.running = False
+        elif action in ('prev', 'next'):
+            self.filter = (self.filter + (1 if action == 'next' else -1)) % (len(self.games)+2)
+            self.select_first()
+        elif action in ('up', 'down') and rows:
+            i = rows.index(self.selection)
+            self.selection = rows[(i + (1 if action == 'down' else -1)) % len(rows)]
+        elif action in ('left', 'right') and rows:
+            self.choices[self.selection] = 'roadtrip' if self.activity() == 'freeroam' else 'freeroam'
+        elif action == 'search':
+            for source in self.games:
+                source.rooms.refresh()
+            self.select_first()
+        elif action == 'add':
+            self.edit(tr('Saisir une adresse'), '', self.add_address)
+        elif action in ('ok', 'launch') and not game.rom:
+            self.configure_game = self.accepted = True
+            self.running = False
+        elif action == 'save' and rows and game.rom:
+            try:
+                address = self.selection[1]
+                values = favorite(self.model.base, game.rom, address)
+                game.rooms.favorites[:] = values
+                game.rooms.rebuild()
+                self.select_first()
+                self.toast(tr('Favori ajouté') if address in values else tr('Favori retiré'))
+            except (OSError, ValueError) as error:
+                self.toast(str(error))
+        elif action in ('ok', 'launch'):
+            if not rows:
+                if self.filter == len(self.games)+1:
+                    self.filter = 0
+                    self.select_first()
+                else:
+                    self.action('search')
+                return
+            address = self.selection[1]
+            if not is_rom(game.rom):
+                self.toast(tr('Jeu introuvable'))
+                return
+            # A quick launch may come before the activity counts have arrived.
+            activity = self.activity() if game.rooms.stats.get(address) else self.choices.get(self.selection, 'auto')
+            self.invitation = game.rom, address, activity
+            self.launch_pending = True
+            self.storage_job('launch')
+
+    def tile(self, x, y, w, h, fill, border=None, radius=14):
+        rect = self.layout_rect((x, y, w, h))
+        self.pg.draw.rect(self.canvas, fill, rect, border_radius=radius)
+        if border:
+            self.pg.draw.rect(self.canvas, border, rect, 2, border_radius=radius)
+
+    def landscape(self):
+        """Draw a small original sunset road vignette for the FH2 activity card."""
+        pg = self.pg
+        image = pg.Surface((880, 364))
+        for y in range(364):
+            t = min(y / 260, 1)
+            pg.draw.line(image, (int(45+204*t), int(51+87*t), int(100+15*t)), (0,y), (880,y))
+        pg.draw.circle(image, (255,221,158), (651,167), 99)
+        for i in range(6):
+            pg.draw.line(image, (249,155,128), (540,166+i*12), (766,166+i*12), i+1)
+        for c, poly in [((128,78,115), [(0,146),(124,73),(245,162),(347,138),(519,227),(742,190),(880,72)]),
+                        ((71,58,98), [(0,112),(185,192),(253,157),(439,232),(530,203),(573,211),(880,130)]),
+                        ((30,40,67), [(0,203),(194,188),(448,245),(880,204)])]:
+            pg.draw.polygon(image, c, [*poly,(880,364),(0,364)])
+        for x in (74,104,144,238,270,678,730,761,821):
+            b = 244 - abs(435-x)//12
+            h = 53 + (x*17)%90
+            pg.draw.polygon(image, (25,34,58), [(x-11,b),(x-7,b-h*0.68),(x,b-h),(x+8,b-h*.5),(x+12,b)])
+        pg.draw.polygon(image, (57,61,83), [(455,244),(495,244),(790,364),(59,364)])
+        for x, end in [(458,60),(493,790)]:
+            pg.draw.polygon(image, (244,171,127), [(x,244),(end,364),(end+18,364)])
+        for y,h in ((251,5),(265,11),(294,21),(339,25)):
+            x = 475-(y-244)//3
+            pg.draw.polygon(image, (255,226,180), [(x,y),(x+4,y),(x-h//4+11,y+h),(x-h//4-3,y+h)])
+        return image
+
+    def signal(self, x, y, info):
+        color = MINT if info and info.ms < 100 else GOLD if info else MUTED
+        for i, h in enumerate((6,11,16,21)):
+            self.tile(x+7*i, y+20-h, 4, h, color if info and info.ms <= (500,250,135,75)[i] else LINE, radius=2)
+
+    def draw(self):
+        self.poll_storage()
+        if self.layout_target != self.screen.get_size():
+            self.resize_layout(self.screen.get_size())
+        self.select_first()
+        rows = self.items()
+        game = self.selected_source()
+        rooms = game.rooms
+        self.canvas.fill(INK)
+        self.text('PartyDeck', 51, 35, 44, WHITE, 290)
+        self.tile(333, 49, 118, 34, MINT, radius=7)
+        self.text('ONLINE', 351, 53, 19, INK, 100)
+        sub = tr('Actualisation des serveurs…') if rooms.busy else (
+            tr('Annuaire connecté') if rooms.active else tr('Annuaire indisponible'))
+        self.tile(1070, 62, 10, 10, MINT if rooms.active else GOLD, radius=5)
+        self.text(sub, 1095, 53, 18, MUTED, 302)
+        labels = [tr('Tous les jeux'), *(source.title for source in self.games), tr('Favoris')]
+        self.tile(50, 121, 1340, 66, (19,28,44))
+        x = 61
+        for n, label in enumerate(labels):
+            w = min(320, self.fonts[19].size(label)[0]+58)
+            active = n == self.filter
+            if active:
+                self.tile(x, 130, w, 48, (38, 67, 77), radius=10)
+            self.text(label, x+23, 140, 19, MINT if active else MUTED, w-30)
+            x += w+10
+        self.hint('tabs', tr('Onglets'), 1166, 138, 200)
+        self.text(tr('Salons'), 53, 220, 27, WHITE, 340)
+        if rows:
+            self.text(f'{rows.index(self.selection)+1} / {len(rows)}', 217, 226, 20, MUTED, 165)
+            self.text(tr('Joueurs'), 572, 226, 20, MUTED, 124)
+            self.text(tr('Latence'), 715, 226, 20, MUTED, 153)
+        if rows:
+            offset = max(0, min(rows.index(self.selection)-2, len(rows)-5))
+            for i, (n, address) in enumerate(rows[offset:offset+5]):
+                y = 275+i*100
+                source = self.games[n]
+                active = (n, address) == self.selection
+                info = source.rooms.stats.get(address)
+                self.tile(50,y,832,88,(29,57,69) if active else SURFACE, MINT if active else None)
+                if active:
+                    self.tile(51,y+20,5,48,MINT,radius=3)
+                if address in source.rooms.favorites:
+                    self.star(91,y+44)
+                else:
+                    self.tile(85,y+39,10,10,MINT if info else MUTED,radius=5)
+                self.text(room_title(address),121,y+11,23,WHITE,440)
+                self.text(source.title,121,y+49,18,MUTED,442)
+                if info:
+                    self.text(f'{info.free + (info.trip or 0)} / {info.capacity}',572,y+30,22,WHITE,133)
+                    self.signal(715,y+32,info)
+                    self.text(f'{info.ms} ms',755,y+32,19,MINT if info.ms<100 else GOLD,110)
+                else:
+                    pending = source.rooms.busy and address not in source.rooms.stats
+                    self.text('…' if pending else tr('Sans réponse'),655,y+32,18,MUTED,198)
+        else:
+            self.tile(50,275,832,488,SURFACE)
+            empty = tr('Actualisation des serveurs…') if rooms.busy else tr('Aucun salon disponible')
+            self.text(tr('Aucun favori') if self.filter==len(self.games)+1 else empty,90,418,27,WHITE,750)
+            if self.filter==len(self.games)+1:
+                self.hint('save',tr('Ajouter un salon depuis la liste'),92,482,730)
+            else:
+                self.hint('search',tr('Actualiser'),92,482,335)
+                self.hint('add',tr('Saisir une adresse'),405,482,425)
+        self.details(game)
+        message = rooms.message()
+        if not game.rom:
+            message = tr('Ajoutez FH2 au configurateur pour rejoindre un salon.')
+        if self.notice_until > time.monotonic():
+            message = self.notice
+        self.text(message, 54, 782, 18, MUTED, 1330)
+        self.tile(50, 821, 1340, 2, LINE, radius=0)
+        primary = tr('Rejoindre') if rows else self.empty_action()
+        if not game.rom:
+            primary = tr('Configurer')
+        self.hint('back',tr('Retour'),1210,843,182)
+        if self.keyboard:
+            self.draw_keyboard()
+            self.hint('ok',tr('Saisir'),56,843,250)
+            self.hint('save',tr('Valider'),325,843,250)
+            if self.notice_until > time.monotonic():
+                self.text(self.notice,226,712,18,GOLD,990)
+        else:
+            self.hint('ok',primary,56,843,258)
+            if rows and game.rom:
+                self.hint('save',tr('Favori'),325,843,210)
+            self.hint('search',tr('Actualiser'),564,843,231)
+            self.hint('add',tr('Saisir une adresse'),820,843,360)
+        if self.launch_pending or self.launch_error:
+            self.tile(220,332,1000,225,(21,34,54),MINT if not self.launch_error else GOLD)
+            self.text(tr('LANCEMENT INTERROMPU') if self.launch_error else tr('Connexion au salon…'),265,377,27,WHITE,915)
+            self.text(self.launch_error or room_title(self.invitation[1]),265,434,20,MUTED,905)
+            self.hint('back',tr('Retour'),265,488,250)
+        self.present()
+
+    def star(self, x, y):
+        points = []
+        for i in range(10):
+            a, r = math.pi*i/5, 13 if i%2==0 else 6
+            points.append(self.layout_point(x+math.sin(a)*r, y-math.cos(a)*r))
+        self.pg.draw.polygon(self.canvas, GOLD, points)
+
+    def empty_action(self):
+        return tr('Tous les jeux') if self.filter == len(self.games)+1 else tr('Actualiser')
+
+    def details(self, game):
+        self.tile(912,219,478,544,SURFACE)
+        rect = self.layout_rect((931,238,440,182))
+        self.canvas.blit(self.pg.transform.smoothscale(self.scenery, rect[2:]), rect[:2])
+        self.text(game.title,942,443,27,WHITE,422)
+        address = self.selection[1] if self.selection else ''
+        self.text(address or tr('Salons publics et favoris'),942,489,16,MUTED,418)
+        if address:
+            self.text(tr('Activité à rejoindre'),942,540,18,MUTED,410)
+            info = game.rooms.stats.get(address)
+            mode = self.activity()
+            count = (info.trip if mode=='roadtrip' else info.free) if info else None
+            label = label_value('fh2.join_activity', mode if info or self.selection in self.choices else 'auto')
+            self.text('‹  '+label+('   ·   '+str(count) if count is not None else '')+'  ›',942,576,23,MINT,410)
+        else:
+            self.text(tr('Choisissez un salon dans la liste.'),942,554,20,MUTED,420)
+        self.tile(939,653,424,79,(31,73,76) if game.rom and address else (35,46,66),radius=12)
+        action = tr('Lancer et rejoindre') if address else self.empty_action()
+        if not game.rom:
+            action = tr('Ouvrir le configurateur')
+        self.hint('launch',action,960,677,391)

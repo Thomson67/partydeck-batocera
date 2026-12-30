@@ -18,6 +18,8 @@ Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. 
 
 This test branch builds on **PartyDeck 1.5.0** and adds [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) for split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
 
+In **Windows Party → [PartyDeck Online](docs/FH2.md#english)**, highlight a lobby with the D-pad and press **A/Cross**. PartyDeck launches FH2 and asks Horizon Connect to join the activity once on the road. FH2 is the first supported game.
+
 Close all games and the configurator. Install `test/fh2` over the stable version on each participating PC. Updates will follow `test/fh2`. Use matching game builds and mods on both PCs.
 
 ```bash

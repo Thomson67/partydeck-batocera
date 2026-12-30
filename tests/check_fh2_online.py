@@ -231,6 +231,10 @@ def controller(root):
                 app.action('ok')
                 finish(app.fh2_rooms)
                 app.draw()
+                app.action('right')
+                assert opts['join_activity'] == 'freeroam'
+                app.action('left')
+                assert opts['join_activity'] == 'auto'
                 app.action('save')
                 app.action('ok')
                 assert opts['server'] == ROOM and not opts['publish']
@@ -298,6 +302,116 @@ def controller(root):
         app.pg.quit()
 
 
+def online_launcher(root):
+    import partydeck_online as hub
+    import partydeck_profiles as profiles
+    root.mkdir()
+    rom = root / 'FH2.wsquashfs'
+    rom.touch()
+    data = profiles.defaults(rom)
+    data.update(players='2', play_mode='split')
+    profiles.save_profile(root, rom, data)
+    path = profiles.profile_path(root, rom)
+    other = 'other.tun.ply.gg:12345'
+    j1 = root / 'runtime' / path.stem / 'j1'
+    with patch.object(net, 'endpoint', return_value=HOST), \
+            patch.object(net, 'fetch_rooms', return_value=[ROOM, other]) as fetch, \
+            patch.object(net, 'status', return_value=net.Status(0, 3, 12, 21)) as status:
+        app = hub.Online(root, windowed=True)
+        rooms = app.games[0].rooms
+        finish(rooms)
+        app.draw()
+        assert app.selection == (0, ROOM) and app.activity() == 'roadtrip'
+        app.action('next')
+        app.action('down')
+        assert app.selection == (0, other)
+        app.action('right')
+        assert app.activity() == 'freeroam'
+        app.action('up')
+        assert app.activity() == 'roadtrip'
+        app.action('save')
+        assert profiles.stored_profile(root, rom)['fh2']['favorites'] == [ROOM]
+        app.action('next')
+        assert app.items() == [(0, ROOM)]
+        app.action('save')
+        app.draw()
+        assert not app.items() and not profiles.stored_profile(root, rom)['fh2']['favorites']
+        app.action('ok')
+        assert app.filter == 0
+        fetch.assert_called_once_with(HOST)
+        app.action('save')
+        fetch.side_effect = OSError('offline')
+        app.action('search')
+        finish(rooms)
+        app.draw()
+        assert rooms.problem and app.items() == [(0, ROOM)]
+        app.action('add')
+        app.draw()
+        app.keyboard['value'] = other
+        app.action('save')
+        finish(rooms)
+        assert not app.keyboard and app.selection == (0, other)
+        app.action('up')
+        assert app.selection == (0, ROOM)
+        before = path.read_bytes()
+        assert profiles.stored_profile(root, rom)['play_mode'] == 'split'
+        with patch('partydeck_couch.prepare_launch', return_value=None):
+            app.action('ok')
+            app.action('back')
+            app.storage_future.result(timeout=3)
+            app.draw()
+            assert app.running and not app.accepted and app.invitation is None
+            app.action('launch')
+            app.storage_future.result(timeout=3)
+            with patch.object(hub, 'Online', return_value=app), patch.object(hub.os, 'execve') as execute, \
+                    patch.dict(os.environ, {fh2.HOST_REQUEST: path.stem}):
+                assert hub.launch(root) == 0
+                launcher, args, env = execute.call_args.args
+                assert args[:4] == [str(root/'windows-party'), 'party', str(rom), '1']
+                assert launcher == args[0] and fh2.HOST_REQUEST not in env
+        assert rooms.closed.is_set()
+        with patch.dict(os.environ, env, clear=True), patch.object(profiles.es, 'overrides', return_value={'play_mode': 'lan'}):
+            selected = profiles.read_profile(root, rom)
+            assert selected['play_mode'] == 'online' and selected['players'] == '1'
+            assert selected['fh2']['server'] == ROOM and not selected['fh2']['publish']
+            assert not selected['fh2']['online_auto_host']
+            assert fh2.internet_join(selected, j1) == 2 and fh2.internet_host(selected, j1, 'paired') == 0
+            assert fh2.internet_join(selected, j1.parent/'j2') == 0
+            for mode in ('split', 'lan'):
+                assert not fh2.internet_join(dict(selected, play_mode=mode), j1)
+            untouched = profiles.stored_profile(root, rom)
+            fh2.online_invitation(untouched, 'another-game')
+            assert untouched['play_mode'] == 'split' and not untouched['fh2']['server']
+        assert path.read_bytes() == before
+        # Existing configurator profiles default to automatic activity detection.
+        opts = selected['fh2']
+        opts.pop('join_activity')
+        selected['fh2'] = opts = fh2.validate(opts)
+        assert opts['join_activity'] == 'auto'
+        for info, expected in [(None, 1), (net.Status(1, None, 12, 31), 1),
+                               (net.Status(2, 4, 12, 20), 1), (net.Status(0, 4, 12, 20), 2)]:
+            status.return_value = info
+            assert fh2.internet_join(selected, j1) == expected
+        status.reset_mock()
+        for activity, expected in [('freeroam', 1), ('roadtrip', 2), ('manual', 0)]:
+            opts['join_activity'] = activity
+            assert fh2.internet_join(selected, j1) == expected
+        opts.update(server='', join_activity='auto')
+        assert not fh2.internet_join(selected, j1)
+        status.assert_not_called()
+        rom.unlink()
+        fetch.side_effect = None
+        fetch.return_value = []
+        app = hub.Online(root, windowed=True)
+        finish(app.games[0].rooms)
+        app.draw()
+        assert not app.items() and app.games[0].rom is None
+        app.action('ok')
+        with patch.object(hub, 'Online', return_value=app), patch.object(hub.os, 'execv') as configure:
+            assert hub.launch(root) == 0
+            assert configure.call_args.args[1] == [str(root/'windows-party'), 'configurer']
+
+
 def check_online():
     previous = lang.get_language()
     try:
@@ -307,6 +421,7 @@ def check_online():
             browser(root)
             pairing(root)
             controller(root)
+            online_launcher(root / 'online')
     finally:
         lang.set_language(previous)
     print('FH2 online directory, HC status, controller and device pairing passed.')

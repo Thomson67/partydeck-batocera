@@ -30,6 +30,9 @@ with tempfile.TemporaryDirectory() as folder:
     custom = roms/"User.sh"
     custom.write_text("#!/bin/sh\nexit 0\n")
     profiles.install_menu(base, roms)
+    online = roms/"PartyDeck Online.sh"
+    assert shlex.split(online.read_text().splitlines()[2]) == ["exec", str(launcher), "online"]
+    assert os.access(online, os.X_OK)
     path = profiles.profile_path(base, rom)
     data = profiles.read_profile(base, rom)
     assert data["players"] == "2" and data["split"] == "vertical"
@@ -54,6 +57,15 @@ with tempfile.TemporaryDirectory() as folder:
     # A reinstall preserves GUI edits, including the optional editor flag.
     profiles.install_menu(base, roms)
     assert profiles.read_profile(base, rom) == data
+    own = "#!/bin/sh\n# Personal launcher\n"
+    managed = online.read_text()
+    online.write_text(own)
+    try:
+        profiles.install_menu(base, roms)
+        raise AssertionError("User launcher overwritten")
+    except ValueError:
+        assert online.read_text() == own
+    online.write_text(managed)
     profiles.prepare_profile(base, rom, "4", "vertical", "auto")
     assert profiles.read_profile(base, rom)["configure_before_launch"]
     new_rom = base/"New.wine"

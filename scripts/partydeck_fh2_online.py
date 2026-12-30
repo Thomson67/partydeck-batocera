@@ -130,6 +130,11 @@ class Status:
     ms: int
 
 
+def suggested_activity(info):
+    """Prefer the populated activity. Older relays report free roam only."""
+    return 'roadtrip' if info and info.trip and not info.free else 'freeroam'
+
+
 def status(address, *, local=False):
     """Use the same availability request as the mod. Never join or send a profile."""
     try:

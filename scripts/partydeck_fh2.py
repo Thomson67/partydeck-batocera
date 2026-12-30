@@ -28,7 +28,9 @@ RUNNERS = Path('/userdata/system/wine/custom')
 RUNNER = 'PARTYDECK_FH2_RUNNER'
 RELAY = 'PARTYDECK_FH2_RELAY'
 HOST_REQUEST = 'PARTYDECK_FH2_HOST_REQUEST'
+JOIN_REQUEST = 'PARTYDECK_FH2_JOIN_REQUEST'
 ONLINE_ACTIVITIES = ('freeroam', 'roadtrip')
+JOIN_ACTIVITIES = ('auto', *ONLINE_ACTIVITIES, 'manual')
 PORT = 5101
 TITLE = '1a96545b'
 HOST_MODES = {'choose': 3, 'freeroam': 1, 'roadtrip': 2, 'manual': 0}
@@ -143,6 +145,7 @@ def mode_relay(data, flags):
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
                 favorites=[], directory='', publish=True, online_auto_host=True, online_activity='freeroam',
+                join_activity='auto',
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,
@@ -190,6 +193,7 @@ def validate(options):
                    for k in ('king_count', 'infected_count'))
             or not isinstance(data['host_mode'], str) or data['host_mode'] not in HOST_MODES
             or data['online_activity'] not in ONLINE_ACTIVITIES
+            or data['join_activity'] not in JOIN_ACTIVITIES
             or type(data['vertical_fov']) not in (str,int) or data['vertical_fov'] not in VERTICAL_FOV
             or type(data['vertical_distance']) not in (str, int) or data['vertical_distance'] not in VERTICAL_DISTANCE
             or type(data['vertical_height']) is not int or data['vertical_height'] not in VERTICAL_HEIGHT
@@ -209,6 +213,35 @@ def validate(options):
 
 def online(profile):
     return profile.get('adapter') == ADAPTER and profile.get('play_mode') == 'online'
+
+
+def online_invitation(data, digest):
+    """Apply the Online launcher's one-shot destination to this game only."""
+    request = os.environ.get(JOIN_REQUEST, '')
+    if data.get('adapter') != ADAPTER or not request:
+        return
+    target, _, rest = request.partition('/')
+    if target != digest:
+        return
+    activity, _, address = rest.partition('/')
+    address = server_address(address)
+    if activity not in ('auto', *ONLINE_ACTIVITIES) or not address:
+        raise ValueError(tr('Réglages FH2 invalides.'))
+    data.update(play_mode='online', players='1')
+    data[ADAPTER].update(server=address, join_activity=activity, publish=False, online_auto_host=False)
+
+
+def internet_join(profile, player):
+    if not online(profile) or player.name != 'j1':
+        return 0
+    settings = profile[ADAPTER]
+    if not settings['server']:
+        return 0
+    activity = settings['join_activity']
+    if activity == 'auto':
+        from partydeck_fh2_online import status, suggested_activity
+        activity = suggested_activity(status(settings['server']))
+    return HOST_MODES[activity]
 
 
 def internet_host(profile, player, agent_id):
@@ -2553,7 +2586,7 @@ def pd_guest25(raw):
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
                   host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
                   rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True),
-                  king_count=6, infected_count=10, agent_id='', internet=0):
+                  king_count=6, infected_count=10, agent_id='', internet=0, joining=0):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -2564,6 +2597,9 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         winmm = mute_music(winmm)
     public = host == 'online'
     if internet and (not public or not leader or server or not agent_id or internet not in (1, 2)):
+        raise ValueError(tr('Réglages FH2 invalides.'))
+    if joining and (not public or not leader or not server_address(server) or split
+                    or internet or joining not in (1, 2)):
         raise ValueError(tr('Réglages FH2 invalides.'))
     split = split and host == '192.168.247.11'
     split_host = split and leader
@@ -2589,7 +2625,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             write_private(target, hc.read(info))
         template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
     with ZipFile(patch) as bundle:
-        hc_dll = bundle.read('HorizonConnect-Online.dll' if public and agent_id else 'HorizonConnect-PartyDeck.dll')
+        hc_dll = bundle.read('HorizonConnect-Online.dll' if public and (agent_id or joining)
+                             else 'HorizonConnect-PartyDeck.dll')
         if split and ((not leader and auto_join) or (leader and HOST_MODES[host_mode])):
             hc_dll=pd_solo_guard23(hc_dll)
             if not leader and auto_join:
@@ -2662,7 +2699,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     start = HOST_MODES[host_mode] if leader and host == '192.168.247.11' else 0
     automated = bool(follow or start)
     update(section(cfg, 'PartyDeck'), Relay=address, AutoJoin=int(follow), HostMode=start, InternetHost=internet,
-           AutoConfirm=int(automated and auto_confirm), DualSense20=int(bool(automated or internet) and dualsense),
+           InternetJoin=joining, AutoConfirm=int(automated and auto_confirm),
+           DualSense20=int(bool(automated or internet or joining) and dualsense),
            Split=int(split), NoTraffic=int(split_host and not road_traffic), RoadTraffic=int(road_traffic),
            French=int(get_language() == 'fr'))
     private_server_tile(cfg, '' if public else address)
@@ -3094,6 +3132,7 @@ def prepare(base, player, rom, directory, prefix, wine):
         except (ValueError, OSError, RuntimeError):
             print('PartyDeck FH2 · playit setup unavailable, use My server in game', flush=True)
     internet = internet_host(profile, player, agent_id)
+    joining = internet_join(profile, player)
     name = settings['names'][int(player.name[1:])-1]
     leader = leading_seat(player, host)
     festival = profile['play_mode'] == 'split' and settings['festival_fix']
@@ -3120,13 +3159,13 @@ def prepare(base, player, rom, directory, prefix, wine):
                 print(f'PartyDeck FH2 · v28 vertical {display[0]}x{display[1]} · private display',flush=True)
             else:
                 print('PartyDeck FH2 · vertical format unsupported, keeping original Azimuth',flush=True)
-        media = session_media(folder, automatic or bool(internet), split and settings['map_travel'])
+        media = session_media(folder, automatic or bool(internet or joining), split and settings['map_travel'])
         # Never schedule an X press in addition to the native confirmation.
         confirmation = 'native' if media['network_matchmaking.xml'] else 'button' if automatic else 'manual'
         handoff = b'pd_private_matchmake' in (media['network_matchmaking.xml'] or b'').replace(b'\0', b'')
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
-            agent_id=agent_id, internet=internet,
+            agent_id=agent_id, internet=internet, joining=joining,
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'], rivals=settings['rivals'], grid_mode=settings['grid_mode'],
@@ -3163,7 +3202,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     video += ''.join(f' · {key}={settings[key]}' for key in VIDEO if settings[key] != 'keep')
     split_vkd3d = int(use_single_queue(profile))
     print(f"PartyDeck FH2 · {player.name} · {runner} · UMU_DIRECT_GAME=1 · {host} · "
-          f"host_seat={int(leader)} · internet_host={internet} · game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
+          f"host_seat={int(leader)} · internet_host={internet} · internet_join={joining} · game={TITLE} · skip_launcher={int(settings['skip_launcher'])} · music={music} · "
           f"festival_fix={int(festival)} · single_queue={split_vkd3d} · no_descriptor_heap={split_vkd3d} · fault={split_vkd3d} · pipeline_library_app_cache={split_vkd3d} · "
           f"confirm={confirmation} · handoff={int(handoff)} · map_travel={int(bool(media['pause.xml']))} · "
           f"rivals={settings['rivals'] if leader and host == '192.168.247.11' else 'off'} · "

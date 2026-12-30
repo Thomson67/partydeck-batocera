@@ -60,7 +60,7 @@ def _owned_launcher(path, layout):
     commands = {str(root / name) for root in (layout.base, layout.legacy)
                 for name in ('windows-party', 'partydeck', 'partydeck-test')}
     return (len(command) >= 3 and command[0] == 'exec' and command[1] in commands
-            and command[2] in ('configurer', 'profil', 'party', 'coop', 'jouer'))
+            and command[2] in ('configurer', 'online', 'profil', 'party', 'coop', 'jouer'))
 
 
 def _xml_edit(path, removed_scripts, layout, systems=False):

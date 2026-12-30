@@ -145,13 +145,31 @@ Chaque pilote dispose de son serveur local. Seul l’hôte ouvre le relais sur l
 
 Choisissez **En ligne · 1 joueur** dans PartyDeck. Ce choix active Internet pour cette instance et reste propre à FH2. Un choix explicite Split ou LAN pour le jeu dans ES reprend la priorité.
 
-### Trouver une partie
+### PartyDeck Online
+
+Après la mise à jour et le redémarrage d’EmulationStation, ouvrez **Windows Party → PartyDeck Online**. Si FH2 n’est pas encore associé, **A/Croix** ouvre le configurateur. FH2 est le premier jeu disponible.
+
+| Manette Xbox / PlayStation | Action |
+|---|---|
+| LB/RB ou L1/R1 | Passer de Tous les jeux au jeu souhaité ou aux favoris |
+| Haut / bas | Choisir le salon et consulter ses joueurs et sa latence |
+| Gauche / droite | Choisir Balade libre ou Road Trip si nécessaire |
+| A/Croix ou START/Options | Lancer le jeu et demander la connexion au salon |
+| X/Carré | Ajouter ou retirer un favori immédiatement |
+| Y/Triangle | Actualiser la liste |
+| SELECT/Share | Saisir une adresse à la manette |
+| B/Cercle | Revenir en arrière |
+
+Cette entrée démarre une session Internet à un joueur sur ce PC. Elle conserve le profil habituel, même s’il est réglé sur Split ou LAN. Les onglets partagent une seule liste. Changer d’onglet ne sollicite pas l’annuaire.
+
+### Trouver une partie depuis le configurateur FH2
 
 Dans **Options → Serveurs Horizon Connect**, PartyDeck rassemble les salons annoncés, vos favoris et les serveurs enregistrés dans le jeu sur J1. Le nombre de joueurs en balade libre et en Road Trip et le temps de réponse viennent directement du serveur. « Sans réponse » peut être temporaire.
 
 | Manette Xbox | Action |
 |---|---|
-| Croix directionnelle, LB/RB | Sélectionner un serveur ou changer de page |
+| Haut / bas, LB/RB | Sélectionner un serveur ou changer de page |
+| Gauche / droite | Régler l’activité à rejoindre |
 | A | Choisir le serveur pour le prochain lancement |
 | START | Enregistrer et lancer FH2 avec cette adresse |
 | X | Ajouter aux favoris ou retirer des favoris |
@@ -160,9 +178,13 @@ Dans **Options → Serveurs Horizon Connect**, PartyDeck rassemble les salons an
 
 Sans annuaire, demandez à l’hôte l’adresse publique affichée dans **My server**, port compris. Dans **Options → Serveur Horizon Connect**, entrez par exemple `ami.tun.ply.gg:12345` puis appuyez sur **START/Options**. L’adresse choisie a priorité sur l’hébergement automatique. Les invités n’ont besoin ni d’un compte playit.gg ni d’un tunnel.
 
-En jeu, ouvrez **Pause → Social** et choisissez la même activité que l’hôte, **Balade libre** ou **Road Trip**. Pour retrouver le choix dans le jeu, effacez l’adresse dans **Options → Serveur Horizon Connect** et désactivez **Hébergement automatique** si ce PC est associé à playit.gg. Enregistrez le profil pour conserver les favoris.
+Gardez **Annuaire communautaire** sur **PartyDeck · Automatique** (champ vide) pour consulter les salons publics du [service commun](../servers/fh2/README.md). Enregistrez le profil pour conserver les favoris du configurateur. Les favoris et la saisie manuelle restent disponibles si le service est indisponible. Un groupe peut aussi indiquer son propre service sur workers.dev.
 
-Gardez **Annuaire communautaire** sur **PartyDeck · Automatique** (champ vide) pour consulter les salons publics du [service commun](../servers/fh2/README.md). Choisissez une ligne et appuyez sur **START/Options**, puis sélectionnez la même activité que l’hôte dans **Pause → Social**. Les invités n’ont aucune adresse à saisir. Si la liste est vide, **Y** l’actualise. Les favoris et la saisie manuelle restent disponibles si le service est indisponible. Un groupe peut aussi indiquer son propre service sur workers.dev.
+### Connexion de l’invité
+
+Depuis les deux menus, attendez que la voiture soit sur la route et relâchez les commandes quelques secondes. Horizon Connect tente de rejoindre l’activité du serveur choisi. Le choix automatique propose **Road Trip** quand seuls ses joueurs sont présents. Si les deux activités sont occupées ou si le serveur ne précise pas les effectifs, il propose **Balade libre**. Utilisez gauche/droite avant le lancement pour imposer l’autre activité.
+
+Dans le configurateur, **Options → Activité à rejoindre → Manuel** laisse le choix en jeu. Si la connexion automatique ne démarre pas, ouvrez **Pause → Social** et choisissez la même activité que l’hôte. Le journal de démarrage indique la demande avec `internet_join=1` (Balade libre), `2` (Road Trip) ou `0` (aucune). Pour héberger à nouveau sur ce PC, effacez l’adresse enregistrée dans **Options → Serveur Horizon Connect**.
 
 ### Héberger
 
@@ -198,10 +220,11 @@ This experimental branch builds on version 1.5.0. The v48 tests covered two loca
 3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
 5. Leave **Options → Startup activity → Choose with controller** selected. Once on the road, release the buttons for about two seconds. The host selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Auto-join the host** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails, press Start or Options. PartyDeck makes up to five attempts for the host in Split, three for the host in LAN and two for guests. After a missed Start in Split, The host can also use Wine’s Gamepad interface if the instance sees exactly one gamepad. Update both LAN PCs. Game instances have no Internet access in these modes.
-6. **Online** enables Internet for one local player. Leave **Community directory** blank for the shared PartyDeck directory. In **Options → Horizon Connect servers**, highlight a public session and press **START/Options** to save and launch. Pick the host’s activity in **Pause → Social**. Use **A** to select, **X** for favorites, **Y** to refresh and **SELECT** to enter an address. Favorites and direct connections work during outages. A join address takes priority over automatic hosting. Clear the address and disable **Automatic hosting** to choose in game.
+6. **Windows Party → PartyDeck Online** starts one online player without changing the saved Split or LAN profile. FH2 is the first supported game. Use **LB/RB** to browse all games, a game or favorites, **Up/Down** to select, **Left/Right** to change activity and **A/Cross** or **START/Options** to launch and join. **X** saves a favorite, **Y** refreshes and **SELECT** enters an address. Favorites and direct connections work during directory outages.
+   The existing configurator also supports joining. Choose **Online**, leave **Community directory** blank and press **START/Options** on a session under **Options → Horizon Connect servers**. A join address takes priority over automatic hosting. Release the controls for a few seconds once on the road. Automatic selection picks Road Trip when it is the only populated activity, otherwise Free Roam. Override this in **Activity to join**. For **Manual** or if the automatic attempt fails, select the host’s activity under **Pause → Social**.
 7. To host, choose **Link playit.gg**, scan the private QR code and approve this PC on your phone once. Verify the associated account. Guests need no account. Pick **Session visibility** and **Activity to host** (Free Roam by default, or Road Trip). With no join address, **START/Options** or **Launch as host** in the configurator starts the tunnel and joins the activity when driving controls are ready. Leave the controller idle during the transition. Some game builds may still require confirmation. **Options → Automatic hosting** is on by default. When disabled, **Host a session** still clears the join address and hosts once. Direct EmulationStation launches that skip the configurator stay manual. For manual fallback, press **View** or **F12** in Pause, select an activity and open **My server → Set up** or **Join**.
 8. **Public** is the default and advertises your reachable tunnel while hosting with an active directory. Saved **Unlisted** settings are preserved. Select **Unlisted** before launching FH2 to hide the session. Choosing a server to join or changing directories also disables listing. To re-enable it, select **Public** and confirm. The shared directory renews listings every two minutes and expires them after 270 seconds without renewal. Favorites, direct connections and ongoing games still work if the daily directory limit is reached. Anyone who knows your address can join even after unlisting. Horizon Connect 1.4.2 has no session password. Revoke the agent on playit.gg to unlink the PC.
-7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
+9. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. The guest request is logged as `internet_join=1` for Free Roam, `2` for Road Trip or `0` for none. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
 
 ### Launch and audio options
 

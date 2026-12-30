@@ -194,9 +194,10 @@ def read_profile(base, rom):
     data = stored_profile(base, rom)
     code = lan.global_code(base)
     selected = session_overrides(rom, data, code)
-    if not selected:
+    if not selected and not os.environ.get(fh2.JOIN_REQUEST):
         return data
     data.update(selected)
+    fh2.online_invitation(data, profile_path(base, rom).stem)
     return validate(lan.with_global_code(data, code), rom)
 
 
@@ -694,12 +695,13 @@ def install_menu(base, roms=PARTY_ROMS):
         atomic_write(entry, f"#!/bin/bash\n{MARKER}\nexec " +
                      shlex.join([str(base / "windows-party"), "profil", str(rom)]) + "\n", 0o755)
     sync_library_scrapes(base,roms)
-    menu = roms / "Configurer Windows Party.sh"
     marker = "# Configuration gérée par Windows Party"
-    if menu.exists() and marker not in menu.read_text().splitlines()[:2]:
-        raise ValueError(tr('Une entrée utilisateur existe déjà : {p0}', p0=menu))
-    atomic_write(menu, f"#!/bin/bash\n{marker}\nexec " +
-                 shlex.join([str(base / "windows-party"), "configurer"]) + "\n", 0o755)
+    for name, mode in (("Configurer Windows Party.sh", "configurer"), ("PartyDeck Online.sh", "online")):
+        menu = roms / name
+        if menu.is_symlink() or (menu.exists() and marker not in menu.read_text().splitlines()[:2]):
+            raise ValueError(tr('Une entrée utilisateur existe déjà : {p0}', p0=menu))
+        atomic_write(menu, f"#!/bin/bash\n{marker}\nexec " +
+                     shlex.join([str(base / "windows-party"), mode]) + "\n", 0o755)
 
 
 def choose_rom():
@@ -776,6 +778,9 @@ def main():
     if mode == "installer":
         install_menu(base)
         return 0
+    if mode == "online":
+        from partydeck_online import launch
+        return launch(base)
     if mode in ("configurer", "profil"):
         from partydeck_theme import refresh_theme
         refresh_theme(base)
@@ -792,7 +797,7 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Windows Party : {error}", file=sys.stderr)
-        if sys.argv[1:2] == ['profil']:
+        if sys.argv[1:2] in (['profil'], ['online']):
             from partydeck_launch_error import show_launch_error
             show_launch_error(str(error))
         elif shutil.which("yad") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):

@@ -351,7 +351,7 @@ def finalize(base,legacy,roms,ports):
                 if len(args)<3 or args[0]!='exec':continue
                 old_commands={str(root/name) for root in (base,legacy) for name in ('partydeck-test','partydeck','windows-party')}
                 if args[1] not in old_commands:continue
-                if args[2] not in ('profil','party','configurer','coop'):continue
+                if args[2] not in ('profil','party','configurer','online','coop'):continue
                 args[1]=str(base/'windows-party')
                 after='\n'.join([*lines[:2],shlex.join(args)])+'\n'
                 if after!=text:

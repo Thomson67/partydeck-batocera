@@ -909,7 +909,15 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         else 'FH2 · P3 · Direct DualSense Edge access, automatic reconnection off.')
     browser = fields(1, 'fh2', session=online)
     assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
-        'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host', 'fh2.directory']
+        'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host', 'fh2.join_activity', 'fh2.directory']
+    assert browser[8][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
+    for french, english in [('Tous les jeux', 'All games'), ('Favoris', 'Favorites'),
+                            ('Lancer et rejoindre', 'Launch and join'), ('Latence', 'Latency'),
+                            ('Saisir une adresse', 'Enter address'), ('Rejoindre', 'Join')]:
+        assert lang.tr(french) == (french if language == 'fr' else english)
+    assert [label_value('fh2.join_activity', v) for v in browser[8][2]] == (
+        ['Automatique', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
+        else ['Automatic', 'Free Roam', 'Road Trip', 'Manual'])
     assert browser[4][1:] == ('Hébergement automatique' if language == 'fr' else 'Automatic hosting', [True, False])
     assert label_value('fh2.online_auto_host', True) == ('Activé' if language == 'fr' else 'Enabled')
     assert label_value('fh2.online_auto_host', False) == ('Désactivé' if language == 'fr' else 'Disabled')

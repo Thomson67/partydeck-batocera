@@ -72,6 +72,7 @@ usage() {
 Windows Party — Batocera
   windows-party verifier
   windows-party configurer ["/chemin/Jeu.wsquashfs"]
+  windows-party online
   windows-party mettre-a-jour
   windows-party mettre-a-jour-batocera
   windows-party ajouter "/chemin/Jeu.wine" [auto|1|2|3|4] [horizontal|vertical] [auto|clavier-j1|clavier-j2]
@@ -327,6 +328,7 @@ print(tag, digest.removeprefix("sha256:"))
 case "${1:-verifier}" in
     -h|--help) usage; exit 0 ;;
     configurer) [[ $# -le 2 ]] || { usage; exit 2; } ;;
+    online) [[ $# -eq 1 ]] || { usage; exit 2; } ;;
     profil) [[ $# -eq 2 ]] || { usage; exit 2; } ;;
     preparer-ocarina) [[ $# -eq 3 ]] || { usage; exit 2; } ;;
     installer|verifier|mettre-a-jour|mettre-a-jour-batocera) [[ $# -le 1 ]] || die 'Argument inattendu.' ;;
@@ -350,7 +352,7 @@ fi
 mkdir -p "$base/releases" "$base/logs" "$base/cache" ||
     die 'Dossiers PartyDeck inaccessibles. Vérifiez l’espace libre et les droits sur /userdata.'
 case "$launch_action" in
-    configurer|profil|party|coop)
+    configurer|online|profil|party|coop)
         if [[ ${PARTYDECK_STARTUP_CHECKED:-0} != 1 && -s $base/install-source && -x $base/partydeck-install.sh ]]; then
             # A profile can launch another copy of this script for the game.
             export PARTYDECK_STARTUP_CHECKED=1
@@ -363,7 +365,7 @@ case "$launch_action" in
         fi
         ;;
 esac
-if [[ ${1:-verifier} == configurer || ${1:-verifier} == profil ]]; then
+if [[ ${1:-verifier} == configurer || ${1:-verifier} == online || ${1:-verifier} == profil ]]; then
     [[ -f $profiles_helper ]] || die 'Réinstallez Windows Party pour restaurer le gestionnaire de profils.'
     mode=$1
     shift
@@ -440,6 +442,7 @@ if [[ ${1:-verifier} == installer ]]; then
         partydeck_hkmultiplayer.py partydeck_i18n.py partydeck_l4d2.py
         partydeck_lan.py partydeck_launch_error.py partydeck_mangohud.py partydeck_migrate.py
         partydeck_fh2.py partydeck_fh2_assets.py partydeck_fh2_online.py partydeck_fh2_playit.py
+        partydeck_online.py
         partydeck_mono.py partydeck_nfsmw.py partydeck_nfsu2.py
         partydeck_nfsu2_lobby.py partydeck_plutonium.py partydeck_private_lan.py
         partydeck_profiles.py partydeck_reconnect.py partydeck_sm64coopdx.py partydeck_soh_camera.py partydeck_soh_hud.py
