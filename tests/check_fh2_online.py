@@ -89,6 +89,25 @@ def browser(root):
             finish(rooms)
             assert not rooms.active and rooms.problem == problem and ROOM in rooms.addresses
 
+    with patch.dict(net._retry_at, {}, clear=True), patch.object(net.http.client, 'HTTPSConnection') as connect, \
+            patch.object(net, 'status', return_value=None), patch.object(net, 'time') as clock:
+        clock.monotonic.return_value = 100
+        response = connect.return_value.getresponse.return_value
+        response.status = 429
+        response.getheader.return_value = '7200'
+        paused = net.Browser(root, dict(options, directory=HOST))
+        finish(paused)
+        assert paused.limited and ROOM in paused.addresses and not paused.active
+        paused.refresh()
+        finish(paused)
+        assert paused.limited and connect.call_count == 1
+        clock.monotonic.return_value = 7301
+        response.status = 200
+        response.read.return_value = b'{"servers":[]}'
+        paused.refresh()
+        finish(paused)
+        assert paused.active and not paused.limited and connect.call_count == 2
+
     profile = {'adapter': 'fh2', 'fh2': options, 'play_mode': 'online'}
     with ExitStack() as stack, patch.object(net, 'Publisher') as publisher:
         net.advertise(stack, root, dict(profile, fh2=dict(options, publish=False)))
@@ -110,6 +129,25 @@ def browser(root):
         assert not pub.current
         assert [c.args for c in call.call_args_list] == [
             (HOST, net.ROUTE, {'address': ROOM}, verb, pub.token) for verb in ('PUT', 'DELETE')]
+    with patch.object(net, 'request', return_value={'renew': 120, 'ttl': 270}), patch.object(net, 'status', return_value=True):
+        assert pub.tick() == 120
+    with patch.dict(net._retry_at, {}, clear=True), patch.object(net.http.client, 'HTTPSConnection') as connect, \
+            patch.object(net, 'status', return_value=True):
+        response = connect.return_value.getresponse.return_value
+        response.status = 429
+        response.getheader.return_value = '3600'
+        for _ in range(2):
+            try:
+                pub.tick()
+            except net.DirectoryPause as pause:
+                assert 3590 < pause.seconds <= 3600
+            else:
+                raise AssertionError('missing directory backoff')
+        assert connect.call_count == 1
+        response.status = 200
+        response.read.return_value = b'{}'
+        pub.withdraw()
+        assert not pub.current and connect.call_count == 2
 
 
 def pairing(root):

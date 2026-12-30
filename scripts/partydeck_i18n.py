@@ -108,6 +108,7 @@ EN = {
     'Actualisation des serveurs…': 'Refreshing servers…',
     'Annuaire indisponible. Les favoris et la saisie manuelle restent accessibles.': 'Directory unavailable. You can still use favorites and enter addresses.',
     'Annuaire PartyDeck en attente d’activation. Les favoris et la saisie manuelle restent accessibles.': 'PartyDeck directory awaiting activation. You can still use favorites and enter addresses.',
+    'Limite de l’annuaire atteinte. Les favoris et la saisie manuelle restent disponibles.': 'Directory limit reached. Favorites and manual entry are still available.',
     'Salons annoncés et serveurs enregistrés': 'Listed sessions and saved servers',
     'Aucun salon public annoncé pour le moment.': 'No public sessions listed at the moment.',
     'FH2 · Vous pouvez garder 16 favoris.': 'FH2 · You can save up to 16 favorites.',

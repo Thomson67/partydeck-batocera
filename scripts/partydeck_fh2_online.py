@@ -22,6 +22,13 @@ SHARED = '/Thomson67/partydeck-batocera/test/fh2/servers/fh2/directory.json'
 INI = 'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
 LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException, RecursionError)
+_retry_at = {}
+
+
+class DirectoryPause(OSError):
+    def __init__(self, seconds):
+        super().__init__('HTTP 429')
+        self.seconds = seconds
 
 
 def directory(value):
@@ -55,14 +62,26 @@ def tunnel(value):
 
 def request(host, path, body=None, method=None, token=None):
     """HTTPS with certificate checks, no redirects and bounded JSON responses."""
+    method = method or ('GET' if body is None else 'POST')
+    key = (host, method)
+    retry = _retry_at.get(key)
+    if path == ROUTE and retry is not None:
+        remaining = retry - time.monotonic()
+        if remaining > 0:
+            raise DirectoryPause(remaining)
+        _retry_at.pop(key, None)
     conn = http.client.HTTPSConnection(host, timeout=4)
     try:
         headers = {'Accept': 'application/json', 'Content-Type': 'application/json'}
         if token:
             headers['Authorization'] = 'Bearer ' + token
-        conn.request(method or ('GET' if body is None else 'POST'), path,
-                     None if body is None else json.dumps(body).encode(), headers)
+        conn.request(method, path, None if body is None else json.dumps(body).encode(), headers)
         response = conn.getresponse()
+        if path == ROUTE and response.status == 429:
+            value = response.getheader('Retry-After') or ''
+            delay = min(86400, max(1, int(value))) if re.fullmatch('[0-9]{1,5}', value) else 60
+            _retry_at[key] = time.monotonic() + delay
+            raise DirectoryPause(delay)
         if response.status != 200:
             raise OSError('HTTP %d' % response.status)
         raw = response.read(16385)
@@ -184,6 +203,7 @@ class Browser:
         self.stats = {}
         self.public = []
         self.problem = False
+        self.limited = False
         self.active = False
         self.own, self.saved = read_servers(self.area)
         self.rebuild()
@@ -208,6 +228,8 @@ class Browser:
                     rooms = fetch_rooms(host)
                     self.pending.put(('rooms', rooms))
                     addresses.extend(rooms)
+            except DirectoryPause:
+                self.pending.put(('limited', None))
             except NETWORK_ERRORS:
                 self.pending.put(('error', None))
             if self.closed.is_set():
@@ -237,6 +259,8 @@ class Browser:
                 self.rebuild()
             elif key == 'error':
                 self.problem = True
+            elif key == 'limited':
+                self.limited = True
             else:
                 self.stats[key] = value
 
@@ -255,6 +279,8 @@ class Browser:
     def message(self):
         if self.busy:
             return tr('Actualisation des serveurs…')
+        if self.limited:
+            return tr('Limite de l’annuaire atteinte. Les favoris et la saisie manuelle restent disponibles.')
         if self.problem:
             return tr('Annuaire indisponible. Les favoris et la saisie manuelle restent accessibles.')
         if not self.active:
@@ -274,7 +300,7 @@ class Publisher:
         self.thread = threading.Thread(target=self.run, name='fh2-publish', daemon=True)
 
     def send(self, method, address):
-        request(self.host, ROUTE, {'address': address}, method, self.token)
+        return request(self.host, ROUTE, {'address': address}, method, self.token)
 
     def withdraw(self):
         if self.current:
@@ -286,8 +312,11 @@ class Publisher:
         if self.current and self.current != own:
             self.withdraw()
         if own and status('', local=True) and status(own) and not self.stopped.is_set():
-            self.send('PUT', own)
+            lease = self.send('PUT', own)
             self.current = own
+            # Older directories grant 150 s leases and expect one renewal per minute.
+            if isinstance(lease, dict) and lease.get('renew') == 120 and lease.get('ttl') == 270:
+                return 120
             return 60
         self.withdraw()
         return 12
@@ -300,6 +329,8 @@ class Publisher:
                     if not self.host:
                         return
                 delay = self.tick()
+            except DirectoryPause as pause:
+                delay = pause.seconds
             except NETWORK_ERRORS:
                 delay = 60
             self.stopped.wait(delay)

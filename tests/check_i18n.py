@@ -923,6 +923,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert label_value('fh2.publish', False) == ('Non répertorié' if language == 'fr' else 'Unlisted')
     assert label_value('fh2.publish', True) == 'Public'
     assert lang.tr('Afficher le QR code') == ('Afficher le QR code' if language == 'fr' else 'Show QR code')
+    assert lang.tr('Limite de l’annuaire atteinte. Les favoris et la saisie manuelle restent disponibles.') == (
+        'Limite de l’annuaire atteinte. Les favoris et la saisie manuelle restent disponibles.' if language == 'fr'
+        else 'Directory limit reached. Favorites and manual entry are still available.')
     for mode in (split, linked):
         assert not {k for k, *_ in browser[1:]}.intersection(k for k, *_ in fields(1, 'fh2', session=mode))
     assert [k for k, *_ in fields(2, 'fh2', session=online)] == ['fh2.names.0']

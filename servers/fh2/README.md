@@ -26,9 +26,22 @@ Un groupe indépendant peut s’arrêter à l’étape 3. Son service est alors 
 - Le service accepte jusqu’à 32 annonces simultanées. La liste publique donne uniquement les adresses de tunnels en `*.ply.gg:port`. Le jeu et les favoris fonctionnent également sans ce service.
 - Chaque session publique utilise un identifiant aléatoire temporaire pour renouveler ou retirer son annonce. La base garde l’empreinte de cet identifiant, l’adresse publique et l’heure d’expiration. Le Worker ne reçoit ni les noms de joueurs ni les accès playit.gg. Comme pour tout service HTTPS, le fournisseur réseau voit l’adresse IP du client.
 - Le serveur HTTP accepte les annonces sans compte PartyDeck. Il ne prouve ni l’identité de l’hôte ni la propriété du tunnel. Une annonce peut être erronée. PartyDeck mesure la disponibilité directement avec la requête d’état d’Horizon Connect. Ne rejoignez que des hôtes de confiance.
-- Une annonce est renouvelée toutes les 60 secondes. Après une coupure, elle disparaît des résultats au bout de 150 secondes au maximum. Le nettoyage physique a lieu au prochain enregistrement ou toutes les cinq minutes. Un jeu arrêté n’accepte plus les connexions.
+- Les clients à jour renouvellent toutes les 120 secondes, les anciens toutes les 60 secondes. Après une coupure, l’annonce disparaît des résultats au bout de 270 secondes au maximum. Le nettoyage physique a lieu au prochain enregistrement ou toutes les cinq minutes. Un jeu arrêté n’accepte plus les connexions.
 - Le service ne restreint pas les connexions directes. Communiquer l’adresse à quelqu’un lui permet de la réutiliser. Le mode Non répertorié ne remet pas cette adresse à zéro.
-- Le coût dépend de la fréquentation. Un hôte en continu envoie environ 1 440 renouvellements par jour. Les consultations sont déclenchées par les joueurs. Consultez les [limites Workers Free](https://developers.cloudflare.com/workers/platform/limits/), les [quotas D1](https://developers.cloudflare.com/d1/platform/pricing/) et le [provisionnement Wrangler](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning) avant ouverture publique. Surveillez aussi les tentatives de saturation et les erreurs 409 et 429.
+
+## Plafonds quotidiens et offre gratuite
+
+Le Worker réserve dans D1 un maximum de **24 000 tentatives de publication ou renouvellement** et **12 000 consultations** par jour UTC, toutes régions confondues. Une annonce déjà prise ou un annuaire complet consomme également une tentative. Le retrait reste possible après épuisement des deux compteurs, sous réserve de la limite par adresse et de la disponibilité de Cloudflare. La réponse HTTP 429 indique dans `Retry-After` le délai avant réouverture. PartyDeck suspend les appels correspondants pendant ce délai dans le processus en cours.
+
+À 32 salons ouverts toute la journée, la cadence actuelle représente environ 23 040 annonces par jour. Le plafond de 24 000 laisse de la place aux relances. Les anciens clients consomment ce budget deux fois plus vite. Les compteurs et les annonces sont propres à FH2. Pour contrôler le jour en cours dans la console D1 de `partydeck-fh2-db`, utilisez cette requête.
+
+```sql
+SELECT method, used FROM daily_budget WHERE day = unixepoch() / 86400;
+```
+
+Le budget représente au plus 36 000 mises à jour de compteur et 24 000 insertions ou renouvellements par jour. Les retraits et purges peuvent supprimer au plus les 32 salons initiaux et 24 000 nouvelles entrées. Ce calcul porte sur les lignes applicatives. Les mesures de la plateforme font foi.
+
+Gardez l’offre **Workers Free** pour un fonctionnement sans dépassement payant. Les [limites Workers](https://developers.cloudflare.com/workers/platform/limits/) et les [quotas D1](https://developers.cloudflare.com/d1/platform/pricing/) sont partagés avec les autres services du compte. Chaque requête reçue invoque le Worker avant son éventuel refus. Les compteurs de FH2 ne garantissent donc ni la disponibilité des autres services ni un plafond de facturation sur un forfait payant. Sur l’offre gratuite, un quota journalier épuisé bloque les opérations concernées jusqu’à minuit UTC.
 
 ## Essai local sans compte
 
