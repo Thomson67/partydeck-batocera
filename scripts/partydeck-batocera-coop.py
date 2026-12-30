@@ -2569,6 +2569,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             if celestenet and celeste_options['automatic']:
                 celeste_processes.append(start_join(network,slot-1))
             states.append(state)
+        if adapter == fh2.ADAPTER and fh2.online(profile):
+            from partydeck_fh2_online import advertise
+            advertise(cleanup, player_root/'j1', profile)
         if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:
             from partydeck_controls import MostWantedLAN
             mw_lan = MostWantedLAN(states, network)

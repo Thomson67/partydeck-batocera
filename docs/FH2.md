@@ -145,8 +145,31 @@ Chaque pilote dispose de son serveur local. Seul l’hôte ouvre le relais sur l
 
 Choisissez **En ligne · 1 joueur** dans PartyDeck. Ce choix active Internet pour cette instance et reste propre à FH2. Un choix explicite Split ou LAN pour le jeu dans ES reprend la priorité.
 
-- Pour rejoindre un ami depuis la manette, entrez son **adresse:port** dans **Options → Serveur Horizon Connect**, puis choisissez l’activité dans Social.
-- Laissez l’adresse vide pour afficher les serveurs d’Horizon Connect. **View** ou **F12** ouvre également son menu. Pour héberger, utilisez **My server → Set up**. L’hôte doit associer un compte playit.gg vérifié dans un navigateur. L’ouverture du navigateur et le retour vers Gamescope restent à tester sur Batocera. Les invités n’ont pas besoin de compte playit.gg.
+### Trouver une partie
+
+Dans **Options → Serveurs Horizon Connect**, PartyDeck rassemble les salons annoncés, vos favoris et les serveurs enregistrés dans le jeu sur J1. Le nombre de joueurs en balade libre et en Road Trip et le temps de réponse viennent directement du serveur. « Sans réponse » peut être temporaire.
+
+| Manette Xbox | Action |
+|---|---|
+| Croix directionnelle, LB/RB | Sélectionner un serveur ou changer de page |
+| A | Choisir le serveur pour le prochain lancement |
+| START | Enregistrer et lancer FH2 avec cette adresse |
+| X | Ajouter aux favoris ou retirer des favoris |
+| Y | Actualiser |
+| SELECT | Saisir une adresse fournie par un hôte |
+
+En jeu, ouvrez **Pause → Social** et choisissez **Balade libre** ou **Road Trip**. Pour retrouver le choix dans le jeu, effacez l’adresse dans **Options → Serveur Horizon Connect**. Enregistrez le profil pour conserver les favoris.
+
+Laissez **Annuaire communautaire** vide pour utiliser le service PartyDeck partagé. Une association ou un groupe peut aussi indiquer son propre service sur workers.dev. Tant que le [service commun](../servers/fh2/README.md) n’est pas activé, ou s’il est indisponible, les favoris et la saisie manuelle restent disponibles. Les sessions Horizon Connect ne sont jamais recensées automatiquement en dehors de cet annuaire.
+
+### Héberger
+
+1. Dans **Options → Associer playit.gg**, affichez le QR code. Scannez-le ou recopiez le lien sur un téléphone, connectez-vous sur le site officiel avec un compte vérifié et autorisez ce PC. Gardez ce code privé. L’association est enregistrée localement pour J1 et ce jeu, indépendamment de la sauvegarde du profil. Les invités n’ont pas besoin de compte.
+2. **Visibilité du salon** est réglée sur **Non répertorié** par défaut. Pour apparaître dans l’annuaire, choisissez **Public** et confirmez. Ce choix persiste après enregistrement. Choisir un serveur à rejoindre ou changer d’annuaire désactive la publication.
+3. Sélectionnez **Héberger une partie**. Ce bouton efface l’adresse à rejoindre et lance le jeu. En balade libre, ouvrez **Pause → View ou F12 → activité → My server → Set up** au premier lancement ou **Join** ensuite. Horizon Connect démarre le tunnel. Si le QR n’a pas fonctionné, la configuration classique reste disponible dans le jeu. Le retour depuis un navigateur sous Gamescope reste à vérifier.
+4. Pour une invitation, partagez l’adresse affichée par **My server** avec les personnes de votre choix. Le mode **Non répertorié** masque l’annonce uniquement. **Toute personne connaissant l’adresse peut rejoindre**, même après le retrait de l’annonce. Horizon Connect 1.4.2 ne contrôle aucun mot de passe.
+
+Une annonce exige un relais local actif et une adresse playit.gg joignable. Elle est renouvelée chaque minute et expire après 150 secondes sans renouvellement. Arrêter le serveur arrête les parties même si son ancienne annonce reste visible quelques instants. Pour révoquer l’association du PC, retirez l’agent sur playit.gg puis associez-le à nouveau si nécessaire. Gardez les dossiers privés de PartyDeck et les préfixes Wine hors des partages publics.
 
 ## Diagnostic
 
@@ -169,7 +192,9 @@ This experimental branch builds on version 1.5.0. The v48 tests covered two loca
 3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
 5. Leave **Options → Startup activity → Choose with controller** selected. Once on the road, release the buttons for about two seconds. The host selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Auto-join the host** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails, press Start or Options. PartyDeck makes up to five attempts for the host in Split, three for the host in LAN and two for guests. After a missed Start in Split, The host can also use Wine’s Gamepad interface if the instance sees exactly one gamepad. Update both LAN PCs. Game instances have no Internet access in these modes.
-6. **Online** enables Internet for a single local player. Enter a friend's **host:port** in Options to join through Social. Leave it blank for the original server menu. **View** or **F12** opens the menu. Hosting via **My server → Set up** needs a verified playit.gg account and browser access. Browser handoff under Gamescope is unverified.
+6. **Online** enables Internet for one local player. In **Options → Horizon Connect servers**, use **A** to select, **X** for favorites, **Y** to refresh, **SELECT** to enter an address and **START** to save and launch. Pick Free Roam or Road Trip in Social. Clear the join address to restore the original menu. Leave **Community directory** blank for the shared service. Favorites and direct connections work before activation and during outages.
+7. To host, choose **Link playit.gg**, scan the private QR code and approve this PC on your phone once. The agent link is saved locally for this game and P1. Guests need no account. Select **Session visibility** and **Host a session**. In the pause menu press **View** or **F12**, select an activity and open **My server → Set up** or **Join**. The first launch still requires the in-game hosting action. Browser handoff under Gamescope is unverified.
+8. **Unlisted** is the default. **Public** advertises your reachable tunnel while hosting with an active directory. It requires confirmation and persists when saved. Entries expire after 150 seconds without renewal. Anyone who knows your address can join even after unlisting. Horizon Connect 1.4.2 has no session password. Revoke the agent on playit.gg to unlink the PC.
 7. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
 
 ### Launch and audio options

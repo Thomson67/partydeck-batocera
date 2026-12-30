@@ -1,0 +1,11 @@
+{
+    "name": "partydeck-fh2",
+    "main": "worker.mjs",
+    "compatibility_date": "2025-12-01",
+    "workers_dev": true,
+    "d1_databases": [{"binding": "DB"}],
+    "ratelimits": [
+        {"name": "LIMITER", "namespace_id": "5101", "simple": {"limit": 20, "period": 60}}
+    ],
+    "triggers": {"crons": ["*/5 * * * *"]}
+}

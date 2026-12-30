@@ -907,7 +907,15 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     assert lang.tr('FH2 · J{p0} · {p1} en accès direct, sans reconnexion automatique.', p0=3, p1='DualSense Edge') == (
         'FH2 · J3 · DualSense Edge en accès direct, sans reconnexion automatique.' if language == 'fr'
         else 'FH2 · P3 · Direct DualSense Edge access, automatic reconnection off.')
-    assert [k for k, *_ in fields(1, 'fh2', session=online)] == ['fh2.skip_launcher', 'fh2.server']
+    browser = fields(1, 'fh2', session=online)
+    assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
+        'fh2.playit', 'fh2.host', 'fh2.publish', 'fh2.directory']
+    assert browser[1][1] == ('Serveurs Horizon Connect' if language == 'fr' else 'Horizon Connect servers')
+    assert browser[3][1] == ('Associer playit.gg' if language == 'fr' else 'Link playit.gg')
+    assert label_value('fh2.publish', False) == ('Non répertorié' if language == 'fr' else 'Unlisted')
+    assert lang.tr('Afficher le QR code') == ('Afficher le QR code' if language == 'fr' else 'Show QR code')
+    for mode in (split, linked):
+        assert not {k for k, *_ in browser[1:]}.intersection(k for k, *_ in fields(1, 'fh2', session=mode))
     assert [k for k, *_ in fields(2, 'fh2', session=online)] == ['fh2.names.0']
     assert label_value('fh2.server', '') == ('Choisir dans le jeu' if language == 'fr' else 'Choose in game')
     opts = {k: v for k, _, v in fields(0, 'fh2', session=online)}

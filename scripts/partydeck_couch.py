@@ -70,6 +70,8 @@ import partydeck_lan as lan
 import partydeck_es as es
 import partydeck_element_td2 as element
 import partydeck_fh2 as fh2
+import partydeck_fh2_online as fh2_online
+from partydeck_fh2_playit import Pairing
 from partydeck_element_td2_guide import Guide as ElementGuide
 from partydeck_game_guide import GameGuide, mw_mode_label
 from partydeck_dst import (ADAPTER as DST, LANGUAGES as DST_LANGUAGES, HUD_SIZES as DST_HUD_SIZES,
@@ -149,6 +151,18 @@ def control_label(action, mode):
 
 
 def context_hints(context, mode, has_tabs=True):
+    if context == 'fh2-rooms':
+        return [('ok', tr('Choisir')), ('save', tr('Favori')), ('search', tr('Actualiser')),
+                ('add', tr('Ajouter')), ('launch', tr('Lancer')), ('back', tr('Retour'))]
+    if context == 'fh2-publish':
+        return [('ok', tr('Confirmer')), ('back', tr('Annuler'))]
+    if context == 'fh2-wait':
+        return [('back', tr('Annuler'))]
+    if context == 'fh2-linked':
+        return [('ok', tr('Fermer')), ('back', tr('Retour'))]
+    if context in ('fh2-pair', 'fh2-relink'):
+        return [('ok', tr('Réassocier ce PC') if context == 'fh2-relink' else tr('Afficher le QR code')),
+                ('back', tr('Retour'))]
     if context in ('uninstall-running', 'update-running'):return []
     if context == 'update-done':return [('ok', tr('Relancer PartyDeck')), ('back', tr('Fermer'))]
     if context == 'uninstall-done':return [('ok',tr('Fermer'))]
@@ -299,7 +313,12 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             return rows
         rows = [('fh2.skip_launcher', tr('Lancer FH2 sans le menu Azimuth'), [True, False])]
         if online:
-            rows.append(('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None))
+            rows.extend([('fh2.browser', tr('Serveurs Horizon Connect'), None),
+                         ('fh2.server', tr('Serveur Horizon Connect (facultatif)'), None),
+                         ('fh2.playit', tr('Associer playit.gg'), None),
+                         ('fh2.host', tr('Héberger une partie'), None),
+                         ('fh2.publish', tr('Visibilité du salon'), None),
+                         ('fh2.directory', tr('Annuaire communautaire'), None)])
         else:
             rows.append(('fh2.music_j1_only', tr('Musique uniquement pour J1'), [True, False]))
             if host:
@@ -659,6 +678,16 @@ def label_value(key, value):
         return tr('Attendre l’invité') if value == 'together' else tr('Démarrer sans attendre')
     if key == 'lan_pairing':
         return tr('Automatique') if value == 'auto' else tr('Code manuel')
+    if key == 'fh2.browser':
+        return tr('Parcourir')
+    if key == 'fh2.playit':
+        return tr('Connexion par QR code')
+    if key == 'fh2.host':
+        return tr('Lancer FH2 en hôte')
+    if key == 'fh2.directory' and not value:
+        return 'PartyDeck · ' + tr('Automatique')
+    if key == 'fh2.publish':
+        return tr('Public') if value else tr('Non répertorié')
     if key == 'fh2.server' and not value:
         return tr('Choisir dans le jeu')
     if key == 'fh2.traffic':
@@ -1423,6 +1452,9 @@ def fit_image(pg, image, target):
 
 
 class App:
+    fh2_rooms = fh2_link = None
+    fh2_confirm = False
+
     def __init__(self, base, rom=None, windowed=False):
         set_language(detect_language())
         self.keys = KEYS if get_language() == 'fr' else EN_KEYS
@@ -1825,6 +1857,14 @@ class App:
         self.text(label, x+label_offset, y+3, 20, width=max(0,width-label_offset))
 
     def help_context(self):
+        if not self.keyboard:
+            if self.fh2_rooms:
+                return 'fh2-rooms'
+            if self.fh2_confirm:
+                return 'fh2-publish'
+            if self.fh2_link:
+                return {'waiting': 'fh2-wait', 'paired': 'fh2-relink', 'linked': 'fh2-linked'}.get(
+                    self.fh2_link.state, 'fh2-pair')
         if self.guide is not None:
             return 'guide'
         if self.uninstall_state:return ('uninstall-running' if self.uninstall_state=='running' else 'uninstall-done' if self.uninstall_state=='done' else 'uninstall')
@@ -2381,6 +2421,127 @@ class App:
         if inherited:
             self.text('BASE' if key.startswith('sm64coopdx.') else 'JSON', x+365, y+8, 16, (129,153,182), 50)
 
+    def close_fh2_panel(self):
+        if self.fh2_rooms:
+            self.fh2_rooms.closed.set()
+        if self.fh2_link:
+            self.fh2_link.stop.set()
+        self.fh2_rooms = self.fh2_link = None
+        self.fh2_confirm = False
+
+    def fh2_action(self, action):
+        rooms, link = self.fh2_rooms, self.fh2_link
+        options = self.model.data['fh2']
+        if action == 'back':
+            self.close_fh2_panel()
+        elif self.fh2_confirm:
+            if action == 'ok':
+                options.update(server='', publish=True)
+                self.close_fh2_panel()
+        elif link:
+            if action == 'ok':
+                if link.state == 'linked':
+                    self.close_fh2_panel()
+                else:
+                    link.start()
+        elif action == 'search':
+            rooms.refresh()
+        elif action == 'save':
+            try:
+                rooms.favorite()
+            except ValueError as error:
+                self.toast(str(error))
+        elif action == 'add' or (action == 'ok' and not rooms.addresses):
+            def enter(text):
+                address = fh2.server_address(text)
+                options.update(server=address, publish=False)
+                rooms.rebuild()
+                if address:
+                    rooms.index = rooms.addresses.index(address)
+                rooms.refresh()
+            self.edit(tr('Serveur Horizon Connect (facultatif)'), '', enter)
+        elif rooms.addresses:
+            delta = {'up': -1, 'down': 1, 'prev': -7, 'next': 7}
+            if action in delta:
+                rooms.index = (rooms.index + delta[action]) % len(rooms.addresses)
+            elif action in ('ok', 'launch'):
+                options.update(server=rooms.selected(), publish=False)
+                self.close_fh2_panel()
+                if action == 'launch':
+                    self.launch()
+                else:
+                    self.toast(tr('Serveur choisi. Lancez FH2 puis choisissez votre activité dans Social.'))
+
+    def draw_fh2_panel(self):
+        cyan, muted = (124, 227, 241), (170, 192, 216)
+        self.box((98, 97, 1244, 688), (20, 30, 47), (91, 207, 228))
+        if self.fh2_confirm:
+            self.text(tr('Publier mon salon'), 146, 248, 36)
+            self.text(self.model.data['fh2']['directory'] or tr('Annuaire PartyDeck'), 146, 326, 24, cyan, 1110)
+            self.text(tr('Votre adresse playit.gg sera publiée chaque fois que vous hébergerez avec un annuaire actif.'), 146, 408, 22, width=1130)
+            self.text(tr('Toute personne ayant cette adresse pourra rejoindre votre partie.'), 146, 460, 22, muted)
+            self.text(tr('Même après le retrait du salon, son adresse reste utilisable. Aucun mot de passe.'), 146, 510, 22, muted)
+            if self.model.data['fh2']['server']:
+                self.text(tr('Confirmer effacera aussi le serveur à rejoindre.'), 146, 580, 20, cyan)
+            return
+        link = self.fh2_link
+        if link:
+            self.text(tr('Associer playit.gg'), 145, 135, 36)
+            self.text(link.message(), 146, 205, 20, cyan, 1140)
+            if link.matrix:
+                # Four white modules on each side, including at non-native resolutions.
+                cx, cy = self.layout_point(720, 452)
+                step = 10
+                x0, y0 = cx-37*step//2, cy-37*step//2
+                self.pg.draw.rect(self.canvas, 'white', (x0, y0, 37*step, 37*step))
+                for y, row in enumerate(link.matrix):
+                    for x, black in enumerate(row):
+                        if black:
+                            rect = (x0+(x+4)*step, y0+(y+4)*step, step, step)
+                            self.pg.draw.rect(self.canvas, 'black', rect)
+                self.text(link.url, 470, 659, 24, width=850)
+                self.text(tr('Lien privé valable 10 minutes. Ne le partagez pas.'), 466, 714, 20, muted)
+            else:
+                self.text(tr('La connexion se fait sur votre téléphone. Aucun mot de passe à saisir ici.'), 146, 388, 24, width=1130)
+                self.text(tr('Le PC garde cette association pour les prochaines parties.'), 146, 445, 22, muted)
+            return
+        rooms = self.fh2_rooms
+        self.text(tr('Serveurs Horizon Connect'), 143, 126, 36)
+        self.text(rooms.message(), 145, 191, 20, cyan, 1150)
+        if rooms.own:
+            self.text(tr('Mon adresse · {p0}', p0=rooms.own), 145, 220, 16, muted, 1150)
+        if rooms.addresses:
+            self.text(f'{rooms.index+1} / {len(rooms.addresses)}', 1190, 140, 20, muted, 120)
+            for x, title in ((183, tr('Serveur')), (734, tr('Origine')), (902, tr('Balade libre')),
+                             (1064, 'Road Trip'), (1216, 'Ping')):
+                self.text(title, x, 248, 18, muted, 150)
+            offset = max(0, rooms.index-6)
+            for index, address in enumerate(rooms.addresses[offset:offset+7], offset):
+                y = 290+(index-offset)*54
+                selected = rooms.index == index
+                self.box((129, y-6, 1182, 48), (39, 80, 103) if selected else (29, 42, 62),
+                         cyan if selected else None)
+                if address in rooms.favorites:
+                    self.text('★', 141, y+1, 24, (255, 211, 96), 38)
+                self.text(address, 183, y+4, 20, width=528)
+                source = (tr('Public') if address in rooms.public else
+                          tr('En jeu') if address in rooms.saved else tr('Personnel'))
+                self.text(source, 734, y+5, 18, muted, 158)
+                info = rooms.stats.get(address)
+                if info:
+                    self.text(f'{info.free} / {info.capacity}', 904, y+4, 20, width=144)
+                    self.text('—' if info.trip is None else str(info.trip), 1066, y+4, 20, width=135)
+                    self.text(f'{info.ms} ms', 1208, y+5, 18, (117, 226, 173), 96)
+                else:
+                    self.text('…' if rooms.busy and address not in rooms.stats else tr('Sans réponse'),
+                              904, y+4, 20, muted, 338)
+            self.text(rooms.selected(), 144, 682, 16, cyan, 1150)
+        else:
+            self.text(tr('Aucun serveur enregistré'), 146, 350, 28)
+            self.text(tr('Ajoutez l’adresse fournie par un hôte ou ouvrez My server dans FH2 pour héberger.'),
+                      146, 405, 20, muted, 1130)
+        self.text(tr('Après le lancement, choisissez Balade libre ou Road Trip dans Social.'), 144, 727, 18, muted, 1140)
+
     def edit(self, title, value, callback):
         self.keyboard = dict(title=title, value=str(value), row=0, col=0, shift=False, done=callback)
         self.pg.key.start_text_input()
@@ -2581,6 +2742,7 @@ class App:
                 self.toast(tr('Lancement annulé.'))
             return
         if action == 'quit':
+            self.close_fh2_panel()
             self.launch_pending = False
             self.accepted = False
             self.keyboard = None
@@ -2660,6 +2822,9 @@ class App:
             return
         if self.keyboard:
             self.keyboard_action(action)
+            return
+        if self.fh2_rooms or self.fh2_link or self.fh2_confirm:
+            self.fh2_action(action)
             return
         if self.modal:
             if action == 'ok':
@@ -2775,6 +2940,24 @@ class App:
                         self.row = len(rows)+(self.row-len(rows)+(-1 if action=='left' else 1))%buttons
                     return
                 key, title, choices = rows[self.row]
+                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host'):
+                    if action != 'ok':
+                        return
+                    options = self.model.data['fh2']
+                    digest = profile_path(self.model.base, self.model.rom).stem
+                    if key == 'fh2.browser':
+                        area = self.model.base / 'runtime' / digest / 'j1/fh2'
+                        self.fh2_rooms = fh2_online.Browser(area, options)
+                    elif key == 'fh2.playit':
+                        self.fh2_link = Pairing(self.model.base / 'fh2-playit' / (digest + '.json'))
+                    elif key == 'fh2.host':
+                        options['server'] = ''
+                        self.launch()
+                    elif options['publish']:
+                        options['publish'] = False
+                    else:
+                        self.fh2_confirm = True
+                    return
                 if key == 'lan_code' and self.model.global_code:
                     if action == 'ok':
                         self.open_desktop()
@@ -2839,6 +3022,12 @@ class App:
                             raise ValueError(tr('Réglages Hollow Knight HKMultiplayer invalides.'))
                         if key == 'fh2.server':
                             result = fh2.server_address(text)
+                            if result:
+                                self.model.data['fh2']['publish'] = False
+                        if key == 'fh2.directory':
+                            result = fh2_online.directory(text)
+                            if result != value:
+                                self.model.data['fh2']['publish'] = False
                         if key in ('lan_code', 'lan_address'):
                             result = text.strip().lower()
                             if key == 'lan_code' and not result and self.model.data['lan_role'] == 'host':
@@ -3014,6 +3203,16 @@ class App:
                         subtitle = tr('Ce réglage s’applique à tous les joueurs de ce PC sans modifier la configuration solo.')
                     elif selected == 'fh2.server':
                         subtitle = tr('Adresse:port pour rejoindre via Social · Laissez vide pour choisir ou héberger en jeu.')
+                    elif selected == 'fh2.browser':
+                        subtitle = tr('Consultez les joueurs et le ping des salons publics, de vos favoris et des serveurs enregistrés en jeu.')
+                    elif selected == 'fh2.playit':
+                        subtitle = tr('Pour héberger, associez ce PC depuis votre téléphone puis ouvrez My server dans FH2.')
+                    elif selected == 'fh2.host':
+                        subtitle = tr('Efface le serveur invité et lance FH2. En jeu, ouvrez My server puis Set up ou Join.')
+                    elif selected == 'fh2.directory':
+                        subtitle = tr('Vide pour l’annuaire PartyDeck commun à tous. Une adresse workers.dev permet de changer de communauté.')
+                    elif selected == 'fh2.publish':
+                        subtitle = tr('Après confirmation, votre salon sera annoncé pendant que vous hébergez. Désactivez pour jouer en privé.')
                     else:
                         subtitle = tr('FH2 · Choisissez des noms de 1 à 15 caractères, sans symbole spécial.')
                 if self.model.data['adapter'] == element.ADAPTER:
@@ -3147,6 +3346,9 @@ class App:
                 else:
                     value = (tr('Rétablir') if key == D2R_RESTORE_DISPLAY
                              else label_value(key, get(self.model.data, key)))
+                    if key == 'fh2.playit' and (self.model.base/'fh2-playit'/profile_path(
+                            self.model.base, self.model.rom).name).is_file():
+                        value = tr('Association enregistrée')
                     if key == 'input' and not self.model.data.get('keyboard_player', True):
                         value = tr('Manettes uniquement')
                     if key == 'lan_code' and self.model.global_code:
@@ -3199,7 +3401,7 @@ class App:
             subtitle = tr('Gauche / droite : volume par pas de 5 % · ') + control_label('ok',self.input_mode) + tr(' : valeur de la configuration commune')
         if context in ('confirm','missing','relink','remove','game-cleanup','update-running','update-done'):
             subtitle = ''
-        elif context == 'browser':
+        elif context.startswith('fh2-') or context == 'browser':
             subtitle = navigation
         elif context == 'desktop':
             subtitle=tr('Gauche / droite : choisir · réglages enregistrés automatiquement')
@@ -3244,6 +3446,8 @@ class App:
                 self.box((180,y-6,1080,46),(39,80,103) if index==self.catalog_index else (29,39,55),
                          (72,202,222) if index==self.catalog_index else None)
                 self.text(tr(recipe.name),200,y,20,width=1030)
+        if self.fh2_rooms or self.fh2_link or self.fh2_confirm:
+            self.draw_fh2_panel()
         if self.keyboard:
             k = self.keyboard
             self.box((200, 180, 1040, 600), (25, 34, 52), (91, 207, 228))
@@ -3349,6 +3553,12 @@ class App:
                     self.action(action, time.monotonic() - self.pads.pressed_at[action])
                     redraw = True
                 now = time.monotonic()
+                if self.fh2_rooms and not self.fh2_rooms.pending.empty():
+                    self.fh2_rooms.poll()
+                    redraw = True
+                if self.fh2_link and self.fh2_link.ready.is_set():
+                    self.fh2_link.poll()
+                    redraw = True
                 if self.notice_until and now >= self.notice_until:
                     self.notice_until = 0
                     redraw = True
@@ -3364,6 +3574,7 @@ class App:
                     redraw = False
                 self.clock.tick(60)
         finally:
+            self.close_fh2_panel()
             self.pg.quit()
             self.artwork_pool.shutdown(wait=False, cancel_futures=True)
             self.library_pool.shutdown(wait=False, cancel_futures=True)

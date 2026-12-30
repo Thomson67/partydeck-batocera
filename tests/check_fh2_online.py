@@ -1,0 +1,215 @@
+"""Offline contract tests. No real account, tunnel or external server is used."""
+from contextlib import ExitStack
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import threading
+import time
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import partydeck_fh2 as fh2
+import partydeck_fh2_online as net
+import partydeck_fh2_playit as playit
+import partydeck_i18n as lang
+
+HOST = 'fh2.example.workers.dev'
+ROOM = 'room.tun.ply.gg:12345'
+
+
+def finish(rooms):
+    deadline = time.monotonic() + 5
+    while rooms.busy:
+        assert time.monotonic() < deadline
+        rooms.poll()
+        time.sleep(0.005)
+
+
+def protocol():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as local:
+        local.bind(('127.0.0.1', 0))
+        local.settimeout(4)
+
+        def reply():
+            for payload in (b'FH2O!{"players":2,"max":11,"roadtrip":3,"names":["ignored"]}',
+                            b'FH2O!{"players":1,"max":11}', b'FH2O!{"players":true,"max":11}', b'other'):
+                body, peer = local.recvfrom(1024)
+                assert body == b'FH2O?'
+                local.sendto(payload, peer)
+        worker = threading.Thread(target=reply, daemon=True)
+        worker.start()
+        with patch.object(fh2, 'PORT', local.getsockname()[1]):
+            active = net.status('', local=True)
+            assert (active.free, active.trip, active.capacity) == (2, 3, 11) and active.ms > 0
+            assert net.status('', local=True).trip is None
+            assert net.status('', local=True) is None
+            assert net.status('', local=True) is None
+        worker.join(timeout=2)
+        assert not worker.is_alive()
+    assert net.status('127.0.0.1:5101') is None
+    for bad in ('127.0.0.1:1', 'foo.ply.gg:0', 'a.ply.gg:65536', 'bad.ply.gg.org:1', {}, None):
+        assert not net.tunnel(bad)
+    assert net.directory(' https://' + HOST + '/ ') == HOST
+    for bad in ('http://' + HOST, 'test.workers.dev', HOST + '/foo', HOST + '@example.org'):
+        try:
+            net.directory(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def browser(root):
+    path = root / net.INI
+    path.parent.mkdir(parents=True)
+    path.write_text('[online]\nHostAddress=' + ROOM + '\n[servers]\nS1=Buddy|buddy.ply.gg:44\n'
+                    'S2=PartyDeck LAN|192.168.247.11:5101\nS3=Invalid\n', encoding='utf-16')
+    assert net.read_servers(root) == (ROOM, ['buddy.ply.gg:44'])
+    options = fh2.validate({'favorites': ['buddy.ply.gg:44']})
+    assert not options['publish'] and not options['directory']
+    feed = [{'endpoint': HOST}, {'servers': [ROOM, ROOM, 'localhost:12345', '127.0.0.1:5101']}]
+    with patch.object(net, 'request', side_effect=feed) as call, patch.object(net, 'status', return_value=None):
+        rooms = net.Browser(root, options)
+        finish(rooms)
+        assert call.call_args_list[0].args == ('raw.githubusercontent.com', net.SHARED)
+        assert call.call_args_list[1].args == (HOST, net.ROUTE)
+        assert rooms.addresses == ['buddy.ply.gg:44', ROOM] and rooms.active and not rooms.problem
+        rooms.index = 1
+        rooms.favorite()
+        assert rooms.selected() == ROOM and ROOM in options['favorites']
+    for error, problem in ((OSError(), True), ({'endpoint': ''}, False)):
+        with patch.object(net, 'request', side_effect=[error]), patch.object(net, 'status', return_value=None):
+            rooms.refresh()
+            finish(rooms)
+            assert not rooms.active and rooms.problem == problem and ROOM in rooms.addresses
+
+    profile = {'adapter': 'fh2', 'fh2': options, 'play_mode': 'online'}
+    with ExitStack() as stack, patch.object(net.Publisher, 'run') as run:
+        net.advertise(stack, root, profile)
+        options['publish'] = True
+        for mode in ('lan', 'split'):
+            net.advertise(stack, root, dict(profile, play_mode=mode))
+        assert not run.called
+    pub = net.Publisher(root, HOST)
+    pub.host = HOST
+    with patch.object(net, 'request') as call, patch.object(net, 'status', side_effect=[None, True, True, None]):
+        pub.tick()
+        assert not call.called
+        assert pub.tick() == 60 and pub.current == ROOM
+        pub.tick()
+        assert not pub.current
+        assert [c.args for c in call.call_args_list] == [
+            (HOST, net.ROUTE, {'address': ROOM}, verb, pub.token) for verb in ('PUT', 'DELETE')]
+
+
+def pairing(root):
+    # Reference version 3-L, byte encoding, mask zero, independently decoded with ZXing.
+    matrix = playit.qr('https://playit.gg/claim/0000000000')
+    assert sha256(bytes(b for row in matrix for b in row)).hexdigest() == (
+        'defaadbcc03c3ccdfb80fa82a25c8f2a6992528a7c6dfa72daf8f8fa478f65eb')
+    path = root / 'fh2-playit/demo.json'
+    link = playit.Pairing(path)
+    fake = 'test-device-only-0000'
+    answers = [{'status': 'success', 'data': x} for x in ('UserAccepted', {'secret_key': fake})]
+    with patch.object(playit, 'request', side_effect=answers) as call:
+        link.start()
+        assert link.ready.wait(4)
+        assert call.call_args_list[0].args[2]['agent_type'] == 'self-managed'
+        assert [c.args[1] for c in call.call_args_list] == ['/claim/setup', '/claim/exchange']
+        link.poll()
+        assert link.state == 'linked' and playit.Pairing(path).state == 'paired'
+        if os.name == 'posix':
+            assert path.stat().st_mode & 0o777 == 0o600
+    for result, state in [('UserRejected', 'rejected'), ('CodeExpired', 'expired')]:
+        with patch.object(playit, 'request', return_value={'status': 'success', 'data': result}):
+            link.start()
+            assert link.ready.wait(4)
+            link.poll()
+            assert link.state == state
+    before = path.read_bytes()
+    with patch.object(playit, 'request', side_effect=answers):
+        link.start()
+        assert link.ready.wait(4)
+        link.stop.set()
+        link.poll()
+        assert path.read_bytes() == before
+    for user in ('root', 'steamuser'):
+        prefix = root / user
+        folder = prefix / 'drive_c/users' / user / 'AppData/Local/HorizonConnect'
+        folder.mkdir(parents=True)
+        old = folder / 'playit-secret.txt'
+        old.write_text('existing')
+        for _ in range(2):
+            assert playit.install_agent(path, prefix) == json.loads(before)['id']
+            assert (folder / playit.AGENT_FILE).read_text() == fake and old.read_text() == 'existing'
+
+
+def controller(root):
+    os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+    from partydeck_couch import App
+    rom = root / 'FH2.wsquashfs'
+    rom.touch()
+    app = App(root, rom, windowed=True)
+    try:
+        app.tab = 1
+        app.pane = 'settings'
+        app.model.data['play_mode'] = 'online'
+        opts = app.model.data['fh2']
+        for language in ('fr', 'en'):
+            lang.set_language(language)
+            app.row = 1
+            with patch.object(net, 'endpoint', return_value=HOST), patch.object(net, 'fetch_rooms', return_value=[ROOM]), \
+                    patch.object(net, 'status', return_value=net.Status(3, 2, 11, 40)):
+                app.action('ok')
+                finish(app.fh2_rooms)
+                app.draw()
+                app.action('save')
+                app.action('ok')
+                assert opts['server'] == ROOM and not opts['publish']
+            app.row = 3
+            app.action('ok')
+            with patch.object(playit.Pairing, 'worker'):
+                app.action('ok')
+                assert app.help_context() == 'fh2-wait'
+                app.draw()
+                app.action('back')
+            app.row = 5
+            app.action('ok')
+            app.draw()
+            app.action('back')
+            assert not opts['publish']
+            app.action('ok')
+            app.action('ok')
+            assert opts['publish'] and not opts['server']
+            app.action('ok')
+            assert not opts['publish']
+            app.row = 4
+            with patch.object(app, 'launch') as launch:
+                app.action('ok')
+                launch.assert_called_once()
+    finally:
+        app.close_fh2_panel()
+        app.library_pool.shutdown(wait=True)
+        app.artwork_pool.shutdown(wait=True)
+        app.pg.quit()
+
+
+def check_online():
+    previous = lang.get_language()
+    try:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            protocol()
+            browser(root)
+            pairing(root)
+            controller(root)
+    finally:
+        lang.set_language(previous)
+    print('FH2 online directory, HC status, controller and device pairing passed.')
+
+
+if __name__ == '__main__':
+    check_online()

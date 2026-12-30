@@ -23,7 +23,7 @@ PROFILES = {
             ('Démarrer en Split ou LAN', 'Sur la route, relâchez les boutons. L’hôte choisit Balade libre ou Road Trip. Si nécessaire, ouvrez Pause avec Start et confirmez avec X ou Carré.'),
             ('Courir en Balade libre', 'Le chef (étoile) roule jusqu’au départ et lance la course. Les autres acceptent l’invitation. Les icônes vertes de voiture indiquent les défis collector.'),
             ('Changer d’activité', 'L’hôte change de mode via Pause → Social. Les invités suivent depuis la route. En manuel, Pause → View (Créer sur DualSense) ou F12 → activité → Server List → PartyDeck LAN.'),
-            ('En ligne · 1 joueur', 'Ouvrez Horizon Connect avec View ou F12. Sélectionnez un serveur ou configurez playit.gg dans My server pour héberger.'),
+            ('En ligne · 1 joueur', 'Dans Options, choisissez un serveur ou associez playit.gg par QR code pour héberger. En jeu, ouvrez Social ou My server avec View ou F12.'),
         ),
         (
             (1, 'Réglez la partie au démarrage et la jonction des invités.'),

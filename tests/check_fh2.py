@@ -623,11 +623,11 @@ def plugins(root):
     for i in (1, 2):
         area = root/f'j{i}'
         def configure(host, server='', auto=True, mode='choose', confirm=True, split=True, traffic=False,
-                      rivals='off', grid_mode='random'):
+                      rivals='off', grid_mode='random', agent_id=''):
             _, options = fh.setup_plugins(area, (eo, hc, dll), f'J{i}', host, i==1, server,
                                           music_j1_only=False, auto_join=auto, host_mode=mode,
                                           auto_confirm=confirm, dualsense=True, split=split, traffic=traffic,
-                                          rivals=rivals, grid_mode=grid_mode)
+                                          rivals=rivals, grid_mode=grid_mode, agent_id=agent_id)
             extra = fh.ini(options)
             assert extra['Frontend']['EnableSocial'] == '1'
             assert extra['Compatibility']['DisableParentalLocks'] == ('0' if host == 'online' else '1')
@@ -689,6 +689,14 @@ def plugins(root):
             assert dict(online['servers']) == {'S1':'Original'}
             assert online['online']['OpenToLan'] == '0' and online['PartyDeck']['Relay'] == 'friend.ply.gg:12345'
             chooser = configure('online')
+            linked = configure('online', agent_id='1234567812345678')
+            assert linked['online']['SecretName'] == 'partydeck-playit.txt'
+            assert not linked['online']['HostAddress']
+            ini_path = area/'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
+            linked['online']['HostAddress'] = 'host.ply.gg:12345'
+            ini_path.write_bytes(fh.render(linked))
+            assert configure('online', agent_id='1234567812345678')['online']['HostAddress'] == 'host.ply.gg:12345'
+            assert not configure('online', agent_id='2345678923456789')['online']['HostAddress']
             assert not chooser['PartyDeck']['Relay'] and chooser['xbl']['Xuid'] == cfg['xbl']['Xuid']
             local = configure('127.0.0.1')
             assert local['servers']['S2'] == 'PartyDeck LAN|127.0.0.1:5101'
@@ -1114,6 +1122,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
 
 
 if __name__ == '__main__':
+    from check_fh2_online import check_online
+    check_online()
     with tempfile.TemporaryDirectory() as temp:
         for index, check in enumerate((launchers, sessions, vertical_cameras, downloads, displays, graphics_presets, festival, race_starts,
                                        multi_title, stateflows, private_switches, plugins, controllers)):

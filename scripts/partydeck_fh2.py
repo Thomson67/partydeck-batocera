@@ -140,6 +140,7 @@ def mode_relay(data, flags):
 
 def defaults():
     return dict(names=[f'J{i}' for i in range(1, 9)], server='',
+                favorites=[], directory='', publish=False,
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
                 single_queue=True, auto_confirm=True, map_travel=False, traffic=False, native_events=True,
                 host_mode='choose', host_player=1, king_count=6, infected_count=10,
@@ -193,6 +194,8 @@ def validate(options):
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
+    from partydeck_fh2_online import validate as validate_browser
+    validate_browser(data)
     names = data['names']
     if (not isinstance(names, list) or len(names) != 8
             or any(not isinstance(n, str) or not re.fullmatch(r'[\w .]{1,15}', n)
@@ -2539,7 +2542,7 @@ def pd_guest25(raw):
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
                   host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
                   rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True),
-                  king_count=6, infected_count=10):
+                  king_count=6, infected_count=10, agent_id=''):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -2634,6 +2637,14 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     update(player, Owner='', Gamertag=name)
     update(section(cfg, 'online'), AutoServer=1, OpenToLan=int(leader and not public),
            CheckUpdates=0, LocalPort=PORT)
+    if public and agent_id:
+        from partydeck_fh2_playit import AGENT_FILE
+        party = section(cfg, 'PartyDeck')
+        # A new agent must not advertise the previous account's tunnel.
+        if party.get('AgentId') != agent_id:
+            update(section(cfg, 'online'), HostAddress='')
+            update(party, AgentId=agent_id)
+        update(section(cfg, 'online'), SecretName=AGENT_FILE)
     update(section(cfg, 'report'), Ask=0)
     address = server_address(server) if public else f'{host}:{PORT}'
     follow = auto_join and not leader and host == '192.168.247.11'
@@ -3041,6 +3052,7 @@ def prepare(base, player, rom, directory, prefix, wine):
     from partydeck_umu import game_stage, private_game_file, remember_game_mounts
     profile = read_profile(base, rom)
     # play_pc() uses a separate Wine bottle. Its game files live in GAMENAME.
+    wine_prefix = prefix
     if rom.suffix.lower() == '.pc':
         prefix = rom.resolve(strict=True)
     host = os.environ.get(RELAY, '')
@@ -3063,6 +3075,13 @@ def prepare(base, player, rom, directory, prefix, wine):
     archives = [ensure(base, RESOURCES[k], fetch=False) for k in (LOADER, CONNECT, PLUGIN)]
     area = regular_directory(player/'fh2')
     settings = profile[ADAPTER]
+    agent_id = ''
+    if host == 'online':
+        from partydeck_fh2_playit import install_agent
+        try:
+            agent_id = install_agent(base/'fh2-playit'/(player.parent.name + '.json'), wine_prefix)
+        except (ValueError, OSError, RuntimeError):
+            print('PartyDeck FH2 · playit setup unavailable, use My server in game', flush=True)
     name = settings['names'][int(player.name[1:])-1]
     leader = leading_seat(player, host)
     festival = profile['play_mode'] == 'split' and settings['festival_fix']
@@ -3095,6 +3114,7 @@ def prepare(base, player, rom, directory, prefix, wine):
         handoff = b'pd_private_matchmake' in (media['network_matchmaking.xml'] or b'').replace(b'\0', b'')
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
+            agent_id=agent_id,
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'], rivals=settings['rivals'], grid_mode=settings['grid_mode'],
