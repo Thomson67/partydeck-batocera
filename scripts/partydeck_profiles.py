@@ -36,6 +36,11 @@ import partydeck_nfsu2 as nfsu2
 
 ROM_TYPES = {".wine", ".pc", ".wsquashfs"}
 MARKER = "# Entrée gérée par PartyDeck Wine"
+MENU_MARKER = "# Configuration gérée par Windows Party"
+MENUS = {
+    "Configurer Windows Party.sh": ("configurer", "configurator"),
+    "PartyDeck Online.sh": ("online", "online"),
+}
 
 
 # Capability opt-in belongs to game profiles, never to the generic namespace
@@ -352,10 +357,70 @@ def source_scrape(rom, cache):
     return None
 
 
-def sync_scrapes(pairs, roms):
+def launcher_media(base, stem):
+    """ES uses thumbnail for the chosen box and boxart for the alternate."""
+    assets = base / 'assets'
+    folder = assets / 'launchers'
+    flat = folder / f'{stem}-box2d.jpg'
+    case = folder / f'{stem}-box3d.png'
+    settings = base.parent / 'configs/emulationstation/es_settings.cfg'
+    try:
+        prefs = {n.get('name'): n.get('value') for n in ET.parse(settings).iter('string')}
+    except (OSError, ET.ParseError):
+        prefs = {}
+    source = prefs.get('ScrapperThumbSrc') or prefs.get('ScrapperImageSrc')
+    primary, alternate = (case, flat) if source == 'box-3D' else (flat, case)
+    return {
+        'thumbnail': primary,
+        'boxart': alternate,
+        'image': folder / f'{stem}-image.png',
+        'fanart': folder / f'{stem}-fanart.jpg',
+        'marquee': assets / 'windows-party.png' if stem == 'configurator' else folder / 'online-marquee.png',
+    }
+
+
+def add_launcher_media(root, entry, media):
+    """Fill missing fields, preserving custom scrapes and local ES state."""
+    folder = entry.parent
+    matches = [game for game in root.findall('game') if game.findtext('path')
+               and absolute_path(game.findtext('path'), folder) == entry.absolute()]
+    if len(matches) > 1:
+        return None
+    game = matches[0] if matches else ET.SubElement(root, 'game')
+    if not matches:
+        ET.SubElement(game, 'path').text = './' + entry.name
+    update = ET.Element('game')
+    ET.SubElement(update, 'path').text = game.findtext('path')
+    boxes = {media['thumbnail'], media['boxart']}
+    for field, asset in media.items():
+        existing = game.find(field)
+        value = (existing.text or '').strip() if existing is not None else ''
+        if value:
+            # Only swap the two bundled covers when ES changes its box preference.
+            if field not in ('thumbnail', 'boxart'):
+                continue
+            current = absolute_path(value, folder)
+            if current == asset or current not in boxes:
+                continue
+        if existing is None:
+            existing = ET.SubElement(game, field)
+        existing.text = str(asset)
+        ET.SubElement(update, field).text = str(asset)
+    if len(update) == 1:
+        return None
+    if not game.findtext('name'):
+        name = game.find('name')
+        if name is None:
+            name = ET.SubElement(game, 'name')
+        name.text = entry.stem
+    ET.SubElement(update, 'name').text = game.findtext('name')
+    return update
+
+
+def sync_scrapes(pairs, roms, menus=()):
     """Update only generated entries, atomically, including live ES when available."""
     pairs=list(pairs)
-    if not pairs:return 0
+    if not pairs and not menus:return 0
     roms.mkdir(parents=True,exist_ok=True)
     path=roms/'gamelist.xml'
     if path.is_symlink():raise ValueError(str(path))
@@ -397,6 +462,10 @@ def sync_scrapes(pairs, roms):
                     for part in child.iter():part.tail=None
                 return sorted(ET.tostring(child) for child in children)
             if contents(ET.fromstring(previous))!=contents(game):changed.append(game)
+        for entry, media in menus:
+            update = add_launcher_media(root, entry, media)
+            if update is not None:
+                changed.append(update)
         if not changed:return 0
         backup=roms/'gamelist.xml.partydeck-before'
         if before is not None and not backup.exists():
@@ -427,10 +496,10 @@ def sync_scrapes(pairs, roms):
         return len(changed)
 
 
-def inherit_scrapes(pairs, roms):
+def inherit_scrapes(pairs, roms, menus=()):
     """Missing/bad source metadata must never block adding or launching a game."""
     try:
-        count=sync_scrapes(pairs,roms)
+        count=sync_scrapes(pairs,roms,menus)
         if count:print(tr('Scraps Windows repris pour {p0} jeu(x), sans copier les médias.',p0=count),flush=True)
         return count
     except (OSError,ValueError,ET.ParseError) as error:
@@ -440,15 +509,24 @@ def inherit_scrapes(pairs, roms):
 
 def sync_library_scrapes(base, roms=PARTY_ROMS):
     pairs=[]
+    menus=[]
     for entry in sorted(roms.glob('*.sh')):
         if entry.is_symlink():continue
         lines=entry.read_text().splitlines()
-        if len(lines)!=3 or lines[1]!=MARKER:continue
+        if len(lines)!=3 or lines[1] not in (MARKER, MENU_MARKER):continue
         try:command=shlex.split(lines[2])
         except ValueError:continue
+        if lines[1] == MENU_MARKER:
+            if entry.name in MENUS:
+                action, stem = MENUS[entry.name]
+                if command == ['exec',str(base/'windows-party'),action]:
+                    media = launcher_media(base, stem)
+                    if all(asset.is_file() for asset in media.values()):
+                        menus.append((entry, media))
+            continue
         if len(command)==4 and command[:3]==['exec',str(base/'windows-party'),'profil']:
             pairs.append((Path(command[3]),entry))
-    return inherit_scrapes(pairs,roms)
+    return inherit_scrapes(pairs,roms,menus)
 
 
 ES_RUNNER_MARKER = 'Options ES gérées par Windows Party'
@@ -699,14 +777,13 @@ def install_menu(base, roms=PARTY_ROMS):
             stored_profile(base, rom)
         atomic_write(entry, f"#!/bin/bash\n{MARKER}\nexec " +
                      shlex.join([str(base / "windows-party"), "profil", str(rom)]) + "\n", 0o755)
-    sync_library_scrapes(base,roms)
-    marker = "# Configuration gérée par Windows Party"
-    for name, mode in (("Configurer Windows Party.sh", "configurer"), ("PartyDeck Online.sh", "online")):
+    for name, (mode, _) in MENUS.items():
         menu = roms / name
-        if menu.is_symlink() or (menu.exists() and marker not in menu.read_text().splitlines()[:2]):
+        if menu.is_symlink() or (menu.exists() and MENU_MARKER not in menu.read_text().splitlines()[:2]):
             raise ValueError(tr('Une entrée utilisateur existe déjà : {p0}', p0=menu))
-        atomic_write(menu, f"#!/bin/bash\n{marker}\nexec " +
+        atomic_write(menu, f"#!/bin/bash\n{MENU_MARKER}\nexec " +
                      shlex.join([str(base / "windows-party"), mode]) + "\n", 0o755)
+    sync_library_scrapes(base,roms)
 
 
 def choose_rom():

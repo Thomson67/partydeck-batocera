@@ -452,6 +452,11 @@ if [[ ${1:-verifier} == installer ]]; then
     )
     assets=(
         assets/windows-party.png assets/element-td2-pad.png
+        assets/launchers/configurator-box2d.jpg assets/launchers/configurator-box3d.png
+        assets/launchers/configurator-image.png assets/launchers/configurator-fanart.jpg
+        assets/launchers/online-box2d.jpg assets/launchers/online-box3d.png
+        assets/launchers/online-image.png assets/launchers/online-fanart.jpg
+        assets/launchers/online-marquee.png
         plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip plugins/BO3/README.md
         plugins/BO3/partydeck_offline/__init__.lua plugins/BO3/partydeck_display.lua plugins/BO3/partydeck_join.lua
         plugins/BO3/partydeck_match.lua plugins/BO3/partydeck_party.lua plugins/BO3/partydeck_lobby.lua

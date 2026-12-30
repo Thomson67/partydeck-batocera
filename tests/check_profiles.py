@@ -6,9 +6,11 @@ import json
 os.environ["PARTYDECK_UI"] = "legacy"
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from unittest.mock import Mock, patch
 
 script = Path(__file__).resolve().parents[1]/"scripts/partydeck_profiles.py"
@@ -91,4 +93,69 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run(["bash", str(old)], check=True, cwd=base)
     assert json.loads((base/'args.json').read_text()) == ["profil", str(rom)]
     assert not (base/"injected").exists()
-print("Profils : migration, lancement direct, édition facultative et annulation vérifiés.")
+
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder).resolve()
+    base = root/'system/windows-party'
+    roms = root/'system/windows-party-library'
+    roms.mkdir(parents=True)
+    source = script.parents[1]/'assets'
+    shutil.copytree(source/'launchers', base/'assets/launchers')
+    shutil.copyfile(source/'windows-party.png', base/'assets/windows-party.png')
+    game_list = roms/'gamelist.xml'
+    profiles.install_menu(base, roms)
+    installed = game_list.read_bytes()
+    games = ET.fromstring(installed)
+    assert len(games) == len(profiles.MENUS) == 2
+    for name, (_, stem) in profiles.MENUS.items():
+        game = next(g for g in games if g.findtext('path') == './'+name)
+        assert game.findtext('thumbnail').endswith(stem+'-box2d.jpg')
+        assert game.findtext('boxart').endswith(stem+'-box3d.png')
+        assert game.findtext('image').endswith(stem+'-image.png')
+        assert game.findtext('fanart').endswith(stem+'-fanart.jpg')
+        logo = 'online-marquee.png' if stem == 'online' else 'windows-party.png'
+        assert Path(game.findtext('marquee')).name == logo
+        for field in ('thumbnail', 'boxart', 'image', 'fanart', 'marquee'):
+            item = Path(game.findtext(field))
+            assert item.is_relative_to(base/'assets') and item.stat().st_size > 10000
+            with item.open('rb') as image:
+                head = image.read(26)
+                if item.suffix == '.jpg':
+                    assert head.startswith(b'\xff\xd8\xff')
+                else:
+                    assert head.startswith(b'\x89PNG\r\n\x1a\n')
+                    if field == 'image':
+                        assert int.from_bytes(head[16:20],'big') * 9 == int.from_bytes(head[20:24],'big') * 16
+                    elif stem == 'online' or field == 'boxart':
+                        assert head[25] == 6  # RGBA
+    profiles.install_menu(base, roms)
+    assert game_list.read_bytes() == installed
+    settings = root/'system/configs/emulationstation/es_settings.cfg'
+    settings.parent.mkdir(parents=True)
+    settings.write_text('<config><string name="ScrapperThumbSrc" value="box-3D"/></config>')
+    games[0].find('image').text = './custom.png'
+    games[0].find('name').text = 'Custom'
+    ET.SubElement(games[0], 'playcount').text = '42'
+    ET.SubElement(games[0], 'favorite').text = 'true'
+    games[1].remove(games[1].find('fanart'))
+    ET.ElementTree(games).write(game_list, encoding='utf-8')
+    user_before = game_list.read_bytes()
+    with patch.object(profiles, 'PARTY_ROMS', roms), patch.object(profiles, 'urlopen') as api:
+        api.return_value.__enter__.return_value.status = 200
+        profiles.install_menu(base, roms)
+        updates = ET.fromstring(api.call_args.args[0].data)
+        assert len(updates) == 2 and game_list.read_bytes() == user_before
+        assert updates.find('game/image') is None and updates.find('game/playcount') is None
+        assert updates.find('game/favorite') is None and updates.find('game/fanart') is not None
+        api.side_effect = OSError('offline')
+        profiles.install_menu(base, roms)
+    games = ET.parse(game_list).getroot()
+    assert len(games) == 2 and games[0].findtext('name') == 'Custom'
+    assert games[0].findtext('playcount') == '42' and games[0].findtext('favorite') == 'true'
+    assert games[0].findtext('image') == './custom.png' and games[1].findtext('fanart')
+    assert all(g.findtext('thumbnail').endswith('-box3d.png') for g in games)
+    assert all(g.findtext('boxart').endswith('-box2d.jpg') for g in games)
+    assert (roms/'gamelist.xml.partydeck-before').read_bytes() == user_before
+    assert profiles.sync_library_scrapes(base, roms) == 0
+
+print("Profils, lancement direct et médias des deux menus vérifiés.")

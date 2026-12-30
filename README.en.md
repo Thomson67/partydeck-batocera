@@ -20,6 +20,8 @@ This test branch builds on **PartyDeck 1.5.0** and adds [Forza Horizon 2 with Ho
 
 In **Windows Party → [PartyDeck Online](docs/FH2.md#english)**, press **A/Cross** to join the selected lobby or **R3** to create your own. FH2 is the first supported game.
 
+Installation includes [five images per menu](assets/launchers/README.md) for the configurator and PartyDeck Online. EmulationStation can display the flat cover or the 3D case depending on your settings and theme. Your custom artwork takes priority.
+
 Close all games and the configurator. Install `test/fh2` over the stable version on each participating PC. Updates will follow `test/fh2`. Use matching game builds and mods on both PCs.
 
 ```bash
