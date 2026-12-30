@@ -15,7 +15,7 @@ PREFIX = '.party_'
 # ES reserves "auto" (or a missing key) for inheritance. "detect" explicitly
 # requests PartyDeck's own automatic choice, even under a fixed system value.
 OPTIONS = {
-    'play_mode': ('Mode de jeu', ('split', 'lan')),
+    'play_mode': ('Mode de jeu', ('split', 'lan', 'online')),
     'lan_role': ('Rôle de ce PC', ('host', 'guest')),
     'players': ('Joueurs en Split', ('auto', '1', '2', '3', '4')),
     'lan_players': ('Joueurs sur ce PC en LAN', ('auto', '1', '2', '3', '4')),
@@ -38,7 +38,7 @@ def encode(value):
 def install(system):
     from partydeck_couch import label_value
     hints = {
-        'play_mode': 'Auto reprend le choix du système, puis celui du profil PartyDeck.',
+        'play_mode': 'Online ouvre les salons du jeu. Auto reprend le choix du système, puis celui du profil PartyDeck.',
         'lan_role': 'Choisissez un PC hôte et un PC client.',
         'lan_start': 'Le démarrage immédiat s’applique aux jeux compatibles.',
     }
@@ -48,6 +48,8 @@ def install(system):
             feature.set('description', tr(hints[key]))
         for choice in choices:
             label = tr('Détection automatique') if choice == 'auto' else label_value(key, choice)
+            if key == 'play_mode' and choice == 'online':
+                label = tr('Online')
             ET.SubElement(feature, 'choice', name=label, value=encode(choice))
 
 
@@ -99,9 +101,6 @@ def overrides(rom, profile):
     system, game = read(rom)
     result = system | game
     adapter = profile.get('adapter', 'standard')
-    # Online is explicit and FH2-only. A later per-game ES choice takes priority.
-    if adapter == 'fh2' and profile.get('play_mode') == 'online' and 'play_mode' not in game:
-        result.pop('play_mode', None)
     if adapter == 'black-ops-3':
         for key in ('input', 'keyboard_player', 'split'):
             result.pop(key, None)

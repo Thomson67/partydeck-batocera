@@ -19,7 +19,7 @@ Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucle
 
 Cette branche de test reprend **PartyDeck 1.5.0** et ajoute [Forza Horizon 2 avec Horizon Connect](docs/FH2.md) en Split, LAN, hybride et en ligne. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
 
-Dans **Windows Party → [PartyDeck Online](docs/FH2.md#partydeck-online)**, sélectionnez un salon avec la croix directionnelle et appuyez sur **A/Croix**. PartyDeck lance FH2 et demande à Horizon Connect de rejoindre l’activité une fois sur la route. FH2 est le premier jeu pris en charge.
+Dans **Windows Party → [PartyDeck Online](docs/FH2.md#partydeck-online)**, appuyez sur **A/Croix** pour rejoindre le salon sélectionné ou sur **R3** pour créer le vôtre. FH2 est le premier jeu pris en charge.
 
 Fermez les jeux et le configurateur. Installez `test/fh2` directement sur la stable, sur chaque PC qui participera au LAN. Les mises à jour suivront `test/fh2`. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
 
@@ -28,6 +28,8 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/f
 ```
 
 Redémarrez EmulationStation après la mise à jour. La rubrique **Session** apparaît dans les options avancées du système **Windows Party** et de chaque jeu. Dans **PartyDeck → Paramètres**, **Mode de jeu global** et **Rôle LAN de ce PC** règlent directement les deux options système correspondantes.
+
+Dans **Session → Mode de jeu**, choisissez **Online** pour ouvrir directement l’onglet des serveurs du jeu lancé. Vous pouvez l’activer pour un seul jeu ou pour le système entier. Si un jeu ne prend pas en charge PartyDeck Online, un message vous invite à choisir **Split** ou **LAN** dans les options de ce jeu.
 
 Pour chacune des dix options partagées, le choix du jeu dans ES est prioritaire, suivi du réglage système, puis du profil PartyDeck. **Auto** dans ES rétablit cet héritage. Pour compter les manettes même si le système impose un nombre de joueurs, choisissez **Détection automatique**.
 

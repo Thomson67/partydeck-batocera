@@ -29,6 +29,7 @@ CLOSED = 'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux
 
 
 LOCAL_MAX = 4
+ONLINE_ADAPTERS = frozenset({'fh2'})
 # Maximum across both PCs. A game mode can lower this at launch.
 CAPACITIES = {
     'standard': 8, 'fh2': 8, 'sm64coopdx': 8, 'celestenet': 8, 'ocarina-story-coop': 8,
@@ -177,13 +178,19 @@ def local_address(address):
     return any(IPv4Address(address) in subnet for subnet in PRIVATE)
 
 
-def validate(data, *, launching=False):
+def online_error():
+    return tr('Ce jeu ne prend pas en charge le mode Online de PartyDeck. Dans les options du jeu, choisissez Session → Mode de jeu → Split ou LAN.')
+
+
+def validate(data, *, launching=False, editing=False):
     for key, default in DEFAULTS.items():
         data.setdefault(key, default)
         if not isinstance(data[key], str):
             raise ValueError(tr('Réglages LAN invalides.'))
-    modes = ('split', 'lan', 'online') if data.get('adapter') == 'fh2' else ('split', 'lan')
-    if (data['play_mode'] not in modes or data['lan_role'] not in ('host', 'guest')
+    # A global ES choice must not prevent opening the editor to override it.
+    if data['play_mode'] == 'online' and data.get('adapter') not in ONLINE_ADAPTERS and not editing:
+        raise ValueError(online_error())
+    if (data['play_mode'] not in ('split', 'lan', 'online') or data['lan_role'] not in ('host', 'guest')
             or data['lan_start'] not in ('together', 'early')
             or data['lan_pairing'] not in ('auto', 'code') or data['lan_players'] not in ('auto', '1', '2', '3', '4')):
         raise ValueError(tr('Réglages LAN invalides.'))

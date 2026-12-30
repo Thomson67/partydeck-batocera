@@ -35,6 +35,10 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(es, 'CONFIG', Path(tmp)/
     app = ui.App(base, rom, windowed=True)
     with patch.object(ui, 'discover_outputs', return_value=[]), patch.object(ui, 'discover_gpus', return_value=[]):
         app.open_desktop()
+    app.desktop_row = ui.DESKTOP_TITLES.index(es.GLOBAL['play_mode'])
+    app.action('left')
+    assert es.read()[0]['play_mode'] == app.model.data['play_mode'] == 'online'
+    app.draw()
     for key, action in [('play_mode', 'left'), ('lan_role', 'left')]:
         app.desktop_row = ui.DESKTOP_TITLES.index(es.GLOBAL[key])
         app.action(action)
@@ -255,4 +259,14 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(es, 'CONFIG', Path(tmp)/
         except ValueError:
             pass
     assert es.CONFIG.read_bytes() == before
+    # A user can correct an incompatible global choice for just this game.
+    es.write({'play_mode': 'online'})
+    model = ui.Model(base, rom)
+    assert model.data['play_mode'] == 'online'
+    model.data['play_mode'] = 'split'
+    with patch('partydeck_couch.subprocess.run'):
+        model.save()
+    assert p.read_profile(base, rom)['play_mode'] == 'split'
+    assert es.read()[0]['play_mode'] == 'online'
+    assert es.read(rom)[1]['play_mode'] == 'split'
 print('ES: system/game inheritance, UI, native launch, rollback and all catalogue profiles verified.')

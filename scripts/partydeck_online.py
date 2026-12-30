@@ -8,8 +8,9 @@ import time
 
 import partydeck_fh2 as fh2
 import partydeck_fh2_online as net
+from partydeck_fh2_playit import Pairing
 from partydeck_catalog import is_rom
-from partydeck_couch import App, label_value
+from partydeck_couch import App, context_hints, control_label, label_value
 from partydeck_i18n import tr
 from partydeck_profiles import atomic_write, profile_path, stored_profile
 
@@ -21,9 +22,25 @@ class Source:
     rooms: net.Browser
 
 
-def sources(model):
+@dataclass
+class Host:
+    game: Source
+    activity: str
+    publish: bool
+    row: int = 0
+
+
+@dataclass(frozen=True)
+class Invitation:
+    game: Source
+    activity: str
+    server: str = ''
+    publish: bool = False
+
+
+def sources(model, preferred=None):
     """One query per directory, shared between the game, all-games and favorites tabs."""
-    for rom in model.library_entries:
+    for rom in ([preferred] if preferred is not None else model.library_entries):
         if not is_rom(rom):
             continue
         profile = stored_profile(model.base, rom)
@@ -33,6 +50,8 @@ def sources(model):
             options = profile[fh2.ADAPTER]
             yield Source('Forza Horizon 2', rom, net.Browser(area, options))
             return
+    if preferred is not None:
+        raise ValueError(tr('Jeu introuvable'))
     # Public sessions remain discoverable before the user links a game.
     yield Source('Forza Horizon 2', None, net.Browser(model.base / 'unlinked', fh2.defaults()))
 
@@ -67,22 +86,31 @@ def favorite(base, rom, address):
     return values
 
 
-def launch(base):
-    app = Online(base)
+def launch(base, rom=None):
+    app = Online(base, rom=rom)
     if not app.run():
         return 0
     launcher = str(base / 'windows-party')
     if app.configure_game:
         os.execv(launcher, [launcher, 'configurer'])
         return 0
-    rom, target, activity = app.invitation
+    invitation = app.invitation
+    rom = invitation.game.rom
     profile = stored_profile(base, rom)
     if not is_rom(rom) or profile.get('adapter') != fh2.ADAPTER:
         raise ValueError(tr('Jeu introuvable'))
     # Both the main launcher and J1's Wine helper resolve the same per-game invitation.
     env = os.environ.copy()
-    env.pop(fh2.HOST_REQUEST, None)
-    env[fh2.JOIN_REQUEST] = '/'.join((profile_path(base, rom).stem, activity, target))
+    digest = profile_path(base, rom).stem
+    if invitation.server:
+        env.pop(fh2.HOST_REQUEST, None)
+        env[fh2.JOIN_REQUEST] = '/'.join((digest, invitation.activity, invitation.server))
+    else:
+        if profile['fh2']['directory'] != invitation.game.rooms.options['directory']:
+            raise ValueError(tr('Le profil a changé. Rouvrez PartyDeck Online.'))
+        env.pop(fh2.JOIN_REQUEST, None)
+        visibility = 'public' if invitation.publish else 'unlisted'
+        env[fh2.HOST_REQUEST] = '/'.join((digest, invitation.activity, visibility))
     os.execve(launcher, [launcher, 'party', str(rom), '1', profile['split'], profile['input']], env)
     return 0
 
@@ -97,12 +125,13 @@ GOLD = (255, 201, 90)
 
 
 class Online(App):
-    def __init__(self, base, windowed=False):
+    def __init__(self, base, windowed=False, rom=None):
         super().__init__(base, windowed=windowed)
         self.pg.display.set_caption('PartyDeck Online')
         self.fonts.update({n: self.pg.font.SysFont('DejaVu Sans', n, bold=True) for n in (19, 23, 27, 35, 44)})
-        self.games = list(sources(self.model))
-        self.filter = 0
+        self.games = list(sources(self.model, rom))
+        self.filter = 1 if rom is not None else 0
+        self.host = None
         self.selection = None
         self.choices = {}
         self.invitation = None
@@ -168,6 +197,55 @@ class Online(App):
         self.selection = (self.filter-1, address)
         game.rooms.refresh()
 
+    def open_host(self):
+        game = self.selected_source()
+        options = game.rooms.options
+        self.host = Host(game, options['online_activity'], options['publish'])
+
+    def agent_path(self):
+        base = self.model.base
+        return base / 'fh2-playit' / profile_path(base, self.host.game.rom).name
+
+    def host_action(self, action):
+        host = self.host
+        if self.fh2_link:
+            if action == 'back' or (action == 'ok' and self.fh2_link.state == 'linked'):
+                # Close just the QR dialog, leaving the room browser alive.
+                super().close_fh2_panel()
+            elif action == 'ok':
+                self.fh2_link.start()
+            return
+        if action in ('back', 'guide', 'next', 'prev'):
+            self.host = None
+            if action in ('next', 'prev'):
+                self.filter = 0 if action == 'next' else len(self.games)+1
+                self.select_first()
+            return
+        if not host.game.rom:
+            if action in ('ok', 'launch'):
+                self.configure_game = self.accepted = True
+                self.running = False
+            return
+        if action in ('up', 'down'):
+            host.row = (host.row + (1 if action == 'down' else -1)) % 3
+        elif action == 'save':
+            self.fh2_link = Pairing(self.agent_path())
+        elif action == 'launch' or (action == 'ok' and host.row == 2):
+            if not is_rom(host.game.rom):
+                self.toast(tr('Jeu introuvable'))
+            elif not self.agent_path().is_file():
+                self.fh2_link = Pairing(self.agent_path())
+                self.fh2_link.start()
+            else:
+                self.invitation = Invitation(host.game, host.activity, publish=host.publish)
+                self.launch_pending = True
+                self.storage_job('launch')
+        elif action in ('left', 'right', 'ok'):
+            if host.row == 0:
+                host.activity = 'roadtrip' if host.activity == 'freeroam' else 'freeroam'
+            elif host.row == 1:
+                host.publish = not host.publish
+
     def action(self, action, held_for=0):
         if action == 'quit':
             self.running = False
@@ -187,13 +265,19 @@ class Online(App):
                 self.toast(tr('Lancement annulé.'))
             return
         self.notice_until = 0
+        if self.host:
+            self.host_action(action)
+            return
         self.select_first()
         game = self.selected_source()
         rows = self.items()
         if action == 'back':
             self.running = False
+        elif (action == 'guide' or (action == 'prev' and self.filter == 0)
+              or (action == 'next' and self.filter == len(self.games)+1)):
+            self.open_host()
         elif action in ('prev', 'next'):
-            self.filter = (self.filter + (1 if action == 'next' else -1)) % (len(self.games)+2)
+            self.filter += 1 if action == 'next' else -1
             self.select_first()
         elif action in ('up', 'down') and rows:
             i = rows.index(self.selection)
@@ -233,7 +317,7 @@ class Online(App):
                 return
             # A quick launch may come before the activity counts have arrived.
             activity = self.activity() if game.rooms.stats.get(address) else self.choices.get(self.selection, 'auto')
-            self.invitation = game.rom, address, activity
+            self.invitation = Invitation(game, activity, server=address)
             self.launch_pending = True
             self.storage_job('launch')
 
@@ -279,8 +363,7 @@ class Online(App):
         if self.layout_target != self.screen.get_size():
             self.resize_layout(self.screen.get_size())
         self.select_first()
-        rows = self.items()
-        game = self.selected_source()
+        game = self.host.game if self.host else self.selected_source()
         rooms = game.rooms
         self.canvas.fill(INK)
         self.text('PartyDeck', 51, 35, 44, WHITE, 290)
@@ -295,12 +378,84 @@ class Online(App):
         x = 61
         for n, label in enumerate(labels):
             w = min(320, self.fonts[19].size(label)[0]+58)
-            active = n == self.filter
+            active = self.host is None and n == self.filter
             if active:
                 self.tile(x, 130, w, 48, (38, 67, 77), radius=10)
             self.text(label, x+23, 140, 19, MINT if active else MUTED, w-30)
             x += w+10
+        self.tile(x, 130, 288, 48, MINT if self.host else (31, 65, 72), radius=10)
+        self.text(control_label('guide', self.input_mode), x+18, 142, 18, INK if self.host else MINT, 47)
+        self.text(tr('Créer un salon'), x+70, 140, 19, INK if self.host else MINT, 210)
         self.hint('tabs', tr('Onglets'), 1166, 138, 200)
+        if self.host:
+            self.draw_host()
+        else:
+            self.draw_rooms(game)
+        if self.launch_pending or self.launch_error:
+            self.tile(220,332,1000,225,(21,34,54),MINT if not self.launch_error else GOLD)
+            title = tr('Création du salon…') if self.host else tr('Connexion au salon…')
+            self.text(tr('LANCEMENT INTERROMPU') if self.launch_error else title,265,377,27,WHITE,915)
+            detail = game.title if self.host else room_title(self.invitation.server) if self.invitation else ''
+            self.text(self.launch_error or detail,265,434,20,MUTED,905)
+            self.hint('back',tr('Retour'),265,488,250)
+        self.present()
+
+    def draw_host(self):
+        host = self.host
+        game = host.game
+        if self.fh2_link:
+            self.draw_fh2_panel()
+            for action, label in context_hints(self.help_context(), self.input_mode):
+                self.hint(action, label, 1170 if action == 'back' else 56, 843, 216 if action == 'back' else 750)
+            return
+        paired = bool(game.rom and self.agent_path().is_file())
+        launch = tr('Lancer FH2 en hôte') if paired else tr('Associer playit.gg')
+        if not game.rom:
+            launch = tr('Ouvrir le configurateur')
+        self.text(tr('Créer un salon'), 53, 220, 27, WHITE, 785)
+        if game.rom:
+            for i, (title, value) in enumerate((
+                    (tr('Activité à héberger'), label_value('fh2.online_activity', host.activity)),
+                    (tr('Visibilité du salon'), label_value('fh2.publish', host.publish)),
+                    (launch, None))):
+                y = 279 + i * 102
+                active = host.row == i
+                self.tile(50, y, 832, 88, (29,57,69) if active else SURFACE, MINT if active else None)
+                self.text(title, 82, y+28, 23, WHITE, 440)
+                if value is not None:
+                    self.text('‹  '+value+'  ›', 550, y+29, 22, MINT if active else MUTED, 310)
+                else:
+                    self.hint('ok', tr('Valider'), 550, y+27, 292)
+            if host.publish:
+                self.text(game.rooms.options['directory'] or tr('Annuaire PartyDeck'), 54, 613, 22, WHITE, 822)
+                self.text(tr('Votre adresse playit.gg sera publiée pour cette partie.'), 54, 655, 20, MUTED, 822)
+            else:
+                self.text(tr('Non répertorié'), 54, 613, 22, WHITE, 822)
+                self.text(tr('Partagez votre adresse playit.gg avec vos invités.'), 54, 655, 20, MUTED, 822)
+            self.text(tr('Toute personne ayant cette adresse pourra rejoindre votre partie.'), 54, 694, 20, GOLD, 822)
+        else:
+            self.text(tr('Ajoutez FH2 au configurateur pour créer un salon.'), 54, 315, 22, MUTED, 820)
+        self.game_card(game)
+        self.text(tr('Hébergement · 1 joueur sur ce PC'), 942, 489, 18, MUTED, 420)
+        self.text('playit.gg', 942, 540, 18, MUTED, 410)
+        self.text(tr('PC associé') if paired else tr('Association requise'), 942, 576, 23, MINT if paired else GOLD, 410)
+        self.tile(939,653,424,79,(31,73,76),radius=12)
+        self.hint('launch', launch, 960, 677, 390)
+        message = tr('Ces choix valent uniquement pour cette partie.')
+        if host.publish and not game.rooms.active:
+            message = game.rooms.message()
+        if self.notice_until > time.monotonic():
+            message = self.notice
+        self.text(message, 54, 782, 18, MUTED, 1330)
+        self.tile(50, 821, 1340, 2, LINE, radius=0)
+        self.hint('ok', tr('Choisir') if game.rom else tr('Configurer'), 56, 843, 275)
+        if game.rom:
+            self.hint('save', tr('Réassocier ce PC') if paired else tr('Associer playit.gg'), 370, 843, 470)
+        self.hint('back', tr('Retour'), 1210, 843, 182)
+
+    def draw_rooms(self, game):
+        rows = self.items()
+        rooms = game.rooms
         self.text(tr('Salons'), 53, 220, 27, WHITE, 340)
         if rows:
             self.text(f'{rows.index(self.selection)+1} / {len(rows)}', 217, 226, 20, MUTED, 165)
@@ -362,12 +517,6 @@ class Online(App):
                 self.hint('save',tr('Favori'),325,843,210)
             self.hint('search',tr('Actualiser'),564,843,231)
             self.hint('add',tr('Saisir une adresse'),820,843,360)
-        if self.launch_pending or self.launch_error:
-            self.tile(220,332,1000,225,(21,34,54),MINT if not self.launch_error else GOLD)
-            self.text(tr('LANCEMENT INTERROMPU') if self.launch_error else tr('Connexion au salon…'),265,377,27,WHITE,915)
-            self.text(self.launch_error or room_title(self.invitation[1]),265,434,20,MUTED,905)
-            self.hint('back',tr('Retour'),265,488,250)
-        self.present()
 
     def star(self, x, y):
         points = []
@@ -379,11 +528,14 @@ class Online(App):
     def empty_action(self):
         return tr('Tous les jeux') if self.filter == len(self.games)+1 else tr('Actualiser')
 
-    def details(self, game):
+    def game_card(self, game):
         self.tile(912,219,478,544,SURFACE)
         rect = self.layout_rect((931,238,440,182))
         self.canvas.blit(self.pg.transform.smoothscale(self.scenery, rect[2:]), rect[:2])
         self.text(game.title,942,443,27,WHITE,422)
+
+    def details(self, game):
+        self.game_card(game)
         address = self.selection[1] if self.selection else ''
         self.text(address or tr('Salons publics et favoris'),942,489,16,MUTED,418)
         if address:

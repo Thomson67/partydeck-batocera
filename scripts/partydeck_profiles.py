@@ -105,7 +105,7 @@ def defaults(rom):
     return data
 
 
-def validate(data, rom):
+def validate(data, rom, *, editing=False):
     if (not isinstance(data, dict) or data.get("version") != 1
             or data.get("rom") != str(rom)
             or data.get("players") not in ("auto", "1", "2", "3", "4")
@@ -118,7 +118,7 @@ def validate(data, rom):
     # A previous test stored this option per game. It now belongs to storage.json.
     data.pop('keep_latest_runner', None)
     data.pop('gpu', None)  # Rendering now always follows desktop.json.
-    lan.validate(data)
+    lan.validate(data, editing=editing)
     if data.get('adapter') in ('soh-anchor', 'hollowknight-hkmp'):
         data['adapter'] = 'standard'
     adapter = data.get("adapter", "standard")
@@ -194,10 +194,10 @@ def read_profile(base, rom):
     data = stored_profile(base, rom)
     code = lan.global_code(base)
     selected = session_overrides(rom, data, code)
-    if not selected and not os.environ.get(fh2.JOIN_REQUEST):
-        return data
     data.update(selected)
-    fh2.online_invitation(data, profile_path(base, rom).stem)
+    invitation = fh2.online_invitation(data, profile_path(base, rom).stem)
+    if not selected and not invitation:
+        return data
     return validate(lan.with_global_code(data, code), rom)
 
 
@@ -665,6 +665,11 @@ def launch_profile(base, rom):
     path = profile_path(base, rom)
     missing = not path.exists()
     data = defaults(rom) if missing else read_profile(base, rom)
+    # The ES game entry opens the game's own tab. Online launches 'party'
+    # directly after a choice so this routing cannot reopen the directory.
+    if data.get('play_mode') == 'online':
+        from partydeck_online import launch
+        return launch(base, rom=rom)
     if missing or data["configure_before_launch"]:
         if not edit_profile(base, rom):
             return 0

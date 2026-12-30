@@ -216,19 +216,30 @@ def online(profile):
 
 
 def online_invitation(data, digest):
-    """Apply the Online launcher's one-shot destination to this game only."""
-    request = os.environ.get(JOIN_REQUEST, '')
-    if data.get('adapter') != ADAPTER or not request:
-        return
-    target, _, rest = request.partition('/')
-    if target != digest:
-        return
-    activity, _, address = rest.partition('/')
-    address = server_address(address)
-    if activity not in ('auto', *ONLINE_ACTIVITIES) or not address:
+    """Apply only the Online launcher's one-shot request for this exact game."""
+    if data.get('adapter') != ADAPTER:
+        return False
+    prefix = digest + '/'
+    join = os.environ.get(JOIN_REQUEST, '')
+    host = os.environ.get(HOST_REQUEST, '')
+    if join.startswith(prefix) and host.startswith(prefix):
         raise ValueError(tr('Réglages FH2 invalides.'))
+    if join.startswith(prefix):
+        activity, _, address = join[len(prefix):].partition('/')
+        address = server_address(address)
+        if activity not in ('auto', *ONLINE_ACTIVITIES) or not address:
+            raise ValueError(tr('Réglages FH2 invalides.'))
+        data[ADAPTER].update(server=address, join_activity=activity, publish=False, online_auto_host=False)
+    elif host.startswith(prefix):
+        activity, _, visibility = host[len(prefix):].partition('/')
+        if activity not in ONLINE_ACTIVITIES or visibility not in ('public', 'unlisted'):
+            raise ValueError(tr('Réglages FH2 invalides.'))
+        data[ADAPTER].update(server='', online_activity=activity, publish=visibility == 'public')
+    else:
+        # A plain digest comes from the configurator and uses its saved settings.
+        return False
     data.update(play_mode='online', players='1')
-    data[ADAPTER].update(server=address, join_activity=activity, publish=False, online_auto_host=False)
+    return True
 
 
 def internet_join(profile, player):
@@ -245,9 +256,9 @@ def internet_join(profile, player):
 
 
 def internet_host(profile, player, agent_id):
-    """Only honor the configurator's host request for this game and seat."""
+    """Only honor a host request for this game and seat."""
     if (online(profile) and agent_id and player.name == 'j1' and not profile[ADAPTER]['server']
-            and os.environ.get(HOST_REQUEST) == player.parent.name):
+            and os.environ.get(HOST_REQUEST, '').partition('/')[0] == player.parent.name):
         return HOST_MODES[profile[ADAPTER]['online_activity']]
     return 0
 

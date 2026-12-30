@@ -18,7 +18,7 @@ Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. 
 
 This test branch builds on **PartyDeck 1.5.0** and adds [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) for split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
 
-In **Windows Party → [PartyDeck Online](docs/FH2.md#english)**, highlight a lobby with the D-pad and press **A/Cross**. PartyDeck launches FH2 and asks Horizon Connect to join the activity once on the road. FH2 is the first supported game.
+In **Windows Party → [PartyDeck Online](docs/FH2.md#english)**, press **A/Cross** to join the selected lobby or **R3** to create your own. FH2 is the first supported game.
 
 Close all games and the configurator. Install `test/fh2` over the stable version on each participating PC. Updates will follow `test/fh2`. Use matching game builds and mods on both PCs.
 
@@ -27,6 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/f
 ```
 
 Restart EmulationStation after updating. **Session** appears in the advanced options for the **Windows Party** system and for each game. In **PartyDeck → Settings**, **Global game mode** and **This PC’s LAN role** edit the same two system options.
+
+Under **Session → Game mode**, select **Online** to open the server tab for the game you launch. This works as a system setting or for an individual game. If the game does not support PartyDeck Online, a message asks you to choose **Split** or **LAN** in that game’s options.
 
 For each of the ten shared options, ES uses the game setting first, then the system setting, then the PartyDeck profile. Select **Auto** in ES to restore inheritance. To count controllers even when the system sets a fixed player count, select **Automatic discovery**.
 

@@ -264,7 +264,7 @@ def sessions(root):
         model.save()
         assert json.loads(path.read_text())['fh2']['traffic'] == 'road'
         profile = profiles.read_profile(root, rom)
-        assert fh.online(profile) and es.read(rom) == ({'play_mode':'lan'}, {})
+        assert fh.online(profile) and es.read(rom) == ({'play_mode':'lan'}, {'play_mode':'online'})
         assert profile['fh2']['server'] == 'friend.ply.gg:12345'
         assert profile['fh2']['online_auto_host'] is False
         assert fh.sandbox(profile, None, 0, 'ge')[-1] == 'online'

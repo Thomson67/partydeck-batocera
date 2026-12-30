@@ -412,6 +412,143 @@ def online_launcher(root):
             assert configure.call_args.args[1] == [str(root/'windows-party'), 'configurer']
 
 
+def online_host(root):
+    """Use a regular ES entry, including with another FH2 profile sorted first."""
+    import partydeck_online as hub
+    import partydeck_couch as ui
+    import partydeck_profiles as profiles
+    root.mkdir()
+    first = root / 'A.wsquashfs'
+    rom = root / 'FH2.wsquashfs'
+    other = root / 'Other.wsquashfs'
+    for path in (first, rom, other):
+        path.touch()
+        data = profiles.defaults(path)
+        if path != other:
+            data.update(adapter='fh2', players='2', configure_before_launch=True)
+            data['fh2'] = fh2.defaults()
+        if path == rom:
+            data['fh2'].update(server=ROOM, online_auto_host=False)
+        profiles.save_profile(root, path, data)
+    path = profiles.profile_path(root, rom)
+    original = path.read_bytes()
+    j1 = root / 'runtime' / path.stem / 'j1'
+    config = root / 'batocera.conf'
+    global_online = 'windows-party.party_play_mode=online\n'
+    config.write_text(global_online)
+    with patch.object(ui.es, 'CONFIG', config), patch.object(net, 'endpoint', return_value=HOST), \
+            patch.object(net, 'fetch_rooms', return_value=[]) as fetch, patch.object(net, 'status', return_value=None):
+        for language in ('fr', 'en'):
+            lang.set_language(language)
+            with patch.object(profiles.os, 'execv') as run:
+                try:
+                    profiles.launch_profile(root, other)
+                    raise AssertionError('unsupported game launched')
+                except ValueError as exc:
+                    assert str(exc) == ui.lan.online_error()
+                    assert ('Mode de jeu' if language == 'fr' else 'Game mode') in str(exc)
+                run.assert_not_called()
+        editor = ui.App(root, other, windowed=True)
+        assert editor.model.data['play_mode'] == 'online'
+        editor.draw()
+        editor.launch()
+        assert editor.launch_error == ui.lan.online_error() and not editor.launch_pending
+        editor.draw()
+        editor.action('back')
+        editor.action('right')
+        assert editor.model.data['play_mode'] == 'split'
+        editor.running = False
+        editor.run()
+        # A game override wins over the inherited mode in both directions.
+        config.write_text(global_online + ui.es.prefix(other) + 'play_mode=split\n')
+        assert profiles.read_profile(root, other)['play_mode'] == 'split'
+        config.write_text('windows-party.party_play_mode=lan\n' + ui.es.prefix(rom) + 'play_mode=online\n')
+        assert fh2.online(profiles.read_profile(root, rom))
+        with patch.object(hub, 'launch', return_value=0) as browser, patch.object(profiles, 'edit_profile') as edit:
+            assert profiles.launch_profile(root, rom) == 0
+            browser.assert_called_once_with(root, rom=rom)
+            edit.assert_not_called()
+        config.write_text(global_online)
+        fetch.reset_mock()
+        app = hub.Online(root, rom=rom, windowed=True)
+        finish(app.games[0].rooms)
+        assert app.games[0].rom == rom and app.filter == 1
+        app.action('guide')
+        app.draw()
+        assert app.host.game.rom == rom and not app.host.publish
+        with patch.object(playit.Pairing, 'worker'):
+            app.action('launch')
+            link = app.fh2_link
+            assert link.state == 'waiting' and not app.launch_pending
+            app.draw()
+            app.action('back')
+            assert link.stop.is_set() and app.host and not app.fh2_link
+            assert not app.games[0].rooms.closed.is_set()
+        app.action('back')
+        assert app.filter == 1 and not app.host
+        app.action('next')
+        assert not app.items()
+        app.action('next')
+        assert app.host and app.agent_path().name == path.name
+        # A dummy association marker is enough for the UI, never call playit.gg.
+        app.agent_path().parent.mkdir(exist_ok=True)
+        app.agent_path().touch()
+        app.action('save')
+        assert app.fh2_link.state == 'paired'
+        app.action('back')
+        app.action('right')
+        app.action('down')
+        app.action('ok')
+        assert app.host.publish and app.host.activity == 'roadtrip'
+        app.draw()
+        fetch.assert_called_once_with(HOST)
+        with patch.object(ui, 'prepare_launch', return_value=None), patch.dict(os.environ, {fh2.JOIN_REQUEST: 'old'}):
+            app.action('launch')
+            app.action('back')
+            app.storage_future.result(timeout=3)
+            app.draw()
+            assert app.running and app.invitation is None
+            for public, expected in ((True, 2), (False, 1)):
+                if not public:
+                    app = hub.Online(root, rom=rom, windowed=True)
+                    finish(app.games[0].rooms)
+                    app.action('guide')
+                    app.action('up')
+                    assert app.host.row == 2 and not app.host.publish
+                app.action('launch' if public else 'ok')
+                app.storage_future.result(timeout=3)
+                with patch.object(hub, 'Online', return_value=app), patch.object(hub.os, 'execve') as execute:
+                    assert profiles.launch_profile(root, rom) == 0
+                    execute.assert_called_once()
+                    launcher, args, env = execute.call_args.args
+                    assert args[:4] == [launcher, 'party', str(rom), '1']
+                    assert fh2.JOIN_REQUEST not in env
+                with patch.dict(os.environ, env, clear=True):
+                    session = profiles.read_profile(root, rom)
+                    assert session['players'] == '1' and fh2.online(session)
+                    assert not session['fh2']['server'] and session['fh2']['publish'] is public
+                    assert fh2.internet_join(session, j1) == 0
+                    assert fh2.internet_host(session, j1, 'linked') == expected
+                    assert not fh2.internet_host(session, j1, '')
+                    assert not fh2.internet_host(session, j1.parent/'j2', 'linked')
+                    assert not fh2.internet_host(session, root/'another/j1', 'linked')
+                    assert not fh2.online_invitation(profiles.stored_profile(root, first), 'another')
+                    with patch.object(net, 'Publisher') as publisher, ExitStack() as cleanup:
+                        net.advertise(cleanup, j1, session)
+                        assert publisher.called is public
+                assert path.read_bytes() == original and config.read_text() == global_online
+                assert profiles.read_profile(root, rom)['fh2']['server'] == ROOM
+        # A genuinely empty list also allows hosting; return must never start the game.
+        app = hub.Online(root, rom=first, windowed=True)
+        finish(app.games[0].rooms)
+        assert not app.items()
+        app.action('guide')
+        assert app.host.publish and app.host.activity == 'freeroam'
+        app.action('back')
+        app.action('back')
+        assert not app.run()
+
+
 def check_online():
     previous = lang.get_language()
     try:
@@ -422,6 +559,7 @@ def check_online():
             pairing(root)
             controller(root)
             online_launcher(root / 'online')
+            online_host(root / 'hosting')
     finally:
         lang.set_language(previous)
     print('FH2 online directory, HC status, controller and device pairing passed.')

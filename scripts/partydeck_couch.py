@@ -239,8 +239,8 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
         options = []
         for key in keys:
             title, values = SESSION_OPTIONS[key]
-            if key == 'play_mode' and adapter == fh2.ADAPTER:
-                values = (*values, 'online')
+            if key == 'play_mode' and adapter not in lan.ONLINE_ADAPTERS and session.get(key) != 'online':
+                values = tuple(mode for mode in values if mode != 'online')
             if adapter == fh2.ADAPTER and session.get('play_mode') == 'online' and key in ('players', 'split'):
                 continue
             if key == 'players':
@@ -983,7 +983,7 @@ class Model:
             self.common_for_rom[rom] = recipe
         self.local_session = {key: self.data[key] for key in es.OPTIONS}
         self.data.update(session_overrides(rom, self.data, self.global_code, editing=True))
-        validate(self.data, rom)
+        validate(self.data, rom, editing=True)
         if self.data['adapter'] == 'celestenet' or matches_celeste(rom):
             self.celeste_skins = skin_choices(self.base, rom)
         if self.data['adapter'] == STORY_COOP:
@@ -1011,7 +1011,9 @@ class Model:
         # Compare before validation applies adapter requirements such as
         # BO3's gamepad-only inputs. Only user edits should become ES keys.
         changes = {key: self.data[key] for key in es.OPTIONS if self.data[key] != self.saved[key]}
-        validate(self.data, self.rom)
+        # A global Online choice can be incompatible. Keep unrelated edits
+        # possible without saving it as a new default for this title.
+        validate(self.data, self.rom, editing='play_mode' not in changes)
         if self.data['play_mode'] == 'lan':
             lan.validate(lan.with_global_code(self.data, self.global_code), launching=True)
         old = profile_path(self.base, self.rom)
@@ -1030,9 +1032,7 @@ class Model:
             subprocess.run([str(self.base / 'windows-party'), 'ajouter', str(self.rom),
                             stored['players'], stored['split'], stored['input']], check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-            # ES has only system-wide split/LAN choices. Clear a stale per-game
-            # choice when the user explicitly picks the FH2-only online mode.
-            es.write(changes | {'play_mode': None} if changes.get('play_mode') == 'online' else changes, self.rom)
+            es.write(changes, self.rom)
         except (OSError, ValueError, subprocess.CalledProcessError):
             from partydeck_profiles import atomic_write
             if previous is None:
@@ -1052,7 +1052,7 @@ class Model:
         recipe = recipe_for(rom,self.data.get('adapter'))
         changes = []
         if recipe:
-            validate(self.data,rom)
+            validate(self.data,rom,editing=True)
             for path in (self.base/'catalog.json',self.base/'detached-profiles'/f'{recipe.id}.json'):
                 if path.is_symlink():
                     raise ValueError(tr('Métadonnées de catalogue liées à un autre emplacement ; dissociation refusée.'))
@@ -2078,6 +2078,8 @@ class App:
                 key = SESSION_ROWS[title]
                 selected = self.desktop_session.get(key)
                 value = label_value(key, selected) if selected else tr('Par jeu')
+                if key == 'play_mode' and selected == 'online':
+                    value = tr('Online')
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if title == GLOBAL_CODE:
                 value = tr('Défini · Afficher ou modifier') if self.model.global_code else tr('Par jeu')
@@ -2104,7 +2106,9 @@ class App:
             self.text(tr('Le code active l’association manuelle sauf si ES impose la détection automatique.'),418,735,16,width=950)
         elif rows[self.desktop_row] in SESSION_ROWS:
             self.text(tr('Partagé avec EmulationStation. Le choix du jeu est prioritaire.'),418,710,16,width=950)
-            self.text(tr('Par jeu rétablit les réglages des profils.'),418,735,16,width=950)
+            hint = (tr('Online ouvre les salons du jeu. Choisissez Split ou LAN pour les jeux incompatibles.')
+                    if self.desktop_session.get('play_mode') == 'online' else tr('Par jeu rétablit les réglages des profils.'))
+            self.text(hint,418,735,16,width=950)
         else:
             self.text(tr('Le GPU choisi s’applique à tous les jeux. Automatique privilégie le GPU dédié.'),418,760,16,width=950)
 
@@ -2643,6 +2647,10 @@ class App:
         return options['online_auto_host'] and not options['server'] and self.fh2_agent_path().is_file()
 
     def launch(self, *, fh2_host=False):
+        data = self.model.data or {}
+        if data.get('play_mode') == 'online' and data.get('adapter') not in lan.ONLINE_ADAPTERS:
+            self.launch_error = lan.online_error()
+            return
         if self.storage_future is not None:
             self.toast(tr('Attendez la fin de l’analyse / du nettoyage.'))
             return
@@ -3335,6 +3343,9 @@ class App:
                     self.text(f'{self.row+1} / {len(rows)}', 1300, 310, 16, (144, 223, 234), 85)
                 else:
                     self.text(subtitle, 418, 310, 16, (150, 169, 193), 950)
+            elif self.model.data.get('play_mode') == 'online' and self.model.data.get('adapter') not in lan.ONLINE_ADAPTERS:
+                self.text(tr('Online indisponible pour ce jeu. Choisissez Split ou LAN dans Mode de jeu.'),
+                          418, 310, 16, (255, 201, 90), 950)
             elif self.model.data.get('adapter') == fh2.ADAPTER and self.model.data.get('play_mode') != 'lan':
                 subtitle = (tr('Internet activé pour J1 · Serveurs Horizon Connect et hébergement via playit.gg')
                             if fh2.online(self.model.data) else tr('Choisissez l’hôte et les IA dans Joueurs, puis l’activité de départ dans Options.'))
@@ -3396,6 +3407,8 @@ class App:
                 else:
                     value = (tr('Rétablir') if key == D2R_RESTORE_DISPLAY
                              else label_value(key, get(self.model.data, key)))
+                    if key == 'play_mode' and self.model.data[key] == 'online' and self.model.data['adapter'] not in lan.ONLINE_ADAPTERS:
+                        value = tr('Online indisponible')
                     if key == 'fh2.playit' and self.fh2_agent_path().is_file():
                         value = tr('Association enregistrée')
                     if key == 'fh2.server' and auto_host:
@@ -3646,6 +3659,9 @@ def configure(base, rom=None, single=False):
             os.environ.pop(fh2.HOST_REQUEST, None)
         if app.launch_requested:
             data = app.model.data
+            if fh2.online(data) and not app.fh2_host_requested and not data['fh2']['server']:
+                from partydeck_online import launch
+                return launch(base, rom=app.model.rom)
             launcher = str(Path(base) / 'windows-party')
             os.execv(launcher, [launcher, 'party', str(app.model.rom), data['players'], data['split'], data['input']])
         return app.model.rom if accepted and single else accepted

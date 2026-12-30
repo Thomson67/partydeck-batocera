@@ -90,6 +90,10 @@ for language, title, restart in (
         assert 'auto' not in [item.get('value') for item in node]
         assert [item.get('value') for item in node] == [es.encode(v) for v in values]
         assert all(item.get('name') for item in node)
+    modes = system.find("feature[@value='party_play_mode']")
+    assert [item.get('value') for item in modes] == ['split', 'lan', 'online']
+    assert modes[-1].get('name') == 'Online' and 'Online' in modes.get('description')
+    assert lang.tr('Online indisponible') == ('Online indisponible' if language == 'fr' else 'Online unavailable')
     assert [item.get('name') for item in system.find("feature[@value='party_lan_role']")] == (
         ['Héberger la partie', 'Rejoindre la partie'] if language == 'fr' else ['Host game', 'Join game'])
     assert lang.tr('Mise à jour de PartyDeck en cours…') == ('Mise à jour de PartyDeck en cours…' if language == 'fr' else 'Updating PartyDeck…')
@@ -912,6 +916,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
         'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host', 'fh2.join_activity', 'fh2.directory']
     assert browser[8][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
     for french, english in [('Tous les jeux', 'All games'), ('Favoris', 'Favorites'),
+                            ('Créer un salon', 'Create a lobby'), ('PC associé', 'PC linked'),
+                            ('Association requise', 'Link required'), ('Création du salon…', 'Creating lobby…'),
+                            ('Hébergement · 1 joueur sur ce PC', 'Hosting · 1 player on this PC'),
                             ('Lancer et rejoindre', 'Launch and join'), ('Latence', 'Latency'),
                             ('Saisir une adresse', 'Enter address'), ('Rejoindre', 'Join')]:
         assert lang.tr(french) == (french if language == 'fr' else english)
