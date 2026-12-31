@@ -241,7 +241,7 @@ def check_bo3_online(root, player):
     import partydeck_bo3_online as online
     from contextlib import ExitStack
     with ExitStack() as cleanup, patch.dict(os.environ, {online.REQUEST:'test/friend/'+opts['_online'][1]}):
-        with patch.object(online,'resolve_party', return_value=code):
+        with patch.object(online,'resolve_party', return_value=code), patch.object(online,'public_route',return_value=None):
             staged = online.prepare_guest(cleanup,'test')
         assert staged.stat().st_mode & 0o777 == 0o600
         # Reproduce the read-only handoff inside the seat's own /tmp.

@@ -92,6 +92,37 @@ def protocol():
     print('BO3 · Ezz T7 listings, metadata, challenge and endpoints OK')
 
 
+def internet_route():
+    ticket = b'friendPresence 1 abc ' + CODE.encode() + b' abcdef1234567890 '
+    reply = ezz.PREFIX + ticket + ADDR.encode()
+    lobby = packet(mode=2, locked=0).replace(b'zm_temple', b'core_frontend')
+    lobby += b'\\dedicated\\0\\lobby\\party\\xuid\\FFFFFFFFFFFEFFFF'
+    with patch.object(ezz.socket, 'socket') as create, \
+            patch.object(ezz.socket, 'gethostbyname', return_value='93.184.216.35'), \
+            patch.object(ezz.secrets, 'token_hex', return_value='abc'):
+        sock = create.return_value.__enter__.return_value
+        sock.recv.side_effect = [reply, lobby]
+        assert ezz.public_route(CODE) == ADDR
+        assert [c.args[0] for c in sock.send.call_args_list] == [
+            ezz.PREFIX + b'friendLookup 1 abc ' + CODE.encode(), ezz.PREFIX + b'getInfo abc']
+        assert [c.args[0] for c in sock.connect.call_args_list] == [
+            ('93.184.216.35', 20810), ('93.184.216.34', 27017)]
+        for bad in [TimeoutError(), reply.replace(b'1 abc ', b'1 wrong '), reply.replace(CODE.encode(), b'123'),
+                    reply.replace(b'friendPresence', b'friendOffline'), reply + b' extra',
+                    *(ezz.PREFIX + ticket + v for v in [b'192.168.1.2:27017', b'127.0.0.1:27017', b'10.0.0.7:27017',
+                                                       b'93.184.216.34:80', b'93.184.216.34:27017;quit', b'\xff'])]:
+            sock.recv.side_effect = [bad]
+            assert ezz.public_route(CODE) is None
+        for old, new in [(b'abc', b'wrong'), (b'party', b'game'), (b'FFFF', b'1234'),
+                         (b'isPrivate\\0', b'isPrivate\\1'), (b'core_frontend', b'cp_prologue'),
+                         (b'dedicated\\0', b'dedicated\\1'), (b'protocol\\8', b'protocol\\7')]:
+            sock.recv.side_effect = [reply, lobby.replace(old, new)]
+            assert ezz.public_route(CODE) is None
+        sock.recv.side_effect = [reply, TimeoutError()]
+        assert ezz.public_route(CODE) is None
+    print('BO3 · Public Ezz presence, exact host and open party, no private route, native fallback OK')
+
+
 def groups():
     template = ROOT/'plugins/BO3/partydeck_online.lua'
     for bad in (42, None, '123', '1'*21, CODE+';quit', '18446744073709551616', '0'+CODE):
@@ -124,13 +155,19 @@ def groups():
         check.assertRaises(ValueError, ezz.resolve_party, GROUP)
         assert api.call_count == 1
         api.side_effect = [TimeoutError(), {'code':CODE}]
-        with ExitStack() as cleanup, patch.dict(os.environ, {ezz.REQUEST:'abc/friend/'+GROUP}):
+        with ExitStack() as cleanup, patch.dict(os.environ, {ezz.REQUEST:'abc/friend/'+GROUP}), \
+                patch.object(ezz, 'public_route', return_value=ADDR) as route:
             assert ezz.prepare_guest(cleanup,'different') is None
             staged = ezz.prepare_guest(cleanup,'abc')
+            route.assert_called_once_with(CODE)
             assert CODE not in str(staged) and CODE not in os.environ[ezz.REQUEST]
             with patch.object(ezz, 'GUEST_FILE', staged), patch.object(ezz.net, 'request',side_effect=AssertionError):
-                assert ezz.guest_code(GROUP) == CODE
-                check.assertRaises(ValueError, ezz.guest_code, 'pd:'+'a'*32)
+                assert ezz.guest_invitation(GROUP) == (CODE, ADDR)
+                check.assertRaises(ValueError, ezz.guest_invitation, 'pd:'+'a'*32)
+                script = ezz.ui_script(template, ('friend', GROUP), friend=CODE, public_party=ADDR)
+                assert b'local publicParty = "' + ADDR.encode() + b'"' in script
+                staged.write_bytes((GROUP+'\n'+CODE+'\n192.168.1.5:27017').encode())
+                check.assertRaises(ValueError, ezz.guest_invitation, GROUP)
         assert not staged.exists()
     with patch.object(ezz.socket, 'socket') as create, patch.object(ezz.secrets, 'token_hex', return_value='abc'):
         sock = create.return_value.__enter__.return_value
@@ -545,6 +582,7 @@ def private_session(base):
 
 if __name__ == '__main__':
     protocol()
+    internet_route()
     groups()
     with tempfile.TemporaryDirectory() as work:
         launcher(Path(work))

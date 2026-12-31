@@ -4,10 +4,11 @@ local code = file:read("*a")
 file:close()
 local marker, timer, nav, network, player, current, busy, keyboard
 local commands, calls, dvars = {}, {}, {}
-local function mount(action, id, voice)
+local function mount(action, id, voice, route)
     local dest = action == "friend" and "18446744073709486079" or "93.184.216.34:27017"
     local header = string.format('local action, endpoint, launch = %q, %q, %q\n', action, dest, id)
     local social = 'local socialId = "FFFFFFFFFFFEFFFF"\n'
+    if route then social = social .. string.format("local publicParty = %q\n",route) end
     return assert(loadstring(header .. social .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
 end
 local menu = {m_eventHandlers={}}
@@ -48,10 +49,10 @@ Engine = {
 local function step(n)
     for i = 1, n do if timer and not timer.closed then timer.tick() end end
 end
-local function start(action, id, voice)
+local function start(action, id, voice, route)
     timer, keyboard = nil, false
     __partydeck_online = nil
-    mount(action, id, voice)
+    mount(action, id, voice, route)
     assert(timer and not timer.closed)
 end
 current = "core_frontend"
@@ -402,3 +403,25 @@ step(5)
 assert(timer.closed and joins==14)
 print("BOIII Online · persistent guest search, late host, cooldown, cancellation and single handoff OK")
 print("BOIII Online · native Social join, exact host, UI rebuild, identity and visible errors OK")
+
+-- A verified public group can be joined while Social still shows it offline.
+local before, address = #commands, "93.184.216.34:27017"
+current, nav, active, online, joining = "core_frontend", 4, 1, false, 1
+start("friend","public-route",nil,address)
+step(120)
+assert(#commands == before and not timer.closed)
+joining=0
+step(200)
+assert(timer.closed and #commands == before+1 and commands[#commands]=="connect "..address)
+assert(joins==14 and lastToast=="joining")
+Engine.GetXUID64=function() return wanted end
+start("friend","public-self",nil,address)
+step(100)
+assert(timer.closed and #commands==before+1 and lastToast=="same")
+Engine.GetXUID64=nil
+start("friend","public-cancel",nil,address)
+step(1)
+nav=11
+step(100)
+assert(timer.closed and #commands==before+1)
+print("BOIII Online · single public handoff, busy lobby, self and cancellation OK")

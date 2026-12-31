@@ -786,17 +786,18 @@ def session_options(base, player, game, executable, settings, patch=None):
     if online or patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable) as remounted:
             if online:
-                from partydeck_bo3_online import game_name, guest_code, ui_script
+                from partydeck_bo3_online import game_name, guest_invitation, ui_script
                 from partydeck_profiles import online_name
-                friend = guest_code(online[1]) if online[0] == 'friend' else None
+                friend, route = guest_invitation(online[1]) if online[0] == 'friend' else (None, None)
                 if friend:
                     remounted.add(online_friends(player, game, friend))
                 properties = online_properties(player, game, game_name(online_name(base)))
                 if properties:
                     remounted.add(properties)
                 template = local_path(base, 'plugins/BO3/partydeck_online.lua')
-                native_pair_view(player, game, remounted,
-                                 online_ui=ui_script(template, online, settings.get('_voice', 'game'), friend=friend))
+                script = ui_script(template, online, settings.get('_voice', 'game'), friend=friend,
+                                   public_party=route)
+                native_pair_view(player, game, remounted, online_ui=script)
             elif native_pair():
                 source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
                 plugin = native_plugin(base) if (source/'native-pair').is_file() else None

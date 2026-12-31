@@ -165,7 +165,7 @@ def guest_labels():
     }
 
 
-def ui_script(template, intent, voice='game', *, friend=None):
+def ui_script(template, intent, voice='game', *, friend=None, public_party=None):
     action, endpoint = selection(*intent)
     if action.startswith('host-'):
         endpoint = ''
@@ -177,6 +177,10 @@ def ui_script(template, intent, voice='game', *, friend=None):
         # BOIII's Social > Join uses hexadecimal text. Convert in Python,
         # where the 64-bit identifier never passes through a Lua number.
         header += f'local socialId = "{int(endpoint):016X}"\n'
+        if public_party:
+            header += f'local publicParty = "{party_address(public_party)}"\n'
+        else:
+            header += 'local publicParty = nil\n'
         labels = ','.join(key+'="'+''.join('\\%03d' % b for b in text.encode('utf-8'))+'"'
                           for key, text in guest_labels().items())
         header += 'local guestText = {'+labels+'}\n'
@@ -377,6 +381,49 @@ def resolve_party(key):
     raise ValueError(tr('Annuaire PartyDeck indisponible · Réessayez avec Actualiser.'))
 
 
+def party_address(value):
+    endpoint = address(value)
+    if int(endpoint.rsplit(':', 1)[1]) < 1024:
+        raise ValueError('BOIII port')
+    return endpoint
+
+
+def public_route(code):
+    """Resolve only a selected group through Ezz, before starting Wine.
+
+    The native Social list can stay offline even when the master knows the
+    party. Never use a LAN hint, a master join token or an unverified endpoint.
+    A non-public or unreachable party still gets BOIII's native NAT traversal.
+    """
+    identity = friend_code(code).encode('ascii')
+    seen = set()
+    for master in MASTERS:
+        try:
+            ip = socket.gethostbyname(master)
+            address(ip + ':20810')
+            if ip in seen:
+                continue
+            seen.add(ip)
+            request_id = secrets.token_hex(8).encode('ascii')
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.settimeout(1)
+                sock.connect((ip, 20810))
+                sock.send(PREFIX + b'friendLookup 1 ' + request_id + b' ' + identity)
+                fields = sock.recv(1024).rstrip(b'\0').split()
+            if (len(fields) != 6 or fields[:4] != [PREFIX + b'friendPresence', b'1', request_id, identity]
+                    or not re.fullmatch(rb'[A-Za-z0-9_-]{8,64}', fields[4])):
+                continue
+            endpoint = party_address(fields[5].decode('ascii'))
+            host, port = endpoint.split(':')
+            info = party_info((host, int(port)))
+            if (info and str(primary_id(info)) == code and info.get(b'gametype')
+                    and info.get(b'sub_protocol', b'0') in (b'0', b'1')):
+                return endpoint
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def prepare_guest(cleanup, digest):
     """Resolve the selected party in the launcher before entering the Wine environment."""
     intent = request(digest)
@@ -384,40 +431,38 @@ def prepare_guest(cleanup, digest):
         return None
     key = intent[1]
     code = resolve_party(key)
+    route = public_route(code)
     # A 0600 file in the launcher's temporary filesystem, exposed read-only
     # under a fixed path inside this seat's private /tmp. No code in argv/env.
     folder = cleanup.enter_context(tempfile.TemporaryDirectory(
         prefix='partydeck-bo3-', dir='/tmp' if os.name == 'posix' else None))
     fd, path = tempfile.mkstemp(dir=folder)
     with os.fdopen(fd, 'wb') as handle:
-        handle.write((key+'\n'+code).encode('ascii'))
+        handle.write((key+'\n'+code+('\n'+route if route else '')).encode('ascii'))
     return Path(path)
 
 
-def guest_code(key):
+def guest_invitation(key):
     """Only accept the handoff for this exact lobby. Never call HTTPS from Wine."""
     selection('friend', key)
     try:
         if GUEST_FILE.is_file() and not GUEST_FILE.is_symlink():
             with GUEST_FILE.open('rb') as handle:
-                target, sep, code = handle.read(64).decode('ascii').partition('\n')
+                target, sep, data = handle.read(96).decode('ascii').partition('\n')
             if sep and target == key:
-                return friend_code(code)
+                code, _, route = data.partition('\n')
+                return friend_code(code), party_address(route) if route else None
     except (OSError, ValueError):
         pass
     raise ValueError(tr('BO3 · Invitation absente du lancement. Sélectionnez à nouveau le salon.'))
 
 
-def local_party(name):
-    """Only our local BOIII instance supplies the Friend Code after opt-in.
-
-    A running map's lobby=game does not prove friends_open. Only advertise
-    a joinable frontend, then take it off the list when the match starts.
-    """
+def party_info(target):
+    """Require the same open, unprotected BOIII frontend for both peers."""
     nonce = secrets.token_hex(12).encode('ascii')
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(.75)
-        sock.connect(('127.0.0.1', PORT))
+        sock.connect(target)
         sock.send(PREFIX + b'getInfo ' + nonce)
         packet = sock.recv(8192)
     info = info_response(packet, nonce)
@@ -425,6 +470,14 @@ def local_party(name):
             or info.get(b'lobby') != b'party' or info.get(b'mapname') != b'core_frontend'
             or info.get(b'isPrivate') == b'1'
             or info.get(b'net_password_hash') not in (None, b'', b'0')):
+        return None
+    return info
+
+
+def local_party(name):
+    """Only our local BOIII instance supplies the Friend Code after opt-in."""
+    info = party_info(('127.0.0.1', PORT))
+    if not info:
         return None
     mode = PLAYMODES.get(info.get(b'playmode'), b'other').decode('ascii')
     modded = any(info.get(k) not in (None, b'', b'0', b'usermaps')

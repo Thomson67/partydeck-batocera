@@ -226,12 +226,6 @@ local function waitingFor(key)
 end
 local function joinParty(controller)
     if Engine.LobbyJoinCount and (Engine.LobbyJoinCount() or 0) > 0 then return end
-    if not game or not game.refreshfriends
-        or not ((socialId and game.getsocialplayer and game.connectsocialfriend)
-            or (game.getfriendcount and game.getfriend and game.connecttofriend)) then
-        waitingFor("social")
-        return
-    end
     if ticks >= nextRefresh then
         if Engine.StringToXUIDDecimal and Engine.GetXUID64 then
             local own = Engine.GetXUID64(controller)
@@ -241,6 +235,28 @@ local function joinParty(controller)
                 return
             end
         end
+    end
+    -- Public endpoint verified by the launcher against the selected host.
+    -- Keep BOIII's native connect flow, including its own lobby checks.
+    if publicParty and Engine.Exec and publicParty:match("^%d+%.%d+%.%d+%.%d+:%d+$") then
+        connecting = true
+        local ok = pcall(Engine.Exec, controller, "connect " .. publicParty)
+        connecting = false
+        publicParty = nil
+        if ok then
+            finish()
+            if print then pcall(print, "PartyDeck BOIII · public") end
+            notice("joining")
+            return
+        end
+    end
+    if not game or not game.refreshfriends
+        or not ((socialId and game.getsocialplayer and game.connectsocialfriend)
+            or (game.getfriendcount and game.getfriend and game.connecttofriend)) then
+        waitingFor("social")
+        return
+    end
+    if ticks >= nextRefresh then
         nextRefresh = ticks + (ticks - announced < 60 and 10 or 20)
         game.refreshfriends()
     end
