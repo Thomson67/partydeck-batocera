@@ -23,6 +23,7 @@ Dans **Paramètres**, activez l’écoute seule ou le micro pour le LAN ou le je
 
 - Résolution automatique adaptée à chaque zone de jeu, choix manuel, réglages graphiques et compensation de la caméra en Split vertical. Prise en charge directe des DualSense et DualSense Edge dans FH2.
 - Correctif de stabilité v48 pour les GPU AMD compatibles en Split et en ligne, compatibilité MangoHud et corrections du lancement sous UMU pour FH2 et Borderlands 2.
+- Lors du partage des fichiers Wine entre joueurs, PartyDeck vérifie la copie et réessaie sans reflink en cas de différence. Les fichiers d’origine sont conservés si la vérification échoue.
 - **HK + START** conserve la sortie native. En cas d’indisponibilité de hotkeygen, PartyDeck utilise les boutons configurés d’une même manette affectée au jeu. Les réglages du clavier et de la souris virtuels restent ceux de la Toolbox.
 - Le configurateur et le lanceur Online reçoivent leurs fiches et illustrations dans EmulationStation, avec le boîtier 3D en miniature.
 
@@ -57,6 +58,7 @@ In **Settings**, enable listening or microphone use separately for LAN and onlin
 
 - Automatic per-viewport resolution, manual rendering options and compensated chase cameras for vertical split. Direct DualSense and DualSense Edge support in FH2.
 - The v48 stability fix covers compatible AMD GPUs in split screen and online play. Also includes MangoHud compatibility and UMU launch fixes for FH2 and Borderlands 2.
+- When sharing Wine files across players, PartyDeck verifies each new copy and retries without reflinks if the contents differ. Originals are kept if verification fails.
 - **HK + START** uses native exit handling. If hotkeygen becomes unavailable, PartyDeck checks the configured buttons on the same assigned controller. Virtual keyboard and mouse settings remain under Toolbox control.
 - The configurator and Online launcher now include EmulationStation artwork and descriptions, with 3D cases as thumbnails.
 
