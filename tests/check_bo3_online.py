@@ -107,6 +107,9 @@ def internet_route():
             ezz.PREFIX + b'friendLookup 1 abc ' + CODE.encode(), ezz.PREFIX + b'getInfo abc']
         assert [c.args[0] for c in sock.connect.call_args_list] == [
             ('93.184.216.35', 20810), ('93.184.216.34', 27017)]
+        for value, name in [(0,'zm'), (1,'mp'), (3,'other')]:
+            sock.recv.side_effect = [reply, lobby.replace(b'playmode\\2', b'playmode\\%d' % value)]
+            assert ezz.public_route(CODE) == (ADDR, name)
         for bad in [TimeoutError(), reply.replace(b'1 abc ', b'1 wrong '), reply.replace(CODE.encode(), b'123'),
                     reply.replace(b'friendPresence', b'friendOffline'), reply + b' extra',
                     *(ezz.PREFIX + ticket + v for v in [b'192.168.1.2:27017', b'127.0.0.1:27017', b'10.0.0.7:27017',
@@ -164,9 +167,12 @@ def groups():
             with patch.object(ezz, 'GUEST_FILE', staged), patch.object(ezz.net, 'request',side_effect=AssertionError):
                 assert ezz.guest_invitation(GROUP) == (CODE, (ADDR,'cp'))
                 check.assertRaises(ValueError, ezz.guest_invitation, 'pd:'+'a'*32)
-                script = ezz.ui_script(template, ('friend', GROUP), friend=CODE, public_party=(ADDR,'cp'))
-                assert b'local publicParty = "' + ADDR.encode() + b'"' in script
-                assert b'local publicCampaign = true' in script
+                for mode in ('mp','zm','cp','other'):
+                    script = ezz.ui_script(template, ('friend', GROUP), friend=CODE, public_party=(ADDR,mode))
+                    assert b'local publicParty = "' + ADDR.encode() + b'"' in script
+                    assert b'local publicMode = "' + mode.encode() + b'"' in script
+                check.assertRaises(ValueError, ezz.ui_script, template, ('friend', GROUP),
+                                   friend=CODE, public_party=(ADDR,'bad'))
                 staged.write_bytes((GROUP+'\n'+CODE+'\n192.168.1.5:27017\ncp').encode())
                 check.assertRaises(ValueError, ezz.guest_invitation, GROUP)
         assert not staged.exists()

@@ -180,9 +180,12 @@ def ui_script(template, intent, voice='game', *, friend=None, public_party=None)
         if public_party:
             route, mode = public_party
             header += f'local publicParty = "{party_address(route)}"\n'
-            header += 'local publicCampaign = ' + ('true' if mode == 'cp' else 'false') + '\n'
+            # Only known game modes can drive the native lobby navigation.
+            if mode not in MODES[1:]:
+                raise ValueError('BOIII mode')
+            header += f'local publicMode = "{mode}"\n'
         else:
-            header += 'local publicParty, publicCampaign = nil, false\n'
+            header += 'local publicParty, publicMode = nil, nil\n'
         labels = ','.join(key+'="'+''.join('\\%03d' % b for b in text.encode('utf-8'))+'"'
                           for key, text in guest_labels().items())
         header += 'local guestText = {'+labels+'}\n'

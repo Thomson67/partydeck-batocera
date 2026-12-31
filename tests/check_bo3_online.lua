@@ -4,13 +4,13 @@ local code = file:read("*a")
 file:close()
 local marker, timer, nav, network, player, current, busy, keyboard
 local commands, calls, dvars = {}, {}, {}
-local function mount(action, id, voice, route)
+local function mount(action, id, voice, route, mode)
     local dest = action == "friend" and "18446744073709486079" or "93.184.216.34:27017"
     local header = string.format('local action, endpoint, launch = %q, %q, %q\n', action, dest, id)
     local social = 'local socialId = "FFFFFFFFFFFEFFFF"\n'
     if route then
-        social = social .. string.format("local publicParty = %q\nlocal publicCampaign = %s\n",
-            route, tostring(id:match("^cp%-") ~= nil))
+        social = social .. string.format("local publicParty = %q\nlocal publicMode = %q\n",
+            route, mode or "other")
     end
     return assert(loadstring(header .. social .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
 end
@@ -52,10 +52,10 @@ Engine = {
 local function step(n)
     for i = 1, n do if timer and not timer.closed then timer.tick() end end
 end
-local function start(action, id, voice, route)
+local function start(action, id, voice, route, mode)
     timer, keyboard = nil, false
     __partydeck_online = nil
-    mount(action, id, voice, route)
+    mount(action, id, voice, route, mode)
     assert(timer and not timer.closed)
 end
 current = "core_frontend"
@@ -428,21 +428,34 @@ nav=11
 step(100)
 assert(timer.closed and #commands==before+1)
 print("BOIII Online · single public handoff, busy lobby, self and cancellation OK")
-nav=4
-start("friend","cp-ready",nil,address)
-step(6)
-assert(calls[#calls]=="campaign" and #commands==before+1)
-nav, active, busy = 11, 2, true
-step(10)
-busy=false
-step(5)
-assert(not timer.closed and #commands==before+1)
-step(80)
-assert(timer.closed and #commands==before+2 and commands[#commands]=="connect "..address)
-nav,active=4,1
-start("friend","cp-change",nil,address)
-step(6)
-nav=12
-step(30)
-assert(timer.closed and #commands==before+2)
-print("BOIII Online · wait for Campaign, stable lobby and cancelled mode change OK")
+for mode, target in pairs({cp="campaign",zm="zombies",mp="multiplayer"}) do
+    local id = ({cp=11,zm=12,mp=10})[mode]
+    local count, moves = #commands, #calls
+    nav, active = 4, 1
+    start("friend",mode.."-ready",nil,address,mode)
+    step(6)
+    assert(calls[#calls]==target and #calls==moves+1 and #commands==count)
+    nav, active, busy = id, mode=="mp" and 1 or 2, true
+    step(10)
+    busy=false
+    step(5)
+    assert(not timer.closed and #commands==count)
+    step(80)
+    assert(timer.closed and #commands==count+1 and commands[#commands]=="connect "..address)
+    assert(#calls==moves+1)
+    nav,active=4,1
+    start("friend",mode.."-change",nil,address,mode)
+    step(6)
+    nav=id==12 and 11 or 12
+    step(30)
+    assert(timer.closed and #commands==count+1)
+    nav=4
+    start("friend",mode.."-leave",nil,address,mode)
+    step(3)
+    nav=id
+    step(3)
+    nav=4
+    step(30)
+    assert(timer.closed and #commands==count+1)
+end
+print("BOIII Online · Campaign, Zombies, Multiplayer, stable lobby and cancelled mode changes OK")

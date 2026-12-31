@@ -224,7 +224,8 @@ local function waitingFor(key)
     lastStatus, nextNotice = key, ticks + 60
     notice(key)
 end
-local campaignTarget, campaignSeat, campaignStarted, campaignReady, enteredCampaign
+local preparing
+local modeLabels = {cp = "campaign", zm = "zombies", mp = "multiplayer"}
 local function joinParty(controller)
     if Engine.LobbyJoinCount and (Engine.LobbyJoinCount() or 0) > 0 then return end
     if ticks >= nextRefresh then
@@ -237,19 +238,19 @@ local function joinParty(controller)
             end
         end
     end
-    -- Let the native CP menu finish creating its local lobby before joining.
-    -- A connect issued from mode selection can race the CP mode switch.
-    if publicParty and publicCampaign and not campaignTarget and Engine.LobbyVM_CallFunc then
-        local target = LobbyData.UITargets.UI_CPLOBBYONLINE
+    -- Let the requested Online mode finish creating its own lobby before the
+    -- native connect. Connecting from the title menu races the mode switch.
+    if publicParty and targets[publicMode] and not preparing and Engine.LobbyVM_CallFunc then
+        local target = LobbyData.UITargets[targets[publicMode]]
         if target and target.id and target.name then
-            campaignTarget, campaignSeat, campaignStarted, campaignReady = target.id, controller, ticks, 0
+            preparing = {id = target.id, seat = controller, started = ticks, ready = 0}
             local ok = pcall(Engine.LobbyVM_CallFunc, "GoForward", {controller = controller,
                 navToMenu = target.name, withParty = true, disbandParty = false})
             if ok then
-                if print then pcall(print, "PartyDeck BOIII · campaign") end
+                if print then pcall(print, "PartyDeck BOIII · " .. modeLabels[publicMode]) end
                 return
             end
-            campaignTarget = nil
+            preparing = nil
         end
     end
     -- Public endpoint verified by the launcher against the selected host.
@@ -336,24 +337,24 @@ local function tick()
         or not Enum or not Enum.LobbyNetworkMode then return end
     local nav, menus = LobbyData.GetLobbyNav and screenId(LobbyData.GetLobbyNav()), LobbyData.UITargets
     if not menus.UI_MODESELECT then return end
-    if campaignTarget then
+    if preparing then
         local screen = Engine.GetLobbyUIScreen and screenId(Engine.GetLobbyUIScreen()) or nav
         local controller = Engine.GetPrimaryController()
-        if controller ~= campaignSeat or ticks - campaignStarted > 60 then finish(); return end
-        for _, name in ipairs({targets.mp, targets.zm}) do
+        if controller ~= preparing.seat or ticks - preparing.started > 60 then finish(); return end
+        for _, name in pairs(targets) do
             local id = screenId(menus[name])
-            if id and (screen == id or nav == id) then finish(); return end
+            if id and id ~= preparing.id and (screen == id or nav == id) then finish(); return end
         end
-        if screen ~= campaignTarget and nav ~= campaignTarget then
-            if enteredCampaign then finish() end
+        if screen ~= preparing.id and nav ~= preparing.id then
+            if preparing.entered then finish() end
             return
         end
-        enteredCampaign = true
+        preparing.entered = true
         if Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LIVE
             or (LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not yes(LuaUtils.LobbyProcessQueueEmpty()))
-            or not leading(controller) then campaignReady = 0; return end
-        campaignReady = campaignReady + 1
-        if campaignReady >= 6 then joinParty(controller) end
+            or not leading(controller) then preparing.ready = 0; return end
+        preparing.ready = preparing.ready + 1
+        if preparing.ready >= 6 then joinParty(controller) end
         return
     end
     if guest then
