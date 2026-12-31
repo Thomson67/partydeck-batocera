@@ -370,7 +370,8 @@ def writable_mount(exe, relative, target):
     # Preserve private settings, movie synchronization and writable mod
     # directories. The guest signal and individual mod files stay read-only.
     if exe == 'boiii.exe':
-        return relative.as_posix().casefold() == 'boiii_players/properties.json' and target.is_file()
+        return (relative.as_posix().casefold() in ('boiii_players/properties.json', 'boiii_players/user/friends.json')
+                and target.is_file())
     if exe == 'azimuth.exe':
         name = str(relative).casefold()
         return ((name in ('mods', 'mods/forza horizon 2/horizon connect/plugins') and target.is_dir())

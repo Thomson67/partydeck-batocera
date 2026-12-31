@@ -5,7 +5,8 @@ file:close()
 local marker, timer, nav, network, player, current, busy, keyboard
 local commands, calls, dvars = {}, {}, {}
 local function mount(action, id, voice)
-    local header = string.format('local action, endpoint, launch = %q, "93.184.216.34:27017", %q\n', action, id)
+    local dest = action == "friend" and "18446744073709486079" or "93.184.216.34:27017"
+    local header = string.format('local action, endpoint, launch = %q, %q, %q\n', action, dest, id)
     return assert(loadstring(header .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
 end
 local menu = {m_eventHandlers={}}
@@ -125,3 +126,64 @@ current = "zm_temple"
 step(3)
 assert(timer.closed and #commands == 3)
 print("BOIII Online · readiness, controller, one-shot join, password, cancellation and all menu actions OK")
+
+local opened = 0
+current = "core_frontend"
+Engine.DvarBool = function(_, key) return dvars[key] == 1 end
+Engine.ExecNow = function(seat, cmd)
+    assert(seat == 2 and cmd == "friends_open" and dvars.friends_open ~= 1)
+    opened = opened + 1
+    dvars.friends_open = 1
+end
+local menus = LobbyData.UITargets
+menus.UI_MPLOBBYMAIN.id, menus.UI_CPLOBBYONLINE.id, menus.UI_ZMLOBBYONLINE.id = 10, 11, 12
+menus.UI_DOALOBBYONLINE = {id=13}
+for i, mode in ipairs({"mp","cp","zm","menu"}) do
+    nav, dvars.friends_open = 4, 0
+    start("host-"..mode, "host"..i)
+    step(4)
+    assert(not timer.closed and opened == i-1)
+    nav, busy = 9+i, true
+    step(4)
+    assert(opened == i-1)
+    busy = false
+    step(4)
+    assert(timer.closed and opened == i)
+end
+nav = 4
+start("host-cp", "already-open")
+step(3)
+nav = 11
+step(3)
+assert(timer.closed and opened == 4)
+local wanted,refresh,joins = "18446744073709486079",0,0
+game = {
+    getfriendcount=function() return 2 end,
+    refreshfriends=function() refresh = refresh+1 end,
+    getfriend=function(i)
+        if i ~= refresh%2 then return {steam_id="9999999999",server="other"} end
+        return {steam_id=wanted,server=refresh>=3 and "present" or ""}
+    end,
+    connecttofriend=function(id) assert(id == wanted); joins = joins+1; return true end
+}
+nav = 4
+start("friend","guest",1)
+step(20)
+assert(joins==0 and refresh==2 and dvars.cl_voice==1)
+step(200)
+assert(timer.closed and joins==1 and refresh==3)
+timer, __partydeck_online = nil,nil
+mount("friend","guest")
+assert(not timer)
+refresh=0
+start("friend","cancelled")
+step(3)
+nav = 11
+step(100)
+assert(timer.closed and joins==1)
+nav = 4
+game.getfriendcount=function() return 0 end
+start("friend","offline")
+step(80)
+assert(timer.closed and joins==2)
+print("BOIII Online · open once, friends reordered, delayed presence, cancellation and offline fallback OK")

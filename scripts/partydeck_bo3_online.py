@@ -1,4 +1,4 @@
-"""BOIII 3.1.0 browser. Only Ezz's public T7 listings supply server metadata."""
+"""BOIII 3.1.0 public servers and opt-in PartyDeck groups."""
 from dataclasses import dataclass
 from ipaddress import IPv4Address
 import json
@@ -13,7 +13,9 @@ import threading
 import time
 import unicodedata
 
-from partydeck_bo3 import PLAYMODES, info_response, player_count
+from partydeck_bo3 import PLAYMODES, PORT, info_response, player_count, primary_id
+from partydeck_fh2 import room_name
+import partydeck_fh2_online as net
 from partydeck_i18n import tr
 
 REQUEST = 'PARTYDECK_BO3_ONLINE'
@@ -22,6 +24,8 @@ PREFIX = b'\xff' * 4
 LIST = PREFIX + b'getservers T7 8 full empty'
 MODES = ('all', 'mp', 'zm', 'cp', 'other')
 NATIVE = ('menu', 'mp', 'zm', 'cp', 'quick')
+HOST_MODES = ('mp', 'zm', 'cp', 'menu')
+ROUTE = '/v1/bo3'
 VOICE_MODES = ('game', 'on', 'off', 'private')
 MAX_LISTINGS = 512
 
@@ -69,15 +73,33 @@ def address(value):
     raise ValueError(tr('BO3 · Saisissez une adresse IPv4 publique suivie du port.'))
 
 
+def friend_code(value):
+    # Never round a 64-bit friend code via JSON numbers or Lua doubles.
+    if (isinstance(value, str) and re.fullmatch('[1-9][0-9]{9,19}', value)
+            and 2**32 <= int(value) < 0xffffffffffff0000):
+        return value
+    raise ValueError(tr('BO3 · Sélection Online invalide.'))
+
+
+def selection(action, endpoint):
+    if action in ('connect', 'locked'):
+        return action, address(endpoint)
+    if action == 'friend' and re.fullmatch('pd:[a-f0-9]{32}', endpoint):
+        return action, endpoint
+    if action.startswith('host-') and action[5:] in HOST_MODES and room_name(endpoint):
+        return action, room_name(endpoint)
+    if action in NATIVE and not endpoint:
+        return action, ''
+    raise ValueError(tr('BO3 · Sélection Online invalide.'))
+
+
 def request(digest):
     key, _, intent = os.environ.get(REQUEST, '').partition('/')
     if key != digest:
         return None
     action, sep, endpoint = intent.partition('/')
-    if sep and action in ('connect', 'locked'):
-        return action, address(endpoint)
-    if sep and action in NATIVE and not endpoint:
-        return action, ''
+    if sep:
+        return selection(action, endpoint)
     raise ValueError(tr('BO3 · Sélection Online invalide.'))
 
 
@@ -126,13 +148,13 @@ def save_voice(path, data):
     return settings
 
 
-def ui_script(template, intent, voice='game'):
-    action, endpoint = intent
-    if action in ('connect', 'locked'):
-        endpoint = address(endpoint)
-    elif action not in NATIVE or endpoint:
-        raise ValueError(tr('BO3 · Sélection Online invalide.'))
-    # No server-provided strings, names or passwords in the Lua source.
+def ui_script(template, intent, voice='game', *, friend=None):
+    action, endpoint = selection(*intent)
+    if action.startswith('host-'):
+        endpoint = ''
+    elif action == 'friend':
+        endpoint = friend_code(friend)
+    # Only canonical numeric endpoints or decimal friend codes. No display names.
     header = f'local action, endpoint, launch = "{action}", "{endpoint}", "{secrets.token_hex(12)}"\n'
     value = {'game': 'nil', 'on': '1', 'off': '0', 'private': '0'}[voice]
     return (header + f'local nativeVoice = {value}\n').encode('ascii') + template.read_bytes()
@@ -278,6 +300,150 @@ def browse(pending, closed):
         return active
 
 
+@dataclass(frozen=True)
+class Party:
+    room_name: str
+    mode: str
+    mod: bool
+    locked = False
+
+
+def parties():
+    host = net.endpoint('')
+    if not host:
+        raise ValueError('directory')
+    rows = net.request(host, ROUTE).get('parties')
+    if not isinstance(rows, list) or len(rows) > net.MAX_ROOMS:
+        raise ValueError('parties')
+    result = {}
+    for row in rows:
+        if (not isinstance(row, dict) or row.get('mode') not in MODES[1:] or type(row.get('modded')) is not bool
+                or not isinstance(row.get('id'), str) or not re.fullmatch('[a-f0-9]{32}', row['id'])):
+            continue
+        try:
+            name = room_name(row.get('name'))
+        except ValueError:
+            continue
+        if name:
+            result['pd:'+row['id']] = Party(name, row['mode'], row['modded'])
+    return result
+
+
+def resolve_party(key):
+    selection('friend', key)
+    try:
+        host = net.endpoint('')
+        if host:
+            return friend_code(net.request(host, ROUTE+'/join/'+key[3:]).get('code'))
+    except net.NETWORK_ERRORS:
+        pass
+    raise ValueError(tr('BO3 · Salon indisponible. Actualisez la liste et réessayez.'))
+
+
+def local_party(name):
+    """Only our local BOIII instance supplies the Friend Code after opt-in.
+
+    A running map's lobby=game does not prove friends_open. Only advertise
+    a joinable frontend, then take it off the list when the match starts.
+    """
+    nonce = secrets.token_hex(12).encode('ascii')
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(.75)
+        sock.connect(('127.0.0.1', PORT))
+        sock.send(PREFIX + b'getInfo ' + nonce)
+        packet = sock.recv(8192)
+    info = info_response(packet, nonce)
+    if (not info or info.get(b'protocol') != b'8' or info.get(b'dedicated') != b'0'
+            or info.get(b'lobby') != b'party' or info.get(b'mapname') != b'core_frontend'
+            or info.get(b'isPrivate') == b'1'
+            or info.get(b'net_password_hash') not in (None, b'', b'0')):
+        return None
+    mode = PLAYMODES.get(info.get(b'playmode'), b'other').decode('ascii')
+    modded = any(info.get(k) not in (None, b'', b'0', b'usermaps')
+                 for k in (b'modName', b'modId', b'usermapId', b'workshop_id'))
+    return dict(code=friend_code(str(primary_id(info))), mode=mode, name=name, modded=modded, shareOnJoin=True)
+
+
+class Publisher:
+    def __init__(self, name):
+        self.name = name
+        self.host = self.identity = ''
+        self.current = None
+        self.renew = self.next_put = 0
+        self.missed = 0
+        self.token = secrets.token_hex(32)
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self.run, name='bo3-publish', daemon=True)
+
+    def withdraw(self):
+        if self.current:
+            net.request(self.host, ROUTE, {'code':self.current['code']}, 'DELETE', self.token)
+            self.current = None
+
+    def tick(self):
+        try:
+            row = local_party(self.name)
+        except (OSError, ValueError):
+            self.missed += 1
+            if self.missed < 3:
+                return
+            row = None
+        else:
+            self.missed = 0
+        if not row or (self.identity and row['code'] != self.identity):
+            self.withdraw()
+            return
+        self.identity = row['code']
+        now = time.monotonic()
+        if now < self.next_put or (row == self.current and now < self.renew):
+            return
+        try:
+            self.host = self.host or net.endpoint('')
+            if self.host and not self.stopped.is_set():
+                net.request(self.host, ROUTE, row, 'PUT', self.token)
+                self.current = row
+                self.renew = now + 120
+                self.next_put = now + 15
+        except net.DirectoryPause as pause:
+            self.next_put = now + pause.seconds
+        except net.NETWORK_ERRORS:
+            self.next_put = now + 60
+
+    def run(self):
+        try:
+            while not self.stopped.is_set():
+                try:
+                    self.tick()
+                except net.NETWORK_ERRORS:
+                    self.stopped.wait(12)
+                self.stopped.wait(4)
+        finally:
+            try:
+                self.withdraw()
+            except net.NETWORK_ERRORS:
+                pass  # The entry expires even if the network was disconnected.
+
+    def close(self):
+        self.stopped.set()
+        self.thread.join(timeout=2)
+
+
+def advertise(cleanup, digest):
+    intent = request(digest)
+    if not intent or not intent[0].startswith('host-'):
+        return
+    # BOIII uses the next free port if another game is already running.
+    # Never publish a pre-existing game on the default port.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(('127.0.0.1', PORT))
+    except OSError:
+        raise ValueError(tr('BO3 · Fermez la partie en cours avant de publier un salon.'))
+    publisher = Publisher(intent[1])
+    publisher.thread.start()
+    cleanup.callback(publisher.close)
+
+
 class Browser:
     def __init__(self, path, names):
         self.path = path
@@ -286,6 +452,8 @@ class Browser:
         self.pending = queue.SimpleQueue()
         self.closed = threading.Event()
         self.active = self.busy = False
+        self.available = False
+        self.public = set()
         self.stats = {}
         self.last = float('-inf')
         self.rebuild()
@@ -318,8 +486,9 @@ class Browser:
 
     def rebuild(self):
         manual = self.options['server']
-        public = sorted(self.stats, key=lambda a: (-self.stats[a].players, self.stats[a].ms, a))
-        self.addresses = list(dict.fromkeys(self.favorites + ([manual] if manual else []) + public))
+        groups = sorted(self.public, key=lambda k: (self.stats[k].room_name.casefold(), k))
+        public = sorted(self.stats.keys() - self.public, key=lambda a: (-self.stats[a].players, self.stats[a].ms, a))
+        self.addresses = list(dict.fromkeys(groups + self.favorites + ([manual] if manual else []) + public))
 
     def refresh(self):
         if self.closed.is_set() or self.busy or time.monotonic() - self.last < 5:
@@ -328,13 +497,22 @@ class Browser:
         self.busy = True
         self.updated = set()
 
+        def groups():
+            try:
+                self.pending.put(('parties', parties()))
+            except net.NETWORK_ERRORS:
+                self.pending.put(('parties', None))
+
         def run():
+            worker = threading.Thread(target=groups, daemon=True)
+            worker.start()
             active = False
             try:
                 active = browse(self.pending, self.closed)
             except OSError:
                 pass
             finally:
+                worker.join()
                 self.pending.put((None, active))
 
         threading.Thread(target=run, daemon=True).start()
@@ -342,7 +520,14 @@ class Browser:
     def poll(self):
         while not self.pending.empty():
             endpoint, result = self.pending.get()
-            if endpoint is None:
+            if endpoint == 'parties':
+                self.available = result is not None
+                for key in self.public:
+                    self.stats.pop(key, None)
+                self.public = set(result or {})
+                self.stats.update(result or {})
+                self.updated.update(self.public)
+            elif endpoint is None:
                 self.busy, self.active = False, result
                 self.stats = {k: v for k, v in self.stats.items() if k in self.updated}
             else:
@@ -353,6 +538,8 @@ class Browser:
     def message(self):
         if self.busy:
             return tr('Actualisation des serveurs…')
+        if not self.available:
+            return tr('Annuaire PartyDeck indisponible · Réessayez avec Actualiser.')
         if not self.active:
             return tr('Ezz indisponible · Le menu BOIII et les adresses enregistrées restent accessibles.')
         return tr('Ezz · Les joueurs affichés excluent les bots. BOIII gère les mods et les mots de passe.')

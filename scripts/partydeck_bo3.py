@@ -740,6 +740,40 @@ def online_properties(player, game, nickname):
     return target
 
 
+def online_friends(player, game, friend):
+    """BOIII refreshes presence from disk. Give this launch a private list, even after a crash."""
+    from partydeck_bo3_online import friend_code
+    from partydeck_umu import private_game_file
+    friend = friend_code(friend)
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        raise ValueError(tr('BO3 · Dossier hors de la vue privée du jeu.'))
+    target = local_path(game, 'boiii_players/user/friends.json')
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open('xb') as stream:
+            stream.write(b'[]')
+    if not target.is_file() or target.stat().st_size > 1024 * 1024:
+        raise ValueError(tr('BO3 · Fichier de préférences illisible.'))
+    try:
+        entries = json.loads(target.read_bytes())
+    except (ValueError, RecursionError):
+        entries = []
+    if not isinstance(entries, list):
+        entries = []
+    own = []
+    others = []
+    for row in entries:
+        if isinstance(row, dict):
+            if str(row.get('steam_id') or row.get('xuid')) == friend:
+                own.append(row)
+            else:
+                others.append(row)
+    first = own[0] if own else {'steam_id': int(friend), 'name': 'PartyDeck'}
+    with private_game_file(player, target) as output:
+        output.write(json.dumps([first, *others[:199]], ensure_ascii=True).encode('ascii'))
+    return target
+
+
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
     online = settings.get('_online')
@@ -752,14 +786,17 @@ def session_options(base, player, game, executable, settings, patch=None):
     if online or patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable) as remounted:
             if online:
-                from partydeck_bo3_online import game_name, ui_script
+                from partydeck_bo3_online import game_name, resolve_party, ui_script
                 from partydeck_profiles import online_name
+                friend = resolve_party(online[1]) if online[0] == 'friend' else None
+                if friend:
+                    remounted.add(online_friends(player, game, friend))
                 properties = online_properties(player, game, game_name(online_name(base)))
                 if properties:
                     remounted.add(properties)
                 template = local_path(base, 'plugins/BO3/partydeck_online.lua')
                 native_pair_view(player, game, remounted,
-                                 online_ui=ui_script(template, online, settings.get('_voice', 'game')))
+                                 online_ui=ui_script(template, online, settings.get('_voice', 'game'), friend=friend))
             elif native_pair():
                 source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
                 plugin = native_plugin(base) if (source/'native-pair').is_file() else None

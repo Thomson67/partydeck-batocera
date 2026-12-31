@@ -81,7 +81,8 @@ def request(host, path, body=None, method=None, token=None):
     method = method or ('GET' if body is None else 'POST')
     key = (host, method)
     retry = _retry_at.get(key)
-    if path == ROUTE and retry is not None:
+    directory_call = path in (ROUTE, '/v1/bo3') or path.startswith('/v1/bo3/join/')
+    if directory_call and retry is not None:
         remaining = retry - time.monotonic()
         if remaining > 0:
             raise DirectoryPause(remaining)
@@ -93,7 +94,7 @@ def request(host, path, body=None, method=None, token=None):
             headers['Authorization'] = 'Bearer ' + token
         conn.request(method, path, None if body is None else json.dumps(body).encode(), headers)
         response = conn.getresponse()
-        if path == ROUTE and response.status == 429:
+        if directory_call and response.status == 429:
             value = response.getheader('Retry-After') or ''
             delay = min(86400, max(1, int(value))) if re.fullmatch('[0-9]{1,5}', value) else 60
             _retry_at[key] = time.monotonic() + delay

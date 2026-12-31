@@ -32,6 +32,8 @@ import partydeck_voice_panel as panel
 
 ADDR = '93.184.216.34:27017'
 OTHER = '93.184.216.34:27018'
+CODE = '18446744073709486079'
+GROUP = 'pd:' + 'f'*32
 LIST = ezz.PREFIX + b'getserversResponse\\'
 SERVER = socket.inet_aton('93.184.216.34') + struct.pack('!H', 27017) + b'\\'
 check = TestCase()
@@ -88,6 +90,69 @@ def protocol():
             assert ezz.browse(pending, threading.Event())
             assert pending.get_nowait()[0] == ADDR and wire.sendto.call_count == 1
     print('BO3 · Ezz T7 listings, metadata, challenge and endpoints OK')
+
+
+def groups():
+    template = ROOT/'plugins/BO3/partydeck_online.lua'
+    for bad in (42, None, '123', '1'*21, CODE+';quit', '18446744073709551616', '0'+CODE):
+        check.assertRaises(ValueError, ezz.friend_code, bad)
+    check.assertRaises(ValueError, ezz.selection, 'friend', 'pd:'+CODE)
+    check.assertRaises(ValueError, ezz.selection, 'friend', ADDR)
+    check.assertRaises(ValueError, ezz.selection, 'host-quick', 'test')
+    check.assertRaises(ValueError, ezz.selection, 'host-menu', 'a;b')
+    for action, target in [('friend', GROUP), ('host-cp', 'Soirée'), ('host-menu', 'Test')]:
+        with patch.dict(os.environ, {ezz.REQUEST: 'abc/'+action+'/'+target}):
+            assert ezz.request('abc') == (action, target)
+            script = ezz.ui_script(template, (action, target), friend=CODE)
+            assert (CODE.encode() in script) == (action == 'friend') and target.encode() not in script
+    with patch.object(ezz.net, 'endpoint', return_value='example.workers.dev'), \
+            patch.object(ezz.net, 'request') as api:
+        api.return_value = {'parties': [{'id':GROUP[3:], 'name':'Soirée', 'mode':'cp', 'modded':False},
+                                        {'id':ADDR,'name':'Bad','mode':'zm','modded':False}, None]}
+        assert ezz.parties() == {GROUP:ezz.Party('Soirée','cp',False)}
+        api.assert_called_once_with('example.workers.dev', '/v1/bo3')
+        api.return_value = {'code': CODE}
+        assert ezz.resolve_party(GROUP) == CODE
+        api.assert_called_with('example.workers.dev', '/v1/bo3/join/'+GROUP[3:])
+        api.side_effect = OSError('HTTP 404')
+        check.assertRaises(ValueError, ezz.resolve_party, GROUP)
+    with patch.object(ezz.socket, 'socket') as create, patch.object(ezz.secrets, 'token_hex', return_value='abc'):
+        sock = create.return_value.__enter__.return_value
+        for mode, name in enumerate(('zm','mp','cp','other')):
+            raw = packet(mode=mode, locked=0).replace(b'zm_temple', b'core_frontend')
+            raw += b'\\dedicated\\0\\lobby\\party\\xuid\\FFFFFFFFFFFEFFFF'
+            sock.recv.return_value = raw
+            row = ezz.local_party('Soirée')
+            assert row == dict(code=CODE, name='Soirée', mode=name, modded=True, shareOnJoin=True)
+            sock.connect.assert_called_with(('127.0.0.1', bo3.PORT))
+            for old, new in [(b'party',b''),(b'party',b'game'),(b'abc',b'wrong'),(b'core_frontend',b'cp_prologue')]:
+                sock.recv.return_value = raw.replace(old,new)
+                assert ezz.local_party('Soirée') is None
+    with patch.object(ezz, 'local_party', return_value=row) as local, \
+            patch.object(ezz.net, 'endpoint', return_value='example.workers.dev'), \
+            patch.object(ezz.net, 'request') as api, patch.object(ezz.time, 'monotonic',return_value=1) as now:
+        publisher = ezz.Publisher('Soirée')
+        publisher.tick()
+        publisher.tick()
+        api.assert_called_once_with(publisher.host, ezz.ROUTE, row, 'PUT', publisher.token)
+        now.return_value = 121
+        publisher.tick()
+        assert api.call_count == 2
+        local.return_value = None
+        publisher.tick()
+        api.assert_called_with(publisher.host, ezz.ROUTE, {'code':CODE}, 'DELETE', publisher.token)
+        assert publisher.current is None
+        local.return_value = row
+        now.return_value = 144
+        api.side_effect = ezz.net.DirectoryPause(800)
+        publisher.tick()
+        now.return_value = 900
+        publisher.tick()
+        assert api.call_count == 4
+    for action in ['menu/', 'cp/', 'quick/', 'friend/'+GROUP, 'connect/'+ADDR]:
+        with patch.dict(os.environ, {ezz.REQUEST:'abc/'+action}), patch.object(ezz,'Publisher',side_effect=AssertionError):
+            ezz.advertise(None,'abc')
+    print('BO3 · Public host consent, all modes, redacted listing, expiry and renewal OK')
 
 
 def finish(app):
@@ -224,7 +289,8 @@ def launcher(base):
     session = dict(play_mode='online')
     assert all(row[0] not in ('split', 'players') for row in couch.fields(0, bo3.ADAPTER, session=session))
     assert {row[0] for row in couch.fields(1, bo3.ADAPTER, session=session)} == {'bo3.language', 'bo3.native_download'}
-    with patch.object(ezz, 'browse', side_effect=sample), patch.object(hub.net, 'Browser', side_effect=AssertionError):
+    with patch.object(ezz, 'browse', side_effect=sample), patch.object(ezz, 'parties', return_value={}), \
+            patch.object(hub.net, 'Browser', side_effect=AssertionError):
         app = hub.Online(base, windowed=True, rom=rom)
         finish(app)
         app.draw()
@@ -260,6 +326,28 @@ def launcher(base):
         assert app.selection == (0, '@options')
         app.action('guide')
         assert app.bo_menu and not app.host
+        assert not app.bo_public and app.selection == (0, '@visibility')
+        app.draw()
+        app.action('ok')
+        app.draw()
+        assert app.bo_public and (0,'@quick') not in app.items()
+        app.action('down')
+        app.action('ok')
+        app.keyboard['value'] = "Équipe 67"
+        app.action('launch')
+        assert app.bo_room['room_name'] == "Équipe 67"
+        for mode in ezz.HOST_MODES:
+            app.action('down')
+            app.draw()
+            with patch.object(app,'storage_job'):
+                app.action('launch')
+                assert app.invitation == hub.Invitation(app.games[0], 'host-'+mode, 'Équipe 67', True)
+                app.draw()
+                app.action('back')
+        app.action('back')
+        app.action('guide')
+        assert not app.bo_public
+        app.action('down')
         for key in ezz.NATIVE:
             app.draw()
             with patch.object(app, 'storage_job'):
@@ -269,6 +357,26 @@ def launcher(base):
             app.action('down')
         app.action('back')
         assert not app.bo_menu and app.selection == (0, '@options')
+        rooms = app.games[0].rooms
+        for mode in ezz.MODES[1:]:
+            rooms.pending.put(('parties', {GROUP:ezz.Party('Équipe 67',mode,False)}))
+            app.poll_rooms()
+            app.bo_mode = mode
+            assert app.items({'source':'partydeck'}) == [(0,'@options'),(0,GROUP)]
+            assert (0,GROUP) not in app.items({'source':'ezz'})
+            assert (0,GROUP) not in app.items({'ping':150})
+            app.action('down')
+            assert app.selection == (0,GROUP)
+            app.draw()
+            with patch.object(app, 'storage_job'):
+                app.action('ok')
+                assert app.invitation == hub.Invitation(app.games[0], 'friend', GROUP)
+                app.action('back')
+            app.action('up')
+        app.bo_mode = 'all'
+        rooms.pending.put(('parties',None))
+        app.poll_rooms()
+        assert not rooms.public and GROUP not in rooms.stats
         app.action('down')
         assert app.selection == (0, ADDR)
         app.action('down')
@@ -299,7 +407,8 @@ def launcher(base):
     racer = base/'FH2.wsquashfs'
     racer.touch()
     profiles.save_profile(base, racer, profiles.defaults(racer))
-    with patch.object(ezz, 'browse', side_effect=OSError), patch.object(hub.net, 'fetch_rooms', return_value=[]), \
+    with patch.object(ezz, 'browse', side_effect=OSError), patch.object(ezz,'parties',side_effect=OSError), \
+            patch.object(hub.net, 'fetch_rooms', return_value=[]), \
             patch.object(hub.net, 'endpoint', return_value='example.workers.dev'):
         app = hub.Online(base, windowed=True)
         finish(app)
@@ -351,6 +460,18 @@ def nickname(base):
                 mounted.assert_called_once_with(player, target)
             assert json.loads(data.getvalue()) == dict(playerName=ezz.game_name(name), launcherUiSettings='test')
             assert target.read_bytes() == legacy.read_bytes() == original
+        friends = game/'boiii_players/user/friends.json'
+        friends.parent.mkdir(parents=True, exist_ok=True)
+        for existing in ([], [{'steam_id':int(CODE),'name':'Ami'}], [{'steam_id':i} for i in range(1,201)]):
+            raw = json.dumps(existing).encode()
+            friends.write_bytes(raw)
+            data = BytesIO()
+            with patch.object(umu, 'private_game_file', return_value=nullcontext(data)):
+                assert bo3.online_friends(player, game, CODE) == friends
+            entries = json.loads(data.getvalue())
+            assert str(entries[0]['steam_id']) == CODE and len(entries) <= 200 and friends.read_bytes() == raw
+            if len(existing) == 1:
+                assert entries == existing
     print('BO3 · first launch, legacy properties, accent handling and blank nickname OK')
 
 
@@ -390,6 +511,7 @@ def private_session(base):
 
 if __name__ == '__main__':
     protocol()
+    groups()
     with tempfile.TemporaryDirectory() as work:
         launcher(Path(work))
         nickname(Path(work))

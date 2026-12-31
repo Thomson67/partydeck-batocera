@@ -215,7 +215,8 @@ def check_bo3_pair(root, player):
 
 
 def check_bo3_online(root, player):
-    """Verify BOIII sees the shared nickname in both Wine paths, before any UI scripts."""
+    """Verify BOIII sees the temporary nickname and host in both Wine paths."""
+    from unittest.mock import patch
     import partydeck_bo3 as bo3
     from partydeck_profiles import save_online_name
 
@@ -231,8 +232,14 @@ def check_bo3_online(root, player):
     original = b'{"playerName":"Local","selectedVersion":"3.1.0"}'
     target.write_bytes(original)
     save_online_name(base, 'Léa 67')
-    opts = dict(bo3.defaults(), _online=('menu', ''))
-    bo3.session_options(base, player, game, bo3.CLIENT, opts)
+    friends = Path('boiii_players/user/friends.json')
+    (game/friends).parent.mkdir()
+    initial = b'[{"steam_id":9999999999,"name":"Local"}]'
+    (game/friends).write_bytes(initial)
+    opts = dict(bo3.defaults(), _online=('friend', 'pd:'+'e'*32))
+    code = '18446744073709486079'
+    with patch('partydeck_bo3_online.resolve_party', return_value=code):
+        bo3.session_options(base, player, game, bo3.CLIENT, opts)
     _, alias = aliases(root, game)
     os.chdir(alias)
     assert (alias/relative).read_bytes() == original
@@ -242,8 +249,16 @@ def check_bo3_online(root, player):
         assert json.loads(location.read_bytes()) == expected
     assert str(alias/relative) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
     assert json.loads(subprocess.check_output([*runtime_command(), 'cat', alias/relative])) == expected
+    guests = json.loads(subprocess.check_output([*runtime_command(), 'cat', alias/friends]))
+    assert guests == [{'steam_id':int(code),'name':'PartyDeck'}, *json.loads(initial)]
+    assert code.encode() in (alias/'boiii/ui_scripts/partydeck_online/__init__.lua').read_bytes()
+    assert str(alias/friends) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
+    (alias/friends).write_bytes(b'[]')
     (alias/relative).write_bytes(b'{"playerName":"In game"}')
     unmount_variant(applied)
+    assert (alias/friends).read_bytes() == initial
+    subprocess.run(['umount', game/friends], check=True)
+    assert (game/friends).read_bytes() == initial
     assert (alias/relative).read_bytes() == original
     subprocess.run(['umount', target], check=True)
     assert target.read_bytes() == original

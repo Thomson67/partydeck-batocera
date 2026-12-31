@@ -1395,6 +1395,9 @@ for language, title, last in (
          'Player 4 · Name')):
     lang.set_language(language)
     adapter = 'black-ops-3'
+    assert lang.tr('Accepter et rendre public') == ('Accepter et rendre public' if language == 'fr' else 'Accept and make public')
+    assert lang.tr('Groupe ouvert') == ('Groupe ouvert' if language == 'fr' else 'Open party')
+    assert ('code ami' if language == 'fr' else 'friend code') in lang.tr(ONLINE_GUIDES[adapter][1].steps[1][1])
     assert next(item for item in COMMON if item.id == 'bo3').stem == title
     assert label_value('adapter', adapter) == title
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': adapter}))) == (0, 1)

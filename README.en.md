@@ -20,7 +20,7 @@ Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. 
 
 [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) supports split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
 
-In **Windows Party → PartyDeck Online**, use **LB/RB** to switch games and **A/Cross** or **START** to join a lobby. Hold **Y/Triangle** to filter lobbies. **R3** opens **Create a lobby** for [FH2](docs/FH2.md#english) and [Black Ops III](docs/BLACK_OPS_III.md#boiii-online). On BO3, invite friends in the game and use **LT/L2** for voice settings. Online sessions use one player per PC.
+In **Windows Party → PartyDeck Online**, use **LB/RB** to switch games and **A/Cross** or **START** to join a lobby. Hold **Y/Triangle** to filter lobbies. **R3** opens **Create a lobby** for [FH2](docs/FH2.md#english) and [Black Ops III](docs/BLACK_OPS_III.md#boiii-online). In BO3, choose **Public** to list the party and share your BOIII friend code with guests, or keep **Unlisted** for in-game invitations. Use **LT/L2** for voice settings. Online sessions use one player per PC.
 
 The configurator and PartyDeck Online each include [five images](assets/launchers/README.md), a description and credits. The 3D case is the thumbnail (`thumbnail`) and the flat cover is the box art (`boxart`). Updates preserve custom images and text.
 

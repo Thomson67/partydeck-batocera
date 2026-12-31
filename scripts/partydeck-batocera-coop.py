@@ -2696,6 +2696,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                                  p0=player.name.upper(), p1=previous.name.upper()), flush=True)
                         break
                     time.sleep(min(.25, remaining))
+            if adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
+                from partydeck_bo3_online import advertise
+                advertise(cleanup, profile_path(base, original).stem)
             state = player/f'session-{uuid.uuid4().hex}.json'
             launch = partial(start_player, app, player, original, target, devices, rectangle,
                              window_classes[index - 1],

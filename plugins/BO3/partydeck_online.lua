@@ -70,6 +70,48 @@ local function join(controller)
 end
 
 local targets = {mp = "UI_MPLOBBYMAIN", zm = "UI_ZMLOBBYONLINE", cp = "UI_CPLOBBYONLINE"}
+local hostMode = action:match("^host%-(%a+)$")
+local startingHost, presence = false, 0
+
+local function openParty(controller, nav, menus)
+    if nav == menus.UI_MODESELECT.id then return end
+    -- Full menu also covers installed bonus modes. Wait for a real mode
+    -- lobby, never toggle in a loading menu or on the title screen.
+    for key, value in pairs(menus) do
+        if type(key) == "string" and type(value) == "table" and value.id == nav
+            and (key:match("^UI_MP") or key:match("^UI_ZM") or key:match("^UI_CP")
+                 or key:match("^UI_DOA") or key:match("^UI_FREERUN") or key:match("^UI_NIGHTMARE")) then
+            if Engine.DvarBool and Engine.ExecNow then
+                local open = Engine.DvarBool(nil, "friends_open")
+                if open == false or open == 0 then Engine.ExecNow(controller, "friends_open") end
+            end
+            finish()
+            return
+        end
+    end
+end
+
+local function joinParty()
+    if not game or not game.getfriendcount or not game.getfriend or not game.refreshfriends
+        or not game.connecttofriend or not endpoint:match("^%d+$") then finish(); return end
+    -- The temporary friends.json already includes exactly the selected host.
+    -- Ezz fills server asynchronously and can reorder friends after a refresh.
+    if presence % 10 == 0 then game.refreshfriends() end
+    presence = presence + 1
+    for i = 0, game.getfriendcount() - 1 do
+        local entry = game.getfriend(i)
+        if entry and entry.steam_id == endpoint and entry.server and entry.server ~= "" then
+            finish()
+            game.connecttofriend(endpoint)
+            return
+        end
+    end
+    if presence >= 60 then
+        finish()
+        -- The native API reports an offline or closed group to the player.
+        game.connecttofriend(endpoint)
+    end
+end
 -- BOIII exposes cl_voice separately from open mic / push-to-talk, device and volume.
 -- Leave all four untouched when the launcher follows the game preference.
 local function applyVoice(controller)
@@ -103,7 +145,8 @@ local function tick()
         or not Engine.GetPrimaryController or not Engine.GetLobbyNetworkMode
         or not Enum or not Enum.LobbyNetworkMode then return end
     local nav, menus = LobbyData.GetLobbyNav(), LobbyData.UITargets
-    if not menus.UI_MODESELECT or nav ~= menus.UI_MODESELECT.id then
+    if not menus.UI_MODESELECT then return end
+    if not startingHost and nav ~= menus.UI_MODESELECT.id then
         if ready > 0 then finish() end
         return
     end
@@ -113,16 +156,21 @@ local function tick()
     if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
     local private = Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_PRIVATE
     if private and Engine.IsLobbyActive and not Engine.IsLobbyActive(private) then return end
+    if startingHost then
+        openParty(controller, nav, menus)
+        return
+    end
     ready = ready + 1
     if ready < 2 then return end
-    finish()
-    applyVoice(controller)
+    if ready == 2 then applyVoice(controller) end
+    if action == "friend" then joinParty(); return end
+    if hostMode then startingHost = true else finish() end
     if action == "connect" or action == "locked" then
         join(controller)
     elseif action == "quick" then
         Engine.Exec(controller, "quickmatch any 0")
-    elseif targets[action] and Engine.LobbyVM_CallFunc then
-        local target = menus[targets[action]]
+    elseif targets[hostMode or action] and Engine.LobbyVM_CallFunc then
+        local target = menus[targets[hostMode or action]]
         if target and target.name then
             Engine.LobbyVM_CallFunc("GoForward", {controller = controller,
                 navToMenu = target.name, withParty = true, disbandParty = false})
