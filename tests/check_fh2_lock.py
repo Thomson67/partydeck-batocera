@@ -31,7 +31,7 @@ class Rooms(unittest.TestCase):
                 except socket.timeout:
                     continue
                 if data == b"FH2O?":
-                    reply = b'FH2O!{"max":12,"players":2,"roadtrip":1,"voice":2,"extra":"private"}'
+                    reply = b'FH2O!{"max":12,"players":2,"roadtrip":1,"voice":2,"room":"Club 67","extra":"private"}'
                 else:
                     self.messages.append((data, addr))
                     reply = b"reply" + data
@@ -64,6 +64,7 @@ class Rooms(unittest.TestCase):
             (info.free, info.trip, info.voice, info.salt), (2, 1, True, self.ticket.salt.hex())
         )
         direct = self.local()
+        self.assertEqual(info.room_name, "Club 67")
         direct.connect(self.end)
         direct.send(b"FH2O?")
         reply = direct.recv(4096)

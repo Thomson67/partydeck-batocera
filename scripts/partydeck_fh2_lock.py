@@ -285,6 +285,9 @@ class Gateway:
         safe = {
             k: info[k] for k in ("players", "roadtrip", "max", "voice") if type(info.get(k)) is int
         }
+        from partydeck_fh2 import advertised_name
+        if name := advertised_name(info):
+            safe["room"] = name
         safe["lock"] = self.ticket.salt.hex()
         response = b"FH2O!" + json.dumps(safe, separators=(",", ":")).encode()
         self.latest = time.monotonic() + 2, response

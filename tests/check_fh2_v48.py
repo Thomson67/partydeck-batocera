@@ -55,7 +55,7 @@ def check_online_races(base, packages, online):
     for mode in (1, 2):
         fh.setup_plugins(area, packages, 'J1', 'online', True, agent_id='1234567812345678',
                          internet=mode, rivals='average', grid_mode='last', king_count=4, infected_count=7,
-                         ai_modes=(True, False, True, True))
+                         ai_modes=(True, False, True, True), lobby_name="L'été #67")
         assert (plugins/'HorizonConnect.dll').read_bytes() == online
         cfg = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
         assert cfg['online']['OpenToLan'] == cfg['PartyDeck']['Split'] == '0'
@@ -98,6 +98,7 @@ def check_online_races(base, packages, online):
             data, target = udp.sendto.call_args.args
             assert target == address and data.startswith(b'FH2O!')
             info = json.loads(data[5:])
+            assert info['room'] == "L'été #67"
             assert info['players'] == 2 and info['roadtrip'] == 0
         # A previous host may join as a guest. No local AI or LAN-only settings may survive.
         fh.setup_plugins(area, packages, 'J1', 'online', True, server='93.184.216.34:12345',
@@ -108,6 +109,8 @@ def check_online_races(base, packages, online):
         assert b'X-PartyDeck-Session' not in (server/'fh2srv.py').read_bytes()
         fh.setup_plugins(area, packages, 'J1', 'online', True, agent_id='1234567812345678',
                          internet=mode, rivals='average', ai_modes=(False,)*4)
+        assert b'partydeck-room.txt' not in (server/'relay.py').read_bytes()
+        assert not (server/'partydeck-room.txt').read_bytes()
         assert (server/'partydeck-rivals.txt').read_text() == 'off'
         assert b'private_rivals' not in (server/'relay.py').read_bytes()
         assert b'party_drive' in (server/'roadtrip.py').read_bytes()
@@ -255,7 +258,9 @@ def check_release(source):
             assert (plugins/'HorizonConnect.dll').read_bytes() == online
             assert cfg['PartyDeck']['InternetJoin'] == str(mode) and cfg['PartyDeck']['InternetHost'] == '0'
             fh.setup_plugins(area, packages, 'J1', 'online', True, agent_id='1234567812345678',
-                             internet=mode, locked_port=32194, room_voice=True)
+                             internet=mode, locked_port=32194, room_voice=True, lobby_name="Club 67")
+            named = (plugins/'HorizonConnect/server/relay.py').read_bytes()
+            assert b"info['room']" in named and b"info['voice']" in named
             assert (plugins/'HorizonConnect.dll').read_bytes() == protected
             locked = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
             assert locked['online']['LocalPort']=='32194' and locked['online']['OpenToLan']=='0'

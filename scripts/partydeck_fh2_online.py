@@ -148,6 +148,7 @@ class Status:
     checked_at: float = 0.0
     voice: bool = False
     salt: str = ''
+    room_name: str = ''
 
 
 def suggested_activity(info):
@@ -210,7 +211,7 @@ def status(address, *, local=False):
             if not isinstance(salt, str) or (salt and not re.fullmatch('[0-9a-f]{32}',salt)):
                 return None
             return Status(free, trip, capacity, ms, '' if local else target[0], time.monotonic(),
-                          data.get('voice') == 2, salt)
+                          data.get('voice') == 2, salt, fh2.advertised_name(data))
     except NETWORK_ERRORS:
         pass
     return None

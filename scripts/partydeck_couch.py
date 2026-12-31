@@ -190,10 +190,10 @@ def context_hints(context, mode, has_tabs=True):
         return [('ok',tr('Choisir le jeu')), ('back',tr('Annuler'))]
     if context == 'relink':
         return [('ok',tr('Choisir le jeu')), ('search',tr('Retirer le jeu')), ('back',tr('Annuler'))]
-    if context in ('keyboard', 'password'):
+    if context in ('keyboard', 'password', 'room-name'):
         if mode == 'keyboard':
             return [('ok', tr('Valider')), ('back', tr('Annuler'))]
-        confirm = 'launch' if context == 'password' else 'save'
+        confirm = 'save' if context == 'keyboard' else 'launch'
         return [('ok', tr('Saisir')), (confirm, tr('Valider')), ('back', tr('Annuler'))]
     if context == 'browser':
         return [('ok',tr('Choisir')), ('back',tr('Annuler')), ('tabs',tr('Parcourir') if mode=='keyboard' else tr('Pages · maintenir'))]
@@ -347,6 +347,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                          ('fh2.host_rules', tr('Options du serveur'), None),
                          ('fh2.host', tr('Héberger une partie'), None),
                          ('fh2.password', tr('Mot de passe du salon'), None),
+                         ('fh2.room_name', tr('Nom du salon'), None),
                          ('fh2.join_activity', tr('Activité à rejoindre'), list(fh2.JOIN_ACTIVITIES)),
                          ('fh2.directory', tr('Annuaire communautaire'), None)])
         else:
@@ -659,6 +660,8 @@ def label_value(key, value):
         key = 'fh2.' + key[len('fh2.online_'):]
     if key == 'fh2.host_rules':
         return tr('Courses et IA')
+    if key == 'fh2.room_name':
+        return value or tr('Automatique')
     if key=='fh2.vertical_fov':
         if value=='stock':return tr('Original FH2')
         return tr('Par défaut') if value==0 else f'{value:+d}°'
@@ -2622,7 +2625,8 @@ class App:
                     self.text('★', 141, y+1, 24, (255, 211, 96), 38)
                 info = rooms.stats.get(address)
                 locked = info and info.salt
-                self.text(address, 183, y+4, 20, width=399 if locked else 528)
+                self.text(info.room_name if info and info.room_name else address,
+                          183, y+4, 20, width=399 if locked else 528)
                 if locked:
                     self.text(tr('Protégé'), 594, y+5, 18, (255,211,96), 119)
                 source = (tr('Public') if address in rooms.public else
@@ -2645,10 +2649,18 @@ class App:
         self.text(tr('Activité à rejoindre') + '    ‹  ' + label_value('fh2.join_activity', activity) + '  ›',
                   144, 727, 18, cyan, 1140)
 
+    def edit_room_name(self, options):
+        def remember(value):
+            options['room_name'] = fh2.room_name(value)
+        self.edit(tr('Nom du salon · 32 caractères maximum ou vide pour le nom automatique'),
+                  options['room_name'], remember)
+        self.keyboard['context'] = 'room-name'
+
     def room_password(self, callback, *, guest=False):
         label = tr('Mot de passe requis') if guest else tr('Mot de passe · 4 à 64 caractères ou vide pour retirer')
         self.edit(label, '', callback)
         self.keyboard['masked'] = True
+        self.keyboard['context'] = 'password'
 
     def set_room_password(self, password):
         from partydeck_fh2_lock import derive
@@ -2705,7 +2717,7 @@ class App:
             self.keyboard = None
             self.pg.key.stop_text_input()
             return
-        if action == 'save' or (action == 'launch' and k.get('masked')):
+        if action == 'save' or (action == 'launch' and k.get('context') in ('password', 'room-name')):
             self.finish_text()
             return
         if action in ('up', 'down'):
@@ -3115,7 +3127,8 @@ class App:
                     if action == 'ok':
                         self.edit_online_name()
                     return
-                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host', 'fh2.host_rules', 'fh2.password'):
+                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host', 'fh2.host_rules',
+                           'fh2.password', 'fh2.room_name'):
                     if action != 'ok':
                         return
                     options = self.model.data['fh2']
@@ -3127,6 +3140,8 @@ class App:
                         self.fh2_link = Pairing(self.fh2_agent_path())
                     elif key == 'fh2.password':
                         self.room_password(self.set_room_password)
+                    elif key == 'fh2.room_name':
+                        self.edit_room_name(options)
                     elif key == 'fh2.host_rules':
                         self.tab = 2
                         self.row = next(i for i, row in enumerate(self.current_fields()) if row[0] == 'fh2.online_rivals')
@@ -3408,6 +3423,8 @@ class App:
                         subtitle = tr('Avec playit.gg associé et aucun serveur choisi, START/Options crée votre salon et vous y connecte.')
                     elif selected == 'fh2.password':
                         subtitle = tr('Pour cette partie uniquement. Validez un champ vide pour retirer le mot de passe.')
+                    elif selected == 'fh2.room_name':
+                        subtitle = tr('Le nom est visible dans la liste des salons, même avec un mot de passe.')
                     elif selected == 'fh2.host':
                         subtitle = (tr('Démarre le tunnel, rejoint votre activité et annonce le salon si l’annuaire est actif.')
                                     if self.model.data['fh2']['publish'] else
@@ -3605,7 +3622,7 @@ class App:
                 self.text(start_label + tr(' : choisir un jeu .wine, .pc ou .wsquashfs'), 430, 430, 24, width=900)
         self.box((24,805,1392,80), (20,27,43))
         context = self.help_context()
-        hint_context = 'password' if context == 'keyboard' and self.keyboard.get('masked') else context
+        hint_context = self.keyboard.get('context', context) if context == 'keyboard' else context
         hints = context_hints(hint_context, self.input_mode, len(self.available_tabs()) > 1)
         spacing = min(380, 1350 // max(1, len(hints)))
         for i, (action, label) in enumerate(hints):

@@ -219,6 +219,10 @@ EN = {
     'Protection indisponible sur ce PC.': 'Lobby protection is unavailable on this PC.',
     'Mot de passe incorrect ou salon indisponible.': 'Incorrect password or lobby unavailable.',
     'Mot de passe du salon': 'Lobby password',
+    'Nom du salon': 'Lobby name',
+    'Nom du salon · 32 caractères maximum ou vide pour le nom automatique': 'Lobby name · Up to 32 characters or leave blank for an automatic name',
+    'Nom du salon invalide. Utilisez jusqu’à 32 caractères, avec des lettres, chiffres ou espaces.': 'Invalid lobby name. Use up to 32 characters, including letters, numbers or spaces.',
+    'Le nom est visible dans la liste des salons, même avec un mot de passe.': 'The name is visible in the lobby list, even when a password is required.',
     'Mot de passe requis': 'Password required',
     'Mot de passe · 4 à 64 caractères ou vide pour retirer': 'Password · 4 to 64 characters or leave blank to remove',
     'Protégé': 'Locked',
@@ -316,8 +320,8 @@ EN = {
     "Scannez le QR code ou recopiez le lien privé. Autorisez ce PC puis revenez au salon. L’association reste enregistrée.":
         "Scan the QR code or enter the private link. Approve this PC and return to the lobby. The link is saved.",
     "Démarrer la partie": "Start hosting",
-    "Choisissez l’activité, la visibilité et les options du serveur. Lancez FH2 en hôte. Sur la route, relâchez les commandes.":
-        "Choose the activity, visibility and server options. Launch FH2 as host. Release the controls once on the road.",
+    "Choisissez l’activité et la visibilité. Dans Nom du salon, saisissez un nom ou laissez le champ vide. Lancez FH2 en hôte, puis relâchez les commandes sur la route.":
+        "Choose the activity and visibility. Enter a lobby name or leave the field blank. Launch FH2 as host and release the controls once on the road.",
     "Le tunnel": "The tunnel",
     "Horizon Connect crée ou réutilise le tunnel. Attendez que le serveur soit prêt. Partagez seulement l’adresse du salon.":
         "Horizon Connect creates or reuses the tunnel. Wait for the server to be ready. Only share the lobby address.",
@@ -329,8 +333,8 @@ EN = {
         "If you see RequiresVerifiedAccount, verify the linked account’s email. To switch accounts, press X or Square in Create a lobby.",
     "Courses et réglages du salon": "Races and lobby settings",
     "Réglages de l’hôte": "Host settings",
-    "Au lancement, PartyDeck Online retient l’activité, la visibilité et les réglages des IA pour ce jeu. Le mot de passe reste limité à la partie.":
-        "When you host, PartyDeck Online remembers this game’s activity, visibility and AI settings. The password only applies to the current session.",
+    "PartyDeck Online mémorise le nom du salon, l’activité, la visibilité et les réglages des IA au lancement. Le mot de passe vaut pour cette partie.":
+        "PartyDeck Online remembers the lobby name, activity, visibility and AI settings at launch. The password only applies to the current session.",
     "Courses en Balade libre": "Free Roam races",
     "Le chef marqué d’une étoile roule jusqu’au départ. Si la carte est vide, ouvrez les filtres avec LB/L1 et affichez les épreuves de course et Playground Games.":
         "The leader marked with a star drives to the start. If the map is empty, press LB/L1 and enable race events and Playground Games.",

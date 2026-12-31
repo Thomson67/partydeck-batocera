@@ -344,7 +344,7 @@ ONLINE_GUIDES = {
             ("Valider sur le téléphone",
              "Scannez le QR code ou recopiez le lien privé. Autorisez ce PC puis revenez au salon. L’association reste enregistrée."),
             ("Démarrer la partie",
-             "Choisissez l’activité, la visibilité et les options du serveur. Lancez FH2 en hôte. Sur la route, relâchez les commandes."),
+             "Choisissez l’activité et la visibilité. Dans Nom du salon, saisissez un nom ou laissez le champ vide. Lancez FH2 en hôte, puis relâchez les commandes sur la route."),
         ), (
             ("Le tunnel",
              "Horizon Connect crée ou réutilise le tunnel. Attendez que le serveur soit prêt. Partagez seulement l’adresse du salon."),
@@ -355,7 +355,7 @@ ONLINE_GUIDES = {
         )),
         OnlinePage("Courses et réglages du salon", "Options du serveur", (
             ("Réglages de l’hôte",
-             "Au lancement, PartyDeck Online retient l’activité, la visibilité et les réglages des IA pour ce jeu. Le mot de passe reste limité à la partie."),
+             "PartyDeck Online mémorise le nom du salon, l’activité, la visibilité et les réglages des IA au lancement. Le mot de passe vaut pour cette partie."),
             ("Courses en Balade libre",
              "Le chef marqué d’une étoile roule jusqu’au départ. Si la carte est vide, ouvrez les filtres avec LB/L1 et affichez les épreuves de course et Playground Games."),
             ("Départ en Road Trip",

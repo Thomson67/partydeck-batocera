@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from zipfile import BadZipFile, ZipFile
 
 from partydeck_i18n import get_language, tr
@@ -71,7 +72,7 @@ def matches(rom):
 AI_KEYS = ('ai_free', 'ai_trip', 'ai_king', 'ai_infected')
 ARENA_COUNTS = range(1, 11)
 AI_SETTINGS = ('rivals', *AI_KEYS, 'king_count', 'infected_count', 'grid_mode')
-ONLINE_RULES = tuple('online_' + key for key in AI_SETTINGS)
+ONLINE_RULES = tuple('online_' + key for key in AI_SETTINGS) + ('room_name',)
 
 
 def host_seats(profile):
@@ -144,7 +145,7 @@ def mode_relay(data, flags):
 
 
 def defaults():
-    options = dict(names=[f'J{i}' for i in range(1, 9)], server='',
+    options = dict(names=[f'J{i}' for i in range(1, 9)], server='', room_name='',
                 favorites=[], directory='', publish=True, online_auto_host=True, online_activity='freeroam',
                 join_activity='auto', render_resolution='auto', online_amd=True,
                 skip_launcher=True, music_j1_only=True, auto_join=True, festival_fix=True,
@@ -174,6 +175,23 @@ def check_rules(options, prefix=''):
 def race_rules(options, internet):
     """Keep Internet hosting preferences separate from LAN and Split."""
     return {key: options[('online_' if internet else '') + key] for key in AI_SETTINGS}
+
+
+def room_name(value):
+    """A public display label only. The address identifies the room."""
+    if isinstance(value, str):
+        name = unicodedata.normalize('NFC', value).strip(' ')
+        if re.fullmatch(r"[\w .,'’!?#&()+-]{0,32}", name):
+            return name
+    raise ValueError(tr('Nom du salon invalide. Utilisez jusqu’à 32 caractères, avec des lettres, chiffres ou espaces.'))
+
+
+def advertised_name(info):
+    # Ignore malformed labels without hiding the server or its lock status.
+    try:
+        return room_name(info.get('room', ''))
+    except ValueError:
+        return ''
 
 
 def server_address(value):
@@ -223,6 +241,7 @@ def validate(options):
             or any(data[key] not in choices for key, choices in VIDEO.items())):
         raise ValueError(tr('Réglages FH2 invalides.'))
     data['server'] = server_address(data['server'])
+    data['room_name'] = room_name(data['room_name'])
     from partydeck_fh2_online import validate as validate_browser
     validate_browser(data)
     names = data['names']
@@ -259,11 +278,14 @@ def online_invitation(data, digest):
             raise ValueError(tr('Réglages FH2 invalides.'))
         if extra:
             try:
-                rules = json.loads(encoded) if len(encoded) <= 512 else None
+                rules = json.loads(encoded) if len(encoded) <= 1024 else None
             except ValueError:
                 rules = None
+            if isinstance(rules, dict):
+                rules.setdefault('room_name', data[ADAPTER].get('room_name', ''))
             if not isinstance(rules, dict) or rules.keys() != set(ONLINE_RULES):
                 raise ValueError(tr('Réglages FH2 invalides.'))
+            rules['room_name'] = room_name(rules['room_name'])
             check_rules(rules, 'online_')
             data[ADAPTER].update(rules)
         data[ADAPTER].update(server='', online_activity=activity, publish=visibility == 'public')
@@ -2604,6 +2626,23 @@ def pd_guest25(raw):
     return binary
 
 
+def named_relay(source):
+    """Load the label once as data, outside the per-packet loop."""
+    prefix, hub = source.decode('utf-8').split('class Hub:', 1)
+    start = '    def run(self):\n'
+    hub = pd_edit(hub, start, start + """        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'partydeck-room.txt'), encoding='utf-8') as f:
+                room_name = f.read(32)
+        except (OSError, UnicodeError):
+            room_name = ''
+""")
+    marker = "                    self.sock.sendto(b'FH2O!'"
+    hub = pd_edit(hub, marker, "                    if room_name:\n                        info['room'] = room_name\n" + marker)
+    result = (prefix + 'class Hub:' + hub).encode('utf-8')
+    compile(result, 'relay.py', 'exec')
+    return result
+
+
 def voice_relay(source, owner):
     """Extend just the Online hub, after any optional race rules have been applied."""
     data = source.decode('utf-8')
@@ -2638,7 +2677,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
                   host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
                   rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True),
                   king_count=6, infected_count=10, agent_id='', internet=0, joining=0, room_voice=False,
-                  locked_port=0):
+                  locked_port=0, lobby_name=''):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -2745,6 +2784,12 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         update(player, Xuid=0x9000000000000 + 0x10000 + secrets.randbelow(0xfffffff))
         update(section(cfg, 'net'), LocalAddress='auto')
     update(player, Owner='', Gamertag=name)
+    if internet:
+        label = room_name(lobby_name)
+        write_private(server_dir/'partydeck-room.txt', label.encode('utf-8'))
+        if label:
+            relay = server_dir/'relay.py'
+            write_private(relay, named_relay(relay.read_bytes()))
     room_voice = bool(room_voice and public and (internet or joining))
     if room_voice and internet:
         try:
@@ -3247,7 +3292,7 @@ def prepare(base, player, rom, directory, prefix, wine):
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
             agent_id=agent_id, internet=internet, joining=joining, room_voice=room_voice,
-            locked_port=locked_port,
+            locked_port=locked_port, lobby_name=settings['room_name'],
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'], rivals=rules['rivals'], grid_mode=rules['grid_mode'],

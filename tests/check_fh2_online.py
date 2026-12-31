@@ -20,6 +20,7 @@ import partydeck_i18n as lang
 HOST = 'fh2.example.workers.dev'
 ROOM = 'room.tun.ply.gg:12345'
 ROOM_IP = '93.184.216.34'
+LOBBY = "L'équipe du soir #67"
 
 
 def finish(rooms):
@@ -31,12 +32,24 @@ def finish(rooms):
 
 
 def protocol():
+    assert fh2.validate({})['room_name'] == ''
+    assert fh2.room_name('  Cafe\u0301  ') == 'Café'
+    assert fh2.room_name('é'*32) == 'é'*32
+    for bad in (None, 42, 'x'*33, '\n', 'x\x00y', 'a\u202eb', 'a/b'):
+        assert not fh2.advertised_name({'room': bad})
+        try:
+            fh2.validate({'room_name': bad})
+        except ValueError:
+            continue
+        raise AssertionError(bad)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as local:
         local.bind(('127.0.0.1', 0))
         local.settimeout(4)
 
         def reply():
-            for payload in (b'FH2O!{"players":2,"max":11,"roadtrip":3,"voice":2,"names":["ignored"]}',
+            for payload in (b'FH2O!' + json.dumps(dict(players=2, max=11, roadtrip=3, voice=2,
+                                                       room=LOBBY, names=['ignored'])).encode(),
+                            b'FH2O!{"players":1,"max":11,"room":["ignored"],"voice":2}',
                             b'FH2O!{"players":1,"max":11}', b'FH2O!{"players":true,"max":11}', b'other'):
                 body, peer = local.recvfrom(1024)
                 assert body == b'FH2O?'
@@ -46,7 +59,11 @@ def protocol():
         with patch.object(fh2, 'PORT', local.getsockname()[1]):
             active = net.status('', local=True)
             assert (active.free, active.trip, active.capacity) == (2, 3, 11) and active.ms > 0
+            assert active.room_name == LOBBY
+            malformed = net.status('', local=True)
+            assert malformed.voice and not malformed.room_name
             legacy = net.status('', local=True)
+            assert not legacy.room_name
             assert active.voice and not legacy.voice and legacy.trip is None
             assert net.status('', local=True) is None
             assert net.status('', local=True) is None
@@ -303,6 +320,19 @@ def controller(root):
                 assert not app.launch_pending and not app.fh2_host_requested
 
         launch(0)  # No paired device yet.
+        app.row = next(i for i, row in enumerate(app.current_fields()) if row[0]=='fh2.room_name')
+        app.action('ok')
+        app.keyboard['value'] = 'x'*33
+        app.action('launch')
+        assert app.keyboard and not opts['room_name']
+        app.keyboard['value'] = LOBBY
+        app.draw()
+        app.action('launch')
+        assert opts['room_name'] == LOBBY and not app.keyboard and not app.launch_pending
+        app.action('ok')
+        app.keyboard['value'] = ''
+        app.action('save')
+        assert not opts['room_name']
         app.row = next(i for i, row in enumerate(app.current_fields()) if row[0]=='fh2.password')
         app.action('ok')
         assert app.keyboard['masked']
@@ -321,9 +351,12 @@ def controller(root):
             lang.set_language(language)
             app.row = 1
             with patch.object(net, 'endpoint', return_value=HOST), patch.object(net, 'fetch_rooms', return_value=[ROOM]), \
-                    patch.object(net, 'status', return_value=net.Status(3, 2, 11, 40)):
+                    patch.object(net, 'status', return_value=net.Status(3, 2, 11, 40, room_name=LOBBY)):
                 app.action('ok')
                 finish(app.fh2_rooms)
+                with patch.object(app, 'text', wraps=app.text) as labels:
+                    app.draw()
+                    assert LOBBY in [call.args[0] for call in labels.call_args_list]
                 app.draw()
                 app.action('right')
                 assert opts['join_activity'] == 'freeroam'
@@ -429,8 +462,12 @@ def online_launcher(root):
         import partydeck_fh2_lock as lock
         from dataclasses import replace
         plain = rooms.stats[ROOM]
-        rooms.stats[ROOM] = replace(plain, salt='11'*16)
-        app.draw()
+        assert hub.room_title(ROOM, plain) == 'Room'
+        rooms.stats[ROOM] = replace(plain, salt='11'*16, room_name=LOBBY)
+        with patch.object(app, 'text', wraps=app.text) as labels:
+            app.draw()
+            shown = [call.args[0] for call in labels.call_args_list]
+            assert LOBBY in shown and ROOM in shown
         app.action('ok')
         assert app.keyboard['masked'] and not app.launch_pending
         with patch.object(net,'public_endpoint',return_value=('93.184.216.34',12345)), \
@@ -712,6 +749,18 @@ def online_host(root):
         app.action('ok')
         app.action('launch')
         assert not app.host.ticket and not app.launch_pending
+        app.action('down')
+        app.action('ok')
+        assert app.keyboard and not app.keyboard.get('masked')
+        app.keyboard['value'] = LOBBY
+        app.action('launch')
+        assert not app.keyboard and not app.launch_pending and app.host.rules['room_name'] == LOBBY
+        app.action('ok')
+        app.keyboard['value'] = 'cancel'
+        app.action('back')
+        assert app.host.rules['room_name'] == LOBBY
+        app.draw()
+        app.action('up')
         app.action('up')
         app.action('ok')
         assert app.host.rule_row == 0 and app.host.rules['online_rivals'] == 'easy'
@@ -759,7 +808,7 @@ def online_host(root):
                     app.action('ok')
                     app.action('up')
                     app.action('up')
-                    assert app.host.row == 4 and not app.host.publish and app.host.paired
+                    assert app.host.row == 5 and not app.host.publish and app.host.paired
                     assert app.online_name == 'Léa.67'
                 app.action('launch' if public else 'ok')
                 app.storage_future.result(timeout=3)
@@ -773,6 +822,7 @@ def online_host(root):
                     session = profiles.read_profile(root, rom)
                     assert session['players'] == '1' and fh2.online(session)
                     assert not session['fh2']['server'] and session['fh2']['publish'] is public
+                    assert session['fh2']['room_name'] == LOBBY
                     assert fh2.internet_join(session, j1) == 0
                     assert fh2.internet_host(session, j1, 'linked') == expected
                     assert fh2.online_assets(session, path.stem) and not fh2.online_assets(session, 'another')
@@ -781,7 +831,8 @@ def online_host(root):
                     assert rules['rivals'] == 'average' and rules['infected_count'] == 9
                     assert rules['grid_mode'] == 'last'
                     assert rules['ai_free'] is rules['ai_king'] is False
-                    for broken in ({'server': ROOM}, dict(app.invitation.rules, online_infected_count=11),
+                    for broken in ({'server': ROOM}, dict(app.invitation.rules, room_name='x'*33),
+                                   dict(app.invitation.rules, online_infected_count=11),
                                    dict(app.invitation.rules, online_ai_free=1)):
                         request = path.stem + '/freeroam/public/' + json.dumps(broken)
                         with patch.dict(os.environ, {fh2.HOST_REQUEST: request}):
@@ -805,6 +856,11 @@ def online_host(root):
             saved = hub.host_options(root, app.games[0])
             assert not saved['publish'] and saved['online_activity'] == 'freeroam'
             assert fh2.server_rules(saved) == last_rules
+            previous = json.loads(remembered.read_text())
+            del previous['room_name']
+            remembered.write_text(json.dumps(previous))
+            migrated = hub.host_options(root, app.games[0])
+            assert migrated['online_rivals'] == last_rules['online_rivals'] and not migrated['room_name']
             remembered.write_text('{')
             assert hub.host_options(root, app.games[0])['online_rivals'] == 'easy'
         # A genuinely empty list also allows hosting; return must never start the game.

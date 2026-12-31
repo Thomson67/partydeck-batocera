@@ -82,11 +82,15 @@ for language, title, restart in (
         'Protection indisponible sur ce PC.',
         'Mot de passe incorrect ou salon indisponible.',
         'Mot de passe du salon',
+        'Nom du salon',
+        'Nom du salon · 32 caractères maximum ou vide pour le nom automatique',
+        'Nom du salon invalide. Utilisez jusqu’à 32 caractères, avec des lettres, chiffres ou espaces.',
+        'Le nom est visible dans la liste des salons, même avec un mot de passe.',
         'Mot de passe requis',
         'Mot de passe · 4 à 64 caractères ou vide pour retirer',
         'Au lancement, vos choix seront mémorisés pour ce jeu, sauf le mot de passe.',
         'Public affiche le salon. Non répertorié le masque. Pour limiter l’accès, saisissez un mot de passe de 4 à 64 caractères et validez avec START/Options.',
-        'Au lancement, PartyDeck Online retient l’activité, la visibilité et les réglages des IA pour ce jeu. Le mot de passe reste limité à la partie.',
+        'PartyDeck Online mémorise le nom du salon, l’activité, la visibilité et les réglages des IA au lancement. Le mot de passe vaut pour cette partie.',
         'Protégé',
         'Sans mot de passe',
         'Pour cette partie uniquement. Validez un champ vide pour retirer le mot de passe.',
@@ -115,6 +119,7 @@ for language, title, restart in (
         assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
     for mode in ('xbox', 'ps'):
         assert dict(context_hints('password', mode))['launch'] == ('Valider' if language == 'fr' else 'Done')
+        assert dict(context_hints('room-name', mode))['launch'] == ('Valider' if language == 'fr' else 'Done')
         assert 'launch' not in dict(context_hints('keyboard', mode))
     assert lang.tr('Bip de 2 s') == ('Bip de 2 s' if language == 'fr' else '2 s tone')
     assert lang.tr('Micro fermé') == ('Micro fermé' if language == 'fr' else 'Microphone off')
@@ -1006,11 +1011,14 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     browser = fields(1, 'fh2', session=online)
     assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
         'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host_rules',
-        'fh2.host', 'fh2.password', 'fh2.join_activity', 'fh2.directory']
+        'fh2.host', 'fh2.password', 'fh2.room_name', 'fh2.join_activity', 'fh2.directory']
     assert browser[7][1] == ('Options du serveur' if language == 'fr' else 'Server options')
     assert label_value('fh2.host_rules', '') == ('Courses et IA' if language == 'fr' else 'Races and AI')
     assert browser[9][1] == ('Mot de passe du salon' if language == 'fr' else 'Lobby password')
-    assert browser[10][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
+    assert browser[10][1] == ('Nom du salon' if language == 'fr' else 'Lobby name')
+    assert label_value('fh2.room_name', '') == ('Automatique' if language == 'fr' else 'Automatic')
+    assert label_value('fh2.room_name', 'Balade libre') == 'Balade libre'
+    assert browser[11][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
     for french, english in [('Tous les jeux', 'All games'), ('Favoris', 'Favorites'),
                             ('Créer un salon', 'Create a lobby'), ('PC associé', 'PC linked'),
                             ('Connexion à playit.gg', 'Connect to playit.gg'), ('IA', 'AI'),
@@ -1022,7 +1030,7 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
                             ('Lancer et rejoindre', 'Launch and join'), ('Latence', 'Latency'),
                             ('Saisir une adresse', 'Enter address'), ('Rejoindre', 'Join')]:
         assert lang.tr(french) == (french if language == 'fr' else english)
-    assert [label_value('fh2.join_activity', v) for v in browser[10][2]] == (
+    assert [label_value('fh2.join_activity', v) for v in browser[11][2]] == (
         ['Automatique', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
         else ['Automatic', 'Free Roam', 'Road Trip', 'Manual'])
     assert browser[4][1:] == ('Hébergement automatique' if language == 'fr' else 'Automatic hosting', [True, False])

@@ -62,7 +62,9 @@ def sources(model, preferred=None):
     yield Source('Forza Horizon 2', None, net.Browser(model.base / 'unlinked', fh2.defaults()))
 
 
-def room_title(address):
+def room_title(address, info=None):
+    if info and info.room_name:
+        return info.room_name
     host = address.rpartition(':')[0]
     if net.tunnel(address):
         return host.partition('.')[0].replace('-', ' ').title()
@@ -104,6 +106,8 @@ def host_options(base, game):
             if (not path.parent.is_symlink() and not path.is_symlink()
                     and path.is_file() and path.stat().st_size <= 4096):
                 values = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(values, dict):
+                    values.setdefault('room_name', game.rooms.options['room_name'])
                 if isinstance(values, dict) and values.keys() == {'online_activity', 'publish', *fh2.ONLINE_RULES}:
                     return fh2.validate(values)
         except (OSError, ValueError, TypeError, RecursionError):
@@ -306,10 +310,10 @@ class Online(App):
                 self.running = False
             return
         if action in ('up', 'down'):
-            host.row = (host.row + (1 if action == 'down' else -1)) % 5
+            host.row = (host.row + (1 if action == 'down' else -1)) % 6
         elif action == 'save':
             self.open_pairing()
-        elif action == 'launch' or (action == 'ok' and host.row == 4):
+        elif action == 'launch' or (action == 'ok' and host.row == 5):
             if not is_rom(host.game.rom):
                 self.toast(tr('Jeu introuvable'))
             elif not playit_paired(self.agent_path()):
@@ -330,6 +334,8 @@ class Online(App):
             elif host.row == 3:
                 from partydeck_fh2_lock import derive
                 self.room_password(lambda value: setattr(host, 'ticket', derive(value)))
+            elif host.row == 4:
+                self.edit_room_name(host.rules)
 
     def action(self, action, held_for=0):
         if action == 'quit':
@@ -522,7 +528,7 @@ class Online(App):
         if self.keyboard:
             self.draw_keyboard()
             self.tile(50, 827, 1340, 68, INK, radius=0)
-            context = 'password' if self.keyboard.get('masked') else 'keyboard'
+            context = self.keyboard.get('context', 'keyboard')
             for action, label in context_hints(context, self.input_mode):
                 x = 1210 if action == 'back' else 56 if action == 'ok' else 325
                 self.hint(action, label, x, 843, 182 if action == 'back' else 250)
@@ -532,7 +538,12 @@ class Online(App):
             self.tile(220,332,1000,225,(21,34,54),MINT if not self.launch_error else GOLD)
             title = tr('Création du salon…') if self.host else tr('Connexion au salon…')
             self.text(tr('LANCEMENT INTERROMPU') if self.launch_error else title,265,377,27,WHITE,915)
-            detail = game.title if self.host else room_title(self.invitation.server) if self.invitation else ''
+            detail = ''
+            if self.host:
+                detail = self.host.rules['room_name'] or game.title
+            elif self.invitation:
+                address = self.invitation.server
+                detail = room_title(address, self.invitation.game.rooms.stats.get(address))
             self.text(self.launch_error or detail,265,434,20,MUTED,905)
             self.hint('back',tr('Retour'),265,488,250)
         self.present()
@@ -578,19 +589,22 @@ class Online(App):
                     (tr('Visibilité du salon'), label_value('fh2.publish', host.publish)),
                     (tr('Options du serveur'), label_value('fh2.rivals', host.rules['online_rivals'])),
                     (tr('Mot de passe du salon'), tr('Protégé') if host.ticket else tr('Sans mot de passe')),
+                    (tr('Nom du salon'), label_value('fh2.room_name', host.rules['room_name'])),
                     (launch if paired else tr('Associer playit.gg'), None))):
-                y = 267 + i * 66
+                y = 267 + i * 55
                 active = host.row == i
-                self.tile(50, y, 832, 61, (29,57,69) if active else SURFACE, MINT if active else None)
-                self.text(title, 82, y+18, 23, WHITE, 440)
+                self.tile(50, y, 832, 50, (29,57,69) if active else SURFACE, MINT if active else None)
+                self.text(title, 82, y+12, 23, WHITE, 440)
                 if i == 2:
-                    self.text(tr('IA')+' · '+value+'  ›', 540, y+19, 20, MINT if active else MUTED, 330)
+                    self.text(tr('IA')+' · '+value+'  ›', 540, y+13, 20, MINT if active else MUTED, 330)
+                elif i == 4:
+                    self.text(value, 401, y+13, 20, MINT if active else WHITE, 454)
                 elif value is not None:
-                    self.text('‹  '+value+'  ›', 550, y+19, 22, MINT if active else MUTED, 310)
+                    self.text('‹  '+value+'  ›', 550, y+13, 22, MINT if active else MUTED, 310)
                 elif not paired:
-                    self.text(tr('Connexion par QR code'), 540, y+19, 20, MINT if active else GOLD, 330)
+                    self.text(tr('Connexion par QR code'), 540, y+13, 20, MINT if active else GOLD, 330)
                 else:
-                    self.hint('ok', tr('Valider'), 550, y+17, 292)
+                    self.hint('ok', tr('Valider'), 550, y+11, 292)
             if host.publish:
                 self.text(game.rooms.options['directory'] or tr('Annuaire PartyDeck'), 54, 613, 22, WHITE, 822)
                 self.text(tr('Votre adresse playit.gg sera publiée pour cette partie.'), 54, 655, 20, MUTED, 822)
@@ -610,6 +624,8 @@ class Online(App):
         message = tr('Au lancement, vos choix seront mémorisés pour ce jeu, sauf le mot de passe.')
         if host.rule_row is not None and host.rules['online_rivals'] != 'off':
             message = tr('Les IA occupent les places libres au départ.') + ' ' + message
+        elif host.rule_row is None and host.row == 4:
+            message = tr('Le nom est visible dans la liste des salons, même avec un mot de passe.')
         elif host.publish and not game.rooms.active:
             message = game.rooms.message()
         if self.notice_until > time.monotonic():
@@ -646,10 +662,10 @@ class Online(App):
                 if info and info.salt:
                     self.pg.draw.arc(self.canvas,GOLD,(124,y+16,15,19),0,math.pi,3)
                     self.pg.draw.rect(self.canvas,GOLD,(121,y+24,21,15),border_radius=3)
-                    self.text(room_title(address),154,y+11,23,WHITE,283)
+                    self.text(room_title(address, info),154,y+11,23,WHITE,283)
                     self.text(tr('Protégé'),442,y+15,18,GOLD,112)
                 else:
-                    self.text(room_title(address),121,y+11,23,WHITE,440)
+                    self.text(room_title(address, info),121,y+11,23,WHITE,440)
                 self.text(source.title,121,y+49,18,MUTED,442)
                 if info:
                     if info.voice:
@@ -707,10 +723,12 @@ class Online(App):
     def details(self, game):
         self.game_card(game)
         address = self.selection[1] if self.selection else ''
-        self.text(address or tr('Salons publics et favoris'),942,489,16,MUTED,418)
+        info = game.rooms.stats.get(address)
+        if info and info.room_name:
+            self.text(info.room_name,942,478,19,WHITE,418)
+        self.text(address or tr('Salons publics et favoris'),942,505 if info and info.room_name else 489,16,MUTED,418)
         if address:
             self.text(tr('Activité à rejoindre'),942,540,18,MUTED,410)
-            info = game.rooms.stats.get(address)
             mode = self.activity()
             count = (info.trip if mode=='roadtrip' else info.free) if info else None
             label = label_value('fh2.join_activity', mode if info or self.selection in self.choices else 'auto')
