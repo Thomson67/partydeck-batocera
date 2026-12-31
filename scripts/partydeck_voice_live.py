@@ -9,10 +9,19 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import partydeck_voice_mic as mic
-from partydeck_voice_audio import open_audio
+import partydeck_voice_tags as tags
+from partydeck_voice_audio import MAX_VOLUME, open_audio
 
-RANGES = {"volume": (0, 100, 5), **mic.LIMITS}
-DEFAULTS = {**mic.DEFAULTS, "volume": 80, "muted": False, "input": "", "output": "", "badge": True}
+RANGES = {"volume": (0, MAX_VOLUME, 5), **mic.LIMITS}
+DEFAULTS = {
+    **mic.DEFAULTS,
+    "volume": 80,
+    "muted": False,
+    "input": "",
+    "output": "",
+    "badge": True,
+    "badge_style": tags.DEFAULT_STYLE,
+}
 
 
 def settings(values):
@@ -22,6 +31,8 @@ def settings(values):
             raise ValueError
     if (
         type(result["badge"]) is not bool
+        or not isinstance(result["badge_style"], str)
+        or result["badge_style"] not in tags.STYLES
         or type(result["muted"]) is not bool
         or result["activation"] not in ("voice", "continuous")
     ):
@@ -200,7 +211,7 @@ class Mixer:
             if slot is None or slot not in self.room.names:
                 return
             level, muted = data.get("volume"), data.get("muted")
-            if type(level) is not int or not 0 <= level <= 100 or type(muted) is not bool:
+            if type(level) is not int or not 0 <= level <= MAX_VOLUME or type(muted) is not bool:
                 return
             self.levels[slot] = level
             (self.muted.add if muted else self.muted.discard)(slot)

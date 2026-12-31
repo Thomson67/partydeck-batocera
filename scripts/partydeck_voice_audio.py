@@ -6,6 +6,8 @@ from pathlib import Path
 
 import partydeck_voice_pulse as pulse
 
+MAX_VOLUME = 200
+
 
 class Spec(C.Structure):
     _fields_ = [
@@ -88,8 +90,20 @@ def open_audio(mode, cfg):
     return Audio(mode, cfg)
 
 
-def playback_frame(block, trim, volume):
-    samples = [max(-32768, min(32767, round(x * volume))) for x in block]
+def playback_frame(block, trim, device):
+    # Both the personal mix and the speaker gain may exceed unity. Limit the
+    # final 20 ms block as a whole, before int16 conversion, with no extra queue.
+    scaled = [x * device.volume for x in block]
+    peak = max(map(abs, scaled), default=0)
+    ceiling = 32767 / peak if peak > 32767 else 1.0
+    start = min(ceiling, device.limiter_gain)
+    # Attack immediately. Recover over up to eight frames to avoid pumping.
+    end = device.limiter_gain = min(ceiling, start + 0.125)
+    if start == end:
+        samples = [round(x * start) for x in scaled]
+    else:
+        step = (end - start) / max(1, len(scaled))
+        samples = [round(x * (start + i * step)) for i, x in enumerate(scaled)]
     if trim:
         # A short overlap keeps the splice continuous. No processing at
         # nominal playout speed or on the transmitted signal.
@@ -110,6 +124,7 @@ class Audio:
         self.mic = self.speaker = 0
         self.overruns = 0
         self.volume = cfg["volume"] / 100
+        self.limiter_gain = 1.0
         try:
             self.speaker = self.open(cfg["output"], 0)
             if mode == "talk":
@@ -169,7 +184,7 @@ class Audio:
         if self.s.SDL_GetQueuedAudioSize(self.speaker) > 640 * 5:
             self.s.SDL_ClearQueuedAudio(self.speaker)
             self.overruns += 1
-        data = playback_frame(block, trim, self.volume)
+        data = playback_frame(block, trim, self)
         if self.s.SDL_QueueAudio(self.speaker, data, C.sizeof(data)):
             raise OSError("Playback unavailable")
 

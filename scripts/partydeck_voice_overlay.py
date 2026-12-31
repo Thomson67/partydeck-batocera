@@ -14,10 +14,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from partydeck_i18n import tr
-from partydeck_voice_audio import devices
+from partydeck_voice_audio import MAX_VOLUME, devices
 from partydeck_voice_live import RANGES
 from partydeck_voice_pulse import resolve
-from partydeck_voice_tags import Tags, speakers
+from partydeck_voice_tags import Tags, cycle_style, speakers, style_label
 
 LABELS = {
     "volume": "Volume des voix",
@@ -27,7 +27,9 @@ LABELS = {
     "activation": "Transmission",
     "threshold": "Seuil d’activation",
     "hold_ms": "Délai de coupure",
+    "badge_style": "Indicateur vocal",
 }
+LISTEN_LABELS = ("volume", "output", "badge_style")
 VISIBLE = 3
 CHORD_TIME = 0.06
 W, H = 760, 960
@@ -96,7 +98,7 @@ class Panel:
 
     def rows(self):
         keys = [p["id"] for p in self.status["people"]]
-        keys += list(LABELS) if self.talk else ["volume", "output"]
+        keys += list(LABELS) if self.talk else LISTEN_LABELS
         return keys
 
     def update(self, status):
@@ -164,7 +166,7 @@ class Panel:
                 else:
                     person["muted"] = not person["muted"]
             else:
-                person["volume"] = max(0, min(100, person["volume"] + 5 * direction))
+                person["volume"] = max(0, min(MAX_VOLUME, person["volume"] + 5 * direction))
                 person["muted"] = False
             self.deliver(dict(type="peer", id=key, volume=person["volume"], muted=person["muted"]))
             return
@@ -183,6 +185,8 @@ class Panel:
             cfg[key] = self.preview
             reselect = key
             self.preview = None
+        elif key == "badge_style":
+            cycle_style(cfg, -1 if action == "left" else 1)
         elif key == "activation":
             cfg[key] = "continuous" if cfg[key] == "voice" else "voice"
         elif action != "ok":
@@ -308,7 +312,7 @@ class View:
             if muted:
                 self.text(tr("Son coupé"), 706, y, 20, CORAL, 220, right=True)
             else:
-                self.bar(427, y - 3, p["volume"] / 100, color, 156)
+                self.bar(427, y - 3, p["volume"] / MAX_VOLUME, color, 156)
                 self.text(f"{p['volume']} %", 706, y, 20, color, 102, right=True)
         self.text(tr("MES RÉGLAGES"), 32, 446, 18, GREY, bold=True)
         self.text(
@@ -323,16 +327,17 @@ class View:
             right=True,
         )
         values = dict(
+            badge_style=tr(style_label(cfg)),
             volume=f"{cfg['volume']} %",
             gain=f"{cfg['gain']} %",
             threshold=f"{cfg['threshold']} dB",
             hold_ms=f"{cfg['hold_ms']} ms",
             activation=tr("À la voix") if cfg["activation"] == "voice" else tr("En continu"),
         )
-        for i, key in enumerate(LABELS if panel.talk else ["volume", "output"]):
-            y = 498 + i * 55
+        for i, key in enumerate(LABELS if panel.talk else LISTEN_LABELS):
+            y = 493 + i * 50
             selected = panel.selected == key
-            self.row(y - 24, 48, selected)
+            self.row(y - 22, 44, selected)
             dim = key in ("threshold", "hold_ms") and cfg["activation"] == "continuous"
             color = MINT if selected else GREY if dim else WHITE
             self.text(tr(LABELS[key]), 50, y, 20, color, 330)
@@ -826,7 +831,10 @@ def run(pipe):
                 last_draw = now
             if tags:
                 try:
-                    tags.update(speakers(panel.status) if win.screen is None else ())
+                    tags.update(
+                        speakers(panel.status) if win.screen is None else (),
+                        panel.local["badge_style"],
+                    )
                 except (OSError, AttributeError, ImportError, RuntimeError, MemoryError):
                     tags.close()
                     tags = None

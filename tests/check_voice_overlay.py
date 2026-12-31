@@ -201,6 +201,51 @@ class MixerTests(unittest.TestCase):
             self.assertTrue(self.opened(3))
             self.assertEqual([x.args[0] for x in op.call_args_list], ["listen", "listen"])
 
+    def test_boost_and_style_in_game(self):
+        p = self.ui
+        for _ in range(22):
+            p.action("right")
+        self.assertEqual(self.mix.receive(1, [1200], 1), [2400])
+        self.assertEqual(self.mix.receive(2, [1200], 1), [1200])
+        self.mix.command(dict(type="peer", id=p.selected, volume=205, muted=False))
+        self.assertEqual(self.mix.levels[1], 200)
+        p.selected = "volume"
+        for _ in range(30):
+            p.action("right")
+        self.assertEqual(self.mix.local["volume"], 200)
+        self.room.args.mode = "listen"
+        self.update()
+        self.assertIn("badge_style", p.rows())
+        p.selected = "badge_style"
+        p.action("right")
+        p.action("badge")
+        self.assertFalse(self.mix.local["badge"])
+        p.action("badge")
+        p.action("save")
+        saved = voice.read(self.root)
+        self.assertEqual(
+            (saved["badge_style"], saved["badge"], saved["volume"]), ("black", True, 200)
+        )
+        with self.assertRaises(ValueError):
+            live.settings(dict(saved, badge_style="invalid"))
+
+    def test_indicator_pixels(self):
+        import pygame as pg
+
+        for screen in ((1280, 720), (1920, 1080), (3840, 2160)):
+            names = ("Léa.67", "Cam", "Test", "Lou")
+            _, _, w, h = tags.placement((0, 0, *screen), len(names))
+            for style in tags.STYLES:
+                surface = tags.render(pg, names, (w, h), style)
+                raw = pg.image.tostring(surface, "BGRA")
+                visible = sum(r.width * r.height for r in tags.bounds(raw, w, h))
+                if style in ("white", "black"):
+                    self.assertEqual(surface.get_at((0, 0)).a, 0)
+                    self.assertTrue(0 < visible < w * h // 2)
+                    self.assertEqual(visible, sum(a >= 128 for a in raw[3::4]))
+                else:
+                    self.assertEqual(visible, w * h)
+
     def test_name_tags(self):
         self.mix.receive(1, [1000], 1)
         self.mix.receive(2, [900], 1)
@@ -258,7 +303,35 @@ class MixerTests(unittest.TestCase):
         self.assertEqual(overlay.tool("getwindowfocus", "-f"), game)
         tags_window = tags.Tags([0, 0, 1280, 720])
         try:
-            tags_window.update(("Léa.67", "Cam"))
+            import ctypes as C
+
+            names = ("Léa.67", "Cam")
+            tags_window.update(names)
+            shape = tags_window.shape.XShapeGetRectangles
+            shape.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_void_p, C.c_void_p]
+            shape.restype = C.POINTER(tags.Rectangle)
+            free = tags_window.x.XFree
+            free.argtypes = [C.c_void_p]
+
+            def area(kind):
+                count, order = C.c_int(), C.c_int()
+                rects = shape(
+                    tags_window.display, tags_window.wid, kind, C.byref(count), C.byref(order)
+                )
+                try:
+                    return sum(rects[i].width * rects[i].height for i in range(count.value))
+                finally:
+                    if rects:
+                        free(rects)
+
+            _, _, width, height = tags.placement(tags_window.screen, len(names))
+            for style in ("white", "dark", "light", "black"):
+                tags_window.update(names, style)
+                self.assertEqual(area(2), 0)
+                if style in ("dark", "light"):
+                    self.assertEqual(area(0), width * height)
+                else:
+                    self.assertTrue(0 < area(0) < width * height // 2)
             self.assertEqual(
                 overlay.tool("getwindowname", str(tags_window.wid)), "PartyDeck Speakers"
             )

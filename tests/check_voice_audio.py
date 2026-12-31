@@ -277,6 +277,7 @@ class Playback(unittest.TestCase):
         stream.written = stream.discarded = 0
         stream.speaker = 1
         stream.volume = 1.0
+        stream.limiter_gain = 1.0
         stream.pump = lambda: None
         self.budget = 0
         self.output = bytearray()
@@ -292,6 +293,32 @@ class Playback(unittest.TestCase):
             pa_stream_write=write, pa_stream_writable_size=lambda _: self.budget
         )
         return stream
+
+    def test_boost_and_peak_limit(self):
+        stream = self.sink()
+        quiet = [1234, -1234] * 160
+        for level in (0, 80, 100, 125, 150, 200):
+            stream.volume = level / 100
+            expected = [round(s * stream.volume) for s in quiet]
+            self.assertEqual(list(audio.playback_frame(iter(quiet), 0, stream)), expected)
+        for count in (1, 2, 4, 12):
+            # One participant at 200%, plus normal voices, then 200% master.
+            loud = [30000, 15000, -30000, 0] * 80
+            mix = engine.mix([[2 * x for x in loud]] + [loud] * (count - 1))
+            output = list(audio.playback_frame(mix, 0, stream))
+            self.assertLessEqual(max(map(abs, output)), 32767)
+            self.assertGreater(output[0], 0)
+            self.assertAlmostEqual(output[0], 2 * output[1], delta=2)
+            self.assertEqual(output[2], -output[0])
+            self.assertLess(stream.limiter_gain, 1)
+            for _ in range(8):
+                last = stream.limiter_gain
+                block = audio.playback_frame(quiet, 8, stream)
+                self.assertEqual(len(block), 312)
+                self.assertTrue(last <= stream.limiter_gain <= last + 0.125)
+            self.assertEqual(stream.limiter_gain, 1)
+        stream.play(quiet)
+        self.assertEqual(list(array.array("h", stream.playback)), [2 * s for s in quiet])
 
     def test_fragmented_playback(self):
         # 1500 packets per 30 s, but the device only wakes 672 times. Some

@@ -208,6 +208,7 @@ class SharedAudio:
         self.last_underflow = -1
         self.overruns = 0
         self.volume = cfg["volume"] / 100
+        self.limiter_gain = 1.0
         try:
             self.loop = pa.pa_mainloop_new()
             if not self.loop:
@@ -363,7 +364,7 @@ class SharedAudio:
     def play(self, block, trim=0):
         from partydeck_voice_audio import playback_frame
 
-        self.playback.extend(bytes(playback_frame(block, trim, self.volume)))
+        self.playback.extend(bytes(playback_frame(block, trim, self)))
         self.flush_playback()
         if len(self.playback) > OUTPUT_LIMIT:
             # Bound delay even if a device is suspended while a game runs.

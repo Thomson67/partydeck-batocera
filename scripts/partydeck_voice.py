@@ -14,7 +14,9 @@ import zipfile
 from pathlib import Path
 
 import partydeck_voice_mic as mic
+import partydeck_voice_tags as tags
 from partydeck_i18n import tr
+from partydeck_voice_audio import MAX_VOLUME
 
 TITLE = "PartyDeck Voice"
 MODES = ("off", "listen", "talk")
@@ -27,6 +29,7 @@ DEFAULTS = {
     "output": "",
     "volume": 80,
     "badge": True,
+    "badge_style": tags.DEFAULT_STYLE,
     "code": "",
     "address": "",
 }
@@ -76,12 +79,14 @@ def validate(data):
         raise ValueError
     if not all(type(cfg[k]) is type(v) for k, v in DEFAULTS.items()):
         raise ValueError
+    if cfg["badge_style"] not in tags.STYLES:
+        raise ValueError
     if cfg["activation"] not in ("continuous", "voice"):
         raise ValueError
     for key, (low, high, step) in mic.LIMITS.items():
         if not low <= cfg[key] <= high or (cfg[key] - low) % step:
             raise ValueError
-    if any(cfg[k] not in MODES for k in ("lan", "online")) or not 0 <= cfg["volume"] <= 100:
+    if any(cfg[k] not in MODES for k in ("lan", "online")) or not 0 <= cfg["volume"] <= MAX_VOLUME:
         raise ValueError
     for key in ("input", "output"):
         if len(cfg[key]) > 512 or "\0" in cfg[key]:
@@ -215,6 +220,7 @@ def process(
     if not probe and cfg.get("_overlay"):
         audio["_overlay"] = cfg["_overlay"]
         audio["badge"] = cfg.get("badge", True)
+        audio["badge_style"] = cfg.get("badge_style", tags.DEFAULT_STYLE)
     payload = (key.hex() + "\n" + json.dumps(audio) + "\n").encode()
     child = subprocess.Popen(args, env=env, stdin=subprocess.PIPE, stdout=output, stderr=output)
     try:

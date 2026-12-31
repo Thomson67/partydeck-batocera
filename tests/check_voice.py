@@ -100,6 +100,25 @@ class Settings(unittest.TestCase):
         self.assertNotEqual(voice.online_key("fh2", saved), voice.online_key("other", saved))
         self.assertEqual(voice.checked_code("abcd efgh-ijkl"), "ABCDEFGHIJKL")
 
+    def test_indicator_and_playback_boost(self):
+        panel = self.panel
+        self.assertEqual(voice.validate({"badge": False})["badge_style"], "white")
+        panel.row = ROWS.index("badge_style")
+        for style in ("black", "dark", "light"):
+            panel.action(self.app, "right")
+            self.assertEqual(panel.cfg["badge_style"], style)
+        panel.action(self.app, "ok")
+        self.assertFalse(panel.cfg["badge"])
+        panel.action(self.app, "left")
+        self.assertTrue(panel.cfg["badge"])
+        panel.row = ROWS.index("volume")
+        for _ in range(30):
+            panel.action(self.app, "right")
+        panel.action(self.app, "launch")
+        saved = voice.read(self.base)
+        self.assertEqual((saved["volume"], saved["badge_style"]), (200, "light"))
+        self.assertEqual(saved["gain"], voice.DEFAULTS["gain"])
+
     def test_disabled_and_invalid(self):
         self.panel.confirm(self.app)
         self.app.library_pool.submit.assert_not_called()
@@ -115,6 +134,8 @@ class Settings(unittest.TestCase):
             {"online": "talk", "connection": "private"},
             {"connection": "invalid"},
             {"volume": True},
+            {"volume": 201},
+            {"badge_style": "blue"},
             {"code": "123"},
             {"address": "example.com"},
             {"lan": "yes"},

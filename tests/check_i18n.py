@@ -67,6 +67,14 @@ for language, title, restart in (
     assert voice_panel.label('listen') == ('Écoute seule' if language == 'fr' else 'Listen only')
     for text in (
         'En salon',
+        'Jusqu’à 200 % pour les voix reçues. Le son du jeu et le gain du micro restent inchangés.',
+        'Indicateur vocal',
+        'Blanc sans fond',
+        'Noir sans fond',
+        'Blanc sur fond sombre',
+        'Noir sur fond clair',
+        'Masqué',
+        'Choisissez la couleur du pseudo et son fond. X / Carré dans le salon vocal masque ou réaffiche le dernier style.',
         'X / Carré · Indicateur actif',
         'X / Carré · Indicateur masqué',
         'Choisissez entre 4 et 64 caractères.',

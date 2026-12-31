@@ -193,10 +193,11 @@ Avec Voice activé en LAN ou en ligne, maintenez **HK + Haut de la croix directi
 
 - **Haut / Bas** parcourt les participants Voice et les réglages. Chaque PC connecté à Voice a une entrée, même si plusieurs personnes partagent ce PC. Les barres indiquent qui parle.
 - Sur une personne, **A / Croix** ou **Entrée** coupe ou rétablit sa voix uniquement chez vous. **Gauche / Droite** règle son volume. Les choix individuels disparaissent au départ du participant ou à la fermeture du salon.
-- **Y / Triangle** ou **M** coupe ou rétablit votre micro. **Gain du micro** règle le niveau envoyé. **Volume des voix** règle ce que vous entendez. En **Écoute seule**, le micro reste fermé.
+- **Y / Triangle** ou **M** coupe ou rétablit votre micro. **Gain du micro** règle le niveau envoyé. En **Écoute seule**, le micro reste fermé.
+- **Volume des voix** et le volume de chaque personne vont de 0 à 200 % par pas de 5 %. À 100 %, le niveau reste identique aux versions précédentes. Pour une voix faible, augmentez d’abord son volume individuel. Un limiteur atténue les pics à la sortie.
 - Sur **Microphone** ou **Sortie vocale**, utilisez **Gauche / Droite**, puis **A / Croix** pour basculer. La liste s’actualise automatiquement tant que le panneau est ouvert. Si le micro USB disparaît, Voice attend son retour sans choisir un autre micro. Pour utiliser un autre casque, sélectionnez ses deux périphériques. Le son du jeu garde sa sortie.
 - **START** ou **F5** enregistre les réglages audio de ce PC pour les prochaines parties. Les mises en sourdine restent temporaires. **B / Rond** ou **Échap** ferme le panneau et conserve vos réglages pour la partie en cours.
-- Un petit indicateur en haut de l’écran affiche les pseudos des interlocuteurs qui parlent. **X / Carré** ou **I** dans le panneau permet de le masquer ou de le réactiver.
+- **Indicateur vocal** affiche le nom des personnes qui parlent en haut de l’écran. Choisissez avec **Gauche / Droite** du texte blanc ou noir sans fond, du blanc sur fond sombre, du noir sur fond clair ou **Masqué**. Le blanc sans fond est le réglage initial. Dans le panneau, **X / Carré** ou **I** masque ou réaffiche le dernier style.
 
 ##### Tester et régler le micro
 
@@ -389,10 +390,11 @@ With LAN or Online Voice enabled, hold **Hotkey + D-pad Up** for about a third o
 
 - **Up / Down** moves between Voice participants and settings. There is one entry per connected PC, including PCs shared by several players. The bars show who is speaking.
 - On a participant, **A / Cross** or **Enter** toggles a local mute. **Left / Right** adjusts their volume. Individual preferences reset when the participant leaves or the room closes.
-- **Y / Triangle** or **M** toggles your microphone. **Microphone gain** adjusts what you send. **Voice volume** adjusts what you hear. **Listen only** keeps the microphone closed.
+- **Y / Triangle** or **M** toggles your microphone. **Microphone gain** adjusts what you send. **Listen only** keeps the microphone closed.
+- **Voice volume** and individual levels range from 0 to 200% in 5% steps. At 100% the level is unchanged. For one quiet speaker, try raising their individual volume first. A limiter controls output peaks.
 - On the microphone or voice output row, choose with **Left / Right** and confirm with **A / Cross**. Device lists refresh while the panel is open. If a USB microphone disappears, Voice waits for it to return. To switch headsets, select both the new input and output. Game audio keeps its own output.
 - **START** or **F5** saves this PC's audio preferences for future games. Mutes stay temporary. **B / Circle** or **Escape** closes the panel and keeps your changes for this game.
-- A small indicator near the top of the screen names active remote speakers. Press **X / Square** or **I** in the panel to hide or restore it.
+- **Speaker indicator** shows the names of people speaking near the top of the screen. Use **Left / Right** to select white or black text with no background, white on dark, black on light or **Hidden**. The default is white with no background. Press **X / Square** or **I** in the panel to hide or restore the last style.
 
 #### Testing and tuning the microphone
 

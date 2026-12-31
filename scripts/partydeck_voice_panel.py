@@ -7,9 +7,21 @@ import partydeck_voice as voice
 import partydeck_voice_audio as audio
 import partydeck_voice_mic as mic
 import partydeck_voice_pulse as pulse
+import partydeck_voice_tags as tags
 from partydeck_i18n import tr
 
-ROWS = ("online", "connection", "lan", "input", "output", "volume", "mic", "code", "address")
+ROWS = (
+    "online",
+    "connection",
+    "lan",
+    "input",
+    "output",
+    "volume",
+    "mic",
+    "badge_style",
+    "code",
+    "address",
+)
 LABELS = (
     "Vocal en ligne",
     "Connexion vocale en ligne",
@@ -18,6 +30,7 @@ LABELS = (
     "Sortie vocale",
     "Volume des voix",
     "Test et réglages du micro",
+    "Indicateur vocal",
     "Code du groupe en ligne",
     "IPv4 de l’hôte vocal",
 )
@@ -102,6 +115,8 @@ class Panel:
         return ROWS if self.cfg["connection"] == "private" else ROWS[:-2]
 
     def value(self, key):
+        if key == "badge_style":
+            return tr(tags.style_label(self.cfg))
         if key == "mic":
             return tr(MIC_MODES[self.cfg["activation"]]) + "     ›"
         val = self.cfg[key]
@@ -222,11 +237,13 @@ class Panel:
             step = -1 if action == "left" else 1
             if key == "mic":
                 return
-            if key in ("code", "address"):
+            if key == "badge_style":
+                tags.cycle_style(self.cfg, step)
+            elif key in ("code", "address"):
                 if action == "ok":
                     self.edit(app, key)
             elif key == "volume":
-                self.cfg[key] = min(100, max(0, self.cfg[key] + step * 5))
+                self.cfg[key] = min(audio.MAX_VOLUME, max(0, self.cfg[key] + step * 5))
             else:
                 if key == "connection":
                     choices = tuple(CONNECTIONS)
@@ -292,6 +309,10 @@ class Panel:
 
     def hint(self):
         key = ROWS[self.row]
+        if key == "badge_style":
+            return tr(
+                "Choisissez la couleur du pseudo et son fond. X / Carré dans le salon vocal masque ou réaffiche le dernier style."
+            )
         if key == "mic":
             return tr(
                 "Réglez la sensibilité et testez votre micro en local, sans rejoindre de salon."
@@ -312,7 +333,11 @@ class Panel:
             return tr(
                 "Micro actif utilise vos réglages de transmission. Écoute seule garde le micro fermé en partie."
             )
-        if key in ("volume", "output"):
+        if key == "volume":
+            return tr(
+                "Jusqu’à 200 % pour les voix reçues. Le son du jeu et le gain du micro restent inchangés."
+            )
+        if key == "output":
             return tr(
                 "Ce réglage concerne les voix uniquement. Le son du jeu reste sur sa sortie habituelle."
             )
@@ -445,11 +470,11 @@ class Panel:
         )
         compact = self.cfg["connection"] == "private"
         for i, key in enumerate(self.rows()):
-            y = 166 + i * (60 if compact else 77)
-            dy = 12 if compact else 18
+            y = 166 + i * (55 if compact else 69)
+            dy = 10 if compact else 16
             selected = self.row == i
             app.box(
-                (68, y, 1304, 54 if compact else 67),
+                (68, y, 1304, 49 if compact else 61),
                 (26, 60, 74) if selected else (24, 34, 52),
                 MINT if selected else None,
             )
