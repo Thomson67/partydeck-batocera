@@ -424,6 +424,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert not (upper/'data.000').exists()
     assert modified.read_bytes() == b'modified'
     assert (archives/'data.001').read_bytes() == b'original'
+    # Simulate a filesystem where even restored mtime and ctime match. The
+    # private bytes must survive an inconclusive staging clock check.
+    key = relative/'data.001'
+    same = {key: (b.file_identity(source_stat), b.file_identity(modified.stat()))}
+    with patch.object(os, 'utime', side_effect=OSError('clock unavailable')):
+        ambiguous = b._settle_d2r_clones(root, same)
+    with patch.object(b.filecmp, 'cmp', wraps=compare) as checked:
+        assert b.prune_d2r_archives(area, rom, prepared=ambiguous) == 0
+        checked.assert_called_once_with(modified, archives/'data.001', shallow=False)
+    assert modified.read_bytes() == b'modified'
 print('Diablo II: reflink-only staging, mergerfs branch selection and safe archive cleanup verified.')
 
 with tempfile.TemporaryDirectory() as tmp:

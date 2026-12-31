@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 from partydeck_i18n import tr
@@ -781,6 +782,27 @@ def physical_archive(source):
     return path if paths == {path} and path.is_absolute() and path.resolve() == path else None
 
 
+def _settle_d2r_clones(staging, prepared):
+    """Do not hand Wine a clone while its creation ctime can still be reused."""
+    if not prepared:
+        return prepared
+    newest = max(clone[2] for _, clone in prepared.values())
+    # The temporary directory and the hard-linked clones share a filesystem.
+    # Check its clock once per batch, without touching any game file.
+    for delay in (0, .002, .004, .008, .016):
+        if delay:
+            time.sleep(delay)
+        try:
+            os.utime(staging, None)
+            if Path(staging).stat().st_ctime_ns > newest:
+                return prepared
+        except OSError:
+            break
+    # Coarse or unavailable timestamps: retain inode accounting but force the
+    # byte comparison in prune_d2r_archives, even if a game restores mtime.
+    return {path: (source, (*clone[:2], None)) for path, (source, clone) in prepared.items()}
+
+
 def stage_d2r_archives(area, target, *, original=None):
     """Create writable CASC files with shared blocks, never with a full copy."""
     from partydeck_borderlands2 import child
@@ -854,7 +876,7 @@ def stage_d2r_archives(area, target, *, original=None):
                 continue
             finally:
                 clone.unlink(missing_ok=True)
-    return prepared
+        return _settle_d2r_clones(staging, prepared)
 
 
 def prune_d2r_archives(area, target, *, prepared=None, original=None):
