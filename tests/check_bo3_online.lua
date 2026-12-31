@@ -2,7 +2,7 @@
 local file = assert(io.open("plugins/BO3/partydeck_online.lua", "r"))
 local code = file:read("*a")
 file:close()
-local done, marker, timer, nav, network, player, current, busy, keyboard
+local marker, timer, nav, network, player, current, busy, keyboard
 local commands, calls, dvars = {}, {}, {}
 local function mount(action, id)
     local header = string.format('local action, endpoint, launch = %q, "93.184.216.34:27017", %q\n', action, id)
@@ -84,6 +84,12 @@ start("locked","cancel")
 step(3)
 reply("")
 assert(#commands == 2)
+start("locked","manual")
+step(3)
+nav = 81
+reply("another")
+assert(#commands == 2 and dvars.password == "example")
+nav = 4
 for action, target in pairs({mp="multiplayer",zm="zombies",cp="campaign"}) do
     start(action,action)
     step(5)

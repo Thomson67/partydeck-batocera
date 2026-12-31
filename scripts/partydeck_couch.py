@@ -3506,8 +3506,6 @@ class App:
                         subtitle = tr('Sur écran large, remplissez chaque moitié ou gardez le cadrage d’origine avec des bandes noires.')
                     elif selected == 'bo3.native_download':
                         subtitle = tr('PartyDeck récupère l’EXE compatible (106 Mo) si nécessaire. Désactivez pour laisser BOIII le proposer.')
-                    elif self.model.data.get('play_mode') == 'online':
-                        subtitle = tr('BO3 · Un joueur par PC. START ouvre les serveurs Ezz et les modes de BOIII.')
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 if self.model.data['adapter'] == fh2.ADAPTER and self.tab == 2 and len(rows)>7 and self.row < len(rows):
@@ -3518,6 +3516,9 @@ class App:
             elif self.model.data.get('play_mode') == 'online' and self.model.data.get('adapter') not in lan.ONLINE_ADAPTERS:
                 self.text(tr('Online indisponible pour ce jeu. Choisissez Split ou LAN dans Mode de jeu.'),
                           418, 310, 16, (255, 201, 90), 950)
+            elif self.model.data.get('adapter') == bo3.ADAPTER and self.model.data.get('play_mode') == 'online':
+                self.text(tr('BO3 · Un joueur par PC. START ouvre les serveurs Ezz et les modes de BOIII.'),
+                          418, 310, 16, (150, 169, 193), 950)
             elif self.model.data.get('adapter') == fh2.ADAPTER and self.model.data.get('play_mode') != 'lan':
                 subtitle = (tr('Internet activé pour J1 · Serveurs Horizon Connect et hébergement via playit.gg')
                             if fh2.online(self.model.data) else tr('Choisissez l’hôte et les IA dans Joueurs, puis l’activité de départ dans Options.'))

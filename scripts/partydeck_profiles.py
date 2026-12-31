@@ -782,6 +782,9 @@ def launch_profile(base, rom):
         if not edit_profile(base, rom):
             return 0
         data = read_profile(base, rom)
+        if data.get('adapter') == bo3.ADAPTER and data.get('play_mode') == 'online':
+            from partydeck_online import launch
+            return launch(base, rom=rom)
     command = [str(base / "windows-party"), "party", str(rom),
                data["players"], data["split"], data["input"]]
     os.execv(command[0], command)

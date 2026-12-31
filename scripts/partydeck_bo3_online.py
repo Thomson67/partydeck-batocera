@@ -13,6 +13,7 @@ import threading
 import time
 import unicodedata
 
+from partydeck_bo3 import PLAYMODES, info_response, player_count
 from partydeck_i18n import tr
 
 REQUEST = 'PARTYDECK_BO3_ONLINE'
@@ -22,6 +23,29 @@ LIST = PREFIX + b'getservers T7 8 full empty'
 MODES = ('all', 'mp', 'zm', 'cp', 'other')
 NATIVE = ('menu', 'mp', 'zm', 'cp', 'quick')
 MAX_LISTINGS = 512
+
+# The public protocol sends internal asset IDs. Keep unknown Workshop names intact.
+MAPS = {
+    'zm_zod': 'Shadows of Evil', 'zm_factory': 'The Giant', 'zm_castle': 'Der Eisendrache',
+    'zm_island': 'Zetsubou No Shima', 'zm_stalingrad': 'Gorod Krovi', 'zm_genesis': 'Revelations',
+    'zm_prototype': 'Nacht der Untoten', 'zm_asylum': 'Verrückt', 'zm_sumpf': 'Shi No Numa',
+    'zm_theater': 'Kino der Toten', 'zm_cosmodrome': 'Ascension', 'zm_temple': 'Shangri-La',
+    'zm_moon': 'Moon', 'zm_tomb': 'Origins', 'mp_nuketown_x': 'Nuk3town', 'mp_biodome': 'Aquarium',
+    'mp_apartments': 'Evac', 'mp_ethiopia': 'Hunted', 'mp_sector': 'Breach', 'mp_veiled': 'Rift',
+    'mp_crucible': 'Verge', 'mp_waterpark': 'Splash', 'mp_chinatown': 'Knockout', 'mp_kung_fu': 'Empire',
+    'mp_arena': 'Gauntlet', 'mp_rome': 'Citadel', 'mp_miniature': 'Micro', 'mp_banzai': 'Berserk',
+    'mp_platform': 'Cryogen', 'mp_conduit': 'Rumble', 'mp_aerospace2': 'Outlaw',
+}
+
+
+def map_label(name):
+    if name == 'core_frontend':
+        return tr('Salon BOIII')
+    if name in MAPS:
+        return MAPS[name]
+    if re.fullmatch(r'mp_[a-z]+', name):
+        return name[3:].capitalize()
+    return name
 
 
 def mode_label(mode):
@@ -110,28 +134,27 @@ def clean(text):
 
 
 def status(packet, challenge, ms):
-    head = PREFIX + b'infoResponse'
-    if packet[:len(head)].lower() != head.lower() or packet[len(head):len(head)+1] not in (b'\n', b' '):
+    # Share BOIII's LAN decoder, including its duplicate-field and challenge checks.
+    raw = info_response(packet, challenge.encode('ascii'))
+    if not raw or raw.get(b'protocol') != b'8' or raw.get(b'sub_protocol', b'0') not in (b'0', b'1'):
         return None
-    words = packet[len(head)+1:].rstrip(b'\0\n').decode('utf-8', 'replace').removeprefix('\\').split('\\')
-    info = dict(zip(words[::2], words[1::2]))
-    if (info.get('challenge') != challenge or info.get('gamename') != 'T7'
-            or info.get('protocol') != '8' or info.get('sub_protocol', '0') not in ('0', '1')):
+    humans = player_count(raw)
+    limit = raw.get(b'sv_maxclients', b'')
+    if humans is None or not re.fullmatch(rb'[1-9][0-9]?', limit) or int(raw[b'clients']) > int(limit):
         return None
-    try:
-        clients, bots, limit = int(info['clients']), int(info.get('bots', '0')), int(info['sv_maxclients'])
-    except (ValueError, KeyError):
+    def field(key):
+        return clean(raw.get(key, b'').decode('utf-8', 'replace'))
+    name, kind = field(b'mapname'), field(b'gametype')
+    # BOIII refuses empty maps/rules and a frontend without a joinable party.
+    if not name or not kind or (name == 'core_frontend' and not raw.get(b'lobby')):
         return None
-    if not (0 <= bots <= clients <= limit <= 255 and limit):
-        return None
-    mode = {'0': 'zm', '1': 'mp', '2': 'cp'}.get(info.get('playmode'), 'other')
-    mod = next((clean(info[k]) for k in ('modName', 'modId', 'usermapId', 'workshop_id')
-                if info.get(k) not in (None, '', '0')), '')
-    kind = clean(info.get('gametype', ''))
-    if info.get('hc') == '1':
+    mode = PLAYMODES.get(raw.get(b'playmode'), b'other').decode('ascii')
+    mod = next((field(k) for k in (b'modName', b'modId', b'usermapId', b'workshop_id')
+                if raw.get(k) not in (None, b'', b'0', b'usermaps')), '')
+    if raw.get(b'hc') == b'1':
         kind += ' HC'
-    return Status(clean(info.get('hostname', '')), mode, clean(info.get('mapname', '')),
-                  kind, mod, info.get('isPrivate') == '1', clients-bots, bots, limit, ms)
+    return Status(field(b'hostname'), mode, name, kind, mod, raw.get(b'isPrivate') == b'1',
+                  humans, int(raw[b'bots']), int(limit), ms)
 
 
 def directory(closed):

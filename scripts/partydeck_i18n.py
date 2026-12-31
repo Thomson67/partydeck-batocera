@@ -2047,6 +2047,7 @@ EN.update({
     "BO3 · Saisissez une adresse IPv4 publique suivie du port.": "BO3 · Enter a public IPv4 address followed by the port.",
     "BO3 · Sélection Online invalide.": "BO3 · Invalid Online selection.",
     "Ezz · Les joueurs affichés excluent les bots. BOIII gère les mods et les mots de passe.": "Ezz · Player counts exclude bots. BOIII handles mods and passwords.",
+    "Salon BOIII": "BOIII lobby",
     "Menu complet BOIII": "Full BOIII menu",
     "Partie rapide en multijoueur": "Multiplayer quick match",
     "Ezz indisponible · Le menu BOIII et les adresses enregistrées restent accessibles.": "Ezz unavailable · You can still use the BOIII menu and saved addresses.",

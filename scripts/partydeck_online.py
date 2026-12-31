@@ -764,7 +764,8 @@ class Online(App):
         if filtered and not self.bo_menu:
             self.text('‹  '+ezz.mode_label(self.bo_mode)+'  ›', 290, 223, 20, MINT, 272)
         if rows:
-            self.text(f'{rows.index(self.selection)+1} / {len(rows)}', 136 if filtered else 217, 226, 20, MUTED, 150)
+            self.text(f'{rows.index(self.selection)+1} / {len(rows)}', 136 if filtered and not self.bo_menu else 217,
+                      226, 20, MUTED, 150)
         if rows and not self.bo_menu:
             self.text(tr('Joueurs'), 572, 226, 20, MUTED, 124)
             self.text(tr('Latence'), 715, 226, 20, MUTED, 153)
@@ -799,7 +800,7 @@ class Online(App):
                     self.text(room_title(address, info),121,y+11,23,WHITE,440)
                 caption = source.title
                 if is_bo and info:
-                    caption = ' · '.join(filter(None, ('BOIII', ezz.mode_label(info.mode), info.map_name)))
+                    caption = ' · '.join(('BOIII', ezz.mode_label(info.mode), ezz.map_label(info.map_name)))
                 self.text(caption,121,y+49,18,MUTED,442)
                 if info:
                     if not is_bo and info.voice:
@@ -868,7 +869,7 @@ class Online(App):
                 'mp': tr('Ouvrir le multijoueur et choisir une partie publique ou privée.'),
                 'zm': tr('Choisir une carte et inviter ses amis dans Zombies.'),
                 'cp': tr('Choisir une mission de campagne en coopération.'),
-                'quick': tr('Laisser BOIII chercher une partie publique.') }[key]
+                'quick': tr('Laisser BOIII chercher une partie publique.')}[key]
 
     def bo_details(self, address, info):
         native = address.startswith('@')
@@ -878,7 +879,7 @@ class Online(App):
             lines = (tr('Un joueur par PC'), tr('Invitations et réglages dans BOIII.'))
         elif info:
             title = info.room_name or address
-            lines = (' · '.join(filter(None, (info.map_name, info.kind))),
+            lines = (' · '.join((ezz.map_label(info.map_name), info.kind)),
                      ezz.mode_label(info.mode)+'   ·   '+tr('{p0} bots', p0=info.bots),
                      ('Mod · '+info.mod) if info.mod else address,
                      tr('Mot de passe demandé dans BOIII.') if info.locked else '')

@@ -12,7 +12,10 @@ if not root or not root.addElement or not LUI.UITimer.newElementTimer then retur
 -- A new frontend VM can be created on return from a match. Keep a process
 -- marker as well as a Lua guard. Never leave a second join queued.
 local function consumed()
-    if Engine.DvarString and Engine.DvarString(nil, "partydeck_online_done") == launch then return true end
+    if Engine.DvarString then
+        local ok, value = pcall(Engine.DvarString, nil, "partydeck_online_done")
+        if ok and value == launch then return true end
+    end
     if Engine.GetGlobalModel and Engine.GetModel and Engine.GetModelValue then
         local model = Engine.GetModel(Engine.GetGlobalModel(), "partydeck.onlineDone")
         if model and Engine.GetModelValue(model) == launch then return true end
@@ -38,7 +41,11 @@ local function join(controller)
     end
     if action ~= "locked" then connect(); return end
     if not ShowKeyboard or not Enum.KeyboardType or not Engine.SetDvar then return end
-    local menu = (root.getMenu and root:getMenu("Lobby")) or root.Lobby or root
+    local menu = root.Lobby or root
+    if root.getMenu then
+        local ok, lobby = pcall(root.getMenu, root, "Lobby")
+        if ok and lobby then menu = lobby end
+    end
     if not menu.registerEventHandler then return end
     local previous = menu.m_eventHandlers and menu.m_eventHandlers.ui_keyboard_input
     local waiting = true
@@ -46,11 +53,14 @@ local function join(controller)
         if waiting and event.type == Enum.KeyboardType.KEYBOARD_TYPE_SERVER_PASSWORD then
             waiting = false
             if previous then menu:registerEventHandler("ui_keyboard_input", previous) end
-            if frontend() and event.input and event.input ~= "" then
-                Engine.SetDvar("password", event.input)
-                Engine.SetDvar("live_steam_server_password", event.input)
-                connect()
+            if not frontend() or LobbyData.GetLobbyNav() ~= LobbyData.UITargets.UI_MODESELECT.id then
+                if previous then return previous(element, event) end
+                return false
             end
+            if not event.input or event.input == "" then return true end
+            Engine.SetDvar("password", event.input)
+            Engine.SetDvar("live_steam_server_password", event.input)
+            connect()
             return true
         end
         if previous then return previous(element, event) end

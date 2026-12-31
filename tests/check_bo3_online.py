@@ -53,6 +53,11 @@ def protocol():
         assert (info.players, info.bots, info.capacity, info.ms) == (2, 3, 8, 36)
         assert info.locked and info.mod == 'Workshop'
     assert ezz.status(packet(), 'xyz', 12) is None
+    assert ezz.map_label('zm_temple') == 'Shangri-La'
+    assert ezz.map_label('zm_custom_2025') == 'zm_custom_2025'
+    assert ezz.status(packet() + b'\\clients\\1', 'abc', 10) is None
+    assert ezz.status(packet().replace(b'zm_temple', b''), 'abc', 10) is None
+    assert ezz.status(packet().replace(b'zm_temple', b'core_frontend'), 'abc', 10) is None
     for old, new in ((b'protocol\\8', b'protocol\\7'), (b'bots\\3', b'bots\\6'),
                      (b'sub_protocol\\1', b'sub_protocol\\3'), (b'T7', b'different')):
         assert ezz.status(packet().replace(old, new), 'abc', 10) is None
@@ -105,6 +110,11 @@ def launcher(base):
     original = path.read_bytes()
     with patch.object(profiles.es, 'overrides', return_value={'play_mode': 'online'}), \
             patch.object(hub, 'launch', return_value=0) as launched:
+        assert profiles.launch_profile(base, rom) == 0
+        launched.assert_called_once_with(base, rom=rom)
+    with patch.object(profiles, 'read_profile', side_effect=[
+            dict(profile, configure_before_launch=True), dict(profile, play_mode='online')]), \
+            patch.object(profiles, 'edit_profile', return_value=True), patch.object(hub, 'launch', return_value=0) as launched:
         assert profiles.launch_profile(base, rom) == 0
         launched.assert_called_once_with(base, rom=rom)
     session = dict(play_mode='online')
