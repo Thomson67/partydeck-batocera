@@ -319,9 +319,15 @@ class Room:
         elif self.audio and self.streams and not draining and self.stats["decoded"]:
             # Voice activation intentionally stops sending packets. Keep the
             # sink running between phrases without feeding the codec, mixer or
-            # network. Top up to 40–60 ms, never stockpile silence on a slow
-            # device. A returning speaker takes priority on the very next tick.
+            # network. A returning speaker takes priority on the very next tick.
             budget = (3 * FRAME_BYTES - self.audio.queued()) // FRAME_BYTES
+            # On Pulse, target minus writable is only an estimate: the server
+            # may withhold new requests until prebuffering completes. Maintain
+            # the 20 ms cadence even then, unless a full block is still unsent.
+            if self.audio.driver == "pulse":
+                if len(self.audio.playback) >= FRAME_BYTES:
+                    return
+                budget = max(1, budget)
             for _ in range(min(2, budget)):
                 self.audio.play(SILENCE)
                 self.stats["silence_ms"] += 20

@@ -199,6 +199,7 @@ class Resume(unittest.TestCase):
         self.assertFalse(self.queue, "Do not wake the sink before the first speaker")
         self.room.stats["decoded"] = 1
         # A suspended output must not accumulate seconds of extra latency.
+        self.room.audio.driver = "sdl"
         for i in range(3000):
             self.room.tick(1 + i * 0.02)
         self.assertLessEqual(len(self.queue), 3)
@@ -207,6 +208,22 @@ class Resume(unittest.TestCase):
         self.room.tick(61.0, draining=True)
         self.room.streams.clear()
         self.room.tick(61.02)
+        self.assertFalse(self.queue)
+
+    def test_pulse_waiting_for_prebuffer(self):
+        self.prepare()
+        self.room.stats["decoded"] = 1
+        # A Pulse server can report most of its target as occupied despite
+        # draining the last submitted block. Keep feeding one block per tick.
+        self.room.audio.queued = lambda: 5 * pulse.FRAME
+        for i in range(100):
+            self.room.tick(i * 0.02)
+            self.assertEqual(len(self.queue), 1)
+            self.assertEqual(self.queue.popleft(), (0,) * 320)
+        self.assertEqual(self.room.stats["silence_ms"], 2000)
+        self.room.audio.playback = bytearray(pulse.FRAME)
+        for i in range(100):
+            self.room.tick(2 + i * 0.02)
         self.assertFalse(self.queue)
 
     def test_first_syllable_out_of_order(self):
