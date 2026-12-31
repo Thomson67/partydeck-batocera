@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import traceback
 import time
 import uuid
@@ -1887,45 +1888,133 @@ def set_hotkey_context(binary, context):
     subprocess.run(command, check=True, timeout=5)
 
 
+def exit_buttons(node, pad, custom=Path('/userdata/system/configs/hotkeys.keys')):
+    """Use the original pad's live exit mapping, even if Wine sees its relay."""
+    from evdev import ecodes as e
+    from partydeck_reconnect import exit_keys
+    keys = set(pad.capabilities(absinfo=False).get(e.EV_KEY, ()))
+    if e.BTN_SOUTH not in keys:
+        return None
+    codes = exit_keys(node)
+    if not codes:
+        if custom.exists():
+            return None
+        from partydeck_voice_overlay import bindings
+        layout = bindings(pad)
+        pair = (layout.get('hotkey') or layout.get('hotkeyenable'), layout.get('start'))
+        if not all(item and item.get('type') == 'button' and item.get('code') for item in pair):
+            return None
+        codes = {int(item['code']) for item in pair}
+    return codes if len(codes) == 2 and codes <= keys else None
+
+
+def watch_exit(pairs, stop, requested):
+    # Never grab the controller or change evmapy. The stable endpoint also
+    # follows a physical controller reconnected under a different event number.
+    try:
+        from evdev import InputDevice
+    except ImportError:
+        print('Windows Party · HK+Start fallback · evdev unavailable', flush=True)
+        return
+    with ExitStack() as stack:
+        pads = {}
+        for node, endpoint in pairs:
+            try:
+                pad = InputDevice(str(endpoint))
+                stack.callback(pad.close)
+                codes = exit_buttons(node, pad)
+                if codes:
+                    pads[node] = pad, codes, codes.isdisjoint(pad.active_keys())
+            except (OSError, ValueError, TypeError, ImportError):
+                continue
+        print(f'Windows Party · HK+Start fallback · pads={len(pads)}', flush=True)
+        while pads and not stop.wait(0.025):
+            for node, (pad, codes, armed) in list(pads.items()):
+                try:
+                    down = set(pad.active_keys())
+                except OSError:
+                    del pads[node]
+                    continue
+                if not armed:
+                    pads[node] = pad, codes, codes.isdisjoint(down)
+                elif down == codes:
+                    requested.set()
+                    return
+
+
 class SessionHotkey:
     def __init__(self):
         self.binary = shutil.which('hotkeygen')
         self.previous = None
         self.action = None
+        self.native = False
+        self.monitor = None
+        self.pairs = ()
+        self.next_check = 0
+        self.worker = None
+        self.stop = threading.Event()
+        self.requested = threading.Event()
 
-    def start(self):
+    def start(self, voice=None):
         pid = os.getpid()
         stamp = process_start_time(pid)
         if not self.binary or not stamp:
             return
         self.previous = hotkey_context()
-        _, keys, common = self.previous or ('', {}, True)
         if self.previous and self.previous[0] == 'windows-party':
             self.previous = None
+        _, keys, common = self.previous or ('', {}, True)
         self.action = shlex.join([sys.executable, str(Path(__file__).resolve()),
                                   '_stop-session', str(pid), stamp])
+        # A context update reloads all input devices on Batocera 43. Register
+        # Voice together with exit, before creating any virtual controllers.
+        keys = {**keys, 'exit': self.action}
+        options = voice.cfg.get('_overlay') if voice else None
+        if options and not keys.get('previous_slot') and not keys.get('KEY_PREVIOUS') and shutil.which('touch'):
+            try:
+                from partydeck_voice_overlay import available, hotkey_action
+                if available():
+                    keys['previous_slot'] = hotkey_action(options)
+            except (ImportError, OSError, ValueError, KeyError):
+                pass
         try:
-            set_hotkey_context(self.binary, ('windows-party', {**keys, 'exit': self.action}, common))
+            set_hotkey_context(self.binary, ('windows-party', keys, common))
         except (OSError, subprocess.SubprocessError) as error:
             print(f'Windows Party hotkey: {error}', flush=True)
-
-    def enable_voice(self, session):
-        options = session.cfg.get('_overlay') if session else None
-        if not self.action or not options or not shutil.which('touch'):
             return
-        from partydeck_voice_overlay import available, hotkey_action
-        current = hotkey_context()
-        if (not current or current[0] != 'windows-party' or current[1].get('exit') != self.action
-                or not available()):
-            return
-        name, keys, common = current
+        self.native = True
         try:
-            set_hotkey_context(self.binary, (name, {**keys, 'previous_slot': hotkey_action(options)}, common))
-            print('PartyDeck Voice · Batocera HK+Up enabled', flush=True)
-        except (OSError, subprocess.SubprocessError) as error:
-            print(f'PartyDeck Voice · HK+Up unavailable ({type(error).__name__})', flush=True)
+            daemon = int(Path('/run/hotkeygen.pid').read_text())
+            started = process_start_time(daemon)
+            if started:
+                self.monitor = daemon, started
+        except (OSError, ValueError):
+            pass
+
+    def watch(self, original, players):
+        self.pairs = [(src.node, dst.node) for seat, targets in zip(original, players)
+                      for src, dst in zip(seat, targets)
+                      if src.category == dst.category == GAMEPADS and not src.streamed]
+        self.poll()
+
+    def poll(self):
+        if self.requested.is_set():
+            raise SessionStopped(signal.SIGTERM)
+        if self.monitor and time.monotonic() >= self.next_check:
+            self.next_check = time.monotonic() + 1
+            daemon, started = self.monitor
+            if process_start_time(daemon) != started:
+                self.native = False
+                self.monitor = None
+        if not self.native and self.pairs and self.worker is None:
+            self.worker = threading.Thread(target=watch_exit, name='partydeck-exit', daemon=True,
+                                           args=(self.pairs, self.stop, self.requested))
+            self.worker.start()
 
     def close(self):
+        self.stop.set()
+        if self.worker:
+            self.worker.join(timeout=1)
         if not self.action:
             return
         current = hotkey_context()
@@ -2524,7 +2613,32 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             audio_state = tempfile.TemporaryDirectory(prefix='partydeck-fable3-audio-')
             for name, size in (('movie', 128), ('guild', fable3.SPEECH_STATE_SIZE)):
                 (Path(audio_state.name) / name).write_bytes(bytes(size))
-        hotkey.start()
+        voice_session = None
+        if link is not None or (profile and profile.get('play_mode') == 'online'):
+            try:
+                from partydeck_profiles import online_name
+                from partydeck_voice import plan_session
+                role = None
+                nickname = ''
+                previous = None
+                if adapter == fh2.ADAPTER and fh2.online(profile):
+                    from partydeck_fh2_online import INI
+                    try:
+                        info = (player_root/'j1'/'fh2'/INI).stat()
+                        previous = info.st_ino, info.st_mtime_ns
+                    except OSError:
+                        pass
+                    if profile['fh2']['server']:
+                        role = False
+                    elif os.environ.get(fh2.HOST_REQUEST,'').partition('/')[0] == profile_path(base, original).stem:
+                        role = True
+                    nickname = online_name(base) or profile['fh2']['names'][0]
+                voice_session = plan_session(cleanup, base, profile, link, internet_host=role,
+                                             nickname=nickname, player=player_root/'j1',
+                                             previous=previous, screen=boxes[0])
+            except Exception as exc:
+                print('PartyDeck Voice · unavailable ·', type(exc).__name__, flush=True)
+        hotkey.start(voice_session)
         bo2_startup_deadline = 0
         if d2r_profile and original.suffix.lower() == '.wsquashfs':
             from partydeck_dependencies import package
@@ -2532,15 +2646,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
             casc_blocks = package(WHEEL, base)
         # The same endpoints feed Wine, the toolbox watcher and automatic restarts.
         # A LAN seat is multiplayer even when it occupies a whole PC.
+        original_players = players
         players = reconnect_players(players, offset, detected, cleanup, adapter=adapter)
-        voice_previous = None
-        if adapter == fh2.ADAPTER and fh2.online(profile):
-            from partydeck_fh2_online import INI
-            try:
-                info = (player_root/'j1'/'fh2'/INI).stat()
-                voice_previous = info.st_ino, info.st_mtime_ns
-            except OSError:
-                pass
+        hotkey.watch(original_players, players)
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             slot = index + offset
             player = player_root / f"j{slot}"
@@ -2568,6 +2676,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                 print(tr('Black Ops II {p0} : attente de l’initialisation de {p1}.',
                          p0=player.name.upper(), p1=previous.name.upper()), flush=True)
                 while not startup_ready(previous, session_token, started, bo2_mode):
+                    hotkey.poll()
                     result = session_result(processes, states, wayland)
                     if result is not None:
                         return result
@@ -2601,25 +2710,12 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         if adapter == fh2.ADAPTER and fh2.online(profile):
             from partydeck_fh2_online import advertise
             advertise(cleanup, player_root/'j1', profile)
-        if link is not None or (profile and profile.get('play_mode') == 'online'):
+        if voice_session:
             # Voice stays outside each private Wine/game network. An audio error
             # must not tear down the game, its lobby or the LAN link.
             try:
-                from partydeck_profiles import online_name
-                from partydeck_voice import attach
-                role = None
-                nickname = ''
-                if adapter == fh2.ADAPTER and fh2.online(profile):
-                    if profile['fh2']['server']:
-                        role = False
-                    elif os.environ.get(fh2.HOST_REQUEST,'').partition('/')[0] == profile_path(base, original).stem:
-                        role = True
-                    nickname = online_name(base) or profile['fh2']['names'][0]
-                voice_session = attach(cleanup, base, profile, link, internet_host=role, nickname=nickname,
-                       player=player_root/'j1', previous=voice_previous,
-                       pads=[str(d.node) for seat in players for d in seat if d.category == GAMEPADS],
-                       screen=boxes[0])
-                hotkey.enable_voice(voice_session)
+                voice_session.start(cleanup, [str(d.node) for seat in players for d in seat
+                                              if d.category == GAMEPADS])
             except Exception as exc:
                 print('PartyDeck Voice · unavailable ·', type(exc).__name__, flush=True)
         if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:
@@ -2654,6 +2750,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         next_dst_check = 0
         deadline = time.monotonic() + 120
         while (pending or gamescope_startup) and time.monotonic() < deadline:
+            hotkey.poll()
             if split_affinity is not None:
                 split_affinity.poll()
             if willow_host is not None:willow_host.poll()
@@ -2749,6 +2846,7 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         if adapter == dying.ADAPTER and split == 'vertical':
             dying_windows = {i: 0 for i, count in enumerate(screen_counts) if count == 2}
         while True:
+            hotkey.poll()
             if willow_host is not None:willow_host.poll()
             if signal_relay is not None:signal_relay.poll()
             if dying_join is not None:dying_join.poll()

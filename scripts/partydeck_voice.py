@@ -259,6 +259,12 @@ class Session:
         self.done = threading.Event()
         self.thread = None
 
+    def start(self, cleanup, pads=None):
+        if pads is not None and "_overlay" in self.cfg:
+            self.cfg["_overlay"]["pads"] = list(pads)
+        self.thread.start()
+        cleanup.callback(self.close)
+
     def close(self):
         self.done.set()
         if self.thread:
@@ -316,7 +322,7 @@ class Session:
                 self.child = None
 
 
-def attach(
+def plan_session(
     cleanup,
     base,
     profile,
@@ -329,7 +335,7 @@ def attach(
     pads=(),
     screen=None,
 ):
-    """An optional voice failure must never interrupt a game."""
+    """Reserve the panel request path before Batocera binds the session hotkeys."""
     if not profile:
         return
     mode = profile.get("play_mode")
@@ -367,6 +373,11 @@ def attach(
         daemon=True,
         args=(mode, profile["adapter"], link, host, player, previous),
     )
-    session.thread.start()
-    cleanup.callback(session.close)
+    return session
+
+
+def attach(cleanup, *args, **kwargs):
+    session = plan_session(cleanup, *args, **kwargs)
+    if session:
+        session.start(cleanup)
     return session
