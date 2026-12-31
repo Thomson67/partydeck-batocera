@@ -488,6 +488,11 @@ class SharedPlayback(unittest.TestCase):
             with self.subTest(quantum=quantum, pauses=True):
                 self.check_output(quantum, pauses=True)
 
+    def test_pipewire_cold_start(self):
+        # A fresh default-period stream once split the first 400 ms phrase.
+        # Exercise a separate audio server and require the same waveform checks.
+        self.check_output(0, pauses=True)
+
     def check_output(self, quantum, pauses=False):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             root = Path(tmp).resolve()

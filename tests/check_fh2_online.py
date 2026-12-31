@@ -104,6 +104,13 @@ def guest_relay():
 
 
 def browser(root):
+    track = root / 'install-source'
+    stable = '/Thomson67/partydeck-batocera/main/servers/fh2/directory.json'
+    assert net.directory_path(track) == stable
+    for channel in ('main', 'test/fh2', 'v1.6.0', 'unknown'):
+        track.write_text(channel + '\n' + 'a' * 40 + '\n')
+        expected = stable.replace('/main/', '/test/fh2/') if channel == 'test/fh2' else stable
+        assert net.directory_path(track) == expected
     path = root / net.INI
     path.parent.mkdir(parents=True)
     path.write_text('[online]\nHostAddress=' + ROOM + '\n[servers]\nS1=Buddy|buddy.ply.gg:44\n'

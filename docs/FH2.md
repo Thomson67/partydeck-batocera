@@ -2,16 +2,16 @@
 
 [English](#english)
 
-Branche expérimentale `test/fh2` basée sur la version 1.5.0. Les essais v48 ont porté sur deux joueurs en Split sur un PC Batocera avec GPU AMD. Les plafonds du lanceur ne garantissent pas la même stabilité sur d’autres configurations.
+Le profil FH2 est inclus dans Windows Party 1.6.0. Les essais v48 ont porté sur deux joueurs en Split sur un PC Batocera avec GPU AMD. Les plafonds du lanceur ne garantissent pas la même stabilité sur d’autres configurations.
 
 ## Préparation
 
 1. Vérifiez le lancement solo de **FH2 Xbox One 1.0.0.64 dans Azimuth 1.0.4**. Conservez une copie des sauvegardes. Placez les données du jeu et Azimuth dans le même dossier de jeu, par exemple `drive_c/game/Azimuth/azimuth.exe` et `drive_c/game/Forza Horizon 2/Mount/forza_durango_release_final.exe`. Dans `autorun.cmd`, `DIR` doit mener au dossier d’Azimuth. PartyDeck lit son fichier `data/azimuth.ini`. Avec un jeu `.pc`, placez les deux dossiers dans la même ROM.
 2. Installez un **GE-Proton-UMU** qui gère `UMU_DIRECT_GAME` avec [UMU Runner Toolbox](https://github.com/Thomson67/umu-runner-toolbox). Si le runner Windows Party choisi est compatible, PartyDeck le garde. Sinon, il sélectionne le GE-Proton-UMU compatible le plus récent installé. Sans candidat, il arrête le lancement. Le profil impose `UMU_DIRECT_GAME=1` pour FH2.
-3. Fermez les jeux et le configurateur. Installez cette branche directement sur chaque PC concerné, puis redémarrez EmulationStation. La commande conserve les profils et sauvegardes existants et règle les prochaines mises à jour sur `test/fh2`.
+3. Fermez les jeux et le configurateur. Installez la version stable sur chaque PC concerné, puis redémarrez EmulationStation. La commande conserve les profils et sauvegardes existants et règle les prochaines mises à jour sur `main`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
+curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/main/install.sh | bash
 ```
 
 4. Ajoutez **Forza Horizon 2 · Horizon Connect** et associez votre jeu. Au premier lancement sur chaque PC, laissez Internet disponible pour les téléchargements. PartyDeck vérifie la taille et le SHA-256 de chaque archive avant de lancer les instances. Le mod et son chargeur sont montés dans la vue privée de chaque joueur. La sélection des modes se fait dans **Session**. Le guide est accessible avec **R3** ou **F1**.
@@ -275,17 +275,17 @@ Vérifiez dans le journal Gamescope de chaque joueur la ligne `PartyDeck FH2`, l
 
 Si les deux écrans signalent une perte de connexion à Xbox Live en Split, gardez le mode **Split**. Dans le dossier d’Azimuth, la mention `loader disabled` avec `Windows error=267` dans `FH2_ExtraOptions.log` indique qu’Extra Options a refusé le dossier des mods. Mettez à jour la branche et relancez les deux joueurs. Après avoir choisi Road Trip dans Social, cherchez `PartyDeck: Social -> 192.168.247.11:5101 (2)` dans le fichier `plugins/HorizonConnect.log` de J1. Chez les invités, cherchez `PartyDeck: autojoin` avec `(2)` pour Road Trip ou `(1)` pour Balade libre. En mode `confirm=button`, la ligne `PartyDeck: confirm private session` indique une tentative de confirmation.
 
-## Retour à la stable
+## Passer de la branche de test à la stable
 
-La version 1.5.0 ne connaît pas le profil FH2. Si vous l’avez ajouté, retirez son entrée depuis le configurateur de la branche de test en conservant vos sauvegardes. Fermez les jeux et le configurateur, puis [réinstallez la stable](../README.md#installation) sur chaque PC. Les mises à jour suivront de nouveau `main`.
+Gardez le profil FH2 et les sauvegardes. Fermez les jeux et le configurateur, puis exécutez la [commande d’installation](../README.md#installation) sur chaque PC. Redémarrez EmulationStation. Les prochaines mises à jour suivront `main`.
 
 ## English
 
-This experimental branch builds on version 1.5.0. The v48 tests covered two local players in Split on one AMD Batocera PC. The launcher limits do not guarantee the same stability on other configurations.
+Windows Party 1.6.0 includes the FH2 profile. The v48 tests covered two local players in Split on one AMD Batocera PC. The launcher limits do not guarantee the same stability on other configurations.
 
 1. Run your own **Xbox One FH2 1.0.0.64 with Azimuth 1.0.4** once in solo and back up your saves. Keep Azimuth and the game in the same game tree, e.g. `drive_c/game/Azimuth` and `drive_c/game/Forza Horizon 2` or inside the same `.pc` folder. Point the launcher’s `DIR` to the directory containing `azimuth.exe` and `data/azimuth.ini`.
 2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
-3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0. Updates will follow `test/fh2`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
+3. Close games and the configurator. Run the command above on both PCs and restart EmulationStation. You can install over 1.5.0 or `test/fh2` and keep your profiles and saves. Updates will follow `main`. Link the FH2 profile. Internet access is needed for the initial verified downloads on each machine. Press **R3** or **F1** for the guide.
 4. Choose **Split** for up to four local seats or **LAN** with one host and one guest PC, up to 4 + 4. Try 1 + 1 before hybrid play. Choose distinct names without hyphens, up to 15 characters. Keep the same global player numbers to reuse saves.
 5. Leave **Options → Startup activity → Choose with controller** selected. Once on the road, release the buttons for about two seconds. The host selects **Free Roam** or **Road Trip** in game. PartyDeck selects the private relay. Back cancels the prompt. You can also pick a fixed activity in Options or use **Manual**. With **Auto-join the host** enabled, guests follow the initial choice and later activity changes. Wait for driving controls and release the buttons on each screen. If automatic Pause fails, press Start or Options. PartyDeck makes up to five attempts for the host in Split, three for the host in LAN and two for guests. After a missed Start in Split, The host can also use Wine’s Gamepad interface if the instance sees exactly one gamepad. Update both LAN PCs. Game instances have no Internet access in these modes.
 6. In EmulationStation, **Session → Game mode → Online** opens the selected game’s server tab directly. Set this per game or for the whole system. Games without PartyDeck Online support prompt you to choose **Split** or **LAN** in their own options.
@@ -300,7 +300,7 @@ This experimental branch builds on version 1.5.0. The v48 tests covered two loca
 9. In **Create a lobby** or **Options**, choose **Lobby password**. Enter 4–64 characters and press **START/Options** to confirm. Hosts return to lobby settings. Guests continue joining after a successful check. **X/Square**, **Enter** and **Done** on the virtual keyboard also work. The password only applies to this session. Confirm an empty field to remove it before hosting. For passwords under 8 characters, update guest devices too.
 
    Choose a unique password and share it privately. Public protected lobbies show a lock. Guests must use a compatible PartyDeck version and enter the password when prompted, including for favorites and direct addresses. FH2’s Social menu cannot enter a password. Keep the playit.gg origin on 127.0.0.1 UDP 5101. This controls admission and does not encrypt game traffic.
-9. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. The guest request is logged as `internet_join=1` for Free Roam, `2` for Road Trip or `0` for none. Keep playit.gg credentials private. Before [returning to stable](../README.en.md#installation), remove the FH2 entry in the test configurator and keep your saves. The stable installer switches updates back to `main`.
+9. For troubleshooting, look for `PartyDeck FH2`, the runner, direct mode and destination in each player's Gamescope log. The guest request is logged as `internet_join=1` for Free Roam, `2` for Road Trip or `0` for none. Keep playit.gg credentials private.
 
 ### Launch and audio options
 

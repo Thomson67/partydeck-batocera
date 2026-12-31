@@ -263,7 +263,9 @@ class SharedAudio:
             else:
                 # Keep the client buffer independent of the output device latency.
                 # Large PipeWire periods may span several 20 ms Opus packets.
-                attr = Buffer(12 * FRAME, 6 * FRAME, 3 * FRAME, FRAME // 2, unused)
+                # Prime with four frames (80 ms) to leave one more tick for
+                # startup jitter. The running stream stays warm between words.
+                attr = Buffer(12 * FRAME, 6 * FRAME, 4 * FRAME, FRAME // 2, unused)
                 rc = pa.pa_stream_connect_playback(stream, name, C.byref(attr), flags, None, None)
             if rc < 0:
                 raise self.error(role)

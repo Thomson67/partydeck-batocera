@@ -2,11 +2,13 @@
 
 Un seul administrateur déploie le service pour toute la communauté. Les joueurs gardent le réglage automatique dans PartyDeck. Le Worker ne fait transiter aucune course. Les PC qui hébergent utilisent Horizon Connect et playit.gg comme d’habitude.
 
-Sur `test/fh2`, le [service commun](https://partydeck-fh2.thomson67.workers.dev/v1/fh2) utilise le Worker `partydeck-fh2` et sa base D1 dédiée `partydeck-fh2-db`. Le fichier [directory.json](directory.json) indique au navigateur et aux hôtes quel service utiliser. Une réponse `{"servers":[]}` indique que l’annuaire répond et qu’aucun salon n’est annoncé.
+Sur `main`, le [service commun](https://partydeck-fh2.thomson67.workers.dev/v1/fh2) utilise le Worker `partydeck-fh2` et sa base D1 dédiée `partydeck-fh2-db`. Le fichier [directory.json](directory.json) indique au navigateur et aux hôtes quel service utiliser. Une réponse `{"servers":[]}` indique que l’annuaire répond et qu’aucun salon n’est annoncé.
+
+La version stable lit `directory.json` sur `main`. Les installations qui suivent explicitement `test/fh2` lisent la copie de cette branche. Les deux fichiers peuvent désigner le même service.
 
 ## Mise en service
 
-1. Choisissez un compte Cloudflare sur Workers Free avec un sous-domaine workers.dev. Depuis une copie de la branche `test/fh2`, avec Node.js 24 et npm, exécutez les commandes suivantes.
+1. Choisissez un compte Cloudflare sur Workers Free avec un sous-domaine workers.dev. Depuis une copie de la branche `main`, avec Node.js 24 et npm, exécutez les commandes suivantes.
 
 ```sh
 cd servers/fh2
@@ -16,7 +18,7 @@ npx wrangler@4 deploy
 
 2. Acceptez la création de la base D1 pour la liaison `DB`. Wrangler provisionne les ressources manquantes. La première requête crée la table. Gardez le fichier Wrangler avec son identifiant de base pour les mises à jour de votre instance. Le service utilise aussi une limite de 20 requêtes par minute par adresse cliente et une tâche périodique de nettoyage.
 3. Vérifiez que `https://<nom>.<compte>.workers.dev/v1/fh2` renvoie `{"servers":[]}` avant la première annonce. Testez le domaine sur deux clients avec **Options → Annuaire communautaire**.
-4. Pour changer le service commun, le responsable de PartyDeck publie le nouveau domaine dans `endpoint` sur `test/fh2`, par exemple `{"endpoint":"partydeck-fh2.exemple.workers.dev"}`. Vérifiez les droits sur ce domaine avant la publication. Ne mettez aucune clé dans le dépôt. Tous les clients configurés sur Automatique récupèrent ce domaine à l’ouverture du navigateur et lors d’un lancement public. Les caches GitHub peuvent retarder une modification de quelques minutes.
+4. Pour changer le service commun, le responsable de PartyDeck publie le nouveau domaine dans `endpoint` sur `main`, par exemple `{"endpoint":"partydeck-fh2.exemple.workers.dev"}`. Vérifiez les droits sur ce domaine avant la publication. Ne mettez aucune clé dans le dépôt. Tous les clients configurés sur Automatique récupèrent ce domaine à l’ouverture du navigateur et lors d’un lancement public. Les caches GitHub peuvent retarder une modification de quelques minutes.
 5. Pour suspendre les nouvelles publications et les consultations automatiques, remettez la valeur vide et désactivez le Worker une fois les sessions en cours terminées.
 
 Un groupe indépendant peut s’arrêter à l’étape 3. Son service est alors sélectionné par les joueurs qui ont indiqué explicitement son adresse.

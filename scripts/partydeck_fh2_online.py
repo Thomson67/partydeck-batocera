@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import http.client
 import ipaddress
 import json
+from pathlib import Path
 import queue
 import re
 import secrets
@@ -18,7 +19,22 @@ from partydeck_i18n import tr
 MAX_FAVORITES = 16
 MAX_ROOMS = 32
 ROUTE = '/v1/fh2'
-SHARED = '/Thomson67/partydeck-batocera/test/fh2/servers/fh2/directory.json'
+
+
+def directory_path(source):
+    # Keep test deployments independent of stable clients. Never interpolate
+    # arbitrary installer revisions into the directory URL.
+    branch = 'main'
+    try:
+        with source.open(encoding='ascii') as handle:
+            if handle.readline(80).strip() == 'test/fh2':
+                branch = 'test/fh2'
+    except (OSError, UnicodeError):
+        pass
+    return f'/Thomson67/partydeck-batocera/{branch}/servers/fh2/directory.json'
+
+
+SHARED = directory_path(Path(__file__).with_name('install-source'))
 INI = 'mods/Forza Horizon 2/Horizon Connect/plugins/HorizonConnect.ini'
 LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException, RecursionError)

@@ -2,7 +2,7 @@
 
 [Français](README.md) · [English](README.en.md)
 
-Play Windows games in split screen on one Batocera PC or over LAN across two PCs.
+Play on one Batocera PC in split screen, connect two PCs over LAN or join an online lobby in Forza Horizon 2.
 
 - Supports one to four players per PC and up to eight on LAN, depending on the game and mode.
 - Uses existing `.wine`, `.pc` and `.wsquashfs` games from the Windows system.
@@ -14,19 +14,19 @@ Play Windows games in split screen on one Batocera PC or over LAN across two PCs
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
-## Two-PC LAN
+## Windows Party 1.6.0
 
-This test branch builds on **PartyDeck 1.5.0** and adds [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) for split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
+**PartyDeck 1.6.0** adds [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) for split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
 
 In **Windows Party → [PartyDeck Online](docs/FH2.md#english)**, press **A/Cross** to join the selected lobby or **R3** to create your own. FH2 is the first supported game.
 
 The configurator and PartyDeck Online each include [five images](assets/launchers/README.md), a description and credits. The 3D case is the thumbnail (`thumbnail`) and the flat cover is the box art (`boxart`). Updates preserve custom images and text.
 
-Close all games and the configurator. Install `test/fh2` over the stable version on each participating PC. Updates will follow `test/fh2`. Use matching game builds and mods on both PCs.
+Enable [PartyDeck Voice](docs/FH2.md#english) in **Settings** for LAN or online play. **HK + Up** or **Ctrl + F8** opens the in-game panel for microphone, output and individual volume controls. **HK + START** exits the session.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Thomson67/partydeck-batocera/test/fh2/install.sh | PARTYDECK_REVISION=test/fh2 bash
-```
+To upgrade from 1.5.0 or `test/fh2`, follow the [installation instructions](#installation) on each PC. Keep your profiles and saves. Use matching game builds and mods on both PCs.
+
+## Two-PC LAN
 
 Restart EmulationStation after updating. **Session** appears in the advanced options for the **Windows Party** system and for each game. In **PartyDeck → Settings**, **Global game mode** and **This PC’s LAN role** edit the same two system options.
 
@@ -120,8 +120,6 @@ The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 an
 [Read the 1.1.0 release notes in English and French](https://github.com/Thomson67/partydeck-batocera/releases/tag/v1.1.0)
 
 ## Installation
-
-**To test FH2**, use the [test branch command](#two-pc-lan). The command below installs the stable version. Before switching back, [remove the FH2 entry](docs/FH2.md#english).
 
 On **Batocera x86_64**, close all games and the configurator. Run this command in the Batocera terminal or over SSH to install the stable version.
 

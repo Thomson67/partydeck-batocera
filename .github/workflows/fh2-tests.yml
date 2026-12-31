@@ -1,10 +1,41 @@
-name: FH2 private LAN and Proton mounts
+name: PartyDeck · FH2, Online, Voice and game profiles
 'on':
   push:
     branches: ['test/fh2']
 permissions:
   contents: read
 jobs:
+  catalogue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run existing game and controller regressions with Linux evdev
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lua5.1 python3-evdev python3-pygame python3-pil fonts-dejavu-core
+          export PATH="/usr/bin:$PATH"
+          python3 -m compileall -q scripts
+          failed=0
+          check() {
+            echo "::group::$2"
+            timeout 90 "$1" "$2" || { echo "::error::$2 failed"; failed=1; }
+            echo '::endgroup::'
+          }
+          for name in element_td2_guide hints reconnect migration autoconnect borderlands2 bo1_lan \
+            bo2 bo3 fable3 element_td2 element_td2_ui d2rloader story_coop hkmultiplayer \
+            sm64coopdx dst celestenet nfsu2 nfsmw dying_light dying_auto_join l4d2 soh_common \
+            goty_display lan_open_host lan_pads; do
+            check python3 "tests/check_$name.py"
+          done
+          for file in tests/check_*.lua; do check lua5.1 "$file"; done
+          exit "$failed"
   voice:
     # GameNetworkingSockets and protobuf in the Batocera package require glibc 2.38+.
     runs-on: ubuntu-24.04
@@ -53,7 +84,7 @@ jobs:
           bash -n install.sh
           bash -n scripts/install-windows-party.sh
           git archive HEAD | python3 tests/check_profile_release.py --archive
-          for name in dependencies profiles catalog es_session i18n game_guide bo3_lan_plugins bl2_startup session_exit hotkey_exit launch_shortcuts virtual_input reconnect; do
+          for name in dependencies profiles catalog es_session i18n game_guide bo3_lan_plugins bl2_startup session_exit hotkey_exit launch_shortcuts virtual_input; do
             python3 tests/check_$name.py
           done
       - name: Download the pinned mirror and verify all files before testing the relay
