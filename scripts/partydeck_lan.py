@@ -305,6 +305,7 @@ class Link:
         self.offset = 0 if host else peer_seats
         self.slots = range(self.offset, self.offset + seats)
         self.token = hmac.digest(key, b'session', 'sha256')[:16].hex()
+        self.voice_key = hmac.digest(key, b'partydeck-voice-v1', 'sha256')
         directions = [hmac.digest(key, name, 'sha256') for name in (b'host', b'guest')]
         self.tx, self.rx = directions if host else directions[::-1]
         self.serial = self.high = self.seen = self.last_status = 0

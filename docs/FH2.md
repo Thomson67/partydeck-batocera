@@ -175,6 +175,18 @@ Après la mise à jour et le redémarrage d’EmulationStation, ouvrez **Windows
 
 Cette entrée démarre une session Internet à un joueur sur ce PC. Elle conserve le profil habituel, même s’il est réglé sur Split ou LAN. Les onglets partagent une seule liste. Changer d’onglet ne sollicite pas l’annuaire.
 
+#### PartyDeck Voice
+
+Ouvrez **Paramètres → PartyDeck Voice** dans le configurateur ou appuyez sur **LT/L2** ou **F7** depuis la liste des salons ou la création d’un salon. Les deux menus partagent un profil vocal par PC. Voice fonctionne sans compte vocal ni NAS.
+
+1. Réglez séparément **Vocal en ligne** et **Vocal en LAN**. Les deux sont désactivés au départ. **Écoute seule** garde le micro fermé. **Micro actif** transmet en continu dès la connexion au groupe vocal.
+2. Choisissez le micro, la sortie et le volume des voix avec les flèches. Le jeu conserve sa sortie audio. **Y/Triangle** ou **F3** actualise les périphériques. Si un casque sélectionné est absent, rebranchez-le ou choisissez une autre sortie.
+3. En **LAN**, le vocal suit automatiquement les deux PC associés. En **Online**, l’hôte sélectionne **Code du groupe en ligne** et communique le code en privé aux invités. Chaque invité saisit ce même code avec **A/Croix** ou Entrée. Le code est conservé sur ce PC et ne figure pas dans l’annuaire. Sur cette ligne, **X/Carré** ou **F2** génère un nouveau code à partager en cas de changement de groupe.
+4. Sur le même réseau local, laissez l’adresse vide. À distance, l’invité indique l’**IPv4 de l’hôte vocal**. La voix utilise une connexion directe vers les ports **UDP 48437 et 48438** de l’hôte. Le tunnel playit.gg du jeu ne transporte pas la voix. Sans accès direct à ces ports, la partie peut fonctionner sans le vocal.
+5. Validez avec **START/Options** ou **F5** sur chaque PC. Le premier enregistrement avec Voice activé télécharge le [module Linux x86-64](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-Voice-v1) d’environ 5,7 Mo. **B/Rond** ou Échap annule les modifications.
+
+Lancez la partie depuis PartyDeck. En ligne, créez un salon ou rejoignez celui d’un hôte. Le vocal se lance avec la partie et s’arrête à sa fermeture. Le mode Split seul n’active pas Voice.
+
 #### Créer un salon depuis PartyDeck Online
 
 1. Appuyez sur **R3** ou ouvrez le dernier onglet, même si la liste des salons est vide.
@@ -325,6 +337,18 @@ On a compatible build, PartyDeck adapts the aspect ratio and HUD in a temporary 
 In the configurator, select **Online** and press **R3** or **F1**. In the launcher, press **RT/R2** or **F6**. Use left/right or the shoulder buttons to read about joining, hosting with [playit.gg](https://playit.gg/) and server options. Press **B/Circle** to return.
 
 Press **L3** or **F4** in the launcher to edit your **Online name**. You can also use **Settings → Online name** or **FH2 → Online → Players**. Confirm up to 15 characters to save the name on this PC for hosting and joining. Clear it to use P1’s name again. Split and LAN names, player IDs and saves remain unchanged.
+
+### PartyDeck Voice
+
+Open **Settings → PartyDeck Voice** or press **LT/L2** or **F7** from the Online room list or host screen. Both menus use the same voice profile on this PC. No voice account or NAS is required.
+
+1. Enable voice separately for Online and LAN. Both start off. **Listen only** keeps the microphone closed. **Open mic** transmits continuously once connected to the voice group.
+2. Use left/right to pick the microphone, playback device and voice volume independently of game audio. **Y/Triangle** or **F3** refreshes the list. Reconnect any missing device or select another one.
+3. In **LAN**, voice follows the paired PCs automatically. In **Online**, the host highlights the group code and shares it privately. Guests enter the same code with **A/Cross** or Enter. It stays on this PC and out of the public directory. Use **X/Square** or **F2** on that row to generate a new code when changing groups.
+4. Leave the address blank on the same local network. Remote guests need the voice host’s reachable **IPv4** address. Voice connects directly over **UDP 48437 and 48438**. The playit.gg game tunnel does not carry voice. Game sessions can still run when direct voice connections are unavailable.
+5. Press **START/Options** or **F5** on each PC to save. The first save with voice enabled downloads the [Linux x86-64 module](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-Voice-v1), about 5.7 MB. **B/Circle** or Escape cancels changes.
+
+Start a paired LAN game or host or join an Online room in PartyDeck. Voice follows the game session and remains off in Split mode.
 
 ### AMD stability in Split and Online · v48
 

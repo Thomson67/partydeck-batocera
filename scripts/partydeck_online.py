@@ -294,6 +294,9 @@ class Online(App):
             self.running = False
             self.accepted = False
             return
+        if self.voice_panel is not None:
+            self.voice_panel.action(self,action)
+            return
         if self.guide is not None:
             super().action('back' if action == 'online_guide' else action, held_for)
             return
@@ -311,6 +314,9 @@ class Online(App):
                 self.toast(tr('Lancement annulé.'))
             return
         self.notice_until = 0
+        if action == 'voice' and not self.fh2_link:
+            self.open_voice()
+            return
         if action == 'online_guide' and not self.fh2_link:
             self.open_guide()
             return
@@ -411,6 +417,9 @@ class Online(App):
             self.tile(x+7*i, y+20-h, 4, h, color if info and info.ms <= (500,250,135,75)[i] else LINE, radius=2)
 
     def draw(self):
+        if self.voice_panel is not None:
+            self.voice_panel.draw(self)
+            return
         if self.guide is not None:
             self.guide.draw(self.screen, control_label('back', self.input_mode),
                             control_label('ok', self.input_mode), (), self.logo)
@@ -427,10 +436,16 @@ class Online(App):
         self.tile(333, 49, 118, 34, MINT, radius=7)
         self.text('ONLINE', 351, 53, 19, INK, 100)
         name = self.online_name or game.rooms.options['names'][0]
-        self.tile(484, 39, 545, 54, (23, 39, 55), radius=10)
+        self.tile(475, 32, 326, 68, (23, 39, 55), radius=10)
         self.text(control_label('nickname', self.input_mode), 501, 54, 18, MINT, 44)
-        self.text(tr('Pseudo en ligne'), 552, 54, 18, MUTED, 178)
-        self.text(name, 735, 52, 19, WHITE, 275)
+        self.text(tr('Pseudo en ligne'), 552, 38, 16, MUTED, 230)
+        self.text(name, 552, 61, 19, WHITE, 234)
+        from partydeck_voice_panel import label
+        mode = self.voice_config['online']
+        self.tile(817,32,231,68,(23,39,55),radius=10)
+        self.text(control_label('voice', self.input_mode),834,54,18,MINT,43)
+        self.text('PartyDeck Voice',885,38,16,MUTED,158)
+        self.text(label(mode),885,61,18,GOLD if mode=='talk' else WHITE,159)
         sub = tr('Actualisation des serveurs…') if rooms.busy else (
             tr('Annuaire connecté') if rooms.active else tr('Annuaire indisponible'))
         self.tile(1070, 62, 10, 10, MINT if rooms.active else GOLD, radius=5)

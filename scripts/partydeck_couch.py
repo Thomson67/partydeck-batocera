@@ -82,7 +82,7 @@ TABS = ['Session', 'Réseau', 'Joueurs', 'Image & son', 'Gameplay']
 BO1_TABS = ('Session', 'Options', 'Affichage', 'Bots')
 D2R_RESTORE_DISPLAY = 'restore_d2r_display'
 KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'guide':'F1', 'save':'F2', 'search':'F3', 'nickname':'F4',
-              'add':'Inser', 'launch':'F5', 'online_guide':'F6', 'tabs':'PgUp/PgDn'}
+              'add':'Inser', 'launch':'F5', 'online_guide':'F6', 'voice':'F7', 'tabs':'PgUp/PgDn'}
 STORAGE_OPTIONS = (
     ('auto_clean', 'Entretien automatique'),
     ('cache_mib', 'Caches cumulés (Mio)'),
@@ -98,6 +98,7 @@ DISPLAY_ROWS = ('Écran des jeux', *PLAYER_OUTPUT_KEYS, 'ACTUALISER LES ÉCRANS'
 AUTO_UPDATE = 'Mise à jour automatique de PartyDeck'
 GLOBAL_CODE = 'Code LAN global'
 ONLINE_NAME = 'Pseudo en ligne'
+VOICE_TITLE = 'PartyDeck Voice'
 SESSION_ROWS = {title: key for key, title in es.GLOBAL.items()}
 # Keep connection details and the adapter in the local game profile.
 SESSION_OPTIONS = es.OPTIONS | {
@@ -105,7 +106,7 @@ SESSION_OPTIONS = es.OPTIONS | {
     'lan_address': ('IPv4 de l’hôte (facultatif)', None),
     'adapter': ('Profil du jeu', ('standard', *(game.adapter for game in COMMON))),
 }
-DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', ONLINE_NAME, *SESSION_ROWS, GLOBAL_CODE, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
+DESKTOP_TITLES = (DISPLAY_MENU, 'GPU par défaut', ONLINE_NAME, VOICE_TITLE, *SESSION_ROWS, GLOBAL_CODE, AUTO_UPDATE, 'METTRE À JOUR PARTYDECK',
                   'METTRE À JOUR LE RUNTIME', 'Sauvegardes PartyDeck', 'DÉSINSTALLER WINDOWS PARTY')
 
 
@@ -146,6 +147,8 @@ def control_label(action, mode):
         return 'L3'
     if action == 'online_guide':
         return 'R2' if mode == 'ps' else 'RT'
+    if action == 'voice':
+        return 'L2' if mode == 'ps' else 'LT'
     if action == 'tabs':
         return 'L1/R1' if mode == 'ps' else 'LB/RB'
     if action == 'launch':
@@ -1191,6 +1194,8 @@ class Pads:
                             held.add('nickname')
                         if pad.get_axis(self.pg.CONTROLLER_AXIS_TRIGGERRIGHT) > 16000:
                             held.add('online_guide')
+                        if pad.get_axis(self.pg.CONTROLLER_AXIS_TRIGGERLEFT) > 16000:
+                            held.add('voice')
                     for axis, neg, pos in [(0, 'left', 'right'), (1, 'up', 'down')]:
                         value = pad.get_axis(axis)
                         if abs(value) > 16000:
@@ -1199,7 +1204,7 @@ class Pads:
                     for action, name in [('ok', 'b'), ('back', 'a'), ('save', 'y'), ('search', 'x'),
                                          ('add', 'select'), ('launch', 'start'), ('prev', 'pageup'), ('next', 'pagedown'),
                                          ('guide', 'r3'),
-                                         *([('nickname', 'l3'), ('online_guide', 'r2')] if self.online_shortcuts else []),
+                                         *([('nickname', 'l3'), ('online_guide', 'r2'), ('voice','l2')] if self.online_shortcuts else []),
                                          *[(a, a) for a in ('up', 'down', 'left', 'right')]]:
                         m = mapping.get(name)
                         if not m:
@@ -1514,6 +1519,9 @@ class App:
         self.clock = pg.time.Clock()
         self.model = Model(base, rom)
         self.online_name = online_name(base)
+        import partydeck_voice as voice
+        self.voice_config = voice.read(base)
+        self.voice_panel = None
         self.template_volumes = dict(Master=40, MainMusic=100, SubMusic=100, Fanfare=100, SFX=100)
         template = Path(base) / 'templates/soh-common.json'
         if template.is_file():
@@ -1939,6 +1947,8 @@ class App:
             self.guide.error = tr('Guide de la manette indisponible.')
 
     def guide_click(self, position):
+        if self.voice_panel is not None:
+            return
         if isinstance(self.guide, GameGuide):
             action = self.guide.click(self.screen, position)
             if action:
@@ -1970,6 +1980,10 @@ class App:
             self.toast(tr('Pseudo en ligne enregistré.') if self.online_name else tr('Nom de J1 rétabli en ligne.'))
         self.edit(tr('Pseudo en ligne · 15 caractères maximum · Vide pour utiliser le nom de J1'),
                   self.online_name, remember)
+
+    def open_voice(self):
+        from partydeck_voice_panel import Panel
+        self.voice_panel = Panel(self)
 
     def set_global_code(self, text):
         self.model.global_code = lan.save_global_code(self.model.base, text)
@@ -2011,6 +2025,10 @@ class App:
             if row == 'ACTUALISER LES ÉCRANS':
                 self.desktop_outputs=discover_outputs()
                 self.gpus = discover_gpus()
+                return
+            if row == VOICE_TITLE:
+                if action == 'ok':
+                    self.open_voice()
                 return
             if row == ONLINE_NAME:
                 if action == 'ok':
@@ -2130,6 +2148,11 @@ class App:
                 self.text('‹ '+value+' ›',445,y+32,20,(144,223,234),910)
             if title == ONLINE_NAME:
                 self.text(self.online_name or tr('Nom de J1'),445,y+32,20,(144,223,234),910)
+            if title == VOICE_TITLE:
+                from partydeck_voice_panel import label
+                self.text(tr('En ligne · {online}     LAN · {lan}',online=label(self.voice_config['online']),
+                             lan=label(self.voice_config['lan'])),445,y+32,20,(144,223,234),910)
+                self.text('›',1350,y,24)
             if title == GLOBAL_CODE:
                 value = tr('Défini · Afficher ou modifier') if self.model.global_code else tr('Par jeu')
                 self.text(value,445,y+32,20,(144,223,234),910)
@@ -2150,6 +2173,8 @@ class App:
         if self.display_menu_open:
             self.text(tr('Écran indisponible : repli sur un écran actif, choix conservé.'),418,710,16,width=950)
             self.text(tr('Reconnexion : placement des jeux réajusté automatiquement.'),418,735,16,width=950)
+        elif rows[self.desktop_row] == VOICE_TITLE:
+            self.text(tr('Choisissez votre micro et votre sortie vocale. Activez le vocal séparément en ligne et en LAN.'),418,710,16,width=950)
         elif rows[self.desktop_row] == ONLINE_NAME:
             self.text(tr('Sur ce PC, pour héberger ou rejoindre. Laissez vide pour utiliser le nom de J1.'),418,710,16,width=950)
         elif rows[self.desktop_row] == GLOBAL_CODE:
@@ -2795,6 +2820,9 @@ class App:
             self.toast(str(error))
 
     def action(self, action, held_for=0):
+        if self.voice_panel is not None and action!='quit':
+            self.voice_panel.action(self,action)
+            return
         if self.guide is not None:
             if action == 'back' and isinstance(self.guide, ElementGuide):
                 self.open_guide()
@@ -3148,6 +3176,9 @@ class App:
         self.library, self.pane = 0, 'library'
 
     def draw(self):
+        if self.voice_panel is not None:
+            self.voice_panel.draw(self)
+            return
         self.poll_artwork()
         self.poll_catalog()
         self.poll_update()
@@ -3644,7 +3675,7 @@ class App:
                   self.pg.K_RETURN:'ok', self.pg.K_ESCAPE:'back', self.pg.K_F1:'guide', self.pg.K_F2:'save', self.pg.K_F3:'search',
                   self.pg.K_INSERT:'add', self.pg.K_F5:'launch', self.pg.K_PAGEUP:'prev', self.pg.K_PAGEDOWN:'next'}
         if self.pads.online_shortcuts:
-            keymap.update({self.pg.K_F4:'nickname', self.pg.K_F6:'online_guide'})
+            keymap.update({self.pg.K_F4:'nickname', self.pg.K_F6:'online_guide', self.pg.K_F7:'voice'})
         redraw_events = {self.pg.WINDOWEXPOSED, self.pg.WINDOWSHOWN, self.pg.WINDOWRESTORED,
                          self.pg.WINDOWSIZECHANGED, self.pg.WINDOWRESIZED, self.pg.VIDEOEXPOSE}
         redraw = True
@@ -3687,6 +3718,8 @@ class App:
                     self.action(action, time.monotonic() - self.pads.pressed_at[action])
                     redraw = True
                 now = time.monotonic()
+                if self.voice_panel is not None:
+                    redraw |= self.voice_panel.poll(self)
                 redraw |= self.poll_rooms()
                 if self.fh2_link and self.fh2_link.ready.is_set():
                     self.fh2_link.poll()

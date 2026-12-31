@@ -557,6 +557,17 @@ def online_host(root):
         finish(app.games[0].rooms)
         assert app.games[0].rom == rom and app.filter == 1
         assert app.online_name == 'Joueur_67'
+        assert ui.control_label('voice', 'keyboard') == 'F7'
+        assert ui.control_label('voice', 'ps') == 'L2'
+        assert ui.control_label('voice', 'xbox') == 'LT'
+        with patch('partydeck_voice_audio.devices', return_value=dict(input=['USB'], output=['TV'])):
+            app.action('voice')
+            app.action('right')
+            assert app.voice_panel.cfg['online'] == 'listen'
+            app.draw()
+            app.action('back')
+            assert not app.voice_panel and app.voice_config['online'] == 'off'
+            assert app.filter == 1 and app.games[0].rom == rom
         assert ui.control_label('online_guide', 'keyboard') == 'F6'
         assert ui.control_label('online_guide', 'ps') == 'R2'
         assert ui.control_label('online_guide', 'xbox') == 'RT'
@@ -573,6 +584,11 @@ def online_host(root):
         app.action('back')
         assert profiles.online_name(root) == 'Joueur_67' and not app.keyboard
         app.action('guide')
+        with patch('partydeck_voice_audio.devices', return_value=dict(input=[], output=[])):
+            app.action('voice')
+            assert app.host and app.voice_panel
+            app.action('back')
+            assert app.host and not app.voice_panel
         app.action('online_guide')
         assert app.guide.online_page == 1
         app.action('back')

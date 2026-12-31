@@ -22,6 +22,7 @@ from partydeck_storage import DEFAULTS,human,preflight
 from partydeck_catalog import COMMON
 from partydeck_couch import tab_title
 from partydeck_game_guide import BO3_LAN_MODES, BO3_LAN_RETURN, BO3_LAN_STEPS, ONLINE_GUIDES, PROFILES, GameGuide
+import partydeck_voice_panel as voice_panel
 
 assert set(PROFILES) == {game.adapter for game in COMMON} | {'standard'}
 for adapter, guide in PROFILES.items():
@@ -59,6 +60,9 @@ for language, title, restart in (
         ('fr', 'METTRE À JOUR PARTYDECK', 'Relancer PartyDeck'),
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
+    for text in (*voice_panel.LABELS, *voice_panel.MODES.values()):
+        assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
+    assert voice_panel.label('listen') == ('Écoute seule' if language == 'fr' else 'Listen only')
     assert set(MENU_DESCRIPTIONS) == {'configurator', 'online'}
     assert len(set(MENU_DESCRIPTIONS.values())) == 2
     for description in MENU_DESCRIPTIONS.values():

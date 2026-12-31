@@ -2574,6 +2574,23 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         if adapter == fh2.ADAPTER and fh2.online(profile):
             from partydeck_fh2_online import advertise
             advertise(cleanup, player_root/'j1', profile)
+        if link is not None or (profile and profile.get('play_mode') == 'online'):
+            # Voice stays outside each private Wine/game network. An audio error
+            # must not tear down the game, its lobby or the LAN link.
+            try:
+                from partydeck_profiles import online_name
+                from partydeck_voice import attach
+                role = None
+                nickname = ''
+                if adapter == fh2.ADAPTER and fh2.online(profile):
+                    if profile['fh2']['server']:
+                        role = False
+                    elif os.environ.get(fh2.HOST_REQUEST,'').partition('/')[0] == profile_path(base, original).stem:
+                        role = True
+                    nickname = online_name(base) or profile['fh2']['names'][0]
+                attach(cleanup, base, profile, link, internet_host=role, nickname=nickname)
+            except Exception as exc:
+                print('PartyDeck Voice · unavailable ·', type(exc).__name__, flush=True)
         if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:
             from partydeck_controls import MostWantedLAN
             mw_lan = MostWantedLAN(states, network)
