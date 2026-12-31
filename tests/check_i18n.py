@@ -69,13 +69,16 @@ for language, title, restart in (
         'En salon',
         'X / Carré · Indicateur actif',
         'X / Carré · Indicateur masqué',
-        'Choisissez entre 8 et 64 caractères.',
+        'Choisissez entre 4 et 64 caractères.',
         'Ce salon a changé. Actualisez la liste.',
         'Protection indisponible sur ce PC.',
         'Mot de passe incorrect ou salon indisponible.',
         'Mot de passe du salon',
         'Mot de passe requis',
-        'Mot de passe · 8 à 64 caractères ou vide pour retirer',
+        'Mot de passe · 4 à 64 caractères ou vide pour retirer',
+        'Au lancement, vos choix seront mémorisés pour ce jeu, sauf le mot de passe.',
+        'Public affiche le salon. Non répertorié le masque. Pour limiter l’accès, saisissez un mot de passe de 4 à 64 caractères et validez avec START/Options.',
+        'Au lancement, PartyDeck Online retient l’activité, la visibilité et les réglages des IA pour ce jeu. Le mot de passe reste limité à la partie.',
         'Protégé',
         'Sans mot de passe',
         'Pour cette partie uniquement. Validez un champ vide pour retirer le mot de passe.',
@@ -102,6 +105,9 @@ for language, title, restart in (
         '← →  ·  Choisir      A / Croix  ·  Utiliser ce périphérique',
     ):
         assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
+    for mode in ('xbox', 'ps'):
+        assert dict(context_hints('password', mode))['launch'] == ('Valider' if language == 'fr' else 'Done')
+        assert 'launch' not in dict(context_hints('keyboard', mode))
     assert lang.tr('Bip de 2 s') == ('Bip de 2 s' if language == 'fr' else '2 s tone')
     assert lang.tr('Micro fermé') == ('Micro fermé' if language == 'fr' else 'Microphone off')
     assert lang.tr('La sortie a perdu du son. Essayez une autre sortie vocale puis relancez le test.').startswith(

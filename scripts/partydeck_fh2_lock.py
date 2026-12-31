@@ -37,8 +37,8 @@ class Ticket:
 def derive(password, salt=None):
     if not password and salt is None:
         return None
-    if not 8 <= len(password) <= 64 or not password.isprintable() or not password.strip():
-        raise ValueError(tr("Choisissez entre 8 et 64 caractères."))
+    if not 4 <= len(password) <= 64 or not password.isprintable() or not password.strip():
+        raise ValueError(tr("Choisissez entre 4 et 64 caractères."))
     if salt is None:
         salt = secrets.token_bytes(16)
     if len(salt) != 16:

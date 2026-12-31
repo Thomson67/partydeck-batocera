@@ -206,13 +206,13 @@ EN = {
     'Mon adresse · {p0}': 'My address · {p0}',
     'Association enregistrée': 'Link saved',
     'Toute personne ayant cette adresse pourra rejoindre votre partie.': 'Anyone with this address will be able to join your session.',
-    'Choisissez entre 8 et 64 caractères.': 'Choose 8 to 64 characters.',
+    'Choisissez entre 4 et 64 caractères.': 'Choose 4 to 64 characters.',
     'Ce salon a changé. Actualisez la liste.': 'The lobby has changed. Refresh the list.',
     'Protection indisponible sur ce PC.': 'Lobby protection is unavailable on this PC.',
     'Mot de passe incorrect ou salon indisponible.': 'Incorrect password or lobby unavailable.',
     'Mot de passe du salon': 'Lobby password',
     'Mot de passe requis': 'Password required',
-    'Mot de passe · 8 à 64 caractères ou vide pour retirer': 'Password · 8 to 64 characters or leave blank to remove',
+    'Mot de passe · 4 à 64 caractères ou vide pour retirer': 'Password · 4 to 64 characters or leave blank to remove',
     'Protégé': 'Locked',
     'Sans mot de passe': 'No password',
     'Pour cette partie uniquement. Validez un champ vide pour retirer le mot de passe.': 'For this session only. Confirm an empty field to remove the password.',
@@ -314,15 +314,15 @@ EN = {
     "Horizon Connect crée ou réutilise le tunnel. Attendez que le serveur soit prêt. Partagez seulement l’adresse du salon.":
         "Horizon Connect creates or reuses the tunnel. Wait for the server to be ready. Only share the lobby address.",
     "Accès au salon": "Lobby access",
-    "Public affiche le salon. Non répertorié le masque. Mot de passe du salon protège aussi l’accès par adresse. Partagez-le en privé avec vos invités.":
-        "Public lists the lobby. Unlisted hides it. Lobby password also protects direct joins. Share it privately with guests.",
+    "Public affiche le salon. Non répertorié le masque. Pour limiter l’accès, saisissez un mot de passe de 4 à 64 caractères et validez avec START/Options.":
+        "Public lists the lobby. Unlisted hides it. To restrict access, enter a password of 4 to 64 characters and press START/Options to confirm.",
     "Échec de création": "Hosting failed",
     "Si vous voyez RequiresVerifiedAccount, vérifiez l’e-mail du compte associé. Pour changer de compte, appuyez sur X ou Carré dans Créer un salon.":
         "If you see RequiresVerifiedAccount, verify the linked account’s email. To switch accounts, press X or Square in Create a lobby.",
     "Courses et réglages du salon": "Races and lobby settings",
     "Réglages de l’hôte": "Host settings",
-    "Créer un salon → Options du serveur vaut pour cette partie. Pour garder vos choix, ouvrez Options → Options du serveur dans le configurateur et enregistrez.":
-        "Create a lobby → Server options applies to this session. To keep your choices, use Options → Server options in the configurator and save.",
+    "Au lancement, PartyDeck Online retient l’activité, la visibilité et les réglages des IA pour ce jeu. Le mot de passe reste limité à la partie.":
+        "When you host, PartyDeck Online remembers this game’s activity, visibility and AI settings. The password only applies to the current session.",
     "Courses en Balade libre": "Free Roam races",
     "Le chef marqué d’une étoile roule jusqu’au départ. Si la carte est vide, ouvrez les filtres avec LB/L1 et affichez les épreuves de course et Playground Games.":
         "The leader marked with a star drives to the start. If the map is empty, press LB/L1 and enable race events and Playground Games.",
@@ -350,7 +350,7 @@ EN = {
     'IA': 'AI',
     'PC associé': 'PC linked',
     'Association requise': 'Link required',
-    'Ces choix valent uniquement pour cette partie.': 'These choices only apply to this session.',
+    'Au lancement, vos choix seront mémorisés pour ce jeu, sauf le mot de passe.': 'When you host, your choices are saved for this game, except for the password.',
     'Favoris': 'Favorites',
     'Salons': 'Lobbies',
     'Latence': 'Latency',

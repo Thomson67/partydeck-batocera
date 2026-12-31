@@ -41,7 +41,8 @@ class Rooms(unittest.TestCase):
         worker.start()
         stack.callback(worker.join, 2)
         stack.callback(done.set)
-        self.ticket = lock.derive("test room 67")
+        self.password = "0X7Z"
+        self.ticket = lock.derive(self.password)
         self.host = self.gateway(self.ticket, self.relay.getsockname(), True)
         self.end = self.host.sock.getsockname()
 
@@ -67,7 +68,7 @@ class Rooms(unittest.TestCase):
         direct.send(b"FH2O?")
         reply = direct.recv(4096)
         self.assertNotIn(b"private", reply)
-        self.assertNotIn(b"test room 67", reply)
+        self.assertNotIn(self.password.encode(), reply)
         self.assertNotIn(self.ticket.key.hex().encode(), reply)
         direct.settimeout(0.2)
         for data in (b"FH2N?", b"FH2C!demo", b"PDV2test", b"game-data"):
@@ -76,8 +77,8 @@ class Rooms(unittest.TestCase):
             direct.recv(4096)
         self.assertEqual(self.messages, [])
         with self.assertRaises(ValueError):
-            lock.verify("different value", info, self.end)
-        ticket = lock.verify("test room 67", info, self.end)
+            lock.verify("0428", info, self.end)
+        ticket = lock.verify(self.password, info, self.end)
         self.assertEqual(ticket, self.ticket)
         guest = self.gateway(ticket, self.end, False)
         game, voice = self.local(), self.local()
@@ -119,7 +120,8 @@ class Rooms(unittest.TestCase):
         self.assertTrue(p.accept(512))
         self.assertFalse(p.accept(1))
         self.assertIsNone(lock.derive(""))
-        for invalid in ("short", " " * 8, "too\nlong!", "X" * 65):
+        self.assertIsNotNone(lock.derive("X" * 64))
+        for invalid in ("a", "ab", "abc", " " * 4, "too\nlong!", "X" * 65):
             with self.assertRaises(ValueError):
                 lock.derive(invalid)
         self.assertNotIn(self.ticket.key.hex(), repr(self.ticket))
@@ -129,7 +131,7 @@ class Rooms(unittest.TestCase):
         env = {}
         lock.handoff(env, "game", self.ticket, True)
         self.assertNotIn(self.ticket.key.hex(), repr(env))
-        self.assertNotIn("test room 67", repr(env))
+        self.assertNotIn(self.password, repr(env))
         self.assertEqual(lock.take(env, "game", True), self.ticket)
         self.assertFalse(env)
         with patch.dict(os.environ, {}, clear=True), ExitStack() as session:

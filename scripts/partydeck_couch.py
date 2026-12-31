@@ -190,8 +190,11 @@ def context_hints(context, mode, has_tabs=True):
         return [('ok',tr('Choisir le jeu')), ('back',tr('Annuler'))]
     if context == 'relink':
         return [('ok',tr('Choisir le jeu')), ('search',tr('Retirer le jeu')), ('back',tr('Annuler'))]
-    if context == 'keyboard':
-        return [('ok',tr('Valider')), ('back',tr('Annuler'))] if mode == 'keyboard' else [('ok',tr('Saisir')), ('save',tr('Valider')), ('back',tr('Annuler'))]
+    if context in ('keyboard', 'password'):
+        if mode == 'keyboard':
+            return [('ok', tr('Valider')), ('back', tr('Annuler'))]
+        confirm = 'launch' if context == 'password' else 'save'
+        return [('ok', tr('Saisir')), (confirm, tr('Valider')), ('back', tr('Annuler'))]
     if context == 'browser':
         return [('ok',tr('Choisir')), ('back',tr('Annuler')), ('tabs',tr('Parcourir') if mode=='keyboard' else tr('Pages · maintenir'))]
     return [('ok',tr('Choisir')), ('back',tr('Retour')), ('save',tr('Enregistrer')), ('search',tr('Rechercher')),
@@ -2643,7 +2646,7 @@ class App:
                   144, 727, 18, cyan, 1140)
 
     def room_password(self, callback, *, guest=False):
-        label = tr('Mot de passe requis') if guest else tr('Mot de passe · 8 à 64 caractères ou vide pour retirer')
+        label = tr('Mot de passe requis') if guest else tr('Mot de passe · 4 à 64 caractères ou vide pour retirer')
         self.edit(label, '', callback)
         self.keyboard['masked'] = True
 
@@ -2702,7 +2705,7 @@ class App:
             self.keyboard = None
             self.pg.key.stop_text_input()
             return
-        if action == 'save':
+        if action == 'save' or (action == 'launch' and k.get('masked')):
             self.finish_text()
             return
         if action in ('up', 'down'):
@@ -3602,7 +3605,8 @@ class App:
                 self.text(start_label + tr(' : choisir un jeu .wine, .pc ou .wsquashfs'), 430, 430, 24, width=900)
         self.box((24,805,1392,80), (20,27,43))
         context = self.help_context()
-        hints = context_hints(context, self.input_mode, len(self.available_tabs()) > 1)
+        hint_context = 'password' if context == 'keyboard' and self.keyboard.get('masked') else context
+        hints = context_hints(hint_context, self.input_mode, len(self.available_tabs()) > 1)
         spacing = min(380, 1350 // max(1, len(hints)))
         for i, (action, label) in enumerate(hints):
             self.hint(action, label, 45+i*spacing, 815, width=spacing-12)

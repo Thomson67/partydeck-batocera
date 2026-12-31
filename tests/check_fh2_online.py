@@ -259,6 +259,8 @@ def controller(root):
         app.action('back')
         app.action('ok')
         app.keyboard['value'] = '  Pilote 67  '
+        app.action('launch')
+        assert app.keyboard and not app.launch_pending
         app.action('save')
         assert app.online_name == profiles.online_name(root) == 'Pilote 67'
         assert opts['names'][0] == 'J1'
@@ -297,9 +299,13 @@ def controller(root):
         app.row = next(i for i, row in enumerate(app.current_fields()) if row[0]=='fh2.password')
         app.action('ok')
         assert app.keyboard['masked']
-        app.keyboard['value'] = 'test room 67'
-        app.action('save')
-        assert app.hosting_ticket and 'test room 67' not in str(app.model.data)
+        app.keyboard['value'] = '123'
+        app.action('launch')
+        assert app.keyboard and not app.keyboard['value'] and not app.launch_pending
+        app.keyboard['value'] = '0x7Z'
+        app.action('launch')
+        assert not app.keyboard and not app.launch_pending
+        assert app.hosting_ticket and '0x7Z' not in str(app.model.data)
         app.draw()
         app.action('ok')
         app.action('save')
@@ -422,13 +428,13 @@ def online_launcher(root):
         assert app.keyboard['masked'] and not app.launch_pending
         with patch.object(net,'public_endpoint',return_value=('93.184.216.34',12345)), \
                 patch.object(lock,'verify',side_effect=ValueError('bad password')):
-            app.keyboard['value'] = 'test room 67'
-            app.action('save')
+            app.keyboard['value'] = '1234'
+            app.action('launch')
             assert app.keyboard and not app.launch_pending
         with patch.object(net,'public_endpoint',return_value=('93.184.216.34',12345)), \
                 patch.object(lock,'verify',return_value='authorized'), patch.object(app,'storage_job') as launch:
-            app.keyboard['value'] = 'updated value'
-            app.action('save')
+            app.keyboard['value'] = '0427'
+            app.action('launch')
             assert app.room_ticket=='authorized' and not app.keyboard
             launch.assert_called_once_with('launch')
             app.action('back')
@@ -690,14 +696,15 @@ def online_host(root):
         app.action('down')
         app.action('ok')
         assert app.keyboard['masked']
-        app.keyboard['value'] = 'test room 67'
+        app.keyboard['value'] = '0x7Z'
         app.draw()
-        app.action('save')
-        assert app.host.ticket and 'test room 67' not in str(app.host)
+        app.action('launch')
+        assert not app.keyboard and not app.launch_pending
+        assert app.host.ticket and '0x7Z' not in str(app.host)
         app.draw()
         app.action('ok')
-        app.action('save')
-        assert not app.host.ticket
+        app.action('launch')
+        assert not app.host.ticket and not app.launch_pending
         app.action('up')
         app.action('ok')
         assert app.host.rule_row == 0 and app.host.rules['online_rivals'] == 'easy'
@@ -730,11 +737,20 @@ def online_host(root):
             app.storage_future.result(timeout=3)
             app.draw()
             assert app.running and app.invitation is None
+            remembered = hub.host_path(root, rom)
+            assert not remembered.exists()
+            last_rules = app.host.rules.copy()
             for public, expected in ((True, 2), (False, 1)):
                 if not public:
                     app = hub.Online(root, rom=rom, windowed=True)
                     finish(app.games[0].rooms)
                     app.action('guide')
+                    assert app.host.publish and app.host.activity == 'roadtrip'
+                    assert app.host.rules == last_rules and not app.host.ticket
+                    app.action('left')
+                    app.action('down')
+                    app.action('ok')
+                    app.action('up')
                     app.action('up')
                     assert app.host.row == 4 and not app.host.publish and app.host.paired
                     assert app.online_name == 'Léa.67'
@@ -755,10 +771,9 @@ def online_host(root):
                     assert fh2.online_assets(session, path.stem) and not fh2.online_assets(session, 'another')
                     assert session['fh2']['rivals'] == 'pro'
                     rules = fh2.race_rules(session['fh2'], True)
-                    assert rules['rivals'] == ('average' if public else 'easy')
-                    assert rules['infected_count'] == (9 if public else 10)
-                    assert rules['grid_mode'] == ('last' if public else 'random')
-                    assert rules['ai_free'] is rules['ai_king'] is (not public)
+                    assert rules['rivals'] == 'average' and rules['infected_count'] == 9
+                    assert rules['grid_mode'] == 'last'
+                    assert rules['ai_free'] is rules['ai_king'] is False
                     for broken in ({'server': ROOM}, dict(app.invitation.rules, online_infected_count=11),
                                    dict(app.invitation.rules, online_ai_free=1)):
                         request = path.stem + '/freeroam/public/' + json.dumps(broken)
@@ -778,6 +793,13 @@ def online_host(root):
                         assert publisher.called is public
                 assert path.read_bytes() == original and config.read_text() == global_online
                 assert profiles.read_profile(root, rom)['fh2']['server'] == ROOM
+                assert json.loads(remembered.read_text()) == dict(last_rules, publish=public,
+                    online_activity='roadtrip' if public else 'freeroam')
+            saved = hub.host_options(root, app.games[0])
+            assert not saved['publish'] and saved['online_activity'] == 'freeroam'
+            assert fh2.server_rules(saved) == last_rules
+            remembered.write_text('{')
+            assert hub.host_options(root, app.games[0])['online_rivals'] == 'easy'
         # A genuinely empty list also allows hosting; return must never start the game.
         app = hub.Online(root, rom=first, windowed=True)
         finish(app.games[0].rooms)

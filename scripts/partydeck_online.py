@@ -92,6 +92,40 @@ def favorite(base, rom, address):
     return values
 
 
+def host_path(base, rom):
+    return base / 'online-host' / profile_path(base, rom).name
+
+
+def host_options(base, game):
+    """Keep the last hosted lobby separate from the saved guest address and defaults."""
+    if game.rom:
+        path = host_path(base, game.rom)
+        try:
+            if (not path.parent.is_symlink() and not path.is_symlink()
+                    and path.is_file() and path.stat().st_size <= 4096):
+                values = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(values, dict) and values.keys() == {'online_activity', 'publish', *fh2.ONLINE_RULES}:
+                    return fh2.validate(values)
+        except (OSError, ValueError, TypeError, RecursionError):
+            pass
+    return game.rooms.options
+
+
+def remember_host(base, invitation):
+    # The launch ticket, selected guest address and playit association never go here.
+    path = host_path(base, invitation.game.rom)
+    values = dict(online_activity=invitation.activity, publish=invitation.publish,
+                  **fh2.server_rules(invitation.rules))
+    fh2.validate(values)
+    try:
+        if path.parent.is_symlink():
+            raise ValueError
+        atomic_write(path, json.dumps(values, indent=2) + '\n')
+    except (OSError, ValueError) as error:
+        # Preferences are optional. A read-only profile must still be able to host.
+        print('PartyDeck Online · host preferences not saved ·', type(error).__name__, flush=True)
+
+
 def launch(base, rom=None):
     app = Online(base, rom=rom)
     if not app.run():
@@ -122,6 +156,7 @@ def launch(base, rom=None):
         request = [digest, invitation.activity, visibility]
         if invitation.rules is not None:
             request.append(json.dumps(fh2.server_rules(invitation.rules), separators=(',', ':')))
+            remember_host(base, invitation)
         env[fh2.HOST_REQUEST] = '/'.join(request)
     handoff(env, digest, app.room_ticket, bool(invitation.server))
     os.execve(launcher, [launcher, 'party', str(rom), '1', profile['split'], profile['input']], env)
@@ -218,7 +253,7 @@ class Online(App):
 
     def open_host(self):
         game = self.selected_source()
-        options = game.rooms.options
+        options = host_options(self.model.base, game)
         self.host = Host(game, options['online_activity'], options['publish'], fh2.server_rules(options))
         if game.rom:
             self.host.paired = playit_paired(self.agent_path())
@@ -487,9 +522,10 @@ class Online(App):
         if self.keyboard:
             self.draw_keyboard()
             self.tile(50, 827, 1340, 68, INK, radius=0)
-            self.hint('ok', tr('Saisir'), 56, 843, 250)
-            self.hint('save', tr('Valider'), 325, 843, 250)
-            self.hint('back', tr('Annuler'), 1210, 843, 182)
+            context = 'password' if self.keyboard.get('masked') else 'keyboard'
+            for action, label in context_hints(context, self.input_mode):
+                x = 1210 if action == 'back' else 56 if action == 'ok' else 325
+                self.hint(action, label, x, 843, 182 if action == 'back' else 250)
             if self.notice_until > time.monotonic():
                 self.text(self.notice, 226, 712, 18, GOLD, 990)
         if self.launch_pending or self.launch_error:
@@ -571,7 +607,7 @@ class Online(App):
         self.text(tr('PC associé') if paired else tr('Association requise'), 942, 576, 23, MINT if paired else GOLD, 410)
         self.tile(939,653,424,79,(31,73,76),radius=12)
         self.hint('launch', launch, 960, 677, 390)
-        message = tr('Ces choix valent uniquement pour cette partie.')
+        message = tr('Au lancement, vos choix seront mémorisés pour ce jeu, sauf le mot de passe.')
         if host.rule_row is not None and host.rules['online_rivals'] != 'off':
             message = tr('Les IA occupent les places libres au départ.') + ' ' + message
         elif host.publish and not game.rooms.active:
