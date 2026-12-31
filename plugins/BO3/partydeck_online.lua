@@ -81,7 +81,7 @@ end
 
 local targets = {mp = "UI_MPLOBBYMAIN", zm = "UI_ZMLOBBYONLINE", cp = "UI_CPLOBBYONLINE"}
 local hostMode = action:match("^host%-(%a+)$")
-local startingHost, presence = false, 0
+local startingHost = false
 local function yes(value)
     return value == true or value == 1
 end
@@ -198,10 +198,6 @@ local function notice(key)
         pcall(CoD.OverlayUtility.ShowToast, "DefaultState", "PartyDeck", message, "t7_icon_info_overlays_bkg")
     end
 end
-local function stopGuest(reason)
-    finish()
-    notice(reason)
-end
 local function selectedFriend()
     -- Use the same exact lookup as Social > Friends. The indexed list can
     -- still be empty or reordered while BOIII updates presence.
@@ -218,31 +214,59 @@ local function selectedFriend()
         end
     end
 end
-local announced = false
+-- Half-second UI ticks. Only the guest can wait indefinitely. Refresh the
+-- native friends list, never the public directory or a different invitation.
+local ticks, ready, away = 0, 0, 0
+local announced, lastStatus, nextNotice
+local nextRefresh, retryJoin, backoff, connecting = 0, 0, 20, false
+local function waitingFor(key)
+    if not announced or lastStatus == key or ticks < nextNotice then return end
+    lastStatus, nextNotice = key, ticks + 60
+    notice(key)
+end
 local function joinParty(controller)
-    if presence == 0 then
-        if Engine.StringToXUIDDecimal and Engine.GetXUID64 then
-            local ok, same = pcall(function()
-                local own = Engine.GetXUID64(controller)
-                return own and own == Engine.StringToXUIDDecimal(endpoint)
-            end)
-            if ok and same then stopGuest("same"); return end
-        end
-    end
-    presence = presence + 1
-    if not game or not game.refreshfriends or not (game.connectsocialfriend or game.connecttofriend) then
-        if presence >= 60 then stopGuest("social") end
+    if Engine.LobbyJoinCount and (Engine.LobbyJoinCount() or 0) > 0 then return end
+    if not game or not game.refreshfriends
+        or not ((socialId and game.getsocialplayer and game.connectsocialfriend)
+            or (game.getfriendcount and game.getfriend and game.connecttofriend)) then
+        waitingFor("social")
         return
     end
-    if presence == 1 or (presence - 1) % 10 == 0 then game.refreshfriends() end
+    if ticks >= nextRefresh then
+        if Engine.StringToXUIDDecimal and Engine.GetXUID64 then
+            local own = Engine.GetXUID64(controller)
+            if own and own == Engine.StringToXUIDDecimal(endpoint) then
+                finish()
+                notice("same")
+                return
+            end
+        end
+        nextRefresh = ticks + (ticks - announced < 60 and 10 or 20)
+        game.refreshfriends()
+    end
+    if ticks < retryJoin then return end
     local entry, connect, target = selectedFriend()
-    if entry and type(entry.server) == "string" and entry.server ~= "" then
-        -- Mark the request consumed before a synchronous UI rebuild.
+    if not entry then waitingFor("missing"); return end
+    if type(entry.server) ~= "string" or entry.server == "" then
+        waitingFor(entry.status == 1 and "closed" or "offline")
+        return
+    end
+    -- The API can rebuild the UI synchronously. A successful handoff leaves
+    -- BOIII in charge of all native retries. Never queue another one.
+    connecting = true
+    local ok, accepted = pcall(connect, target)
+    connecting = false
+    if ok and accepted ~= false and accepted ~= 0 then
         finish()
-        local ok, accepted = pcall(connect, target)
-        if ok and accepted ~= false and accepted ~= 0 then notice("joining") else notice("refused") end
-    elseif presence >= 60 then
-        stopGuest(entry and "offline" or "missing")
+        notice("joining")
+    else
+        -- Presence can disappear between lookup and dispatch. Check it
+        -- again before retrying after 10, 20, then at most every 30 seconds.
+        retryJoin, backoff = ticks + backoff, math.min(60, backoff * 2)
+        if lastStatus ~= "refused" then
+            lastStatus, nextNotice = "refused", ticks + 60
+            notice("refused")
+        end
     end
 end
 -- BOIII exposes cl_voice separately from open mic / push-to-talk, device and volume.
@@ -269,14 +293,10 @@ local function preferOnline()
     end
 end
 preferOnline()
-local ticks, ready, away, menuWait = 0, 0, 0, 0
 local function tick()
     ticks = ticks + 1
     if not frontend() then finish(); return end
-    if ticks > 240 then
-        if guest then stopGuest(presence > 0 and "social" or "menu") else finish() end
-        return
-    end
+    if not guest and ticks > 240 then finish(); return end
     preferOnline()
     observeMenu()
     if not LobbyData or not LobbyData.UITargets or (not LobbyData.GetLobbyNav and not guest)
@@ -290,7 +310,14 @@ local function tick()
         -- deliberate move to a different menu before connecting.
         local screen = Engine.GetLobbyUIScreen and screenId(Engine.GetLobbyUIScreen()) or nav
         local selectId = screenId(menus.UI_MODESELECT)
-        if not selectId or (screen ~= selectId and nav ~= selectId) then
+        -- Either API can be missing at sign-in, but a known mode lobby
+        -- wins over a stale mode-selection ID from the other API.
+        local changedMode = false
+        for _, name in pairs(targets) do
+            local id = screenId(menus[name])
+            if id and (screen == id or nav == id) then changedMode = true; break end
+        end
+        if not selectId or changedMode or (screen ~= selectId and nav ~= selectId) then
             if announced and (screen or nav) then
                 away = away + 1
                 if away >= 4 then finish() end
@@ -299,13 +326,10 @@ local function tick()
         end
         away = 0
         if not announced then
-            announced = true
+            announced, nextNotice = ticks, ticks + 60
             notice("waiting")
         end
-        if presence == 0 then
-            menuWait = menuWait + 1
-            if menuWait > 60 then stopGuest("menu"); return end
-        end
+        if ready < 2 then waitingFor("menu") end
     elseif not hostMode and nav ~= menus.UI_MODESELECT.id then
         if ready > 0 then finish() end
         return
@@ -356,11 +380,11 @@ local function attach()
     root = nextRoot
     local instance
     instance = LUI.UITimer.newElementTimer(500, false, function()
-        if finished or timer ~= instance then return end
+        if finished or connecting or timer ~= instance then return end
         if not guest then tick(); return end
         local ok = pcall(tick)
         errors = ok and 0 or errors + 1
-        if errors >= 6 and not finished then stopGuest("social") end
+        if errors >= 6 and not finished then waitingFor("social") end
     end)
     timer = instance
     root:addElement(timer)

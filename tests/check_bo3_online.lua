@@ -214,11 +214,12 @@ step(250)
 assert(timer.closed and opened == 7 and CoD.LobbyMenus.AddButtonsForTarget == builder)
 print("BOIII Online · immediate Campaign, delayed leader, native button, declined toggle, manual close and LAN OK")
 local wanted,refresh,joins = "18446744073709486079",0,0
-local lastToast
+local lastToast, toastCount = nil, 0
 guestText = setmetatable({}, { __index = function(_, key) return key end })
 CoD.OverlayUtility = {ShowToast=function(_, title, message)
     assert(title == "PartyDeck")
     lastToast = message
+    toastCount = toastCount + 1
 end}
 game = {
     getfriendcount=function() return 2 end,
@@ -246,20 +247,27 @@ nav = 11
 step(100)
 assert(timer.closed and joins==1)
 nav = 4
+local function cancelGuest()
+    nav = 11
+    step(6)
+    assert(timer.closed and CoD.LobbyMenus.AddButtonsForTarget==builder)
+    nav = 4
+end
 game.getfriendcount=function() return 0 end
 start("friend","offline")
 step(80)
-assert(timer.closed and joins==1 and lastToast=="missing")
+assert(not timer.closed and joins==1 and lastToast=="missing")
+cancelGuest()
 print("BOIII Online · friends reordered, delayed presence, cancellation and missing host OK")
 
 -- The native Social menu addresses the host by exact 64-bit hex text.
 -- No indexed friends list is needed, even if it is still rebuilding.
-local online, correct, accepted = false,true,true
+local online, correct, accepted, status = false,true,true,0
 local social = {
     refreshfriends=function() refresh = refresh+1 end,
     getsocialplayer=function(id)
         assert(id=="FFFFFFFFFFFEFFFF")
-        return {friend=true,steam_id=correct and wanted or "9999999999",server=online and "present" or ""}
+        return {friend=true,status=status,steam_id=correct and wanted or "9999999999",server=online and "present" or ""}
     end,
     connectsocialfriend=function(id)
         assert(id=="FFFFFFFFFFFEFFFF")
@@ -302,34 +310,95 @@ assert(timer.closed and joins==4)
 online = false
 start("friend","unavailable")
 step(80)
-assert(timer.closed and joins==4 and lastToast=="offline")
+assert(not timer.closed and joins==4 and lastToast=="offline")
+local silence, requests = toastCount, refresh
+step(7200) -- One hour, including the previous two-minute watchdog.
+assert(not timer.closed and joins==4 and toastCount==silence)
+assert(refresh > requests and refresh - requests <= 361)
+status=1
+step(100)
+assert(not timer.closed and lastToast=="closed" and joins==4)
+cancelGuest()
 online, correct = true, false
 start("friend","wrong-host")
-step(80)
-assert(timer.closed and joins==4 and lastToast=="missing")
+step(320)
+assert(not timer.closed and joins==4 and lastToast=="missing")
+cancelGuest()
 correct, accepted = true, false
 start("friend","declined")
-step(5)
-assert(timer.closed and joins==5 and lastToast=="refused")
+step(15)
+assert(not timer.closed and joins==5 and lastToast=="refused")
+accepted=true
+step(300)
+assert(timer.closed and joins==6 and lastToast=="joining")
 Engine.GetXUID64=function() return wanted end
 Engine.StringToXUIDDecimal=function(v) return v end
 start("friend","same-identity")
 step(10)
-assert(timer.closed and joins==5 and lastToast=="same")
+assert(timer.closed and joins==6 and lastToast=="same")
 Engine.GetXUID64=nil
 busy=true
 start("friend","busy-menu")
-step(65)
-assert(timer.closed and joins==5 and lastToast=="menu")
+step(360)
+assert(not timer.closed and joins==6 and lastToast=="menu")
 busy=false
+step(10)
+assert(timer.closed and joins==7 and lastToast=="joining")
 game=nil
 start("friend","no-api")
+step(360)
+assert(not timer.closed and joins==7 and lastToast=="social")
+game={refreshfriends=function() error("temporary") end,connectsocialfriend=social.connectsocialfriend}
+step(360)
+assert(not timer.closed and joins==7)
+game=social
 step(80)
-assert(timer.closed and joins==5 and lastToast=="social")
+assert(timer.closed and joins==8 and lastToast=="joining")
 -- A fresh launch with BOIII's guest identity can join that same host, once.
 game, accepted = social, true
 Engine.GetXUID64=function() return "18446744073709486078" end
 start("friend","guest-alias")
 step(80)
-assert(timer.closed and joins==6 and lastToast=="joining")
+assert(timer.closed and joins==9 and lastToast=="joining")
+-- An open party may only become visible well after the title/menu loads.
+nav, online, status = 0, false, 1
+start("friend","long-wait")
+step(500)
+nav=4
+step(1500)
+assert(not timer.closed and joins==9 and lastToast=="closed")
+joining, online, status = 1, true, 2
+step(30)
+assert(joins==9 and not timer.closed)
+joining=0
+step(600)
+assert(timer.closed and joins==10 and lastToast=="joining")
+accepted=false
+start("friend","cooldown")
+step(21)
+assert(joins==11 and not timer.closed)
+step(40)
+assert(joins==12)
+step(60)
+assert(joins==13)
+accepted=true
+step(60)
+assert(timer.closed and joins==14)
+-- The native menu moves before GetLobbyNav catches up. Do not join
+-- another party behind the player's back.
+online=false
+start("friend","stale-mode-select")
+step(10)
+Engine.GetLobbyUIScreen=function() return 11 end
+online=true
+step(10)
+assert(timer.closed and joins==14)
+Engine.GetLobbyUIScreen=nil
+online=false
+start("friend","map-cancels")
+step(350)
+current, online = "zm_temple", true
+step(5)
+assert(timer.closed and joins==14)
+print("BOIII Online · persistent guest search, late host, cooldown, cancellation and single handoff OK")
 print("BOIII Online · native Social join, exact host, UI rebuild, identity and visible errors OK")

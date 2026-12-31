@@ -1402,7 +1402,13 @@ for language, title, last in (
     assert ('code ami' if language == 'fr' else 'friend code') in guest_labels()['same']
     assert ('code ami' if language == 'fr' else 'friend code') in lang.tr(ONLINE_GUIDES[adapter][1].steps[1][1])
     guest_step = lang.tr(ONLINE_GUIDES[adapter][1].steps[3][1])
-    assert '(A)' in guest_step and ('invité' if language == 'fr' else 'guest') in guest_step
+    assert ('annule la recherche' if language == 'fr' else 'cancels the search') in guest_step
+    guest_detail = lang.tr(ONLINE_GUIDES[adapter][1].details[1][1])
+    assert '(A)' in guest_detail and ('invité' if language == 'fr' else 'guest') in guest_detail
+    assert ('sans limite' if language == 'fr' else 'no time limit') in guest_detail
+    assert ('Hôte en ligne' if language == 'fr' else 'Host online') in guest_labels()['closed']
+    assert ('continue' if language == 'fr' else 'Still searching') in guest_labels()['offline']
+    assert ('automatique' if language == 'fr' else 'automatically') in guest_labels()['refused']
     guest_log = lang.tr('BO3 · Salon PartyDeck · Identité d’invité BOIII (-alias).')
     assert ('Identité d’invité' if language == 'fr' else 'guest identity') in guest_log
     assert next(item for item in COMMON if item.id == 'bo3').stem == title
