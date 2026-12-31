@@ -204,6 +204,17 @@ class MixerTests(unittest.TestCase):
         os.environ.get("PARTYDECK_TEST_OVERLAY") == "1", "only on a private Xvfb display"
     )
     def test_controller_window(self):
+        import pygame as pg
+
+        # A bare Xvfb display has no focused application or window manager.
+        pg.display.init()
+        self.addCleanup(pg.display.quit)
+        pg.display.set_mode((880, 480))
+        pg.display.set_caption("Test game")
+        game = str(pg.display.get_wm_info()["window"])
+        overlay.tool("windowfocus", game)
+        self.assertEqual(overlay.tool("getwindowfocus", "-f"), game)
+
         def wait(predicate, seconds=4):
             deadline = time.monotonic() + seconds
             while time.monotonic() < deadline:
@@ -226,17 +237,21 @@ class MixerTests(unittest.TestCase):
         wait(lambda: False, 1)
         key("ctrl+F8")
         wid = wait(visible)
-        self.assertTrue(wid)
-        overlay.tool("windowfocus", wid)
+        self.assertTrue(
+            wid, overlay.tool("search", "--onlyvisible", "--name", ".", "getwindowname", "%@")
+        )
+        self.assertTrue(wait(lambda: overlay.tool("getwindowfocus", "-f") == wid))
         key("Return", "Right", "Return", "m")
         self.assertTrue(wait(lambda: self.mix.local["muted"] and 1 in self.mix.muted))
         key("Down", "Down", "Left", "F5")
         self.assertTrue(wait(lambda: voice.read(self.root)["volume"] == 75))
         key("Escape")
         self.assertTrue(wait(lambda: not visible()))
+        self.assertTrue(wait(lambda: overlay.tool("getwindowfocus", "-f") == game))
         wait(lambda: False, 1)
         key("ctrl+F8")
         self.assertTrue(wait(visible))
+        wait(lambda: False, 0.2)
         child = self.mix.child
         self.mix.close()
         self.assertEqual(child.poll(), 0)

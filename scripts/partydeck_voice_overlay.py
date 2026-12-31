@@ -610,8 +610,8 @@ class Window:
         self.old = tool("getwindowfocus")
         pg.font.init()
         pg.display.init()
-        pg.display.set_caption("PartyDeck Voice")
         self.screen = pg.display.set_mode(size, pg.NOFRAME)
+        pg.display.set_caption("PartyDeck Voice")
         pg.mouse.set_visible(False)
         pg.key.set_repeat(350, 110)
         self.pressed = set()
@@ -619,7 +619,16 @@ class Window:
         self.draw(panel)
         self.wid = str(pg.display.get_wm_info().get("window", ""))
         if self.wid.isdigit():
-            tool("windowmove", self.wid, str(x), str(y), "windowraise", self.wid)
+            tool(
+                "windowmove",
+                self.wid,
+                str(x),
+                str(y),
+                "windowraise",
+                self.wid,
+                "windowfocus",
+                self.wid,
+            )
 
     def draw(self, panel):
         pg = self.pg
@@ -656,7 +665,7 @@ class Window:
             restore = self.old.isdigit() and self.wid and tool("getwindowfocus") == self.wid
             self.pg.display.quit()
             if restore:
-                tool("windowactivate", self.old)
+                tool("windowfocus", self.old)
 
 
 def run(pipe):
