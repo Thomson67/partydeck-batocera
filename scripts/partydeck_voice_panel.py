@@ -5,6 +5,7 @@ import time
 
 import partydeck_voice as voice
 import partydeck_voice_audio as audio
+import partydeck_voice_pulse as pulse
 from partydeck_i18n import tr
 
 ROWS = ("online", "connection", "lan", "input", "output", "volume", "code", "address")
@@ -42,6 +43,9 @@ class Panel:
         self.warning = ""
         try:
             self.devices = audio.devices()
+            if self.devices.get("driver") == "pulse":
+                for key in ("input", "output"):
+                    self.cfg[key] = pulse.resolve(self.devices, key, self.cfg[key])
             self.audio_available = True
         except (OSError, ValueError, AttributeError):
             self.audio_available = False
@@ -76,7 +80,7 @@ class Panel:
             return "  ".join(val[i : i + 4] for i in range(0, len(val), 4))
         if self.missing(key):
             return tr("Indisponible · {device}", device=val)
-        return val or tr("Périphérique par défaut")
+        return self.devices.get("labels", {}).get(val, val) or tr("Périphérique par défaut")
 
     def edit(self, app, key):
         def commit(text):

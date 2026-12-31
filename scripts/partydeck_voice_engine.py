@@ -16,7 +16,7 @@ import struct
 import sys
 import time
 
-from partydeck_voice_audio import Audio
+from partydeck_voice_audio import open_audio
 from partydeck_voice_room import Meeting, route
 
 
@@ -301,6 +301,7 @@ class Room:
         start = now()
         deadline = start + a.wait if a.wait else math.inf
         tick = ping = start
+        report = None
         stop = None
         log(
             event="waiting",
@@ -348,8 +349,6 @@ class Room:
             if stop is None:
                 stop = self.active + a.seconds if a.seconds else math.inf
                 tick = ping = now()
-                if not self.probe:
-                    self.audio = Audio(a.mode, self.cfg)
             if t >= stop + 0.25:
                 break
             if not self.ready and t > self.active + 0.2:
@@ -363,8 +362,20 @@ class Room:
                     continue
                 break
             if not self.probe and self.ready and not self.audio:
-                self.audio = Audio(a.mode, self.cfg)
-                tick = t
+                self.audio = open_audio(a.mode, self.cfg)
+                log(event="audio", driver=self.audio.driver, capture=bool(self.audio.mic))
+                tick = now()
+                report = tick + 5
+            if self.audio and t >= report:
+                # Counts only. Never log samples, names or device IDs.
+                log(
+                    event="voice_stats",
+                    encoded=self.stats["encoded"],
+                    tx=self.stats["tx"],
+                    rx=self.stats["rx"],
+                    decoded=self.stats["decoded"],
+                )
+                report = t + 30
             if t >= ping and t < stop:
                 for c in self.ready:
                     payload = time.monotonic_ns().to_bytes(8, "big")

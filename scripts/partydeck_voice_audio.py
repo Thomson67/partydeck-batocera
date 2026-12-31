@@ -1,8 +1,10 @@
-"""Independent SDL2 capture and playback. No changes to the game or desktop audio."""
+"""Use the shared audio server on Batocera without changing game or desktop settings."""
 
 import ctypes as C
 import os
 from pathlib import Path
+
+import partydeck_voice_pulse as pulse
 
 
 class Spec(C.Structure):
@@ -63,6 +65,9 @@ def names(s, capture):
 
 
 def devices():
+    endpoint = pulse.server()
+    if endpoint:
+        return pulse.catalog(endpoint)
     s = audio()
     try:
         return {
@@ -74,7 +79,32 @@ def devices():
         s.SDL_QuitSubSystem(0x10)
 
 
+def open_audio(mode, cfg):
+    endpoint = pulse.server()
+    if endpoint:
+        return pulse.SharedAudio(endpoint, mode, cfg)
+    if any(cfg[key].startswith(pulse.PREFIX) for key in ("output", "input")):
+        raise OSError("Shared audio server unavailable")
+    return Audio(mode, cfg)
+
+
+def playback_frame(block, trim, volume):
+    samples = [max(-32768, min(32767, round(x * volume))) for x in block]
+    if trim:
+        # A short overlap keeps the splice continuous. No processing at
+        # nominal playout speed or on the transmitted signal.
+        bridge = [
+            (samples[128 + i] * (32 - i) + samples[128 + i + trim] * i) // 32 for i in range(32)
+        ]
+        samples[128 : 160 + trim] = bridge
+    return (C.c_int16 * len(samples))(*samples)
+
+
 class Audio:
+    """SDL2 for standalone machines without a shared server and virtual tests."""
+
+    driver = "sdl"
+
     def __init__(self, mode, cfg):
         self.s = audio()
         self.mic = self.speaker = 0
@@ -139,15 +169,7 @@ class Audio:
         if self.s.SDL_GetQueuedAudioSize(self.speaker) > 640 * 5:
             self.s.SDL_ClearQueuedAudio(self.speaker)
             self.overruns += 1
-        samples = [max(-32768, min(32767, round(x * self.volume))) for x in block]
-        if trim:
-            # A short overlap keeps the splice continuous. No processing at
-            # nominal playout speed or on the transmitted signal.
-            bridge = [
-                (samples[128 + i] * (32 - i) + samples[128 + i + trim] * i) // 32 for i in range(32)
-            ]
-            samples[128 : 160 + trim] = bridge
-        data = (C.c_int16 * len(samples))(*samples)
+        data = playback_frame(block, trim, self.volume)
         if self.s.SDL_QueueAudio(self.speaker, data, C.sizeof(data)):
             raise OSError("Playback unavailable")
 
