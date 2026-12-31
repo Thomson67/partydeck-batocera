@@ -492,7 +492,7 @@ def nickname(base):
 
 
 def private_session(base):
-    player, game = base/'j1', base/'game'
+    game = base/'game'
     template = ROOT/'plugins/BO3/partydeck_online.lua'
     check.assertRaises(ValueError, ezz.ui_script, template, ('connect', ADDR+';quit'))
     check.assertRaises(ValueError, ezz.ui_script, template, ('unknown', ''))
@@ -508,18 +508,36 @@ def private_session(base):
         view.mkdir(parents=True)
         views[target.name] = view, omit
         return view
-    opts = dict(bo3.defaults(), offline=True, orientation='horizontal', _online=('connect', ADDR))
-    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_PLAYER': str(player), 'PARTYDECK_BO3_WINE': ''}), \
+    invitation = base/'invitation'
+    invitation.write_bytes((GROUP+'\n'+CODE).encode('ascii'))
+    friends = BytesIO()
+    intents = [('connect', ADDR), ('locked', ADDR), ('friend', GROUP)]
+    intents.extend(('host-'+mode, 'Soirée') for mode in ezz.HOST_MODES)
+    intents.extend((mode, '') for mode in ezz.NATIVE)
+    with patch.object(ezz, 'GUEST_FILE', invitation), patch.object(profiles, 'online_name', return_value=''), \
+            patch.object(umu, 'private_game_file', return_value=nullcontext(friends)) as mount_file, \
             patch.object(bo3, 'packages', return_value={bo3.CLIENT: b'client'}), \
             patch.object(umu, 'remember_game_mounts', return_value=nullcontext(set())), \
             patch.object(mods, 'private_directory', side_effect=directory), patch.object(mods, 'activate'), \
             patch.object(bo3, 'apply_names', side_effect=AssertionError), \
             patch.object(bo3, 'mount_folder', side_effect=AssertionError):
-        _, command = bo3.prepare_launch(ROOT, player, game, opts, bo3.CHECKSUM, lambda *_: None)
-        assert command.endswith(' -launch -noupdate') and ADDR not in command
-    view, omit = views['ui_scripts']
-    assert {'zz_mplan', 'zz_splitscreen'} <= omit and Path(bo3.PLUGIN).name in views['plugins'][1]
-    assert ADDR.encode() in (view/'partydeck_online/__init__.lua').read_bytes()
+        for action, target in intents:
+            player = base/action
+            opts = dict(bo3.defaults(), offline=True, orientation='horizontal', _online=ezz.selection(action, target))
+            # A PartyDeck invite works without LAN. Stale LAN flags must not affect other Online roles.
+            guest = action == 'friend'
+            with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_BO3_WINE='',
+                            PARTYDECK_TWO_PC='0' if guest else '1', PARTYDECK_BO3_GUEST='1'):
+                _, command = bo3.prepare_launch(ROOT, player, game, opts, bo3.CHECKSUM, lambda *_: None)
+            assert command == './boiii.exe -launch -noupdate' + (' -alias' if guest else ''), action
+            view, omit = views['ui_scripts']
+            assert {'zz_mplan', 'zz_splitscreen'} <= omit and Path(bo3.PLUGIN).name in views['plugins'][1]
+            script = (view/'partydeck_online/__init__.lua').read_bytes()
+            assert (ADDR.encode() in script) == (target == ADDR)
+            assert (CODE.encode() in script) == guest
+    target = game/'boiii_players/user/friends.json'
+    mount_file.assert_called_once_with(base/'friend', target)
+    assert str(json.loads(friends.getvalue())[0]['steam_id']) == CODE and target.read_bytes() == b'[]'
     assert not (game/'boiii/ui_scripts/partydeck_online').exists()
     assert all((game/path).read_bytes() == b'local' for path in bo3.FILES)
     print('BO3 · Online UI isolated from local and LAN add-ons OK')

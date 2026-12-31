@@ -1401,6 +1401,10 @@ for language, title, last in (
     assert guest_labels()['waiting'] == ('Recherche du groupe BOIII…' if language == 'fr' else 'Looking for the BOIII party…')
     assert ('code ami' if language == 'fr' else 'friend code') in guest_labels()['same']
     assert ('code ami' if language == 'fr' else 'friend code') in lang.tr(ONLINE_GUIDES[adapter][1].steps[1][1])
+    guest_step = lang.tr(ONLINE_GUIDES[adapter][1].steps[3][1])
+    assert '(A)' in guest_step and ('invité' if language == 'fr' else 'guest') in guest_step
+    guest_log = lang.tr('BO3 · Salon PartyDeck · Identité d’invité BOIII (-alias).')
+    assert ('Identité d’invité' if language == 'fr' else 'guest identity') in guest_log
     assert next(item for item in COMMON if item.id == 'bo3').stem == title
     assert label_value('adapter', adapter) == title
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': adapter}))) == (0, 1)

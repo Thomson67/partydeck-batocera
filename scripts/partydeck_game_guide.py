@@ -344,7 +344,7 @@ ONLINE_GUIDES = {
             ("Régler la partie",
              "Lancez le mode. Attendez PARTY IS OPEN puis les invités avant de démarrer la carte ou la mission."),
             ("Rejoindre le groupe",
-             "Sur l’autre PC, actualisez avec Y. Choisissez le salon PartyDeck et appuyez sur A. BOIII rejoint le groupe automatiquement."),
+             "Actualisez avec Y et validez le salon PartyDeck avec A. BOIII vous connecte comme invité et peut ajouter (A) à votre pseudo."),
         ), (
             ("Hébergement",
              "Public est sans mot de passe. Chaque invité peut conserver votre code ami permanent."),

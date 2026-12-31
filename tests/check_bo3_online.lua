@@ -326,4 +326,10 @@ game=nil
 start("friend","no-api")
 step(80)
 assert(timer.closed and joins==5 and lastToast=="social")
+-- A fresh launch with BOIII's guest identity can join that same host, once.
+game, accepted = social, true
+Engine.GetXUID64=function() return "18446744073709486078" end
+start("friend","guest-alias")
+step(80)
+assert(timer.closed and joins==6 and lastToast=="joining")
 print("BOIII Online · native Social join, exact host, UI rebuild, identity and visible errors OK")
