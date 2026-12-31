@@ -429,7 +429,7 @@ if [[ ${1:-verifier} == installer ]]; then
     fi
     modules=(
         partydeck-batocera-coop.py partydeck_anchor.py partydeck_autoconnect.py
-        partydeck_bl2_session.py partydeck_bo2.py partydeck_bo2_menus.py partydeck_bo3.py partydeck_borderlands2.py
+        partydeck_bl2_session.py partydeck_bo2.py partydeck_bo2_menus.py partydeck_bo3.py partydeck_bo3_online.py partydeck_borderlands2.py
         partydeck_backup.py partydeck_bottles.py partydeck_catalog.py partydeck_celestenet.py
         partydeck_controls.py partydeck_couch.py partydeck_d2rloader.py partydeck_d2r_blocks.py
         partydeck_dependencies.py partydeck_dependency_updates.py partydeck_managed_mods.py partydeck_mod_inventory.py
@@ -463,6 +463,7 @@ if [[ ${1:-verifier} == installer ]]; then
         assets/launchers/online-marquee.png
         plugins/BO3/BO3-Local-Splitscreen-2.8.0.zip plugins/BO3/README.md
         plugins/BO3/partydeck_offline/__init__.lua plugins/BO3/partydeck_display.lua plugins/BO3/partydeck_join.lua
+        plugins/BO3/partydeck_online.lua
         plugins/BO3/partydeck_match.lua plugins/BO3/partydeck_party.lua plugins/BO3/partydeck_lobby.lua
         plugins/BO3/partydeck_guest_lobby.lua
         plugins/ElementTD2/td2lan.dll plugins/ElementTD2/td2lan.def

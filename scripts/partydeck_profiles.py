@@ -206,6 +206,11 @@ def read_profile(base, rom):
     selected = session_overrides(rom, data, code)
     data.update(selected)
     invitation = fh2.online_invitation(data, profile_path(base, rom).stem)
+    if data.get('adapter') == bo3.ADAPTER:
+        from partydeck_bo3_online import request
+        invitation = request(profile_path(base, rom).stem)
+        if invitation:
+            data.update(play_mode='online', players='1', input='auto')
     if not selected and not invitation:
         return data
     return validate(lan.with_global_code(data, code), rom)

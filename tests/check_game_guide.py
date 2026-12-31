@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as directory:
                 assert len(subtitle) == len(tr(guide.profile.modes).split('•'))
                 for left, right in zip(subtitle, subtitle[1:]):
                     assert guide.surface.get_at(((left.right + right.left)//2, 174)) == guide.accent
-            if adapter == 'fh2':
+            if adapter in ('fh2', 'black-ops-3'):
                 for mode in ('keyboard', 'ps', 'xbox'):
                     guide = MeasuredGuide(pg, dict(data, play_mode='online'), tab_title)
                     assert len(guide.online_pages) == 3 and not guide.has_lan_page

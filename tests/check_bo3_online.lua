@@ -1,0 +1,108 @@
+-- Exercise the mounted BOIII script on the same lobby APIs as local sessions.
+local file = assert(io.open("plugins/BO3/partydeck_online.lua", "r"))
+local code = file:read("*a")
+file:close()
+local done, marker, timer, nav, network, player, current, busy, keyboard
+local commands, calls, dvars = {}, {}, {}
+local function mount(action, id)
+    local header = string.format('local action, endpoint, launch = %q, "93.184.216.34:27017", %q\n', action, id)
+    return assert(loadstring(header .. code))()
+end
+local menu = {m_eventHandlers={}}
+function menu:registerEventHandler(key, handler) self.m_eventHandlers[key] = handler end
+local root = {Lobby = menu}
+function root:addElement(element) timer = element end
+LUI = {roots={UIRootFull=root}, UITimer={newElementTimer=function(ms, once, tick)
+    assert(ms == 500 and not once)
+    return {tick=tick,close=function(self) self.closed=true end}
+end}}
+function ShowKeyboard(widget, target, seat, kind)
+    assert(widget == menu and target == menu and seat == 2 and kind == "KEYBOARD_TYPE_SERVER_PASSWORD")
+    keyboard = true
+end
+CoD = {LobbyBase={ShouldBeginLAN=function() return true end}}
+Enum = {LobbyNetworkMode={LOBBY_NETWORKMODE_LIVE=5}, KeyboardType={KEYBOARD_TYPE_SERVER_PASSWORD=3}}
+LuaUtils = {LobbyProcessQueueEmpty=function() return not busy end}
+LobbyData = {GetLobbyNav=function() return nav end, UITargets={
+    UI_MODESELECT={id=4}, UI_MPLOBBYMAIN={name="multiplayer"},
+    UI_CPLOBBYONLINE={name="campaign"}, UI_ZMLOBBYONLINE={name="zombies"}}}
+Engine = {
+    GetCurrentMap=function() return current end,
+    GetPrimaryController=function() return player end,
+    GetLobbyNetworkMode=function() return network end,
+    DvarString=function(_,key) return dvars[key] end,
+    SetDvar=function(key, value) dvars[key] = value end,
+    GetGlobalModel=function() return {} end,
+    GetModel=function() return marker end,
+    CreateModel=function() marker = {}; return marker end,
+    GetModelValue=function(m) return m.value end,
+    SetModelValue=function(m,v) m.value=v end,
+    Exec=function(seat, cmd) assert(seat == 2); table.insert(commands, cmd) end,
+    LobbyVM_CallFunc=function(what, args)
+        assert(what == "GoForward" and args.controller == 2 and args.withParty and not args.disbandParty)
+        table.insert(calls, args.navToMenu)
+    end
+}
+local function step(n)
+    for i = 1, n do if timer and not timer.closed then timer.tick() end end
+end
+local function start(action, id)
+    timer, keyboard = nil, false
+    __partydeck_online = nil
+    mount(action, id)
+    assert(timer and not timer.closed)
+end
+current = "core_frontend"
+start("connect", "first")
+step(3)
+nav, network, player = 4, 1, 2
+step(4)
+network, player = 5, -1
+step(3)
+player, busy = 2, true
+step(3)
+assert(#commands == 0 and not CoD.LobbyBase.ShouldBeginLAN())
+busy = false
+step(8)
+assert(timer.closed and #commands == 1 and commands[1] == "connect 93.184.216.34:27017")
+timer, __partydeck_online = nil, nil
+mount("connect","first")
+assert(not timer)
+dvars = {}
+mount("connect","first")
+assert(not timer)
+start("locked","second")
+step(5)
+assert(timer.closed and keyboard and #commands == 1)
+local function reply(text)
+    menu.m_eventHandlers.ui_keyboard_input(menu, {type=3, input=text})
+end
+reply("example")
+reply("again")
+assert(#commands == 2 and dvars.password == "example" and commands[2] == commands[1])
+start("locked","cancel")
+step(3)
+reply("")
+assert(#commands == 2)
+for action, target in pairs({mp="multiplayer",zm="zombies",cp="campaign"}) do
+    start(action,action)
+    step(5)
+    assert(timer.closed and calls[#calls] == target)
+end
+start("quick","quick")
+step(5)
+assert(commands[3] == "quickmatch any 0")
+start("menu","menu")
+step(4)
+assert(timer.closed and #commands == 3 and #calls == 3)
+start("connect","timeout")
+network = 0
+step(250)
+assert(timer.closed and #commands == 3)
+start("connect","transition")
+network = 5
+step(1)
+current = "zm_temple"
+step(3)
+assert(timer.closed and #commands == 3)
+print("BOIII Online · readiness, controller, one-shot join, password, cancellation and all menu actions OK")

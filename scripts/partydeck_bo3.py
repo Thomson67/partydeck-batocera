@@ -542,7 +542,7 @@ def native_plugin(base):
     return None
 
 
-def native_pair_view(player, game, remounted, plugin=None):
+def native_pair_view(player, game, remounted, plugin=None, *, online_ui=None):
     """Hide the four-seat extension from BOIII even after an earlier local session."""
     from partydeck_managed_mods import activate, private_directory
     if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
@@ -550,8 +550,16 @@ def native_pair_view(player, game, remounted, plugin=None):
     # Keep BOIII's own split-screen join handler, the offline MP menu and
     # unrelated mods. Never remove anything from the game or its prefix.
     scripts = {Path(path).parent.name for path in FILES if path not in (PLUGIN, MP_MENU)}
+    if online_ui is not None:
+        scripts.update({Path(MP_MENU).parent.name, 'partydeck_offline', 'partydeck_display',
+                        'partydeck_online', 'partydeck_match', 'partydeck_join'})
     for folder, excluded in (('plugins', {Path(PLUGIN).name}), ('ui_scripts', scripts)):
         target = local_path(game, 'boiii/' + folder)
+        inject = folder == 'ui_scripts' and online_ui is not None
+        if inject:
+            target.mkdir(parents=True, exist_ok=True)
+        if online_ui is not None and folder == 'plugins':
+            excluded.update({Path(NATIVE_PLUGIN).name, Path(TRIO_PLUGIN).name})
         if not target.is_dir():
             continue
         omit = {entry.name for entry in target.iterdir() if entry.name.casefold() in excluded}
@@ -559,8 +567,12 @@ def native_pair_view(player, game, remounted, plugin=None):
         if route:
             omit.update(entry.name for entry in target.iterdir()
                         if entry.name.casefold() == Path(NATIVE_PLUGIN).name)
-        if omit or route:
+        if omit or route or inject:
             view = private_directory(player, 'bo3-' + folder, target, omit)
+            if inject:
+                session = view / 'partydeck_online'
+                session.mkdir()
+                (session / '__init__.lua').write_bytes(online_ui)
             if route:
                 with (view / Path(NATIVE_PLUGIN).name).open('xb') as output:
                     output.write(plugin)
@@ -690,15 +702,20 @@ def trio_plugin(base):
 
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
-    network = os.environ.get('PARTYDECK_TWO_PC') == '1'
-    language, offline = settings['language'], offline_enabled(settings, network)
+    online = settings.get('_online')
+    network = not online and os.environ.get('PARTYDECK_TWO_PC') == '1'
+    language, offline = settings['language'], not online and offline_enabled(settings, network)
     orientation, view = settings['orientation'], settings['view']
-    display = orientation != 'keep' or view != 'keep'
-    guest = lan_guest()
+    display = not online and (orientation != 'keep' or view != 'keep')
+    guest = not online and lan_guest()
     host = network and os.environ.get(JOIN_ENV) == 'host'
-    if patch or offline or language != 'keep' or display or guest or host:
+    if online or patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable) as remounted:
-            if native_pair():
+            if online:
+                from partydeck_bo3_online import ui_script
+                template = local_path(base, 'plugins/BO3/partydeck_online.lua')
+                native_pair_view(player, game, remounted, online_ui=ui_script(template, online))
+            elif native_pair():
                 source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
                 plugin = native_plugin(base) if (source/'native-pair').is_file() else None
                 native_pair_view(player, game, remounted, plugin)
@@ -750,9 +767,11 @@ def session_options(base, player, game, executable, settings, patch=None):
                                      pair=trial == b'pair\n', both=both)
 
 
-def prepare(base, player, directory, root, options):
+def prepare(base, player, directory, root, options, *, online=None):
     """Runs after Batocera has mounted its private Wine, PC or squashfs view."""
     settings = validate(options)
+    if online:
+        settings['_online'] = online
     game = game_directory(player, directory, root)
     original = checksum(local_path(game, 'BlackOps3.exe'))
     with progress_screen(original != CHECKSUM and settings['native_download']) as update:
@@ -769,7 +788,10 @@ def prepare_launch(base, player, game, settings, original, update):
                  p0=f'{version:08X}'), file=sys.stderr, flush=True)
     files = packages(base, fetch=False)
     native = native_pair()
-    if native:
+    online = settings.get('_online')
+    if online:
+        files = {CLIENT: files[CLIENT]}
+    elif native:
         files = {name: files[name] for name in (CLIENT, MP_MENU)}
     paths = {name: local_path(game, name) for name in files}
     for name, data in files.items():
@@ -790,18 +812,21 @@ def prepare_launch(base, player, game, settings, original, update):
                                   p0=steam))
         solo_api(player, game)
     command = './' + paths[CLIENT].name + ' -launch -noupdate'
-    if native:
+    if online:
+        print(tr('BO3 · Online via Ezz · Un joueur par PC.'), file=sys.stderr, flush=True)
+    elif native:
         print(tr('BO3 · LAN · Mode natif de BOIII sur ce PC (une ou deux manettes).'),
               file=sys.stderr, flush=True)
     else:
         command += ' -splitscreen_noupdate'
         apply_names(player, game, settings['names'])
-    if lan_guest():
+    if not online and lan_guest():
         # Two copies of the same Wine prefix can carry the same player identity.
         # Let BOIII manage its own alternate identities for the guest controllers.
         command += ' -alias'
-    print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
-          file=sys.stderr, flush=True)
+    if not online and not native:
+        print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
+              file=sys.stderr, flush=True)
     if version == CHECKSUM:
         update('launch')
     return game, command
@@ -1954,7 +1979,12 @@ if __name__ == '__main__':
         profile = read_profile(base, Path(rom))
         if mode != ADAPTER or profile.get('adapter') != ADAPTER:
             raise ValueError(tr('Réglages de Black Ops III invalides.'))
-        cwd, command = prepare(base, player, Path(directory), Path(root), profile['bo3'])
+        online = None
+        if profile.get('play_mode') == 'online':
+            from partydeck_bo3_online import request
+            from partydeck_profiles import profile_path
+            online = request(profile_path(base, Path(rom)).stem) or ('menu', '')
+        cwd, command = prepare(base, player, Path(directory), Path(root), profile['bo3'], online=online)
         print(cwd, command, sep='\n')
     except (OSError, ValueError, RuntimeError, BadZipFile, subprocess.CalledProcessError) as error:
         print(f'PartyDeck BO3: {error}', file=sys.stderr)

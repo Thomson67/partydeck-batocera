@@ -1,6 +1,19 @@
-# Black Ops III en LAN sur deux PC
+# Black Ops III dans PartyDeck
 
 [English](#english) · [Installation LAN](../README.md#lan-sur-deux-pc) · [Aide réseau](LAN.md)
+
+## Online
+
+1. Associez Black Ops III au configurateur. Dans **Session → Mode de jeu**, choisissez **Online** et lancez le jeu. Vous pouvez aussi ouvrir **PartyDeck Online** et sélectionner **Black Ops III** avec **LB/RB**.
+2. **Gauche/droite** filtre les serveurs Ezz par mode. **X** ajoute ou retire un favori. **Y** actualise la liste. La fiche distingue les joueurs humains des bots. **Select** permet de saisir une IPv4 publique avec son port.
+3. **A/Croix** ou **START** lance BOIII avec une manette. Passez l’écran titre ou les écrans de première configuration si nécessaire. Au menu en ligne, PartyDeck demande une seule connexion au serveur choisi. BOIII gère les contenus requis et la saisie éventuelle du mot de passe.
+4. **R3 → Modes et salons** permet de choisir Multijoueur, Zombies, Campagne, Partie rapide en multijoueur ou Menu complet BOIII. Créez votre groupe et gérez les invitations dans le jeu. Le menu complet donne aussi accès aux modes bonus et aux mods installés. Les fonctions en ligne dépendent du mode.
+
+L’annuaire interroge les deux listes publiques de [BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0) en UDP puis demande les fiches des serveurs annoncés. Il ne faut pas de compte playit.gg. PartyDeck ne déploie pas de serveur dédié. Si la liste est vide ou si le jeu reste au menu, le navigateur intégré de BOIII reste disponible. Les adresses ajoutées manuellement et les favoris absents de l’annuaire ne sont pas interrogés par PartyDeck.
+
+Le pseudo du lanceur sert au groupe privé PartyDeck Voice. Le jeu gère son propre nom et son vocal. Les réglages de démarrage hors ligne et d’affichage de Split et du LAN restent indépendants.
+
+## LAN sur deux PC
 
 **Qui lance la partie ?** J1 choisit le mode sur le PC hôte. En Zombies ou en Multijoueur, J1 peut lancer dès que chaque PC affiche ses propres joueurs. En Campagne, attendez que les deux écrans affichent les deux joueurs dans le même salon.
 
@@ -69,6 +82,19 @@ Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijou
 ## English
 
 [LAN setup](../README.en.md#two-pc-lan) · [Network troubleshooting](LAN.md#english)
+
+### BOIII Online
+
+1. Link Black Ops III in the configurator. Choose **Session → Game mode → Online** and launch the game, or open **PartyDeck Online** and switch to **Black Ops III** with **LB/RB**.
+2. Use **left/right** to filter Ezz servers by mode, **X** to toggle a favorite, **Y** to refresh and **Select** to enter a public IPv4 address and port. Player counts exclude bots.
+3. Press **A/Cross** or **START** to launch with one controller. Complete any title or first-run prompts. Once the online menu is ready, PartyDeck requests a single connection. BOIII handles passwords and required content.
+4. Press **R3** for **Modes and lobbies**. Choose Multiplayer, Zombies, Campaign, Multiplayer quick match or Full BOIII menu. Create your party and invite friends in the game. The full menu includes installed bonus modes and mods. Online features depend on the mode.
+
+PartyDeck uses the public [BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0) UDP directories and requests details from listed servers only. No playit.gg account is required. PartyDeck does not deploy a dedicated server. If the list is empty or the game stays at the menu, use the built-in BOIII browser. Manual addresses and unlisted favorites are available without a status query.
+
+The launcher nickname applies to private PartyDeck Voice groups. BOIII manages in-game names and game chat. Local and LAN startup and display preferences remain independent.
+
+### Two-PC LAN
 
 **Who starts the game?** P1 chooses the mode on the host PC. In Zombies and Multiplayer, start when each PC shows its own local players. In Campaign, wait until both screens show both players in the same lobby.
 

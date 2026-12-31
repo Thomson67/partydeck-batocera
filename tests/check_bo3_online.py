@@ -1,0 +1,233 @@
+"""Synthetic BOIII browser, UI and private launch. Never contact an external host."""
+from contextlib import nullcontext
+import os
+from pathlib import Path
+import queue
+import socket
+import struct
+import sys
+import tempfile
+import threading
+import time
+from unittest import TestCase
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+os.environ['SDL_VIDEODRIVER'] = os.environ['SDL_AUDIODRIVER'] = 'dummy'
+import partydeck_bo3 as bo3
+import partydeck_bo3_online as ezz
+import partydeck_couch as couch
+import partydeck_fh2 as fh2
+import partydeck_online as hub
+import partydeck_profiles as profiles
+import partydeck_umu as umu
+import partydeck_managed_mods as mods
+
+ADDR = '93.184.216.34:27017'
+OTHER = '93.184.216.34:27018'
+LIST = ezz.PREFIX + b'getserversResponse\\'
+SERVER = socket.inet_aton('93.184.216.34') + struct.pack('!H', 27017) + b'\\'
+check = TestCase()
+
+
+def packet(nonce='abc', mode=0, locked=1):
+    return ezz.PREFIX + ('infoResponse\n\\challenge\\%s\\gamename\\T7\\hostname\\^2Soirée'
+                         '\\protocol\\8\\sub_protocol\\1\\mapname\\zm_temple\\playmode\\%d'
+                         '\\clients\\5\\bots\\3\\sv_maxclients\\8\\isPrivate\\%d'
+                         '\\modName\\Workshop\\gametype\\zclassic' % (nonce, mode, locked)).encode()
+
+
+def protocol():
+    assert ezz.listings(LIST + SERVER + b'EOT') == [ADDR]
+    assert ezz.listings(LIST + b'EOT') == []
+    assert ezz.listings(LIST + SERVER[:-2]) is None
+    assert ezz.listings(b'other') is None
+    assert ezz.listings(LIST + socket.inet_aton('127.0.0.1') + SERVER[4:]) == []
+    for bad in ('127.0.0.1:42', '::1', '224.0.0.1:80', '10.0.0.1:301', ADDR + ';quit', ADDR + '\n',
+                '192.168.1.1:80', '93.184.216.34:0', '93.184.216.34:65536', '', 'host'):
+        check.assertRaises(ValueError, ezz.address, bad)
+    for mode, expected in enumerate(('zm', 'mp', 'cp', 'other')):
+        info = ezz.status(packet(mode=mode), 'abc', 36)
+        assert info.mode == expected and info.room_name == 'Soirée'
+        assert (info.players, info.bots, info.capacity, info.ms) == (2, 3, 8, 36)
+        assert info.locked and info.mod == 'Workshop'
+    assert ezz.status(packet(), 'xyz', 12) is None
+    for old, new in ((b'protocol\\8', b'protocol\\7'), (b'bots\\3', b'bots\\6'),
+                     (b'sub_protocol\\1', b'sub_protocol\\3'), (b'T7', b'different')):
+        assert ezz.status(packet().replace(old, new), 'abc', 10) is None
+    with patch.dict(os.environ, {ezz.REQUEST: 'digest/connect/'+ADDR+';quit'}):
+        check.assertRaises(ValueError, ezz.request, 'digest')
+        assert ezz.request('another') is None
+    with patch.object(ezz.socket, 'socket') as create, patch.object(ezz.socket, 'gethostbyname', return_value='93.184.216.34'):
+        sock = create.return_value
+        sock.recv.side_effect = [LIST + SERVER, LIST + SERVER + b'EOT', OSError(), OSError()]
+        with patch.object(ezz.select, 'select', side_effect=lambda sockets, *a: (list(sockets), [], [])):
+            assert ezz.directory(threading.Event()) == (True, [ADDR])
+        assert sock.send.call_count == 2 and sock.send.call_args.args == (ezz.LIST,)
+        wire = sock.__enter__.return_value
+        def receive(_):
+            query, target = wire.sendto.call_args.args
+            assert query.startswith(ezz.PREFIX + b'getInfo ') and target == ('93.184.216.34', 27017)
+            return packet(query.split()[-1].decode()), target
+        wire.recvfrom.side_effect = receive
+        pending = queue.SimpleQueue()
+        with patch.object(ezz, 'directory', return_value=(True, [ADDR])), \
+                patch.object(ezz.select, 'select', return_value=([wire], [], [])):
+            assert ezz.browse(pending, threading.Event())
+            assert pending.get_nowait()[0] == ADDR and wire.sendto.call_count == 1
+    print('BO3 · Ezz T7 listings, metadata, challenge and endpoints OK')
+
+
+def finish(app):
+    limit = time.monotonic() + 4
+    while any(g.rooms.busy for g in app.games):
+        assert time.monotonic() < limit
+        app.poll_rooms()
+        time.sleep(.005)
+
+
+def sample(pending, closed):
+    pending.put((ADDR, ezz.status(packet(), 'abc', 30)))
+    pending.put((OTHER, ezz.status(packet(mode=1, locked=0), 'abc', 62)))
+    return True
+
+
+def launcher(base):
+    rom = base/'Black Ops III.wsquashfs'
+    rom.touch()
+    profile = profiles.defaults(rom)
+    assert profile['adapter'] == bo3.ADAPTER
+    profile.update(players='3', play_mode='split')
+    profile['bo3'].update(offline=True, lan_offline=True)
+    profiles.save_profile(base, rom, profile)
+    path = profiles.profile_path(base, rom)
+    original = path.read_bytes()
+    with patch.object(profiles.es, 'overrides', return_value={'play_mode': 'online'}), \
+            patch.object(hub, 'launch', return_value=0) as launched:
+        assert profiles.launch_profile(base, rom) == 0
+        launched.assert_called_once_with(base, rom=rom)
+    session = dict(play_mode='online')
+    assert all(row[0] not in ('split', 'players') for row in couch.fields(0, bo3.ADAPTER, session=session))
+    assert {row[0] for row in couch.fields(1, bo3.ADAPTER, session=session)} == {'bo3.language', 'bo3.native_download'}
+    with patch.object(ezz, 'browse', side_effect=sample), patch.object(hub.net, 'Browser', side_effect=AssertionError):
+        app = hub.Online(base, windowed=True, rom=rom)
+        finish(app)
+        app.draw()
+        assert app.selection == (0, ADDR) and len(app.items()) == 3
+        app.action('online_guide')
+        assert not app.guide.has_lan_page and len(app.guide.online_pages) == 3
+        for _ in range(3):
+            app.draw()
+            app.action('right')
+        app.action('back')
+        for mode, length in [('mp', 2), ('zm', 2), ('cp', 1), ('other', 1), ('all', 3)]:
+            app.action('right')
+            assert app.bo_mode == mode and len(app.items()) == length
+            app.draw()
+        app.action('save')
+        assert app.games[0].rooms.saved() == [ADDR]
+        app.action('next')
+        assert app.items() == [(0, ADDR)]
+        app.action('prev')
+        app.action('guide')
+        assert app.bo_menu and not app.host
+        for key in ezz.NATIVE:
+            app.draw()
+            with patch.object(app, 'storage_job'):
+                app.action('ok')
+                assert app.invitation.activity == key and not app.invitation.server
+                app.action('back')
+            app.action('down')
+        app.action('back')
+        assert not app.bo_menu and app.selection == (0, ADDR)
+        app.action('down')
+        with patch.object(app, 'storage_job'):
+            app.action('ok')
+            assert app.invitation.activity == 'connect' and app.invitation.server == OTHER
+            app.action('back')
+        app.action('up')
+        with patch.object(couch, 'prepare_launch', return_value=None):
+            app.action('launch')
+            assert app.invitation.activity == 'locked' and app.invitation.server == ADDR
+            app.storage_future.result(timeout=3)
+            with patch.object(hub, 'Online', return_value=app), patch.object(os, 'execve') as execute, \
+                    patch.dict(os.environ, {fh2.HOST_REQUEST: 'stale', fh2.JOIN_REQUEST: 'stale'}):
+                assert hub.launch(base) == 0
+                _, args, env = execute.call_args.args
+                assert args[1:4] == ['party', str(rom), '1'] and args[-1] == 'auto'
+                assert fh2.HOST_REQUEST not in env and fh2.JOIN_REQUEST not in env
+        assert app.games[0].rooms.closed.is_set()
+    with patch.dict(os.environ, env, clear=True), patch.object(profiles.es, 'overrides', return_value={'play_mode': 'lan'}):
+        selected = profiles.read_profile(base, rom)
+        assert selected['play_mode'] == 'online' and selected['players'] == '1'
+        assert selected['bo3']['offline'] and selected['bo3']['lan_offline']
+        assert ezz.request(path.stem) == ('locked', ADDR)
+    assert path.read_bytes() == original
+    print('BO3 · ES, controller, guide, filters, native modes, favorites and one-session join OK')
+
+    racer = base/'FH2.wsquashfs'
+    racer.touch()
+    profiles.save_profile(base, racer, profiles.defaults(racer))
+    with patch.object(ezz, 'browse', side_effect=OSError), patch.object(hub.net, 'fetch_rooms', return_value=[]), \
+            patch.object(hub.net, 'endpoint', return_value='example.workers.dev'):
+        app = hub.Online(base, windowed=True)
+        finish(app)
+        assert [g.adapter for g in app.games] == [fh2.ADAPTER, bo3.ADAPTER]
+        assert app.selection == (1, ADDR)
+        app.draw()
+        app.action('next')
+        assert app.selected_source().adapter == fh2.ADAPTER
+        app.action('next')
+        assert app.selected_source().adapter == bo3.ADAPTER
+        app.action('save')
+        assert app.items() == [(1, '@options')]
+        app.action('ok')
+        assert app.bo_menu
+        app.action('back')
+        app.add_address(OTHER)
+        assert app.selection == (1, OTHER)
+        app.draw()
+        app.close_fh2_panel()
+    print('BO3 · Combined FH2/Ezz library and offline fallback OK')
+
+
+def private_session(base):
+    player, game = base/'j1', base/'game'
+    template = ROOT/'plugins/BO3/partydeck_online.lua'
+    check.assertRaises(ValueError, ezz.ui_script, template, ('connect', ADDR+';quit'))
+    check.assertRaises(ValueError, ezz.ui_script, template, ('unknown', ''))
+    for key in ezz.NATIVE:
+        assert ('"'+key+'"').encode() in ezz.ui_script(template, (key, ''))
+    for relative in bo3.FILES:
+        dest = game/relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b'local')
+    views = {}
+    def directory(seat, name, target, omit):
+        view = seat/name
+        view.mkdir(parents=True)
+        views[target.name] = view, omit
+        return view
+    opts = dict(bo3.defaults(), offline=True, orientation='horizontal', _online=('connect', ADDR))
+    with patch.dict(os.environ, {'PARTYDECK_PRIVATE_PLAYER': str(player), 'PARTYDECK_BO3_WINE': ''}), \
+            patch.object(bo3, 'packages', return_value={bo3.CLIENT: b'client'}), \
+            patch.object(umu, 'remember_game_mounts', return_value=nullcontext(set())), \
+            patch.object(mods, 'private_directory', side_effect=directory), patch.object(mods, 'activate'), \
+            patch.object(bo3, 'apply_names', side_effect=AssertionError), \
+            patch.object(bo3, 'mount_folder', side_effect=AssertionError):
+        _, command = bo3.prepare_launch(ROOT, player, game, opts, bo3.CHECKSUM, lambda *_: None)
+        assert command.endswith(' -launch -noupdate') and ADDR not in command
+    view, omit = views['ui_scripts']
+    assert {'zz_mplan', 'zz_splitscreen'} <= omit and Path(bo3.PLUGIN).name in views['plugins'][1]
+    assert ADDR.encode() in (view/'partydeck_online/__init__.lua').read_bytes()
+    assert not (game/'boiii/ui_scripts/partydeck_online').exists()
+    assert all((game/path).read_bytes() == b'local' for path in bo3.FILES)
+    print('BO3 · Online UI isolated from local and LAN add-ons OK')
+
+
+if __name__ == '__main__':
+    protocol()
+    with tempfile.TemporaryDirectory() as work:
+        launcher(Path(work))
+        private_session(Path(work))

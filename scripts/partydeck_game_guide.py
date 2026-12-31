@@ -318,6 +318,59 @@ class OnlinePage:
 
 
 ONLINE_GUIDES = {
+    'black-ops-3': (
+        OnlinePage("Rejoindre sur Ezz", "Accès au serveur", (
+            ("Ouvrir Black Ops III",
+             "Choisissez Online dans Mode de jeu ou ouvrez PartyDeck Online et sélectionnez Black Ops III avec LB/RB. Un joueur par PC."),
+            ("Choisir le mode",
+             "Utilisez gauche et droite pour filtrer les serveurs. La fiche indique la carte, les bots, la latence et le mod éventuel."),
+            ("Rejoindre",
+             "Validez le serveur avec A ou START. Passez l’écran titre si nécessaire, puis laissez BOIII établir la connexion."),
+            ("Retrouver un serveur",
+             "Ajoutez un favori avec X. Si vous connaissez son adresse publique, utilisez Saisir une adresse avec son port."),
+        ), (
+            ("Salon protégé",
+             "Saisissez le mot de passe dans BOIII. PartyDeck ne le conserve pas."),
+            ("Carte ou mod requis",
+             "Vérifiez les contenus proposés dans BOIII avant de les accepter."),
+            ("Liste vide",
+             "Actualisez avec Y ou ouvrez Modes et salons pour passer par le jeu."),
+        )),
+        OnlinePage("Jouer entre amis", "Groupe BOIII", (
+            ("Créer un groupe",
+             "Dans l’onglet Black Ops III, appuyez sur R3 ou sélectionnez Modes et salons."),
+            ("Ouvrir un mode",
+             "Choisissez Multijoueur, Zombies ou Campagne, puis validez. BOIII ouvre le menu correspondant si disponible."),
+            ("Régler la partie",
+             "Dans le jeu, sélectionnez la carte ou la mission et les options proposées pour le mode choisi."),
+            ("Inviter ses amis",
+             "Utilisez les invitations du jeu. Pour accepter une invitation, ouvrez Menu complet BOIII et rejoignez le groupe."),
+        ), (
+            ("Hébergement",
+             "Le groupe est géré par BOIII. PartyDeck ne crée pas de serveur dédié."),
+            ("Connexion",
+             "Aucun compte playit.gg requis pour consulter Ezz ou rejoindre un serveur."),
+            ("Vocal",
+             "Utilisez le vocal du jeu ou un groupe privé PartyDeck Voice déjà configuré."),
+        )),
+        OnlinePage("Tous les modes", "Disponibilité", (
+            ("Multijoueur",
+             "Rejoignez un serveur Ezz, choisissez Partie rapide ou ouvrez Multijoueur pour les parties personnalisées."),
+            ("Zombies",
+             "Filtrez les cartes Zombies ou organisez votre propre groupe depuis le jeu."),
+            ("Campagne",
+             "Si la liste est vide, ouvrez Campagne dans Modes et salons pour jouer en coopération sur invitation."),
+            ("Autres modes",
+             "Le menu complet de BOIII donne accès aux contenus installés, dont Dead Ops Arcade II, Nightmares et Freerun."),
+        ), (
+            ("Annuaire Ezz",
+             "Seuls les serveurs publiés et compatibles qui répondent sont affichés."),
+            ("Modes bonus",
+             "Les possibilités en ligne dépendent du mode et du contenu installé."),
+            ("Retour au menu",
+             "Après avoir quitté un serveur, vous pouvez en choisir un autre dans BOIII."),
+        )),
+    ),
     'fh2': (
         OnlinePage("Rejoindre un salon", "Trouver ses amis", (
             ("Avant de rejoindre",
@@ -403,6 +456,9 @@ def connection_summary(adapter, data):
             yield tr('Mode de jeu'), tr('En ligne · 1 joueur') if data.get('play_mode') == 'online' else tr('Split')
         return
     if adapter == 'black-ops-3':
+        if data.get('play_mode') == 'online':
+            yield tr('Mode de jeu'), tr('En ligne · 1 joueur')
+            return
         from partydeck_bo3 import LANGUAGES, ORIENTATIONS, VIEWS, offline_enabled
         options = data.get('bo3', {})
         offline = offline_enabled(options, data.get('play_mode') == 'lan')
@@ -468,7 +524,7 @@ class GameGuide:
         self.online_page = 0
         self.accent = pg.Color('#' + self.profile.accent)
         self.controls = self.adapter == 'element-td2'
-        self.has_lan_page = self.adapter == 'black-ops-3'
+        self.has_lan_page = self.adapter == 'black-ops-3' and not self.online_pages
         self.lan_page = self.has_lan_page and data.get('play_mode') == 'lan'
         # BO3 stores independent offline settings for Split and LAN.
         local = dict(data, play_mode='split') if self.has_lan_page else data

@@ -21,7 +21,7 @@ La [version 1.6.1](docs/release-1.6.1.md) corrige le blocage de la manette penda
 
 [Forza Horizon 2 avec Horizon Connect](docs/FH2.md) est disponible en Split, LAN, hybride et en ligne. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
 
-Dans **Windows Party → [PartyDeck Online](docs/FH2.md#partydeck-online)**, appuyez sur **A/Croix** pour rejoindre le salon sélectionné ou sur **R3** pour créer le vôtre. FH2 est le premier jeu pris en charge.
+Dans **Windows Party → PartyDeck Online**, changez de jeu avec **LB/RB** et rejoignez le salon sélectionné avec **A/Croix** ou **START**. Pour [FH2](docs/FH2.md#partydeck-online), **R3** ouvre la création du salon. Pour [Black Ops III](docs/BLACK_OPS_III.md#online), choisissez un serveur Ezz ou ouvrez **Modes et salons** avec **R3**. Un joueur par PC en ligne.
 
 Le configurateur et PartyDeck Online ont chacun une [fiche avec cinq visuels](assets/launchers/README.md), une description et les crédits. La miniature (`thumbnail`) utilise le boîtier 3D et le champ `boxart` la jaquette 2D. La mise à jour conserve vos visuels et textes personnalisés.
 

@@ -2137,6 +2137,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     input_mode = 'clavier-j1'
     from partydeck_nfsmw import prepare_multiplayer, SESSIONS as MW_SESSIONS
     adapter = profile.get('adapter', 'standard') if profile else None
+    if adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
+        count, input_mode = '1', 'auto'
     fh2_runner = None
     if adapter == fh2.ADAPTER:
         if fh2.online(profile):
@@ -2639,6 +2641,11 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     elif os.environ.get(fh2.HOST_REQUEST,'').partition('/')[0] == profile_path(base, original).stem:
                         role = True
                     nickname = online_name(base) or profile['fh2']['names'][0]
+                if adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
+                    from partydeck_bo3_online import request
+                    intent = request(profile_path(base, original).stem)
+                    role = bool(intent and intent[0] in ('mp', 'zm', 'cp', 'menu'))
+                    nickname = online_name(base) or profile['bo3']['names'][0]
                 voice_session = plan_session(cleanup, base, profile, link, internet_host=role,
                                              nickname=nickname, player=player_root/'j1',
                                              previous=previous, screen=boxes[0])

@@ -29,7 +29,7 @@ CLOSED = 'LAN interrompu. Vérifiez la connexion et relancez le jeu sur les deux
 
 
 LOCAL_MAX = 4
-ONLINE_ADAPTERS = frozenset({'fh2'})
+ONLINE_ADAPTERS = frozenset({'fh2', 'black-ops-3'})
 # Maximum across both PCs. A game mode can lower this at launch.
 CAPACITIES = {
     'standard': 8, 'fh2': 8, 'sm64coopdx': 8, 'celestenet': 8, 'ocarina-story-coop': 8,

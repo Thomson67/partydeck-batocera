@@ -272,7 +272,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             title, values = SESSION_OPTIONS[key]
             if key == 'play_mode' and adapter not in lan.ONLINE_ADAPTERS and session.get(key) != 'online':
                 values = tuple(mode for mode in values if mode != 'online')
-            if adapter == fh2.ADAPTER and session.get('play_mode') == 'online' and key in ('players', 'split'):
+            if adapter in lan.ONLINE_ADAPTERS and session.get('play_mode') == 'online' and key in ('players', 'split'):
                 continue
             if key == 'players':
                 title = 'Joueurs'
@@ -287,6 +287,9 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
             return [row for row in options if row[0] not in ('split', 'input', 'keyboard_player')]
         return options
     if adapter == bo3.ADAPTER:
+        if (session or {}).get('play_mode') == 'online':
+            return [('bo3.language', tr('Langue du jeu'), list(bo3.LANGUAGES)),
+                    ('bo3.native_download', tr('Télécharger l’EXE via PartyDeck'), [False, True])] if tab == 1 else []
         return [('bo3.language', tr('Langue du jeu'), list(bo3.LANGUAGES)),
                 ('bo3.lan_offline' if network else 'bo3.offline', tr('Démarrer hors ligne'), [False, True]),
                 ('bo3.orientation', tr('Orientation à deux'), list(bo3.ORIENTATIONS)),
@@ -1016,7 +1019,7 @@ class Model:
         fill_profile_options(self.data, rom)
         if recipe:
             self.data['adapter'] = recipe.adapter
-            if recipe.adapter != fh2.ADAPTER and self.data['play_mode'] == 'online':
+            if recipe.adapter not in lan.ONLINE_ADAPTERS and self.data['play_mode'] == 'online':
                 self.data['play_mode'] = 'split'
             self.common_for_rom[rom] = recipe
         self.local_session = {key: self.data[key] for key in es.OPTIONS}
@@ -1060,7 +1063,7 @@ class Model:
         # Launching also runs save(). Never turn inherited ES settings into
         # permanent per-game overrides just because the user launched a game.
         stored.update(self.local_session | changes)
-        if stored['adapter'] != fh2.ADAPTER and stored['play_mode'] == 'online':
+        if stored['adapter'] not in lan.ONLINE_ADAPTERS and stored['play_mode'] == 'online':
             stored['play_mode'] = self.data['play_mode']
         for recipe in COMMON:
             if recipe.adapter != stored['adapter']:
@@ -3196,7 +3199,7 @@ class App:
                             self.model.data['lan_code'] = ''
                         elif self.model.data['lan_role'] == 'host' and not self.model.data['lan_code']:
                             self.model.data['lan_code'] = lan.new_code()
-                    if key == 'adapter' and self.model.data['play_mode'] == 'online' and self.model.data[key] != fh2.ADAPTER:
+                    if key == 'adapter' and self.model.data['play_mode'] == 'online' and self.model.data[key] not in lan.ONLINE_ADAPTERS:
                         self.model.data['play_mode'] = 'split'
                     if key in ('adapter', 'play_mode'):
                         allowed = lan.local_counts(self.model.data['adapter'])
@@ -3503,6 +3506,8 @@ class App:
                         subtitle = tr('Sur écran large, remplissez chaque moitié ou gardez le cadrage d’origine avec des bandes noires.')
                     elif selected == 'bo3.native_download':
                         subtitle = tr('PartyDeck récupère l’EXE compatible (106 Mo) si nécessaire. Désactivez pour laisser BOIII le proposer.')
+                    elif self.model.data.get('play_mode') == 'online':
+                        subtitle = tr('BO3 · Un joueur par PC. START ouvre les serveurs Ezz et les modes de BOIII.')
                     else:
                         subtitle = tr('Hors ligne · Campagne à 2, Zombies ou Multijoueur jusqu’à 4 · A pour rejoindre')
                 if self.model.data['adapter'] == fh2.ADAPTER and self.tab == 2 and len(rows)>7 and self.row < len(rows):
@@ -3841,7 +3846,8 @@ def configure(base, rom=None, single=False):
                     not app.fh2_host_requested)
         if app.launch_requested:
             data = app.model.data
-            if fh2.online(data) and not app.fh2_host_requested and not data['fh2']['server']:
+            if ((data.get('adapter') == bo3.ADAPTER and data.get('play_mode') == 'online')
+                    or (fh2.online(data) and not app.fh2_host_requested and not data['fh2']['server'])):
                 from partydeck_online import launch
                 return launch(base, rom=app.model.rom)
             launcher = str(Path(base) / 'windows-party')

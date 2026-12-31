@@ -25,6 +25,8 @@ from partydeck_game_guide import BO3_LAN_MODES, BO3_LAN_RETURN, BO3_LAN_STEPS, O
 import partydeck_voice_panel as voice_panel
 
 assert set(PROFILES) == {game.adapter for game in COMMON} | {'standard'}
+assert {'fh2', 'black-ops-3'} <= ONLINE_GUIDES.keys()
+assert len(ONLINE_GUIDES['black-ops-3']) == 3
 for adapter, guide in PROFILES.items():
     data = {'adapter': adapter}
     dummy = SimpleNamespace(model=SimpleNamespace(data=data))
@@ -838,7 +840,7 @@ radeon = GPU('0000:03:00.0', '1002:7550', 'AMD Radeon RX 9070 XT', 'DISCRETE_GPU
 for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en','Game mode','System configuration')):
     lang.set_language(language)
     for game in ['standard', *(entry.adapter for entry in COMMON)]:
-        modes = ['split', 'lan', 'online'] if game == 'fh2' else ['split', 'lan']
+        modes = ['split', 'lan', 'online'] if game in ('fh2', 'black-ops-3') else ['split', 'lan']
         assert fields(0, game)[0] == ('play_mode', title, modes)
         assert not any(key == 'gpu' for key, *_ in fields(0, game))
         rows = fields(0, game, session=dict(play_mode='lan', lan_role='guest', lan_players='1'))

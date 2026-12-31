@@ -1,7 +1,7 @@
 name: PartyDeck · FH2, Online, Voice and game profiles
 'on':
   push:
-    branches: ['test/fh2']
+    branches: ['test/fh2', 'test/bo3-online']
 permissions:
   contents: read
 jobs:
@@ -85,7 +85,7 @@ jobs:
           bash -n scripts/install-windows-party.sh
           git archive HEAD | python3 tests/check_profile_release.py --archive
           for name in dependencies profiles catalog es_session i18n game_guide bo3_lan_plugins bl2_startup \
-            session_exit hotkey_exit launch_shortcuts virtual_input bottles umu_mounts; do
+            session_exit hotkey_exit launch_shortcuts virtual_input bottles umu_mounts bo3_online; do
             python3 tests/check_$name.py
           done
       - name: Download the pinned mirror and verify all files before testing the relay
