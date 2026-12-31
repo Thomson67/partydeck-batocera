@@ -287,8 +287,11 @@ class Room:
                     self.levels.append(sum(x * x for x in pcm) / N)
                     self.measures.append(correlation(pcm, sid, seq))
         if self.audio and parts:
-            # Recover up to 2 ms per frame when playback is falling behind.
-            trim = min(32, max(0, backlog - 4) * 8)
+            # Packet bursts alone don't imply device clock drift. Only shorten
+            # PCM when the output queue itself is also running behind.
+            trim = min(32, max(0, backlog - 4) * 8) if self.audio.driver == "sdl" else 0
+            if self.audio.driver == "pulse" and len(self.audio.playback) > 4 * 640:
+                trim = 8
             self.audio.play(mix(parts), trim)
             self.stats["trim_samples"] += trim
 
@@ -363,7 +366,12 @@ class Room:
                 break
             if not self.probe and self.ready and not self.audio:
                 self.audio = open_audio(a.mode, self.cfg)
-                log(event="audio", driver=self.audio.driver, capture=bool(self.audio.mic))
+                log(
+                    event="audio",
+                    driver=self.audio.driver,
+                    capture=bool(self.audio.mic),
+                    buffer_bytes=getattr(self.audio, "target", None),
+                )
                 tick = now()
                 report = tick + 5
             if self.audio and t >= report:
@@ -374,6 +382,14 @@ class Room:
                     tx=self.stats["tx"],
                     rx=self.stats["rx"],
                     decoded=self.stats["decoded"],
+                    expired=self.stats["expired"],
+                    late=self.stats["late"],
+                    concealed=self.stats["concealed"],
+                    invalid=self.stats["invalid"],
+                    timing_resets=self.stats["timing_resets"],
+                    written_ms=getattr(self.audio, "written", 0) // 32,
+                    discarded_ms=getattr(self.audio, "discarded", 0) // 32,
+                    overruns=self.audio.overruns,
                 )
                 report = t + 30
             if t >= ping and t < stop:
@@ -382,16 +398,18 @@ class Room:
                     self.rtt[c] = payload
                     self.wire.send(c, b"P" + payload, False)
                 ping = t + 0.25
+            # Service the audio server even between 20 ms decode deadlines.
+            can_play = not self.audio or self.audio.service_playback()
             if self.audio and self.audio.mic and t < stop:
                 frame = self.audio.capture()
                 if frame is not None:
                     self.send_frame(frame)
-            if t >= tick and (not self.audio or self.audio.needs_audio()):
+            if t >= tick and can_play:
                 if self.probe and t < stop and self.seq < a.seconds * 50:
                     self.send_frame(signal(self.slot, self.seq))
                 self.tick(t)
                 tick += 0.020
-                if tick < t - 0.06:
+                if tick < t - 0.20:
                     tick = t + 0.02
                     self.stats["timing_resets"] += 1
             time.sleep(0.002)
@@ -401,8 +419,9 @@ class Room:
             self.audio.finish_capture()
             deadline = now() + 0.30
             while not self.stopping and now() < deadline:
+                can_play = self.audio.service_playback()
                 if any(s.pending for s in self.streams.values()):
-                    if self.audio.needs_audio():
+                    if can_play:
                         self.tick(now())
                 elif not self.audio.queued():
                     break
@@ -437,6 +456,8 @@ class Room:
             "correlation": round(statistics.mean(self.measures), 3) if self.measures else None,
             "rms": round(math.sqrt(statistics.mean(self.levels)), 1) if self.levels else 0,
             "driver_overruns": self.audio.overruns if self.audio else 0,
+            "written_ms": getattr(self.audio, "written", 0) // 32,
+            "discarded_ms": getattr(self.audio, "discarded", 0) // 32,
             "expired": m["expired"],
             "recovered_ms": round(m["trim_samples"] / 16, 1),
             "pending": sum(len(stream.pending) for stream in self.streams.values()),

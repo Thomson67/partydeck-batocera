@@ -20,7 +20,7 @@ jobs:
       - name: Test full-duplex Voice with concurrent game playback on a private PipeWire server
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pipewire pipewire-pulse wireplumber pulseaudio-utils dbus-daemon
+          sudo apt-get install -y --no-install-recommends pipewire pipewire-bin pipewire-pulse wireplumber pulseaudio-utils dbus-daemon
           PARTYDECK_TEST_PIPEWIRE=1 dbus-run-session -- python3 -B tests/check_voice_audio.py -v
   fh2:
     runs-on: ubuntu-22.04

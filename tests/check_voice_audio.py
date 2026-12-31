@@ -1,6 +1,7 @@
 """Verify migration, device selection and actual playback on an isolated PipeWire graph."""
 
 import array
+import ctypes
 import json
 import math
 import os
@@ -125,6 +126,62 @@ class Devices(unittest.TestCase):
             pa.pa_context_disconnect.assert_called_once()
 
 
+class Playback(unittest.TestCase):
+    def sink(self):
+        stream = pulse.SharedAudio.__new__(pulse.SharedAudio)
+        stream.playback = bytearray()
+        stream.written = stream.discarded = 0
+        stream.speaker = 1
+        stream.volume = 1.0
+        stream.pump = lambda: None
+        self.budget = 0
+        self.output = bytearray()
+
+        def write(_, data, size, *_args):
+            self.assertLessEqual(size, self.budget)
+            self.assertEqual(size % 2, 0)
+            self.output.extend(ctypes.string_at(data, size))
+            self.budget -= size
+            return 0
+
+        stream.pa = SimpleNamespace(
+            pa_stream_write=write, pa_stream_writable_size=lambda _: self.budget
+        )
+        return stream
+
+    def test_fragmented_playback(self):
+        # 1500 packets per 30 s, but the device only wakes 672 times. Some
+        # requests are also smaller than a single 20 ms packet.
+        output = self.sink()
+        expected = bytearray()
+        bursts = 0
+        for ms in range(0, 30000, 2):
+            if ms % 20 == 0:
+                pcm = array.array("h", [ms] * 320)
+                expected.extend(pcm.tobytes())
+                output.play(pcm)
+            if ms * 672 >= bursts * 30000:
+                self.budget += 192 if bursts % 2 == 0 else 2666
+                bursts += 1
+            self.assertTrue(output.service_playback())
+        self.budget += pulse.OUTPUT_LIMIT
+        output.service_playback()
+        self.assertEqual(bursts, 672)
+        self.assertEqual(output.discarded, 0)
+        self.assertEqual(output.written, len(expected))
+        self.assertEqual(self.output, expected)
+
+    def test_stalled_device_is_bounded(self):
+        output = self.sink()
+        for i in range(100):
+            output.play([i] * 320)
+        self.assertEqual(len(output.playback), pulse.OUTPUT_LIMIT)
+        self.assertEqual(output.discarded, 100 * pulse.FRAME - pulse.OUTPUT_LIMIT)
+        self.budget = pulse.OUTPUT_LIMIT
+        output.service_playback()
+        self.assertEqual(self.output[-640:], array.array("h", [99] * 320).tobytes())
+
+
 def stop_proc(proc):
     if proc.poll() is None:
         proc.terminate()
@@ -152,6 +209,11 @@ def until(test):
 )
 class SharedPlayback(unittest.TestCase):
     def test_pipewire(self):
+        for quantum in (0, 2048):
+            with self.subTest(quantum=quantum):
+                self.check_output(quantum)
+
+    def check_output(self, quantum):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             root = Path(tmp).resolve()
             libs = voice.prepare(root)
@@ -177,6 +239,13 @@ class SharedPlayback(unittest.TestCase):
             spawn(["wireplumber"])
             spawn(["pipewire-pulse"])
             until(lambda: (root / "pulse/native").is_socket() and "PipeWire" in ctl("info"))
+            if quantum:
+                # Only change the graph in this test's private runtime directory.
+                subprocess.run(
+                    ["pw-metadata", "-n", "settings", "0", "clock.force-quantum", str(quantum)],
+                    check=True,
+                    timeout=4,
+                )
             # A silent game stream and both voice clients share this virtual output.
             ctl("load-module", "module-null-sink", "sink_name=" + SINK)
             ctl("load-module", "module-null-sink", "sink_name=pdv_signal")
@@ -196,7 +265,7 @@ class SharedPlayback(unittest.TestCase):
                 "--format=s16le",
                 "--rate=16000",
                 "--channels=1",
-                "--latency-msec=40",
+                "--latency-msec=160",
             ]
             game = spawn(
                 [*pacat, "--playback", "--device=" + SINK],
@@ -245,22 +314,47 @@ class SharedPlayback(unittest.TestCase):
                 ready = next(e for e in events if e["event"] == "audio")
                 self.assertEqual((ready["driver"], ready["capture"]), ("pulse", i == 0))
                 counters = events[-1]
-                self.assertGreater(counters["decoded" if i else "tx"], 170, counters)
+                self.assertGreater(counters["decoded" if i else "tx"], 260, counters)
                 if i:
                     self.assertEqual(counters["tx"], 0)
+                    self.assertGreaterEqual(counters["decoded"], 0.98 * counters["rx"], counters)
+                    self.assertGreaterEqual(
+                        counters["written_ms"], counters["decoded"] * 19, counters
+                    )
+                    self.assertEqual(counters["discarded_ms"], 0, counters)
+                    print(
+                        "Voice quality",
+                        quantum,
+                        "received",
+                        counters["rx"],
+                        "decoded",
+                        counters["decoded"],
+                        "submitted ms",
+                        counters["written_ms"],
+                        "expired",
+                        counters["expired"],
+                    )
                 print(
                     "Shared PipeWire audio", counters["role"], counters["tx"], counters["decoded"]
                 )
             self.assertTrue(all(proc.poll() is None for proc in (game, feed, monitor)))
             self.assertEqual(before, (ctl("get-default-sink"), ctl("get-default-source")))
+            time.sleep(0.45)
             stop_proc(monitor)
             observed.seek(0)
             samples = array.array("h")
             samples.frombytes(observed.read())
-            self.assertGreater(
-                sum(abs(n) > 100 for n in samples), 3200, "No audio reached the shared output"
+            windows = [
+                sum(abs(n) > 100 for n in samples[j : j + 320]) > 160
+                for j in range(0, len(samples) - 319, 320)
+            ]
+            self.assertIn(True, windows, "No audio reached the shared output")
+            active = windows[windows.index(True) : len(windows) - windows[::-1].index(True)]
+            print(
+                "Voice output", quantum, "active ms", sum(active) * 20, "span ms", len(active) * 20
             )
-            print("Synthetic voice reached the shared output during game playback")
+            self.assertGreaterEqual(sum(active), 260)
+            self.assertGreaterEqual(sum(active), 0.94 * len(active), "Gaps in shared output")
 
 
 if __name__ == "__main__":

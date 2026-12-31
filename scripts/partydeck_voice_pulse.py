@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 FRAME = 640  # 20 ms of signed 16-bit mono at 16 kHz
+OUTPUT_LIMIT = 8 * FRAME
 PREFIX = "pulse:"
 LOOPBACK = "/var/run/pulse/native"
 
@@ -197,6 +198,8 @@ class SharedAudio:
         self.pa = pa = library()
         self.loop = self.context = self.speaker = self.mic = None
         self.pending = bytearray()
+        self.playback = bytearray()
+        self.written = self.discarded = 0
         self.overruns = 0
         self.volume = cfg["volume"] / 100
         try:
@@ -213,7 +216,7 @@ class SharedAudio:
             self.wait(self.context, pa.pa_context_get_state, 4, "server")
             self.speaker = self.open(targets["output"], False)
             attr = pa.pa_stream_get_buffer_attr(self.speaker)
-            self.target = attr.contents.tlength if attr else 3 * FRAME
+            self.target = attr.contents.tlength if attr else 6 * FRAME
             if mode == "talk":
                 self.mic = self.open(targets["input"], True)
         except Exception:
@@ -244,15 +247,16 @@ class SharedAudio:
         if not stream:
             raise self.error(role)
         try:
-            # PA_STREAM_DONT_MOVE keeps an unplugged microphone from switching to
-            # another input. PA_STREAM_ADJUST_LATENCY includes device latency.
-            flags = 0x0200 | 0x2000
+            flags = 0x0200  # PA_STREAM_DONT_MOVE
             unused = 0xFFFFFFFF
             if capture:
+                flags |= 0x2000  # PA_STREAM_ADJUST_LATENCY
                 attr = Buffer(10 * FRAME, unused, unused, unused, FRAME)
                 rc = pa.pa_stream_connect_record(stream, name, C.byref(attr), flags)
             else:
-                attr = Buffer(10 * FRAME, 3 * FRAME, FRAME, FRAME // 2, unused)
+                # Keep the client buffer independent of the output device latency.
+                # Large PipeWire periods may span several 20 ms Opus packets.
+                attr = Buffer(12 * FRAME, 6 * FRAME, 3 * FRAME, FRAME // 2, unused)
                 rc = pa.pa_stream_connect_playback(stream, name, C.byref(attr), flags, None, None)
             if rc < 0:
                 raise self.error(role)
@@ -279,7 +283,6 @@ class SharedAudio:
     def capture(self):
         if not self.mic:
             return None
-        self.pump()
         pa = self.pa
         for _ in range(16):
             size = pa.pa_stream_readable_size(self.mic)
@@ -308,24 +311,43 @@ class SharedAudio:
             return pcm
 
     def writable(self):
-        self.pump()
         size = self.pa.pa_stream_writable_size(self.speaker)
         if size == C.c_size_t(-1).value:
             raise self.error("playback")
         return size
 
-    def needs_audio(self):
-        return self.writable() >= min(FRAME, self.target)
+    def flush_playback(self):
+        if not self.playback:
+            return
+        # A server request can end in the middle of a packet. Keep the unplayed
+        # suffix and submit whole S16 samples without waiting for a full packet.
+        size = min(self.writable(), len(self.playback)) & ~1
+        if size:
+            data = bytes(self.playback[:size])
+            if self.pa.pa_stream_write(self.speaker, data, size, None, 0, 0) < 0:
+                raise self.error("playback")
+            del self.playback[:size]
+            self.written += size
+
+    def service_playback(self):
+        # Listen-only sessions also need to dispatch Pulse events between ticks.
+        self.pump()
+        self.flush_playback()
+        return True
 
     def queued(self):
-        return max(0, self.target - self.writable())
+        return len(self.playback) + max(0, self.target - self.writable())
 
     def play(self, block, trim=0):
         from partydeck_voice_audio import playback_frame
 
-        data = playback_frame(block, trim, self.volume)
-        if self.pa.pa_stream_write(self.speaker, data, C.sizeof(data), None, 0, 0) < 0:
-            raise self.error("playback")
+        self.playback.extend(bytes(playback_frame(block, trim, self.volume)))
+        self.flush_playback()
+        if len(self.playback) > OUTPUT_LIMIT:
+            # Bound delay even if a device is suspended while a game runs.
+            excess = len(self.playback) - OUTPUT_LIMIT
+            del self.playback[:excess]
+            self.discarded += excess
 
     def release(self, stream):
         self.pa.pa_stream_disconnect(stream)
@@ -339,6 +361,7 @@ class SharedAudio:
 
     def close(self):
         self.finish_capture()
+        self.playback.clear()
         if self.speaker:
             self.release(self.speaker)
             self.speaker = None

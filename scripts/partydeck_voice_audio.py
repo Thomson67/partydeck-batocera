@@ -148,7 +148,7 @@ class Audio:
         if self.s.SDL_DequeueAudio(self.mic, pcm, 640) == 640:
             return pcm
 
-    def needs_audio(self):
+    def service_playback(self):
         if self.s.SDL_GetAudioDeviceStatus(self.speaker) != 1:
             raise OSError("Playback disconnected")
         # Backpressure on playout only. Keep processing the microphone and the
