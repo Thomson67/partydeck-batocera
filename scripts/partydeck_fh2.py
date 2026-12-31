@@ -284,6 +284,8 @@ def internet_join(profile, player):
     if not settings['server']:
         return 0
     activity = settings['join_activity']
+    if activity == 'manual' and os.environ.get('PARTYDECK_FH2_ROOM_ROUTE'):
+        activity = 'auto'
     if activity == 'auto':
         from partydeck_fh2_online import status, suggested_activity
         activity = suggested_activity(status(settings['server']))
@@ -2732,7 +2734,8 @@ def voice_relay(source, owner):
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
                   host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
                   rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True),
-                  king_count=6, infected_count=10, agent_id='', internet=0, joining=0, room_voice=False):
+                  king_count=6, infected_count=10, agent_id='', internet=0, joining=0, room_voice=False,
+                  locked_port=0):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -2742,6 +2745,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     if music_j1_only and area.parent.name != 'j1' and host != 'online':
         winmm = mute_music(winmm)
     public = host == 'online'
+    if locked_port and (not (internet or joining) or locked_port == PORT or not 1024 <= locked_port <= 65535):
+        raise ValueError(tr('Protection indisponible sur ce PC.'))
     if internet and (not public or not leader or server or not agent_id or internet not in (1, 2)):
         raise ValueError(tr('Réglages FH2 invalides.'))
     if joining and (not public or not leader or not server_address(server) or split
@@ -2750,7 +2755,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
     if joining:
         # A configurator launch may not have passed through the server browser.
         from partydeck_fh2_online import guest_address
-        server = guest_address(server_address(server))
+        server = f'127.0.0.1:{locked_port}' if locked_port else guest_address(server_address(server))
         numeric = bool(re.fullmatch(r'(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+', server))
         print('PartyDeck FH2 · internet_relay=' + ('ipv4' if numeric else 'hostname'), flush=True)
     split = split and host == '192.168.247.11'
@@ -2777,7 +2782,8 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             write_private(target, hc.read(info))
         template = hc.read('Horizon Connect/plugins/HorizonConnect.ini')
     with ZipFile(patch) as bundle:
-        hc_dll = bundle.read('HorizonConnect-Online.dll' if public and (agent_id or joining)
+        hc_dll = bundle.read('HorizonConnect-Protected.dll' if locked_port and internet else
+                             'HorizonConnect-Online.dll' if public and (agent_id or joining)
                              else 'HorizonConnect-PartyDeck.dll')
         if split and ((not leader and auto_join) or (leader and HOST_MODES[host_mode])):
             hc_dll=pd_solo_guard23(hc_dll)
@@ -2853,7 +2859,7 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
             print(f'PartyDeck FH2 · Voice unavailable ({type(error).__name__})', flush=True)
     update(section(cfg, 'PartyDeck'), Voice=2 if room_voice else 0)
     update(section(cfg, 'online'), AutoServer=1, OpenToLan=int(leader and not public),
-           CheckUpdates=0, LocalPort=PORT)
+           CheckUpdates=0, LocalPort=locked_port if internet and locked_port else PORT)
     if public and agent_id:
         from partydeck_fh2_playit import AGENT_FILE
         party = section(cfg, 'PartyDeck')
@@ -3302,6 +3308,8 @@ def prepare(base, player, rom, directory, prefix, wine):
             print('PartyDeck FH2 · playit setup unavailable, use My server in game', flush=True)
     internet = internet_host(profile, player, agent_id)
     joining = internet_join(profile, player)
+    from partydeck_fh2_lock import local_port
+    locked_port = local_port(player.parent.name, bool(joining)) if host == 'online' else 0
     rules = race_rules(settings, host == 'online')
     if host == 'online' and (not internet or not any(ai_enabled_modes(rules))):
         rules['rivals'] = 'off'
@@ -3346,6 +3354,7 @@ def prepare(base, player, rom, directory, prefix, wine):
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
             agent_id=agent_id, internet=internet, joining=joining, room_voice=room_voice,
+            locked_port=locked_port,
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'], rivals=rules['rivals'], grid_mode=rules['grid_mode'],

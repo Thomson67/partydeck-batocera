@@ -131,6 +131,7 @@ class Status:
     ipv4: str = ''
     checked_at: float = 0.0
     voice: bool = False
+    salt: str = ''
 
 
 def suggested_activity(info):
@@ -189,8 +190,11 @@ def status(address, *, local=False):
         if (type(capacity) is int and 1 <= capacity <= 64
                 and type(free) is int and 0 <= free <= capacity
                 and (trip is None or type(trip) is int and 0 <= trip <= 64)):
+            salt = data.get('lock','')
+            if not isinstance(salt, str) or (salt and not re.fullmatch('[0-9a-f]{32}',salt)):
+                return None
             return Status(free, trip, capacity, ms, '' if local else target[0], time.monotonic(),
-                          data.get('voice') == 2)
+                          data.get('voice') == 2, salt)
     except NETWORK_ERRORS:
         pass
     return None
@@ -342,7 +346,10 @@ class Publisher:
         own, _ = read_servers(self.area)
         if self.current and self.current != own:
             self.withdraw()
-        if own and status('', local=True) and status(own) and not self.stopped.is_set():
+        local_info = status('', local=True) if own else None
+        external = status(own) if local_info else None
+        if (external and getattr(local_info,'salt','') == getattr(external,'salt','')
+                and not self.stopped.is_set()):
             lease = self.send('PUT', own)
             self.current = own
             # Older directories grant 150 s leases and expect one renewal per minute.

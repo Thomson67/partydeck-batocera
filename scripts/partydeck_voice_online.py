@@ -118,9 +118,14 @@ def fh2_settings(player, previous, host):
         seat = int(next(v for k, v in fh2.section(cfg, "xbl").items() if k.lower() == "xuid"))
         if not 0 < seat < 2**64:
             return
+        from partydeck_fh2_lock import local_port
+
+        port = local_port(Path(player).parent.name, not host)
         if host and options.get("internethost") in ("1", "2") and not options.get("relay"):
-            return (LOOP, fh2.PORT), seat
+            return (LOOP, port or fh2.PORT), seat
         if not host and options.get("internetjoin") in ("1", "2"):
+            if port and options.get("relay") == f"{LOOP}:{port}":
+                return (LOOP, port), seat
             target = public_endpoint(options.get("relay", ""))
             if target:
                 return target, seat

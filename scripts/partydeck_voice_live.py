@@ -12,7 +12,7 @@ import partydeck_voice_mic as mic
 from partydeck_voice_audio import open_audio
 
 RANGES = {"volume": (0, 100, 5), **mic.LIMITS}
-DEFAULTS = {**mic.DEFAULTS, "volume": 80, "muted": False, "input": "", "output": ""}
+DEFAULTS = {**mic.DEFAULTS, "volume": 80, "muted": False, "input": "", "output": "", "badge": True}
 
 
 def settings(values):
@@ -20,7 +20,11 @@ def settings(values):
     for key, (low, high, _) in RANGES.items():
         if type(result[key]) is not int or not low <= result[key] <= high:
             raise ValueError
-    if type(result["muted"]) is not bool or result["activation"] not in ("voice", "continuous"):
+    if (
+        type(result["badge"]) is not bool
+        or type(result["muted"]) is not bool
+        or result["activation"] not in ("voice", "continuous")
+    ):
         raise ValueError
     for key in ("input", "output"):
         name = result[key]

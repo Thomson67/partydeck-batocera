@@ -26,6 +26,7 @@ DEFAULTS = {
     "input": "",
     "output": "",
     "volume": 80,
+    "badge": True,
     "code": "",
     "address": "",
 }
@@ -213,6 +214,7 @@ def process(
     }
     if not probe and cfg.get("_overlay"):
         audio["_overlay"] = cfg["_overlay"]
+        audio["badge"] = cfg.get("badge", True)
     payload = (key.hex() + "\n" + json.dumps(audio) + "\n").encode()
     child = subprocess.Popen(args, env=env, stdin=subprocess.PIPE, stdout=output, stderr=output)
     try:

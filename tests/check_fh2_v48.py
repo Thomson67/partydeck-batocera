@@ -239,6 +239,8 @@ def check_release(source):
             original = bundle.read('HorizonConnect-PartyDeck.dll')
             online = bundle.read('HorizonConnect-Online.dll')
             assert sha256(online).hexdigest() == 'bc06267b45007f898eff3a210e135e85c6e244d15962e8b10134ac47288a5e88'
+            protected = bundle.read('HorizonConnect-Protected.dll')
+            assert sha256(protected).hexdigest() == 'c253e26c8aa7f1beaa6f5b61000fd17e69fefe277419ab0761841dfe184b78fe'
         for mode in (1, 2):
             area = base / 'internet' / 'j1' / 'fh2'
             _, options = fh.setup_plugins(area, packages, 'J1', 'online', True,
@@ -257,6 +259,18 @@ def check_release(source):
             cfg = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
             assert (plugins/'HorizonConnect.dll').read_bytes() == online
             assert cfg['PartyDeck']['InternetJoin'] == str(mode) and cfg['PartyDeck']['InternetHost'] == '0'
+            fh.setup_plugins(area, packages, 'J1', 'online', True, agent_id='1234567812345678',
+                             internet=mode, locked_port=32194, room_voice=True)
+            assert (plugins/'HorizonConnect.dll').read_bytes() == protected
+            locked = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
+            assert locked['online']['LocalPort']=='32194' and locked['online']['OpenToLan']=='0'
+            assert locked['PartyDeck']['InternetHost']==str(mode) and locked['PartyDeck']['Voice']=='2'
+            fh.setup_plugins(area, packages, 'J1', 'online', True, server='example.ply.gg:12345',
+                             joining=mode, locked_port=32195)
+            assert (plugins/'HorizonConnect.dll').read_bytes() == online
+            protected_guest = fh.ini((plugins/'HorizonConnect.ini').read_bytes())
+            assert protected_guest['PartyDeck']['Relay']=='127.0.0.1:32195'
+            assert protected_guest['online']['LocalPort']=='5101'
             assert cfg['PartyDeck']['Relay'] == '93.184.216.34:12345'
             assert cfg['PartyDeck']['HostMode'] == cfg['PartyDeck']['AutoJoin'] == cfg['online']['OpenToLan'] == '0'
         with patch.object(fh, '__file__', str(base / 'partydeck_fh2.py')):

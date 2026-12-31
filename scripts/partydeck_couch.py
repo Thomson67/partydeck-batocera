@@ -343,6 +343,7 @@ def fields(tab, adapter='standard', celeste_skins=(), story_skins=(), *, session
                          ('fh2.online_activity', tr('Activité à héberger'), list(fh2.ONLINE_ACTIVITIES)),
                          ('fh2.host_rules', tr('Options du serveur'), None),
                          ('fh2.host', tr('Héberger une partie'), None),
+                         ('fh2.password', tr('Mot de passe du salon'), None),
                          ('fh2.join_activity', tr('Activité à rejoindre'), list(fh2.JOIN_ACTIVITIES)),
                          ('fh2.directory', tr('Annuaire communautaire'), None)])
         else:
@@ -1497,6 +1498,9 @@ def fit_image(pg, image, target):
 
 
 class App:
+    room_ticket = None
+    hosting_ticket = None
+    hosting_rom = None
     fh2_host_requested = False
     fh2_rooms = fh2_link = None
     fh2_confirm = False
@@ -2569,8 +2573,8 @@ class App:
             self.text(tr('Publier mon salon'), 146, 248, 36)
             self.text(self.model.data['fh2']['directory'] or tr('Annuaire PartyDeck'), 146, 326, 24, cyan, 1110)
             self.text(tr('Votre adresse playit.gg sera publiée chaque fois que vous hébergerez avec un annuaire actif.'), 146, 408, 22, width=1130)
-            self.text(tr('Toute personne ayant cette adresse pourra rejoindre votre partie.'), 146, 460, 22, muted)
-            self.text(tr('Même après le retrait du salon, son adresse reste utilisable. Aucun mot de passe.'), 146, 510, 22, muted)
+            self.text(tr('Vous pouvez protéger le salon avec un mot de passe pour cette partie.'), 146, 460, 22, muted)
+            self.text(tr('Sans mot de passe, toute personne ayant l’adresse peut rejoindre.'), 146, 510, 22, muted)
             if self.model.data['fh2']['server']:
                 self.text(tr('Confirmer effacera aussi le serveur à rejoindre.'), 146, 580, 20, cyan)
             return
@@ -2613,7 +2617,11 @@ class App:
                          cyan if selected else None)
                 if address in rooms.favorites:
                     self.text('★', 141, y+1, 24, (255, 211, 96), 38)
-                self.text(address, 183, y+4, 20, width=528)
+                info = rooms.stats.get(address)
+                locked = info and info.salt
+                self.text(address, 183, y+4, 20, width=399 if locked else 528)
+                if locked:
+                    self.text(tr('Protégé'), 594, y+5, 18, (255,211,96), 119)
                 source = (tr('Public') if address in rooms.public else
                           tr('En jeu') if address in rooms.saved else tr('Personnel'))
                 self.text(source, 734, y+5, 18, muted, 158)
@@ -2634,6 +2642,29 @@ class App:
         self.text(tr('Activité à rejoindre') + '    ‹  ' + label_value('fh2.join_activity', activity) + '  ›',
                   144, 727, 18, cyan, 1140)
 
+    def room_password(self, callback, *, guest=False):
+        label = tr('Mot de passe requis') if guest else tr('Mot de passe · 8 à 64 caractères ou vide pour retirer')
+        self.edit(label, '', callback)
+        self.keyboard['masked'] = True
+
+    def set_room_password(self, password):
+        from partydeck_fh2_lock import derive
+        self.hosting_ticket = derive(password)
+        self.hosting_rom = self.model.rom
+
+    def room_access(self, address, info, accept):
+        info = info or fh2_online.status(address)
+        if not info or not info.salt:
+            accept(None)
+            return
+        def unlock(password):
+            from partydeck_fh2_lock import verify
+            target = fh2_online.public_endpoint(fh2_online.guest_address(address, info))
+            if not target:
+                raise ValueError(tr('Ce salon a changé. Actualisez la liste.'))
+            accept(verify(password, info, target))
+        self.room_password(unlock, guest=True)
+
     def edit(self, title, value, callback):
         self.keyboard = dict(title=title, value=str(value), row=0, col=0, shift=False, done=callback)
         self.pg.key.start_text_input()
@@ -2643,6 +2674,8 @@ class App:
         try:
             keyboard['done'](keyboard['value'])
         except (ValueError, OSError) as error:
+            if keyboard.get('masked'):
+                keyboard['value'] = ''
             self.toast(str(error))
             return
         self.keyboard = None
@@ -2653,7 +2686,8 @@ class App:
         self.box((200, 180, 1040, 600), (25, 34, 52), (91, 207, 228))
         self.text(k['title'], 230, 198, 28, width=980)
         self.box((224, 250, 992, 60), (12, 19, 33))
-        self.text(k['value'][-55:] + '│', 240, 263, 24, width=950)
+        shown = '•' * len(k['value']) if k.get('masked') else k['value']
+        self.text(shown[-55:] + '│', 240, 263, 24, width=950)
         for r, keys in enumerate(self.keys):
             cell = 970 // len(keys)
             row_height = 360 // len(self.keys)
@@ -2730,10 +2764,19 @@ class App:
         if self.storage_future is not None:
             self.toast(tr('Attendez la fin de l’analyse / du nettoyage.'))
             return
-        if self.save(launching=True):
-            self.fh2_host_requested = fh2_host or self.fh2_auto_host()
-            self.launch_pending = True
-            self.storage_job('launch')
+        hosting = fh2_host or self.fh2_auto_host()
+        def start(ticket):
+            if self.save(launching=True):
+                self.room_ticket = ticket
+                self.fh2_host_requested = hosting
+                self.launch_pending = True
+                self.storage_job('launch')
+        if fh2.online(data) and data['fh2']['server'] and not hosting:
+            self.room_access(data['fh2']['server'], None, start)
+        elif hosting and self.hosting_rom == self.model.rom:
+            start(self.hosting_ticket)
+        else:
+            start(None)
 
     def request_remove(self):
         recipe = recipe_for(self.model.rom,self.model.data.get('adapter'))
@@ -2853,6 +2896,7 @@ class App:
             self.uninstall_action(action)
             return
         if self.launch_pending and action in ('back','quit'):
+            self.room_ticket = None
             self.fh2_host_requested = False
             self.launch_pending = False
             if action == 'back':
@@ -3068,7 +3112,7 @@ class App:
                     if action == 'ok':
                         self.edit_online_name()
                     return
-                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host', 'fh2.host_rules'):
+                if key in ('fh2.browser', 'fh2.playit', 'fh2.publish', 'fh2.host', 'fh2.host_rules', 'fh2.password'):
                     if action != 'ok':
                         return
                     options = self.model.data['fh2']
@@ -3078,6 +3122,8 @@ class App:
                         self.fh2_rooms = fh2_online.Browser(area, options)
                     elif key == 'fh2.playit':
                         self.fh2_link = Pairing(self.fh2_agent_path())
+                    elif key == 'fh2.password':
+                        self.room_password(self.set_room_password)
                     elif key == 'fh2.host_rules':
                         self.tab = 2
                         self.row = next(i for i, row in enumerate(self.current_fields()) if row[0] == 'fh2.online_rivals')
@@ -3357,6 +3403,8 @@ class App:
                         subtitle = tr('Associez ce PC une fois depuis votre téléphone avec un compte playit.gg vérifié.')
                     elif selected == 'fh2.online_auto_host':
                         subtitle = tr('Avec playit.gg associé et aucun serveur choisi, START/Options crée votre salon et vous y connecte.')
+                    elif selected == 'fh2.password':
+                        subtitle = tr('Pour cette partie uniquement. Validez un champ vide pour retirer le mot de passe.')
                     elif selected == 'fh2.host':
                         subtitle = (tr('Démarre le tunnel, rejoint votre activité et annonce le salon si l’annuaire est actif.')
                                     if self.model.data['fh2']['publish'] else
@@ -3510,6 +3558,8 @@ class App:
                         value = tr('Online indisponible')
                     if key == 'online_name':
                         value = self.online_name or self.model.data['fh2']['names'][0]
+                    if key == 'fh2.password':
+                        value = tr('Protégé') if self.hosting_ticket and self.hosting_rom == self.model.rom else tr('Sans mot de passe')
                     if key == 'fh2.playit' and playit_paired(self.fh2_agent_path()):
                         value = tr('Association enregistrée')
                     if key == 'fh2.server' and auto_host:
@@ -3764,6 +3814,10 @@ def configure(base, rom=None, single=False):
             os.environ[fh2.HOST_REQUEST] = profile_path(app.model.base, app.model.rom).stem
         else:
             os.environ.pop(fh2.HOST_REQUEST, None)
+        if accepted and getattr(app, 'room_ticket', None) and fh2.online(app.model.data):
+            from partydeck_fh2_lock import handoff
+            handoff(os.environ, profile_path(app.model.base, app.model.rom).stem, app.room_ticket,
+                    not app.fh2_host_requested)
         if app.launch_requested:
             data = app.model.data
             if fh2.online(data) and not app.fh2_host_requested and not data['fh2']['server']:

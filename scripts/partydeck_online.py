@@ -32,6 +32,7 @@ class Host:
     row: int = 0
     rule_row: int | None = None
     paired: bool = False
+    ticket: object = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,7 @@ def launch(base, rom=None):
     # Both the main launcher and J1's Wine helper resolve the same per-game invitation.
     env = os.environ.copy()
     digest = profile_path(base, rom).stem
+    from partydeck_fh2_lock import handoff
     if invitation.server:
         env.pop(fh2.HOST_REQUEST, None)
         info = invitation.game.rooms.stats.get(invitation.server)
@@ -121,6 +123,7 @@ def launch(base, rom=None):
         if invitation.rules is not None:
             request.append(json.dumps(fh2.server_rules(invitation.rules), separators=(',', ':')))
         env[fh2.HOST_REQUEST] = '/'.join(request)
+    handoff(env, digest, app.room_ticket, bool(invitation.server))
     os.execve(launcher, [launcher, 'party', str(rom), '1', profile['split'], profile['input']], env)
     return 0
 
@@ -268,16 +271,17 @@ class Online(App):
                 self.running = False
             return
         if action in ('up', 'down'):
-            host.row = (host.row + (1 if action == 'down' else -1)) % 4
+            host.row = (host.row + (1 if action == 'down' else -1)) % 5
         elif action == 'save':
             self.open_pairing()
-        elif action == 'launch' or (action == 'ok' and host.row == 3):
+        elif action == 'launch' or (action == 'ok' and host.row == 4):
             if not is_rom(host.game.rom):
                 self.toast(tr('Jeu introuvable'))
             elif not playit_paired(self.agent_path()):
                 host.paired = False
                 self.open_pairing()
             else:
+                self.room_ticket = host.ticket
                 self.invitation = Invitation(host.game, host.activity, publish=host.publish, rules=host.rules.copy())
                 self.launch_pending = True
                 self.storage_job('launch')
@@ -288,6 +292,9 @@ class Online(App):
                 host.publish = not host.publish
             elif host.row == 2:
                 host.rule_row = 0
+            elif host.row == 3:
+                from partydeck_fh2_lock import derive
+                self.room_password(lambda value: setattr(host, 'ticket', derive(value)))
 
     def action(self, action, held_for=0):
         if action == 'quit':
@@ -310,6 +317,7 @@ class Online(App):
         if self.launch_pending or self.storage_future:
             if action == 'back':
                 self.launch_pending = False
+                self.room_ticket = None
                 self.invitation = None
                 self.toast(tr('Lancement annulé.'))
             return
@@ -375,9 +383,12 @@ class Online(App):
                 return
             # A quick launch may come before the activity counts have arrived.
             activity = self.activity() if game.rooms.stats.get(address) else self.choices.get(self.selection, 'auto')
-            self.invitation = Invitation(game, activity, server=address)
-            self.launch_pending = True
-            self.storage_job('launch')
+            def start(ticket):
+                self.room_ticket = ticket
+                self.invitation = Invitation(game, activity, server=address)
+                self.launch_pending = True
+                self.storage_job('launch')
+            self.room_access(address, game.rooms.stats.get(address), start)
 
     def tile(self, x, y, w, h, fill, border=None, radius=14):
         rect = self.layout_rect((x, y, w, h))
@@ -530,10 +541,11 @@ class Online(App):
                     (tr('Activité à héberger'), label_value('fh2.online_activity', host.activity)),
                     (tr('Visibilité du salon'), label_value('fh2.publish', host.publish)),
                     (tr('Options du serveur'), label_value('fh2.rivals', host.rules['online_rivals'])),
+                    (tr('Mot de passe du salon'), tr('Protégé') if host.ticket else tr('Sans mot de passe')),
                     (launch if paired else tr('Associer playit.gg'), None))):
-                y = 273 + i * 79
+                y = 267 + i * 66
                 active = host.row == i
-                self.tile(50, y, 832, 68, (29,57,69) if active else SURFACE, MINT if active else None)
+                self.tile(50, y, 832, 61, (29,57,69) if active else SURFACE, MINT if active else None)
                 self.text(title, 82, y+18, 23, WHITE, 440)
                 if i == 2:
                     self.text(tr('IA')+' · '+value+'  ›', 540, y+19, 20, MINT if active else MUTED, 330)
@@ -549,7 +561,8 @@ class Online(App):
             else:
                 self.text(tr('Non répertorié'), 54, 613, 22, WHITE, 822)
                 self.text(tr('Partagez votre adresse playit.gg avec vos invités.'), 54, 655, 20, MUTED, 822)
-            self.text(tr('Toute personne ayant cette adresse pourra rejoindre votre partie.'), 54, 694, 20, GOLD, 822)
+            hint = tr('Mot de passe requis pour cette partie, même avec l’adresse.') if host.ticket else tr('Sans mot de passe, toute personne ayant l’adresse peut rejoindre.')
+            self.text(hint, 54, 694, 20, GOLD, 822)
         else:
             self.text(tr('Ajoutez FH2 au configurateur pour créer un salon.'), 54, 315, 22, MUTED, 820)
         self.game_card(game)
@@ -594,7 +607,13 @@ class Online(App):
                     self.star(91,y+44)
                 else:
                     self.tile(85,y+39,10,10,MINT if info else MUTED,radius=5)
-                self.text(room_title(address),121,y+11,23,WHITE,440)
+                if info and info.salt:
+                    self.pg.draw.arc(self.canvas,GOLD,(124,y+16,15,19),0,math.pi,3)
+                    self.pg.draw.rect(self.canvas,GOLD,(121,y+24,21,15),border_radius=3)
+                    self.text(room_title(address),154,y+11,23,WHITE,283)
+                    self.text(tr('Protégé'),442,y+15,18,GOLD,112)
+                else:
+                    self.text(room_title(address),121,y+11,23,WHITE,440)
                 self.text(source.title,121,y+49,18,MUTED,442)
                 if info:
                     if info.voice:

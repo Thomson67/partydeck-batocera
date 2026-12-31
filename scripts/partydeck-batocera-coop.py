@@ -2044,6 +2044,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
     adapter = profile.get('adapter', 'standard') if profile else None
     fh2_runner = None
     if adapter == fh2.ADAPTER:
+        if fh2.online(profile):
+            from partydeck_fh2_lock import activate
+            activate(cleanup, profile, profile_path(base, original).stem)
         fh2_runner = fh2.provision(base, original)
         if fh2.online(profile):
             count = '1'

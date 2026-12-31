@@ -18,6 +18,7 @@ jobs:
           python3 -B tests/check_voice.py
           python3 -B tests/check_voice_mic.py
           python3 -B tests/check_voice_online.py
+          python3 -B tests/check_fh2_lock.py -v
       - name: Test full-duplex Voice with concurrent game playback on a private PipeWire server
         run: |
           sudo apt-get update -qq

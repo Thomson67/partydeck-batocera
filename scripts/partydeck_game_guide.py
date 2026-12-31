@@ -349,7 +349,7 @@ ONLINE_GUIDES = {
             ("Le tunnel",
              "Horizon Connect crée ou réutilise le tunnel. Attendez que le serveur soit prêt. Partagez seulement l’adresse du salon."),
             ("Accès au salon",
-             "Public affiche le salon dans l’annuaire. Non répertorié le masque. Il n’y a pas de mot de passe. Toute personne ayant l’adresse peut entrer."),
+             "Public affiche le salon. Non répertorié le masque. Mot de passe du salon protège aussi l’accès par adresse. Partagez-le en privé avec vos invités."),
             ("Échec de création",
              "Si vous voyez RequiresVerifiedAccount, vérifiez l’e-mail du compte associé. Pour changer de compte, appuyez sur X ou Carré dans Créer un salon."),
         )),

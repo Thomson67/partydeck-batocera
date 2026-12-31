@@ -17,6 +17,7 @@ from partydeck_i18n import tr
 from partydeck_voice_audio import devices
 from partydeck_voice_live import RANGES
 from partydeck_voice_pulse import resolve
+from partydeck_voice_tags import Tags, speakers
 
 LABELS = {
     "volume": "Volume des voix",
@@ -121,6 +122,7 @@ class Panel:
         try:
             values = read(base)
             values.update({k: self.local[k] for k in LABELS if k in self.rows()})
+            values["badge"] = self.local.get("badge", True)
             save(base, values)
             self.message("Réglages audio enregistrés sur ce PC.")
         except (OSError, ValueError):
@@ -146,7 +148,9 @@ class Panel:
         cfg = self.local.copy()
         reselect = None
         direction = 1 if action == "right" else -1
-        if action == "mic":
+        if action == "badge":
+            cfg["badge"] = not cfg.get("badge", True)
+        elif action == "mic":
             if not self.talk:
                 return
             cfg["muted"] = not cfg["muted"]
@@ -307,6 +311,17 @@ class View:
                 self.bar(427, y - 3, p["volume"] / 100, color, 156)
                 self.text(f"{p['volume']} %", 706, y, 20, color, 102, right=True)
         self.text(tr("MES RÉGLAGES"), 32, 446, 18, GREY, bold=True)
+        self.text(
+            tr("X / Carré · Indicateur actif")
+            if cfg.get("badge", True)
+            else tr("X / Carré · Indicateur masqué"),
+            724,
+            446,
+            17,
+            GREY,
+            412,
+            right=True,
+        )
         values = dict(
             volume=f"{cfg['volume']} %",
             gain=f"{cfg['gain']} %",
@@ -482,6 +497,7 @@ class Pad:
                 button("b", e.BTN_SOUTH): "ok",
                 button("a", e.BTN_EAST): "close",
                 button("x", e.BTN_NORTH): "mic",
+                button("y", 308 if button("x", e.BTN_NORTH) == 307 else 307): "badge",
                 button("start", e.BTN_START): "save",
                 self.up: "up",
                 button("down", e.BTN_DPAD_DOWN): "down",
@@ -667,6 +683,7 @@ class Window:
             pg.K_ESCAPE: "close",
             pg.K_RETURN: "ok",
             pg.K_m: "mic",
+            pg.K_i: "badge",
             pg.K_F5: "save",
         }
         for event in pg.event.get():
@@ -735,6 +752,8 @@ def run(pipe):
         except (OSError, AttributeError):
             pass
         cleanup.callback(win.close)
+        tags = Tags(options["screen"])
+        cleanup.callback(tags.close)
         print(
             f"PartyDeck Voice · controllers={len(pads)}/{len(options['pads'])} direct={int(direct)} keyboard={int(bool(shortcut))}",
             flush=True,
@@ -805,6 +824,12 @@ def run(pipe):
             if win.screen is not None and (keys or now - last_draw > 0.10):
                 win.draw(panel)
                 last_draw = now
+            if tags:
+                try:
+                    tags.update(speakers(panel.status) if win.screen is None else ())
+                except (OSError, AttributeError, ImportError, RuntimeError, MemoryError):
+                    tags.close()
+                    tags = None
 
 
 if __name__ == "__main__":

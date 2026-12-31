@@ -294,6 +294,16 @@ def controller(root):
                 assert not app.launch_pending and not app.fh2_host_requested
 
         launch(0)  # No paired device yet.
+        app.row = next(i for i, row in enumerate(app.current_fields()) if row[0]=='fh2.password')
+        app.action('ok')
+        assert app.keyboard['masked']
+        app.keyboard['value'] = 'test room 67'
+        app.action('save')
+        assert app.hosting_ticket and 'test room 67' not in str(app.model.data)
+        app.draw()
+        app.action('ok')
+        app.action('save')
+        assert app.hosting_ticket is None
         for language in ('fr', 'en'):
             lang.set_language(language)
             app.row = 1
@@ -403,6 +413,27 @@ def online_launcher(root):
         finish(rooms)
         app.draw()
         assert app.selection == (0, ROOM) and app.activity() == 'roadtrip'
+        import partydeck_fh2_lock as lock
+        from dataclasses import replace
+        plain = rooms.stats[ROOM]
+        rooms.stats[ROOM] = replace(plain, salt='11'*16)
+        app.draw()
+        app.action('ok')
+        assert app.keyboard['masked'] and not app.launch_pending
+        with patch.object(net,'public_endpoint',return_value=('93.184.216.34',12345)), \
+                patch.object(lock,'verify',side_effect=ValueError('bad password')):
+            app.keyboard['value'] = 'test room 67'
+            app.action('save')
+            assert app.keyboard and not app.launch_pending
+        with patch.object(net,'public_endpoint',return_value=('93.184.216.34',12345)), \
+                patch.object(lock,'verify',return_value='authorized'), patch.object(app,'storage_job') as launch:
+            app.keyboard['value'] = 'updated value'
+            app.action('save')
+            assert app.room_ticket=='authorized' and not app.keyboard
+            launch.assert_called_once_with('launch')
+            app.action('back')
+            assert app.room_ticket is None
+        rooms.stats[ROOM] = plain
         app.action('next')
         app.action('down')
         assert app.selection == (0, other)
@@ -656,6 +687,18 @@ def online_host(root):
         assert app.host.publish and app.host.activity == 'roadtrip'
         app.draw()
         app.action('down')
+        app.action('down')
+        app.action('ok')
+        assert app.keyboard['masked']
+        app.keyboard['value'] = 'test room 67'
+        app.draw()
+        app.action('save')
+        assert app.host.ticket and 'test room 67' not in str(app.host)
+        app.draw()
+        app.action('ok')
+        app.action('save')
+        assert not app.host.ticket
+        app.action('up')
         app.action('ok')
         assert app.host.rule_row == 0 and app.host.rules['online_rivals'] == 'easy'
         app.action('online_guide')
@@ -693,7 +736,7 @@ def online_host(root):
                     finish(app.games[0].rooms)
                     app.action('guide')
                     app.action('up')
-                    assert app.host.row == 3 and not app.host.publish and app.host.paired
+                    assert app.host.row == 4 and not app.host.publish and app.host.paired
                     assert app.online_name == 'Léa.67'
                 app.action('launch' if public else 'ok')
                 app.storage_future.result(timeout=3)

@@ -18,6 +18,7 @@ import partydeck_voice as voice
 import partydeck_voice_engine as engine
 import partydeck_voice_live as live
 import partydeck_voice_overlay as overlay
+import partydeck_voice_tags as tags
 
 
 class MixerTests(unittest.TestCase):
@@ -200,6 +201,22 @@ class MixerTests(unittest.TestCase):
             self.assertTrue(self.opened(3))
             self.assertEqual([x.args[0] for x in op.call_args_list], ["listen", "listen"])
 
+    def test_name_tags(self):
+        self.mix.receive(1, [1000], 1)
+        self.mix.receive(2, [900], 1)
+        self.update()
+        self.assertEqual(tags.speakers(self.ui.status), ("Lee", "Cam"))
+        self.ui.action("ok")
+        self.assertEqual(tags.speakers(self.ui.status), ("Cam",))
+        self.ui.action("badge")
+        self.assertFalse(tags.speakers(self.ui.status))
+        self.ui.action("save")
+        self.assertFalse(voice.read(self.root)["badge"])
+        self.ui.action("badge")
+        self.assertFalse(tags.speakers(self.mix.snapshot(2)))
+        x, y, w, h = tags.placement((0, 0, 1920, 1080), 1)
+        self.assertTrue(960 < x and x + w < 1728 and y + h < 100)
+
     def test_controller_after_keyboard_open(self):
         self.options["pads"] = ["assigned"]
         win, pad, shortcut = Mock(screen=None), Mock(), Mock()
@@ -239,6 +256,18 @@ class MixerTests(unittest.TestCase):
         game = str(pg.display.get_wm_info()["window"])
         overlay.tool("windowfocus", game)
         self.assertEqual(overlay.tool("getwindowfocus", "-f"), game)
+        tags_window = tags.Tags([0, 0, 1280, 720])
+        try:
+            tags_window.update(("Léa.67", "Cam"))
+            self.assertEqual(
+                overlay.tool("getwindowname", str(tags_window.wid)), "PartyDeck Speakers"
+            )
+            self.assertEqual(overlay.tool("getwindowfocus", "-f"), game)
+            tags_window.update(("Cam",))
+            tags_window.update(())
+            self.assertEqual(overlay.tool("getwindowfocus", "-f"), game)
+        finally:
+            tags_window.close()
 
         def wait(predicate, seconds=4):
             deadline = time.monotonic() + seconds
