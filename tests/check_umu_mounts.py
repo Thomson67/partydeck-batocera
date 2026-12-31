@@ -214,6 +214,42 @@ def check_bo3_pair(root, player):
     assert all((target/p).read_text() == p for p in legacy)
 
 
+def check_bo3_online(root, player):
+    """Verify BOIII sees the shared nickname in both Wine paths, before any UI scripts."""
+    import partydeck_bo3 as bo3
+    from partydeck_profiles import save_online_name
+
+    base = root/'partydeck'
+    template = base/'plugins/BO3/partydeck_online.lua'
+    template.parent.mkdir(parents=True)
+    template.write_text('return')
+    game = root/'native/drive_c/BO3'
+    relative = Path('boiii_players/properties.json')
+    target = game/relative
+    target.parent.mkdir(parents=True)
+    (game/bo3.CLIENT).write_bytes(b'client')
+    original = b'{"playerName":"Local","selectedVersion":"3.1.0"}'
+    target.write_bytes(original)
+    save_online_name(base, 'Léa 67')
+    opts = dict(bo3.defaults(), _online=('menu', ''))
+    bo3.session_options(base, player, game, bo3.CLIENT, opts)
+    _, alias = aliases(root, game)
+    os.chdir(alias)
+    assert (alias/relative).read_bytes() == original
+    applied = umu.prepare_game_mounts(player)
+    expected = dict(playerName='Lea 67', selectedVersion='3.1.0')
+    for location in (target, alias/relative):
+        assert json.loads(location.read_bytes()) == expected
+    assert str(alias/relative) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
+    assert json.loads(subprocess.check_output([*runtime_command(), 'cat', alias/relative])) == expected
+    (alias/relative).write_bytes(b'{"playerName":"In game"}')
+    unmount_variant(applied)
+    assert (alias/relative).read_bytes() == original
+    subprocess.run(['umount', target], check=True)
+    assert target.read_bytes() == original
+    print('BOIII Online nickname verified in native, Proton and Steam Runtime views, original preserved.')
+
+
 def check_goty(root, player):
     game = root/'native/drive_c/game'
     binary = game/'Binaries/Win64'
@@ -272,7 +308,7 @@ def run():
              (check_goty,), (check_selective, 'D2R.exe', 'd2rloader/plugins'),
              (check_selective, 'speed2.exe', 'scripts'), (check_selective, 'speed.exe', 'scripts'),
              (check_selective, 'boiii.exe', 'boiii/ui_scripts/partydeck_offline'), (check_bo3_pair,),
-             (check_selective, 'azimuth.exe', 'mods')]
+             (check_selective, 'azimuth.exe', 'mods'), (check_bo3_online,)]
     for index, (check, *args) in enumerate(cases):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

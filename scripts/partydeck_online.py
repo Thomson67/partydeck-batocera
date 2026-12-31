@@ -284,6 +284,22 @@ class Online(App):
         if self.host:
             self.guide.online_page = 2 if self.host.rule_row is not None else 1
 
+    def edit_online_name(self):
+        game = self.host.game if self.host else self.selected_source()
+        if game.adapter != bo3.ADAPTER:
+            return super().edit_online_name()
+        from partydeck_profiles import checked_online_name, save_online_name
+
+        def remember(text):
+            name = checked_online_name(text)
+            alias = ezz.game_name(name)
+            if name and not alias:
+                raise ValueError(tr('BOIII demande au moins un caractère compatible avec son alphabet latin.'))
+            self.online_name = save_online_name(self.model.base, name)
+            self.toast(tr('Pseudo BOIII · {p0}', p0=alias) if alias else tr('Nom habituel de BOIII rétabli.'))
+        self.edit(tr('Pseudo en ligne · 15 caractères maximum · Vide pour garder le nom de BOIII'),
+                  self.online_name, remember)
+
     def layout_x(self, x):
         return round(x * self.canvas.get_width() / 1440)
 
@@ -700,10 +716,11 @@ class Online(App):
         self.tile(333, 49, 118, 34, MINT, radius=7)
         self.text('ONLINE', 351, 53, 19, INK, 100)
         bo = game.adapter == bo3.ADAPTER
-        name = self.online_name or (tr('Nom de J1') if bo else game.rooms.options['names'][0])
+        name = (ezz.game_name(self.online_name) or tr('Nom de BOIII')) if bo else (
+            self.online_name or game.rooms.options['names'][0])
         self.tile(475, 32, 326, 68, (23, 39, 55), radius=10)
         self.text(control_label('nickname', self.input_mode), 501, 54, 18, MINT, 44)
-        self.text(tr('Pseudo vocal') if bo else tr('Pseudo en ligne'), 552, 38, 16, MUTED, 230)
+        self.text(tr('Pseudo en ligne'), 552, 38, 16, MUTED, 230)
         self.text(name, 552, 61, 19, WHITE, 234)
         from partydeck_voice_panel import label
         mode = self.voice_config['online']

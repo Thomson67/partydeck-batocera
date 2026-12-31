@@ -81,6 +81,13 @@ def request(digest):
     raise ValueError(tr('BO3 · Sélection Online invalide.'))
 
 
+def game_name(name):
+    """Ezz 3.1.0 reads printable ASCII on startup. Keep the shared preference intact."""
+    name = name.translate(str.maketrans({'œ': 'oe', 'Œ': 'OE', 'æ': 'ae', 'Æ': 'AE', 'ß': 'ss'}))
+    plain = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode('ascii')
+    return re.sub(r'[^A-Za-z0-9._ ]', '', plain).strip()[:15].rstrip()
+
+
 def voice_settings(data):
     """Keep the per-game selection separate from FH2, LAN and the game profile."""
     import partydeck_voice as voice

@@ -9,6 +9,8 @@
 3. **A/Croix** ou **START** lance BOIII avec une manette. Passez l’écran titre ou les écrans de première configuration si nécessaire. Au menu en ligne, PartyDeck demande une seule connexion au serveur choisi. BOIII gère les contenus requis et la saisie éventuelle du mot de passe.
 4. Sélectionnez **Créer un salon** en tête de liste ou appuyez sur **R3**. Choisissez Multijoueur, Zombies ou Campagne, puis créez votre groupe et invitez vos amis dans le jeu. Le même écran propose Partie rapide en multijoueur et Menu complet BOIII pour les modes bonus et les mods installés. Les fonctions en ligne dépendent du mode.
 
+**Mot de passe** · Le cadenas signale un serveur Ezz protégé. BOIII demande le mot de passe pour le rejoindre. La commande **Créer un salon** ouvre les modes du jeu et les invitations. Elle ne permet pas de définir un mot de passe de groupe. Le code de PartyDeck Voice protège uniquement le groupe vocal.
+
 ### Filtrer les salons
 
 Appuyez brièvement sur **Y/Triangle** pour actualiser ou maintenez la touche pour ouvrir les filtres (**F8** au clavier). Changez les valeurs avec gauche/droite. Le compteur indique le nombre de salons correspondants dans l’onglet. **A/Croix** applique les filtres, **B/Cercle** annule et **X/Carré** réinitialise les critères avant validation. Ils restent actifs dans les autres onglets jusqu’à la fermeture du lanceur.
@@ -25,7 +27,9 @@ Dans l’onglet BO3, appuyez sur **LT/L2** ou **F7** et validez avec **A/Croix**
 - **Activé** ou **Désactivé** règle le chat vocal natif au menu en ligne. Le microphone, le volume, le micro ouvert et la touche pour parler restent gérés par BOIII. Les règles du serveur s’appliquent.
 - **Groupe privé PartyDeck** demande à BOIII de couper son vocal. Désignez un seul **hôte vocal**, même si tous les joueurs rejoignent le même serveur Ezz. L’hôte partage son code en privé. Les invités choisissent **Rejoindre le vocal** et entrent ce code. Laissez l’adresse vide sur le réseau local. À distance, les invités indiquent l’IPv4 de l’hôte vocal, joignable en UDP sur 48437 et 48438. Choisissez **Micro actif** ou **Écoute seule** et validez avec **START/Options**. Les périphériques et niveaux suivent les réglages généraux de PartyDeck Voice.
 
-Le pseudo du lanceur sert au groupe privé. Le jeu gère son propre nom. Les réglages de Split, du LAN et de FH2 restent indépendants.
+### Pseudo en ligne
+
+**L3** ou **F4** modifie le pseudo Online partagé. BOIII le lit dès le démarrage dans une copie temporaire de ses préférences. Le lanceur affiche la forme utilisée en jeu, sans accents et limitée à 15 caractères. Un champ vide conserve le nom habituel de BOIII. Le pseudo partagé reste inchangé pour FH2 et PartyDeck Voice lors de la conversion. Les noms de Split et du LAN restent indépendants.
 
 ## LAN sur deux PC
 
@@ -104,6 +108,8 @@ Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijou
 3. Press **A/Cross** or **START** to launch with one controller. Complete any title or first-run prompts. Once the online menu is ready, PartyDeck requests a single connection. BOIII handles passwords and required content.
 4. Select **Create a lobby** at the top or press **R3**. Choose Multiplayer, Zombies or Campaign, then create your party and invite friends in the game. Multiplayer quick match and the full BOIII menu are also available. The full menu includes installed bonus modes and mods. Online features depend on the mode.
 
+**Passwords** · The lock icon marks a password-protected Ezz server. BOIII prompts you when you join. **Create a lobby** opens game modes and invitations without a party password field. The PartyDeck Voice code applies to voice chat only.
+
 #### Filter lobbies
 
 Tap **Y/Triangle** to refresh or hold it for filters (**F8** on the keyboard). Use left/right to change each setting. The counter shows matches in this tab. **A/Cross** applies, **B/Circle** cancels and **X/Square** resets before applying. Filters apply across tabs until you close the launcher.
@@ -120,7 +126,9 @@ In the BO3 tab, press **LT/L2** or **F7** and confirm with **A/Cross**. The choi
 - **Enabled** and **Disabled** set native voice chat at the online menu. BOIII controls microphone selection, volume and push-to-talk. Server rules apply.
 - **Private PartyDeck group** asks BOIII to disable game chat. Pick one voice host, even if everyone joins the same Ezz server. The host privately shares the group code. Guests choose **Join voice chat** and enter this code. Leave the address blank on the same local network. Remote guests need the voice host’s IPv4 address and direct UDP connectivity on ports 48437 and 48438. Choose your mic or listening mode and confirm with **START/Options**. Audio devices and levels follow the shared PartyDeck Voice settings.
 
-The launcher nickname applies to private PartyDeck Voice groups. BOIII manages in-game names. Local play, LAN and FH2 settings remain independent.
+#### Online nickname
+
+**L3** or **F4** changes the shared Online nickname. BOIII reads it at startup from a temporary copy of its preferences. The launcher shows the in-game version, without accents and limited to 15 characters. Leave it blank to keep your usual BOIII name. FH2 and PartyDeck Voice retain the original spelling. Local and LAN player names stay independent.
 
 ### Two-PC LAN
 

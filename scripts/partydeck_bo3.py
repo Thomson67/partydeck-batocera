@@ -700,6 +700,46 @@ def trio_plugin(base):
     return None
 
 
+def online_properties(player, game, nickname):
+    """BOIII loads playerName before Lua and writes the file back during startup."""
+    from partydeck_umu import private_game_file
+    if not nickname:
+        return None
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        raise ValueError(tr('BO3 · Dossier hors de la vue privée du jeu.'))
+    target = local_path(game, 'boiii_players/properties.json')
+    if not target.exists():
+        # A file bind needs a target. Mirror BOIII's first-run legacy migration,
+        # keeping the Online alias out of the underlying file even on first boot.
+        original = b'{}'
+        prefix = Path(os.environ.get('PARTYDECK_BO3_PREFIX', ''))
+        if prefix.is_absolute():
+            users = local_path(prefix, 'drive_c/users')
+            if users.is_dir():
+                for user in sorted(users.iterdir(), key=lambda p: p.name.casefold() != 'steamuser'):
+                    if user.is_symlink() or not user.is_dir():
+                        continue
+                    legacy = local_path(user, 'AppData/Local/boiii/user/properties.json')
+                    if legacy.is_file() and legacy.stat().st_size <= 1024 * 1024:
+                        original = legacy.read_bytes()
+                        break
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open('xb') as stream:
+            stream.write(original)
+    if not target.is_file() or target.stat().st_size > 1024 * 1024:
+        raise ValueError(tr('BO3 · Fichier de préférences illisible.'))
+    try:
+        values = json.loads(target.read_bytes())
+    except (ValueError, RecursionError):
+        values = {}
+    if not isinstance(values, dict):
+        values = {}
+    values['playerName'] = nickname
+    with private_game_file(player, target) as output:
+        output.write(json.dumps(values, ensure_ascii=True).encode('ascii'))
+    return target
+
+
 def session_options(base, player, game, executable, settings, patch=None):
     from partydeck_umu import private_game_file, remember_game_mounts
     online = settings.get('_online')
@@ -712,7 +752,11 @@ def session_options(base, player, game, executable, settings, patch=None):
     if online or patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable) as remounted:
             if online:
-                from partydeck_bo3_online import ui_script
+                from partydeck_bo3_online import game_name, ui_script
+                from partydeck_profiles import online_name
+                properties = online_properties(player, game, game_name(online_name(base)))
+                if properties:
+                    remounted.add(properties)
                 template = local_path(base, 'plugins/BO3/partydeck_online.lua')
                 native_pair_view(player, game, remounted,
                                  online_ui=ui_script(template, online, settings.get('_voice', 'game')))

@@ -1,6 +1,8 @@
 """Synthetic BOIII browser, UI and private launch. Never contact an external host."""
 from contextlib import nullcontext
 from dataclasses import replace
+from io import BytesIO
+import json
 import os
 from pathlib import Path
 import queue
@@ -229,6 +231,17 @@ def launcher(base):
         assert app.selection == (0, '@options') and len(app.items()) == 3
         filters(app)
         voice_choices(app, base, rom)
+        app.action('nickname')
+        app.keyboard['value'] = 'Léa 67'
+        app.action('save')
+        assert profiles.online_name(base) == 'Léa 67' and ezz.game_name(app.online_name) == 'Lea 67'
+        with patch.object(app, 'text', wraps=app.text) as labels:
+            app.draw()
+            assert 'Lea 67' in [item.args[0] for item in labels.call_args_list]
+        app.action('nickname')
+        app.keyboard['value'] = ''
+        app.action('save')
+        assert profiles.online_name(base) == ''
         app.action('online_guide')
         assert not app.guide.has_lan_page and len(app.guide.online_pages) == 3
         for _ in range(3):
@@ -320,6 +333,27 @@ def launcher(base):
     print('BO3 · Combined FH2/Ezz library and offline fallback OK')
 
 
+def nickname(base):
+    game, player = base/'nickname', base/'j1'
+    prefix = base/'test-wine'
+    legacy = prefix/'drive_c/users/steamuser/AppData/Local/boiii/user/properties.json'
+    legacy.parent.mkdir(parents=True)
+    original = b'\xef\xbb\xbf{"playerName":"Usual","launcherUiSettings":"test"}'
+    legacy.write_bytes(original)
+    target = game/'boiii_players/properties.json'
+    with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_BO3_PREFIX=str(prefix)):
+        with patch.object(umu, 'private_game_file', side_effect=AssertionError):
+            assert not bo3.online_properties(player, game, '') and not target.exists()
+        for name in ('Hélène 67', 'Team_Test.42'):
+            data = BytesIO()
+            with patch.object(umu, 'private_game_file', return_value=nullcontext(data)) as mounted:
+                assert bo3.online_properties(player, game, ezz.game_name(name)) == target
+                mounted.assert_called_once_with(player, target)
+            assert json.loads(data.getvalue()) == dict(playerName=ezz.game_name(name), launcherUiSettings='test')
+            assert target.read_bytes() == legacy.read_bytes() == original
+    print('BO3 · first launch, legacy properties, accent handling and blank nickname OK')
+
+
 def private_session(base):
     player, game = base/'j1', base/'game'
     template = ROOT/'plugins/BO3/partydeck_online.lua'
@@ -358,4 +392,5 @@ if __name__ == '__main__':
     protocol()
     with tempfile.TemporaryDirectory() as work:
         launcher(Path(work))
+        nickname(Path(work))
         private_session(Path(work))

@@ -347,7 +347,7 @@ ONLINE_GUIDES = {
              "Utilisez les invitations du jeu. Pour accepter une invitation, ouvrez Menu complet BOIII et rejoignez le groupe."),
         ), (
             ("Hébergement",
-             "Le groupe est géré par BOIII. PartyDeck ne crée pas de serveur dédié."),
+             "Invitez vos amis dans BOIII. La création du groupe ne propose pas de mot de passe."),
             ("Connexion",
              "Aucun compte playit.gg requis pour consulter Ezz ou rejoindre un serveur."),
             ("Vocal",
