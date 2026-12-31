@@ -1,5 +1,5 @@
 """Synthetic BOIII browser, UI and private launch. Never contact an external host."""
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import replace
 from io import BytesIO
 import json
@@ -116,6 +116,19 @@ def groups():
         api.assert_called_with('example.workers.dev', '/v1/bo3/join/'+GROUP[3:])
         api.side_effect = OSError('HTTP 404')
         check.assertRaises(ValueError, ezz.resolve_party, GROUP)
+        api.reset_mock()
+        api.side_effect = ezz.net.DirectoryPause(30)
+        check.assertRaises(ValueError, ezz.resolve_party, GROUP)
+        assert api.call_count == 1
+        api.side_effect = [TimeoutError(), {'code':CODE}]
+        with ExitStack() as cleanup, patch.dict(os.environ, {ezz.REQUEST:'abc/friend/'+GROUP}):
+            assert ezz.prepare_guest(cleanup,'different') is None
+            staged = ezz.prepare_guest(cleanup,'abc')
+            assert CODE not in str(staged) and CODE not in os.environ[ezz.REQUEST]
+            with patch.object(ezz, 'GUEST_FILE', staged), patch.object(ezz.net, 'request',side_effect=AssertionError):
+                assert ezz.guest_code(GROUP) == CODE
+                check.assertRaises(ValueError, ezz.guest_code, 'pd:'+'a'*32)
+        assert not staged.exists()
     with patch.object(ezz.socket, 'socket') as create, patch.object(ezz.secrets, 'token_hex', return_value='abc'):
         sock = create.return_value.__enter__.return_value
         for mode, name in enumerate(('zm','mp','cp','other')):

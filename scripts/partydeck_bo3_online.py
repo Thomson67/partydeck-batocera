@@ -3,12 +3,14 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address
 import json
 import os
+from pathlib import Path
 import queue
 import re
 import secrets
 import select
 import socket
 import struct
+import tempfile
 import threading
 import time
 import unicodedata
@@ -26,6 +28,7 @@ MODES = ('all', 'mp', 'zm', 'cp', 'other')
 NATIVE = ('menu', 'mp', 'zm', 'cp', 'quick')
 HOST_MODES = ('mp', 'zm', 'cp', 'menu')
 ROUTE = '/v1/bo3'
+GUEST_FILE = Path('/tmp/partydeck-bo3-invitation')
 VOICE_MODES = ('game', 'on', 'off', 'private')
 MAX_LISTINGS = 512
 
@@ -331,13 +334,57 @@ def parties():
 
 def resolve_party(key):
     selection('friend', key)
+    host = ''
+    for attempt in range(2):
+        try:
+            host = host or net.endpoint('')
+            if not host:
+                break
+            data = net.request(host, ROUTE+'/join/'+key[3:])
+        except net.DirectoryPause:
+            raise ValueError(tr('BO3 · Limite de l’annuaire atteinte. Réessayez plus tard.')) from None
+        except net.NETWORK_ERRORS as error:
+            if host and str(error) == 'HTTP 404':
+                raise ValueError(tr('BO3 · Salon indisponible. Actualisez la liste et réessayez.')) from None
+            if not attempt:
+                time.sleep(.4)
+        else:
+            try:
+                return friend_code(data.get('code'))
+            except ValueError:
+                raise ValueError(tr('BO3 · L’annuaire a renvoyé une invitation invalide.')) from None
+    raise ValueError(tr('Annuaire PartyDeck indisponible · Réessayez avec Actualiser.'))
+
+
+def prepare_guest(cleanup, digest):
+    """Resolve the selected party in the launcher before entering the Wine environment."""
+    intent = request(digest)
+    if not intent or intent[0] != 'friend':
+        return None
+    key = intent[1]
+    code = resolve_party(key)
+    # A 0600 file in the launcher's temporary filesystem, exposed read-only
+    # under a fixed path inside this seat's private /tmp. No code in argv/env.
+    folder = cleanup.enter_context(tempfile.TemporaryDirectory(
+        prefix='partydeck-bo3-', dir='/tmp' if os.name == 'posix' else None))
+    fd, path = tempfile.mkstemp(dir=folder)
+    with os.fdopen(fd, 'wb') as handle:
+        handle.write((key+'\n'+code).encode('ascii'))
+    return Path(path)
+
+
+def guest_code(key):
+    """Only accept the handoff for this exact lobby. Never call HTTPS from Wine."""
+    selection('friend', key)
     try:
-        host = net.endpoint('')
-        if host:
-            return friend_code(net.request(host, ROUTE+'/join/'+key[3:]).get('code'))
-    except net.NETWORK_ERRORS:
+        if GUEST_FILE.is_file() and not GUEST_FILE.is_symlink():
+            with GUEST_FILE.open('rb') as handle:
+                target, sep, code = handle.read(64).decode('ascii').partition('\n')
+            if sep and target == key:
+                return friend_code(code)
+    except (OSError, ValueError):
         pass
-    raise ValueError(tr('BO3 · Salon indisponible. Actualisez la liste et réessayez.'))
+    raise ValueError(tr('BO3 · Invitation absente du lancement. Sélectionnez à nouveau le salon.'))
 
 
 def local_party(name):

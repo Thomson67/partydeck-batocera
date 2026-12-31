@@ -24,9 +24,10 @@ local function consumed()
 end
 if consumed() then return end
 rawset(_G, "__partydeck_online", launch)
-local timer
+local timer, restoreMenu
 local function finish()
     timer:close()
+    if restoreMenu then restoreMenu() end
     if Engine.SetDvar then pcall(Engine.SetDvar, "partydeck_online_done", launch) end
     if Engine.GetGlobalModel and Engine.CreateModel and Engine.SetModelValue then
         local marker = Engine.CreateModel(Engine.GetGlobalModel(), "partydeck.onlineDone")
@@ -72,22 +73,111 @@ end
 local targets = {mp = "UI_MPLOBBYMAIN", zm = "UI_ZMLOBBYONLINE", cp = "UI_CPLOBBYONLINE"}
 local hostMode = action:match("^host%-(%a+)$")
 local startingHost, presence = false, 0
+local function yes(value)
+    return value == true or value == 1
+end
+local function screenId(target)
+    if type(target) == "table" then return target.id end
+    return target
+end
 
-local function openParty(controller, nav, menus)
-    if nav == menus.UI_MODESELECT.id then return end
-    -- Full menu also covers installed bonus modes. Wait for a real mode
-    -- lobby, never toggle in a loading menu or on the title screen.
-    for key, value in pairs(menus) do
-        if type(key) == "string" and type(value) == "table" and value.id == nav
-            and (key:match("^UI_MP") or key:match("^UI_ZM") or key:match("^UI_CP")
-                 or key:match("^UI_DOA") or key:match("^UI_FREERUN") or key:match("^UI_NIGHTMARE")) then
-            if Engine.DvarBool and Engine.ExecNow then
-                local open = Engine.DvarBool(nil, "friends_open")
-                if open == false or open == 0 then Engine.ExecNow(controller, "friends_open") end
+-- BOIII can boot directly into the selected lobby. Its native leader-only
+-- button is a second signal when the stock UI and lobby VM change screens
+-- on different ticks. Observe the button list without changing any action.
+local offered, offeredTo
+local function observeMenu()
+    local menus = CoD.LobbyMenus
+    if not hostMode or restoreMenu or not menus or not menus.AddButtonsForTarget then return end
+    local build = menus.AddButtonsForTarget
+    local function observe(controller, id)
+        local buttons = build(controller, id)
+        if type(buttons) == "table" then
+            offered, offeredTo = nil, nil
+            for _, button in pairs(buttons) do
+                if type(button) == "table" and button.customId == "btnFriendsParty" and not yes(button.disabled) then
+                    offered, offeredTo = screenId(id), controller
+                    break
+                end
             end
-            finish()
-            return
         end
+        return buttons
+    end
+    menus.AddButtonsForTarget = observe
+    restoreMenu = function()
+        if menus.AddButtonsForTarget == observe then menus.AddButtonsForTarget = build end
+    end
+end
+observeMenu()
+
+local candidate, stable, attempts, retryAt = nil, 0, 0, 0
+local function resetHost()
+    candidate, stable = nil, 0
+end
+local function hostScreen(id, controller, menus)
+    if not id or id == menus.UI_MODESELECT.id then return false end
+    if offered == id and offeredTo == controller then return true end
+    -- Some frontends expose UITargets via a metatable. pairs() alone
+    -- cannot see these entries.
+    for mode, name in pairs(targets) do
+        if (hostMode == mode or hostMode == "menu") and screenId(menus[name]) == id then return true end
+    end
+    if (hostMode == "menu" or hostMode == "mp") and
+        (screenId(menus.UI_MPLOBBYONLINE) == id or screenId(menus.UI_MPLOBBYONLINECUSTOMGAME) == id) then
+        return true
+    end
+    if hostMode == "menu" then
+        for key, value in pairs(menus) do
+            if type(key) == "string" and screenId(value) == id and not key:match("LAN")
+                and (key:match("^UI_CP") or key:match("^UI_DOA") or key:match("^UI_FREERUN")
+                     or key:match("^UI_NIGHTMARE")) then return true end
+        end
+    end
+    return false
+end
+
+local function leading(controller)
+    local types = Enum.LobbyType
+    if not types or not Engine.IsLobbyActive then return offeredTo == controller end
+    local gameLobby = types.LOBBY_TYPE_GAME
+    local inGameLobby = gameLobby and yes(Engine.IsLobbyActive(gameLobby))
+    local kind = inGameLobby and gameLobby or types.LOBBY_TYPE_PRIVATE
+    if not kind or not yes(Engine.IsLobbyActive(kind)) then return false end
+    if Engine.IsLobbyHost and not yes(Engine.IsLobbyHost(kind)) then return false end
+    if Engine.GetLobbyClientCount and (Engine.GetLobbyClientCount(kind) or 0) < 1 then return false end
+    if Engine.LobbyJoinCount and (Engine.LobbyJoinCount() or 0) > 0 then return false end
+    return Engine.IsLobbyHost ~= nil or offeredTo == controller
+end
+
+local function opened()
+    if Engine.DvarBool then
+        local value = Engine.DvarBool(nil, "friends_open")
+        if yes(value) then return true end
+        if value == false or value == 0 then return false end
+    end
+    if Engine.DvarString then
+        local value = Engine.DvarString(nil, "friends_open")
+        if value == "1" or value == "true" then return true end
+        if value == "0" or value == "false" then return false end
+    end
+    return nil
+end
+
+local function openParty(controller, id, ticks)
+    if not leading(controller) then resetHost(); return end
+    if opened() == true then finish(); return end
+    if candidate ~= id then candidate, stable = id, 0 end
+    stable = stable + 1
+    if stable < 4 or ticks < retryAt or not Engine.ExecNow then return end
+    -- friends_open is a toggle. Read it immediately before and after the
+    -- synchronous command. Never undo an open party or a later manual close.
+    if opened() ~= false then return end
+    attempts, retryAt = attempts + 1, ticks + 8
+    Engine.ExecNow(controller, "friends_open")
+    if opened() == true then
+        finish()
+        if ForceLobbyButtonUpdate then pcall(ForceLobbyButtonUpdate, controller) end
+    elseif attempts >= 3 then
+        finish()
     end
 end
 
@@ -141,25 +231,35 @@ local function tick()
     ticks = ticks + 1
     if ticks > 240 or not frontend() then finish(); return end
     preferOnline()
+    observeMenu()
     if not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
         or not Engine.GetPrimaryController or not Engine.GetLobbyNetworkMode
         or not Enum or not Enum.LobbyNetworkMode then return end
-    local nav, menus = LobbyData.GetLobbyNav(), LobbyData.UITargets
+    local nav, menus = screenId(LobbyData.GetLobbyNav()), LobbyData.UITargets
     if not menus.UI_MODESELECT then return end
-    if not startingHost and nav ~= menus.UI_MODESELECT.id then
+    if not hostMode and nav ~= menus.UI_MODESELECT.id then
         if ready > 0 then finish() end
         return
     end
     local controller = Engine.GetPrimaryController()
-    if not controller or controller < 0 then return end
-    if Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LIVE then return end
-    if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not LuaUtils.LobbyProcessQueueEmpty() then return end
-    local private = Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_PRIVATE
-    if private and Engine.IsLobbyActive and not Engine.IsLobbyActive(private) then return end
-    if startingHost then
-        openParty(controller, nav, menus)
-        return
+    if not controller or controller < 0 then resetHost(); return end
+    if Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LIVE then resetHost(); return end
+    if LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not yes(LuaUtils.LobbyProcessQueueEmpty()) then resetHost(); return end
+    if hostMode then
+        local screen = Engine.GetLobbyUIScreen and screenId(Engine.GetLobbyUIScreen()) or nav
+        local visible = offered and offeredTo == controller and (offered == screen or offered == nav)
+        local id = visible and offered or screen
+        if hostScreen(id, controller, menus) then
+            if not startingHost then applyVoice(controller) end
+            startingHost = true
+            openParty(controller, id, ticks)
+            return
+        end
+        resetHost()
+        if startingHost or nav ~= menus.UI_MODESELECT.id then return end
     end
+    local private = Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_PRIVATE
+    if private and Engine.IsLobbyActive and not yes(Engine.IsLobbyActive(private)) then return end
     ready = ready + 1
     if ready < 2 then return end
     if ready == 2 then applyVoice(controller) end

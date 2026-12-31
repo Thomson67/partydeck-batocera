@@ -129,6 +129,12 @@ print("BOIII Online · readiness, controller, one-shot join, password, cancellat
 
 local opened = 0
 current = "core_frontend"
+Enum.LobbyType = {LOBBY_TYPE_PRIVATE=1,LOBBY_TYPE_GAME=2}
+local active, leader, members, joining = 2,true,1,0
+Engine.IsLobbyActive = function(kind) return kind == active or kind == 1 end
+Engine.IsLobbyHost = function(kind) return kind == active and leader end
+Engine.GetLobbyClientCount = function() return members end
+Engine.LobbyJoinCount = function() return joining end
 Engine.DvarBool = function(_, key) return dvars[key] == 1 end
 Engine.ExecNow = function(seat, cmd)
     assert(seat == 2 and cmd == "friends_open" and dvars.friends_open ~= 1)
@@ -156,6 +162,56 @@ step(3)
 nav = 11
 step(3)
 assert(timer.closed and opened == 4)
+-- The game can skip UI_MODESELECT entirely. The script must wait until
+-- the real campaign lobby, including its leader, is ready.
+nav, dvars.friends_open, leader = menus.UI_CPLOBBYONLINE, 0, false
+local frozenCalls = #calls
+start("host-cp", "direct-cp")
+step(6)
+assert(not timer.closed and opened == 4)
+leader, members = true, 0
+step(6)
+members, joining = 1, 1
+step(6)
+assert(opened == 4)
+joining = 0
+step(4)
+assert(timer.closed and opened == 5 and #calls == frozenCalls)
+dvars.friends_open = 0
+step(30)
+assert(opened == 5)
+local realExec = Engine.ExecNow
+local attempts = 0
+Engine.ExecNow = function(seat, cmd)
+    attempts = attempts + 1
+    if attempts > 1 then realExec(seat, cmd) end
+end
+nav = 11
+start("host-cp", "rejected-early-toggle")
+step(10)
+assert(not timer.closed and attempts == 1 and opened == 5)
+step(4)
+assert(timer.closed and attempts == 2 and opened == 6)
+Engine.ExecNow = realExec
+local buttons = {{customId="btnFriendsParty",disabled=false}}
+local builder = function() return buttons end
+CoD.LobbyMenus = {AddButtonsForTarget=builder}
+nav, dvars.friends_open = 70, 0
+Engine.GetLobbyUIScreen = function() return 71 end
+start("host-cp", "native-button")
+assert(CoD.LobbyMenus.AddButtonsForTarget(2,71) == buttons)
+step(5)
+assert(timer.closed and opened == 7 and CoD.LobbyMenus.AddButtonsForTarget == builder)
+Engine.GetLobbyUIScreen = nil
+nav,dvars.friends_open,network = 11,0,1
+start("host-cp", "no-lan")
+step(250)
+assert(timer.closed and opened == 7)
+network = 5
+start("cp", "unlisted-cp")
+step(250)
+assert(timer.closed and opened == 7 and CoD.LobbyMenus.AddButtonsForTarget == builder)
+print("BOIII Online · immediate Campaign, delayed leader, native button, declined toggle, manual close and LAN OK")
 local wanted,refresh,joins = "18446744073709486079",0,0
 game = {
     getfriendcount=function() return 2 end,

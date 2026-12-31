@@ -238,8 +238,20 @@ def check_bo3_online(root, player):
     (game/friends).write_bytes(initial)
     opts = dict(bo3.defaults(), _online=('friend', 'pd:'+'e'*32))
     code = '18446744073709486079'
-    with patch('partydeck_bo3_online.resolve_party', return_value=code):
-        bo3.session_options(base, player, game, bo3.CLIENT, opts)
+    import partydeck_bo3_online as online
+    from contextlib import ExitStack
+    with ExitStack() as cleanup, patch.dict(os.environ, {online.REQUEST:'test/friend/'+opts['_online'][1]}):
+        with patch.object(online,'resolve_party', return_value=code):
+            staged = online.prepare_guest(cleanup,'test')
+        assert staged.stat().st_mode & 0o777 == 0o600
+        # Reproduce the read-only handoff inside the seat's own /tmp.
+        check = [sys.executable, '-c', 'from pathlib import Path; import sys; '
+                 'assert Path(sys.argv[1]).read_bytes()==sys.stdin.buffer.read()', str(online.GUEST_FILE)]
+        subprocess.run(['bwrap','--ro-bind','/','/','--tmpfs','/tmp','--ro-bind',str(staged),
+                        str(online.GUEST_FILE),'--',*check],input=staged.read_bytes(),check=True)
+        with patch.object(online,'GUEST_FILE',staged), patch.object(online.net,'request',side_effect=AssertionError):
+            bo3.session_options(base, player, game, bo3.CLIENT, opts)
+    assert not staged.exists()
     _, alias = aliases(root, game)
     os.chdir(alias)
     assert (alias/relative).read_bytes() == original

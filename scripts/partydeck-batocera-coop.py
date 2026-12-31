@@ -1381,7 +1381,7 @@ def start_player(app, player, original, target, devices, rectangle, window_class
                  track_runner=False, casc_blocks=None, dst=False, split=None, story_coop=None, bo2_settings=None,
                  d2r=False, d2r_ready=None, d2r_ultrawide=False, nfsu2_ready=None, nfsu2_ports=None,
                  screen_count=None, audio_state=None,
-                 virtual_input=False, join_terminal=None, mw_mode=None, fh2_runner=None):
+                 virtual_input=False, join_terminal=None, mw_mode=None, fh2_runner=None, bo3_guest=None):
     screen_count = player_count if screen_count is None else screen_count
     # Orientation describes the tiles on this monitor, not the other PC.
     if screen_count == 1:
@@ -1549,6 +1549,9 @@ def start_player(app, player, original, target, devices, rectangle, window_class
         sandbox.extend(['--ro-bind', ready, ready])
     if d2r_ready is not None and player.name != 'j1':
         sandbox.extend(['--ro-bind', str(d2r_ready), str(d2r_ready)])
+    if bo3_guest is not None and adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
+        from partydeck_bo3_online import GUEST_FILE
+        sandbox.extend(['--ro-bind', str(bo3_guest), str(GUEST_FILE)])
     if network is not None:
         sandbox.extend(['--setenv','PARTYDECK_PRIVATE_LAN_IP',network.address(network_index)])
         if adapter == dying.ADAPTER:
@@ -2137,8 +2140,11 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     input_mode = 'clavier-j1'
     from partydeck_nfsmw import prepare_multiplayer, SESSIONS as MW_SESSIONS
     adapter = profile.get('adapter', 'standard') if profile else None
+    bo3_guest = None
     if adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
         count, input_mode = '1', 'auto'
+        from partydeck_bo3_online import prepare_guest
+        bo3_guest = prepare_guest(cleanup, profile_path(base, original).stem)
     fh2_runner = None
     if adapter == fh2.ADAPTER:
         if fh2.online(profile):
@@ -2705,7 +2711,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                              shared_keyboard_mouse=shared_keyboard_mouse, virtual_input=virtual_input,
                              saves=saves, exit_state=state, join_terminal=join_terminals.get(player),
                              network=network, network_index=0 if shared_lan else index - 1 + (link.offset if link else 0),
-                             fh2_runner=fh2_runner, session_token=session_token, player_count=1 if adapter == bo3.ADAPTER else total,
+                             fh2_runner=fh2_runner, bo3_guest=bo3_guest, session_token=session_token,
+                             player_count=1 if adapter == bo3.ADAPTER else total,
                              l4d2_launch=l4d2_launch, celestenet=celestenet, mw_mode=mw_mode,
                              celeste_options=celeste_options, track_runner=track_runner, dst=dst,
                              screen_count=screen_counts[index-1], split=split, story_coop=story_coop, bo2_settings=bo2_settings,

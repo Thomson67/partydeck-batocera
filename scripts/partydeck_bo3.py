@@ -786,9 +786,9 @@ def session_options(base, player, game, executable, settings, patch=None):
     if online or patch or offline or language != 'keep' or display or guest or host:
         with remember_game_mounts(game, player, executable) as remounted:
             if online:
-                from partydeck_bo3_online import game_name, resolve_party, ui_script
+                from partydeck_bo3_online import game_name, guest_code, ui_script
                 from partydeck_profiles import online_name
-                friend = resolve_party(online[1]) if online[0] == 'friend' else None
+                friend = guest_code(online[1]) if online[0] == 'friend' else None
                 if friend:
                     remounted.add(online_friends(player, game, friend))
                 properties = online_properties(player, game, game_name(online_name(base)))
