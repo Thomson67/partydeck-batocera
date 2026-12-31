@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import partydeck_lan as lan
+import lan_fixture
 import partydeck_es as es
 import partydeck_couch as couch
 import partydeck_d2rloader as d2r
@@ -483,13 +484,13 @@ with ExitStack() as stack:
     net = stack.enter_context(patch('partydeck_private_lan.PrivateLAN')).return_value
     stack.enter_context(patch.object(lan.time, 'sleep'))
     for pads_only, count in ((False,2), (True,1)):
-        lan.diagnose('guest', players='auto', pads_only=pads_only)
+        lan_fixture.diagnose('guest', players='auto', pads_only=pads_only)
         assert pairing.call_args.kwargs['detected'] == count
         assert net.verify_link.call_args.kwargs['all_players']
     inputs.return_value = []
     pairing.reset_mock()
     try:
-        lan.diagnose('host', players='auto')
+        lan_fixture.diagnose('host', players='auto')
         raise AssertionError('no local controls')
     except ValueError:
         pass

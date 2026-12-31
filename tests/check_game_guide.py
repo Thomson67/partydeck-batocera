@@ -17,7 +17,7 @@ from partydeck_profiles import defaults, save_profile
 from partydeck_lan import CAPACITIES
 
 
-assert {item.adapter for item in COMMON} | {'standard'} == set(PROFILES) == set(CAPACITIES) - {'diagnostic'}
+assert {item.adapter for item in COMMON} | {'standard'} == set(PROFILES) == set(CAPACITIES)
 titles = {'borderlands-goty': 'Borderlands Game of the Year Enhanced',
           'dont-starve-together': 'Dont Starve Together', 'ocarina-story-coop': 'Ship of Harkinian Story Co-op',
           'hollowknight-hkmultiplayer': 'Hollow Knight HKMultiplayer', 'd2rloader': 'Diablo II Resurrected',

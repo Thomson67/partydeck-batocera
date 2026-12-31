@@ -33,7 +33,7 @@ traces = (b'PD-BO3', b'PadTrace', b'trace-bo3', b'bl2-dlc.log', b'bl2-startup.lo
           b"PartyDeck Fable III: reused local player",
           b'partydeck-vkd3d-', b'VKD3D_LOG_FILE=', b'MESA_SHADER_CACHE_SHOW_STATS=true',
           b'FH2_REPORT47=', b'v48_requested=', b'partydeck:probe', b'PDImpact v17 track=',
-          b'voice_stats', b'def test_frame(', b'--drop-every', b'--participants',
+          b'def diagnose(', b'--pads-only', b'voice_stats', b'def test_frame(', b'--drop-every', b'--participants',
           b'PartyDeck Voice \xc2\xb7 controllers=', b'protected guest \xc2\xb7 game reply received')
 for path in files:
     assert path.is_file(), path

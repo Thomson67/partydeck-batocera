@@ -211,7 +211,7 @@ with ExitStack() as stack:
         pass
 
     controls.choose_host = choose
-    profiles_to_offer = [saved, saved | dict(lan_players='2'), saved | dict(adapter='diagnostic'),
+    profiles_to_offer = [saved, saved | dict(lan_players='2'), saved | dict(adapter='fh2'),
                          saved | dict(rom='/nas/Other.wine'), saved | dict(lan_pairing='code'),
                          saved | dict(lan_players='5')]
     with ThreadPoolExecutor(len(hosts)) as pool:
@@ -286,7 +286,7 @@ with ExitStack() as stack:
         sock.bind((f'127.0.0.{11+i}', port))
         port = sock.getsockname()[1]
         endpoints[i] = sock
-    a, b = peers(stack, 4, 4, pairing='code', game='diagnostic')
+    a, b = peers(stack, 4, 4, pairing='code', game='fh2')
     networks = []
     for link in (a, b):
         stack.callback(link.close)

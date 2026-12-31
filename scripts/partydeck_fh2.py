@@ -2256,7 +2256,7 @@ def pd_arena_code(relay, rivals):
     # v6 stock selection, plus one distinct driving path for arena events.
     if sha256(relay).hexdigest() != 'cc3e6a4a9bedad7758357e130c28da74d8cd39905e5f7adfb4e24ceb7d8def37':
         raise ValueError('unexpected relay')
-    if sha256(rivals).hexdigest() != '6bafaf6bf5815d7b9ed48d6fed6a6350ab5d552ea7655e251c58b7449f6c6520':
+    if sha256(rivals).hexdigest() != 'e452373cf44fd7c816885924ae88f225aed4754ff9892818d527da97989068dd':
         raise ValueError('unexpected rivals')
     r = relay.decode('utf-8')
     ai = rivals.decode('utf-8')

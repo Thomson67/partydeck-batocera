@@ -518,11 +518,9 @@ EN = {
     'En attente d’un invité sur le réseau local…': 'Waiting for a guest on the local network…',
     'Recherche d’une partie compatible sur le réseau local…': 'Looking for a compatible game on the local network…',
     'Aucune partie compatible. Vérifiez le jeu, les options réseau, les rôles et l’association automatique sur les deux PC.': 'No compatible game found. Check the game, network settings, roles and automatic pairing on both PCs.',
-    'Code à saisir sur le second PC · {code}': 'Enter this code on the second PC · {code}',
     'Code LAN commun': 'Shared LAN code',
     'IPv4 de l’hôte (facultatif)': 'Host IPv4 address (optional)',
     'Joueurs sur ce PC': 'Players on this PC',
-    'Utilisez --pads-only avec --players auto.': 'Use --pads-only with --players auto.',
     'Détection des manettes au lancement sur chaque PC · Jusqu’à {total} joueurs au total':
         'Controllers detected on each PC at launch · Up to {total} players in total',
     'Détection comme en Split sur chaque PC · Clavier et souris autorisés · {total} joueurs max.':

@@ -56,7 +56,7 @@ Chaque PC détecte ses périphériques au lancement. L’écran d’attente affi
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utilise J1 à J4 et le second PC J5 à J8. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 
-**[Guide LAN des 18 profils et du profil standard](docs/LAN.md)** · [Notes de version](docs/lan-release.md)
+**[Guide LAN par jeu](docs/LAN.md)** · [Notes de version 1.6.0](docs/online-release.md)
 
 ## Version 1.5.0
 

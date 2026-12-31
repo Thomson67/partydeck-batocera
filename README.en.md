@@ -55,7 +55,7 @@ Each PC detects its inputs at launch. The waiting screen shows local controls an
 
 The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 and the second PC uses P5 to P8. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 
-**[LAN guide for all 18 profiles and the standard profile](docs/LAN.md#english)** · [Release notes](docs/lan-release.md#english)
+**[LAN guide by game](docs/LAN.md#english)** · [1.6.0 release notes](docs/online-release.md#english)
 
 ## Version 1.5.0
 
