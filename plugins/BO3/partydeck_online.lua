@@ -1,13 +1,17 @@
 -- Mounted in the private BOIII UI only. PartyDeck supplies action, endpoint
 -- and a new launch id. Authentication and content prompts stay inside BOIII.
-if not Engine or not CoD or not LUI or not LUI.roots or not LUI.UITimer then return end
+if not Engine or not CoD or not LUI or not LUI.UITimer then return end
+local guest = action == "friend"
 local function frontend()
     local map = Engine.GetCurrentMap and Engine.GetCurrentMap()
     return not map or map == "" or map == "core_frontend"
 end
 if not frontend() or rawget(_G, "__partydeck_online") == launch then return end
-local root = LUI.roots.UIRootFull or LUI.roots.UIRoot0
-if not root or not root.addElement or not LUI.UITimer.newElementTimer then return end
+local function currentRoot()
+    return LUI.roots and (LUI.roots.UIRootFull or LUI.roots.UIRoot0)
+end
+local root = currentRoot()
+if not LUI.UITimer.newElementTimer or (not guest and (not root or not root.addElement)) then return end
 
 -- A new frontend VM can be created on return from a match. Keep a process
 -- marker as well as a Lua guard. Never leave a second join queued.
@@ -22,16 +26,21 @@ local function consumed()
     end
     return false
 end
-if consumed() then return end
+local readable, done = pcall(consumed)
+if readable and done then return end
 rawset(_G, "__partydeck_online", launch)
-local timer, restoreMenu
+local timer, restoreMenu, finished
 local function finish()
-    timer:close()
+    if finished then return end
+    finished = true
+    if timer and timer.close then pcall(timer.close, timer) end
     if restoreMenu then restoreMenu() end
     if Engine.SetDvar then pcall(Engine.SetDvar, "partydeck_online_done", launch) end
     if Engine.GetGlobalModel and Engine.CreateModel and Engine.SetModelValue then
-        local marker = Engine.CreateModel(Engine.GetGlobalModel(), "partydeck.onlineDone")
-        if marker then Engine.SetModelValue(marker, launch) end
+        pcall(function()
+            local marker = Engine.CreateModel(Engine.GetGlobalModel(), "partydeck.onlineDone")
+            if marker then Engine.SetModelValue(marker, launch) end
+        end)
     end
 end
 
@@ -181,25 +190,59 @@ local function openParty(controller, id, ticks)
     end
 end
 
-local function joinParty()
-    if not game or not game.getfriendcount or not game.getfriend or not game.refreshfriends
-        or not game.connecttofriend or not endpoint:match("^%d+$") then finish(); return end
-    -- The temporary friends.json already includes exactly the selected host.
-    -- Ezz fills server asynchronously and can reorder friends after a refresh.
-    if presence % 10 == 0 then game.refreshfriends() end
-    presence = presence + 1
-    for i = 0, game.getfriendcount() - 1 do
-        local entry = game.getfriend(i)
-        if entry and entry.steam_id == endpoint and entry.server and entry.server ~= "" then
-            finish()
-            game.connecttofriend(endpoint)
-            return
+local function notice(key)
+    -- Never print friend codes, server addresses or raw API errors.
+    if print then pcall(print, "PartyDeck BOIII · " .. key) end
+    local message = guestText and guestText[key]
+    if message and CoD.OverlayUtility and CoD.OverlayUtility.ShowToast then
+        pcall(CoD.OverlayUtility.ShowToast, "DefaultState", "PartyDeck", message, "t7_icon_info_overlays_bkg")
+    end
+end
+local function stopGuest(reason)
+    finish()
+    notice(reason)
+end
+local function selectedFriend()
+    -- Use the same exact lookup as Social > Friends. The indexed list can
+    -- still be empty or reordered while BOIII updates presence.
+    if socialId and game.getsocialplayer and game.connectsocialfriend then
+        local ok, entry = pcall(game.getsocialplayer, socialId)
+        if ok and entry and entry.steam_id == endpoint and yes(entry.friend) then
+            return entry, game.connectsocialfriend, socialId
         end
     end
-    if presence >= 60 then
+    if game.getfriendcount and game.getfriend and game.connecttofriend then
+        for i = 0, game.getfriendcount() - 1 do
+            local entry = game.getfriend(i)
+            if entry and entry.steam_id == endpoint then return entry, game.connecttofriend, endpoint end
+        end
+    end
+end
+local announced = false
+local function joinParty(controller)
+    if presence == 0 then
+        if Engine.StringToXUIDDecimal and Engine.GetXUID64 then
+            local ok, same = pcall(function()
+                local own = Engine.GetXUID64(controller)
+                return own and own == Engine.StringToXUIDDecimal(endpoint)
+            end)
+            if ok and same then stopGuest("same"); return end
+        end
+    end
+    presence = presence + 1
+    if not game or not game.refreshfriends or not (game.connectsocialfriend or game.connecttofriend) then
+        if presence >= 60 then stopGuest("social") end
+        return
+    end
+    if presence == 1 or (presence - 1) % 10 == 0 then game.refreshfriends() end
+    local entry, connect, target = selectedFriend()
+    if entry and type(entry.server) == "string" and entry.server ~= "" then
+        -- Mark the request consumed before a synchronous UI rebuild.
         finish()
-        -- The native API reports an offline or closed group to the player.
-        game.connecttofriend(endpoint)
+        local ok, accepted = pcall(connect, target)
+        if ok and accepted ~= false and accepted ~= 0 then notice("joining") else notice("refused") end
+    elseif presence >= 60 then
+        stopGuest(entry and "offline" or "missing")
     end
 end
 -- BOIII exposes cl_voice separately from open mic / push-to-talk, device and volume.
@@ -226,18 +269,44 @@ local function preferOnline()
     end
 end
 preferOnline()
-local ticks, ready = 0, 0
+local ticks, ready, away, menuWait = 0, 0, 0, 0
 local function tick()
     ticks = ticks + 1
-    if ticks > 240 or not frontend() then finish(); return end
+    if not frontend() then finish(); return end
+    if ticks > 240 then
+        if guest then stopGuest(presence > 0 and "social" or "menu") else finish() end
+        return
+    end
     preferOnline()
     observeMenu()
-    if not LobbyData or not LobbyData.GetLobbyNav or not LobbyData.UITargets
+    if not LobbyData or not LobbyData.UITargets or (not LobbyData.GetLobbyNav and not guest)
         or not Engine.GetPrimaryController or not Engine.GetLobbyNetworkMode
         or not Enum or not Enum.LobbyNetworkMode then return end
-    local nav, menus = screenId(LobbyData.GetLobbyNav()), LobbyData.UITargets
+    local nav, menus = LobbyData.GetLobbyNav and screenId(LobbyData.GetLobbyNav()), LobbyData.UITargets
     if not menus.UI_MODESELECT then return end
-    if not hostMode and nav ~= menus.UI_MODESELECT.id then
+    if guest then
+        -- During sign-in and after profile loading the lobby VM can lag
+        -- behind the actual screen. Ignore brief transitions but respect a
+        -- deliberate move to a different menu before connecting.
+        local screen = Engine.GetLobbyUIScreen and screenId(Engine.GetLobbyUIScreen()) or nav
+        local selectId = screenId(menus.UI_MODESELECT)
+        if not selectId or (screen ~= selectId and nav ~= selectId) then
+            if announced and (screen or nav) then
+                away = away + 1
+                if away >= 4 then finish() end
+            end
+            return
+        end
+        away = 0
+        if not announced then
+            announced = true
+            notice("waiting")
+        end
+        if presence == 0 then
+            menuWait = menuWait + 1
+            if menuWait > 60 then stopGuest("menu"); return end
+        end
+    elseif not hostMode and nav ~= menus.UI_MODESELECT.id then
         if ready > 0 then finish() end
         return
     end
@@ -260,10 +329,11 @@ local function tick()
     end
     local private = Enum.LobbyType and Enum.LobbyType.LOBBY_TYPE_PRIVATE
     if private and Engine.IsLobbyActive and not yes(Engine.IsLobbyActive(private)) then return end
+    if guest and private and Engine.IsLobbyHost and not yes(Engine.IsLobbyHost(private)) then return end
     ready = ready + 1
     if ready < 2 then return end
-    if ready == 2 then applyVoice(controller) end
-    if action == "friend" then joinParty(); return end
+    if ready == 2 then pcall(applyVoice, controller) end
+    if guest then joinParty(controller); return end
     if hostMode then startingHost = true else finish() end
     if action == "connect" or action == "locked" then
         join(controller)
@@ -277,5 +347,36 @@ local function tick()
         end
     end
 end
-timer = LUI.UITimer.newElementTimer(500, false, tick)
-root:addElement(timer)
+local errors = 0
+local function attach()
+    local nextRoot = currentRoot()
+    if finished or not nextRoot or not nextRoot.addElement then return end
+    if timer and root == nextRoot then return end
+    if timer and timer.close then pcall(timer.close, timer) end
+    root = nextRoot
+    local instance
+    instance = LUI.UITimer.newElementTimer(500, false, function()
+        if finished or timer ~= instance then return end
+        if not guest then tick(); return end
+        local ok = pcall(tick)
+        errors = ok and 0 or errors + 1
+        if errors >= 6 and not finished then stopGuest("social") end
+    end)
+    timer = instance
+    root:addElement(timer)
+end
+if guest and CoD.LobbyMenus and CoD.LobbyMenus.AddButtonsForTarget then
+    -- The title root can be replaced when the local player signs in.
+    local menus = CoD.LobbyMenus
+    local build = menus.AddButtonsForTarget
+    local function observe(controller, id)
+        local buttons = build(controller, id)
+        pcall(attach)
+        return buttons
+    end
+    menus.AddButtonsForTarget = observe
+    restoreMenu = function()
+        if menus.AddButtonsForTarget == observe then menus.AddButtonsForTarget = build end
+    end
+end
+attach()

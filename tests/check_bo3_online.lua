@@ -7,7 +7,8 @@ local commands, calls, dvars = {}, {}, {}
 local function mount(action, id, voice)
     local dest = action == "friend" and "18446744073709486079" or "93.184.216.34:27017"
     local header = string.format('local action, endpoint, launch = %q, %q, %q\n', action, dest, id)
-    return assert(loadstring(header .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
+    local social = 'local socialId = "FFFFFFFFFFFEFFFF"\n'
+    return assert(loadstring(header .. social .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
 end
 local menu = {m_eventHandlers={}}
 function menu:registerEventHandler(key, handler) self.m_eventHandlers[key] = handler end
@@ -213,6 +214,12 @@ step(250)
 assert(timer.closed and opened == 7 and CoD.LobbyMenus.AddButtonsForTarget == builder)
 print("BOIII Online · immediate Campaign, delayed leader, native button, declined toggle, manual close and LAN OK")
 local wanted,refresh,joins = "18446744073709486079",0,0
+local lastToast
+guestText = setmetatable({}, { __index = function(_, key) return key end })
+CoD.OverlayUtility = {ShowToast=function(_, title, message)
+    assert(title == "PartyDeck")
+    lastToast = message
+end}
 game = {
     getfriendcount=function() return 2 end,
     refreshfriends=function() refresh = refresh+1 end,
@@ -223,11 +230,12 @@ game = {
     connecttofriend=function(id) assert(id == wanted); joins = joins+1; return true end
 }
 nav = 4
+active = 1
 start("friend","guest",1)
 step(20)
-assert(joins==0 and refresh==2 and dvars.cl_voice==1)
+assert(joins==0 and refresh==2 and dvars.cl_voice==1 and lastToast=="waiting")
 step(200)
-assert(timer.closed and joins==1 and refresh==3)
+assert(timer.closed and joins==1 and refresh==3 and lastToast=="joining")
 timer, __partydeck_online = nil,nil
 mount("friend","guest")
 assert(not timer)
@@ -241,5 +249,81 @@ nav = 4
 game.getfriendcount=function() return 0 end
 start("friend","offline")
 step(80)
-assert(timer.closed and joins==2)
-print("BOIII Online · open once, friends reordered, delayed presence, cancellation and offline fallback OK")
+assert(timer.closed and joins==1 and lastToast=="missing")
+print("BOIII Online · friends reordered, delayed presence, cancellation and missing host OK")
+
+-- The native Social menu addresses the host by exact 64-bit hex text.
+-- No indexed friends list is needed, even if it is still rebuilding.
+local online, correct, accepted = false,true,true
+local social = {
+    refreshfriends=function() refresh = refresh+1 end,
+    getsocialplayer=function(id)
+        assert(id=="FFFFFFFFFFFEFFFF")
+        return {friend=true,steam_id=correct and wanted or "9999999999",server=online and "present" or ""}
+    end,
+    connectsocialfriend=function(id)
+        assert(id=="FFFFFFFFFFFEFFFF")
+        joins=joins+1
+        return accepted
+    end
+}
+game = nil
+start("friend","late-apis")
+step(6)
+assert(not timer.closed and lastToast=="waiting")
+game = social
+step(5)
+nav = nil
+step(5)
+Engine.GetLobbyUIScreen=function() return 4 end
+online = true
+step(6)
+assert(joins==2 and timer.closed and lastToast=="joining")
+Engine.GetLobbyUIScreen=nil
+nav = 4
+start("friend","root-changed")
+step(1)
+local old = timer
+local replacement={addElement=root.addElement}
+LUI.roots.UIRootFull = replacement
+CoD.LobbyMenus.AddButtonsForTarget(2,4)
+assert(timer~=old and old.closed)
+old.tick()
+step(6)
+assert(timer.closed and joins==3 and CoD.LobbyMenus.AddButtonsForTarget==builder)
+LUI.roots.UIRootFull = nil
+timer=nil
+mount("friend","late-root")
+assert(not timer)
+LUI.roots.UIRootFull=root
+CoD.LobbyMenus.AddButtonsForTarget(2,4)
+step(6)
+assert(timer.closed and joins==4)
+online = false
+start("friend","unavailable")
+step(80)
+assert(timer.closed and joins==4 and lastToast=="offline")
+online, correct = true, false
+start("friend","wrong-host")
+step(80)
+assert(timer.closed and joins==4 and lastToast=="missing")
+correct, accepted = true, false
+start("friend","declined")
+step(5)
+assert(timer.closed and joins==5 and lastToast=="refused")
+Engine.GetXUID64=function() return wanted end
+Engine.StringToXUIDDecimal=function(v) return v end
+start("friend","same-identity")
+step(10)
+assert(timer.closed and joins==5 and lastToast=="same")
+Engine.GetXUID64=nil
+busy=true
+start("friend","busy-menu")
+step(65)
+assert(timer.closed and joins==5 and lastToast=="menu")
+busy=false
+game=nil
+start("friend","no-api")
+step(80)
+assert(timer.closed and joins==5 and lastToast=="social")
+print("BOIII Online · native Social join, exact host, UI rebuild, identity and visible errors OK")

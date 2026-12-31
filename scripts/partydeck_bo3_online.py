@@ -151,6 +151,19 @@ def save_voice(path, data):
     return settings
 
 
+def guest_labels():
+    return {
+        'waiting': tr('Recherche du groupe BOIII…'),
+        'joining': tr('Connexion au groupe BOIII…'),
+        'missing': tr('Hôte absent de la liste d’amis temporaire.'),
+        'offline': tr('Hôte introuvable. Vérifiez que son groupe est ouvert.'),
+        'same': tr('Les deux PC utilisent le même code ami BOIII.'),
+        'menu': tr('Le menu en ligne de BOIII n’est pas prêt.'),
+        'social': tr('Le service Amis de BOIII ne répond pas.'),
+        'refused': tr('BOIII a refusé la demande de connexion.'),
+    }
+
+
 def ui_script(template, intent, voice='game', *, friend=None):
     action, endpoint = selection(*intent)
     if action.startswith('host-'):
@@ -159,6 +172,13 @@ def ui_script(template, intent, voice='game', *, friend=None):
         endpoint = friend_code(friend)
     # Only canonical numeric endpoints or decimal friend codes. No display names.
     header = f'local action, endpoint, launch = "{action}", "{endpoint}", "{secrets.token_hex(12)}"\n'
+    if action == 'friend':
+        # BOIII's Social > Join uses hexadecimal text. Convert in Python,
+        # where the 64-bit identifier never passes through a Lua number.
+        header += f'local socialId = "{int(endpoint):016X}"\n'
+        labels = ','.join(key+'="'+''.join('\\%03d' % b for b in text.encode('utf-8'))+'"'
+                          for key, text in guest_labels().items())
+        header += 'local guestText = {'+labels+'}\n'
     value = {'game': 'nil', 'on': '1', 'off': '0', 'private': '0'}[voice]
     return (header + f'local nativeVoice = {value}\n').encode('ascii') + template.read_bytes()
 

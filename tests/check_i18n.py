@@ -1397,6 +1397,9 @@ for language, title, last in (
     adapter = 'black-ops-3'
     assert lang.tr('Accepter et rendre public') == ('Accepter et rendre public' if language == 'fr' else 'Accept and make public')
     assert lang.tr('Groupe ouvert') == ('Groupe ouvert' if language == 'fr' else 'Open party')
+    from partydeck_bo3_online import guest_labels
+    assert guest_labels()['waiting'] == ('Recherche du groupe BOIII…' if language == 'fr' else 'Looking for the BOIII party…')
+    assert ('code ami' if language == 'fr' else 'friend code') in guest_labels()['same']
     assert ('code ami' if language == 'fr' else 'friend code') in lang.tr(ONLINE_GUIDES[adapter][1].steps[1][1])
     assert next(item for item in COMMON if item.id == 'bo3').stem == title
     assert label_value('adapter', adapter) == title

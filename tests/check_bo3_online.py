@@ -105,6 +105,9 @@ def groups():
             assert ezz.request('abc') == (action, target)
             script = ezz.ui_script(template, (action, target), friend=CODE)
             assert (CODE.encode() in script) == (action == 'friend') and target.encode() not in script
+            assert (b'local socialId = "FFFFFFFFFFFEFFFF"' in script) == (action == 'friend')
+            assert (b'local guestText = {' in script) == (action == 'friend')
+            assert script.decode('utf-8')
     with patch.object(ezz.net, 'endpoint', return_value='example.workers.dev'), \
             patch.object(ezz.net, 'request') as api:
         api.return_value = {'parties': [{'id':GROUP[3:], 'name':'Soirée', 'mode':'cp', 'modded':False},
