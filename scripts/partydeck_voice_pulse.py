@@ -14,6 +14,7 @@ from pathlib import Path
 
 FRAME = 640  # 20 ms of signed 16-bit mono at 16 kHz
 OUTPUT_LIMIT = 8 * FRAME
+MAX_DISPATCH = 64
 PREFIX = "pulse:"
 LOOPBACK = "/var/run/pulse/native"
 
@@ -176,6 +177,7 @@ def library():
         ("stream_get_buffer_attr", C.POINTER(Buffer), P),
         ("stream_readable_size", Z, P),
         ("stream_writable_size", Z, P),
+        ("stream_get_underflow_index", C.c_int64, P),
         ("stream_peek", I, P, C.POINTER(P), C.POINTER(Z)),
         ("stream_drop", I, P),
         ("stream_write", I, P, P, Z, P, C.c_int64, I),
@@ -200,6 +202,8 @@ class SharedAudio:
         self.pending = bytearray()
         self.playback = bytearray()
         self.written = self.discarded = 0
+        self.underruns = 0
+        self.last_underflow = -1
         self.overruns = 0
         self.volume = cfg["volume"] / 100
         try:
@@ -270,15 +274,29 @@ class SharedAudio:
 
     def pump(self):
         pa = self.pa
-        if (
-            pa.pa_mainloop_iterate(self.loop, 0, None) < 0
-            or pa.pa_context_get_state(self.context) != 4
-        ):
+        # A single dispatch can service just one of several pending requests.
+        # On small USB periods they arrive faster than the 2–3 ms service tick.
+        # Drain what is ready without blocking or starving the network loop.
+        for _ in range(MAX_DISPATCH):
+            dispatched = pa.pa_mainloop_iterate(self.loop, 0, None)
+            if dispatched < 0:
+                raise self.error("connection")
+            if not dispatched:
+                break
+        if pa.pa_context_get_state(self.context) != 4:
             raise self.error("connection")
         if pa.pa_stream_get_state(self.speaker) != 2:
             raise self.error("playback")
         if self.mic and pa.pa_stream_get_state(self.mic) != 2:
             raise self.error("microphone")
+        # A dry stream after the end of a phrase is normal. Only count
+        # advances *inside* the data submitted for this stream.
+        if self.written:
+            index = pa.pa_stream_get_underflow_index(self.speaker)
+            if index > self.last_underflow:
+                self.last_underflow = index
+                if 0 < index < self.written:
+                    self.underruns += 1
 
     def capture(self):
         if not self.mic:

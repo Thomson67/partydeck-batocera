@@ -50,13 +50,25 @@ class Gate:
         return ready
 
 
+def reference_tone():
+    """Two seconds of a low-level 450 Hz sine, with 60 ms fades."""
+    for i in range(100):
+        yield [
+            round(
+                4700 * min(1, n / 960, (31999 - n) / 960) * math.sin(2 * math.pi * 450 * n / 16000)
+            )
+            for n in range(i * 320, (i + 1) * 320)
+        ]
+
+
 class MicTest:
     """Capture only on request, close capture before replay, never join a room."""
 
-    def __init__(self, cfg, calibrate=False):
+    def __init__(self, cfg, calibrate=False, output_only=False):
         self.cfg = cfg.copy()
         self.calibrate = calibrate
-        self.phase = "opening"
+        self.output_only = output_only
+        self.phase = "opening_output" if output_only else "opening"
         self.level = self.peak = -80
         self.progress = 0
         self.clipped = self.active = self.triggered = False
@@ -70,6 +82,38 @@ class MicTest:
     def cancel(self):
         self.stop.set()
 
+    def replay(self, device, frames):
+        self.phase = "tone" if self.output_only else "replaying"
+        self.progress = 0
+        start = time.monotonic()
+        silence = (0,) * 320
+        count = len(frames)
+        for i, block in enumerate(frames):
+            while True:
+                if self.stop.is_set():
+                    return "cancelled"
+                can_play = device.service_playback()
+                elapsed = time.monotonic() - start
+                if elapsed > count * 0.02 + 3:
+                    raise TimeoutError
+                # The whole preview is already available. Feed the first 80 ms
+                # together so waking a suspended sink cannot cut the first word.
+                if can_play and elapsed >= (i - 3) * 0.02:
+                    break
+                self.stop.wait(0.003)
+            device.play(block if block is not None else silence)
+            self.progress = (i + 1) / count
+        until = time.monotonic() + 0.45
+        while time.monotonic() < until and not self.stop.wait(0.004):
+            device.service_playback()
+            if not device.queued():
+                break
+        if device.driver == "pulse" and (
+            device.discarded or device.written != count * 640 or device.underruns
+        ):
+            return "interrupted"
+        return "done"
+
     def run(self):
         from partydeck_voice_audio import open_audio
 
@@ -79,6 +123,11 @@ class MicTest:
         result = "error"
         try:
             if self.stop.is_set():
+                return
+            if self.output_only:
+                device = open_audio("listen", self.cfg)
+                frames.extend(reference_tone())
+                result = self.replay(device, frames)
                 return
             device = open_audio("talk", self.cfg)
             self.phase = "calibrating" if self.calibrate else "recording"
@@ -124,29 +173,7 @@ class MicTest:
             if self.peak <= -79 or not self.triggered:
                 result = "quiet"
                 return
-            self.phase = "replaying"
-            self.progress = 0
-            start = time.monotonic()
-            silence = (0,) * 320
-            for i, block in enumerate(frames):
-                while True:
-                    if self.stop.is_set():
-                        return
-                    can_play = device.service_playback()
-                    elapsed = time.monotonic() - start
-                    if elapsed > count * 0.02 + 3:
-                        raise TimeoutError
-                    if can_play and elapsed >= i * 0.02:
-                        break
-                    self.stop.wait(0.003)
-                device.play(block if block is not None else silence)
-                self.progress = (i + 1) / count
-            until = time.monotonic() + 0.45
-            while time.monotonic() < until and not self.stop.wait(0.004):
-                device.service_playback()
-                if not device.queued():
-                    break
-            result = "done"
+            result = self.replay(device, frames)
         except (OSError, ValueError, AttributeError, RuntimeError):
             result = "error"
         finally:

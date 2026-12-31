@@ -65,6 +65,10 @@ for language, title, restart in (
                  *voice_panel.MIC_HINTS, *voice_panel.MIC_STATUS.values()):
         assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
     assert voice_panel.label('listen') == ('Écoute seule' if language == 'fr' else 'Listen only')
+    assert lang.tr('Bip de 2 s') == ('Bip de 2 s' if language == 'fr' else '2 s tone')
+    assert lang.tr('Micro fermé') == ('Micro fermé' if language == 'fr' else 'Microphone off')
+    assert lang.tr('La sortie a perdu du son. Essayez une autre sortie vocale puis relancez le test.').startswith(
+        'La sortie' if language == 'fr' else 'Audio dropped out')
     assert set(MENU_DESCRIPTIONS) == {'configurator', 'online'}
     assert len(set(MENU_DESCRIPTIONS.values())) == 2
     for description in MENU_DESCRIPTIONS.values():

@@ -111,6 +111,51 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(replay, [0] * 47 + [30] * 3 + [900] * 50 + [20] * 25 + [0] * 75)
         self.assertFalse(test.clipped)
 
+    def test_output_tone_no_microphone(self):
+        cfg = dict(voice.DEFAULTS, input="disconnected")
+        for lost, count, gaps, phase in (
+            (0, 64000, 0, "done"),
+            (320, 63680, 0, "interrupted"),
+            (0, 62000, 0, "interrupted"),
+            (0, 64000, 2, "interrupted"),
+        ):
+            device = Mock(driver="pulse", discarded=lost, written=count, underruns=gaps)
+            device.queued.return_value = 0
+            test = mic.MicTest(cfg, output_only=True)
+            with (
+                patch.object(audio, "open_audio", return_value=device) as opened,
+                patch.object(mic.time, "monotonic", side_effect=(i * 0.02 for i in range(200))),
+                patch.object(voice, "process") as connect,
+            ):
+                test.run()
+            opened.assert_called_once_with("listen", cfg)
+            device.capture.assert_not_called()
+            device.close.assert_called_once()
+            connect.assert_not_called()
+            self.assertEqual(test.phase, phase)
+            samples = [v for call in device.play.call_args_list for v in call.args[0]]
+            self.assertEqual((len(samples), samples[0], samples[-1]), (32000, 0, 0))
+            self.assertEqual(max(map(abs, samples)), 4700)
+
+    def test_output_controller(self):
+        app = SimpleNamespace(voice_config=dict(voice.DEFAULTS, input="missing"), keyboard=None)
+        with (
+            patch.object(audio, "devices", return_value={"input": [], "output": ["USB"]}),
+            patch.object(mic, "MicTest") as fake,
+        ):
+            panel = Panel(app)
+            panel.action(app, "save")
+            panel.mic_row = MIC_ROWS.index("output_test")
+            panel.action(app, "right")
+            panel.cfg["volume"] = 0
+            panel.action(app, "ok")
+            fake.assert_not_called()
+            panel.cfg["volume"] = 80
+            panel.action(app, "ok")
+            fake.assert_called_once_with(panel.cfg, calibrate=False, output_only=True)
+            panel.action(app, "back")
+            fake.return_value.cancel.assert_called_once()
+
     def test_calibration(self):
         test, replay = self.exercise(iter([100] * 85 + [1400] * 15), True)
         self.assertFalse(replay)

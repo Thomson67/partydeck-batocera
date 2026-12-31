@@ -393,6 +393,7 @@ class Room:
                     timing_resets=self.stats["timing_resets"],
                     written_ms=getattr(self.audio, "written", 0) // 32,
                     discarded_ms=getattr(self.audio, "discarded", 0) // 32,
+                    output_underruns=getattr(self.audio, "underruns", 0),
                     overruns=self.audio.overruns,
                 )
                 report = t + 30
@@ -463,6 +464,7 @@ class Room:
             "driver_overruns": self.audio.overruns if self.audio else 0,
             "written_ms": getattr(self.audio, "written", 0) // 32,
             "discarded_ms": getattr(self.audio, "discarded", 0) // 32,
+            "output_underruns": getattr(self.audio, "underruns", 0),
             "expired": m["expired"],
             "recovered_ms": round(m["trim_samples"] / 16, 1),
             "pending": sum(len(stream.pending) for stream in self.streams.values()),

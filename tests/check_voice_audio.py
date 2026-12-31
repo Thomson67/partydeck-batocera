@@ -172,6 +172,54 @@ class Playback(unittest.TestCase):
         self.assertEqual(output.written, len(expected))
         self.assertEqual(self.output, expected)
 
+    def test_short_usb_periods(self):
+        # 64 samples at 48 kHz is a shorter period than a 3 ms UI tick.
+        # Model a stream of 42/44-byte grants, including separate dispatches
+        # for protocol events that do not grant any space.
+        stream = self.sink()
+        del stream.pump
+        stream.loop = stream.context = 1
+        stream.mic = None
+        stream.last_underflow = -1
+        stream.underruns = 0
+        events = []
+        stream.pa.pa_context_get_state = lambda _: 4
+        stream.pa.pa_stream_get_state = lambda _: 2
+        stream.pa.pa_stream_get_underflow_index = lambda _: -1
+
+        def dispatch(_loop, block, _result):
+            self.assertEqual(block, 0)
+            if not events:
+                return 0
+            self.budget += events.pop(0)
+            return 1
+
+        stream.pa.pa_mainloop_iterate = dispatch
+        sent = 0
+        expected = bytearray()
+        frames = list(mic.reference_tone())
+        for ms in range(0, 2010, 3):
+            while sent < min(1500, ms * 3 // 4):
+                events.extend([0, (42, 42, 44)[sent % 3]])
+                sent += 1
+            stream.service_playback()
+            if frames and ms >= (100 - len(frames)) * 20:
+                data = array.array("h", frames.pop(0))
+                expected.extend(data.tobytes())
+                stream.play(data)
+        self.assertEqual(stream.written, 64000)
+        self.assertEqual(stream.discarded, 0)
+        self.assertEqual(self.output, expected)
+        self.assertFalse(stream.playback)
+        self.assertFalse(events)
+        events.extend([0] * (pulse.MAX_DISPATCH + 1))
+        stream.pump()
+        self.assertEqual(events, [0], "A busy server must not starve the network loop")
+        for index in (0, 598, 598, 1196, 64000):
+            stream.pa.pa_stream_get_underflow_index = lambda _, pos=index: pos
+            stream.pump()
+        self.assertEqual(stream.underruns, 2)
+
     def test_stalled_device_is_bounded(self):
         output = self.sink()
         for i in range(100):
@@ -282,6 +330,38 @@ class SharedPlayback(unittest.TestCase):
             feed = spawn([*pacat, "--playback", "--device=pdv_signal"], stdin=source)
             until(lambda: len(ctl("list", "short", "sink-inputs").splitlines()) >= 2)
             if not quantum:
+                # Listen on the private sink only. Verify the waveform instead of
+                # assuming a successful write means the server played the tone.
+                ref = stack.enter_context(tempfile.TemporaryFile())
+                tap = spawn([*pacat, "--record", "--device=" + SINK + ".monitor"], stdout=ref)
+                until(lambda: ref.tell() > 0)
+                check = mic.MicTest(
+                    dict(voice.DEFAULTS, input="absent", output=OLD), output_only=True
+                )
+                stack.callback(check.cancel)
+                check.start()
+                check.thread.join(9)
+                self.assertEqual(check.phase, "done")
+                time.sleep(0.45)
+                stop_proc(tap)
+                ref.seek(0)
+                samples = array.array("h")
+                samples.frombytes(ref.read())
+                # 450 Hz is nine periods per 320-sample block. Project onto
+                # both quadratures so the monitor's initial phase is irrelevant.
+                sine = [math.sin(math.tau * 9 * i / 320) for i in range(320)]
+                cosine = [math.cos(math.tau * 9 * i / 320) for i in range(320)]
+                clean = 0
+                for i in range(0, len(samples) - 319, 320):
+                    window = samples[i : i + 320]
+                    energy = sum(x * x for x in window)
+                    power = sum(
+                        sum(x * y for x, y in zip(window, wave)) ** 2 for wave in (sine, cosine)
+                    )
+                    if energy > 320 * 100**2 and power > 0.96 * 160 * energy:
+                        clean += 1
+                print("Reference tone, clean ms", clean * 20)
+                self.assertGreaterEqual(clean, 92)
                 preview = mic.MicTest(
                     dict(voice.DEFAULTS, activation="voice", input=OLD, output=OLD)
                 )
