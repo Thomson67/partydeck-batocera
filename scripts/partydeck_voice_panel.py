@@ -81,7 +81,7 @@ def label(mode):
 
 
 class Panel:
-    def __init__(self, app):
+    def __init__(self, app, *, discover=True):
         self.row = 0
         self.mic_row = None
         self.test = None
@@ -89,7 +89,9 @@ class Panel:
         self.future = None
         self.cfg = app.voice_config.copy()
         app.notice_until = 0
-        self.refresh()
+        self.warning = ""
+        if discover:
+            self.refresh()
 
     def refresh(self):
         self.warning = ""
@@ -532,6 +534,154 @@ class Panel:
             app.box((0, 799, 1440, 101), (11, 17, 29))
             app.hint("ok", tr("Saisir"), 72, 828, 265)
             app.hint("save", tr("Valider"), 358, 828, 265)
+            app.hint("back", tr("Annuler"), 1176, 828, 210)
+            if app.notice_until > time.monotonic():
+                app.text(app.notice, 224, 748, 18, GOLD, 990)
+        app.present()
+
+
+BO3_VOICE = {
+    "game": "Réglage du jeu",
+    "on": "Activé",
+    "off": "Désactivé",
+    "private": "Groupe privé PartyDeck",
+}
+
+
+class BO3Panel(Panel):
+    """Native choices never need PartyDeck Voice devices or a module download."""
+
+    def __init__(self, app, path):
+        super().__init__(app, discover=False)
+        saved = app.bo_voice
+        self.path = path
+        self.private = False
+        self.row = tuple(BO3_VOICE).index(saved["mode"])
+        self.role = saved.get("role", "join")
+        self.cfg.update(connection="private", lan="off", online=saved.get("online", "listen"),
+                        address=saved.get("address", self.cfg["address"]),
+                        code=saved.get("code", self.cfg["code"]))
+
+    def rows(self):
+        if not self.private:
+            return tuple(BO3_VOICE)
+        rows = ("role", "online", "code")
+        return rows if self.role == "host" else rows + ("address",)
+
+    def commit(self, app):
+        from partydeck_bo3_online import save_voice
+
+        choice = {"mode": "private" if self.private else self.rows()[self.row]}
+        if self.private:
+            choice.update(role=self.role, **{key: self.cfg[key] for key in ("online", "code", "address")})
+        try:
+            app.bo_voice = save_voice(self.path, choice)
+        except (OSError, ValueError):
+            self.warning = tr("Impossible d’enregistrer les paramètres Voice.")
+            return
+        app.voice_panel = None
+        app.toast(tr("Vocal BOIII enregistré pour le prochain lancement."))
+
+    def action(self, app, action):
+        if app.keyboard:
+            app.keyboard_action("save" if action == "launch" else action)
+            return
+        if action in ("back", "voice"):
+            if self.private and action == "back" and not self.future:
+                self.private = False
+                self.row = tuple(BO3_VOICE).index("private")
+                self.warning = ""
+            else:
+                app.voice_panel = None
+            return
+        if self.future:
+            return
+        if action in ("up", "down"):
+            self.row = (self.row + (1 if action == "down" else -1)) % len(self.rows())
+            return
+        key = self.rows()[self.row]
+        if not self.private:
+            if action in ("ok", "launch"):
+                if key == "private":
+                    self.private = True
+                    self.row = 0
+                    self.refresh()
+                else:
+                    self.commit(app)
+        elif action == "launch":
+            if not self.cfg["code"]:
+                self.row = self.rows().index("code")
+                self.warning = tr("Créez un code ou entrez celui de l’hôte vocal.")
+            else:
+                self.confirm(app)
+        elif action == "search":
+            self.refresh()
+        elif key == "code" and action == "save":
+            self.cfg["code"] = voice.new_code()
+            self.warning = ""
+        elif key in ("code", "address") and action == "ok":
+            self.edit(app, key)
+        elif action in ("ok", "left", "right"):
+            if key == "role":
+                self.role = "host" if self.role == "join" else "join"
+                if self.role == "host" and not self.cfg["code"]:
+                    self.cfg["code"] = voice.new_code()
+                    self.warning = ""
+            elif key == "online":
+                self.cfg[key] = "talk" if self.cfg[key] == "listen" else "listen"
+
+    def draw(self, app):
+        if app.layout_target != app.screen.get_size():
+            app.resize_layout(app.screen.get_size())
+        app.canvas.fill((11, 17, 29))
+        app.text("Black Ops III", 72, 55, 36, WHITE, 680)
+        app.text(tr("Groupe privé PartyDeck") if self.private else tr("Vocal BOIII"), 72, 116, 23, MINT, 910)
+        titles = {"role": tr("Rôle vocal de ce PC"), "online": tr("Microphone"),
+                  "code": tr("Code du groupe en ligne"), "address": tr("IPv4 de l’hôte vocal")}
+        help_lines = {
+            "game": tr("Laisser BOIII gérer le vocal sans changer son réglage."),
+            "on": tr("Activer le chat du jeu. Le mode micro ouvert ou appuyer pour parler reste celui du jeu."),
+            "off": tr("Couper le chat du jeu et ne pas lancer PartyDeck Voice."),
+            "private": tr("Parler entre amis avec un code commun. Le chat du jeu sera coupé."),
+        }
+        for i, key in enumerate(self.rows()):
+            y = 201 + 113*i
+            selected = i == self.row
+            app.box((68, y, 1304, 97), (26, 60, 74) if selected else (24, 34, 52), MINT if selected else None)
+            if self.private:
+                if key == "role":
+                    caption = tr("Héberger le vocal") if self.role == "host" else tr("Rejoindre le vocal")
+                elif key == "code" and self.cfg["code"] and selected:
+                    code = self.cfg[key]
+                    caption = "  ".join(code[j:j+4] for j in range(0, len(code), 4))
+                else:
+                    caption = self.value(key)
+                app.text(titles[key], 97, y+32, 23, WHITE, 437)
+                app.text("‹  "+caption+"  ›" if key in ("role", "online") else caption,
+                         569, y+32, 22, MINT if selected else WHITE, 768)
+            else:
+                app.text(tr(BO3_VOICE[key]), 97, y+14, 23, MINT if selected else WHITE, 860)
+                app.text(help_lines[key], 97, y+53, 19, GREY, 1210)
+                if app.bo_voice["mode"] == key:
+                    app.text(tr("Sélectionné"), 1150, y+16, 18, MINT, 193)
+        info = (tr("Un seul hôte vocal par groupe, même si tous les joueurs rejoignent le même serveur Ezz.")
+                if self.private else tr("Ce choix concerne uniquement Black Ops III en ligne sur ce PC."))
+        app.text(tr("Préparation du module vocal…") if self.future else self.warning or info,
+                 72, 688, 20, GOLD if self.warning else GREY, 1294)
+        if self.private:
+            app.text(tr("Sur le même réseau, laissez l’adresse vide. À distance, indiquez l’IPv4 de l’hôte vocal."),
+                     72, 730, 18, GREY, 1294)
+            app.hint("launch", tr("Enregistrer"), 828, 828, 308)
+            app.hint("search", tr("Actualiser"), 562, 828, 237)
+            if self.rows()[self.row] == "code":
+                app.hint("save", tr("Nouveau code"), 300, 828, 256)
+        app.hint("ok", tr("Choisir"), 72, 828, 218)
+        app.hint("back", tr("Retour"), 1180, 828, 201)
+        if app.keyboard:
+            app.draw_keyboard()
+            app.box((0, 798, 1440, 102), (11, 17, 29))
+            app.hint("ok", tr("Saisir"), 72, 828, 265)
+            app.hint("launch", tr("Valider"), 430, 828, 300)
             app.hint("back", tr("Annuler"), 1176, 828, 210)
             if app.notice_until > time.monotonic():
                 app.text(app.notice, 224, 748, 18, GOLD, 990)

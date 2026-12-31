@@ -4,9 +4,9 @@ local code = file:read("*a")
 file:close()
 local marker, timer, nav, network, player, current, busy, keyboard
 local commands, calls, dvars = {}, {}, {}
-local function mount(action, id)
+local function mount(action, id, voice)
     local header = string.format('local action, endpoint, launch = %q, "93.184.216.34:27017", %q\n', action, id)
-    return assert(loadstring(header .. code))()
+    return assert(loadstring(header .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
 end
 local menu = {m_eventHandlers={}}
 function menu:registerEventHandler(key, handler) self.m_eventHandlers[key] = handler end
@@ -46,10 +46,10 @@ Engine = {
 local function step(n)
     for i = 1, n do if timer and not timer.closed then timer.tick() end end
 end
-local function start(action, id)
+local function start(action, id, voice)
     timer, keyboard = nil, false
     __partydeck_online = nil
-    mount(action, id)
+    mount(action, id, voice)
     assert(timer and not timer.closed)
 end
 current = "core_frontend"
@@ -101,6 +101,19 @@ assert(commands[3] == "quickmatch any 0")
 start("menu","menu")
 step(4)
 assert(timer.closed and #commands == 3 and #calls == 3)
+assert(dvars.cl_voice == nil)
+Engine.DvarBool = function(seat, key) assert(seat == 2); return dvars[key] == 1 end
+dvars.snd_voicechat_open_mic = 1
+start("menu","enable",1)
+step(4)
+assert(dvars.cl_voice == 1)
+start("menu","follow")
+step(4)
+assert(dvars.cl_voice == 1)
+start("menu","disable",0)
+step(4)
+assert(dvars.cl_voice == 0 and dvars.snd_voicechat_open_mic == 1)
+print("BOIII Online · native chat on/off and existing push-to-talk preference OK")
 start("connect","timeout")
 network = 0
 step(250)

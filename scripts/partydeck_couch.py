@@ -82,7 +82,7 @@ TABS = ['Session', 'Réseau', 'Joueurs', 'Image & son', 'Gameplay']
 BO1_TABS = ('Session', 'Options', 'Affichage', 'Bots')
 D2R_RESTORE_DISPLAY = 'restore_d2r_display'
 KEY_LABELS = {'ok':'Entrée', 'back':'Échap', 'guide':'F1', 'save':'F2', 'search':'F3', 'nickname':'F4',
-              'add':'Inser', 'launch':'F5', 'online_guide':'F6', 'voice':'F7', 'tabs':'PgUp/PgDn'}
+              'add':'Inser', 'launch':'F5', 'online_guide':'F6', 'voice':'F7', 'filters':'F8', 'tabs':'PgUp/PgDn'}
 STORAGE_OPTIONS = (
     ('auto_clean', 'Entretien automatique'),
     ('cache_mib', 'Caches cumulés (Mio)'),
@@ -145,6 +145,8 @@ def control_label(action, mode):
         return 'R3'
     if action == 'nickname':
         return 'L3'
+    if action == 'filters':
+        return control_label('search', mode)
     if action == 'online_guide':
         return 'R2' if mode == 'ps' else 'RT'
     if action == 'voice':
@@ -3752,7 +3754,8 @@ class App:
                   self.pg.K_RETURN:'ok', self.pg.K_ESCAPE:'back', self.pg.K_F1:'guide', self.pg.K_F2:'save', self.pg.K_F3:'search',
                   self.pg.K_INSERT:'add', self.pg.K_F5:'launch', self.pg.K_PAGEUP:'prev', self.pg.K_PAGEDOWN:'next'}
         if self.pads.online_shortcuts:
-            keymap.update({self.pg.K_F4:'nickname', self.pg.K_F6:'online_guide', self.pg.K_F7:'voice'})
+            keymap.update({self.pg.K_F4:'nickname', self.pg.K_F6:'online_guide', self.pg.K_F7:'voice',
+                           self.pg.K_F8:'filters'})
         redraw_events = {self.pg.WINDOWEXPOSED, self.pg.WINDOWSHOWN, self.pg.WINDOWRESTORED,
                          self.pg.WINDOWSIZECHANGED, self.pg.WINDOWRESIZED, self.pg.VIDEOEXPOSE}
         redraw = True

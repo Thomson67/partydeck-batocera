@@ -1,5 +1,6 @@
 """Synthetic BOIII browser, UI and private launch. Never contact an external host."""
 from contextlib import nullcontext
+from dataclasses import replace
 import os
 from pathlib import Path
 import queue
@@ -23,6 +24,9 @@ import partydeck_online as hub
 import partydeck_profiles as profiles
 import partydeck_umu as umu
 import partydeck_managed_mods as mods
+import partydeck_voice as voice
+import partydeck_voice_audio as audio
+import partydeck_voice_panel as panel
 
 ADDR = '93.184.216.34:27017'
 OTHER = '93.184.216.34:27018'
@@ -98,6 +102,104 @@ def sample(pending, closed):
     return True
 
 
+def filters(app):
+    source = app.games[0]
+    original = source.rooms.stats[ADDR]
+    assert app.items()[0] == (0, '@options')
+    with patch.object(source.rooms, 'refresh') as refresh:
+        app.input_mode = 'xbox'
+        app.pads.previous = {'search'}
+        app.action('search')
+        app.search_pressed -= .6
+        app.poll_rooms()
+        assert app.filter_draft == {}
+        refresh.assert_not_called()
+        app.action('back')
+        app.action('search')
+        app.pads.previous = set()
+        app.poll_rooms()
+        refresh.assert_called_once()
+    app.action('filters')
+    app.action('right')
+    app.draw()
+    app.action('ok')
+    assert app.filters == {'source':'partydeck'} and app.items() == [(0, '@options')]
+    app.draw()
+    app.action('ok')
+    assert app.bo_menu
+    app.action('back')
+    app.action('filters')
+    app.action('right')
+    app.action('back')
+    assert app.filters == {'source':'partydeck'}
+    app.action('filters')
+    app.action('save')
+    app.action('launch')
+    assert not app.filters and len(app.items()) == 3
+    assert app.items({'source':'ezz', 'access':'open'}) == [(0, '@options'), (0, OTHER)]
+    assert app.items({'ping':30, 'access':'locked', 'players':'playing', 'seats':'free',
+                      'mods':'modded'}) == [(0, '@options'), (0, ADDR)]
+    source.rooms.stats[ADDR] = replace(original, room_name='PartyDeck', players=0, bots=8, mod='')
+    assert not hub.matches_room(source, ADDR, {'source':'partydeck'})
+    assert not hub.matches_room(source, ADDR, {'seats':'free'})
+    assert hub.matches_room(source, ADDR, {'players':'empty', 'mods':'vanilla'})
+    source.rooms.stats[ADDR] = original
+    print('BO3 · first row, tap/hold, combined filters and bots OK')
+
+
+def voice_choices(app, base, rom):
+    path = app.games[0].rooms.path
+    template = ROOT/'plugins/BO3/partydeck_online.lua'
+    profile = dict(profiles.stored_profile(base, rom), play_mode='online')
+    def session():
+        return voice.plan_session(None, base, profile, None)
+    assert app.bo_voice == {'mode': 'game'}
+    with patch.object(audio, 'devices', side_effect=AssertionError), patch.object(voice, 'prepare', side_effect=AssertionError):
+        for choice, expected in [('game', 'nil'), ('on', '1'), ('off', '0')]:
+            app.action('voice')
+            app.draw()
+            if choice != 'game':
+                app.action('down')
+            app.action('ok')
+            assert app.bo_voice == ezz.read_voice(path) == {'mode':choice}
+            assert session() is None
+            assert f'local nativeVoice = {expected}\n'.encode() in ezz.ui_script(template, ('menu', ''), choice)
+    with patch.object(audio, 'devices', return_value={'input': [], 'output': [], 'driver': 'fake'}), \
+            patch.object(voice, 'prepare', return_value={}) as prepare:
+        app.action('voice')
+        app.action('down')
+        app.action('ok')
+        assert app.voice_panel.private and app.voice_panel.role == 'join'
+        app.draw()
+        app.action('launch')
+        assert app.voice_panel.warning and app.voice_panel.row == 2
+        prepare.assert_not_called()
+        app.action('up')
+        app.action('up')
+        app.action('right')
+        assert app.voice_panel.role == 'host' and app.voice_panel.cfg['code']
+        app.action('down')
+        app.action('right')
+        assert app.voice_panel.cfg['online'] == 'talk'
+        app.action('launch')
+        app.voice_panel.future.result(timeout=3)
+        app.voice_panel.poll(app)
+        assert app.voice_panel is None and app.bo_voice['mode'] == 'private'
+        assert not (base/'voice.json').exists()
+        script = ezz.ui_script(template, ('connect', ADDR), 'private')
+        assert b'local nativeVoice = 0\n' in script and app.bo_voice['code'].encode() not in script
+        for role, host in [('host', True), ('join', False)]:
+            ezz.save_voice(path, dict(app.bo_voice, role=role))
+            with patch.object(voice.threading, 'Thread') as thread:
+                active = session()
+                assert active.cfg['connection'] == 'private' and active.cfg['online'] == 'talk'
+                assert thread.call_args.kwargs['args'][3] == host
+        app.bo_voice = ezz.save_voice(path, {'mode':'game'})
+        assert not session() and app.bo_voice['code']
+    assert tuple(panel.BO3_VOICE) == ezz.VOICE_MODES
+    print('BO3 · native voice settings and isolated private host/guest roles OK')
+
+
 def launcher(base):
     rom = base/'Black Ops III.wsquashfs'
     rom.touch()
@@ -124,7 +226,9 @@ def launcher(base):
         app = hub.Online(base, windowed=True, rom=rom)
         finish(app)
         app.draw()
-        assert app.selection == (0, ADDR) and len(app.items()) == 3
+        assert app.selection == (0, '@options') and len(app.items()) == 3
+        filters(app)
+        voice_choices(app, base, rom)
         app.action('online_guide')
         assert not app.guide.has_lan_page and len(app.guide.online_pages) == 3
         for _ in range(3):
@@ -140,6 +244,7 @@ def launcher(base):
         app.action('next')
         assert app.items() == [(0, ADDR)]
         app.action('prev')
+        assert app.selection == (0, '@options')
         app.action('guide')
         assert app.bo_menu and not app.host
         for key in ezz.NATIVE:
@@ -150,7 +255,9 @@ def launcher(base):
                 app.action('back')
             app.action('down')
         app.action('back')
-        assert not app.bo_menu and app.selection == (0, ADDR)
+        assert not app.bo_menu and app.selection == (0, '@options')
+        app.action('down')
+        assert app.selection == (0, ADDR)
         app.action('down')
         with patch.object(app, 'storage_job'):
             app.action('ok')
@@ -186,10 +293,21 @@ def launcher(base):
         assert [g.adapter for g in app.games] == [fh2.ADAPTER, bo3.ADAPTER]
         assert app.selection == (1, ADDR)
         app.draw()
+        racer_rooms = app.games[0].rooms
+        racer_rooms.public = ['public.tun.ply.gg:12345']
+        racer_rooms.favorites = ['unlisted.tun.ply.gg:12346']
+        racer_rooms.rebuild()
+        assert app.items({'source':'partydeck'}) == [(0, 'public.tun.ply.gg:12345')]
+        assert not app.items({'source':'ezz'})
+        assert not app.items({'source':'partydeck','ping':50})
+        racer_rooms.public.clear()
+        assert not app.items({'source':'partydeck'})
         app.action('next')
         assert app.selected_source().adapter == fh2.ADAPTER
         app.action('next')
         assert app.selected_source().adapter == bo3.ADAPTER
+        assert app.selection == (1, '@options')
+        app.action('down')
         app.action('save')
         assert app.items() == [(1, '@options')]
         app.action('ok')

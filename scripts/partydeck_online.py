@@ -79,6 +79,51 @@ def sources(model, preferred=None):
     yield Source('Forza Horizon 2', None, net.Browser(model.base / 'unlinked', fh2.defaults()))
 
 
+def filter_rows():
+    """First choice always disables that criterion. Labels follow the current locale."""
+    return (
+        ('source', tr('Annuaire'), {'': tr('Toutes les sources'), 'partydeck': tr('PartyDeck uniquement'),
+                                   'ezz': tr('Ezz uniquement')}),
+        ('players', tr('Joueurs humains'), {'': tr('Tous'), 'playing': tr('Avec des joueurs'),
+                                           'empty': tr('Sans joueur')}),
+        ('seats', tr('Places disponibles'), {'': tr('Tous'), 'free': tr('Au moins une place libre')}),
+        ('access', tr('Accès au salon'), {'': tr('Tous'), 'open': tr('Sans mot de passe'),
+                                         'locked': tr('Protégé')}),
+        ('ping', tr('Latence maximale'), {'': tr('Sans limite'), **{n: f'≤ {n} ms' for n in (50, 100, 150, 200)}}),
+        ('mods', tr('Contenu BOIII'), {'': tr('Tous'), 'vanilla': tr('Sans mod annoncé'),
+                                     'modded': tr('Avec mod ou carte Workshop')}),
+    )
+
+
+def matches_room(game, address, filters):
+    """Use directory membership, never a server's display name, favorite flag or manual address."""
+    if not filters:
+        return True
+    bo = game.adapter == bo3.ADAPTER
+    rooms = game.rooms
+    info = rooms.stats.get(address)
+    if filters.get('source') == 'partydeck':
+        if game.adapter != fh2.ADAPTER or address not in rooms.public:
+            return False
+    if filters.get('source') == 'ezz':
+        if not bo or not info or (rooms.busy and address not in rooms.updated):
+            return False
+    if not info:
+        return filters.keys() == {'source'}
+    humans = info.players if bo else info.free + (info.trip or 0)
+    if filters.get('players') and (humans > 0) != (filters['players'] == 'playing'):
+        return False
+    if filters.get('seats') and humans + (info.bots if bo else 0) >= info.capacity:
+        return False
+    if filters.get('access') and bool(info.locked if bo else info.salt) != (filters['access'] == 'locked'):
+        return False
+    if filters.get('ping') and info.ms > filters['ping']:
+        return False
+    if filters.get('mods') and (not bo or bool(info.mod) != (filters['mods'] == 'modded')):
+        return False
+    return True
+
+
 def room_title(address, info=None):
     if info and info.room_name:
         return info.room_name
@@ -210,11 +255,17 @@ class Online(App):
         super().__init__(base, windowed=windowed)
         self.pads.online_shortcuts = True
         self.pg.display.set_caption('PartyDeck Online')
-        self.fonts.update({n: self.pg.font.SysFont('DejaVu Sans', n, bold=True) for n in (19, 23, 27, 35, 44)})
+        self.fonts.update({n: self.pg.font.SysFont('DejaVu Sans', n, bold=True) for n in (19, 21, 23, 27, 35, 44)})
         self.games = list(sources(self.model, rom))
+        bo = next((game for game in self.games if game.adapter == bo3.ADAPTER), None)
+        self.bo_voice = ezz.read_voice(bo.rooms.path) if bo else None
         self.filter = 1 if rom is not None else 0
         self.bo_mode = 'all'
         self.bo_menu = False
+        self.filters = {}
+        self.filter_draft = None
+        self.filter_row = 0
+        self.search_pressed = None
         self.host = None
         self.selection = None
         self.choices = {}
@@ -241,22 +292,26 @@ class Online(App):
             source.rooms.closed.set()
         super().close_fh2_panel()
 
-    def items(self):
+    def items(self, filters=None):
         if self.bo_menu:
             return [(self.filter-1, '@'+key) for key in ezz.NATIVE]
+        if filters is None:
+            filters = self.filters
         result = []
         for n, game in enumerate(self.games):
             if self.filter not in (0, n+1, len(self.games)+1):
                 continue
+            if game.adapter == bo3.ADAPTER and self.filter == n+1:
+                result.append((n, '@options'))
             for addr in game.rooms.addresses:
+                if not matches_room(game, addr, filters):
+                    continue
                 if game.adapter == bo3.ADAPTER and self.filter == n+1 and self.bo_mode != 'all':
                     info = game.rooms.stats.get(addr)
                     if not info or info.mode != self.bo_mode:
                         continue
                 if self.filter <= len(self.games) or addr in game.rooms.favorites:
                     result.append((n, addr))
-            if game.adapter == bo3.ADAPTER and self.filter == n+1:
-                result.append((n, '@options'))
         return result
 
     def select_first(self):
@@ -265,17 +320,43 @@ class Online(App):
             self.selection = rows[0] if rows else None
 
     def poll_rooms(self):
-        empty_tab = self.selection and self.selection[1] == '@options' and len(self.items()) == 1
         changed = False
+        # A tap refreshes. Holding the same button opens local filters without a network request.
+        if self.search_pressed is not None:
+            held = 'search' in self.pads.previous
+            if not held or time.monotonic() - self.search_pressed >= .55:
+                self.search_pressed = None
+                self.action('filters' if held else 'search')
+                changed = True
         for source in self.games:
             if not source.rooms.pending.empty():
                 source.rooms.poll()
                 changed = True
         if changed:
-            if empty_tab:
-                self.selection = None
             self.select_first()
         return changed
+
+    def filter_action(self, action):
+        rows = filter_rows()
+        if action in ('back', 'filters'):
+            self.filter_draft = None
+        elif action in ('up', 'down'):
+            self.filter_row = (self.filter_row + (1 if action == 'down' else -1)) % len(rows)
+        elif action in ('left', 'right'):
+            key, _, options = rows[self.filter_row]
+            keys = list(options)
+            index = keys.index(self.filter_draft.get(key, ''))
+            value = keys[(index + (1 if action == 'right' else -1)) % len(keys)]
+            if value:
+                self.filter_draft[key] = value
+            else:
+                self.filter_draft.pop(key, None)
+        elif action == 'save':
+            self.filter_draft.clear()
+        elif action in ('ok', 'launch'):
+            self.filters = self.filter_draft
+            self.filter_draft = None
+            self.select_first()
 
     def selected_source(self):
         index = self.selection[0] if self.selection else max(0, self.filter-1)
@@ -292,11 +373,14 @@ class Online(App):
         game = self.selected_source()
         if game.adapter == bo3.ADAPTER:
             address = ezz.address(text.strip())
-            self.bo_mode = 'all'
         else:
             address = fh2.server_address(text)
         if not address:
             return
+        if not matches_room(game, address, self.filters):
+            raise ValueError(tr('Adresse masquée par les filtres. Réinitialisez-les pour la saisir.'))
+        if game.adapter == bo3.ADAPTER:
+            self.bo_mode = 'all'
         game.rooms.options['server'] = address
         game.rooms.rebuild()
         self.filter = self.games.index(game)+1
@@ -393,6 +477,7 @@ class Online(App):
                 self.edit_room_name(host.rules)
 
     def action(self, action, held_for=0):
+        self.search_pressed = None
         if action == 'quit':
             self.running = False
             self.accepted = False
@@ -418,8 +503,16 @@ class Online(App):
                 self.toast(tr('Lancement annulé.'))
             return
         self.notice_until = 0
+        if self.filter_draft is not None:
+            self.filter_action(action)
+            return
         if action == 'voice' and not self.fh2_link:
-            self.open_voice()
+            game = self.host.game if self.host else self.selected_source()
+            if game.adapter == bo3.ADAPTER:
+                from partydeck_voice_panel import BO3Panel
+                self.voice_panel = BO3Panel(self, game.rooms.path)
+            else:
+                self.open_voice()
             return
         if action == 'online_guide' and not self.fh2_link:
             self.open_guide()
@@ -446,6 +539,8 @@ class Online(App):
             self.open_host()
         elif action in ('prev', 'next'):
             self.filter += 1 if action == 'next' else -1
+            if 0 < self.filter <= len(self.games) and self.games[self.filter-1].adapter == bo3.ADAPTER:
+                self.selection = None
             self.select_first()
         elif action in ('up', 'down') and rows:
             i = rows.index(self.selection)
@@ -454,16 +549,23 @@ class Online(App):
             self.filter = self.games.index(game)+1
             delta = 1 if action == 'right' else -1
             self.bo_mode = ezz.MODES[(ezz.MODES.index(self.bo_mode) + delta) % len(ezz.MODES)]
-            self.selection = None
-            self.select_first()
+            options = self.items()
+            self.selection = options[1] if len(options) > 1 else options[0]
         elif action in ('left', 'right') and rows:
             self.choices[self.selection] = 'roadtrip' if self.activity() == 'freeroam' else 'freeroam'
+        elif action == 'filters':
+            self.filter_draft = self.filters.copy()
+            self.filter_row = 0
+        elif action == 'search' and 'search' in self.pads.previous and self.input_mode != 'keyboard':
+            self.search_pressed = time.monotonic()
         elif action == 'search':
             for source in self.games:
                 source.rooms.refresh()
             self.select_first()
         elif action == 'add':
             self.edit(tr('Saisir une adresse'), '', self.add_address)
+        elif action in ('ok', 'launch') and not rows and self.filters:
+            self.action('filters')
         elif action in ('ok', 'launch') and not game.rom:
             self.configure_game = self.accepted = True
             self.running = False
@@ -609,9 +711,15 @@ class Online(App):
         self.text(control_label('voice', self.input_mode),834,54,18,MINT,43)
         voice_title = (tr('Voice · Privé') if mode != 'off' and self.voice_config['connection'] == 'private'
                        else 'PartyDeck Voice')
-        self.text(voice_title,885,38,16,MUTED,158)
-        native_voice = bo and self.voice_config['connection'] == 'room'
-        self.text(tr('Vocal du jeu') if native_voice else label(mode),885,61,18,GOLD if mode=='talk' else WHITE,159)
+        if bo:
+            from partydeck_voice_panel import BO3_VOICE
+            choice = self.bo_voice['mode']
+            self.text(tr('Vocal BOIII'),885,38,16,MUTED,158)
+            caption = tr('Groupe privé') if choice == 'private' else tr(BO3_VOICE[choice])
+            self.text(caption,885,61,18,MINT if choice in ('on','private') else WHITE,159)
+        else:
+            self.text(voice_title,885,38,16,MUTED,158)
+            self.text(label(mode),885,61,18,GOLD if mode=='talk' else WHITE,159)
         sub = tr('Actualisation des serveurs…') if rooms.busy else (
             tr('Annuaire connecté') if rooms.active else tr('Annuaire indisponible'))
         self.tile(1070, 62, 10, 10, MINT if rooms.active else GOLD, radius=5)
@@ -630,13 +738,15 @@ class Online(App):
         opened = self.host or self.bo_menu
         self.tile(x, 130, min(288, 948-x), 48, MINT if opened else (31, 65, 72), radius=10)
         self.text(control_label('guide', self.input_mode), x+18, 142, 18, INK if opened else MINT, 47)
-        self.text(tr('Modes et salons') if bo else tr('Créer un salon'), x+70, 140, 19,
+        self.text(tr('Créer un salon'), x+70, 140, 19,
                   INK if opened else MINT, min(210, 870-x))
         self.tile(958, 130, 178, 48, (38, 53, 73), radius=10)
         self.text(control_label('online_guide', self.input_mode), 975, 142, 18, MINT, 47)
         self.text(tr('Guide'), 1029, 140, 19, WHITE, 101)
         self.hint('tabs', tr('Onglets'), 1166, 138, 200)
-        if self.host:
+        if self.filter_draft is not None:
+            self.draw_filters()
+        elif self.host:
             self.draw_host()
         else:
             self.draw_rooms(game)
@@ -755,6 +865,31 @@ class Online(App):
             self.hint('save', tr('Réassocier ce PC') if paired else tr('Associer playit.gg'), 370, 843, 470)
         self.hint('back', tr('Retour'), 1210, 843, 182)
 
+    def draw_filters(self):
+        draft = self.filter_draft
+        count = sum(not addr.startswith('@') for _, addr in self.items(draft))
+        self.text(tr('Filtres des salons'), 53, 216, 27, WHITE, 781)
+        for i, (key, title, values) in enumerate(filter_rows()):
+            active = i == self.filter_row
+            y = 273 + 81*i
+            self.tile(50, y, 832, 72, (29,57,69) if active else SURFACE, MINT if active else None)
+            self.text(title, 79, y+21, 21, WHITE, 333)
+            self.text('‹  '+values[draft.get(key, '')]+'  ›', 416, y+21, 21, MINT if active else MUTED, 451)
+        self.tile(912,219,478,532,SURFACE)
+        self.text(tr('Salons correspondants'), 945, 258, 23, WHITE, 420)
+        self.text(str(count), 945, 303, 44, MINT, 414)
+        self.text(tr('Dans cet onglet'), 945, 369, 19, MUTED, 414)
+        self.tile(945, 420, 410, 2, LINE, radius=0)
+        for i, line in enumerate((tr('PartyDeck uniquement'), tr('Salons annoncés sur PartyDeck.'),
+                                  tr('Les groupes créés dans BOIII'), tr('ne sont pas publiés ici.'),
+                                  tr('Ezz uniquement'), tr('Serveurs publics de BOIII.'))):
+            self.text(line,945,449+i*41,19,WHITE if i in (0,4) else MUTED,413)
+        self.text(tr('Gauche et droite pour modifier. Les filtres restent actifs dans tous les onglets jusqu’à la fermeture.'),
+                  54, 782, 18, MUTED, 1330)
+        self.hint('ok', tr('Appliquer'),56,843,280)
+        self.hint('save', tr('Réinitialiser'),452,843,358)
+        self.hint('back', tr('Annuler'),1210,843,182)
+
     def draw_rooms(self, game):
         rows = self.items()
         rooms = game.rooms
@@ -763,9 +898,10 @@ class Online(App):
         self.text('BOIII' if self.bo_menu else 'Ezz' if filtered else tr('Salons'), 53, 220, 27, WHITE, 154)
         if filtered and not self.bo_menu:
             self.text('‹  '+ezz.mode_label(self.bo_mode)+'  ›', 290, 223, 20, MINT, 272)
-        if rows:
-            self.text(f'{rows.index(self.selection)+1} / {len(rows)}', 136 if filtered and not self.bo_menu else 217,
-                      226, 20, MUTED, 150)
+        if rows and filtered and not self.bo_menu:
+            self.text(str(len(rows)-1), 141, 226, 20, MUTED, 133)
+        elif rows:
+            self.text(f'{rows.index(self.selection)+1} / {len(rows)}', 217, 226, 20, MUTED, 150)
         if rows and not self.bo_menu:
             self.text(tr('Joueurs'), 572, 226, 20, MUTED, 124)
             self.text(tr('Latence'), 715, 226, 20, MUTED, 153)
@@ -781,10 +917,17 @@ class Online(App):
                     self.tile(51,y+20,5,48,MINT,radius=3)
                 if address.startswith('@'):
                     key = address[1:]
-                    label = tr('Modes et salons') if key == 'options' else ezz.mode_label(key)
+                    label = tr('Créer un salon') if key == 'options' else ezz.mode_label(key)
                     self.text(label, 88, y+11, 23, WHITE, 695)
                     self.text(self.native_help(key), 88, y+49, 18, MUTED, 726)
                     self.text('›', 822, y+18, 35, MINT, 41)
+                    if key == 'options' and len(rows) == 1:
+                        reason = tr('Aucun salon ne correspond aux filtres.') if self.filters else tr('Aucun salon disponible')
+                        if rooms.busy:
+                            reason = tr('Actualisation des serveurs…')
+                        if self.filters.get('source') == 'partydeck':
+                            reason = tr('Aucun groupe BOIII annoncé sur PartyDeck.')
+                        self.text(reason, 83, y+161, 21, MUTED, 773)
                     continue
                 is_bo = source.adapter == bo3.ADAPTER
                 if address in source.rooms.favorites:
@@ -815,8 +958,14 @@ class Online(App):
         else:
             self.tile(50,275,832,488,SURFACE)
             empty = tr('Actualisation des serveurs…') if rooms.busy else tr('Aucun salon disponible')
-            self.text(tr('Aucun favori') if self.filter==len(self.games)+1 else empty,90,418,27,WHITE,750)
-            if self.filter==len(self.games)+1:
+            if self.filters:
+                empty = tr('Aucun salon ne correspond aux filtres.')
+            elif self.filter==len(self.games)+1:
+                empty = tr('Aucun favori')
+            self.text(empty,90,418,27,WHITE,750)
+            if self.filters:
+                self.hint('ok',tr('Modifier les filtres'),92,482,710)
+            elif self.filter==len(self.games)+1:
                 self.hint('save',tr('Ajouter un salon depuis la liste'),92,482,730)
             else:
                 self.hint('search',tr('Actualiser'),92,482,335)
@@ -827,9 +976,12 @@ class Online(App):
             message = tr('Créez le groupe et invitez vos amis dans BOIII. Aucun tunnel playit.gg requis.')
         if not game.rom:
             message = tr('Ajoutez FH2 au configurateur pour rejoindre un salon.')
+        if self.filters and not self.bo_menu:
+            message = ' · '.join([tr('Filtres'), *(values[self.filters[k]] for k, _, values in filter_rows()
+                                                  if k in self.filters)])
         if self.notice_until > time.monotonic():
             message = self.notice
-        self.text(message, 54, 782, 18, MUTED, 1330)
+        self.text(message, 54, 782, 18, MINT if self.filters and not self.bo_menu else MUTED, 1330)
         self.tile(50, 821, 1340, 2, LINE, radius=0)
         native = rows and self.selection[1].startswith('@')
         primary = tr('Ouvrir') if native else tr('Rejoindre') if rows else self.empty_action()
@@ -837,13 +989,17 @@ class Online(App):
             primary = tr('Configurer')
         self.hint('back',tr('Retour'),1210,843,182)
         if not self.keyboard:
-            self.hint('ok',primary,56,843,258)
+            self.hint('ok',primary,56,843,230)
             if self.bo_menu:
                 return
             if rows and game.rom and not native:
-                self.hint('save',tr('Favori'),325,843,210)
-            self.hint('search',tr('Actualiser'),564,843,231)
-            self.hint('add',tr('Saisir une adresse'),820,843,360)
+                self.hint('save',tr('Favori'),295,843,158)
+            self.hint('search',tr('Actualiser'),468,843,173)
+            if self.input_mode == 'keyboard':
+                self.hint('filters',tr('Filtres'),657,843,205)
+            else:
+                self.hint('search',tr('Maintenir · Filtres'),650,843,263)
+            self.hint('add',tr('Adresse'),940,843,252)
 
     def star(self, x, y):
         points = []
@@ -853,6 +1009,8 @@ class Online(App):
         self.pg.draw.polygon(self.canvas, GOLD, points)
 
     def empty_action(self):
+        if self.filters:
+            return tr('Filtres')
         return tr('Tous les jeux') if self.filter == len(self.games)+1 else tr('Actualiser')
 
     def game_card(self, game):
@@ -864,7 +1022,7 @@ class Online(App):
 
     @staticmethod
     def native_help(key):
-        return {'options': tr('Créer un groupe, jouer sur invitation ou ouvrir tous les modes.'),
+        return {'options': tr('Choisir un mode puis inviter ses amis dans BOIII.'),
                 'menu': tr('Invitations, mods, Dead Ops Arcade II, Nightmares et Freerun.'),
                 'mp': tr('Ouvrir le multijoueur et choisir une partie publique ou privée.'),
                 'zm': tr('Choisir une carte et inviter ses amis dans Zombies.'),
@@ -875,7 +1033,7 @@ class Online(App):
         native = address.startswith('@')
         if native:
             key = address[1:]
-            title = tr('Modes et salons') if key == 'options' else ezz.mode_label(key)
+            title = tr('Créer un salon') if key == 'options' else ezz.mode_label(key)
             lines = (tr('Un joueur par PC'), tr('Invitations et réglages dans BOIII.'))
         elif info:
             title = info.room_name or address

@@ -714,7 +714,8 @@ def session_options(base, player, game, executable, settings, patch=None):
             if online:
                 from partydeck_bo3_online import ui_script
                 template = local_path(base, 'plugins/BO3/partydeck_online.lua')
-                native_pair_view(player, game, remounted, online_ui=ui_script(template, online))
+                native_pair_view(player, game, remounted,
+                                 online_ui=ui_script(template, online, settings.get('_voice', 'game')))
             elif native_pair():
                 source = join_directory(player, os.environ.get('PARTYDECK_SESSION_TOKEN', ''))
                 plugin = native_plugin(base) if (source/'native-pair').is_file() else None
@@ -767,11 +768,12 @@ def session_options(base, player, game, executable, settings, patch=None):
                                      pair=trial == b'pair\n', both=both)
 
 
-def prepare(base, player, directory, root, options, *, online=None):
+def prepare(base, player, directory, root, options, *, online=None, voice='game'):
     """Runs after Batocera has mounted its private Wine, PC or squashfs view."""
     settings = validate(options)
     if online:
         settings['_online'] = online
+        settings['_voice'] = voice
     game = game_directory(player, directory, root)
     original = checksum(local_path(game, 'BlackOps3.exe'))
     with progress_screen(original != CHECKSUM and settings['native_download']) as update:
@@ -1980,11 +1982,14 @@ if __name__ == '__main__':
         if mode != ADAPTER or profile.get('adapter') != ADAPTER:
             raise ValueError(tr('Réglages de Black Ops III invalides.'))
         online = None
+        voice = 'game'
         if profile.get('play_mode') == 'online':
-            from partydeck_bo3_online import request
+            from partydeck_bo3_online import read_voice, request
             from partydeck_profiles import profile_path
-            online = request(profile_path(base, Path(rom)).stem) or ('menu', '')
-        cwd, command = prepare(base, player, Path(directory), Path(root), profile['bo3'], online=online)
+            path = profile_path(base, Path(rom))
+            online = request(path.stem) or ('menu', '')
+            voice = read_voice(base / 'online-bo3' / path.name)['mode']
+        cwd, command = prepare(base, player, Path(directory), Path(root), profile['bo3'], online=online, voice=voice)
         print(cwd, command, sep='\n')
     except (OSError, ValueError, RuntimeError, BadZipFile, subprocess.CalledProcessError) as error:
         print(f'PartyDeck BO3: {error}', file=sys.stderr)

@@ -333,12 +333,12 @@ ONLINE_GUIDES = {
              "Saisissez le mot de passe dans BOIII. PartyDeck ne le conserve pas."),
             ("Carte ou mod requis",
              "Vérifiez les contenus proposés dans BOIII avant de les accepter."),
-            ("Liste vide",
-             "Actualisez avec Y ou ouvrez Modes et salons pour passer par le jeu."),
+            ("Filtres",
+             "Maintenez Y ou Triangle pour filtrer les salons. Au clavier, utilisez F8."),
         )),
         OnlinePage("Jouer entre amis", "Groupe BOIII", (
             ("Créer un groupe",
-             "Dans l’onglet Black Ops III, appuyez sur R3 ou sélectionnez Modes et salons."),
+             "Dans l’onglet Black Ops III, sélectionnez Créer un salon en haut de la liste ou appuyez sur R3."),
             ("Ouvrir un mode",
              "Choisissez Multijoueur, Zombies ou Campagne, puis validez. BOIII ouvre le menu correspondant si disponible."),
             ("Régler la partie",
@@ -351,7 +351,7 @@ ONLINE_GUIDES = {
             ("Connexion",
              "Aucun compte playit.gg requis pour consulter Ezz ou rejoindre un serveur."),
             ("Vocal",
-             "Utilisez le vocal du jeu ou un groupe privé PartyDeck Voice déjà configuré."),
+             "LT ou L2 règle le vocal du jeu. En groupe privé PartyDeck, désignez un hôte vocal et partagez le même code."),
         )),
         OnlinePage("Tous les modes", "Disponibilité", (
             ("Multijoueur",
@@ -359,7 +359,7 @@ ONLINE_GUIDES = {
             ("Zombies",
              "Filtrez les cartes Zombies ou organisez votre propre groupe depuis le jeu."),
             ("Campagne",
-             "Si la liste est vide, ouvrez Campagne dans Modes et salons pour jouer en coopération sur invitation."),
+             "Si la liste est vide, ouvrez Créer un salon puis Campagne pour jouer en coopération sur invitation."),
             ("Autres modes",
              "Le menu complet de BOIII donne accès aux contenus installés, dont Dead Ops Arcade II, Nightmares et Freerun."),
         ), (

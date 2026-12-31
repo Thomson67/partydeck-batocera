@@ -341,9 +341,24 @@ def plan_session(
     mode = profile.get("play_mode")
     if mode not in ("lan", "online") or (mode == "lan" and link is None):
         return
-    if mode == "online" and internet_host is None:
-        return
-    cfg = read(base)
+    if mode == "online" and profile.get("adapter") == "black-ops-3":
+        from partydeck_bo3_online import read_voice
+        from partydeck_profiles import profile_path
+
+        if not profile.get("rom"):
+            return
+        path = profile_path(base, Path(profile["rom"]))
+        group = read_voice(base / "online-bo3" / path.name)
+        if group["mode"] != "private":
+            return
+        # Two friends joining the same Ezz server can still host their own voice group.
+        internet_host = group["role"] == "host"
+        cfg = read(base)
+        cfg.update(connection="private", online=group["online"], code=group["code"], address=group["address"])
+    else:
+        if mode == "online" and internet_host is None:
+            return
+        cfg = read(base)
     if cfg[mode] == "off":
         return
     if (

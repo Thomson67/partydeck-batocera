@@ -7,11 +7,25 @@
 1. Associez Black Ops III au configurateur. Dans **Session → Mode de jeu**, choisissez **Online** et lancez le jeu. Vous pouvez aussi ouvrir **PartyDeck Online** et sélectionner **Black Ops III** avec **LB/RB**.
 2. **Gauche/droite** filtre les serveurs Ezz par mode. **X** ajoute ou retire un favori. **Y** actualise la liste. La fiche distingue les joueurs humains des bots. **Select** permet de saisir une IPv4 publique avec son port.
 3. **A/Croix** ou **START** lance BOIII avec une manette. Passez l’écran titre ou les écrans de première configuration si nécessaire. Au menu en ligne, PartyDeck demande une seule connexion au serveur choisi. BOIII gère les contenus requis et la saisie éventuelle du mot de passe.
-4. **R3 → Modes et salons** permet de choisir Multijoueur, Zombies, Campagne, Partie rapide en multijoueur ou Menu complet BOIII. Créez votre groupe et gérez les invitations dans le jeu. Le menu complet donne aussi accès aux modes bonus et aux mods installés. Les fonctions en ligne dépendent du mode.
+4. Sélectionnez **Créer un salon** en tête de liste ou appuyez sur **R3**. Choisissez Multijoueur, Zombies ou Campagne, puis créez votre groupe et invitez vos amis dans le jeu. Le même écran propose Partie rapide en multijoueur et Menu complet BOIII pour les modes bonus et les mods installés. Les fonctions en ligne dépendent du mode.
+
+### Filtrer les salons
+
+Appuyez brièvement sur **Y/Triangle** pour actualiser ou maintenez la touche pour ouvrir les filtres (**F8** au clavier). Changez les valeurs avec gauche/droite. Le compteur indique le nombre de salons correspondants dans l’onglet. **A/Croix** applique les filtres, **B/Cercle** annule et **X/Carré** réinitialise les critères avant validation. Ils restent actifs dans les autres onglets jusqu’à la fermeture du lanceur.
+
+**PartyDeck uniquement** conserve les adresses publiées dans l’annuaire PartyDeck. Actuellement, cela concerne FH2. Un serveur Ezz nommé « PartyDeck », un favori ou une adresse saisie à la main ne suffit pas. Les groupes BOIII sur invitation ne sont pas publiés. Sélectionnez **Toutes les sources** ou **Ezz uniquement** pour retrouver les serveurs BOIII. Les critères de présence et de places libres distinguent les humains des bots et comptent les places occupées par les deux.
 
 L’annuaire interroge les deux listes publiques de [BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0) en UDP puis demande les fiches des serveurs annoncés. Il ne faut pas de compte playit.gg. PartyDeck ne déploie pas de serveur dédié. Si la liste est vide ou si le jeu reste au menu, le navigateur intégré de BOIII reste disponible. Les adresses ajoutées manuellement et les favoris absents de l’annuaire ne sont pas interrogés par PartyDeck.
 
-Le pseudo du lanceur sert au groupe privé PartyDeck Voice. Le jeu gère son propre nom et son vocal. Les réglages de démarrage hors ligne et d’affichage de Split et du LAN restent indépendants.
+### Choisir le vocal
+
+Dans l’onglet BO3, appuyez sur **LT/L2** ou **F7** et validez avec **A/Croix**. PartyDeck conserve le choix pour les prochains lancements en ligne de BO3 sur ce PC.
+
+- **Réglage du jeu** laisse BOIII utiliser sa préférence actuelle.
+- **Activé** ou **Désactivé** règle le chat vocal natif au menu en ligne. Le microphone, le volume, le micro ouvert et la touche pour parler restent gérés par BOIII. Les règles du serveur s’appliquent.
+- **Groupe privé PartyDeck** demande à BOIII de couper son vocal. Désignez un seul **hôte vocal**, même si tous les joueurs rejoignent le même serveur Ezz. L’hôte partage son code en privé. Les invités choisissent **Rejoindre le vocal** et entrent ce code. Laissez l’adresse vide sur le réseau local. À distance, les invités indiquent l’IPv4 de l’hôte vocal, joignable en UDP sur 48437 et 48438. Choisissez **Micro actif** ou **Écoute seule** et validez avec **START/Options**. Les périphériques et niveaux suivent les réglages généraux de PartyDeck Voice.
+
+Le pseudo du lanceur sert au groupe privé. Le jeu gère son propre nom. Les réglages de Split, du LAN et de FH2 restent indépendants.
 
 ## LAN sur deux PC
 
@@ -88,11 +102,25 @@ Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijou
 1. Link Black Ops III in the configurator. Choose **Session → Game mode → Online** and launch the game, or open **PartyDeck Online** and switch to **Black Ops III** with **LB/RB**.
 2. Use **left/right** to filter Ezz servers by mode, **X** to toggle a favorite, **Y** to refresh and **Select** to enter a public IPv4 address and port. Player counts exclude bots.
 3. Press **A/Cross** or **START** to launch with one controller. Complete any title or first-run prompts. Once the online menu is ready, PartyDeck requests a single connection. BOIII handles passwords and required content.
-4. Press **R3** for **Modes and lobbies**. Choose Multiplayer, Zombies, Campaign, Multiplayer quick match or Full BOIII menu. Create your party and invite friends in the game. The full menu includes installed bonus modes and mods. Online features depend on the mode.
+4. Select **Create a lobby** at the top or press **R3**. Choose Multiplayer, Zombies or Campaign, then create your party and invite friends in the game. Multiplayer quick match and the full BOIII menu are also available. The full menu includes installed bonus modes and mods. Online features depend on the mode.
+
+#### Filter lobbies
+
+Tap **Y/Triangle** to refresh or hold it for filters (**F8** on the keyboard). Use left/right to change each setting. The counter shows matches in this tab. **A/Cross** applies, **B/Circle** cancels and **X/Square** resets before applying. Filters apply across tabs until you close the launcher.
+
+**PartyDeck only** keeps listings published in the PartyDeck directory, currently FH2. A favorite, a manual address or a server called “PartyDeck” does not qualify by itself. Invite-based BOIII groups are not listed. Choose **All sources** or **Ezz only** for BOIII servers. Player presence excludes bots. Free slots account for both players and bots.
 
 PartyDeck uses the public [BOIII 3.1.0](https://github.com/Ezz-lol/boiii-free/releases/tag/v3.1.0) UDP directories and requests details from listed servers only. No playit.gg account is required. PartyDeck does not deploy a dedicated server. If the list is empty or the game stays at the menu, use the built-in BOIII browser. Manual addresses and unlisted favorites are available without a status query.
 
-The launcher nickname applies to private PartyDeck Voice groups. BOIII manages in-game names and game chat. Local and LAN startup and display preferences remain independent.
+#### Choose voice chat
+
+In the BO3 tab, press **LT/L2** or **F7** and confirm with **A/Cross**. The choice is saved for future BO3 Online launches on this PC.
+
+- **In-game setting** leaves the current BOIII preference in place.
+- **Enabled** and **Disabled** set native voice chat at the online menu. BOIII controls microphone selection, volume and push-to-talk. Server rules apply.
+- **Private PartyDeck group** asks BOIII to disable game chat. Pick one voice host, even if everyone joins the same Ezz server. The host privately shares the group code. Guests choose **Join voice chat** and enter this code. Leave the address blank on the same local network. Remote guests need the voice host’s IPv4 address and direct UDP connectivity on ports 48437 and 48438. Choose your mic or listening mode and confirm with **START/Options**. Audio devices and levels follow the shared PartyDeck Voice settings.
+
+The launcher nickname applies to private PartyDeck Voice groups. BOIII manages in-game names. Local play, LAN and FH2 settings remain independent.
 
 ### Two-PC LAN
 

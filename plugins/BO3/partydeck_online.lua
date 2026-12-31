@@ -70,6 +70,24 @@ local function join(controller)
 end
 
 local targets = {mp = "UI_MPLOBBYMAIN", zm = "UI_ZMLOBBYONLINE", cp = "UI_CPLOBBYONLINE"}
+-- BOIII exposes cl_voice separately from open mic / push-to-talk, device and volume.
+-- Leave all four untouched when the launcher follows the game preference.
+local function applyVoice(controller)
+    if nativeVoice == nil then return end
+    if Engine.SetDvar then
+        local ok = pcall(Engine.SetDvar, "cl_voice", nativeVoice)
+        if ok and Engine.DvarBool then
+            local read, value = pcall(Engine.DvarBool, controller, "cl_voice")
+            if read and (value == nativeVoice or value == (nativeVoice == 1)) then return end
+        end
+    end
+    if Engine.GetProfileVarInt and Engine.SetProfileVar then
+        local read, value = pcall(Engine.GetProfileVarInt, controller, "cl_voice")
+        if read and (value == 0 or value == 1) and value ~= nativeVoice then
+            pcall(Engine.SetProfileVar, controller, "cl_voice", nativeVoice)
+        end
+    end
+end
 local function preferOnline()
     if CoD.LobbyBase and CoD.LobbyBase.ShouldBeginLAN then
         CoD.LobbyBase.ShouldBeginLAN = function() return false end
@@ -98,6 +116,7 @@ local function tick()
     ready = ready + 1
     if ready < 2 then return end
     finish()
+    applyVoice(controller)
     if action == "connect" or action == "locked" then
         join(controller)
     elseif action == "quick" then

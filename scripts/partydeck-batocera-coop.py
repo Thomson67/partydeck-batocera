@@ -2642,9 +2642,6 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         role = True
                     nickname = online_name(base) or profile['fh2']['names'][0]
                 if adapter == bo3.ADAPTER and profile.get('play_mode') == 'online':
-                    from partydeck_bo3_online import request
-                    intent = request(profile_path(base, original).stem)
-                    role = bool(intent and intent[0] in ('mp', 'zm', 'cp', 'menu'))
                     nickname = online_name(base) or profile['bo3']['names'][0]
                 voice_session = plan_session(cleanup, base, profile, link, internet_host=role,
                                              nickname=nickname, player=player_root/'j1',

@@ -22,6 +22,7 @@ PREFIX = b'\xff' * 4
 LIST = PREFIX + b'getservers T7 8 full empty'
 MODES = ('all', 'mp', 'zm', 'cp', 'other')
 NATIVE = ('menu', 'mp', 'zm', 'cp', 'quick')
+VOICE_MODES = ('game', 'on', 'off', 'private')
 MAX_LISTINGS = 512
 
 # The public protocol sends internal asset IDs. Keep unknown Workshop names intact.
@@ -80,7 +81,45 @@ def request(digest):
     raise ValueError(tr('BO3 · Sélection Online invalide.'))
 
 
-def ui_script(template, intent):
+def voice_settings(data):
+    """Keep the per-game selection separate from FH2, LAN and the game profile."""
+    import partydeck_voice as voice
+    if not isinstance(data, dict) or data.get('mode') not in VOICE_MODES:
+        raise ValueError
+    result = {'mode': data['mode']}
+    if data['mode'] == 'private' or 'code' in data:
+        if data.get('role') not in ('host', 'join') or data.get('online') not in ('listen', 'talk'):
+            raise ValueError
+        if not isinstance(data.get('code'), str) or not isinstance(data.get('address'), str):
+            raise ValueError
+        result.update(role=data['role'], online=data['online'], code=voice.checked_code(data['code']),
+                      address=voice.checked_address(data['address']))
+    return result
+
+
+def read_voice(path):
+    settings = path.with_suffix('.voice.json')
+    try:
+        if (not settings.parent.is_symlink() and not settings.is_symlink()
+                and settings.is_file() and settings.stat().st_size <= 1024):
+            return voice_settings(json.loads(settings.read_text(encoding='utf-8')))
+    except (OSError, ValueError, RecursionError):
+        pass
+    return {'mode': 'game'}
+
+
+def save_voice(path, data):
+    from partydeck_profiles import atomic_write
+    if path.parent.is_symlink():
+        raise ValueError
+    if data.get('mode') != 'private':
+        data = dict(read_voice(path), mode=data['mode'])
+    settings = voice_settings(data)
+    atomic_write(path.with_suffix('.voice.json'), json.dumps(settings) + '\n', mode=0o600)
+    return settings
+
+
+def ui_script(template, intent, voice='game'):
     action, endpoint = intent
     if action in ('connect', 'locked'):
         endpoint = address(endpoint)
@@ -88,7 +127,8 @@ def ui_script(template, intent):
         raise ValueError(tr('BO3 · Sélection Online invalide.'))
     # No server-provided strings, names or passwords in the Lua source.
     header = f'local action, endpoint, launch = "{action}", "{endpoint}", "{secrets.token_hex(12)}"\n'
-    return header.encode('ascii') + template.read_bytes()
+    value = {'game': 'nil', 'on': '1', 'off': '0', 'private': '0'}[voice]
+    return (header + f'local nativeVoice = {value}\n').encode('ascii') + template.read_bytes()
 
 
 def listings(packet):
