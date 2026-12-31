@@ -989,10 +989,11 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
     browser = fields(1, 'fh2', session=online)
     assert [k for k, *_ in browser] == ['fh2.skip_launcher', 'fh2.browser', 'fh2.server',
         'fh2.playit', 'fh2.online_auto_host', 'fh2.publish', 'fh2.online_activity', 'fh2.host_rules',
-        'fh2.host', 'fh2.join_activity', 'fh2.directory']
+        'fh2.host', 'fh2.password', 'fh2.join_activity', 'fh2.directory']
     assert browser[7][1] == ('Options du serveur' if language == 'fr' else 'Server options')
     assert label_value('fh2.host_rules', '') == ('Courses et IA' if language == 'fr' else 'Races and AI')
-    assert browser[9][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
+    assert browser[9][1] == ('Mot de passe du salon' if language == 'fr' else 'Lobby password')
+    assert browser[10][1] == ('Activité à rejoindre' if language == 'fr' else 'Activity to join')
     for french, english in [('Tous les jeux', 'All games'), ('Favoris', 'Favorites'),
                             ('Créer un salon', 'Create a lobby'), ('PC associé', 'PC linked'),
                             ('Connexion à playit.gg', 'Connect to playit.gg'), ('IA', 'AI'),
@@ -1004,7 +1005,7 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
                             ('Lancer et rejoindre', 'Launch and join'), ('Latence', 'Latency'),
                             ('Saisir une adresse', 'Enter address'), ('Rejoindre', 'Join')]:
         assert lang.tr(french) == (french if language == 'fr' else english)
-    assert [label_value('fh2.join_activity', v) for v in browser[9][2]] == (
+    assert [label_value('fh2.join_activity', v) for v in browser[10][2]] == (
         ['Automatique', 'Balade libre', 'Road Trip', 'Manuel'] if language == 'fr'
         else ['Automatic', 'Free Roam', 'Road Trip', 'Manual'])
     assert browser[4][1:] == ('Hébergement automatique' if language == 'fr' else 'Automatic hosting', [True, False])
