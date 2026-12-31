@@ -1,4 +1,4 @@
-"""Exercise the room password front door on private loopback sockets only."""
+"""Exercise protected rooms. Packets stay on loopback, route lookup sends nothing."""
 
 import os
 import socket
@@ -88,6 +88,28 @@ class Rooms(unittest.TestCase):
         self.assertNotEqual(self.messages[0][1], self.messages[1][1])
         self.assertEqual(len(self.host.channels), 2)
         self.assertEqual(len(self.messages), 3)
+
+    def test_guest_route(self):
+        # A UDP connect selects a source without transmitting a datagram. The
+        # documentation address stands in for the remote playit endpoint.
+        target = ("192.0.2.1", 5101)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.connect(target)
+            except OSError:
+                self.skipTest("No outbound IPv4 route on this test machine")
+            source = probe.getsockname()[0]
+        self.assertNotEqual(source, lock.LOOP)
+        guest = lock.Gateway(self.ticket, target, host=False)
+        self.stack.callback(guest.close)
+        self.assertEqual(guest.sock.getsockname()[0], lock.LOOP)
+        self.assertEqual(self.host.sock.getsockname()[0], lock.LOOP)
+        for port in (5100, 48437):
+            client = (lock.LOOP, port)
+            channel = guest.channel(client, client)
+            self.assertEqual(channel.sock.getsockname()[0], source)
+            self.assertEqual(channel.sock.getpeername(), target)
+        self.assertEqual(len(guest.channels), 2)
 
     def test_sequence_and_confirmation(self):
         p = lock.Channel(b"012345678901", None, None)

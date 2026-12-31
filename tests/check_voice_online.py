@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import partydeck_fh2_lock as lock
 import partydeck_voice as voice
 from partydeck_voice_hub import LOOP, VoiceHub, invitation, question
 from partydeck_voice_online import Channel, fh2_settings
@@ -172,6 +173,73 @@ class Automatic(unittest.TestCase):
         while not self.done.wait(0.6):
             self.ask(101, host)
 
+    def protected_guest(self):
+        ticket = lock.derive("test room 67")
+        host = lock.Gateway(ticket, self.game.getsockname(), host=True).start()
+        self.stack.callback(host.close)
+        guest = lock.Gateway(ticket, host.sock.getsockname(), host=False).start()
+        self.stack.callback(guest.close)
+        return guest.sock.getsockname()
+
+    def test_protected_guest_waits_for_free_roam(self):
+        from partydeck_fh2_online import INI
+
+        target = self.protected_guest()
+        root = Path(self.stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+        player = root / "game" / "j1"
+        path = player / "fh2" / INI
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            "[xbl]\nXuid=102\n[PartyDeck]\nInternetJoin=1\nVoice=2\n"
+            f"Relay={target[0]}:{target[1]}\n",
+            encoding="utf-16",
+        )
+        voice.save(root, dict(online="listen"))
+        self.free.peers[2].finalised = False
+        host = self.udp()
+        key = self.ask(101, host)
+        self.assertIsNotNone(key)
+        checked = threading.Event()
+        receive = self.voice.receive
+
+        def after_check(packet, address):
+            receive(packet, address)
+            checked.set()
+
+        env = {lock.ROUTE: f"game/1/{target[1]}", "DISPLAY": ":1"}
+        with (
+            patch.dict(os.environ, env),
+            patch.object(voice, "prepare"),
+            patch.object(voice, "process") as start,
+            patch.object(self.voice, "receive", after_check),
+        ):
+            start.return_value.poll.return_value = None
+            with ExitStack() as cleanup:
+                voice.attach(
+                    cleanup,
+                    root,
+                    dict(play_mode="online", adapter="fh2"),
+                    None,
+                    internet_host=False,
+                    player=player,
+                    pads=["pad2"],
+                    screen=(0, 0, 1920, 1080),
+                )
+                self.assertTrue(checked.wait(3))
+                self.assertFalse(self.voice.guests)
+                start.assert_not_called()
+                game = self.udp()
+                game.sendto(b"free roam", target)
+                self.assertEqual(game.recv(1024), b"free roam")
+                with self.free.mu:
+                    self.free.peers[2].finalised = True
+                wait_for(lambda: start.called)
+                start.assert_called_once()
+                args = start.call_args.args
+                self.assertEqual(args[2:6], ("listen", False, LOOP, key))
+                if sys.platform == "linux":
+                    self.assertEqual(args[1]["_overlay"]["pads"], ["pad2"])
+
     def test_current_launch(self):
         from partydeck_fh2_online import INI
 
@@ -210,9 +278,11 @@ class Automatic(unittest.TestCase):
         children = {}
         logs = [self.stack.enter_context(tempfile.TemporaryFile()) for _ in range(3)]
         self.free.peers[3] = self.trip.peers.pop(3)
+        # Set up both transports before starting the timed audio probes.
+        targets = self.game.getsockname(), self.tunnel(), self.protected_guest()
 
         def run(i):
-            channel = Channel(self.tunnel() if i else self.game.getsockname(), 101 + i, i == 0)
+            channel = Channel(targets[i], 101 + i, i == 0)
 
             def connect(key, port):
                 if key is not None and i not in children:

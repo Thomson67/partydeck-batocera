@@ -5,7 +5,6 @@ Voice use loopback. Authentication covers each datagram, not just the first join
 This is access control and integrity, not encryption of game traffic.
 """
 
-import contextlib
 import hashlib
 import hmac
 import json
@@ -67,14 +66,28 @@ def valid(key, packet):
     return len(packet) > MAC and hmac.compare_digest(signed(key, packet[:-MAC]), packet)
 
 
+def connected_udp(target):
+    """Let the OS choose the source for password checks, game and Voice.
+
+    The guest's target is the remote tunnel. Forcing a loopback source here
+    strands its packets. The host's target is its private relay on loopback.
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(target)
+        return sock
+    except Exception:
+        sock.close()
+        raise
+
+
 def verify(password, info, target):
     ticket = derive(password, bytes.fromhex(info.salt))
     nonce = secrets.token_bytes(24)
     request = signed(ticket.key, CHECK + nonce)
     expected = signed(ticket.key, ACK + nonce)
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.connect(target)
+        with connected_udp(target) as sock:
             sock.settimeout(0.55)
             for _ in range(3):
                 sock.send(request)
@@ -175,6 +188,8 @@ class Gateway:
         self.retired = set()
         self.status = None
         self.next_query = 0
+        self.reported_error = False
+        self.game_reply = False
         self.thread = threading.Thread(target=self.run, name="fh2-room", daemon=True)
 
     def start(self):
@@ -203,9 +218,9 @@ class Gateway:
             return self.channels[identity]
         if identity in self.retired or len(self.retired) >= 4096 or len(self.channels) >= 48:
             return None
-        sock = udp()
+        sock = connected_udp(self.target)
         try:
-            sock.connect(self.target)
+            sock.setblocking(False)
             c = Channel(identity if self.host else secrets.token_bytes(12), addr, sock)
             self.channels[identity] = c
             return c
@@ -260,6 +275,9 @@ class Gateway:
                 return
             packet = data[HEADER.size : -MAC]
         self.sock.sendto(packet, c.addr)
+        if not self.host and not self.game_reply and not packet.startswith((b"PDV2", b"FH2O!")):
+            self.game_reply = True
+            print("PartyDeck FH2 · protected guest · game reply received", flush=True)
 
     def advertise(self):
         data = self.status.recv(4097)
@@ -295,13 +313,21 @@ class Gateway:
             if self.status:
                 reads.append(self.status)
             for sock in select.select(reads, [], [], 0.08)[0]:
-                with contextlib.suppress(OSError, ValueError, RecursionError):
+                try:
                     if sock is self.sock:
                         self.receive(*sock.recvfrom(MAX_PACKET + 1))
                     elif sock is self.status:
                         self.advertise()
                     else:
                         self.reply(by_socket[sock], sock.recv(MAX_PACKET + 1))
+                except (BlockingIOError, ValueError, RecursionError):
+                    continue
+                except OSError as exc:
+                    if not self.host and not self.reported_error:
+                        self.reported_error = True
+                        print(
+                            f"PartyDeck FH2 · protected guest · UDP errno={exc.errno}", flush=True
+                        )
 
 
 def activate(cleanup, profile, digest):
