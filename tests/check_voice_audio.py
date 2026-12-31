@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import partydeck_voice as voice
 import partydeck_voice_audio as audio
 import partydeck_voice_engine as engine
+import partydeck_voice_live as live
 import partydeck_voice_mic as mic
 import partydeck_voice_pulse as pulse
 from partydeck_voice_panel import Panel
@@ -399,6 +400,60 @@ def until(test):
     os.environ.get("PARTYDECK_TEST_PIPEWIRE") == "1", "requires a private PipeWire test session"
 )
 class SharedPlayback(unittest.TestCase):
+    def check_hotplug(self, ctl):
+        alt = "pulse:pdv_spare"
+
+        def plug():
+            module = ctl(
+                "load-module",
+                "module-remap-source",
+                "source_name=pdv_spare",
+                "master=pdv_signal.monitor",
+            )
+            until(lambda: alt in audio.devices()["input"])
+            return module
+
+        cfg = dict(voice.DEFAULTS, input=alt, output="pulse:" + SINK)
+        room = engine.Room(SimpleNamespace(role="host", mode="talk", name="A"), b"", cfg)
+        room.ready.add(1)
+        room.live = mixer = live.Mixer(room)
+
+        def ready():
+            mixer.devices.ensure(time.monotonic())
+            return room.audio is not None
+
+        def lost():
+            try:
+                room.audio.service_playback()
+                room.audio.capture()
+            except OSError:
+                mixer.devices.reset()
+                return True
+            return False
+
+        try:
+            module = plug()
+            until(ready)
+            self.assertTrue(room.audio.mic)
+            self.assertEqual(mixer.devices.pinned, alt)
+            ctl("unload-module", module)
+            until(lambda: alt not in audio.devices()["input"])
+            until(lost)
+            until(ready)
+            self.assertFalse(room.audio.mic)
+            self.assertEqual(room.audio.devices["output"], "pulse:" + SINK)
+            module = plug()
+            until(lambda: ready() and room.audio.mic)
+            self.assertEqual(room.audio.devices["input"], alt)
+            mixer.apply(dict(mixer.local, output="pulse:pdv_signal"))
+            until(ready)
+            self.assertEqual(room.audio.devices["output"], "pulse:pdv_signal")
+            self.assertEqual(room.ready, {1})
+            ctl("unload-module", module)
+            print("Voice: microphone unplugged, listening preserved, mic restored, output changed")
+        finally:
+            room.close()
+
     def test_pipewire(self):
         for quantum in (0, 2048):
             with self.subTest(quantum=quantum):
@@ -452,6 +507,8 @@ class SharedPlayback(unittest.TestCase):
             ctl("set-default-sink", SINK)
             ctl("set-default-source", SOURCE)
             before = ctl("get-default-sink"), ctl("get-default-source")
+            if not quantum and not pauses:
+                self.check_hotplug(ctl)
             pacat = [
                 "pacat",
                 "--raw",

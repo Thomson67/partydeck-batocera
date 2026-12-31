@@ -2597,7 +2597,9 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                         role = True
                     nickname = online_name(base) or profile['fh2']['names'][0]
                 attach(cleanup, base, profile, link, internet_host=role, nickname=nickname,
-                       player=player_root/'j1', previous=voice_previous)
+                       player=player_root/'j1', previous=voice_previous,
+                       pads=[str(d.node) for seat in players for d in seat if d.category == GAMEPADS],
+                       screen=boxes[0])
             except Exception as exc:
                 print('PartyDeck Voice · unavailable ·', type(exc).__name__, flush=True)
         if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:

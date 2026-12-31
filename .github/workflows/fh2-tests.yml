@@ -41,10 +41,12 @@ jobs:
       - name: Install Linux test tools
         run: |
           python3 -m pip install --only-binary=:all: pygame==2.6.1
-          if ! command -v bwrap || ! command -v ip; then
+          if ! command -v bwrap || ! command -v ip || ! command -v xvfb-run || ! command -v xdotool || ! command -v xauth; then
             sudo apt-get update -qq
-            sudo apt-get install -y bubblewrap iproute2
+            sudo apt-get install -y bubblewrap iproute2 xvfb xauth xdotool fonts-dejavu-core
           fi
+      - name: Test Voice controls and the in-game panel on an isolated X display
+        run: SDL_VIDEODRIVER=x11 PARTYDECK_TEST_OVERLAY=1 xvfb-run -a python3 -B tests/check_voice_overlay.py -v
       - name: Check installer, profile and both languages
         run: |
           bash -n install.sh

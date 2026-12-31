@@ -482,6 +482,17 @@ class Panel:
                 GREY,
                 1280,
             )
+        if not self.future and (self.cfg["online"] != "off" or self.cfg["lan"] != "off"):
+            app.text(
+                tr(
+                    "Salon vocal en jeu · Maintenez HK + Haut de la croix, puis relâchez. Clavier · Ctrl + F8"
+                ),
+                76,
+                795,
+                18,
+                MINT,
+                1280,
+            )
         if not self.future:
             app.hint("ok", tr("Modifier"), 72, 828, 220)
             app.hint("search", tr("Actualiser"), 300, 828, 245)

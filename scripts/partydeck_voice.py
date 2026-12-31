@@ -211,6 +211,8 @@ def process(
     audio = {
         name: cfg.get(name, DEFAULTS[name]) for name in ("input", "output", "volume", *mic.DEFAULTS)
     }
+    if not probe and cfg.get("_overlay"):
+        audio["_overlay"] = cfg["_overlay"]
     payload = (key.hex() + "\n" + json.dumps(audio) + "\n").encode()
     child = subprocess.Popen(args, env=env, stdin=subprocess.PIPE, stdout=output, stderr=output)
     try:
@@ -307,7 +309,17 @@ class Session:
 
 
 def attach(
-    cleanup, base, profile, link, *, internet_host=None, nickname="", player=None, previous=None
+    cleanup,
+    base,
+    profile,
+    link,
+    *,
+    internet_host=None,
+    nickname="",
+    player=None,
+    previous=None,
+    pads=(),
+    screen=None,
 ):
     """An optional voice failure must never interrupt a game."""
     if not profile:
@@ -327,6 +339,19 @@ def attach(
     ):
         return
     host = link.host if mode == "lan" else internet_host
+    if screen and sys.platform == "linux" and os.environ.get("DISPLAY"):
+        # Session settings survive a change of FH2 activity. Player identities
+        # and individual mutes never leave the active room.
+        try:
+            temp = cleanup.enter_context(tempfile.TemporaryDirectory(prefix="pd-voice-"))
+            cfg["_overlay"] = dict(
+                pads=list(pads),
+                screen=list(screen),
+                base=str(base),
+                state=str(Path(temp) / "settings.json"),
+            )
+        except OSError:
+            pass
     session = Session(base, cfg, nickname or ("Host" if host else "Player"))
     session.thread = threading.Thread(
         target=session.serve,

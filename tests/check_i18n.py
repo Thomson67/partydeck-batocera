@@ -65,6 +65,28 @@ for language, title, restart in (
                  *voice_panel.MIC_HINTS, *voice_panel.MIC_STATUS.values()):
         assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
     assert voice_panel.label('listen') == ('Écoute seule' if language == 'fr' else 'Listen only')
+    for text in (
+        'En salon',
+        'En attente',
+        'Micro coupé',
+        'SALON VOCAL',
+        'Aucun autre participant vocal',
+        'Son coupé',
+        'MES RÉGLAGES',
+        'Le micro reste fermé en écoute seule.',
+        'Réglages audio enregistrés sur ce PC.',
+        'Réglages limités au salon actuel.',
+        'A / Croix  ·  Couper ou rétablir      ← →  ·  Régler',
+        'Y / Triangle  ·  Mon micro      START  ·  Enregistrer      B  ·  Fermer',
+        'START  ·  Enregistrer      B  ·  Fermer',
+        'Salon vocal en jeu · Maintenez HK + Haut de la croix, puis relâchez. Clavier · Ctrl + F8',
+        'Micro en attente',
+        'Sortie en attente',
+        'Validez le périphérique avec A / Croix.',
+        'Par défaut · {device}',
+        '← →  ·  Choisir      A / Croix  ·  Utiliser ce périphérique',
+    ):
+        assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
     assert lang.tr('Bip de 2 s') == ('Bip de 2 s' if language == 'fr' else '2 s tone')
     assert lang.tr('Micro fermé') == ('Micro fermé' if language == 'fr' else 'Microphone off')
     assert lang.tr('La sortie a perdu du son. Essayez une autre sortie vocale puis relancez le test.').startswith(

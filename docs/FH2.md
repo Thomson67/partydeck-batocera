@@ -187,6 +187,16 @@ Ouvrez **Paramètres → PartyDeck Voice** dans le configurateur ou appuyez sur 
 
 Pour parler entre amis indépendamment du salon, choisissez **Groupe privé**. Partagez alors le code en privé et saisissez-le avec **A/Croix** ou Entrée. Le champ IPv4 reste vide sur le même réseau. À distance, ce mode demande l’IPv4 de l’hôte et une connexion directe sur les ports UDP 48437 et 48438. **X/Carré** ou **F2** sur le code permet de le renouveler. Le mode Split seul n’active pas Voice.
 
+##### Régler le salon vocal en jeu
+
+Avec Voice activé en LAN ou en ligne, maintenez **HK + Haut de la croix directionnelle** pendant environ un tiers de seconde, puis relâchez les deux touches. Au clavier, utilisez **Ctrl + F8**. Si votre configuration affecte déjà ce raccourci à une autre action, utilisez le clavier. Le panneau s’ouvre sur l’écran de J1 lorsque la session vocale est lancée. Il ne met pas le jeu en pause.
+
+- **Haut / Bas** parcourt les participants Voice et les réglages. Chaque PC connecté à Voice a une entrée, même si plusieurs personnes partagent ce PC. Les barres indiquent qui parle.
+- Sur une personne, **A / Croix** ou **Entrée** coupe ou rétablit sa voix uniquement chez vous. **Gauche / Droite** règle son volume. Les choix individuels disparaissent au départ du participant ou à la fermeture du salon.
+- **Y / Triangle** ou **M** coupe ou rétablit votre micro. **Gain du micro** règle le niveau envoyé. **Volume des voix** règle ce que vous entendez. En **Écoute seule**, le micro reste fermé.
+- Sur **Microphone** ou **Sortie vocale**, utilisez **Gauche / Droite**, puis **A / Croix** pour basculer. La liste s’actualise automatiquement tant que le panneau est ouvert. Si le micro USB disparaît, Voice attend son retour sans choisir un autre micro. Pour utiliser un autre casque, sélectionnez ses deux périphériques. Le son du jeu garde sa sortie.
+- **START** ou **F5** enregistre les réglages audio de ce PC pour les prochaines parties. Les mises en sourdine restent temporaires. **B / Rond** ou **Échap** ferme le panneau et conserve vos réglages pour la partie en cours.
+
 ##### Tester et régler le micro
 
 Ouvrez **Test et réglages du micro** avec **X/Carré** ou **F2** depuis le menu Voice. Le micro s’ouvre uniquement lorsque vous lancez le test ou le calibrage.
@@ -360,6 +370,16 @@ Open **Settings → PartyDeck Voice** or press **LT/L2** or **F7** from the Onli
 5. Host or join a room marked **Voice**. When FH2 confirms you have joined the host’s activity, voice uses the existing game UDP tunnel. No code, address or extra port is required. Players in that activity can hear you in Open mic mode. Leaving the activity disconnects voice. Games with an incompatible host still work without room voice.
 
 For a separate conversation among friends, choose **Private group**. Share the group code privately and enter it with **A/Cross** or Enter. Leave the address blank on the same network. Remote private groups require the host’s IPv4 address and direct access to UDP 48437 and 48438. **X/Square** or **F2** generates a new code on that row. Voice remains off in Split mode.
+
+#### In-game voice room
+
+With LAN or Online Voice enabled, hold **Hotkey + D-pad Up** for about a third of a second and release both buttons. On a keyboard use **Ctrl + F8**. Use the keyboard if another action already uses the controller shortcut. The panel opens on player one's screen once the voice session starts. The game keeps running.
+
+- **Up / Down** moves between Voice participants and settings. There is one entry per connected PC, including PCs shared by several players. The bars show who is speaking.
+- On a participant, **A / Cross** or **Enter** toggles a local mute. **Left / Right** adjusts their volume. Individual preferences reset when the participant leaves or the room closes.
+- **Y / Triangle** or **M** toggles your microphone. **Microphone gain** adjusts what you send. **Voice volume** adjusts what you hear. **Listen only** keeps the microphone closed.
+- On the microphone or voice output row, choose with **Left / Right** and confirm with **A / Cross**. Device lists refresh while the panel is open. If a USB microphone disappears, Voice waits for it to return. To switch headsets, select both the new input and output. Game audio keeps its own output.
+- **START** or **F5** saves this PC's audio preferences for future games. Mutes stay temporary. **B / Circle** or **Escape** closes the panel and keeps your changes for this game.
 
 #### Testing and tuning the microphone
 

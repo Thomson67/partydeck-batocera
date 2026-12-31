@@ -162,6 +162,7 @@ class Room:
         self.active = None
         self.test_time = 0
         self.stopping = False
+        self.live = None
 
     def stop(self, *_):
         self.stopping = True
@@ -235,6 +236,8 @@ class Room:
             return
         if op == b"X" and not self.host and len(data) == 1:
             self.names.pop(data[0], None)
+            if self.live:
+                self.live.forget(data[0])
             old = self.streams.pop(data[0], None)
             if old:
                 old.dec.close()
@@ -273,6 +276,8 @@ class Room:
             if self.host:
                 sid = self.peers[c]["slot"]
                 self.names.pop(sid, None)
+                if self.live:
+                    self.live.forget(sid)
                 for d in self.ready:
                     self.wire.send(d, b"X" + bytes([sid]))
                 old = self.streams.pop(sid, None)
@@ -303,6 +308,8 @@ class Room:
             seq = stream.next
             valid = seq in stream.pending and t >= stream.start
             pcm = stream.pull(t, self.stats)
+            if pcm is not None and self.live:
+                pcm = self.live.receive(sid, pcm, t)
             if pcm is not None:
                 parts.append(pcm)
                 if self.probe and valid and seq % 10 == 5:
@@ -334,6 +341,12 @@ class Room:
 
     def run(self):
         a = self.args
+        options = self.cfg.pop("_overlay", None)
+        if options and not self.probe:
+            from partydeck_voice_live import Mixer
+
+            self.live = Mixer(self)
+            self.live.start(options)
         if self.probe:
             for slot in (0, 1):
                 for n in range(25):
@@ -364,6 +377,8 @@ class Room:
         deadline = now() + a.wait if a.wait else math.inf
         while not self.should_stop():
             t = now()
+            if self.live:
+                self.live.poll(t)
             if self.host and self.meeting:
                 self.meeting.poll(self.wire.admit)
             try:
@@ -393,7 +408,10 @@ class Room:
                 break
             if not self.ready and t > self.active + 0.2:
                 if self.host and not self.probe:
-                    if self.audio:
+                    if self.live:
+                        if self.audio or self.live.devices.opening:
+                            self.live.devices.reset()
+                    elif self.audio:
                         self.audio.close()
                         self.audio = None
                         if self.gate:
@@ -403,8 +421,13 @@ class Room:
                     time.sleep(0.01)
                     continue
                 break
-            if not self.probe and self.ready and not self.audio:
+            opened = False
+            if self.live and self.ready:
+                opened = self.live.devices.ensure(t)
+            elif not self.probe and self.ready and not self.audio:
                 self.audio = open_audio(a.mode, self.cfg)
+                opened = True
+            if opened:
                 self.stats["silence_ms"] = 0
                 log(
                     event="audio",
@@ -441,16 +464,26 @@ class Room:
                     self.wire.send(c, b"P" + payload, False)
                 ping = t + 0.25
             # Service the audio server even between 20 ms decode deadlines.
-            can_play = not self.audio or self.audio.service_playback()
-            if self.audio and self.audio.mic and t < stop:
-                frame = self.audio.capture()
-                if frame is not None:
-                    for part in self.gate.process(frame):
-                        self.send_frame(part)
+            try:
+                can_play = not self.audio or self.audio.service_playback()
+                frame = self.audio.capture() if self.audio and self.audio.mic and t < stop else None
+            except OSError:
+                if not self.live:
+                    raise
+                self.live.devices.reset()
+                frame, can_play = None, True
+            if frame is not None and not (self.live and self.live.local["muted"]):
+                for part in self.gate.process(frame):
+                    self.send_frame(part)
             if t >= tick and can_play:
                 if self.probe and t < stop and self.seq < a.seconds * 50:
                     self.send_frame(signal(self.slot, self.seq))
-                self.tick(t)
+                try:
+                    self.tick(t)
+                except OSError:
+                    if not self.live:
+                        raise
+                    self.live.devices.reset()
                 tick += 0.020
                 if tick < t - 0.20:
                     tick = t + 0.02
@@ -527,6 +560,8 @@ class Room:
             self.enc.close()
         if self.wire:
             self.wire.close()
+        if self.live:
+            self.live.close()
 
 
 def clean_name(name):

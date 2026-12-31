@@ -197,6 +197,8 @@ class SharedAudio:
         keys = ("output", "input") if mode == "talk" else ("output",)
         devices = catalog(endpoint, keys)
         targets = {key: choose(endpoint, devices, key, cfg[key]) for key in keys}
+        self.devices = {key: PREFIX + name.decode("utf-8") for key, name in targets.items()}
+        self.source = targets.get("input")
         self.pa = pa = library()
         self.loop = self.context = self.speaker = self.mic = None
         self.pending = bytearray()
@@ -289,6 +291,8 @@ class SharedAudio:
             raise self.error("playback")
         if self.mic and pa.pa_stream_get_state(self.mic) != 2:
             raise self.error("microphone")
+        if self.mic and pa.pa_stream_get_device_name(self.mic) != self.source:
+            raise OSError("Microphone changed")
         # A dry stream after the end of a phrase is normal. Only count
         # advances *inside* the data submitted for this stream.
         if self.written:
