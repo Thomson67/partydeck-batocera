@@ -155,12 +155,13 @@ def guest_labels():
     return {
         'waiting': tr('Recherche du groupe BOIII…'),
         'joining': tr('Connexion au groupe BOIII…'),
-        'missing': tr('Hôte absent de la liste d’amis temporaire.'),
-        'offline': tr('Hôte introuvable. Vérifiez que son groupe est ouvert.'),
+        'missing': tr('Recherche de l’hôte dans la liste d’amis…'),
+        'offline': tr('Hôte indisponible sur BOIII. La recherche continue.'),
+        'closed': tr('Hôte en ligne. En attente de l’ouverture du groupe…'),
         'same': tr('Les deux PC utilisent le même code ami BOIII.'),
-        'menu': tr('Le menu en ligne de BOIII n’est pas prêt.'),
-        'social': tr('Le service Amis de BOIII ne répond pas.'),
-        'refused': tr('BOIII a refusé la demande de connexion.'),
+        'menu': tr('En attente du menu en ligne de BOIII…'),
+        'social': tr('En attente du service Amis de BOIII…'),
+        'refused': tr('Connexion non lancée. Nouvel essai automatique…'),
     }
 
 
