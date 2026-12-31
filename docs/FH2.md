@@ -2,7 +2,7 @@
 
 [English](#english)
 
-Le profil FH2 est inclus dans Windows Party 1.6.0.
+Le profil FH2 est disponible depuis Windows Party 1.6.0. La [version 1.6.1](release-1.6.1.md) corrige le blocage de la manette pendant les vibrations et ajoute le nom du salon.
 
 ## Préparation
 
@@ -281,7 +281,7 @@ Gardez le profil FH2 et les sauvegardes. Fermez les jeux et le configurateur, pu
 
 ## English
 
-Windows Party 1.6.0 includes the FH2 profile.
+Windows Party has included the FH2 profile since 1.6.0. [Version 1.6.1](release-1.6.1.md#english) fixes a controller freeze during rumble and adds custom lobby names.
 
 1. Run your own **Xbox One FH2 1.0.0.64 with Azimuth 1.0.4** once in solo and back up your saves. Keep Azimuth and the game in the same game tree, e.g. `drive_c/game/Azimuth` and `drive_c/game/Forza Horizon 2` or inside the same `.pc` folder. Point the launcher’s `DIR` to the directory containing `azimuth.exe` and `data/azimuth.ini`.
 2. Install a **GE-Proton-UMU** runner supporting `UMU_DIRECT_GAME` via UMU Runner Toolbox. PartyDeck uses the Windows Party runner if compatible, otherwise the newest compatible installed GE build. It requires direct mode and refuses to launch without a suitable runner.
@@ -292,7 +292,9 @@ Windows Party 1.6.0 includes the FH2 profile.
    **Windows Party → PartyDeck Online** opens the full directory without changing the saved Split or LAN profile. FH2 is the first supported game. Use **LB/RB** to browse tabs, **Up/Down** to select, **Left/Right** to change activity and **A/Cross** or **START/Options** to launch and join. **X** saves a favorite, **Y** refreshes and **SELECT** enters an address. Favorites and direct connections work during directory outages.
    Press **R3** or **F1** to **Create a lobby** even with an empty list. Select activity and visibility. Under **Server options**, choose an AI difficulty to enable Free Roam races, Road Trip races, King and Infected separately. Set 1–10 AI drivers for each arena mode, subject to available slots, and choose a random or back-of-grid start. Press **B** to return. Select **Link playit.gg** or press **START/Options** for a QR code if needed. The link persists. **X** lets you link another account. Guests can join without an account. Press **START/Options** to host.
 
-   When you launch as host, PartyDeck Online remembers the activity, visibility and AI settings for this game on this PC. Cancelling leaves the last settings intact. Your saved join address and configurator defaults remain separate. Set initial defaults in **Online → Options → Server options** or **Players** in the configurator. Online AI is off by default and independent of LAN and Split. Only the PartyDeck lobby host runs AI. Directory counts include human players only. Race rules, starts and voting remain in FH2.
+   In **Create a lobby** or the configurator’s **Online → Options**, select **Lobby name**. Enter up to 32 characters and press **START/Options** to confirm. Leave it blank for an automatic name. Both browsers show the name once the host responds. Anyone who can see the lobby can read the name, even if a password is required. Check the address in the details if two lobbies share a name.
+
+   When you launch as host, PartyDeck Online remembers the lobby name, activity, visibility and AI settings for this game on this PC. Cancelling leaves the last settings intact. Your saved join address and configurator defaults remain separate. Set initial defaults in **Online → Options → Server options** or **Players** in the configurator. Online AI is off by default and independent of LAN and Split. Only the PartyDeck lobby host runs AI. Directory counts include human players only. Race rules, starts and voting remain in FH2.
    When joining a playit.gg lobby automatically, PartyDeck passes the public IPv4 address and port to the game. It uses a lobby response less than one minute old or resolves the name on Batocera. Favorites retain the server name. Check the lobby to confirm that the player joined.
    The existing configurator also supports joining. Choose **Online**, leave **Community directory** blank and press **START/Options** on a session under **Options → Horizon Connect servers**. A join address takes priority over automatic hosting. Release the controls for a few seconds once on the road. Automatic selection picks Road Trip when it is the only populated activity, otherwise Free Roam. Override this in **Activity to join**. For **Manual** or if the automatic attempt fails, select the host’s activity under **Pause → Social**.
 7. To host, choose **Link playit.gg**, scan the private QR code and approve this PC on your phone once. Verify the associated account. Guests need no account. Pick **Session visibility** and **Activity to host** (Free Roam by default, or Road Trip). With no join address, **START/Options** or **Launch as host** in the configurator starts the tunnel and joins the activity when driving controls are ready. Leave the controller idle during the transition. Some game builds may still require confirmation. **Options → Automatic hosting** is on by default. When disabled, **Host a session** still clears the join address and hosts once. Direct EmulationStation launches that skip the configurator stay manual. For manual fallback, press **View** or **F12** in Pause, select an activity and open **My server → Set up** or **Join**.

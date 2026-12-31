@@ -15,9 +15,11 @@ Jouez en écran partagé sur un PC, en LAN sur deux PC Batocera ou en ligne dans
 Le lancement repose sur le Gamescope de PartyDeck et sur Wine/les runners de
 Batocera. Le dépôt ne distribue ni jeux, ni DLLs de jeux, ni sauvegardes Nucleus.
 
-## Windows Party 1.6.0
+## Windows Party 1.6.1
 
-**PartyDeck 1.6.0** ajoute [Forza Horizon 2 avec Horizon Connect](docs/FH2.md) en Split, LAN, hybride et en ligne. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
+La [version 1.6.1](docs/release-1.6.1.md) corrige le blocage de la manette pendant les vibrations et permet de nommer les salons FH2. Dans **PartyDeck Online → Créer un salon → Nom du salon**, saisissez jusqu’à 32 caractères et validez avec **START/Options**. Laissez le champ vide pour garder le nom automatique.
+
+[Forza Horizon 2 avec Horizon Connect](docs/FH2.md) est disponible en Split, LAN, hybride et en ligne. FH2 exige Azimuth 1.0.4 et GE-Proton-UMU avec `UMU_DIRECT_GAME`.
 
 Dans **Windows Party → [PartyDeck Online](docs/FH2.md#partydeck-online)**, appuyez sur **A/Croix** pour rejoindre le salon sélectionné ou sur **R3** pour créer le vôtre. FH2 est le premier jeu pris en charge.
 
@@ -25,7 +27,7 @@ Le configurateur et PartyDeck Online ont chacun une [fiche avec cinq visuels](as
 
 Activez [PartyDeck Voice](docs/FH2.md#partydeck-voice) dans **Paramètres** pour parler en LAN ou en ligne. **HK + Haut** ou **Ctrl + F8** ouvre le panneau en jeu pour régler le micro, la sortie et le volume de chaque personne. **HK + START** quitte la session.
 
-Pour passer de la 1.5.0 ou de `test/fh2` à la stable, suivez [l’installation](#installation) sur chaque PC. Gardez vos profils et sauvegardes. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
+Pour passer d’une version précédente ou de `test/fh2` à la stable, suivez [l’installation](#installation) sur chaque PC. Gardez vos profils et sauvegardes. Utilisez les mêmes versions du jeu et des mods sur les deux PC.
 
 ## LAN sur deux PC
 
@@ -56,7 +58,7 @@ Chaque PC détecte ses périphériques au lancement. L’écran d’attente affi
 
 Le PC hôte reçoit les premiers numéros de joueur. Avec 4 + 4, l’hôte utilise J1 à J4 et le second PC J5 à J8. Les manettes et les écrans sont attribués localement. Les sauvegardes restent sur leur PC dans le dossier du numéro attribué. Gardez la même répartition pour retrouver vos personnages. Le mode Split retrouve son nombre de joueurs et son hôte précédents. Le choix du GPU est global dans **Paramètres → GPU par défaut**.
 
-**[Guide LAN par jeu](docs/LAN.md)** · [Notes de version 1.6.0](docs/online-release.md)
+**[Guide LAN par jeu](docs/LAN.md)** · [Notes de version 1.6.1](docs/release-1.6.1.md) · [Version 1.6.0](docs/online-release.md)
 
 ## Version 1.5.0
 

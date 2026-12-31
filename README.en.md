@@ -14,9 +14,11 @@ Play on one Batocera PC in split screen, connect two PCs over LAN or join an onl
 
 Windows Party uses PartyDeck’s Gamescope build and Batocera’s Wine runners. Bring your own games and their DLLs. Nucleus saves are not included.
 
-## Windows Party 1.6.0
+## Windows Party 1.6.1
 
-**PartyDeck 1.6.0** adds [Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) for split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
+[Version 1.6.1](docs/release-1.6.1.md#english) fixes a controller freeze during rumble and lets you name FH2 lobbies. In **PartyDeck Online → Create a lobby → Lobby name**, enter up to 32 characters and press **START/Options** to confirm. Leave the field blank for an automatic name.
+
+[Forza Horizon 2 with Horizon Connect](docs/FH2.md#english) supports split screen, LAN, hybrid and online play. FH2 requires Azimuth 1.0.4 and GE-Proton-UMU with `UMU_DIRECT_GAME`.
 
 In **Windows Party → [PartyDeck Online](docs/FH2.md#english)**, press **A/Cross** to join the selected lobby or **R3** to create your own. FH2 is the first supported game.
 
@@ -24,7 +26,7 @@ The configurator and PartyDeck Online each include [five images](assets/launcher
 
 Enable [PartyDeck Voice](docs/FH2.md#english) in **Settings** for LAN or online play. **HK + Up** or **Ctrl + F8** opens the in-game panel for microphone, output and individual volume controls. **HK + START** exits the session.
 
-To upgrade from 1.5.0 or `test/fh2`, follow the [installation instructions](#installation) on each PC. Keep your profiles and saves. Use matching game builds and mods on both PCs.
+To upgrade from an earlier version or switch from `test/fh2` to stable, follow the [installation instructions](#installation) on each PC. Keep your profiles and saves. Use matching game builds and mods on both PCs.
 
 ## Two-PC LAN
 
@@ -55,7 +57,7 @@ Each PC detects its inputs at launch. The waiting screen shows local controls an
 
 The host PC gets the first player numbers. With 4 + 4, the host uses P1 to P4 and the second PC uses P5 to P8. Screens and controllers are assigned locally. Each PC keeps its own saves by assigned player number. Keep the same distribution to return to the same characters. Switching back to Split restores the previous player count and host selection. **Settings → Default GPU** applies to all games.
 
-**[LAN guide by game](docs/LAN.md#english)** · [1.6.0 release notes](docs/online-release.md#english)
+**[LAN guide by game](docs/LAN.md#english)** · [1.6.1 release notes](docs/release-1.6.1.md#english) · [Version 1.6.0](docs/online-release.md#english)
 
 ## Version 1.5.0
 
