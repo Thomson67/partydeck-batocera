@@ -200,6 +200,31 @@ class MixerTests(unittest.TestCase):
             self.assertTrue(self.opened(3))
             self.assertEqual([x.args[0] for x in op.call_args_list], ["listen", "listen"])
 
+    def test_controller_after_keyboard_open(self):
+        self.options["pads"] = ["assigned"]
+        win, pad, shortcut = Mock(screen=None), Mock(), Mock()
+        win.keys.return_value = []
+        win.show.side_effect = lambda _: setattr(win, "screen", True)
+        shortcut.poll.side_effect = iter([True] + [False] * 300)
+        pad.poll.side_effect = lambda _: "mic" if not self.ui.local["muted"] else None
+        with (
+            patch.object(overlay, "Pad", return_value=pad),
+            patch.object(overlay, "Shortcut", return_value=shortcut),
+            patch.object(overlay, "Window", return_value=win),
+            patch.object(overlay, "available", return_value=False),
+        ):
+            channel = Mock()
+            channel.recv.side_effect = [json.dumps(self.options), json.dumps(self.ui.status), b""]
+            with patch.object(
+                overlay.select,
+                "select",
+                side_effect=[([channel], [], []), ([], [], []), ([], [], []), ([channel], [], [])],
+            ):
+                overlay.run(channel)
+            self.assertTrue(json.loads(channel.send.call_args.args[0])["settings"]["muted"])
+            pad.grab.assert_called_once()
+            pad.poll.assert_called_once()
+
     @unittest.skipUnless(
         os.environ.get("PARTYDECK_TEST_OVERLAY") == "1", "only on a private Xvfb display"
     )
@@ -246,7 +271,9 @@ class MixerTests(unittest.TestCase):
         key("Control_L+F8")
         wid = wait(visible)
         if not wid:
-            self.fail("Panel did not take focus: " + overlay.tool("getwindowfocus", "-f", "getwindowname"))
+            self.fail(
+                "Panel did not take focus: " + overlay.tool("getwindowfocus", "-f", "getwindowname")
+            )
         self.assertEqual(overlay.tool("getwindowname", wid), "PartyDeck Voice")
         key("Return", "Right", "Return", "m")
         self.assertTrue(wait(lambda: self.mix.local["muted"] and 1 in self.mix.muted))
@@ -256,7 +283,10 @@ class MixerTests(unittest.TestCase):
         self.assertTrue(wait(lambda: not visible()))
         self.assertTrue(wait(lambda: overlay.tool("getwindowfocus", "-f") == game))
         wait(lambda: False, 1)
-        key("Control_L+F8")
+        # Batocera's previous_slot command opens the very same panel.
+        import shlex
+
+        subprocess.run(shlex.split(overlay.hotkey_action(self.options)), check=True)
         self.assertTrue(wait(visible))
         wait(lambda: False, 0.2)
         child = self.mix.child
@@ -332,7 +362,7 @@ class Shortcuts(unittest.TestCase):
             self.assertIsNone(poll(0.6, keys, y, x))
             self.assertIsNone(poll(0.8))
         poll(1, [314], -1)
-        self.assertIsNone(poll(1.1))
+        self.assertIsNone(poll(1.02))
         poll(2, [314], -1)
         poll(2.4, [314], -1)
         poll(2.5, [314, 315])
@@ -343,9 +373,11 @@ class Shortcuts(unittest.TestCase):
         self.assertEqual(poll(3.6), "open")
         device.grab.assert_not_called()
         pad.grab()
+        poll(3.9)
         self.assertEqual(poll(4, [308]), "mic")
         self.assertIsNone(poll(4.5, [308]))
         self.assertIsNone(poll(5, [314, 315]))
+        poll(5.5)
         self.assertEqual(poll(6, [], 0, 1), "right")
         pad.release()
         device.ungrab.assert_called_once()

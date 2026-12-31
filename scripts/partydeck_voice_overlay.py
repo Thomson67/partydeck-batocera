@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import select
+import shlex
 import socket
 import subprocess
 import sys
@@ -27,7 +28,7 @@ LABELS = {
     "hold_ms": "Délai de coupure",
 }
 VISIBLE = 3
-CHORD_TIME = 0.3
+CHORD_TIME = 0.06
 W, H = 760, 960
 
 
@@ -400,7 +401,17 @@ class Buttons:
             return action
 
 
-def available(config=Path("/userdata/system/configs/hotkeys.keys"), runtime=Path("/run")):
+def request_path(options):
+    return Path(options["state"]).with_name("open-panel")
+
+
+def hotkey_action(options):
+    return shlex.join(["touch", "--", str(request_path(options))])
+
+
+def available(
+    config=Path("/userdata/system/configs/hotkeys.keys"), runtime=Path("/run"), owned=None
+):
     """Only reuse the stock, unused previous-slot binding. Never change it."""
     try:
         if config.is_file():
@@ -418,7 +429,9 @@ def available(config=Path("/userdata/system/configs/hotkeys.keys"), runtime=Path
             if path.is_file():
                 state = json.loads(path.read_text(encoding="utf-8"))
                 keys = state.get("context", state).get("keys", {})
-                return not any(keys.get(k) for k in ("previous_slot", "KEY_PREVIOUS"))
+                return all(
+                    not keys.get(k) or keys[k] == owned for k in ("previous_slot", "KEY_PREVIOUS")
+                )
     except (OSError, ValueError, TypeError, AttributeError):
         return False
     return True
@@ -458,13 +471,13 @@ class Pad:
 
             self.hk = button("hotkey", e.BTN_MODE if e.BTN_MODE in keys else e.BTN_SELECT)
             self.up = button("up", e.BTN_DPAD_UP)
+            if e.BTN_SOUTH not in keys:
+                raise ValueError
             if (
-                self.hk not in keys
-                or self.hk in (self.up, e.BTN_START)
-                or e.BTN_SOUTH not in keys
+                self.hk in (self.up, e.BTN_START)
                 or layout.get("hotkey", {}).get("type", "button") != "button"
             ):
-                raise ValueError
+                self.hk = -1
             self.mapping = {
                 button("b", e.BTN_SOUTH): "ok",
                 button("a", e.BTN_EAST): "close",
@@ -500,6 +513,12 @@ class Pad:
                     actions.add(pair[int(value > 0)])
         if self.grabbed:
             # Never mistake HK + Start for "save" or another system combo for mute.
+            if self.hk in keys:
+                self.neutral = False
+                return
+            if not self.neutral:
+                self.neutral = not actions
+                return
             action = next(iter(actions)) if len(actions) == 1 and self.hk not in keys else None
             return self.buttons.poll(False, action, now, True)
         eligible = actions <= {"up"} and keys <= {self.hk, self.up}
@@ -510,7 +529,9 @@ class Pad:
     def grab(self):
         # Leave physical pads available to evmapy and Batocera's exit combo.
         if self.virtual:
-            self.device.grab()
+            with contextlib.suppress(OSError):
+                self.device.grab()
+        self.neutral = False
         self.grabbed = True
 
     def release(self):
@@ -668,6 +689,16 @@ class Window:
                 tool("windowfocus", self.old)
 
 
+def take_request(path):
+    try:
+        if path.is_file():
+            path.unlink()
+            return True
+    except OSError:
+        pass
+    return False
+
+
 def run(pipe):
     raw = pipe.recv(8192)
     if not raw:
@@ -689,7 +720,9 @@ def run(pipe):
     with contextlib.ExitStack() as cleanup:
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-scan")
         cleanup.callback(pool.shutdown, wait=False)
-        for path in dict.fromkeys(options["pads"] if available() else []):
+        request = request_path(options)
+        direct = available(owned=hotkey_action(options))
+        for path in dict.fromkeys(options["pads"]):
             try:
                 pad = Pad(path)
             except (OSError, ValueError, ImportError, AttributeError):
@@ -702,10 +735,12 @@ def run(pipe):
         except (OSError, AttributeError):
             pass
         cleanup.callback(win.close)
-        if not pads and not shortcut:
-            return
+        print(
+            f"PartyDeck Voice · controllers={len(pads)}/{len(options['pads'])} direct={int(direct)} keyboard={int(bool(shortcut))}",
+            flush=True,
+        )
         while True:
-            wait = 0.015 if win.screen is not None else 0.04
+            wait = 0.015 if win.screen is not None else 0.025
             if select.select([pipe], [], [], wait)[0]:
                 while True:
                     data = pipe.recv(16384)
@@ -722,8 +757,14 @@ def run(pipe):
             keys = []
             if shortcut and shortcut.poll(now):
                 keys.append("close" if win.screen is not None else "open")
+            if take_request(request) and win.screen is None and not keys:
+                keys.append("open")
             for pad in list(pads):
-                if win.screen is not None and pad is not active:
+                if (
+                    keys
+                    or (win.screen is not None and pad is not active)
+                    or (win.screen is None and not direct)
+                ):
                     continue
                 try:
                     action = pad.poll(now)
@@ -747,13 +788,12 @@ def run(pipe):
                 if key == "open":
                     panel.next_scan = 0
                     panel.preview = None
+                    # The native hotkey and Ctrl+F8 have no originating evdev
+                    # endpoint. Default to the first assigned gamepad in both cases.
+                    active = active or next(iter(pads), None)
                     win.show(panel)
                     if active:
-                        try:
-                            active.grab()
-                        except OSError:
-                            win.close()
-                            active = None
+                        active.grab()
                     break
                 if key == "close":
                     if active:

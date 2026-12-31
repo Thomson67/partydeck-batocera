@@ -1909,6 +1909,22 @@ class SessionHotkey:
         except (OSError, subprocess.SubprocessError) as error:
             print(f'Windows Party hotkey: {error}', flush=True)
 
+    def enable_voice(self, session):
+        options = session.cfg.get('_overlay') if session else None
+        if not self.action or not options or not shutil.which('touch'):
+            return
+        from partydeck_voice_overlay import available, hotkey_action
+        current = hotkey_context()
+        if (not current or current[0] != 'windows-party' or current[1].get('exit') != self.action
+                or not available()):
+            return
+        name, keys, common = current
+        try:
+            set_hotkey_context(self.binary, (name, {**keys, 'previous_slot': hotkey_action(options)}, common))
+            print('PartyDeck Voice · Batocera HK+Up enabled', flush=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'PartyDeck Voice · HK+Up unavailable ({type(error).__name__})', flush=True)
+
     def close(self):
         if not self.action:
             return
@@ -2596,10 +2612,11 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     elif os.environ.get(fh2.HOST_REQUEST,'').partition('/')[0] == profile_path(base, original).stem:
                         role = True
                     nickname = online_name(base) or profile['fh2']['names'][0]
-                attach(cleanup, base, profile, link, internet_host=role, nickname=nickname,
+                voice_session = attach(cleanup, base, profile, link, internet_host=role, nickname=nickname,
                        player=player_root/'j1', previous=voice_previous,
                        pads=[str(d.node) for seat in players for d in seat if d.category == GAMEPADS],
                        screen=boxes[0])
+                hotkey.enable_voice(voice_session)
             except Exception as exc:
                 print('PartyDeck Voice · unavailable ·', type(exc).__name__, flush=True)
         if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:
