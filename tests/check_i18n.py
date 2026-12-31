@@ -60,7 +60,9 @@ for language, title, restart in (
         ('fr', 'METTRE À JOUR PARTYDECK', 'Relancer PartyDeck'),
         ('en', 'UPDATE PARTYDECK', 'Restart PartyDeck')):
     lang.set_language(language)
-    for text in (*voice_panel.LABELS, *voice_panel.MODES.values(), *voice_panel.CONNECTIONS.values()):
+    for text in (*voice_panel.LABELS, *voice_panel.MODES.values(), *voice_panel.CONNECTIONS.values(),
+                 *voice_panel.MIC_LABELS, *voice_panel.MIC_MODES.values(),
+                 *voice_panel.MIC_HINTS, *voice_panel.MIC_STATUS.values()):
         assert text in lang.EN and lang.tr(text) == (text if language == 'fr' else lang.EN[text])
     assert voice_panel.label('listen') == ('Écoute seule' if language == 'fr' else 'Listen only')
     assert set(MENU_DESCRIPTIONS) == {'configurator', 'online'}

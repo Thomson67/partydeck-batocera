@@ -16,6 +16,7 @@ import struct
 import sys
 import time
 
+import partydeck_voice_mic as mic
 from partydeck_voice_audio import open_audio
 from partydeck_voice_room import Meeting, route
 
@@ -124,6 +125,7 @@ class Room:
         self.cfg = cfg
         self.args = args
         self.probe = args.mode == "probe"
+        self.gate = mic.Gate(mic.DEFAULTS | cfg) if args.mode == "talk" else None
         self.slot = 0 if self.host else None
         self.peers = {}
         self.ready = set()
@@ -359,6 +361,8 @@ class Room:
                     if self.audio:
                         self.audio.close()
                         self.audio = None
+                        if self.gate:
+                            self.gate.reset()
                     if t >= stop:
                         break
                     time.sleep(0.01)
@@ -403,7 +407,8 @@ class Room:
             if self.audio and self.audio.mic and t < stop:
                 frame = self.audio.capture()
                 if frame is not None:
-                    self.send_frame(frame)
+                    for part in self.gate.process(frame):
+                        self.send_frame(part)
             if t >= tick and can_play:
                 if self.probe and t < stop and self.seq < a.seconds * 50:
                     self.send_frame(signal(self.slot, self.seq))

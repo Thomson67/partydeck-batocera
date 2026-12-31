@@ -179,13 +179,22 @@ Cette entrée démarre une session Internet à un joueur sur ce PC. Elle conserv
 
 Ouvrez **Paramètres → PartyDeck Voice** dans le configurateur ou appuyez sur **LT/L2** ou **F7** depuis la liste des salons ou la création d’un salon. Les deux menus partagent un profil vocal par PC. Voice fonctionne sans compte vocal ni NAS.
 
-1. Réglez séparément **Vocal en ligne** et **Vocal en LAN**. Les deux sont désactivés au départ. **Écoute seule** garde le micro fermé. **Micro actif** transmet en continu dès la connexion au groupe vocal.
+1. Réglez séparément **Vocal en ligne** et **Vocal en LAN**. Les deux sont désactivés au départ. **Écoute seule** garde le micro fermé en partie. **Micro actif** utilise votre réglage de transmission, en continu par défaut.
 2. Choisissez le micro, la sortie et le volume des voix avec les flèches. Voice utilise le serveur audio partagé de Batocera. Vous pouvez utiliser le même casque USB pour le jeu, les voix et le micro. **Y/Triangle** ou **F3** actualise les périphériques. Si plusieurs appareils correspondent à un ancien réglage, sélectionnez à nouveau le bon micro et la bonne sortie.
 3. En **LAN**, Voice suit automatiquement les deux PC associés. En **Online**, l’hôte et les invités choisissent **Connexion vocale en ligne → Salon automatique**. Ce choix est déjà sélectionné sur les nouveaux profils. Les anciens groupes privés conservent leur réglage jusqu’à ce que vous le changiez.
 4. Validez avec **START/Options** ou **F5** sur chaque PC. Le premier enregistrement avec Voice activé télécharge le [module Linux x86-64](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-Voice-v1) d’environ 5,7 Mo. **B/Rond** ou Échap annule les modifications.
 5. Créez un salon ou rejoignez-en un portant la mention **Voice**. Dès que FH2 confirme votre entrée dans la même activité que l’hôte, Voice utilise le tunnel UDP du jeu. Vous n’avez ni code ni adresse à saisir et aucun port supplémentaire à ouvrir. Les participants de la même activité peuvent vous entendre en mode Micro actif. Quitter cette activité coupe le vocal. Sans hôte compatible, la partie continue sans voix.
 
 Pour parler entre amis indépendamment du salon, choisissez **Groupe privé**. Partagez alors le code en privé et saisissez-le avec **A/Croix** ou Entrée. Le champ IPv4 reste vide sur le même réseau. À distance, ce mode demande l’IPv4 de l’hôte et une connexion directe sur les ports UDP 48437 et 48438. **X/Carré** ou **F2** sur le code permet de le renouveler. Le mode Split seul n’active pas Voice.
+
+##### Tester et régler le micro
+
+Ouvrez **Test et réglages du micro** avec **X/Carré** ou **F2** depuis le menu Voice. Le micro s’ouvre uniquement lorsque vous lancez le test ou le calibrage.
+
+- **Y/Triangle** ou **F3** mesure le bruit ambiant pendant deux secondes. Restez silencieux. Le calibrage active la transmission **À la voix** et ajuste le seuil.
+- **X/Carré** ou **F2** lance quatre secondes de test avec une jauge de niveau. Le micro se ferme avant la réécoute sur la sortie choisie. Le test reste en mémoire sur ce PC, sans fichier ni envoi au salon. **B/Cercle** ou Échap interrompt le test.
+- Baissez le seuil pour capter une voix faible, augmentez-le si le bruit de fond déclenche le micro. Diminuez le gain en cas de saturation. Allongez le délai si les fins de mots sont coupées.
+- **START/Options** ou **F5** enregistre les réglages sur ce PC pour les sessions Online et LAN.
 
 #### Créer un salon depuis PartyDeck Online
 
@@ -342,13 +351,22 @@ Press **L3** or **F4** in the launcher to edit your **Online name**. You can als
 
 Open **Settings → PartyDeck Voice** or press **LT/L2** or **F7** from the Online room list or host screen. Both menus use the same voice profile on this PC. No voice account or NAS is required.
 
-1. Enable voice separately for Online and LAN. Both start off. **Listen only** keeps the microphone closed. **Open mic** transmits continuously once connected to the voice group.
+1. Enable voice separately for Online and LAN. Both start off. **Listen only** keeps the microphone closed during games. **Open mic** uses the transmission setting, continuous by default.
 2. Use left/right to select the microphone, playback device and voice volume. Voice uses Batocera’s shared audio server so one USB headset can handle game sound, chat and the microphone. **Y/Triangle** or **F3** refreshes the list. If several devices match an older selection, select the intended microphone and output again.
 3. **LAN** follows the paired PCs automatically. In **Online**, the host and guests select **Online voice connection → Automatic room**. This is the default for new profiles. Existing private groups retain their settings until you change them.
 4. Press **START/Options** or **F5** on each PC to save. The first save with voice enabled downloads the [Linux x86-64 module](https://github.com/Thomson67/partydeck-dependencies/releases/tag/PartyDeck-Voice-v1), about 5.7 MB. **B/Circle** or Escape cancels changes.
 5. Host or join a room marked **Voice**. When FH2 confirms you have joined the host’s activity, voice uses the existing game UDP tunnel. No code, address or extra port is required. Players in that activity can hear you in Open mic mode. Leaving the activity disconnects voice. Games with an incompatible host still work without room voice.
 
 For a separate conversation among friends, choose **Private group**. Share the group code privately and enter it with **A/Cross** or Enter. Leave the address blank on the same network. Remote private groups require the host’s IPv4 address and direct access to UDP 48437 and 48438. **X/Square** or **F2** generates a new code on that row. Voice remains off in Split mode.
+
+#### Testing and tuning the microphone
+
+Choose **Microphone settings and test** in Voice or press **X/Square** or **F2**. The microphone only opens when you explicitly start a test or calibration.
+
+- **Y/Triangle** or **F3** measures room noise for two seconds. Stay quiet. Calibration enables **Voice activated** transmission and sets the threshold.
+- **X/Square** or **F2** starts a four-second test with a level meter. The microphone closes before playback on the selected output. Audio stays in memory on this PC and is never saved or sent to a room. Press **B/Circle** or Escape to cancel.
+- Lower the threshold for quiet speech or raise it to ignore background noise. Reduce gain if you see clipping. Increase release delay if the ends of words are cut off.
+- **START/Options** or **F5** saves your preferences on this PC for Online and LAN sessions.
 
 ### AMD stability in Split and Online · v48
 

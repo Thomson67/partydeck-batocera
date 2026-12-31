@@ -3739,6 +3739,8 @@ class App:
                     redraw = False
                 self.clock.tick(60)
         finally:
+            if self.voice_panel is not None:
+                self.voice_panel.stop_test()
             self.close_fh2_panel()
             self.pg.quit()
             self.artwork_pool.shutdown(wait=False, cancel_futures=True)

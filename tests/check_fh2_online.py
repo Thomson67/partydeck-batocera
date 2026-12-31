@@ -572,6 +572,14 @@ def online_host(root):
             assert app.voice_panel.cfg['connection'] == 'private'
             app.draw()
             app.action('left')
+            app.action('save')
+            assert app.voice_panel.mic_row == 0 and not app.voice_panel.testing
+            app.action('down')
+            app.action('right')
+            assert app.voice_panel.cfg['activation'] == 'voice'
+            app.draw()
+            app.action('back')
+            assert app.voice_panel.mic_row is None
             app.draw()
             app.action('back')
             assert not app.voice_panel and app.voice_config['online'] == 'off'

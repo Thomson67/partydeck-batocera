@@ -5,10 +5,11 @@ import time
 
 import partydeck_voice as voice
 import partydeck_voice_audio as audio
+import partydeck_voice_mic as mic
 import partydeck_voice_pulse as pulse
 from partydeck_i18n import tr
 
-ROWS = ("online", "connection", "lan", "input", "output", "volume", "code", "address")
+ROWS = ("online", "connection", "lan", "input", "output", "volume", "mic", "code", "address")
 LABELS = (
     "Vocal en ligne",
     "Connexion vocale en ligne",
@@ -16,11 +17,41 @@ LABELS = (
     "Microphone",
     "Sortie vocale",
     "Volume des voix",
+    "Test et réglages du micro",
     "Code du groupe en ligne",
     "IPv4 de l’hôte vocal",
 )
 MODES = {"off": "Désactivé", "listen": "Écoute seule", "talk": "Micro actif"}
 CONNECTIONS = {"room": "Salon automatique", "private": "Groupe privé"}
+MIC_ROWS = ("test", "activation", "gain", "threshold", "hold_ms")
+MIC_LABELS = (
+    "Tester le micro",
+    "Transmission",
+    "Gain du micro",
+    "Seuil d’activation",
+    "Délai de coupure",
+)
+MIC_MODES = {"continuous": "En continu", "voice": "À la voix"}
+MIC_HINTS = (
+    "Parlez pendant 4 s. Le micro se ferme avant la réécoute sur la sortie vocale.",
+    "À la voix envoie le son quand il dépasse le seuil. En continu transmet aussi les sons faibles.",
+    "Le gain agit sur la voix envoyée. Réduisez-le si le signal sature.",
+    "Un seuil plus bas détecte les voix faibles. Relevez-le pour ignorer le bruit ambiant.",
+    "La voix reste ouverte après le dernier son détecté pour préserver la fin des mots.",
+)
+MIC_STATUS = {
+    "ready": "Prêt · Micro fermé",
+    "opening": "Ouverture du micro…",
+    "calibrating": "Gardez le silence…",
+    "recording": "Parlez maintenant",
+    "replaying": "Réécoute · Micro fermé",
+    "done": "Test terminé",
+    "calibrated": "Seuil ajusté · À la voix",
+    "noise_error": "Calibrage à refaire",
+    "quiet": "Aucune voix transmise",
+    "error": "Test indisponible",
+    "cancelled": "Test annulé",
+}
 MINT = (86, 237, 199)
 WHITE = (244, 248, 255)
 GREY = (169, 190, 216)
@@ -34,6 +65,9 @@ def label(mode):
 class Panel:
     def __init__(self, app):
         self.row = 0
+        self.mic_row = None
+        self.test = None
+        self.testing = False
         self.future = None
         self.cfg = app.voice_config.copy()
         app.notice_until = 0
@@ -63,6 +97,8 @@ class Panel:
         return ROWS if self.cfg["connection"] == "private" else ROWS[:-2]
 
     def value(self, key):
+        if key == "mic":
+            return tr(MIC_MODES[self.cfg["activation"]]) + "     ›"
         val = self.cfg[key]
         if key == "connection":
             return tr(CONNECTIONS[val])
@@ -130,6 +166,12 @@ class Panel:
         self.future = app.library_pool.submit(voice.prepare, app.model.base)
 
     def poll(self, app):
+        if self.testing:
+            if not self.test.thread.is_alive():
+                self.testing = False
+                if self.test.phase == "calibrated" and self.test.suggestion is not None:
+                    self.cfg.update(activation="voice", threshold=self.test.suggestion)
+            return True
         if self.future is None or not self.future.done():
             return False
         done, self.future = self.future, None
@@ -146,6 +188,9 @@ class Panel:
         return True
 
     def action(self, app, action):
+        if self.mic_row is not None:
+            self.mic_action(app, action)
+            return
         if app.keyboard:
             app.keyboard_action(action)
             return
@@ -165,8 +210,13 @@ class Panel:
             self.refresh()
         elif action == "save" and key == "code":
             self.cfg["code"] = voice.new_code()
+        elif action == "save" or (key == "mic" and action == "ok"):
+            self.mic_row = 0
+            self.test = None
         elif action in ("left", "right", "ok"):
             step = -1 if action == "left" else 1
+            if key == "mic":
+                return
             if key in ("code", "address"):
                 if action == "ok":
                     self.edit(app, key)
@@ -186,8 +236,56 @@ class Panel:
                 ):
                     self.cfg["code"] = voice.new_code()
 
+    def stop_test(self):
+        if self.testing:
+            self.test.cancel()
+
+    def mic_action(self, app, action):
+        if self.testing:
+            if action in ("back", "voice"):
+                self.stop_test()
+            return
+        if self.future:
+            if action == "back":
+                app.voice_panel = None
+            return
+        self.warning = ""
+        key = MIC_ROWS[self.mic_row]
+        if action in ("back", "voice"):
+            self.mic_row = None
+            self.test = None
+        elif action == "launch":
+            self.confirm(app)
+        elif action in ("up", "down"):
+            self.mic_row = (self.mic_row + (1 if action == "down" else -1)) % len(MIC_ROWS)
+        elif action in ("save", "search") or (action == "ok" and key == "test"):
+            if not self.audio_available or self.missing("input") or self.missing("output"):
+                self.warning = tr("Choisissez un périphérique disponible ou actualisez la liste.")
+                return
+            if not self.cfg["volume"] and action != "search":
+                self.warning = tr("Augmentez le volume des voix pour entendre la réécoute.")
+                return
+            self.test = mic.MicTest(self.cfg, calibrate=action == "search")
+            self.testing = True
+            self.test.start()
+        elif action in ("left", "right", "ok") and key != "test":
+            self.test = None
+            if key == "activation":
+                self.cfg[key] = "voice" if self.cfg[key] == "continuous" else "continuous"
+            else:
+                low, high, step = mic.LIMITS[key]
+                self.cfg[key] = max(
+                    low, min(high, self.cfg[key] + (-step if action == "left" else step))
+                )
+                if key != "gain":
+                    self.cfg["activation"] = "voice"
+
     def hint(self):
         key = ROWS[self.row]
+        if key == "mic":
+            return tr(
+                "Réglez la sensibilité et testez votre micro en local, sans rejoindre de salon."
+            )
         if key in ("online", "connection") and self.cfg["connection"] == "room":
             return tr(
                 "Le vocal rejoint automatiquement les joueurs de votre activité si l’hôte a activé Voice."
@@ -202,7 +300,7 @@ class Panel:
             return tr("Le vocal suit les deux PC associés en LAN. Aucun code vocal à saisir.")
         if key == "input":
             return tr(
-                "Micro actif transmet en continu une fois connecté. Écoute seule garde le micro fermé."
+                "Micro actif utilise vos réglages de transmission. Écoute seule garde le micro fermé en partie."
             )
         if key in ("volume", "output"):
             return tr(
@@ -216,33 +314,137 @@ class Panel:
             "Partagez ce code en privé. Un invité saisit celui de l’hôte. Le code est conservé sur ce PC."
         )
 
+    def draw_mic(self, app):
+        test = self.test
+        phase = test.phase if test else "ready"
+        busy = self.testing or self.future is not None
+        threshold = self.cfg["threshold"]
+        gated = self.cfg["activation"] == "voice"
+        app.text(tr("Test et réglages du micro"), 70, 46, 36, WHITE, 970)
+        app.text(tr("TEST LOCAL"), 1122, 64, 20, MINT, 245)
+        app.text(self.value("input"), 73, 116, 20, GREY, 1260)
+        app.box((68, 166, 734, 534), (20, 30, 46))
+        values = (
+            tr("Parler 4 s"),
+            tr(MIC_MODES[self.cfg["activation"]]),
+            str(self.cfg["gain"]) + " %",
+            str(threshold) + " dB",
+            str(self.cfg["hold_ms"]) + " ms",
+        )
+        for i, (label_text, value) in enumerate(zip(MIC_LABELS, values)):
+            top = 184 + i * 100
+            selected = i == self.mic_row and not busy
+            color = MINT if selected else (GREY if (not gated and i >= 3) else WHITE)
+            app.box(
+                (84, top, 702, 86),
+                (26, 60, 74) if selected else (26, 39, 58),
+                MINT if selected else None,
+            )
+            app.text(tr(label_text), 108, top + 27, 22, color, 338)
+            app.text(value, 505, top + 27, 22, color, 241)
+            if selected and i:
+                app.text("‹", 464, top + 22, 28, MINT, 32)
+                app.text("›", 741, top + 22, 28, MINT, 32)
+
+        app.box((824, 166, 548, 534), (20, 30, 46))
+        app.text(tr("NIVEAU DU MICRO"), 856, 195, 18, GREY, 462)
+        warn = phase in ("error", "quiet", "noise_error")
+        app.text(tr(MIC_STATUS[phase]), 856, 239, 28, GOLD if warn else WHITE, 495)
+        x, y = 858, 333
+        db = test.level if test else -80
+        for n in range(40):
+            segment = -60 + (n + 1) * 1.5
+            color = MINT if segment <= -12 else GOLD if segment <= -4 else (255, 111, 113)
+            app.box((x + n * 12, y, 8, 50), color if segment <= db else (48, 66, 88))
+        if gated:
+            app.box((x + int((threshold + 60) * 8), y - 13, 3, 76), WHITE)
+        for n, label_text in enumerate(("-60", "-45", "-30", "-15", "0")):
+            app.text(label_text, x - 6 + n * 118, 404, 16, GREY, 51)
+        if test and test.clipped:
+            signal = tr("Saturation · Baissez le gain")
+        elif phase == "recording":
+            signal = tr("Son détecté") if test.active else tr("Sous le seuil")
+        elif test and test.peak > -79:
+            signal = tr("Niveau maximal · {level} dB", level=round(test.peak))
+        else:
+            signal = (
+                tr("Trait blanc · Seuil d’activation") if gated else tr("Transmission continue")
+            )
+        app.text(signal, 856, 460, 20, GOLD if test and test.clipped else MINT, 480)
+        app.box((858, 518, 476, 10), (48, 66, 88))
+        if test and test.progress > 0:
+            app.box((858, 518, max(4, round(476 * test.progress)), 10), MINT)
+        app.text(tr("SORTIE DE RÉÉCOUTE"), 856, 573, 18, GREY, 475)
+        app.text(self.value("output"), 856, 615, 20, WHITE, 483)
+        guide = {
+            "error": "Impossible d’ouvrir les périphériques. Vérifiez le micro et la sortie vocale.",
+            "quiet": "Vérifiez le micro, montez le gain ou abaissez le seuil.",
+            "noise_error": "Niveau trop faible ou trop élevé. Vérifiez le micro et recommencez au calme.",
+            "calibrating": "Ne parlez pas pendant 2 s. Le bruit de la pièce sert à régler le seuil.",
+            "calibrated": "Seuil ajusté au bruit ambiant. Testez votre voix puis enregistrez pour le conserver.",
+            "recording": "Parlez pendant 4 s. Le test reste sur ce PC et ne crée aucun fichier.",
+            "replaying": "Vous entendez le résultat du gain et du seuil choisis. Le micro est fermé.",
+        }
+        help_text = (
+            tr("Préparation du module vocal…")
+            if self.future
+            else self.warning or tr(guide.get(phase, MIC_HINTS[self.mic_row]))
+        )
+        app.text(help_text, 73, 729, 20, GOLD if self.warning or warn else MINT, 1294)
+        app.text(
+            tr(
+                "Calibrer mesure 2 s de silence et active le mode À la voix. Le test ne rejoint aucun salon."
+            ),
+            73,
+            766,
+            18,
+            GREY,
+            1294,
+        )
+        if not busy:
+            app.hint("ok", tr("Choisir"), 72, 828, 220)
+            app.hint("save", tr("Test micro"), 312, 828, 228)
+            app.hint("search", tr("Calibrer"), 567, 828, 225)
+            app.hint("launch", tr("Enregistrer"), 837, 828, 302)
+        app.hint("back", tr("Annuler") if busy else tr("Retour"), 1176, 828, 210)
+        app.present()
+
     def draw(self, app):
         if app.layout_target != app.screen.get_size():
             app.resize_layout(app.screen.get_size())
         app.canvas.fill((11, 17, 29))
+        if self.mic_row is not None:
+            self.draw_mic(app)
+            return
         for i, h in enumerate((12, 24, 44, 31, 16, 24, 10)):
             app.box((70 + 9 * i, 78 - h // 2, 5, h), MINT)
         app.text(voice.TITLE, 153, 51, 36, WHITE, 520)
         app.text(tr("PARAMÈTRES AUDIO"), 1010, 67, 20, GREY, 370)
         app.text(
-            tr("Un profil vocal par PC · Aucun micro ouvert dans ce menu"), 72, 120, 20, GREY, 1250
+            tr("Un profil vocal par PC · Le micro reste fermé en dehors du test dans ce menu"),
+            72,
+            120,
+            20,
+            GREY,
+            1250,
         )
         compact = self.cfg["connection"] == "private"
         for i, key in enumerate(self.rows()):
-            y = 166 + i * (68 if compact else 86)
+            y = 166 + i * (60 if compact else 77)
+            dy = 12 if compact else 18
             selected = self.row == i
             app.box(
-                (68, y, 1304, 61 if compact else 67),
+                (68, y, 1304, 54 if compact else 67),
                 (26, 60, 74) if selected else (24, 34, 52),
                 MINT if selected else None,
             )
-            app.text(tr(LABELS[i]), 94, y + 18, 22, MINT if selected else WHITE, 435)
+            app.text(tr(LABELS[i]), 94, y + dy, 22, MINT if selected else WHITE, 435)
             value = self.value(key)
-            if selected and key not in ("code", "address"):
-                app.text("‹", 558, y + 13, 28, MINT, 35)
-                app.text("›", 1325, y + 13, 28, MINT, 35)
-            color = GOLD if self.missing(key) or self.cfg[key] == "talk" else WHITE
-            app.text(value, 609, y + 18, 22, color, 694)
+            if selected and key not in ("code", "address", "mic"):
+                app.text("‹", 558, y + dy - 5, 28, MINT, 35)
+                app.text("›", 1325, y + dy - 5, 28, MINT, 35)
+            color = GOLD if self.missing(key) or self.cfg.get(key) == "talk" else WHITE
+            app.text(value, 609, y + dy, 22, color, 694)
         help_text = (
             tr("Préparation du module vocal…") if self.future else self.warning or self.hint()
         )
@@ -270,6 +472,8 @@ class Panel:
             app.hint("search", tr("Actualiser"), 300, 828, 245)
             if ROWS[self.row] == "code":
                 app.hint("save", tr("Nouveau code"), 562, 828, 252)
+            else:
+                app.hint("save", tr("Test micro"), 562, 828, 252)
             app.hint("launch", tr("Enregistrer"), 852, 828, 282)
         app.hint("back", tr("Annuler"), 1176, 828, 210)
         if app.keyboard:

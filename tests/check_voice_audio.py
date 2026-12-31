@@ -19,6 +19,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import partydeck_voice as voice
 import partydeck_voice_audio as audio
+import partydeck_voice_mic as mic
 import partydeck_voice_pulse as pulse
 from partydeck_voice_panel import Panel
 
@@ -276,16 +277,29 @@ class SharedPlayback(unittest.TestCase):
             tone = array.array(
                 "h", (round(7200 * math.sin(2 * math.pi * i * 431 / 16000)) for i in range(16000))
             )
-            source.write(tone.tobytes() * 22)
+            source.write(tone.tobytes() * 36)
             source.seek(0)
             feed = spawn([*pacat, "--playback", "--device=pdv_signal"], stdin=source)
             until(lambda: len(ctl("list", "short", "sink-inputs").splitlines()) >= 2)
+            if not quantum:
+                preview = mic.MicTest(
+                    dict(voice.DEFAULTS, activation="voice", input=OLD, output=OLD)
+                )
+                stack.callback(preview.cancel)
+                preview.start()
+                preview.thread.join(14)
+                self.assertEqual(preview.phase, "done")
+                self.assertTrue(preview.triggered)
+                self.assertFalse(preview.clipped)
+                print("Local microphone replay complete on virtual PipeWire devices")
             observed = stack.enter_context(tempfile.TemporaryFile())
             monitor = spawn([*pacat, "--record", "--device=" + SINK + ".monitor"], stdout=observed)
             key = secrets.token_bytes(32)
             clients = []
             for host in (True, False):
                 cfg = dict(voice.DEFAULTS, input=OLD, output=OLD) if host else dict(voice.DEFAULTS)
+                if host and quantum:
+                    cfg.update(activation="voice", gain=120, threshold=-38)
                 log = stack.enter_context(tempfile.TemporaryFile())
                 proc = voice.process(
                     libs,

@@ -13,11 +13,13 @@ import threading
 import zipfile
 from pathlib import Path
 
+import partydeck_voice_mic as mic
 from partydeck_i18n import tr
 
 TITLE = "PartyDeck Voice"
 MODES = ("off", "listen", "talk")
 DEFAULTS = {
+    **mic.DEFAULTS,
     "online": "off",
     "connection": "room",
     "lan": "off",
@@ -73,6 +75,11 @@ def validate(data):
         raise ValueError
     if not all(type(cfg[k]) is type(v) for k, v in DEFAULTS.items()):
         raise ValueError
+    if cfg["activation"] not in ("continuous", "voice"):
+        raise ValueError
+    for key, (low, high, step) in mic.LIMITS.items():
+        if not low <= cfg[key] <= high or (cfg[key] - low) % step:
+            raise ValueError
     if any(cfg[k] not in MODES for k in ("lan", "online")) or not 0 <= cfg["volume"] <= 100:
         raise ValueError
     for key in ("input", "output"):
@@ -201,7 +208,9 @@ def process(
         args.extend(("--room", "--port", str(room_port)))
     env = os.environ.copy()
     env["PARTYDECK_VOICE_LIB"] = str(libs)
-    audio = {name: cfg[name] for name in ("input", "output", "volume")}
+    audio = {
+        name: cfg.get(name, DEFAULTS[name]) for name in ("input", "output", "volume", *mic.DEFAULTS)
+    }
     payload = (key.hex() + "\n" + json.dumps(audio) + "\n").encode()
     child = subprocess.Popen(args, env=env, stdin=subprocess.PIPE, stdout=output, stderr=output)
     try:
