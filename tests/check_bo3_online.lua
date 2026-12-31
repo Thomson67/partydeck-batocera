@@ -8,7 +8,10 @@ local function mount(action, id, voice, route)
     local dest = action == "friend" and "18446744073709486079" or "93.184.216.34:27017"
     local header = string.format('local action, endpoint, launch = %q, %q, %q\n', action, dest, id)
     local social = 'local socialId = "FFFFFFFFFFFEFFFF"\n'
-    if route then social = social .. string.format("local publicParty = %q\n",route) end
+    if route then
+        social = social .. string.format("local publicParty = %q\nlocal publicCampaign = %s\n",
+            route, tostring(id:match("^cp%-") ~= nil))
+    end
     return assert(loadstring(header .. social .. "local nativeVoice = " .. tostring(voice) .. "\n" .. code))()
 end
 local menu = {m_eventHandlers={}}
@@ -425,3 +428,21 @@ nav=11
 step(100)
 assert(timer.closed and #commands==before+1)
 print("BOIII Online · single public handoff, busy lobby, self and cancellation OK")
+nav=4
+start("friend","cp-ready",nil,address)
+step(6)
+assert(calls[#calls]=="campaign" and #commands==before+1)
+nav, active, busy = 11, 2, true
+step(10)
+busy=false
+step(5)
+assert(not timer.closed and #commands==before+1)
+step(80)
+assert(timer.closed and #commands==before+2 and commands[#commands]=="connect "..address)
+nav,active=4,1
+start("friend","cp-change",nil,address)
+step(6)
+nav=12
+step(30)
+assert(timer.closed and #commands==before+2)
+print("BOIII Online · wait for Campaign, stable lobby and cancelled mode change OK")

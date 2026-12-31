@@ -178,9 +178,11 @@ def ui_script(template, intent, voice='game', *, friend=None, public_party=None)
         # where the 64-bit identifier never passes through a Lua number.
         header += f'local socialId = "{int(endpoint):016X}"\n'
         if public_party:
-            header += f'local publicParty = "{party_address(public_party)}"\n'
+            route, mode = public_party
+            header += f'local publicParty = "{party_address(route)}"\n'
+            header += 'local publicCampaign = ' + ('true' if mode == 'cp' else 'false') + '\n'
         else:
-            header += 'local publicParty = nil\n'
+            header += 'local publicParty, publicCampaign = nil, false\n'
         labels = ','.join(key+'="'+''.join('\\%03d' % b for b in text.encode('utf-8'))+'"'
                           for key, text in guest_labels().items())
         header += 'local guestText = {'+labels+'}\n'
@@ -418,7 +420,7 @@ def public_route(code):
             info = party_info((host, int(port)))
             if (info and str(primary_id(info)) == code and info.get(b'gametype')
                     and info.get(b'sub_protocol', b'0') in (b'0', b'1')):
-                return endpoint
+                return endpoint, PLAYMODES.get(info.get(b'playmode'), b'other').decode('ascii')
         except (OSError, ValueError):
             continue
     return None
@@ -438,7 +440,7 @@ def prepare_guest(cleanup, digest):
         prefix='partydeck-bo3-', dir='/tmp' if os.name == 'posix' else None))
     fd, path = tempfile.mkstemp(dir=folder)
     with os.fdopen(fd, 'wb') as handle:
-        handle.write((key+'\n'+code+('\n'+route if route else '')).encode('ascii'))
+        handle.write('\n'.join((key, code, *(route or ()))).encode('ascii'))
     return Path(path)
 
 
@@ -450,8 +452,11 @@ def guest_invitation(key):
             with GUEST_FILE.open('rb') as handle:
                 target, sep, data = handle.read(96).decode('ascii').partition('\n')
             if sep and target == key:
-                code, _, route = data.partition('\n')
-                return friend_code(code), party_address(route) if route else None
+                code, *route = data.split('\n')
+                if not route:
+                    return friend_code(code), None
+                if len(route) == 2 and route[1] in MODES[1:]:
+                    return friend_code(code), (party_address(route[0]), route[1])
     except (OSError, ValueError):
         pass
     raise ValueError(tr('BO3 · Invitation absente du lancement. Sélectionnez à nouveau le salon.'))

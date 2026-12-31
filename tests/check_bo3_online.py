@@ -102,7 +102,7 @@ def internet_route():
             patch.object(ezz.secrets, 'token_hex', return_value='abc'):
         sock = create.return_value.__enter__.return_value
         sock.recv.side_effect = [reply, lobby]
-        assert ezz.public_route(CODE) == ADDR
+        assert ezz.public_route(CODE) == (ADDR,'cp')
         assert [c.args[0] for c in sock.send.call_args_list] == [
             ezz.PREFIX + b'friendLookup 1 abc ' + CODE.encode(), ezz.PREFIX + b'getInfo abc']
         assert [c.args[0] for c in sock.connect.call_args_list] == [
@@ -156,17 +156,18 @@ def groups():
         assert api.call_count == 1
         api.side_effect = [TimeoutError(), {'code':CODE}]
         with ExitStack() as cleanup, patch.dict(os.environ, {ezz.REQUEST:'abc/friend/'+GROUP}), \
-                patch.object(ezz, 'public_route', return_value=ADDR) as route:
+                patch.object(ezz, 'public_route', return_value=(ADDR,'cp')) as route:
             assert ezz.prepare_guest(cleanup,'different') is None
             staged = ezz.prepare_guest(cleanup,'abc')
             route.assert_called_once_with(CODE)
             assert CODE not in str(staged) and CODE not in os.environ[ezz.REQUEST]
             with patch.object(ezz, 'GUEST_FILE', staged), patch.object(ezz.net, 'request',side_effect=AssertionError):
-                assert ezz.guest_invitation(GROUP) == (CODE, ADDR)
+                assert ezz.guest_invitation(GROUP) == (CODE, (ADDR,'cp'))
                 check.assertRaises(ValueError, ezz.guest_invitation, 'pd:'+'a'*32)
-                script = ezz.ui_script(template, ('friend', GROUP), friend=CODE, public_party=ADDR)
+                script = ezz.ui_script(template, ('friend', GROUP), friend=CODE, public_party=(ADDR,'cp'))
                 assert b'local publicParty = "' + ADDR.encode() + b'"' in script
-                staged.write_bytes((GROUP+'\n'+CODE+'\n192.168.1.5:27017').encode())
+                assert b'local publicCampaign = true' in script
+                staged.write_bytes((GROUP+'\n'+CODE+'\n192.168.1.5:27017\ncp').encode())
                 check.assertRaises(ValueError, ezz.guest_invitation, GROUP)
         assert not staged.exists()
     with patch.object(ezz.socket, 'socket') as create, patch.object(ezz.secrets, 'token_hex', return_value='abc'):

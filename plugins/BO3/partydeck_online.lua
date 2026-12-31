@@ -224,6 +224,7 @@ local function waitingFor(key)
     lastStatus, nextNotice = key, ticks + 60
     notice(key)
 end
+local campaignTarget, campaignSeat, campaignStarted, campaignReady, enteredCampaign
 local function joinParty(controller)
     if Engine.LobbyJoinCount and (Engine.LobbyJoinCount() or 0) > 0 then return end
     if ticks >= nextRefresh then
@@ -234,6 +235,21 @@ local function joinParty(controller)
                 notice("same")
                 return
             end
+        end
+    end
+    -- Let the native CP menu finish creating its local lobby before joining.
+    -- A connect issued from mode selection can race the CP mode switch.
+    if publicParty and publicCampaign and not campaignTarget and Engine.LobbyVM_CallFunc then
+        local target = LobbyData.UITargets.UI_CPLOBBYONLINE
+        if target and target.id and target.name then
+            campaignTarget, campaignSeat, campaignStarted, campaignReady = target.id, controller, ticks, 0
+            local ok = pcall(Engine.LobbyVM_CallFunc, "GoForward", {controller = controller,
+                navToMenu = target.name, withParty = true, disbandParty = false})
+            if ok then
+                if print then pcall(print, "PartyDeck BOIII · campaign") end
+                return
+            end
+            campaignTarget = nil
         end
     end
     -- Public endpoint verified by the launcher against the selected host.
@@ -320,6 +336,26 @@ local function tick()
         or not Enum or not Enum.LobbyNetworkMode then return end
     local nav, menus = LobbyData.GetLobbyNav and screenId(LobbyData.GetLobbyNav()), LobbyData.UITargets
     if not menus.UI_MODESELECT then return end
+    if campaignTarget then
+        local screen = Engine.GetLobbyUIScreen and screenId(Engine.GetLobbyUIScreen()) or nav
+        local controller = Engine.GetPrimaryController()
+        if controller ~= campaignSeat or ticks - campaignStarted > 60 then finish(); return end
+        for _, name in ipairs({targets.mp, targets.zm}) do
+            local id = screenId(menus[name])
+            if id and (screen == id or nav == id) then finish(); return end
+        end
+        if screen ~= campaignTarget and nav ~= campaignTarget then
+            if enteredCampaign then finish() end
+            return
+        end
+        enteredCampaign = true
+        if Engine.GetLobbyNetworkMode() ~= Enum.LobbyNetworkMode.LOBBY_NETWORKMODE_LIVE
+            or (LuaUtils and LuaUtils.LobbyProcessQueueEmpty and not yes(LuaUtils.LobbyProcessQueueEmpty()))
+            or not leading(controller) then campaignReady = 0; return end
+        campaignReady = campaignReady + 1
+        if campaignReady >= 6 then joinParty(controller) end
+        return
+    end
     if guest then
         -- During sign-in and after profile loading the lobby VM can lag
         -- behind the actual screen. Ignore brief transitions but respect a
