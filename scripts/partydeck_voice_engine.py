@@ -310,17 +310,20 @@ class Room:
             transport="GNS",
             port=a.port,
         )
-        self.meeting = Meeting(self.host, a.ip, self.key)
-        peer, self.key = self.meeting.wait(deadline, self.should_stop)
-        if self.host:
-            self.wire = Wire(route(peer), a.port, [peer])
+        if a.room:
+            self.wire = Wire("127.0.0.1", a.port, ["127.0.0.1"] if self.host else [])
         else:
-            self.wire = Wire(peer, a.port, [])
+            self.meeting = Meeting(self.host, a.ip, self.key)
+            peer, self.key = self.meeting.wait(deadline, self.should_stop)
+            if self.host:
+                self.wire = Wire(route(peer), a.port, [peer])
+            else:
+                self.wire = Wire(peer, a.port, [])
         self.enc = Encoder() if a.mode != "listen" else None
         deadline = now() + a.wait if a.wait else math.inf
         while not self.should_stop():
             t = now()
-            if self.host:
+            if self.host and self.meeting:
                 self.meeting.poll(self.wire.admit)
             try:
                 ids = self.wire.poll()
@@ -452,6 +455,7 @@ def main():
     parser.add_argument("role", choices=["host", "join"])
     parser.add_argument("--ip", default="")
     parser.add_argument("--online", action="store_true")
+    parser.add_argument("--room", action="store_true")
     parser.add_argument("--port", type=int, default=48437)
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--wait", type=int, default=20)
@@ -463,6 +467,7 @@ def main():
     a = parser.parse_args()
     if (
         (not a.ip and not a.online)
+        or (a.room and (a.ip != "127.0.0.1" or a.online or not 1 <= a.port <= 65535))
         or not 0 <= a.seconds <= 14400
         or (not a.seconds and a.mode == "probe")
         or not 0 <= a.wait <= 14400

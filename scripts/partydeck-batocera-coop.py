@@ -2514,6 +2514,14 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
         # The same endpoints feed Wine, the toolbox watcher and automatic restarts.
         # A LAN seat is multiplayer even when it occupies a whole PC.
         players = reconnect_players(players, offset, detected, cleanup, adapter=adapter)
+        voice_previous = None
+        if adapter == fh2.ADAPTER and fh2.online(profile):
+            from partydeck_fh2_online import INI
+            try:
+                info = (player_root/'j1'/'fh2'/INI).stat()
+                voice_previous = info.st_ino, info.st_mtime_ns
+            except OSError:
+                pass
         for index, (devices, rectangle) in enumerate(zip(players, boxes), 1):
             slot = index + offset
             player = player_root / f"j{slot}"
@@ -2588,7 +2596,8 @@ def launch_session(app, base, original, target, count, split, input_mode, party,
                     elif os.environ.get(fh2.HOST_REQUEST,'').partition('/')[0] == profile_path(base, original).stem:
                         role = True
                     nickname = online_name(base) or profile['fh2']['names'][0]
-                attach(cleanup, base, profile, link, internet_host=role, nickname=nickname)
+                attach(cleanup, base, profile, link, internet_host=role, nickname=nickname,
+                       player=player_root/'j1', previous=voice_previous)
             except Exception as exc:
                 print('PartyDeck Voice · unavailable ·', type(exc).__name__, flush=True)
         if mw_mode == 'lan' and profile['nfsmw']['auto_lan']:

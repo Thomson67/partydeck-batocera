@@ -49,6 +49,9 @@ class Settings(unittest.TestCase):
 
         self.assertEqual(self.app.voice_config, voice.DEFAULTS)
         select("online", "right")
+        self.assertNotIn("code", self.panel.rows())
+        self.assertEqual(self.panel.cfg["code"], "")
+        select("connection", "right")
         code = self.panel.cfg["code"]
         self.assertEqual(len(code), 16)
         self.assertNotIn(code[:4], self.panel.value("code"))
@@ -86,6 +89,7 @@ class Settings(unittest.TestCase):
                 output="DAC",
                 volume=75,
                 online="listen",
+                connection="private",
                 lan="talk",
                 code=code,
             ),
@@ -108,7 +112,8 @@ class Settings(unittest.TestCase):
                 self.assertIsNone(voice.attach(stack, self.base, profile, None))
             prepare.assert_not_called()
         for bad in (
-            {"online": "talk"},
+            {"online": "talk", "connection": "private"},
+            {"connection": "invalid"},
             {"volume": True},
             {"code": "123"},
             {"address": "example.com"},

@@ -2699,10 +2699,40 @@ def pd_guest25(raw):
     return binary
 
 
+def voice_relay(source, owner):
+    """Extend just the Online hub, after any optional race rules have been applied."""
+    data = source.decode('utf-8')
+    start = data.index('class Hub:')
+    prefix, hub = data[:start], data[start:]
+    hook = """    def run(self):
+        try:
+            from partydeck_voice_hub import VoiceHub
+            voice = VoiceHub(self, %d)
+        except Exception:
+            voice = None
+""" % int(owner)
+    dispatch = """            if data.startswith(b'PDV2'):
+                if voice is not None:
+                    try:
+                        voice.receive(data, addr)
+                    except Exception:
+                        pass
+                continue
+"""
+    hub = pd_edit(hub, '    def run(self):\n', hook)
+    marker = "            if data.startswith(b'FH2N?'):"
+    hub = pd_edit(hub, marker, dispatch + marker)
+    marker = "                    self.sock.sendto(b'FH2O!'"
+    hub = pd_edit(hub, marker, "                    if voice is not None:\n                        info['voice'] = 2\n" + marker)
+    result = (prefix + hub).encode('utf-8')
+    compile(result, 'relay.py', 'exec')
+    return result
+
+
 def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_only=True, auto_join=True,
                   host_mode='choose', auto_confirm=True, dualsense=False, split=False, traffic=False,
                   rivals='off', grid_mode=GRID_MODES[0], ai_modes=(True,True,True,True),
-                  king_count=6, infected_count=10, agent_id='', internet=0, joining=0):
+                  king_count=6, infected_count=10, agent_id='', internet=0, joining=0, room_voice=False):
     """Each seat owns its INI, logs and server state. Refresh code from verified ZIPs."""
     from partydeck_bottles import regular_directory
     loader, mod, patch = archives
@@ -2809,6 +2839,19 @@ def setup_plugins(area, archives, name, host, leader, server='', *, music_j1_onl
         update(player, Xuid=0x9000000000000 + 0x10000 + secrets.randbelow(0xfffffff))
         update(section(cfg, 'net'), LocalAddress='auto')
     update(player, Owner='', Gamertag=name)
+    room_voice = bool(room_voice and public and (internet or joining))
+    if room_voice and internet:
+        try:
+            owner = next(v for k,v in player.items() if k.lower() == 'xuid')
+            module = Path(__file__).with_name('partydeck_voice_hub.py')
+            relay = server_dir/'relay.py'
+            extended = voice_relay(relay.read_bytes(), owner)
+            write_private(server_dir/module.name, module.read_bytes())
+            write_private(relay, extended)
+        except (OSError, ValueError, SyntaxError, StopIteration, RuntimeError) as error:
+            room_voice = False
+            print(f'PartyDeck FH2 · Voice unavailable ({type(error).__name__})', flush=True)
+    update(section(cfg, 'PartyDeck'), Voice=2 if room_voice else 0)
     update(section(cfg, 'online'), AutoServer=1, OpenToLan=int(leader and not public),
            CheckUpdates=0, LocalPort=PORT)
     if public and agent_id:
@@ -3295,9 +3338,14 @@ def prepare(base, player, rom, directory, prefix, wine):
         # Never schedule an X press in addition to the native confirmation.
         confirmation = 'native' if media['network_matchmaking.xml'] else 'button' if automatic else 'manual'
         handoff = b'pd_private_matchmake' in (media['network_matchmaking.xml'] or b'').replace(b'\0', b'')
+        room_voice = False
+        if internet or joining:
+            from partydeck_voice import read as voice_settings
+            chat = voice_settings(base)
+            room_voice = chat['online'] != 'off' and chat['connection'] == 'room'
         winmm, options = setup_plugins(
             area, archives, name, host, leader, settings['server'],
-            agent_id=agent_id, internet=internet, joining=joining,
+            agent_id=agent_id, internet=internet, joining=joining, room_voice=room_voice,
             music_j1_only=settings['music_j1_only'], auto_join=settings['auto_join'],
             host_mode=settings['host_mode'], auto_confirm=confirmation == 'button',
             split=split, traffic=settings['traffic'], rivals=rules['rivals'], grid_mode=rules['grid_mode'],

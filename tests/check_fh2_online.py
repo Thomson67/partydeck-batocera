@@ -36,7 +36,7 @@ def protocol():
         local.settimeout(4)
 
         def reply():
-            for payload in (b'FH2O!{"players":2,"max":11,"roadtrip":3,"names":["ignored"]}',
+            for payload in (b'FH2O!{"players":2,"max":11,"roadtrip":3,"voice":2,"names":["ignored"]}',
                             b'FH2O!{"players":1,"max":11}', b'FH2O!{"players":true,"max":11}', b'other'):
                 body, peer = local.recvfrom(1024)
                 assert body == b'FH2O?'
@@ -46,7 +46,8 @@ def protocol():
         with patch.object(fh2, 'PORT', local.getsockname()[1]):
             active = net.status('', local=True)
             assert (active.free, active.trip, active.capacity) == (2, 3, 11) and active.ms > 0
-            assert net.status('', local=True).trip is None
+            legacy = net.status('', local=True)
+            assert active.voice and not legacy.voice and legacy.trip is None
             assert net.status('', local=True) is None
             assert net.status('', local=True) is None
         worker.join(timeout=2)
@@ -564,6 +565,13 @@ def online_host(root):
             app.action('voice')
             app.action('right')
             assert app.voice_panel.cfg['online'] == 'listen'
+            assert app.voice_panel.cfg['connection'] == 'room'
+            assert app.voice_panel.cfg['code'] == '' and 'address' not in app.voice_panel.rows()
+            app.action('down')
+            app.action('right')
+            assert app.voice_panel.cfg['connection'] == 'private'
+            app.draw()
+            app.action('left')
             app.draw()
             app.action('back')
             assert not app.voice_panel and app.voice_config['online'] == 'off'

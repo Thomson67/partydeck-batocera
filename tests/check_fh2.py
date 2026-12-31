@@ -1017,6 +1017,8 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                                   traffic=traffic, native_events=native_events, rivals=rivals, grid_mode='last',
                                   infected_count=3)
             if internet_role:
+                from partydeck_voice import save as save_voice
+                save_voice(base, dict(online='listen'))
                 profile['players'] = '1'
                 profile['fh2'].update(online_rivals='easy', online_grid_mode='last',
                                       online_activity='freeroam', join_activity='freeroam',
@@ -1133,6 +1135,11 @@ def linux_view(source, count, width, height, render_height, video, *, mode='spli
                         control = server / 'partydeck-rivals.txt'
                         assert (control.read_text() if control.exists() else 'off') == ('easy last' if hosting else 'off')
                         assert (b'PD_AI_MODES' in (server / 'relay.py').read_bytes()) == hosting
+                        assert config['PartyDeck']['Voice'] == '2'
+                        assert (b'VoiceHub(' in (server/'relay.py').read_bytes()) == hosting
+                        if hosting:
+                            assert (server/'partydeck_voice_hub.py').is_file()
+                            compile((server/'relay.py').read_bytes(), 'relay.py', 'exec')
                         continue
                     assert config['PartyDeck']['HostMode'] == ('2' if player.name == 'j1' else '0')
                     assert config['servers']['S1'] == 'PartyDeck LAN|192.168.247.11:5101'

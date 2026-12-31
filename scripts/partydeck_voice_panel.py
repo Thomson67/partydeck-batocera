@@ -7,9 +7,10 @@ import partydeck_voice as voice
 import partydeck_voice_audio as audio
 from partydeck_i18n import tr
 
-ROWS = ("online", "lan", "input", "output", "volume", "code", "address")
+ROWS = ("online", "connection", "lan", "input", "output", "volume", "code", "address")
 LABELS = (
     "Vocal en ligne",
+    "Connexion vocale en ligne",
     "Vocal en LAN",
     "Microphone",
     "Sortie vocale",
@@ -18,6 +19,7 @@ LABELS = (
     "IPv4 de l’hôte vocal",
 )
 MODES = {"off": "Désactivé", "listen": "Écoute seule", "talk": "Micro actif"}
+CONNECTIONS = {"room": "Salon automatique", "private": "Groupe privé"}
 MINT = (86, 237, 199)
 WHITE = (244, 248, 255)
 GREY = (169, 190, 216)
@@ -53,8 +55,13 @@ class Panel:
             key in ("input", "output") and self.cfg[key] and self.cfg[key] not in self.devices[key]
         )
 
+    def rows(self):
+        return ROWS if self.cfg["connection"] == "private" else ROWS[:-2]
+
     def value(self, key):
         val = self.cfg[key]
+        if key == "connection":
+            return tr(CONNECTIONS[val])
         if key in ("online", "lan"):
             return label(val)
         if key == "volume":
@@ -101,7 +108,11 @@ class Panel:
         if enabled == ("off", "off"):
             self.commit(app)
             return
-        if self.cfg["online"] != "off" and not self.cfg["code"]:
+        if (
+            self.cfg["online"] != "off"
+            and self.cfg["connection"] == "private"
+            and not self.cfg["code"]
+        ):
             self.row = ROWS.index("code")
             self.warning = tr("Créez un code ou entrez celui de l’hôte vocal.")
             return
@@ -141,7 +152,7 @@ class Panel:
             return
         self.warning = ""
         if action in ("up", "down"):
-            self.row = (self.row + (1 if action == "down" else -1)) % len(ROWS)
+            self.row = (self.row + (1 if action == "down" else -1)) % len(self.rows())
             return
         key = ROWS[self.row]
         if action == "launch":
@@ -158,14 +169,27 @@ class Panel:
             elif key == "volume":
                 self.cfg[key] = min(100, max(0, self.cfg[key] + step * 5))
             else:
-                choices = voice.MODES if key in ("online", "lan") else ("", *self.devices[key])
+                if key == "connection":
+                    choices = tuple(CONNECTIONS)
+                else:
+                    choices = voice.MODES if key in ("online", "lan") else ("", *self.devices[key])
                 idx = choices.index(self.cfg[key]) if self.cfg[key] in choices else -step
                 self.cfg[key] = choices[(idx + step) % len(choices)]
-                if key == "online" and self.cfg[key] != "off" and not self.cfg["code"]:
+                if (
+                    self.cfg["connection"] == "private"
+                    and self.cfg["online"] != "off"
+                    and not self.cfg["code"]
+                ):
                     self.cfg["code"] = voice.new_code()
 
     def hint(self):
         key = ROWS[self.row]
+        if key in ("online", "connection") and self.cfg["connection"] == "room":
+            return tr(
+                "Le vocal rejoint automatiquement les joueurs de votre activité si l’hôte a activé Voice."
+            )
+        if key == "connection":
+            return tr("Choisissez Salon automatique pour suivre le jeu sans code ni adresse.")
         if key == "online":
             return tr(
                 "Utilisez le même code vocal sur les PC du groupe. Seuls vos invités doivent le connaître."
@@ -199,11 +223,12 @@ class Panel:
         app.text(
             tr("Un profil vocal par PC · Aucun micro ouvert dans ce menu"), 72, 120, 20, GREY, 1250
         )
-        for i, key in enumerate(ROWS):
-            y = 178 + i * 76
+        compact = self.cfg["connection"] == "private"
+        for i, key in enumerate(self.rows()):
+            y = 166 + i * (68 if compact else 86)
             selected = self.row == i
             app.box(
-                (68, y, 1304, 67),
+                (68, y, 1304, 61 if compact else 67),
                 (26, 60, 74) if selected else (24, 34, 52),
                 MINT if selected else None,
             )
@@ -218,7 +243,14 @@ class Panel:
             tr("Préparation du module vocal…") if self.future else self.warning or self.hint()
         )
         app.text(help_text, 76, 731, 20, GOLD if self.warning else MINT, 1280)
-        if self.cfg["online"] != "off" and ROWS[self.row] != "address":
+        if not compact:
+            msg = (
+                "Micro actif · Les autres joueurs du salon peuvent vous entendre dès la connexion."
+                if self.cfg["online"] == "talk"
+                else "Le vocal utilise la connexion du jeu. Aucun code ni adresse à saisir."
+            )
+            app.text(tr(msg), 76, 767, 18, GOLD if self.cfg["online"] == "talk" else GREY, 1280)
+        elif self.cfg["online"] != "off" and ROWS[self.row] != "address":
             app.text(
                 tr(
                     "Hors du réseau local, la voix utilise une adresse directe, distincte du tunnel du jeu."

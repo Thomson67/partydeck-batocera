@@ -444,7 +444,9 @@ class Online(App):
         mode = self.voice_config['online']
         self.tile(817,32,231,68,(23,39,55),radius=10)
         self.text(control_label('voice', self.input_mode),834,54,18,MINT,43)
-        self.text('PartyDeck Voice',885,38,16,MUTED,158)
+        voice_title = (tr('Voice · Privé') if mode != 'off' and self.voice_config['connection'] == 'private'
+                       else 'PartyDeck Voice')
+        self.text(voice_title,885,38,16,MUTED,158)
         self.text(label(mode),885,61,18,GOLD if mode=='talk' else WHITE,159)
         sub = tr('Actualisation des serveurs…') if rooms.busy else (
             tr('Annuaire connecté') if rooms.active else tr('Annuaire indisponible'))
@@ -519,6 +521,8 @@ class Online(App):
             launch = tr('Ouvrir le configurateur')
         if host.rule_row is None:
             self.text(tr('Créer un salon'), 53, 220, 27, WHITE, 785)
+            if self.voice_config['online'] != 'off' and self.voice_config['connection'] == 'room':
+                self.text(tr('Voice · Salon automatique'), 516, 227, 18, MINT, 355)
         if host.rule_row is not None:
             self.draw_rules(host)
         elif game.rom:
@@ -593,6 +597,8 @@ class Online(App):
                 self.text(room_title(address),121,y+11,23,WHITE,440)
                 self.text(source.title,121,y+49,18,MUTED,442)
                 if info:
+                    if info.voice:
+                        self.text('Voice',478,y+49,18,MINT,78)
                     self.text(f'{info.free + (info.trip or 0)} / {info.capacity}',572,y+30,22,WHITE,133)
                     self.signal(715,y+32,info)
                     self.text(f'{info.ms} ms',755,y+32,19,MINT if info.ms<100 else GOLD,110)
@@ -654,6 +660,9 @@ class Online(App):
             count = (info.trip if mode=='roadtrip' else info.free) if info else None
             label = label_value('fh2.join_activity', mode if info or self.selection in self.choices else 'auto')
             self.text('‹  '+label+('   ·   '+str(count) if count is not None else '')+'  ›',942,576,23,MINT,410)
+            if info and self.voice_config['online'] != 'off' and self.voice_config['connection'] == 'room':
+                self.text(tr('Voice · Connexion automatique') if info.voice else tr('Voice indisponible sur ce salon'),
+                          942,615,18,MINT if info.voice else MUTED,410)
         else:
             self.text(tr('Choisissez un salon dans la liste.'),942,554,20,MUTED,420)
         self.tile(939,653,424,79,(31,73,76) if game.rom and address else (35,46,66),radius=12)

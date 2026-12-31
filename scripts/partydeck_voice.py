@@ -19,6 +19,7 @@ TITLE = "PartyDeck Voice"
 MODES = ("off", "listen", "talk")
 DEFAULTS = {
     "online": "off",
+    "connection": "room",
     "lan": "off",
     "input": "",
     "output": "",
@@ -65,6 +66,11 @@ def validate(data):
     if not isinstance(data, dict):
         raise ValueError
     cfg = {key: data.get(key, default) for key, default in DEFAULTS.items()}
+    # Existing private groups must not silently open their microphone in public.
+    if "connection" not in data and cfg["online"] != "off" and cfg["code"]:
+        cfg["connection"] = "private"
+    if cfg["connection"] not in ("room", "private"):
+        raise ValueError
     if not all(type(cfg[k]) is type(v) for k, v in DEFAULTS.items()):
         raise ValueError
     if any(cfg[k] not in MODES for k in ("lan", "online")) or not 0 <= cfg["volume"] <= 100:
@@ -72,7 +78,7 @@ def validate(data):
     for key in ("input", "output"):
         if len(cfg[key]) > 512 or "\0" in cfg[key]:
             raise ValueError
-    if cfg["code"] or cfg["online"] != "off":
+    if cfg["code"] or (cfg["connection"] == "private" and cfg["online"] != "off"):
         cfg["code"] = checked_code(cfg["code"])
     cfg["address"] = checked_address(cfg["address"])
     return cfg
@@ -164,6 +170,7 @@ def process(
     nickname,
     *,
     online=False,
+    room_port=None,
     output=None,
     seconds=0,
     probe=False,
@@ -190,6 +197,8 @@ def process(
     ]
     if online:
         args.append("--online")
+    if room_port is not None:
+        args.extend(("--room", "--port", str(room_port)))
     env = os.environ.copy()
     env["PARTYDECK_VOICE_LIB"] = str(libs)
     audio = {name: cfg[name] for name in ("input", "output", "volume")}
@@ -237,10 +246,15 @@ class Session:
             self.thread.join(timeout=3)
         stop(self.child)
 
-    def serve(self, mode, adapter, link, host):
+    def serve(self, mode, adapter, link, host, player, previous):
         try:
             libs = prepare(self.base, fetch=False)
             if mode == "online":
+                if self.cfg["connection"] == "room":
+                    from partydeck_voice_online import follow
+
+                    follow(self, player, previous, host, libs)
+                    return
                 self.child = process(
                     libs,
                     self.cfg,
@@ -283,7 +297,9 @@ class Session:
                 self.child = None
 
 
-def attach(cleanup, base, profile, link, *, internet_host=None, nickname=""):
+def attach(
+    cleanup, base, profile, link, *, internet_host=None, nickname="", player=None, previous=None
+):
     """An optional voice failure must never interrupt a game."""
     if not profile:
         return
@@ -295,10 +311,19 @@ def attach(cleanup, base, profile, link, *, internet_host=None, nickname=""):
     cfg = read(base)
     if cfg[mode] == "off":
         return
+    if (
+        mode == "online"
+        and cfg["connection"] == "room"
+        and (profile["adapter"] != "fh2" or player is None)
+    ):
+        return
     host = link.host if mode == "lan" else internet_host
     session = Session(base, cfg, nickname or ("Host" if host else "Player"))
     session.thread = threading.Thread(
-        target=session.serve, name=TITLE, daemon=True, args=(mode, profile["adapter"], link, host)
+        target=session.serve,
+        name=TITLE,
+        daemon=True,
+        args=(mode, profile["adapter"], link, host, player, previous),
     )
     session.thread.start()
     cleanup.callback(session.close)
