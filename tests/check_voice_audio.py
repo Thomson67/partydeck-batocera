@@ -607,6 +607,7 @@ class SharedPlayback(unittest.TestCase):
             self.assertIn(True, windows, "No audio reached the shared output")
             if pauses:
                 bursts = [sum(run) for playing, run in itertools.groupby(windows) if playing]
+                active_gaps = counters["output_underruns"] - counters["drain_underruns"]
                 # The start and end may intersect a burst. Require all interior
                 # phrases to be intact, and no false activity during pauses.
                 print(
@@ -616,9 +617,12 @@ class SharedPlayback(unittest.TestCase):
                     [n * 20 for n in bursts],
                     "local silence ms",
                     counters["silence_ms"],
-                    "underruns",
-                    counters["output_underruns"],
+                    "active underruns",
+                    active_gaps,
+                    "final drain",
+                    counters["drain_underruns"],
                 )
+                self.assertLessEqual(active_gaps, 1, "Repeated underruns between phrases")
                 self.assertIn(len(bursts), (5, 6), counters)
                 for n in bursts[1:-1]:
                     self.assertTrue(18 <= n <= 22, bursts)

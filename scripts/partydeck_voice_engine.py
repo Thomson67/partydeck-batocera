@@ -461,14 +461,19 @@ class Room:
             # remote disconnect a bounded opportunity to finish playing.
             self.audio.finish_capture()
             deadline = now() + 0.30
+            # Keep the raw output count, and identify the subset observed
+            # while the sink empties after the last remote packet.
+            last_active = getattr(self.audio, "underruns", 0)
             while not self.stopping and now() < deadline:
                 can_play = self.audio.service_playback()
                 if any(s.pending for s in self.streams.values()):
                     if can_play:
                         self.tick(now(), draining=True)
+                    last_active = getattr(self.audio, "underruns", 0)
                 elif not self.audio.queued():
                     break
                 time.sleep(0.003)
+            self.stats["drain_underruns"] = getattr(self.audio, "underruns", 0) - last_active
         if self.active is not None:
             self.test_time = now() - self.active
 
@@ -503,6 +508,7 @@ class Room:
             "silence_ms": m["silence_ms"],
             "discarded_ms": getattr(self.audio, "discarded", 0) // 32,
             "output_underruns": getattr(self.audio, "underruns", 0),
+            "drain_underruns": m["drain_underruns"],
             "expired": m["expired"],
             "recovered_ms": round(m["trim_samples"] / 16, 1),
             "pending": sum(len(stream.pending) for stream in self.streams.values()),
