@@ -759,10 +759,6 @@ def run(pipe):
         cleanup.callback(win.close)
         tags = Tags(options["screen"])
         cleanup.callback(tags.close)
-        print(
-            f"PartyDeck Voice · controllers={len(pads)}/{len(options['pads'])} direct={int(direct)} keyboard={int(bool(shortcut))}",
-            flush=True,
-        )
         while True:
             wait = 0.015 if win.screen is not None else 0.025
             if select.select([pipe], [], [], wait)[0]:

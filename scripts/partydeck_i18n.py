@@ -272,7 +272,7 @@ EN = {
     'Connexion à playit.gg': 'Connect to playit.gg',
     'Pseudo en ligne': 'Online name',
     'Protection AMD en ligne · v48': 'Online AMD protection · v48',
-    'Sur GPU AMD compatible, applique la protection v48 et conserve un journal VKD3D par lancement en ligne.': 'On supported AMD GPUs, use v48 protection and keep a separate VKD3D log for each online launch.',
+    'Applique la protection v48 en ligne sur les GPU AMD compatibles.': 'Enable v48 protection for online play on supported AMD GPUs.',
     'F4': 'F4',
     'Guide': 'Guide',
     "Guide en ligne": "Online guide",

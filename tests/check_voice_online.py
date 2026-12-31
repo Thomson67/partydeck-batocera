@@ -16,6 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import partydeck_fh2_lock as lock
 import partydeck_voice as voice
+import voice_fixture
 from partydeck_voice_hub import LOOP, VoiceHub, invitation, question
 from partydeck_voice_online import Channel, fh2_settings
 
@@ -286,7 +287,7 @@ class Automatic(unittest.TestCase):
 
             def connect(key, port):
                 if key is not None and i not in children:
-                    children[i] = voice.process(
+                    children[i] = voice_fixture.process(
                         libs,
                         voice.DEFAULTS,
                         "talk",

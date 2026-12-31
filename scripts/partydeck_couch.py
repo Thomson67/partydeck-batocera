@@ -3383,7 +3383,7 @@ class App:
                     elif selected == 'fh2.traffic':
                         subtitle = tr('« Sur la route » coupe la circulation en course et pendant les chargements. En cas de blocage, désactivez-la.')
                     elif selected == 'fh2.online_amd':
-                        subtitle = tr('Sur GPU AMD compatible, applique la protection v48 et conserve un journal VKD3D par lancement en ligne.')
+                        subtitle = tr('Applique la protection v48 en ligne sur les GPU AMD compatibles.')
                     elif selected == 'fh2.render_resolution':
                         subtitle = tr('Automatique suit la zone de chaque joueur. Les hauteurs fixes et le réglage d’Azimuth s’appliquent en plein écran.')
                     elif selected == 'fh2.frame_rate':

@@ -1927,7 +1927,6 @@ def watch_exit(pairs, stop, requested):
                     pads[node] = pad, codes, codes.isdisjoint(pad.active_keys())
             except (OSError, ValueError, TypeError, ImportError):
                 continue
-        print(f'Windows Party · HK+Start fallback · pads={len(pads)}', flush=True)
         while pads and not stop.wait(0.025):
             for node, (pad, codes, armed) in list(pads.items()):
                 try:

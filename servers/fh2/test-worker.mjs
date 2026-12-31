@@ -1,3 +1,6 @@
+// In a temporary copy of this directory, use Node 24 and run
+// npm install --no-save --ignore-scripts wrangler@4.177.0
+// node test-worker.mjs
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import assert from 'node:assert/strict';
 const mf = new Miniflare(await convertV4MiniflareOptions({

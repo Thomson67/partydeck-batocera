@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import partydeck_voice as voice
+import voice_fixture
 import partydeck_voice_audio as audio
 import partydeck_voice_engine as engine
 import partydeck_voice_live as live
@@ -621,7 +622,7 @@ class SharedPlayback(unittest.TestCase):
                 elif host and quantum:
                     cfg.update(activation="voice", gain=120, threshold=-38)
                 log = stack.enter_context(tempfile.TemporaryFile())
-                proc = voice.process(
+                proc = voice_fixture.process(
                     libs,
                     cfg,
                     "talk" if host else "listen",

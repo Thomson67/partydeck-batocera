@@ -119,7 +119,6 @@ def check_online_amd(launcher):
     apu = GPU('0000:0a:00.0', '1002:15bf', '780M')
     intel = GPU('0000:00:02.0', '8086:1234', 'Intel')
     profile = dict(adapter='fh2', play_mode='online', fh2=fh.defaults())
-    logs = set()
     for cards, selectors, enabled in (
             ([rx], {}, True), ([apu], {}, True), ([rx, apu], {}, True), ([], {}, False),
             ([intel], {}, False), ([rx, intel], {}, False),
@@ -130,16 +129,12 @@ def check_online_amd(launcher):
         with patch.dict(os.environ, selectors, clear=True), patch('partydeck_display.discover_gpus', return_value=cards):
             assert fh.select_online_amd(profile, os.environ) is enabled
             assert fh.use_single_queue(profile) is enabled
-            log = fh.pd_error_log31(Path('j1'), profile)
-            assert not fh.pd_error_log31(Path('j2'), profile)
-            assert bool(log) == enabled
-            launch = launcher(enabled, log)
-            for flag in ('VK_LAYER_FH2_measure47', 'VKD3D_DEBUG=err', 'single_queue', 'no_descriptor_heap',
-                         'VK_EXT_descriptor_buffer', 'pipeline_library_app_cache', 'fault'):
+            launch = launcher(enabled)
+            for flag in ('VK_LAYER_FH2_measure47', 'single_queue', 'no_descriptor_heap',
+                         'VK_EXT_descriptor_buffer', 'pipeline_library_app_cache'):
                 assert (flag in launch) == enabled, flag
-            if enabled:
-                assert log.startswith('partydeck-vkd3d-j1-') and log in launch and log not in logs
-                logs.add(log)
+            for key in ('partydeck-vkd3d-', 'VKD3D_DEBUG=err', 'VKD3D_LOG_FILE', 'heap fault'):
+                assert key not in launch, key
             disabled = dict(profile, fh2=dict(profile['fh2'], online_amd=False))
             assert not fh.select_online_amd(disabled, os.environ) and not fh.use_single_queue(disabled)
             assert fh.ONLINE_AMD not in os.environ
@@ -197,11 +192,11 @@ def check_release(source):
                 return layer
             return path
 
-        def launcher(enabled=True, log='partydeck-vkd3d-j2-20261229T115900Z-1234abcd.log'):
+        def launcher(enabled=True):
             anchor = 'true "$PWD" "${WINEPOINT:-${GAMENAME}}" "${WINE}" && '
             with patch('partydeck_anchor.instrument_native', return_value=anchor * 8), \
                     patch('pathlib.Path', side_effect=redirected):
-                return fh.instrument('', ['true'], single_queue=enabled, error_log=log)
+                return fh.instrument('', ['true'], single_queue=enabled, amd_layer=True)
 
         assert 'VK_LAYER_FH2_measure47' in launcher()
         check_online_amd(launcher)

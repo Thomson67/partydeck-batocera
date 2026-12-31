@@ -21,6 +21,8 @@ Dans **Paramètres**, activez l’écoute seule ou le micro pour le LAN ou le je
 
 ### Affichage, manettes et installation
 
+Les outils de simulation et de mesure restent hors de l’installation. PartyDeck n’active plus les traces de développement de FH2 et Voice. Le test micro et le test de sortie restent disponibles dans les paramètres.
+
 - Résolution automatique adaptée à chaque zone de jeu, choix manuel, réglages graphiques et compensation de la caméra en Split vertical. Prise en charge directe des DualSense et DualSense Edge dans FH2.
 - Correctif de stabilité v48 pour les GPU AMD compatibles en Split et en ligne, compatibilité MangoHud et corrections du lancement sous UMU pour FH2 et Borderlands 2.
 - Lors du partage des fichiers Wine entre joueurs, PartyDeck vérifie la copie et réessaie sans reflink en cas de différence. Les fichiers d’origine sont conservés si la vérification échoue.
@@ -56,6 +58,8 @@ In **Settings**, enable listening or microphone use separately for LAN and onlin
 - A mic test, gain, activation threshold and voice volume up to 200% help tune the mix. Shared audio playback stays buffered between phrases.
 
 ### Display, controllers and installation
+
+Simulation and measurement tools stay outside the installation. PartyDeck no longer enables FH2 and Voice development traces. Microphone and speaker checks remain available in Settings.
 
 - Automatic per-viewport resolution, manual rendering options and compensated chase cameras for vertical split. Direct DualSense and DualSense Edge support in FH2.
 - The v48 stability fix covers compatible AMD GPUs in split screen and online play. Also includes MangoHud compatibility and UMU launch fixes for FH2 and Borderlands 2.

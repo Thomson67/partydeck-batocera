@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import partydeck_voice as voice
+import voice_fixture
 import partydeck_voice_audio as audio
 from partydeck_voice_panel import ROWS, Panel
 from partydeck_voice_room import Meeting
@@ -246,7 +247,7 @@ class Native(unittest.TestCase):
                     children = []
                     for i in range(count):
                         log = stack.enter_context(tempfile.TemporaryFile())
-                        proc = voice.process(
+                        proc = voice_fixture.process(
                             libs,
                             voice.DEFAULTS,
                             "talk",

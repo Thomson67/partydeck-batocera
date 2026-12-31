@@ -971,6 +971,9 @@ for language,title,choice in (('fr','Mode de jeu','Configuration système'),('en
                   'Camera distance · vertical', 'Camera height · vertical'])
         if mode == online:
             titles.insert(5, 'Protection AMD en ligne · v48' if language == 'fr' else 'Online AMD protection · v48')
+            hint = 'Applique la protection v48 en ligne sur les GPU AMD compatibles.'
+            assert lang.tr(hint) == (hint if language == 'fr' else
+                                     'Enable v48 protection for online play on supported AMD GPUs.')
             assert controls[5][::2] == ('fh2.online_amd', [True, False])
         assert [title for _, title, _ in controls] == titles
         keep = 'Réglage d’Azimuth' if language == 'fr' else 'Use Azimuth setting'

@@ -189,7 +189,6 @@ class Gateway:
         self.status = None
         self.next_query = 0
         self.reported_error = False
-        self.game_reply = False
         self.thread = threading.Thread(target=self.run, name="fh2-room", daemon=True)
 
     def start(self):
@@ -275,9 +274,6 @@ class Gateway:
                 return
             packet = data[HEADER.size : -MAC]
         self.sock.sendto(packet, c.addr)
-        if not self.host and not self.game_reply and not packet.startswith((b"PDV2", b"FH2O!")):
-            self.game_reply = True
-            print("PartyDeck FH2 · protected guest · game reply received", flush=True)
 
     def advertise(self):
         data = self.status.recv(4097)

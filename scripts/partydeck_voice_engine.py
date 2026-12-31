@@ -4,14 +4,12 @@ A single instance per machine, independent of Wine, game processes and accounts.
 
 import argparse
 import collections
-import functools
 import hmac
 import json
 import math
 import os
 import secrets
 import signal as signals
-import statistics
 import struct
 import sys
 import time
@@ -29,10 +27,6 @@ def now():
     return time.monotonic()
 
 
-def log(**fields):
-    print(json.dumps(fields, ensure_ascii=True), flush=True)
-
-
 def mix(parts):
     if len(parts) == 1:
         return parts[0]
@@ -41,35 +35,6 @@ def mix(parts):
     # Keep the relative levels intact when several loud voices coincide.
     scale = min(1 / math.sqrt(len(parts)), 32767 / max(1, peak))
     return (s * scale for s in samples)
-
-
-def signal(slot, seq):
-    return test_frame(slot, seq % 25)
-
-
-@functools.lru_cache(maxsize=325)
-def test_frame(slot, seq):
-    """Deterministic non-musical test signal with varying pitch and amplitude."""
-    phase = seq * N
-    f = 205 + slot * 48
-
-    def sample(i):
-        t = i / 16000
-        p = math.tau * f * t + 1.8 * math.sin(48 * t)
-        env = 0.65 + 0.26 * math.sin(27 * t) + 0.08 * math.sin(81 * t)
-        return int(env * (8200 * math.sin(p) + 3300 * math.sin(2 * p) + 1350 * math.sin(4 * p)))
-
-    return PCM(*(sample(i) for i in range(phase, phase + N)))
-
-
-def correlation(frame, slot, seq):
-    # Opus VOIP has algorithmic delay. Compare on the interior of a frame.
-    src = signal(slot, seq)
-    a = src[: N - 104]
-    b = frame[104:]
-    return sum(x * y for x, y in zip(a, b)) / math.sqrt(
-        max(1, sum(x * x for x in a) * sum(y * y for y in b))
-    )
 
 
 class Stream:
@@ -144,23 +109,17 @@ class Room:
         self.key = key
         self.cfg = cfg
         self.args = args
-        self.probe = args.mode == "probe"
         self.gate = mic.Gate(mic.DEFAULTS | cfg) if args.mode == "talk" else None
         self.slot = 0 if self.host else None
         self.peers = {}
         self.ready = set()
         self.streams = {}
         self.stats = collections.Counter()
-        self.ids = set()
         self.names = {0: args.name} if self.host else {}
-        self.pings = collections.deque(maxlen=4096)
-        self.measures = []
-        self.levels = []
         self.rtt = {}
         self.seq = 0
         self.wire = self.audio = self.enc = None
         self.active = None
-        self.test_time = 0
         self.stopping = False
         self.live = None
 
@@ -182,7 +141,6 @@ class Room:
                 self.wire.send(c, b"N" + bytes([slot]) + name.encode())
         else:
             self.wire.send(c, b"N" + bytes([self.slot]) + self.args.name.encode())
-        log(event="joined", peers=len(self.ready), slot=self.slot)
 
     def proof(self, label, body):
         return hmac.digest(self.key, b"PDV1" + label + body, "sha256")
@@ -231,8 +189,6 @@ class Room:
             if self.host:
                 for d in self.ready - {c}:
                     self.wire.send(d, b"N" + bytes([slot]) + name.encode())
-            if self.args.participants:
-                log(event="name", slot=slot, name=name)
             return
         if op == b"X" and not self.host and len(data) == 1:
             self.names.pop(data[0], None)
@@ -246,7 +202,6 @@ class Room:
             self.wire.send(c, b"R" + data, False)
             return
         if op == b"R" and len(data) == 8 and self.rtt.get(c) == data:
-            self.pings.append((time.monotonic_ns() - int.from_bytes(data, "big")) / 1e6)
             self.rtt.pop(c, None)
             return
         if op != b"A" or not 6 <= len(data) <= 1280:
@@ -265,7 +220,6 @@ class Room:
                     self.stats["relayed"] += 1
         self.stats["rx"] += 1
         self.stats["rx_bytes"] += len(data) - 5
-        self.ids.add(src)
         if src not in self.streams:
             self.streams[src] = Stream()
         self.streams[src].enqueue(seq, data[5:], self.stats)
@@ -292,9 +246,6 @@ class Room:
         self.stats["encoded_bytes"] += len(blob)
         msg = b"A" + struct.pack("!BI", self.slot, self.seq) + blob
         self.seq += 1
-        if self.probe and self.args.drop_every and self.seq % self.args.drop_every == 0:
-            self.stats["injected_loss"] += 1
-            return
         for c in self.ready:
             if self.wire.send(c, msg, False):
                 self.stats["tx"] += 1
@@ -305,16 +256,11 @@ class Room:
         parts = []
         backlog = max((len(st.pending) for st in self.streams.values()), default=0)
         for sid, stream in self.streams.items():
-            seq = stream.next
-            valid = seq in stream.pending and t >= stream.start
             pcm = stream.pull(t, self.stats)
             if pcm is not None and self.live:
                 pcm = self.live.receive(sid, pcm, t)
             if pcm is not None:
                 parts.append(pcm)
-                if self.probe and valid and seq % 10 == 5:
-                    self.levels.append(sum(x * x for x in pcm) / N)
-                    self.measures.append(correlation(pcm, sid, seq))
         if self.audio and parts:
             # Packet bursts alone don't imply device clock drift. Only shorten
             # PCM when the output queue itself is also running behind.
@@ -342,28 +288,15 @@ class Room:
     def run(self):
         a = self.args
         options = self.cfg.pop("_overlay", None)
-        if options and not self.probe:
+        if options:
             from partydeck_voice_live import Mixer
 
             self.live = Mixer(self)
             self.live.start(options)
-        if self.probe:
-            for slot in (0, 1):
-                for n in range(25):
-                    signal(slot, n)
         start = now()
         deadline = start + a.wait if a.wait else math.inf
         tick = ping = start
-        report = None
         stop = None
-        log(
-            event="waiting",
-            role=a.role,
-            mode=a.mode,
-            opus=opus.opus_get_version_string().decode(),
-            transport="GNS",
-            port=a.port,
-        )
         if a.room:
             self.wire = Wire("127.0.0.1", a.port, ["127.0.0.1"] if self.host else [])
         else:
@@ -407,7 +340,7 @@ class Room:
             if t >= stop + 0.25:
                 break
             if not self.ready and t > self.active + 0.2:
-                if self.host and not self.probe:
+                if self.host:
                     if self.live:
                         if self.audio or self.live.devices.opening:
                             self.live.devices.reset()
@@ -424,39 +357,12 @@ class Room:
             opened = False
             if self.live and self.ready:
                 opened = self.live.devices.ensure(t)
-            elif not self.probe and self.ready and not self.audio:
+            elif self.ready and not self.audio:
                 self.audio = open_audio(a.mode, self.cfg)
                 opened = True
             if opened:
                 self.stats["silence_ms"] = 0
-                log(
-                    event="audio",
-                    driver=self.audio.driver,
-                    capture=bool(self.audio.mic),
-                    buffer_bytes=getattr(self.audio, "target", None),
-                )
                 tick = now()
-                report = tick + 5
-            if self.audio and t >= report:
-                # Counts only. Never log samples, names or device IDs.
-                log(
-                    event="voice_stats",
-                    encoded=self.stats["encoded"],
-                    tx=self.stats["tx"],
-                    rx=self.stats["rx"],
-                    decoded=self.stats["decoded"],
-                    expired=self.stats["expired"],
-                    late=self.stats["late"],
-                    concealed=self.stats["concealed"],
-                    invalid=self.stats["invalid"],
-                    timing_resets=self.stats["timing_resets"],
-                    written_ms=getattr(self.audio, "written", 0) // 32,
-                    silence_ms=self.stats["silence_ms"],
-                    discarded_ms=getattr(self.audio, "discarded", 0) // 32,
-                    output_underruns=getattr(self.audio, "underruns", 0),
-                    overruns=self.audio.overruns,
-                )
-                report = t + 30
             if t >= ping and t < stop:
                 for c in self.ready:
                     payload = time.monotonic_ns().to_bytes(8, "big")
@@ -476,8 +382,6 @@ class Room:
                 for part in self.gate.process(frame):
                     self.send_frame(part)
             if t >= tick and can_play:
-                if self.probe and t < stop and self.seq < a.seconds * 50:
-                    self.send_frame(signal(self.slot, self.seq))
                 try:
                     self.tick(t)
                 except OSError:
@@ -507,47 +411,7 @@ class Room:
                     break
                 time.sleep(0.003)
             self.stats["drain_underruns"] = getattr(self.audio, "underruns", 0) - last_active
-        if self.active is not None:
-            self.test_time = now() - self.active
 
-    def result(self):
-        m = self.stats
-        result = {
-            "event": "end",
-            "role": self.args.role,
-            "seconds": round(self.test_time, 2),
-            "sources": len(self.ids),
-            "tx": m["tx"],
-            "rx": m["rx"],
-            "decoded": m["decoded"],
-            "concealed": m["concealed"],
-            "late": m["late"],
-            "invalid": m["invalid"],
-            "send_drops": m["send_drops"],
-            "encoded": m["encoded"],
-            "injected": m["injected_loss"],
-            "relayed": m["relayed"],
-            "rejected": m["rejected"],
-            "rtt_samples": len(self.pings),
-            "rtt_median_ms": round(statistics.median(self.pings), 2) if self.pings else None,
-            "rtt_p95_ms": round(sorted(self.pings)[math.ceil(0.95 * len(self.pings)) - 1], 2)
-            if self.pings
-            else None,
-            "opus_kbps": round(8 * m["encoded_bytes"] * 0.05 / max(m["encoded"], 1), 2),
-            "correlation": round(statistics.mean(self.measures), 3) if self.measures else None,
-            "rms": round(math.sqrt(statistics.mean(self.levels)), 1) if self.levels else 0,
-            "driver_overruns": self.audio.overruns if self.audio else 0,
-            "written_ms": getattr(self.audio, "written", 0) // 32,
-            "silence_ms": m["silence_ms"],
-            "discarded_ms": getattr(self.audio, "discarded", 0) // 32,
-            "output_underruns": getattr(self.audio, "underruns", 0),
-            "drain_underruns": m["drain_underruns"],
-            "expired": m["expired"],
-            "recovered_ms": round(m["trim_samples"] / 16, 1),
-            "pending": sum(len(stream.pending) for stream in self.streams.values()),
-        }
-        log(**result)
-        return result
 
     def close(self):
         if self.meeting:
@@ -578,21 +442,18 @@ def main():
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--wait", type=int, default=20)
     parser.add_argument("--parent", type=int, default=0)
-    parser.add_argument("--mode", choices=["probe", "listen", "talk"], required=True)
-    parser.add_argument("--drop-every", type=int, default=0)
+    parser.add_argument("--mode", choices=["listen", "talk"], required=True)
     parser.add_argument("--name", type=clean_name, default="Player")
-    parser.add_argument("--participants", action="store_true")
     a = parser.parse_args()
     if (
         (not a.ip and not a.online)
         or (a.room and (a.ip != "127.0.0.1" or a.online or not 1 <= a.port <= 65535))
         or not 0 <= a.seconds <= 14400
-        or (not a.seconds and a.mode == "probe")
         or not 0 <= a.wait <= 14400
     ):
         parser.error("Invalid session")
-    global Wire, Encoder, Decoder, PCM, N, net, opus
-    from partydeck_voice_transport import PCM, Decoder, Encoder, N, Wire, net, opus
+    global Wire, Encoder, Decoder, net
+    from partydeck_voice_transport import Decoder, Encoder, Wire, net
 
     key = bytes.fromhex(sys.stdin.readline(66).strip())
     if len(key) != 32:
@@ -606,18 +467,9 @@ def main():
         room.run()
         ok = True
     except (TimeoutError, ConnectionError, OSError) as exc:
-        log(event="unavailable", reason=str(exc))
+        print(f"PartyDeck Voice · {type(exc).__name__}", file=sys.stderr, flush=True)
     finally:
         room.close()
-        r = room.result()
-    if ok and a.mode == "probe":
-        ok = (
-            r["decoded"] >= a.seconds * 39
-            and r["rtt_samples"]
-            and r["rms"] > 300
-            and r["correlation"] > 0.60
-            and not r["invalid"]
-        )
     return 0 if ok else 1
 
 

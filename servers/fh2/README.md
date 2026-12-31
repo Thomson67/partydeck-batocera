@@ -44,13 +44,3 @@ SELECT method, used FROM daily_budget WHERE day = unixepoch() / 86400;
 Le budget représente au plus 36 000 mises à jour de compteur et 24 000 insertions ou renouvellements par jour. Les retraits et purges peuvent supprimer au plus les 32 salons initiaux et 24 000 nouvelles entrées. Ce calcul porte sur les lignes applicatives. Les mesures de la plateforme font foi.
 
 Gardez l’offre **Workers Free** pour un fonctionnement sans dépassement payant. Les [limites Workers](https://developers.cloudflare.com/workers/platform/limits/) et les [quotas D1](https://developers.cloudflare.com/d1/platform/pricing/) sont partagés avec les autres services du compte. Chaque requête reçue invoque le Worker avant son éventuel refus. Les compteurs de FH2 ne garantissent donc ni la disponibilité des autres services ni un plafond de facturation sur un forfait payant. Sur l’offre gratuite, un quota journalier épuisé bloque les opérations concernées jusqu’à minuit UTC.
-
-## Essai local sans compte
-
-Dans une copie temporaire de ce dossier, installez les outils de développement et lancez la simulation D1 avec Node.js 24. Ces outils ne font pas partie de l’installation Batocera.
-
-```sh
-npm install --no-save --ignore-scripts wrangler@4.177.0
-npx wrangler deploy --dry-run
-node test-worker.mjs
-```

@@ -119,11 +119,11 @@ def launchers(root):
     template = '() {\n if [[ -n "$WINE_LANG" ]]; then\n' + line + ' else\n' + line + ' fi\n}\n'
     src = ''.join('play_'+name + (template.replace('WINEPOINT}/', 'GAMENAME}/') if name=='pc' else template)
                   for name in ('pc', 'wine', 'winetgz', 'squashfs'))
-    log = 'partydeck-vkd3d-j1-20261229T091200Z-12abcdef.log'
-    logged = fh.instrument(src, ['true'], error_log=log, single_queue=True, mesa_trial=True)
-    assert 'VKD3D_DEBUG=err' in logged and log in logged and 'VK_EXT_descriptor_buffer' in logged
-    assert 'MESA_SHADER_CACHE_DIR=' in logged
-    assert 'VK_EXT_descriptor_buffer' not in fh.instrument(src, ['true'], error_log=log)
+    launch = fh.instrument(src, ['true'], single_queue=True, mesa_cache=True, amd_layer=True)
+    assert 'VK_EXT_descriptor_buffer' in launch and 'MESA_SHADER_CACHE_DIR=' in launch
+    assert not any(key in launch for key in ('VKD3D_LOG_FILE', 'VKD3D_DEBUG=err', 'MESA_SHADER_CACHE_SHOW_STATS'))
+    assert 'VK_EXT_descriptor_buffer' not in fh.instrument(src, ['true'], amd_layer=True)
+    assert 'VK_EXT_descriptor_buffer' not in fh.instrument(src, ['true'], single_queue=True)
     rejects_source = src.replace('play_wine()', 'legacy()')
     try:
         fh.instrument(rejects_source, ['true'])
@@ -139,18 +139,18 @@ VDESKTOP=desktop
 WINE_CMD='azimuth.exe --skip-launcher --game=5a9771a4'
 WINE_ENV='UMU_DIRECT_GAME=0 OTHER=kept WINEDLLOVERRIDES=dxgi=n'
 """
-    trial = 'pipeline_library_app_cache,single_queue,no_descriptor_heap,fault'
+    trial = 'pipeline_library_app_cache,single_queue,no_descriptor_heap'
     for enabled, inherited, override, expected in (
             (False, None, '', 'unset'), (False, 'nodxr', '', 'nodxr'),
             (False, 'single_queue', '', 'single_queue'),
             (True, None, '', trial), (True, 'nodxr', '', 'nodxr,' + trial),
-            (True, 'no_descriptor_heap', '', 'no_descriptor_heap,pipeline_library_app_cache,single_queue,fault'),
-            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug,pipeline_library_app_cache,no_descriptor_heap,fault'),
+            (True, 'no_descriptor_heap', '', 'no_descriptor_heap,pipeline_library_app_cache,single_queue'),
+            (True, 'nodxr,single_queue,vk_debug', '', 'nodxr,single_queue,vk_debug,pipeline_library_app_cache,no_descriptor_heap'),
             (True, trial, '', trial),
-            (True, 'no_descriptor_heap;single_queue vk_debug', '', 'no_descriptor_heap;single_queue vk_debug,pipeline_library_app_cache,fault'),
+            (True, 'no_descriptor_heap;single_queue vk_debug', '', 'no_descriptor_heap;single_queue vk_debug,pipeline_library_app_cache'),
             (True, 'no_descriptor_heap_extra', '', 'no_descriptor_heap_extra,' + trial),
             (True, 'nodxr', ' VKD3D_CONFIG=vk_debug', 'vk_debug,' + trial),
-            (True, 'nodxr', ' VKD3D_CONFIG=single_queue', 'single_queue,pipeline_library_app_cache,no_descriptor_heap,fault'),
+            (True, 'nodxr', ' VKD3D_CONFIG=single_queue', 'single_queue,pipeline_library_app_cache,no_descriptor_heap'),
             (True, '$(echo literal)', '', '$(echo literal),' + trial)):
         env = os.environ.copy()
         env.pop('VKD3D_CONFIG', None)

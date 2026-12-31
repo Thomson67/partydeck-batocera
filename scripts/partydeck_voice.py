@@ -173,6 +173,9 @@ def prepare(base, *, fetch=True):
     return destination
 
 
+ENGINE_COMMAND = (sys.executable, "-B", str(Path(__file__).with_name("partydeck_voice_engine.py")))
+
+
 def process(
     libs,
     cfg,
@@ -186,21 +189,18 @@ def process(
     room_port=None,
     output=None,
     seconds=0,
-    probe=False,
 ):
     """Secrets travel only over a private pipe, never in the game environment or command line."""
     if mode not in ("listen", "talk") or len(key) != 32:
         raise ValueError
     args = [
-        sys.executable,
-        "-B",
-        str(Path(__file__).with_name("partydeck_voice_engine.py")),
+        *ENGINE_COMMAND,
         "host" if host else "join",
         "--ip",
         address,
         "--name=" + nickname,
         "--mode",
-        "probe" if probe else mode,
+        mode,
         "--seconds",
         str(seconds),
         "--wait",
@@ -217,7 +217,7 @@ def process(
     audio = {
         name: cfg.get(name, DEFAULTS[name]) for name in ("input", "output", "volume", *mic.DEFAULTS)
     }
-    if not probe and cfg.get("_overlay"):
+    if cfg.get("_overlay"):
         audio["_overlay"] = cfg["_overlay"]
         audio["badge"] = cfg.get("badge", True)
         audio["badge_style"] = cfg.get("badge_style", tags.DEFAULT_STYLE)

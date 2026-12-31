@@ -30,7 +30,11 @@ traces = (b'PD-BO3', b'PadTrace', b'trace-bo3', b'bl2-dlc.log', b'bl2-startup.lo
           b'bo3-last.txt', b'bl2-lan.log', b'borderlands-goty-lan.log',
           b'partydeck_l4d2_console.log', b'TD2LAN_8080_', b'PartyDeck NFSMW: race UDP 3658 redirect active',
           b'PartyDeck NFSU2: LAN assistance active', b'PartyDeck NFSU2: driving FOV active',
-          b"PartyDeck Fable III: reused local player")
+          b"PartyDeck Fable III: reused local player",
+          b'partydeck-vkd3d-', b'VKD3D_LOG_FILE=', b'MESA_SHADER_CACHE_SHOW_STATS=true',
+          b'FH2_REPORT47=', b'v48_requested=', b'partydeck:probe', b'PDImpact v17 track=',
+          b'voice_stats', b'def test_frame(', b'--drop-every', b'--participants',
+          b'PartyDeck Voice \xc2\xb7 controllers=', b'protected guest \xc2\xb7 game reply received')
 for path in files:
     assert path.is_file(), path
     assert path.name not in retired and 'tests' not in path.relative_to(root).parts, path
@@ -54,6 +58,7 @@ if '--archive' in sys.argv:
         for item in archive:
             path = Path(item.name)
             assert not {'tests', '.github', '__pycache__'}.intersection(path.parts), item.name
+            assert not path.name.startswith(('test-', 'test_', 'check_')), item.name
             assert path.name not in retired and path.suffix not in {'.log', '.pdb', '.pyc', '.bak'}, item.name
             if not item.isfile():
                 continue
