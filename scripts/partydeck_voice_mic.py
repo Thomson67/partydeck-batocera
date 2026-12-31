@@ -73,6 +73,7 @@ class MicTest:
         self.progress = 0
         self.clipped = self.active = self.triggered = False
         self.suggestion = None
+        self.delivery = {}
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, name="Voice sound check", daemon=True)
 
@@ -103,15 +104,25 @@ class MicTest:
                 self.stop.wait(0.003)
             device.play(block if block is not None else silence)
             self.progress = (i + 1) / count
+        # A sink naturally runs dry at the end of the last block. PipeWire can
+        # report that at a resampling boundary slightly before the byte total.
+        # Only treat starvation while feeding the signal as an interruption.
+        gaps = device.underruns if device.driver == "pulse" else 0
         until = time.monotonic() + 0.45
         while time.monotonic() < until and not self.stop.wait(0.004):
             device.service_playback()
             if not device.queued():
                 break
-        if device.driver == "pulse" and (
-            device.discarded or device.written != count * 640 or device.underruns
-        ):
-            return "interrupted"
+        if device.driver == "pulse":
+            self.delivery = dict(
+                submitted=device.written,
+                discarded=device.discarded,
+                gaps=gaps,
+                drain_events=device.underruns - gaps,
+                last_index=device.last_underflow,
+            )
+            if device.discarded or device.written != count * 640 or gaps:
+                return "interrupted"
         return "done"
 
     def run(self):

@@ -341,7 +341,6 @@ class SharedPlayback(unittest.TestCase):
                 stack.callback(check.cancel)
                 check.start()
                 check.thread.join(9)
-                self.assertEqual(check.phase, "done")
                 time.sleep(0.45)
                 stop_proc(tap)
                 ref.seek(0)
@@ -360,15 +359,16 @@ class SharedPlayback(unittest.TestCase):
                     )
                     if energy > 320 * 100**2 and power > 0.96 * 160 * energy:
                         clean += 1
-                print("Reference tone, clean ms", clean * 20)
+                print("Reference tone, clean ms", clean * 20, check.delivery)
                 self.assertGreaterEqual(clean, 92)
+                self.assertEqual(check.phase, "done", check.delivery)
                 preview = mic.MicTest(
                     dict(voice.DEFAULTS, activation="voice", input=OLD, output=OLD)
                 )
                 stack.callback(preview.cancel)
                 preview.start()
                 preview.thread.join(14)
-                self.assertEqual(preview.phase, "done")
+                self.assertEqual(preview.phase, "done", preview.delivery)
                 self.assertTrue(preview.triggered)
                 self.assertFalse(preview.clipped)
                 print("Local microphone replay complete on virtual PipeWire devices")

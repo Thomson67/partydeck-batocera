@@ -121,6 +121,15 @@ class TestPreview(unittest.TestCase):
         ):
             device = Mock(driver="pulse", discarded=lost, written=count, underruns=gaps)
             device.queued.return_value = 0
+
+            # A final empty request after playback is distinct from an
+            # underrun in the middle of the reference sound.
+            def finish():
+                device.underruns += 1
+                device.last_underflow = count - 30
+                return 0
+
+            device.queued.side_effect = finish
             test = mic.MicTest(cfg, output_only=True)
             with (
                 patch.object(audio, "open_audio", return_value=device) as opened,
@@ -133,6 +142,7 @@ class TestPreview(unittest.TestCase):
             device.close.assert_called_once()
             connect.assert_not_called()
             self.assertEqual(test.phase, phase)
+            self.assertEqual(test.delivery["drain_events"], 1)
             samples = [v for call in device.play.call_args_list for v in call.args[0]]
             self.assertEqual((len(samples), samples[0], samples[-1]), (32000, 0, 0))
             self.assertEqual(max(map(abs, samples)), 4700)
