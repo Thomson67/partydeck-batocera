@@ -195,6 +195,7 @@ Ouvrez **Test et réglages du micro** avec **X/Carré** ou **F2** depuis le menu
 - **X/Carré** ou **F2** lance quatre secondes de test avec une jauge de niveau. Le micro se ferme avant la réécoute sur la sortie choisie. Le test reste en mémoire sur ce PC, sans fichier ni envoi au salon. **B/Cercle** ou Échap interrompt le test.
 - Pour isoler la sortie, sélectionnez **Tester la sortie** et appuyez sur **A/Croix** ou Entrée. Un bip doux doit rester continu pendant deux secondes. Le micro reste fermé. Si le bip grésille ou si **Coupures détectées** apparaît, vérifiez la sortie vocale avant de changer le gain du micro.
 - Baissez le seuil pour capter une voix faible, augmentez-le si le bruit de fond déclenche le micro. Diminuez le gain en cas de saturation. Allongez le délai si les fins de mots sont coupées.
+- Si le micro se ferme entre deux mots, essayez un délai de coupure de **1 000 ms**. En mode **À la voix**, chaque PC maintient la sortie active avec du silence produit localement entre les phrases. Le micro distant reste soumis à son seuil. Le débit cible Opus est de 40 kbit/s par voix active.
 - **START/Options** ou **F5** enregistre les réglages sur ce PC pour les sessions Online et LAN.
 
 #### Créer un salon depuis PartyDeck Online
@@ -368,6 +369,7 @@ Choose **Microphone settings and test** in Voice or press **X/Square** or **F2**
 - **X/Square** or **F2** starts a four-second test with a level meter. The microphone closes before playback on the selected output. Audio stays in memory on this PC and is never saved or sent to a room. Press **B/Circle** or Escape to cancel.
 - Choose **Test output** and press **A/Cross** or Enter to check the output separately. A soft tone should play continuously for two seconds. The microphone stays off. If the tone crackles or **Audio gaps detected** appears, check the selected voice output before changing microphone gain.
 - Lower the threshold for quiet speech or raise it to ignore background noise. Reduce gain if you see clipping. Increase release delay if the ends of words are cut off.
+- If the microphone closes between words, try a **1,000 ms** release delay. With **Voice activated**, each PC keeps playback running by generating silence locally between phrases. The remote microphone still follows its own threshold. Opus targets 40 kbit/s per active voice.
 - **START/Options** or **F5** saves your preferences on this PC for Online and LAN sessions.
 
 ### AMD stability in Split and Online · v48

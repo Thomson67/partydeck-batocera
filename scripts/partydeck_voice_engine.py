@@ -20,6 +20,10 @@ import partydeck_voice_mic as mic
 from partydeck_voice_audio import open_audio
 from partydeck_voice_room import Meeting, route
 
+# Signed 16-bit mono at 16 kHz. Only the local speaker receives these samples.
+SILENCE = (0,) * 320
+FRAME_BYTES = 2 * len(SILENCE)
+
 
 def now():
     return time.monotonic()
@@ -30,8 +34,13 @@ def log(**fields):
 
 
 def mix(parts):
-    scale = 1 / max(1, math.sqrt(len(parts)))
-    return (s * scale for s in map(sum, zip(*parts)))
+    if len(parts) == 1:
+        return parts[0]
+    samples = list(map(sum, zip(*parts)))
+    peak = max(map(abs, samples), default=0)
+    # Keep the relative levels intact when several loud voices coincide.
+    scale = min(1 / math.sqrt(len(parts)), 32767 / max(1, peak))
+    return (s * scale for s in samples)
 
 
 def signal(slot, seq):
@@ -70,6 +79,8 @@ class Stream:
         self.next = None
         self.start = 0
         self.gaps = 0
+        self.empty_ticks = 0
+        self.reorder_wait = 0
 
     def enqueue(self, seq, blob, stats):
         if self.next is None or seq - self.next > 50:
@@ -78,6 +89,7 @@ class Stream:
             self.next = seq
             self.start = now() + 0.045
             self.gaps = 0
+            self.empty_ticks = self.reorder_wait = 0
         # If playback is behind, keep the 12 most recent frames instead of
         # clearing the entire queue (an audible quarter-second dropout).
         while seq - self.next > 12:
@@ -95,7 +107,15 @@ class Stream:
         # A capture device and its remote playback clock may drift. Do not mark
         # a frame lost until a later one arrives, or underruns become permanent.
         if not self.pending:
+            self.empty_ticks += 1
             return None
+        # A returning speaker may send the pre-roll in a burst. If a later
+        # packet gets here first, allow two ticks for the missing onset.
+        # In-order speech still resumes immediately, even after a long pause.
+        if self.empty_ticks >= 3 and self.next not in self.pending and self.reorder_wait < 2:
+            self.reorder_wait += 1
+            return None
+        self.empty_ticks = self.reorder_wait = 0
         seq = self.next
         self.next += 1
         data = self.pending.pop(seq, None)
@@ -276,7 +296,7 @@ class Room:
             else:
                 self.stats["send_drops"] += 1
 
-    def tick(self, t):
+    def tick(self, t, *, draining=False):
         parts = []
         backlog = max((len(st.pending) for st in self.streams.values()), default=0)
         for sid, stream in self.streams.items():
@@ -296,6 +316,15 @@ class Room:
                 trim = 8
             self.audio.play(mix(parts), trim)
             self.stats["trim_samples"] += trim
+        elif self.audio and self.streams and not draining and self.stats["decoded"]:
+            # Voice activation intentionally stops sending packets. Keep the
+            # sink running between phrases without feeding the codec, mixer or
+            # network. Top up to 40–60 ms, never stockpile silence on a slow
+            # device. A returning speaker takes priority on the very next tick.
+            budget = (3 * FRAME_BYTES - self.audio.queued()) // FRAME_BYTES
+            for _ in range(min(2, budget)):
+                self.audio.play(SILENCE)
+                self.stats["silence_ms"] += 20
 
     def run(self):
         a = self.args
@@ -370,6 +399,7 @@ class Room:
                 break
             if not self.probe and self.ready and not self.audio:
                 self.audio = open_audio(a.mode, self.cfg)
+                self.stats["silence_ms"] = 0
                 log(
                     event="audio",
                     driver=self.audio.driver,
@@ -392,6 +422,7 @@ class Room:
                     invalid=self.stats["invalid"],
                     timing_resets=self.stats["timing_resets"],
                     written_ms=getattr(self.audio, "written", 0) // 32,
+                    silence_ms=self.stats["silence_ms"],
                     discarded_ms=getattr(self.audio, "discarded", 0) // 32,
                     output_underruns=getattr(self.audio, "underruns", 0),
                     overruns=self.audio.overruns,
@@ -428,7 +459,7 @@ class Room:
                 can_play = self.audio.service_playback()
                 if any(s.pending for s in self.streams.values()):
                     if can_play:
-                        self.tick(now())
+                        self.tick(now(), draining=True)
                 elif not self.audio.queued():
                     break
                 time.sleep(0.003)
@@ -463,6 +494,7 @@ class Room:
             "rms": round(math.sqrt(statistics.mean(self.levels)), 1) if self.levels else 0,
             "driver_overruns": self.audio.overruns if self.audio else 0,
             "written_ms": getattr(self.audio, "written", 0) // 32,
+            "silence_ms": m["silence_ms"],
             "discarded_ms": getattr(self.audio, "discarded", 0) // 32,
             "output_underruns": getattr(self.audio, "underruns", 0),
             "expired": m["expired"],

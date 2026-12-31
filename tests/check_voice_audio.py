@@ -2,6 +2,7 @@
 
 import array
 import ctypes
+import itertools
 import json
 import math
 import os
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections import deque
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +21,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import partydeck_voice as voice
 import partydeck_voice_audio as audio
+import partydeck_voice_engine as engine
 import partydeck_voice_mic as mic
 import partydeck_voice_pulse as pulse
 from partydeck_voice_panel import Panel
@@ -125,6 +128,128 @@ class Devices(unittest.TestCase):
             self.assertFalse(any("sources" in c.args for c in calls.call_args_list))
             pa.pa_stream_disconnect.assert_called_once()
             pa.pa_context_disconnect.assert_called_once()
+
+
+class Resume(unittest.TestCase):
+    """A virtual speaker consumes exactly one frame on each 20 ms tick."""
+
+    def prepare(self):
+        args = SimpleNamespace(role="join", mode="listen", name="test")
+        self.room = engine.Room(args, b"", {})
+        self.queue = deque()
+        self.room.audio = SimpleNamespace(
+            driver="pulse",
+            playback=bytearray(),
+            queued=lambda: len(self.queue) * pulse.FRAME,
+            play=lambda block, trim=0: self.queue.append(tuple(block)),
+        )
+        decoder = SimpleNamespace(decode=lambda frame: frame)
+        with patch.object(engine, "Decoder", return_value=decoder, create=True):
+            self.stream = engine.Stream()
+        self.room.streams[0] = self.stream
+
+    def test_silence_between_words(self):
+        for hold in (500, 1000):
+            for driver in ("pulse", "sdl"):
+                with self.subTest(hold=hold, driver=driver):
+                    self.prepare()
+                    self.room.audio.driver = driver
+                    self.check_phrases(hold)
+
+    def check_phrases(self, hold):
+        gate = mic.Gate(
+            dict(mic.DEFAULTS, activation="voice", threshold=-55, gain=120, hold_ms=hold)
+        )
+        # Include a short pause inside a phrase and several complete closures.
+        markers = []
+        for number, pause in enumerate([10, 55, 80, 175, 300, 75], start=1):
+            markers.extend([1000 * number + i for i in range(12)])
+            markers.extend([0] * pause)
+        played = []
+        stops = 0
+        seq = 0
+        max_depth = 0
+        started = False
+        for i, marker in enumerate(markers):
+            t = i * 0.02
+            for frame in gate.process([marker] * 320):
+                with patch.object(engine, "now", return_value=t):
+                    self.stream.enqueue(seq, frame, self.room.stats)
+                seq += 1
+            self.room.tick(t)
+            max_depth = max(max_depth, len(self.queue))
+            if self.queue:
+                played.append(self.queue.popleft()[0])
+                started = True
+            elif started:
+                stops += 1
+        self.assertEqual(stops, 0, "Output ran dry between phrases")
+        self.assertEqual([x for x in played if x], [round(x * 1.2) for x in markers if x])
+        self.assertLessEqual(max_depth, 3)
+        self.assertLess(seq, len(markers) // 2)
+        self.assertEqual(self.room.stats["decoded"], seq)
+        self.assertEqual(self.room.stats["concealed"], 0)
+        self.assertEqual(self.room.stats["tx"], 0)
+        self.assertGreater(self.room.stats["silence_ms"], 0)
+
+    def test_idle_limits_and_shutdown(self):
+        self.prepare()
+        for i in range(50):
+            self.room.tick(i * 0.02)
+        self.assertFalse(self.queue, "Do not wake the sink before the first speaker")
+        self.room.stats["decoded"] = 1
+        # A suspended output must not accumulate seconds of extra latency.
+        for i in range(3000):
+            self.room.tick(1 + i * 0.02)
+        self.assertLessEqual(len(self.queue), 3)
+        self.assertGreater(len(self.queue), 0)
+        self.queue.clear()
+        self.room.tick(61.0, draining=True)
+        self.room.streams.clear()
+        self.room.tick(61.02)
+        self.assertFalse(self.queue)
+
+    def test_first_syllable_out_of_order(self):
+        self.prepare()
+        stats = self.room.stats
+        with patch.object(engine, "now", return_value=0.0):
+            self.stream.enqueue(0, b"one", stats)
+        self.assertEqual(self.stream.pull(0.06, stats), b"one")
+        for i in range(1, 100):
+            self.assertIsNone(self.stream.pull(0.06 + i * 0.02, stats))
+        self.stream.enqueue(2, b"second", stats)
+        self.assertIsNone(self.stream.pull(2.06, stats))
+        self.assertIsNone(self.stream.pull(2.08, stats))
+        self.stream.enqueue(1, b"first", stats)
+        self.assertEqual(self.stream.pull(2.10, stats), b"first")
+        self.assertEqual(self.stream.pull(2.12, stats), b"second")
+        self.assertEqual((stats["concealed"], stats["late"]), (0, 0))
+        # A genuine loss is still concealed after a bounded wait.
+        for i in range(5):
+            self.stream.pull(2.14 + i * 0.02, stats)
+        self.stream.enqueue(4, b"after loss", stats)
+        for i in range(3):
+            self.stream.pull(2.24 + i * 0.02, stats)
+        self.assertEqual(stats["concealed"], 1)
+        self.assertEqual(self.stream.pull(2.30, stats), b"after loss")
+
+    def test_overlapping_voices(self):
+        self.prepare()
+        quiet = [1200] * 320
+        self.assertEqual(list(engine.mix([quiet])), quiet)
+        loud = [30000, 15000, -30000, 0] * 80
+        for count in (2, 4, 12):
+            block = list(engine.mix([loud] * count))
+            self.assertLessEqual(max(map(abs, block)), 32767.001)
+            self.assertAlmostEqual(block[0], 2 * block[1])
+            self.assertAlmostEqual(block[2], -block[0])
+        self.room.streams[1] = SimpleNamespace(
+            next=0, start=0, pending={0: quiet}, pull=lambda t, stats: quiet
+        )
+        self.room.stats["decoded"] = 1
+        self.room.tick(1)
+        self.assertEqual(list(self.queue), [tuple(quiet)])
+        self.assertEqual(self.room.stats["silence_ms"], 0)
 
 
 class Playback(unittest.TestCase):
@@ -261,8 +386,10 @@ class SharedPlayback(unittest.TestCase):
         for quantum in (0, 2048):
             with self.subTest(quantum=quantum):
                 self.check_output(quantum)
+            with self.subTest(quantum=quantum, pauses=True):
+                self.check_output(quantum, pauses=True)
 
-    def check_output(self, quantum):
+    def check_output(self, quantum, pauses=False):
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             root = Path(tmp).resolve()
             libs = voice.prepare(root)
@@ -325,11 +452,16 @@ class SharedPlayback(unittest.TestCase):
             tone = array.array(
                 "h", (round(7200 * math.sin(2 * math.pi * i * 431 / 16000)) for i in range(16000))
             )
-            source.write(tone.tobytes() * 36)
+            if pauses:
+                # Each 400 ms burst is followed by 1.2 s of silence, long
+                # enough for the microphone gate and the playback buffer to close.
+                source.write((tone[:6400].tobytes() + bytes(38400)) * 16)
+            else:
+                source.write(tone.tobytes() * 36)
             source.seek(0)
             feed = spawn([*pacat, "--playback", "--device=pdv_signal"], stdin=source)
             until(lambda: len(ctl("list", "short", "sink-inputs").splitlines()) >= 2)
-            if not quantum:
+            if not quantum and not pauses:
                 # Listen on the private sink only. Verify the waveform instead of
                 # assuming a successful write means the server played the tone.
                 ref = stack.enter_context(tempfile.TemporaryFile())
@@ -378,7 +510,9 @@ class SharedPlayback(unittest.TestCase):
             clients = []
             for host in (True, False):
                 cfg = dict(voice.DEFAULTS, input=OLD, output=OLD) if host else dict(voice.DEFAULTS)
-                if host and quantum:
+                if host and pauses:
+                    cfg.update(activation="voice", gain=120, threshold=-55, hold_ms=500)
+                elif host and quantum:
                     cfg.update(activation="voice", gain=120, threshold=-38)
                 log = stack.enter_context(tempfile.TemporaryFile())
                 proc = voice.process(
@@ -390,7 +524,7 @@ class SharedPlayback(unittest.TestCase):
                     key,
                     "test",
                     online=True,
-                    seconds=6,
+                    seconds=8 if pauses else 6,
                     output=log,
                 )
                 stack.callback(voice.stop, proc)
@@ -408,14 +542,25 @@ class SharedPlayback(unittest.TestCase):
                 ready = next(e for e in events if e["event"] == "audio")
                 self.assertEqual((ready["driver"], ready["capture"]), ("pulse", i == 0))
                 counters = events[-1]
-                self.assertGreater(counters["decoded" if i else "tx"], 260, counters)
+                self.assertGreater(
+                    counters["decoded" if i else "tx"], 160 if pauses else 260, counters
+                )
+                if pauses and not i:
+                    self.assertLess(counters["tx"], 300, "Silence must stay off the wire")
                 if i:
                     self.assertEqual(counters["tx"], 0)
                     self.assertGreaterEqual(counters["decoded"], 0.98 * counters["rx"], counters)
                     self.assertGreaterEqual(
-                        counters["written_ms"], counters["decoded"] * 19, counters
+                        counters["written_ms"] - counters["silence_ms"],
+                        counters["decoded"] * 19,
+                        counters,
                     )
                     self.assertEqual(counters["discarded_ms"], 0, counters)
+                    if pauses:
+                        self.assertGreater(counters["silence_ms"], 2000, counters)
+                        self.assertEqual(counters["concealed"], 0, counters)
+                        self.assertEqual(counters["late"], 0, counters)
+                        self.assertEqual(counters["expired"], 0, counters)
                     print(
                         "Voice quality",
                         quantum,
@@ -443,6 +588,25 @@ class SharedPlayback(unittest.TestCase):
                 for j in range(0, len(samples) - 319, 320)
             ]
             self.assertIn(True, windows, "No audio reached the shared output")
+            if pauses:
+                bursts = [sum(run) for playing, run in itertools.groupby(windows) if playing]
+                # The start and end may intersect a burst. Require all interior
+                # phrases to be intact, and no false activity during pauses.
+                print(
+                    "Voice resumes",
+                    quantum,
+                    "burst ms",
+                    [n * 20 for n in bursts],
+                    "local silence ms",
+                    counters["silence_ms"],
+                    "underruns",
+                    counters["output_underruns"],
+                )
+                self.assertIn(len(bursts), (5, 6), counters)
+                for n in bursts[1:-1]:
+                    self.assertTrue(18 <= n <= 22, bursts)
+                self.assertTrue(90 <= sum(bursts) <= 108, bursts)
+                return
             active = windows[windows.index(True) : len(windows) - windows[::-1].index(True)]
             print(
                 "Voice output", quantum, "active ms", sum(active) * 20, "span ms", len(active) * 20

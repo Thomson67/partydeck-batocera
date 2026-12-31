@@ -101,7 +101,8 @@ class Encoder:
         self.enc = opus.opus_encoder_create(16000, 1, 2048, C.byref(err))
         if not self.enc or err.value:
             raise RuntimeError("Opus encoder")
-        for ctl, value in [(4002, 24000), (4010, 5)]:
+        # Keep the 20 ms wideband voice frames and moderate CPU complexity.
+        for ctl, value in [(4002, 40000), (4010, 5)]:
             if opus.opus_encoder_ctl(self.enc, ctl, I(value)) != 0:
                 raise RuntimeError("Opus setup")
         self.buf = C.create_string_buffer(1275)
