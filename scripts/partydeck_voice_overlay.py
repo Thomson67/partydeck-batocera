@@ -607,7 +607,7 @@ class Window:
         import pygame as pg
 
         self.pg = pg
-        self.old = tool("getwindowfocus")
+        self.old = tool("getwindowfocus", "-f")
         pg.font.init()
         pg.display.init()
         self.screen = pg.display.set_mode(size, pg.NOFRAME)
@@ -662,7 +662,7 @@ class Window:
     def close(self):
         if self.screen is not None:
             self.screen = None
-            restore = self.old.isdigit() and self.wid and tool("getwindowfocus") == self.wid
+            restore = self.old.isdigit() and self.wid and tool("getwindowfocus", "-f") == self.wid
             self.pg.display.quit()
             if restore:
                 tool("windowfocus", self.old)

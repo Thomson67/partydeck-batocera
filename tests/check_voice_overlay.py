@@ -227,20 +227,27 @@ class MixerTests(unittest.TestCase):
             return None
 
         def visible():
-            return overlay.tool("search", "--onlyvisible", "--name", "^PartyDeck Voice$")
+            focused = overlay.tool("getwindowfocus", "-f")
+            return focused if focused.isdigit() and focused != game else None
 
         def key(*args):
-            subprocess.run(["xdotool", "key", *args], check=True, timeout=3)
+            subprocess.run(["xdotool", "key", "--delay", "65", *args], check=True, timeout=3)
 
+        # Check the passive binding even without the helper process.
+        binding = overlay.Shortcut()
+        try:
+            key("Control_L+F8")
+            self.assertTrue(binding.poll(time.monotonic()), "X11 did not deliver Ctrl+F8")
+        finally:
+            binding.close()
         self.mix.start(self.options)
         self.assertIsNotNone(self.mix.child)
         wait(lambda: False, 1)
-        key("ctrl+F8")
+        key("Control_L+F8")
         wid = wait(visible)
-        self.assertTrue(
-            wid, overlay.tool("search", "--onlyvisible", "--name", ".", "getwindowname", "%@")
-        )
-        self.assertTrue(wait(lambda: overlay.tool("getwindowfocus", "-f") == wid))
+        if not wid:
+            self.fail("Panel did not take focus: " + overlay.tool("getwindowfocus", "-f", "getwindowname"))
+        self.assertEqual(overlay.tool("getwindowname", wid), "PartyDeck Voice")
         key("Return", "Right", "Return", "m")
         self.assertTrue(wait(lambda: self.mix.local["muted"] and 1 in self.mix.muted))
         key("Down", "Down", "Left", "F5")
@@ -249,7 +256,7 @@ class MixerTests(unittest.TestCase):
         self.assertTrue(wait(lambda: not visible()))
         self.assertTrue(wait(lambda: overlay.tool("getwindowfocus", "-f") == game))
         wait(lambda: False, 1)
-        key("ctrl+F8")
+        key("Control_L+F8")
         self.assertTrue(wait(visible))
         wait(lambda: False, 0.2)
         child = self.mix.child
