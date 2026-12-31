@@ -252,6 +252,9 @@ def threaded_relays(root, stack):
         def fileno(self):
             return self.reader
 
+        def read(self):
+            return [InputEvent(*ev) for ev in EVENT.iter_unpack(os.read(self.reader, EVENT.size * 64))]
+
         def write(self, kind, code, value):
             self.values[kind, code] = value
 
@@ -289,9 +292,11 @@ def threaded_relays(root, stack):
     relays = []
     for i in seats:
         plug(i, i)
-        item = relay.Pad(lambda i=i: sources.get(i), sources[i], f'j{i+1}')
-        stack.callback(item.close)
-        relays.append(item)
+        source = relay.replace(pads[i], node=sources[i])
+        with patch.object(relay, 'locator', return_value=lambda i=i: sources.get(i)):
+            endpoint = route([[source]], i, [source], stack)[0][0]
+        assert endpoint.relay and endpoint.node == endpoint.relay.node
+        relays.append(endpoint.relay)
     endpoints = [p.ui for p in relays]
     # Physical disconnect/reconnect events are distinct from an in-game B.
     exit_request = stack.enter_context(patch.object(relay, 'request_exit'))
@@ -331,12 +336,31 @@ def threaded_relays(root, stack):
     event(1, E.EV_SYN, E.SYN_REPORT, 0)
     wait_until(lambda: values(E.EV_ABS, E.ABS_X) == [-900,0,-902,-903])
 
-    # A rumble effect has separate virtual and physical identifiers.
+    # Missing hotkeygen, with both buttons already down. Querying the
+    # endpoint from this process could deadlock Wine's rumble upload.
     item = relays[2]
+    item.exit = {E.BTN_SOUTH, E.BTN_START}
+    hot = coop['SessionHotkey']()
+    stack.callback(hot.close)
+    with patch('evdev.InputDevice') as opened:
+        hot.watch([[pads[2]]], [[relay.replace(pads[2], node=item.node, relay=item)]])
+        hot.worker.join(2)
+        assert not hot.worker.is_alive() and item.fallback
+        opened.assert_not_called()
+    event(2, E.EV_KEY, E.BTN_START, 0)
+    event(2, E.EV_KEY, E.BTN_START, 1)
+    event(2, E.EV_ABS, E.ABS_X, 555)
+    wait_until(lambda: values(E.EV_ABS, E.ABS_X)[2] == 555)
+    assert not hot.requested.is_set()
+
+    # Queue feedback and button releases through the same select loop.
     req = SimpleNamespace(effect=relay.ff.Effect(), retval=None)
     req.effect.type, req.effect.id = E.FF_RUMBLE, 0
     item.ui.begin_upload, item.ui.end_upload = Mock(return_value=req), Mock()
-    item.feedback(SimpleNamespace(type=E.EV_UINPUT, code=E.UI_FF_UPLOAD, value=1))
+    os.write(item.ui.writer, EVENT.pack(0, 0, E.EV_UINPUT, E.UI_FF_UPLOAD, 1))
+    for key in item.exit:
+        event(2, E.EV_KEY, key, 0)
+    wait_until(lambda: item.ui.end_upload.called and all(values(E.EV_KEY, key)[2] == 0 for key in item.exit))
     item.ui.end_upload.assert_called_once_with(req)
     assert req.retval == 0 and item.physical_ids == {0: 1}
     unplug(2)
@@ -346,6 +370,18 @@ def threaded_relays(root, stack):
     item.pad.upload_effect.assert_called_once()
     item.feedback(SimpleNamespace(type=E.EV_FF, code=0, value=1))
     item.pad.write.assert_called_once_with(E.EV_FF, 1, 1)
+    event(2, E.EV_KEY, E.BTN_EAST, 1)
+    for key in item.exit:
+        event(2, E.EV_KEY, key, 1)
+    for key in (*item.exit, E.BTN_EAST):
+        event(2, E.EV_KEY, key, 0)
+    event(2, E.EV_ABS, E.ABS_X, 999)
+    wait_until(lambda: values(E.EV_ABS, E.ABS_X)[2] == 999)
+    assert not hot.requested.is_set()
+    for key in item.exit:
+        event(2, E.EV_KEY, key, 1)
+    assert hot.requested.wait(2)
+    exit_request.assert_called_once_with(sources[0], relays[0].node)
     for i in seats:
         unplug(i)
     return relays

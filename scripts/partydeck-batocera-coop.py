@@ -3,7 +3,7 @@
 import argparse
 from contextlib import ExitStack, nullcontext
 import ctypes as C
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 import hashlib
 import json
@@ -131,6 +131,7 @@ class Device:
     identity: str
     sysfs: Path
     streamed: bool = False
+    relay: object = field(default=None, compare=False, repr=False)
 
     @property
     def joystick_nodes(self):
@@ -1888,14 +1889,12 @@ def set_hotkey_context(binary, context):
     subprocess.run(command, check=True, timeout=5)
 
 
-def exit_buttons(node, pad, custom=Path('/userdata/system/configs/hotkeys.keys')):
+def exit_buttons(pad, keys, codes, custom=Path('/userdata/system/configs/hotkeys.keys')):
     """Use the original pad's live exit mapping, even if Wine sees its relay."""
     from evdev import ecodes as e
-    from partydeck_reconnect import exit_keys
-    keys = set(pad.capabilities(absinfo=False).get(e.EV_KEY, ()))
+    keys = set(keys)
     if e.BTN_SOUTH not in keys:
         return None
-    codes = exit_keys(node)
     if not codes:
         if custom.exists():
             return None
@@ -1909,20 +1908,27 @@ def exit_buttons(node, pad, custom=Path('/userdata/system/configs/hotkeys.keys')
 
 
 def watch_exit(pairs, stop, requested):
-    # Never grab the controller or change evmapy. The stable endpoint also
-    # follows a physical controller reconnected under a different event number.
+    # Never query our own uinput device here. EVIOCGKEY can block behind
+    # Wine's EVIOCSFF while the relay needs the GIL to answer that request.
     try:
-        from evdev import InputDevice
+        from evdev import InputDevice, ecodes as e
+        from partydeck_reconnect import exit_keys
     except ImportError:
         print('Windows Party · HK+Start fallback · evdev unavailable', flush=True)
         return
     with ExitStack() as stack:
         pads = {}
-        for node, endpoint in pairs:
+        for node, relay in pairs:
             try:
-                pad = InputDevice(str(endpoint))
+                if relay is not None:
+                    codes = exit_buttons(relay, relay.keys, relay.exit)
+                    if codes:
+                        relay.enable_exit(codes, requested)
+                    continue
+                pad = InputDevice(str(node))
                 stack.callback(pad.close)
-                codes = exit_buttons(node, pad)
+                keys = pad.capabilities(absinfo=False).get(e.EV_KEY, ())
+                codes = exit_buttons(pad, keys, exit_keys(node))
                 if codes:
                     pads[node] = pad, codes, codes.isdisjoint(pad.active_keys())
             except (OSError, ValueError, TypeError, ImportError):
@@ -1991,9 +1997,10 @@ class SessionHotkey:
             pass
 
     def watch(self, original, players):
-        self.pairs = [(src.node, dst.node) for seat, targets in zip(original, players)
+        self.pairs = [(src.node, dst.relay) for seat, targets in zip(original, players)
                       for src, dst in zip(seat, targets)
-                      if src.category == dst.category == GAMEPADS and not src.streamed]
+                      if src.category == dst.category == GAMEPADS and not src.streamed
+                      and (src.node == dst.node or dst.relay is not None)]
         self.poll()
 
     def poll(self):

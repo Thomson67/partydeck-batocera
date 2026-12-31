@@ -168,6 +168,7 @@ class Pad:
         self.current = node
         self.reconnected = False
         self.exit = exit_keys(node)
+        self.fallback = None
         self.pad = InputDevice(str(node))
         try:
             if not os.path.samestat(os.fstat(self.pad.fd), node.stat()) or self.find() != node:
@@ -201,6 +202,7 @@ class Pad:
 
     def sync(self):
         self.held = set(self.pad.active_keys()) if self.pad else set()
+        self.exit_armed = None
         for key in self.keys:
             self.ui.write(E.EV_KEY, key, int(key in self.held))
         for axis, center in self.axes.items():
@@ -208,14 +210,30 @@ class Pad:
             self.ui.write(E.EV_ABS, axis, value)
         self.ui.syn()
 
+    def enable_exit(self, codes, requested):
+        # Publish once from the supervisor. Only the relay thread mutates
+        # the held keys and arms the shortcut, including after a reconnect.
+        self.fallback = frozenset(codes), requested
+
     def forward(self, ev):
-        if ev.type == E.EV_KEY and self.reconnected and self.exit and ev.code in self.exit:
-            if ev.value == 1 and ev.code not in self.held:
-                self.held.add(ev.code)
-                if self.exit <= self.held and not self.stop.is_set():
-                    request_exit(self.current, self.node)
-            elif ev.value == 0:
+        if ev.type == E.EV_KEY and ev.value in (0, 1):
+            fallback = self.fallback
+            if fallback:
+                codes, requested = fallback
+                if self.exit_armed is None:
+                    self.exit_armed = codes.isdisjoint(self.held)
+            if ev.value == 0:
                 self.held.discard(ev.code)
+                if fallback and not self.exit_armed:
+                    self.exit_armed = codes.isdisjoint(self.held)
+            elif ev.code not in self.held:
+                self.held.add(ev.code)
+                if fallback:
+                    if self.exit_armed and self.held == codes and not self.stop.is_set():
+                        requested.set()
+                elif (self.reconnected and self.exit and ev.code in self.exit
+                      and self.exit <= self.held and not self.stop.is_set()):
+                    request_exit(self.current, self.node)
         if ev.type in (E.EV_KEY, E.EV_ABS, E.EV_SYN):
             self.ui.write_event(ev)
 
@@ -338,5 +356,5 @@ def attach(device, player, detected, scan, cleanup):
     except (UInputError, EvdevError, OSError, ValueError, KeyError, AttributeError, TypeError):
         return None
     cleanup.callback(pad.close)
-    return replace(device, node=pad.node,
+    return replace(device, node=pad.node, relay=pad,
                    sysfs=(Path('/sys/class/input') / pad.node.name / 'device').resolve())

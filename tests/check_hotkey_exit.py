@@ -1,5 +1,6 @@
 """One Batocera context, missing daemon, independent pads and delayed Voice."""
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 import runpy
 import signal
@@ -50,7 +51,9 @@ class Pad:
 
 with ExitStack() as stack:
     a, b = Pad(), Pad()
-    pads = {str(pad1): a, str(relay): b}
+    pads = {str(pad1): a, str(pad2): b}
+    bridge = SimpleNamespace(name='Wireless pad', keys=[304, hk, start], exit=None, enable_exit=Mock())
+    dst[1][0] = replace(dst[1][0], relay=bridge)
     evdev = SimpleNamespace(InputDevice=Mock(side_effect=pads.__getitem__),
                             ecodes=SimpleNamespace(EV_KEY=1, BTN_SOUTH=304))
     mapping = Mock(side_effect=lambda node: {hk, start} if node == pad1 else None)
@@ -67,6 +70,7 @@ with ExitStack() as stack:
     hot.start(panel)
     hot.watch(src, dst)
     assert hot.worker is None and install.call_count == 1
+    bridge.enable_exit.assert_not_called()
     _, context = install.call_args.args
     assert context[1]['screenshot'] == 'shot' and '_stop-session' in context[1]['exit']
     assert context[1]['previous_slot'] == overlay.hotkey_action(panel.cfg['_overlay'])
@@ -88,7 +92,7 @@ with ExitStack() as stack:
     hot = SessionHotkey()
     hot.start(panel)
     current.return_value = install.call_args.args[1]
-    hot.watch(src, dst)
+    hot.watch(src, src)
     try:
         assert b.sampled.wait(2)
         assert [call.args[0] for call in evdev.InputDevice.call_args_list] == list(pads)
@@ -120,10 +124,27 @@ with ExitStack() as stack:
     root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
     custom = root/'hotkeys.keys'
     custom.write_text('{}')
-    assert coop['exit_buttons'](pad2, b, custom) is None
+    assert coop['exit_buttons'](bridge, bridge.keys, None, custom) is None
     bindings.return_value = dict(es, hotkey=es['start'])
-    assert coop['exit_buttons'](pad2, b) is None
+    assert coop['exit_buttons'](bridge, bridge.keys, None) is None
     bindings.return_value = es
+    # Only the relay owns its input stream, even if the native daemon
+    # disappears mid-session. Resolve the ES mapping from cached metadata.
+    evdev.InputDevice.reset_mock()
+    bindings.reset_mock()
+    hot = SessionHotkey()
+    hot.watch([src[1]], [dst[1]])
+    hot.worker.join(2)
+    assert not hot.worker.is_alive()
+    hot.poll()
+    bridge.enable_exit.assert_called_once_with({hk, start}, hot.requested)
+    bindings.assert_called_once_with(bridge)
+    evdev.InputDevice.assert_not_called()
+    hot.close()
+    bridge.enable_exit.reset_mock()
+    bridge.exit = {hk, start}
+    bindings.reset_mock()
+    a.sampled.clear()
     install.side_effect = None
     current.return_value = original
     hot = SessionHotkey()
@@ -131,9 +152,12 @@ with ExitStack() as stack:
     assert 'previous_slot' not in install.call_args.args[1][1]
     hot.monitor = (123, 'older')
     hot.watch(src, dst)
-    assert hot.worker is not None
+    assert a.sampled.wait(2)
     hot.close()
     assert not hot.worker.is_alive()
+    evdev.InputDevice.assert_called_once_with(str(pad1))
+    bridge.enable_exit.assert_called_once_with({hk, start}, hot.requested)
+    bindings.assert_not_called()
 
     with patch.object(voice, 'read', return_value=dict(online='listen', connection='room')), \
          patch.object(voice.sys, 'platform', 'linux'), patch.dict(voice.os.environ, DISPLAY=':0'), \
