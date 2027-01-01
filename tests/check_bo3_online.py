@@ -742,6 +742,7 @@ def private_session(base):
             assert {'zz_mplan', 'zz_splitscreen'} <= omit and Path(bo3.PLUGIN).name in views['plugins'][1]
             script = (view/'partydeck_online/__init__.lua').read_bytes()
             assert (b'local startupNotice = "' in script) == action.endswith('-zm-wait')
+            assert b'local browserText = {empty="' in script and b'",details="' in script
             if action in ezz.ZOMBIES_GUESTS:
                 assert ('= "' + action.split('-')[0] + '",').encode() in script.splitlines()[0]
             assert (ADDR.encode() in script) == (target == ADDR)

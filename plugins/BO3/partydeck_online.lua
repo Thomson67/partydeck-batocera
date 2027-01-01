@@ -8,10 +8,39 @@ local function frontend()
 end
 -- BOIII creates another frontend after leaving a match. Its browser must
 -- keep working even when this launch's one-shot invitation is consumed.
-local function watchBrowser(menu)
+local function trackServerList()
+    -- The global model can outlive the grid it described. Follow the list
+    -- prepared by Ezz, including when a new one replaces it on a tab change.
+    local source = DataSources and DataSources.LobbyServer
+    if not source or not source.prepare or not source.cleanup or source.partydeckTracked then return end
+    local prepare, cleanup = source.prepare, source.cleanup
+    source.prepare = function(controller, list, ...)
+        local result = prepare(controller, list, ...)
+        source.partydeckActive = list
+        return result
+    end
+    source.cleanup = function(list, ...)
+        if source.partydeckActive == list then source.partydeckActive = nil end
+        return cleanup(list, ...)
+    end
+    source.partydeckTracked = true
+end
+
+local function populated(list)
+    if not list or not list.servers or not list.servers[1] then return true end
+    for _, row in ipairs(list.servers) do
+        local model = row.model and Engine.GetModel(row.model, "name")
+        local name = model and Engine.GetModelValue(model)
+        if name and name ~= "" then return true end
+    end
+    return false
+end
+
+local function watchBrowser(menu, search)
     if not menu or not menu.addElement or menu.partydeckBrowserTimer then return end
     local tab, empty, attempts, lastReady = nil, 0, 0, 0
-    local timer
+    local failures, notified = 0, false
+    local timer, generation
     local function stop()
         if menu.partydeckBrowserTimer ~= timer then return end
         menu.partydeckBrowserTimer = nil
@@ -20,24 +49,35 @@ local function watchBrowser(menu)
     local function check()
         if not frontend() then stop(); return end
         local current = Engine.SteamServerBrowser_GetCurrentServerRequestType()
-        if current ~= tab then
-            tab, empty, lastReady = current, 0, 0
+        if current ~= tab or generation ~= search.generation then
+            tab, generation, empty, lastReady = current, search.generation, 0, 0
         end
         -- Ezz 3.1.0 uses 100/101/102 for All, Campaign and Zombies.
         -- History, LAN, friends and favorites have separate data sources.
         if not tab or (tab ~= 100 and tab ~= 101 and tab ~= 102 and
             tab ~= Enum.SteamServerRequestType.STEAM_SERVER_REQUEST_TYPE_INTERNET) then return end
-        local count = Engine.GetModel(Engine.GetGlobalModel(), "serverBrowser.serverListCount")
-        if not count or (Engine.GetModelValue(count) or 0) > 0 then
+        local source = DataSources and DataSources.LobbyServer
+        local list = source and source.partydeckActive
+        local root = list and list.serverBrowserRootModel
+        local count = (root and Engine.GetModel(root, "serverListCount"))
+            or Engine.GetModel(Engine.GetGlobalModel(), "serverBrowser.serverListCount")
+        if not count then return end
+        local value = Engine.GetModelValue(count) or 0
+        local visible = list and list.serverCount or value
+        local raw = game.getrawservercount()
+        if visible > 0 and value > 0 and raw > 0 and populated(list) then
             empty, lastReady = 0, 0
             return
         end
         empty = empty + 1
-        -- Allow the normal directory request and detail queries to finish.
-        -- Bound the work even if a refresh stays marked busy after disconnect.
-        if empty < 4 or empty % 4 ~= 0 or empty > 36 then return end
-        if game.isserverlistrefreshing() and empty < 12 then return end
-        local raw, ready = game.getrawservercount(), 0
+        -- Limit network retries, not the lifetime of the local recovery.
+        -- A late reply or a manual refresh can still arrive after a timeout.
+        if empty % (empty > 36 and 12 or 4) ~= 0 then return end
+        if game.isserverlistrefreshing() and empty < 12 then
+            lastReady = 0
+            return
+        end
+        local ready = 0
         for i = 0, raw - 1 do
             local info = game.getrawserverinfo(i)
             if info and info.name and info.name ~= "" and info.gametype and info.gametype ~= "" then
@@ -48,17 +88,30 @@ local function watchBrowser(menu)
             -- Ezz re-applies its own filters and sort on serverListCount,
             -- but not on serverListUpdatedCount when details arrive late.
             if ready == lastReady then return end
+            -- An unchanged value does not notify the native subscriber.
+            -- When the old count already equals raw, signal the empty grid instead.
+            Engine.SetModelValue(count, value == raw and 0 or raw)
             lastReady = ready
-            Engine.SetModelValue(count, raw)
-        elseif attempts < 2 and empty >= (attempts == 0 and 8 or 16) then
+            return
+        end
+        lastReady = 0
+        if attempts < 2 and empty >= (attempts == 0 and 8 or 16) then
             -- Reissue the selected tab, never a connection. A legitimate
             -- empty filter result above must not cause another network query.
             attempts, empty, lastReady = attempts + 1, 0, 0
             Engine.SteamServerBrowser_RequestServers(tab)
+        elseif tab == 100 and attempts == 2 and empty >= 16 and not notified and browserText
+                and CoD.OverlayUtility and CoD.OverlayUtility.ShowToast then
+            notified = true
+            local message = raw == 0 and browserText.empty or browserText.details
+            pcall(CoD.OverlayUtility.ShowToast, "DefaultState", "PartyDeck", message, "t7_icon_info_overlays_bkg")
         end
     end
     timer = LUI.UITimer.newElementTimer(500, false, function()
-        if menu.partydeckBrowserTimer == timer and not pcall(check) then stop() end
+        if menu.partydeckBrowserTimer ~= timer then return end
+        -- An engine call can fail while BOIII replaces its frontend models.
+        if pcall(check) then failures = 0 else failures = failures + 1 end
+        if failures >= 4 then stop() end
     end)
     menu.partydeckBrowserTimer = timer
     LUI.OverrideFunction_CallOriginalSecond(menu, "close", stop)
@@ -73,9 +126,24 @@ local function installBrowserRecovery()
         not Engine.SteamServerBrowser_GetCurrentServerRequestType or
         not Engine.SteamServerBrowser_RequestServers or not game or
         not game.getrawservercount or not game.getrawserverinfo or not game.isserverlistrefreshing then return end
+    -- A manual refresh can deliver the same number of different records.
+    -- Invalidate the previous filtered result without giving the automatic
+    -- retries a fresh budget. Keep Ezz's tab selection and return values.
+    local request = Engine.SteamServerBrowser_RequestServers
+    local search = rawget(_G, "__partydeck_ezz_search")
+    if not search or search.request ~= request then
+        search = {generation=0}
+        search.request = function(...)
+            search.generation = search.generation + 1
+            return request(...)
+        end
+        Engine.SteamServerBrowser_RequestServers = search.request
+        rawset(_G, "__partydeck_ezz_search", search)
+    end
     local function open(...)
+        pcall(trackServerList)
         local menu = create(...)
-        pcall(watchBrowser, menu)
+        pcall(watchBrowser, menu, search)
         return menu
     end
     menus.LobbyServerBrowserOnline = open

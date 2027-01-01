@@ -573,3 +573,88 @@ current = "zm_castle"
 step(1)
 assert(timer.closed and not keyboard and #commands == joined and #calls == moves)
 print("BOIII Ezz · late results, preserved filters, bounded retries, tab changes and menu close OK")
+
+-- A timeout can leave the old global count behind, or the new UI can
+-- subscribe after the count changed. Rebuild only the active grid.
+current, tab, raw, ready = "core_frontend", 100, 134, 134
+local live, prior, messages = {}, {}, {}
+local datasource = {
+    prepare=function(_, list) list.serverBrowserRootModel = {}; list.serverCount = 0 end,
+    cleanup=function(list) list.serverBrowserRootModel = nil end
+}
+DataSources = {LobbyServer=datasource}
+browserText = {empty='no addresses', details='no details'}
+CoD.OverlayUtility = {ShowToast=function(_, _, message) table.insert(messages, message) end}
+screen = open()
+timer = screen.timer
+datasource.prepare(0, prior)
+datasource.prepare(0, live)
+datasource.cleanup(prior)
+count.value = raw
+local readFailed = false
+Engine.GetModel = function(root, key)
+    if not readFailed then readFailed = true; error('model being replaced') end
+    if root == live.serverBrowserRootModel and key == 'serverListCount' then return count end
+end
+Engine.SetModelValue = function(model, n)
+    assert(model == count and n ~= model.value)
+    builds = builds + 1
+    live.serverCount, model.value = ready, ready
+end
+step(30)
+assert(live.serverCount == 134 and builds == 4 and #requests == 3 and not timer.closed)
+-- The original model and its subscribers are not changed on a healthy list.
+step(60)
+assert(builds == 4 and #requests == 3)
+datasource.cleanup(live)
+assert(not datasource.partydeckActive)
+screen:close()
+for i, entries in ipairs({0, 134}) do
+    screen = open()
+    timer = screen.timer
+    datasource.prepare(0, live)
+    count.value, raw, ready = 0, entries, 0
+    step(170)
+    assert(#requests == 3 + 2*i and #messages == i)
+    assert(messages[i] == (entries == 0 and 'no addresses' or 'no details'))
+    -- A manual search or late response can complete long after automatic retries.
+    raw, ready = 134, 115
+    step(26)
+    assert(live.serverCount == 115 and builds == 4+i and #requests == 3 + 2*i)
+    datasource.cleanup(live)
+    screen:close()
+end
+assert(timer.closed and not keyboard and #commands == joined and #calls == moves)
+print("BOIII Ezz · stale count, transient model error, late recovery and single notice OK")
+
+-- A new search with the same number of replies can now match the map
+-- filter. Neither a positive counter nor an unchanged raw count is enough.
+screen = open()
+timer = screen.timer
+datasource.prepare(0, live)
+local row = {value=""}
+live.servers = {{model=row}}
+count.value, live.serverCount, raw, ready = 12, 12, 12, 12
+Engine.GetModel = function(root, key)
+    if root == live.serverBrowserRootModel and key == 'serverListCount' then return count end
+    if root == row and key == 'name' then return row end
+end
+local refreshes = 0
+Engine.SetModelValue = function(model, n)
+    assert(model == count and n ~= model.value)
+    refreshes = refreshes + 1
+    local shown = hidden and 0 or ready
+    live.serverCount, model.value = shown, shown
+    row.value = hidden and "" or "Test"
+end
+hidden = true
+step(45)
+assert(refreshes == 1 and live.serverCount == 0 and #requests == 7)
+Engine.SteamServerBrowser_RequestServers(100)
+hidden = false
+step(60)
+assert(refreshes == 2 and live.serverCount == 12 and #requests == 8 and #messages == 2)
+datasource.cleanup(live)
+screen:close()
+assert(timer.closed and not keyboard and #commands == joined and #calls == moves)
+print("BOIII Ezz · blank rows, unchanged totals and manual refresh OK")

@@ -159,6 +159,13 @@ def save_voice(path, data):
     return settings
 
 
+def browser_labels():
+    return {
+        'empty': tr('Ezz · Aucune adresse de serveur reçue.'),
+        'details': tr('Ezz · Adresses reçues, fiches indisponibles.'),
+    }
+
+
 def guest_labels():
     return {
         'waiting': tr('Recherche du groupe BOIII…'),
@@ -190,6 +197,10 @@ def ui_script(template, intent, voice='game', *, friend=None, public_party=None)
         endpoint = friend_code(friend)
     # Only canonical numeric endpoints or decimal friend codes. No display names.
     header = f'local action, endpoint, launch = "{action}", "{endpoint}", "{secrets.token_hex(12)}"\n'
+    def labels(values):
+        return ','.join(key+'="'+''.join('\\%03d' % b for b in text.encode('utf-8'))+'"'
+                        for key, text in values.items())
+    header += 'local browserText = {'+labels(browser_labels())+'}\n'
     if stagger:
         message = tr('Connexion dans 30 s')
         header += 'local startupNotice = "' + ''.join('\\%03d' % b for b in message.encode('utf-8')) + '"\n'
@@ -208,9 +219,7 @@ def ui_script(template, intent, voice='game', *, friend=None, public_party=None)
             header += f'local publicMode = "{mode}"\n'
         else:
             header += 'local publicParty, publicMode = nil, nil\n'
-        labels = ','.join(key+'="'+''.join('\\%03d' % b for b in text.encode('utf-8'))+'"'
-                          for key, text in guest_labels().items())
-        header += 'local guestText = {'+labels+'}\n'
+        header += 'local guestText = {'+labels(guest_labels())+'}\n'
     value = {'game': 'nil', 'on': '1', 'off': '0', 'private': '0'}[voice]
     return (header + f'local nativeVoice = {value}\n').encode('ascii') + template.read_bytes()
 

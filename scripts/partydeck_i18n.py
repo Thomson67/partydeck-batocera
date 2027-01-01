@@ -2143,6 +2143,8 @@ EN.update({
     "BO3 · L’annuaire a renvoyé une invitation invalide.": "BO3 · The directory returned an invalid invitation.",
     "BO3 · Invitation absente du lancement. Sélectionnez à nouveau le salon.": "BO3 · Missing launch invitation. Select the lobby again.",
     "Recherche du groupe BOIII…": "Looking for the BOIII party…",
+    "Ezz · Aucune adresse de serveur reçue.": "Ezz · No server addresses received.",
+    "Ezz · Adresses reçues, fiches indisponibles.": "Ezz · Addresses received, no server details available.",
     "Connexion au groupe BOIII…": "Joining the BOIII party…",
     "Recherche de l’hôte dans la liste d’amis…": "Looking for the host in the friends list…",
     "Hôte indisponible sur BOIII. La recherche continue.": "Host unavailable on BOIII. Still searching.",

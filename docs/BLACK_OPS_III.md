@@ -11,6 +11,8 @@
 
 Après avoir quitté une partie, ouvrez le navigateur de serveurs de BOIII et restez quelques secondes sur **ALL SERVERS** ou sur l’onglet du mode voulu. Si la liste est vide, PartyDeck demande à BOIII de réafficher les fiches reçues avec vos filtres. En l’absence de fiches exploitables, il relance la recherche jusqu’à deux fois par ouverture. Il ne rejoint pas automatiquement le serveur quitté. Les onglets **Récents**, **Favoris**, **Amis** et **LAN** restent indépendants.
 
+Après une déconnexion, PartyDeck vérifie la liste de l’onglet ouvert même si le compteur précédent indique encore des serveurs. Sur **ALL SERVERS**, si les deux tentatives échouent, un message distingue une liste sans adresse reçue des adresses dont les fiches restent indisponibles. Les réponses tardives et les actualisations manuelles restent prises en compte tant que le navigateur est ouvert.
+
 Au lancement, PartyDeck peut résoudre les noms des deux annuaires Ezz par défaut pour la durée de la session. Le fichier d’origine et les listes personnalisées sont conservés.
 
 ### Créer et rejoindre un groupe PartyDeck
@@ -128,6 +130,8 @@ Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijou
 4. To host, select **Create a lobby** at the top or press **R3**.
 
 After leaving a match, open the BOIII server browser and stay on **ALL SERVERS** or the desired game mode for a few seconds. If the list is empty, PartyDeck asks BOIII to rebuild it from the received server details using your filters. If no usable details arrive, it retries the search up to twice per browser opening. It will not automatically rejoin the server you left. **Recent**, **Favorites**, **Friends** and **LAN** remain independent.
+
+After a disconnect, PartyDeck checks the current list even if the previous counter still shows servers. On **ALL SERVERS**, if both retries fail, a message distinguishes missing server addresses from missing server details. Late replies and manual refreshes are still processed while the browser is open.
 
 At launch, PartyDeck can resolve the two default Ezz directory names for this session. It preserves the original file and custom lists.
 

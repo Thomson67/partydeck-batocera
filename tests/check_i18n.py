@@ -1418,7 +1418,11 @@ for language, title, last in (
     adapter = 'black-ops-3'
     assert lang.tr('Accepter et rendre public') == ('Accepter et rendre public' if language == 'fr' else 'Accept and make public')
     assert lang.tr('Groupe ouvert') == ('Groupe ouvert' if language == 'fr' else 'Open party')
-    from partydeck_bo3_online import guest_labels
+    from partydeck_bo3_online import browser_labels, guest_labels
+    assert browser_labels()['empty'] == ('Ezz · Aucune adresse de serveur reçue.' if language == 'fr'
+                                         else 'Ezz · No server addresses received.')
+    assert browser_labels()['details'] == ('Ezz · Adresses reçues, fiches indisponibles.' if language == 'fr'
+                                           else 'Ezz · Addresses received, no server details available.')
     assert guest_labels()['waiting'] == ('Recherche du groupe BOIII…' if language == 'fr' else 'Looking for the BOIII party…')
     assert ('code ami' if language == 'fr' else 'friend code') in guest_labels()['same']
     assert ('code ami' if language == 'fr' else 'friend code') in lang.tr(ONLINE_GUIDES[adapter][1].steps[1][1])
