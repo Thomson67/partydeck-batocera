@@ -588,6 +588,41 @@ def nickname(base):
     print('BO3 · first launch, legacy properties, accent handling and blank nickname OK')
 
 
+def browser_masters(base):
+    player = base/'browser-player'
+    game = base/'browser-game'
+    path = game/'boiii_players/user/master_servers.txt'
+    path.parent.mkdir(parents=True)
+    original = b'master.ezz.lol:20810\r\nm.ezz.lol:20810\r\n'
+    path.write_bytes(original)
+    output = BytesIO()
+    with patch.object(umu, 'private_game_file', return_value=nullcontext(output)) as mounted, \
+            patch.object(socket, 'gethostbyname', return_value='93.184.216.34') as lookup, \
+            patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player)):
+        assert bo3.online_masters(base/'other', game) is None
+        path.write_text('custom.example:20810\n')
+        assert bo3.online_masters(player, game) is None
+        lookup.assert_not_called()
+        path.write_bytes(original)
+        lookup.side_effect = [OSError(), '127.0.0.1']
+        assert bo3.online_masters(player, game) is None
+        mounted.assert_not_called()
+        lookup.side_effect = None
+        assert bo3.online_masters(player, game) == path
+        mounted.assert_called_once_with(player, path)
+        assert output.getvalue() == b'93.184.216.34:20810\n'
+        assert path.read_bytes() == original
+        lookup.side_effect = ['93.184.216.34', OSError()]
+        assert ezz.session_masters(original.decode()) == b'93.184.216.34:20810\nm.ezz.lol:20810\n'
+        wait = threading.Event()
+        lookup.side_effect = lambda _: (wait.wait(2), '93.184.216.34')[1]
+        try:
+            assert ezz.session_masters(original.decode(), timeout=.02) is None
+        finally:
+            wait.set()
+    print('BO3 · temporary Ezz master addresses, custom lists, invalid responses and DNS timeout OK')
+
+
 def private_session(base):
     game = base/'game'
     template = ROOT/'plugins/BO3/partydeck_online.lua'
@@ -660,4 +695,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as work:
         launcher(Path(work))
         nickname(Path(work))
+        browser_masters(Path(work))
         private_session(Path(work))

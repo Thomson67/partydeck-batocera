@@ -289,6 +289,34 @@ def status(packet, challenge, ms):
                   humans, int(raw[b'bots']), int(limit), ms, raw.get(b'dedicated') == b'1')
 
 
+def session_masters(saved, timeout=1.0):
+    """BOIII resolves the master list only once. Give Wine a per-launch
+    numeric view of the stock list, without delaying startup on slow DNS."""
+    hosts = saved.splitlines()
+    if sorted(hosts) != sorted(host + ':20810' for host in MASTERS):
+        return None
+    answers = queue.Queue()
+
+    def resolve(lookup=socket.gethostbyname):
+        endpoints = []
+        for item in hosts:
+            try:
+                ip = lookup(item.split(':')[0])
+                endpoints.append(address(ip + ':20810'))
+            except (OSError, ValueError):
+                endpoints.append(item)
+        answers.put(endpoints)
+
+    threading.Thread(target=resolve, daemon=True).start()
+    try:
+        result = answers.get(timeout=timeout)
+    except queue.Empty:
+        return None
+    if result == hosts:
+        return None
+    return ''.join(endpoint + '\n' for endpoint in dict.fromkeys(result)).encode('ascii')
+
+
 def directory(closed):
     """Read the fixed game masters, including multipart replies. No background polling."""
     found, active, sockets = {}, False, []

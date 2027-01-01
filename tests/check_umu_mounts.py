@@ -215,7 +215,7 @@ def check_bo3_pair(root, player):
 
 
 def check_bo3_online(root, player):
-    """Verify BOIII sees the temporary nickname and host in both Wine paths."""
+    """Verify BOIII sees the temporary nickname, host and Ezz list in both Wine paths."""
     from unittest.mock import patch
     import partydeck_bo3 as bo3
     from partydeck_profiles import save_online_name
@@ -236,6 +236,9 @@ def check_bo3_online(root, player):
     (game/friends).parent.mkdir()
     initial = b'[{"steam_id":9999999999,"name":"Local"}]'
     (game/friends).write_bytes(initial)
+    masters = Path('boiii_players/user/master_servers.txt')
+    stock = b'master.ezz.lol:20810\nm.ezz.lol:20810\n'
+    (game/masters).write_bytes(stock)
     opts = dict(bo3.defaults(), _online=('friend', 'pd:'+'e'*32))
     code = '18446744073709486079'
     import partydeck_bo3_online as online
@@ -249,7 +252,8 @@ def check_bo3_online(root, player):
                  'assert Path(sys.argv[1]).read_bytes()==sys.stdin.buffer.read()', str(online.GUEST_FILE)]
         subprocess.run(['bwrap','--ro-bind','/','/','--tmpfs','/tmp','--ro-bind',str(staged),
                         str(online.GUEST_FILE),'--',*check],input=staged.read_bytes(),check=True)
-        with patch.object(online,'GUEST_FILE',staged), patch.object(online.net,'request',side_effect=AssertionError):
+        with patch.object(online,'GUEST_FILE',staged), patch.object(online.net,'request',side_effect=AssertionError), \
+                patch.object(online.socket, 'gethostbyname', return_value='93.184.216.34'):
             bo3.session_options(base, player, game, bo3.CLIENT, opts)
     assert not staged.exists()
     _, alias = aliases(root, game)
@@ -265,9 +269,14 @@ def check_bo3_online(root, player):
     assert guests == [{'steam_id':int(code),'name':'PartyDeck'}, *json.loads(initial)]
     assert code.encode() in (alias/'boiii/ui_scripts/partydeck_online/__init__.lua').read_bytes()
     assert str(alias/friends) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RW'].split(':')
+    assert str(alias/masters) in os.environ['PRESSURE_VESSEL_FILESYSTEMS_RO'].split(':')
+    assert subprocess.check_output([*runtime_command(), 'cat', alias/masters]) == b'93.184.216.34:20810\n'
     (alias/friends).write_bytes(b'[]')
     (alias/relative).write_bytes(b'{"playerName":"In game"}')
     unmount_variant(applied)
+    assert (alias/masters).read_bytes() == stock
+    subprocess.run(['umount', game/masters], check=True)
+    assert (game/masters).read_bytes() == stock
     assert (alias/friends).read_bytes() == initial
     subprocess.run(['umount', game/friends], check=True)
     assert (game/friends).read_bytes() == initial

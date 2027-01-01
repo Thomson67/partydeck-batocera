@@ -9,6 +9,10 @@
 3. **A/Croix** ou **START** lance BOIII avec une manette. Passez l’écran titre ou les écrans de première configuration si nécessaire. Au menu en ligne, PartyDeck demande une seule connexion au serveur choisi. BOIII gère les contenus requis et la saisie éventuelle du mot de passe.
 4. Pour héberger, choisissez **Créer un salon** en tête de liste ou appuyez sur **R3**.
 
+Après avoir quitté une partie, ouvrez le navigateur de serveurs de BOIII et restez quelques secondes sur **ALL SERVERS** ou sur l’onglet du mode voulu. Si la liste est vide, PartyDeck demande à BOIII de réafficher les fiches reçues avec vos filtres. En l’absence de fiches exploitables, il relance la recherche jusqu’à deux fois par ouverture. Il ne rejoint pas automatiquement le serveur quitté. Les onglets **Récents**, **Favoris**, **Amis** et **LAN** restent indépendants.
+
+Au lancement, PartyDeck peut résoudre les noms des deux annuaires Ezz par défaut pour la durée de la session. Le fichier d’origine et les listes personnalisées sont conservés.
+
 ### Créer et rejoindre un groupe PartyDeck
 
 - **Hôte** · **Non répertorié** conserve les invitations BOIII et la partie rapide. Pour cette session, validez **Visibilité** avec **A** pour accepter le partage du code ami et passer en **Public**. Personnalisez le nom du salon ou gardez le pseudo Online proposé. Lancez **Campagne**, **Zombies**, **Multijoueur** ou **Menu complet BOIII**. Pour les modes bonus, choisissez ensuite le mode dans le jeu. Seuls les modes offrant un groupe BOIII en ligne peuvent apparaître.
@@ -118,6 +122,10 @@ Les essais ont porté sur Shangri-La en Zombies, Knockout ou Combine en Multijou
 2. Use **left/right** to filter Ezz servers by mode, **X** to toggle a favorite, **Y** to refresh and **Select** to enter a public IPv4 address and port. Player counts exclude bots.
 3. Press **A/Cross** or **START** to launch with one controller. Complete any title or first-run prompts. Once the online menu is ready, PartyDeck requests a single connection. BOIII handles passwords and required content.
 4. To host, select **Create a lobby** at the top or press **R3**.
+
+After leaving a match, open the BOIII server browser and stay on **ALL SERVERS** or the desired game mode for a few seconds. If the list is empty, PartyDeck asks BOIII to rebuild it from the received server details using your filters. If no usable details arrive, it retries the search up to twice per browser opening. It will not automatically rejoin the server you left. **Recent**, **Favorites**, **Friends** and **LAN** remain independent.
+
+At launch, PartyDeck can resolve the two default Ezz directory names for this session. It preserves the original file and custom lists.
 
 ### Host and join a PartyDeck group
 

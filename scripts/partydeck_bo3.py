@@ -740,6 +740,27 @@ def online_properties(player, game, nickname):
     return target
 
 
+def online_masters(player, game):
+    """Keep custom lists and the original file intact outside this game view."""
+    from partydeck_bo3_online import session_masters
+    from partydeck_umu import private_game_file
+    if os.environ.get('PARTYDECK_PRIVATE_PLAYER') != str(player):
+        return None
+    try:
+        target = local_path(game, 'boiii_players/user/master_servers.txt')
+        if not target.is_file() or target.stat().st_size > 512:
+            return None
+        data = session_masters(target.read_text(encoding='utf-8-sig'))
+        if data:
+            with private_game_file(player, target) as output:
+                output.write(data)
+            return target
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # Optional: BOIII can still try its original names.
+        return None
+    return None
+
+
 def online_friends(player, game, friend):
     """BOIII refreshes presence from disk. Give this launch a private list, even after a crash."""
     from partydeck_bo3_online import friend_code
@@ -794,6 +815,9 @@ def session_options(base, player, game, executable, settings, patch=None):
                 properties = online_properties(player, game, game_name(online_name(base)))
                 if properties:
                     remounted.add(properties)
+                masters = online_masters(player, game)
+                if masters:
+                    remounted.add(masters)
                 template = local_path(base, 'plugins/BO3/partydeck_online.lua')
                 script = ui_script(template, online, settings.get('_voice', 'game'), friend=friend,
                                    public_party=route)

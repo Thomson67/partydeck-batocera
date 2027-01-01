@@ -6,7 +6,90 @@ local function frontend()
     local map = Engine.GetCurrentMap and Engine.GetCurrentMap()
     return not map or map == "" or map == "core_frontend"
 end
-if not frontend() or rawget(_G, "__partydeck_online") == launch then return end
+-- BOIII creates another frontend after leaving a match. Its browser must
+-- keep working even when this launch's one-shot invitation is consumed.
+local function watchBrowser(menu)
+    if not menu or not menu.addElement or menu.partydeckBrowserTimer then return end
+    local tab, empty, attempts, lastReady = nil, 0, 0, 0
+    local timer
+    local function stop()
+        if menu.partydeckBrowserTimer ~= timer then return end
+        menu.partydeckBrowserTimer = nil
+        timer:close()
+    end
+    local function check()
+        if not frontend() then stop(); return end
+        local current = Engine.SteamServerBrowser_GetCurrentServerRequestType()
+        if current ~= tab then
+            tab, empty, lastReady = current, 0, 0
+        end
+        -- Ezz 3.1.0 uses 100/101/102 for All, Campaign and Zombies.
+        -- History, LAN, friends and favorites have separate data sources.
+        if not tab or (tab ~= 100 and tab ~= 101 and tab ~= 102 and
+            tab ~= Enum.SteamServerRequestType.STEAM_SERVER_REQUEST_TYPE_INTERNET) then return end
+        local count = Engine.GetModel(Engine.GetGlobalModel(), "serverBrowser.serverListCount")
+        if not count or (Engine.GetModelValue(count) or 0) > 0 then
+            empty, lastReady = 0, 0
+            return
+        end
+        empty = empty + 1
+        -- Allow the normal directory request and detail queries to finish.
+        -- Bound the work even if a refresh stays marked busy after disconnect.
+        if empty < 4 or empty % 4 ~= 0 or empty > 36 then return end
+        if game.isserverlistrefreshing() and empty < 12 then return end
+        local raw, ready = game.getrawservercount(), 0
+        for i = 0, raw - 1 do
+            local info = game.getrawserverinfo(i)
+            if info and info.name and info.name ~= "" and info.gametype and info.gametype ~= "" then
+                ready = ready + 1
+            end
+        end
+        if ready > 0 then
+            -- Ezz re-applies its own filters and sort on serverListCount,
+            -- but not on serverListUpdatedCount when details arrive late.
+            if ready == lastReady then return end
+            lastReady = ready
+            Engine.SetModelValue(count, raw)
+            if print then
+                pcall(print, "PD-BO3 Ezz rebuild tab=" .. tab .. " raw=" .. raw .. " ready=" .. ready ..
+                    " visible=" .. tostring(Engine.GetModelValue(count)))
+            end
+        elseif attempts < 2 and empty >= (attempts == 0 and 8 or 16) then
+            -- Reissue the selected tab, never a connection. A legitimate
+            -- empty filter result above must not cause another network query.
+            attempts, empty, lastReady = attempts + 1, 0, 0
+            Engine.SteamServerBrowser_RequestServers(tab)
+            if print then pcall(print, "PD-BO3 Ezz refresh tab=" .. tab .. " raw=" .. raw .. " attempt=" .. attempts) end
+        end
+    end
+    timer = LUI.UITimer.newElementTimer(500, false, function()
+        if menu.partydeckBrowserTimer == timer and not pcall(check) then stop() end
+    end)
+    menu.partydeckBrowserTimer = timer
+    LUI.OverrideFunction_CallOriginalSecond(menu, "close", stop)
+    menu:addElement(timer)
+end
+
+local function installBrowserRecovery()
+    local menus = LUI.createMenu
+    local create = menus and menus.LobbyServerBrowserOnline
+    if not create or create == rawget(_G, "__partydeck_ezz_browser") or
+        not LUI.UITimer.newElementTimer or not LUI.OverrideFunction_CallOriginalSecond or
+        not Engine.SteamServerBrowser_GetCurrentServerRequestType or
+        not Engine.SteamServerBrowser_RequestServers or not game or
+        not game.getrawservercount or not game.getrawserverinfo or not game.isserverlistrefreshing then return end
+    local function open(...)
+        local menu = create(...)
+        pcall(watchBrowser, menu)
+        return menu
+    end
+    menus.LobbyServerBrowserOnline = open
+    rawset(_G, "__partydeck_ezz_browser", open)
+end
+
+if not frontend() then return end
+pcall(installBrowserRecovery)
+if rawget(_G, "__partydeck_online") == launch then return end
 local function currentRoot()
     return LUI.roots and (LUI.roots.UIRootFull or LUI.roots.UIRoot0)
 end

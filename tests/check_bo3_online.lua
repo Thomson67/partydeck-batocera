@@ -494,3 +494,82 @@ assert(timer.closed and not keyboard and #commands == before+2)
 nav = 4
 startupNotice = nil
 print("BOIII Zombies · staggered join, one password prompt and cancellation OK")
+
+-- Returning to the frontend reloads the browser, but must never repeat
+-- the consumed join, display the password prompt or reopen the lobby.
+local joined, moves, requests, builds = #commands, #calls, {}, 0
+local tab, raw, ready, updating, hidden = 100, 134, 0, true, false
+local count = {value=0}
+Enum.SteamServerRequestType = {STEAM_SERVER_REQUEST_TYPE_INTERNET=7}
+Engine.SteamServerBrowser_GetCurrentServerRequestType = function() return tab end
+Engine.SteamServerBrowser_RequestServers = function(id) requests[#requests+1] = id end
+Engine.GetModel = function(_, key)
+    if key == 'serverBrowser.serverListCount' then return count end
+    return marker
+end
+Engine.SetModelValue = function(model, n)
+    assert(model == count and n == raw)
+    builds = builds + 1
+    count.value = hidden and 0 or ready  -- Ezz applies its existing filters.
+end
+game = {
+    isserverlistrefreshing=function() return updating end,
+    getrawservercount=function() return raw end,
+    getrawserverinfo=function(index)
+        if index < ready then return {name="Test", gametype="zclassic"} end
+        return {name="Test", gametype=""}
+    end
+}
+local function browser()
+    return {addElement=function(self, t) assert(not self.timer); self.timer=t end}
+end
+LUI.createMenu = {LobbyServerBrowserOnline=browser}
+LUI.OverrideFunction_CallOriginalSecond = function(self, key, hook) self[key]=hook end
+timer, __partydeck_online = nil, nil
+mount("locked", "empty-zm-cancel")
+local open = LUI.createMenu.LobbyServerBrowserOnline
+mount("locked", "empty-zm-cancel")
+assert(open ~= browser and open == LUI.createMenu.LobbyServerBrowserOnline and not timer)
+local screen = open()
+timer = screen.timer
+step(6)
+assert(builds == 0 and #requests == 0)
+updating, ready = false, 134
+step(50)
+assert(count.value == 134 and builds == 1 and #requests == 0)
+-- No additional requests for a valid list hidden by a filter.
+count.value, tab, hidden = 0, 102, true
+step(80)
+assert(builds == 2 and #requests == 0 and count.value == 0)
+raw, ready, hidden = 0, 0, false
+for _, other in ipairs({1,2,3,4}) do tab = other; step(50) end
+assert(#requests == 0 and builds == 2)
+tab = 101
+step(7)
+assert(#requests == 0)
+step(1)
+assert(#requests == 1 and requests[1] == 101)
+tab, raw = 7, 134
+step(15)
+assert(#requests == 1)
+step(80)
+assert(#requests == 2 and requests[2] == 7)
+screen:close()
+assert(timer.closed)
+-- A newer menu must not be affected by an old timer or an unfinished query.
+screen = open()
+local old = timer
+timer, tab, updating = screen.timer, 102, true
+step(11)
+assert(#requests == 2)
+step(1)
+assert(#requests == 3 and requests[3] == 102)
+updating, ready = false, 20
+for i=1,20 do old.tick() end
+assert(builds == 2)
+step(5)
+assert(builds == 3 and count.value == 20)
+current = "zm_castle"
+step(1)
+assert(timer.closed and not keyboard and #commands == joined and #calls == moves)
+print("BOIII Ezz · late results, preserved filters, bounded retries, tab changes and menu close OK")
