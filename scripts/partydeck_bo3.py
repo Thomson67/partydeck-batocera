@@ -904,12 +904,14 @@ def prepare_launch(base, player, game, settings, original, update):
     else:
         command += ' -splitscreen_noupdate'
         apply_names(player, game, settings['names'])
-    # Two PCs can share a BOIII friend code. Select the native guest identity
-    # before BOIII starts, only for a PartyDeck invitation or a LAN guest.
-    use_alias = online[0] == 'friend' if online else lan_guest()
+    # Two Batocera clients can share their default BOIII identity. For dedicated
+    # servers only switch the local owner's client, never ordinary Ezz guests.
+    use_alias = online[0] in ('friend', 'owner') if online else lan_guest()
     if use_alias:
         command += ' -alias'
-        if online:
+        if online and online[0] == 'owner':
+            print(tr('BO3 · Serveur dédié · Identité secondaire de l’hôte (-alias).'), file=sys.stderr, flush=True)
+        elif online:
             print(tr('BO3 · Salon PartyDeck · Identité d’invité BOIII (-alias).'), file=sys.stderr, flush=True)
     if not online and not native:
         print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),

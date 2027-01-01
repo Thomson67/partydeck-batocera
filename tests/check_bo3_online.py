@@ -581,7 +581,8 @@ def private_session(base):
     invitation = base/'invitation'
     invitation.write_bytes((GROUP+'\n'+CODE).encode('ascii'))
     friends = BytesIO()
-    intents = [('connect', ADDR), ('locked', ADDR), ('friend', GROUP)]
+    owner = '27018-' + 'b'*32
+    intents = [('owner', owner), ('connect', ADDR), ('locked', ADDR), ('friend', GROUP)]
     intents.extend(('host-'+mode, 'Soirée') for mode in ezz.HOST_MODES)
     intents.extend((mode, '') for mode in ezz.NATIVE)
     with patch.object(ezz, 'GUEST_FILE', invitation), patch.object(profiles, 'online_name', return_value=''), \
@@ -592,6 +593,10 @@ def private_session(base):
             patch.object(bo3, 'apply_names', side_effect=AssertionError), \
             patch.object(bo3, 'mount_folder', side_effect=AssertionError):
         for action, target in intents:
+            if action == 'owner':
+                invitation.write_bytes((owner+'\n'+'testOnly').encode('ascii'))
+            elif action == 'friend':
+                invitation.write_bytes((GROUP+'\n'+CODE).encode('ascii'))
             player = base/action
             opts = dict(bo3.defaults(), offline=True, orientation='horizontal', _online=ezz.selection(action, target))
             # A PartyDeck invite works without LAN. Stale LAN flags must not affect other Online roles.
@@ -599,11 +604,14 @@ def private_session(base):
             with patch.dict(os.environ, PARTYDECK_PRIVATE_PLAYER=str(player), PARTYDECK_BO3_WINE='',
                             PARTYDECK_TWO_PC='0' if guest else '1', PARTYDECK_BO3_GUEST='1'):
                 _, command = bo3.prepare_launch(ROOT, player, game, opts, bo3.CHECKSUM, lambda *_: None)
-            assert command == './boiii.exe -launch -noupdate' + (' -alias' if guest else ''), action
+            alias = guest or action == 'owner'
+            assert command == './boiii.exe -launch -noupdate' + (' -alias' if alias else ''), action
             view, omit = views['ui_scripts']
             assert {'zz_mplan', 'zz_splitscreen'} <= omit and Path(bo3.PLUGIN).name in views['plugins'][1]
             script = (view/'partydeck_online/__init__.lua').read_bytes()
             assert (ADDR.encode() in script) == (target == ADDR)
+            assert (b'127.0.0.1:27018' in script) == (action == 'owner')
+            assert owner.encode() not in script and b'testOnly' not in script
             assert (CODE.encode() in script) == guest
     target = game/'boiii_players/user/friends.json'
     mount_file.assert_called_once_with(base/'friend', target)

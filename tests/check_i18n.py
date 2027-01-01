@@ -1424,6 +1424,8 @@ for language, title, last in (
     assert ('automatique' if language == 'fr' else 'automatically') in guest_labels()['refused']
     guest_log = lang.tr('BO3 · Salon PartyDeck · Identité d’invité BOIII (-alias).')
     assert ('Identité d’invité' if language == 'fr' else 'guest identity') in guest_log
+    owner_log = lang.tr('BO3 · Serveur dédié · Identité secondaire de l’hôte (-alias).')
+    assert ('Identité secondaire de l’hôte' if language == 'fr' else 'Alternate host identity') in owner_log
     assert next(item for item in COMMON if item.id == 'bo3').stem == title
     assert label_value('adapter', adapter) == title
     assert App.available_tabs(SimpleNamespace(model=SimpleNamespace(data={'adapter': adapter}))) == (0, 1)

@@ -2197,6 +2197,7 @@ EN.update({
     "Après avoir quitté un serveur, vous pouvez en choisir un autre dans BOIII.": "After leaving a server, you can choose another one in BOIII.",
     "BO3 · Online via Ezz · Un joueur par PC.": "BO3 · Online via Ezz · One player per PC.",
     "BO3 · Salon PartyDeck · Identité d’invité BOIII (-alias).": "BO3 · PartyDeck lobby · BOIII guest identity (-alias).",
+    "BO3 · Serveur dédié · Identité secondaire de l’hôte (-alias).": "BO3 · Dedicated server · Alternate host identity (-alias).",
     "BO3 · Saisissez une adresse IPv4 publique suivie du port.": "BO3 · Enter a public IPv4 address followed by the port.",
     "BO3 · Sélection Online invalide.": "BO3 · Invalid Online selection.",
     "Ezz · Les joueurs affichés excluent les bots. BOIII gère les mods et les mots de passe.": "Ezz · Player counts exclude bots. BOIII handles mods and passwords.",
