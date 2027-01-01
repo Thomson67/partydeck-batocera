@@ -61,6 +61,20 @@ def protocol():
         assert (info.players, info.bots, info.capacity, info.ms) == (2, 3, 8, 36)
         assert info.locked and info.mod == 'Workshop'
     assert ezz.status(packet(), 'xyz', 12) is None
+    assert ezz.join_action(None) == 'connect'
+    for mode in (0,1,2):
+        for locked, verb in ((1,'locked'), (0,'connect')):
+            data = packet(mode=mode, locked=locked)
+            assert ezz.join_action(ezz.status(data, 'abc', 36)) == verb
+            info = ezz.status(data + b'\\dedicated\\1', 'abc', 36)
+            for players in (0, 1, 2):
+                action = ezz.join_action(replace(info,players=players))
+                suffix = ('-zm' if players else '-zm-wait') if mode == 0 else ''
+                assert action == verb + suffix
+                with patch.dict(os.environ, {ezz.REQUEST: 'digest/'+action+'/'+ADDR}):
+                    assert ezz.request('digest') == (action, ADDR)
+                check.assertRaises(ValueError, ezz.selection, action, ADDR+';quit')
+    check.assertRaises(ValueError, ezz.selection, 'owner-zm-wait', ADDR)
     assert ezz.map_label('zm_temple') == 'Shangri-La'
     assert ezz.map_label('zm_custom_2025') == 'zm_custom_2025'
     assert ezz.status(packet() + b'\\clients\\1', 'abc', 10) is None
@@ -471,6 +485,19 @@ def launcher(base):
             assert app.invitation.activity == 'connect' and app.invitation.server == OTHER
             app.action('back')
         app.action('up')
+        # A listed favourite uses the server data available when the player
+        # presses A. The launcher passes it through to just this game process.
+        original_info = rooms.stats[ADDR]
+        for count, desired in ((0, 'locked-zm-wait'), (1, 'locked-zm')):
+            rooms.stats[ADDR] = replace(original_info, dedicated=True, players=count)
+            with patch.object(app, 'storage_job'), patch.object(os, 'execve') as execute:
+                app.action('ok')
+                assert app.invitation == hub.Invitation(app.games[0], desired, ADDR)
+                hub.launch_selection(base, app)
+                with patch.dict(os.environ, execute.call_args.args[2]):
+                    assert ezz.request(path.stem) == (desired, ADDR)
+                app.action('back')
+        rooms.stats[ADDR] = original_info
         with patch.object(couch, 'prepare_launch', return_value=None):
             app.action('launch')
             assert app.invitation.activity == 'locked' and app.invitation.server == ADDR
@@ -583,6 +610,7 @@ def private_session(base):
     friends = BytesIO()
     owner = '27018-' + 'b'*32
     intents = [('owner', owner), ('connect', ADDR), ('locked', ADDR), ('friend', GROUP)]
+    intents.extend((action, ADDR) for action in ezz.ZOMBIES_GUESTS)
     intents.extend(('host-'+mode, 'Soirée') for mode in ezz.HOST_MODES)
     intents.extend((mode, '') for mode in ezz.NATIVE)
     with patch.object(ezz, 'GUEST_FILE', invitation), patch.object(profiles, 'online_name', return_value=''), \
@@ -605,10 +633,14 @@ def private_session(base):
                             PARTYDECK_TWO_PC='0' if guest else '1', PARTYDECK_BO3_GUEST='1'):
                 _, command = bo3.prepare_launch(ROOT, player, game, opts, bo3.CHECKSUM, lambda *_: None)
             alias = guest or action == 'owner'
-            assert command == './boiii.exe -launch -noupdate' + (' -alias' if alias else ''), action
+            extra = ' +set net_port 27019' if action in ezz.ZOMBIES_GUESTS else ''
+            assert command == './boiii.exe -launch -noupdate' + (' -alias' if alias else '') + extra, action
             view, omit = views['ui_scripts']
             assert {'zz_mplan', 'zz_splitscreen'} <= omit and Path(bo3.PLUGIN).name in views['plugins'][1]
             script = (view/'partydeck_online/__init__.lua').read_bytes()
+            assert (b'local startupNotice = "' in script) == action.endswith('-zm-wait')
+            if action in ezz.ZOMBIES_GUESTS:
+                assert ('= "' + action.split('-')[0] + '",').encode() in script.splitlines()[0]
             assert (ADDR.encode() in script) == (target == ADDR)
             assert (b'127.0.0.1:27018' in script) == (action == 'owner')
             assert owner.encode() not in script and b'testOnly' not in script

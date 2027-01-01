@@ -2140,6 +2140,7 @@ EN.update({
     "Les deux PC utilisent le même code ami BOIII.": "Both PCs are using the same BOIII friend code.",
     "En attente du menu en ligne de BOIII…": "Waiting for the BOIII online menu…",
     "En attente du service Amis de BOIII…": "Waiting for BOIII Friends…",
+    "Connexion dans 30 s": "Connecting in 30 s",
     "Connexion non lancée. Nouvel essai automatique…": "Connection did not start. Retrying automatically…",
     "BO3 · Fermez la partie en cours avant de publier un salon.": "BO3 · Close the current game before listing a lobby.",
     "Annuaire PartyDeck indisponible · Réessayez avec Actualiser.": "PartyDeck directory unavailable · Select Refresh to try again.",

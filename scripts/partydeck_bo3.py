@@ -916,6 +916,11 @@ def prepare_launch(base, player, game, settings, original, update):
     if not online and not native:
         print(tr('BO3 · Solo et écran scindé en mode hors ligne. Dans le salon, appuyez sur A avec chaque manette invitée.'),
               file=sys.stderr, flush=True)
+    if online:
+        from partydeck_bo3_online import ZOMBIES_GUESTS
+        if online[0] in ZOMBIES_GUESTS:
+            # Keep the remote Zombies client off the local owner's default 27017.
+            command += ' +set net_port 27019'
     if version == CHECKSUM:
         update('launch')
     return game, command

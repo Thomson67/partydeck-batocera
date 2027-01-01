@@ -416,6 +416,15 @@ local function tick()
     ready = ready + 1
     if ready < 2 then return end
     if ready == 2 then pcall(applyVoice, controller) end
+    -- On an empty dedicated Zombies server the first client can be displaced
+    -- while loading. Let the owner enter first. Keep the normal navigation
+    -- guards running and never hold a password during this interval.
+    if startupNotice and (action == "connect" or action == "locked") and ready < 62 then
+        if ready == 2 and CoD.OverlayUtility and CoD.OverlayUtility.ShowToast then
+            pcall(CoD.OverlayUtility.ShowToast, "DefaultState", "PartyDeck", startupNotice, "t7_icon_info_overlays_bkg")
+        end
+        return
+    end
     if guest then joinParty(controller); return end
     if hostMode then startingHost = true else finish() end
     if action == "connect" or action == "locked" or action == "owner" then

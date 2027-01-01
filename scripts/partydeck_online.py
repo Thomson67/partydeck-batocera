@@ -689,7 +689,7 @@ class Online(App):
                     if address in game.rooms.public and isinstance(info, ezz.Party):
                         self.invitation = Invitation(game, 'friend', address)
                     else:
-                        self.invitation = Invitation(game, 'locked' if info and info.locked else 'connect', address)
+                        self.invitation = Invitation(game, ezz.join_action(info), address)
                 self.launch_pending = True
                 self.storage_job('launch')
                 return

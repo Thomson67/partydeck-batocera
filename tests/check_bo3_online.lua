@@ -467,3 +467,30 @@ step(12)
 assert(#commands == beforeOwner + 1 and commands[#commands] == "connect 127.0.0.1:27018")
 assert(dvars.password == "Ab12" and dvars.live_steam_server_password == "Ab12")
 print("BOIII dedicated · automatic local join OK")
+local alerts, before = 0, #commands
+CoD.OverlayUtility = {ShowToast=function(_, _, message)
+    assert(message == "wait")
+    alerts = alerts + 1
+end}
+startupNotice = "wait"
+start("locked", "empty-zm")
+step(61)
+assert(alerts == 1 and not keyboard and not timer.closed and #commands == before)
+step(1)
+assert(keyboard and timer.closed)
+reply("example")
+reply("again")
+assert(#commands == before+1 and commands[#commands] == commands[1])
+start("connect", "empty-zm-public")
+step(61)
+assert(alerts == 2 and #commands == before+1)
+step(4)
+assert(timer.closed and #commands == before+2 and commands[#commands] == commands[1])
+start("locked", "empty-zm-cancel")
+step(15)
+nav = 81
+step(60)
+assert(timer.closed and not keyboard and #commands == before+2)
+nav = 4
+startupNotice = nil
+print("BOIII Zombies · staggered join, one password prompt and cancellation OK")

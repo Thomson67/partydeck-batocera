@@ -21,6 +21,12 @@ import partydeck_fh2_online as net
 from partydeck_i18n import tr
 
 REQUEST = 'PARTYDECK_BO3_ONLINE'
+# Keep the selected server's mode and occupancy with this invitation only.
+# The guest socket is local. It never needs a second UPnP lease.
+ZOMBIES_GUESTS = {
+    'connect-zm': ('connect', False), 'locked-zm': ('locked', False),
+    'connect-zm-wait': ('connect', True), 'locked-zm-wait': ('locked', True),
+}
 MASTERS = ('master.ezz.lol', 'm.ezz.lol')
 PREFIX = b'\xff' * 4
 LIST = PREFIX + b'getservers T7 8 full empty'
@@ -87,7 +93,7 @@ def friend_code(value):
 def selection(action, endpoint):
     if action == 'owner' and re.fullmatch(r'270(?:1[7-9]|2[0-6])-[a-f0-9]{32}', endpoint):
         return action, endpoint
-    if action in ('connect', 'locked'):
+    if action in ('connect', 'locked') or action in ZOMBIES_GUESTS:
         return action, address(endpoint)
     if action == 'friend' and re.fullmatch('pd:[a-f0-9]{32}', endpoint):
         return action, endpoint
@@ -169,6 +175,7 @@ def guest_labels():
 
 def ui_script(template, intent, voice='game', *, friend=None, public_party=None):
     action, endpoint = selection(*intent)
+    action, stagger = ZOMBIES_GUESTS.get(action, (action, False))
     owner_key = ''
     if action == 'owner':
         from partydeck_bo3_dedicated import password
@@ -183,6 +190,9 @@ def ui_script(template, intent, voice='game', *, friend=None, public_party=None)
         endpoint = friend_code(friend)
     # Only canonical numeric endpoints or decimal friend codes. No display names.
     header = f'local action, endpoint, launch = "{action}", "{endpoint}", "{secrets.token_hex(12)}"\n'
+    if stagger:
+        message = tr('Connexion dans 30 s')
+        header += 'local startupNotice = "' + ''.join('\\%03d' % b for b in message.encode('utf-8')) + '"\n'
     if action == 'owner':
         header += 'local ownerKey = "' + ''.join('\\%03d' % b for b in owner_key.encode('ascii')) + '"\n'
     if action == 'friend':
@@ -240,6 +250,14 @@ class Status:
     bots: int
     capacity: int
     ms: int
+    dedicated: bool = False
+
+
+def join_action(info):
+    action = 'locked' if info and info.locked else 'connect'
+    if isinstance(info, Status) and info.dedicated and info.mode == 'zm':
+        return action + ('-zm-wait' if info.players == 0 else '-zm')
+    return action
 
 
 def clean(text):
@@ -268,7 +286,7 @@ def status(packet, challenge, ms):
     if raw.get(b'hc') == b'1':
         kind += ' HC'
     return Status(field(b'hostname'), mode, name, kind, mod, raw.get(b'isPrivate') == b'1',
-                  humans, int(raw[b'bots']), int(limit), ms)
+                  humans, int(raw[b'bots']), int(limit), ms, raw.get(b'dedicated') == b'1')
 
 
 def directory(closed):
