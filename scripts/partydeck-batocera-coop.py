@@ -1854,6 +1854,7 @@ def handle_exit(signum, _frame):
 
 
 HOTKEY_STATE = (Path('/run/hotkeygen.state'), Path('/run/hotkeygen.context'))
+HOTKEY_PID = Path('/var/run/hotkeygen.pid')
 
 
 def hotkey_context():
@@ -1873,6 +1874,24 @@ def process_start_time(pid):
         return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[19]
     except (OSError, IndexError):
         return None
+
+
+def hotkey_daemon():
+    # Batocera 43 writes the context *before* signalling the PID in this
+    # file. A stale PID can also belong to a completely different process.
+    try:
+        pid = int(HOTKEY_PID.read_text())
+        if pid <= 1:
+            return None
+        started = process_start_time(pid)
+        if not started:
+            return None
+        args = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+        if b'--permanent' in args and any(arg.rsplit(b'/', 1)[-1] == b'hotkeygen' for arg in args[:2]):
+            return pid, started
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def stop_session_from_hotkey(pid, start):
@@ -1968,6 +1987,10 @@ class SessionHotkey:
         stamp = process_start_time(pid)
         if not self.binary or not stamp:
             return
+        daemon = hotkey_daemon()
+        if not daemon:
+            print('Windows Party · hotkeygen unavailable · HK+Start fallback', flush=True)
+            return
         self.previous = hotkey_context()
         if self.previous and self.previous[0] == 'windows-party':
             self.previous = None
@@ -1991,13 +2014,7 @@ class SessionHotkey:
             print(f'Windows Party hotkey: {error}', flush=True)
             return
         self.native = True
-        try:
-            daemon = int(Path('/run/hotkeygen.pid').read_text())
-            started = process_start_time(daemon)
-            if started:
-                self.monitor = daemon, started
-        except (OSError, ValueError):
-            pass
+        self.monitor = daemon
 
     def watch(self, original, players):
         self.pairs = [(src.node, dst.relay) for seat, targets in zip(original, players)
@@ -2011,8 +2028,7 @@ class SessionHotkey:
             raise SessionStopped(signal.SIGTERM)
         if self.monitor and time.monotonic() >= self.next_check:
             self.next_check = time.monotonic() + 1
-            daemon, started = self.monitor
-            if process_start_time(daemon) != started:
+            if hotkey_daemon() != self.monitor:
                 self.native = False
                 self.monitor = None
         if not self.native and self.pairs and self.worker is None:
@@ -2024,7 +2040,7 @@ class SessionHotkey:
         self.stop.set()
         if self.worker:
             self.worker.join(timeout=1)
-        if not self.action:
+        if not self.action or not hotkey_daemon():
             return
         current = hotkey_context()
         if current is None or current[0] != 'windows-party' or current[1].get('exit') != self.action:

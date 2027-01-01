@@ -3,6 +3,7 @@ from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 import runpy
+import os
 import signal
 import subprocess
 import sys
@@ -49,6 +50,32 @@ class Pad:
         assert self.sampled.wait(2)
 
 
+# Exercise the PID file and real Linux /proc without sending any signals.
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    pidfile = root/'hotkeygen.pid'
+    script = root/'hotkeygen'
+    script.write_text('import sys\nsys.stdin.read()\n')
+    with patch.dict(SessionHotkey.start.__globals__, HOTKEY_PID=pidfile):
+        daemon = coop['hotkey_daemon']
+        assert daemon() is None
+        for value in ('', 'bad', '0', '-1', '1', str(os.getpid())):
+            pidfile.write_text(value)
+            assert daemon() is None
+        for option in ('--default-context', '--permanent'):
+            with subprocess.Popen([sys.executable, str(script), option], stdin=subprocess.PIPE) as child:
+                try:
+                    pidfile.write_text(str(child.pid) + '\n')
+                    observed = daemon()
+                    if option == '--permanent':
+                        assert observed == (child.pid, coop['process_start_time'](child.pid))
+                    else:
+                        assert observed is None
+                finally:
+                    child.stdin.close()
+            assert daemon() is None  # The old PID is still on disk.
+
+
 with ExitStack() as stack:
     a, b = Pad(), Pad()
     pads = {str(pad1): a, str(pad2): b}
@@ -61,11 +88,27 @@ with ExitStack() as stack:
                             'partydeck_reconnect': SimpleNamespace(exit_keys=mapping)}))
     current = Mock(return_value=original)
     install = Mock()
+    daemon = Mock(return_value=(123, 'stamp'))
     stack.enter_context(patch.dict(SessionHotkey.start.__globals__, hotkey_context=current,
-                                   set_hotkey_context=install, process_start_time=lambda pid: 'stamp'))
+                                   set_hotkey_context=install, hotkey_daemon=daemon,
+                                   process_start_time=lambda pid: 'stamp'))
     stack.enter_context(patch('shutil.which', return_value='/usr/bin/hotkeygen'))
     stack.enter_context(patch.object(overlay, 'available', return_value=True))
     bindings = stack.enter_context(patch.object(overlay, 'bindings', return_value=es))
+    # A missing hotkeygen must not change the existing context, even briefly.
+    # The physical relay already has everything needed to handle HK + START.
+    daemon.return_value = None
+    hot = SessionHotkey()
+    hot.start(panel)
+    hot.watch([src[1]], [dst[1]])
+    hot.worker.join(2)
+    bridge.enable_exit.assert_called_once_with({hk, start}, hot.requested)
+    assert not hot.native and not hot.action
+    hot.close()
+    current.assert_not_called()
+    install.assert_not_called()
+    bridge.enable_exit.reset_mock()
+    daemon.return_value = (123, 'stamp')
     hot = SessionHotkey()
     hot.start(panel)
     hot.watch(src, dst)
@@ -150,10 +193,13 @@ with ExitStack() as stack:
     hot = SessionHotkey()
     hot.start()
     assert 'previous_slot' not in install.call_args.args[1][1]
-    hot.monitor = (123, 'older')
+    current.return_value = install.call_args.args[1]
+    calls = install.call_count
+    daemon.return_value = None
     hot.watch(src, dst)
     assert a.sampled.wait(2)
     hot.close()
+    assert install.call_count == calls
     assert not hot.worker.is_alive()
     evdev.InputDevice.assert_called_once_with(str(pad1))
     bridge.enable_exit.assert_called_once_with({hk, start}, hot.requested)

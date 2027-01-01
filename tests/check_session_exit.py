@@ -308,6 +308,7 @@ time.sleep(60)
         context.write_text(json.dumps({'context': {'name': current[0], 'keys': current[1]},
                                        'include_common': current[2]}))
     with patch.object(coop, 'HOTKEY_STATE', (context,)), \
+         patch.object(coop, 'hotkey_daemon', return_value=(123, 'stamp')), \
          patch.object(coop.shutil, 'which', return_value='/usr/bin/hotkeygen'), \
          patch.object(coop, 'set_hotkey_context', side_effect=set_context) as set_context_mock:
         hotkey = coop.SessionHotkey()
