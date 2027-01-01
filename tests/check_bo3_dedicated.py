@@ -65,6 +65,11 @@ class SteamInstall(unittest.TestCase):
             screen.join_owner.assert_not_called()
             self.assertTrue(ds.installed(self.root))
             ds.install(self.root,self.wine,Mock())
+            for _ in range(3):
+                reopened = Panel(game)
+                reopened.action(screen, 'launch')
+                service.assert_called_with(game.rom, reopened.cfg, setup=False)
+                reopened.close()
             steam.assert_called_once()
 
     def test_client_fallback(self):
@@ -315,10 +320,50 @@ class Dedicated(unittest.TestCase):
             self.assertTrue(panel.cfg.upnp)
             panel.cfg.key = 'Dial-99'
             panel.remember()
-            self.assertFalse({'public','key','upnp'} & json.loads(panel.path.read_text()).keys())
-            self.assertFalse(Panel(game).cfg.upnp)
+            saved = json.loads(panel.path.read_text())
+            self.assertNotIn('key', saved)
+            self.assertNotIn('Dial-99', panel.path.read_text())
+            restored = Panel(game)
+            self.assertTrue(restored.cfg.public and restored.cfg.upnp and restored.needs_password)
+            self.assertFalse(restored.cfg.key)
+            self.assertIsNone(restored.service)
             panel.cycle('public', -1)
             self.assertFalse(panel.cfg.upnp)
+            panel.remember()
+            self.assertFalse(Panel(game).cfg.upnp)
+
+    def test_saved_modes_and_old_settings(self):
+        from partydeck_bo3_host import Panel, lobby_settings
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work)/'rooms.json'
+            game = SimpleNamespace(rooms=SimpleNamespace(path=path))
+            file = path.with_suffix('.dedicated.json')
+            file.write_text(json.dumps(dict(title='Team', mode='mp', maps=list(ds.MP[1:4]),
+                players=8, bots=5, skill=3, rule='dom', minutes=20, score=150, port=27021, join=False)))
+            panel = Panel(game)
+            self.assertFalse(panel.cfg.public or panel.cfg.upnp or panel.cfg.join)
+            mp = replace(panel.cfg)
+            self.assertEqual((mp.maps, mp.port, mp.bots), (ds.MP[1:4], 27021, 5))
+            panel.cycle('mode', 1)
+            panel.cycle('count', 1)
+            panel.cycle('map0', 1)
+            panel.cycle('players', -1)
+            zm = replace(panel.cfg)
+            panel.remember()
+            again = Panel(game)
+            self.assertEqual(again.cfg, zm)
+            again.cycle('mode', -1)
+            self.assertEqual(again.cfg, mp)
+            again.remember()
+            back = Panel(game)
+            back.cycle('mode', 1)
+            self.assertEqual(back.cfg, zm)
+            file.write_text('{"public": "yes", "upnp": true, "key": "bad"}')
+            self.assertEqual(Panel(game).cfg, ds.Settings())
+            file.write_text('not json')
+            self.assertEqual(Panel(game).cfg, ds.Settings())
+            path.with_suffix('.host.json').write_text('{"public":true,"mode":"friend","dedicated":false}')
+            self.assertFalse(lobby_settings(path)['public'])
 
     def test_roundtrip(self):
         import partydeck_online as hub

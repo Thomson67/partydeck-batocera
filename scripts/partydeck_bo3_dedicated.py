@@ -647,12 +647,16 @@ def worker(folder, rom, cfg, setup=False):
                 check.bind(('', cfg.port))
             except OSError:
                 raise ValueError(tr('Ce port UDP est déjà utilisé.')) from None
+        def steam_component():
+            return bo3.valve_component(folder, lambda stage, *_: report(stage))
+
         report('files')
         client = bo3.packages(BASE, fetch=False)[bo3.CLIENT]
         result = bo3.steam_registration(prefix, str(wine), base=BASE,
-                                         fallback=lambda: bo3.valve_component(folder, lambda *args: None))
+                                         fallback=steam_component)
         if not (result.startswith('registered') or result == 'custom InstallPath'):
             raise ValueError(tr('Steam est indisponible dans le préfixe du serveur.'))
+        report('files')
         work = cleanup.enter_context(temporary_view())
         game, data = cleanup.enter_context(source(rom, work))
         cleanup.enter_context(server_data(prefix, wine, data))

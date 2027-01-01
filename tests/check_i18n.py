@@ -31,6 +31,14 @@ from partydeck_bo3_host import rule_label
 for language, title, mode in [('fr','Serveur dédié Ezz','Mêlée générale'), ('en','Ezz dedicated server','Free-for-all')]:
     lang.set_language(language)
     assert lang.tr('Serveur dédié Ezz') == title and rule_label('dm') == mode
+    assert lang.tr('Confirmer la publication du serveur') == (
+        'Confirmer la publication du serveur' if language == 'fr' else 'Confirm public hosting')
+    assert lang.tr('UPnP ouvrira temporairement le port UDP {p0} sur la box.', p0=27018) == (
+        'UPnP ouvrira temporairement le port UDP 27018 sur la box.' if language == 'fr' else
+        'UPnP will temporarily forward UDP port 27018 on your router.')
+    assert lang.tr('À ressaisir') == ('À ressaisir' if language == 'fr' else 'Enter again')
+    assert lang.tr('Préparation des fichiers locaux…') == (
+        'Préparation des fichiers locaux…' if language == 'fr' else 'Preparing local files…')
     assert lang.tr('Redirection UPnP temporaire') == (
         'Redirection UPnP temporaire' if language == 'fr' else 'Temporary UPnP forwarding')
     assert lang.tr('Vérification du serveur…') == (

@@ -1,5 +1,5 @@
-"""Controller panel for a single dedicated BOIII server owned by PartyDeck Online."""
-from dataclasses import asdict
+"""BOIII hosting preferences and controller panel for one dedicated Ezz server."""
+from dataclasses import replace
 import json
 import time
 
@@ -7,6 +7,46 @@ import partydeck_bo3_dedicated as ds
 import partydeck_bo3_online as ezz
 from partydeck_i18n import tr
 from partydeck_profiles import atomic_write
+
+
+def read_settings(path):
+    try:
+        if (not path.parent.is_symlink() and not path.is_symlink() and path.is_file()
+                and path.stat().st_size <= 4096):
+            data = json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError, RecursionError):
+        pass
+    return {}
+
+
+def write_settings(path, data):
+    if path.parent.is_symlink():
+        raise ValueError(tr('Le profil est un lien symbolique : {p0}', p0=path.parent))
+    atomic_write(path, json.dumps(data, ensure_ascii=False) + '\n')
+
+
+def lobby_settings(path):
+    """Keep the lobby separate from Ezz settings, favorites and guest invitations."""
+    data = read_settings(path.with_suffix('.host.json'))
+    try:
+        if (type(data.get('public')) is bool and type(data.get('dedicated')) is bool
+                and data.get('mode') in ('', *ezz.NATIVE)):
+            return dict(room_name=ezz.room_name(data.get('room_name')), public=data['public'],
+                        mode=data['mode'], dedicated=data['dedicated'])
+    except ValueError:
+        pass
+    return dict(room_name='', public=False, mode='', dedicated=False)
+
+
+# Use an allowlist so that passwords and future session-only fields stay out.
+GAME_FIELDS = ('mode', 'maps', 'rule', 'players', 'bots', 'skill', 'minutes', 'score')
+SERVER_FIELDS = ('title', 'join', 'port', 'public', 'upnp')
+
+
+def mode_settings(cfg):
+    return {key: getattr(cfg, key) for key in GAME_FIELDS}
 
 
 def rule_label(rule):
@@ -20,14 +60,20 @@ class Panel:
         self.game = game
         self.path = game.rooms.path.with_suffix('.dedicated.json')
         self.cfg = ds.Settings()
+        self.other = None
+        self.needs_password = False
         try:
-            if not self.path.is_symlink() and self.path.stat().st_size <= 2048:
-                data = json.loads(self.path.read_text(encoding='utf-8'))
-                # Password, listing and router consent last for this launcher session only.
-                data.update(key='', public=False, upnp=False)
-                self.cfg = ds.Settings(**data).validate()
-                self.cfg.maps = tuple(self.cfg.maps)
-        except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+            # Older launchers saved the active mode without visibility or UPnP.
+            data = read_settings(self.path)
+            self.cfg = ds.Settings(**{k:data[k] for k in (*SERVER_FIELDS, *GAME_FIELDS) if k in data}).validate()
+            self.cfg.maps = tuple(self.cfg.maps)
+            self.needs_password = data.get('protected') is True
+            other = data.get('other')
+            if isinstance(other, dict) and other.keys() == set(GAME_FIELDS) and other['mode'] != self.cfg.mode:
+                previous = ds.Settings(**other).validate()
+                previous.maps = tuple(previous.maps)
+                self.other = mode_settings(previous)
+        except (ValueError, TypeError):
             pass
         self.service = None
         self.installed = ds.installed(ds.ROOT)
@@ -37,9 +83,10 @@ class Panel:
         self.message = ''
 
     def remember(self):
-        data = asdict(self.cfg.validate())
-        del data['key'], data['public'], data['upnp']
-        atomic_write(self.path, json.dumps(data))
+        c = self.cfg.validate()
+        data = {k:getattr(c, k) for k in SERVER_FIELDS}
+        data.update(mode_settings(c), protected=bool(c.key) or self.needs_password, other=self.other)
+        write_settings(self.path, data)
 
     def close(self):
         if self.service:
@@ -61,7 +108,8 @@ class Panel:
         rows = [('start', tr('Démarrer le serveur') if self.installed else tr('Installer le serveur Steam'),
                  '' if self.installed else tr('3,7 Go')),
                 ('title', tr('Nom du serveur'), c.title),
-                ('key', tr('Mot de passe'), '••••••' if c.key else tr('Aucun')),
+                ('key', tr('Mot de passe'), '••••••' if c.key else
+                 tr('À ressaisir') if self.needs_password else tr('Aucun')),
                 ('public', tr('Annonce Ezz'), tr('Publique') if c.public else tr('Non répertorié')),
                 ('join', tr('Rejoindre au démarrage'), toggle(c.join)),
                 ('port', tr('Port UDP'), str(c.port)),
@@ -88,11 +136,11 @@ class Panel:
         def step(value, options):
             return options[(options.index(value)+delta) % len(options)]
         if key == 'mode':
-            c.mode = 'zm' if c.mode == 'mp' else 'mp'
-            c.maps = (ds.ZM[0],) if c.mode == 'zm' else (ds.MP[0],)
-            c.rule = 'zclassic' if c.mode == 'zm' else 'tdm'
-            c.players = 4 if c.mode == 'zm' else 12
-            c.bots = c.score = 0
+            default = (ds.Settings(mode='zm', maps=(ds.ZM[0],), rule='zclassic', players=4)
+                       if c.mode == 'mp' else ds.Settings())
+            self.cfg = replace(c, **(self.other or mode_settings(default))).validate()
+            self.other = mode_settings(c)
+            return
         elif key == 'count':
             count = step(len(c.maps), range(1,9))
             c.maps = (c.maps+tuple(m for m in pool if m not in c.maps))[:count]
@@ -116,6 +164,48 @@ class Panel:
     def join(self, app):
         self.auto = False
         app.join_owner(self.game)
+
+    def edit_password(self, app, *, starting=False):
+        def accept(value):
+            if starting and not value:
+                raise ValueError(tr('Mot de passe requis'))
+            self.cfg.key = ds.password(value)
+            self.needs_password = False
+            if starting:
+                self.start(app)
+        app.edit(tr('Mot de passe requis') if starting else
+                 tr('Mot de passe · 4 à 32 caractères ou vide pour retirer'), '', accept)
+        app.keyboard.update(context='password', masked=True)
+
+    def start(self, app):
+        c = self.cfg
+        if self.installed and self.needs_password:
+            self.edit_password(app, starting=True)
+        elif self.installed and c.public:
+            access = tr('Accès protégé') if c.key else tr('Sans mot de passe')
+            port = (tr('UPnP ouvrira temporairement le port UDP {p0} sur la box.', p0=c.port)
+                    if c.upnp else tr('Aucune redirection UPnP demandée.'))
+            app.confirm_host(c.title, ezz.mode_label(c.mode)+'  ·  '+access,
+                             tr('Ezz affichera votre IP publique et le port UDP {p0}.', p0=c.port),
+                             port, self.run_server)
+        else:
+            self.run_server()
+
+    def run_server(self):
+        try:
+            self.remember()
+            self.service = ds.Service(self.game.rom, self.cfg, setup=not self.installed)
+            self.auto = self.installed and self.cfg.join
+            self.row = 0
+        except (OSError, ValueError) as error:
+            self.message = str(error)
+
+    def save_on_exit(self, app):
+        if not self.service:
+            try:
+                self.remember()
+            except (OSError, ValueError):
+                app.toast(tr('Impossible de mémoriser les réglages d’hébergement.'))
 
     def poll(self, app):
         if not self.service or not self.service.poll():
@@ -145,6 +235,7 @@ class Panel:
                 self.row = 0
                 self.auto = False
             else:
+                self.save_on_exit(app)
                 app.dedicated = None
             return
         if action not in ('left','right','ok','launch'):
@@ -173,17 +264,9 @@ class Panel:
                      lambda value: setattr(self.cfg,'title',ds.name(value)))
             app.keyboard['context'] = 'room-name'
         elif key == 'key':
-            app.edit(tr('Mot de passe · 4 à 32 caractères ou vide pour retirer'), '',
-                     lambda value: setattr(self.cfg,'key',ds.password(value)))
-            app.keyboard.update(context='password', masked=True)
+            self.edit_password(app)
         else:
-            try:
-                self.remember()
-                self.service = ds.Service(self.game.rom, self.cfg, setup=not self.installed)
-                self.auto = self.installed and self.cfg.join
-                self.row = 0
-            except (OSError, ValueError) as error:
-                self.message = str(error)
+            self.start(app)
 
     def draw(self, app):
         from partydeck_online import WHITE, MINT, INK, SURFACE, GOLD, MUTED
@@ -206,7 +289,9 @@ class Panel:
         stage = state.get('stage')
         status = {'wine':tr('Préparation de Wine…'), 'steam':tr('Téléchargement depuis Steam…'),
                   'verify':tr('Vérification du serveur…'),
-                  'files':tr('Préparation des cartes…'), 'boot':tr('Chargement de la carte…'),
+                  'steam_download':tr('Téléchargement du composant Steam'),
+                  'steam_verify':tr('Vérification du composant Steam'),
+                  'files':tr('Préparation des fichiers locaux…'), 'boot':tr('Chargement de la carte…'),
                   'ready':tr('Serveur en cours')}.get(stage, c.title)
         if stage in ('steam','verify') and 'percent' in state:
             percent = state['percent']
@@ -244,7 +329,9 @@ class Panel:
             lines[1:] = [tr('Les bots complètent les équipes.'), tr('Un joueur qui arrive remplace un bot.')]
         for i,line in enumerate(lines):
             app.text(line,905,487+i*33,18,GOLD if i == 0 else MUTED,461)
-        app.text(tr('Accès protégé') if c.key else tr('Sans mot de passe'),905,614,20,MINT if c.key else GOLD,452)
+        access = (tr('Mot de passe requis') if self.needs_password else
+                  tr('Accès protégé') if c.key else tr('Sans mot de passe'))
+        app.text(access,905,614,20,MINT if c.key else GOLD,452)
         app.text(tr('Le mot de passe reste limité à cette session.'),905,650,18,MUTED,457)
         app.text(tr('Fermer le lanceur arrête le serveur.'),905,689,18,MUTED,457)
         msg = self.message or (app.notice if app.notice_until > time.monotonic() else '')

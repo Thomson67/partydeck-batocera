@@ -406,6 +406,8 @@ def launcher(base):
         app.draw()
         assert app.bo_public and (0,'@quick') not in app.items()
         app.action('down')
+        assert app.selection == (0, '@dedicated')
+        app.action('down')
         app.action('ok')
         app.keyboard['value'] = "Équipe 67"
         app.action('launch')
@@ -413,14 +415,29 @@ def launcher(base):
         for mode in ezz.HOST_MODES:
             app.action('down')
             app.draw()
-            with patch.object(app,'storage_job'):
+            with patch.object(app,'storage_job') as launch:
                 app.action('launch')
+                assert app.bo_confirm and not app.invitation
+                app.action('ok')  # No second event can accept an unseen prompt.
+                app.draw()
+                app.action('back')
+                launch.assert_not_called()
+                assert not app.bo_confirm and not app.launch_pending
+                app.action('launch')
+                app.draw()
+                app.action('ok', .001)
+                launch.assert_called_once_with('launch')
                 assert app.invitation == hub.Invitation(app.games[0], 'host-'+mode, 'Équipe 67', True)
                 app.draw()
                 app.action('back')
         app.action('back')
+        app.close_fh2_panel()
+        app = hub.Online(base, windowed=True, rom=rom)
+        finish(app)
         app.action('guide')
-        assert not app.bo_public
+        assert app.bo_public and app.selection == (0, '@menu')
+        assert app.bo_room['room_name'] == 'Équipe 67' and not app.invitation
+        app.action('down')  # wrap to visibility
         app.action('down')
         assert app.selection == (0, '@dedicated')
         app.action('ok')
@@ -441,12 +458,63 @@ def launcher(base):
         app.action('right')
         app.draw()
         assert server.cfg.public and server.cfg.key == 'Ab23'
-        server.remember()
+        server.cycle('upnp', 1)
+        app.action('back')
         assert 'Ab23' not in server.path.read_text()
         app.action('back')
+        app.close_fh2_panel()
+        app = hub.Online(base, windowed=True, rom=rom)
+        finish(app)
+        app.action('guide')
+        assert app.selection == (0, '@dedicated') and app.bo_public and app.bo_room['room_name'] == 'Équipe 67'
         app.action('ok')
-        assert app.dedicated.cfg.title == 'Test 67' and not app.dedicated.cfg.public and not app.dedicated.cfg.key
+        server = app.dedicated
+        assert server.cfg.title == 'Test 67' and server.cfg.public and server.cfg.upnp
+        assert server.needs_password and not server.cfg.key and not server.service
+        server.installed = True
+        with patch('partydeck_bo3_dedicated.Service') as service:
+            app.action('launch')
+            assert app.keyboard['masked']
+            app.action('launch')
+            assert app.keyboard and not app.bo_confirm
+            app.action('back')
+            assert server.needs_password
+            app.action('launch')
+            app.keyboard['value'] = 'New-67'
+            app.action('launch')
+            assert not app.keyboard and app.bo_confirm and '27018' in app.bo_confirm[3]
+            app.draw()
+            app.action('back')
+            service.assert_not_called()
+            app.action('launch')
+            app.draw()
+            app.action('launch', .001)
+            service.assert_called_once_with(rom,server.cfg,setup=False)
+            assert 'New-67' not in server.path.read_text()
+            for stage, message in [('files', 'Préparation des fichiers locaux…'),
+                                   ('steam_download', 'Téléchargement du composant Steam'),
+                                   ('steam_verify', 'Vérification du composant Steam')]:
+                service.return_value.state = {'stage':stage}
+                with patch.object(app, 'text', wraps=app.text) as labels:
+                    app.draw()
+                    assert hub.tr(message) in [call.args[0] for call in labels.call_args_list]
+            server.close()
         app.action('back')
+        # A previously protected server can be unlocked only from the password row.
+        app.action('ok')
+        assert app.dedicated.needs_password
+        app.action('down')
+        app.action('down')
+        app.action('ok')
+        app.action('launch')
+        assert not app.dedicated.needs_password
+        app.action('back')
+        assert not json.loads(server.path.read_text())['protected']
+        app.action('up')
+        assert app.selection == (0, '@visibility')
+        app.action('ok')
+        assert not app.bo_public
+        app.action('down')
         app.action('down')
         for key in ezz.NATIVE:
             app.draw()

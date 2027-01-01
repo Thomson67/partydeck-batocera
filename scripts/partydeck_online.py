@@ -297,8 +297,8 @@ class Online(App):
         self.filter = 1 if rom is not None else 0
         self.bo_mode = 'all'
         self.bo_menu = False
-        self.bo_public = False
-        self.bo_room = {'room_name': ''}
+        self.bo_confirm = None
+        self.bo_room = None
         self.dedicated = None
         self.filters = {}
         self.filter_draft = None
@@ -350,7 +350,7 @@ class Online(App):
 
     def items(self, filters=None):
         if self.bo_menu:
-            keys = (('visibility', 'name', *ezz.HOST_MODES) if self.bo_public
+            keys = (('visibility', 'dedicated', 'name', *ezz.HOST_MODES) if self.bo_public
                     else ('visibility', 'dedicated', *ezz.NATIVE))
             return [(self.filter-1, '@'+key) for key in keys]
         if filters is None:
@@ -451,13 +451,38 @@ class Online(App):
         if game.adapter == fh2.ADAPTER:
             game.rooms.refresh()
 
+    @property
+    def bo_public(self):
+        return bool(self.bo_room and self.bo_room['public'])
+
+    def save_bo_host(self):
+        from partydeck_bo3_host import write_settings
+        path = self.games[self.filter-1].rooms.path.with_suffix('.host.json')
+        try:
+            write_settings(path, self.bo_room)
+        except (OSError, ValueError):
+            self.toast(tr('Impossible de mémoriser les réglages d’hébergement.'))
+
+    def confirm_host(self, name, mode, description, detail, start):
+        # A saved choice never grants permission to advertise or open a port.
+        self.bo_confirm = (name, mode, description, detail, start)
+        self.bo_confirm_visible = False
+
+    def launch_bo(self, invitation):
+        self.invitation = invitation
+        self.launch_pending = True
+        self.storage_job('launch')
+
     def open_host(self):
         game = self.selected_source()
         if game.adapter == bo3.ADAPTER:
+            from partydeck_bo3_host import lobby_settings
             self.before_menu = self.filter, self.selection
             self.filter = self.games.index(game)+1
             self.bo_menu = True
-            self.bo_public = False
+            self.bo_room = lobby_settings(game.rooms.path)
+            focus = 'dedicated' if self.bo_room['dedicated'] else self.bo_room['mode']
+            self.selection = (self.filter-1, '@'+(focus or 'visibility'))
             self.select_first()
             return
         options = host_options(self.model.base, game)
@@ -543,8 +568,21 @@ class Online(App):
     def action(self, action, held_for=0):
         self.search_pressed = None
         if action == 'quit':
+            if self.bo_menu:
+                self.save_bo_host()
+                if self.dedicated:
+                    self.dedicated.save_on_exit(self)
+            self.bo_confirm = None
             self.running = False
             self.accepted = False
+            return
+        if self.bo_confirm:
+            if action == 'back':
+                self.bo_confirm = None
+            elif action in ('ok', 'launch') and self.bo_confirm_visible:
+                start = self.bo_confirm[-1]
+                self.bo_confirm = None
+                start()
             return
         if self.voice_panel is not None:
             self.voice_panel.action(self,action)
@@ -597,6 +635,7 @@ class Online(App):
         game = self.selected_source()
         rows = self.items()
         if self.bo_menu and action in ('back', 'guide', 'prev', 'next'):
+            self.save_bo_host()
             self.bo_menu = False
             self.filter, self.selection = self.before_menu
             self.select_first()
@@ -671,27 +710,34 @@ class Online(App):
                 if self.bo_menu:
                     if address == '@dedicated':
                         from partydeck_bo3_host import Panel
+                        self.bo_room['dedicated'] = True
+                        self.save_bo_host()
                         self.dedicated = Panel(game)
                         return
                     if address == '@visibility':
-                        self.bo_public = not self.bo_public
+                        self.bo_room['public'] = not self.bo_public
                         return
                     if address == '@name':
                         self.edit_room_name(self.bo_room)
                         return
+                    self.bo_room.update(mode=address[1:], dedicated=False)
+                    self.save_bo_host()
                     if self.bo_public:
-                        self.invitation = Invitation(game, 'host-'+address[1:], self.bo_room['room_name']
-                                                     or ezz.game_name(self.online_name) or 'Black Ops III', True)
-                    else:
-                        self.invitation = Invitation(game, address[1:])
+                        name = self.bo_room['room_name'] or ezz.game_name(self.online_name) or 'Black Ops III'
+                        invitation = Invitation(game, 'host-'+address[1:], name, True)
+                        self.confirm_host(name, ezz.mode_label(address[1:])+'  ·  '+tr('Sans mot de passe'),
+                                          tr('Ce salon sera visible dans l’annuaire PartyDeck.'),
+                                          tr('Les invités pourront conserver votre code ami BOIII permanent.'),
+                                          lambda: self.launch_bo(invitation))
+                        return
+                    invitation = Invitation(game, address[1:])
                 else:
                     info = game.rooms.stats.get(address)
                     if address in game.rooms.public and isinstance(info, ezz.Party):
-                        self.invitation = Invitation(game, 'friend', address)
+                        invitation = Invitation(game, 'friend', address)
                     else:
-                        self.invitation = Invitation(game, ezz.join_action(info), address)
-                self.launch_pending = True
-                self.storage_job('launch')
+                        invitation = Invitation(game, ezz.join_action(info), address)
+                self.launch_bo(invitation)
                 return
             # A quick launch may come before the activity counts have arrived.
             activity = self.activity() if game.rooms.stats.get(address) else self.choices.get(self.selection, 'auto')
@@ -850,6 +896,16 @@ class Online(App):
                 self.hint(action, label, x, 843, 182 if action == 'back' else 250)
             if self.notice_until > time.monotonic():
                 self.text(self.notice, 226, 712, 18, GOLD, 990)
+        if self.bo_confirm:
+            name, mode, description, detail, _ = self.bo_confirm
+            self.tile(195,275,1050,350,(21,34,54),GOLD)
+            self.text(tr('Confirmer la publication du serveur'),235,305,27,WHITE,970)
+            self.text(name+'  ·  '+mode,235,364,21,MINT,970)
+            self.text(description,235,422,21,WHITE,970)
+            self.text(detail,235,462,21,GOLD,970)
+            self.hint('ok',tr('Publier et lancer'),235,543,450)
+            self.hint('back',tr('Annuler'),965,543,246)
+            self.bo_confirm_visible = True
         if self.launch_pending or self.launch_error:
             self.tile(220,332,1000,225,(21,34,54),MINT if not self.launch_error else GOLD)
             title = tr('Création du salon…') if self.host else tr('Connexion au salon…')
@@ -1071,7 +1127,9 @@ class Online(App):
                 self.hint('add',tr('Saisir une adresse'),405,482,425)
         self.details(game)
         message = rooms.message()
-        if self.bo_menu:
+        if self.bo_menu and self.selection[1] == '@dedicated':
+            message = tr('Les réglages Ezz sont indépendants de la visibilité du salon PartyDeck.')
+        elif self.bo_menu:
             message = (tr('Public · Toute personne qui rejoint peut récupérer votre code ami BOIII permanent.')
                        if self.bo_public else tr('Non répertorié · Activez Public pour apparaître dans PartyDeck.'))
         if not game.rom:
@@ -1095,7 +1153,7 @@ class Online(App):
                 primary = tr('Ne plus publier') if self.bo_public else tr('Rendre public')
             elif self.selection[1] == '@name':
                 primary = tr('Modifier')
-            elif self.bo_public:
+            elif self.bo_public and self.selection[1] != '@dedicated':
                 primary = tr('Publier et lancer')
         if not game.rom:
             primary = tr('Configurer')
@@ -1186,8 +1244,8 @@ class Online(App):
         self.tile(939,653,424,79,(31,73,76),radius=12)
         label = tr('Ouvrir') if native else tr('Lancer et rejoindre') if address else self.empty_action()
         if address == '@visibility':
-            label = tr('Ne plus publier') if self.bo_public else tr('Accepter et rendre public')
-        elif native and self.bo_menu and self.bo_public and address != '@name':
+            label = tr('Ne plus publier') if self.bo_public else tr('Rendre public')
+        elif native and self.bo_menu and self.bo_public and address not in ('@name','@dedicated'):
             label = tr('Publier et lancer')
         self.hint('launch',label,960,677,391)
 
