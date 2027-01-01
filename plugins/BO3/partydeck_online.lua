@@ -50,16 +50,11 @@ local function watchBrowser(menu)
             if ready == lastReady then return end
             lastReady = ready
             Engine.SetModelValue(count, raw)
-            if print then
-                pcall(print, "PD-BO3 Ezz rebuild tab=" .. tab .. " raw=" .. raw .. " ready=" .. ready ..
-                    " visible=" .. tostring(Engine.GetModelValue(count)))
-            end
         elseif attempts < 2 and empty >= (attempts == 0 and 8 or 16) then
             -- Reissue the selected tab, never a connection. A legitimate
             -- empty filter result above must not cause another network query.
             attempts, empty, lastReady = attempts + 1, 0, 0
             Engine.SteamServerBrowser_RequestServers(tab)
-            if print then pcall(print, "PD-BO3 Ezz refresh tab=" .. tab .. " raw=" .. raw .. " attempt=" .. attempts) end
         end
     end
     timer = LUI.UITimer.newElementTimer(500, false, function()
