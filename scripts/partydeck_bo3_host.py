@@ -205,8 +205,16 @@ class Panel:
         state = self.service.state if self.service else {}
         stage = state.get('stage')
         status = {'wine':tr('Préparation de Wine…'), 'steam':tr('Téléchargement depuis Steam…'),
+                  'verify':tr('Vérification du serveur…'),
                   'files':tr('Préparation des cartes…'), 'boot':tr('Chargement de la carte…'),
                   'ready':tr('Serveur en cours')}.get(stage, c.title)
+        if stage in ('steam','verify') and 'percent' in state:
+            percent = state['percent']
+            status = (tr('Téléchargement · {p0} %', p0=percent) if stage == 'steam'
+                      else tr('Vérification · {p0} %', p0=percent))
+            app.tile(905,326,456,5,INK,radius=2)
+            if percent:
+                app.tile(905,326,round(456*percent/100),5,MINT,radius=2)
         app.text(status,905,289,23,MINT,458)
         app.text(ezz.mode_label(c.mode)+'  ·  UDP '+str(c.port),905,336,19,WHITE,456)
         if stage == 'ready':

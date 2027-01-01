@@ -33,6 +33,12 @@ for language, title, mode in [('fr','Serveur dédié Ezz','Mêlée générale'),
     assert lang.tr('Serveur dédié Ezz') == title and rule_label('dm') == mode
     assert lang.tr('Redirection UPnP temporaire') == (
         'Redirection UPnP temporaire' if language == 'fr' else 'Temporary UPnP forwarding')
+    assert lang.tr('Vérification du serveur…') == (
+        'Vérification du serveur…' if language == 'fr' else 'Verifying server files…')
+    assert lang.tr('Téléchargement · {p0} %', p0=94) == (
+        'Téléchargement · 94 %' if language == 'fr' else 'Downloading · 94%')
+    assert lang.tr('Vérification · {p0} %', p0=33) == (
+        'Vérification · 33 %' if language == 'fr' else 'Verifying · 33%')
 lang.set_language('fr')
 for adapter, guide in PROFILES.items():
     data = {'adapter': adapter}

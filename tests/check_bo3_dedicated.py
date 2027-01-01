@@ -18,6 +18,119 @@ import partydeck_bo3_dedicated as ds
 import partydeck_bo3_online as ezz
 
 
+class SteamInstall(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.wine = Path('/usr/wine/wine-tkg/bin/wine')
+        binaries = patch.object(ds, 'STEAM_FILES', {ds.BINARY:hashlib.sha256(b'official').hexdigest()})
+        binaries.start()
+        self.addCleanup(binaries.stop)
+
+    def payload(self, path, binary=b'official'):
+        server = path/'UnrankedServer'
+        (server/'zone').mkdir(parents=True)
+        for f in ('core_common.ff','mp_common.ff'):
+            (server/'zone'/f).write_bytes(b'content')
+        (server/ds.BINARY).write_bytes(binary)
+        return server
+
+    def test_auto_install_from_panel(self):
+        from partydeck_bo3_host import Panel
+        game = SimpleNamespace(rooms=SimpleNamespace(path=self.root/'rooms.json'),rom=self.root/'BO3.wine')
+        def fetch(client, library, wine, emit, native):
+            self.assertEqual(client.parent, library.parent)
+            self.assertNotEqual(client, library)
+            self.assertFalse(native)
+            self.payload(library)
+            (client/'logs').mkdir()
+            (client/'logs/console_log.txt').write_bytes(b"Success! App '545990' fully installed.\r\n")
+            return 7
+        with patch.object(ds,'ROOT',self.root), patch.object(ds,'Service') as service, \
+                patch.object(ds.shutil,'disk_usage',return_value=SimpleNamespace(free=8<<30)), \
+                patch.object(ds,'steam_client'), patch.object(ds,'download_server',side_effect=fetch) as steam:
+            panel = Panel(game)
+            self.assertFalse(panel.installed)
+            screen = Mock()
+            panel.action(screen,'launch')
+            self.assertTrue(service.call_args.kwargs['setup'])
+            result = ds.install(self.root,self.wine,Mock())
+            self.assertEqual(result['layout'],'library')
+            service.return_value.state = dict(stage='installed',**result)
+            service.return_value.poll.return_value = True
+            panel.poll(screen)
+            self.assertTrue(panel.installed)
+            self.assertEqual(panel.rows()[0][1],ds.tr('Démarrer le serveur'))
+            screen.join_owner.assert_not_called()
+            self.assertTrue(ds.installed(self.root))
+            ds.install(self.root,self.wine,Mock())
+            steam.assert_called_once()
+
+    def test_client_fallback(self):
+        def fetch(client, library, wine, emit, native):
+            if native:
+                return 1
+            self.payload(client/'steamapps/common/Call of Duty Black Ops III')
+            return 0
+        with patch.object(ds.shutil,'disk_usage',return_value=SimpleNamespace(free=8<<30)), \
+                patch.object(ds,'steam_client'),patch.object(ds,'download_server',side_effect=fetch) as steam:
+            result = ds.install(self.root,Path('/usr/wine/wine-tkg/lib/wine/x86_64-unix/wine64'),Mock())
+            self.assertEqual([c.args[-1] for c in steam.call_args_list],[True,False])
+            self.assertEqual(result['layout'],'common')
+            self.assertTrue(ds.installed(self.root))
+
+    def test_incomplete_or_unverified(self):
+        client, library = self.root/'client', self.root/'library'
+        client.mkdir()
+        (client/'output.txt').write_bytes(b'FAILED (Service Unavailable)')
+        server = self.payload(library)
+        with self.assertRaises(ValueError):
+            ds.finish_install(self.root,client,library,7)
+        (client/'output.txt').write_bytes(b"Success! App '545990' fully installed.")
+        (server/ds.BINARY).write_bytes(b'changed')
+        with self.assertRaises(ValueError):
+            ds.finish_install(self.root,client,library,7)
+        (server/'zone/core_common.ff').unlink()
+        with self.assertRaises(ValueError):
+            ds.finish_install(self.root,client,library,0)
+        self.assertFalse(ds.installed(self.root))
+
+    def test_progress(self):
+        self.assertEqual(ds.steam_progress(b'Update state (0x61) downloading, progress: 9.25 (360874880 / 3900040220)'),('steam',9))
+        self.assertEqual(ds.steam_progress(b'downloading, progress: 99.1%\nverifying update, progress: 18.00 (12 / 66)'),('verify',18))
+        self.assertIsNone(ds.steam_progress(b'Loading Steam API...'))
+
+    def test_partial_install_preserved_on_retry(self):
+        client, library = self.root/'client', self.root/'library'
+        client.mkdir()
+        old = self.payload(self.root)
+        (old/'zone/core_common.ff').write_bytes(b'')
+        (old/'custom.cfg').write_text('keep')
+        self.assertFalse(ds.installed(self.root))
+        new = self.payload(library)
+        rename = Path.rename
+        def fail_move(path, target):
+            if path == new:
+                raise OSError('move failed')
+            return rename(path, target)
+        with patch.object(Path, 'rename', fail_move), self.assertRaises(OSError):
+            ds.finish_install(self.root, client, library, 0)
+        self.assertEqual((old/'custom.cfg').read_text(), 'keep')
+        self.assertEqual(ds.finish_install(self.root, client, library, 0), 'library')
+        self.assertTrue(ds.installed(self.root))
+        backup, = self.root.glob('UnrankedServer.incomplete-*')
+        self.assertEqual((backup/'custom.cfg').read_text(), 'keep')
+
+    def test_native_loader(self):
+        actual = Path('/usr/wine/wine-tkg/lib/wine/x86_64-unix/wine64')
+        with patch.object(Path,'is_file',return_value=True),patch.object(ds.subprocess,'run') as check:
+            check.side_effect = [OSError(), OSError(), None]
+            self.assertEqual(ds.wine_binary(), actual)
+            self.assertEqual(ds.wine_tools(actual), self.wine.parent)
+            self.assertEqual(ds.wine_tools(self.wine), self.wine.parent)
+
+
 class Dedicated(unittest.TestCase):
     def test_native_worker(self):
         # A stock Batocera image may lack the util-linux unshare executable.

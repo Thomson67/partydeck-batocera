@@ -24,6 +24,8 @@ from partydeck_i18n import tr
 
 STEAMCMD = 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip'
 STEAMCMD_HASH = '7669b170dee42db8ee2273775ed7dfb2d173bdba1b849f70d2c7b379290bce13'
+STEAMCMD_LINUX = 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz'
+STEAMCMD_LINUX_HASH = 'cebf0046bfd08cf45da6bc094ae47aa39ebf4155e5ede41373b579b8f1071e7c'
 BINARY = 'BlackOps3_UnrankedDedicatedServer.exe'
 # Windows build 4500243, Steam app 545990. Never load arbitrary DLLs from an import.
 STEAM_FILES = {
@@ -139,44 +141,189 @@ def ready(cfg, status):
 
 
 def wine_binary():
+    # Wine 10.20 expects ntdll.so next to the loader. On some Batocera images
+    # bin/wine is a copy, while the actual loader under lib/wine works.
+    env = {k:v for k,v in os.environ.items() if k not in ('WINELOADER','WINESERVER','WINEPATH','WINEARCH')}
     for runner in ('wine-tkg', 'wine-proton'):
-        for exe in ('wine', 'wine64'):
-            path = Path('/usr/wine') / runner / 'bin' / exe
-            if path.is_file():
-                return path
+        for exe in ('bin/wine', 'lib/wine/x86_64-unix/wine', 'lib/wine/x86_64-unix/wine64',
+                    'lib64/wine/x86_64-unix/wine', 'lib64/wine/x86_64-unix/wine64', 'bin/wine64'):
+            path = Path('/usr/wine') / runner / exe
+            if not path.is_file():
+                continue
+            try:
+                subprocess.run([path, '--version'], env=env, check=True, timeout=8,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            return path
     raise ValueError(tr('Wine Batocera est introuvable.'))
+
+
+def wine_tools(wine):
+    if wine.parent.name == 'x86_64-unix' and wine.parent.parent.name == 'wine':
+        return wine.parents[3]/'bin'
+    return wine.parent
 
 
 def installed(folder):
     server = folder/'UnrankedServer'
     if server.is_symlink() or (server/'zone').is_symlink():
         return False
-    return all((server/item).is_file() and not (server/item).is_symlink()
-               for item in (*STEAM_FILES, 'zone/core_common.ff', 'zone/mp_common.ff'))
+    try:
+        for item in (*STEAM_FILES, 'zone/core_common.ff', 'zone/mp_common.ff'):
+            path = server/item
+            if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+                return False
+        return True
+    except OSError:
+        return False
+
+
+def steam_log(client):
+    """Linux reports to stdout. Wine also provides a more frequent console log."""
+    tails = []
+    for path in (client/'output.txt', client/'logs/console_log.txt'):
+        try:
+            with path.open('rb') as stream:
+                stream.seek(max(0, os.fstat(stream.fileno()).st_size - 8192))
+                tails.append(stream.read(8192))
+        except OSError:
+            continue
+    return b'\n'.join(tails)
+
+
+def steam_progress(log):
+    matches = re.findall(rb'(downloading|verifying update), progress:\s*(\d{1,3})(?:\.\d+)?(?:%|\s+\()', log, re.I)
+    if matches:
+        phase, value = matches[-1]
+        return ('verify' if phase.lower().startswith(b'verify') else 'steam', min(int(value), 100))
+
+
+def download_server(client, library, wine, emit, native):
+    import select
+    if native:
+        args = [str(client/'steamcmd.sh'), '+@sSteamCmdForcePlatformType', 'windows']
+        target = str(library)
+    else:
+        args = [wine, 'steamcmd.exe']
+        target = 'Z:'+str(library).replace('/', '\\')
+    args += ['+@ShutdownOnFailedCommand', '1', '+force_install_dir', target, '+login', 'anonymous',
+             '+app_update', '545990', 'validate', '+quit']
+    previous = None
+    deadline = time.monotonic() + 3600
+    env = dict(os.environ)
+    env.pop('DEBUGGER', None)
+    with (client/'output.txt').open('wb') as out, \
+            subprocess.Popen(args, cwd=client, stdin=subprocess.DEVNULL, env=env,
+                             stdout=out, stderr=subprocess.STDOUT) as proc:
+        try:
+            while proc.poll() is None:
+                if select.select([sys.stdin], [], [], 1)[0]:
+                    raise ValueError(tr('Installation Steam annulée.'))
+                if time.monotonic() >= deadline:
+                    raise ValueError(tr('Délai de téléchargement Steam dépassé.'))
+                log = steam_log(client)
+                progress = steam_progress(log)
+                if not previous and not progress and (b'FAILED (' in log or b'InternalAPI_Init_Internal failed' in log):
+                    return 1
+                if progress and progress != previous:
+                    emit(progress[0], percent=progress[1])
+                    previous = progress
+            return proc.returncode
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def finish_install(folder, client, library, code):
+    # The self-updating Windows bootstrapper can return 7 even after the
+    # anonymous Steam session reports a fully validated app. Never trust 7 alone.
+    if code and (code != 7 or b"Success! App '545990' fully installed." not in steam_log(client)):
+        raise ValueError(tr('SteamCMD a échoué (code {p0}). Réessayez.', p0=code))
+    # A refused force_install_dir makes Steam use its own common library.
+    fallback = client/'steamapps/common/Call of Duty Black Ops III'
+    for root in (library, fallback):
+        if not installed(root):
+            continue
+        server = root/'UnrankedServer'
+        if server.resolve() != server or any(p.is_symlink() for p in server.rglob('*')):
+            raise ValueError(tr('Fichier serveur Steam invalide.'))
+        for filename, digest in STEAM_FILES.items():
+            exe = server/filename
+            if exe.stat().st_size > 32 << 20 or hashlib.sha256(exe.read_bytes()).hexdigest() != digest:
+                raise ValueError(tr('Fichier serveur Steam invalide.'))
+        target = folder/'UnrankedServer'
+        if target.is_symlink() or (target.exists() and not target.is_dir()):
+            raise ValueError(tr('Fichier serveur Steam invalide.'))
+        # Same filesystem. Keep an incomplete previous import until the new
+        # directory is ready and never overwrite custom files inside it.
+        backup = None
+        if target.exists():
+            backup = folder/('UnrankedServer.incomplete-'+secrets.token_hex(6))
+            target.rename(backup)
+        try:
+            server.rename(target)
+        except OSError:
+            if backup is not None and not target.exists():
+                backup.rename(target)
+            raise
+        return 'library' if root == library else 'common'
+    raise ValueError(tr('Steam n’a pas livré tous les fichiers du serveur (code {p0}).', p0=code))
+
+
+def steam_client(client, native):
+    url, digest = (STEAMCMD_LINUX, STEAMCMD_LINUX_HASH) if native else (STEAMCMD, STEAMCMD_HASH)
+    archive = client/('steamcmd.tar.gz' if native else 'steamcmd.zip')
+    subprocess.run(['curl', '--fail', '--silent', '--proto', '=https', '--max-time', '100',
+                    '--max-filesize', '8388608', '-o', str(archive), url], check=True, timeout=110)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+        raise ValueError(tr('La version de SteamCMD a changé. Vérification requise.'))
+    if native:
+        import tarfile
+        (client/'linux32').mkdir()
+        with tarfile.open(archive, 'r:gz') as package:
+            for leaf in ('steamcmd.sh', 'linux32/steamcmd', 'linux32/steamerrorreporter',
+                         'linux32/libstdc++.so.6', 'linux32/crashhandler.so'):
+                member = package.getmember(leaf)
+                if not member.isfile():
+                    raise ValueError(tr('Fichier serveur Steam invalide.'))
+                with package.extractfile(member) as stream:
+                    (client/leaf).write_bytes(stream.read())
+                (client/leaf).chmod(0o700)
+    else:
+        with ZipFile(archive) as package:
+            (client/'steamcmd.exe').write_bytes(package.read('steamcmd.exe'))
 
 
 def install(folder, wine, emit):
     if installed(folder):
-        return
+        return {}
     if shutil.disk_usage(folder).free < 6 << 30:
         raise ValueError(tr('Prévoyez 6 Go libres pour Steam et le serveur.'))
-    emit('steam')
-    with tempfile.TemporaryDirectory(dir=folder) as temp:
-        path = Path(temp)
-        archive = path/'steamcmd.zip'
-        subprocess.run(['curl', '--fail', '--silent', '--proto', '=https', '--max-time', '100',
-                        '--max-filesize', '8388608', '-o', str(archive), STEAMCMD], check=True, timeout=110)
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != STEAMCMD_HASH:
-            raise ValueError(tr('La version de SteamCMD a changé. Vérification requise.'))
-        with ZipFile(archive) as package:
-            (path/'steamcmd.exe').write_bytes(package.read('steamcmd.exe'))
-        target = 'Z:'+str(folder).replace('/', '\\')
-        result = subprocess.run([wine, 'steamcmd.exe', '+@ShutdownOnFailedCommand', '1',
-                                 '+force_install_dir', target, '+login', 'anonymous',
-                                 '+app_update', '545990', 'validate', '+quit'], cwd=path, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600)
-        if result.returncode or not installed(folder):
-            raise ValueError(tr('Installation Steam incomplète. Réessayez ou importez UnrankedServer.'))
+    # On v43.1 the alternate Wine loader starts but Steam login may fail.
+    # Prefer Valve's Linux client on these builds. Both paths fetch the Windows depot.
+    linux_first = wine.parent.name == 'x86_64-unix' or 'wine-proton' in wine.parts
+    for native in (linux_first, not linux_first):
+        emit('steam')
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            # Steam rejects a destination containing the client itself.
+            client = Path(temp)/'client'
+            library = Path(temp)/'library'
+            client.mkdir()
+            library.mkdir()
+            try:
+                steam_client(client, native)
+                code = download_server(client, library, wine, emit, native)
+            except (OSError, subprocess.SubprocessError) as exc:
+                if native == linux_first:
+                    continue
+                raise ValueError(tr('Impossible de lancer SteamCMD. Vérifiez la connexion et réessayez.')) from exc
+            if (native == linux_first and code and not (library/'UnrankedServer').exists()
+                    and b"Success! App '545990'" not in steam_log(client) and not steam_progress(steam_log(client))):
+                continue
+            emit('verify')
+            layout = finish_install(folder, client, library, code)
+            return {'steam_exit': code, 'layout': layout, 'client': 'linux' if native else 'wine'}
 
 
 def game_view(root, server, game, data, cfg, client):
@@ -468,6 +615,7 @@ def worker(folder, rom, cfg, setup=False):
         except BlockingIOError:
             raise ValueError(tr('Un autre serveur BO3 est déjà actif.')) from None
         wine = wine_binary()
+        tools = wine_tools(wine)
         prefix = folder/'wine'
         home = folder/'home'
         home.mkdir(exist_ok=True)
@@ -475,7 +623,7 @@ def worker(folder, rom, cfg, setup=False):
             os.environ.pop(key, None)
         os.environ.update(WINEPREFIX=str(prefix), HOME=str(home), WINEDEBUG='-all',
                           WINEDLLOVERRIDES='mscoree,mshtml=',
-                          PATH=str(wine.parent)+':'+os.environ['PATH'])
+                          PATH=os.pathsep.join(dict.fromkeys((str(wine.parent), str(tools), os.environ['PATH']))))
         if shutil.which('Xvfb'):
             display = subprocess.Popen(['Xvfb', '-displayfd', '1', '-screen', '0', '800x600x24',
                                         '-nolisten', 'tcp'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -490,8 +638,7 @@ def worker(folder, rom, cfg, setup=False):
         if not (prefix/'system.reg').is_file():
             subprocess.run([wine, 'wineboot', '-i'], timeout=90, check=True, **quiet)
         if setup:
-            install(folder, wine, report)
-            report('installed')
+            report('installed', **install(folder, wine, report))
             return
         if not installed(folder):
             raise ValueError(tr('Installez le serveur Steam avant de démarrer.'))
@@ -518,7 +665,7 @@ def worker(folder, rom, cfg, setup=False):
         def stop():
             if proc.poll() is None:
                 proc.terminate()
-            subprocess.run([wine.parent/'wineserver', '-k'], timeout=8, **quiet)
+            subprocess.run([tools/'wineserver', '-k'], timeout=8, **quiet)
             proc.wait(timeout=8)
         cleanup.callback(stop)
         lease = PortLease(cfg.port) if cfg.public and cfg.upnp else None
